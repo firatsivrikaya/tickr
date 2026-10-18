@@ -1,0 +1,161 @@
+import { ALERT_LOG_LIMIT, AlertEngine, fireAlert, type Alert, type AlertEvent } from './alerts';
+import { formatPrice, pricePrecision } from './chart/format';
+import { tickerOf } from './data/symbols';
+import type { DataFeed } from './data/types';
+import { loadAlertLog, loadAlerts, saveAlertLog, saveAlerts } from './store';
+
+export interface AlertSyncHandlers {
+  onChange(alerts: Alert[], log: AlertEvent[]): void;
+  onFire(event: AlertEvent): void;
+  onError(message: string): void;
+}
+
+const MIGRATED_KEY = 'tickr:alerts:migrated';
+const API = '/api/alerts';
+
+const format = (p: number) => formatPrice(p, pricePrecision(p));
+
+function base64UrlToBytes(value: string) {
+  const b64 = value.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(value.length / 4) * 4, '=');
+  return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+}
+
+function readFlag() {
+  try {
+    return localStorage.getItem(MIGRATED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeFlag() {
+  try {
+    localStorage.setItem(MIGRATED_KEY, '1');
+  } catch {}
+}
+
+export class AlertSync {
+  alerts: Alert[] = loadAlerts();
+  log: AlertEvent[] = loadAlertLog();
+  mode: 'local' | 'server' = 'local';
+  pushActive = false;
+  private readonly engine = new AlertEngine((alert, price, now) => this.fireLocally(alert, price, now));
+  private feedKey = '';
+  private unsubscribe = () => {};
+
+  constructor(
+    private readonly feed: DataFeed,
+    private readonly handlers: AlertSyncHandlers,
+  ) {}
+
+  async start() {
+    this.changed();
+    const snapshot = await fetch(API, { cache: 'no-store' })
+      .then((r) => (r.ok ? (r.json() as Promise<{ alerts: Alert[]; log: AlertEvent[] }>) : null))
+      .catch(() => null);
+    if (!snapshot || !Array.isArray(snapshot.alerts)) {
+      this.watchLocally();
+      return;
+    }
+    this.mode = 'server';
+    let alerts = snapshot.alerts;
+    if (!readFlag()) {
+      const known = new Set(alerts.map((a) => a.id));
+      const local = this.alerts.filter((a) => !known.has(a.id));
+      if (local.length && (await this.push([...alerts, ...local]))) alerts = [...alerts, ...local];
+      writeFlag();
+    }
+    this.apply(alerts, snapshot.log);
+    this.listen();
+    void this.enablePush();
+  }
+
+  set(next: Alert[]) {
+    this.alerts = next;
+    this.changed();
+    if (this.mode === 'server') void this.push(next);
+    else this.watchLocally();
+  }
+
+  clearLog() {
+    this.log = [];
+    this.changed();
+    if (this.mode === 'server') void fetch(`${API}/log`, { method: 'DELETE' }).catch(() => {});
+  }
+
+  async enablePush() {
+    if (this.mode !== 'server' || this.pushActive) return;
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || Notification.permission !== 'granted') return;
+    try {
+      const registration = await navigator.serviceWorker.register('/sw.js');
+      await navigator.serviceWorker.ready;
+      const { key } = (await (await fetch('/api/push/key')).json()) as { key: string };
+      const subscription =
+        (await registration.pushManager.getSubscription()) ??
+        (await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base64UrlToBytes(key) }));
+      const res = await fetch('/api/push/subscription', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(subscription.toJSON()),
+      });
+      this.pushActive = res.ok;
+    } catch {
+      this.pushActive = false;
+    }
+  }
+
+  private async push(alerts: Alert[]) {
+    try {
+      const res = await fetch(API, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(alerts) });
+      if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? `HTTP ${res.status}`);
+      return true;
+    } catch (e) {
+      this.handlers.onError(`Couldn't save alerts: ${e instanceof Error ? e.message : String(e)}`);
+      return false;
+    }
+  }
+
+  private listen() {
+    const source = new EventSource(`${API}/stream`);
+    source.addEventListener('snapshot', (e) => {
+      const { alerts, log } = JSON.parse((e as MessageEvent<string>).data) as { alerts: Alert[]; log: AlertEvent[] };
+      this.apply(alerts, log);
+    });
+    source.addEventListener('alerts', (e) => this.apply(JSON.parse((e as MessageEvent<string>).data) as Alert[], this.log));
+    source.addEventListener('log', (e) => this.apply(this.alerts, JSON.parse((e as MessageEvent<string>).data) as AlertEvent[]));
+    source.addEventListener('fired', (e) => {
+      const event = JSON.parse((e as MessageEvent<string>).data) as AlertEvent;
+      this.apply(this.alerts, [event, ...this.log.filter((l) => l.time !== event.time || l.alertId !== event.alertId)]);
+      this.handlers.onFire(event);
+    });
+  }
+
+  private apply(alerts: Alert[], log: AlertEvent[]) {
+    this.alerts = alerts;
+    this.log = log.slice(0, ALERT_LOG_LIMIT);
+    this.changed();
+  }
+
+  private changed() {
+    saveAlerts(this.alerts);
+    saveAlertLog(this.log);
+    this.handlers.onChange(this.alerts, this.log);
+  }
+
+  private watchLocally() {
+    if (this.mode !== 'local') return;
+    const symbols = [...new Set(this.alerts.filter((a) => a.active).map((a) => a.symbol))].sort();
+    if (symbols.join() === this.feedKey) return;
+    this.feedKey = symbols.join();
+    this.unsubscribe();
+    for (const s of symbols) this.engine.forget(s);
+    this.unsubscribe = this.feed.subscribeTickers(symbols, (t) => this.engine.check(this.alerts, t.symbol, t.price));
+  }
+
+  private fireLocally(alert: Alert, price: number, now: number) {
+    const fired = fireAlert(alert, price, now, tickerOf(alert.symbol), format);
+    this.log = [fired.event, ...this.log].slice(0, ALERT_LOG_LIMIT);
+    this.set(this.alerts.map((a) => (a.id === alert.id ? fired.alert : a)));
+    this.handlers.onFire(fired.event);
+  }
+}

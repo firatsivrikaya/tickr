@@ -1,18 +1,13 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { TICKER_PATTERN, type StockStatus } from '../shared/stocks.ts';
-import { AlpacaClient, HttpError } from './alpaca.ts';
+import type { AlpacaClient } from './alpaca.ts';
 import type { StockConfig } from './config.ts';
-import { StockHub, type Listener } from './hub.ts';
+import { HttpError, openEventStream, sendError, sendJson, type Handler } from './http.ts';
+import type { Listener, StockHub } from './hub.ts';
 
 const MAX_SYMBOLS = 2000;
 const NOT_CONFIGURED =
   'US stocks are not configured. Add ALPACA_KEY_ID and ALPACA_SECRET_KEY to .env.local and restart the server.';
-
-function sendJson(res: ServerResponse, status: number, body: unknown) {
-  res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-  res.end(JSON.stringify(body));
-  return true;
-}
 
 function tickers(url: URL, key: string) {
   const raw = (url.searchParams.get(key) ?? '').toUpperCase().split(',');
@@ -20,33 +15,20 @@ function tickers(url: URL, key: string) {
 }
 
 function openStream(req: IncomingMessage, res: ServerResponse, hub: StockHub, url: URL) {
-  res.writeHead(200, {
-    'Content-Type': 'text/event-stream',
-    'Cache-Control': 'no-store',
-    Connection: 'keep-alive',
-    'X-Accel-Buffering': 'no',
-  });
-  res.write(': connected\n\n');
   const listener: Listener = {
     chart: new Set(tickers(url, 'chart')),
     watch: new Set(tickers(url, 'watch')),
-    send: (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`),
+    send: (event, data) => send(event, data),
   };
+  const send = openEventStream(req, res, () => hub.remove(listener));
   hub.add(listener);
-  const ping = setInterval(() => res.write(': ping\n\n'), 20_000);
-  req.on('close', () => {
-    clearInterval(ping);
-    hub.remove(listener);
-  });
   return true;
 }
 
-export function createStocksApi(config: StockConfig | null) {
-  const client = config ? new AlpacaClient(config) : null;
-  const hub = client && config ? new StockHub(client, config) : null;
+export function createStocksApi(config: StockConfig | null, client: AlpacaClient | null, hub: StockHub | null): Handler {
   const status: StockStatus = config ? { configured: true, feed: config.feed, streamLimit: config.streamLimit } : { configured: false };
 
-  return async function handle(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
+  return async function handle(req, res) {
     const url = new URL(req.url ?? '/', 'http://localhost');
     if (!url.pathname.startsWith('/api/us/')) return false;
     const route = url.pathname.slice('/api/us/'.length);
@@ -66,8 +48,7 @@ export function createStocksApi(config: StockConfig | null) {
       }
       throw new HttpError(404, 'Not found');
     } catch (e) {
-      const statusCode = e instanceof HttpError ? e.status : 502;
-      return sendJson(res, statusCode, { error: e instanceof Error ? e.message : 'Request failed' });
+      return sendError(res, e);
     }
   };
 }

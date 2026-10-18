@@ -1,0 +1,205 @@
+import { createPublicKey, verify } from 'node:crypto';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { Alert } from '../shared/alerts.ts';
+import { AlertService } from './alertService.ts';
+import { createAlertsApi } from './alertsApi.ts';
+import type { PriceListener, PriceSource } from './prices.ts';
+import { PushService, generateVapid, vapidJwt } from './push.ts';
+
+const tempDir = () => mkdtempSync(join(tmpdir(), 'tickr-test-'));
+
+const alert = (over: Partial<Alert> = {}): Alert => ({
+  id: 'a1',
+  symbol: 'BINANCE:BTCUSDT',
+  condition: 'cross',
+  price: 100,
+  repeat: false,
+  active: true,
+  created: 1,
+  ...over,
+});
+
+class FakeSource implements PriceSource {
+  symbols: string[] = [];
+  readonly emit: PriceListener;
+  constructor(emit: PriceListener) {
+    this.emit = emit;
+  }
+  setSymbols(ids: string[]) {
+    this.symbols = ids;
+  }
+  close() {}
+}
+
+function service(dataDir = tempDir()) {
+  const sources: Record<string, FakeSource> = {};
+  let notified = 0;
+  const s = new AlertService({
+    dataDir,
+    sources: {
+      crypto: (onPrice) => (sources.crypto = new FakeSource(onPrice)),
+      us: (onPrice) => (sources.us = new FakeSource(onPrice)),
+    },
+    notify: async () => notified++,
+  });
+  return { s, sources, dataDir, notified: () => notified };
+}
+
+describe('VAPID', () => {
+  it('signs an ES256 JWT that verifies against the public key', () => {
+    const vapid = generateVapid();
+    const jwt = vapidJwt('https://push.example.com/send/abc', vapid, 'mailto:me@example.com', 1_000_000);
+    const [header, claims, signature] = jwt.split('.');
+    expect(JSON.parse(Buffer.from(header, 'base64url').toString())).toEqual({ typ: 'JWT', alg: 'ES256' });
+    expect(JSON.parse(Buffer.from(claims, 'base64url').toString())).toEqual({
+      aud: 'https://push.example.com',
+      exp: 1000 + 12 * 3600,
+      sub: 'mailto:me@example.com',
+    });
+    const raw = Buffer.from(vapid.publicKey, 'base64url');
+    expect(raw.length).toBe(65);
+    expect(raw[0]).toBe(4);
+    const key = createPublicKey({
+      key: { kty: 'EC', crv: 'P-256', x: raw.subarray(1, 33).toString('base64url'), y: raw.subarray(33).toString('base64url') },
+      format: 'jwk',
+    });
+    const sig = Buffer.from(signature, 'base64url');
+    expect(sig.length).toBe(64);
+    expect(verify('sha256', Buffer.from(`${header}.${claims}`), { key, dsaEncoding: 'ieee-p1363' }, sig)).toBe(true);
+  });
+
+  it('keeps its key across restarts and drops gone subscriptions', async () => {
+    const dir = tempDir();
+    const calls: { url: string; headers: Record<string, string> }[] = [];
+    const send = (async (url: string, init: { headers: Record<string, string> }) => {
+      calls.push({ url, headers: init.headers });
+      return new Response(null, { status: url.includes('gone') ? 410 : 201 });
+    }) as unknown as typeof fetch;
+    const push = new PushService(dir, 'mailto:me@example.com', send);
+    await push.add({ endpoint: 'https://push.example.com/ok' });
+    await push.add({ endpoint: 'https://push.example.com/gone' });
+    expect(await push.notify()).toBe(1);
+    expect(push.count).toBe(1);
+    expect(calls[0].headers.Authorization).toMatch(new RegExp(`^vapid t=[\\w-]+\\.[\\w-]+\\.[\\w-]+, k=${push.publicKey}$`));
+    expect(calls[0].headers.TTL).toBe('86400');
+    await new Promise((r) => setTimeout(r, 20));
+    const again = new PushService(dir, 'mailto:me@example.com', send);
+    expect(again.publicKey).toBe(push.publicKey);
+    expect(again.count).toBe(1);
+  });
+});
+
+describe('AlertService', () => {
+  it('subscribes each market source to its active alert symbols', () => {
+    const { s, sources } = service();
+    s.replace([
+      alert({ id: 'a', symbol: 'BINANCE:BTCUSDT' }),
+      alert({ id: 'b', symbol: 'NASDAQ:AAPL' }),
+      alert({ id: 'c', symbol: 'BINANCE:ETHUSDT', active: false }),
+    ]);
+    expect(sources.crypto.symbols).toEqual(['BINANCE:BTCUSDT']);
+    expect(sources.us.symbols).toEqual(['NASDAQ:AAPL']);
+  });
+
+  it('fires from live prices, persists the result, broadcasts and pushes', async () => {
+    const { s, sources, dataDir, notified } = service();
+    const events: string[] = [];
+    s.subscribe((event) => events.push(event));
+    s.replace([alert({ message: 'note' })]);
+    sources.crypto.emit('BINANCE:BTCUSDT', 99);
+    sources.crypto.emit('BINANCE:BTCUSDT', 101);
+    const { alerts, log } = s.snapshot();
+    expect(alerts[0].active).toBe(false);
+    expect(alerts[0].fired).toBeTypeOf('number');
+    expect(log[0]).toMatchObject({ alertId: 'a1', text: 'BTCUSDT crossing 100.00', price: 101, message: 'note' });
+    expect(events).toEqual(['alerts', 'fired', 'alerts']);
+    expect(notified()).toBe(1);
+    expect(sources.crypto.symbols).toEqual([]);
+
+    await s.flush();
+    expect(JSON.parse(readFileSync(join(dataDir, 'alerts.json'), 'utf8'))[0].active).toBe(false);
+    const reloaded = service(dataDir).s.snapshot();
+    expect(reloaded.log[0].alertId).toBe('a1');
+  });
+
+  it('forgets the last price of symbols it stops watching', () => {
+    const { s, sources } = service();
+    s.replace([alert()]);
+    sources.crypto.emit('BINANCE:BTCUSDT', 90);
+    s.replace([alert({ active: false })]);
+    s.replace([alert()]);
+    sources.crypto.emit('BINANCE:BTCUSDT', 110);
+    expect(s.snapshot().log).toEqual([]);
+  });
+});
+
+describe('alerts API', () => {
+  let server: Server | null = null;
+  afterEach(() => server?.close());
+
+  async function start() {
+    const dir = tempDir();
+    const { s } = service(dir);
+    const push = new PushService(dir, 'mailto:me@example.com', (async () => new Response(null, { status: 201 })) as unknown as typeof fetch);
+    const handle = createAlertsApi(s, push);
+    server = createServer((req, res) => {
+      void handle(req, res).then((handled) => {
+        if (!handled) res.writeHead(418).end();
+      });
+    });
+    await new Promise<void>((r) => server!.listen(0, '127.0.0.1', r));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    return { base, s, push };
+  }
+
+  const put = (base: string, body: unknown) =>
+    fetch(`${base}/api/alerts`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+  it('validates and replaces alerts', async () => {
+    const { base } = await start();
+    expect((await put(base, [alert()])).status).toBe(200);
+    expect(((await (await fetch(`${base}/api/alerts`)).json()) as { alerts: Alert[] }).alerts).toHaveLength(1);
+    expect((await put(base, [alert({ price: -1 })])).status).toBe(400);
+    expect((await put(base, [alert({ symbol: 'nope' })])).status).toBe(400);
+    expect((await put(base, [alert(), alert()])).status).toBe(400);
+    expect((await put(base, { not: 'a list' })).status).toBe(400);
+    expect((await fetch(`${base}/api/alerts`, { method: 'PUT', body: '{' })).status).toBe(400);
+    expect((await fetch(`${base}/api/alerts`, { method: 'PUT', body: 'x'.repeat(1_100_000) })).status).toBe(413);
+    expect((await fetch(`${base}/api/alerts`, { method: 'POST' })).status).toBe(405);
+    expect((await fetch(`${base}/api/alerts/nope`)).status).toBe(404);
+    expect((await fetch(`${base}/elsewhere`)).status).toBe(418);
+  });
+
+  it('stores push subscriptions and serves the key', async () => {
+    const { base, push } = await start();
+    expect(((await (await fetch(`${base}/api/push/key`)).json()) as { key: string }).key).toBe(push.publicKey);
+    const sub = (endpoint: string, method = 'POST') =>
+      fetch(`${base}/api/push/subscription`, { method, body: JSON.stringify({ endpoint, keys: { p256dh: 'x', auth: 'y' } }) });
+    expect((await sub('http://insecure.example.com')).status).toBe(400);
+    expect((await sub('https://push.example.com/1')).status).toBe(201);
+    expect(push.count).toBe(1);
+    expect((await sub('https://push.example.com/1', 'DELETE')).status).toBe(200);
+    expect(push.count).toBe(0);
+  });
+
+  it('streams a snapshot and fired events', async () => {
+    const { base, s } = await start();
+    s.replace([alert({ condition: 'above' })]);
+    const res = await fetch(`${base}/api/alerts/stream`);
+    const reader = res.body!.getReader();
+    const text = async () => new TextDecoder().decode((await reader.read()).value);
+    let received = '';
+    while (!received.includes('event: snapshot')) received += await text();
+    expect(received).toContain('"condition":"above"');
+    s.replace([alert({ condition: 'above', price: 50 })]);
+    received = '';
+    while (!received.includes('event: alerts')) received += await text();
+    expect(received).toContain('"price":50');
+    await reader.cancel();
+  });
+});

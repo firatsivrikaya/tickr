@@ -4,7 +4,7 @@ Rules for anyone (human or AI agent) working on tickr.
 
 ## What this is
 
-A self-hosted market charting app. The chart engine is written from scratch on Canvas 2D. Crypto data comes from Binance's public API. US stocks come from Alpaca through our own small server (`server/`), which holds the API keys. Every source sits behind the `DataFeed` interface.
+A self-hosted market charting app. The chart engine is written from scratch on Canvas 2D. Crypto data comes from Binance's public API. US stocks come from Alpaca through our own small server (`server/`), which holds the API keys. Every source sits behind the `DataFeed` interface. The server also evaluates price alerts around the clock and sends Web Push notifications, so alerts fire with the browser closed.
 
 ## Product principles
 
@@ -61,7 +61,8 @@ src/
   store.ts      localStorage persistence and settings migrations
   main.ts       App wiring
 shared/         Wire types shared by the browser and the server
-server/         Stocks API: Alpaca client, streaming hub, HTTP routes, production server
+server/         Stocks API (Alpaca client, streaming hub), alert service + Web Push, HTTP routes, production server
+public/sw.js    Service worker that shows push notifications for fired alerts
 ```
 
 ## Conventions
@@ -76,6 +77,7 @@ server/         Stocks API: Alpaca client, streaming hub, HTTP routes, productio
   - To expose an indicator, add it to `INDICATORS` in `registry.ts`. `runner.test.ts` then automatically checks that incremental updates match a full recompute.
 - **Data sources** implement `DataFeed`. Symbols are ids such as `BINANCE:BTCUSDT` or `NASDAQ:AAPL`, and `CompositeFeed` routes them by market. Nothing outside `src/data/` may know which provider is in use.
 - **Server code** (`server/`) runs on Node's built-in TypeScript support with no build step, so use erasable syntax only (no parameter properties or enums) and import with explicit `.ts` extensions. API keys stay on the server and never reach the browser.
+- **Alerts:** the pure logic lives in `shared/alerts.ts` and runs in both places. When `/api/alerts` is reachable the server is the source of truth and the only evaluator; the browser evaluates locally only on a static deploy without the server, so an alert never fires twice. Server state (alerts, log, VAPID keys, push subscriptions) is JSON under `data/` (`TICKR_DATA_DIR`), which git ignores.
 - **Drawings** are stored in time/price space, never in bar indices or pixels, so they survive history loads, zoom and timeframe changes.
 - **Storage:** wrap every `localStorage` access in try/catch. The app must work when storage is unavailable.
 - **Rendering:** request repaints through `invalidate()`. Don't call `render()` directly, except on resize, where the canvas is cleared and must be repainted synchronously.

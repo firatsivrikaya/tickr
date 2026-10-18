@@ -1,21 +1,21 @@
 import { configDefaults } from 'vitest/config';
-import { defineConfig, loadEnv, type Connect } from 'vite';
-import { createStocksApi } from './server/api.ts';
-import { stockConfig } from './server/config.ts';
+import { defineConfig, loadEnv, type Connect, type PreviewServer, type ViteDevServer } from 'vite';
+import { createApp } from './server/app.ts';
+import { appOptions } from './server/config.ts';
 
 export default defineConfig(({ mode }) => {
-  const handle = createStocksApi(stockConfig(loadEnv(mode, process.cwd(), 'ALPACA_')));
-  const middleware: Connect.NextHandleFunction = (req, res, next) => {
-    handle(req, res).then((handled) => handled || next(), next);
+  // Created lazily: `vite build` and Vitest load this config too, and must not open sockets or touch data.
+  const attach = (server: ViteDevServer | PreviewServer) => {
+    if (process.env.VITEST) return;
+    const app = createApp(appOptions(loadEnv(mode, process.cwd(), ['ALPACA_', 'TICKR_'])));
+    const middleware: Connect.NextHandleFunction = (req, res, next) => {
+      app.handle(req, res).then((handled) => handled || next(), next);
+    };
+    server.middlewares.use(middleware);
+    server.httpServer?.on('close', app.close);
   };
   return {
     test: { exclude: [...configDefaults.exclude, '.claude/**'] },
-    plugins: [
-      {
-        name: 'tickr-stocks-api',
-        configureServer: (server) => void server.middlewares.use(middleware),
-        configurePreviewServer: (server) => void server.middlewares.use(middleware),
-      },
-    ],
+    plugins: [{ name: 'tickr-api', configureServer: attach, configurePreviewServer: attach }],
   };
 });

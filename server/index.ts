@@ -1,8 +1,8 @@
 import { readFile, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, join, resolve, sep } from 'node:path';
-import { createStocksApi } from './api.ts';
-import { loadEnvFiles, stockConfig } from './config.ts';
+import { createApp } from './app.ts';
+import { appOptions, loadEnvFiles } from './config.ts';
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -16,8 +16,9 @@ const TYPES: Record<string, string> = {
 };
 
 loadEnvFiles();
-const config = stockConfig();
-const api = createStocksApi(config);
+const options = appOptions(process.env, resolve(import.meta.dirname, '..'));
+const config = options.stocks;
+const api = createApp(options).handle;
 const root = resolve(import.meta.dirname, '..', 'dist');
 const port = Number(process.env.PORT) || 8787;
 const host = process.env.HOST || '127.0.0.1';

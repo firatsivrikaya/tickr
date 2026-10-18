@@ -1,0 +1,70 @@
+import { isAlert, type Alert } from '../shared/alerts.ts';
+import type { AlertService } from './alertService.ts';
+import { HttpError, openEventStream, readJson, sendError, sendJson, type Handler } from './http.ts';
+import { isSubscription, type PushService } from './push.ts';
+
+const MAX_ALERTS = 10_000;
+
+function parseAlerts(body: unknown): Alert[] {
+  if (!Array.isArray(body) || body.length > MAX_ALERTS || !body.every(isAlert)) throw new HttpError(400, 'Invalid alerts');
+  const ids = new Set(body.map((a) => a.id));
+  if (ids.size !== body.length) throw new HttpError(400, 'Duplicate alert ids');
+  return body.map(({ id, symbol, condition, price, repeat, active, message, created, fired }) => ({
+    id,
+    symbol,
+    condition,
+    price,
+    repeat,
+    active,
+    message,
+    created,
+    fired,
+  }));
+}
+
+export function createAlertsApi(service: AlertService, push: PushService): Handler {
+  return async function handle(req, res) {
+    const url = new URL(req.url ?? '/', 'http://localhost');
+    const path = url.pathname;
+    if (path !== '/api/alerts' && !path.startsWith('/api/alerts/') && !path.startsWith('/api/push/')) return false;
+    const route = `${req.method} ${path}`;
+    try {
+      switch (route) {
+        case 'GET /api/alerts':
+          return sendJson(res, 200, service.snapshot());
+        case 'PUT /api/alerts':
+          return sendJson(res, 200, { alerts: service.replace(parseAlerts(await readJson(req))) });
+        case 'DELETE /api/alerts/log':
+          service.clearLog();
+          return sendJson(res, 200, { log: [] });
+        case 'GET /api/alerts/latest':
+          return sendJson(res, 200, service.latest());
+        case 'GET /api/alerts/stream': {
+          let unsubscribe = () => {};
+          const send = openEventStream(req, res, () => unsubscribe());
+          send('snapshot', service.snapshot());
+          unsubscribe = service.subscribe(send);
+          return true;
+        }
+        case 'GET /api/push/key':
+          return sendJson(res, 200, { key: push.publicKey });
+        case 'POST /api/push/subscription': {
+          const body = await readJson(req, 16_384);
+          if (!isSubscription(body)) throw new HttpError(400, 'Invalid push subscription');
+          await push.add(body);
+          return sendJson(res, 201, { ok: true });
+        }
+        case 'DELETE /api/push/subscription': {
+          const body = await readJson(req, 16_384);
+          if (!isSubscription(body)) throw new HttpError(400, 'Invalid push subscription');
+          await push.remove(body.endpoint);
+          return sendJson(res, 200, { ok: true });
+        }
+      }
+      const known = ['/api/alerts', '/api/alerts/log', '/api/alerts/latest', '/api/alerts/stream', '/api/push/key', '/api/push/subscription'];
+      throw new HttpError(known.includes(path) ? 405 : 404, known.includes(path) ? 'Method not allowed' : 'Not found');
+    } catch (e) {
+      return sendError(res, e);
+    }
+  };
+}

@@ -1,5 +1,6 @@
 import './styles.css';
-import { AlertEngine, CONDITIONS, type Alert, type AlertEvent } from './alerts';
+import type { Alert, AlertEvent } from './alerts';
+import { AlertSync } from './alertSync';
 import { Chart, type ChartContextInfo, type ChartType } from './chart/Chart';
 import { newId, type Tool } from './chart/drawings';
 import type { LegendAction } from './chart/legend';
@@ -9,20 +10,10 @@ import { BinanceFeed } from './data/binance';
 import { CompositeFeed } from './data/composite';
 import { newYorkDay, utcDay } from './data/sessions';
 import { StocksFeed } from './data/stocks';
-import { parseSymbol } from './data/symbols';
+import { parseSymbol, qualify } from './data/symbols';
 import { INTERVAL_MS, INTERVALS, type Candle, type ConnectionState, type DataFeed } from './data/types';
 import { defaultParams, indicatorById, type ComputeContext, type IndicatorInstance } from './indicators/registry';
-import {
-  loadAlertLog,
-  loadAlerts,
-  loadDrawings,
-  loadSettings,
-  saveAlertLog,
-  saveAlerts,
-  saveDrawings,
-  saveSettings,
-  type LineTool,
-} from './store';
+import { loadDrawings, loadSettings, saveDrawings, saveSettings, type LineTool } from './store';
 import { AlertDialog } from './ui/alertDialog';
 import { AlertsPanel } from './ui/alertsPanel';
 import { chime, desktopNotify, ensureNotificationPermission, toast } from './ui/notify';
@@ -44,6 +35,12 @@ const stocks = new StocksFeed();
 const feed: DataFeed = new CompositeFeed({ crypto: new BinanceFeed(), us: stocks });
 const settings = loadSettings();
 const persist = () => saveSettings(settings);
+const linkedSymbol = new URLSearchParams(location.search).get('symbol');
+if (linkedSymbol) {
+  settings.symbol = qualify(linkedSymbol.toUpperCase());
+  persist();
+  history.replaceState(null, '', location.pathname);
+}
 
 const chart = new Chart($('#chart'), {
   onNeedHistory: () => void loadHistory(),
@@ -363,23 +360,26 @@ const watchlist = new Watchlist($('#watchlist'), feed, {
   prompt: (title, initial) => promptDialog(promptEl, title, initial),
 });
 
-let alerts: Alert[] = loadAlerts();
-let alertLog: AlertEvent[] = loadAlertLog();
-let alertFeedKey = '';
-let unsubscribeAlertFeed = () => {};
+const alertSync = new AlertSync(feed, {
+  onChange: (list, log) => {
+    alerts = list;
+    alertLog = log;
+    renderAlerts();
+    syncAlertLines();
+  },
+  onFire: (event) => notifyFired(event),
+  onError: (message) => toast('Alerts', message),
+});
+let alerts: Alert[] = alertSync.alerts;
+let alertLog: AlertEvent[] = alertSync.log;
 const alertDialog = new AlertDialog($<HTMLDialogElement>('#alert-dialog'));
-const alertEngine = new AlertEngine(fireAlert);
 const alertsPanel = new AlertsPanel($('.side-pane[data-pane=alerts]'), {
   onOpen: selectSymbol,
   onToggle: (id) => toggleAlert(id),
   onEdit: (id) => void editAlert(id),
   onDelete: (id) => deleteAlert(id),
   onNew: () => void createAlert(),
-  onClearLog: () => {
-    alertLog = [];
-    saveAlertLog(alertLog);
-    renderAlerts();
-  },
+  onClearLog: () => alertSync.clearLog(),
 });
 
 function syncAlertLines() {
@@ -393,16 +393,7 @@ function renderAlerts() {
 }
 
 function setAlerts(next: Alert[]) {
-  alerts = next;
-  saveAlerts(alerts);
-  renderAlerts();
-  syncAlertLines();
-  const symbols = [...new Set(alerts.filter((a) => a.active).map((a) => a.symbol))].sort();
-  if (symbols.join() === alertFeedKey) return;
-  alertFeedKey = symbols.join();
-  unsubscribeAlertFeed();
-  for (const s of symbols) alertEngine.forget(s);
-  unsubscribeAlertFeed = feed.subscribeTickers(symbols, (t) => alertEngine.check(alerts, t.symbol, t.price));
+  alertSync.set(next);
 }
 
 function updateAlert(id: string, change: (a: Alert) => Alert) {
@@ -414,7 +405,7 @@ const deleteAlert = (id: string) => setAlerts(alerts.filter((a) => a.id !== id))
 
 async function createAlert(price = chart.lastCandle()?.close) {
   if (price === undefined) return;
-  void ensureNotificationPermission();
+  void ensureNotificationPermission().then(() => alertSync.enablePush());
   const alert = await alertDialog.open(settings.symbol, price);
   if (alert) setAlerts([...alerts, alert]);
 }
@@ -426,18 +417,17 @@ async function editAlert(id: string) {
   if (alert) updateAlert(id, () => alert);
 }
 
-function fireAlert(alert: Alert, price: number, now: number) {
-  const ticker = parseSymbol(alert.symbol).ticker;
-  const text = `${ticker} ${CONDITIONS[alert.condition].toLowerCase()} ${formatPrice(alert.price, pricePrecision(alert.price))}`;
-  alertLog = [{ alertId: alert.id, symbol: alert.symbol, text, price, time: now }, ...alertLog].slice(0, 100);
-  saveAlertLog(alertLog);
-  updateAlert(alert.id, (a) => ({ ...a, fired: now, active: a.repeat }));
-  const body = alert.message ?? `Price ${formatPrice(price, pricePrecision(price))}`;
-  const open = () => selectSymbol(alert.symbol);
-  toast(text, body, open);
-  desktopNotify(text, body, open);
+function notifyFired(event: AlertEvent) {
+  const body = event.message ?? `Price ${formatPrice(event.price, pricePrecision(event.price))}`;
+  const open = () => selectSymbol(event.symbol);
+  toast(event.text, body, open);
+  if (!alertSync.pushActive) desktopNotify(event.text, body, open);
   chime();
 }
+
+navigator.serviceWorker?.addEventListener('message', (e: MessageEvent<{ type?: string; symbol?: string }>) => {
+  if (e.data?.type === 'open-symbol' && e.data.symbol) selectSymbol(e.data.symbol);
+});
 
 for (const tab of document.querySelectorAll<HTMLElement>('.side-tabs [data-pane]')) {
   tab.addEventListener('click', () => {
@@ -552,7 +542,7 @@ window.addEventListener('keydown', (e) => {
 applyTheme();
 applySidebar();
 applyMagnet();
-setAlerts(alerts);
+void alertSync.start();
 renderIntervals();
 renderTools('cursor');
 chart.setChartType(settings.chartType);

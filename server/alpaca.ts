@@ -1,6 +1,7 @@
 import { TIMEFRAMES, type WireAsset, type WireBar, type WireQuote } from '../shared/stocks.ts';
 import { newYorkDay } from '../src/data/sessions.ts';
 import type { StockConfig } from './config.ts';
+import { HttpError } from './http.ts';
 
 const MINUTE = 60_000;
 const SNAPSHOT_BATCH = 200;
@@ -28,15 +29,6 @@ interface RawAsset {
   exchange: string;
   status: string;
   tradable: boolean;
-}
-
-export class HttpError extends Error {
-  readonly status: number;
-
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
 }
 
 const toWire = (b: RawBar): WireBar => ({ t: Date.parse(b.t), o: b.o, h: b.h, l: b.l, c: b.c, v: b.v });
