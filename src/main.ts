@@ -18,7 +18,7 @@ import { createFeeds } from './data/feeds';
 import { intervalLabel, intervalMs, intervalName, parseInterval, type Interval } from './data/intervals';
 import { parseSymbol, qualify } from './data/symbols';
 import { defaultParams, indicatorById, type IndicatorInstance } from './indicators/registry';
-import { LAYOUTS, MAX_PANES, areaName, layoutIcon, paneCount, planDrop, zoneAt, type DropZone } from './layouts';
+import { LAYOUTS, MAX_PANES, areaName, layoutIcon, paneCount, planClose, planDrop, zoneAt, type DropZone } from './layouts';
 import { Pane, type PaneHost } from './pane';
 import {
   loadLayouts,
@@ -138,6 +138,7 @@ const host: PaneHost = {
   alertLines: (symbol) => alerts.filter((a) => a.symbol === symbol).map(({ id, price, active }) => ({ id, price, active })),
   connectStocks: () => connectStocks.open(),
   searchSymbol: (query) => search.open(selectSymbol, query),
+  closePane: (pane) => closePane(pane),
   toast,
 };
 
@@ -242,6 +243,7 @@ function deleteLayout(target: SavedLayout) {
 
 function arrangePanes() {
   panesEl.dataset.layout = settings.layout;
+  panesEl.classList.toggle('multi', panes.length > 1);
   panesEl.style.gridTemplate = LAYOUTS[settings.layout].template;
   panes.forEach((p, i) => (p.root.style.gridArea = areaName(i)));
 }
@@ -316,17 +318,40 @@ function dropSymbol(symbol: string, index: number, zone: DropZone) {
   }
   const fresh = new Pane(panesEl, paneSettings({ ...structuredClone(source.settings), symbol, comparisons: [] }), host);
   applySharedOptions(fresh);
-  panes = plan.slots.map((slot) => (slot === 'new' ? fresh : panes[slot]));
-  settings.panes = panes.map((p) => p.settings);
-  settings.layout = plan.layout;
   if (settings.syncSymbol) {
     settings.syncSymbol = false;
     toast('Symbol sync turned off', 'Each chart now keeps its own symbol.');
   }
+  rearrange(plan.layout, plan.slots.map((slot) => (slot === 'new' ? fresh : panes[slot])), fresh);
+  void fresh.load();
+}
+
+function closePane(pane: Pane) {
+  const index = panes.indexOf(pane);
+  const plan = planClose(settings.layout, index);
+  if (!plan) return;
+  const before = { layout: settings.layout, order: [...panes] };
+  const closedSettings = structuredClone(pane.settings);
+  const wasActive = pane === active();
+  pane.destroy();
+  rearrange(plan.layout, plan.slots.map((slot) => before.order[slot as number]), wasActive ? undefined : active());
+  undoToast(`Closed ${parseSymbol(closedSettings.symbol).ticker} chart`, () => {
+    const survivors = before.order.filter((p) => p !== pane);
+    if (survivors.length !== panes.length || survivors.some((p) => !panes.includes(p))) return;
+    const restored = new Pane(panesEl, paneSettings(closedSettings), host);
+    applySharedOptions(restored);
+    void restored.load();
+    rearrange(before.layout, before.order.map((p) => (p === pane ? restored : p)), restored);
+  });
+}
+
+function rearrange(layout: Layout, order: Pane[], focus = order[0]) {
+  panes = order;
+  settings.panes = panes.map((p) => p.settings);
+  settings.layout = layout;
   arrangePanes();
   activePane = null;
-  activate(fresh);
-  void fresh.load();
+  activate(focus);
   persist();
 }
 
@@ -1016,6 +1041,7 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
     );
   }
   items.push({ label: 'Reset chart view', hint: 'Alt+R', action: () => chart.resetView() });
+  if (panes.length > 1) items.push({ label: 'Close chart', action: () => closePane(pane) });
   items.push({ label: 'Keyboard shortcuts', hint: '?', action: () => shortcutsEl.showModal() });
   if (price !== undefined) {
     const text = formatPrice(price, info.precision);

@@ -156,3 +156,23 @@ export function planDrop(layout: Layout, target: number, zone: DropZone): DropPl
   }
   return best?.plan ?? null;
 }
+
+const centreDistance = (a: Rect, b: Rect) => Math.hypot(a.x + a.w / 2 - (b.x + b.w / 2), a.y + a.h / 2 - (b.y + b.h / 2));
+
+// After closing a pane, the remaining panes keep their relative positions: pick the layout with one cell fewer and
+// the arrangement whose cell centres sit closest to where those panes were.
+export function planClose(layout: Layout, closed: number): DropPlan | null {
+  const cells = LAYOUTS[layout].cells;
+  if (cells.length < 2 || !cells[closed]) return null;
+  const remaining = cells.map((c, i) => ({ c, i })).filter((p) => p.i !== closed);
+  let best: { plan: DropPlan; cost: number } | null = null;
+  for (const [name, def] of Object.entries(LAYOUTS) as [Layout, LayoutDef][]) {
+    if (def.cells.length !== remaining.length) continue;
+    const orders = remaining.length > 4 ? [readingOrder(remaining.map((p) => p.c))] : permutations(remaining.length);
+    for (const order of orders) {
+      const cost = order.reduce((sum, item, slot) => sum + centreDistance(def.cells[slot], remaining[item].c), 0);
+      if (!best || cost < best.cost - 1e-9) best = { plan: { layout: name, slots: order.map((i) => remaining[i].i) }, cost };
+    }
+  }
+  return best?.plan ?? null;
+}

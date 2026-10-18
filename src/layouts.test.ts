@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LAYOUTS, paneCount, planDrop, zoneAt, type Layout } from './layouts';
+import { LAYOUTS, paneCount, planClose, planDrop, zoneAt, type Layout } from './layouts';
 
 describe('layouts', () => {
   it('have cells that tile the unit square', () => {
@@ -57,5 +57,22 @@ describe('planDrop', () => {
     expect(plan('4', 3, 'right')?.layout).toBe('5');
     expect(plan('4', 3, 'right')?.slots).toHaveLength(5);
     expect(plan('16', 0, 'left')).toBeNull();
+  });
+});
+
+describe('planClose', () => {
+  it('keeps the remaining charts where they were', () => {
+    expect(planClose('2v', 0)).toEqual({ layout: '1', slots: [1] });
+    expect(planClose('3', 2)).toEqual({ layout: '2v', slots: [0, 1] });
+    expect(planClose('3', 0)).toEqual({ layout: '2h', slots: [1, 2] });
+    // In a 2×2 grid both neighbours of the closed chart fit equally well; the first candidate takes the space.
+    expect(planClose('4', 3)).toEqual({ layout: '3r', slots: [0, 1, 2] });
+    expect(planClose('4', 0)).toEqual({ layout: '3', slots: [2, 1, 3] });
+    expect(planClose('3v', 1)).toEqual({ layout: '2v', slots: [0, 2] });
+    expect(planClose('6', 5)?.slots).toEqual([0, 1, 2, 3, 4]);
+  });
+
+  it('has nothing to do for a single chart', () => {
+    expect(planClose('1', 0)).toBeNull();
   });
 });

@@ -477,6 +477,28 @@ select option {
   min-height: 0;
 }
 
+.pane-close {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 5;
+  display: none;
+  width: 24px;
+  height: 24px;
+  background: var(--panel);
+  color: var(--muted);
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+.pane-close:hover {
+  color: var(--text);
+}
+
+.panes.multi .pane:hover .pane-close,
+.panes.multi .pane:focus-within .pane-close {
+  display: inline-flex;
+}
+
 .drop-preview {
   position: absolute;
   z-index: 20;
