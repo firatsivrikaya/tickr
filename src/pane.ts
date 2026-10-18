@@ -5,14 +5,31 @@ import type { LegendAction } from './chart/legend';
 import { newYorkDay, utcDay } from './data/sessions';
 import type { StocksFeed } from './data/stocks';
 import { parseSymbol } from './data/symbols';
-import { INTERVAL_MS, type Candle, type ConnectionState, type DataFeed, type Interval } from './data/types';
+import {
+  FeedError,
+  INTERVAL_MS,
+  feedErrorKind,
+  type Candle,
+  type ConnectionState,
+  type DataFeed,
+  type Interval,
+} from './data/types';
 import type { ComputeContext, IndicatorInstance } from './indicators/registry';
 import { loadDrawings, type PaneSettings } from './store';
 import { canvasBlob, copyImage, download, fileStem, toCsv } from './export';
 import { Replay } from './ui/replay';
 
 const PAGE_SIZE = 1000;
+const RETRY_MIN_MS = 2000;
+const RETRY_MAX_MS = 60_000;
 const COMPARE_COLORS = ['#f0883e', '#a78bfa', '#2fa4a9', '#e05fa0', '#f0b429', '#5b8def', '#33c48d'];
+
+export type PaneStatus = ConnectionState | 'unavailable';
+
+interface ErrorAction {
+  label: string;
+  run: () => void;
+}
 
 export interface PaneHost {
   feed: DataFeed;
@@ -32,6 +49,7 @@ export interface PaneHost {
   onReplayChange(pane: Pane): void;
   alertLines(symbol: string): AlertLine[];
   connectStocks(): void;
+  searchSymbol(query: string): void;
   toast(title: string, body: string): void;
 }
 
@@ -39,7 +57,7 @@ export class Pane {
   readonly root: HTMLElement;
   readonly chart: Chart;
   readonly replay: Replay;
-  status: ConnectionState = 'connecting';
+  status: PaneStatus = 'connecting';
   canUndo = false;
   canRedo = false;
   private readonly errorEl: HTMLElement;
@@ -49,6 +67,8 @@ export class Pane {
   private historyBusy = false;
   private historyDone = false;
   private backfilling = false;
+  private retryTimer: ReturnType<typeof setTimeout> | undefined;
+  private retryDelay = RETRY_MIN_MS;
 
   constructor(
     parent: HTMLElement,
@@ -153,6 +173,7 @@ export class Pane {
 
   destroy() {
     this.loadToken++;
+    clearTimeout(this.retryTimer);
     this.unsubscribeLive();
     this.unsubscribeComparisons.forEach((u) => u());
     this.replay.reset();
@@ -160,8 +181,17 @@ export class Pane {
     this.root.remove();
   }
 
-  async load() {
+  retryNow() {
+    if (this.retryTimer === undefined) return;
+    this.retryDelay = RETRY_MIN_MS;
+    void this.load(true);
+  }
+
+  async load(retrying = false) {
     const token = ++this.loadToken;
+    clearTimeout(this.retryTimer);
+    this.retryTimer = undefined;
+    if (!retrying) this.retryDelay = RETRY_MIN_MS;
     const { symbol, interval } = this.settings;
     if (this.replay.active) {
       this.replay.reset();
@@ -183,7 +213,7 @@ export class Pane {
     try {
       const candles = await this.host.feed.fetchCandles(symbol, interval, { limit: PAGE_SIZE });
       if (token !== this.loadToken) return;
-      if (candles.length === 0) throw new Error('No data returned for this symbol.');
+      if (candles.length === 0) throw new FeedError('not-found', 'No data returned for this symbol.');
       this.historyDone = candles.length < PAGE_SIZE;
       this.chart.setData(candles, this.context());
       this.host.onTitle(this, candles[candles.length - 1]);
@@ -197,18 +227,37 @@ export class Pane {
       void this.loadComparisons();
     } catch (err) {
       if (token !== this.loadToken) return;
-      this.setStatus('closed');
       const problem = market === 'us' ? await this.host.stocks.problem() : null;
       if (token !== this.loadToken) return;
-      if (problem?.connect) {
-        this.showError(`${ticker} needs US stock data`, problem.message, {
-          label: 'Connect US stocks…',
-          run: () => this.host.connectStocks(),
-        });
-      } else {
-        this.showError(`Couldn't load ${symbol}`, err instanceof Error ? err.message : String(err));
-      }
+      this.onLoadError(err, ticker, problem);
     }
+  }
+
+  private onLoadError(err: unknown, ticker: string, problem: { message: string; connect: boolean } | null) {
+    const kind = feedErrorKind(err);
+    this.setStatus(kind === 'network' ? 'closed' : 'unavailable');
+    if (problem?.connect) {
+      this.showError(`${ticker} needs US stock data`, problem.message, [
+        { label: 'Connect US stocks…', run: () => this.host.connectStocks() },
+      ]);
+      return;
+    }
+    if (kind === 'not-found') {
+      this.showError(
+        `${ticker} isn't available`,
+        `There's no ${this.settings.interval} data for this symbol. Check the spelling or pick another one.`,
+        [{ label: 'Search symbols', run: () => this.host.searchSymbol(ticker) }],
+      );
+      return;
+    }
+    const detail = kind === 'network' ? 'Check your connection.' : err instanceof Error ? err.message : '';
+    this.showError(
+      kind === 'network' ? "Can't reach the market data" : `Couldn't load ${ticker}`,
+      `${detail} Retrying automatically…`,
+      [{ label: 'Retry now', run: () => this.retryNow() }],
+    );
+    this.retryTimer = setTimeout(() => void this.load(true), this.retryDelay);
+    this.retryDelay = Math.min(this.retryDelay * 2, RETRY_MAX_MS);
   }
 
   addComparison(id: string) {
@@ -231,7 +280,7 @@ export class Pane {
     this.chart.setComparisonHidden(id, !!this.settings.comparisons.find((c) => c.id === id)?.hidden);
   }
 
-  private setStatus(state: ConnectionState) {
+  private setStatus(state: PaneStatus) {
     this.status = state;
     this.host.onStatus(this);
   }
@@ -324,18 +373,19 @@ export class Pane {
     );
   }
 
-  private showError(title: string | null, detail = '', action?: { label: string; run: () => void }) {
+  private showError(title: string | null, detail = '', actions: ErrorAction[] = []) {
     const el = this.errorEl;
     el.hidden = !title;
     if (!title) return;
     el.innerHTML = '<strong></strong><span></span>';
     el.querySelector('strong')!.textContent = title;
     el.querySelector('span')!.textContent = detail;
-    if (!action) return;
-    const button = document.createElement('button');
-    button.className = 'btn primary';
-    button.textContent = action.label;
-    button.addEventListener('click', action.run);
-    el.append(button);
+    for (const action of actions) {
+      const button = document.createElement('button');
+      button.className = 'btn primary';
+      button.textContent = action.label;
+      button.addEventListener('click', action.run);
+      el.append(button);
+    }
   }
 }

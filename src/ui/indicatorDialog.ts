@@ -1,5 +1,5 @@
 import { newId } from '../chart/drawings';
-import { INDICATORS, defaultParams, indicatorById, type IndicatorInstance } from '../indicators/registry';
+import { INDICATORS, POPULAR, defaultParams, indicatorById, type IndicatorDef, type IndicatorInstance } from '../indicators/registry';
 
 export interface IndicatorDialogOptions {
   get(): IndicatorInstance[];
@@ -38,7 +38,7 @@ export class IndicatorDialog {
     });
     this.activeEl.addEventListener('change', (e) => this.onParamChange(e.target as HTMLInputElement));
     dialog.addEventListener('click', (e) => {
-      if (e.target === dialog) dialog.close();
+      if (e.target === dialog || (e.target as HTMLElement).closest('[data-done]')) dialog.close();
     });
   }
 
@@ -115,23 +115,17 @@ export class IndicatorDialog {
     const matches = INDICATORS.filter(
       (d) => !q || d.name.toLowerCase().includes(q) || d.id.includes(q) || d.label(defaultParams(d)).toLowerCase().includes(q),
     );
-    const groups = [...new Set(matches.map((d) => d.group))];
+    const sections: [string, IndicatorDef[]][] = [...new Set(matches.map((d) => d.group))].map((g) => [
+      g,
+      matches.filter((d) => d.group === g),
+    ]);
+    if (!q) sections.unshift(['Popular', POPULAR.map(indicatorById).filter((d) => d !== undefined)]);
     this.catalogEl.innerHTML = matches.length
-      ? groups
+      ? sections
           .map(
-            (g) =>
-              `<h4>${g}</h4>` +
-              matches
-                .filter((d) => d.group === g)
-                .map(
-                  (d) =>
-                    `<button class="ind-item" data-add="${d.id}"><span>${d.name}</span>` +
-                    (d.usage
-                      ? `<small title="Public TradingView scripts using this concept, out of 977 (TA 101)">${d.usage}</small>`
-                      : '') +
-                    '</button>',
-                )
-                .join(''),
+            ([title, defs]) =>
+              `<h4>${title}</h4>` +
+              defs.map((d) => `<button class="ind-item" data-add="${d.id}"><span>${d.name}</span></button>`).join(''),
           )
           .join('')
       : '<p class="ind-empty">No matches</p>';

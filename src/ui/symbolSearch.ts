@@ -2,6 +2,7 @@ import type { Market, SymbolInfo } from '../data/symbols';
 
 export interface SymbolSearchOptions {
   search(query: string): Promise<SymbolInfo[]>;
+  suggestions(): SymbolInfo[];
   stocksProblem(): Promise<{ message: string; connect: boolean } | null>;
   onConnect(): void;
 }
@@ -87,6 +88,12 @@ export class SymbolSearch {
 
   private async query() {
     const id = ++this.request;
+    if (!this.input.value.trim()) {
+      this.results = this.opts.suggestions();
+      this.active = 0;
+      this.render();
+      return;
+    }
     this.list.innerHTML = '<li class="empty">Searching…</li>';
     try {
       const results = await this.opts.search(this.input.value);

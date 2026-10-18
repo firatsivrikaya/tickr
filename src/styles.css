@@ -198,6 +198,16 @@ select option {
   background: var(--panel);
 }
 
+#chart-type {
+  field-sizing: content;
+}
+
+#symbol-label {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
@@ -280,6 +290,18 @@ select option {
   color: var(--muted);
   font: inherit;
   font-size: 11px;
+}
+
+.ctx-menu.has-checks button > span {
+  position: relative;
+  padding-left: 20px;
+}
+
+.ctx-menu [aria-checked='true'] > span::before {
+  content: '✓';
+  position: absolute;
+  left: 2px;
+  color: var(--accent);
 }
 
 .ctx-menu .danger:not(:disabled) {
@@ -446,6 +468,10 @@ select option {
   border-radius: 8px;
   background: var(--panel);
   text-align: center;
+}
+
+.error span {
+  display: block;
 }
 
 .error strong {
@@ -1364,12 +1390,6 @@ select option {
   background: var(--active);
 }
 
-.ind-item small {
-  color: var(--muted);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-}
-
 .ind-empty {
   margin: 6px 4px;
   color: var(--muted);
@@ -1401,11 +1421,6 @@ select option {
   justify-content: flex-end;
   gap: 6px;
   margin-top: 12px;
-}
-
-.prompt-actions .btn[value='ok'] {
-  background: var(--accent);
-  color: #fff;
 }
 
 @media (max-width: 1500px) {

@@ -50,13 +50,13 @@ if (linkedSymbol) {
   history.replaceState(null, '', location.pathname);
 }
 
-const LAYOUTS: Record<Layout, string> = {
-  '1': 'Single chart',
-  '2v': 'Two charts, side by side',
-  '2h': 'Two charts, stacked',
-  '3': 'Three charts',
-  '4': 'Four charts',
-};
+const LAYOUTS: [Layout, string][] = [
+  ['1', 'Single chart'],
+  ['2v', 'Two charts, side by side'],
+  ['2h', 'Two charts, stacked'],
+  ['3', 'Three charts'],
+  ['4', 'Four charts'],
+];
 
 const panesEl = $('#panes');
 let panes: Pane[] = [];
@@ -99,8 +99,11 @@ const host: PaneHost = {
   },
   alertLines: (symbol) => alerts.filter((a) => a.symbol === symbol).map(({ id, price, active }) => ({ id, price, active })),
   connectStocks: () => connectStocks.open(),
+  searchSymbol: (query) => search.open(selectSymbol, query),
   toast,
 };
+
+window.addEventListener('online', () => panes.forEach((p) => p.retryNow()));
 
 function applySharedOptions(pane: Pane) {
   pane.chart.setTheme(settings.theme === 'dark' ? darkTheme : lightTheme);
@@ -151,7 +154,8 @@ function renderStatus() {
   const s = active().status;
   const el = $('#status');
   el.className = `status ${s}`;
-  el.querySelector('span')!.textContent = s === 'open' ? 'Live' : s === 'connecting' ? 'Connecting' : 'Offline';
+  el.querySelector('span')!.textContent =
+    s === 'open' ? 'Live' : s === 'connecting' ? 'Connecting' : s === 'unavailable' ? 'No data' : 'Offline';
 }
 
 function renderUndo() {
@@ -220,15 +224,12 @@ $('#snapshot-btn').addEventListener('click', (e) => {
 
 $('#layout-btn').addEventListener('click', (e) => {
   const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-  const check = (on: boolean) => (on ? '✓ ' : '');
   showContextMenu(r.left, r.bottom + 4, [
-    ...(Object.keys(LAYOUTS) as Layout[]).map((layout) => ({
-      label: `${check(settings.layout === layout)}${LAYOUTS[layout]}`,
-      action: () => setLayout(layout),
-    })),
+    ...LAYOUTS.map(([layout, label]) => ({ label, checked: settings.layout === layout, action: () => setLayout(layout) })),
     'separator',
     {
-      label: `${check(settings.syncSymbol)}Sync symbol across charts`,
+      label: 'Sync symbol across charts',
+      checked: settings.syncSymbol,
       action: () => {
         settings.syncSymbol = !settings.syncSymbol;
         persist();
@@ -236,7 +237,8 @@ $('#layout-btn').addEventListener('click', (e) => {
       },
     },
     {
-      label: `${check(settings.syncCrosshair)}Sync crosshair across charts`,
+      label: 'Sync crosshair across charts',
+      checked: settings.syncCrosshair,
       action: () => {
         settings.syncCrosshair = !settings.syncCrosshair;
         persist();
@@ -473,6 +475,11 @@ $('#theme-btn').addEventListener('click', () => {
 
 const search = new SymbolSearch($<HTMLDialogElement>('#search'), {
   search: (q) => feed.searchSymbols(q),
+  suggestions: () => {
+    const current = settings.watchlists.filter((l) => l.id === settings.activeWatchlist);
+    const lists = [...current, ...settings.watchlists.filter((l) => l.id !== settings.activeWatchlist)];
+    return [...new Set(lists.flatMap((l) => l.symbols))].map((id) => ({ id, ...parseSymbol(id) }));
+  },
   stocksProblem: () => stocks.problem(),
   onConnect: () => connectStocks.open(),
 });
@@ -609,8 +616,8 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
     const toggle = (m: 'log' | 'percent') => chart.setScaleMode(mode === m ? 'linear' : m);
     items.push(
       { label: 'Auto-scale price', action: () => chart.autoScale() },
-      { label: `${mode === 'log' ? '✓ ' : ''}Logarithmic scale`, action: () => toggle('log') },
-      { label: `${mode === 'percent' ? '✓ ' : ''}Percent scale`, action: () => toggle('percent') },
+      { label: 'Logarithmic scale', checked: mode === 'log', action: () => toggle('log') },
+      { label: 'Percent scale', checked: mode === 'percent', action: () => toggle('percent') },
       'separator',
     );
   }

@@ -158,11 +158,11 @@
         <h4>On chart</h4>
         <div class="ind-active"></div>
         <div class="ind-catalog"></div>
-        <p class="menu-note">
-          Numbers show how many of 977 public TradingView scripts use the concept, from
-          <a href="https://ta.cognicode.org" target="_blank" rel="noopener">TA 101</a>.
-        </p>
       </div>
+      <footer class="is-footer">
+        <span class="spacer"></span>
+        <button class="btn primary" data-done>Done</button>
+      </footer>
     </dialog>
 
     <dialog id="ind-settings" class="search is-dialog">
@@ -188,8 +188,8 @@
         <label>Trigger<select name="repeat"><option value="once">Only once</option><option value="every">Every time</option></select></label>
         <label>Message<input name="message" type="text" placeholder="Optional note" autocomplete="off" /></label>
         <div class="prompt-actions">
-          <button class="btn primary" type="submit">Create</button>
           <button class="btn" type="button" data-cancel>Cancel</button>
+          <button class="btn primary" type="submit">Create</button>
         </div>
       </form>
     </dialog>
@@ -207,8 +207,8 @@
         <p class="connect-error" role="alert" hidden></p>
         <p class="menu-note">tickr checks the keys with Alpaca and saves them only in <code>.env.local</code> on this computer.</p>
         <div class="prompt-actions">
-          <button class="btn primary" type="submit">Connect</button>
           <button class="btn" type="button" data-cancel>Cancel</button>
+          <button class="btn primary" type="submit">Connect</button>
         </div>
       </form>
     </dialog>
@@ -218,8 +218,8 @@
         <h3></h3>
         <input type="text" autocomplete="off" spellcheck="false" />
         <div class="prompt-actions">
-          <button class="btn" value="ok">OK</button>
           <button class="btn" type="button" data-cancel>Cancel</button>
+          <button class="btn primary" value="ok">OK</button>
         </div>
       </form>
     </dialog>

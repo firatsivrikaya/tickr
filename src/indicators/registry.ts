@@ -107,7 +107,6 @@ export interface IndicatorDef {
   name: string;
   group: IndicatorGroup;
   overlay: boolean;
-  usage?: number;
   inputs: Input[];
   label(p: Params): string;
   series: SeriesStyle[] | ((p: Params) => SeriesStyle[]);
@@ -188,8 +187,8 @@ function pivotSession(ctx: ComputeContext) {
 }
 
 const MOVING_AVERAGES: IndicatorDef[] = [
-  movingAverage('sma', 'Simple Moving Average', 'SMA', '#f0b429', 20, (p) => new Sma(p.length), { usage: 373 }),
-  movingAverage('ema', 'Exponential Moving Average', 'EMA', '#5b8def', 20, (p) => new Ema(p.length), { usage: 327 }),
+  movingAverage('sma', 'Simple Moving Average', 'SMA', '#f0b429', 20, (p) => new Sma(p.length)),
+  movingAverage('ema', 'Exponential Moving Average', 'EMA', '#5b8def', 20, (p) => new Ema(p.length)),
   movingAverage('wma', 'Weighted Moving Average', 'WMA', '#e0823d', 20, (p) => new Wma(p.length)),
   movingAverage('hma', 'Hull Moving Average', 'HMA', UP, 9, (p) => new Hma(p.length), {
     create: (p) => slopeColored(new Hma(p.length)),
@@ -239,7 +238,6 @@ const MOVING_AVERAGES: IndicatorDef[] = [
     name: 'MA Cross (golden / death cross)',
     group: 'Moving averages',
     overlay: true,
-    usage: 204,
     inputs: [num('fast', 'Fast SMA', 50), num('slow', 'Slow SMA', 200)],
     label: (p) => `SMA ${p.fast}/${p.slow} cross`,
     series: [
@@ -271,7 +269,6 @@ const MOVING_AVERAGES: IndicatorDef[] = [
     name: 'EMA Ribbon (8–89)',
     group: 'Moving averages',
     overlay: true,
-    usage: 327,
     inputs: [],
     label: () => 'EMA ribbon',
     series: [8, 13, 21, 34, 55, 89].map((n, k) => ({
@@ -291,7 +288,6 @@ const TREND_AND_BANDS: IndicatorDef[] = [
     name: 'SuperTrend',
     group: 'Trend & bands',
     overlay: true,
-    usage: 18,
     inputs: [num('atr', 'ATR length', 10), num('mult', 'Multiplier', 3, 0.1)],
     label: (p) => `SuperTrend ${p.atr} ${p.mult}`,
     series: [
@@ -336,7 +332,6 @@ const TREND_AND_BANDS: IndicatorDef[] = [
     name: 'Ichimoku Cloud',
     group: 'Trend & bands',
     overlay: true,
-    usage: 6,
     inputs: [
       num('conversion', 'Conversion line', 9),
       num('base', 'Base line', 26),
@@ -409,7 +404,6 @@ const TREND_AND_BANDS: IndicatorDef[] = [
     name: 'Bollinger Bands',
     group: 'Trend & bands',
     overlay: true,
-    usage: 30,
     inputs: [len(20), num('mult', 'StdDev', 2, 0.1)],
     label: (p) => `BB ${p.length} ${p.mult}`,
     series: [
@@ -435,7 +429,6 @@ const TREND_AND_BANDS: IndicatorDef[] = [
     name: 'Keltner Channels',
     group: 'Trend & bands',
     overlay: true,
-    usage: 9,
     inputs: [len(20), num('atr', 'ATR length', 10), num('mult', 'Multiplier', 2, 0.1)],
     label: (p) => `KC ${p.length} ${p.atr} ${p.mult}`,
     series: [
@@ -461,7 +454,6 @@ const TREND_AND_BANDS: IndicatorDef[] = [
     name: 'Donchian Channels',
     group: 'Trend & bands',
     overlay: true,
-    usage: 8,
     inputs: [len(20)],
     label: (p) => `DC ${p.length}`,
     series: [
@@ -487,7 +479,6 @@ const TREND_AND_BANDS: IndicatorDef[] = [
     name: 'VWAP (session)',
     group: 'Trend & bands',
     overlay: true,
-    usage: 95,
     inputs: [],
     label: () => 'VWAP',
     series: [{ label: 'VWAP', color: '#e05fa0' }],
@@ -529,7 +520,7 @@ const MOMENTUM: IndicatorDef[] = [
     (p) => `RSI ${p.length}`,
     [{ label: 'RSI', color: '#a78bfa' }],
     (p) => closeStudy(new Rsi(p.length)),
-    { range: [0, 100], levels: [30, 70], usage: 129 },
+    { range: [0, 100], levels: [30, 70] },
   ),
   oscillator(
     'macd',
@@ -558,7 +549,7 @@ const MOMENTUM: IndicatorDef[] = [
         },
       };
     },
-    { levels: [0], usage: 31 },
+    { levels: [0] },
   ),
   oscillator(
     'stoch',
@@ -580,7 +571,7 @@ const MOMENTUM: IndicatorDef[] = [
         },
       };
     },
-    { range: [0, 100], levels: [20, 80], usage: 20 },
+    { range: [0, 100], levels: [20, 80] },
   ),
   oscillator(
     'stochrsi',
@@ -623,7 +614,7 @@ const MOMENTUM: IndicatorDef[] = [
         },
       };
     },
-    { levels: [-100, 0, 100], usage: 8 },
+    { levels: [-100, 0, 100] },
   ),
   oscillator(
     'willr',
@@ -816,7 +807,7 @@ const MOMENTUM: IndicatorDef[] = [
         },
       };
     },
-    { levels: [0], usage: 27 },
+    { levels: [0] },
   ),
   oscillator(
     'wavetrend',
@@ -865,7 +856,7 @@ const MOMENTUM: IndicatorDef[] = [
         },
       };
     },
-    { levels: [25], usage: 36 },
+    { levels: [25] },
   ),
   oscillator(
     'aroon',
@@ -1047,7 +1038,6 @@ const VOLATILITY: IndicatorDef[] = [
     name: 'Average True Range (ATR)',
     group: 'Volatility',
     overlay: false,
-    usage: 361,
     inputs: [len(14)],
     label: (p) => `ATR ${p.length}`,
     series: [{ label: 'ATR', color: '#e8833a' }],
@@ -1119,7 +1109,6 @@ const LEVELS: IndicatorDef[] = [
     name: 'Swing Pivots → Support/Resistance',
     group: 'Levels & signals',
     overlay: true,
-    usage: 285,
     inputs: [num('left', 'Left bars', 10), num('right', 'Right bars', 10), num('keep', 'Levels kept', 3)],
     label: (p) => `Pivots HL ${p.left} ${p.right}`,
     series: [],
@@ -1160,7 +1149,6 @@ const LEVELS: IndicatorDef[] = [
     name: 'Pivot Points (classic floor)',
     group: 'Levels & signals',
     overlay: true,
-    usage: 285,
     inputs: [],
     label: () => 'Pivots classic',
     series: ['R3', 'R2', 'R1', 'P', 'S1', 'S2', 'S3'].map((label) => ({
@@ -1185,6 +1173,8 @@ const LEVELS: IndicatorDef[] = [
 export const INDICATORS: IndicatorDef[] = [...MOVING_AVERAGES, ...TREND_AND_BANDS, ...MOMENTUM, ...VOLUME, ...PROFILES, ...VOLATILITY, ...LEVELS];
 
 export const indicatorById = (id: string) => INDICATORS.find((d) => d.id === id);
+
+export const POPULAR = ['ema', 'sma', 'vwap', 'bb', 'supertrend', 'rsi', 'macd', 'atr'];
 
 export interface SeriesOverride {
   color?: string;

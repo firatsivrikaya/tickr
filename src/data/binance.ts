@@ -1,5 +1,5 @@
 import { CRYPTO_EXCHANGE, symbolId, tickerOf, type SymbolInfo } from './symbols';
-import type { Candle, ConnectionState, DataFeed, Interval, Ticker } from './types';
+import { FeedError, type Candle, type ConnectionState, type DataFeed, type Interval, type Ticker } from './types';
 
 const REST = 'https://api.binance.com/api/v3';
 const WS = 'wss://stream.binance.com:9443';
@@ -33,7 +33,10 @@ export class BinanceFeed implements DataFeed {
     const params = new URLSearchParams({ symbol: tickerOf(symbol), interval, limit: String(opts.limit ?? 1000) });
     if (opts.endTime !== undefined) params.set('endTime', String(opts.endTime));
     const res = await fetch(`${REST}/klines?${params}`);
-    if (!res.ok) throw new Error(`Binance ${res.status}: ${await res.text()}`);
+    if (!res.ok) {
+      const body = (await res.json().catch(() => null)) as { msg?: string } | null;
+      throw new FeedError(res.status === 400 ? 'not-found' : 'unavailable', `Binance: ${body?.msg ?? `HTTP ${res.status}`}`);
+    }
     const rows = (await res.json()) as RawKline[];
     return rows.map(
       (r): Candle => ({ time: r[0], open: +r[1], high: +r[2], low: +r[3], close: +r[4], volume: +r[5] }),

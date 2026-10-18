@@ -6,7 +6,7 @@ export interface MenuChoice {
 }
 
 export type MenuItem =
-  | { label: string; hint?: string; action: () => void; disabled?: boolean; danger?: boolean }
+  | { label: string; hint?: string; action: () => void; disabled?: boolean; danger?: boolean; checked?: boolean }
   | { caption: string; choices: MenuChoice[]; selected?: string; pick: (value: string) => void }
   | 'separator';
 
@@ -47,6 +47,7 @@ export function showContextMenu(x: number, y: number, items: MenuItem[]) {
   menu = document.createElement('div');
   menu.className = 'menu ctx-menu';
   menu.setAttribute('role', 'menu');
+  menu.classList.toggle('has-checks', items.some((i) => typeof i === 'object' && 'checked' in i));
   for (const item of items) {
     if (item === 'separator') {
       menu.appendChild(document.createElement('hr'));
@@ -57,7 +58,8 @@ export function showContextMenu(x: number, y: number, items: MenuItem[]) {
       continue;
     }
     const button = document.createElement('button');
-    button.setAttribute('role', 'menuitem');
+    button.setAttribute('role', item.checked === undefined ? 'menuitem' : 'menuitemcheckbox');
+    if (item.checked !== undefined) button.setAttribute('aria-checked', String(item.checked));
     button.disabled = !!item.disabled;
     button.classList.toggle('danger', !!item.danger);
     button.innerHTML = '<span></span><kbd></kbd>';

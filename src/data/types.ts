@@ -34,6 +34,20 @@ export interface Ticker {
 
 export type ConnectionState = 'connecting' | 'open' | 'closed';
 
+export type FeedErrorKind = 'not-found' | 'network' | 'unavailable';
+
+export class FeedError extends Error {
+  readonly kind: FeedErrorKind;
+
+  constructor(kind: FeedErrorKind, message: string) {
+    super(message);
+    this.kind = kind;
+  }
+}
+
+export const feedErrorKind = (err: unknown): FeedErrorKind =>
+  err instanceof FeedError ? err.kind : err instanceof TypeError ? 'network' : 'unavailable';
+
 export interface DataFeed {
   fetchCandles(symbol: string, interval: Interval, opts?: { endTime?: number; limit?: number }): Promise<Candle[]>;
   subscribeCandles(

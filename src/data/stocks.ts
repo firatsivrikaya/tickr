@@ -1,12 +1,13 @@
 import type { StockStatus, WireAsset, WireBar, WireQuote, WireTrade } from '../../shared/stocks';
 import { TradeAggregator } from './aggregate';
 import { symbolId, tickerOf, type SymbolInfo } from './symbols';
-import type { Candle, ConnectionState, DataFeed, Interval, Ticker } from './types';
+import { FeedError, type Candle, type ConnectionState, type DataFeed, type Interval, type Ticker } from './types';
 
 async function json<T>(res: Response): Promise<T> {
   if (res.ok) return (await res.json()) as T;
   const body = (await res.json().catch(() => null)) as { error?: string } | null;
-  throw new Error(body?.error ?? `US stocks request failed (${res.status})`);
+  const kind = res.status === 400 || res.status === 404 || res.status === 422 ? 'not-found' : 'unavailable';
+  throw new FeedError(kind, body?.error ?? `US stocks request failed (${res.status})`);
 }
 
 export interface StockProblem {
