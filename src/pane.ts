@@ -24,6 +24,8 @@ import { Replay } from './ui/replay';
 
 const PAGE_SIZE = 1000;
 const RETRY_MIN_MS = 2000;
+const WAIT_NOTICE_MS = 3000;
+const SLOW_NOTICE_MS = 15_000;
 const RETRY_MAX_MS = 60_000;
 const COMPARE_COLORS = ['#f0883e', '#a78bfa', '#2fa4a9', '#e05fa0', '#f0b429', '#5b8def', '#33c48d'];
 
@@ -69,6 +71,8 @@ export class Pane {
   canUndo = false;
   canRedo = false;
   private readonly errorEl: HTMLElement;
+  private readonly waitingEl: HTMLElement;
+  private waitTimers: ReturnType<typeof setTimeout>[] = [];
   private loadToken = 0;
   private zonePreference: ZonePreference = 'exchange';
   private zone: TimeZone = UTC_ZONE;
@@ -89,6 +93,7 @@ export class Pane {
     this.root = template.content.firstElementChild!.cloneNode(true) as HTMLElement;
     parent.appendChild(this.root);
     this.errorEl = this.root.querySelector('.error')!;
+    this.waitingEl = this.root.querySelector('.waiting')!;
     this.root.addEventListener('pointerdown', () => host.activate(this), true);
     this.root.querySelector('.pane-close')!.addEventListener('click', () => host.closePane(this));
     this.chart = new Chart(this.root.querySelector<HTMLElement>('.chart')!, {
@@ -187,6 +192,7 @@ export class Pane {
   destroy() {
     this.loadToken++;
     clearTimeout(this.retryTimer);
+    this.showWaiting(null);
     this.unsubscribeLive();
     this.unsubscribeComparisons.forEach((u) => u());
     this.replay.reset();
@@ -228,10 +234,16 @@ export class Pane {
     this.chart.setAlertLines(this.host.alertLines(symbol));
     this.chart.setAlertBells(this.host.alertBells(symbol));
     this.host.onLoaded(this);
+    this.showWaiting(null);
+    this.waitTimers = [
+      setTimeout(() => this.showWaiting('waiting'), WAIT_NOTICE_MS),
+      setTimeout(() => this.showWaiting('slow'), SLOW_NOTICE_MS),
+    ];
 
     try {
       const candles = await this.host.feed.fetchCandles(symbol, interval, { limit: PAGE_SIZE, regularHours: this.regularHours });
       if (token !== this.loadToken) return;
+      this.showWaiting(null);
       if (candles.length === 0) throw new FeedError('not-found', 'No data returned for this symbol.');
       this.historyDone = candles.length === 0;
       this.chart.setData(candles, this.context());
@@ -248,6 +260,7 @@ export class Pane {
       void this.loadSessions(token);
     } catch (err) {
       if (token !== this.loadToken) return;
+      this.showWaiting(null);
       const problem = market === 'us' ? await this.host.stocks.problem() : null;
       if (token !== this.loadToken) return;
       this.onLoadError(err, ticker, problem);
@@ -448,6 +461,25 @@ export class Pane {
         if (token === this.loadToken) this.chart.prependComparison(id, older);
       }),
     );
+  }
+
+  // Says what's happening when a chart's first data is slow; the canvas alone would only read "Loading…".
+  private showWaiting(stage: 'waiting' | 'slow' | null) {
+    if (!stage) {
+      this.waitTimers.forEach(clearTimeout);
+      this.waitTimers = [];
+    }
+    const el = this.waitingEl;
+    el.hidden = !stage;
+    if (!stage) return;
+    el.innerHTML = '<span></span>';
+    el.querySelector('span')!.textContent =
+      stage === 'waiting'
+        ? 'Still waiting for market data…'
+        : 'The data source is slow to respond. tickr is still waiting, or you can retry now.';
+    const retry = Object.assign(document.createElement('button'), { className: 'btn', textContent: 'Retry' });
+    retry.addEventListener('click', () => void this.load(true));
+    el.append(retry);
   }
 
   private showError(title: string | null, detail = '', actions: ErrorAction[] = []) {

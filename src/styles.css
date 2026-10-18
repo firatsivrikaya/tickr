@@ -649,6 +649,31 @@ select option {
   text-align: center;
 }
 
+.waiting {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: min(460px, calc(100% - 32px));
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--muted);
+  transform: translate(-50%, -50%);
+}
+
+.waiting[hidden] {
+  display: none;
+}
+
+.waiting .btn {
+  flex: none;
+}
+
 .error span {
   display: block;
 }
@@ -1519,6 +1544,9 @@ select option {
 }
 
 .sc-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   padding: 6px 14px;
   border-top: 1px solid var(--border);
 }
@@ -1529,6 +1557,18 @@ select option {
   gap: 6px;
   color: var(--muted);
   font-size: 12px;
+}
+
+.sc-retry {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.waiting .btn,
+.search-status .btn,
+.sc-retry {
+  border: 1px solid var(--border);
 }
 
 .sc-status:has(span:empty) {
@@ -1657,11 +1697,14 @@ select option {
   font-size: 12px;
 }
 
-.search li.empty {
+.search-status {
+  margin: 0;
+  padding: 10px 16px 2px;
   color: var(--muted);
-  font-weight: 400;
-  cursor: default;
-  background: none;
+}
+
+.search-status .btn {
+  margin-left: 4px;
 }
 
 .scale-modes {

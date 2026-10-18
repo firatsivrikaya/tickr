@@ -189,19 +189,33 @@
               <p class="sc-empty" hidden></p>
             </div>
           </div>
-          <div class="sc-foot"><span class="sc-status"><i></i><span></span></span></div>
+          <div class="sc-foot">
+            <span class="sc-status"><i></i><span></span></span>
+            <button class="btn sc-retry" hidden>Retry</button>
+          </div>
         </div>
       </aside>
     </main>
 
     <dialog id="search" class="search">
-      <input type="text" placeholder="Symbol or company, e.g. AAPL, Nvidia, BTCUSDT" autocomplete="off" spellcheck="false" />
+      <input
+        type="text"
+        role="combobox"
+        aria-label="Search symbols"
+        aria-controls="symbol-results"
+        aria-autocomplete="list"
+        aria-expanded="false"
+        placeholder="Symbol or company, e.g. AAPL, Nvidia, BTCUSDT"
+        autocomplete="off"
+        spellcheck="false"
+      />
       <div class="search-tabs" role="tablist">
         <button role="tab" data-market="">All</button>
         <button role="tab" data-market="crypto">Crypto</button>
         <button role="tab" data-market="us">US stocks</button>
       </div>
-      <ul></ul>
+      <p class="search-status" role="status" hidden></p>
+      <ul id="symbol-results" role="listbox" aria-label="Symbols"></ul>
       <p class="search-note" hidden></p>
     </dialog>
 
@@ -344,7 +358,8 @@
         <button class="icon-btn pane-close" title="Close chart" aria-label="Close chart">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>
         </button>
-        <div class="error" hidden></div>
+        <div class="error" role="alert" hidden></div>
+        <div class="waiting" role="status" hidden></div>
         <div class="replay-bar" hidden>
           <span class="rp-hint">Click a bar to start the replay from there</span>
           <span class="rp-controls">

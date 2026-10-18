@@ -28,6 +28,8 @@ interface Slot {
   shown: { id: string; price: string; pct: string; volume: string; range: number; index: number };
 }
 
+const SLOW_NOTICE_MS = 3000;
+const STALLED_NOTICE_MS = 15_000;
 const ROW_H = 30;
 const OVERSCAN = 6;
 // Keeps the stream alive briefly after the tab is hidden, so flipping between tabs doesn't refetch every pair.
@@ -92,6 +94,9 @@ export class Screener {
   private stop: (() => void) | null = null;
   private info: ScreenerInfo | null = null;
   private idleTimer: ReturnType<typeof setTimeout> | undefined;
+  private waitTimers: ReturnType<typeof setTimeout>[] = [];
+  private startedAt = 0;
+  private readonly retry: HTMLButtonElement;
   private frame = 0;
   private dirty = false;
 
@@ -103,6 +108,8 @@ export class Screener {
     this.spacer = root.querySelector('.sc-spacer')!;
     this.status = root.querySelector('.sc-status')!;
     this.empty = root.querySelector('.sc-empty')!;
+    this.retry = root.querySelector('.sc-retry')!;
+    this.retry.addEventListener('click', () => this.restart());
 
     const market = root.querySelector<HTMLSelectElement>('.sc-market')!;
     market.value = this.prefs.market;
@@ -179,6 +186,8 @@ export class Screener {
   private halt() {
     this.stop?.();
     this.stop = null;
+    this.waitTimers.forEach(clearTimeout);
+    this.waitTimers = [];
   }
 
   private restart() {
@@ -200,6 +209,9 @@ export class Screener {
     );
     this.stop = stop;
     if (!stop) this.state = 'unsupported';
+    // The first snapshot can take a while; these re-render the status so a long wait says so.
+    this.startedAt = Date.now();
+    this.waitTimers = [SLOW_NOTICE_MS, STALLED_NOTICE_MS].map((ms) => setTimeout(() => this.renderStatus(), ms));
     this.refilter();
   }
 
@@ -264,15 +276,17 @@ export class Screener {
     const noun = us ? 'stocks' : 'pairs';
     const shut = !!info && Date.now() - info.asOf > STALE_AFTER_MS + info.delayedMinutes * 60_000;
     const count = `${this.view.length.toLocaleString('en-US')} of ${this.rows.length.toLocaleString('en-US')} ${noun}`;
+    const waited = Date.now() - this.startedAt;
+    const stalled = !this.rows.length && state !== 'unsupported' && (state === 'closed' || waited >= STALLED_NOTICE_MS);
     const text =
       state === 'unsupported'
         ? ''
         : !this.rows.length
           ? state === 'closed'
             ? 'Can’t reach the market. Retrying…'
-            : us
-              ? 'Loading US stocks…'
-              : 'Loading every pair…'
+            : stalled
+              ? 'Slow to respond. Still trying…'
+              : `${waited >= SLOW_NOTICE_MS ? 'Still loading' : 'Loading'} ${us ? 'US stocks' : 'every pair'}…`
           : state === 'closed'
             ? 'Reconnecting. Prices may be stale'
             : shut
@@ -283,6 +297,7 @@ export class Screener {
     const live = state === 'open' && this.rows.length > 0 && !shut;
     this.status.className = `sc-status ${live ? 'open' : state === 'closed' ? 'closed' : ''}`;
     this.status.querySelector('span')!.textContent = text;
+    this.retry.hidden = !stalled;
     this.list.classList.toggle('stale', state === 'closed' && this.rows.length > 0);
     this.empty.hidden = state !== 'unsupported' && (this.view.length > 0 || this.rows.length === 0);
     this.empty.textContent = state === 'unsupported' ? 'No screener for this market yet.' : `No ${noun} match these filters.`;

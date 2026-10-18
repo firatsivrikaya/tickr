@@ -1071,7 +1071,7 @@ $('#theme-btn').addEventListener('click', () => {
 });
 
 const search = new SymbolSearch($<HTMLDialogElement>('#search'), {
-  search: (q) => feed.searchSymbols(q),
+  search: (q) => feed.searchAll(q),
   suggestions: () => {
     const current = settings.watchlists.filter((l) => l.id === settings.activeWatchlist);
     const lists = [...current, ...settings.watchlists.filter((l) => l.id !== settings.activeWatchlist)];

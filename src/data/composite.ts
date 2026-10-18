@@ -2,6 +2,12 @@ import { parseSymbol, type Market, type SymbolInfo } from './symbols';
 import type { ScreenerListener } from './screener';
 import type { Candle, CandleRequest, ConnectionState, DataFeed, Interval, Ticker } from './types';
 
+export interface SearchOutcome {
+  results: SymbolInfo[];
+  markets: Market[];
+  failed: Market[];
+}
+
 export class CompositeFeed implements DataFeed {
   constructor(private readonly feeds: Record<Market, DataFeed>) {}
 
@@ -52,10 +58,20 @@ export class CompositeFeed implements DataFeed {
   }
 
   async searchSymbols(query: string): Promise<SymbolInfo[]> {
-    const results = await Promise.allSettled(Object.values(this.feeds).map((f) => f.searchSymbols(query)));
-    const found = results.flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
+    return (await this.searchAll(query)).results;
+  }
+
+  // Searches every market and reports which ones failed, so a dead source isn't mistaken for "no matches".
+  async searchAll(query: string): Promise<SearchOutcome> {
+    const markets = Object.keys(this.feeds) as Market[];
+    const settled = await Promise.allSettled(markets.map((m) => this.feeds[m].searchSymbols(query)));
+    const found = settled.flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
     const q = query.trim().toUpperCase();
     const rank = (s: SymbolInfo) => (s.ticker === q ? 0 : s.ticker.startsWith(q) ? 1 : 2);
-    return found.sort((a, b) => rank(a) - rank(b));
+    return {
+      results: found.sort((a, b) => rank(a) - rank(b)),
+      markets,
+      failed: markets.filter((_, i) => settled[i].status === 'rejected'),
+    };
   }
 }
