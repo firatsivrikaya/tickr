@@ -659,6 +659,47 @@ select option {
   margin-top: 8px;
 }
 
+.replay-bar {
+  position: absolute;
+  bottom: 44px;
+  left: 50%;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.replay-bar[hidden],
+.rp-hint[hidden],
+.rp-controls[hidden] {
+  display: none;
+}
+
+.rp-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.rp-time {
+  min-width: 150px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+#replay-btn.active {
+  background: var(--active);
+  color: var(--accent);
+}
+
 .toasts {
   position: fixed;
   right: 16px;

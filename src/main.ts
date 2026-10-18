@@ -12,7 +12,7 @@ import {
   type Tool,
 } from './chart/drawings';
 import type { LegendAction } from './chart/legend';
-import { formatPrice, pricePrecision } from './chart/format';
+import { formatCrosshairTime, formatPrice, pricePrecision } from './chart/format';
 import { darkTheme, lightTheme } from './chart/theme';
 import { BinanceFeed } from './data/binance';
 import { CompositeFeed } from './data/composite';
@@ -28,6 +28,7 @@ import { chime, desktopNotify, ensureNotificationPermission, toast } from './ui/
 import { copyText, showContextMenu, type MenuItem } from './ui/contextMenu';
 import { ConnectStocksDialog } from './ui/connectStocks';
 import { IndicatorDialog } from './ui/indicatorDialog';
+import { Replay } from './ui/replay';
 import { IndicatorSettings } from './ui/indicatorSettings';
 import { promptDialog } from './ui/prompt';
 import { SymbolSearch } from './ui/symbolSearch';
@@ -82,6 +83,10 @@ let backfilling = false;
 async function load() {
   const token = ++loadToken;
   const { symbol, interval } = settings;
+  if (replay.active) {
+    replay.reset();
+    replayButton.classList.remove('active');
+  }
   unsubscribeLive();
   historyBusy = false;
   historyDone = false;
@@ -119,6 +124,7 @@ async function load() {
 }
 
 function onLiveCandle(c: Candle) {
+  if (replay.active) return;
   if (backfilling) return;
   const last = chart.lastCandle();
   const missing = last ? (c.time - last.time) / INTERVAL_MS[settings.interval] : 0;
@@ -146,6 +152,7 @@ async function backfill() {
 }
 
 async function loadHistory() {
+  if (replay.active) return;
   const first = chart.firstCandle();
   if (historyBusy || historyDone || !first) return;
   const token = loadToken;
@@ -257,6 +264,24 @@ const indicators = new IndicatorDialog($<HTMLDialogElement>('#indicators'), {
 });
 $('#ind-btn').addEventListener('click', () => indicators.open());
 $('#compare-btn').addEventListener('click', () => search.open(addComparison));
+
+const replayButton = $('#replay-btn');
+const replay = new Replay($('#replay-bar'), {
+  snapshot: () => chart.candlesSnapshot(),
+  restart: (candles) => chart.setData(candles, context()),
+  push: (candle) => chart.update(candle),
+  pick: (onPick) => chart.pickBar(onPick),
+  exit: () => {
+    replayButton.classList.remove('active');
+    void load();
+  },
+  describe: (time) => formatCrosshairTime(time, INTERVAL_MS[settings.interval]),
+});
+replayButton.addEventListener('click', () => {
+  if (replay.active) return replay.stop();
+  replayButton.classList.add('active');
+  replay.start();
+});
 
 const indicatorSettings = new IndicatorSettings($<HTMLDialogElement>('#ind-settings'), (inst) =>
   setIndicators(settings.indicators.map((i) => (i.uid === inst.uid ? inst : i))),
@@ -689,6 +714,11 @@ function showChartMenu(info: ChartContextInfo) {
 
 window.addEventListener('keydown', (e) => {
   const target = e.target as HTMLElement;
+  if (replay.active && e.shiftKey && e.key === 'ArrowRight') {
+    e.preventDefault();
+    replay.stepOnce();
+    return;
+  }
   if (e.altKey && e.code === 'KeyR') {
     e.preventDefault();
     chart.resetView();

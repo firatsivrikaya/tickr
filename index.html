@@ -32,6 +32,10 @@
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 12 5 7l3 3 6-7" /></svg>
         Indicators
       </button>
+      <button id="replay-btn" class="btn" title="Bar replay">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8a5.5 5.5 0 1 0 1.8-4.1M2.5 2.5v3h3" /><path d="M7 6v4l3-2z" class="fill" /></svg>
+        Replay
+      </button>
       <button id="compare-btn" class="btn" title="Compare or add symbol">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 12l4-5 3 3 6-7" /><path d="M1.5 14l4-3 3 1 6-4" stroke-dasharray="1.6 1.6" /></svg>
         Compare
@@ -89,6 +93,23 @@
       <div class="chart-wrap">
         <div id="chart" class="chart"></div>
         <div id="error" class="error" hidden></div>
+        <div id="replay-bar" class="replay-bar" hidden>
+          <span class="rp-hint">Click a bar to start the replay from there</span>
+          <span class="rp-controls">
+            <button class="icon-btn" data-rp="play" title="Play"></button>
+            <button class="icon-btn" data-rp="step" title="Next bar (Shift+→)">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5v9l6-4.5zM12 3.5v9" /></svg>
+            </button>
+            <select data-rp="speed" aria-label="Replay speed">
+              <option value="1">1×</option>
+              <option value="3">3×</option>
+              <option value="10">10×</option>
+              <option value="30">30×</option>
+            </select>
+            <span class="rp-time"></span>
+          </span>
+          <button class="btn" data-rp="exit">Exit replay</button>
+        </div>
       </div>
       <aside id="watchlist" class="watchlist">
         <div class="side-tabs" role="tablist">

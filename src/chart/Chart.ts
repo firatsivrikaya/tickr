@@ -163,6 +163,7 @@ export class Chart {
   private magnet = false;
   private alertLines: AlertLine[] = [];
   private comparisons: Comparison[] = [];
+  private picking: ((index: number) => void) | null = null;
   private hoverAlert: string | null = null;
   private selectedId: string | null = null;
   private hoverHit: { drawing: Drawing; handle: Handle } | null = null;
@@ -376,6 +377,24 @@ export class Chart {
   setTheme(theme: Theme) {
     this.theme = theme;
     this.invalidate();
+  }
+
+  candlesSnapshot() {
+    return this.candles.slice();
+  }
+
+  pickBar(onPick: ((index: number) => void) | null) {
+    this.picking = onPick;
+    this.canvas.style.cursor = onPick ? 'crosshair' : 'default';
+    this.invalidate();
+  }
+
+  private drawPickShade() {
+    const h = this.hover;
+    if (!this.picking || !h || h.x >= this.plotW || h.y >= this.plotH) return;
+    const x = this.time.x(Math.round(this.time.index(h.x))) + this.time.barSpacing / 2;
+    this.ctx.fillStyle = withAlpha(this.theme.background, 0.65);
+    this.ctx.fillRect(x, 0, this.plotW - x, this.plotH);
   }
 
   setComparisons(list: ComparisonInput[]) {
@@ -792,6 +811,7 @@ export class Chart {
     }
     this.axisMarkers();
 
+    this.drawPickShade();
     this.drawCrosshair();
     this.updateLegend();
 
@@ -1594,6 +1614,14 @@ export class Chart {
     const inMain = region.scale === this.main;
     const p = this.main.price(y);
     this.transient = null;
+
+    if (this.picking) {
+      const index = Math.max(0, Math.min(this.candles.length - 1, Math.round(this.time.index(x))));
+      const onPick = this.picking;
+      this.pickBar(null);
+      onPick(index);
+      return;
+    }
 
     if (inMain && (this.tool !== 'cursor' || e.shiftKey || this.draft)) {
       this.place(x, y, this.tool === 'cursor');
