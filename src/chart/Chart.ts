@@ -174,6 +174,9 @@ export class Chart {
   private hoverHit: { drawing: Drawing; handle: Handle } | null = null;
 
   private hover: { x: number; y: number } | null = null;
+  private keyIndex: number | null = null;
+  private readonly announcer: HTMLDivElement;
+  private announceTimer: ReturnType<typeof setTimeout> | undefined;
   private drag: DragState | null = null;
   private frame = 0;
   private readonly history = new History<Drawing[]>(100);
@@ -213,7 +216,14 @@ export class Chart {
     this.canvas.className = 'chart-canvas';
     // Out of flow, so the canvas can never feed back into the size the ResizeObserver measures.
     this.canvas.style.position = 'absolute';
+    this.canvas.tabIndex = 0;
+    this.canvas.setAttribute('role', 'application');
+    this.canvas.setAttribute('aria-roledescription', 'chart');
     container.appendChild(this.canvas);
+    this.announcer = document.createElement('div');
+    this.announcer.className = 'sr-only';
+    this.announcer.setAttribute('aria-live', 'polite');
+    container.appendChild(this.announcer);
     this.corner = document.createElement('div');
     this.corner.className = 'scale-modes';
     this.corner.innerHTML =
@@ -225,12 +235,12 @@ export class Chart {
       if (mode === 'auto') this.autoScale();
       else if (mode === 'log' || mode === 'percent') this.setScaleMode(this.main.mode === mode ? 'linear' : mode);
     });
-    container.appendChild(this.corner);
     this.legend = new Legend(
       container,
       (uid, action, x, y) => this.callbacks.onIndicatorAction?.(uid, action, x, y),
       (uid, x, y) => this.callbacks.onIndicatorAction?.(uid, 'more', x, y),
     );
+    container.appendChild(this.corner);
     const ctx = this.canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas 2D is not supported');
     this.ctx = ctx;
@@ -243,6 +253,7 @@ export class Chart {
     this.canvas.addEventListener('wheel', this.onWheel, { passive: false });
     this.canvas.addEventListener('dblclick', this.onDoubleClick);
     this.canvas.addEventListener('contextmenu', this.onContextMenu);
+    this.canvas.addEventListener('blur', this.onBlur);
     window.addEventListener('keydown', this.onKeyDown);
 
     this.ro = new ResizeObserver(() => this.resize());
@@ -252,6 +263,7 @@ export class Chart {
 
   destroy() {
     cancelAnimationFrame(this.frame);
+    clearTimeout(this.announceTimer);
     this.ro.disconnect();
     window.removeEventListener('keydown', this.onKeyDown);
     this.canvas.remove();
@@ -259,6 +271,7 @@ export class Chart {
 
   setData(candles: Candle[], context: ComputeContext) {
     this.candles = candles.slice();
+    this.keyIndex = null;
     this.context = context;
     const last = candles[candles.length - 1];
     this.precision = last ? pricePrecision(last.close) : 2;
@@ -277,6 +290,7 @@ export class Chart {
     if (fresh.length === 0) return;
     this.candles = fresh.concat(this.candles);
     this.time.rightIndex += fresh.length;
+    if (this.keyIndex !== null) this.keyIndex += fresh.length;
     if (this.drag?.kind === 'drawing') this.drag.startIdx += fresh.length;
     this.rebuildDisplay();
     for (const a of this.indicators()) a.runner.reset(this.candles);
@@ -311,6 +325,11 @@ export class Chart {
 
   setTitle(title: string) {
     this.title = title;
+    this.canvas.setAttribute(
+      'aria-label',
+      `${title} chart. Left and right arrows move between bars, Shift moves ten, Home and End jump to the ends, ` +
+        'up and down zoom.',
+    );
     this.invalidate();
   }
 
@@ -782,6 +801,10 @@ export class Chart {
     this.refreshComparisons();
     this.autoscale(from, to);
     this.renderCorner();
+    if (this.keyIndex !== null) {
+      const i = Math.min(this.keyIndex, n - 1);
+      this.hover = { x: this.time.x(i), y: this.main.y(this.bars()[i].close) };
+    }
 
     const timeTicks = this.timeTicks(from, to);
     ctx.strokeStyle = theme.grid;
@@ -900,7 +923,9 @@ export class Chart {
     this.cornerKey = key;
     for (const b of this.corner.querySelectorAll<HTMLElement>('[data-mode]')) {
       const mode = b.dataset.mode;
-      b.classList.toggle('active', mode === 'auto' ? this.main.auto : mode === this.main.mode);
+      const on = mode === 'auto' ? this.main.auto : mode === this.main.mode;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', String(on));
     }
   }
 
@@ -1814,6 +1839,7 @@ export class Chart {
       }
     } else {
       this.hover = { x, y };
+      this.keyIndex = null;
     }
     if (this.callbacks.onCrosshair && this.candles.length) {
       const inPlot = x < this.plotW && y < this.plotH;
@@ -1977,7 +2003,12 @@ export class Chart {
       else this.undo();
       return;
     }
+    if (this.navigate(e)) {
+      e.preventDefault();
+      return;
+    }
     if (e.key === 'Escape') {
+      if (this.keyIndex !== null) this.onBlur();
       this.selectedId = null;
       this.transient = null;
       this.draft = null;
@@ -1987,6 +2018,62 @@ export class Chart {
     } else if ((e.key === 'Delete' || e.key === 'Backspace') && this.selectedId) {
       this.deleteDrawing(this.selectedId);
     }
+  };
+
+  private navigate(e: KeyboardEvent) {
+    const n = this.candles.length;
+    if (document.activeElement !== this.canvas || n === 0 || e.altKey || e.ctrlKey || e.metaKey) return false;
+    const current = this.keyIndex ?? n - 1;
+    const step = e.shiftKey ? 10 : 1;
+    let next: number;
+    if (e.key === 'ArrowLeft') next = current - step;
+    else if (e.key === 'ArrowRight') next = current + step;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = n - 1;
+    else if (e.key === 'ArrowUp' || e.key === '+' || e.key === '=') return this.zoomFromKeyboard(1.25);
+    else if (e.key === 'ArrowDown' || e.key === '-') return this.zoomFromKeyboard(0.8);
+    else return false;
+    this.keyIndex = clamp(next, 0, n - 1);
+    const margin = Math.min(this.plotW / 4, 4 * this.time.barSpacing);
+    const x = this.time.x(this.keyIndex);
+    if (x < margin) this.time.pan(margin - x);
+    else if (x > this.plotW - margin) this.time.pan(this.plotW - margin - x);
+    this.time.constrain(n);
+    this.announce(this.keyIndex);
+    this.invalidate();
+    return true;
+  }
+
+  private zoomFromKeyboard(factor: number) {
+    const anchor = this.keyIndex === null ? this.plotW : this.time.x(this.keyIndex);
+    this.time.zoom(factor, Math.min(anchor, this.plotW));
+    this.time.constrain(this.candles.length);
+    this.invalidate();
+    return true;
+  }
+
+  // Coalesced so holding an arrow key announces where it stops rather than every bar along the way.
+  private announce(index: number) {
+    clearTimeout(this.announceTimer);
+    this.announceTimer = setTimeout(() => {
+      const bars = this.bars();
+      const c = bars[index];
+      if (!c) return;
+      const base = bars[index - 1]?.close ?? c.open;
+      const p = (v: number) => formatPrice(v, this.precision);
+      const change = (((c.close - base) / base) * 100).toFixed(2);
+      this.announcer.textContent =
+        `${formatCrosshairTime(c.time, this.context.intervalMs)}. Open ${p(c.open)}, high ${p(c.high)}, ` +
+        `low ${p(c.low)}, close ${p(c.close)}, ${Number(change) >= 0 ? 'up' : 'down'} ${change.replace('-', '')}%. ` +
+        `Volume ${formatVolume(c.volume)}.`;
+    }, 250);
+  }
+
+  private onBlur = () => {
+    if (this.keyIndex === null) return;
+    this.keyIndex = null;
+    this.hover = null;
+    this.invalidate();
   };
 }
 

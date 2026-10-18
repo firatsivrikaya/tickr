@@ -119,6 +119,7 @@ export class SymbolSearch {
   private render() {
     for (const tab of this.tabs.querySelectorAll<HTMLElement>('[data-market]')) {
       tab.classList.toggle('active', tab.dataset.market === this.market);
+      tab.setAttribute('aria-selected', String(tab.dataset.market === this.market));
     }
     const shown = this.visible();
     if (shown.length === 0) {

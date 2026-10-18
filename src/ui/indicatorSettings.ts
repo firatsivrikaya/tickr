@@ -113,6 +113,7 @@ export class IndicatorSettings {
     this.title.textContent = def.label(params);
     for (const t of this.tabs.querySelectorAll<HTMLElement>('[data-tab]')) {
       t.classList.toggle('active', t.dataset.tab === this.tab);
+      t.setAttribute('aria-selected', String(t.dataset.tab === this.tab));
       t.hidden = t.dataset.tab === 'inputs' && def.inputs.length === 0;
     }
 

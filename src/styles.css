@@ -3,12 +3,13 @@
   --panel: #131720;
   --border: #232833;
   --text: #c3c9d4;
-  --muted: #7a8394;
+  --muted: #8a93a3;
   --hover: #1c212c;
-  --active: #24304a;
-  --accent: #4c8dff;
+  --active: #1e2840;
+  --accent: #6aa0ff;
+  --primary: #2a64d0;
   --up: #26b67f;
-  --down: #ef4f5f;
+  --down: #f46b78;
   color-scheme: dark;
 }
 
@@ -17,17 +18,32 @@
   --panel: #f7f8fa;
   --border: #e3e6eb;
   --text: #2a3140;
-  --muted: #6b7383;
+  --muted: #5a6271;
   --hover: #eef0f4;
-  --active: #e1eaff;
-  --accent: #2563eb;
-  --up: #139a68;
-  --down: #d93848;
+  --active: #e8efff;
+  --accent: #1f5ad6;
+  --primary: #1f5ad6;
+  --up: #0b7a51;
+  --down: #bb2b3a;
   color-scheme: light;
 }
 
 * {
   box-sizing: border-box;
+}
+
+::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 html,
@@ -393,7 +409,7 @@ select option {
 
 .menu-note {
   margin: 10px 4px 2px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -928,11 +944,6 @@ select option {
   text-overflow: ellipsis;
 }
 
-.wl-list .badge {
-  padding: 0 4px;
-  font-size: 9px;
-}
-
 .wl-list .price,
 .wl-list .chg,
 .wl-list .pct {
@@ -1039,7 +1050,7 @@ select option {
   border-radius: 4px;
   background: var(--hover);
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.03em;
 }
@@ -1098,7 +1109,7 @@ select option {
   border-radius: 3px;
   background: none;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   cursor: pointer;
 }
 
@@ -1183,11 +1194,12 @@ select option {
 }
 
 .lg-row:hover .lg-actions,
+.lg-row:focus-within .lg-actions,
 .lg-row.hidden .lg-actions {
   display: inline-flex;
 }
 
-.lg-row.hidden:not(:hover) .lg-actions button:not([data-act='toggle']) {
+.lg-row.hidden:not(:hover, :focus-within) .lg-actions button:not([data-act='toggle']) {
   display: none;
 }
 
@@ -1354,7 +1366,7 @@ select option {
 }
 
 .btn.primary {
-  background: var(--accent);
+  background: var(--primary);
   color: #fff;
 }
 

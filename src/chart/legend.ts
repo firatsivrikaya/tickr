@@ -89,6 +89,7 @@ export class Legend {
       if (key === els.key) continue;
       els.key = key;
       els.label.textContent = row.label;
+      els.el.setAttribute('aria-label', `${row.label}${row.hidden ? ', hidden' : ''}`);
       els.el.classList.toggle('hidden', row.hidden);
       els.toggle.innerHTML = icon(row.hidden ? 'hidden' : 'toggle');
       els.toggle.title = row.hidden ? 'Show' : 'Hide';
@@ -115,6 +116,8 @@ export class Legend {
     const el = document.createElement('div');
     el.className = 'lg-row';
     el.dataset.uid = uid;
+    el.tabIndex = 0;
+    el.setAttribute('role', 'group');
     el.innerHTML =
       '<span class="lg-label"></span><span class="lg-values"></span><span class="lg-actions">' +
       (['toggle', 'settings', 'remove', 'more'] as const)

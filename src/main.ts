@@ -40,11 +40,18 @@ const $ = <T extends HTMLElement = HTMLElement>(sel: string) => {
 const { feed, stocks } = createFeeds();
 const settings = loadSettings();
 const persist = () => saveSettings(settings);
-const linkedSymbol = new URLSearchParams(location.search).get('symbol');
-if (linkedSymbol) {
-  settings.panes[settings.activePane].symbol = qualify(linkedSymbol.toUpperCase());
+const linkedSymbol = new URLSearchParams(location.search).get('symbol')?.trim().toUpperCase();
+if (linkedSymbol) history.replaceState(null, '', location.pathname);
+if (linkedSymbol?.includes(':')) {
+  settings.panes[settings.activePane].symbol = qualify(linkedSymbol);
   persist();
-  history.replaceState(null, '', location.pathname);
+}
+
+async function openLinkedTicker(ticker: string) {
+  const results = await feed.searchSymbols(ticker).catch(() => []);
+  const match = results.find((r) => r.ticker === ticker);
+  if (match) selectSymbol(match.id);
+  else toast(`${ticker} wasn't found`, 'Check the link, or look it up in symbol search.');
 }
 
 const LAYOUTS: [Layout, string][] = [
@@ -56,6 +63,10 @@ const LAYOUTS: [Layout, string][] = [
 ];
 
 const panesEl = $('#panes');
+const press = (el: Element, on: boolean) => {
+  el.classList.toggle('active', on);
+  el.setAttribute('aria-pressed', String(on));
+};
 // On a phone the watchlist is a sheet over the chart, so its open state is per visit and never persisted.
 const phone = matchMedia('(max-width: 820px)');
 let panes: Pane[] = [];
@@ -94,7 +105,7 @@ const host: PaneHost = {
     for (const other of panes) if (other !== pane) other.chart.setSyncedTime(time);
   },
   onReplayChange: (pane) => {
-    if (pane === active()) $('#replay-btn').classList.toggle('active', pane.replay.active);
+    if (pane === active()) press($('#replay-btn'), pane.replay.active);
   },
   alertLines: (symbol) => alerts.filter((a) => a.symbol === symbol).map(({ id, price, active }) => ({ id, price, active })),
   connectStocks: () => connectStocks.open(),
@@ -170,7 +181,7 @@ function renderToolbar() {
   renderStatus();
   renderUndo();
   renderTools('cursor');
-  $('#replay-btn').classList.toggle('active', pane.replay.active);
+  press($('#replay-btn'), pane.replay.active);
   watchlist.setActive(pane.symbol);
   const last = pane.chart.lastCandle();
   if (last) host.onTitle(pane, last);
@@ -204,7 +215,7 @@ function renderIntervals() {
       b.textContent = intervalLabel(iv);
       b.title = intervalName(iv);
       b.dataset.interval = iv;
-      b.classList.toggle('active', iv === current);
+      press(b, iv === current);
       return b;
     }),
   );
@@ -468,7 +479,7 @@ function renderTools(activeTool: Tool) {
   lineToolEl.title = line.key ? `${line.label} (${line.key})` : line.label;
   lineToolEl.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true">${line.icon}</svg>`;
   for (const b of toolsEl.querySelectorAll<HTMLButtonElement>('[data-tool]')) {
-    b.classList.toggle('active', b.dataset.tool === activeTool);
+    press(b, b.dataset.tool === activeTool);
   }
 }
 $('#line-pick').addEventListener('click', (e) => {
@@ -486,7 +497,7 @@ $('#line-pick').addEventListener('click', (e) => {
 const magnetEl = $('#magnet');
 function applyMagnet() {
   for (const p of panes) p.chart.setMagnet(settings.magnet);
-  magnetEl.classList.toggle('active', settings.magnet);
+  press(magnetEl, settings.magnet);
 }
 magnetEl.addEventListener('click', () => {
   settings.magnet = !settings.magnet;
@@ -502,7 +513,7 @@ function setDrawingsVisible(on: boolean) {
   persist();
   for (const p of panes) p.chart.setDrawingsVisible(on);
   const toggle = $('#drawings-toggle');
-  toggle.classList.toggle('active', !on);
+  press(toggle, !on);
   toggle.title = on ? 'Hide all drawings' : 'Show all drawings';
 }
 $('#drawings-toggle').addEventListener('click', () => setDrawingsVisible(settings.drawingsHidden));
@@ -691,7 +702,7 @@ let sheetOpen = false;
 function applySidebar() {
   const open = phone.matches ? sheetOpen : settings.sidebar;
   document.body.classList.toggle('no-sidebar', !open);
-  $('#sidebar-btn').classList.toggle('active', open);
+  press($('#sidebar-btn'), open);
 }
 function setSidebar(open: boolean) {
   if (phone.matches) sheetOpen = open;
@@ -816,6 +827,7 @@ window.addEventListener('keydown', (e) => {
 document.documentElement.dataset.theme = settings.theme;
 applySidebar();
 buildPanes();
+if (linkedSymbol && !linkedSymbol.includes(':')) void openLinkedTicker(linkedSymbol);
 applyMagnet();
 setDrawingsVisible(!settings.drawingsHidden);
 void alertSync.start();
