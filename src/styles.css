@@ -1766,15 +1766,16 @@ select option {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
+  gap: 1px;
   padding: 0 6px;
 }
 
 .lg-row {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  height: 20px;
-  padding: 0 4px;
+  gap: 12px;
+  height: 22px;
+  padding: 0 10px 0 6px;
   border: 1px solid transparent;
   border-radius: 4px;
   pointer-events: auto;
@@ -1797,7 +1798,7 @@ select option {
 
 .lg-values {
   display: inline-flex;
-  gap: 8px;
+  gap: 10px;
 }
 
 .lg-row.hidden .lg-label {

@@ -951,7 +951,13 @@ function onIndicatorAction(pane: Pane, uid: string, action: LegendAction, x: num
     const id = uid.slice(4);
     if (action === 'remove') removeComparison(pane, id);
     else if (action === 'toggle') pane.toggleComparison(id);
-    else showContextMenu(x, y, [{ label: 'Remove comparison', danger: true, action: () => removeComparison(pane, id) }]);
+    else {
+      showContextMenu(x, y, [
+        resetViewItem(pane),
+        'separator',
+        { label: 'Remove comparison', danger: true, action: () => removeComparison(pane, id) },
+      ]);
+    }
     return;
   }
   const inst = pane.settings.indicators.find((i) => i.uid === uid);
@@ -959,7 +965,7 @@ function onIndicatorAction(pane: Pane, uid: string, action: LegendAction, x: num
   if (action === 'toggle') updateIndicator(pane, uid, (i) => ({ ...i, hidden: !i.hidden }));
   else if (action === 'settings') indicatorSettings.open(inst);
   else if (action === 'remove') removeIndicators(pane, [uid]);
-  else showContextMenu(x, y, indicatorMenu(pane, uid));
+  else showContextMenu(x, y, [resetViewItem(pane), 'separator', ...indicatorMenu(pane, uid)]);
 }
 
 const LINE_TOOLS: Record<LineTool, { label: string; key: string; icon: string }> = {
@@ -1411,10 +1417,12 @@ $('#sidebar-btn').addEventListener('click', () => setSidebar(document.body.class
 $('#sheet-close').addEventListener('click', () => setSidebar(false));
 phone.addEventListener('change', applySidebar);
 
+const resetViewItem = (pane: Pane): MenuItem => ({ label: 'Reset chart view', hint: 'Alt+R', action: () => pane.chart.resetView() });
+
 function showChartMenu(pane: Pane, info: ChartContextInfo) {
   const { chart } = pane;
   const { ticker } = parseSymbol(pane.symbol);
-  const items: MenuItem[] = [];
+  const items: MenuItem[] = [resetViewItem(pane), 'separator'];
   const { drawingId, indicatorUid, price, alertId } = info;
   const alert = alertId && alerts.find((a) => a.id === alertId);
   if (alert) {
@@ -1453,7 +1461,6 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
     items.push({ label: `Copy price ${text}`, action: () => copyText(text.replace(/,/g, '')) }, 'separator');
   }
   items.push({ label: 'Indicators…', hint: '/', action: () => indicators.open() });
-  items.push({ label: 'Reset chart view', hint: 'Alt+R', action: () => chart.resetView() });
   items.push(timeZoneRow(pane));
   if (pane.extendedHoursApplies) {
     const on = pane.settings.showExtendedHours;
