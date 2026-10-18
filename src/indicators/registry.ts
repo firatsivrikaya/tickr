@@ -360,12 +360,14 @@ const TREND_AND_BANDS: IndicatorDef[] = [
       num('base', 'Base line', 26),
       num('spanB', 'Leading span B', 52),
       num('shift', 'Displacement', 26),
+      { key: 'lines', label: 'Conversion, base and lagging lines', value: 1, min: 0, max: 1, step: 1, toggle: true },
     ],
     label: (p) => `Ichimoku ${p.conversion} ${p.base} ${p.spanB} ${p.shift}`,
+    // With the lines off only the cloud shows, as Tunç Şatıroğlu reads it.
     series: (p) => [
-      { label: 'Conversion', color: '#2f80ed' },
-      { label: 'Base', color: '#b33a3a' },
-      { label: 'Lagging', color: '#43a047', offset: -(p.shift - 1) },
+      { label: 'Conversion', color: '#2f80ed', hidden: !p.lines },
+      { label: 'Base', color: '#b33a3a', hidden: !p.lines },
+      { label: 'Lagging', color: '#43a047', offset: -(p.shift - 1), hidden: !p.lines },
       { label: 'Span A', color: '#43a047', offset: p.shift - 1 },
       { label: 'Span B', color: '#e53935', offset: p.shift - 1 },
     ],
