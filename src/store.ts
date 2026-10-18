@@ -1,4 +1,5 @@
 import type { ChartType } from './chart/Chart';
+import type { ScaleMode } from './chart/scales';
 import { newId, type Drawing } from './chart/drawings';
 import { parseSymbol, qualify } from './data/symbols';
 import { INTERVALS, type Interval } from './data/types';
@@ -22,6 +23,7 @@ export interface Settings {
   sidebar: boolean;
   lineTool: LineTool;
   magnet: boolean;
+  scaleMode: ScaleMode;
 }
 
 export type LineTool = 'trend' | 'ray' | 'extended' | 'hline' | 'vline';
@@ -62,6 +64,7 @@ function defaults(): Settings {
     sidebar: window.innerWidth > 820,
     lineTool: 'trend',
     magnet: false,
+    scaleMode: 'linear',
   };
 }
 

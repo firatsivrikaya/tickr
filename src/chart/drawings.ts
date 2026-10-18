@@ -41,7 +41,7 @@ export function fibPrice(d: TwoPoint, level: number) {
   return d.p2 + (d.p1 - d.p2) * level;
 }
 
-function withAlpha(hex: string, alpha: number) {
+export function withAlpha(hex: string, alpha: number) {
   const n = parseInt(hex.slice(1), 16);
   return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
 }

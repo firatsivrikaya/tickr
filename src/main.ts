@@ -37,6 +37,10 @@ const chart = new Chart($('#chart'), {
   onToolChange: (t) => renderTools(t),
   onContextMenu: (info) => showChartMenu(info),
   onIndicatorAction: (uid, action, x, y) => onIndicatorAction(uid, action, x, y),
+  onScaleModeChange: (mode) => {
+    settings.scaleMode = mode;
+    persist();
+  },
 });
 
 const context = (): ComputeContext => ({
@@ -372,7 +376,16 @@ function showChartMenu(info: ChartContextInfo) {
     if (isPane) items.push({ label: 'Auto-scale pane', action: () => chart.autoScale(indicatorUid) });
     items.push('separator');
   }
-  if (info.region === 'priceAxis' && info.mainPane) items.push({ label: 'Auto-scale price', action: () => chart.autoScale() });
+  if (info.region === 'priceAxis' && info.mainPane) {
+    const mode = chart.scaleMode;
+    const toggle = (m: 'log' | 'percent') => chart.setScaleMode(mode === m ? 'linear' : m);
+    items.push(
+      { label: 'Auto-scale price', action: () => chart.autoScale() },
+      { label: `${mode === 'log' ? '✓ ' : ''}Logarithmic scale`, action: () => toggle('log') },
+      { label: `${mode === 'percent' ? '✓ ' : ''}Percent scale`, action: () => toggle('percent') },
+      'separator',
+    );
+  }
   items.push({ label: 'Reset chart view', hint: 'Alt+R', action: () => chart.resetView() });
   if (price !== undefined) {
     const text = formatPrice(price, info.precision);
@@ -423,6 +436,7 @@ applyMagnet();
 renderIntervals();
 renderTools('cursor');
 chart.setChartType(settings.chartType);
+chart.setScaleMode(settings.scaleMode);
 chart.setVolumeVisible(settings.volume);
 chart.setIndicators(settings.indicators);
 void load();

@@ -635,6 +635,37 @@ select option {
   background: none;
 }
 
+.scale-modes {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  background: var(--bg);
+}
+
+.scale-modes button {
+  padding: 1px 4px;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: var(--muted);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.scale-modes button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.scale-modes button.active {
+  color: var(--accent);
+}
+
 .legend {
   position: absolute;
   inset: 0;

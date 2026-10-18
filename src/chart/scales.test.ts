@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { chooseTimeStep, formatDuration, pricePrecision, stepPrecision, timeBucket } from './format';
-import { niceStep, PriceScale, priceTicks, TimeScale } from './scales';
+import { logTicks, niceStep, PriceScale, priceTicks, TimeScale } from './scales';
 
 describe('TimeScale', () => {
   it('round-trips index and x', () => {
@@ -89,5 +89,31 @@ describe('formatDuration', () => {
     expect(formatDuration((26 * 60 + 5) * 60_000)).toBe('1d 2h');
     expect(formatDuration(3 * 86_400_000 + 30 * 60_000)).toBe('3d 30m');
     expect(formatDuration(0)).toBe('0m');
+  });
+});
+
+describe('log and percent scales', () => {
+  it('maps equal ratios to equal distances in log mode', () => {
+    const s = new PriceScale(0, 0);
+    s.mode = 'log';
+    s.top = 0;
+    s.height = 300;
+    s.fit(10, 1000);
+    expect(s.y(100) - s.y(1000)).toBeCloseTo(s.y(10) - s.y(100));
+    expect(s.price(s.y(42))).toBeCloseTo(42);
+  });
+
+  it('pans and zooms in log space', () => {
+    const s = new PriceScale(0, 0);
+    s.mode = 'log';
+    s.height = 100;
+    s.fit(10, 1000);
+    s.scale(2);
+    expect(s.min * s.max).toBeCloseTo(10 * 1000);
+  });
+
+  it('picks nice log ticks across decades and defers narrow ranges to linear ticks', () => {
+    expect(logTicks(10, 10_000, 600)).toEqual(expect.arrayContaining([10, 100, 1000, 10_000]));
+    expect(logTicks(81_000, 84_500, 600)).toBeNull();
   });
 });

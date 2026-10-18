@@ -13,6 +13,7 @@ import { StudyRunner, type RunnerSeries } from '../indicators/runner';
 import {
   hitDrawing,
   moveDrawing,
+  withAlpha,
   newId,
   renderDrawing,
   type Drawing,
@@ -33,10 +34,11 @@ import {
   stepPrecision,
   timeBucket,
 } from './format';
-import { PriceScale, TimeScale, priceTicks } from './scales';
+import { PriceScale, TimeScale, logTicks, priceTicks, type ScaleMode } from './scales';
+import { heikinAshi } from './transforms';
 import { darkTheme, type Theme } from './theme';
 
-export type ChartType = 'candles' | 'bars' | 'line' | 'area';
+export type ChartType = 'candles' | 'hollow' | 'heikin' | 'bars' | 'line' | 'area' | 'baseline';
 
 export interface ChartContextInfo {
   clientX: number;
@@ -55,6 +57,7 @@ export interface ChartCallbacks {
   onToolChange?: (tool: Tool) => void;
   onContextMenu?: (info: ChartContextInfo) => void;
   onIndicatorAction?: (uid: string, action: LegendAction, x: number, y: number) => void;
+  onScaleModeChange?: (mode: ScaleMode) => void;
 }
 
 interface ActiveIndicator {
@@ -98,6 +101,9 @@ export class Chart {
   private plotH = 0;
 
   private candles: Candle[] = [];
+  private ha: Candle[] = [];
+  private readonly corner: HTMLDivElement;
+  private cornerKey = '';
   private context: ComputeContext = { intervalMs: 3_600_000, sessionOf: utcDay };
   private instances: IndicatorInstance[] = [];
   private title = '';
@@ -134,6 +140,18 @@ export class Chart {
     // Out of flow, so the canvas can never feed back into the size the ResizeObserver measures.
     this.canvas.style.position = 'absolute';
     container.appendChild(this.canvas);
+    this.corner = document.createElement('div');
+    this.corner.className = 'scale-modes';
+    this.corner.innerHTML =
+      '<button data-mode="auto" title="Auto-fit the price scale">auto</button>' +
+      '<button data-mode="log" title="Logarithmic scale">log</button>' +
+      '<button data-mode="percent" title="Percent scale">%</button>';
+    this.corner.addEventListener('click', (e) => {
+      const mode = (e.target as HTMLElement).closest<HTMLElement>('[data-mode]')?.dataset.mode;
+      if (mode === 'auto') this.autoScale();
+      else if (mode === 'log' || mode === 'percent') this.setScaleMode(this.main.mode === mode ? 'linear' : mode);
+    });
+    container.appendChild(this.corner);
     this.legend = new Legend(
       container,
       (uid, action, x, y) => this.callbacks.onIndicatorAction?.(uid, action, x, y),
@@ -172,6 +190,7 @@ export class Chart {
     this.precision = last ? pricePrecision(last.close) : 2;
     this.main.auto = true;
     this.time.scrollToEnd(candles.length);
+    this.rebuildDisplay();
     this.overlays = [];
     this.subs = [];
     this.setIndicators(this.instances);
@@ -184,6 +203,7 @@ export class Chart {
     this.candles = fresh.concat(this.candles);
     this.time.rightIndex += fresh.length;
     if (this.drag?.kind === 'drawing') this.drag.startIdx += fresh.length;
+    this.rebuildDisplay();
     for (const a of this.indicators()) a.runner.reset(this.candles);
     this.invalidate();
   }
@@ -192,7 +212,8 @@ export class Chart {
     const n = this.candles.length;
     const last = this.candles[n - 1];
     if (!last || c.time < last.time) return;
-    if (c.time === last.time) {
+    const appended = c.time !== last.time;
+    if (!appended) {
       this.candles[n - 1] = c;
     } else {
       const following = this.time.rightIndex >= n - 1;
@@ -200,6 +221,7 @@ export class Chart {
       this.candles.push(c);
       if (following) this.time.rightIndex += 1;
     }
+    this.updateDisplay(appended);
     for (const a of this.indicators()) a.runner.tip(c);
     this.invalidate();
   }
@@ -244,7 +266,37 @@ export class Chart {
 
   setChartType(type: ChartType) {
     this.chartType = type;
+    this.rebuildDisplay();
     this.invalidate();
+  }
+
+  get scaleMode() {
+    return this.main.mode;
+  }
+
+  setScaleMode(mode: ScaleMode) {
+    if (this.main.mode === mode) return;
+    this.main.mode = mode;
+    this.main.auto = true;
+    this.callbacks.onScaleModeChange?.(mode);
+    this.invalidate();
+  }
+
+  private bars() {
+    return this.chartType === 'heikin' ? this.ha : this.candles;
+  }
+
+  private rebuildDisplay() {
+    this.ha = [];
+    if (this.chartType !== 'heikin') return;
+    for (const c of this.candles) this.ha.push(heikinAshi(c, this.ha[this.ha.length - 1]));
+  }
+
+  private updateDisplay(appended: boolean) {
+    if (this.chartType !== 'heikin') return;
+    const n = this.candles.length;
+    if (!appended) this.ha.pop();
+    this.ha.push(heikinAshi(this.candles[n - 1], this.ha[n - 2]));
   }
 
   setVolumeVisible(visible: boolean) {
@@ -369,9 +421,9 @@ export class Chart {
   }
 
   private autoscale(from: number, to: number) {
-    const c = this.candles;
+    const c = this.bars();
     if (this.main.auto) {
-      const closeOnly = this.chartType === 'line' || this.chartType === 'area';
+      const closeOnly = this.chartType === 'line' || this.chartType === 'area' || this.chartType === 'baseline';
       let lo = Infinity;
       let hi = -Infinity;
       for (let i = from; i <= to; i++) {
@@ -425,7 +477,9 @@ export class Chart {
     }
 
     const [from, to] = this.time.visibleRange(n);
+    this.main.base = this.bars()[from]?.close ?? 1;
     this.autoscale(from, to);
+    this.renderCorner();
 
     const timeTicks = this.timeTicks(from, to);
     ctx.strokeStyle = theme.grid;
@@ -437,7 +491,7 @@ export class Chart {
     }
     ctx.stroke();
 
-    const mainTicks = priceTicks(this.main.min, this.main.max, this.main.height);
+    const mainTicks = this.mainTicks();
     this.horizontalGrid(this.main, mainTicks.ticks);
     this.clip(this.main, () => {
       if (this.showVolume) this.drawVolume(from, to);
@@ -466,8 +520,11 @@ export class Chart {
     ctx.lineTo(this.width, crisp(this.plotH));
     ctx.stroke();
 
-    this.priceAxisLabels(this.main, mainTicks.ticks, stepPrecision(mainTicks.step));
-    this.subs.forEach((s, k) => this.priceAxisLabels(s.scale, subTicks[k].ticks, stepPrecision(subTicks[k].step)));
+    this.priceAxisLabels(this.main, mainTicks.ticks, mainTicks.label);
+    this.subs.forEach((s, k) => {
+      const prec = stepPrecision(subTicks[k].step);
+      this.priceAxisLabels(s.scale, subTicks[k].ticks, (p) => formatPrice(p, prec));
+    });
     ctx.fillStyle = theme.text;
     ctx.font = FONT;
     ctx.textAlign = 'center';
@@ -507,7 +564,41 @@ export class Chart {
     ctx.stroke();
   }
 
-  private priceAxisLabels(scale: PriceScale, ticks: number[], precision: number) {
+  private mainTicks(): { ticks: number[]; label: (p: number) => string } {
+    const { min, max, height, mode, base } = this.main;
+    if (mode === 'percent') {
+      const pct = priceTicks((min / base - 1) * 100, (max / base - 1) * 100, height);
+      const prec = stepPrecision(pct.step);
+      return {
+        ticks: pct.ticks.map((v) => base * (1 + v / 100)),
+        label: (p) => `${formatPrice((p / base - 1) * 100, prec)}%`,
+      };
+    }
+    const log = mode === 'log' ? logTicks(min, max, height) : null;
+    if (log) return { ticks: log, label: (p) => formatPrice(p, p >= 1 ? 0 : stepPrecision(p / 10)) };
+    const linear = priceTicks(min, max, height);
+    const prec = stepPrecision(linear.step);
+    return { ticks: linear.ticks, label: (p) => formatPrice(p, prec) };
+  }
+
+  private mainLabel(p: number) {
+    if (this.main.mode !== 'percent') return formatPrice(p, this.precision);
+    return `${formatPrice((p / this.main.base - 1) * 100, 2)}%`;
+  }
+
+  private renderCorner() {
+    this.corner.style.width = `${this.axisW}px`;
+    this.corner.style.height = `${TIME_AXIS_H}px`;
+    const key = `${this.main.mode}|${this.main.auto}`;
+    if (key === this.cornerKey) return;
+    this.cornerKey = key;
+    for (const b of this.corner.querySelectorAll<HTMLElement>('[data-mode]')) {
+      const mode = b.dataset.mode;
+      b.classList.toggle('active', mode === 'auto' ? this.main.auto : mode === this.main.mode);
+    }
+  }
+
+  private priceAxisLabels(scale: PriceScale, ticks: number[], label: (p: number) => string) {
     const { ctx } = this;
     const avoid: number[] = [];
     const last = this.lastCandle();
@@ -522,7 +613,7 @@ export class Chart {
       const y = scale.y(p);
       if (y < scale.top + 8 || y > scale.top + scale.height - 8) continue;
       if (avoid.some((a) => Math.abs(a - y) < 14)) continue;
-      ctx.fillText(formatPrice(p, precision), this.plotW + 8, y);
+      ctx.fillText(label(p), this.plotW + 8, y);
     }
   }
 
@@ -566,47 +657,84 @@ export class Chart {
   }
 
   private drawPriceSeries(from: number, to: number) {
-    const { ctx, theme, main, time } = this;
-    const c = this.candles;
+    const type = this.chartType;
+    if (type === 'line' || type === 'area' || type === 'baseline') this.drawCloseLine(from, to);
+    else if (type === 'hollow') this.drawHollow(from, to);
+    else this.drawCandles(from, to);
+  }
 
-    if (this.chartType === 'line' || this.chartType === 'area') {
-      ctx.beginPath();
-      for (let i = from; i <= to; i++) {
-        const x = time.x(i);
-        const y = main.y(c[i].close);
-        if (i === from) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      }
-      if (this.chartType === 'area') {
-        const bottom = main.top + main.height;
-        const grad = ctx.createLinearGradient(0, main.top, 0, bottom);
-        grad.addColorStop(0, theme.areaTop);
-        grad.addColorStop(1, theme.areaBottom);
+  private closePath(from: number, to: number) {
+    const path = new Path2D();
+    const c = this.bars();
+    for (let i = from; i <= to; i++) {
+      if (i === from) path.moveTo(this.time.x(i), this.main.y(c[i].close));
+      else path.lineTo(this.time.x(i), this.main.y(c[i].close));
+    }
+    return path;
+  }
+
+  private drawCloseLine(from: number, to: number) {
+    const { ctx, theme, main, time } = this;
+    const line = this.closePath(from, to);
+    const bottom = main.top + main.height;
+    ctx.lineWidth = 2;
+    ctx.lineJoin = 'round';
+    if (this.chartType === 'baseline') {
+      const by = main.y(this.bars()[from].close);
+      const area = new Path2D(line);
+      area.lineTo(time.x(to), by);
+      area.lineTo(time.x(from), by);
+      area.closePath();
+      for (const [top, height, color] of [
+        [main.top, by - main.top, theme.up],
+        [by, bottom - by, theme.down],
+      ] as const) {
         ctx.save();
-        ctx.lineTo(time.x(to), bottom);
-        ctx.lineTo(time.x(from), bottom);
-        ctx.closePath();
-        ctx.fillStyle = grad;
-        ctx.fill();
-        ctx.restore();
         ctx.beginPath();
-        for (let i = from; i <= to; i++) {
-          if (i === from) ctx.moveTo(time.x(i), main.y(c[i].close));
-          else ctx.lineTo(time.x(i), main.y(c[i].close));
-        }
+        ctx.rect(0, top, this.plotW, height);
+        ctx.clip();
+        ctx.fillStyle = withAlpha(color, 0.15);
+        ctx.fill(area);
+        ctx.strokeStyle = color;
+        ctx.stroke(line);
+        ctx.restore();
       }
-      ctx.strokeStyle = theme.line;
-      ctx.lineWidth = 2;
-      ctx.lineJoin = 'round';
-      ctx.stroke();
       ctx.lineWidth = 1;
+      ctx.strokeStyle = theme.levels;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(0, crisp(by));
+      ctx.lineTo(this.plotW, crisp(by));
+      ctx.stroke();
+      ctx.setLineDash([]);
       return;
     }
+    if (this.chartType === 'area') {
+      const area = new Path2D(line);
+      area.lineTo(time.x(to), bottom);
+      area.lineTo(time.x(from), bottom);
+      area.closePath();
+      const grad = ctx.createLinearGradient(0, main.top, 0, bottom);
+      grad.addColorStop(0, theme.areaTop);
+      grad.addColorStop(1, theme.areaBottom);
+      ctx.fillStyle = grad;
+      ctx.fill(area);
+    }
+    ctx.strokeStyle = theme.line;
+    ctx.stroke(line);
+    ctx.lineWidth = 1;
+  }
 
-    let bodyW = Math.max(1, Math.floor(time.barSpacing * 0.72));
-    if (bodyW > 2 && bodyW % 2 === 0) bodyW -= 1; // odd width keeps the wick centered
+  private bodyWidth() {
+    const w = Math.max(1, Math.floor(this.time.barSpacing * 0.72));
+    return w > 2 && w % 2 === 0 ? w - 1 : w; // odd width keeps the wick centered
+  }
+
+  private drawCandles(from: number, to: number) {
+    const { ctx, theme, main, time } = this;
+    const c = this.bars();
+    const bodyW = this.bodyWidth();
     const tick = Math.max(1, Math.floor(time.barSpacing * 0.35));
-
     for (const up of [true, false]) {
       ctx.fillStyle = up ? theme.up : theme.down;
       for (let i = from; i <= to; i++) {
@@ -622,9 +750,31 @@ export class Chart {
           ctx.fillRect(x - tick, yo, tick, 1);
           ctx.fillRect(x + 1, yc, tick, 1);
         } else {
-          const top = Math.min(yo, yc);
-          ctx.fillRect(x - (bodyW - 1) / 2, top, bodyW, Math.max(1, Math.abs(yc - yo)));
+          ctx.fillRect(x - (bodyW - 1) / 2, Math.min(yo, yc), bodyW, Math.max(1, Math.abs(yc - yo)));
         }
+      }
+    }
+  }
+
+  private drawHollow(from: number, to: number) {
+    const { ctx, theme, main, time } = this;
+    const c = this.candles;
+    const bodyW = this.bodyWidth();
+    for (const up of [true, false]) {
+      const color = up ? theme.up : theme.down;
+      ctx.fillStyle = color;
+      ctx.strokeStyle = color;
+      for (let i = from; i <= to; i++) {
+        const k = c[i];
+        if (k.close >= (c[i - 1]?.close ?? k.open) !== up) continue;
+        const x = Math.round(time.x(i));
+        const top = Math.round(main.y(Math.max(k.open, k.close)));
+        const bottom = Math.max(top + 1, Math.round(main.y(Math.min(k.open, k.close))));
+        ctx.fillRect(x, Math.round(main.y(k.high)), 1, Math.max(0, top - Math.round(main.y(k.high))));
+        ctx.fillRect(x, bottom, 1, Math.max(0, Math.round(main.y(k.low)) - bottom));
+        const left = x - (bodyW - 1) / 2;
+        if (k.close < k.open || bodyW < 3) ctx.fillRect(left, top, bodyW, bottom - top);
+        else ctx.strokeRect(left + 0.5, top + 0.5, bodyW - 1, Math.max(1, bottom - top - 1));
       }
     }
   }
@@ -853,13 +1003,13 @@ export class Chart {
       const y = this.main.y(d.price);
       if (y < this.main.top || y > this.main.top + this.main.height) continue;
       const active = d.id === this.selectedId;
-      this.axisTag(formatPrice(d.price, this.precision), y, active ? theme.drawingSelected : theme.drawing, '#fff');
+      this.axisTag(this.mainLabel(d.price), y, active ? theme.drawingSelected : theme.drawing, '#fff');
     }
     const last = this.lastCandle();
     if (last) {
       const y = this.main.y(last.close);
       if (y >= this.main.top && y <= this.main.top + this.main.height) {
-        this.axisTag(formatPrice(last.close, this.precision), y, last.close >= last.open ? theme.up : theme.down, '#fff');
+        this.axisTag(this.mainLabel(last.close), y, last.close >= last.open ? theme.up : theme.down, '#fff');
       }
     }
   }
@@ -913,16 +1063,17 @@ export class Chart {
 
     const scale = this.paneAt(h.y);
     const prec = scale === this.main ? this.precision : pricePrecision(Math.max(Math.abs(scale.min), Math.abs(scale.max)));
-    this.axisTag(formatPrice(scale.price(h.y), prec), h.y, theme.labelBg, theme.labelText);
+    const text = scale === this.main ? this.mainLabel(scale.price(h.y)) : formatPrice(scale.price(h.y), prec);
+    this.axisTag(text, h.y, theme.labelBg, theme.labelText);
 
-    const { text, w } = this.crosshairTimeTag()!;
+    const { text: timeText, w } = this.crosshairTimeTag()!;
     const left = Math.max(0, Math.min(this.plotW - w, x - w / 2));
     ctx.fillStyle = theme.labelBg;
     ctx.fillRect(left, this.plotH + 1, w, TIME_AXIS_H - 1);
     ctx.fillStyle = theme.labelText;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(text, left + w / 2, this.plotH + TIME_AXIS_H / 2);
+    ctx.fillText(timeText, left + w / 2, this.plotH + TIME_AXIS_H / 2);
   }
 
   private crosshairTimeTag() {
@@ -940,8 +1091,8 @@ export class Chart {
     const h = this.hover;
     const idx =
       h && h.x < this.plotW && h.y < this.plotH ? Math.max(0, Math.min(n - 1, Math.round(this.time.index(h.x)))) : n - 1;
-    const c = this.candles[idx];
-    const prev = this.candles[idx - 1];
+    const c = this.bars()[idx];
+    const prev = this.bars()[idx - 1];
     const color = c.close >= c.open ? theme.up : theme.down;
     const base = prev ? prev.close : c.open;
     const diff = c.close - base;

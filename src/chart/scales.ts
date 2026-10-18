@@ -42,50 +42,71 @@ export class TimeScale {
   }
 }
 
+export type ScaleMode = 'linear' | 'log' | 'percent';
+
 export class PriceScale {
   top = 0;
   height = 0;
   min = 0;
   max = 1;
   auto = true;
+  mode: ScaleMode = 'linear';
+  base = 1;
 
   constructor(
     private marginTop = 0.08,
     private marginBottom = 0.08,
   ) {}
 
+  private unit(p: number) {
+    return this.mode === 'log' ? Math.log(Math.max(p, 1e-12)) : p;
+  }
+
+  private fromUnit(u: number) {
+    return this.mode === 'log' ? Math.exp(u) : u;
+  }
+
   y(price: number) {
-    return this.top + ((this.max - price) / (this.max - this.min)) * this.height;
+    const lo = this.unit(this.min);
+    const hi = this.unit(this.max);
+    return this.top + ((hi - this.unit(price)) / (hi - lo)) * this.height;
   }
 
   price(y: number) {
-    return this.max - ((y - this.top) / this.height) * (this.max - this.min);
+    const lo = this.unit(this.min);
+    const hi = this.unit(this.max);
+    return this.fromUnit(hi - ((y - this.top) / this.height) * (hi - lo));
   }
 
   fit(lo: number, hi: number) {
     if (!Number.isFinite(lo) || !Number.isFinite(hi)) return;
-    if (hi === lo) {
-      const pad = Math.abs(hi) * 0.01 || 1;
-      lo -= pad;
-      hi += pad;
+    if (this.mode === 'log' && lo <= 0) lo = hi > 0 ? hi / 100 : 1;
+    let [ulo, uhi] = [this.unit(lo), this.unit(hi)];
+    if (uhi === ulo) {
+      const pad = Math.abs(uhi) * 0.01 || 1;
+      ulo -= pad;
+      uhi += pad;
     }
-    const span = hi - lo;
-    const usable = 1 - this.marginTop - this.marginBottom;
-    this.min = lo - (span / usable) * this.marginBottom;
-    this.max = hi + (span / usable) * this.marginTop;
+    const span = (uhi - ulo) / (1 - this.marginTop - this.marginBottom);
+    this.min = this.fromUnit(ulo - span * this.marginBottom);
+    this.max = this.fromUnit(uhi + span * this.marginTop);
   }
 
   scale(factor: number) {
-    const mid = (this.min + this.max) / 2;
-    const half = ((this.max - this.min) / 2) * factor;
-    this.min = mid - half;
-    this.max = mid + half;
+    const lo = this.unit(this.min);
+    const hi = this.unit(this.max);
+    const mid = (lo + hi) / 2;
+    const half = ((hi - lo) / 2) * factor;
+    this.min = this.fromUnit(mid - half);
+    this.max = this.fromUnit(mid + half);
   }
 
   pan(dy: number) {
-    const delta = (dy / this.height) * (this.max - this.min);
-    this.min += delta;
-    this.max += delta;
+    const lo = this.unit(this.min);
+    const hi = this.unit(this.max);
+    const delta = (dy / this.height) * (hi - lo);
+    this.min = this.fromUnit(lo + delta);
+    this.max = this.fromUnit(hi + delta);
   }
 }
 
@@ -104,4 +125,24 @@ export function priceTicks(min: number, max: number, heightPx: number) {
   // Multiply rather than accumulate to avoid float drift; `+ 0` turns -0 into 0.
   for (let k = Math.ceil(min / step); k * step <= max; k++) ticks.push(k * step + 0);
   return { step, ticks };
+}
+
+const LOG_MANTISSAS = [[1], [1, 2, 5], [1, 1.5, 2, 3, 5, 7], [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 7, 8, 9]];
+
+export function logTicks(min: number, max: number, heightPx: number) {
+  if (!(min > 0) || !(max > min)) return null;
+  const pxPerUnit = heightPx / Math.log(max / min);
+  let best: number[] | null = null;
+  for (const mantissas of LOG_MANTISSAS) {
+    const ticks: number[] = [];
+    for (let e = Math.floor(Math.log10(min)); e <= Math.ceil(Math.log10(max)); e++) {
+      for (const m of mantissas) {
+        const v = m * 10 ** e;
+        if (v >= min && v <= max) ticks.push(v);
+      }
+    }
+    const tightest = Math.min(...ticks.slice(1).map((v, i) => Math.log(v / ticks[i]) * pxPerUnit));
+    if (ticks.length >= 2 && tightest >= 36) best = ticks;
+  }
+  return best && best.length >= 3 ? best : null;
 }
