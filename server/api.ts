@@ -9,7 +9,7 @@ const MAX_SYMBOLS = 2000;
 const NOT_CONFIGURED =
   'US stocks are not configured. Add ALPACA_KEY_ID and ALPACA_SECRET_KEY to .env.local and restart the server.';
 
-function tickers(url: URL, key: string) {
+export function tickers(url: URL, key: string) {
   const raw = (url.searchParams.get(key) ?? '').toUpperCase().split(',');
   return [...new Set(raw.filter((s) => TICKER_PATTERN.test(s)))].slice(0, MAX_SYMBOLS);
 }

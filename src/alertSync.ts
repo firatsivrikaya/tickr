@@ -9,6 +9,7 @@ import {
   type AlertEvent,
 } from './alerts';
 import { formatPrice, pricePrecision } from './chart/format';
+import { serverStream } from './data/serverStream';
 import { tickerOf } from './data/symbols';
 import type { DataFeed } from './data/types';
 import { loadAlertLog, loadAlerts, saveAlertLog, saveAlerts } from './store';
@@ -135,19 +136,15 @@ export class AlertSync {
   }
 
   private listen() {
-    const source = new EventSource(`${API}/stream`);
-    source.addEventListener('snapshot', (e) => {
-      const { alerts, log } = JSON.parse((e as MessageEvent<string>).data) as { alerts: Alert[]; log: AlertEvent[] };
-      this.apply(alerts, log);
-    });
-    source.addEventListener('alerts', (e) => this.apply(JSON.parse((e as MessageEvent<string>).data) as Alert[], this.log));
-    source.addEventListener('log', (e) => this.apply(this.alerts, JSON.parse((e as MessageEvent<string>).data) as AlertEvent[]));
-    source.addEventListener('values', (e) => {
-      this.values = JSON.parse((e as MessageEvent<string>).data) as Record<string, number>;
+    serverStream.wantAlerts();
+    serverStream.on('snapshot', (data: { alerts: Alert[]; log: AlertEvent[] }) => this.apply(data.alerts, data.log));
+    serverStream.on('alerts', (alerts: Alert[]) => this.apply(alerts, this.log));
+    serverStream.on('log', (log: AlertEvent[]) => this.apply(this.alerts, log));
+    serverStream.on('values', (values: Record<string, number>) => {
+      this.values = values;
       this.handlers.onValues();
     });
-    source.addEventListener('fired', (e) => {
-      const event = JSON.parse((e as MessageEvent<string>).data) as AlertEvent;
+    serverStream.on('fired', (event: AlertEvent) => {
       this.apply(this.alerts, [event, ...this.log.filter((l) => l.time !== event.time || l.alertId !== event.alertId)]);
       this.handlers.onFire(event);
     });

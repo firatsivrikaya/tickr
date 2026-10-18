@@ -16,6 +16,8 @@ export default defineConfig(({ mode }) => {
   };
   return {
     test: { exclude: [...configDefaults.exclude, '.claude/**'] },
+    // Agent worktrees live inside the project; their files changing must not reload the running app.
+    server: { watch: { ignored: ['**/.claude/**'] } },
     plugins: [{ name: 'tickr-api', configureServer: attach, configurePreviewServer: attach }],
   };
 });

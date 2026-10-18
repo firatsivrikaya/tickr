@@ -1,5 +1,6 @@
 import type { StockStatus, WireAsset, WireBar, WireQuote, WireSession, WireTrade } from '../../shared/stocks';
 import { TradeAggregator } from './aggregate';
+import { serverStream, type ServerStream } from './serverStream';
 import type { ScreenerListener } from './screener';
 import { startStocksScreener } from './stocksScreener';
 import { newYorkTime } from './sessions';
@@ -31,7 +32,10 @@ export class StocksFeed implements DataFeed {
 
   private readonly calendars = new Map<number, Promise<TradingSession[]>>();
 
-  constructor(private readonly base = '/api/us') {}
+  constructor(
+    private readonly base = '/api/us',
+    private readonly events: ServerStream = serverStream,
+  ) {}
 
   screen(market: Market, onRows: ScreenerListener, onState?: (s: ConnectionState) => void) {
     if (market !== 'us') return null;
@@ -104,10 +108,11 @@ export class StocksFeed implements DataFeed {
     seed?: Candle,
   ) {
     const aggregator = new TradeAggregator(interval, seed);
-    return this.stream(`chart=${tickerOf(symbol)}`, onState, {
+    const ticker = tickerOf(symbol);
+    return this.stream('chart', [ticker], onState, {
       trades: (trades: WireTrade[]) => {
         let latest: Candle | null = null;
-        for (const t of trades) latest = aggregator.add(t.p, t.v, t.t) ?? latest;
+        for (const t of trades) if (t.s === ticker) latest = aggregator.add(t.p, t.v, t.t) ?? latest;
         if (latest) onCandle(latest);
       },
     });
@@ -116,7 +121,7 @@ export class StocksFeed implements DataFeed {
   subscribeTickers(symbols: string[], onTick: (t: Ticker) => void) {
     if (symbols.length === 0) return () => {};
     const ids = new Map(symbols.map((id) => [tickerOf(id), id]));
-    return this.stream(`watch=${[...ids.keys()].join(',')}`, undefined, {
+    return this.stream('watch', [...ids.keys()], undefined, {
       quotes: (quotes: WireQuote[]) => {
         for (const q of quotes) {
           const id = ids.get(q.s);
@@ -134,14 +139,19 @@ export class StocksFeed implements DataFeed {
     return assets.map((a) => ({ id: symbolId(a.x, a.s), ticker: a.s, exchange: a.x, market: 'us', name: a.n }));
   }
 
-  private stream(query: string, onState: ((s: ConnectionState) => void) | undefined, handlers: Record<string, (data: never) => void>) {
-    const source = new EventSource(`${this.base}/stream?${query}`);
-    onState?.('connecting');
-    source.onopen = () => onState?.('open');
-    source.onerror = () => onState?.(source.readyState === EventSource.CLOSED ? 'closed' : 'connecting');
-    for (const [event, handle] of Object.entries(handlers)) {
-      source.addEventListener(event, (e) => handle(JSON.parse((e as MessageEvent<string>).data) as never));
-    }
-    return () => source.close();
+  private stream(
+    kind: 'chart' | 'watch',
+    tickers: string[],
+    onState: ((s: ConnectionState) => void) | undefined,
+    handlers: Record<string, (data: never) => void>,
+  ) {
+    const release = this.events.want(kind, tickers);
+    const off = Object.entries(handlers).map(([event, handle]) => this.events.on(event, handle));
+    const offState = onState ? this.events.onState(onState) : () => {};
+    return () => {
+      release();
+      off.forEach((stop) => stop());
+      offState();
+    };
   }
 }
