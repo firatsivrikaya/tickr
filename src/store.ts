@@ -2,7 +2,7 @@ import type { ChartType } from './chart/Chart';
 import type { ScaleMode } from './chart/scales';
 import { newId, type Drawing, type DrawingKind, type DrawingStyle } from './chart/drawings';
 import { parseSymbol, qualify } from './data/symbols';
-import { INTERVALS, type Interval } from './data/types';
+import { isInterval, type Interval } from './data/intervals';
 import type { Alert, AlertEvent } from './alerts';
 import type { IndicatorInstance } from './indicators/registry';
 
@@ -40,6 +40,7 @@ export interface Settings {
   magnet: boolean;
   drawingStyles: Partial<Record<DrawingKind, DrawingStyle>>;
   drawingsHidden: boolean;
+  favoriteIntervals: Interval[];
 }
 
 export type LineTool = 'trend' | 'ray' | 'extended' | 'arrow' | 'channel' | 'hline' | 'vline';
@@ -71,7 +72,7 @@ const STOCKS = ['NASDAQ:AAPL', 'NASDAQ:MSFT', 'NASDAQ:NVDA', 'NASDAQ:AMZN', 'NAS
 export function paneSettings(from: Partial<PaneSettings> = {}): PaneSettings {
   return {
     symbol: qualify(from.symbol ?? CRYPTO[0]),
-    interval: from.interval && INTERVALS.includes(from.interval) ? from.interval : '1h',
+    interval: isInterval(from.interval) ? from.interval : '1h',
     chartType: from.chartType ?? 'candles',
     indicators: from.indicators ?? [instance('ema', { length: 50 })],
     scaleMode: from.scaleMode ?? 'linear',
@@ -96,6 +97,7 @@ function defaults(): Settings {
     magnet: false,
     drawingStyles: {},
     drawingsHidden: false,
+    favoriteIntervals: ['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w', '1M'],
   };
 }
 
@@ -145,6 +147,7 @@ export function loadSettings(): Settings {
   s.activePane = Math.min(Math.max(0, s.activePane), s.panes.length - 1);
   s.watchlists = s.watchlists.map((w) => ({ ...w, symbols: w.symbols.map(qualify) }));
   if (s.watchlists.length === 0) s.watchlists = base.watchlists;
+  s.favoriteIntervals = Array.isArray(s.favoriteIntervals) ? [...new Set(s.favoriteIntervals.filter(isInterval))] : base.favoriteIntervals;
   if (!s.watchlists.some((w) => w.id === s.activeWatchlist)) s.activeWatchlist = s.watchlists[0].id;
   if (!current || !current.panes) saveSettings(s);
   return s;

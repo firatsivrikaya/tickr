@@ -12,6 +12,10 @@ export class CompositeFeed implements DataFeed {
     return this.feedFor(symbol).fetchCandles(symbol, interval, opts);
   }
 
+  supportsInterval(symbol: string, interval: Interval) {
+    return this.feedFor(symbol).supportsInterval?.(symbol, interval) ?? true;
+  }
+
   subscribeCandles(
     symbol: string,
     interval: Interval,

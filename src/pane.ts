@@ -5,15 +5,8 @@ import type { LegendAction } from './chart/legend';
 import { newYorkDay, utcDay } from './data/sessions';
 import type { StocksFeed } from './data/stocks';
 import { parseSymbol } from './data/symbols';
-import {
-  FeedError,
-  INTERVAL_MS,
-  feedErrorKind,
-  type Candle,
-  type ConnectionState,
-  type DataFeed,
-  type Interval,
-} from './data/types';
+import { intervalMs, intervalUnit } from './data/intervals';
+import { FeedError, feedErrorKind, type Candle, type ConnectionState, type DataFeed, type Interval } from './data/types';
 import type { ComputeContext, IndicatorInstance } from './indicators/registry';
 import { loadDrawings, type PaneSettings } from './store';
 import { canvasBlob, copyImage, download, fileStem, toCsv } from './export';
@@ -106,7 +99,7 @@ export class Pane {
         host.onReplayChange(this);
         void this.load();
       },
-      describe: (time) => formatCrosshairTime(time, INTERVAL_MS[this.settings.interval]),
+      describe: (time) => formatCrosshairTime(time, intervalMs(this.settings.interval)),
     });
     this.chart.setChartType(settings.chartType);
     this.chart.setScaleMode(settings.scaleMode);
@@ -119,7 +112,7 @@ export class Pane {
 
   context(): ComputeContext {
     return {
-      intervalMs: INTERVAL_MS[this.settings.interval],
+      intervalMs: intervalMs(this.settings.interval),
       sessionOf: parseSymbol(this.settings.symbol).market === 'us' ? newYorkDay : utcDay,
     };
   }
@@ -214,7 +207,7 @@ export class Pane {
       const candles = await this.host.feed.fetchCandles(symbol, interval, { limit: PAGE_SIZE });
       if (token !== this.loadToken) return;
       if (candles.length === 0) throw new FeedError('not-found', 'No data returned for this symbol.');
-      this.historyDone = candles.length < PAGE_SIZE;
+      this.historyDone = candles.length === 0;
       this.chart.setData(candles, this.context());
       this.host.onTitle(this, candles[candles.length - 1]);
       this.unsubscribeLive = this.host.feed.subscribeCandles(
@@ -288,8 +281,8 @@ export class Pane {
   private onLiveCandle(c: Candle) {
     if (this.replay.active || this.backfilling) return;
     const last = this.chart.lastCandle();
-    const missing = last ? (c.time - last.time) / INTERVAL_MS[this.settings.interval] : 0;
-    if (this.settings.interval !== '1M' && missing > 1.5) {
+    const missing = last ? (c.time - last.time) / intervalMs(this.settings.interval) : 0;
+    if (intervalUnit(this.settings.interval) !== 'M' && missing > 1.5) {
       const crypto = parseSymbol(this.settings.symbol).market === 'crypto';
       void (crypto && missing > PAGE_SIZE - 10 ? this.load() : this.backfill());
       return;
@@ -323,7 +316,7 @@ export class Pane {
         limit: PAGE_SIZE,
       });
       if (token !== this.loadToken) return;
-      if (older.length < PAGE_SIZE) this.historyDone = true;
+      if (older.length === 0) this.historyDone = true;
       this.chart.prependData(older);
       void this.loadComparisonHistory(older[0]?.time, token);
       this.historyBusy = false;

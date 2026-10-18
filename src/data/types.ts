@@ -1,4 +1,7 @@
+import type { Interval } from './intervals';
 import type { SymbolInfo } from './symbols';
+
+export type { Interval };
 
 export interface Candle {
   time: number;
@@ -8,22 +11,6 @@ export interface Candle {
   close: number;
   volume: number;
 }
-
-export const INTERVALS = ['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w', '1M'] as const;
-export type Interval = (typeof INTERVALS)[number];
-
-const MIN = 60_000;
-export const INTERVAL_MS: Record<Interval, number> = {
-  '1m': MIN,
-  '5m': 5 * MIN,
-  '15m': 15 * MIN,
-  '30m': 30 * MIN,
-  '1h': 60 * MIN,
-  '4h': 240 * MIN,
-  '1d': 1440 * MIN,
-  '1w': 7 * 1440 * MIN,
-  '1M': 30 * 1440 * MIN, // nominal; only used for spacing/extrapolation
-};
 
 export interface Ticker {
   symbol: string;
@@ -50,6 +37,7 @@ export const feedErrorKind = (err: unknown): FeedErrorKind =>
 
 export interface DataFeed {
   fetchCandles(symbol: string, interval: Interval, opts?: { endTime?: number; limit?: number }): Promise<Candle[]>;
+  supportsInterval?(symbol: string, interval: Interval): boolean;
   subscribeCandles(
     symbol: string,
     interval: Interval,

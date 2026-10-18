@@ -1,0 +1,122 @@
+import { describe, expect, it, vi } from 'vitest';
+import { UTC_CALENDAR } from './intervals';
+import { ResamplingFeed, resample } from './resample';
+import type { Candle, ConnectionState, DataFeed } from './types';
+
+const MIN = 60_000;
+const T0 = Date.UTC(2024, 0, 1);
+const bar = (i: number, close: number, volume = 1): Candle => ({
+  time: T0 + i * MIN,
+  open: close - 1,
+  high: close + 2,
+  low: close - 3,
+  close,
+  volume,
+});
+
+function fakeFeed(history: Candle[]) {
+  let push: (c: Candle) => void = () => {};
+  let state: (s: ConnectionState) => void = () => {};
+  const inner: DataFeed = {
+    fetchCandles: vi.fn(async (_s: string, _iv: string, opts: { endTime?: number; limit?: number } = {}) => {
+      const upTo = history.filter((c) => opts.endTime === undefined || c.time <= opts.endTime);
+      return upTo.slice(-(opts.limit ?? 1000));
+    }),
+    subscribeCandles: vi.fn((_s, _iv, onCandle, onState) => {
+      push = onCandle;
+      state = onState ?? (() => {});
+      return () => {};
+    }),
+    subscribeTickers: () => () => {},
+    searchSymbols: async () => [],
+  };
+  return { inner, push: (c: Candle) => push(c), state: (s: ConnectionState) => state(s) };
+}
+
+describe('resample', () => {
+  it('merges base bars into buckets: first open, extreme high/low, last close, summed volume', () => {
+    const base = [bar(0, 10, 1), bar(1, 12, 2), bar(2, 11, 3), bar(3, 15, 4)];
+    expect(resample(base, '3m', UTC_CALENDAR)).toEqual([
+      { time: T0, open: 9, high: 14, low: 7, close: 11, volume: 6 },
+      { time: T0 + 3 * MIN, open: 14, high: 17, low: 12, close: 15, volume: 4 },
+    ]);
+  });
+});
+
+describe('ResamplingFeed', () => {
+  const natives = ['1m', '5m'];
+
+  it('passes native intervals through untouched', async () => {
+    const { inner } = fakeFeed([bar(0, 1)]);
+    const feed = new ResamplingFeed(inner, { natives, calendar: UTC_CALENDAR });
+    await feed.fetchCandles('X', '5m', { limit: 10 });
+    expect(inner.fetchCandles).toHaveBeenCalledWith('X', '5m', { limit: 10 });
+  });
+
+  it('drops a bucket cut off by the page boundary and keeps the forming one', async () => {
+    // 1001 one-minute bars: the first page (1000 bars) starts at minute 1, inside the 0–2 bucket of 3m bars.
+    const history = Array.from({ length: 1001 }, (_, i) => bar(i, 100 + i));
+    const { inner } = fakeFeed(history);
+    const feed = new ResamplingFeed(inner, { natives, calendar: UTC_CALENDAR });
+    const bars = await feed.fetchCandles('X', '3m', { limit: 2 });
+    expect(bars.map((b) => (b.time - T0) / MIN)).toEqual([996, 999]);
+    expect(bars[1]).toEqual({ time: T0 + 999 * MIN, open: 1098, high: 1102, low: 1096, close: 1100, volume: 2 });
+  });
+
+  it('pages across market gaps without duplicates or holes', async () => {
+    // 2400 one-minute bars with a 600-minute closed market in the middle, so pages overlap when fetched in parallel.
+    const history = Array.from({ length: 2400 }, (_, i) => bar(i < 1200 ? i : i + 600, 50 + (i % 7)));
+    const { inner } = fakeFeed(history);
+    const feed = new ResamplingFeed(inner, { natives, calendar: UTC_CALENDAR });
+    const bars = await feed.fetchCandles('X', '2m', { limit: 2000 });
+    const expected = resample(history, '2m', UTC_CALENDAR);
+    expect(bars).toEqual(expected);
+    expect(inner.fetchCandles).toHaveBeenCalledTimes(5);
+  });
+
+  it('keeps the oldest bucket when the provider has no older data', async () => {
+    const { inner } = fakeFeed([bar(1, 5), bar(2, 6), bar(3, 7)]);
+    const feed = new ResamplingFeed(inner, { natives, calendar: UTC_CALENDAR });
+    const bars = await feed.fetchCandles('X', '3m');
+    expect(bars.map((b) => (b.time - T0) / MIN)).toEqual([0, 3]);
+  });
+
+  it('rejects intervals the provider cannot build', async () => {
+    const { inner } = fakeFeed([]);
+    const feed = new ResamplingFeed(inner, { natives, calendar: UTC_CALENDAR });
+    expect(feed.supportsInterval('X', '30s')).toBe(false);
+    await expect(feed.fetchCandles('X', '30s')).rejects.toMatchObject({ kind: 'not-found' });
+  });
+
+  it('folds live base bars into the forming bar and rolls over to the next bucket', async () => {
+    const { inner, push } = fakeFeed([bar(3, 10, 1), bar(4, 11, 1)]);
+    const feed = new ResamplingFeed(inner, { natives, calendar: UTC_CALENDAR });
+    const [forming] = await feed.fetchCandles('X', '3m');
+    const seen: Candle[] = [];
+    feed.subscribeCandles('X', '3m', (c) => seen.push(c), undefined, forming);
+    push(bar(4, 13, 5));
+    push(bar(5, 9, 2));
+    push(bar(6, 20, 1));
+    expect(seen).toEqual([
+      { time: T0 + 3 * MIN, open: 9, high: 15, low: 7, close: 13, volume: 6 },
+      { time: T0 + 3 * MIN, open: 9, high: 15, low: 6, close: 9, volume: 8 },
+      { time: T0 + 6 * MIN, open: 19, high: 22, low: 17, close: 20, volume: 1 },
+    ]);
+  });
+
+  it('rebuilds the forming bar from history after a reconnect', async () => {
+    const history = [bar(3, 10, 1)];
+    const { inner, push, state } = fakeFeed(history);
+    const feed = new ResamplingFeed(inner, { natives, calendar: UTC_CALENDAR });
+    const [forming] = await feed.fetchCandles('X', '3m');
+    const seen: Candle[] = [];
+    feed.subscribeCandles('X', '3m', (c) => seen.push(c), undefined, forming);
+    state('open');
+    push(bar(4, 11, 1));
+    state('closed');
+    // Minute 4 closed at 12 and minute 5 traded while we were offline.
+    history.push(bar(4, 12, 3), bar(5, 14, 2));
+    state('open');
+    await vi.waitFor(() => expect(seen.at(-1)).toEqual({ time: T0 + 3 * MIN, open: 9, high: 16, low: 7, close: 14, volume: 6 }));
+  });
+});

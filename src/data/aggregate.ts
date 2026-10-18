@@ -1,5 +1,5 @@
-import { newYorkDayStart, newYorkMonthStart, newYorkWeekStart } from './sessions';
-import { INTERVAL_MS, type Candle, type Interval } from './types';
+import { NEW_YORK_CALENDAR, intervalMs, intervalUnit, periodStart, type Interval } from './intervals';
+import type { Candle } from './types';
 
 export class TradeAggregator {
   private bar: Candle | null;
@@ -29,10 +29,8 @@ export class TradeAggregator {
   }
 
   private periodStart(t: number) {
-    if (this.interval === '1d') return newYorkDayStart(t);
-    if (this.interval === '1w') return newYorkWeekStart(t);
-    if (this.interval === '1M') return newYorkMonthStart(t);
-    const ms = INTERVAL_MS[this.interval];
+    if (!'smh'.includes(intervalUnit(this.interval))) return periodStart(t, this.interval, NEW_YORK_CALENDAR);
+    const ms = intervalMs(this.interval);
     // Anchor to the provider's last bar so intraday buckets keep its alignment.
     const anchor = this.bar ? this.bar.time : 0;
     return anchor + Math.floor((t - anchor) / ms) * ms;

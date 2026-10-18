@@ -198,9 +198,17 @@ select option {
   background: var(--panel);
 }
 
-#chart-type,
-#interval-select {
+#chart-type {
   field-sizing: content;
+}
+
+.interval-btn {
+  width: 22px;
+  color: var(--muted);
+}
+
+#interval-label {
+  display: none;
 }
 
 #symbol-label {
@@ -1211,6 +1219,56 @@ select option {
   width: min(420px, calc(100% - 32px));
 }
 
+.shortcuts-dialog {
+  width: min(720px, calc(100% - 32px));
+}
+
+.shortcuts-body {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 4px 24px;
+  max-height: 70vh;
+  padding: 4px 16px 12px;
+  overflow-y: auto;
+}
+
+.shortcuts-body h4 {
+  margin: 12px 0 6px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.shortcuts-body dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 14px;
+  margin: 0;
+}
+
+.shortcuts-body dt {
+  white-space: nowrap;
+}
+
+.shortcuts-body dd {
+  margin: 0;
+  color: var(--muted);
+}
+
+.shortcuts-body kbd {
+  display: inline-block;
+  min-width: 18px;
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 11px;
+  text-align: center;
+}
+
 .is-title {
   margin: 0;
   padding: 14px 16px 4px;
@@ -1470,6 +1528,14 @@ select option {
   }
   .toolbar .icon-btn {
     width: 38px;
+  }
+  .toolbar .interval-btn {
+    width: auto;
+    padding: 0 8px;
+    color: inherit;
+  }
+  #interval-label {
+    display: inline;
   }
   .watchlist {
     position: absolute;

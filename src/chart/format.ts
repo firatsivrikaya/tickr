@@ -33,13 +33,20 @@ const pad = (n: number) => String(n).padStart(2, '0');
 export function formatCrosshairTime(t: number, intervalMs: number) {
   const d = new Date(t);
   const date = `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]} '${String(d.getFullYear()).slice(2)}`;
-  return intervalMs < DAY_MS ? `${date}  ${pad(d.getHours())}:${pad(d.getMinutes())}` : date;
+  if (intervalMs >= DAY_MS) return date;
+  const time = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return intervalMs < 60_000 ? `${date}  ${time}:${pad(d.getSeconds())}` : `${date}  ${time}`;
 }
 
 type Step = { ms: number } | { months: number };
 
 const H = 3_600_000;
 const STEPS: Step[] = [
+  { ms: 1000 },
+  { ms: 5000 },
+  { ms: 10_000 },
+  { ms: 15_000 },
+  { ms: 30_000 },
   { ms: 60_000 },
   { ms: 2 * 60_000 },
   { ms: 5 * 60_000 },
@@ -92,10 +99,12 @@ export function formatTimeTick(t: number, step: Step) {
   if (d.getHours() === 0 && d.getMinutes() === 0) {
     return isYear ? String(d.getFullYear()) : `${d.getDate()} ${MONTHS[d.getMonth()]}`;
   }
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const time = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return step.ms < 60_000 ? `${time}:${pad(d.getSeconds())}` : time;
 }
 
 export function formatDuration(ms: number) {
+  if (ms < 60_000) return `${Math.round(ms / 1000)}s`;
   const minutes = Math.round(ms / 60_000);
   const units: [string, number][] = [
     ['d', 1440],

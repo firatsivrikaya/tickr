@@ -14,11 +14,9 @@ import {
 import { formatPrice, pricePrecision } from './chart/format';
 import type { LegendAction } from './chart/legend';
 import { darkTheme, lightTheme } from './chart/theme';
-import { BinanceFeed } from './data/binance';
-import { CompositeFeed } from './data/composite';
-import { StocksFeed } from './data/stocks';
+import { createFeeds } from './data/feeds';
+import { intervalLabel, intervalMs, intervalName, parseInterval, type Interval } from './data/intervals';
 import { parseSymbol, qualify } from './data/symbols';
-import { INTERVALS, type DataFeed, type Interval } from './data/types';
 import { defaultParams, indicatorById, type IndicatorInstance } from './indicators/registry';
 import { Pane, type PaneHost } from './pane';
 import { LAYOUT_PANES, loadSettings, paneSettings, saveDrawings, saveSettings, type Layout, type LineTool } from './store';
@@ -39,8 +37,7 @@ const $ = <T extends HTMLElement = HTMLElement>(sel: string) => {
   return el;
 };
 
-const stocks = new StocksFeed();
-const feed: DataFeed = new CompositeFeed({ crypto: new BinanceFeed(), us: stocks });
+const { feed, stocks } = createFeeds();
 const settings = loadSettings();
 const persist = () => saveSettings(settings);
 const linkedSymbol = new URLSearchParams(location.search).get('symbol');
@@ -184,29 +181,95 @@ function selectSymbol(symbol: string) {
   else active().setSymbol(symbol);
 }
 
-const intervalLabel = (iv: Interval) => (iv === '1d' ? '1D' : iv === '1w' ? '1W' : iv);
+const INTERVAL_PRESETS: [string, Interval[]][] = [
+  ['Seconds', ['1s', '5s', '10s', '15s', '30s']],
+  ['Minutes', ['1m', '3m', '5m', '10m', '15m', '30m', '45m']],
+  ['Hours', ['1h', '2h', '3h', '4h', '6h', '8h', '12h']],
+  ['Days', ['1d', '2d', '3d', '1w', '2w', '1M', '3M', '6M', '12M']],
+];
 const intervalsEl = $('#intervals');
-const intervalSelect = $<HTMLSelectElement>('#interval-select');
-intervalSelect.innerHTML = INTERVALS.map((iv) => `<option value="${iv}">${intervalLabel(iv)}</option>`).join('');
-intervalSelect.addEventListener('change', () => {
-  active().setInterval(intervalSelect.value as Interval);
+const byDuration = (a: Interval, b: Interval) => intervalMs(a) - intervalMs(b);
+
+function setPaneInterval(pane: Pane, interval: Interval) {
+  pane.setInterval(interval);
   renderIntervals();
-});
-for (const iv of INTERVALS) {
-  const b = document.createElement('button');
-  b.textContent = intervalLabel(iv);
-  b.dataset.interval = iv;
-  b.addEventListener('click', () => {
-    active().setInterval(iv);
-    renderIntervals();
-  });
-  intervalsEl.appendChild(b);
 }
+
 function renderIntervals() {
-  intervalSelect.value = active()?.settings.interval ?? '';
-  for (const b of intervalsEl.querySelectorAll<HTMLButtonElement>('button')) {
-    b.classList.toggle('active', b.dataset.interval === active()?.settings.interval);
-  }
+  const current = active()?.settings.interval;
+  const shown = [...new Set([...settings.favoriteIntervals, ...(current ? [current] : [])])].sort(byDuration);
+  intervalsEl.replaceChildren(
+    ...shown.map((iv) => {
+      const b = document.createElement('button');
+      b.textContent = intervalLabel(iv);
+      b.title = intervalName(iv);
+      b.dataset.interval = iv;
+      b.classList.toggle('active', iv === current);
+      return b;
+    }),
+  );
+  $('#interval-label').textContent = current ? intervalLabel(current) : '';
+}
+
+function favoriteItem(interval: Interval): MenuItem {
+  const favorite = settings.favoriteIntervals.includes(interval);
+  return {
+    label: `${favorite ? 'Remove' : 'Add'} ${intervalLabel(interval)} ${favorite ? 'from' : 'to'} toolbar`,
+    action: () => {
+      settings.favoriteIntervals = favorite
+        ? settings.favoriteIntervals.filter((iv) => iv !== interval)
+        : [...settings.favoriteIntervals, interval];
+      persist();
+      renderIntervals();
+    },
+  };
+}
+
+intervalsEl.addEventListener('click', (e) => {
+  const button = (e.target as HTMLElement).closest<HTMLElement>('[data-interval]');
+  if (button) setPaneInterval(active(), button.dataset.interval!);
+});
+intervalsEl.addEventListener('contextmenu', (e) => {
+  const button = (e.target as HTMLElement).closest<HTMLElement>('[data-interval]');
+  if (!button) return;
+  e.preventDefault();
+  showContextMenu(e.clientX, e.clientY, [favoriteItem(button.dataset.interval!)]);
+});
+
+$('#interval-btn').addEventListener('click', (e) => {
+  const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+  const pane = active();
+  showContextMenu(r.left, r.bottom + 4, [
+    ...INTERVAL_PRESETS.map(
+      ([caption, list]): MenuItem => ({
+        caption,
+        choices: list.map((iv) => ({
+          value: iv,
+          label: intervalLabel(iv),
+          title: intervalName(iv),
+          disabled: !feed.supportsInterval?.(pane.symbol, iv),
+        })),
+        selected: pane.settings.interval,
+        closes: true,
+        pick: (iv) => setPaneInterval(pane, iv),
+      }),
+    ),
+    'separator',
+    { label: 'Custom interval…', hint: 'Type a number', action: () => void askInterval('') },
+    ...(phone.matches ? [] : [favoriteItem(pane.settings.interval)]),
+  ]);
+});
+
+async function askInterval(initial: string) {
+  const pane = active();
+  const answer = promptDialog(promptEl, 'Interval, e.g. 7m, 90s, 2h, 3D', initial);
+  promptEl.querySelector('input')!.setSelectionRange(initial.length, initial.length);
+  const text = await answer;
+  if (!text) return;
+  const interval = parseInterval(text);
+  if (interval) setPaneInterval(pane, interval);
+  else if (/[a-z]{2}/i.test(text)) search.open(selectSymbol, text.toUpperCase());
+  else toast(`"${text}" isn't an interval`, 'Try 5, 45m, 90s, 4h, 1D, 2W or 3M.');
 }
 
 const chartTypeEl = $<HTMLSelectElement>('#chart-type');
@@ -527,6 +590,10 @@ const connectStocks = new ConnectStocksDialog(
 );
 
 const promptEl = $<HTMLDialogElement>('#prompt');
+const shortcutsEl = $<HTMLDialogElement>('#shortcuts');
+shortcutsEl.addEventListener('click', (e) => {
+  if (e.target === shortcutsEl || (e.target as HTMLElement).closest('[data-done]')) shortcutsEl.close();
+});
 promptEl.querySelector('[data-cancel]')!.addEventListener('click', () => promptEl.close());
 
 const watchlist = new Watchlist($('#watchlist'), feed, {
@@ -584,9 +651,10 @@ const deleteAlert = (id: string) => setAlerts(alerts.filter((a) => a.id !== id))
 
 async function createAlert(price = active().chart.lastCandle()?.close) {
   if (price === undefined) return;
-  void ensureNotificationPermission().then(() => alertSync.enablePush());
   const alert = await alertDialog.open(active().symbol, price);
-  if (alert) setAlerts([...alerts, alert]);
+  if (!alert) return;
+  setAlerts([...alerts, alert]);
+  void ensureNotificationPermission().then(() => alertSync.enablePush());
 }
 
 async function editAlert(id: string) {
@@ -669,6 +737,7 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
     );
   }
   items.push({ label: 'Reset chart view', hint: 'Alt+R', action: () => chart.resetView() });
+  items.push({ label: 'Keyboard shortcuts', hint: '?', action: () => shortcutsEl.showModal() });
   if (price !== undefined) {
     const text = formatPrice(price, info.precision);
     items.push({ label: `Copy price ${text}`, action: () => copyText(text.replace(/,/g, '')) });
@@ -724,13 +793,21 @@ window.addEventListener('keydown', (e) => {
     selectTool(SHORTCUTS[e.code]);
     return;
   }
-  if (search.isOpen || indicators.isOpen || indicatorSettings.isOpen || alertDialog.isOpen || promptEl.open) return;
+  if (search.isOpen || indicators.isOpen || indicatorSettings.isOpen || alertDialog.isOpen || promptEl.open || shortcutsEl.open) {
+    return;
+  }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA') return;
   if (e.key === '/') {
     e.preventDefault();
     indicators.open();
-  } else if (/^[a-z0-9]$/i.test(e.key)) {
+  } else if (e.key === '?') {
+    e.preventDefault();
+    shortcutsEl.showModal();
+  } else if (/^[0-9]$/.test(e.key)) {
+    e.preventDefault();
+    void askInterval(e.key);
+  } else if (/^[a-z]$/i.test(e.key)) {
     e.preventDefault();
     search.open(selectSymbol, e.key.toUpperCase());
   }

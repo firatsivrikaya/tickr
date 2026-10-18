@@ -4,6 +4,7 @@ import { FeedError, type Candle, type ConnectionState, type DataFeed, type Inter
 const REST = 'https://api.binance.com/api/v3';
 const WS = 'wss://stream.binance.com:9443';
 const STREAMS_PER_SOCKET = 200;
+export const BINANCE_INTERVALS = ['1s', '1m', '3m', '5m', '15m', '30m', '1h', '2h', '4h', '6h', '8h', '12h', '1d', '3d', '1w', '1M'];
 const QUOTES = ['USDT', 'USDC', 'FDUSD', 'BTC', 'ETH', 'EUR', 'TRY'];
 
 type RawKline = [number, string, string, string, string, string, ...unknown[]];

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chooseTimeStep, formatDuration, pricePrecision, stepPrecision, timeBucket } from './format';
+import { chooseTimeStep, formatDuration, formatTimeTick, pricePrecision, stepPrecision, timeBucket } from './format';
 import { logTicks, niceStep, PriceScale, priceTicks, TimeScale } from './scales';
 
 describe('TimeScale', () => {
@@ -75,6 +75,13 @@ describe('ticks and precision', () => {
     expect(step).toEqual({ ms: 12 * 3_600_000 });
   });
 
+  it('steps and labels in seconds for second bars', () => {
+    // 90px at 8px per 1s bar spans 11.25s, so the next step up is 15s.
+    const step = chooseTimeStep(8, 1000, 90);
+    expect(step).toEqual({ ms: 15_000 });
+    expect(formatTimeTick(new Date(2026, 9, 18, 9, 5, 45).getTime(), step)).toBe('09:05:45');
+  });
+
   it('buckets weekly steps from Monday', () => {
     const step = { ms: 7 * 86_400_000 };
     const sun = new Date(2026, 9, 18, 23).getTime();
@@ -88,7 +95,8 @@ describe('formatDuration', () => {
     expect(formatDuration(45 * 60_000)).toBe('45m');
     expect(formatDuration((26 * 60 + 5) * 60_000)).toBe('1d 2h');
     expect(formatDuration(3 * 86_400_000 + 30 * 60_000)).toBe('3d 30m');
-    expect(formatDuration(0)).toBe('0m');
+    expect(formatDuration(0)).toBe('0s');
+    expect(formatDuration(42_000)).toBe('42s');
   });
 });
 

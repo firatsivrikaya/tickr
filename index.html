@@ -18,7 +18,10 @@
       </button>
       <span class="sep"></span>
       <div id="intervals" class="group" role="group" aria-label="Interval"></div>
-      <select id="interval-select" class="phone-only" aria-label="Interval"></select>
+      <button id="interval-btn" class="icon-btn interval-btn" title="More intervals (or type a number)" aria-haspopup="menu">
+        <span id="interval-label"></span>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 7l3 3 3-3" /></svg>
+      </button>
       <span class="sep"></span>
       <select id="chart-type" aria-label="Chart type">
         <option value="candles">Candles</option>
@@ -229,6 +232,56 @@
           <button class="btn primary" value="ok">OK</button>
         </div>
       </form>
+    </dialog>
+
+    <dialog id="shortcuts" class="search shortcuts-dialog" aria-labelledby="shortcuts-title">
+      <h3 id="shortcuts-title" class="is-title">Keyboard shortcuts</h3>
+      <div class="shortcuts-body">
+        <section>
+          <h4>Symbols and intervals</h4>
+          <dl>
+            <dt>Type a letter</dt><dd>Search symbols</dd>
+            <dt>Type a number</dt><dd>Change interval: 5, 45m, 90s, 4h, 1D, 2W, 3M</dd>
+            <dt><kbd>/</kbd></dt><dd>Indicators</dd>
+            <dt><kbd>?</kbd></dt><dd>This list</dd>
+          </dl>
+        </section>
+        <section>
+          <h4>Chart</h4>
+          <dl>
+            <dt>Drag, scroll sideways</dt><dd>Pan</dd>
+            <dt>Scroll</dt><dd>Zoom</dd>
+            <dt>Drag the price or time axis</dt><dd>Scale</dd>
+            <dt>Double-click an axis</dt><dd>Auto-fit it</dd>
+            <dt><kbd>Alt</kbd> <kbd>R</kbd></dt><dd>Reset chart view</dd>
+            <dt>Right-click, long-press</dt><dd>Chart menu</dd>
+          </dl>
+        </section>
+        <section>
+          <h4>Drawing</h4>
+          <dl>
+            <dt><kbd>Alt</kbd> <kbd>T</kbd> <kbd>W</kbd> <kbd>P</kbd></dt><dd>Trend line, arrow, parallel channel</dd>
+            <dt><kbd>Alt</kbd> <kbd>H</kbd> <kbd>V</kbd></dt><dd>Horizontal, vertical line</dd>
+            <dt><kbd>Alt</kbd> <kbd>B</kbd> <kbd>F</kbd> <kbd>N</kbd></dt><dd>Rectangle, Fibonacci, text</dd>
+            <dt><kbd>Alt</kbd> <kbd>M</kbd>, <kbd>Shift</kbd>+drag</dt><dd>Measure</dd>
+            <dt><kbd>Esc</kbd></dt><dd>Cancel, back to cursor</dd>
+            <dt><kbd>Delete</kbd></dt><dd>Remove the selected drawing</dd>
+            <dt><kbd>Ctrl</kbd> <kbd>Z</kbd>, <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Z</kbd></dt><dd>Undo, redo</dd>
+          </dl>
+        </section>
+        <section>
+          <h4>Alerts, replay, export</h4>
+          <dl>
+            <dt><kbd>Alt</kbd> <kbd>A</kbd></dt><dd>New price alert</dd>
+            <dt><kbd>Shift</kbd> <kbd>→</kbd></dt><dd>Step bar replay forward</dd>
+            <dt><kbd>Alt</kbd> <kbd>S</kbd></dt><dd>Download chart image</dd>
+          </dl>
+        </section>
+      </div>
+      <footer class="is-footer">
+        <span class="spacer"></span>
+        <button class="btn primary" data-done>Done</button>
+      </footer>
     </dialog>
 
     <template id="pane-template">

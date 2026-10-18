@@ -3,11 +3,12 @@ export interface MenuChoice {
   label?: string;
   color?: string;
   title?: string;
+  disabled?: boolean;
 }
 
 export type MenuItem =
   | { label: string; hint?: string; action: () => void; disabled?: boolean; danger?: boolean; checked?: boolean }
-  | { caption: string; choices: MenuChoice[]; selected?: string; pick: (value: string) => void }
+  | { caption: string; choices: MenuChoice[]; selected?: string; pick: (value: string) => void; closes?: boolean }
   | 'separator';
 
 let menu: HTMLDivElement | null = null;
@@ -99,8 +100,11 @@ function choiceRow(item: Extract<MenuItem, { choices: MenuChoice[] }>) {
       button.style.background = choice.color;
     }
     button.classList.toggle('active', choice.value === item.selected);
+    button.setAttribute('aria-checked', String(choice.value === item.selected));
+    button.disabled = !!choice.disabled;
     button.addEventListener('click', () => {
-      for (const b of row.querySelectorAll('button')) b.classList.toggle('active', b === button);
+      if (item.closes) close();
+      else for (const b of row.querySelectorAll('button')) b.classList.toggle('active', b === button);
       item.pick(choice.value);
     });
     row.appendChild(button);

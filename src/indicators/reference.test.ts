@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { utcDay } from '../data/sessions';
-import { INTERVAL_MS, type Candle, type Interval } from '../data/types';
+import { intervalMs } from '../data/intervals';
+import type { Candle } from '../data/types';
 import btcCandles from './fixtures/btcusdt-1h.json';
 import btcReference from './fixtures/reference-btcusdt-1h.json';
 import dogeCandles from './fixtures/dogeusdt-1d.json';
@@ -27,7 +28,7 @@ function closeEnough(ours: number, ref: number, scale: number) {
 
 describe.each(datasets)('indicators match TA-Lib and reference formulas on $name', ({ candles: fx, reference }) => {
   const candles: Candle[] = fx.rows.map(([time, open, high, low, close, volume]) => ({ time, open, high, low, close, volume }));
-  const ctx = { intervalMs: INTERVAL_MS[fx.interval as Interval], sessionOf: utcDay };
+  const ctx = { intervalMs: intervalMs(fx.interval), sessionOf: utcDay };
 
   it.each(INDICATORS.map((d) => [d.id, d] as const))('%s', (id, def) => {
     expect(reference.sources[id], `no reference for ${id}; add it to scripts/reference/generate.py`).toBeDefined();
