@@ -1,0 +1,35 @@
+import type { ConnectionState } from './types';
+
+export interface ScreenerRow {
+  id: string;
+  ticker: string;
+  base: string;
+  quote: string;
+  price: number;
+  change: number;
+  changePct: number;
+  high: number;
+  low: number;
+  quoteVolume: number;
+  // 24h volume converted to US dollars, so one threshold works across quote currencies; NaN when unknown.
+  volumeUsd: number;
+  // Where the last price sits in the 24h range: 0 at the low, 1 at the high, NaN when the range is flat.
+  range: number;
+}
+
+// `changed` lists the ids updated since the last call; null means a full snapshot.
+export type ScreenerListener = (rows: ScreenerRow[], changed: Set<string> | null) => void;
+
+export type ScreenerStart = (onRows: ScreenerListener, onState?: (s: ConnectionState) => void) => () => void;
+
+export function rangePosition(price: number, low: number, high: number) {
+  if (!(high > low)) return NaN;
+  return Math.min(1, Math.max(0, (price - low) / (high - low)));
+}
+
+// Picks the longest known quote currency the pair ends with, keeping a non-empty base.
+export function splitPair(pair: string, quotes: readonly string[]) {
+  let quote = '';
+  for (const q of quotes) if (q.length > quote.length && pair.length > q.length && pair.endsWith(q)) quote = q;
+  return { base: quote ? pair.slice(0, -quote.length) : pair, quote };
+}

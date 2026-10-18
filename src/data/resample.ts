@@ -1,5 +1,6 @@
 import { baseInterval, intervalLabel, intervalMs, periodStart, type Calendar, type Interval } from './intervals';
-import type { SymbolInfo } from './symbols';
+import type { ScreenerListener } from './screener';
+import type { Market, SymbolInfo } from './symbols';
 import { FeedError, type Candle, type ConnectionState, type DataFeed, type Ticker } from './types';
 
 const PAGE = 1000;
@@ -186,5 +187,9 @@ export class ResamplingFeed implements DataFeed {
 
   searchSymbols(query: string): Promise<SymbolInfo[]> {
     return this.inner.searchSymbols(query);
+  }
+
+  screen(market: Market, onRows: ScreenerListener, onState?: (s: ConnectionState) => void) {
+    return this.inner.screen?.(market, onRows, onState) ?? null;
   }
 }

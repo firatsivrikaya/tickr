@@ -42,6 +42,7 @@ import { IndicatorDialog } from './ui/indicatorDialog';
 import { IndicatorSettings } from './ui/indicatorSettings';
 import { chime, desktopNotify, ensureNotificationPermission, toast, undoToast } from './ui/notify';
 import { promptDialog } from './ui/prompt';
+import { Screener } from './ui/screener';
 import { SymbolSearch } from './ui/symbolSearch';
 import { SYMBOL_DRAG_TYPE, Watchlist } from './ui/watchlist';
 
@@ -906,6 +907,15 @@ const watchlist = new Watchlist($('#watchlist'), feed, {
   pickSymbol: (onPick) => search.open(onPick),
   prompt: (title, initial) => promptDialog(promptEl, title, initial),
   undo: undoToast,
+});
+
+new Screener($('#screener'), {
+  start: (market, onRows, onState) => feed.screen?.(market, onRows, onState) ?? null,
+  onSelect: (symbol) => {
+    selectSymbol(symbol);
+    if (phone.matches) setSidebar(false);
+  },
+  watchlist: { name: () => watchlist.activeName, has: (s) => watchlist.has(s), add: (s) => watchlist.add(s) },
 });
 
 const alertSync = new AlertSync(feed, {

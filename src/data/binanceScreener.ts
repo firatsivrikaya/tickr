@@ -1,0 +1,155 @@
+import { rangePosition, splitPair, type ScreenerListener, type ScreenerRow } from './screener';
+import { CRYPTO_EXCHANGE, symbolId } from './symbols';
+import type { ConnectionState } from './types';
+
+export const SCREENER_QUOTES = [
+  'USDT', 'USDC', 'FDUSD', 'TUSD', 'BUSD', 'USDP', 'USD1', 'DAI', 'BTC', 'ETH', 'BNB', 'SOL', 'XRP', 'DOGE', 'TRX',
+  'EUR', 'EURI', 'TRY', 'BRL', 'ARS', 'MXN', 'COP', 'JPY', 'GBP', 'AUD', 'PLN', 'RON', 'CZK', 'UAH', 'ZAR', 'IDR',
+];
+const DOLLARS = new Set(['USDT', 'USDC', 'FDUSD', 'TUSD', 'BUSD', 'USDP', 'USD1', 'DAI']);
+
+export interface RestTicker {
+  symbol: string;
+  lastPrice: string;
+  openPrice: string;
+  highPrice: string;
+  lowPrice: string;
+  quoteVolume: string;
+}
+
+export interface MiniTicker {
+  s: string;
+  c: string;
+  o: string;
+  h: string;
+  l: string;
+  q: string;
+}
+
+export function screenerRow(pair: string, price: number, open: number, high: number, low: number, quoteVolume: number): ScreenerRow | null {
+  if (!(price > 0)) return null;
+  const { base, quote } = splitPair(pair, SCREENER_QUOTES);
+  return {
+    id: symbolId(CRYPTO_EXCHANGE, pair),
+    ticker: pair,
+    base,
+    quote,
+    price,
+    change: price - open,
+    changePct: open > 0 ? ((price - open) / open) * 100 : 0,
+    high,
+    low,
+    quoteVolume,
+    volumeUsd: NaN,
+    range: rangePosition(price, low, high),
+  };
+}
+
+export const fromRest = (t: RestTicker) => screenerRow(t.symbol, +t.lastPrice, +t.openPrice, +t.highPrice, +t.lowPrice, +t.quoteVolume);
+export const fromMini = (m: MiniTicker) => screenerRow(m.s, +m.c, +m.o, +m.h, +m.l, +m.q);
+
+// Values each quote currency in dollars from the market itself: dollar stablecoins at 1, others through their
+// USDT pair, or its inverse for fiat listed the other way round (USDTTRY).
+export function fillUsdVolumes(rows: Map<string, ScreenerRow>) {
+  const rates = new Map<string, number>();
+  const rate = (quote: string) => {
+    let r = rates.get(quote);
+    if (r === undefined) {
+      const direct = rows.get(symbolId(CRYPTO_EXCHANGE, `${quote}USDT`))?.price;
+      const inverse = rows.get(symbolId(CRYPTO_EXCHANGE, `USDT${quote}`))?.price;
+      r = DOLLARS.has(quote) ? 1 : direct ? direct : inverse ? 1 / inverse : NaN;
+      rates.set(quote, r);
+    }
+    return r;
+  };
+  for (const row of rows.values()) row.volumeUsd = row.quote ? row.quoteVolume * rate(row.quote) : NaN;
+}
+
+export interface BinanceScreenerDeps {
+  fetch: (url: string) => Promise<Response>;
+  socket: (url: string, onMessage: (msg: MiniTicker[]) => void, onState?: (s: ConnectionState) => void) => () => void;
+  rest: string;
+  ws: string;
+  setTimeout?: (fn: () => void, ms: number) => unknown;
+  clearTimeout?: (id: unknown) => void;
+}
+
+const RETRY_MIN_MS = 2000;
+const RETRY_MAX_MS = 60_000;
+
+// One REST snapshot of every pair, then the all-market mini-ticker stream (one message a second with the pairs
+// that changed). Stream messages that arrive before the snapshot are held and applied on top of it.
+export function startBinanceScreener(deps: BinanceScreenerDeps, onRows: ScreenerListener, onState?: (s: ConnectionState) => void) {
+  const later = deps.setTimeout ?? ((fn, ms) => setTimeout(fn, ms));
+  const cancel = deps.clearTimeout ?? ((id) => clearTimeout(id as ReturnType<typeof setTimeout>));
+  const rows = new Map<string, ScreenerRow>();
+  let pending: MiniTicker[][] = [];
+  let ready = false;
+  let closed = false;
+  let retry: unknown;
+  let delay = RETRY_MIN_MS;
+  let streamState: ConnectionState = 'connecting';
+
+  const apply = (batch: MiniTicker[], changed: Set<string> | null) => {
+    for (const m of batch) {
+      const row = fromMini(m);
+      if (!row) continue;
+      rows.set(row.id, row);
+      changed?.add(row.id);
+    }
+  };
+
+  const emit = (changed: Set<string> | null) => {
+    fillUsdVolumes(rows);
+    onRows([...rows.values()], changed);
+  };
+
+  const snapshot = async () => {
+    try {
+      const res = await deps.fetch(`${deps.rest}/ticker/24hr`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const list = (await res.json()) as RestTicker[];
+      if (closed) return;
+      for (const t of list) {
+        const row = fromRest(t);
+        if (row) rows.set(row.id, row);
+      }
+      for (const batch of pending) apply(batch, null);
+      pending = [];
+      ready = true;
+      emit(null);
+      onState?.(streamState);
+    } catch {
+      if (closed) return;
+      onState?.('closed');
+      retry = later(() => void snapshot(), delay);
+      delay = Math.min(delay * 2, RETRY_MAX_MS);
+    }
+  };
+
+  onState?.('connecting');
+  const unsubscribe = deps.socket(
+    `${deps.ws}/ws/!miniTicker@arr`,
+    (batch) => {
+      if (!Array.isArray(batch)) return;
+      if (!ready) {
+        pending.push(batch);
+        return;
+      }
+      const changed = new Set<string>();
+      apply(batch, changed);
+      if (changed.size) emit(changed);
+    },
+    (state) => {
+      streamState = state;
+      if (ready) onState?.(state);
+    },
+  );
+  void snapshot();
+
+  return () => {
+    closed = true;
+    cancel(retry);
+    unsubscribe();
+  };
+}

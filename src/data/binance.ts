@@ -1,4 +1,6 @@
-import { CRYPTO_EXCHANGE, symbolId, tickerOf, type SymbolInfo } from './symbols';
+import { startBinanceScreener } from './binanceScreener';
+import type { ScreenerListener } from './screener';
+import { CRYPTO_EXCHANGE, symbolId, tickerOf, type Market, type SymbolInfo } from './symbols';
 import { FeedError, type Candle, type ConnectionState, type DataFeed, type Interval, type Ticker } from './types';
 
 const REST = 'https://api.binance.com/api/v3';
@@ -79,6 +81,11 @@ export class BinanceFeed implements DataFeed {
       closed = true;
       sockets.forEach((unsubscribe) => unsubscribe());
     };
+  }
+
+  screen(market: Market, onRows: ScreenerListener, onState?: (s: ConnectionState) => void) {
+    if (market !== 'crypto') return null;
+    return startBinanceScreener({ fetch: (url) => fetch(url), socket: reconnectingSocket, rest: REST, ws: WS }, onRows, onState);
   }
 
   async searchSymbols(query: string): Promise<SymbolInfo[]> {

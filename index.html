@@ -122,6 +122,7 @@
         <div class="side-tabs" role="tablist">
           <button role="tab" aria-selected="true" data-pane="watch" class="active">Watchlist</button>
           <button role="tab" aria-selected="false" data-pane="alerts">Alerts <span class="al-count"></span></button>
+          <button role="tab" aria-selected="false" data-pane="screen">Screener</button>
         </div>
         <button id="sheet-close" class="icon-btn phone-only" title="Close" aria-label="Close watchlist">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
@@ -159,6 +160,36 @@
             <button class="btn" data-act="clear-log">Clear</button>
           </div>
           <ul class="al-log"></ul>
+        </div>
+        <div id="screener" class="side-pane" data-pane="screen" hidden>
+          <div class="sc-controls">
+            <select class="sc-market" aria-label="Market">
+              <option value="crypto">Crypto</option>
+              <option value="us">US stocks</option>
+            </select>
+            <input class="sc-search" type="search" placeholder="Filter" aria-label="Filter symbols" autocomplete="off" spellcheck="false" />
+            <select class="sc-volume" aria-label="Minimum 24h volume">
+              <option value="0">Any volume</option>
+              <option value="1000000">Vol ≥ $1M</option>
+              <option value="10000000">Vol ≥ $10M</option>
+              <option value="100000000">Vol ≥ $100M</option>
+            </select>
+          </div>
+          <div class="sc-quotes" role="radiogroup" aria-label="Quote currency"></div>
+          <div class="sc-grid" role="grid" aria-label="Screener">
+            <div class="sc-cols" role="row">
+              <button role="columnheader" data-sort="ticker">Symbol</button>
+              <button role="columnheader" data-sort="price">Last</button>
+              <button role="columnheader" data-sort="changePct">Chg%</button>
+              <button role="columnheader" data-sort="volumeUsd" title="24h volume in US dollars">Vol</button>
+              <button role="columnheader" data-sort="range" title="Where the price sits in today’s high–low range">Range</button>
+            </div>
+            <div class="sc-list" role="rowgroup" tabindex="0" aria-label="Screener results">
+              <div class="sc-spacer"></div>
+              <p class="sc-empty" hidden></p>
+            </div>
+          </div>
+          <div class="sc-foot"><span class="sc-status"><i></i><span></span></span></div>
         </div>
       </aside>
     </main>

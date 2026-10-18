@@ -1,5 +1,6 @@
 import type { Interval } from './intervals';
-import type { SymbolInfo } from './symbols';
+import type { ScreenerListener } from './screener';
+import type { Market, SymbolInfo } from './symbols';
 
 export type { Interval };
 
@@ -47,4 +48,6 @@ export interface DataFeed {
   ): () => void;
   subscribeTickers(symbols: string[], onTick: (t: Ticker) => void): () => void;
   searchSymbols(query: string): Promise<SymbolInfo[]>;
+  // Streams every symbol in a market for the screener; null when the source has no screener for it.
+  screen?(market: Market, onRows: ScreenerListener, onState?: (s: ConnectionState) => void): (() => void) | null;
 }

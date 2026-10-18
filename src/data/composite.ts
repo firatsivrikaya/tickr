@@ -1,4 +1,5 @@
 import { parseSymbol, type Market, type SymbolInfo } from './symbols';
+import type { ScreenerListener } from './screener';
 import type { Candle, ConnectionState, DataFeed, Interval, Ticker } from './types';
 
 export class CompositeFeed implements DataFeed {
@@ -34,6 +35,10 @@ export class CompositeFeed implements DataFeed {
     }
     const subs = [...byMarket].map(([market, list]) => this.feeds[market].subscribeTickers(list, onTick));
     return () => subs.forEach((unsubscribe) => unsubscribe());
+  }
+
+  screen(market: Market, onRows: ScreenerListener, onState?: (s: ConnectionState) => void) {
+    return this.feeds[market].screen?.(market, onRows, onState) ?? null;
   }
 
   async searchSymbols(query: string): Promise<SymbolInfo[]> {
