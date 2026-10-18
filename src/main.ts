@@ -54,6 +54,7 @@ import { chime, desktopNotify, ensureNotificationPermission, toast, undoToast } 
 import { promptDialog } from './ui/prompt';
 import { Screener } from './ui/screener';
 import { ScriptEditor } from './ui/scriptEditor';
+import { StrategyReportDialog } from './ui/strategyReport';
 import { SymbolSearch } from './ui/symbolSearch';
 import { SYMBOL_DRAG_TYPE, Watchlist } from './ui/watchlist';
 
@@ -164,6 +165,16 @@ const host: PaneHost = {
   connectStocks: () => connectStocks.open(),
   searchSymbol: (query) => search.open(selectSymbol, query),
   closePane: (pane) => closePane(pane),
+  onStrategy: (pane, open) => {
+    const strategy = pane.strategyReport();
+    if (!strategy) return;
+    const name = `${strategy.name} · ${parseSymbol(pane.symbol).ticker} · ${pane.settings.interval}`;
+    if (!open) return strategyReport.update(name, strategy.report);
+    strategyReport.open(name, strategy.report, {
+      price: (p) => formatPrice(p, pricePrecision(p)),
+      time: (t) => pane.describeTime(t),
+    });
+  },
   toast,
 };
 
@@ -1308,6 +1319,7 @@ const alertSync = new AlertSync(feed, {
 let alerts: Alert[] = alertSync.alerts;
 let alertLog: AlertEvent[] = alertSync.log;
 const alertDialog = new AlertDialog($<HTMLDialogElement>('#alert-dialog'));
+const strategyReport = new StrategyReportDialog($<HTMLDialogElement>('#strategy-report'));
 const alertsPanel = new AlertsPanel($('.side-pane[data-pane=alerts]'), {
   levelOf: (a) => alertSync.levelOf(a),
   onOpen: selectSymbol,

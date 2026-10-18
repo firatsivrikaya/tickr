@@ -391,6 +391,21 @@
       </footer>
     </dialog>
 
+    <dialog id="strategy-report" class="search prompt sr-dialog" aria-labelledby="sr-title">
+      <header class="sr-head">
+        <h3 id="sr-title"></h3>
+        <div class="sr-tabs search-tabs" role="tablist">
+          <button role="tab" data-tab="overview">Overview</button>
+          <button role="tab" data-tab="trades">List of trades</button>
+        </div>
+      </header>
+      <div class="sr-body"></div>
+      <div class="prompt-actions">
+        <button class="btn" data-act="csv">Download trades (CSV)</button>
+        <button class="btn primary" data-act="close">Close</button>
+      </div>
+    </dialog>
+
     <template id="pane-template">
       <div class="pane">
         <div class="chart"></div>
@@ -399,6 +414,11 @@
         </button>
         <div class="error" role="alert" hidden></div>
         <div class="waiting" role="status" hidden></div>
+        <div class="strategy-strip" hidden>
+          <span class="ss-name"></span>
+          <span class="ss-figures"></span>
+          <button class="btn" data-act="report">Report</button>
+        </div>
         <div class="replay-bar" hidden>
           <span class="rp-hint">Click a bar to start the replay from there</span>
           <span class="rp-controls">

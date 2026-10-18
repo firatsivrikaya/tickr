@@ -2,6 +2,7 @@ import { Sum } from '../indicators/kernels.ts';
 import { fn, site, type Builtin, type BuiltinValue } from './builtins.ts';
 import { MAX_ARRAY_SIZE, MAX_WORK, PineArray, PineRuntimeError, TOO_MUCH_WORK, type Runtime } from './runtime.ts';
 import { BOX, LABEL, LINE, TABLE } from './drawings.ts';
+import { STRATEGY, STRATEGY_VALUES } from './strategy.ts';
 import { TA, TA_VALUES } from './ta.ts';
 import {
   NA,
@@ -60,7 +61,10 @@ const MATH: Record<string, Builtin> = {
   sign: math1(Math.sign),
   todegrees: math1((x) => (x * 180) / Math.PI),
   toradians: math1((x) => (x * Math.PI) / 180),
-  round_to_mintick: math1((x) => Math.round(x / MINTICK) * MINTICK),
+  round_to_mintick: fn(['number'], (a, rt) => {
+    const tick = Number.isFinite(rt.mintick) ? rt.mintick : MINTICK;
+    return Math.round(num(a[0]) / tick) * tick;
+  }),
   round: fn(['number', 'precision'], (a) => round(num(a[0]), a[1]), { required: 1 }),
   pow: fn(['base', 'exponent'], (a) => num(a[0]) ** num(a[1])),
   max: variadic((xs) => Math.max(...xs)),
@@ -407,6 +411,7 @@ for (const [ns, table] of [
   ['label', LABEL],
   ['box', BOX],
   ['table', TABLE],
+  ['strategy', STRATEGY],
 ] as const) {
   for (const [name, f] of Object.entries(table)) FUNCTIONS[`${ns}.${name}`] = f;
 }
@@ -439,7 +444,7 @@ export const VALUES: Record<string, BuiltinValue> = {
   'barstate.isrealtime': series((rt) => !rt.commit),
   'barstate.ishistory': series((rt) => rt.commit),
   'barstate.islastconfirmedhistory': constant(false),
-  'syminfo.mintick': constant(MINTICK),
+  'syminfo.mintick': series((rt) => (Number.isFinite(rt.mintick) ? rt.mintick : MINTICK)),
   'syminfo.pointvalue': constant(1),
   'syminfo.ticker': constant(''),
   'syminfo.tickerid': constant(''),
@@ -482,6 +487,7 @@ export const VALUES: Record<string, BuiltinValue> = {
 for (const [name, hex] of Object.entries(PALETTE)) VALUES[`color.${name}`] = constant(hex);
 for (const [name, f] of Object.entries(DATE_PARTS)) VALUES[name] = series((rt) => f(new Date(rt.bar.time)));
 for (const [name, v] of Object.entries(TA_VALUES)) VALUES[`ta.${name}`] = v;
+for (const [name, v] of Object.entries(STRATEGY_VALUES)) VALUES[`strategy.${name}`] = v;
 
 // Constants of namespaces that only steer styling or drawings; their exact values never affect the numbers.
 export const STYLE_NAMESPACES = new Set([

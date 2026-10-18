@@ -2,6 +2,8 @@ import type { Candle } from '../data/types.ts';
 import type { BarMarker, ComputeContext } from '../indicators/registry.ts';
 import type { Pos } from './ast.ts';
 import { NA } from './values.ts';
+import { pricePrecision } from '../chart/format.ts';
+import type { Broker } from './broker.ts';
 
 export class PineRuntimeError extends Error {
   readonly line: number;
@@ -156,6 +158,10 @@ export class Runtime {
   secured: unknown[] = [];
   // On the chart's own run: answers security() calls for higher timeframes.
   higherTimeframe: ((call: number, timeframe: string, lookahead: boolean) => unknown) | null = null;
+  // A strategy's broker, on the chart's own run of a strategy() script.
+  broker: Broker | null = null;
+  // The symbol's price step, judged from its first bar's price.
+  mintick = NaN;
   private readonly barRings = new Map<string, Ring>();
   private seed = 1;
   private committedSeed = 1;
@@ -175,6 +181,7 @@ export class Runtime {
   begin(c: Candle, commit: boolean) {
     for (const undo of this.journal.values()) undo();
     this.journal.clear();
+    if (Number.isNaN(this.mintick) && Number.isFinite(c.close)) this.mintick = 10 ** -pricePrecision(c.close);
     this.bar = c;
     this.commit = commit;
     this.isNewBar = commit || this.lastTip !== this.barIndex;

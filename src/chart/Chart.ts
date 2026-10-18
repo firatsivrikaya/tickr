@@ -413,6 +413,14 @@ export class Chart {
     a.tipCost = a.tippedAt - start;
   }
 
+  // Strategies on the chart and their backtests so far.
+  strategies() {
+    return this.indicators().flatMap((a) => {
+      const report = a.inst.hidden ? null : a.runner.strategy;
+      return report ? [{ uid: a.uid, name: a.runner.def.label(a.runner.params), report }] : [];
+    });
+  }
+
   lastCandle(): Candle | undefined {
     return this.candles[this.candles.length - 1];
   }

@@ -6,7 +6,8 @@ import { detectLicence } from './licence.ts';
 import { parse } from './parser.ts';
 import { Frame, PineRuntimeError, Runtime, SOURCE_NAMES } from './runtime.ts';
 import { bucketEnd, bucketOf, parseTimeframe, type Timeframe } from './timeframes.ts';
-import { NA } from './values.ts';
+import { NA, PALETTE } from './values.ts';
+import { Broker } from './broker.ts';
 
 export interface PineError {
   line: number;
@@ -173,8 +174,8 @@ const asError = (e: unknown): PineError =>
     ? { line: e.line, column: e.column, message: e.message }
     : { line: 1, column: 1, message: e instanceof Error ? e.message : String(e) };
 
-// One run of the compiled script over a series of bars.
-function instance(script: ReturnType<typeof parse>, meta: Program, p: Params, ctx: ComputeContext) {
+// One run of the compiled script over a series of bars. A strategy trades only on the chart's own run.
+function instance(script: ReturnType<typeof parse>, meta: Program, p: Params, ctx: ComputeContext, trades = false) {
   const rt = new Runtime(ctx);
   const program = build(script, rt);
   rt.setup(
@@ -183,14 +184,32 @@ function instance(script: ReturnType<typeof parse>, meta: Program, p: Params, ct
     program.history,
   );
   rt.secured = new Array<unknown>(program.securities).fill(NA);
+  if (trades && program.strategy) rt.broker = new Broker(program.strategy);
   const root = new Frame(program.layout);
+  const broker = rt.broker;
+  const markFills = (from: number) => {
+    for (let k = from; k < broker!.fills.length; k++) {
+      const f = broker!.fills[k];
+      const buy = f.direction === 1;
+      rt.mark({ price: f.price, position: buy ? 'below' : 'above', color: buy ? PALETTE.blue : PALETTE.fuchsia, text: f.text });
+    }
+  };
   return {
     rt,
     program,
     run(c: Candle, commit: boolean) {
       rt.begin(c, commit);
+      if (broker && commit) {
+        broker.openBar(c, rt.barIndex, rt.mintick);
+        markFills(0);
+      }
       root.enter(rt);
       program.run(root);
+      if (broker && commit) {
+        const before = broker.fills.length;
+        broker.closeBar(c);
+        markFills(before);
+      }
       rt.end();
     },
   };
@@ -241,7 +260,7 @@ function higherTimeframe(script: ReturnType<typeof parse>, meta: Program, p: Par
 }
 
 function createStudy(script: ReturnType<typeof parse>, meta: Program, p: Params, ctx: ComputeContext): PineStudy {
-  const main = instance(script, meta, p, ctx);
+  const main = instance(script, meta, p, ctx, true);
   const { rt, program } = main;
   const higher = new Map<string, ReturnType<typeof higherTimeframe> | null>();
   let step = 0;
@@ -259,6 +278,7 @@ function createStudy(script: ReturnType<typeof parse>, meta: Program, p: Params,
     error: null,
     drawings: () =>
       ({ lines: rt.drawings.line.items, labels: rt.drawings.label.items, boxes: rt.drawings.box.items }) as ScriptDrawings,
+    ...(rt.broker && { strategy: () => rt.broker!.report() }),
     step(c: Candle, commit: boolean) {
       if (study.error) {
         rt.values.fill(NaN);

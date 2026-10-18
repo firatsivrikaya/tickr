@@ -3,6 +3,7 @@ import type { Block, Expr, Pos, Script, Stmt } from './ast.ts';
 import type { Builtin, BuiltinValue } from './builtins.ts';
 import { PineSyntaxError } from './lexer.ts';
 import { FUNCTIONS, STYLE_NAMESPACES, VALUES, timeframePeriod } from './lib.ts';
+import { DEFAULT_STRATEGY, type StrategyConfig } from './broker.ts';
 import { Drawing, PineTable } from './drawings.ts';
 import { parseTimeframe, sameTimeframe, type Timeframe } from './timeframes.ts';
 import { Frame, MAX_WORK, PineArray, PineRuntimeError, SOURCE_NAMES, TOO_MUCH_WORK, newLayout, type Layout, type Ring, type Runtime } from './runtime.ts';
@@ -47,6 +48,8 @@ export interface Program {
   barColors: number | null;
   backgrounds: number[];
   securities: number;
+  // The backtest settings of a strategy() script, null for an indicator.
+  strategy: StrategyConfig | null;
   // Plot offsets that depend on inputs, by series: fixed once the inputs are, so they are worked out per settings.
   offsets: Map<number, Fn>;
   alerts: AlertSpec[];
@@ -272,6 +275,13 @@ const INDICATOR_PARAMS = [
   'explicit_plot_zorder', 'max_lines_count', 'max_labels_count', 'max_boxes_count', 'calc_bars_count', 'max_polylines_count',
   'dynamic_requests', 'behind_chart',
 ];
+const STRATEGY_PARAMS = [
+  'title', 'shorttitle', 'overlay', 'format', 'precision', 'scale', 'pyramiding', 'calc_on_order_fills', 'calc_on_every_tick',
+  'max_bars_back', 'backtest_fill_limits_assumption', 'default_qty_type', 'default_qty_value', 'initial_capital', 'currency',
+  'slippage', 'commission_type', 'commission_value', 'process_orders_on_close', 'close_entries_rule', 'margin_long',
+  'margin_short', 'explicit_plot_zorder', 'max_lines_count', 'max_labels_count', 'max_boxes_count', 'risk_free_rate',
+  'use_bar_magnifier', 'fill_orders_on_standard_ohlc', 'max_polylines_count', 'dynamic_requests', 'behind_chart',
+];
 const STUDY_PARAMS = [
   'title', 'shorttitle', 'overlay', 'format', 'precision', 'scale', 'max_bars_back', 'resolution', 'resolution_gaps',
   'max_lines_count', 'max_labels_count', 'max_boxes_count',
@@ -313,6 +323,7 @@ class Compiler {
       barColors: null,
       backgrounds: [],
       securities: 0,
+      strategy: null,
       offsets: new Map(),
       alerts: [],
       errors: [],
@@ -850,7 +861,6 @@ class Compiler {
     if (name === null) return fail('Fields of values can’t be read: user-defined types aren’t supported', e.pos);
     const ns = name.slice(0, name.indexOf('.'));
     if (scope.lookup(ns)) return fail(`Fields of '${ns}' can’t be read: user-defined types aren’t supported`, e.pos);
-    if (ns === 'strategy') return fail('Strategies aren’t supported; only indicators', e.pos);
     if (ns === 'request') return fail(`${name} requests other symbols or timeframes, which isn’t supported`, e.pos);
     const v = this.builtinValue(name, scope);
     if (v) return v;
@@ -1131,7 +1141,7 @@ class Compiler {
       case 'study':
         return this.declaration(name, e, scope);
       case 'strategy':
-        return fail('Strategies aren’t supported; only indicators', e.pos);
+        return this.declaration(name, e, scope);
       case 'library':
         return fail('Libraries aren’t supported; only indicators', e.pos);
       case 'security':
@@ -1180,7 +1190,6 @@ class Compiler {
     if (name.startsWith('input.')) return this.input(name, e, scope);
     const ns = name.includes('.') ? name.slice(0, name.indexOf('.')) : '';
     if (ns === 'request' || ns === 'ticker') return fail(`${name}() isn’t supported; only request.security() on this chart is`, e.pos);
-    if (ns === 'strategy') return fail('Strategies aren’t supported; only indicators', e.pos);
     if (ns === 'matrix' || ns === 'map') return fail(`${ns}.* isn’t supported`, e.pos);
     if (ns === 'table') this.warn('Tables aren’t drawn yet; they are ignored', e.pos);
     if (ns === 'polyline' || ns === 'linefill' || ns === 'chart') {
@@ -1195,21 +1204,45 @@ class Compiler {
     this.globalOnly(name, scope, e.pos);
     if (this.declared) fail('The script declares itself more than once', e.pos);
     this.declared = true;
-    const { fns } = this.bind(name, name === 'study' ? STUDY_PARAMS : INDICATOR_PARAMS, e, scope);
+    const params = name === 'study' ? STUDY_PARAMS : name === 'strategy' ? STRATEGY_PARAMS : INDICATOR_PARAMS;
+    const { fns } = this.bind(name, params, e, scope);
+    const arg = (key: string) => this.constArg(fns[params.indexOf(key)] ?? null);
     const title = this.constArg(fns[0]);
     if (typeof title !== 'string') fail(`${name}() needs a constant title`, e.pos);
     this.program.title = title as string;
     const short = this.constArg(fns[1]);
     if (typeof short === 'string' && short) this.program.shortTitle = short;
     this.program.overlay = this.constArg(fns[2]) === true;
-    const tf = this.constArg(fns[7]);
+    const tf = arg(name === 'study' ? 'resolution' : 'timeframe');
     if (typeof tf === 'string' && tf !== '') fail('Running on another timeframe isn’t supported', e.pos);
-    const params = name === 'study' ? STUDY_PARAMS : INDICATOR_PARAMS;
     for (const kind of ['line', 'label', 'box'] as const) {
-      const limit = this.constNumber(fns[params.indexOf(`max_${kind}s_count`)]);
-      if (limit !== undefined) this.rt.drawingLimits[kind] = Math.max(1, Math.min(500, Math.trunc(limit)));
+      const limit = arg(`max_${kind}s_count`);
+      if (typeof limit === 'number') this.rt.drawingLimits[kind] = Math.max(1, Math.min(500, Math.trunc(limit)));
     }
+    if (name === 'strategy') this.program.strategy = this.strategyConfig(arg);
     return () => NA;
+  }
+
+  private strategyConfig(arg: (key: string) => unknown): StrategyConfig {
+    const number = (key: string, fallback: number) => {
+      const v = arg(key);
+      return typeof v === 'number' && Number.isFinite(v) ? v : fallback;
+    };
+    const pick = <T extends string>(key: string, allowed: readonly T[], fallback: T): T => {
+      const v = arg(key);
+      return (allowed as readonly unknown[]).includes(v) ? (v as T) : fallback;
+    };
+    const d = DEFAULT_STRATEGY;
+    return {
+      initialCapital: number('initial_capital', d.initialCapital),
+      qtyType: pick('default_qty_type', ['fixed', 'percent_of_equity', 'cash'] as const, d.qtyType),
+      qtyValue: number('default_qty_value', d.qtyValue),
+      pyramiding: number('pyramiding', d.pyramiding),
+      commissionType: pick('commission_type', ['percent', 'cash_per_contract', 'cash_per_order'] as const, d.commissionType),
+      commissionValue: number('commission_value', d.commissionValue),
+      slippage: number('slippage', d.slippage),
+      processOnClose: arg('process_orders_on_close') === true,
+    };
   }
 
   private nextTitle(base: string) {

@@ -473,7 +473,7 @@ describe('errors', () => {
 
   it('point at unsupported features', () => {
     expect(at(`${V5}x = request.dividends("AAPL")`)[0]).toEqual([3, 5, expect.stringContaining('request.dividends() isn’t supported')]);
-    expect(at('//@version=5\nstrategy("s")')[0]).toEqual([2, 1, expect.stringContaining('Strategies')]);
+    expect(at('//@version=5\nlibrary("l")')[0]).toEqual([2, 1, expect.stringContaining('Libraries')]);
     expect(at(`${V5}m = matrix.new<float>(2, 2)`)[0]).toEqual([3, 5, 'matrix.* isn’t supported']);
     const r = compile(`${V5}x = request.security(syminfo.tickerid, "D", close)\nplot(x)`);
     expect(r.ok && r.script.warnings.map((w) => w.message)).toEqual([

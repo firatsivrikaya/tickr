@@ -16,6 +16,7 @@ import srBreaks from './bundled/sr-breaks.pine?raw';
 import srDynamic from './bundled/sr-dynamic.pine?raw';
 import sslChannel from './bundled/ssl-channel.pine?raw';
 import supertrend from './bundled/supertrend.pine?raw';
+import supertrendStrategy from './bundled/supertrend-strategy.pine?raw';
 import trendLines from './bundled/trend-lines.pine?raw';
 import utBot from './bundled/ut-bot.pine?raw';
 import vixFix from './bundled/vix-fix.pine?raw';
@@ -205,5 +206,13 @@ export const BUNDLED_SCRIPTS: BundledScript[] = [
     about: 'Support and resistance channels where pivots cluster, strongest first.',
     group: 'Levels & signals',
     source: srDynamic,
+  },
+  {
+    id: 'supertrendstrategy',
+    name: 'SuperTrend Strategy',
+    author: 'KivancOzbilgic',
+    about: 'Backtests SuperTrend: long on an up flip, short on a down flip, with its trades and report.',
+    group: 'Strategies',
+    source: supertrendStrategy,
   },
 ];

@@ -99,6 +99,56 @@ export interface Study {
   rays?(): Ray[];
   // Lines, labels and boxes a script has drawn, as they stand after its latest step.
   drawings?(): ScriptDrawings;
+  // A strategy's backtest so far: its trades, equity and figures.
+  strategy?(): StrategyReport;
+}
+
+export interface StrategyTrade {
+  entryId: string;
+  entryComment: string;
+  direction: 1 | -1;
+  qty: number;
+  entryBar: number;
+  entryTime: number;
+  entryPrice: number;
+  commission: number;
+  exitId?: string;
+  exitComment?: string;
+  exitBar?: number;
+  exitTime?: number;
+  exitPrice?: number;
+  profit?: number;
+}
+
+export interface StrategyMetrics {
+  initialCapital: number;
+  netProfit: number;
+  netProfitPct: number;
+  openProfit: number;
+  grossProfit: number;
+  grossLoss: number;
+  profitFactor: number;
+  trades: number;
+  wins: number;
+  losses: number;
+  winRate: number;
+  avgTrade: number;
+  avgWin: number;
+  avgLoss: number;
+  largestWin: number;
+  largestLoss: number;
+  maxDrawdown: number;
+  maxDrawdownPct: number;
+  commission: number;
+  avgBarsInTrade: number;
+  buyHoldPct: number;
+}
+
+export interface StrategyReport {
+  trades: readonly StrategyTrade[];
+  open: readonly StrategyTrade[];
+  equity: readonly { time: number; equity: number }[];
+  metrics: StrategyMetrics;
 }
 
 // Objects drawn by scripts (Pine's line.new, label.new, box.new). x is a bar index, or a time with xloc 'time'.
@@ -163,6 +213,7 @@ export type IndicatorGroup =
   | 'Volume'
   | 'Volatility'
   | 'Levels & signals'
+  | 'Strategies'
   | 'Scripts';
 
 export interface IndicatorAlert {

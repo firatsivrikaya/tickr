@@ -23,6 +23,8 @@ import type { ComputeContext, IndicatorInstance } from './indicators/registry';
 import { loadDrawings, type PaneSettings } from './store';
 import { canvasBlob, copyImage, download, fileStem, toCsv } from './export';
 import { Replay } from './ui/replay';
+import { escapeHtml } from './ui/html';
+import { summary } from './ui/strategyReport';
 
 const PAGE_SIZE = 1000;
 const RETRY_MIN_MS = 2000;
@@ -65,6 +67,8 @@ export interface PaneHost {
   connectStocks(): void;
   searchSymbol(query: string): void;
   closePane(pane: Pane): void;
+  // A strategy's figures changed, or its report was asked for.
+  onStrategy(pane: Pane, open: boolean): void;
   toast(title: string, body: string): void;
 }
 
@@ -78,6 +82,8 @@ export class Pane {
   canRedo = false;
   private readonly errorEl: HTMLElement;
   private readonly waitingEl: HTMLElement;
+  private readonly strategyEl: HTMLElement;
+  private strategyKey = '';
   private waitTimers: ReturnType<typeof setTimeout>[] = [];
   private loadToken = 0;
   private zonePreference: ZonePreference = 'exchange';
@@ -101,6 +107,8 @@ export class Pane {
     parent.appendChild(this.root);
     this.errorEl = this.root.querySelector('.error')!;
     this.waitingEl = this.root.querySelector('.waiting')!;
+    this.strategyEl = this.root.querySelector('.strategy-strip')!;
+    this.strategyEl.querySelector('[data-act=report]')!.addEventListener('click', () => host.onStrategy(this, true));
     this.root.addEventListener('pointerdown', () => host.activate(this), true);
     this.root.querySelector('.pane-close')!.addEventListener('click', () => host.closePane(this));
     this.chart = new Chart(this.root.querySelector<HTMLElement>('.chart')!, {
@@ -124,8 +132,14 @@ export class Pane {
     });
     this.replay = new Replay(this.root.querySelector<HTMLElement>('.replay-bar')!, {
       snapshot: () => this.chart.candlesSnapshot(),
-      restart: (candles) => this.chart.setData(candles, this.context()),
-      push: (candle) => this.chart.update(candle),
+      restart: (candles) => {
+        this.chart.setData(candles, this.context());
+        this.renderStrategy(true);
+      },
+      push: (candle) => {
+        this.chart.update(candle);
+        this.renderStrategy();
+      },
       pick: (onPick) => this.chart.pickBar(onPick),
       exit: () => {
         host.onReplayChange(this);
@@ -171,6 +185,30 @@ export class Pane {
     this.settings.indicators = list;
     this.host.persist();
     this.chart.setIndicators(list);
+    this.renderStrategy(true);
+  }
+
+  // A strategy on the chart shows its backtest in a strip, refreshed as bars close; the full report opens from it.
+  renderStrategy(force = false) {
+    const strategy = this.chart.strategies()[0];
+    const key = strategy ? `${strategy.uid}|${this.chart.lastCandle()?.time}` : '';
+    if (!force && key === this.strategyKey) return;
+    this.strategyKey = key;
+    this.strategyEl.hidden = !strategy;
+    if (!strategy) return;
+    this.strategyEl.querySelector('.ss-name')!.textContent = strategy.name;
+    this.strategyEl.querySelector('.ss-figures')!.innerHTML = summary(strategy.report.metrics)
+      .map((f) => `<span>${f.label} <b class="${f.tone}">${escapeHtml(f.value)}</b></span>`)
+      .join('');
+    this.host.onStrategy(this, false);
+  }
+
+  strategyReport() {
+    return this.chart.strategies()[0] ?? null;
+  }
+
+  describeTime(time: number) {
+    return formatCrosshairTime(time, intervalMs(this.settings.interval), this.zone);
   }
 
   private get stem() {
@@ -316,6 +354,7 @@ export class Pane {
     this.chart.setData(candles, this.context());
     this.shown = this.cacheKey();
     this.host.onTitle(this, candles[candles.length - 1]);
+    this.renderStrategy(true);
     void this.loadComparisons();
     void this.loadSessions(token);
   }
@@ -326,6 +365,7 @@ export class Pane {
     if (!last || recent[0].time > last.time) return this.show(recent, token);
     for (const c of recent) if (c.time >= last.time) this.chart.update(c);
     this.host.onTitle(this, this.chart.lastCandle()!);
+    this.renderStrategy();
   }
 
   private subscribeLive() {
@@ -447,6 +487,7 @@ export class Pane {
     }
     this.chart.update(c);
     this.host.onTitle(this, c);
+    this.renderStrategy();
   }
 
   private async backfill() {
@@ -459,6 +500,7 @@ export class Pane {
       });
       if (token !== this.loadToken) return;
       for (const c of recent) this.chart.update(c);
+      this.renderStrategy();
     } catch {
       // The next live tick still sees the gap and retries.
     } finally {
@@ -480,6 +522,7 @@ export class Pane {
       if (token !== this.loadToken) return;
       if (older.length === 0) this.historyDone = true;
       this.chart.prependData(older);
+      this.renderStrategy(true);
       if (this.sessions) void this.loadSessions(token);
       void this.loadComparisonHistory(older[0]?.time, token);
       this.historyBusy = false;
