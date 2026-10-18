@@ -48,8 +48,9 @@
       <button id="snapshot-btn" class="icon-btn" title="Snapshot and export (Alt+S saves an image)" aria-haspopup="menu">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5.5A1.5 1.5 0 0 1 3.5 4h1.6l1-1.5h3.8l1 1.5h1.6A1.5 1.5 0 0 1 14 5.5v6A1.5 1.5 0 0 1 12.5 13h-9A1.5 1.5 0 0 1 2 11.5z" /><circle cx="8" cy="8.5" r="2.4" /></svg>
       </button>
-      <button id="layout-btn" class="icon-btn" title="Chart layout" aria-haspopup="menu">
+      <button id="layout-btn" class="btn" title="Chart layout" aria-haspopup="menu">
         <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" /><path d="M8 2.5v11M8 8h6.5" /></svg>
+        <span id="layout-name" class="btn-label"></span>
       </button>
       <button id="replay-btn" class="btn" title="Bar replay">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8a5.5 5.5 0 1 0 1.8-4.1M2.5 2.5v3h3" /><path d="M7 6v4l3-2z" class="fill" /></svg>
@@ -59,45 +60,6 @@
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 12l4-5 3 3 6-7" /><path d="M1.5 14l4-3 3 1 6-4" stroke-dasharray="1.6 1.6" /></svg>
         <span class="btn-label">Compare</span>
       </button>
-      <span class="sep"></span>
-      <div id="tools" class="group" role="group" aria-label="Drawing tools">
-        <button data-tool="cursor" class="icon-btn" title="Cursor (Esc)">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2v11l3-3 2 5 2-1-2-5h4z" /></svg>
-        </button>
-        <span class="split">
-          <button id="line-tool" data-tool="trend" class="icon-btn" title="Trend line (Alt+T)"></button>
-          <button id="line-pick" class="pick-btn" title="More line tools" aria-haspopup="menu">
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 7l3 3 3-3" /></svg>
-          </button>
-        </span>
-        <button data-tool="rect" class="icon-btn" title="Rectangle (Alt+B)">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="4" width="11" height="8" rx="1" /></svg>
-        </button>
-        <button data-tool="fib" class="icon-btn" title="Fibonacci retracement (Alt+F)">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12M2 6.5h12M2 9.5h12M2 13h12" /><path d="M3 13 13 3" stroke-dasharray="1.5 1.5" /></svg>
-        </button>
-        <button data-tool="measure" class="icon-btn" title="Measure (Alt+M, or Shift+drag)">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12M5 5l3-3 3 3M5 11l3 3 3-3" /></svg>
-        </button>
-        <button data-tool="text" class="icon-btn" title="Text note (Alt+N)">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3.5h10M8 3.5V13M6 13h4" /></svg>
-        </button>
-        <button id="magnet" class="icon-btn" title="Magnet: snap to open/high/low/close">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 2.5v5a4.5 4.5 0 0 0 9 0v-5M3.5 5h3M9.5 5h3M6.5 2.5v5a1.5 1.5 0 0 0 3 0v-5" /></svg>
-        </button>
-        <button id="drawings-toggle" class="icon-btn" title="Hide all drawings">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z" /><circle cx="8" cy="8" r="2" /></svg>
-        </button>
-        <button id="undo" class="icon-btn" title="Undo (Ctrl+Z)" disabled>
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3 2.5 6l3 3" /><path d="M2.5 6h7a4 4 0 0 1 0 8H7" /></svg>
-        </button>
-        <button id="redo" class="icon-btn" title="Redo (Ctrl+Shift+Z)" disabled>
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 3l3 3-3 3" /><path d="M13.5 6h-7a4 4 0 0 0 0 8H9" /></svg>
-        </button>
-        <button id="clear-drawings" class="icon-btn" title="Remove all drawings">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4h10M6 4V2.5h4V4M4.5 4l.7 9.5h5.6l.7-9.5" /></svg>
-        </button>
-      </div>
       <span class="spacer"></span>
       <span id="status" class="status" title="Live data connection"><i></i><span></span></span>
       <button id="sidebar-btn" class="icon-btn" title="Toggle watchlist">
@@ -112,6 +74,47 @@
     </header>
 
     <main class="layout">
+      <nav id="tools" class="rail" aria-label="Drawing tools">
+        <button data-tool="cursor" class="icon-btn" title="Cursor (Esc)">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2v11l3-3 2 5 2-1-2-5h4z" /></svg>
+        </button>
+        <span class="split">
+          <button id="line-tool" data-tool="trend" class="icon-btn" title="Trend line (Alt+T)"></button>
+          <button id="line-pick" class="pick-btn" title="More line tools" aria-haspopup="menu">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13h10V3z" class="fill" /></svg>
+          </button>
+        </span>
+        <button data-tool="rect" class="icon-btn" title="Rectangle (Alt+B)">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="4" width="11" height="8" rx="1" /></svg>
+        </button>
+        <button data-tool="fib" class="icon-btn" title="Fibonacci retracement (Alt+F)">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12M2 6.5h12M2 9.5h12M2 13h12" /><path d="M3 13 13 3" stroke-dasharray="1.5 1.5" /></svg>
+        </button>
+        <button data-tool="measure" class="icon-btn" title="Measure (Alt+M, or Shift+drag)">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12M5 5l3-3 3 3M5 11l3 3 3-3" /></svg>
+        </button>
+        <button data-tool="text" class="icon-btn" title="Text note (Alt+N)">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3.5h10M8 3.5V13M6 13h4" /></svg>
+        </button>
+        <span class="rail-sep"></span>
+        <button id="magnet" class="icon-btn" title="Magnet: snap to open/high/low/close">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 2.5v5a4.5 4.5 0 0 0 9 0v-5M3.5 5h3M9.5 5h3M6.5 2.5v5a1.5 1.5 0 0 0 3 0v-5" /></svg>
+        </button>
+        <button id="drawings-toggle" class="icon-btn" title="Hide all drawings">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z" /><circle cx="8" cy="8" r="2" /></svg>
+        </button>
+        <span class="rail-sep"></span>
+        <button id="undo" class="icon-btn" title="Undo (Ctrl+Z)" disabled>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3 2.5 6l3 3" /><path d="M2.5 6h7a4 4 0 0 1 0 8H7" /></svg>
+        </button>
+        <button id="redo" class="icon-btn" title="Redo (Ctrl+Shift+Z)" disabled>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 3l3 3-3 3" /><path d="M13.5 6h-7a4 4 0 0 0 0 8H9" /></svg>
+        </button>
+        <span class="spacer"></span>
+        <button id="clear-drawings" class="icon-btn" title="Remove all drawings">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4h10M6 4V2.5h4V4M4.5 4l.7 9.5h5.6l.7-9.5" /></svg>
+        </button>
+      </nav>
       <div class="chart-wrap">
         <div id="panes" class="panes"></div>
       </div>

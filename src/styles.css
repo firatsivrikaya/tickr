@@ -161,31 +161,29 @@ select:hover {
 }
 
 .split {
-  display: inline-flex;
-  align-items: center;
-}
-
-.split .icon-btn {
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
+  position: relative;
 }
 
 .pick-btn {
+  position: absolute;
+  right: 0;
+  bottom: 0;
   display: inline-flex;
   align-items: center;
-  height: 30px;
-  width: 14px;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
   padding: 0;
   border: 0;
-  border-radius: 0 6px 6px 0;
+  border-radius: 0 0 6px 0;
   background: transparent;
   color: var(--muted);
   cursor: pointer;
 }
 
 .pick-btn svg {
-  width: 12px;
-  height: 12px;
+  width: 6px;
+  height: 6px;
 }
 
 .pick-btn:hover {
@@ -196,6 +194,47 @@ select:hover {
 .icon-btn.active {
   background: var(--active);
   color: var(--accent);
+}
+
+.rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 44px;
+  padding: 6px 0;
+  border-right: 1px solid var(--border);
+  background: var(--panel);
+  overflow-y: auto;
+  scrollbar-width: none;
+  flex: none;
+}
+
+.rail .icon-btn {
+  width: 32px;
+  height: 32px;
+}
+
+.rail-sep {
+  width: 22px;
+  height: 1px;
+  margin: 4px 0;
+  background: var(--border);
+  flex: none;
+}
+
+.rail .spacer {
+  flex: 1;
+}
+
+#layout-name {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#layout-name:empty {
+  display: none;
 }
 
 .symbol-btn {
@@ -1583,7 +1622,7 @@ select option {
   margin-top: 12px;
 }
 
-@media (max-width: 1500px) {
+@media (max-width: 1180px) {
   .btn-label {
     display: none;
   }

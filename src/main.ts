@@ -60,6 +60,8 @@ const persist = () => {
   saveSettings(settings);
   const open = currentLayout();
   document.querySelector('#layout-btn')?.setAttribute('title', open ? `Chart layout: ${open.name}` : 'Chart layout');
+  const name = document.querySelector('#layout-name');
+  if (name) name.textContent = open?.name ?? '';
   if (!open) return;
   captureLayout(open);
   saveLayouts(savedLayouts);
@@ -742,8 +744,8 @@ function renderTools(activeTool: Tool) {
 $('#line-pick').addEventListener('click', (e) => {
   const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
   showContextMenu(
-    r.left - 30,
-    r.bottom + 4,
+    r.right + 6,
+    r.top - 22,
     (Object.keys(LINE_TOOLS) as LineTool[]).map((tool) => ({
       label: LINE_TOOLS[tool].label,
       hint: LINE_TOOLS[tool].key,
