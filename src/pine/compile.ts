@@ -3,6 +3,7 @@ import type { Block, Expr, Pos, Script, Stmt } from './ast.ts';
 import type { Builtin, BuiltinValue } from './builtins.ts';
 import { PineSyntaxError } from './lexer.ts';
 import { FUNCTIONS, STYLE_NAMESPACES, VALUES, timeframePeriod } from './lib.ts';
+import { Drawing, PineTable } from './drawings.ts';
 import { parseTimeframe, sameTimeframe, type Timeframe } from './timeframes.ts';
 import { Frame, MAX_WORK, PineArray, PineRuntimeError, SOURCE_NAMES, TOO_MUCH_WORK, newLayout, type Layout, type Ring, type Runtime } from './runtime.ts';
 import { NA, PALETTE, isNa, num, parseColor, toText, truthy, withTransparency } from './values.ts';
@@ -171,6 +172,8 @@ const V3_NAMES: Record<string, string> = {
 const BARCOLOR_PARAMS = ['color', 'offset', 'editable', 'show_last', 'title', 'display'];
 const V4_BGCOLOR_PARAMS = ['color', 'transp', 'offset', 'editable', 'show_last', 'title', 'display'];
 const BGCOLOR_PARAMS = ['color', 'offset', 'editable', 'show_last', 'title', 'display', 'force_overlay'];
+
+const METHOD_NAMESPACES = ['array', 'line', 'label', 'box', 'table', 'str'];
 
 const SECURITY_PARAMS = ['symbol', 'timeframe', 'expression', 'gaps', 'lookahead', 'ignore_invalid_symbol', 'currency', 'calc_bars_count'];
 // The chart's own symbol is the empty string (syminfo.tickerid); heikinashi() of it marks its Heikin Ashi candles.
@@ -558,6 +561,8 @@ class Compiler {
         return this.konst(NA);
       case 'ident':
         return this.ident(e.name, e.pos, scope);
+      case 'compiled':
+        return e.fn as Fn;
       case 'member':
         return this.member(e, scope);
       case 'call':
@@ -847,6 +852,7 @@ class Compiler {
     const v = this.builtinValue(name, scope);
     if (v) return v;
     const { rt } = this;
+    if ((ns === 'line' || ns === 'label' || ns === 'box') && name.endsWith('.all')) return () => rt.drawings[ns];
     if (DRAWINGS.has(ns) && name.endsWith('.all')) return () => new PineArray(rt, []);
     if (STYLE_NAMESPACES.has(ns) || ns === 'input' || DRAWINGS.has(ns)) return this.konst(name);
     if (ns === 'color') return fail(`Unknown colour '${name}'`, e.pos);
@@ -925,14 +931,17 @@ class Compiler {
 
   private call(e: CallExpr, scope: Scope): Fn {
     const name = dotted(e.callee);
-    if (name === null) return fail('Only named functions can be called', e.pos);
+    if (name === null) {
+      if (e.callee.kind === 'member') return this.method(e.callee.object, e.callee.name, e, scope);
+      return fail('Only named functions can be called', e.pos);
+    }
     const dot = name.indexOf('.');
     if (dot >= 0) {
       const head = name.slice(0, dot);
       const b = scope.lookup(head);
       if (b) {
         if (name.indexOf('.', dot + 1) >= 0) fail('User-defined types and their methods aren’t supported', e.pos);
-        return this.method(head, name.slice(dot + 1), e, scope);
+        return this.method({ kind: 'ident', pos: e.pos, name: head }, name.slice(dot + 1), e, scope);
       }
     } else {
       const b = scope.lookup(name);
@@ -953,21 +962,39 @@ class Compiler {
     return alias;
   }
 
-  private method(head: string, method: string, e: CallExpr, scope: Scope): Fn {
-    const impl = FUNCTIONS[`array.${method}`];
-    if (!impl) {
-      this.warn(`.${method}() is ignored: drawing objects aren’t drawn yet`, e.pos);
-      return () => NA;
-    }
-    const receiver = this.ident(head, e.pos, scope);
-    const inner = this.builtinCall(`array.${method}`, impl, { ...e, args: [{ kind: 'ident', pos: e.pos, name: head }, ...e.args] }, scope);
-    return (f) => (isNa(receiver(f)) ? NA : inner(f));
+  // `x.f(…)` on a built-in type is `array.f(x, …)`, `line.f(x, …)` and so on, picked by what x holds when it runs.
+  // The receiver is evaluated once and handed to the call, as in `lines.shift().delete()`.
+  private method(object: Expr, method: string, e: CallExpr, scope: Scope): Fn {
+    const kinds = METHOD_NAMESPACES.filter((ns) => FUNCTIONS[`${ns}.${method}`]);
+    if (kinds.length === 0) return fail(`Unknown method '.${method}()'`, e.pos);
+    const receiver = this.expr(object, scope);
+    let current: unknown = NA;
+    const self: Expr = { kind: 'compiled', pos: e.pos, fn: () => current };
+    const call = (ns: string) => this.builtinCall(`${ns}.${method}`, FUNCTIONS[`${ns}.${method}`], { ...e, args: [self, ...e.args] }, scope);
+    const calls = new Map(kinds.map((ns) => [ns, call(ns)]));
+    const fallback = calls.get(kinds[0])!;
+    return (f) => {
+      const value = receiver(f);
+      if (isNa(value)) return NA;
+      const kind =
+        value instanceof PineArray
+          ? 'array'
+          : value instanceof Drawing
+            ? value.kind
+            : value instanceof PineTable
+              ? 'table'
+              : typeof value === 'string'
+                ? 'str'
+                : '';
+      current = value;
+      return (calls.get(kind) ?? fallback)(f);
+    };
   }
 
   private bind(name: string, params: string[], e: CallExpr, scope: Scope, variadic = false): Args {
     if (!variadic && e.args.length > params.length) fail(`${name}() takes at most ${params.length} arguments`, e.pos);
     const exprs: (Expr | null)[] = e.args.slice();
-    if (!variadic) while (exprs.length < params.length) exprs.push(null);
+    while (exprs.length < params.length) exprs.push(null);
     for (const n of e.named) {
       const k = params.indexOf(n.name);
       if (k < 0) {
@@ -1152,8 +1179,9 @@ class Compiler {
     if (ns === 'request' || ns === 'ticker') return fail(`${name}() isn’t supported; only request.security() on this chart is`, e.pos);
     if (ns === 'strategy') return fail('Strategies aren’t supported; only indicators', e.pos);
     if (ns === 'matrix' || ns === 'map') return fail(`${ns}.* isn’t supported`, e.pos);
-    if (DRAWINGS.has(ns)) {
-      this.warn(`${ns}.* drawings aren’t drawn yet; those calls are ignored`, e.pos);
+    if (ns === 'table') this.warn('Tables aren’t drawn yet; they are ignored', e.pos);
+    if (ns === 'polyline' || ns === 'linefill' || ns === 'chart') {
+      this.warn(`${ns}.* isn’t drawn yet; those calls are ignored`, e.pos);
       return () => NA;
     }
     if (ns === 'log') return () => NA;
@@ -1173,6 +1201,11 @@ class Compiler {
     this.program.overlay = this.constArg(fns[2]) === true;
     const tf = this.constArg(fns[7]);
     if (typeof tf === 'string' && tf !== '') fail('Running on another timeframe isn’t supported', e.pos);
+    const params = name === 'study' ? STUDY_PARAMS : INDICATOR_PARAMS;
+    for (const kind of ['line', 'label', 'box'] as const) {
+      const limit = this.constNumber(fns[params.indexOf(`max_${kind}s_count`)]);
+      if (limit !== undefined) this.rt.drawingLimits[kind] = Math.max(1, Math.min(500, Math.trunc(limit)));
+    }
     return () => NA;
   }
 

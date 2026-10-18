@@ -44,6 +44,10 @@ export class StudyRunner {
     this.study = def.create(params, ctx);
   }
 
+  get drawings() {
+    return this.study.drawings?.() ?? null;
+  }
+
   reset(candles: Candle[]) {
     this.study = this.def.create(this.params, this.ctx);
     for (const s of this.series) {

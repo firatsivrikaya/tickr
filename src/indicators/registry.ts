@@ -97,6 +97,58 @@ export interface StudyBar {
 export interface Study {
   step(c: Candle, commit: boolean): StudyBar;
   rays?(): Ray[];
+  // Lines, labels and boxes a script has drawn, as they stand after its latest step.
+  drawings?(): ScriptDrawings;
+}
+
+// Objects drawn by scripts (Pine's line.new, label.new, box.new). x is a bar index, or a time with xloc 'time'.
+export interface ScriptLine {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  xloc: 'bar' | 'time';
+  extend: 'none' | 'left' | 'right' | 'both';
+  color: string | null;
+  style: 'solid' | 'dashed' | 'dotted' | 'arrow_left' | 'arrow_right' | 'arrow_both';
+  width: number;
+}
+
+export interface ScriptLabel {
+  x: number;
+  y: number;
+  xloc: 'bar' | 'time';
+  yloc: 'price' | 'abovebar' | 'belowbar';
+  text: string;
+  color: string | null;
+  style: string;
+  textColor: string | null;
+  size: 'auto' | 'tiny' | 'small' | 'normal' | 'large' | 'huge';
+  align: 'left' | 'center' | 'right';
+}
+
+export interface ScriptBox {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  xloc: 'bar' | 'time';
+  extend: 'none' | 'left' | 'right' | 'both';
+  borderColor: string | null;
+  borderWidth: number;
+  borderStyle: ScriptLine['style'];
+  bgColor: string | null;
+  text: string;
+  textSize: ScriptLabel['size'];
+  textColor: string | null;
+  halign: 'left' | 'center' | 'right';
+  valign: 'top' | 'center' | 'bottom';
+}
+
+export interface ScriptDrawings {
+  lines: readonly { shape: ScriptLine }[];
+  labels: readonly { shape: ScriptLabel }[];
+  boxes: readonly { shape: ScriptBox }[];
 }
 
 export interface ComputeContext {

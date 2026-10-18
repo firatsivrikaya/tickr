@@ -21,7 +21,9 @@ export type Expr =
   | { kind: 'for'; pos: Pos; name: string; from: Expr; to: Expr; by: Expr | null; body: Block }
   | { kind: 'forin'; pos: Pos; index: string | null; item: string; iterable: Expr; body: Block }
   | { kind: 'while'; pos: Pos; cond: Expr; body: Block }
-  | { kind: 'switch'; pos: Pos; subject: Expr | null; cases: SwitchCase[]; fallback: Block | null };
+  | { kind: 'switch'; pos: Pos; subject: Expr | null; cases: SwitchCase[]; fallback: Block | null }
+  // Made by the compiler, never parsed: an already compiled value, such as a method call's receiver.
+  | { kind: 'compiled'; pos: Pos; fn: unknown };
 
 export interface NamedArg {
   name: string;

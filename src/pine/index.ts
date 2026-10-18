@@ -1,5 +1,5 @@
 import type { Candle } from '../data/types';
-import type { ComputeContext, IndicatorDef, Input, Params, Study, StudyBar } from '../indicators/registry.ts';
+import type { ComputeContext, IndicatorDef, Input, Params, ScriptDrawings, Study, StudyBar } from '../indicators/registry.ts';
 import { build, type InputSpec, type Program } from './compile.ts';
 import { PineSyntaxError } from './lexer.ts';
 import { detectLicence } from './licence.ts';
@@ -226,6 +226,8 @@ function createStudy(script: ReturnType<typeof parse>, meta: Program, p: Params,
   const bar: StudyBar = { values: rt.values };
   const study: PineStudy = {
     error: null,
+    drawings: () =>
+      ({ lines: rt.drawings.line.items, labels: rt.drawings.label.items, boxes: rt.drawings.box.items }) as ScriptDrawings,
     step(c: Candle, commit: boolean) {
       if (study.error) {
         rt.values.fill(NaN);

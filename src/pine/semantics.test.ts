@@ -246,6 +246,56 @@ plot(security(tickerid, period, close) * line)`;
   });
 });
 
+describe('drawing objects', () => {
+  const drawn = (src: string, candles = bars) => {
+    const r = run(script(V5 + src).def('d'), candles);
+    const d = r.drawings!;
+    return { lines: d.lines.map((l) => l.shape), labels: d.labels.map((l) => l.shape), boxes: d.boxes.map((b) => b.shape) };
+  };
+
+  it('keep the newest lines, labels and boxes up to the script’s limits', () => {
+    const { lines, labels, boxes } = drawn(
+      'line.new(bar_index, close, bar_index + 1, close + 1, color = color.red, style = line.style_dashed, width = 2)\n' +
+        'label.new(bar_index, high, str.tostring(close), style = label.style_label_up)\n' +
+        'box.new(bar_index, high, bar_index + 1, low, bgcolor = color.new(color.blue, 80))\nplot(close)',
+    );
+    expect(lines).toHaveLength(10);
+    expect(lines[9]).toMatchObject({ x1: 9, y1: 2, x2: 10, y2: 3, style: 'dashed', width: 2, xloc: 'bar' });
+    expect(labels.map((l) => l.text).slice(-2)).toEqual(['1', '2']);
+    expect(labels[0]).toMatchObject({ style: 'label_up', yloc: 'price' });
+    expect(boxes).toHaveLength(10);
+    const limited = run(script('//@version=5\nindicator("d", max_lines_count = 3)\nline.new(bar_index, close, bar_index, close)\nplot(close)').def('l'), bars);
+    expect(limited.drawings!.lines.map((l) => l.shape.x1)).toEqual([7, 8, 9]);
+  });
+
+  it('call methods on what a value holds, evaluating the receiver once', () => {
+    const { lines } = drawn(`var ls = array.new_line()
+ls.push(line.new(bar_index, close, bar_index, close))
+if ls.size() > 2
+    ls.shift().delete()
+plot(ls.size())`);
+    expect(lines.map((l) => l.x1)).toEqual([8, 9]);
+  });
+
+  it('show what a preview of the forming bar drew, and take it back before the next run', () => {
+    const def = script(`${V5}var lbl = label.new(0, 0, "start")
+if barstate.islast
+    label.set_text(lbl, "last")
+    line.new(bar_index, close, bar_index, close)
+plot(close)`).def('p');
+    const runner = run(def, bars.slice(0, 5));
+    expect(runner.drawings!.labels[0].shape.text).toBe('last');
+    expect(runner.drawings!.lines).toHaveLength(1);
+    runner.commit(bars[4]);
+    runner.tip(bars[5]);
+    expect(runner.drawings!.labels[0].shape.text).toBe('last');
+    expect(runner.drawings!.lines.map((l) => l.shape.x1)).toEqual([5]);
+    runner.commit(bars[5]);
+    expect(runner.drawings!.labels[0].shape.text).toBe('start');
+    expect(runner.drawings!.lines).toHaveLength(0);
+  });
+});
+
 describe('security', () => {
   const candles = randomCandles(60);
 
@@ -440,7 +490,7 @@ describe('errors', () => {
   });
 
   it('warn about calls that draw nothing yet', () => {
-    const r = compile(`${V5}line.new(bar_index, close, bar_index + 1, close)\nplotcandle(open, high, low, close)\nplot(close)`);
+    const r = compile(`${V5}t = table.new(position.top_right, 1, 1)\nplotcandle(open, high, low, close)\nplot(close)`);
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.script.warnings.map((w) => w.line)).toEqual([3, 4]);
   });

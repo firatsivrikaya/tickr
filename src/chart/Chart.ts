@@ -8,6 +8,10 @@ import {
   type IndicatorInstance,
   type Marker,
   type Ray,
+  type ScriptBox,
+  type ScriptDrawings,
+  type ScriptLabel,
+  type ScriptLine,
 } from '../indicators/registry';
 import { StudyRunner, type RunnerSeries } from '../indicators/runner';
 import {
@@ -108,6 +112,10 @@ interface ActiveIndicator {
   uid: string;
   inst: IndicatorInstance;
   runner: StudyRunner;
+  tipCost?: number;
+  tippedAt?: number;
+  pendingTip?: Candle | null;
+  tipTimer?: ReturnType<typeof setTimeout>;
 }
 
 interface SubPane {
@@ -133,6 +141,9 @@ const TIME_AXIS_H = 28;
 const FONT_FAMILY = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 const FONT = `11px ${FONT_FAMILY}`;
 const FONT_BOLD = `600 12px ${FONT_FAMILY}`;
+const SLOW_TIP_MS = 8;
+const SLOW_TIP_EVERY_MS = 1000;
+const LABEL_SIZES = { auto: 11, tiny: 9, small: 10, normal: 12, large: 15, huge: 20 } as const;
 const HISTORY_THRESHOLD = 40;
 
 const crisp = (v: number) => Math.round(v) + 0.5;
@@ -316,6 +327,7 @@ export class Chart {
   }
 
   destroy() {
+    for (const a of this.indicators()) clearTimeout(a.tipTimer);
     cancelAnimationFrame(this.frame);
     clearTimeout(this.announceTimer);
     this.ro.disconnect();
@@ -362,13 +374,43 @@ export class Chart {
       this.candles[n - 1] = c;
     } else {
       const following = this.time.rightIndex >= n - 1;
-      for (const a of this.indicators()) a.runner.commit(last);
+      for (const a of this.indicators()) {
+        a.pendingTip = null;
+        a.runner.commit(last);
+      }
       this.candles.push(c);
       if (following) this.time.rightIndex += 1;
     }
     this.updateDisplay(appended);
-    for (const a of this.indicators()) a.runner.tip(c);
+    for (const a of this.indicators()) this.tipIndicator(a, c);
     this.invalidate();
+  }
+
+  // A study whose live update is slow, like a script that redraws everything on the last bar, refreshes its forming
+  // bar at most once a second. Closed bars are never skipped, so nothing but that refresh rate changes.
+  private tipIndicator(a: ActiveIndicator, c: Candle) {
+    const since = performance.now() - (a.tippedAt ?? 0);
+    if ((a.tipCost ?? 0) > SLOW_TIP_MS && since < SLOW_TIP_EVERY_MS) {
+      a.pendingTip = c;
+      a.tipTimer ??= setTimeout(() => {
+        a.tipTimer = undefined;
+        const pending = a.pendingTip;
+        a.pendingTip = null;
+        if (pending) {
+          this.runTip(a, pending);
+          this.invalidate();
+        }
+      }, SLOW_TIP_EVERY_MS - since);
+      return;
+    }
+    this.runTip(a, c);
+  }
+
+  private runTip(a: ActiveIndicator, c: Candle) {
+    const start = performance.now();
+    a.runner.tip(c);
+    a.tippedAt = performance.now();
+    a.tipCost = a.tippedAt - start;
   }
 
   lastCandle(): Candle | undefined {
@@ -1320,6 +1362,198 @@ export class Chart {
     this.drawRays(active.runner.rays, scale, to);
     this.drawMarkers(active.runner.markers, scale, from, to);
     this.drawMarkers(active.runner.tipMarkers, scale, from, to);
+    const drawings = active.runner.drawings;
+    if (drawings) this.drawScriptDrawings(drawings, scale);
+  }
+
+  // Where a script's x lands on the bar axis: a bar index as it is, a time by finding its bar, past the last bar by
+  // counting intervals forward.
+  private scriptX(x: number, xloc: 'bar' | 'time') {
+    if (xloc === 'bar') return x;
+    const c = this.candles;
+    const n = c.length;
+    if (n === 0 || !Number.isFinite(x)) return NaN;
+    if (x >= c[n - 1].time) return n - 1 + (x - c[n - 1].time) / this.context.intervalMs;
+    if (x <= c[0].time) return (x - c[0].time) / this.context.intervalMs;
+    let lo = 0;
+    let hi = n - 1;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (c[mid].time <= x) lo = mid;
+      else hi = mid;
+    }
+    return lo + (x - c[lo].time) / (c[hi].time - c[lo].time);
+  }
+
+  private dash(style: ScriptLine['style'], width: number) {
+    this.ctx.setLineDash(style === 'dashed' ? [6 * width, 4 * width] : style === 'dotted' ? [width, 2 * width] : []);
+  }
+
+  private drawScriptDrawings(drawings: ScriptDrawings, scale: PriceScale) {
+    const { ctx } = this;
+    for (const { shape } of drawings.boxes) this.drawScriptBox(shape, scale);
+    ctx.lineCap = 'butt';
+    for (const { shape } of drawings.lines) this.drawScriptLine(shape, scale);
+    ctx.setLineDash([]);
+    for (const { shape } of drawings.labels) this.drawScriptLabel(shape, scale);
+  }
+
+  private drawScriptBox(b: ScriptBox, scale: PriceScale) {
+    const { ctx, time } = this;
+    const l = this.scriptX(b.left, b.xloc);
+    const r = this.scriptX(b.right, b.xloc);
+    if (!(Number.isFinite(l) && Number.isFinite(r) && Number.isFinite(b.top) && Number.isFinite(b.bottom))) return;
+    const x0 = b.extend === 'left' || b.extend === 'both' ? 0 : time.x(Math.min(l, r));
+    const x1 = b.extend === 'right' || b.extend === 'both' ? this.plotW : time.x(Math.max(l, r));
+    const y0 = scale.y(Math.max(b.top, b.bottom));
+    const y1 = scale.y(Math.min(b.top, b.bottom));
+    if (b.bgColor) {
+      ctx.fillStyle = b.bgColor;
+      ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    }
+    if (b.borderColor && b.borderWidth > 0) {
+      ctx.strokeStyle = b.borderColor;
+      ctx.lineWidth = b.borderWidth;
+      this.dash(b.borderStyle, b.borderWidth);
+      ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+      ctx.setLineDash([]);
+    }
+    if (b.text && b.textColor) {
+      ctx.font = `${LABEL_SIZES[b.textSize]}px ${FONT_FAMILY}`;
+      ctx.fillStyle = b.textColor;
+      ctx.textAlign = b.halign;
+      ctx.textBaseline = b.valign === 'top' ? 'top' : b.valign === 'bottom' ? 'bottom' : 'middle';
+      const tx = b.halign === 'left' ? x0 + 4 : b.halign === 'right' ? x1 - 4 : (x0 + x1) / 2;
+      const ty = b.valign === 'top' ? y0 + 3 : b.valign === 'bottom' ? y1 - 3 : (y0 + y1) / 2;
+      ctx.fillText(b.text, tx, ty);
+    }
+  }
+
+  private drawScriptLine(l: ScriptLine, scale: PriceScale) {
+    const { ctx, time } = this;
+    if (!l.color) return;
+    const i1 = this.scriptX(l.x1, l.xloc);
+    const i2 = this.scriptX(l.x2, l.xloc);
+    if (!(Number.isFinite(i1) && Number.isFinite(i2) && Number.isFinite(l.y1) && Number.isFinite(l.y2))) return;
+    let ax = time.x(i1);
+    let ay = scale.y(l.y1);
+    let bx = time.x(i2);
+    let by = scale.y(l.y2);
+    if (l.extend !== 'none' && ax !== bx) {
+      const slope = (by - ay) / (bx - ax);
+      const [lx, ly, rx, ry] = ax < bx ? [ax, ay, bx, by] : [bx, by, ax, ay];
+      const left = l.extend === 'left' || l.extend === 'both';
+      const right = l.extend === 'right' || l.extend === 'both';
+      [ax, ay] = left ? [0, ly - slope * lx] : [lx, ly];
+      [bx, by] = right ? [this.plotW, ry + slope * (this.plotW - rx)] : [rx, ry];
+    } else if (l.extend !== 'none') {
+      [ay, by] = [0, this.plotH];
+    }
+    ctx.strokeStyle = l.color;
+    ctx.lineWidth = l.width;
+    this.dash(l.style, l.width);
+    ctx.beginPath();
+    ctx.moveTo(ax, ay);
+    ctx.lineTo(bx, by);
+    ctx.stroke();
+    if (l.style.startsWith('arrow')) {
+      ctx.setLineDash([]);
+      ctx.fillStyle = l.color;
+      if (l.style !== 'arrow_left') this.arrowHead(ax, ay, bx, by, l.width);
+      if (l.style !== 'arrow_right') this.arrowHead(bx, by, ax, ay, l.width);
+    }
+  }
+
+  private arrowHead(fromX: number, fromY: number, x: number, y: number, width: number) {
+    const { ctx } = this;
+    const angle = Math.atan2(y - fromY, x - fromX);
+    const size = 5 + width * 2;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x - size * Math.cos(angle - 0.45), y - size * Math.sin(angle - 0.45));
+    ctx.lineTo(x - size * Math.cos(angle + 0.45), y - size * Math.sin(angle + 0.45));
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  private drawScriptLabel(l: ScriptLabel, scale: PriceScale) {
+    const { ctx, time } = this;
+    const i = this.scriptX(l.x, l.xloc);
+    if (!Number.isFinite(i)) return;
+    const bar = this.candles[Math.round(i)];
+    const price = l.yloc === 'abovebar' ? bar?.high : l.yloc === 'belowbar' ? bar?.low : l.y;
+    if (price === undefined || !Number.isFinite(price)) return;
+    const x = time.x(i);
+    const y = scale.y(price);
+    const fontSize = LABEL_SIZES[l.size];
+    ctx.font = `${fontSize}px ${FONT_FAMILY}`;
+    const lines = l.text ? l.text.split('\n') : [];
+    const textW = lines.reduce((w, t) => Math.max(w, ctx.measureText(t).width), 0);
+    const lineH = fontSize + 3;
+    const style = l.style;
+    const bubble = style.startsWith('label_');
+    if (!bubble && style !== 'none' && style !== 'text_outline' && l.color) {
+      this.drawLabelShape(style, x, y, fontSize, l.color);
+    }
+    if (lines.length === 0) return;
+    const padX = 6;
+    const padY = 3;
+    const w = textW + padX * 2;
+    const h = lines.length * lineH + padY * 2 - 3;
+    const pointer = bubble && style !== 'label_center' && l.color ? 5 : 0;
+    // Where the box's top-left corner sits relative to the point it labels.
+    let bx = x - w / 2;
+    let byTop = y - h / 2;
+    if (style === 'label_down' || style === 'arrowdown' || style === 'triangledown' || style === 'flag' || style === 'xcross' || style === 'cross' || style === 'circle' || style === 'square' || style === 'diamond') byTop = y - h - pointer - (bubble ? 0 : fontSize);
+    else if (style === 'label_up' || style === 'arrowup' || style === 'triangleup') byTop = y + pointer + (bubble ? 0 : fontSize);
+    else if (style === 'label_left') bx = x + pointer;
+    else if (style === 'label_right') bx = x - w - pointer;
+    else if (style === 'label_lower_left') [bx, byTop] = [x + pointer, y];
+    else if (style === 'label_lower_right') [bx, byTop] = [x - w - pointer, y];
+    else if (style === 'label_upper_left') [bx, byTop] = [x + pointer, y - h];
+    else if (style === 'label_upper_right') [bx, byTop] = [x - w - pointer, y - h];
+    if (bubble && l.color) {
+      ctx.fillStyle = l.color;
+      ctx.beginPath();
+      ctx.roundRect(bx, byTop, w, h, 3);
+      if (style === 'label_down') ctx.moveTo(x - 5, byTop + h), ctx.lineTo(x, y), ctx.lineTo(x + 5, byTop + h);
+      else if (style === 'label_up') ctx.moveTo(x - 5, byTop), ctx.lineTo(x, y), ctx.lineTo(x + 5, byTop);
+      else if (style === 'label_left') ctx.moveTo(bx, y - 5), ctx.lineTo(x, y), ctx.lineTo(bx, y + 5);
+      else if (style === 'label_right') ctx.moveTo(bx + w, y - 5), ctx.lineTo(x, y), ctx.lineTo(bx + w, y + 5);
+      ctx.fill();
+    }
+    if (!l.textColor) return;
+    ctx.fillStyle = l.textColor;
+    ctx.textBaseline = 'top';
+    ctx.textAlign = l.align;
+    const tx = l.align === 'left' ? bx + padX : l.align === 'right' ? bx + w - padX : bx + w / 2;
+    if (style === 'text_outline') {
+      ctx.strokeStyle = this.theme.background;
+      ctx.lineWidth = 3;
+      lines.forEach((t, k) => ctx.strokeText(t, tx, byTop + padY + k * lineH));
+    }
+    lines.forEach((t, k) => ctx.fillText(t, tx, byTop + padY + k * lineH));
+  }
+
+  private drawLabelShape(style: string, x: number, y: number, size: number, color: string) {
+    const { ctx } = this;
+    const r = size * 0.45;
+    ctx.fillStyle = color;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    if (style === 'circle') ctx.arc(x, y, r, 0, 2 * Math.PI);
+    else if (style === 'square') ctx.rect(x - r, y - r, 2 * r, 2 * r);
+    else if (style === 'diamond') ctx.moveTo(x, y - r), ctx.lineTo(x + r, y), ctx.lineTo(x, y + r), ctx.lineTo(x - r, y);
+    else if (style === 'triangleup' || style === 'arrowup') ctx.moveTo(x, y - r), ctx.lineTo(x + r, y + r), ctx.lineTo(x - r, y + r);
+    else if (style === 'triangledown' || style === 'arrowdown' || style === 'flag') ctx.moveTo(x, y + r), ctx.lineTo(x + r, y - r), ctx.lineTo(x - r, y - r);
+    else {
+      ctx.moveTo(x - r, y - r), ctx.lineTo(x + r, y + r), ctx.moveTo(x + r, y - r), ctx.lineTo(x - r, y + r);
+      ctx.stroke();
+      return;
+    }
+    ctx.closePath();
+    ctx.fill();
   }
 
   private profileFor(a: ActiveIndicator) {

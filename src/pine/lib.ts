@@ -1,6 +1,7 @@
 import { Sum } from '../indicators/kernels.ts';
 import { fn, site, type Builtin, type BuiltinValue } from './builtins.ts';
 import { MAX_ARRAY_SIZE, MAX_WORK, PineArray, PineRuntimeError, TOO_MUCH_WORK, type Runtime } from './runtime.ts';
+import { BOX, LABEL, LINE, TABLE } from './drawings.ts';
 import { TA, TA_VALUES } from './ta.ts';
 import {
   NA,
@@ -133,6 +134,11 @@ const ARRAY: Record<string, Builtin> = {
   new_bool: newArray,
   new_string: newArray,
   new_color: newArray,
+  new_line: newArray,
+  new_label: newArray,
+  new_box: newArray,
+  new_table: newArray,
+  new_linefill: newArray,
   from: {
     params: ['arg0'],
     variadic: true,
@@ -397,6 +403,10 @@ for (const [ns, table] of [
   ['color', COLOR],
   ['str', STR],
   ['ta', TA],
+  ['line', LINE],
+  ['label', LABEL],
+  ['box', BOX],
+  ['table', TABLE],
 ] as const) {
   for (const [name, f] of Object.entries(table)) FUNCTIONS[`${ns}.${name}`] = f;
 }

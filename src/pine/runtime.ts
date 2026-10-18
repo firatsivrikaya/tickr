@@ -110,9 +110,13 @@ export class PineArray {
     this.items = items;
   }
 
-  // Arrays are shared by reference, so a preview snapshots any array before its first change and restores it after.
+  // Arrays are shared by reference, so a preview snapshots any array before its first change, to be restored before
+  // the next run.
   mutate(): unknown[] {
-    if (!this.rt.commit && !this.rt.journal.has(this)) this.rt.journal.set(this, this.items.slice());
+    if (!this.rt.commit && !this.rt.journal.has(this)) {
+      const items = this.items.slice();
+      this.rt.journal.set(this, () => (this.items = items));
+    }
     return this.items;
   }
 }
@@ -137,7 +141,12 @@ export class Runtime {
   ctl: 0 | 1 | 2 = 0;
   work = 0;
   readonly touched: Frame[] = [];
-  readonly journal = new Map<PineArray, unknown[]>();
+  // How to undo what the last preview changed in shared objects (arrays, drawings), by object. The undo runs at the
+  // start of the next run rather than at the end of the preview, so the preview's drawings stay up until then.
+  readonly journal = new Map<object, () => void>();
+  // The lines, labels and boxes currently drawn, oldest first, and how many of each a script keeps.
+  readonly drawings = { line: new PineArray(this, []), label: new PineArray(this, []), box: new PineArray(this, []) };
+  readonly drawingLimits = { line: 50, label: 50, box: 50 };
   readonly ctx: ComputeContext;
   inputs: unknown[] = [];
   values: number[] = [];
@@ -164,6 +173,8 @@ export class Runtime {
   }
 
   begin(c: Candle, commit: boolean) {
+    for (const undo of this.journal.values()) undo();
+    this.journal.clear();
     this.bar = c;
     this.commit = commit;
     this.isNewBar = commit || this.lastTip !== this.barIndex;
@@ -190,10 +201,8 @@ export class Runtime {
       this.barIndex++;
     } else {
       for (const f of this.touched) f.touched = false;
-      for (const [arr, items] of this.journal) arr.items = items;
     }
     this.touched.length = 0;
-    this.journal.clear();
   }
 
   source(name: string): number {
