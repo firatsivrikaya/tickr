@@ -58,8 +58,9 @@ src/
   data/         DataFeed interface (types.ts), Binance, stocks client, composite router, sessions, symbol ids
   indicators/   kernels.ts (streaming primitives), registry.ts (indicator catalog), runner.ts, math.ts (batch wrappers)
   ui/           Watchlist, symbol search, indicator dialogs, context menu, prompt
+  pane.ts       One chart pane: data loading, live updates, history, comparisons, replay
   store.ts      localStorage persistence and settings migrations
-  main.ts       App wiring
+  main.ts       App shell: layout of panes, toolbar, dialogs, watchlist and alerts acting on the active pane
 shared/         Wire types shared by the browser and the server
 server/         Stocks API (Alpaca client, streaming hub), alert service + Web Push, HTTP routes, production server
 public/sw.js    Service worker that shows push notifications for fired alerts

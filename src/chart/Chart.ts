@@ -91,6 +91,7 @@ export interface ChartCallbacks {
   onIndicatorAction?: (uid: string, action: LegendAction, x: number, y: number) => void;
   onScaleModeChange?: (mode: ScaleMode) => void;
   onAlertMove?: (id: string, price: number) => void;
+  onCrosshair?: (time: number | null) => void;
   onHistoryChange?: (canUndo: boolean, canRedo: boolean) => void;
 }
 
@@ -164,6 +165,8 @@ export class Chart {
   private alertLines: AlertLine[] = [];
   private comparisons: Comparison[] = [];
   private picking: ((index: number) => void) | null = null;
+  private focused = true;
+  private syncedTime: number | null = null;
   private hoverAlert: string | null = null;
   private selectedId: string | null = null;
   private hoverHit: { drawing: Drawing; handle: Handle } | null = null;
@@ -377,6 +380,30 @@ export class Chart {
   setTheme(theme: Theme) {
     this.theme = theme;
     this.invalidate();
+  }
+
+  setFocused(focused: boolean) {
+    this.focused = focused;
+  }
+
+  setSyncedTime(time: number | null) {
+    if (time === this.syncedTime) return;
+    this.syncedTime = time;
+    this.invalidate();
+  }
+
+  private drawSyncedTime() {
+    if (this.syncedTime === null || this.hover || this.candles.length === 0) return;
+    const x = crisp(this.time.x(Math.round(this.timeToIndex(this.syncedTime))));
+    if (x < 0 || x > this.plotW) return;
+    const { ctx } = this;
+    ctx.strokeStyle = this.theme.crosshair;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, this.plotH);
+    ctx.stroke();
+    ctx.setLineDash([]);
   }
 
   candlesSnapshot() {
@@ -812,6 +839,7 @@ export class Chart {
     this.axisMarkers();
 
     this.drawPickShade();
+    this.drawSyncedTime();
     this.drawCrosshair();
     this.updateLegend();
 
@@ -1670,6 +1698,10 @@ export class Chart {
     } else {
       this.hover = { x, y };
     }
+    if (this.callbacks.onCrosshair && this.candles.length) {
+      const inPlot = x < this.plotW && y < this.plotH;
+      this.callbacks.onCrosshair(inPlot ? this.indexToTime(Math.round(this.time.index(x))) : null);
+    }
     const drag = this.drag;
     const n = this.candles.length;
 
@@ -1755,6 +1787,7 @@ export class Chart {
 
   private onPointerLeave = () => {
     if (this.drag || this.touch.crosshair) return;
+    this.callbacks.onCrosshair?.(null);
     this.hover = null;
     this.hoverHit = null;
     this.invalidate();
@@ -1815,6 +1848,7 @@ export class Chart {
   };
 
   private onKeyDown = (e: KeyboardEvent) => {
+    if (!this.focused) return;
     const target = e.target as HTMLElement | null;
     if (target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
       return;

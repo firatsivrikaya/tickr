@@ -12,11 +12,25 @@ export interface WatchlistData {
   symbols: string[];
 }
 
-export interface Settings {
+export interface PaneSettings {
   symbol: string;
   interval: Interval;
   chartType: ChartType;
   indicators: IndicatorInstance[];
+  scaleMode: ScaleMode;
+  comparisons: { id: string; hidden?: boolean }[];
+}
+
+export type Layout = '1' | '2v' | '2h' | '3' | '4';
+
+export const LAYOUT_PANES: Record<Layout, number> = { '1': 1, '2v': 2, '2h': 2, '3': 3, '4': 4 };
+
+export interface Settings {
+  panes: PaneSettings[];
+  layout: Layout;
+  activePane: number;
+  syncSymbol: boolean;
+  syncCrosshair: boolean;
   volume: boolean;
   theme: 'dark' | 'light';
   watchlists: WatchlistData[];
@@ -24,15 +38,15 @@ export interface Settings {
   sidebar: boolean;
   lineTool: LineTool;
   magnet: boolean;
-  scaleMode: ScaleMode;
   drawingStyles: Partial<Record<DrawingKind, DrawingStyle>>;
   drawingsHidden: boolean;
-  comparisons: { id: string; hidden?: boolean }[];
 }
 
 export type LineTool = 'trend' | 'ray' | 'extended' | 'arrow' | 'channel' | 'hline' | 'vline';
 
-interface LegacySettings extends Omit<Partial<Settings>, 'indicators'> {
+type StoredSettings = Partial<Settings> & Partial<PaneSettings>;
+
+interface LegacySettings extends Omit<StoredSettings, 'indicators'> {
   indicators?: string[];
   watchlist?: string[];
 }
@@ -54,13 +68,25 @@ const LEGACY_INDICATORS: Record<string, IndicatorInstance['id'] | [string, Recor
 const CRYPTO = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'XRPUSDT', 'DOGEUSDT', 'ADAUSDT', 'AVAXUSDT', 'LINKUSDT'].map(qualify);
 const STOCKS = ['NASDAQ:AAPL', 'NASDAQ:MSFT', 'NASDAQ:NVDA', 'NASDAQ:AMZN', 'NASDAQ:GOOGL', 'NASDAQ:META', 'NASDAQ:TSLA', 'ARCA:SPY', 'NASDAQ:QQQ'];
 
+export function paneSettings(from: Partial<PaneSettings> = {}): PaneSettings {
+  return {
+    symbol: qualify(from.symbol ?? CRYPTO[0]),
+    interval: from.interval && INTERVALS.includes(from.interval) ? from.interval : '1h',
+    chartType: from.chartType ?? 'candles',
+    indicators: from.indicators ?? [instance('ema', { length: 50 })],
+    scaleMode: from.scaleMode ?? 'linear',
+    comparisons: from.comparisons ?? [],
+  };
+}
+
 function defaults(): Settings {
   const list = { id: newId(), name: 'Crypto', symbols: CRYPTO };
   return {
-    symbol: CRYPTO[0],
-    interval: '1h',
-    chartType: 'candles',
-    indicators: [instance('ema', { length: 50 })],
+    panes: [paneSettings()],
+    layout: '1',
+    activePane: 0,
+    syncSymbol: false,
+    syncCrosshair: true,
     volume: true,
     theme: matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark',
     watchlists: [list, { id: newId(), name: 'US stocks', symbols: STOCKS }],
@@ -68,10 +94,8 @@ function defaults(): Settings {
     sidebar: window.innerWidth > 820,
     lineTool: 'trend',
     magnet: false,
-    scaleMode: 'linear',
     drawingStyles: {},
     drawingsHidden: false,
-    comparisons: [],
   };
 }
 
@@ -90,9 +114,9 @@ function write(key: string, value: unknown) {
   } catch {}
 }
 
-function migrate(old: LegacySettings): Partial<Settings> {
+function migrateLegacy(old: LegacySettings): StoredSettings {
   const { indicators, watchlist, ...rest } = old;
-  const out: Partial<Settings> = rest;
+  const out: StoredSettings = rest;
   if (indicators) {
     out.indicators = indicators.map((id) => {
       const mapped = LEGACY_INDICATORS[id] ?? id;
@@ -108,14 +132,21 @@ function migrate(old: LegacySettings): Partial<Settings> {
 }
 
 export function loadSettings(): Settings {
-  const current = read<Partial<Settings>>(KEY);
-  const s = { ...defaults(), ...(current ?? migrate(read<LegacySettings>(LEGACY_KEY) ?? {})) };
-  if (!INTERVALS.includes(s.interval)) s.interval = '1h';
-  s.symbol = qualify(s.symbol);
+  const current = read<StoredSettings>(KEY);
+  const stored = current ?? migrateLegacy(read<LegacySettings>(LEGACY_KEY) ?? {});
+  const { symbol, interval, chartType, indicators, scaleMode, comparisons, ...rest } = stored;
+  const base = defaults();
+  const s: Settings = { ...base, ...rest };
+  const legacyPane = { symbol, interval, chartType, indicators, scaleMode, comparisons };
+  s.panes = (stored.panes?.length ? stored.panes : [legacyPane]).map(paneSettings);
+  if (!(s.layout in LAYOUT_PANES)) s.layout = '1';
+  while (s.panes.length < LAYOUT_PANES[s.layout]) s.panes.push(paneSettings(s.panes[0]));
+  s.panes.length = LAYOUT_PANES[s.layout];
+  s.activePane = Math.min(Math.max(0, s.activePane), s.panes.length - 1);
   s.watchlists = s.watchlists.map((w) => ({ ...w, symbols: w.symbols.map(qualify) }));
-  if (s.watchlists.length === 0) s.watchlists = defaults().watchlists;
+  if (s.watchlists.length === 0) s.watchlists = base.watchlists;
   if (!s.watchlists.some((w) => w.id === s.activeWatchlist)) s.activeWatchlist = s.watchlists[0].id;
-  if (!current) saveSettings(s);
+  if (!current || !current.panes) saveSettings(s);
   return s;
 }
 

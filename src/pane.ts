@@ -1,0 +1,323 @@
+import { Chart, type AlertLine, type ChartContextInfo, type ChartType } from './chart/Chart';
+import type { Drawing, Tool } from './chart/drawings';
+import { formatCrosshairTime } from './chart/format';
+import type { LegendAction } from './chart/legend';
+import { newYorkDay, utcDay } from './data/sessions';
+import type { StocksFeed } from './data/stocks';
+import { parseSymbol } from './data/symbols';
+import { INTERVAL_MS, type Candle, type ConnectionState, type DataFeed, type Interval } from './data/types';
+import type { ComputeContext, IndicatorInstance } from './indicators/registry';
+import { loadDrawings, type PaneSettings } from './store';
+import { Replay } from './ui/replay';
+
+const PAGE_SIZE = 1000;
+const COMPARE_COLORS = ['#f0883e', '#a78bfa', '#2fa4a9', '#e05fa0', '#f0b429', '#5b8def', '#33c48d'];
+
+export interface PaneHost {
+  feed: DataFeed;
+  stocks: StocksFeed;
+  persist(): void;
+  activate(pane: Pane): void;
+  onStatus(pane: Pane): void;
+  onTitle(pane: Pane, candle: Candle): void;
+  onLoaded(pane: Pane): void;
+  onContextMenu(pane: Pane, info: ChartContextInfo): void;
+  onIndicatorAction(pane: Pane, uid: string, action: LegendAction, x: number, y: number): void;
+  onToolChange(pane: Pane, tool: Tool): void;
+  onHistoryChange(pane: Pane): void;
+  onDrawingsChange(pane: Pane, drawings: Drawing[]): void;
+  onAlertMove(id: string, price: number): void;
+  onCrosshair(pane: Pane, time: number | null): void;
+  onReplayChange(pane: Pane): void;
+  alertLines(symbol: string): AlertLine[];
+  connectStocks(): void;
+  toast(title: string, body: string): void;
+}
+
+export class Pane {
+  readonly root: HTMLElement;
+  readonly chart: Chart;
+  readonly replay: Replay;
+  status: ConnectionState = 'connecting';
+  canUndo = false;
+  canRedo = false;
+  private readonly errorEl: HTMLElement;
+  private loadToken = 0;
+  private unsubscribeLive = () => {};
+  private unsubscribeComparisons: (() => void)[] = [];
+  private historyBusy = false;
+  private historyDone = false;
+  private backfilling = false;
+
+  constructor(
+    parent: HTMLElement,
+    readonly settings: PaneSettings,
+    private readonly host: PaneHost,
+  ) {
+    const template = document.querySelector<HTMLTemplateElement>('#pane-template')!;
+    this.root = template.content.firstElementChild!.cloneNode(true) as HTMLElement;
+    parent.appendChild(this.root);
+    this.errorEl = this.root.querySelector('.error')!;
+    this.root.addEventListener('pointerdown', () => host.activate(this), true);
+    this.chart = new Chart(this.root.querySelector<HTMLElement>('.chart')!, {
+      onNeedHistory: () => void this.loadHistory(),
+      onDrawingsChange: (d) => host.onDrawingsChange(this, d),
+      onToolChange: (t) => host.onToolChange(this, t),
+      onContextMenu: (info) => host.onContextMenu(this, info),
+      onIndicatorAction: (uid, action, x, y) => host.onIndicatorAction(this, uid, action, x, y),
+      onScaleModeChange: (mode) => {
+        this.settings.scaleMode = mode;
+        host.persist();
+      },
+      onAlertMove: (id, price) => host.onAlertMove(id, price),
+      onHistoryChange: (canUndo, canRedo) => {
+        [this.canUndo, this.canRedo] = [canUndo, canRedo];
+        host.onHistoryChange(this);
+      },
+      onCrosshair: (time) => host.onCrosshair(this, time),
+    });
+    this.replay = new Replay(this.root.querySelector<HTMLElement>('.replay-bar')!, {
+      snapshot: () => this.chart.candlesSnapshot(),
+      restart: (candles) => this.chart.setData(candles, this.context()),
+      push: (candle) => this.chart.update(candle),
+      pick: (onPick) => this.chart.pickBar(onPick),
+      exit: () => {
+        host.onReplayChange(this);
+        void this.load();
+      },
+      describe: (time) => formatCrosshairTime(time, INTERVAL_MS[this.settings.interval]),
+    });
+    this.chart.setChartType(settings.chartType);
+    this.chart.setScaleMode(settings.scaleMode);
+    this.chart.setIndicators(settings.indicators);
+  }
+
+  get symbol() {
+    return this.settings.symbol;
+  }
+
+  context(): ComputeContext {
+    return {
+      intervalMs: INTERVAL_MS[this.settings.interval],
+      sessionOf: parseSymbol(this.settings.symbol).market === 'us' ? newYorkDay : utcDay,
+    };
+  }
+
+  setSymbol(symbol: string) {
+    this.settings.symbol = symbol;
+    this.host.persist();
+    void this.load();
+  }
+
+  setInterval(interval: Interval) {
+    this.settings.interval = interval;
+    this.host.persist();
+    void this.load();
+  }
+
+  setChartType(type: ChartType) {
+    this.settings.chartType = type;
+    this.host.persist();
+    this.chart.setChartType(type);
+  }
+
+  setIndicators(list: IndicatorInstance[]) {
+    this.settings.indicators = list;
+    this.host.persist();
+    this.chart.setIndicators(list);
+  }
+
+  toggleReplay() {
+    if (this.replay.active) this.replay.stop();
+    else this.replay.start();
+    this.host.onReplayChange(this);
+  }
+
+  destroy() {
+    this.loadToken++;
+    this.unsubscribeLive();
+    this.unsubscribeComparisons.forEach((u) => u());
+    this.replay.reset();
+    this.chart.destroy();
+    this.root.remove();
+  }
+
+  async load() {
+    const token = ++this.loadToken;
+    const { symbol, interval } = this.settings;
+    if (this.replay.active) {
+      this.replay.reset();
+      this.host.onReplayChange(this);
+    }
+    this.unsubscribeLive();
+    this.historyBusy = false;
+    this.historyDone = false;
+    this.backfilling = false;
+    this.showError(null);
+    this.setStatus('connecting');
+    const { ticker, exchange, market } = parseSymbol(symbol);
+    this.chart.setTitle(market === 'us' ? `${ticker} · ${exchange} · ${interval}` : `${ticker} · ${interval}`);
+    this.chart.setData([], this.context());
+    this.chart.setDrawings(loadDrawings(symbol));
+    this.chart.setAlertLines(this.host.alertLines(symbol));
+    this.host.onLoaded(this);
+
+    try {
+      const candles = await this.host.feed.fetchCandles(symbol, interval, { limit: PAGE_SIZE });
+      if (token !== this.loadToken) return;
+      if (candles.length === 0) throw new Error('No data returned for this symbol.');
+      this.historyDone = candles.length < PAGE_SIZE;
+      this.chart.setData(candles, this.context());
+      this.host.onTitle(this, candles[candles.length - 1]);
+      this.unsubscribeLive = this.host.feed.subscribeCandles(
+        symbol,
+        interval,
+        (c) => this.onLiveCandle(c),
+        (s) => this.setStatus(s),
+        candles[candles.length - 1],
+      );
+      void this.loadComparisons();
+    } catch (err) {
+      if (token !== this.loadToken) return;
+      this.setStatus('closed');
+      const problem = market === 'us' ? await this.host.stocks.problem() : null;
+      if (token !== this.loadToken) return;
+      if (problem?.connect) {
+        this.showError(`${ticker} needs US stock data`, problem.message, {
+          label: 'Connect US stocks…',
+          run: () => this.host.connectStocks(),
+        });
+      } else {
+        this.showError(`Couldn't load ${symbol}`, err instanceof Error ? err.message : String(err));
+      }
+    }
+  }
+
+  addComparison(id: string) {
+    if (id === this.settings.symbol || this.settings.comparisons.some((c) => c.id === id)) return;
+    this.settings.comparisons = [...this.settings.comparisons, { id }];
+    this.host.persist();
+    this.chart.setScaleMode('percent');
+    void this.loadComparisons();
+  }
+
+  removeComparison(id: string) {
+    this.settings.comparisons = this.settings.comparisons.filter((c) => c.id !== id);
+    this.host.persist();
+    void this.loadComparisons();
+  }
+
+  toggleComparison(id: string) {
+    this.settings.comparisons = this.settings.comparisons.map((c) => (c.id === id ? { ...c, hidden: !c.hidden } : c));
+    this.host.persist();
+    this.chart.setComparisonHidden(id, !!this.settings.comparisons.find((c) => c.id === id)?.hidden);
+  }
+
+  private setStatus(state: ConnectionState) {
+    this.status = state;
+    this.host.onStatus(this);
+  }
+
+  private onLiveCandle(c: Candle) {
+    if (this.replay.active || this.backfilling) return;
+    const last = this.chart.lastCandle();
+    const missing = last ? (c.time - last.time) / INTERVAL_MS[this.settings.interval] : 0;
+    if (this.settings.interval !== '1M' && missing > 1.5) {
+      const crypto = parseSymbol(this.settings.symbol).market === 'crypto';
+      void (crypto && missing > PAGE_SIZE - 10 ? this.load() : this.backfill());
+      return;
+    }
+    this.chart.update(c);
+    this.host.onTitle(this, c);
+  }
+
+  private async backfill() {
+    const token = this.loadToken;
+    this.backfilling = true;
+    try {
+      const recent = await this.host.feed.fetchCandles(this.settings.symbol, this.settings.interval, { limit: PAGE_SIZE });
+      if (token !== this.loadToken) return;
+      for (const c of recent) this.chart.update(c);
+    } catch {
+      // The next live tick still sees the gap and retries.
+    } finally {
+      if (token === this.loadToken) this.backfilling = false;
+    }
+  }
+
+  private async loadHistory() {
+    const first = this.chart.firstCandle();
+    if (this.replay.active || this.historyBusy || this.historyDone || !first) return;
+    const token = this.loadToken;
+    this.historyBusy = true;
+    try {
+      const older = await this.host.feed.fetchCandles(this.settings.symbol, this.settings.interval, {
+        endTime: first.time - 1,
+        limit: PAGE_SIZE,
+      });
+      if (token !== this.loadToken) return;
+      if (older.length < PAGE_SIZE) this.historyDone = true;
+      this.chart.prependData(older);
+      void this.loadComparisonHistory(older[0]?.time, token);
+      this.historyBusy = false;
+    } catch {
+      setTimeout(() => {
+        if (token === this.loadToken) this.historyBusy = false;
+      }, 5000);
+    }
+  }
+
+  private async loadComparisons() {
+    const token = this.loadToken;
+    this.unsubscribeComparisons.forEach((u) => u());
+    this.unsubscribeComparisons = [];
+    const { feed } = this.host;
+    const interval = this.settings.interval;
+    const loaded = await Promise.all(
+      this.settings.comparisons.map(async ({ id, hidden }, k) => {
+        try {
+          const candles = await feed.fetchCandles(id, interval, { limit: PAGE_SIZE });
+          return { id, label: parseSymbol(id).ticker, color: COMPARE_COLORS[k % COMPARE_COLORS.length], hidden: !!hidden, candles };
+        } catch (e) {
+          this.host.toast(`Couldn't compare ${parseSymbol(id).ticker}`, e instanceof Error ? e.message : String(e));
+          return null;
+        }
+      }),
+    );
+    if (token !== this.loadToken) return;
+    const ok = loaded.filter((c) => c !== null);
+    this.chart.setComparisons(ok);
+    this.unsubscribeComparisons = ok.map((c) =>
+      feed.subscribeCandles(c.id, interval, (candle) => this.chart.updateComparison(c.id, candle), undefined, c.candles[c.candles.length - 1]),
+    );
+  }
+
+  private async loadComparisonHistory(target: number | undefined, token: number) {
+    if (target === undefined) return;
+    await Promise.all(
+      this.settings.comparisons.map(async ({ id }) => {
+        const start = this.chart.comparisonStart(id);
+        if (start === undefined || start <= target) return;
+        const older = await this.host.feed
+          .fetchCandles(id, this.settings.interval, { endTime: start - 1, limit: PAGE_SIZE })
+          .catch(() => []);
+        if (token === this.loadToken) this.chart.prependComparison(id, older);
+      }),
+    );
+  }
+
+  private showError(title: string | null, detail = '', action?: { label: string; run: () => void }) {
+    const el = this.errorEl;
+    el.hidden = !title;
+    if (!title) return;
+    el.innerHTML = '<strong></strong><span></span>';
+    el.querySelector('strong')!.textContent = title;
+    el.querySelector('span')!.textContent = detail;
+    if (!action) return;
+    const button = document.createElement('button');
+    button.className = 'btn primary';
+    button.textContent = action.label;
+    button.addEventListener('click', action.run);
+    el.append(button);
+  }
+}

@@ -1,7 +1,7 @@
 import './styles.css';
 import type { Alert, AlertEvent } from './alerts';
 import { AlertSync } from './alertSync';
-import { Chart, type ChartContextInfo, type ChartType } from './chart/Chart';
+import type { ChartContextInfo, ChartType } from './chart/Chart';
 import {
   DRAWING_COLORS,
   newId,
@@ -11,25 +11,24 @@ import {
   type DrawingStyle,
   type Tool,
 } from './chart/drawings';
+import { formatPrice, pricePrecision } from './chart/format';
 import type { LegendAction } from './chart/legend';
-import { formatCrosshairTime, formatPrice, pricePrecision } from './chart/format';
 import { darkTheme, lightTheme } from './chart/theme';
 import { BinanceFeed } from './data/binance';
 import { CompositeFeed } from './data/composite';
-import { newYorkDay, utcDay } from './data/sessions';
 import { StocksFeed } from './data/stocks';
 import { parseSymbol, qualify } from './data/symbols';
-import { INTERVAL_MS, INTERVALS, type Candle, type ConnectionState, type DataFeed } from './data/types';
-import { defaultParams, indicatorById, type ComputeContext, type IndicatorInstance } from './indicators/registry';
-import { loadDrawings, loadSettings, saveDrawings, saveSettings, type LineTool } from './store';
+import { INTERVALS, type DataFeed } from './data/types';
+import { defaultParams, indicatorById, type IndicatorInstance } from './indicators/registry';
+import { Pane, type PaneHost } from './pane';
+import { LAYOUT_PANES, loadSettings, paneSettings, saveDrawings, saveSettings, type Layout, type LineTool } from './store';
 import { AlertDialog } from './ui/alertDialog';
 import { AlertsPanel } from './ui/alertsPanel';
-import { chime, desktopNotify, ensureNotificationPermission, toast } from './ui/notify';
-import { copyText, showContextMenu, type MenuItem } from './ui/contextMenu';
 import { ConnectStocksDialog } from './ui/connectStocks';
+import { copyText, showContextMenu, type MenuItem } from './ui/contextMenu';
 import { IndicatorDialog } from './ui/indicatorDialog';
-import { Replay } from './ui/replay';
 import { IndicatorSettings } from './ui/indicatorSettings';
+import { chime, desktopNotify, ensureNotificationPermission, toast } from './ui/notify';
 import { promptDialog } from './ui/prompt';
 import { SymbolSearch } from './ui/symbolSearch';
 import { Watchlist } from './ui/watchlist';
@@ -40,181 +39,143 @@ const $ = <T extends HTMLElement = HTMLElement>(sel: string) => {
   return el;
 };
 
-const PAGE_SIZE = 1000;
 const stocks = new StocksFeed();
 const feed: DataFeed = new CompositeFeed({ crypto: new BinanceFeed(), us: stocks });
 const settings = loadSettings();
 const persist = () => saveSettings(settings);
 const linkedSymbol = new URLSearchParams(location.search).get('symbol');
 if (linkedSymbol) {
-  settings.symbol = qualify(linkedSymbol.toUpperCase());
+  settings.panes[settings.activePane].symbol = qualify(linkedSymbol.toUpperCase());
   persist();
   history.replaceState(null, '', location.pathname);
 }
 
-const chart = new Chart($('#chart'), {
-  onNeedHistory: () => void loadHistory(),
-  onDrawingsChange: (d) => saveDrawings(settings.symbol, d),
-  onToolChange: (t) => renderTools(t),
-  onContextMenu: (info) => showChartMenu(info),
-  onIndicatorAction: (uid, action, x, y) => onIndicatorAction(uid, action, x, y),
-  onScaleModeChange: (mode) => {
-    settings.scaleMode = mode;
-    persist();
+const LAYOUTS: Record<Layout, string> = {
+  '1': 'Single chart',
+  '2v': 'Two charts, side by side',
+  '2h': 'Two charts, stacked',
+  '3': 'Three charts',
+  '4': 'Four charts',
+};
+
+const panesEl = $('#panes');
+let panes: Pane[] = [];
+let activePane: Pane | null = null;
+const active = () => activePane ?? panes[0];
+
+const host: PaneHost = {
+  feed,
+  stocks,
+  persist,
+  activate: (pane) => activate(pane),
+  onStatus: (pane) => {
+    if (pane === active()) renderStatus();
+  },
+  onTitle: (pane, c) => {
+    if (pane === active()) document.title = `${parseSymbol(pane.symbol).ticker} ${formatPrice(c.close, pricePrecision(c.close))} · tickr`;
+  },
+  onLoaded: (pane) => {
+    if (pane === active()) renderToolbar();
+  },
+  onContextMenu: (pane, info) => showChartMenu(pane, info),
+  onIndicatorAction: (pane, uid, action, x, y) => onIndicatorAction(pane, uid, action, x, y),
+  onToolChange: (pane, tool) => {
+    if (pane === active()) renderTools(tool);
+  },
+  onHistoryChange: (pane) => {
+    if (pane === active()) renderUndo();
+  },
+  onDrawingsChange: (pane, drawings) => {
+    saveDrawings(pane.symbol, drawings);
+    for (const other of panes) if (other !== pane && other.symbol === pane.symbol) other.chart.setDrawings(drawings);
   },
   onAlertMove: (id, price) => updateAlert(id, (a) => ({ ...a, price, active: true, fired: undefined })),
-  onHistoryChange: (canUndo, canRedo) => {
-    $<HTMLButtonElement>('#undo').disabled = !canUndo;
-    $<HTMLButtonElement>('#redo').disabled = !canRedo;
+  onCrosshair: (pane, time) => {
+    if (!settings.syncCrosshair) return;
+    for (const other of panes) if (other !== pane) other.chart.setSyncedTime(time);
   },
-});
+  onReplayChange: (pane) => {
+    if (pane === active()) $('#replay-btn').classList.toggle('active', pane.replay.active);
+  },
+  alertLines: (symbol) => alerts.filter((a) => a.symbol === symbol).map(({ id, price, active }) => ({ id, price, active })),
+  connectStocks: () => connectStocks.open(),
+  toast,
+};
 
-const context = (): ComputeContext => ({
-  intervalMs: INTERVAL_MS[settings.interval],
-  sessionOf: parseSymbol(settings.symbol).market === 'us' ? newYorkDay : utcDay,
-});
+function applySharedOptions(pane: Pane) {
+  pane.chart.setTheme(settings.theme === 'dark' ? darkTheme : lightTheme);
+  pane.chart.setMagnet(settings.magnet);
+  pane.chart.setDrawingDefaults(settings.drawingStyles);
+  pane.chart.setDrawingsVisible(!settings.drawingsHidden);
+  pane.chart.setVolumeVisible(settings.volume);
+}
 
-let loadToken = 0;
-let unsubscribeLive = () => {};
-let historyBusy = false;
-let historyDone = false;
-let backfilling = false;
-
-async function load() {
-  const token = ++loadToken;
-  const { symbol, interval } = settings;
-  if (replay.active) {
-    replay.reset();
-    replayButton.classList.remove('active');
+function buildPanes() {
+  const count = LAYOUT_PANES[settings.layout];
+  const template = active()?.settings ?? settings.panes[0];
+  while (settings.panes.length < count) settings.panes.push(paneSettings(structuredClone(template)));
+  settings.panes.length = count;
+  while (panes.length > count) panes.pop()!.destroy();
+  for (let i = panes.length; i < count; i++) {
+    const pane = new Pane(panesEl, settings.panes[i], host);
+    applySharedOptions(pane);
+    panes.push(pane);
+    void pane.load();
   }
-  unsubscribeLive();
-  historyBusy = false;
-  historyDone = false;
-  backfilling = false;
-  showError(null);
-  setStatus('connecting');
-  const { ticker, exchange, market } = parseSymbol(symbol);
-  $('#symbol-label').textContent = ticker;
-  chart.setTitle(market === 'us' ? `${ticker} · ${exchange} · ${interval}` : `${ticker} · ${interval}`);
-  chart.setData([], context());
-  chart.setDrawings(loadDrawings(symbol));
-  syncAlertLines();
-  watchlist.setActive(symbol);
+  panesEl.dataset.layout = settings.layout;
+  panes.forEach((p, i) => (p.root.style.gridArea = 'abcd'[i]));
+  activePane = null;
+  activate(panes[Math.min(settings.activePane, count - 1)]);
+  persist();
+}
 
-  try {
-    const candles = await feed.fetchCandles(symbol, interval, { limit: PAGE_SIZE });
-    if (token !== loadToken) return;
-    if (candles.length === 0) throw new Error('No data returned for this symbol.');
-    historyDone = candles.length < PAGE_SIZE;
-    chart.setData(candles, context());
-    updateDocumentTitle(candles[candles.length - 1]);
-    unsubscribeLive = feed.subscribeCandles(symbol, interval, onLiveCandle, setStatus, candles[candles.length - 1]);
-    void loadComparisons();
-  } catch (err) {
-    if (token !== loadToken) return;
-    setStatus('closed');
-    const problem = market === 'us' ? await stocks.problem() : null;
-    if (token !== loadToken) return;
-    if (problem?.connect) {
-      showError(`${ticker} needs US stock data`, problem.message, { label: 'Connect US stocks…', run: () => connectStocks.open() });
-    } else {
-      showError(`Couldn't load ${symbol}`, err instanceof Error ? err.message : String(err));
-    }
+function activate(pane: Pane) {
+  if (pane === activePane) return;
+  activePane = pane;
+  settings.activePane = panes.indexOf(pane);
+  persist();
+  for (const p of panes) {
+    p.root.classList.toggle('active', p === pane && panes.length > 1);
+    p.chart.setFocused(p === pane);
+    if (p !== pane) p.chart.setTool('cursor');
   }
+  renderToolbar();
 }
 
-function onLiveCandle(c: Candle) {
-  if (replay.active) return;
-  if (backfilling) return;
-  const last = chart.lastCandle();
-  const missing = last ? (c.time - last.time) / INTERVAL_MS[settings.interval] : 0;
-  if (settings.interval !== '1M' && missing > 1.5) {
-    const crypto = parseSymbol(settings.symbol).market === 'crypto';
-    void (crypto && missing > PAGE_SIZE - 10 ? load() : backfill());
-    return;
-  }
-  chart.update(c);
-  updateDocumentTitle(c);
+function setLayout(layout: Layout) {
+  settings.layout = layout;
+  buildPanes();
 }
 
-async function backfill() {
-  const token = loadToken;
-  backfilling = true;
-  try {
-    const recent = await feed.fetchCandles(settings.symbol, settings.interval, { limit: PAGE_SIZE });
-    if (token !== loadToken) return;
-    for (const c of recent) chart.update(c);
-  } catch {
-    // The next live tick still sees the gap and retries.
-  } finally {
-    if (token === loadToken) backfilling = false;
-  }
-}
-
-async function loadHistory() {
-  if (replay.active) return;
-  const first = chart.firstCandle();
-  if (historyBusy || historyDone || !first) return;
-  const token = loadToken;
-  historyBusy = true;
-  try {
-    const older = await feed.fetchCandles(settings.symbol, settings.interval, {
-      endTime: first.time - 1,
-      limit: PAGE_SIZE,
-    });
-    if (token !== loadToken) return;
-    if (older.length < PAGE_SIZE) historyDone = true;
-    chart.prependData(older);
-    void loadComparisonHistory(older[0]?.time, token);
-    historyBusy = false;
-  } catch {
-    setTimeout(() => {
-      if (token === loadToken) historyBusy = false;
-    }, 5000);
-  }
-}
-
-async function loadComparisonHistory(target: number | undefined, token: number) {
-  if (target === undefined) return;
-  await Promise.all(
-    settings.comparisons.map(async ({ id }) => {
-      const start = chart.comparisonStart(id);
-      if (start === undefined || start <= target) return;
-      const older = await feed.fetchCandles(id, settings.interval, { endTime: start - 1, limit: PAGE_SIZE }).catch(() => []);
-      if (token === loadToken) chart.prependComparison(id, older);
-    }),
-  );
-}
-
-function updateDocumentTitle(c: Candle) {
-  document.title = `${parseSymbol(settings.symbol).ticker} ${formatPrice(c.close, pricePrecision(c.close))} · tickr`;
-}
-
-function setStatus(s: ConnectionState) {
+function renderStatus() {
+  const s = active().status;
   const el = $('#status');
   el.className = `status ${s}`;
   el.querySelector('span')!.textContent = s === 'open' ? 'Live' : s === 'connecting' ? 'Connecting' : 'Offline';
 }
 
-function showError(title: string | null, detail = '', action?: { label: string; run: () => void }) {
-  const el = $('#error');
-  el.hidden = !title;
-  if (!title) return;
-  el.innerHTML = '<strong></strong><span></span>';
-  el.querySelector('strong')!.textContent = title;
-  el.querySelector('span')!.textContent = detail;
-  if (!action) return;
-  const button = document.createElement('button');
-  button.className = 'btn primary';
-  button.textContent = action.label;
-  button.addEventListener('click', action.run);
-  el.append(button);
+function renderUndo() {
+  $<HTMLButtonElement>('#undo').disabled = !active().canUndo;
+  $<HTMLButtonElement>('#redo').disabled = !active().canRedo;
+}
+
+function renderToolbar() {
+  const pane = active();
+  $('#symbol-label').textContent = parseSymbol(pane.symbol).ticker;
+  renderIntervals();
+  chartTypeEl.value = pane.settings.chartType;
+  renderStatus();
+  renderUndo();
+  renderTools('cursor');
+  $('#replay-btn').classList.toggle('active', pane.replay.active);
+  watchlist.setActive(pane.symbol);
+  const last = pane.chart.lastCandle();
+  if (last) host.onTitle(pane, last);
 }
 
 function selectSymbol(symbol: string) {
-  settings.symbol = symbol;
-  persist();
-  void load();
+  if (settings.syncSymbol) for (const pane of panes) pane.setSymbol(symbol);
+  else active().setSymbol(symbol);
 }
 
 const intervalsEl = $('#intervals');
@@ -223,88 +184,92 @@ for (const iv of INTERVALS) {
   b.textContent = iv === '1d' ? '1D' : iv === '1w' ? '1W' : iv;
   b.dataset.interval = iv;
   b.addEventListener('click', () => {
-    settings.interval = iv;
-    persist();
+    active().setInterval(iv);
     renderIntervals();
-    void load();
   });
   intervalsEl.appendChild(b);
 }
 function renderIntervals() {
   for (const b of intervalsEl.querySelectorAll<HTMLButtonElement>('button')) {
-    b.classList.toggle('active', b.dataset.interval === settings.interval);
+    b.classList.toggle('active', b.dataset.interval === active()?.settings.interval);
   }
 }
 
 const chartTypeEl = $<HTMLSelectElement>('#chart-type');
-chartTypeEl.value = settings.chartType;
-chartTypeEl.addEventListener('change', () => {
-  settings.chartType = chartTypeEl.value as ChartType;
-  persist();
-  chart.setChartType(settings.chartType);
+chartTypeEl.addEventListener('change', () => active().setChartType(chartTypeEl.value as ChartType));
+
+$('#layout-btn').addEventListener('click', (e) => {
+  const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+  const check = (on: boolean) => (on ? '✓ ' : '');
+  showContextMenu(r.left, r.bottom + 4, [
+    ...(Object.keys(LAYOUTS) as Layout[]).map((layout) => ({
+      label: `${check(settings.layout === layout)}${LAYOUTS[layout]}`,
+      action: () => setLayout(layout),
+    })),
+    'separator',
+    {
+      label: `${check(settings.syncSymbol)}Sync symbol across charts`,
+      action: () => {
+        settings.syncSymbol = !settings.syncSymbol;
+        persist();
+        if (settings.syncSymbol) for (const p of panes) if (p.symbol !== active().symbol) p.setSymbol(active().symbol);
+      },
+    },
+    {
+      label: `${check(settings.syncCrosshair)}Sync crosshair across charts`,
+      action: () => {
+        settings.syncCrosshair = !settings.syncCrosshair;
+        persist();
+        for (const p of panes) p.chart.setSyncedTime(null);
+      },
+    },
+  ]);
 });
 
-function setIndicators(list: IndicatorInstance[]) {
-  settings.indicators = list;
-  persist();
-  chart.setIndicators(list);
-}
-
 const indicators = new IndicatorDialog($<HTMLDialogElement>('#indicators'), {
-  get: () => settings.indicators,
-  set: setIndicators,
+  get: () => active().settings.indicators,
+  set: (list) => active().setIndicators(list),
   volume: {
     get: () => settings.volume,
     set: (on) => {
       settings.volume = on;
       persist();
-      chart.setVolumeVisible(on);
+      for (const p of panes) p.chart.setVolumeVisible(on);
     },
   },
 });
 $('#ind-btn').addEventListener('click', () => indicators.open());
-$('#compare-btn').addEventListener('click', () => search.open(addComparison));
-
-const replayButton = $('#replay-btn');
-const replay = new Replay($('#replay-bar'), {
-  snapshot: () => chart.candlesSnapshot(),
-  restart: (candles) => chart.setData(candles, context()),
-  push: (candle) => chart.update(candle),
-  pick: (onPick) => chart.pickBar(onPick),
-  exit: () => {
-    replayButton.classList.remove('active');
-    void load();
-  },
-  describe: (time) => formatCrosshairTime(time, INTERVAL_MS[settings.interval]),
-});
-replayButton.addEventListener('click', () => {
-  if (replay.active) return replay.stop();
-  replayButton.classList.add('active');
-  replay.start();
-});
+$('#compare-btn').addEventListener('click', () => search.open((id) => active().addComparison(id)));
+$('#replay-btn').addEventListener('click', () => active().toggleReplay());
 
 const indicatorSettings = new IndicatorSettings($<HTMLDialogElement>('#ind-settings'), (inst) =>
-  setIndicators(settings.indicators.map((i) => (i.uid === inst.uid ? inst : i))),
+  active().setIndicators(active().settings.indicators.map((i) => (i.uid === inst.uid ? inst : i))),
 );
 
 const isOverlay = (inst: IndicatorInstance) => !!indicatorById(inst.id)?.overlay;
 
-function updateIndicator(uid: string, change: (inst: IndicatorInstance) => IndicatorInstance) {
-  setIndicators(settings.indicators.map((i) => (i.uid === uid ? change(i) : i)));
+function updateIndicator(pane: Pane, uid: string, change: (inst: IndicatorInstance) => IndicatorInstance) {
+  pane.setIndicators(pane.settings.indicators.map((i) => (i.uid === uid ? change(i) : i)));
 }
 
-function moveIndicator(uid: string, dir: -1 | 1) {
-  const list = [...settings.indicators];
+function moveIndicator(pane: Pane, uid: string, dir: -1 | 1) {
+  const list = [...pane.settings.indicators];
   const at = list.findIndex((i) => i.uid === uid);
   let to = at + dir;
   while (to >= 0 && to < list.length && isOverlay(list[to]) !== isOverlay(list[at])) to += dir;
   if (at < 0 || to < 0 || to >= list.length) return;
   [list[at], list[to]] = [list[to], list[at]];
-  setIndicators(list);
+  pane.setIndicators(list);
 }
 
-function indicatorMenu(uid: string): MenuItem[] {
-  const list = settings.indicators;
+function indicatorName(pane: Pane, uid: string) {
+  const inst = pane.settings.indicators.find((i) => i.uid === uid);
+  const def = inst && indicatorById(inst.id);
+  return inst && def ? def.label({ ...defaultParams(def), ...inst.params }) : 'indicator';
+}
+
+function indicatorMenu(pane: Pane, uid: string): MenuItem[] {
+  const list = pane.settings.indicators;
   const inst = list.find((i) => i.uid === uid);
   const def = inst && indicatorById(inst.id);
   if (!inst || !def) return [];
@@ -313,83 +278,37 @@ function indicatorMenu(uid: string): MenuItem[] {
   const last = peers[peers.length - 1]?.uid === uid;
   return [
     { label: 'Settings…', action: () => indicatorSettings.open(inst) },
-    { label: inst.hidden ? 'Show' : 'Hide', action: () => updateIndicator(uid, (i) => ({ ...i, hidden: !i.hidden })) },
-    { label: 'Duplicate', action: () => setIndicators([...list, { ...structuredClone(inst), uid: newId() }]) },
+    { label: inst.hidden ? 'Show' : 'Hide', action: () => updateIndicator(pane, uid, (i) => ({ ...i, hidden: !i.hidden })) },
+    { label: 'Duplicate', action: () => pane.setIndicators([...list, { ...structuredClone(inst), uid: newId() }]) },
     def.overlay
-      ? { label: 'Bring to front', disabled: last, action: () => moveIndicator(uid, 1) }
-      : { label: 'Move pane up', disabled: first, action: () => moveIndicator(uid, -1) },
+      ? { label: 'Bring to front', disabled: last, action: () => moveIndicator(pane, uid, 1) }
+      : { label: 'Move pane up', disabled: first, action: () => moveIndicator(pane, uid, -1) },
     def.overlay
-      ? { label: 'Send to back', disabled: first, action: () => moveIndicator(uid, -1) }
-      : { label: 'Move pane down', disabled: last, action: () => moveIndicator(uid, 1) },
+      ? { label: 'Send to back', disabled: first, action: () => moveIndicator(pane, uid, -1) }
+      : { label: 'Move pane down', disabled: last, action: () => moveIndicator(pane, uid, 1) },
     {
       label: 'Reset to defaults',
-      action: () => updateIndicator(uid, (i) => ({ ...i, params: defaultParams(def), styles: undefined, hidden: false })),
+      action: () => updateIndicator(pane, uid, (i) => ({ ...i, params: defaultParams(def), styles: undefined, hidden: false })),
     },
     'separator',
-    { label: `Remove ${indicatorName(uid)}`, danger: true, action: () => setIndicators(list.filter((i) => i.uid !== uid)) },
+    { label: `Remove ${indicatorName(pane, uid)}`, danger: true, action: () => pane.setIndicators(list.filter((i) => i.uid !== uid)) },
   ];
 }
 
-const COMPARE_COLORS = ['#f0883e', '#a78bfa', '#2fa4a9', '#e05fa0', '#f0b429', '#5b8def', '#33c48d'];
-let unsubscribeComparisons: (() => void)[] = [];
-
-async function loadComparisons() {
-  const token = loadToken;
-  unsubscribeComparisons.forEach((u) => u());
-  unsubscribeComparisons = [];
-  const loaded = await Promise.all(
-    settings.comparisons.map(async ({ id, hidden }, k) => {
-      try {
-        const candles = await feed.fetchCandles(id, settings.interval, { limit: PAGE_SIZE });
-        return { id, label: parseSymbol(id).ticker, color: COMPARE_COLORS[k % COMPARE_COLORS.length], hidden: !!hidden, candles };
-      } catch (e) {
-        toast(`Couldn't compare ${parseSymbol(id).ticker}`, e instanceof Error ? e.message : String(e));
-        return null;
-      }
-    }),
-  );
-  if (token !== loadToken) return;
-  const ok = loaded.filter((c) => c !== null);
-  chart.setComparisons(ok);
-  unsubscribeComparisons = ok.map((c) =>
-    feed.subscribeCandles(c.id, settings.interval, (candle) => chart.updateComparison(c.id, candle), undefined, c.candles[c.candles.length - 1]),
-  );
-}
-
-function addComparison(id: string) {
-  if (id === settings.symbol || settings.comparisons.some((c) => c.id === id)) return;
-  settings.comparisons = [...settings.comparisons, { id }];
-  persist();
-  chart.setScaleMode('percent');
-  void loadComparisons();
-}
-
-function removeComparison(id: string) {
-  settings.comparisons = settings.comparisons.filter((c) => c.id !== id);
-  persist();
-  void loadComparisons();
-}
-
-function toggleComparison(id: string) {
-  settings.comparisons = settings.comparisons.map((c) => (c.id === id ? { ...c, hidden: !c.hidden } : c));
-  persist();
-  chart.setComparisonHidden(id, !!settings.comparisons.find((c) => c.id === id)?.hidden);
-}
-
-function onIndicatorAction(uid: string, action: LegendAction, x: number, y: number) {
+function onIndicatorAction(pane: Pane, uid: string, action: LegendAction, x: number, y: number) {
   if (uid.startsWith('cmp:')) {
     const id = uid.slice(4);
-    if (action === 'remove') removeComparison(id);
-    else if (action === 'toggle') toggleComparison(id);
-    else showContextMenu(x, y, [{ label: 'Remove comparison', danger: true, action: () => removeComparison(id) }]);
+    if (action === 'remove') pane.removeComparison(id);
+    else if (action === 'toggle') pane.toggleComparison(id);
+    else showContextMenu(x, y, [{ label: 'Remove comparison', danger: true, action: () => pane.removeComparison(id) }]);
     return;
   }
-  const inst = settings.indicators.find((i) => i.uid === uid);
+  const inst = pane.settings.indicators.find((i) => i.uid === uid);
   if (!inst) return;
-  if (action === 'toggle') updateIndicator(uid, (i) => ({ ...i, hidden: !i.hidden }));
+  if (action === 'toggle') updateIndicator(pane, uid, (i) => ({ ...i, hidden: !i.hidden }));
   else if (action === 'settings') indicatorSettings.open(inst);
-  else if (action === 'remove') setIndicators(settings.indicators.filter((i) => i.uid !== uid));
-  else showContextMenu(x, y, indicatorMenu(uid));
+  else if (action === 'remove') pane.setIndicators(pane.settings.indicators.filter((i) => i.uid !== uid));
+  else showContextMenu(x, y, indicatorMenu(pane, uid));
 }
 
 const LINE_TOOLS: Record<LineTool, { label: string; key: string; icon: string }> = {
@@ -416,23 +335,23 @@ const SHORTCUTS: Record<string, Tool> = {
 const toolsEl = $('#tools');
 const lineToolEl = $('#line-tool');
 for (const b of toolsEl.querySelectorAll<HTMLButtonElement>('[data-tool]')) {
-  b.addEventListener('click', () => chart.setTool(b.dataset.tool as Tool));
+  b.addEventListener('click', () => active().chart.setTool(b.dataset.tool as Tool));
 }
 function selectTool(tool: Tool) {
-  if (tool !== 'cursor' && !chart.drawingsVisible) setDrawingsVisible(true);
+  if (tool !== 'cursor' && settings.drawingsHidden) setDrawingsVisible(true);
   if (tool in LINE_TOOLS) {
     settings.lineTool = tool as LineTool;
     persist();
   }
-  chart.setTool(tool);
+  active().chart.setTool(tool);
 }
-function renderTools(active: Tool) {
+function renderTools(activeTool: Tool) {
   const line = LINE_TOOLS[settings.lineTool];
   lineToolEl.dataset.tool = settings.lineTool;
   lineToolEl.title = line.key ? `${line.label} (${line.key})` : line.label;
   lineToolEl.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true">${line.icon}</svg>`;
   for (const b of toolsEl.querySelectorAll<HTMLButtonElement>('[data-tool]')) {
-    b.classList.toggle('active', b.dataset.tool === active);
+    b.classList.toggle('active', b.dataset.tool === activeTool);
   }
 }
 $('#line-pick').addEventListener('click', (e) => {
@@ -449,7 +368,7 @@ $('#line-pick').addEventListener('click', (e) => {
 });
 const magnetEl = $('#magnet');
 function applyMagnet() {
-  chart.setMagnet(settings.magnet);
+  for (const p of panes) p.chart.setMagnet(settings.magnet);
   magnetEl.classList.toggle('active', settings.magnet);
 }
 magnetEl.addEventListener('click', () => {
@@ -457,30 +376,31 @@ magnetEl.addEventListener('click', () => {
   persist();
   applyMagnet();
 });
-$('#clear-drawings').addEventListener('click', () => chart.clearDrawings());
-$('#undo').addEventListener('click', () => chart.undo());
-$('#redo').addEventListener('click', () => chart.redo());
+$('#clear-drawings').addEventListener('click', () => active().chart.clearDrawings());
+$('#undo').addEventListener('click', () => active().chart.undo());
+$('#redo').addEventListener('click', () => active().chart.redo());
 
 function setDrawingsVisible(on: boolean) {
   settings.drawingsHidden = !on;
   persist();
-  chart.setDrawingsVisible(on);
+  for (const p of panes) p.chart.setDrawingsVisible(on);
   const toggle = $('#drawings-toggle');
   toggle.classList.toggle('active', !on);
   toggle.title = on ? 'Hide all drawings' : 'Show all drawings';
 }
-$('#drawings-toggle').addEventListener('click', () => setDrawingsVisible(!chart.drawingsVisible));
+$('#drawings-toggle').addEventListener('click', () => setDrawingsVisible(settings.drawingsHidden));
 
-function restyle(id: string, patch: DrawingStyle) {
-  const current = chart.getDrawing(id);
+function restyle(pane: Pane, id: string, patch: DrawingStyle) {
+  const current = pane.chart.getDrawing(id);
   if (!current) return;
-  chart.updateDrawing(id, (d) => ({ ...d, style: { ...d.style, ...patch } }));
+  pane.chart.updateDrawing(id, (d) => ({ ...d, style: { ...d.style, ...patch } }));
   settings.drawingStyles = { ...settings.drawingStyles, [current.kind]: { ...settings.drawingStyles[current.kind], ...patch } };
   persist();
-  chart.setDrawingDefaults(settings.drawingStyles);
+  for (const p of panes) p.chart.setDrawingDefaults(settings.drawingStyles);
 }
 
-function drawingMenu(d: Drawing): MenuItem[] {
+function drawingMenu(pane: Pane, d: Drawing): MenuItem[] {
+  const { chart } = pane;
   const items: MenuItem[] = [];
   if (d.kind === 'text' && !d.locked) items.push({ label: 'Edit text…', action: () => chart.editText(d.id) });
   items.push(
@@ -495,14 +415,14 @@ function drawingMenu(d: Drawing): MenuItem[] {
         caption: 'Color',
         choices: DRAWING_COLORS.map((color) => ({ value: color, color })),
         selected: style.color,
-        pick: (color) => restyle(d.id, { color }),
+        pick: (color) => restyle(pane, d.id, { color }),
       });
     }
     items.push({
       caption: d.kind === 'text' ? 'Size' : 'Width',
       choices: [1, 2, 3, 4].map((w) => ({ value: String(w), label: String(w) })),
       selected: style.width === undefined ? undefined : String(style.width),
-      pick: (w) => restyle(d.id, { width: Number(w) }),
+      pick: (w) => restyle(pane, d.id, { width: Number(w) }),
     });
     if (d.kind !== 'text') {
       items.push({
@@ -513,7 +433,7 @@ function drawingMenu(d: Drawing): MenuItem[] {
           { value: 'dotted', label: '···', title: 'Dotted' },
         ],
         selected: style.dash ?? 'solid',
-        pick: (dash) => restyle(d.id, { dash: dash as DashStyle }),
+        pick: (dash) => restyle(pane, d.id, { dash: dash as DashStyle }),
       });
     }
   }
@@ -523,7 +443,7 @@ function drawingMenu(d: Drawing): MenuItem[] {
 
 function applyTheme() {
   document.documentElement.dataset.theme = settings.theme;
-  chart.setTheme(settings.theme === 'dark' ? darkTheme : lightTheme);
+  for (const p of panes) p.chart.setTheme(settings.theme === 'dark' ? darkTheme : lightTheme);
 }
 $('#theme-btn').addEventListener('click', () => {
   settings.theme = settings.theme === 'dark' ? 'light' : 'dark';
@@ -586,30 +506,24 @@ const alertsPanel = new AlertsPanel($('.side-pane[data-pane=alerts]'), {
 });
 
 function syncAlertLines() {
-  chart.setAlertLines(alerts.filter((a) => a.symbol === settings.symbol).map(({ id, price, active }) => ({ id, price, active })));
+  for (const p of panes) p.chart.setAlertLines(host.alertLines(p.symbol));
 }
 
 function renderAlerts() {
   alertsPanel.render(alerts, alertLog);
-  const active = alerts.filter((a) => a.active).length;
-  $('.al-count').textContent = active ? String(active) : '';
+  const count = alerts.filter((a) => a.active).length;
+  $('.al-count').textContent = count ? String(count) : '';
 }
 
-function setAlerts(next: Alert[]) {
-  alertSync.set(next);
-}
-
-function updateAlert(id: string, change: (a: Alert) => Alert) {
-  setAlerts(alerts.map((a) => (a.id === id ? change(a) : a)));
-}
-
+const setAlerts = (next: Alert[]) => alertSync.set(next);
+const updateAlert = (id: string, change: (a: Alert) => Alert) => setAlerts(alerts.map((a) => (a.id === id ? change(a) : a)));
 const toggleAlert = (id: string) => updateAlert(id, (a) => ({ ...a, active: !a.active, fired: a.active ? a.fired : undefined }));
 const deleteAlert = (id: string) => setAlerts(alerts.filter((a) => a.id !== id));
 
-async function createAlert(price = chart.lastCandle()?.close) {
+async function createAlert(price = active().chart.lastCandle()?.close) {
   if (price === undefined) return;
   void ensureNotificationPermission().then(() => alertSync.enablePush());
-  const alert = await alertDialog.open(settings.symbol, price);
+  const alert = await alertDialog.open(active().symbol, price);
   if (alert) setAlerts([...alerts, alert]);
 }
 
@@ -649,14 +563,9 @@ $('#sidebar-btn').addEventListener('click', () => {
   applySidebar();
 });
 
-function indicatorName(uid: string) {
-  const inst = settings.indicators.find((i) => i.uid === uid);
-  const def = inst && indicatorById(inst.id);
-  return inst && def ? def.label({ ...defaultParams(def), ...inst.params }) : 'indicator';
-}
-
-function showChartMenu(info: ChartContextInfo) {
-  const { ticker } = parseSymbol(settings.symbol);
+function showChartMenu(pane: Pane, info: ChartContextInfo) {
+  const { chart } = pane;
+  const { ticker } = parseSymbol(pane.symbol);
   const items: MenuItem[] = [];
   const { drawingId, indicatorUid, price, alertId } = info;
   const alert = alertId && alerts.find((a) => a.id === alertId);
@@ -669,11 +578,10 @@ function showChartMenu(info: ChartContextInfo) {
     );
   }
   const drawing = drawingId && chart.getDrawing(drawingId);
-  if (drawing) items.push(...drawingMenu(drawing), 'separator');
+  if (drawing) items.push(...drawingMenu(pane, drawing), 'separator');
   if (indicatorUid) {
-    const isPane = !info.mainPane;
-    items.push(...indicatorMenu(indicatorUid));
-    if (isPane) items.push({ label: 'Auto-scale pane', action: () => chart.autoScale(indicatorUid) });
+    items.push(...indicatorMenu(pane, indicatorUid));
+    if (!info.mainPane) items.push({ label: 'Auto-scale pane', action: () => chart.autoScale(indicatorUid) });
     items.push('separator');
   }
   if (info.region === 'priceAxis' && info.mainPane) {
@@ -697,31 +605,32 @@ function showChartMenu(info: ChartContextInfo) {
       );
     }
   }
-  const listed = watchlist.has(settings.symbol);
+  const listed = watchlist.has(pane.symbol);
   items.push(
     {
       label: listed ? `${ticker} is in ${watchlist.activeName}` : `Add ${ticker} to ${watchlist.activeName}`,
       disabled: listed,
-      action: () => watchlist.add(settings.symbol),
+      action: () => watchlist.add(pane.symbol),
     },
     'separator',
     { label: 'Indicators…', hint: '/', action: () => indicators.open() },
     { label: 'Remove all drawings', danger: true, disabled: !chart.hasDrawings(), action: () => chart.clearDrawings() },
-    { label: 'Remove all indicators', danger: true, disabled: !settings.indicators.length, action: () => setIndicators([]) },
+    { label: 'Remove all indicators', danger: true, disabled: !pane.settings.indicators.length, action: () => pane.setIndicators([]) },
   );
   showContextMenu(info.clientX, info.clientY, items);
 }
 
 window.addEventListener('keydown', (e) => {
   const target = e.target as HTMLElement;
-  if (replay.active && e.shiftKey && e.key === 'ArrowRight') {
+  const pane = active();
+  if (pane.replay.active && e.shiftKey && e.key === 'ArrowRight') {
     e.preventDefault();
-    replay.stepOnce();
+    pane.replay.stepOnce();
     return;
   }
   if (e.altKey && e.code === 'KeyR') {
     e.preventDefault();
-    chart.resetView();
+    pane.chart.resetView();
     return;
   }
   if (e.altKey && e.code === 'KeyA' && !alertDialog.isOpen) {
@@ -736,7 +645,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (search.isOpen || indicators.isOpen || indicatorSettings.isOpen || alertDialog.isOpen || promptEl.open) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (target.tagName === 'INPUT' || target.tagName === 'SELECT') return;
+  if (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA') return;
   if (e.key === '/') {
     e.preventDefault();
     indicators.open();
@@ -746,16 +655,9 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
-applyTheme();
+document.documentElement.dataset.theme = settings.theme;
 applySidebar();
+buildPanes();
 applyMagnet();
-void alertSync.start();
-chart.setDrawingDefaults(settings.drawingStyles);
 setDrawingsVisible(!settings.drawingsHidden);
-renderIntervals();
-renderTools('cursor');
-chart.setChartType(settings.chartType);
-chart.setScaleMode(settings.scaleMode);
-chart.setVolumeVisible(settings.volume);
-chart.setIndicators(settings.indicators);
-void load();
+void alertSync.start();
