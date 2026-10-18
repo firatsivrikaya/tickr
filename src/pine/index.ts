@@ -55,9 +55,11 @@ const STATIC_CTX: ComputeContext = { intervalMs: 3_600_000, sessionOf: (t) => Ma
 export function compile(source: string): { ok: true; script: CompiledScript } | { ok: false; errors: PineError[] } {
   let program: Program;
   let script: ReturnType<typeof parse>;
+  let runtime: Runtime;
   try {
     script = parse(source);
-    program = build(script, new Runtime(STATIC_CTX));
+    runtime = new Runtime(STATIC_CTX);
+    program = build(script, runtime);
   } catch (e) {
     if (e instanceof PineSyntaxError) return { ok: false, errors: [{ line: e.line, column: e.column, message: e.message }] };
     return { ok: false, errors: [{ line: 1, column: 1, message: `Internal error: ${e instanceof Error ? e.message : String(e)}` }] };
@@ -74,7 +76,7 @@ export function compile(source: string): { ok: true; script: CompiledScript } | 
       inputs: program.inputs.map((i) => ({ ...i })),
       licence: detectLicence(parsed.comments),
       warnings: program.warnings,
-      def: (id) => indicatorDef(id, parsed, program),
+      def: (id) => indicatorDef(id, parsed, program, runtime),
     },
   };
 }
@@ -112,7 +114,36 @@ function inputValue(i: InputSpec, p: Params): unknown {
   return i.type === 'int' ? Math.round(raw) : raw;
 }
 
-function indicatorDef(id: string, script: ReturnType<typeof parse>, program: Program): IndicatorDef {
+// A plot offset like `offset = -rightBars` is fixed once the inputs are. It is worked out by running the script once,
+// on the compile-time runtime, with those inputs and a bar of na; an offset it can't work out counts as none.
+function seriesFor(program: Program, runtime: Runtime) {
+  if (program.offsets.size === 0) return program.series.map((s) => ({ ...s }));
+  return (p: Params) => {
+    runtime.setup(
+      program.inputs.map((i) => inputValue(i, p)),
+      program.series.length,
+      program.history,
+    );
+    const frame = new Frame(program.layout);
+    try {
+      runtime.begin({ time: 0, open: NaN, high: NaN, low: NaN, close: NaN, volume: NaN }, false);
+      frame.enter(runtime);
+      program.run(frame);
+      runtime.end();
+    } catch {}
+    return program.series.map((s, k) => {
+      const offset = program.offsets.get(k);
+      if (!offset) return { ...s };
+      let v = NaN;
+      try {
+        v = Math.trunc(Number(offset(frame)));
+      } catch {}
+      return Number.isFinite(v) && v !== 0 ? { ...s, offset: v } : { ...s };
+    });
+  };
+}
+
+function indicatorDef(id: string, script: ReturnType<typeof parse>, program: Program, runtime: Runtime): IndicatorDef {
   const shown = program.inputs.filter(editable);
   const short = program.shortTitle ?? program.title;
   const def: IndicatorDef = {
@@ -126,7 +157,7 @@ function indicatorDef(id: string, script: ReturnType<typeof parse>, program: Pro
       const values = shown.filter((i) => i.type === 'int' || i.type === 'float').map((i) => inputValue(i, p));
       return [short, ...values.slice(0, LEGEND_VALUES), ...(values.length > LEGEND_VALUES ? ['…'] : [])].join(' ');
     },
-    series: program.series.map((s) => ({ ...s })),
+    series: seriesFor(program, runtime),
     create: (p, ctx) => createStudy(script, program, p, ctx),
   };
   if (program.levels.length) def.levels = program.levels.slice();

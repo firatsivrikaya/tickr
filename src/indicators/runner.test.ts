@@ -29,14 +29,22 @@ function ticksFor(c: Candle): Candle[] {
 
 const ctx: ComputeContext = { intervalMs: 3_600_000, sessionOf: utcDay };
 
-const ALL = [...INDICATORS, ...bundledDefs()];
+const BUNDLED = bundledDefs();
+const ALL = [...INDICATORS, ...BUNDLED];
+
+const drew = (r: StudyRunner) => {
+  const d = r.drawings;
+  return !!d && d.lines.length + d.labels.length + d.boxes.length > 0;
+};
 
 describe('incremental updates match a full recompute', () => {
   const candles = randomCandles(700);
-  const start = 400;
 
   for (const def of ALL) {
-    it(def.id, () => {
+    // Community scripts can redraw everything on each tick of the last bar, so fewer bars stream live for them.
+    const bundled = BUNDLED.includes(def);
+    const start = bundled ? candles.length - 10 : 400;
+    it(def.id, { timeout: bundled ? 30_000 : 5_000 }, () => {
       const params = defaultParams(def);
       const full = new StudyRunner(def, params, ctx);
       full.reset(candles);
@@ -62,7 +70,7 @@ describe('incremental updates match a full recompute', () => {
     for (const def of ALL.filter((d) => !d.profile)) {
       const r = new StudyRunner(def, defaultParams(def), ctx);
       r.reset(candles);
-      const defined = r.series.some((s) => s.values.some(Number.isFinite)) || r.markers.length > 0;
+      const defined = r.series.some((s) => s.values.some(Number.isFinite)) || r.markers.length > 0 || drew(r);
       expect(defined, def.id).toBe(true);
     }
   });

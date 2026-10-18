@@ -207,6 +207,12 @@ plot(mode == "sum" ? math.sum(x, len) : ta.highest(x, len), color=tint)
     expect(def.label({ i0: 3, i1: 0, i2: 0, i3: 0 })).toBe('Inputs 3');
   });
 
+  it('work out plot offsets that depend on inputs for the chosen settings', () => {
+    const def = script(`${V5}right = input.int(3)\nplot(close, offset = -right)\nplot(close, offset = -(right + 1))\nplot(close)`).def('o');
+    expect(seriesOf(def, defaultParams(def)).map((x) => x.offset)).toEqual([-3, -4, undefined]);
+    expect(seriesOf(def, { i0: 5 }).map((x) => x.offset)).toEqual([-5, -6, undefined]);
+  });
+
   it('show at most four input values in the legend', () => {
     const many = script(`${V5}${[1, 2, 3, 4, 5, 6].map((n) => `a${n} = input.int(${n})`).join('\n')}\nplot(close)`).def('m');
     expect(many.label(defaultParams(many))).toBe('t 1 2 3 4 …');

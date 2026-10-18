@@ -47,6 +47,8 @@ export interface Program {
   barColors: number | null;
   backgrounds: number[];
   securities: number;
+  // Plot offsets that depend on inputs, by series: fixed once the inputs are, so they are worked out per settings.
+  offsets: Map<number, Fn>;
   alerts: AlertSpec[];
   errors: Diagnostic[];
   warnings: Diagnostic[];
@@ -311,6 +313,7 @@ class Compiler {
       barColors: null,
       backgrounds: [],
       securities: 0,
+      offsets: new Map(),
       alerts: [],
       errors: [],
       warnings: [],
@@ -1231,7 +1234,7 @@ class Compiler {
     }
     const offset = this.constNumber(fns[7]);
     if (offset) style.offset = Math.trunc(offset);
-    else if (fns[7] && !this.isConst(fns[7])) this.warn('plot() offsets must be constant; this one is ignored', e.pos);
+    else if (fns[7] && !this.isConst(fns[7])) this.program.offsets.set(index, fns[7]);
     if (this.hidden(fns[11])) style.hidden = true;
     const width = this.constNumber(fns[3]);
     // A zero-width plot draws nothing but still anchors fills, a common way to shade against a hidden level.
