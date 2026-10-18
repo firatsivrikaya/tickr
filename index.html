@@ -130,26 +130,19 @@
         </button>
         <div class="side-pane" data-pane="watch">
           <div class="wl-head">
-            <select class="wl-select" aria-label="Watchlist"></select>
-            <button class="icon-btn" data-act="add" title="Add symbol">
+            <span class="wl-heading">Watchlists</span>
+            <button class="btn" data-act="new-list" title="Create a new watchlist">
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>
+              New list
             </button>
-            <button class="icon-btn" data-act="menu" title="Watchlist actions" aria-haspopup="true">
-              <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.5" cy="8" r=".8" class="fill" /><circle cx="8" cy="8" r=".8" class="fill" /><circle cx="12.5" cy="8" r=".8" class="fill" /></svg>
-            </button>
-            <div class="menu wl-menu" hidden>
-              <button data-act="new">New list…</button>
-              <button data-act="rename">Rename…</button>
-              <button data-act="delete">Delete list</button>
-            </div>
           </div>
           <div class="wl-cols">
-            <button data-sort="symbol">Symbol</button>
-            <button data-sort="price">Last</button>
-            <button data-sort="change">Chg</button>
-            <button data-sort="changePct">Chg%</button>
+            <button data-sort="symbol" aria-sort="none">Symbol</button>
+            <button data-sort="price" aria-sort="none">Last</button>
+            <button data-sort="change" aria-sort="none">Chg</button>
+            <button data-sort="changePct" aria-sort="none">Chg%</button>
           </div>
-          <ul class="wl-list" tabindex="0" aria-label="Symbols"></ul>
+          <div class="wl-sections"></div>
         </div>
         <div class="side-pane" data-pane="alerts" hidden>
           <div class="al-head">

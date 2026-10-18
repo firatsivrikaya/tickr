@@ -11,6 +11,7 @@ export interface WatchlistData {
   id: string;
   name: string;
   symbols: string[];
+  collapsed?: boolean;
 }
 
 export interface PaneSettings {

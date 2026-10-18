@@ -977,15 +977,103 @@ select option {
   padding: 6px 6px 4px 8px;
 }
 
-.wl-select {
+.wl-heading {
   flex: 1;
-  min-width: 0;
+  padding-left: 6px;
   font-weight: 650;
 }
 
-.wl-menu {
-  top: 40px;
-  right: 6px;
+.wl-head .btn {
+  height: 26px;
+  padding: 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.wl-head .btn:hover {
+  color: var(--text);
+}
+
+.wl-sections {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.wl-sec-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 30px;
+  padding: 0 4px 0 6px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.wl-section + .wl-section .wl-sec-head {
+  border-top: 1px solid var(--border);
+}
+
+.wl-toggle {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  height: 26px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.wl-toggle span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wl-toggle svg {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  transform: rotate(90deg);
+  transition: transform 0.12s;
+}
+
+.wl-section.collapsed .wl-toggle svg {
+  transform: none;
+}
+
+.wl-section.current .wl-toggle {
+  color: var(--text);
+}
+
+.wl-toggle:hover {
+  background: var(--hover);
+}
+
+.wl-sec-head .icon-btn {
+  width: 24px;
+  height: 24px;
+  color: var(--muted);
+}
+
+.wl-section.drop-into .wl-sec-head {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wl-toggle svg {
+    transition: none;
+  }
 }
 
 .wl-cols,
@@ -1044,16 +1132,14 @@ select option {
 }
 
 .wl-list {
-  flex: 1;
   margin: 0;
   padding: 0;
   list-style: none;
-  overflow-y: auto;
   outline: none;
 }
 
 .wl-list.empty::after {
-  content: 'Empty list. Use + to add symbols.';
+  content: 'Empty. Drag symbols here or use +.';
   display: block;
   padding: 16px 14px;
   color: var(--muted);
@@ -1439,9 +1525,6 @@ select option {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: var(--hover);
   color: var(--muted);
   font-size: 11px;
   font-weight: 600;

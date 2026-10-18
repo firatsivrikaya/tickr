@@ -27,23 +27,43 @@ interface Row {
   ticker?: Ticker;
 }
 
+interface Section {
+  el: HTMLElement;
+  title: HTMLElement;
+  toggle: HTMLButtonElement;
+  list: HTMLUListElement;
+  rows: Map<string, Row>;
+}
+
+interface DropTarget {
+  listId: string;
+  el: HTMLElement;
+  before?: { symbol: string; after: boolean };
+}
+
+const EXCHANGE_CODES: Record<string, string> = { NASDAQ: 'NAS' };
+
 const FLASH_UP = 'rgba(38, 182, 127, 0.28)';
 const FLASH_DOWN = 'rgba(239, 79, 95, 0.28)';
+
+const CHEVRON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>';
+const PLUS = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>';
+const DOTS =
+  '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.5" cy="8" r=".8" class="fill" /><circle cx="8" cy="8" r=".8" class="fill" /><circle cx="12.5" cy="8" r=".8" class="fill" /></svg>';
 
 export class Watchlist {
   private lists: WatchlistData[];
   private activeId: string;
-  private readonly rows = new Map<string, Row>();
+  private readonly sections = new Map<string, Section>();
   private readonly tickers = new Map<string, Ticker>();
   private readonly pending = new Map<string, Ticker>();
   private current = '';
   private sort: { key: SortKey; dir: 1 | -1 } | null = null;
-  private dragging: string | null = null;
+  private dragging: { symbol: string; from: string } | null = null;
   private frame = 0;
+  private streamed = '';
   private unsubscribe = () => {};
-  private readonly select: HTMLSelectElement;
-  private readonly menu: HTMLElement;
-  private readonly list: HTMLUListElement;
+  private readonly container: HTMLElement;
   private readonly cols: HTMLElement;
 
   constructor(
@@ -53,58 +73,41 @@ export class Watchlist {
   ) {
     this.lists = opts.lists.map((l) => ({ ...l, symbols: [...l.symbols] }));
     this.activeId = opts.activeId;
-    this.select = root.querySelector('.wl-select')!;
-    this.menu = root.querySelector('.wl-menu')!;
-    this.list = root.querySelector('.wl-list')!;
+    this.container = root.querySelector('.wl-sections')!;
     this.cols = root.querySelector('.wl-cols')!;
 
-    this.select.addEventListener('change', () => {
-      this.activeId = this.select.value;
-      this.changed();
+    root.querySelector('[data-act=new-list]')!.addEventListener('click', () => void this.newList());
+    this.cols.addEventListener('click', (e) => {
+      const key = (e.target as HTMLElement).closest<HTMLElement>('[data-sort]')?.dataset.sort as SortKey | undefined;
+      if (key) this.toggleSort(key);
     });
-    root.addEventListener('click', (e) => this.onClick(e));
-    document.addEventListener('click', (e) => {
-      if (!this.menu.hidden && !(e.target as HTMLElement).closest('.wl-menu, [data-act=menu]')) this.menu.hidden = true;
+    this.container.addEventListener('click', (e) => this.onClick(e));
+    this.container.addEventListener('keydown', (e) => this.onKey(e));
+    this.container.addEventListener('contextmenu', (e) => this.onContextMenu(e));
+    this.container.addEventListener('dragstart', (e) => this.onDragStart(e));
+    this.container.addEventListener('dragover', (e) => this.onDragOver(e));
+    this.container.addEventListener('dragleave', (e) => {
+      if (!this.container.contains(e.relatedTarget as Node | null)) this.markDrop(null);
     });
-    this.list.addEventListener('keydown', (e) => this.onKey(e));
-    this.list.addEventListener('contextmenu', (e) => this.onContextMenu(e));
-    this.list.addEventListener('dragstart', (e) => {
-      const symbol = (e.target as HTMLElement).closest<HTMLElement>('li[data-symbol]')?.dataset.symbol;
-      if (!symbol || !e.dataTransfer) return;
-      e.dataTransfer.setData(SYMBOL_DRAG_TYPE, symbol);
-      e.dataTransfer.setData('text/plain', parseSymbol(symbol).ticker);
-      e.dataTransfer.effectAllowed = 'copyMove';
-      this.dragging = symbol;
-    });
-    this.list.addEventListener('dragover', (e) => {
-      const target = this.dropTarget(e);
-      this.markDrop(target);
-      if (!target || !e.dataTransfer) return;
-      e.preventDefault();
-      e.dataTransfer.dropEffect = 'move';
-    });
-    this.list.addEventListener('dragleave', (e) => {
-      if (!this.list.contains(e.relatedTarget as Node | null)) this.markDrop(null);
-    });
-    this.list.addEventListener('drop', (e) => {
-      const target = this.dropTarget(e);
-      this.markDrop(null);
-      if (!target || !this.dragging) return;
-      e.preventDefault();
-      this.move(this.dragging, target.symbol, target.after);
-    });
-    this.list.addEventListener('dragend', () => {
+    this.container.addEventListener('drop', (e) => this.onDrop(e));
+    this.container.addEventListener('dragend', () => {
       this.dragging = null;
       this.markDrop(null);
     });
-    this.renderSelect();
     this.render();
   }
 
   setActive(symbol: string) {
     this.current = symbol;
-    for (const [s, row] of this.rows) row.el.classList.toggle('active', s === symbol);
-    this.rows.get(symbol)?.el.scrollIntoView({ block: 'nearest' });
+    let shown = false;
+    for (const section of this.sections.values()) {
+      for (const [s, row] of section.rows) row.el.classList.toggle('active', s === symbol);
+      const row = section.rows.get(symbol);
+      if (row && !shown && !section.list.hidden) {
+        row.el.scrollIntoView({ block: 'nearest' });
+        shown = true;
+      }
+    }
   }
 
   get activeName() {
@@ -123,28 +126,39 @@ export class Watchlist {
     return this.lists.find((l) => l.id === this.activeId) ?? this.lists[0];
   }
 
+  private listOf(id: string | undefined) {
+    return this.lists.find((l) => l.id === id);
+  }
+
+  private use(listId: string) {
+    if (listId === this.activeId) return;
+    this.activeId = listId;
+    for (const [id, section] of this.sections) section.el.classList.toggle('current', id === listId);
+    this.save();
+  }
+
   private onClick(e: MouseEvent) {
     const target = e.target as HTMLElement;
+    const listId = target.closest<HTMLElement>('[data-list]')?.dataset.list;
+    const list = this.listOf(listId);
+    if (!list) return;
     const act = target.closest<HTMLElement>('[data-act]')?.dataset.act;
-    const sort = target.closest<HTMLElement>('[data-sort]')?.dataset.sort as SortKey | undefined;
     const li = target.closest<HTMLLIElement>('li[data-symbol]');
-
-    if (act === 'add') this.opts.pickSymbol((s) => this.add(s));
-    else if (act === 'menu') this.menu.hidden = !this.menu.hidden;
-    else if (act === 'new') void this.newList();
-    else if (act === 'rename') void this.renameList();
-    else if (act === 'delete') this.deleteList();
-    else if (act === 'remove' && li) this.removeSymbol(li.dataset.symbol!);
-    else if (sort) this.toggleSort(sort);
+    this.use(list.id);
+    if (act === 'toggle') this.setCollapsed(list, !list.collapsed);
+    else if (act === 'add') this.opts.pickSymbol((s) => this.addTo(list.id, s));
+    else if (act === 'menu') this.listMenu(list, target.closest<HTMLElement>('[data-act]')!);
+    else if (act === 'remove' && li) this.removeSymbol(list, li.dataset.symbol!);
     else if (li) {
-      this.list.focus({ preventScroll: true });
+      this.sections.get(list.id)?.list.focus({ preventScroll: true });
       this.opts.onSelect(li.dataset.symbol!);
     }
-    if (act && act !== 'menu') this.menu.hidden = true;
   }
 
   private onKey(e: KeyboardEvent) {
-    const order = this.order();
+    const list = this.listOf((e.target as HTMLElement).closest<HTMLElement>('[data-list]')?.dataset.list);
+    if (!list || !(e.target as HTMLElement).matches('ul')) return;
+    const order = this.order(list);
     const i = order.indexOf(this.current);
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
@@ -152,64 +166,123 @@ export class Watchlist {
       if (next && next !== this.current) this.opts.onSelect(next);
     } else if ((e.key === 'Delete' || e.key === 'Backspace') && i >= 0) {
       e.preventDefault();
-      this.removeSymbol(this.current);
+      this.removeSymbol(list, this.current);
     }
-  }
-
-  private addTo(listId: string, symbol: string) {
-    const list = this.lists.find((l) => l.id === listId);
-    if (!list || list.symbols.includes(symbol)) return;
-    list.symbols.push(symbol);
-    this.changed();
   }
 
   private onContextMenu(e: MouseEvent) {
     const li = (e.target as HTMLElement).closest<HTMLLIElement>('li[data-symbol]');
-    if (!li) return;
+    const list = this.listOf(li?.closest<HTMLElement>('[data-list]')?.dataset.list);
+    if (!li || !list) return;
     e.preventDefault();
     const symbol = li.dataset.symbol!;
-    const others: MenuItem[] = this.lists
-      .filter((l) => l.id !== this.activeId)
-      .map((l) => ({ label: `Add to ${l.name}`, disabled: l.symbols.includes(symbol), action: () => this.addTo(l.id, symbol) }));
+    const others = this.lists.filter((l) => l !== list);
+    const transfers: MenuItem[] = others.flatMap((l) => [
+      { label: `Move to ${l.name}`, disabled: l.symbols.includes(symbol), action: () => this.transfer(symbol, list.id, l.id, false) },
+      { label: `Copy to ${l.name}`, disabled: l.symbols.includes(symbol), action: () => this.transfer(symbol, list.id, l.id, true) },
+    ]);
     showContextMenu(e.clientX, e.clientY, [
       { label: 'Open chart', action: () => this.opts.onSelect(symbol) },
       { label: 'Copy symbol', action: () => copyText(parseSymbol(symbol).ticker) },
-      ...(others.length ? ['separator' as const, ...others] : []),
+      ...(transfers.length ? ['separator' as const, ...transfers] : []),
       'separator',
-      { label: 'Remove from list', hint: 'Del', danger: true, action: () => this.removeSymbol(symbol) },
+      { label: `Remove from ${list.name}`, hint: 'Del', danger: true, action: () => this.removeSymbol(list, symbol) },
     ]);
   }
 
-  // Manual order only makes sense while the list isn't sorted by a column.
-  private dropTarget(e: DragEvent) {
-    if (!this.dragging || this.sort) return null;
+  private listMenu(list: WatchlistData, anchor: HTMLElement) {
+    const r = anchor.getBoundingClientRect();
+    const at = this.lists.indexOf(list);
+    showContextMenu(r.left, r.bottom + 4, [
+      { label: 'Add symbol…', action: () => this.opts.pickSymbol((s) => this.addTo(list.id, s)) },
+      { label: 'Rename…', action: () => void this.renameList(list) },
+      { label: 'Move up', disabled: at === 0, action: () => this.moveList(list, -1) },
+      { label: 'Move down', disabled: at === this.lists.length - 1, action: () => this.moveList(list, 1) },
+      'separator',
+      { label: 'New list…', action: () => void this.newList() },
+      { label: `Delete ${list.name}`, danger: true, disabled: this.lists.length === 1, action: () => this.deleteList(list) },
+    ]);
+  }
+
+  private onDragStart(e: DragEvent) {
     const li = (e.target as HTMLElement).closest<HTMLElement>('li[data-symbol]');
-    if (!li) return null;
-    const box = li.getBoundingClientRect();
-    return { el: li, symbol: li.dataset.symbol!, after: e.clientY > box.top + box.height / 2 };
+    const from = li?.closest<HTMLElement>('[data-list]')?.dataset.list;
+    if (!li || !from || !e.dataTransfer) return;
+    const symbol = li.dataset.symbol!;
+    e.dataTransfer.setData(SYMBOL_DRAG_TYPE, symbol);
+    e.dataTransfer.setData('text/plain', parseSymbol(symbol).ticker);
+    e.dataTransfer.effectAllowed = 'copyMove';
+    this.dragging = { symbol, from };
   }
 
-  private markDrop(target: { el: HTMLElement; after: boolean } | null) {
-    for (const li of this.list.querySelectorAll('.drop-before, .drop-after')) li.classList.remove('drop-before', 'drop-after');
-    target?.el.classList.add(target.after ? 'drop-after' : 'drop-before');
+  private onDragOver(e: DragEvent) {
+    const target = this.dropTarget(e);
+    this.markDrop(target);
+    if (!target || !e.dataTransfer) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = this.copying(e, target) ? 'copy' : 'move';
   }
 
-  private move(symbol: string, target: string, after: boolean) {
-    if (symbol === target) return;
-    const symbols = this.active.symbols.filter((s) => s !== symbol);
-    const at = symbols.indexOf(target);
-    if (at < 0) return;
-    symbols.splice(at + (after ? 1 : 0), 0, symbol);
-    this.active.symbols = symbols;
-    this.opts.onChange(
-      this.lists.map((l) => ({ ...l, symbols: [...l.symbols] })),
-      this.activeId,
-    );
-    this.reorder();
+  private onDrop(e: DragEvent) {
+    const target = this.dropTarget(e);
+    this.markDrop(null);
+    if (!target || !this.dragging) return;
+    e.preventDefault();
+    this.transfer(this.dragging.symbol, this.dragging.from, target.listId, this.copying(e, target), target.before);
   }
 
-  private removeSymbol(symbol: string) {
-    const list = this.active;
+  private copying(e: DragEvent, target: DropTarget) {
+    return target.listId !== this.dragging?.from && (e.ctrlKey || e.altKey || e.metaKey);
+  }
+
+  // A row takes the symbol at its position; a section header or empty space appends to that list. Positions only
+  // apply while the lists aren't sorted by a column.
+  private dropTarget(e: DragEvent): DropTarget | null {
+    if (!this.dragging) return null;
+    const el = e.target as HTMLElement;
+    const section = el.closest<HTMLElement>('[data-list]');
+    const listId = section?.dataset.list;
+    if (!section || !listId) return null;
+    const li = el.closest<HTMLElement>('li[data-symbol]');
+    if (li && !this.sort) {
+      const box = li.getBoundingClientRect();
+      return { listId, el: li, before: { symbol: li.dataset.symbol!, after: e.clientY > box.top + box.height / 2 } };
+    }
+    if (listId === this.dragging.from) return null;
+    return { listId, el: section };
+  }
+
+  private markDrop(target: DropTarget | null) {
+    for (const el of this.container.querySelectorAll('.drop-before, .drop-after, .drop-into')) {
+      el.classList.remove('drop-before', 'drop-after', 'drop-into');
+    }
+    if (!target) return;
+    target.el.classList.add(target.before ? (target.before.after ? 'drop-after' : 'drop-before') : 'drop-into');
+  }
+
+  private transfer(symbol: string, fromId: string, toId: string, copy: boolean, before?: DropTarget['before']) {
+    const from = this.listOf(fromId);
+    const to = this.listOf(toId);
+    if (!from || !to || before?.symbol === symbol) return;
+    if (fromId !== toId && !copy) from.symbols = from.symbols.filter((s) => s !== symbol);
+    const symbols = to.symbols.filter((s) => s !== symbol);
+    const at = before ? symbols.indexOf(before.symbol) + (before.after ? 1 : 0) : symbols.length;
+    symbols.splice(at < 0 ? symbols.length : at, 0, symbol);
+    to.symbols = symbols;
+    if (to.collapsed && fromId !== toId) to.collapsed = false;
+    this.use(to.id);
+    this.changed();
+  }
+
+  private addTo(listId: string, symbol: string) {
+    const list = this.listOf(listId);
+    if (!list || list.symbols.includes(symbol)) return;
+    list.symbols.push(symbol);
+    list.collapsed = false;
+    this.changed();
+  }
+
+  private removeSymbol(list: WatchlistData, symbol: string) {
     const at = list.symbols.indexOf(symbol);
     if (at < 0) return;
     list.symbols = list.symbols.filter((s) => s !== symbol);
@@ -221,33 +294,45 @@ export class Watchlist {
     });
   }
 
+  private setCollapsed(list: WatchlistData, collapsed: boolean) {
+    list.collapsed = collapsed;
+    this.changed();
+  }
+
+  private moveList(list: WatchlistData, dir: -1 | 1) {
+    const at = this.lists.indexOf(list);
+    const to = at + dir;
+    if (to < 0 || to >= this.lists.length) return;
+    [this.lists[at], this.lists[to]] = [this.lists[to], this.lists[at]];
+    this.changed();
+  }
+
   private async newList() {
     const name = await this.opts.prompt('New watchlist', '');
     if (!name) return;
-    const list = { id: newId(), name, symbols: [] };
+    const list: WatchlistData = { id: newId(), name, symbols: [] };
     this.lists.push(list);
     this.activeId = list.id;
     this.changed();
+    this.sections.get(list.id)?.el.scrollIntoView({ block: 'nearest' });
   }
 
-  private async renameList() {
-    const name = await this.opts.prompt('Rename watchlist', this.active.name);
+  private async renameList(list: WatchlistData) {
+    const name = await this.opts.prompt('Rename watchlist', list.name);
     if (!name) return;
-    this.active.name = name;
+    list.name = name;
     this.changed();
   }
 
-  private deleteList() {
+  private deleteList(list: WatchlistData) {
     if (this.lists.length === 1) return;
-    const list = this.active;
     const at = this.lists.indexOf(list);
     this.lists = this.lists.filter((l) => l !== list);
-    this.activeId = this.lists[0].id;
+    if (this.activeId === list.id) this.activeId = this.lists[Math.min(at, this.lists.length - 1)].id;
     this.changed();
     this.opts.undo(`Deleted watchlist ${list.name}`, () => {
       if (this.lists.includes(list)) return;
       this.lists.splice(Math.min(at, this.lists.length), 0, list);
-      this.activeId = list.id;
       this.changed();
     });
   }
@@ -258,13 +343,15 @@ export class Watchlist {
     else this.sort = null;
     const sort = this.sort;
     for (const b of this.cols.querySelectorAll<HTMLElement>('[data-sort]')) {
-      b.dataset.dir = sort && sort.key === b.dataset.sort ? (sort.dir === 1 ? 'asc' : 'desc') : '';
+      const on = sort && sort.key === b.dataset.sort;
+      b.dataset.dir = on ? (sort.dir === 1 ? 'asc' : 'desc') : '';
+      b.setAttribute('aria-sort', on ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none');
     }
     this.reorder();
   }
 
-  private order(): string[] {
-    const symbols = [...this.active.symbols];
+  private order(list: WatchlistData): string[] {
+    const symbols = [...list.symbols];
     if (!this.sort) return symbols;
     const { key, dir } = this.sort;
     const value = (s: string) => (key === 'symbol' ? parseSymbol(s).ticker : (this.tickers.get(s)?.[key] ?? NaN));
@@ -278,60 +365,105 @@ export class Watchlist {
   }
 
   private reorder() {
-    for (const s of this.order()) {
-      const row = this.rows.get(s);
-      if (row) this.list.appendChild(row.el);
+    for (const list of this.lists) {
+      const section = this.sections.get(list.id);
+      if (!section) continue;
+      for (const s of this.order(list)) {
+        const row = section.rows.get(s);
+        if (row) section.list.appendChild(row.el);
+      }
     }
   }
 
-  private changed() {
+  private save() {
     this.opts.onChange(
       this.lists.map((l) => ({ ...l, symbols: [...l.symbols] })),
       this.activeId,
     );
-    this.renderSelect();
+  }
+
+  private changed() {
+    this.save();
     this.render();
   }
 
-  private renderSelect() {
-    this.select.replaceChildren(
-      ...this.lists.map((l) => {
-        const o = document.createElement('option');
-        o.value = l.id;
-        o.textContent = `${l.name} (${l.symbols.length})`;
-        o.selected = l.id === this.activeId;
-        return o;
-      }),
-    );
-    this.menu.querySelector<HTMLButtonElement>('[data-act=delete]')!.disabled = this.lists.length === 1;
+  private section(list: WatchlistData): Section {
+    const existing = this.sections.get(list.id);
+    if (existing) return existing;
+    const el = document.createElement('section');
+    el.className = 'wl-section';
+    el.dataset.list = list.id;
+    el.innerHTML =
+      `<header class="wl-sec-head"><button class="wl-toggle" data-act="toggle">${CHEVRON}<span></span></button>` +
+      `<button class="icon-btn" data-act="add">${PLUS}</button><button class="icon-btn" data-act="menu" aria-haspopup="menu">${DOTS}</button></header>` +
+      '<ul class="wl-list" tabindex="0"></ul>';
+    const section: Section = {
+      el,
+      title: el.querySelector('.wl-toggle span')!,
+      toggle: el.querySelector('.wl-toggle')!,
+      list: el.querySelector('ul')!,
+      rows: new Map(),
+    };
+    this.sections.set(list.id, section);
+    return section;
+  }
+
+  private row(section: Section, symbol: string): Row {
+    const existing = section.rows.get(symbol);
+    if (existing) return existing;
+    const el = document.createElement('li');
+    el.draggable = true;
+    el.dataset.symbol = symbol;
+    el.innerHTML =
+      '<span class="sym"></span><span class="price">—</span><span class="chg"></span><span class="pct"></span>' +
+      '<button class="remove" data-act="remove">×</button>';
+    const { ticker, exchange, market } = parseSymbol(symbol);
+    el.querySelector('.sym')!.innerHTML = '<span class="ticker"></span>';
+    el.querySelector('.sym .ticker')!.textContent = ticker;
+    if (market === 'us') {
+      const badge = Object.assign(document.createElement('span'), { className: 'badge', title: exchange });
+      badge.textContent = EXCHANGE_CODES[exchange] ?? exchange;
+      el.querySelector('.sym')!.append(badge);
+    }
+    const remove = el.querySelector<HTMLButtonElement>('.remove')!;
+    remove.title = 'Remove';
+    remove.setAttribute('aria-label', `Remove ${ticker}`);
+    const row: Row = { el, price: el.querySelector('.price')!, change: el.querySelector('.chg')!, pct: el.querySelector('.pct')! };
+    section.rows.set(symbol, row);
+    const known = this.tickers.get(symbol);
+    if (known) this.paint(row, known, false);
+    return row;
   }
 
   private render() {
-    const symbols = this.active.symbols;
-    const keep = new Set(symbols);
-    for (const s of [...this.rows.keys()]) if (!keep.has(s)) this.rows.delete(s);
-
-    for (const symbol of symbols) {
-      if (this.rows.has(symbol)) continue;
-      const el = document.createElement('li');
-      el.draggable = true;
-      el.dataset.symbol = symbol;
-      el.innerHTML =
-        '<span class="sym"></span><span class="price">—</span><span class="chg"></span><span class="pct"></span>' +
-        `<button class="remove" data-act="remove" title="Remove" aria-label="Remove ${symbol}">×</button>`;
-      const { ticker, exchange, market } = parseSymbol(symbol);
-      el.querySelector('.sym')!.innerHTML = '<span class="ticker"></span>';
-      el.querySelector('.sym .ticker')!.textContent = ticker;
-      if (market === 'us') el.querySelector('.sym')!.insertAdjacentHTML('beforeend', `<span class="badge">${exchange}</span>`);
-      const row: Row = { el, price: el.querySelector('.price')!, change: el.querySelector('.chg')!, pct: el.querySelector('.pct')! };
-      this.rows.set(symbol, row);
-      const known = this.tickers.get(symbol);
-      if (known) this.paint(row, known, false);
-    }
-    this.list.replaceChildren(...this.order().map((s) => this.rows.get(s)!.el));
-    this.list.classList.toggle('empty', symbols.length === 0);
+    for (const [id] of this.sections) if (!this.listOf(id)) this.sections.delete(id);
+    const sections = this.lists.map((list) => {
+      const section = this.section(list);
+      const keep = new Set(list.symbols);
+      for (const s of [...section.rows.keys()]) if (!keep.has(s)) section.rows.delete(s);
+      section.title.textContent = `${list.name} (${list.symbols.length})`;
+      section.toggle.setAttribute('aria-expanded', String(!list.collapsed));
+      section.el.classList.toggle('collapsed', !!list.collapsed);
+      section.el.classList.toggle('current', list.id === this.activeId);
+      section.el.querySelector('[data-act=add]')!.setAttribute('title', `Add symbol to ${list.name}`);
+      section.el.querySelector('[data-act=menu]')!.setAttribute('title', `${list.name} actions`);
+      section.list.setAttribute('aria-label', list.name);
+      section.list.hidden = !!list.collapsed;
+      section.list.replaceChildren(...this.order(list).map((s) => this.row(section, s).el));
+      section.list.classList.toggle('empty', list.symbols.length === 0);
+      return section.el;
+    });
+    this.container.replaceChildren(...sections);
     this.setActive(this.current);
+    this.subscribe();
+  }
 
+  // Collapsed lists don't stream: on plans that cap live symbols, that budget goes to the lists on screen.
+  private subscribe() {
+    const symbols = [...new Set(this.lists.filter((l) => !l.collapsed).flatMap((l) => l.symbols))];
+    const key = symbols.join(',');
+    if (key === this.streamed) return;
+    this.streamed = key;
     this.unsubscribe();
     this.unsubscribe = this.feed.subscribeTickers(symbols, (t) => {
       this.pending.set(t.symbol, t);
@@ -343,8 +475,10 @@ export class Watchlist {
     this.frame = 0;
     for (const t of this.pending.values()) {
       this.tickers.set(t.symbol, t);
-      const row = this.rows.get(t.symbol);
-      if (row) this.paint(row, t, true);
+      for (const section of this.sections.values()) {
+        const row = section.rows.get(t.symbol);
+        if (row) this.paint(row, t, true);
+      }
     }
     this.pending.clear();
     if (this.sort && this.sort.key !== 'symbol') this.reorder();
