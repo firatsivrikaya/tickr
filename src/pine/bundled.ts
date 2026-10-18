@@ -11,6 +11,7 @@ import pivotSupertrend from './bundled/pivot-supertrend.pine?raw';
 import pmax from './bundled/pmax.pine?raw';
 import qqeMod from './bundled/qqe-mod.pine?raw';
 import rangeFilter from './bundled/range-filter.pine?raw';
+import smartMoneyConcepts from './bundled/smart-money-concepts.pine?raw';
 import squeezeMomentum from './bundled/squeeze-momentum.pine?raw';
 import srBreaks from './bundled/sr-breaks.pine?raw';
 import srDynamic from './bundled/sr-dynamic.pine?raw';
@@ -206,6 +207,14 @@ export const BUNDLED_SCRIPTS: BundledScript[] = [
     about: 'Support and resistance channels where pivots cluster, strongest first.',
     group: 'Levels & signals',
     source: srDynamic,
+  },
+  {
+    id: 'smc',
+    name: 'Smart Money Concepts',
+    author: 'LuxAlgo',
+    about: 'Market structure (BOS, CHoCH), order blocks, fair value gaps, equal highs and lows, and premium/discount zones.',
+    group: 'Levels & signals',
+    source: smartMoneyConcepts,
   },
   {
     id: 'supertrendstrategy',
