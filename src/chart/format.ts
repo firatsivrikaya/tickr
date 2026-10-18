@@ -1,0 +1,95 @@
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const DAY_MS = 86_400_000;
+
+export function pricePrecision(price: number) {
+  const p = Math.abs(price);
+  if (p === 0 || !Number.isFinite(p)) return 2;
+  if (p >= 10) return 2;
+  if (p >= 1) return 4;
+  return Math.min(10, Math.ceil(-Math.log10(p)) + 3);
+}
+
+export function formatPrice(price: number, precision: number) {
+  if (!Number.isFinite(price)) return '—';
+  return price.toLocaleString('en-US', { minimumFractionDigits: precision, maximumFractionDigits: precision });
+}
+
+export function stepPrecision(step: number) {
+  return Math.max(0, Math.min(10, -Math.floor(Math.log10(step) + 1e-9)));
+}
+
+export function formatVolume(v: number) {
+  const abs = Math.abs(v);
+  if (abs >= 1e9) return (v / 1e9).toFixed(2) + 'B';
+  if (abs >= 1e6) return (v / 1e6).toFixed(2) + 'M';
+  if (abs >= 1e3) return (v / 1e3).toFixed(2) + 'K';
+  return v.toFixed(abs < 10 ? 4 : 2);
+}
+
+const pad = (n: number) => String(n).padStart(2, '0');
+
+export function formatCrosshairTime(t: number, intervalMs: number) {
+  const d = new Date(t);
+  const date = `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]} '${String(d.getFullYear()).slice(2)}`;
+  return intervalMs < DAY_MS ? `${date}  ${pad(d.getHours())}:${pad(d.getMinutes())}` : date;
+}
+
+type Step = { ms: number } | { months: number };
+
+const H = 3_600_000;
+const STEPS: Step[] = [
+  { ms: 60_000 },
+  { ms: 2 * 60_000 },
+  { ms: 5 * 60_000 },
+  { ms: 10 * 60_000 },
+  { ms: 15 * 60_000 },
+  { ms: 30 * 60_000 },
+  { ms: H },
+  { ms: 2 * H },
+  { ms: 3 * H },
+  { ms: 4 * H },
+  { ms: 6 * H },
+  { ms: 12 * H },
+  { ms: DAY_MS },
+  { ms: 2 * DAY_MS },
+  { ms: 7 * DAY_MS },
+  { ms: 14 * DAY_MS },
+  { months: 1 },
+  { months: 3 },
+  { months: 6 },
+  { months: 12 },
+  { months: 24 },
+  { months: 60 },
+];
+
+const stepMs = (s: Step) => ('ms' in s ? s.ms : s.months * 30 * DAY_MS);
+
+export function chooseTimeStep(barSpacing: number, intervalMs: number, minPx = 90): Step {
+  const minDuration = (minPx / barSpacing) * intervalMs;
+  return STEPS.find((s) => stepMs(s) >= minDuration && stepMs(s) >= intervalMs) ?? STEPS[STEPS.length - 1];
+}
+
+export function timeBucket(t: number, step: Step) {
+  const d = new Date(t);
+  if ('months' in step) return Math.floor((d.getFullYear() * 12 + d.getMonth()) / step.months);
+  const local = t - d.getTimezoneOffset() * 60_000;
+  // Weekly buckets: shift so they start on Monday (epoch was a Thursday).
+  const shift = step.ms >= 7 * DAY_MS ? 3 * DAY_MS : 0;
+  return Math.floor((local + shift) / step.ms);
+}
+
+export function formatTimeTick(t: number, step: Step) {
+  const d = new Date(t);
+  const isYear = d.getMonth() === 0 && d.getDate() === 1;
+  if ('months' in step) return d.getMonth() === 0 ? String(d.getFullYear()) : MONTHS[d.getMonth()];
+  if (step.ms >= DAY_MS) {
+    if (isYear) return String(d.getFullYear());
+    if (d.getDate() === 1) return MONTHS[d.getMonth()];
+    return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  }
+  if (d.getHours() === 0 && d.getMinutes() === 0) {
+    return isYear ? String(d.getFullYear()) : `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  }
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}

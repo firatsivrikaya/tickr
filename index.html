@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>tickr</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='2' y='5' width='3' height='7' fill='%2326b67f'/%3E%3Crect x='3' y='2' width='1' height='12' fill='%2326b67f'/%3E%3Crect x='9' y='4' width='3' height='6' fill='%23ef4f5f'/%3E%3Crect x='10' y='2' width='1' height='11' fill='%23ef4f5f'/%3E%3C/svg%3E"
+    />
+  </head>
+  <body>
+    <header class="toolbar">
+      <span class="brand">tickr</span>
+      <button id="symbol-btn" class="symbol-btn" title="Search symbol (start typing anywhere)">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" /><path d="M10.5 10.5 14 14" /></svg>
+        <span id="symbol-label"></span>
+      </button>
+      <span class="sep"></span>
+      <div id="intervals" class="group" role="group" aria-label="Interval"></div>
+      <span class="sep"></span>
+      <select id="chart-type" aria-label="Chart type">
+        <option value="candles">Candles</option>
+        <option value="bars">Bars</option>
+        <option value="line">Line</option>
+        <option value="area">Area</option>
+      </select>
+      <div class="menu-wrap">
+        <button id="ind-btn" class="btn" aria-haspopup="true" aria-expanded="false">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 12 5 7l3 3 6-7" /></svg>
+          Indicators
+        </button>
+        <div id="ind-menu" class="menu" hidden></div>
+      </div>
+      <span class="sep"></span>
+      <div id="tools" class="group" role="group" aria-label="Drawing tools">
+        <button data-tool="cursor" class="icon-btn" title="Cursor (Esc)">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2v11l3-3 2 5 2-1-2-5h4z" /></svg>
+        </button>
+        <button data-tool="trend" class="icon-btn" title="Trend line">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13.5 13.5 2.5" /><circle cx="2.5" cy="13.5" r="1.5" /><circle cx="13.5" cy="2.5" r="1.5" /></svg>
+        </button>
+        <button data-tool="hline" class="icon-btn" title="Horizontal line">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 8h14" /><circle cx="8" cy="8" r="1.5" /></svg>
+        </button>
+        <button id="clear-drawings" class="icon-btn" title="Remove all drawings">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4h10M6 4V2.5h4V4M4.5 4l.7 9.5h5.6l.7-9.5" /></svg>
+        </button>
+      </div>
+      <span class="spacer"></span>
+      <span id="status" class="status" title="Live data connection"><i></i><span></span></span>
+      <button id="theme-btn" class="icon-btn" title="Toggle theme">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" /><path d="M8 2.5a5.5 5.5 0 0 0 0 11z" class="fill" /></svg>
+      </button>
+    </header>
+
+    <main class="layout">
+      <div class="chart-wrap">
+        <div id="chart" class="chart"></div>
+        <div id="error" class="error" hidden></div>
+      </div>
+      <aside class="watchlist">
+        <div class="watchlist-head">
+          <span>Watchlist</span>
+          <button id="watch-add" class="icon-btn" title="Add symbol">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>
+          </button>
+        </div>
+        <div class="watchlist-cols"><span>Symbol</span><span>Last</span><span>24h</span></div>
+        <ul id="watch-list"></ul>
+      </aside>
+    </main>
+
+    <dialog id="search" class="search">
+      <input type="text" placeholder="Search symbol, e.g. ETHUSDT" autocomplete="off" spellcheck="false" />
+      <ul></ul>
+    </dialog>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

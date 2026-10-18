@@ -1,0 +1,19 @@
+{
+  "name": "tickr",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A self-hosted market charting app with a from-scratch canvas chart engine",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vite": "^8.3.4",
+    "vitest": "^5.0.5"
+  }
+}

@@ -1,0 +1,84 @@
+import { describe, expect, it } from 'vitest';
+import { chooseTimeStep, pricePrecision, stepPrecision, timeBucket } from './format';
+import { niceStep, PriceScale, priceTicks, TimeScale } from './scales';
+
+describe('TimeScale', () => {
+  it('round-trips index and x', () => {
+    const t = new TimeScale();
+    t.width = 800;
+    t.rightIndex = 100;
+    t.barSpacing = 10;
+    expect(t.x(100)).toBe(800);
+    expect(t.index(t.x(42.5))).toBeCloseTo(42.5);
+  });
+
+  it('keeps the anchor bar fixed while zooming', () => {
+    const t = new TimeScale();
+    t.width = 800;
+    t.rightIndex = 100;
+    const before = t.index(300);
+    t.zoom(2, 300);
+    expect(t.index(300)).toBeCloseTo(before);
+    expect(t.barSpacing).toBe(16);
+  });
+
+  it('clamps the visible range to loaded bars', () => {
+    const t = new TimeScale();
+    t.width = 800;
+    t.barSpacing = 10;
+    t.rightIndex = 50;
+    expect(t.visibleRange(40)).toEqual([0, 39]);
+  });
+});
+
+describe('PriceScale', () => {
+  it('maps prices linearly within the pane', () => {
+    const s = new PriceScale(0, 0);
+    s.top = 10;
+    s.height = 100;
+    s.fit(0, 50);
+    expect(s.y(50)).toBe(10);
+    expect(s.y(0)).toBe(110);
+    expect(s.price(60)).toBeCloseTo(25);
+  });
+
+  it('handles a flat range', () => {
+    const s = new PriceScale();
+    s.fit(5, 5);
+    expect(s.max).toBeGreaterThan(s.min);
+  });
+});
+
+describe('ticks and precision', () => {
+  it('picks 1-2-5 steps', () => {
+    expect(niceStep(100, 10)).toBe(10);
+    expect(niceStep(100, 40)).toBe(2);
+    expect(niceStep(0.05, 10)).toBeCloseTo(0.005);
+  });
+
+  it('generates ticks inside the range', () => {
+    const { ticks } = priceTicks(101.3, 109.9, 500);
+    expect(ticks[0]).toBeGreaterThanOrEqual(101.3);
+    expect(ticks[ticks.length - 1]).toBeLessThanOrEqual(109.9);
+  });
+
+  it('sizes decimals by magnitude', () => {
+    expect(pricePrecision(64000)).toBe(2);
+    expect(pricePrecision(1.234)).toBe(4);
+    expect(pricePrecision(0.00002)).toBe(8);
+    expect(stepPrecision(0.05)).toBe(2);
+    expect(stepPrecision(100)).toBe(0);
+  });
+
+  it('chooses a time step wide enough for labels', () => {
+    const step = chooseTimeStep(8, 3_600_000, 90);
+    expect(step).toEqual({ ms: 12 * 3_600_000 });
+  });
+
+  it('buckets weekly steps from Monday', () => {
+    const step = { ms: 7 * 86_400_000 };
+    const sun = new Date(2026, 9, 18, 23).getTime();
+    const mon = new Date(2026, 9, 19, 1).getTime();
+    expect(timeBucket(sun, step)).not.toBe(timeBucket(mon, step));
+  });
+});
