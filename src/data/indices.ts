@@ -39,7 +39,8 @@ export function indexSymbol(i: IndexInfo): SymbolInfo {
     ticker: i.ticker,
     exchange: INDEX_EXCHANGE,
     market: 'index',
-    name: `${i.name} (${i.alias}) · ${etf ?? 'live proxy'}`,
+    alias: i.alias,
+    name: `${i.name} · ${etf ?? 'live perp'}`,
     note: i.etf ? 'ETF-based' : 'Perp proxy',
   };
 }

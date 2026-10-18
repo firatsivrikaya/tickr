@@ -19,12 +19,12 @@ import type { LegendAction } from './chart/legend';
 import { darkTheme, lightTheme } from './chart/theme';
 import type { ZonePreference } from './chart/timeZone';
 import { createFeeds } from './data/feeds';
-import { indexInfo } from './data/indices';
+import { INDICES, indexInfo, indexSymbol } from './data/indices';
 import { ScriptLibrary, scriptIndicatorId, type UserScript } from './scripts';
 import type { Ticker } from './data/types';
 import { extendedQuote, marketState } from './data/marketHours';
 import { intervalLabel, intervalMs, intervalName, parseInterval, type Interval } from './data/intervals';
-import { parseSymbol, qualify } from './data/symbols';
+import { INDEX_EXCHANGE, parseSymbol, qualify, symbolId } from './data/symbols';
 import { defaultParams, indicatorById, seriesOf, type IndicatorInstance } from './indicators/registry';
 import { LAYOUTS, MAX_PANES, areaName, layoutIcon, paneCount, planClose, planDrop, zoneAt, type DropZone } from './layouts';
 import { Pane, type PaneHost } from './pane';
@@ -1178,7 +1178,11 @@ const search = new SymbolSearch($<HTMLDialogElement>('#search'), {
   suggestions: () => {
     const current = settings.watchlists.filter((l) => l.id === settings.activeWatchlist);
     const lists = [...current, ...settings.watchlists.filter((l) => l.id !== settings.activeWatchlist)];
-    return [...new Set(lists.flatMap((l) => l.symbols))].map((id) => ({ id, ...parseSymbol(id) }));
+    const indices = INDICES.map((i) => symbolId(INDEX_EXCHANGE, i.ticker));
+    return [...new Set([...lists.flatMap((l) => l.symbols), ...indices])].map((id) => {
+      const index = indexInfo(id);
+      return index ? indexSymbol(index) : { id, ...parseSymbol(id) };
+    });
   },
   stocksProblem: () => stocks.problem(),
   onConnect: () => connectStocks.open(),

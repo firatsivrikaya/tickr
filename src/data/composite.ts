@@ -67,7 +67,9 @@ export class CompositeFeed implements DataFeed {
     const settled = await Promise.allSettled(markets.map((m) => this.feeds[m].searchSymbols(query)));
     const found = settled.flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
     const q = query.trim().toUpperCase();
-    const rank = (s: SymbolInfo) => (s.ticker === q ? 0 : s.ticker.startsWith(q) ? 1 : 2);
+    // An index is what people mean when its name matches ("nasdaq", "s&p"), ahead of every stock or fund named after it.
+    const rank = (s: SymbolInfo) =>
+      s.ticker === q || s.alias === q ? 0 : s.market === 'index' ? 1 : s.ticker.startsWith(q) ? 2 : 3;
     return {
       results: found.sort((a, b) => rank(a) - rank(b)),
       markets,

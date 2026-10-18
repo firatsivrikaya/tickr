@@ -17,11 +17,12 @@ describe('index symbols', () => {
       ticker: 'NDX',
       exchange: 'INDEX',
       market: 'index',
-      name: 'Nasdaq 100 (US100) · live proxy',
+      alias: 'US100',
+      name: 'Nasdaq 100 · live perp',
       note: 'Perp proxy',
     });
     const dow = searchIndices('us30')[0];
-    expect(dow.name).toBe('Dow Jones Industrial Average (US30) · ≈ DIA × 100');
+    expect(dow.name).toBe('Dow Jones Industrial Average · ≈ DIA × 100');
     expect(dow.note).toBe('ETF-based');
   });
 

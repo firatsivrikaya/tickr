@@ -6,6 +6,7 @@ export interface SymbolInfo {
   exchange: string;
   market: Market;
   name?: string;
+  alias?: string;
   // A short qualifier for symbols that stand in for something else, such as "Perp proxy" or "ETF-based".
   note?: string;
 }

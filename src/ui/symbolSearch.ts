@@ -164,9 +164,9 @@ export class SymbolSearch {
         li.dataset.id = s.id;
         li.className = i === this.active ? 'active' : '';
         li.innerHTML = '<span class="ticker"></span><span class="name"></span><span class="badge"></span>';
-        li.querySelector('.ticker')!.textContent = s.ticker;
+        li.querySelector('.ticker')!.textContent = s.alias ?? s.ticker;
         li.querySelector('.name')!.textContent = s.name ?? (s.market === 'crypto' ? 'Crypto' : '');
-        li.querySelector('.badge')!.textContent = s.exchange;
+        li.querySelector('.badge')!.textContent = s.note ?? s.exchange;
         return li;
       }),
     );
