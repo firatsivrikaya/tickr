@@ -15,6 +15,10 @@ Crypto (Binance) works with no setup.
 
 Any interval works: type a number on the chart (`5`, `45m`, `90s`, `4h`, `1D`, `2W`, `3M`) or pick one from the interval menu. Intervals the data source doesn't offer are built from the largest one it does, both for history and live, so a 45-minute chart is made from 15-minute bars and a 2-day chart from daily bars. Seconds intervals are crypto-only. Right-click an interval in the toolbar, or use the menu, to add or remove it from the toolbar. Press `?` for all keyboard shortcuts.
 
+## Layouts and templates
+
+Save any chart setup (layout, symbols, intervals, indicators, sync options) from the layout menu and switch between as many as you like. The open layout saves itself as you work. Indicator sets can be saved as templates in the Indicators dialog and applied to any chart in one click.
+
 ## US stocks
 
 1. Create a free account at [alpaca.markets](https://alpaca.markets) and generate API keys (paper-trading keys work).

@@ -1,10 +1,17 @@
 import { newId } from '../chart/drawings';
 import { INDICATORS, POPULAR, defaultParams, indicatorById, type IndicatorDef, type IndicatorInstance } from '../indicators/registry';
+import type { IndicatorTemplate } from '../store';
 
 export interface IndicatorDialogOptions {
   get(): IndicatorInstance[];
   set(list: IndicatorInstance[]): void;
   volume: { get(): boolean; set(on: boolean): void };
+  templates: {
+    list(): IndicatorTemplate[];
+    save(): Promise<void>;
+    apply(template: IndicatorTemplate): void;
+    remove(template: IndicatorTemplate): void;
+  };
 }
 
 export class IndicatorDialog {
@@ -30,12 +37,7 @@ export class IndicatorDialog {
       const row = (e.target as HTMLElement).closest<HTMLElement>('[data-add]');
       if (row) this.add(row.dataset.add!);
     });
-    this.activeEl.addEventListener('click', (e) => {
-      const remove = (e.target as HTMLElement).closest<HTMLElement>('[data-remove]');
-      if (!remove) return;
-      this.opts.set(this.opts.get().filter((i) => i.uid !== remove.dataset.remove));
-      this.renderActive();
-    });
+    this.activeEl.addEventListener('click', (e) => void this.onActiveClick(e.target as HTMLElement));
     this.activeEl.addEventListener('change', (e) => this.onParamChange(e.target as HTMLInputElement));
     dialog.addEventListener('click', (e) => {
       if (e.target === dialog || (e.target as HTMLElement).closest('[data-done]')) dialog.close();
@@ -58,6 +60,24 @@ export class IndicatorDialog {
     const def = indicatorById(id);
     if (!def) return;
     this.opts.set([...this.opts.get(), { uid: newId(), id, params: defaultParams(def) }]);
+    this.renderActive();
+  }
+
+  private async onActiveClick(target: HTMLElement) {
+    const { templates } = this.opts;
+    const remove = target.closest<HTMLElement>('[data-remove]');
+    const apply = target.closest<HTMLElement>('[data-template]');
+    const forget = target.closest<HTMLElement>('[data-forget-template]');
+    const byId = (id?: string) => templates.list().find((t) => t.id === id);
+    if (remove) this.opts.set(this.opts.get().filter((i) => i.uid !== remove.dataset.remove));
+    else if (apply) {
+      const template = byId(apply.dataset.template);
+      if (template) templates.apply(template);
+    } else if (forget) {
+      const template = byId(forget.dataset.forgetTemplate);
+      if (template) templates.remove(template);
+    } else if (target.closest('[data-save-template]')) await templates.save();
+    else return;
     this.renderActive();
   }
 
@@ -99,7 +119,30 @@ export class IndicatorDialog {
     this.activeEl.innerHTML =
       `<label class="ind-row ind-volume"><input type="checkbox" data-volume ${this.opts.volume.get() ? 'checked' : ''} /> Volume bars</label>` +
       (rows.length ? rows.join('') : '<p class="ind-empty">No indicators yet. Pick one below.</p>');
+    this.activeEl.append(this.templatesRow(rows.length > 0));
     this.renderActiveLabels();
+  }
+
+  private templatesRow(canSave: boolean) {
+    const row = document.createElement('div');
+    row.className = 'ind-templates';
+    row.innerHTML = '<span>Templates</span>';
+    for (const t of this.opts.templates.list()) {
+      const chip = document.createElement('span');
+      chip.className = 'tpl';
+      const apply = Object.assign(document.createElement('button'), { textContent: t.name, title: `Apply ${t.name}` });
+      apply.dataset.template = t.id;
+      const forget = Object.assign(document.createElement('button'), { textContent: '×', title: `Delete ${t.name}` });
+      forget.dataset.forgetTemplate = t.id;
+      forget.setAttribute('aria-label', `Delete template ${t.name}`);
+      chip.append(apply, forget);
+      row.append(chip);
+    }
+    const save = Object.assign(document.createElement('button'), { className: 'btn', textContent: 'Save as template…' });
+    save.dataset.saveTemplate = '';
+    save.disabled = !canSave;
+    row.append(save);
+    return row;
   }
 
   private renderActiveLabels() {

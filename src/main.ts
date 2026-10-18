@@ -19,7 +19,21 @@ import { intervalLabel, intervalMs, intervalName, parseInterval, type Interval }
 import { parseSymbol, qualify } from './data/symbols';
 import { defaultParams, indicatorById, type IndicatorInstance } from './indicators/registry';
 import { Pane, type PaneHost } from './pane';
-import { LAYOUT_PANES, loadSettings, paneSettings, saveDrawings, saveSettings, type Layout, type LineTool } from './store';
+import {
+  LAYOUT_PANES,
+  loadLayouts,
+  loadSettings,
+  loadTemplates,
+  paneSettings,
+  saveDrawings,
+  saveLayouts,
+  saveSettings,
+  saveTemplates,
+  type Layout,
+  type IndicatorTemplate,
+  type LineTool,
+  type SavedLayout,
+} from './store';
 import { AlertDialog } from './ui/alertDialog';
 import { AlertsPanel } from './ui/alertsPanel';
 import { ConnectStocksDialog } from './ui/connectStocks';
@@ -39,7 +53,26 @@ const $ = <T extends HTMLElement = HTMLElement>(sel: string) => {
 
 const { feed, stocks } = createFeeds();
 const settings = loadSettings();
-const persist = () => saveSettings(settings);
+let savedLayouts = loadLayouts();
+const currentLayout = () => savedLayouts.find((l) => l.id === settings.currentLayout);
+// The open saved layout follows every change, the way a document autosaves.
+const persist = () => {
+  saveSettings(settings);
+  const open = currentLayout();
+  document.querySelector('#layout-btn')?.setAttribute('title', open ? `Chart layout: ${open.name}` : 'Chart layout');
+  if (!open) return;
+  captureLayout(open);
+  saveLayouts(savedLayouts);
+};
+
+function captureLayout(target: SavedLayout) {
+  target.updated = Date.now();
+  target.layout = settings.layout;
+  target.activePane = settings.activePane;
+  target.syncSymbol = settings.syncSymbol;
+  target.syncCrosshair = settings.syncCrosshair;
+  target.panes = structuredClone(settings.panes);
+}
 const linkedSymbol = new URLSearchParams(location.search).get('symbol')?.trim().toUpperCase();
 if (linkedSymbol) history.replaceState(null, '', location.pathname);
 if (linkedSymbol?.includes(':')) {
@@ -153,6 +186,64 @@ function activate(pane: Pane) {
     if (p !== pane) p.chart.setTool('cursor');
   }
   renderToolbar();
+}
+
+function applyWorkingSet(source: SavedLayout, layoutId: string | null) {
+  settings.currentLayout = layoutId;
+  settings.layout = source.layout;
+  settings.activePane = source.activePane;
+  settings.syncSymbol = source.syncSymbol;
+  settings.syncCrosshair = source.syncCrosshair;
+  settings.panes = structuredClone(source.panes);
+  panes.forEach((p) => p.destroy());
+  panes = [];
+  activePane = null;
+  buildPanes();
+}
+
+function openLayout(target: SavedLayout) {
+  if (target.id === settings.currentLayout) return;
+  persist();
+  const previous = currentLayout();
+  const unsaved: SavedLayout | null = previous ? null : { ...target, id: '', name: '' };
+  if (unsaved) captureLayout(unsaved);
+  applyWorkingSet(target, target.id);
+  if (!unsaved) return;
+  undoToast(`Opened ${target.name}`, () => {
+    if (settings.currentLayout === target.id) applyWorkingSet(unsaved, null);
+  });
+}
+
+async function saveLayoutAs() {
+  const name = await promptDialog(promptEl, 'Save layout as', currentLayout() ? `${currentLayout()!.name} copy` : 'My layout');
+  if (!name) return;
+  const layout: SavedLayout = { id: newId(), name, updated: 0, layout: '1', activePane: 0, syncSymbol: false, syncCrosshair: true, panes: [] };
+  captureLayout(layout);
+  savedLayouts = [...savedLayouts, layout];
+  settings.currentLayout = layout.id;
+  persist();
+  toast(`Saved layout ${name}`, 'Changes save to it automatically while it is open.');
+}
+
+async function renameLayout(target: SavedLayout) {
+  const name = await promptDialog(promptEl, 'Rename layout', target.name);
+  if (!name) return;
+  target.name = name;
+  persist();
+}
+
+function deleteLayout(target: SavedLayout) {
+  const at = savedLayouts.indexOf(target);
+  savedLayouts = savedLayouts.filter((l) => l !== target);
+  if (settings.currentLayout === target.id) settings.currentLayout = null;
+  saveLayouts(savedLayouts);
+  persist();
+  undoToast(`Deleted layout ${target.name}`, () => {
+    if (savedLayouts.includes(target)) return;
+    savedLayouts = [...savedLayouts];
+    savedLayouts.splice(Math.min(at, savedLayouts.length), 0, target);
+    saveLayouts(savedLayouts);
+  });
 }
 
 function setLayout(layout: Layout) {
@@ -308,7 +399,17 @@ $('#snapshot-btn').addEventListener('click', (e) => {
 
 $('#layout-btn').addEventListener('click', (e) => {
   const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+  const open = currentLayout();
   showContextMenu(r.left, r.bottom + 4, [
+    ...savedLayouts.map((l) => ({ label: l.name, checked: l.id === settings.currentLayout, action: () => openLayout(l) })),
+    { label: 'Save layout as…', action: () => void saveLayoutAs() },
+    ...(open
+      ? [
+          { label: `Rename ${open.name}…`, action: () => void renameLayout(open) },
+          { label: `Delete ${open.name}`, danger: true, action: () => deleteLayout(open) },
+        ]
+      : []),
+    'separator',
     ...LAYOUTS.map(([layout, label]) => ({ label, checked: settings.layout === layout, action: () => setLayout(layout) })),
     'separator',
     {
@@ -332,9 +433,43 @@ $('#layout-btn').addEventListener('click', (e) => {
   ]);
 });
 
+let templates = loadTemplates();
+
+async function saveTemplate() {
+  const list = active().settings.indicators;
+  if (list.length === 0) return;
+  const suggested = list.map((i) => indicatorName(active(), i.uid)).join(' + ');
+  const name = await promptDialog(promptEl, 'Save indicators as template', suggested);
+  if (!name) return;
+  templates = [...templates, { id: newId(), name, indicators: list.map(({ uid: _, ...rest }) => structuredClone(rest)) }];
+  saveTemplates(templates);
+}
+
+function applyTemplate(template: IndicatorTemplate) {
+  const pane = active();
+  const before = pane.settings.indicators;
+  pane.setIndicators(template.indicators.map((i) => ({ ...structuredClone(i), uid: newId() })));
+  undoToast(`Applied ${template.name}`, () => {
+    if (panes.includes(pane)) pane.setIndicators(before);
+  });
+}
+
+function deleteTemplate(template: IndicatorTemplate) {
+  const at = templates.indexOf(template);
+  templates = templates.filter((t) => t !== template);
+  saveTemplates(templates);
+  undoToast(`Deleted template ${template.name}`, () => {
+    if (templates.includes(template)) return;
+    templates = [...templates];
+    templates.splice(Math.min(at, templates.length), 0, template);
+    saveTemplates(templates);
+  });
+}
+
 const indicators = new IndicatorDialog($<HTMLDialogElement>('#indicators'), {
   get: () => active().settings.indicators,
   set: (list) => active().setIndicators(list),
+  templates: { list: () => templates, save: saveTemplate, apply: applyTemplate, remove: deleteTemplate },
   volume: {
     get: () => settings.volume,
     set: (on) => {

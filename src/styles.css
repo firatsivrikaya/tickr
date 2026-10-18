@@ -1480,6 +1480,48 @@ select option {
   background: var(--active);
 }
 
+.ind-templates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 4px 2px;
+}
+
+.ind-templates > span:first-child {
+  margin-right: 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ind-templates .tpl {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.ind-templates .tpl button {
+  padding: 3px 8px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.ind-templates .tpl button + button {
+  padding: 3px 7px;
+  border-left: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.ind-templates .tpl button:hover {
+  background: var(--hover);
+}
+
+.ind-templates .btn {
+  height: 26px;
+}
+
 .ind-empty {
   margin: 6px 4px;
   color: var(--muted);
