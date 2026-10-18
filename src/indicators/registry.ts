@@ -130,6 +130,9 @@ export interface IndicatorDef {
   range?: [number, number];
   levels?: number[];
   fills?: Fill[];
+  // Hidden series whose per-bar colours recolour the price bars, or shade the pane behind the indicator.
+  barColors?: number;
+  backgrounds?: number[];
   autoscale?: boolean;
   profile?: boolean;
   alerts?: IndicatorAlert[];

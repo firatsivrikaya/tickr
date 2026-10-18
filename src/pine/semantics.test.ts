@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { detectLicence } from './licence.ts';
-import { seriesOf } from '../indicators/registry.ts';
+import { defaultParams, seriesOf } from '../indicators/registry.ts';
 import { compile, type PineStudy } from './index.ts';
 import { SOURCE_NAMES } from './runtime.ts';
 import { closes, ctx, errorsOf, expectStreamingMatches, randomCandles, run, script, series } from './testkit.ts';
@@ -18,6 +18,17 @@ describe('series semantics', () => {
     expect(one('plot(nz(close[1], -1))').slice(0, 2)).toEqual([-1, 1]);
     expect(one('plot(na(close[2]) ? 1 : 0)').slice(0, 3)).toEqual([1, 1, 0]);
     expect(one('x = close > 3 ? close : na\nplot(fixnan(x))')).toEqual([NaN, NaN, NaN, 4, 5, 4, 4, 4, 4, 4]);
+  });
+
+  it('runs several statements on one line separated by commas, as older scripts do', () => {
+    expect(one('a = close * 2, b = a + 1\nplot(b)').slice(0, 2)).toEqual([3, 5]);
+    expect(one('f(x) =>\n    y = x * 2,\n    z = y + 1\n    z\nplot(f(close))')[0]).toBe(3);
+  });
+
+  it('lets type, enum and method be ordinary names outside declarations', () => {
+    expect(one('f(x, type) =>\n    type == "double" ? x * 2 : x\nplot(f(close, "double"))').slice(0, 2)).toEqual([2, 4]);
+    expect(one('method = 3\nenum = method + 1\nplot(enum)')[0]).toBe(4);
+    expect(errorsOf(`${V5}type Point\n    float x\nplot(close)`)[0].message).toBe('User-defined types are not supported');
   });
 
   it('treats comparisons with na as false, both == and !=', () => {
@@ -196,6 +207,11 @@ plot(mode == "sum" ? math.sum(x, len) : ta.highest(x, len), color=tint)
     expect(def.label({ i0: 3, i1: 0, i2: 0, i3: 0 })).toBe('Inputs 3');
   });
 
+  it('show at most four input values in the legend', () => {
+    const many = script(`${V5}${[1, 2, 3, 4, 5, 6].map((n) => `a${n} = input.int(${n})`).join('\n')}\nplot(close)`).def('m');
+    expect(many.label(defaultParams(many))).toBe('t 1 2 3 4 …');
+  });
+
   it('apply param values', () => {
     const def = script(src).def('inputs');
     const out = (p: Record<string, number>) => run(def, bars, { i0: 3, i1: 0, i2: 0, i3: 0, ...p }).series[0].values[4];
@@ -204,6 +220,59 @@ plot(mode == "sum" ? math.sum(x, len) : ta.highest(x, len), color=tint)
     expect(out({ i1: 1 })).toBe(15);
     expect(out({ i2: 2 })).toBe(15);
     expect(out({ i3: 1 })).toBe(5);
+  });
+});
+
+describe('scripts before v4', () => {
+  it('read bare colour, plot style, input type and chart names, unless the script declares its own', () => {
+    const src = `study("old")
+len = input(3, type=integer)
+useTr = input(true, type=bool)
+col = close > open ? lime : red
+plot(sma(close, len), color=col, style=histogram)
+line = 2
+plot(security(tickerid, period, close) * line)`;
+    const s = script(src);
+    expect(s.version).toBe(1);
+    const def = s.def('old');
+    expect(def.inputs.map((i) => [i.key, !!i.toggle])).toEqual([
+      ['i0', false],
+      ['i1', true],
+    ]);
+    expect(seriesOf(def, {})[0]).toMatchObject({ style: 'histogram' });
+    const r = run(def, bars);
+    expect(r.series[1].values).toEqual(bars.map((b) => b.close * 2));
+    expect(errorsOf(`${V5}plot(close, color=lime)`)[0].message).toBe("Undeclared identifier 'lime'");
+  });
+});
+
+describe('security', () => {
+  const candles = randomCandles(60);
+
+  it('reads this chart’s own symbol and timeframe directly, and gives na for anything else', () => {
+    const out = (args: string) => series(`${V5}plot(request.security(${args}, ta.sma(close, 3)))`, candles)[0];
+    const sma = series(`${V5}plot(ta.sma(close, 3))`, candles)[0];
+    expect(out('syminfo.tickerid, timeframe.period')).toEqual(sma);
+    expect(out('syminfo.tickerid, ""')).toEqual(sma);
+    expect(out('syminfo.tickerid, "240"').every(Number.isNaN)).toBe(true);
+    expect(out('"BINANCE:ETHUSDT", timeframe.period').every(Number.isNaN)).toBe(true);
+    expect(series('//@version=4\nstudy("t")\nplot(security(syminfo.tickerid, "", sma(close, 3)))', candles)[0]).toEqual(sma);
+  });
+
+  it('builds Heikin Ashi candles of this chart, also inside previews of the forming bar', () => {
+    const src = `${V5}t = ticker.heikinashi(syminfo.tickerid)\nplot(request.security(t, "", open))\nplot(request.security(t, "", close))\nplot(request.security(t, "", high))`;
+    const [open, close, high] = series(src, candles);
+    let o = NaN;
+    let c = NaN;
+    candles.forEach((b, i) => {
+      const haClose = (b.open + b.high + b.low + b.close) / 4;
+      const haOpen = i === 0 ? (b.open + b.close) / 2 : (o + c) / 2;
+      expect(open[i]).toBeCloseTo(haOpen, 10);
+      expect(close[i]).toBeCloseTo(haClose, 10);
+      expect(high[i]).toBeCloseTo(Math.max(b.high, haOpen, haClose), 10);
+      [o, c] = [haOpen, haClose];
+    });
+    expectStreamingMatches(script(src).def('ha'), candles);
   });
 });
 
@@ -238,6 +307,16 @@ alertcondition(ta.crossover(r, 70), "Overbought", "RSI crossed 70")
     const r = run(def, randomCandles(200));
     expect(r.series[2].values.every((v) => v === 70)).toBe(true);
     expect(r.series[4].values.every((v) => v === 0 || v === 1)).toBe(true);
+  });
+
+  it('colours bars and backgrounds bar by bar, v4 backgrounds 90% transparent by default', () => {
+    const v5 = script(`${V5}barcolor(close > 2 ? #00ff00 : na)\nbgcolor(#ff0000)\nplot(close)`).def('p');
+    expect([v5.barColors, v5.backgrounds]).toEqual([0, [1]]);
+    const r = run(v5, bars.slice(0, 4));
+    expect(r.series[0].colors).toEqual([undefined, undefined, '#00ff00', '#00ff00']);
+    expect(r.series[1].colors?.[0]).toBe('#ff0000');
+    const v4 = script('//@version=4\nstudy("t")\nbgcolor(color.red)\nplot(close)').def('p');
+    expect(run(v4, bars.slice(0, 1)).series[0].colors?.[0]).toMatch(/^#[0-9a-f]{6}1a$/);
   });
 
   it('paints a fill bar by bar when its colour changes, leaving bars with na unfilled', () => {
@@ -308,10 +387,11 @@ describe('errors', () => {
   const at = (source: string) => errorsOf(source).map((e) => [e.line, e.column, e.message]);
 
   it('point at unsupported features', () => {
-    expect(at(`${V5}x = request.security("AAPL", "D", close)`)[0]).toEqual([3, 5, expect.stringContaining('other symbols')]);
+    expect(at(`${V5}x = request.dividends("AAPL")`)[0]).toEqual([3, 5, expect.stringContaining('request.dividends() isn’t supported')]);
     expect(at('//@version=5\nstrategy("s")')[0]).toEqual([2, 1, expect.stringContaining('Strategies')]);
     expect(at(`${V5}m = matrix.new<float>(2, 2)`)[0]).toEqual([3, 5, 'matrix.* isn’t supported']);
-    expect(at(`${V5}x = security(syminfo.tickerid, "D", close)`)[0]).toEqual([3, 5, expect.stringContaining('other symbols')]);
+    const r = compile(`${V5}x = request.security(syminfo.tickerid, "D", close)\nplot(x)`);
+    expect(r.ok && r.script.warnings.map((w) => w.message)).toEqual(['Only this chart’s own symbol and timeframe can be requested; other requests give na']);
     expect(at(`${V5}if close > 0\n    plot(close)`)[0]).toEqual([4, 5, 'plot() can only be called in the global scope']);
   });
 
@@ -329,7 +409,7 @@ describe('errors', () => {
   });
 
   it('warn about calls that draw nothing yet', () => {
-    const r = compile(`${V5}line.new(bar_index, close, bar_index + 1, close)\nbgcolor(color.red)\nplot(close)`);
+    const r = compile(`${V5}line.new(bar_index, close, bar_index + 1, close)\nplotcandle(open, high, low, close)\nplot(close)`);
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.script.warnings.map((w) => w.line)).toEqual([3, 4]);
   });

@@ -77,6 +77,8 @@ export function compile(source: string): { ok: true; script: CompiledScript } | 
   };
 }
 
+const LEGEND_VALUES = 4;
+
 const editable = (i: InputSpec) => i.options !== undefined || (i.type !== 'color' && i.type !== 'string');
 
 function numericInput(i: InputSpec): Input {
@@ -117,13 +119,19 @@ function indicatorDef(id: string, script: ReturnType<typeof parse>, program: Pro
     group: 'Scripts',
     overlay: program.overlay,
     inputs: shown.map(numericInput),
-    label: (p) => [short, ...shown.filter((i) => i.type === 'int' || i.type === 'float').map((i) => inputValue(i, p))].join(' '),
+    label: (p) => {
+      // A legend row stays readable however many inputs a script has.
+      const values = shown.filter((i) => i.type === 'int' || i.type === 'float').map((i) => inputValue(i, p));
+      return [short, ...values.slice(0, LEGEND_VALUES), ...(values.length > LEGEND_VALUES ? ['…'] : [])].join(' ');
+    },
     series: program.series.map((s) => ({ ...s })),
     create: (p, ctx) => createStudy(script, program, p, ctx),
   };
   if (program.levels.length) def.levels = program.levels.slice();
   if (program.fills.length) def.fills = program.fills.map((f) => ({ ...f }));
   if (program.alerts.length) def.alerts = program.alerts.map((a) => ({ ...a }));
+  if (program.barColors !== null) def.barColors = program.barColors;
+  if (program.backgrounds.length) def.backgrounds = program.backgrounds.slice();
   return def;
 }
 

@@ -47,6 +47,8 @@ const KEYWORDS = new Set([
   'enum',
 ]);
 
+const CONTEXTUAL = new Set(['type', 'enum', 'method']);
+
 const OPERATORS = [':=', '+=', '-=', '*=', '/=', '%=', '==', '!=', '<=', '>=', '=>', '+', '-', '*', '/', '%', '=', '<', '>', '?', ':', '(', ')', '[', ']', ',', '.'];
 
 // Tokens that cannot end a statement, so a line ending in one continues on the next line.
@@ -123,6 +125,13 @@ function scanLine(text: string, line: number, depth: { n: number }, comments: st
     out.push({ kind: 'op', text: op, pos });
     i += op.length;
   }
+  // `type`, `enum` and `method` only declare something at the start of a line, before a name (`type Point`);
+  // anywhere else they are ordinary names, which older scripts use them as.
+  out.forEach((t, k) => {
+    if (t.kind !== 'kw' || !CONTEXTUAL.has(t.text)) return;
+    const leads = k === 0 || (k === 1 && out[0].text === 'export');
+    if (!leads || out[k + 1]?.kind !== 'ident') t.kind = 'ident';
+  });
   return out;
 }
 
@@ -180,6 +189,7 @@ export function lex(source: string): Lexed {
   tokens.push({ kind: 'eof', text: '', pos: end });
 
   const versionLine = comments.find((c) => /^\s*@version\s*=\s*\d+/.test(c));
-  const version = versionLine ? Number(/\d+/.exec(versionLine)![0]) : 4;
+  // Without a version line a script is Pine v1, as on TradingView.
+  const version = versionLine ? Number(/\d+/.exec(versionLine)![0]) : 1;
   return { tokens, comments, version };
 }

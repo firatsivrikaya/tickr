@@ -30,9 +30,9 @@ describe('lexer', () => {
     expect(comments).toEqual([' note']);
   });
 
-  it('takes the version from the annotation and defaults to 4', () => {
+  it('takes the version from the annotation and, like TradingView, defaults to 1', () => {
     expect(lex('//@version=6\nx = 1').version).toBe(6);
-    expect(lex('x = 1').version).toBe(4);
+    expect(lex('x = 1').version).toBe(1);
   });
 
   it('turns indentation into blocks', () => {

@@ -2,7 +2,7 @@ import type { Fill, SeriesStyle } from '../indicators/registry.ts';
 import type { Block, Expr, Pos, Script, Stmt } from './ast.ts';
 import type { Builtin, BuiltinValue } from './builtins.ts';
 import { PineSyntaxError } from './lexer.ts';
-import { FUNCTIONS, STYLE_NAMESPACES, VALUES } from './lib.ts';
+import { FUNCTIONS, STYLE_NAMESPACES, VALUES, timeframePeriod } from './lib.ts';
 import { Frame, MAX_WORK, PineArray, PineRuntimeError, SOURCE_NAMES, TOO_MUCH_WORK, newLayout, type Layout, type Ring, type Runtime } from './runtime.ts';
 import { NA, PALETTE, isNa, num, parseColor, toText, truthy, withTransparency } from './values.ts';
 
@@ -42,6 +42,8 @@ export interface Program {
   series: SeriesStyle[];
   levels: number[];
   fills: Fill[];
+  barColors: number | null;
+  backgrounds: number[];
   alerts: AlertSpec[];
   errors: Diagnostic[];
   warnings: Diagnostic[];
@@ -142,6 +144,36 @@ const ARITH: Record<string, (a: unknown, b: unknown) => unknown> = {
 };
 
 const V4_ALIASES: Record<string, string> = { tostring: 'str.tostring' };
+
+// Before v4 colours, plot styles, input types and chart properties were bare names.
+const V3_NAMES: Record<string, string> = {
+  ...Object.fromEntries(
+    ['aqua', 'black', 'blue', 'fuchsia', 'gray', 'green', 'lime', 'maroon', 'navy', 'olive', 'orange', 'purple', 'red', 'silver', 'teal', 'white', 'yellow'].map(
+      (c) => [c, `color.${c}`],
+    ),
+  ),
+  ...Object.fromEntries(
+    ['line', 'stepline', 'histogram', 'cross', 'area', 'columns', 'circles', 'linebr', 'areabr'].map((st) => [st, `plot.style_${st}`]),
+  ),
+  ...Object.fromEntries(['bool', 'integer', 'float', 'string', 'source', 'resolution', 'symbol', 'session'].map((t) => [t, `input.${t}`])),
+  tickerid: 'syminfo.tickerid',
+  ticker: 'syminfo.ticker',
+  period: 'timeframe.period',
+  interval: 'timeframe.multiplier',
+  isintraday: 'timeframe.isintraday',
+  isdaily: 'timeframe.isdaily',
+  isweekly: 'timeframe.isweekly',
+  ismonthly: 'timeframe.ismonthly',
+};
+
+const BARCOLOR_PARAMS = ['color', 'offset', 'editable', 'show_last', 'title', 'display'];
+const V4_BGCOLOR_PARAMS = ['color', 'transp', 'offset', 'editable', 'show_last', 'title', 'display'];
+const BGCOLOR_PARAMS = ['color', 'offset', 'editable', 'show_last', 'title', 'display', 'force_overlay'];
+
+const SECURITY_PARAMS = ['symbol', 'timeframe', 'expression', 'gaps', 'lookahead', 'ignore_invalid_symbol', 'currency', 'calc_bars_count'];
+// The chart's own symbol is the empty string (syminfo.tickerid); heikinashi() of it marks its Heikin Ashi candles.
+const HEIKIN_ASHI = 'heikinashi:';
+const HEIKIN_ASHI_PRICES = new Set(['open', 'high', 'low', 'close', 'hl2', 'hlc3', 'ohlc4']);
 
 const FOLDABLE = /^(math\.(?!random|sum)|color\.|str\.|nz$|na$|int$|float$|bool$)/;
 
@@ -271,6 +303,8 @@ class Compiler {
       series: [],
       levels: [],
       fills: [],
+      barColors: null,
+      backgrounds: [],
       alerts: [],
       errors: [],
       warnings: [],
@@ -746,7 +780,11 @@ class Compiler {
     }
     const v = this.builtinValue(name, scope);
     if (v) return v;
-    if (name === 'security') return fail('security() requests other symbols or timeframes, which isn’t supported', pos);
+    const old = this.version < 4 ? V3_NAMES[name] : undefined;
+    if (old) {
+      const [ns, field] = old.split('.');
+      return this.expr({ kind: 'member', pos, object: { kind: 'ident', pos, name: ns }, name: field }, scope);
+    }
     return fail(`Undeclared identifier '${name}'`, pos);
   }
 
@@ -1064,7 +1102,14 @@ class Compiler {
       case 'library':
         return fail('Libraries aren’t supported; only indicators', e.pos);
       case 'security':
-        return fail('security() requests other symbols or timeframes, which isn’t supported', e.pos);
+      case 'request.security':
+        return this.security(e, scope);
+      case 'heikinashi':
+      case 'ticker.heikinashi': {
+        const { fns } = this.bind(name, ['symbol'], e, scope);
+        const symbol = fns[0] ?? fail(`Missing argument 'symbol' for ${name}()`, e.pos);
+        return (f) => HEIKIN_ASHI + toText(symbol(f));
+      }
       case 'plot':
         return this.plot(e, scope);
       case 'plotshape':
@@ -1078,10 +1123,11 @@ class Compiler {
         return this.fill(e, scope);
       case 'alertcondition':
         return this.alertcondition(e, scope);
+      case 'barcolor':
+      case 'bgcolor':
+        return this.paint(name, e, scope);
       case 'plotcandle':
       case 'plotbar':
-      case 'bgcolor':
-      case 'barcolor':
         this.warn(`${name}() isn’t drawn yet; it is ignored`, e.pos);
         return () => NA;
       case 'alert':
@@ -1100,7 +1146,7 @@ class Compiler {
     }
     if (name.startsWith('input.')) return this.input(name, e, scope);
     const ns = name.includes('.') ? name.slice(0, name.indexOf('.')) : '';
-    if (ns === 'request' || ns === 'ticker') return fail(`${name}() requests other symbols or timeframes, which isn’t supported`, e.pos);
+    if (ns === 'request' || ns === 'ticker') return fail(`${name}() isn’t supported; only request.security() on this chart is`, e.pos);
     if (ns === 'strategy') return fail('Strategies aren’t supported; only indicators', e.pos);
     if (ns === 'matrix' || ns === 'map') return fail(`${ns}.* isn’t supported`, e.pos);
     if (DRAWINGS.has(ns)) {
@@ -1339,6 +1385,30 @@ class Compiler {
     };
   }
 
+  // barcolor() recolours the price bars and bgcolor() shades the pane, bar by bar, through hidden colour series.
+  private paint(name: 'barcolor' | 'bgcolor', e: CallExpr, scope: Scope): Fn {
+    this.globalOnly(name, scope, e.pos);
+    const params = name === 'barcolor' ? BARCOLOR_PARAMS : this.version < 5 ? V4_BGCOLOR_PARAMS : BGCOLOR_PARAMS;
+    const { fns } = this.bind(name, params, e, scope);
+    const color = fns[0] ?? fail(`Missing argument 'color' for ${name}()`, e.pos);
+    if (this.hidden(fns[params.indexOf('display')])) return () => NA;
+    // v4 backgrounds were 90% transparent unless told otherwise.
+    const at = params.indexOf('transp');
+    const transp = at < 0 ? undefined : (this.constNumber(fns[at]) ?? (name === 'bgcolor' ? 90 : undefined));
+    const index = this.program.series.length;
+    const label = name === 'barcolor' ? 'Bar colour' : 'Background';
+    this.program.series.push({ label: this.nextTitle(label), color: DEFAULT_COLOR, hidden: true });
+    this.program.dynamicColors = true;
+    if (name === 'barcolor') this.program.barColors = index;
+    else this.program.backgrounds.push(index);
+    const { rt } = this;
+    return (f) => {
+      const c = color(f);
+      if (typeof c === 'string') rt.colors[index] = (transp === undefined ? c : withTransparency(c, transp)) as string;
+      return NA;
+    };
+  }
+
   // A fill whose colour changes bar by bar keeps its colours in a hidden series the chart reads them from.
   private fillColors(fill: Fill, color: Fn, transp: number | undefined): Fn {
     const index = this.program.series.length;
@@ -1366,6 +1436,44 @@ class Compiler {
     if (left.name === a.source && right.name === b.source) return greater ? [above, below] : [below, above];
     if (left.name === b.source && right.name === a.source) return greater ? [below, above] : [above, below];
     return null;
+  }
+
+  // Only this chart's own symbol and timeframe are at hand: they are read directly, and Heikin Ashi candles of the
+  // chart's timeframe are built bar by bar. Anything else gives na, so the rest of the script still runs.
+  private security(e: CallExpr, scope: Scope): Fn {
+    const { fns, exprs } = this.bind('security', SECURITY_PARAMS, e, scope);
+    const [symbol, timeframe, expression] = fns;
+    if (!symbol || !timeframe || !expression) return fail('security() needs a symbol, a timeframe and an expression', e.pos);
+    this.warn('Only this chart’s own symbol and timeframe can be requested; other requests give na', e.pos);
+    const read = exprs[2];
+    const price = read?.kind === 'ident' && HEIKIN_ASHI_PRICES.has(read.name) ? read.name : null;
+    const site = scope.layout.sites++;
+    const { rt } = this;
+    return (f) => {
+      const tf = timeframe(f);
+      if (!(isNa(tf) || tf === '' || tf === timeframePeriod(rt.ctx.intervalMs))) return NA;
+      const sym = symbol(f);
+      if (isNa(sym) || sym === '') return expression(f);
+      if (sym !== HEIKIN_ASHI || price === null) return NA;
+      let ha = f.sites[site] as { open: number; close: number } | undefined;
+      if (ha === undefined) f.sites[site] = ha = { open: NaN, close: NaN };
+      const b = rt.bar;
+      const close = (b.open + b.high + b.low + b.close) / 4;
+      const open = Number.isNaN(ha.open) ? (b.open + b.close) / 2 : (ha.open + ha.close) / 2;
+      if (rt.commit) {
+        ha.open = open;
+        ha.close = close;
+      }
+      const high = Math.max(b.high, open, close);
+      const low = Math.min(b.low, open, close);
+      if (price === 'open') return open;
+      if (price === 'high') return high;
+      if (price === 'low') return low;
+      if (price === 'hl2') return (high + low) / 2;
+      if (price === 'hlc3') return (high + low + close) / 3;
+      if (price === 'ohlc4') return (open + high + low + close) / 4;
+      return close;
+    };
   }
 
   private alertcondition(e: CallExpr, scope: Scope): Fn {

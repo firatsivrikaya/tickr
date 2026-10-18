@@ -341,7 +341,7 @@ const DATE_PARTS: Record<string, (d: Date) => number> = {
   },
 };
 
-const timeframePeriod = (ms: number) => {
+export const timeframePeriod = (ms: number) => {
   const m = ms / 60_000;
   if (m < 1) return `${Math.round(ms / 1000)}S`;
   if (m < 1440) return String(Math.round(m));

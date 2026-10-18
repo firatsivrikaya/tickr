@@ -916,6 +916,7 @@ export class Chart {
     const mainTicks = this.mainTicks();
     this.horizontalGrid(this.main, mainTicks.ticks);
     this.clip(this.main, () => {
+      for (const o of this.overlays) this.drawBackgrounds(o, this.main, from, to);
       if (this.showVolume) this.drawVolume(from, to);
       this.drawPriceSeries(from, to);
       this.drawComparisons(from, to);
@@ -928,7 +929,10 @@ export class Chart {
     const subTicks = this.subs.map((s) => {
       const t = priceTicks(s.scale.min, s.scale.max, s.scale.height);
       this.horizontalGrid(s.scale, t.ticks);
-      this.clip(s.scale, () => this.drawIndicator(s.ind, s.scale));
+      this.clip(s.scale, () => {
+        this.drawBackgrounds(s.ind, s.scale, from, to);
+        this.drawIndicator(s.ind, s.scale);
+      });
       return t;
     });
 
@@ -1194,47 +1198,86 @@ export class Chart {
     const c = this.bars();
     const bodyW = this.bodyWidth();
     const tick = Math.max(1, Math.floor(time.barSpacing * 0.35));
+    const tint = this.barTint();
+    const draw = (i: number) => {
+      const k = c[i];
+      const x = Math.round(time.x(i));
+      const yh = Math.round(main.y(k.high));
+      const yl = Math.round(main.y(k.low));
+      const yo = Math.round(main.y(k.open));
+      const yc = Math.round(main.y(k.close));
+      ctx.fillRect(x, yh, 1, Math.max(1, yl - yh));
+      if (this.chartType === 'bars') {
+        ctx.fillRect(x - tick, yo, tick, 1);
+        ctx.fillRect(x + 1, yc, tick, 1);
+      } else {
+        ctx.fillRect(x - (bodyW - 1) / 2, Math.min(yo, yc), bodyW, Math.max(1, Math.abs(yc - yo)));
+      }
+    };
     for (const up of [true, false]) {
       ctx.fillStyle = up ? theme.up : theme.down;
-      for (let i = from; i <= to; i++) {
-        const k = c[i];
-        if (k.close >= k.open !== up) continue;
-        const x = Math.round(time.x(i));
-        const yh = Math.round(main.y(k.high));
-        const yl = Math.round(main.y(k.low));
-        const yo = Math.round(main.y(k.open));
-        const yc = Math.round(main.y(k.close));
-        ctx.fillRect(x, yh, 1, Math.max(1, yl - yh));
-        if (this.chartType === 'bars') {
-          ctx.fillRect(x - tick, yo, tick, 1);
-          ctx.fillRect(x + 1, yc, tick, 1);
-        } else {
-          ctx.fillRect(x - (bodyW - 1) / 2, Math.min(yo, yc), bodyW, Math.max(1, Math.abs(yc - yo)));
-        }
-      }
+      for (let i = from; i <= to; i++) if (c[i].close >= c[i].open === up && !tint?.[i]) draw(i);
     }
+    if (tint) this.byColor(tint, from, to, draw);
   }
 
   private drawHollow(from: number, to: number) {
     const { ctx, theme, main, time } = this;
     const c = this.candles;
     const bodyW = this.bodyWidth();
+    const tint = this.barTint();
+    const draw = (i: number) => {
+      const k = c[i];
+      const x = Math.round(time.x(i));
+      const top = Math.round(main.y(Math.max(k.open, k.close)));
+      const bottom = Math.max(top + 1, Math.round(main.y(Math.min(k.open, k.close))));
+      ctx.fillRect(x, Math.round(main.y(k.high)), 1, Math.max(0, top - Math.round(main.y(k.high))));
+      ctx.fillRect(x, bottom, 1, Math.max(0, Math.round(main.y(k.low)) - bottom));
+      const left = x - (bodyW - 1) / 2;
+      if (k.close < k.open || bodyW < 3) ctx.fillRect(left, top, bodyW, bottom - top);
+      else ctx.strokeRect(left + 0.5, top + 0.5, bodyW - 1, Math.max(1, bottom - top - 1));
+    };
     for (const up of [true, false]) {
       const color = up ? theme.up : theme.down;
       ctx.fillStyle = color;
       ctx.strokeStyle = color;
-      for (let i = from; i <= to; i++) {
-        const k = c[i];
-        if (k.close >= (c[i - 1]?.close ?? k.open) !== up) continue;
-        const x = Math.round(time.x(i));
-        const top = Math.round(main.y(Math.max(k.open, k.close)));
-        const bottom = Math.max(top + 1, Math.round(main.y(Math.min(k.open, k.close))));
-        ctx.fillRect(x, Math.round(main.y(k.high)), 1, Math.max(0, top - Math.round(main.y(k.high))));
-        ctx.fillRect(x, bottom, 1, Math.max(0, Math.round(main.y(k.low)) - bottom));
-        const left = x - (bodyW - 1) / 2;
-        if (k.close < k.open || bodyW < 3) ctx.fillRect(left, top, bodyW, bottom - top);
-        else ctx.strokeRect(left + 0.5, top + 0.5, bodyW - 1, Math.max(1, bottom - top - 1));
-      }
+      for (let i = from; i <= to; i++) if (c[i].close >= (c[i - 1]?.close ?? c[i].open) === up && !tint?.[i]) draw(i);
+    }
+    if (tint) this.byColor(tint, from, to, draw);
+  }
+
+  // Colours an indicator gives the price bars (Pine's barcolor), from the last visible one that sets any.
+  private barTint() {
+    let tint: (string | undefined)[] | null = null;
+    for (const a of this.indicators()) {
+      const k = a.runner.def.barColors;
+      if (k !== undefined && !a.inst.hidden) tint = a.runner.series[k]?.colors ?? tint;
+    }
+    return tint;
+  }
+
+  // Draws every visible bar that has a colour, setting each distinct colour once rather than once per bar.
+  private byColor(colors: (string | undefined)[], from: number, to: number, draw: (i: number) => void) {
+    const { ctx } = this;
+    const done = new Set<string>();
+    for (let i = from; i <= to; i++) {
+      const color = colors[i];
+      if (!color || done.has(color)) continue;
+      done.add(color);
+      ctx.fillStyle = color;
+      ctx.strokeStyle = color;
+      for (let j = i; j <= to; j++) if (colors[j] === color) draw(j);
+    }
+  }
+
+  private drawBackgrounds(active: ActiveIndicator, scale: PriceScale, from: number, to: number) {
+    const { def, series } = active.runner;
+    if (active.inst.hidden || !def.backgrounds) return;
+    const { ctx, time } = this;
+    const w = time.barSpacing;
+    for (const k of def.backgrounds) {
+      const colors = series[k]?.colors;
+      if (colors && !active.inst.styles?.[k]?.hidden) this.byColor(colors, from, to, (i) => ctx.fillRect(time.x(i) - w / 2, scale.top, w, scale.height));
     }
   }
 

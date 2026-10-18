@@ -67,7 +67,8 @@ class Parser {
   }
 
   private endOfStatement() {
-    if (this.t.kind === 'newline') this.next();
+    // Older scripts put several statements on one line, separated by commas: `a = 1, b = 2`.
+    if (this.t.kind === 'newline' || (this.t.kind === 'op' && this.t.text === ',')) this.next();
     else if (this.t.kind !== 'eof' && this.t.kind !== 'dedent') this.fail(`Unexpected ${this.describe(this.t)}`);
   }
 
