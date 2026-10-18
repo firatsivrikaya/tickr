@@ -292,7 +292,8 @@ export class AlpacaClient {
       const snapshots = await this.get<Record<string, RawSnapshot>>(`${this.config.dataUrl}/v2/stocks/snapshots?${query}`);
       for (const [s, snap] of Object.entries(snapshots)) {
         const p = snap.latestTrade?.p ?? snap.dailyBar?.c;
-        if (p !== undefined) out.push({ s, p, pc: previousClose(snap, now) });
+        const t = snap.latestTrade ? Date.parse(snap.latestTrade.t) : undefined;
+        if (p !== undefined) out.push({ s, p, pc: previousClose(snap, now), rc: snap.dailyBar?.c, t });
       }
     }
     return out;

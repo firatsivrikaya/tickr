@@ -18,6 +18,10 @@ export interface WireQuote {
   s: string;
   p: number;
   pc: number;
+  // Close of the latest regular session and the time of the latest trade, so clients can tell an extended-hours
+  // price from the regular one.
+  rc?: number;
+  t?: number;
 }
 
 // One trading day in New York local time: date, then pre-market start, regular open, regular close and

@@ -18,6 +18,9 @@ export interface Ticker {
   price: number;
   change: number;
   changePct: number;
+  // Markets with sessions: the latest regular-session close and when the latest trade happened.
+  regularClose?: number;
+  time?: number;
 }
 
 export type ConnectionState = 'connecting' | 'open' | 'closed';

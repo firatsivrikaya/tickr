@@ -120,7 +120,9 @@ export class StocksFeed implements DataFeed {
       quotes: (quotes: WireQuote[]) => {
         for (const q of quotes) {
           const id = ids.get(q.s);
-          if (id) onTick({ symbol: id, price: q.p, change: q.p - q.pc, changePct: q.pc ? ((q.p - q.pc) / q.pc) * 100 : 0 });
+          if (!id) continue;
+          const changePct = q.pc ? ((q.p - q.pc) / q.pc) * 100 : 0;
+          onTick({ symbol: id, price: q.p, change: q.p - q.pc, changePct, regularClose: q.rc, time: q.t });
         }
       },
     });

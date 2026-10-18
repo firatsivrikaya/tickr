@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { marketState } from './marketHours';
+import { extendedQuote, marketState } from './marketHours';
 import { newYorkTime } from './sessions';
 import type { TradingSession } from './types';
 
@@ -55,5 +55,33 @@ describe('marketState', () => {
 
   it('reports no next open past the end of the calendar', () => {
     expect(marketState(sessions, at('2026-12-01', '21:00'))).toEqual({ phase: 'closed', changesAt: null, nextOpen: null });
+  });
+});
+
+describe('extendedQuote', () => {
+  const tick = (price: number, time: number, change = 0) => ({ symbol: 'NASDAQ:X', price, change, changePct: 1, regularClose: 100, time });
+
+  it('shows after-hours trades against the regular close, through the night', () => {
+    expect(extendedQuote(sessions, tick(98, at('2026-11-25', '17:00')), at('2026-11-25', '18:00'))).toEqual({
+      label: 'After hours',
+      price: 98,
+      change: -2,
+      changePct: -2,
+    });
+    expect(extendedQuote(sessions, tick(98, at('2026-11-25', '19:59')), at('2026-11-26', '12:00'))?.label).toBe('After hours');
+  });
+
+  it('shows pre-market trades against the previous close', () => {
+    expect(extendedQuote(sessions, tick(103, at('2026-11-27', '08:00'), 3), at('2026-11-27', '08:01'))).toEqual({
+      label: 'Pre-market',
+      price: 103,
+      change: 3,
+      changePct: 1,
+    });
+  });
+
+  it('hides during regular hours and when the latest trade was a regular one', () => {
+    expect(extendedQuote(sessions, tick(101, at('2026-11-25', '17:00')), at('2026-11-25', '12:00'))).toBeNull();
+    expect(extendedQuote(sessions, tick(101, at('2026-11-25', '15:59')), at('2026-11-25', '18:00'))).toBeNull();
   });
 });

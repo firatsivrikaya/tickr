@@ -328,6 +328,20 @@ select option {
   background: var(--up);
 }
 
+.market .ext {
+  padding-left: 8px;
+  border-left: 1px solid var(--border);
+  color: var(--text);
+}
+
+.market .ext[hidden] {
+  display: none;
+}
+
+.market .ext b {
+  font-weight: 600;
+}
+
 .market.pre i,
 .market.post i {
   background: #e0a030;

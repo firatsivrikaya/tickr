@@ -17,7 +17,8 @@ import type { LegendAction } from './chart/legend';
 import { darkTheme, lightTheme } from './chart/theme';
 import type { ZonePreference } from './chart/timeZone';
 import { createFeeds } from './data/feeds';
-import { marketState } from './data/marketHours';
+import type { Ticker } from './data/types';
+import { extendedQuote, marketState } from './data/marketHours';
 import { intervalLabel, intervalMs, intervalName, parseInterval, type Interval } from './data/intervals';
 import { parseSymbol, qualify } from './data/symbols';
 import { defaultParams, indicatorById, type IndicatorInstance } from './indicators/registry';
@@ -398,10 +399,30 @@ function renderStatus() {
 
 const MARKET_LABELS = { open: 'Open', pre: 'Pre-market', post: 'After hours', closed: 'Closed' } as const;
 
+// The open stock chart's latest trade, for the extended-hours price beside the market state.
+let marketTicker: Ticker | null = null;
+let marketTickerSymbol = '';
+let unwatchMarketTicker = () => {};
+
+function watchMarketTicker(symbol: string) {
+  if (symbol === marketTickerSymbol) return;
+  unwatchMarketTicker();
+  marketTicker = null;
+  marketTickerSymbol = symbol;
+  unwatchMarketTicker = symbol
+    ? feed.subscribeTickers([symbol], (t) => {
+        if (t.symbol !== marketTickerSymbol) return;
+        marketTicker = t;
+        renderMarket();
+      })
+    : () => {};
+}
+
 function renderMarket() {
   const el = $('#market');
   const sessions = active()?.sessions;
   el.hidden = !sessions;
+  watchMarketTicker(sessions ? active().symbol : '');
   if (!sessions) return;
   const now = Date.now();
   const { phase, changesAt, nextOpen } = marketState(sessions, now);
@@ -414,6 +435,18 @@ function renderMarket() {
     phase === 'pre' || phase === 'post'
       ? `Extended hours trading. ${phase === 'pre' ? 'Regular session opens' : 'Extended hours end'} in ${until(changesAt)}.`
       : `US market ${phase === 'open' ? 'open' : 'closed'}`;
+  const ext = marketTicker ? extendedQuote(sessions, marketTicker, now) : null;
+  const extEl = el.querySelector<HTMLElement>('.ext')!;
+  extEl.hidden = !ext;
+  if (!ext) return;
+  const sign = ext.change >= 0 ? '+' : '';
+  extEl.firstElementChild!.textContent = `${ext.label} ${formatPrice(ext.price, pricePrecision(ext.price))}`;
+  const pct = extEl.querySelector('b')!;
+  pct.textContent = `${sign}${ext.changePct.toFixed(2)}%`;
+  pct.className = ext.change >= 0 ? 'up' : 'down';
+  extEl.title = `${ext.label}: ${sign}${formatPrice(ext.change, pricePrecision(ext.price))} (${sign}${ext.changePct.toFixed(2)}%) from the ${
+    ext.label === 'Pre-market' ? 'previous' : 'regular'
+  } close`;
 }
 setInterval(renderMarket, 30_000);
 

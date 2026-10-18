@@ -162,7 +162,7 @@ export class StockHub {
     this.pendingTrades.push(trade);
     const quote = this.quotes.get(trade.s);
     if (quote && quote.p !== trade.p) {
-      const next = { ...quote, p: trade.p };
+      const next = { ...quote, p: trade.p, t: trade.t };
       this.quotes.set(trade.s, next);
       this.pendingQuotes.set(trade.s, next);
     }
