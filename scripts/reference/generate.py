@@ -1,0 +1,361 @@
+import json
+import math
+import sys
+
+import numpy as np
+import talib
+
+FIX = sys.argv[1] if len(sys.argv) > 1 else 'src/indicators/fixtures'
+DAY = 86_400_000
+WARMUP = 300
+nan = np.nan
+
+
+def load(name):
+    fx = json.load(open(f'{FIX}/{name}.json'))
+    a = np.array(fx['rows'], dtype=float)
+    return fx, a[:, 0], a[:, 1], a[:, 2], a[:, 3], a[:, 4], a[:, 5]
+
+
+def first(x):
+    idx = np.where(np.isfinite(x))[0]
+    return int(idx[0]) if len(idx) else -1
+
+
+def rma(x, n):
+    out = np.full(len(x), nan)
+    s = first(x)
+    if s < 0 or len(x) - s < n:
+        return out
+    prev = np.mean(x[s:s + n])
+    out[s + n - 1] = prev
+    for i in range(s + n, len(x)):
+        prev = (prev * (n - 1) + x[i]) / n
+        out[i] = prev
+    return out
+
+
+def ema(x, n):
+    out = np.full(len(x), nan)
+    s = first(x)
+    if s < 0 or len(x) - s < n:
+        return out
+    k = 2 / (n + 1)
+    prev = np.mean(x[s:s + n])
+    out[s + n - 1] = prev
+    for i in range(s + n, len(x)):
+        prev = x[i] * k + prev * (1 - k)
+        out[i] = prev
+    return out
+
+
+def rolling(x, n, f):
+    out = np.full(len(x), nan)
+    s = first(x)
+    for i in range(max(s, 0) + n - 1, len(x)):
+        out[i] = f(x[i - n + 1:i + 1])
+    return out
+
+
+def sma(x, n):
+    return rolling(x, n, np.mean)
+
+
+def wma(x, n):
+    w = np.arange(1, n + 1)
+    return rolling(x, n, lambda win: np.dot(win, w) / w.sum())
+
+
+def tr_pine(h, l, c):
+    tr = np.empty(len(c))
+    tr[0] = h[0] - l[0]
+    for i in range(1, len(c)):
+        tr[i] = max(h[i] - l[i], abs(h[i] - c[i - 1]), abs(l[i] - c[i - 1]))
+    return tr
+
+
+def lag(x, n):
+    out = np.full(len(x), nan)
+    out[n:] = x[:len(x) - n]
+    return out
+
+
+def linreg(x, n):
+    k = np.arange(n)
+    def f(win):
+        slope, intercept = np.polyfit(k, win, 1)
+        return intercept + slope * (n - 1)
+    return rolling(x, n, f)
+
+
+def supertrend(h, l, c, period, mult):
+    atr = rma(tr_pine(h, l, c), period)
+    hl2 = (h + l) / 2
+    line = np.full(len(c), nan)
+    direction = np.zeros(len(c))
+    upper = lower = nan
+    trend = 1
+    for i in range(len(c)):
+        if not np.isfinite(atr[i]):
+            continue
+        bu, bl = hl2[i] + mult * atr[i], hl2[i] - mult * atr[i]
+        if not np.isfinite(upper):
+            upper, lower = bu, bl
+        else:
+            upper = bu if (bu < upper or c[i - 1] > upper) else upper
+            lower = bl if (bl > lower or c[i - 1] < lower) else lower
+        if trend == -1 and c[i] > upper:
+            trend = 1
+        elif trend == 1 and c[i] < lower:
+            trend = -1
+        direction[i] = trend
+        line[i] = lower if trend == 1 else upper
+    return line, direction
+
+
+def chandelier(h, l, c, n, mult):
+    a = mult * rma(tr_pine(h, l, c), n)
+    hh, ll = talib.MAX(h, n), talib.MIN(l, n)
+    out_long, out_short = np.full(len(c), nan), np.full(len(c), nan)
+    long_stop = short_stop = nan
+    direction, prev_close = 1, nan
+    for i in range(len(c)):
+        long = hh[i] - a[i]
+        short = ll[i] + a[i]
+        if np.isfinite(long_stop) and prev_close > long_stop:
+            long = max(long, long_stop)
+        if np.isfinite(short_stop) and prev_close < short_stop:
+            short = min(short, short_stop)
+        d = 1 if c[i] > short_stop else -1 if c[i] < long_stop else direction
+        long_stop, short_stop, direction, prev_close = long, short, d, c[i]
+        if d == 1:
+            out_long[i] = long
+        else:
+            out_short[i] = short
+    return out_long, out_short
+
+
+def fisher(h, l, n):
+    hl2 = (h + l) / 2
+    hh, ll = talib.MAX(hl2, n), talib.MIN(hl2, n)
+    f_out, t_out = np.full(len(h), nan), np.full(len(h), nan)
+    value, fish = 0.0, nan
+    for i in range(len(h)):
+        if not np.isfinite(hh[i]):
+            continue
+        pos = 0.0 if hh[i] == ll[i] else (hl2[i] - ll[i]) / (hh[i] - ll[i]) - 0.5
+        v = 0.66 * pos + 0.67 * value
+        v = 0.999 if v > 0.99 else -0.999 if v < -0.99 else v
+        f = 0.5 * math.log((1 + v) / (1 - v)) + 0.5 * (0 if not np.isfinite(fish) else fish)
+        f_out[i], t_out[i] = f, fish
+        value, fish = v, f
+    return f_out, t_out
+
+
+def alma(x, n, offset, sigma):
+    m = offset * (n - 1)
+    s = n / sigma
+    w = np.exp(-((np.arange(n) - m) ** 2) / (2 * s * s))
+    return rolling(x, n, lambda win: np.dot(win, w) / w.sum())
+
+
+def mcginley(x, n):
+    seed = ema(x, n)
+    out = np.full(len(x), nan)
+    prev = nan
+    for i in range(len(x)):
+        v = seed[i] if not np.isfinite(prev) else prev + (x[i] - prev) / (n * (x[i] / prev) ** 4)
+        out[i] = v
+        prev = v
+    return out
+
+
+def vwap_session(t, h, l, c, v):
+    out = np.empty(len(c))
+    session, pv, vol = None, 0.0, 0.0
+    for i in range(len(c)):
+        s = math.floor(t[i] / DAY)
+        if s != session:
+            session, pv, vol = s, 0.0, 0.0
+        tp = (h[i] + l[i] + c[i]) / 3
+        pv += tp * v[i]
+        vol += v[i]
+        out[i] = pv / vol if vol > 0 else tp
+    return out
+
+
+def floor_pivots(t, h, l, c, key):
+    names = ['r3', 'r2', 'r1', 'p', 's1', 's2', 's3']
+    out = {k: np.full(len(c), nan) for k in names}
+    cur_key = key(t[0])
+    partial = True
+    cur = [-math.inf, math.inf, nan]
+    prev = None
+    for i in range(len(c)):
+        k = key(t[i])
+        if k != cur_key:
+            prev = None if partial else cur
+            partial = False
+            cur_key, cur = k, [-math.inf, math.inf, nan]
+        cur = [max(cur[0], h[i]), min(cur[1], l[i]), c[i]]
+        if prev is None:
+            continue
+        ph, pl, pc = prev
+        p = (ph + pl + pc) / 3
+        rng = ph - pl
+        vals = {'p': p, 'r1': 2 * p - pl, 's1': 2 * p - ph, 'r2': p + rng, 's2': p - rng, 'r3': ph + 2 * (p - pl), 's3': pl - 2 * (ph - p)}
+        for name in names:
+            out[name][i] = vals[name]
+    return [out[name] for name in names]
+
+
+def pivots(x, left, right, beats):
+    found = []
+    for i in range(left, len(x) - right):
+        if all(beats(x[i], x[j]) for j in range(i - left, i + right + 1) if j != i):
+            found.append(i)
+    return found
+
+
+def cross_markers(fast, slow):
+    out = []
+    for i in range(1, len(fast)):
+        if fast[i - 1] <= slow[i - 1] and fast[i] > slow[i]:
+            out.append([i, 'below', 'Golden'])
+        elif fast[i - 1] >= slow[i - 1] and fast[i] < slow[i]:
+            out.append([i, 'above', 'Death'])
+    return out
+
+
+def references(name, interval_ms, t, o, h, l, c, v):
+    hl2, hlc3 = (h + l) / 2, (h + l + c) / 3
+    up, mid, lo = talib.BBANDS(c, 20, 2, 2)
+    macd, signal, hist = talib.MACD(c, 12, 26, 9)
+    slowk, slowd = talib.STOCH(h, l, c, 14, 3, 0, 3, 0)
+    fastk, fastd = talib.STOCHRSI(c, 14, 14, 3, 0)
+    aroon_down, aroon_up = talib.AROON(h, l, 14)
+    st_line, st_dir = supertrend(h, l, c, 10, 3)
+    tr = tr_pine(h, l, c)
+    tr_from1 = tr.copy()
+    tr_from1[0] = nan
+
+    sqz_center = ((talib.MAX(h, 20) + talib.MIN(l, 20)) / 2 + talib.SMA(c, 20)) / 2
+    ap = hlc3
+    esa = ema(ap, 10)
+    dev = ema(np.abs(ap - esa), 10)
+    wt1 = ema((ap - esa) / (0.015 * dev), 21)
+    wt2 = sma(wt1, 4)
+
+    vm_plus = np.abs(h - lag(l, 1))
+    vm_minus = np.abs(l - lag(h, 1))
+    sum14 = lambda x: rolling(x, 14, np.sum)
+    vi_plus = sum14(vm_plus) / sum14(tr_from1)
+    vi_minus = sum14(vm_minus) / sum14(tr_from1)
+
+    mfm = np.where(h == l, 0, ((c - l) - (h - c)) / np.where(h == l, 1, h - l))
+    diff = c - lag(c, 1)
+    ups = np.where(np.isfinite(diff), np.maximum(diff, 0), nan)
+    downs = np.where(np.isfinite(diff), np.maximum(-diff, 0), nan)
+    cmo_sum = rolling(ups, 9, np.sum), rolling(downs, 9, np.sum)
+
+    logret = np.log(c / lag(c, 1))
+    hv_scale = 100 * math.sqrt(365 * DAY / interval_ms)
+
+    week = lambda ms: math.floor((ms + 3 * DAY) / (7 * DAY))
+    session = (lambda ms: math.floor(ms / DAY)) if interval_ms < DAY else week
+
+    conv = (talib.MAX(h, 9) + talib.MIN(l, 9)) / 2
+    base = (talib.MAX(h, 26) + talib.MIN(l, 26)) / 2
+    span_b = (talib.MAX(h, 52) + talib.MIN(l, 52)) / 2
+
+    chand_long, chand_short = chandelier(h, l, c, 22, 3)
+    fish, trig = fisher(h, l, 9)
+    psar = talib.SAR(h, l, 0.02, 0.2)
+
+    def lagged_series(x, n):
+        return lag(x, n)
+
+    refs = {
+        'sma': ('TA-Lib SMA', [talib.SMA(c, 20)]),
+        'ema': ('TA-Lib EMA', [talib.EMA(c, 20)]),
+        'wma': ('TA-Lib WMA', [talib.WMA(c, 20)]),
+        'hma': ('Python HMA (WMA via TA-Lib)', [talib.WMA(2 * talib.WMA(c, 4) - talib.WMA(c, 9), 3)]),
+        'dema': ('TA-Lib DEMA', [talib.DEMA(c, 20)]),
+        'tema': ('TA-Lib TEMA', [talib.TEMA(c, 20)]),
+        'rma': ('Python Wilder RMA', [rma(c, 14)]),
+        'zlema': ('Python ZLEMA', [ema(2 * c - lag(c, 9), 20)]),
+        'lsma': ('TA-Lib LINEARREG', [talib.LINEARREG(c, 25)]),
+        'mcginley': ('Python McGinley', [mcginley(c, 14)]),
+        'vwma': ('Python VWMA', [rolling(c * v, 20, np.sum) / rolling(v, 20, np.sum)]),
+        'kama': ('TA-Lib KAMA', [talib.KAMA(c, 10)]),
+        'alma': ('Python ALMA', [alma(c, 9, 0.85, 6)]),
+        'macross': ('TA-Lib SMA 50/200', [talib.SMA(c, 50), talib.SMA(c, 200)]),
+        'ribbon': ('TA-Lib EMA x6', [talib.EMA(c, n) for n in [8, 13, 21, 34, 55, 89]]),
+        'supertrend': ('Python SuperTrend', [np.where(st_dir == 1, st_line, nan), np.where(st_dir == -1, st_line, nan)]),
+        'psar': ('TA-Lib SAR', [psar]),
+        'ichimoku': ('Python Ichimoku (TA-Lib MAX/MIN)', [conv, base, c, (conv + base) / 2, span_b]),
+        'chandelier': ('Python Chandelier Exit', [chand_long, chand_short]),
+        'bb': ('TA-Lib BBANDS', [up, mid, lo]),
+        'keltner': ('Python Keltner (TA-Lib EMA)', [talib.EMA(c, 20) + 2 * rma(tr, 10), talib.EMA(c, 20), talib.EMA(c, 20) - 2 * rma(tr, 10)]),
+        'donchian': ('TA-Lib MAX/MIN', [talib.MAX(h, 20), (talib.MAX(h, 20) + talib.MIN(l, 20)) / 2, talib.MIN(l, 20)]),
+        'vwap': ('Python session VWAP', [vwap_session(t, h, l, c, v)]),
+        'rsi': ('TA-Lib RSI', [talib.RSI(c, 14)]),
+        'macd': ('TA-Lib MACD', [hist, macd, signal]),
+        'stoch': ('TA-Lib STOCH', [slowk, slowd]),
+        'stochrsi': ('TA-Lib STOCHRSI', [fastd, talib.SMA(fastd, 3)]),
+        'cci': ('TA-Lib CCI', [talib.CCI(h, l, c, 20)]),
+        'willr': ('TA-Lib WILLR', [talib.WILLR(h, l, c, 14)]),
+        'ao': ('TA-Lib SMA on hl2', [talib.SMA(hl2, 5) - talib.SMA(hl2, 34)]),
+        'mom': ('TA-Lib MOM', [talib.MOM(c, 10)]),
+        'roc': ('TA-Lib ROC', [talib.ROC(c, 9)]),
+        'trix': ('Python TRIX (TA-Lib EMA on log)', [10_000 * (lambda e: e - lag(e, 1))(talib.EMA(talib.EMA(talib.EMA(np.log(c), 18), 18), 18))]),
+        'cmo': ('Python CMO (sum form)', [np.where(cmo_sum[0] + cmo_sum[1] == 0, 0, 100 * (cmo_sum[0] - cmo_sum[1]) / (cmo_sum[0] + cmo_sum[1]))]),
+        'uo': ('TA-Lib ULTOSC', [talib.ULTOSC(h, l, c, 7, 14, 28)]),
+        'fisher': ('Python Fisher (Ehlers)', [fish, trig]),
+        'squeeze': ('Python Squeeze momentum', [linreg(c - sqz_center, 20), None]),
+        'wavetrend': ('Python WaveTrend', [wt1 - wt2, wt1, wt2]),
+        'dmi': ('TA-Lib ADX/+DI/-DI', [talib.ADX(h, l, c, 14), talib.PLUS_DI(h, l, c, 14), talib.MINUS_DI(h, l, c, 14)]),
+        'aroon': ('TA-Lib AROON', [aroon_up, aroon_down]),
+        'vortex': ('Python Vortex', [vi_plus, vi_minus]),
+        'coppock': ('TA-Lib WMA of ROCs', [talib.WMA(talib.ROC(c, 14) + talib.ROC(c, 11), 10)]),
+        'obv': ('TA-Lib OBV, shifted to start at 0 like Pine', [talib.OBV(c, v) - v[0]]),
+        'mfi': ('TA-Lib MFI', [talib.MFI(h, l, c, v, 14)]),
+        'cmf': ('Python CMF', [rolling(mfm * v, 20, np.sum) / rolling(v, 20, np.sum)]),
+        'ad': ('TA-Lib AD', [talib.AD(h, l, c, v)]),
+        'atr': ('TA-Lib ATR', [talib.ATR(h, l, c, 14)]),
+        'bbpct': ('TA-Lib BBANDS %B', [(c - lo) / (up - lo)]),
+        'bbw': ('TA-Lib BBANDS width', [100 * (up - lo) / mid]),
+        'hv': ('Python HV (numpy std)', [hv_scale * rolling(logret, 10, np.std)]),
+        'floor': ('Python floor pivots', floor_pivots(t, h, l, c, session)),
+    }
+    return refs, {
+        'swings': ('Python pivots 10/10', sorted([[i, 'above', ''] for i in pivots(h, 10, 10, lambda a, b: a > b)] + [[i, 'below', ''] for i in pivots(l, 10, 10, lambda a, b: a < b)])),
+        'macross': ('Python SMA crossings', cross_markers(talib.SMA(c, 50), talib.SMA(c, 200))),
+        'supertrend': ('Python SuperTrend flips', [[i, 'below' if st_dir[i] == 1 else 'above', 'Buy' if st_dir[i] == 1 else 'Sell'] for i in range(1, len(c)) if st_dir[i - 1] != 0 and st_dir[i] != st_dir[i - 1]]),
+    }
+
+
+
+SEEDED = {'macd', 'atr', 'dmi'}
+SAMPLE_EVERY = 7
+
+
+def rounded(x):
+    return None if not math.isfinite(x) else float(f'{x:.12g}')
+
+
+for name in ['btcusdt-1h', 'dogeusdt-1d']:
+    fx, t, o, h, l, c, v = load(name)
+    interval_ms = {'1h': 3_600_000, '1d': DAY}[fx['interval']]
+    refs, marker_refs = references(name, interval_ms, t, o, h, l, c, v)
+    out = {'warmup': WARMUP, 'seeded': sorted(SEEDED), 'series': {}, 'markers': {}, 'sources': {}}
+    for ind_id, (source, series) in refs.items():
+        start = WARMUP if ind_id in SEEDED else 0
+        idx = list(range(start, len(c), SAMPLE_EVERY))
+        out['sources'][ind_id] = source
+        out['series'][ind_id] = [None if s is None else {'index': idx, 'values': [rounded(float(s[i])) for i in idx]} for s in series]
+    for ind_id, (source, markers) in marker_refs.items():
+        out['markers'][ind_id] = sorted(markers)
+        out['sources'].setdefault(ind_id, source)
+    json.dump(out, open(f'{FIX}/reference-{name}.json', 'w'), separators=(',', ':'))
+    print(name, 'reference written')

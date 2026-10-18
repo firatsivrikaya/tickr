@@ -12,6 +12,7 @@ export function pricePrecision(price: number) {
 
 export function formatPrice(price: number, precision: number) {
   if (!Number.isFinite(price)) return '—';
+  if (Math.abs(price) < 0.5 * 10 ** -precision) price = 0;
   return price.toLocaleString('en-US', { minimumFractionDigits: precision, maximumFractionDigits: precision });
 }
 

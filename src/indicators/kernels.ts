@@ -568,17 +568,17 @@ export class SuperTrend {
   }
 }
 
+// Wilder's Parabolic SAR, in TA-Lib's form: the SAR for a bar is clamped against the two prior bars'
+// range before that bar is tested for a reversal, the opening direction follows the first bar's
+// dominant directional move, and the first step clamps against that bar alone.
 export class Psar {
   private bars = 0;
-  private below = true;
+  private long = true;
   private sar = NaN;
   private ep = NaN;
   private af = 0;
   private h1 = NaN;
   private l1 = NaN;
-  private h2 = NaN;
-  private l2 = NaN;
-  private c1 = NaN;
   isBelow = true;
 
   constructor(
@@ -588,60 +588,41 @@ export class Psar {
   ) {}
 
   step(c: Bar, commit: boolean) {
-    let below = this.below;
-    let sar = this.sar;
-    let ep = this.ep;
-    let af = this.af;
+    let { long, sar, ep, af } = this;
     let v = NaN;
-    if (this.bars > 0) {
-      let flipped = false;
-      if (this.bars === 1) {
-        below = c.close > this.c1;
-        ep = below ? c.high : c.low;
-        sar = below ? this.l1 : this.h1;
-        af = this.start;
-        flipped = true;
+    if (this.bars === 1) {
+      const up = c.high - this.h1;
+      const down = this.l1 - c.low;
+      long = !(down > 0 && down > up);
+      ep = long ? c.high : c.low;
+      sar = long ? this.l1 : this.h1;
+      af = this.start;
+    }
+    if (this.bars >= 1) {
+      const [h1, l1] = this.bars === 1 ? [c.high, c.low] : [this.h1, this.l1];
+      if (long && c.low <= sar) {
+        long = false;
+        v = Math.max(ep, h1, c.high);
+        [ep, af] = [c.low, this.start];
+        sar = Math.max(v + af * (ep - v), h1, c.high);
+      } else if (!long && c.high >= sar) {
+        long = true;
+        v = Math.min(ep, l1, c.low);
+        [ep, af] = [c.high, this.start];
+        sar = Math.min(v + af * (ep - v), l1, c.low);
+      } else {
+        v = sar;
+        if (long && c.high > ep) [ep, af] = [c.high, Math.min(af + this.inc, this.max)];
+        if (!long && c.low < ep) [ep, af] = [c.low, Math.min(af + this.inc, this.max)];
+        sar = v + af * (ep - v);
+        sar = long ? Math.min(sar, l1, c.low) : Math.max(sar, h1, c.high);
       }
-      sar += af * (ep - sar);
-      if (below && sar > c.low) {
-        flipped = true;
-        below = false;
-        sar = Math.max(c.high, ep);
-        ep = c.low;
-        af = this.start;
-      } else if (!below && sar < c.high) {
-        flipped = true;
-        below = true;
-        sar = Math.min(c.low, ep);
-        ep = c.high;
-        af = this.start;
-      }
-      if (!flipped && below && c.high > ep) {
-        ep = c.high;
-        af = Math.min(af + this.inc, this.max);
-      } else if (!flipped && !below && c.low < ep) {
-        ep = c.low;
-        af = Math.min(af + this.inc, this.max);
-      }
-      const twoBack = this.bars > 1;
-      sar = below
-        ? Math.min(sar, this.l1, twoBack ? this.l2 : this.l1)
-        : Math.max(sar, this.h1, twoBack ? this.h2 : this.h1);
-      v = sar;
     }
     if (commit) {
-      this.below = below;
-      this.sar = sar;
-      this.ep = ep;
-      this.af = af;
-      this.h2 = this.h1;
-      this.l2 = this.l1;
-      this.h1 = c.high;
-      this.l1 = c.low;
-      this.c1 = c.close;
+      Object.assign(this, { long, sar, ep, af, h1: c.high, l1: c.low });
       this.bars++;
     }
-    this.isBelow = below;
+    this.isBelow = long;
     return v;
   }
 }

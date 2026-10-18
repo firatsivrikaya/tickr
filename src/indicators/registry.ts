@@ -735,8 +735,8 @@ const MOMENTUM: IndicatorDef[] = [
       return {
         step(c, commit) {
           const pc = prev.step(c.close, commit);
-          const low = Number.isNaN(pc) ? c.low : Math.min(c.low, pc);
-          const range = (Number.isNaN(pc) ? c.high : Math.max(c.high, pc)) - low;
+          const low = Math.min(c.low, pc);
+          const range = Math.max(c.high, pc) - low;
           const bp = c.close - low;
           const a1 = bp1.step(bp, commit) / tr1.step(range, commit);
           const a2 = bp2.step(bp, commit) / tr2.step(range, commit);
@@ -767,7 +767,8 @@ const MOMENTUM: IndicatorDef[] = [
           const l = ll.step(hl2(c), commit);
           if (Number.isNaN(h)) return { values: [NaN, NaN] };
           const pos = h === l ? 0 : (hl2(c) - l) / (h - l) - 0.5;
-          const v = Math.max(-0.999, Math.min(0.999, 0.66 * pos + 0.67 * value));
+          const raw = 0.66 * pos + 0.67 * value;
+          const v = raw > 0.99 ? 0.999 : raw < -0.99 ? -0.999 : raw;
           const f = 0.5 * Math.log((1 + v) / (1 - v)) + 0.5 * (Number.isNaN(fish) ? 0 : fish);
           const trigger = fish;
           if (commit) [value, fish] = [v, f];

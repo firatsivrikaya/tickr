@@ -126,27 +126,31 @@ describe('streaming kernels match naive window scans, with interleaved previews'
 
 describe('Psar', () => {
   function reference(bars: Bar[], start: number, inc: number, max: number) {
-    const out: number[] = [];
-    let [below, sar, ep, af] = [true, NaN, NaN, 0];
-    bars.forEach((c, n) => {
-      if (n === 0) return out.push(NaN);
-      const [p1, p2] = [bars[n - 1], bars[n - 2]];
-      let flipped = false;
-      if (n === 1) {
-        below = c.close > p1.close;
-        ep = below ? c.high : c.low;
-        sar = below ? p1.low : p1.high;
+    const out: number[] = [NaN];
+    const down = bars[0].low - bars[1].low;
+    let long = !(down > 0 && down > bars[1].high - bars[0].high);
+    let ep = long ? bars[1].high : bars[1].low;
+    let sar = long ? bars[0].low : bars[0].high;
+    let af = start;
+    for (let n = 1; n < bars.length; n++) {
+      const [c, p] = [bars[n], n === 1 ? bars[n] : bars[n - 1]];
+      const reverses = long ? c.low <= sar : c.high >= sar;
+      if (reverses) {
+        sar = long ? Math.max(ep, p.high, c.high) : Math.min(ep, p.low, c.low);
+        long = !long;
+        out.push(sar);
+        ep = long ? c.high : c.low;
         af = start;
-        flipped = true;
+      } else {
+        out.push(sar);
+        if (long ? c.high > ep : c.low < ep) {
+          ep = long ? c.high : c.low;
+          af = Math.min(af + inc, max);
+        }
       }
       sar += af * (ep - sar);
-      if (below && sar > c.low) [flipped, below, sar, ep, af] = [true, false, Math.max(c.high, ep), c.low, start];
-      else if (!below && sar < c.high) [flipped, below, sar, ep, af] = [true, true, Math.min(c.low, ep), c.high, start];
-      if (!flipped && below && c.high > ep) [ep, af] = [c.high, Math.min(af + inc, max)];
-      if (!flipped && !below && c.low < ep) [ep, af] = [c.low, Math.min(af + inc, max)];
-      sar = below ? Math.min(sar, p1.low, (p2 ?? p1).low) : Math.max(sar, p1.high, (p2 ?? p1).high);
-      out.push(sar);
-    });
+      sar = long ? Math.min(sar, p.low, c.low) : Math.max(sar, p.high, c.high);
+    }
     return out;
   }
 
