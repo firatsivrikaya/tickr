@@ -30,6 +30,29 @@ export interface WireSession {
   post: string;
 }
 
+export type ScreenerList = 'active' | 'gainers' | 'losers';
+
+// A screener row: symbol, exchange, company name, last price, previous close, day high and low, dollar volume, and
+// which of Alpaca's lists (most active, top gainers, top losers) it came from.
+export interface WireScreenerRow {
+  s: string;
+  x: string;
+  n: string;
+  p: number;
+  pc: number;
+  h: number;
+  l: number;
+  dv: number;
+  lists: ScreenerList[];
+}
+
+export interface WireScreener {
+  // Time of the newest trade in the data; far behind the clock means the market is closed.
+  asOf: number;
+  delayedMinutes: number;
+  rows: WireScreenerRow[];
+}
+
 export interface WireAsset {
   s: string;
   n: string;

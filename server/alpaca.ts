@@ -1,4 +1,13 @@
-import { TIMEFRAMES, type WireAsset, type WireBar, type WireQuote, type WireSession } from '../shared/stocks.ts';
+import {
+  TIMEFRAMES,
+  type ScreenerList,
+  type WireAsset,
+  type WireBar,
+  type WireQuote,
+  type WireScreener,
+  type WireScreenerRow,
+  type WireSession,
+} from '../shared/stocks.ts';
 import { newYorkDay } from '../src/data/sessions.ts';
 import type { StockConfig } from './config.ts';
 import { HttpError } from './http.ts';
@@ -11,6 +20,8 @@ const SNAPSHOT_BATCH = 200;
 const MAX_BAR_PAGES = 4;
 const ASSET_TTL = 12 * 60 * MINUTE;
 const SEARCHABLE_EXCHANGES = new Set(['NASDAQ', 'NYSE', 'ARCA', 'AMEX', 'BATS']);
+// Every browser tab shares one screener refresh: 3 list calls plus a snapshot call per 200 symbols.
+const SCREENER_TTL = 30_000;
 
 interface RawBar {
   t: string;
@@ -19,6 +30,7 @@ interface RawBar {
   l: number;
   c: number;
   v: number;
+  vw?: number;
 }
 
 export interface RawSnapshot {
@@ -80,11 +92,59 @@ export function previousClose(snapshot: RawSnapshot, now: number) {
   return sameSession ? (snapshot.prevDailyBar?.c ?? daily.o) : daily.c;
 }
 
+export interface ScreenerLists {
+  active: string[];
+  gainers: string[];
+  losers: string[];
+}
+
+// Joins Alpaca's screener lists with snapshots. Symbols outside the tradable asset list (and so not chartable here)
+// are dropped. Dollar volume uses the day's volume-weighted price when Alpaca provides it.
+export function buildScreener(
+  lists: ScreenerLists,
+  snapshots: Record<string, RawSnapshot>,
+  assets: Map<string, WireAsset>,
+  now: number,
+): { rows: WireScreenerRow[]; asOf: number } {
+  const tags = new Map<string, ScreenerList[]>();
+  for (const name of ['active', 'gainers', 'losers'] as const) {
+    for (const s of lists[name]) {
+      const list = tags.get(s) ?? [];
+      if (!list.includes(name)) list.push(name);
+      tags.set(s, list);
+    }
+  }
+  const rows: WireScreenerRow[] = [];
+  let asOf = 0;
+  for (const [s, listed] of tags) {
+    const snap = snapshots[s];
+    const asset = assets.get(s);
+    const daily = snap?.dailyBar;
+    const p = snap?.latestTrade?.p ?? daily?.c;
+    if (!asset || !daily || p === undefined) continue;
+    const traded = snap.latestTrade ? Date.parse(snap.latestTrade.t) : Date.parse(daily.t);
+    if (traded > asOf) asOf = traded;
+    rows.push({
+      s,
+      x: asset.x,
+      n: asset.n,
+      p,
+      pc: previousClose(snap, now),
+      h: daily.h,
+      l: daily.l,
+      dv: daily.v * (daily.vw ?? daily.c),
+      lists: listed,
+    });
+  }
+  return { rows, asOf };
+}
+
 export class AlpacaClient {
   private readonly config: StockConfig;
   private assets: { at: number; list: WireAsset[] } | null = null;
   private assetsRequest: Promise<WireAsset[]> | null = null;
   private readonly calendars = new Map<number, { at: number; days: Promise<WireSession[]> }>();
+  private screenerCache: { at: number; data: Promise<WireScreener> } | null = null;
 
   constructor(config: StockConfig) {
     this.config = config;
@@ -153,6 +213,46 @@ export class AlpacaClient {
       }
     }
     return out;
+  }
+
+  screener(): Promise<WireScreener> {
+    const cached = this.screenerCache;
+    if (cached && Date.now() - cached.at < SCREENER_TTL) return cached.data;
+    const data = this.loadScreener();
+    this.screenerCache = { at: Date.now(), data };
+    data.catch(() => {
+      if (this.screenerCache?.data === data) this.screenerCache = null;
+    });
+    return data;
+  }
+
+  private async loadScreener(): Promise<WireScreener> {
+    const base = `${this.config.dataUrl}/v1beta1/screener/stocks`;
+    type Actives = { most_actives: { symbol: string }[] };
+    type Movers = { gainers: { symbol: string }[]; losers: { symbol: string }[] };
+    const [byVolume, byTrades, movers, assetList] = await Promise.all([
+      this.get<Actives>(`${base}/most-actives?by=volume&top=100`),
+      this.get<Actives>(`${base}/most-actives?by=trades&top=100`),
+      this.get<Movers>(`${base}/movers?top=50`),
+      this.assetList(),
+    ]);
+    const lists: ScreenerLists = {
+      active: [...byVolume.most_actives, ...byTrades.most_actives].map((a) => a.symbol),
+      gainers: movers.gainers.map((m) => m.symbol),
+      losers: movers.losers.map((m) => m.symbol),
+    };
+    const assets = new Map(assetList.map((a) => [a.s, a]));
+    const symbols = [...new Set([...lists.active, ...lists.gainers, ...lists.losers])].filter((s) => assets.has(s));
+    // The free plan's consolidated feed is 15 minutes behind, but its volume covers every exchange; the free
+    // real-time feed (IEX) sees only a few percent of it, which would make dollar volumes meaningless.
+    const feed = this.config.feed === 'sip' ? 'sip' : 'delayed_sip';
+    const snapshots: Record<string, RawSnapshot> = {};
+    for (let i = 0; i < symbols.length; i += SNAPSHOT_BATCH) {
+      const query = new URLSearchParams({ symbols: symbols.slice(i, i + SNAPSHOT_BATCH).join(','), feed });
+      Object.assign(snapshots, await this.get<Record<string, RawSnapshot>>(`${this.config.dataUrl}/v2/stocks/snapshots?${query}`));
+    }
+    const { rows, asOf } = buildScreener(lists, snapshots, assets, Date.now());
+    return { asOf, delayedMinutes: feed === 'sip' ? 0 : 15, rows };
   }
 
   async search(query: string): Promise<WireAsset[]> {

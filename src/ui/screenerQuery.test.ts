@@ -24,10 +24,39 @@ const rows = [
   row('DEADUSDT', 'USDT', 50, 2e5, 0.4),
   row('ETHBTC', 'BTC', 1, 3e7, 0.7),
 ];
-const query = (q: Partial<ScreenerQuery>): ScreenerQuery => ({ quote: 'USDT', text: '', minVolume: 1e6, sort: 'changePct', dir: -1, ...q });
+const query = (q: Partial<ScreenerQuery>): ScreenerQuery => ({
+  quote: 'USDT',
+  list: '',
+  text: '',
+  minVolume: 1e6,
+  sort: 'changePct',
+  dir: -1,
+  ...q,
+});
 const tickers = (q: Partial<ScreenerQuery>) => applyQuery(rows, query(q)).map((r) => r.ticker);
 
 describe('applyQuery', () => {
+  it('filters US stocks by source list, with the list sort applied', () => {
+    const stock = (ticker: string, lists: string[], changePct: number, volumeUsd: number) => ({
+      ...row(ticker, '', changePct, volumeUsd),
+      base: ticker,
+      quote: 'NASDAQ',
+      lists,
+    });
+    const us = [
+      stock('NVDA', ['active'], -1.4, 26e9),
+      stock('HODO', ['active', 'gainers'], 38, 9e8),
+      stock('GUTS', ['losers'], -62.7, 4e6),
+      stock('TINY', ['gainers'], 133, 2e3),
+    ];
+    const pick = (q: Partial<ScreenerQuery>) => applyQuery(us, query({ quote: '', ...q })).map((r) => r.ticker);
+    expect(pick({ list: 'active', sort: 'volumeUsd' })).toEqual(['NVDA', 'HODO']);
+    // The $2K penny warrant stays hidden behind the default $1M volume floor.
+    expect(pick({ list: 'gainers' })).toEqual(['HODO']);
+    expect(pick({ list: 'losers', dir: 1 })).toEqual(['GUTS']);
+    expect(pick({ list: '', minVolume: 0 })).toEqual(['TINY', 'HODO', 'NVDA', 'GUTS']);
+  });
+
   it('filters by quote and minimum dollar volume, then sorts', () => {
     expect(tickers({})).toEqual(['PEPEUSDT', 'BTCUSDT', 'ETHUSDT']);
     expect(tickers({ minVolume: 0 })).toEqual(['DEADUSDT', 'PEPEUSDT', 'BTCUSDT', 'ETHUSDT']);

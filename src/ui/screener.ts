@@ -1,7 +1,8 @@
 import { formatPrice, pricePrecision } from '../chart/format';
-import type { ScreenerListener, ScreenerRow } from '../data/screener';
+import type { ScreenerInfo, ScreenerListener, ScreenerRow } from '../data/screener';
 import type { Market } from '../data/symbols';
 import type { ConnectionState } from '../data/types';
+import { STALE_AFTER_MS } from '../data/stocksScreener';
 import { showContextMenu } from './contextMenu';
 import { applyQuery, formatUsd, type ScreenerQuery, type ScreenerSortKey } from './screenerQuery';
 import { SYMBOL_DRAG_TYPE } from './watchlist';
@@ -33,8 +34,15 @@ const OVERSCAN = 6;
 const IDLE_STOP_MS = 30_000;
 const PREFS_KEY = 'tickr:screener:v1';
 const QUOTES = ['USDT', 'USDC', 'FDUSD', 'BTC', 'ETH', 'EUR', 'TRY', ''];
+// US stocks filter by the source's lists instead of a quote currency; each list brings its natural sort.
+const US_LISTS: [list: string, label: string, sort: ScreenerSortKey, dir: 1 | -1][] = [
+  ['active', 'Most active', 'volumeUsd', -1],
+  ['gainers', 'Gainers', 'changePct', -1],
+  ['losers', 'Losers', 'changePct', 1],
+  ['', 'All', 'volumeUsd', -1],
+];
 const SORT_KEYS: ScreenerSortKey[] = ['ticker', 'price', 'changePct', 'volumeUsd', 'range'];
-const DEFAULTS: Prefs = { market: 'crypto', quote: 'USDT', text: '', minVolume: 1e6, sort: 'volumeUsd', dir: -1 };
+const DEFAULTS: Prefs = { market: 'crypto', quote: 'USDT', list: 'active', text: '', minVolume: 1e6, sort: 'volumeUsd', dir: -1 };
 
 function loadPrefs(): Prefs {
   try {
@@ -43,6 +51,7 @@ function loadPrefs(): Prefs {
       ...DEFAULTS,
       market: saved.market === 'us' ? 'us' : 'crypto',
       quote: typeof saved.quote === 'string' && QUOTES.includes(saved.quote) ? saved.quote : DEFAULTS.quote,
+      list: typeof saved.list === 'string' && US_LISTS.some(([l]) => l === saved.list) ? saved.list : DEFAULTS.list,
       minVolume: typeof saved.minVolume === 'number' && saved.minVolume >= 0 ? saved.minVolume : DEFAULTS.minVolume,
       sort: saved.sort && SORT_KEYS.includes(saved.sort) ? saved.sort : DEFAULTS.sort,
       dir: saved.dir === 1 ? 1 : -1,
@@ -58,6 +67,17 @@ function savePrefs({ text: _, ...prefs }: Prefs) {
   } catch {}
 }
 
+const dayFormats = new Map<string, Intl.DateTimeFormat>();
+
+function tradingDay({ asOf, timeZone }: ScreenerInfo) {
+  let format = dayFormats.get(timeZone);
+  if (!format) {
+    format = new Intl.DateTimeFormat('en-US', { weekday: 'short', day: 'numeric', month: 'short', timeZone });
+    dayFormats.set(timeZone, format);
+  }
+  return format.format(asOf);
+}
+
 export class Screener {
   private readonly prefs = loadPrefs();
   private readonly list: HTMLElement;
@@ -70,6 +90,7 @@ export class Screener {
   private activeId: string | null = null;
   private state: ConnectionState | 'unsupported' = 'connecting';
   private stop: (() => void) | null = null;
+  private info: ScreenerInfo | null = null;
   private idleTimer: ReturnType<typeof setTimeout> | undefined;
   private frame = 0;
   private dirty = false;
@@ -104,19 +125,14 @@ export class Screener {
       this.refilter();
     });
     const quotes = root.querySelector<HTMLElement>('.sc-quotes')!;
-    quotes.replaceChildren(
-      ...QUOTES.map((q) => {
-        const b = document.createElement('button');
-        b.textContent = q || 'All';
-        b.dataset.quote = q;
-        b.setAttribute('role', 'radio');
-        return b;
-      }),
-    );
     quotes.addEventListener('click', (e) => {
-      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-quote]');
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-quote], [data-list]');
       if (!b) return;
-      this.prefs.quote = b.dataset.quote!;
+      if (b.dataset.quote !== undefined) this.prefs.quote = b.dataset.quote;
+      else {
+        const [list, , sort, dir] = US_LISTS.find(([l]) => l === b.dataset.list)!;
+        Object.assign(this.prefs, { list, sort, dir });
+      }
       this.persist();
       this.refilter();
     });
@@ -168,11 +184,13 @@ export class Screener {
   private restart() {
     this.halt();
     this.rows = [];
+    this.info = null;
     this.state = 'connecting';
     const stop = this.opts.start(
       this.prefs.market,
-      (rows) => {
+      (rows, _changed, info) => {
         this.rows = rows;
+        this.info = info ?? null;
         this.refilter();
       },
       (state) => {
@@ -191,9 +209,11 @@ export class Screener {
   }
 
   private refilter() {
-    this.view = applyQuery(this.rows, this.prefs);
+    const us = this.prefs.market === 'us';
+    this.view = applyQuery(this.rows, us ? { ...this.prefs, quote: '' } : { ...this.prefs, list: '' });
     this.spacer.style.height = `${this.view.length * ROW_H}px`;
-    this.list.classList.toggle('show-quote', !this.prefs.quote);
+    this.list.classList.toggle('show-quote', us || !this.prefs.quote);
+    this.list.classList.toggle('us', us);
     this.list.setAttribute('aria-rowcount', String(this.view.length));
     this.renderStatus();
     this.schedule();
@@ -208,8 +228,26 @@ export class Screener {
   }
 
   private renderControls() {
-    for (const b of this.root.querySelectorAll<HTMLElement>('.sc-quotes [data-quote]')) {
-      const on = b.dataset.quote === this.prefs.quote;
+    const us = this.prefs.market === 'us';
+    const chips = this.root.querySelector<HTMLElement>('.sc-quotes')!;
+    if (chips.dataset.market !== this.prefs.market) {
+      chips.dataset.market = this.prefs.market;
+      chips.setAttribute('aria-label', us ? 'List' : 'Quote currency');
+      const items: [key: 'quote' | 'list', value: string, label: string][] = us
+        ? US_LISTS.map(([l, label]) => ['list', l, label])
+        : QUOTES.map((q) => ['quote', q, q || 'All']);
+      chips.replaceChildren(
+        ...items.map(([key, value, label]) => {
+          const b = document.createElement('button');
+          b.textContent = label;
+          b.dataset[key] = value;
+          b.setAttribute('role', 'radio');
+          return b;
+        }),
+      );
+    }
+    for (const b of chips.querySelectorAll<HTMLElement>('[data-quote], [data-list]')) {
+      const on = us ? b.dataset.list === this.prefs.list : b.dataset.quote === this.prefs.quote;
       b.classList.toggle('active', on);
       b.setAttribute('aria-checked', String(on));
     }
@@ -221,22 +259,33 @@ export class Screener {
   }
 
   private renderStatus() {
-    const { state } = this;
+    const { state, info } = this;
+    const us = this.prefs.market === 'us';
+    const noun = us ? 'stocks' : 'pairs';
+    const shut = !!info && Date.now() - info.asOf > STALE_AFTER_MS + info.delayedMinutes * 60_000;
+    const count = `${this.view.length.toLocaleString('en-US')} of ${this.rows.length.toLocaleString('en-US')} ${noun}`;
     const text =
       state === 'unsupported'
         ? ''
         : !this.rows.length
           ? state === 'closed'
             ? 'Can’t reach the market. Retrying…'
-            : 'Loading every pair…'
+            : us
+              ? 'Loading US stocks…'
+              : 'Loading every pair…'
           : state === 'closed'
             ? 'Reconnecting. Prices may be stale'
-            : `${this.view.length.toLocaleString('en-US')} of ${this.rows.length.toLocaleString('en-US')} pairs`;
-    this.status.className = `sc-status ${state === 'open' && this.rows.length ? 'open' : state === 'closed' ? 'closed' : ''}`;
+            : shut
+              ? `${count} · Market closed · data from ${tradingDay(info)}`
+              : info?.delayedMinutes
+                ? `${count} · delayed ${info.delayedMinutes} min`
+                : count;
+    const live = state === 'open' && this.rows.length > 0 && !shut;
+    this.status.className = `sc-status ${live ? 'open' : state === 'closed' ? 'closed' : ''}`;
     this.status.querySelector('span')!.textContent = text;
     this.list.classList.toggle('stale', state === 'closed' && this.rows.length > 0);
     this.empty.hidden = state !== 'unsupported' && (this.view.length > 0 || this.rows.length === 0);
-    this.empty.textContent = state === 'unsupported' ? 'Screener covers crypto for now.' : 'No pairs match these filters.';
+    this.empty.textContent = state === 'unsupported' ? 'No screener for this market yet.' : `No ${noun} match these filters.`;
   }
 
   private renderWindow() {
@@ -296,8 +345,9 @@ export class Screener {
     }
     if (shown.id !== row.id) {
       slot.el.dataset.symbol = row.id;
+      slot.el.title = row.name ? `${row.name} · ${row.quote}` : '';
       slot.ticker.textContent = row.base;
-      slot.quote.textContent = row.quote ? `/${row.quote}` : '';
+      slot.quote.textContent = !row.quote ? '' : this.prefs.market === 'us' ? row.quote : `/${row.quote}`;
       shown.id = row.id;
     }
     const price = formatPrice(row.price, pricePrecision(row.price));

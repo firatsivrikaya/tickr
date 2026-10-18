@@ -1,7 +1,9 @@
 import type { StockStatus, WireAsset, WireBar, WireQuote, WireSession, WireTrade } from '../../shared/stocks';
 import { TradeAggregator } from './aggregate';
+import type { ScreenerListener } from './screener';
+import { startStocksScreener } from './stocksScreener';
 import { newYorkTime } from './sessions';
-import { symbolId, tickerOf, type SymbolInfo } from './symbols';
+import { symbolId, tickerOf, type Market, type SymbolInfo } from './symbols';
 import {
   FeedError,
   type Candle,
@@ -30,6 +32,11 @@ export class StocksFeed implements DataFeed {
   private readonly calendars = new Map<number, Promise<TradingSession[]>>();
 
   constructor(private readonly base = '/api/us') {}
+
+  screen(market: Market, onRows: ScreenerListener, onState?: (s: ConnectionState) => void) {
+    if (market !== 'us') return null;
+    return startStocksScreener({ fetch: (url) => fetch(url), url: `${this.base}/screener` }, onRows, onState);
+  }
 
   async sessions(_symbol: string, from: number, to: number) {
     const first = new Date(from).getUTCFullYear();

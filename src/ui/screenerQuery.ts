@@ -4,6 +4,8 @@ export type ScreenerSortKey = 'ticker' | 'price' | 'changePct' | 'volumeUsd' | '
 
 export interface ScreenerQuery {
   quote: string;
+  // A source list the row must belong to, such as 'gainers'; empty for any.
+  list: string;
   text: string;
   minVolume: number;
   sort: ScreenerSortKey;
@@ -13,7 +15,11 @@ export interface ScreenerQuery {
 export function applyQuery(rows: ScreenerRow[], q: ScreenerQuery): ScreenerRow[] {
   const text = q.text.trim().toUpperCase();
   const out = rows.filter(
-    (r) => (!q.quote || r.quote === q.quote) && (!text || r.ticker.includes(text)) && (q.minVolume <= 0 || r.volumeUsd >= q.minVolume),
+    (r) =>
+      (!q.quote || r.quote === q.quote) &&
+      (!q.list || !!r.lists?.includes(q.list)) &&
+      (!text || r.ticker.includes(text)) &&
+      (q.minVolume <= 0 || r.volumeUsd >= q.minVolume),
   );
   const { sort, dir } = q;
   if (sort === 'ticker') return out.sort((a, b) => dir * a.ticker.localeCompare(b.ticker));

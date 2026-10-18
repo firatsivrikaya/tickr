@@ -15,10 +15,21 @@ export interface ScreenerRow {
   volumeUsd: number;
   // Where the last price sits in the 24h range: 0 at the low, 1 at the high, NaN when the range is flat.
   range: number;
+  name?: string;
+  // Lists the source ranks the symbol in, such as 'active', 'gainers' or 'losers'.
+  lists?: string[];
+}
+
+export interface ScreenerInfo {
+  // Time of the newest trade behind the rows, and how far the source runs behind real time.
+  asOf: number;
+  delayedMinutes: number;
+  // The market's own time zone, for saying which trading day the data is from.
+  timeZone: string;
 }
 
 // `changed` lists the ids updated since the last call; null means a full snapshot.
-export type ScreenerListener = (rows: ScreenerRow[], changed: Set<string> | null) => void;
+export type ScreenerListener = (rows: ScreenerRow[], changed: Set<string> | null, info?: ScreenerInfo) => void;
 
 export type ScreenerStart = (onRows: ScreenerListener, onState?: (s: ConnectionState) => void) => () => void;
 

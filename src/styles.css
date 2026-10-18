@@ -1409,6 +1409,20 @@ select option {
   font-weight: 400;
 }
 
+.sc-list.us {
+  container-type: inline-size;
+}
+
+.sc-list.us .sc-sym .quote {
+  margin-left: 6px;
+}
+
+@container (max-width: 360px) {
+  .sc-list.us .sc-sym .quote {
+    display: none;
+  }
+}
+
 .sc-price,
 .sc-pct,
 .sc-vol {
