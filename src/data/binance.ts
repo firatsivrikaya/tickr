@@ -1,7 +1,10 @@
+import { CRYPTO_EXCHANGE, symbolId, tickerOf, type SymbolInfo } from './symbols';
 import type { Candle, ConnectionState, DataFeed, Interval, Ticker } from './types';
 
 const REST = 'https://api.binance.com/api/v3';
 const WS = 'wss://stream.binance.com:9443';
+const STREAMS_PER_SOCKET = 200;
+const QUOTES = ['USDT', 'USDC', 'FDUSD', 'BTC', 'ETH', 'EUR', 'TRY'];
 
 type RawKline = [number, string, string, string, string, string, ...unknown[]];
 
@@ -13,9 +16,21 @@ interface MiniTickerEvent {
   data: { s: string; c: string; o: string };
 }
 
+export const chunk = <T>(items: T[], size: number) =>
+  Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size));
+
+const ticker = (pair: string, price: number, open: number): Ticker => ({
+  symbol: symbolId(CRYPTO_EXCHANGE, pair),
+  price,
+  change: price - open,
+  changePct: open ? ((price - open) / open) * 100 : 0,
+});
+
 export class BinanceFeed implements DataFeed {
+  private pairs: Promise<string[]> | null = null;
+
   async fetchCandles(symbol: string, interval: Interval, opts: { endTime?: number; limit?: number } = {}) {
-    const params = new URLSearchParams({ symbol, interval, limit: String(opts.limit ?? 1000) });
+    const params = new URLSearchParams({ symbol: tickerOf(symbol), interval, limit: String(opts.limit ?? 1000) });
     if (opts.endTime !== undefined) params.set('endTime', String(opts.endTime));
     const res = await fetch(`${REST}/klines?${params}`);
     if (!res.ok) throw new Error(`Binance ${res.status}: ${await res.text()}`);
@@ -32,7 +47,7 @@ export class BinanceFeed implements DataFeed {
     onState?: (s: ConnectionState) => void,
   ) {
     return reconnectingSocket(
-      `${WS}/ws/${symbol.toLowerCase()}@kline_${interval}`,
+      `${WS}/ws/${tickerOf(symbol).toLowerCase()}@kline_${interval}`,
       (msg: KlineEvent) => {
         const k = msg.k;
         onCandle({ time: k.t, open: +k.o, high: +k.h, low: +k.l, close: +k.c, volume: +k.v });
@@ -42,24 +57,63 @@ export class BinanceFeed implements DataFeed {
   }
 
   subscribeTickers(symbols: string[], onTick: (t: Ticker) => void) {
-    if (symbols.length === 0) return () => {};
-    const streams = symbols.map((s) => `${s.toLowerCase()}@miniTicker`).join('/');
-    return reconnectingSocket(`${WS}/stream?streams=${streams}`, (msg: MiniTickerEvent) => {
-      const price = +msg.data.c;
-      const open = +msg.data.o;
-      onTick({ symbol: msg.data.s, price, changePct: open ? ((price - open) / open) * 100 : 0 });
-    });
+    const pairs = symbols.map(tickerOf);
+    if (pairs.length === 0) return () => {};
+    let closed = false;
+    void this.snapshot(pairs)
+      .then((tickers) => {
+        if (!closed) tickers.forEach(onTick);
+      })
+      .catch(() => {});
+    const sockets = chunk(pairs, STREAMS_PER_SOCKET).map((group) =>
+      reconnectingSocket(
+        `${WS}/stream?streams=${group.map((s) => `${s.toLowerCase()}@miniTicker`).join('/')}`,
+        (msg: MiniTickerEvent) => onTick(ticker(msg.data.s, +msg.data.c, +msg.data.o)),
+      ),
+    );
+    return () => {
+      closed = true;
+      sockets.forEach((unsubscribe) => unsubscribe());
+    };
   }
 
-  async listSymbols() {
+  async searchSymbols(query: string): Promise<SymbolInfo[]> {
+    this.pairs ??= this.listPairs().catch((e: unknown) => {
+      this.pairs = null;
+      throw e;
+    });
+    const q = query.trim().toUpperCase();
+    const rank = (p: string) => {
+      const quote = QUOTES.findIndex((suffix) => p.endsWith(suffix));
+      const base = quote < 0 ? p : p.slice(0, -QUOTES[quote].length);
+      return (p.startsWith(q) ? 0 : 1000) + (base === q ? 0 : 100) + (quote < 0 ? QUOTES.length : quote);
+    };
+    const matches = (await this.pairs).filter((p) => p.includes(q));
+    matches.sort((a, b) => rank(a) - rank(b) || a.length - b.length || a.localeCompare(b));
+    return matches.slice(0, 50).map((pair) => ({
+      id: symbolId(CRYPTO_EXCHANGE, pair),
+      ticker: pair,
+      exchange: CRYPTO_EXCHANGE,
+      market: 'crypto',
+    }));
+  }
+
+  private async listPairs() {
     const res = await fetch(`${REST}/ticker/price`);
     if (!res.ok) throw new Error(`Binance ${res.status}`);
     const rows = (await res.json()) as { symbol: string }[];
     return rows.map((r) => r.symbol).sort();
   }
+
+  private async snapshot(pairs: string[]) {
+    const res = await fetch(`${REST}/ticker/24hr?symbols=${encodeURIComponent(JSON.stringify(pairs))}`);
+    if (!res.ok) throw new Error(`Binance ${res.status}`);
+    const rows = (await res.json()) as { symbol: string; lastPrice: string; openPrice: string }[];
+    return rows.map((r) => ticker(r.symbol, +r.lastPrice, +r.openPrice));
+  }
 }
 
-function reconnectingSocket<T>(url: string, onMessage: (msg: T) => void, onState?: (s: ConnectionState) => void) {
+export function reconnectingSocket<T>(url: string, onMessage: (msg: T) => void, onState?: (s: ConnectionState) => void) {
   let ws: WebSocket | null = null;
   let closed = false;
   let attempt = 0;

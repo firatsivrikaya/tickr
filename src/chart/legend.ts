@@ -1,0 +1,137 @@
+export interface LegendText {
+  text: string;
+  color: string;
+}
+
+export interface LegendRow {
+  uid: string;
+  label: string;
+  hidden: boolean;
+  values: LegendText[];
+  top?: number;
+}
+
+export type LegendAction = 'toggle' | 'settings' | 'remove' | 'more';
+
+const ICONS: Record<LegendAction | 'hidden', string> = {
+  toggle: '<path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/>',
+  hidden: '<path d="M2 2l12 12M6.4 3.7A6.7 6.7 0 0 1 8 3.5C12.1 3.5 14.5 8 14.5 8a11 11 0 0 1-1.8 2.4M4.1 5A11 11 0 0 0 1.5 8S3.9 12.5 8 12.5a6.6 6.6 0 0 0 3-.7"/>',
+  settings: '<circle cx="8" cy="8" r="2"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"/>',
+  remove: '<path d="M4 4l8 8M12 4l-8 8"/>',
+  more: '<circle cx="3.5" cy="8" r=".9" class="fill"/><circle cx="8" cy="8" r=".9" class="fill"/><circle cx="12.5" cy="8" r=".9" class="fill"/>',
+};
+
+const TITLES: Record<LegendAction, string> = { toggle: 'Hide', settings: 'Settings', remove: 'Remove', more: 'More' };
+
+const icon = (name: LegendAction | 'hidden') => `<svg viewBox="0 0 16 16" aria-hidden="true">${ICONS[name]}</svg>`;
+
+interface RowElements {
+  el: HTMLDivElement;
+  label: HTMLSpanElement;
+  values: HTMLSpanElement;
+  toggle: HTMLButtonElement;
+  key: string;
+}
+
+export class Legend {
+  private readonly root: HTMLDivElement;
+  private readonly header: HTMLDivElement;
+  private readonly stack: HTMLDivElement;
+  private readonly rows = new Map<string, RowElements>();
+  private headerKey = '';
+
+  constructor(
+    container: HTMLElement,
+    onAction: (uid: string, action: LegendAction, x: number, y: number) => void,
+    onContextMenu: (uid: string, x: number, y: number) => void,
+  ) {
+    this.root = document.createElement('div');
+    this.root.className = 'legend';
+    this.header = document.createElement('div');
+    this.header.className = 'lg-header';
+    this.stack = document.createElement('div');
+    this.stack.className = 'lg-stack';
+    this.root.append(this.header, this.stack);
+    container.appendChild(this.root);
+
+    this.root.addEventListener('click', (e) => {
+      const button = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-act]');
+      const uid = button?.closest<HTMLElement>('[data-uid]')?.dataset.uid;
+      if (!button || !uid) return;
+      const r = button.getBoundingClientRect();
+      onAction(uid, button.dataset.act as LegendAction, r.left, r.bottom + 4);
+    });
+    this.root.addEventListener('contextmenu', (e) => {
+      const uid = (e.target as HTMLElement).closest<HTMLElement>('[data-uid]')?.dataset.uid;
+      if (!uid) return;
+      e.preventDefault();
+      onContextMenu(uid, e.clientX, e.clientY);
+    });
+  }
+
+  setHeader(parts: LegendText[]) {
+    const key = parts.map((p) => p.text + p.color).join('|');
+    if (key === this.headerKey) return;
+    this.headerKey = key;
+    this.header.replaceChildren(...parts.map(span));
+  }
+
+  setRows(rows: LegendRow[]) {
+    const seen = new Set<string>();
+    for (const row of rows) {
+      seen.add(row.uid);
+      const els = this.rows.get(row.uid) ?? this.createRow(row.uid);
+      const parent = row.top === undefined ? this.stack : this.root;
+      if (els.el.parentElement !== parent) parent.appendChild(els.el);
+      els.el.style.top = row.top === undefined ? '' : `${row.top}px`;
+      const key = `${row.label}|${row.hidden}|${row.values.map((v) => v.text + v.color).join('|')}`;
+      if (key === els.key) continue;
+      els.key = key;
+      els.label.textContent = row.label;
+      els.el.classList.toggle('hidden', row.hidden);
+      els.toggle.innerHTML = icon(row.hidden ? 'hidden' : 'toggle');
+      els.toggle.title = row.hidden ? 'Show' : 'Hide';
+      els.values.replaceChildren(...(row.hidden ? [] : row.values.map(span)));
+    }
+    for (const [uid, els] of this.rows) {
+      if (seen.has(uid)) continue;
+      els.el.remove();
+      this.rows.delete(uid);
+    }
+    let order = this.stack.firstElementChild;
+    for (const row of rows) {
+      if (row.top !== undefined) continue;
+      const el = this.rows.get(row.uid)!.el;
+      if (el !== order) this.stack.insertBefore(el, order);
+      order = el.nextElementSibling;
+    }
+  }
+
+  private createRow(uid: string): RowElements {
+    const el = document.createElement('div');
+    el.className = 'lg-row';
+    el.dataset.uid = uid;
+    el.innerHTML =
+      '<span class="lg-label"></span><span class="lg-values"></span><span class="lg-actions">' +
+      (['toggle', 'settings', 'remove', 'more'] as const)
+        .map((a) => `<button data-act="${a}" title="${TITLES[a]}" aria-label="${TITLES[a]}">${icon(a)}</button>`)
+        .join('') +
+      '</span>';
+    const els: RowElements = {
+      el,
+      label: el.querySelector('.lg-label')!,
+      values: el.querySelector('.lg-values')!,
+      toggle: el.querySelector('[data-act=toggle]')!,
+      key: '',
+    };
+    this.rows.set(uid, els);
+    return els;
+  }
+}
+
+function span(part: LegendText) {
+  const s = document.createElement('span');
+  s.textContent = part.text;
+  s.style.color = part.color;
+  return s;
+}

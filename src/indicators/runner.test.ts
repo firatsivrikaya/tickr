@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest';
+import type { Candle } from '../data/types';
+import { utcDay } from '../data/sessions';
+import { INDICATORS, defaultParams, type ComputeContext } from './registry';
+import { StudyRunner } from './runner';
+
+function randomCandles(n: number, seed = 1): Candle[] {
+  let s = seed;
+  const rand = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  let price = 100;
+  return Array.from({ length: n }, (_, i) => {
+    const open = price;
+    price = Math.max(1, price + (rand() - 0.5) * 4);
+    const high = Math.max(open, price) + rand() * 2;
+    const low = Math.min(open, price) - rand() * 2;
+    return { time: i * 3_600_000, open, high, low, close: price, volume: 100 + rand() * 900 };
+  });
+}
+
+function ticksFor(c: Candle): Candle[] {
+  const mid = (c.high + c.low) / 2;
+  return [
+    { ...c, high: c.open, low: c.open, close: c.open, volume: c.volume * 0.1 },
+    { ...c, high: Math.max(c.open, mid), low: Math.min(c.open, mid), close: mid, volume: c.volume * 0.5 },
+    c,
+  ];
+}
+
+const ctx: ComputeContext = { intervalMs: 3_600_000, sessionOf: utcDay };
+
+describe('incremental updates match a full recompute', () => {
+  const candles = randomCandles(700);
+  const start = 400;
+
+  for (const def of INDICATORS) {
+    it(def.id, () => {
+      const params = defaultParams(def);
+      const full = new StudyRunner(def, params, ctx);
+      full.reset(candles);
+
+      const live = new StudyRunner(def, params, ctx);
+      live.reset(candles.slice(0, start));
+      for (let i = start; i < candles.length; i++) {
+        live.commit(candles[i - 1]);
+        for (const t of ticksFor(candles[i])) live.tip(t);
+      }
+
+      full.series.forEach((s, k) => {
+        expect(live.series[k].values).toEqual(s.values);
+        expect(live.series[k].colors).toEqual(s.colors);
+      });
+      expect(live.markers).toEqual(full.markers);
+      expect(live.tipMarkers).toEqual(full.tipMarkers);
+      expect(live.rays).toEqual(full.rays);
+    });
+  }
+
+  it('produces values for every indicator', () => {
+    for (const def of INDICATORS) {
+      const r = new StudyRunner(def, defaultParams(def), ctx);
+      r.reset(candles);
+      const defined = r.series.some((s) => s.values.some(Number.isFinite)) || r.markers.length > 0;
+      expect(defined, def.id).toBe(true);
+    }
+  });
+});

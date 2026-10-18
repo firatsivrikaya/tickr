@@ -4,7 +4,7 @@ Rules for anyone (human or AI agent) working on tickr.
 
 ## What this is
 
-A self-hosted market charting app. The chart engine is written from scratch on Canvas 2D. Market data comes from Binance's public API through the `DataFeed` interface.
+A self-hosted market charting app. The chart engine is written from scratch on Canvas 2D. Crypto data comes from Binance's public API. US stocks come from Alpaca through our own small server (`server/`), which holds the API keys. Every source sits behind the `DataFeed` interface.
 
 ## Product principles
 
@@ -25,7 +25,7 @@ tickr is **free, unlimited, performant, production-grade, and fast**. Every chan
    - **No assets:** no fonts, icons, images, color themes or copy taken from TradingView.
    - Public indicator *concepts* and formulas (SMA, RSI, ATR…) are general knowledge. Implement them from the math, never by porting TradingView source.
 3. **No third-party charting library.** Rendering lives in `src/chart/` and stays ours.
-4. **Zero runtime dependencies.** `dependencies` in `package.json` stays empty. Dev tooling is limited to Vite, TypeScript and Vitest. Ask before adding anything.
+4. **Zero runtime dependencies.** `dependencies` in `package.json` stays empty, and the server uses Node built-ins only. Dev tooling is limited to Vite, TypeScript, Vitest and `@types/node`. Ask before adding anything.
 5. **No secrets in the repo.** Data sources must work without API keys, or read keys from the environment.
 
 ## Performance budgets
@@ -41,10 +41,11 @@ tickr is **free, unlimited, performant, production-grade, and fast**. Every chan
 ## Commands
 
 ```sh
-npm run dev        # dev server
+npm run dev        # dev server (the stocks API runs inside it as a Vite plugin)
 npm test           # unit tests (vitest)
-npm run typecheck  # tsc --noEmit
+npm run typecheck  # tsc for the app, then for server/
 npm run build      # typecheck + production build
+npm start          # production server: serves dist/ and the stocks API
 ```
 
 Before calling work done, run `npm run typecheck`, `npm test` and `npm run build`. For UI or rendering changes, also look at the result in a browser.
@@ -53,24 +54,28 @@ Before calling work done, run `npm run typecheck`, `npm test` and `npm run build
 
 ```
 src/
-  chart/        Chart engine: Chart.ts (render + input), scales, format, theme, drawings
-  data/         DataFeed interface (types.ts) and the Binance implementation
-  indicators/   math.ts (pure functions) + registry.ts (what the UI can toggle)
-  ui/           Watchlist, symbol search
-  store.ts      localStorage persistence
+  chart/        Chart engine: Chart.ts (render + input), legend, scales, format, theme, drawings
+  data/         DataFeed interface (types.ts), Binance, stocks client, composite router, sessions, symbol ids
+  indicators/   kernels.ts (streaming primitives), registry.ts (indicator catalog), runner.ts, math.ts (batch wrappers)
+  ui/           Watchlist, symbol search, indicator dialogs, context menu, prompt
+  store.ts      localStorage persistence and settings migrations
   main.ts       App wiring
+shared/         Wire types shared by the browser and the server
+server/         Stocks API: Alpaca client, streaming hub, HTTP routes, production server
 ```
 
 ## Conventions
 
 - TypeScript strict mode. Match the surrounding code: 2-space indent, single quotes, semicolons, lines up to about 120 characters.
-- **Indicators**
-  - Math goes in `src/indicators/math.ts` as pure functions over `number[]`. Each function returns an array aligned with its input and uses `NaN` during warm-up.
-  - Build new indicators from the existing primitives (`sma`, `ema`, `rma`, `stdev`, `trueRange`, `highest`/`lowest`, `pivotHigh`/`pivotLow`, `crossover`) rather than re-implementing them.
-  - Follow Pine Script semantics where they exist (for example, `rma` = Wilder smoothing seeded with an SMA).
-  - Every new function gets a test with hand-computed expected values.
-  - To expose an indicator, add it to `INDICATORS` in `registry.ts`. The chart and the menu pick it up from there.
-- **Data sources** implement `DataFeed`. Nothing outside `src/data/` may know which exchange is in use.
+- **Indicators** are streaming. Every kernel in `kernels.ts` has `step(x, commit)`.
+  - `commit = true` advances the state by one closed bar.
+  - `commit = false` previews the forming bar *without mutating any state*. A live tick re-runs only that preview.
+  - Build new indicators from the existing kernels (`Sma`, `Ema`, `Rma`, `Wma`, `Stdev`, `TrueRange`/`Atr`, `Highest`/`Lowest`, `Lag`, `Sum`, `Pivot`, `Cross`…) rather than re-implementing them. Use `NaN` during warm-up.
+  - Follow Pine Script semantics where they exist (for example, `Rma` = Wilder smoothing seeded with an SMA). Implement from published formulas, never from TradingView source.
+  - Every new kernel gets a test with hand-computed values (via the batch wrappers in `math.ts`).
+  - To expose an indicator, add it to `INDICATORS` in `registry.ts`. `runner.test.ts` then automatically checks that incremental updates match a full recompute.
+- **Data sources** implement `DataFeed`. Symbols are ids such as `BINANCE:BTCUSDT` or `NASDAQ:AAPL`, and `CompositeFeed` routes them by market. Nothing outside `src/data/` may know which provider is in use.
+- **Server code** (`server/`) runs on Node's built-in TypeScript support with no build step, so use erasable syntax only (no parameter properties or enums) and import with explicit `.ts` extensions. API keys stay on the server and never reach the browser.
 - **Drawings** are stored in time/price space, never in bar indices or pixels, so they survive history loads, zoom and timeframe changes.
 - **Storage:** wrap every `localStorage` access in try/catch. The app must work when storage is unavailable.
 - **Rendering:** request repaints through `invalidate()`. Don't call `render()` directly, except on resize, where the canvas is cleared and must be repainted synchronously.

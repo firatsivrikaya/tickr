@@ -1,99 +1,122 @@
-const MAX_RESULTS = 60;
+import type { Market, SymbolInfo } from '../data/symbols';
+
+export interface SymbolSearchOptions {
+  search(query: string): Promise<SymbolInfo[]>;
+  stocksProblem(): Promise<string | null>;
+}
 
 export class SymbolSearch {
   private readonly input: HTMLInputElement;
   private readonly list: HTMLUListElement;
-  private symbols: string[] = [];
-  private results: string[] = [];
+  private readonly note: HTMLElement;
+  private readonly tabs: HTMLElement;
+  private results: SymbolInfo[] = [];
+  private market: Market | '' = '';
   private active = 0;
-  private onPick: (symbol: string) => void = () => {};
+  private request = 0;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private onPick: (id: string) => void = () => {};
 
   constructor(
     private readonly dialog: HTMLDialogElement,
-    private readonly loadSymbols: () => Promise<string[]>,
+    private readonly opts: SymbolSearchOptions,
   ) {
     this.input = dialog.querySelector('input')!;
     this.list = dialog.querySelector('ul')!;
+    this.note = dialog.querySelector('.search-note')!;
+    this.tabs = dialog.querySelector('.search-tabs')!;
 
-    this.input.addEventListener('input', () => this.filter());
+    this.input.addEventListener('input', () => {
+      clearTimeout(this.timer);
+      this.timer = setTimeout(() => void this.query(), 120);
+    });
     this.input.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
-        const dir = e.key === 'ArrowDown' ? 1 : -1;
-        this.active = Math.max(0, Math.min(this.results.length - 1, this.active + dir));
+        const shown = this.visible();
+        this.active = Math.max(0, Math.min(shown.length - 1, this.active + (e.key === 'ArrowDown' ? 1 : -1)));
         this.render();
       } else if (e.key === 'Enter') {
         e.preventDefault();
-        const query = this.input.value.trim().toUpperCase();
-        this.pick(this.results[this.active] ?? query);
+        const pick = this.visible()[this.active];
+        if (pick) this.pick(pick.id);
       }
     });
     this.list.addEventListener('click', (e) => {
       const li = (e.target as HTMLElement).closest('li');
-      if (li?.dataset.symbol) this.pick(li.dataset.symbol);
+      if (li?.dataset.id) this.pick(li.dataset.id);
+    });
+    this.tabs.addEventListener('click', (e) => {
+      const tab = (e.target as HTMLElement).closest<HTMLElement>('[data-market]');
+      if (!tab) return;
+      this.market = tab.dataset.market as Market | '';
+      this.active = 0;
+      this.render();
+      this.input.focus();
     });
     dialog.addEventListener('click', (e) => {
       if (e.target === dialog) dialog.close();
     });
   }
 
-  open(onPick: (symbol: string) => void, initial = '') {
+  open(onPick: (id: string) => void, initial = '') {
     this.onPick = onPick;
     this.input.value = initial;
     this.dialog.showModal();
     this.input.focus();
-    this.filter();
-    if (this.symbols.length === 0) {
-      this.loadSymbols()
-        .then((s) => {
-          this.symbols = s;
-          this.filter();
-        })
-        .catch(() => {
-          this.list.innerHTML = '<li class="empty">Symbol list unavailable. Type a symbol and press Enter.</li>';
-        });
-    }
+    void this.query();
+    void this.opts.stocksProblem().then((problem) => {
+      this.note.hidden = !problem;
+      this.note.textContent = problem ?? '';
+    });
   }
 
   get isOpen() {
     return this.dialog.open;
   }
 
-  private pick(symbol: string) {
-    if (!symbol) return;
-    this.dialog.close();
-    this.onPick(symbol);
-  }
-
-  private filter() {
-    const q = this.input.value.trim().toUpperCase();
-    const starts: string[] = [];
-    const contains: string[] = [];
-    for (const s of this.symbols) {
-      if (s.startsWith(q)) starts.push(s);
-      else if (q && s.includes(q)) contains.push(s);
-      if (starts.length >= MAX_RESULTS) break;
+  private async query() {
+    const id = ++this.request;
+    this.list.innerHTML = '<li class="empty">Searching…</li>';
+    try {
+      const results = await this.opts.search(this.input.value);
+      if (id !== this.request) return;
+      this.results = results;
+    } catch {
+      if (id !== this.request) return;
+      this.results = [];
     }
-    this.results = starts.concat(contains).slice(0, MAX_RESULTS);
     this.active = 0;
     this.render();
   }
 
+  private visible() {
+    return this.market ? this.results.filter((r) => r.market === this.market) : this.results;
+  }
+
+  private pick(id: string) {
+    this.dialog.close();
+    this.onPick(id);
+  }
+
   private render() {
-    if (this.symbols.length === 0) {
-      this.list.innerHTML = '<li class="empty">Loading symbols…</li>';
-      return;
+    for (const tab of this.tabs.querySelectorAll<HTMLElement>('[data-market]')) {
+      tab.classList.toggle('active', tab.dataset.market === this.market);
     }
-    if (this.results.length === 0) {
+    const shown = this.visible();
+    if (shown.length === 0) {
       this.list.innerHTML = '<li class="empty">No matches</li>';
       return;
     }
     this.list.replaceChildren(
-      ...this.results.map((s, i) => {
+      ...shown.map((s, i) => {
         const li = document.createElement('li');
-        li.dataset.symbol = s;
-        li.textContent = s;
-        if (i === this.active) li.className = 'active';
+        li.dataset.id = s.id;
+        li.className = i === this.active ? 'active' : '';
+        li.innerHTML = '<span class="ticker"></span><span class="name"></span><span class="badge"></span>';
+        li.querySelector('.ticker')!.textContent = s.ticker;
+        li.querySelector('.name')!.textContent = s.name ?? (s.market === 'crypto' ? 'Crypto' : '');
+        li.querySelector('.badge')!.textContent = s.exchange;
         return li;
       }),
     );

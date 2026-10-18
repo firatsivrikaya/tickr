@@ -1,0 +1,84 @@
+import type { StockStatus, WireAsset, WireBar, WireQuote, WireTrade } from '../../shared/stocks';
+import { TradeAggregator } from './aggregate';
+import { symbolId, tickerOf, type SymbolInfo } from './symbols';
+import type { Candle, ConnectionState, DataFeed, Interval, Ticker } from './types';
+
+async function json<T>(res: Response): Promise<T> {
+  if (res.ok) return (await res.json()) as T;
+  const body = (await res.json().catch(() => null)) as { error?: string } | null;
+  throw new Error(body?.error ?? `US stocks request failed (${res.status})`);
+}
+
+export class StocksFeed implements DataFeed {
+  private statusRequest: Promise<StockStatus> | null = null;
+
+  constructor(private readonly base = '/api/us') {}
+
+  status(fresh = false) {
+    if (fresh) this.statusRequest = null;
+    this.statusRequest ??= fetch(`${this.base}/status`)
+      .then((r) => json<StockStatus>(r))
+      .catch(() => ({ configured: false }));
+    return this.statusRequest;
+  }
+
+  async problem() {
+    const s = await this.status(true);
+    if (!s.configured) return 'US stocks are off: add Alpaca keys to .env.local (see .env.example) and restart.';
+    return s.error ?? null;
+  }
+
+  async fetchCandles(symbol: string, interval: Interval, opts: { endTime?: number; limit?: number } = {}) {
+    const params = new URLSearchParams({ symbol: tickerOf(symbol), interval, limit: String(opts.limit ?? 1000) });
+    if (opts.endTime !== undefined) params.set('end', String(opts.endTime));
+    const bars = await json<WireBar[]>(await fetch(`${this.base}/bars?${params}`));
+    return bars.map((b): Candle => ({ time: b.t, open: b.o, high: b.h, low: b.l, close: b.c, volume: b.v }));
+  }
+
+  subscribeCandles(
+    symbol: string,
+    interval: Interval,
+    onCandle: (c: Candle) => void,
+    onState?: (s: ConnectionState) => void,
+    seed?: Candle,
+  ) {
+    const aggregator = new TradeAggregator(interval, seed);
+    return this.stream(`chart=${tickerOf(symbol)}`, onState, {
+      trades: (trades: WireTrade[]) => {
+        let latest: Candle | null = null;
+        for (const t of trades) latest = aggregator.add(t.p, t.v, t.t) ?? latest;
+        if (latest) onCandle(latest);
+      },
+    });
+  }
+
+  subscribeTickers(symbols: string[], onTick: (t: Ticker) => void) {
+    if (symbols.length === 0) return () => {};
+    const ids = new Map(symbols.map((id) => [tickerOf(id), id]));
+    return this.stream(`watch=${[...ids.keys()].join(',')}`, undefined, {
+      quotes: (quotes: WireQuote[]) => {
+        for (const q of quotes) {
+          const id = ids.get(q.s);
+          if (id) onTick({ symbol: id, price: q.p, change: q.p - q.pc, changePct: q.pc ? ((q.p - q.pc) / q.pc) * 100 : 0 });
+        }
+      },
+    });
+  }
+
+  async searchSymbols(query: string): Promise<SymbolInfo[]> {
+    if (!(await this.status()).configured) return [];
+    const assets = await json<WireAsset[]>(await fetch(`${this.base}/search?q=${encodeURIComponent(query.trim())}`));
+    return assets.map((a) => ({ id: symbolId(a.x, a.s), ticker: a.s, exchange: a.x, market: 'us', name: a.n }));
+  }
+
+  private stream(query: string, onState: ((s: ConnectionState) => void) | undefined, handlers: Record<string, (data: never) => void>) {
+    const source = new EventSource(`${this.base}/stream?${query}`);
+    onState?.('connecting');
+    source.onopen = () => onState?.('open');
+    source.onerror = () => onState?.(source.readyState === EventSource.CLOSED ? 'closed' : 'connecting');
+    for (const [event, handle] of Object.entries(handlers)) {
+      source.addEventListener(event, (e) => handle(JSON.parse((e as MessageEvent<string>).data) as never));
+    }
+    return () => source.close();
+  }
+}

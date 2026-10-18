@@ -1,13 +1,17 @@
 import type { Candle } from '../data/types';
+import { utcDay } from '../data/sessions';
 import {
+  defaultParams,
   indicatorById,
-  type IndicatorDef,
-  type IndicatorOutput,
-  type IndicatorSeries,
+  type ComputeContext,
+  type Fill,
+  type IndicatorInstance,
   type Marker,
   type Ray,
 } from '../indicators/registry';
+import { StudyRunner, type RunnerSeries } from '../indicators/runner';
 import { distToSegment, newId, type Drawing, type Handle, type Tool } from './drawings';
+import { Legend, type LegendAction, type LegendRow } from './legend';
 import {
   chooseTimeStep,
   formatCrosshairTime,
@@ -23,15 +27,30 @@ import { darkTheme, type Theme } from './theme';
 
 export type ChartType = 'candles' | 'bars' | 'line' | 'area';
 
+export interface ChartContextInfo {
+  clientX: number;
+  clientY: number;
+  region: 'plot' | 'priceAxis' | 'timeAxis';
+  mainPane: boolean;
+  price?: number;
+  precision: number;
+  drawingId?: string;
+  indicatorUid?: string;
+}
+
 export interface ChartCallbacks {
   onNeedHistory?: () => void;
   onDrawingsChange?: (drawings: Drawing[]) => void;
   onToolChange?: (tool: Tool) => void;
+  onContextMenu?: (info: ChartContextInfo) => void;
+  onIndicatorAction?: (uid: string, action: LegendAction, x: number, y: number) => void;
 }
 
 interface ActiveIndicator {
-  def: IndicatorDef;
-  out: IndicatorOutput;
+  key: string;
+  uid: string;
+  inst: IndicatorInstance;
+  runner: StudyRunner;
 }
 
 interface SubPane {
@@ -59,6 +78,7 @@ export class Chart {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly ro: ResizeObserver;
+  private readonly legend: Legend;
   private dpr = 1;
   private width = 0;
   private height = 0;
@@ -67,7 +87,8 @@ export class Chart {
   private plotH = 0;
 
   private candles: Candle[] = [];
-  private intervalMs = 3_600_000;
+  private context: ComputeContext = { intervalMs: 3_600_000, sessionOf: utcDay };
+  private instances: IndicatorInstance[] = [];
   private title = '';
   private precision = 2;
   private chartType: ChartType = 'candles';
@@ -96,7 +117,14 @@ export class Chart {
   ) {
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'chart-canvas';
+    // Out of flow, so the canvas can never feed back into the size the ResizeObserver measures.
+    this.canvas.style.position = 'absolute';
     container.appendChild(this.canvas);
+    this.legend = new Legend(
+      container,
+      (uid, action, x, y) => this.callbacks.onIndicatorAction?.(uid, action, x, y),
+      (uid, x, y) => this.callbacks.onIndicatorAction?.(uid, 'more', x, y),
+    );
     const ctx = this.canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas 2D is not supported');
     this.ctx = ctx;
@@ -108,6 +136,7 @@ export class Chart {
     this.canvas.addEventListener('pointerleave', this.onPointerLeave);
     this.canvas.addEventListener('wheel', this.onWheel, { passive: false });
     this.canvas.addEventListener('dblclick', this.onDoubleClick);
+    this.canvas.addEventListener('contextmenu', this.onContextMenu);
     window.addEventListener('keydown', this.onKeyDown);
 
     this.ro = new ResizeObserver(() => this.resize());
@@ -122,15 +151,16 @@ export class Chart {
     this.canvas.remove();
   }
 
-  setData(candles: Candle[], intervalMs: number) {
+  setData(candles: Candle[], context: ComputeContext) {
     this.candles = candles.slice();
-    this.intervalMs = intervalMs;
+    this.context = context;
     const last = candles[candles.length - 1];
     this.precision = last ? pricePrecision(last.close) : 2;
     this.main.auto = true;
     this.time.scrollToEnd(candles.length);
-    this.recompute();
-    this.invalidate();
+    this.overlays = [];
+    this.subs = [];
+    this.setIndicators(this.instances);
   }
 
   prependData(older: Candle[]) {
@@ -140,7 +170,7 @@ export class Chart {
     this.candles = fresh.concat(this.candles);
     this.time.rightIndex += fresh.length;
     if (this.drag?.kind === 'drawing') this.drag.startIdx += fresh.length;
-    this.recompute();
+    for (const a of this.indicators()) a.runner.reset(this.candles);
     this.invalidate();
   }
 
@@ -152,10 +182,11 @@ export class Chart {
       this.candles[n - 1] = c;
     } else {
       const following = this.time.rightIndex >= n - 1;
+      for (const a of this.indicators()) a.runner.commit(last);
       this.candles.push(c);
       if (following) this.time.rightIndex += 1;
     }
-    this.recompute();
+    for (const a of this.indicators()) a.runner.tip(c);
     this.invalidate();
   }
 
@@ -172,11 +203,28 @@ export class Chart {
     this.invalidate();
   }
 
-  setIndicators(ids: string[]) {
-    const defs = ids.map(indicatorById).filter((d): d is IndicatorDef => !!d);
-    const make = (def: IndicatorDef): ActiveIndicator => ({ def, out: def.compute(this.candles, this.computeContext()) });
-    this.overlays = defs.filter((d) => d.overlay).map(make);
-    this.subs = defs.filter((d) => !d.overlay).map((def) => ({ ind: make(def), scale: new PriceScale(0.12, 0.08) }));
+  setIndicators(instances: IndicatorInstance[]) {
+    this.instances = instances;
+    const existing = new Map<string, ActiveIndicator>(this.indicators().map((a) => [a.key, a]));
+    const scales = new Map(this.subs.map((s) => [s.ind.key, s.scale]));
+    const overlays: ActiveIndicator[] = [];
+    const subs: SubPane[] = [];
+    for (const inst of instances) {
+      const def = indicatorById(inst.id);
+      if (!def) continue;
+      const params = { ...defaultParams(def), ...inst.params };
+      const key = `${inst.uid}:${JSON.stringify(params)}`;
+      let active = existing.get(key);
+      if (!active) {
+        active = { key, uid: inst.uid, inst, runner: new StudyRunner(def, params, this.context) };
+        active.runner.reset(this.candles);
+      }
+      active.inst = inst;
+      if (def.overlay) overlays.push(active);
+      else subs.push({ ind: active, scale: scales.get(key) ?? new PriceScale(0.12, 0.08) });
+    }
+    this.overlays = overlays;
+    this.subs = subs;
     this.invalidate();
   }
 
@@ -216,6 +264,32 @@ export class Chart {
     this.callbacks.onDrawingsChange?.([]);
   }
 
+  hasDrawings() {
+    return this.drawings.length > 0;
+  }
+
+  addHorizontalLine(price: number) {
+    const d: Drawing = { id: newId(), kind: 'hline', price };
+    this.drawings.push(d);
+    this.selectedId = d.id;
+    this.emitDrawings();
+    this.invalidate();
+  }
+
+  deleteDrawing(id: string) {
+    this.drawings = this.drawings.filter((d) => d.id !== id);
+    if (this.selectedId === id) this.selectedId = null;
+    this.hoverHit = null;
+    this.emitDrawings();
+    this.invalidate();
+  }
+
+  autoScale(indicatorUid?: string) {
+    const scale = indicatorUid ? this.subs.find((s) => s.ind.uid === indicatorUid)?.scale : this.main;
+    if (scale) scale.auto = true;
+    this.invalidate();
+  }
+
   resetView() {
     this.time.barSpacing = 8;
     this.time.scrollToEnd(this.candles.length);
@@ -224,14 +298,15 @@ export class Chart {
     this.invalidate();
   }
 
-  private computeContext() {
-    return { intervalMs: this.intervalMs };
+  private indicators(): ActiveIndicator[] {
+    return [...this.overlays, ...this.subs.map((s) => s.ind)];
   }
 
-  private recompute() {
-    const ctx = this.computeContext();
-    for (const o of this.overlays) o.out = o.def.compute(this.candles, ctx);
-    for (const s of this.subs) s.ind.out = s.ind.def.compute(this.candles, ctx);
+  private seriesRange(offset: number): [number, number] {
+    const n = this.candles.length;
+    const from = Math.floor(this.time.index(0)) - offset - 1;
+    const to = Math.ceil(this.time.rightIndex) - offset + 1;
+    return [Math.max(0, from), Math.min(n - 1, to)];
   }
 
   private invalidate() {
@@ -286,24 +361,27 @@ export class Chart {
         hi = Math.max(hi, closeOnly ? c[i].close : c[i].high);
       }
       for (const o of this.overlays) {
-        if (o.out.autoscale === false) continue;
-        for (const s of o.out.series) [lo, hi] = extend(s.values, from, to, lo, hi);
+        if (o.runner.def.autoscale === false || o.inst.hidden) continue;
+        o.runner.series.forEach((s, k) => {
+          if (!this.styleOf(o, k).hidden) [lo, hi] = extend(s, from, to, lo, hi);
+        });
       }
       this.main.fit(lo, hi);
     }
     for (const sub of this.subs) {
       if (!sub.scale.auto) continue;
-      const fixed = sub.ind.out.range;
+      const fixed = sub.ind.runner.def.range;
       if (fixed) {
         sub.scale.fit(fixed[0], fixed[1]);
         continue;
       }
       let lo = Infinity;
       let hi = -Infinity;
-      for (const s of sub.ind.out.series) {
+      sub.ind.runner.series.forEach((s, k) => {
+        if (this.styleOf(sub.ind, k).hidden) return;
         if (s.style === 'histogram') [lo, hi] = [Math.min(lo, 0), Math.max(hi, 0)];
-        [lo, hi] = extend(s.values, from, to, lo, hi);
-      }
+        [lo, hi] = extend(s, from, to, lo, hi);
+      });
       sub.scale.fit(lo, hi);
     }
   }
@@ -323,6 +401,8 @@ export class Chart {
       ctx.textAlign = 'center';
       ctx.fillText('Loading…', this.plotW / 2, this.plotH / 2);
       ctx.textAlign = 'left';
+      this.legend.setHeader([{ text: this.title, color: theme.text }]);
+      this.legend.setRows([]);
       return;
     }
 
@@ -344,7 +424,7 @@ export class Chart {
     this.clip(this.main, () => {
       if (this.showVolume) this.drawVolume(from, to);
       this.drawPriceSeries(from, to);
-      for (const o of this.overlays) this.drawIndicator(o.out, this.main, from, to);
+      for (const o of this.overlays) this.drawIndicator(o, this.main);
       this.drawLastPriceLine();
       this.drawDrawings();
     });
@@ -352,7 +432,7 @@ export class Chart {
     const subTicks = this.subs.map((s) => {
       const t = priceTicks(s.scale.min, s.scale.max, s.scale.height);
       this.horizontalGrid(s.scale, t.ticks);
-      this.clip(s.scale, () => this.drawIndicator(s.ind.out, s.scale, from, to));
+      this.clip(s.scale, () => this.drawIndicator(s.ind, s.scale));
       return t;
     });
 
@@ -382,7 +462,7 @@ export class Chart {
     this.axisMarkers();
 
     this.drawCrosshair();
-    this.drawLegends();
+    this.updateLegend();
 
     if (this.time.index(0) < HISTORY_THRESHOLD) this.callbacks.onNeedHistory?.();
   }
@@ -429,7 +509,7 @@ export class Chart {
   }
 
   private timeTicks(from: number, to: number) {
-    const step = chooseTimeStep(this.time.barSpacing, this.intervalMs);
+    const step = chooseTimeStep(this.time.barSpacing, this.context.intervalMs);
     const out: { x: number; label: string }[] = [];
     let prevKey = from > 0 ? timeBucket(this.candles[from - 1].time, step) : NaN;
     let lastX = -Infinity;
@@ -531,31 +611,20 @@ export class Chart {
     }
   }
 
-  private drawIndicator(out: IndicatorOutput, scale: PriceScale, from: number, to: number) {
-    const { ctx, time } = this;
-    const a = Math.max(0, from - 1);
-    const b = Math.min(this.candles.length - 1, to + 1);
+  private drawIndicator(active: ActiveIndicator, scale: PriceScale) {
+    const { ctx } = this;
+    const { def, series } = active.runner;
+    if (active.inst.hidden) return;
 
-    if (out.fillBand && out.series.length >= 2) {
-      const upper = out.series[0].values;
-      const lower = out.series[out.series.length - 1].values;
-      let start = a;
-      while (start <= b && !(Number.isFinite(upper[start]) && Number.isFinite(lower[start]))) start++;
-      if (start < b) {
-        ctx.beginPath();
-        for (let i = start; i <= b; i++) ctx.lineTo(time.x(i), scale.y(upper[i]));
-        for (let i = b; i >= start; i--) ctx.lineTo(time.x(i), scale.y(lower[i]));
-        ctx.closePath();
-        ctx.fillStyle = out.fillBand;
-        ctx.fill();
-      }
+    for (const f of def.fills ?? []) {
+      if (!this.styleOf(active, f.a).hidden && !this.styleOf(active, f.b).hidden) this.drawFill(series[f.a], series[f.b], f, scale);
     }
 
-    if (out.levels) {
+    if (def.levels) {
       ctx.strokeStyle = this.theme.levels;
       ctx.setLineDash([4, 4]);
       ctx.beginPath();
-      for (const l of out.levels) {
+      for (const l of def.levels) {
         ctx.moveTo(0, crisp(scale.y(l)));
         ctx.lineTo(this.plotW, crisp(scale.y(l)));
       }
@@ -563,12 +632,43 @@ export class Chart {
       ctx.setLineDash([]);
     }
 
-    for (const s of out.series) {
-      if (s.style === 'histogram') this.drawHistogram(s, scale, a, b);
-      else this.drawLine(s, scale, a, b);
+    series.forEach((s, k) => {
+      const style = this.styleOf(active, k);
+      if (style.hidden) return;
+      if (s.style === 'histogram') this.drawHistogram(s, scale, style.color);
+      else if (s.style === 'dots') this.drawDots(s, scale, style.color);
+      else this.drawLine(s, scale, style.color, style.width);
+    });
+    const [from, to] = this.seriesRange(0);
+    this.drawRays(active.runner.rays, scale, to);
+    this.drawMarkers(active.runner.markers, scale, from, to);
+    this.drawMarkers(active.runner.tipMarkers, scale, from, to);
+  }
+
+  private drawFill(a: RunnerSeries, b: RunnerSeries, fill: Fill, scale: PriceScale) {
+    const { ctx, time } = this;
+    const off = a.offset ?? 0;
+    const [from, to] = this.seriesRange(off);
+    const above = new Path2D();
+    const below = new Path2D();
+    for (let i = from; i < to; i++) {
+      const [a0, a1, b0, b1] = [a.values[i], a.values[i + 1], b.values[i], b.values[i + 1]];
+      if (!(Number.isFinite(a0) && Number.isFinite(a1) && Number.isFinite(b0) && Number.isFinite(b1))) continue;
+      const path = fill.colorBelow && a0 < b0 ? below : above;
+      const x0 = time.x(i + off);
+      const x1 = time.x(i + 1 + off);
+      path.moveTo(x0, scale.y(a0));
+      path.lineTo(x1, scale.y(a1));
+      path.lineTo(x1, scale.y(b1));
+      path.lineTo(x0, scale.y(b0));
+      path.closePath();
     }
-    if (out.rays) this.drawRays(out.rays, scale, b);
-    if (out.markers) this.drawMarkers(out.markers, scale, a, b);
+    ctx.fillStyle = fill.color;
+    ctx.fill(above);
+    if (fill.colorBelow) {
+      ctx.fillStyle = fill.colorBelow;
+      ctx.fill(below);
+    }
   }
 
   private drawRays(rays: Ray[], scale: PriceScale, to: number) {
@@ -612,11 +712,14 @@ export class Chart {
     }
   }
 
-  private drawLine(s: IndicatorSeries, scale: PriceScale, from: number, to: number) {
+  private drawLine(s: RunnerSeries, scale: PriceScale, override: string | undefined, width: number) {
     const { ctx, time } = this;
-    ctx.strokeStyle = s.color;
-    ctx.lineWidth = 1.5;
+    const off = s.offset ?? 0;
+    const [from, to] = this.seriesRange(off);
+    ctx.lineWidth = width;
     ctx.lineJoin = 'round';
+    let color = override ?? s.colors?.[from] ?? s.color;
+    ctx.strokeStyle = color;
     ctx.beginPath();
     let pen = false;
     for (let i = from; i <= to; i++) {
@@ -625,25 +728,62 @@ export class Chart {
         pen = false;
         continue;
       }
-      if (pen && !(s.stepped && v !== s.values[i - 1])) ctx.lineTo(time.x(i), scale.y(v));
-      else ctx.moveTo(time.x(i), scale.y(v));
+      const x = time.x(i + off);
+      const y = scale.y(v);
+      const c = override ?? s.colors?.[i] ?? s.color;
+      if (pen && c !== color) {
+        ctx.lineTo(x, y);
+        ctx.stroke();
+        ctx.strokeStyle = color = c;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        continue;
+      }
+      // Stepped series break at each change instead of drawing a connecting jump.
+      if (pen && !(s.stepped && v !== s.values[i - 1])) ctx.lineTo(x, y);
+      else ctx.moveTo(x, y);
       pen = true;
     }
     ctx.stroke();
     ctx.lineWidth = 1;
   }
 
-  private drawHistogram(s: IndicatorSeries, scale: PriceScale, from: number, to: number) {
+  private drawHistogram(s: RunnerSeries, scale: PriceScale, override: string | undefined) {
     const { ctx, time } = this;
+    const off = s.offset ?? 0;
+    const [from, to] = this.seriesRange(off);
     const w = Math.max(1, Math.floor(time.barSpacing * 0.6));
     const y0 = scale.y(0);
     for (let i = from; i <= to; i++) {
       const v = s.values[i];
       if (!Number.isFinite(v)) continue;
       const y = scale.y(v);
-      ctx.fillStyle = s.colorAt?.(v, i) ?? s.color;
-      ctx.fillRect(Math.round(time.x(i) - w / 2), Math.min(y, y0), w, Math.max(1, Math.abs(y - y0)));
+      ctx.fillStyle = override ?? s.colors?.[i] ?? s.color;
+      ctx.fillRect(Math.round(time.x(i + off) - w / 2), Math.min(y, y0), w, Math.max(1, Math.abs(y - y0)));
     }
+  }
+
+  private drawDots(s: RunnerSeries, scale: PriceScale, override: string | undefined) {
+    const { ctx, time } = this;
+    const off = s.offset ?? 0;
+    const [from, to] = this.seriesRange(off);
+    const r = Math.max(1.2, Math.min(2.5, time.barSpacing * 0.2));
+    let color = '';
+    for (let i = from; i <= to; i++) {
+      const v = s.values[i];
+      if (!Number.isFinite(v)) continue;
+      const c = override ?? s.colors?.[i] ?? s.color;
+      if (c !== color) {
+        if (color) ctx.fill();
+        ctx.fillStyle = color = c;
+        ctx.beginPath();
+      }
+      const x = time.x(i + off);
+      const y = scale.y(v);
+      ctx.moveTo(x + r, y);
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+    }
+    if (color) ctx.fill();
   }
 
   private drawLastPriceLine() {
@@ -766,13 +906,13 @@ export class Chart {
     const h = this.hover;
     if (!h || h.x >= this.plotW || h.y >= this.plotH || this.drag?.kind === 'drawing') return null;
     const idx = Math.round(this.time.index(h.x));
-    const text = formatCrosshairTime(this.indexToTime(idx), this.intervalMs);
+    const text = formatCrosshairTime(this.indexToTime(idx), this.context.intervalMs);
     this.ctx.font = FONT;
     return { x: this.time.x(idx), text, w: this.ctx.measureText(text).width + 16 };
   }
 
-  private drawLegends() {
-    const { ctx, theme } = this;
+  private updateLegend() {
+    const { theme } = this;
     const n = this.candles.length;
     const h = this.hover;
     const idx =
@@ -780,63 +920,61 @@ export class Chart {
     const c = this.candles[idx];
     const prev = this.candles[idx - 1];
     const color = c.close >= c.open ? theme.up : theme.down;
-
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    let x = 10;
-    let y = 16;
-    const put = (text: string, fill: string, gap = 4, font = FONT) => {
-      ctx.font = font;
-      ctx.fillStyle = fill;
-      ctx.fillText(text, x, y);
-      x += ctx.measureText(text).width + gap;
-    };
-
-    put(this.title, theme.text, 14, FONT_BOLD);
-    for (const [k, v] of [
-      ['O', c.open],
-      ['H', c.high],
-      ['L', c.low],
-      ['C', c.close],
-    ] as const) {
-      put(k, theme.textMuted, 3);
-      put(formatPrice(v, this.precision), color, 10);
-    }
     const base = prev ? prev.close : c.open;
     const diff = c.close - base;
-    put(
-      `${diff >= 0 ? '+' : ''}${formatPrice(diff, this.precision)} (${((diff / base) * 100).toFixed(2)}%)`,
-      color,
-      12,
-    );
-    put('Vol', theme.textMuted, 3);
-    put(formatVolume(c.volume), theme.text);
+    const muted = (text: string) => ({ text, color: theme.textMuted });
+    const value = (text: string) => ({ text, color });
+    this.legend.setHeader([
+      { text: this.title, color: theme.text },
+      ...(['O', 'H', 'L', 'C'] as const).flatMap((k, i) => [muted(k), value(formatPrice([c.open, c.high, c.low, c.close][i], this.precision))]),
+      value(`${diff >= 0 ? '+' : ''}${formatPrice(diff, this.precision)} (${((diff / base) * 100).toFixed(2)}%)`),
+      muted('Vol'),
+      { text: formatVolume(c.volume), color: theme.text },
+    ]);
 
-    for (const o of this.overlays) {
-      x = 10;
-      y += 18;
-      put(o.def.label, theme.textMuted, 8);
-      for (const s of o.out.series) put(formatPrice(s.values[idx], this.precision), s.color, 8);
-    }
+    const row = (a: ActiveIndicator, prec: number, top?: number): LegendRow => ({
+      uid: a.uid,
+      label: a.runner.def.label(a.runner.params),
+      hidden: !!a.inst.hidden,
+      top,
+      values: a.runner.series.flatMap((s, k) => {
+        const style = this.styleOf(a, k);
+        if (style.hidden) return [];
+        const i = idx - (s.offset ?? 0);
+        return [{ text: formatPrice(s.values[i], prec), color: style.color ?? s.colors?.[i] ?? s.color }];
+      }),
+    });
+    this.legend.setRows([
+      ...this.overlays.map((o) => row(o, this.precision)),
+      ...this.subs.map((s) => row(s.ind, pricePrecision(Math.max(Math.abs(s.scale.min), Math.abs(s.scale.max))), s.scale.top + 4)),
+    ]);
+  }
 
-    for (const s of this.subs) {
-      x = 10;
-      y = s.scale.top + 14;
-      put(s.ind.def.label, theme.textMuted, 8);
-      const prec = pricePrecision(Math.max(Math.abs(s.scale.min), Math.abs(s.scale.max)));
-      for (const series of s.ind.out.series) {
-        const v = series.values[idx];
-        put(formatPrice(v, prec), series.colorAt && Number.isFinite(v) ? series.colorAt(v, idx) : series.color, 8);
-      }
+  private styleOf(a: ActiveIndicator, k: number) {
+    const o = a.inst.styles?.[k];
+    return { color: o?.color, width: o?.width ?? 1.5, hidden: !!o?.hidden };
+  }
+
+  private hitIndicator(x: number, y: number): string | undefined {
+    const idx = Math.round(this.time.index(x));
+    for (let k = this.overlays.length - 1; k >= 0; k--) {
+      const o = this.overlays[k];
+      if (o.inst.hidden) continue;
+      const near = o.runner.series.some((s, j) => {
+        const v = s.values[idx - (s.offset ?? 0)];
+        return !this.styleOf(o, j).hidden && Number.isFinite(v) && Math.abs(this.main.y(v) - y) < 6;
+      });
+      if (near) return o.uid;
     }
+    return undefined;
   }
 
   private indexToTime(i: number) {
     const c = this.candles;
     const n = c.length;
     if (n === 0) return 0;
-    if (i <= 0) return c[0].time + i * this.intervalMs;
-    if (i >= n - 1) return c[n - 1].time + (i - (n - 1)) * this.intervalMs;
+    if (i <= 0) return c[0].time + i * this.context.intervalMs;
+    if (i >= n - 1) return c[n - 1].time + (i - (n - 1)) * this.context.intervalMs;
     const lo = Math.floor(i);
     return c[lo].time + (i - lo) * (c[lo + 1].time - c[lo].time);
   }
@@ -845,8 +983,8 @@ export class Chart {
     const c = this.candles;
     const n = c.length;
     if (n === 0) return 0;
-    if (t <= c[0].time) return (t - c[0].time) / this.intervalMs;
-    if (t >= c[n - 1].time) return n - 1 + (t - c[n - 1].time) / this.intervalMs;
+    if (t <= c[0].time) return (t - c[0].time) / this.context.intervalMs;
+    if (t >= c[n - 1].time) return n - 1 + (t - c[n - 1].time) / this.context.intervalMs;
     let lo = 0;
     let hi = n - 1;
     while (hi - lo > 1) {
@@ -1076,6 +1214,31 @@ export class Chart {
     this.invalidate();
   };
 
+  private onContextMenu = (e: MouseEvent) => {
+    e.preventDefault();
+    if (this.candles.length === 0) return;
+    const { x, y } = this.pos(e);
+    const region = this.regionAt(x, y);
+    const scale = region.kind === 'timeAxis' ? null : region.scale;
+    const hit = region.kind === 'plot' ? this.hitTest(x, y) : null;
+    const overlayUid = region.kind === 'plot' && scale === this.main && !hit ? this.hitIndicator(x, y) : undefined;
+    if (hit) {
+      this.selectedId = hit.drawing.id;
+      this.invalidate();
+    }
+    const sub = scale && this.subs.find((s) => s.scale === scale);
+    this.callbacks.onContextMenu?.({
+      clientX: e.clientX,
+      clientY: e.clientY,
+      region: region.kind,
+      mainPane: scale === this.main,
+      price: scale?.price(y),
+      precision: sub ? pricePrecision(Math.max(Math.abs(sub.scale.min), Math.abs(sub.scale.max))) : this.precision,
+      drawingId: hit?.drawing.id,
+      indicatorUid: sub?.ind.uid ?? overlayUid,
+    });
+  };
+
   private onKeyDown = (e: KeyboardEvent) => {
     const target = e.target as HTMLElement | null;
     if (target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.isContentEditable)) return;
@@ -1093,9 +1256,10 @@ export class Chart {
   };
 }
 
-function extend(values: number[], from: number, to: number, lo: number, hi: number): [number, number] {
-  for (let i = from; i <= to; i++) {
-    const v = values[i];
+function extend(s: RunnerSeries, from: number, to: number, lo: number, hi: number): [number, number] {
+  const off = s.offset ?? 0;
+  for (let i = Math.max(0, from - off); i <= to - off && i < s.values.length; i++) {
+    const v = s.values[i];
     if (Number.isFinite(v)) {
       if (v < lo) lo = v;
       if (v > hi) hi = v;

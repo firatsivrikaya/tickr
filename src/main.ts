@@ -1,12 +1,21 @@
 import './styles.css';
-import { Chart, type ChartType } from './chart/Chart';
-import type { Tool } from './chart/drawings';
+import { Chart, type ChartContextInfo, type ChartType } from './chart/Chart';
+import { newId, type Tool } from './chart/drawings';
+import type { LegendAction } from './chart/legend';
 import { formatPrice, pricePrecision } from './chart/format';
 import { darkTheme, lightTheme } from './chart/theme';
 import { BinanceFeed } from './data/binance';
+import { CompositeFeed } from './data/composite';
+import { newYorkDay, utcDay } from './data/sessions';
+import { StocksFeed } from './data/stocks';
+import { parseSymbol } from './data/symbols';
 import { INTERVAL_MS, INTERVALS, type Candle, type ConnectionState, type DataFeed } from './data/types';
-import { INDICATORS } from './indicators/registry';
+import { defaultParams, indicatorById, type ComputeContext, type IndicatorInstance } from './indicators/registry';
 import { loadDrawings, loadSettings, saveDrawings, saveSettings } from './store';
+import { copyText, showContextMenu, type MenuItem } from './ui/contextMenu';
+import { IndicatorDialog } from './ui/indicatorDialog';
+import { IndicatorSettings } from './ui/indicatorSettings';
+import { promptDialog } from './ui/prompt';
 import { SymbolSearch } from './ui/symbolSearch';
 import { Watchlist } from './ui/watchlist';
 
@@ -17,17 +26,22 @@ const $ = <T extends HTMLElement = HTMLElement>(sel: string) => {
 };
 
 const PAGE_SIZE = 1000;
-const feed: DataFeed = new BinanceFeed();
+const stocks = new StocksFeed();
+const feed: DataFeed = new CompositeFeed({ crypto: new BinanceFeed(), us: stocks });
 const settings = loadSettings();
 const persist = () => saveSettings(settings);
-
-let symbolList: Promise<string[]> | null = null;
-const getSymbols = () => (symbolList ??= feed.listSymbols().catch((e) => ((symbolList = null), Promise.reject(e))));
 
 const chart = new Chart($('#chart'), {
   onNeedHistory: () => void loadHistory(),
   onDrawingsChange: (d) => saveDrawings(settings.symbol, d),
   onToolChange: (t) => renderTools(t),
+  onContextMenu: (info) => showChartMenu(info),
+  onIndicatorAction: (uid, action, x, y) => onIndicatorAction(uid, action, x, y),
+});
+
+const context = (): ComputeContext => ({
+  intervalMs: INTERVAL_MS[settings.interval],
+  sessionOf: parseSymbol(settings.symbol).market === 'us' ? newYorkDay : utcDay,
 });
 
 let loadToken = 0;
@@ -45,9 +59,10 @@ async function load() {
   backfilling = false;
   showError(null);
   setStatus('connecting');
-  $('#symbol-label').textContent = symbol;
-  chart.setTitle(`${symbol} · ${interval}`);
-  chart.setData([], INTERVAL_MS[interval]);
+  const { ticker, exchange, market } = parseSymbol(symbol);
+  $('#symbol-label').textContent = ticker;
+  chart.setTitle(market === 'us' ? `${ticker} · ${exchange} · ${interval}` : `${ticker} · ${interval}`);
+  chart.setData([], context());
   chart.setDrawings(loadDrawings(symbol));
   watchlist.setActive(symbol);
 
@@ -56,9 +71,9 @@ async function load() {
     if (token !== loadToken) return;
     if (candles.length === 0) throw new Error('No data returned for this symbol.');
     historyDone = candles.length < PAGE_SIZE;
-    chart.setData(candles, INTERVAL_MS[interval]);
+    chart.setData(candles, context());
     updateDocumentTitle(candles[candles.length - 1]);
-    unsubscribeLive = feed.subscribeCandles(symbol, interval, onLiveCandle, setStatus);
+    unsubscribeLive = feed.subscribeCandles(symbol, interval, onLiveCandle, setStatus, candles[candles.length - 1]);
   } catch (err) {
     if (token !== loadToken) return;
     setStatus('closed');
@@ -71,7 +86,8 @@ function onLiveCandle(c: Candle) {
   const last = chart.lastCandle();
   const missing = last ? (c.time - last.time) / INTERVAL_MS[settings.interval] : 0;
   if (settings.interval !== '1M' && missing > 1.5) {
-    void (missing > PAGE_SIZE - 10 ? load() : backfill());
+    const crypto = parseSymbol(settings.symbol).market === 'crypto';
+    void (crypto && missing > PAGE_SIZE - 10 ? load() : backfill());
     return;
   }
   chart.update(c);
@@ -114,7 +130,7 @@ async function loadHistory() {
 }
 
 function updateDocumentTitle(c: Candle) {
-  document.title = `${settings.symbol} ${formatPrice(c.close, pricePrecision(c.close))} · tickr`;
+  document.title = `${parseSymbol(settings.symbol).ticker} ${formatPrice(c.close, pricePrecision(c.close))} · tickr`;
 }
 
 function setStatus(s: ConnectionState) {
@@ -133,7 +149,7 @@ function showError(title: string | null, detail = '') {
 }
 
 function selectSymbol(symbol: string) {
-  settings.symbol = symbol.toUpperCase();
+  settings.symbol = symbol;
   persist();
   void load();
 }
@@ -165,59 +181,81 @@ chartTypeEl.addEventListener('change', () => {
   chart.setChartType(settings.chartType);
 });
 
-const indBtn = $('#ind-btn');
-const indMenu = $('#ind-menu');
-const groups = [...new Set(INDICATORS.map((d) => d.group))];
-indMenu.innerHTML =
-  groups
-    .map(
-      (g) =>
-        `<h4>${g}</h4>` +
-        INDICATORS.filter((d) => d.group === g)
-          .map(
-            (d) =>
-              `<label><input type="checkbox" value="${d.id}" /><span>${d.name}</span>` +
-              (d.usage ? `<small title="Public TradingView scripts using this concept, out of 977 (TA 101)">${d.usage}</small>` : '') +
-              '</label>',
-          )
-          .join(''),
-    )
-    .join('') +
-  '<hr /><label><input type="checkbox" value="__volume" /><span>Volume bars</span></label>' +
-  '<p class="menu-note">Numbers: how many of 977 public TradingView scripts use the concept, from ' +
-  '<a href="https://ta.cognicode.org" target="_blank" rel="noopener">TA 101</a>.</p>';
-for (const input of indMenu.querySelectorAll<HTMLInputElement>('input')) {
-  input.checked = input.value === '__volume' ? settings.volume : settings.indicators.includes(input.value);
-  input.addEventListener('change', () => {
-    if (input.value === '__volume') {
-      settings.volume = input.checked;
-      chart.setVolumeVisible(input.checked);
-    } else {
-      const on = new Set(settings.indicators);
-      if (input.checked) on.add(input.value);
-      else on.delete(input.value);
-      settings.indicators = INDICATORS.filter((d) => on.has(d.id)).map((d) => d.id);
-      chart.setIndicators(settings.indicators);
-    }
-    persist();
-  });
+function setIndicators(list: IndicatorInstance[]) {
+  settings.indicators = list;
+  persist();
+  chart.setIndicators(list);
 }
-const setMenuOpen = (open: boolean) => {
-  indMenu.hidden = !open;
-  indBtn.setAttribute('aria-expanded', String(open));
-  if (open) {
-    const r = indBtn.getBoundingClientRect();
-    indMenu.style.top = `${r.bottom + 4}px`;
-    indMenu.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - indMenu.offsetWidth - 8))}px`;
-  }
-};
-indBtn.addEventListener('click', (e) => {
-  e.stopPropagation();
-  setMenuOpen(indMenu.hidden !== false);
+
+const indicators = new IndicatorDialog($<HTMLDialogElement>('#indicators'), {
+  get: () => settings.indicators,
+  set: setIndicators,
+  volume: {
+    get: () => settings.volume,
+    set: (on) => {
+      settings.volume = on;
+      persist();
+      chart.setVolumeVisible(on);
+    },
+  },
 });
-document.addEventListener('click', (e) => {
-  if (!indMenu.hidden && !indMenu.contains(e.target as Node)) setMenuOpen(false);
-});
+$('#ind-btn').addEventListener('click', () => indicators.open());
+
+const indicatorSettings = new IndicatorSettings($<HTMLDialogElement>('#ind-settings'), (inst) =>
+  setIndicators(settings.indicators.map((i) => (i.uid === inst.uid ? inst : i))),
+);
+
+const isOverlay = (inst: IndicatorInstance) => !!indicatorById(inst.id)?.overlay;
+
+function updateIndicator(uid: string, change: (inst: IndicatorInstance) => IndicatorInstance) {
+  setIndicators(settings.indicators.map((i) => (i.uid === uid ? change(i) : i)));
+}
+
+function moveIndicator(uid: string, dir: -1 | 1) {
+  const list = [...settings.indicators];
+  const at = list.findIndex((i) => i.uid === uid);
+  let to = at + dir;
+  while (to >= 0 && to < list.length && isOverlay(list[to]) !== isOverlay(list[at])) to += dir;
+  if (at < 0 || to < 0 || to >= list.length) return;
+  [list[at], list[to]] = [list[to], list[at]];
+  setIndicators(list);
+}
+
+function indicatorMenu(uid: string): MenuItem[] {
+  const list = settings.indicators;
+  const inst = list.find((i) => i.uid === uid);
+  const def = inst && indicatorById(inst.id);
+  if (!inst || !def) return [];
+  const peers = list.filter((i) => isOverlay(i) === def.overlay);
+  const first = peers[0]?.uid === uid;
+  const last = peers[peers.length - 1]?.uid === uid;
+  return [
+    { label: 'Settings…', action: () => indicatorSettings.open(inst) },
+    { label: inst.hidden ? 'Show' : 'Hide', action: () => updateIndicator(uid, (i) => ({ ...i, hidden: !i.hidden })) },
+    { label: 'Duplicate', action: () => setIndicators([...list, { ...structuredClone(inst), uid: newId() }]) },
+    def.overlay
+      ? { label: 'Bring to front', disabled: last, action: () => moveIndicator(uid, 1) }
+      : { label: 'Move pane up', disabled: first, action: () => moveIndicator(uid, -1) },
+    def.overlay
+      ? { label: 'Send to back', disabled: first, action: () => moveIndicator(uid, -1) }
+      : { label: 'Move pane down', disabled: last, action: () => moveIndicator(uid, 1) },
+    {
+      label: 'Reset to defaults',
+      action: () => updateIndicator(uid, (i) => ({ ...i, params: defaultParams(def), styles: undefined, hidden: false })),
+    },
+    'separator',
+    { label: `Remove ${indicatorName(uid)}`, danger: true, action: () => setIndicators(list.filter((i) => i.uid !== uid)) },
+  ];
+}
+
+function onIndicatorAction(uid: string, action: LegendAction, x: number, y: number) {
+  const inst = settings.indicators.find((i) => i.uid === uid);
+  if (!inst) return;
+  if (action === 'toggle') updateIndicator(uid, (i) => ({ ...i, hidden: !i.hidden }));
+  else if (action === 'settings') indicatorSettings.open(inst);
+  else if (action === 'remove') setIndicators(settings.indicators.filter((i) => i.uid !== uid));
+  else showContextMenu(x, y, indicatorMenu(uid));
+}
 
 const toolsEl = $('#tools');
 for (const b of toolsEl.querySelectorAll<HTMLButtonElement>('[data-tool]')) {
@@ -240,30 +278,99 @@ $('#theme-btn').addEventListener('click', () => {
   applyTheme();
 });
 
-const search = new SymbolSearch($<HTMLDialogElement>('#search'), getSymbols);
+const search = new SymbolSearch($<HTMLDialogElement>('#search'), {
+  search: (q) => feed.searchSymbols(q),
+  stocksProblem: () => stocks.problem(),
+});
 $('#symbol-btn').addEventListener('click', () => search.open(selectSymbol));
 
-const watchlist = new Watchlist($<HTMLUListElement>('#watch-list'), feed, {
-  symbols: settings.watchlist,
+const promptEl = $<HTMLDialogElement>('#prompt');
+promptEl.querySelector('[data-cancel]')!.addEventListener('click', () => promptEl.close());
+
+const watchlist = new Watchlist($('#watchlist'), feed, {
+  lists: settings.watchlists,
+  activeId: settings.activeWatchlist,
   onSelect: selectSymbol,
-  onChange: (symbols) => {
-    settings.watchlist = symbols;
+  onChange: (lists, activeId) => {
+    settings.watchlists = lists;
+    settings.activeWatchlist = activeId;
     persist();
   },
+  pickSymbol: (onPick) => search.open(onPick),
+  prompt: (title, initial) => promptDialog(promptEl, title, initial),
 });
-$('#watch-add').addEventListener('click', () => search.open((s) => watchlist.add(s)));
+
+function applySidebar() {
+  document.body.classList.toggle('no-sidebar', !settings.sidebar);
+  $('#sidebar-btn').classList.toggle('active', settings.sidebar);
+}
+$('#sidebar-btn').addEventListener('click', () => {
+  settings.sidebar = !settings.sidebar;
+  persist();
+  applySidebar();
+});
+
+function indicatorName(uid: string) {
+  const inst = settings.indicators.find((i) => i.uid === uid);
+  const def = inst && indicatorById(inst.id);
+  return inst && def ? def.label({ ...defaultParams(def), ...inst.params }) : 'indicator';
+}
+
+function showChartMenu(info: ChartContextInfo) {
+  const { ticker } = parseSymbol(settings.symbol);
+  const items: MenuItem[] = [];
+  const { drawingId, indicatorUid, price } = info;
+  if (drawingId) {
+    items.push({ label: 'Delete drawing', hint: 'Del', danger: true, action: () => chart.deleteDrawing(drawingId) }, 'separator');
+  }
+  if (indicatorUid) {
+    const isPane = !info.mainPane;
+    items.push(...indicatorMenu(indicatorUid));
+    if (isPane) items.push({ label: 'Auto-scale pane', action: () => chart.autoScale(indicatorUid) });
+    items.push('separator');
+  }
+  if (info.region === 'priceAxis' && info.mainPane) items.push({ label: 'Auto-scale price', action: () => chart.autoScale() });
+  items.push({ label: 'Reset chart view', hint: 'Alt+R', action: () => chart.resetView() });
+  if (price !== undefined) {
+    const text = formatPrice(price, info.precision);
+    items.push({ label: `Copy price ${text}`, action: () => copyText(text.replace(/,/g, '')) });
+    if (info.mainPane) items.push({ label: `Add horizontal line at ${text}`, action: () => chart.addHorizontalLine(price) });
+  }
+  const listed = watchlist.has(settings.symbol);
+  items.push(
+    {
+      label: listed ? `${ticker} is in ${watchlist.activeName}` : `Add ${ticker} to ${watchlist.activeName}`,
+      disabled: listed,
+      action: () => watchlist.add(settings.symbol),
+    },
+    'separator',
+    { label: 'Indicators…', hint: '/', action: () => indicators.open() },
+    { label: 'Remove all drawings', danger: true, disabled: !chart.hasDrawings(), action: () => chart.clearDrawings() },
+    { label: 'Remove all indicators', danger: true, disabled: !settings.indicators.length, action: () => setIndicators([]) },
+  );
+  showContextMenu(info.clientX, info.clientY, items);
+}
 
 window.addEventListener('keydown', (e) => {
   const target = e.target as HTMLElement;
-  if (search.isOpen || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.altKey && e.code === 'KeyR') {
+    e.preventDefault();
+    chart.resetView();
+    return;
+  }
+  if (search.isOpen || indicators.isOpen || indicatorSettings.isOpen || promptEl.open || e.ctrlKey || e.metaKey || e.altKey) return;
   if (target.tagName === 'INPUT' || target.tagName === 'SELECT') return;
-  if (/^[a-z0-9]$/i.test(e.key)) {
+  if (e.key === '/') {
+    e.preventDefault();
+    indicators.open();
+  } else if (/^[a-z0-9]$/i.test(e.key)) {
     e.preventDefault();
     search.open(selectSymbol, e.key.toUpperCase());
   }
 });
 
 applyTheme();
+applySidebar();
 renderIntervals();
 renderTools('cursor');
 chart.setChartType(settings.chartType);

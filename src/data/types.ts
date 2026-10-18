@@ -1,3 +1,5 @@
+import type { SymbolInfo } from './symbols';
+
 export interface Candle {
   time: number;
   open: number;
@@ -26,6 +28,7 @@ export const INTERVAL_MS: Record<Interval, number> = {
 export interface Ticker {
   symbol: string;
   price: number;
+  change: number;
   changePct: number;
 }
 
@@ -38,7 +41,8 @@ export interface DataFeed {
     interval: Interval,
     onCandle: (c: Candle) => void,
     onState?: (s: ConnectionState) => void,
+    seed?: Candle,
   ): () => void;
   subscribeTickers(symbols: string[], onTick: (t: Ticker) => void): () => void;
-  listSymbols(): Promise<string[]>;
+  searchSymbols(query: string): Promise<SymbolInfo[]>;
 }

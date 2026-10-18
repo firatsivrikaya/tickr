@@ -1,39 +1,75 @@
 import type { Candle } from '../data/types';
 import {
-  atr,
-  bollinger,
-  crossover,
-  crossunder,
-  dmi,
-  donchian,
-  ema,
-  floorPivots,
-  keltner,
-  macd,
-  pivotHigh,
-  pivotLow,
-  rsi,
-  sma,
-  stochastic,
-  supertrend,
-  vwap,
-} from './math';
+  Alma,
+  Atr,
+  BarsSinceExtreme,
+  Cross,
+  Cum,
+  Dema,
+  Dmi,
+  Ema,
+  FloorPivots,
+  Highest,
+  Hma,
+  Kama,
+  Lag,
+  Linreg,
+  Lowest,
+  McGinley,
+  MeanDev,
+  Pivot,
+  Prev,
+  Psar,
+  Rma,
+  Rsi,
+  Sma,
+  Stdev,
+  Stoch,
+  Sum,
+  SuperTrend,
+  Tema,
+  TrueRange,
+  Wma,
+  Zlema,
+  type Kernel,
+} from './kernels';
 
-export interface IndicatorSeries {
+export type Params = Record<string, number>;
+
+export interface Input {
+  key: string;
   label: string;
-  values: number[];
-  color: string;
-  style: 'line' | 'histogram';
-  stepped?: boolean;
-  colorAt?: (value: number, index: number) => string;
+  value: number;
+  min?: number;
+  max?: number;
+  step?: number;
 }
 
-export interface Marker {
-  index: number;
+export interface SeriesStyle {
+  label: string;
+  color: string;
+  style?: 'line' | 'histogram' | 'dots';
+  stepped?: boolean;
+  offset?: number;
+}
+
+export interface Fill {
+  a: number;
+  b: number;
+  color: string;
+  colorBelow?: string;
+}
+
+export interface BarMarker {
+  back?: number;
   price: number;
   position: 'above' | 'below';
   color: string;
   text?: string;
+}
+
+export interface Marker extends Omit<BarMarker, 'back'> {
+  index: number;
 }
 
 export interface Ray {
@@ -42,353 +78,1097 @@ export interface Ray {
   color: string;
 }
 
-export interface IndicatorOutput {
-  series: IndicatorSeries[];
-  range?: [number, number];
-  levels?: number[];
-  fillBand?: string;
-  markers?: Marker[];
-  rays?: Ray[];
-  autoscale?: boolean;
+export interface StudyBar {
+  values: number[];
+  colors?: (string | undefined)[];
+  markers?: BarMarker[];
+}
+
+export interface Study {
+  step(c: Candle, commit: boolean): StudyBar;
+  rays?(): Ray[];
 }
 
 export interface ComputeContext {
   intervalMs: number;
+  sessionOf: (time: number) => number;
 }
 
-export type IndicatorGroup = 'Moving averages' | 'Volatility & channels' | 'Momentum' | 'Volume' | 'Levels & signals';
+export type IndicatorGroup =
+  | 'Moving averages'
+  | 'Trend & bands'
+  | 'Momentum'
+  | 'Volume'
+  | 'Volatility'
+  | 'Levels & signals';
 
 export interface IndicatorDef {
   id: string;
   name: string;
-  label: string;
   group: IndicatorGroup;
   overlay: boolean;
   usage?: number;
-  compute(candles: Candle[], ctx: ComputeContext): IndicatorOutput;
+  inputs: Input[];
+  label(p: Params): string;
+  series: SeriesStyle[] | ((p: Params) => SeriesStyle[]);
+  range?: [number, number];
+  levels?: number[];
+  fills?: Fill[];
+  autoscale?: boolean;
+  create(p: Params, ctx: ComputeContext): Study;
 }
 
 const UP = '#26b67f';
 const DOWN = '#ef4f5f';
+const UP_SOFT = '#9fdcc5';
+const DOWN_SOFT = '#f5a6ad';
 const DAY_MS = 86_400_000;
+const YEAR_MS = 365 * DAY_MS;
 
-const cols = (c: Candle[]) => ({
-  time: c.map((x) => x.time),
-  open: c.map((x) => x.open),
-  high: c.map((x) => x.high),
-  low: c.map((x) => x.low),
-  close: c.map((x) => x.close),
-  volume: c.map((x) => x.volume),
-});
+const hl2 = (c: Candle) => (c.high + c.low) / 2;
+const hlc3 = (c: Candle) => (c.high + c.low + c.close) / 3;
 
-const line = (label: string, values: number[], color: string): IndicatorSeries => ({ label, values, color, style: 'line' });
+const len = (value: number, label = 'Length'): Input => ({ key: 'length', label, value, min: 1, max: 1000, step: 1 });
+const num = (key: string, label: string, value: number, step = 1, min = step): Input => ({ key, label, value, min, step });
 
-function crossMarkers(fast: number[], slow: number[], up: string, down: string): Marker[] {
-  const over = crossover(fast, slow);
-  const under = crossunder(fast, slow);
-  const out: Marker[] = [];
-  for (let i = 0; i < fast.length; i++) {
-    if (over[i]) out.push({ index: i, price: Math.min(fast[i], slow[i]), position: 'below', color: UP, text: up });
-    if (under[i]) out.push({ index: i, price: Math.max(fast[i], slow[i]), position: 'above', color: DOWN, text: down });
-  }
-  return out;
+export const seriesOf = (def: IndicatorDef, p: Params) => (typeof def.series === 'function' ? def.series(p) : def.series);
+export const defaultParams = (def: IndicatorDef): Params => Object.fromEntries(def.inputs.map((i) => [i.key, i.value]));
+
+const closeStudy = (k: Kernel): Study => ({ step: (c, commit) => ({ values: [k.step(c.close, commit)] }) });
+
+function movingAverage(
+  id: string,
+  name: string,
+  short: string,
+  color: string,
+  length: number,
+  make: (p: Params) => Kernel,
+  extra: Partial<IndicatorDef> = {},
+): IndicatorDef {
+  return {
+    id,
+    name,
+    group: 'Moving averages',
+    overlay: true,
+    inputs: [len(length)],
+    label: (p) => `${short} ${p.length}`,
+    series: [{ label: short, color }],
+    create: (p) => closeStudy(make(p)),
+    ...extra,
+  };
 }
 
-function sessionKey(intervalMs: number) {
-  if (intervalMs < DAY_MS) return (t: number) => Math.floor(t / DAY_MS);
-  if (intervalMs < 7 * DAY_MS) return (t: number) => Math.floor((t + 3 * DAY_MS) / (7 * DAY_MS)); // UTC weeks from Monday
+function slopeColored(k: Kernel): Study {
+  const prev = new Prev();
+  return {
+    step(c, commit) {
+      const v = k.step(c.close, commit);
+      const before = prev.step(v, commit);
+      return { values: [v], colors: [v >= before ? UP : DOWN] };
+    },
+  };
+}
+
+function flipMarkers(prevDir: number, dir: number, price: number): BarMarker[] | undefined {
+  if (prevDir === -1 && dir === 1) return [{ price, position: 'below', color: UP, text: 'Buy' }];
+  if (prevDir === 1 && dir === -1) return [{ price, position: 'above', color: DOWN, text: 'Sell' }];
+  return undefined;
+}
+
+function pivotSession(ctx: ComputeContext) {
+  if (ctx.intervalMs < DAY_MS) return ctx.sessionOf;
+  if (ctx.intervalMs < 7 * DAY_MS) return (t: number) => Math.floor((t + 3 * DAY_MS) / (7 * DAY_MS));
   return (t: number) => {
     const d = new Date(t);
     return d.getUTCFullYear() * 12 + d.getUTCMonth();
   };
 }
 
-export const INDICATORS: IndicatorDef[] = [
+const MOVING_AVERAGES: IndicatorDef[] = [
+  movingAverage('sma', 'Simple Moving Average', 'SMA', '#f0b429', 20, (p) => new Sma(p.length), { usage: 373 }),
+  movingAverage('ema', 'Exponential Moving Average', 'EMA', '#5b8def', 20, (p) => new Ema(p.length), { usage: 327 }),
+  movingAverage('wma', 'Weighted Moving Average', 'WMA', '#e0823d', 20, (p) => new Wma(p.length)),
+  movingAverage('hma', 'Hull Moving Average', 'HMA', UP, 9, (p) => new Hma(p.length), {
+    create: (p) => slopeColored(new Hma(p.length)),
+  }),
+  movingAverage('dema', 'Double EMA (DEMA)', 'DEMA', '#e05fa0', 20, (p) => new Dema(p.length)),
+  movingAverage('tema', 'Triple EMA (TEMA)', 'TEMA', '#a78bfa', 20, (p) => new Tema(p.length)),
+  movingAverage('rma', 'Smoothed Moving Average (RMA / SMMA)', 'RMA', '#9aa5b1', 14, (p) => new Rma(p.length)),
+  movingAverage('zlema', 'Zero-Lag EMA', 'ZLEMA', '#c56cf0', 20, (p) => new Zlema(p.length)),
+  movingAverage('lsma', 'Least Squares Moving Average (LSMA)', 'LSMA', '#6f8cff', 25, (p) => new Linreg(p.length)),
+  movingAverage('mcginley', 'McGinley Dynamic', 'McGinley', '#d4a72c', 14, (p) => new McGinley(p.length)),
   {
-    id: 'sma20',
-    name: 'Simple Moving Average (20)',
-    label: 'SMA 20',
+    id: 'vwma',
+    name: 'Volume-Weighted Moving Average',
     group: 'Moving averages',
     overlay: true,
-    usage: 373,
-    compute: (c) => ({ series: [line('SMA', sma(cols(c).close, 20), '#f0b429')] }),
+    inputs: [len(20)],
+    label: (p) => `VWMA ${p.length}`,
+    series: [{ label: 'VWMA', color: '#3fb6c6' }],
+    create: (p) => {
+      const pv = new Sum(p.length);
+      const v = new Sum(p.length);
+      return { step: (c, commit) => ({ values: [pv.step(c.close * c.volume, commit) / v.step(c.volume, commit)] }) };
+    },
   },
   {
-    id: 'ema50',
-    name: 'Exponential Moving Average (50)',
-    label: 'EMA 50',
+    id: 'kama',
+    name: 'Kaufman Adaptive Moving Average (KAMA)',
     group: 'Moving averages',
     overlay: true,
-    usage: 327,
-    compute: (c) => ({ series: [line('EMA', ema(cols(c).close, 50), '#5b8def')] }),
+    inputs: [len(10, 'Efficiency length'), num('fast', 'Fast length', 2), num('slow', 'Slow length', 30)],
+    label: (p) => `KAMA ${p.length} ${p.fast} ${p.slow}`,
+    series: [{ label: 'KAMA', color: '#ff8f3f' }],
+    create: (p) => closeStudy(new Kama(p.length, p.fast, p.slow)),
   },
   {
-    id: 'ema200',
-    name: 'Exponential Moving Average (200)',
-    label: 'EMA 200',
+    id: 'alma',
+    name: 'Arnaud Legoux Moving Average (ALMA)',
     group: 'Moving averages',
     overlay: true,
-    usage: 327,
-    compute: (c) => ({ series: [line('EMA', ema(cols(c).close, 200), '#c56cf0')] }),
+    inputs: [len(9), num('offset', 'Offset', 0.85, 0.01, 0), num('sigma', 'Sigma', 6, 0.1)],
+    label: (p) => `ALMA ${p.length} ${p.offset} ${p.sigma}`,
+    series: [{ label: 'ALMA', color: '#33c48d' }],
+    create: (p) => closeStudy(new Alma(p.length, p.offset, p.sigma)),
   },
   {
     id: 'macross',
-    name: 'MA Cross 50/200 (golden / death cross)',
-    label: 'SMA 50/200 cross',
+    name: 'MA Cross (golden / death cross)',
     group: 'Moving averages',
     overlay: true,
     usage: 204,
-    compute: (c) => {
-      const close = cols(c).close;
-      const fast = sma(close, 50);
-      const slow = sma(close, 200);
+    inputs: [num('fast', 'Fast SMA', 50), num('slow', 'Slow SMA', 200)],
+    label: (p) => `SMA ${p.fast}/${p.slow} cross`,
+    series: [
+      { label: 'Fast', color: '#f0b429' },
+      { label: 'Slow', color: '#c56cf0' },
+    ],
+    create: (p) => {
+      const fast = new Sma(p.fast);
+      const slow = new Sma(p.slow);
+      const cross = new Cross();
       return {
-        series: [line('Fast', fast, '#f0b429'), line('Slow', slow, '#c56cf0')],
-        markers: crossMarkers(fast, slow, 'Golden', 'Death'),
+        step(c, commit) {
+          const f = fast.step(c.close, commit);
+          const s = slow.step(c.close, commit);
+          const x = cross.step(f, s, commit);
+          const markers: BarMarker[] | undefined =
+            x === 1
+              ? [{ price: Math.min(f, s), position: 'below', color: UP, text: 'Golden' }]
+              : x === -1
+                ? [{ price: Math.max(f, s), position: 'above', color: DOWN, text: 'Death' }]
+                : undefined;
+          return { values: [f, s], markers };
+        },
       };
     },
   },
   {
     id: 'ribbon',
     name: 'EMA Ribbon (8–89)',
-    label: 'EMA ribbon',
     group: 'Moving averages',
     overlay: true,
     usage: 327,
-    compute: (c) => {
-      const close = cols(c).close;
-      const lengths = [8, 13, 21, 34, 55, 89];
-      const colors = ['#8be3d6', '#5ccdc9', '#3fb0c6', '#3d91cf', '#4c73d6', '#6559d2'];
-      return { series: lengths.map((n, k) => line(String(n), ema(close, n), colors[k])) };
+    inputs: [],
+    label: () => 'EMA ribbon',
+    series: [8, 13, 21, 34, 55, 89].map((n, k) => ({
+      label: String(n),
+      color: ['#8be3d6', '#5ccdc9', '#3fb0c6', '#3d91cf', '#4c73d6', '#6559d2'][k],
+    })),
+    create: () => {
+      const emas = [8, 13, 21, 34, 55, 89].map((n) => new Ema(n));
+      return { step: (c, commit) => ({ values: emas.map((e) => e.step(c.close, commit)) }) };
     },
   },
+];
 
+const TREND_AND_BANDS: IndicatorDef[] = [
+  {
+    id: 'supertrend',
+    name: 'SuperTrend',
+    group: 'Trend & bands',
+    overlay: true,
+    usage: 18,
+    inputs: [num('atr', 'ATR length', 10), num('mult', 'Multiplier', 3, 0.1)],
+    label: (p) => `SuperTrend ${p.atr} ${p.mult}`,
+    series: [
+      { label: 'Up', color: UP },
+      { label: 'Down', color: DOWN },
+    ],
+    create: (p) => {
+      const st = new SuperTrend(p.atr, p.mult);
+      const prevDir = new Prev();
+      return {
+        step(c, commit) {
+          const { line, dir } = st.step(c, commit);
+          const before = prevDir.step(dir, commit);
+          return {
+            values: [dir === 1 ? line : NaN, dir === -1 ? line : NaN],
+            markers: flipMarkers(before, dir, line),
+          };
+        },
+      };
+    },
+  },
+  {
+    id: 'psar',
+    name: 'Parabolic SAR',
+    group: 'Trend & bands',
+    overlay: true,
+    inputs: [num('start', 'Start', 0.02, 0.01), num('inc', 'Increment', 0.02, 0.01), num('max', 'Maximum', 0.2, 0.01)],
+    label: (p) => `SAR ${p.start} ${p.inc} ${p.max}`,
+    series: [{ label: 'SAR', color: '#5b8def', style: 'dots' }],
+    create: (p) => {
+      const sar = new Psar(p.start, p.inc, p.max);
+      return {
+        step(c, commit) {
+          const r = sar.step(c, commit);
+          return { values: [r.sar], colors: [r.below ? UP : DOWN] };
+        },
+      };
+    },
+  },
+  {
+    id: 'ichimoku',
+    name: 'Ichimoku Cloud',
+    group: 'Trend & bands',
+    overlay: true,
+    usage: 6,
+    inputs: [
+      num('conversion', 'Conversion line', 9),
+      num('base', 'Base line', 26),
+      num('spanB', 'Leading span B', 52),
+      num('shift', 'Displacement', 26),
+    ],
+    label: (p) => `Ichimoku ${p.conversion} ${p.base} ${p.spanB} ${p.shift}`,
+    series: (p) => [
+      { label: 'Conversion', color: '#2f80ed' },
+      { label: 'Base', color: '#b33a3a' },
+      { label: 'Lagging', color: '#43a047', offset: -(p.shift - 1) },
+      { label: 'Span A', color: '#43a047', offset: p.shift - 1 },
+      { label: 'Span B', color: '#e53935', offset: p.shift - 1 },
+    ],
+    fills: [{ a: 3, b: 4, color: 'rgba(67, 160, 71, 0.12)', colorBelow: 'rgba(229, 57, 53, 0.12)' }],
+    create: (p) => {
+      const mid = (n: number) => {
+        const hh = new Highest(n);
+        const ll = new Lowest(n);
+        return (c: Candle, commit: boolean) => (hh.step(c.high, commit) + ll.step(c.low, commit)) / 2;
+      };
+      const conversion = mid(p.conversion);
+      const base = mid(p.base);
+      const spanB = mid(p.spanB);
+      return {
+        step(c, commit) {
+          const conv = conversion(c, commit);
+          const b = base(c, commit);
+          return { values: [conv, b, c.close, (conv + b) / 2, spanB(c, commit)] };
+        },
+      };
+    },
+  },
+  {
+    id: 'chandelier',
+    name: 'Chandelier Exit',
+    group: 'Trend & bands',
+    overlay: true,
+    inputs: [len(22, 'ATR period'), num('mult', 'ATR multiplier', 3, 0.1)],
+    label: (p) => `Chandelier ${p.length} ${p.mult}`,
+    series: [
+      { label: 'Long stop', color: UP },
+      { label: 'Short stop', color: DOWN },
+    ],
+    create: (p) => {
+      const atr = new Atr(p.length);
+      const hh = new Highest(p.length);
+      const ll = new Lowest(p.length);
+      let longStop = NaN;
+      let shortStop = NaN;
+      let dir = 1;
+      let prevClose = NaN;
+      return {
+        step(c, commit) {
+          const a = p.mult * atr.step(c, commit);
+          let long = hh.step(c.high, commit) - a;
+          let short = ll.step(c.low, commit) + a;
+          if (!Number.isNaN(longStop) && prevClose > longStop) long = Math.max(long, longStop);
+          if (!Number.isNaN(shortStop) && prevClose < shortStop) short = Math.min(short, shortStop);
+          const d = c.close > shortStop ? 1 : c.close < longStop ? -1 : dir;
+          const markers = flipMarkers(dir, d, d === 1 ? long : short);
+          if (commit) [longStop, shortStop, dir, prevClose] = [long, short, d, c.close];
+          return { values: [d === 1 ? long : NaN, d === -1 ? short : NaN], markers: Number.isNaN(a) ? undefined : markers };
+        },
+      };
+    },
+  },
   {
     id: 'bb',
-    name: 'Bollinger Bands (20, 2)',
-    label: 'BB 20 2',
-    group: 'Volatility & channels',
+    name: 'Bollinger Bands',
+    group: 'Trend & bands',
     overlay: true,
     usage: 30,
-    compute: (c) => {
-      const b = bollinger(cols(c).close, 20, 2);
+    inputs: [len(20), num('mult', 'StdDev', 2, 0.1)],
+    label: (p) => `BB ${p.length} ${p.mult}`,
+    series: [
+      { label: 'Upper', color: '#3fb6c6' },
+      { label: 'Basis', color: '#e8833a' },
+      { label: 'Lower', color: '#3fb6c6' },
+    ],
+    fills: [{ a: 0, b: 2, color: 'rgba(63, 182, 198, 0.07)' }],
+    create: (p) => {
+      const mid = new Sma(p.length);
+      const sd = new Stdev(p.length);
       return {
-        series: [line('Upper', b.upper, '#3fb6c6'), line('Basis', b.mid, '#e8833a'), line('Lower', b.lower, '#3fb6c6')],
-        fillBand: 'rgba(63, 182, 198, 0.07)',
+        step(c, commit) {
+          const m = mid.step(c.close, commit);
+          const d = p.mult * sd.step(c.close, commit);
+          return { values: [m + d, m, m - d] };
+        },
       };
     },
   },
   {
     id: 'keltner',
-    name: 'Keltner Channels (20, ATR 10, 2)',
-    label: 'KC 20 10 2',
-    group: 'Volatility & channels',
+    name: 'Keltner Channels',
+    group: 'Trend & bands',
     overlay: true,
     usage: 9,
-    compute: (c) => {
-      const { high, low, close } = cols(c);
-      const k = keltner(high, low, close, 20, 10, 2);
+    inputs: [len(20), num('atr', 'ATR length', 10), num('mult', 'Multiplier', 2, 0.1)],
+    label: (p) => `KC ${p.length} ${p.atr} ${p.mult}`,
+    series: [
+      { label: 'Upper', color: '#8c7ae6' },
+      { label: 'Basis', color: '#8c7ae6' },
+      { label: 'Lower', color: '#8c7ae6' },
+    ],
+    fills: [{ a: 0, b: 2, color: 'rgba(140, 122, 230, 0.06)' }],
+    create: (p) => {
+      const mid = new Ema(p.length);
+      const atr = new Atr(p.atr);
       return {
-        series: [line('Upper', k.upper, '#8c7ae6'), line('Basis', k.mid, '#8c7ae6'), line('Lower', k.lower, '#8c7ae6')],
-        fillBand: 'rgba(140, 122, 230, 0.06)',
+        step(c, commit) {
+          const m = mid.step(c.close, commit);
+          const d = p.mult * atr.step(c, commit);
+          return { values: [m + d, m, m - d] };
+        },
       };
     },
   },
   {
     id: 'donchian',
-    name: 'Donchian Channels (20)',
-    label: 'DC 20',
-    group: 'Volatility & channels',
+    name: 'Donchian Channels',
+    group: 'Trend & bands',
     overlay: true,
     usage: 8,
-    compute: (c) => {
-      const { high, low } = cols(c);
-      const d = donchian(high, low, 20);
+    inputs: [len(20)],
+    label: (p) => `DC ${p.length}`,
+    series: [
+      { label: 'Upper', color: '#2fa4a9' },
+      { label: 'Basis', color: '#e8833a' },
+      { label: 'Lower', color: '#2fa4a9' },
+    ],
+    fills: [{ a: 0, b: 2, color: 'rgba(47, 164, 169, 0.06)' }],
+    create: (p) => {
+      const hh = new Highest(p.length);
+      const ll = new Lowest(p.length);
       return {
-        series: [line('Upper', d.upper, '#2fa4a9'), line('Basis', d.mid, '#e8833a'), line('Lower', d.lower, '#2fa4a9')],
-        fillBand: 'rgba(47, 164, 169, 0.06)',
+        step(c, commit) {
+          const u = hh.step(c.high, commit);
+          const l = ll.step(c.low, commit);
+          return { values: [u, (u + l) / 2, l] };
+        },
       };
     },
   },
-  {
-    id: 'supertrend',
-    name: 'SuperTrend (10, 3)',
-    label: 'SuperTrend 10 3',
-    group: 'Volatility & channels',
-    overlay: true,
-    usage: 18,
-    compute: (c) => {
-      const { high, low, close } = cols(c);
-      const st = supertrend(high, low, close, 10, 3);
-      const markers: Marker[] = [];
-      for (let i = 1; i < c.length; i++) {
-        if (st.dir[i - 1] === -1 && st.dir[i] === 1)
-          markers.push({ index: i, price: st.line[i], position: 'below', color: UP, text: 'Buy' });
-        if (st.dir[i - 1] === 1 && st.dir[i] === -1)
-          markers.push({ index: i, price: st.line[i], position: 'above', color: DOWN, text: 'Sell' });
-      }
-      return {
-        series: [
-          line('Up', st.line.map((v, i) => (st.dir[i] === 1 ? v : NaN)), UP),
-          line('Down', st.line.map((v, i) => (st.dir[i] === -1 ? v : NaN)), DOWN),
-        ],
-        markers,
-      };
-    },
-  },
-  {
-    id: 'atr',
-    name: 'Average True Range (14)',
-    label: 'ATR 14',
-    group: 'Volatility & channels',
-    overlay: false,
-    usage: 361,
-    compute: (c) => {
-      const { high, low, close } = cols(c);
-      return { series: [line('ATR', atr(high, low, close, 14), '#e8833a')] };
-    },
-  },
-
-  {
-    id: 'rsi14',
-    name: 'Relative Strength Index (14)',
-    label: 'RSI 14',
-    group: 'Momentum',
-    overlay: false,
-    usage: 129,
-    compute: (c) => ({
-      series: [line('RSI', rsi(cols(c).close, 14), '#a78bfa')],
-      range: [0, 100],
-      levels: [30, 70],
-    }),
-  },
-  {
-    id: 'macd',
-    name: 'MACD (12, 26, 9)',
-    label: 'MACD 12 26 9',
-    group: 'Momentum',
-    overlay: false,
-    usage: 31,
-    compute: (c) => {
-      const m = macd(cols(c).close, 12, 26, 9);
-      return {
-        series: [
-          {
-            label: 'Hist',
-            values: m.hist,
-            color: '#888',
-            style: 'histogram',
-            colorAt: (v, i) => {
-              const rising = i > 0 && v >= m.hist[i - 1];
-              if (v >= 0) return rising ? UP : '#9fdcc5';
-              return rising ? '#f5a6ad' : DOWN;
-            },
-          },
-          line('MACD', m.line, '#5b8def'),
-          line('Signal', m.signal, '#f0883e'),
-        ],
-        levels: [0],
-      };
-    },
-  },
-  {
-    id: 'stoch',
-    name: 'Stochastic (14, 3, 3)',
-    label: 'Stoch 14 3 3',
-    group: 'Momentum',
-    overlay: false,
-    usage: 20,
-    compute: (c) => {
-      const { high, low, close } = cols(c);
-      const s = stochastic(high, low, close, 14, 3, 3);
-      return { series: [line('%K', s.k, '#5b8def'), line('%D', s.d, '#f0883e')], range: [0, 100], levels: [20, 80] };
-    },
-  },
-  {
-    id: 'adx',
-    name: 'ADX / DMI (14)',
-    label: 'DMI 14',
-    group: 'Momentum',
-    overlay: false,
-    usage: 36,
-    compute: (c) => {
-      const { high, low, close } = cols(c);
-      const d = dmi(high, low, close, 14);
-      return {
-        series: [line('ADX', d.adx, '#e05fa0'), line('+DI', d.plus, UP), line('−DI', d.minus, DOWN)],
-        levels: [25],
-      };
-    },
-  },
-
   {
     id: 'vwap',
-    name: 'VWAP (loaded range)',
-    label: 'VWAP',
-    group: 'Volume',
+    name: 'VWAP (session)',
+    group: 'Trend & bands',
     overlay: true,
     usage: 95,
-    compute: (c) => {
-      const { high, low, close, volume } = cols(c);
-      return { series: [line('VWAP', vwap(high, low, close, volume), '#e05fa0')] };
-    },
-  },
-
-  {
-    id: 'swings',
-    name: 'Swing Pivots → Support/Resistance (10, 10)',
-    label: 'Pivots HL 10 10',
-    group: 'Levels & signals',
-    overlay: true,
-    usage: 285,
-    compute: (c) => {
-      const { high, low } = cols(c);
-      const ph = pivotHigh(high, 10, 10);
-      const pl = pivotLow(low, 10, 10);
-      const markers: Marker[] = [];
-      const highs: Ray[] = [];
-      const lows: Ray[] = [];
-      for (let i = 0; i < c.length; i++) {
-        if (!Number.isNaN(ph[i])) {
-          markers.push({ index: i, price: ph[i], position: 'above', color: DOWN });
-          highs.push({ index: i, price: ph[i], color: 'rgba(239, 79, 95, 0.55)' });
-        }
-        if (!Number.isNaN(pl[i])) {
-          markers.push({ index: i, price: pl[i], position: 'below', color: UP });
-          lows.push({ index: i, price: pl[i], color: 'rgba(38, 182, 127, 0.55)' });
-        }
-      }
-      return { series: [], markers, rays: [...highs.slice(-3), ...lows.slice(-3)], autoscale: false };
-    },
-  },
-  {
-    id: 'floor',
-    name: 'Pivot Points — classic floor (prior session)',
-    label: 'Pivots classic',
-    group: 'Levels & signals',
-    overlay: true,
-    usage: 285,
-    compute: (c, ctx) => {
-      const { time, high, low, close } = cols(c);
-      const p = floorPivots(time, high, low, close, sessionKey(ctx.intervalMs));
-      const lvl = (label: string, values: number[], color: string): IndicatorSeries => ({
-        ...line(label, values, color),
-        stepped: true,
-      });
+    inputs: [],
+    label: () => 'VWAP',
+    series: [{ label: 'VWAP', color: '#e05fa0' }],
+    create: (_p, ctx) => {
+      let session = NaN;
+      let pv = 0;
+      let vol = 0;
       return {
-        series: [
-          lvl('R3', p.r3, DOWN),
-          lvl('R2', p.r2, DOWN),
-          lvl('R1', p.r1, DOWN),
-          lvl('P', p.p, '#f0b429'),
-          lvl('S1', p.s1, UP),
-          lvl('S2', p.s2, UP),
-          lvl('S3', p.s3, UP),
-        ],
-        autoscale: false,
+        step(c, commit) {
+          const s = ctx.sessionOf(c.time);
+          const fresh = s !== session;
+          const nextPv = (fresh ? 0 : pv) + hlc3(c) * c.volume;
+          const nextVol = (fresh ? 0 : vol) + c.volume;
+          if (commit) [session, pv, vol] = [s, nextPv, nextVol];
+          return { values: [nextVol > 0 ? nextPv / nextVol : hlc3(c)] };
+        },
       };
     },
   },
 ];
 
+function oscillator(
+  id: string,
+  name: string,
+  inputs: Input[],
+  label: (p: Params) => string,
+  series: SeriesStyle[],
+  create: (p: Params, ctx: ComputeContext) => Study,
+  extra: Partial<IndicatorDef> = {},
+): IndicatorDef {
+  return { id, name, group: 'Momentum', overlay: false, inputs, label, series, create, ...extra };
+}
+
+const MOMENTUM: IndicatorDef[] = [
+  oscillator(
+    'rsi',
+    'Relative Strength Index (RSI)',
+    [len(14)],
+    (p) => `RSI ${p.length}`,
+    [{ label: 'RSI', color: '#a78bfa' }],
+    (p) => closeStudy(new Rsi(p.length)),
+    { range: [0, 100], levels: [30, 70], usage: 129 },
+  ),
+  oscillator(
+    'macd',
+    'MACD',
+    [num('fast', 'Fast length', 12), num('slow', 'Slow length', 26), num('signal', 'Signal length', 9)],
+    (p) => `MACD ${p.fast} ${p.slow} ${p.signal}`,
+    [
+      { label: 'Hist', color: '#888', style: 'histogram' },
+      { label: 'MACD', color: '#5b8def' },
+      { label: 'Signal', color: '#f0883e' },
+    ],
+    (p) => {
+      const fast = new Ema(p.fast);
+      const slow = new Ema(p.slow);
+      const signal = new Ema(p.signal);
+      const prevHist = new Prev();
+      return {
+        step(c, commit) {
+          const line = fast.step(c.close, commit) - slow.step(c.close, commit);
+          const sig = signal.step(line, commit);
+          const hist = line - sig;
+          const before = prevHist.step(hist, commit);
+          const rising = hist >= before;
+          const color = hist >= 0 ? (rising ? UP : UP_SOFT) : rising ? DOWN_SOFT : DOWN;
+          return { values: [hist, line, sig], colors: [color] };
+        },
+      };
+    },
+    { levels: [0], usage: 31 },
+  ),
+  oscillator(
+    'stoch',
+    'Stochastic',
+    [len(14, '%K length'), num('smoothK', '%K smoothing', 3), num('smoothD', '%D smoothing', 3)],
+    (p) => `Stoch ${p.length} ${p.smoothK} ${p.smoothD}`,
+    [
+      { label: '%K', color: '#5b8def' },
+      { label: '%D', color: '#f0883e' },
+    ],
+    (p) => {
+      const st = new Stoch(p.length);
+      const k = new Sma(p.smoothK);
+      const d = new Sma(p.smoothD);
+      return {
+        step(c, commit) {
+          const kv = k.step(st.stepBar(c.close, c.high, c.low, commit), commit);
+          return { values: [kv, d.step(kv, commit)] };
+        },
+      };
+    },
+    { range: [0, 100], levels: [20, 80], usage: 20 },
+  ),
+  oscillator(
+    'stochrsi',
+    'Stochastic RSI',
+    [num('rsi', 'RSI length', 14), num('stoch', 'Stochastic length', 14), num('smoothK', 'K', 3), num('smoothD', 'D', 3)],
+    (p) => `Stoch RSI ${p.rsi} ${p.stoch} ${p.smoothK} ${p.smoothD}`,
+    [
+      { label: 'K', color: '#5b8def' },
+      { label: 'D', color: '#f0883e' },
+    ],
+    (p) => {
+      const rsi = new Rsi(p.rsi);
+      const st = new Stoch(p.stoch);
+      const k = new Sma(p.smoothK);
+      const d = new Sma(p.smoothD);
+      return {
+        step(c, commit) {
+          const kv = k.step(st.step(rsi.step(c.close, commit), commit), commit);
+          return { values: [kv, d.step(kv, commit)] };
+        },
+      };
+    },
+    { range: [0, 100], levels: [20, 80] },
+  ),
+  oscillator(
+    'cci',
+    'Commodity Channel Index (CCI)',
+    [len(20)],
+    (p) => `CCI ${p.length}`,
+    [{ label: 'CCI', color: '#2fa4a9' }],
+    (p) => {
+      const mean = new Sma(p.length);
+      const dev = new MeanDev(p.length);
+      return {
+        step(c, commit) {
+          const tp = hlc3(c);
+          const m = mean.step(tp, commit);
+          const d = dev.step(tp, commit);
+          return { values: [d === 0 ? 0 : (tp - m) / (0.015 * d)] };
+        },
+      };
+    },
+    { levels: [-100, 0, 100], usage: 8 },
+  ),
+  oscillator(
+    'willr',
+    'Williams %R',
+    [len(14)],
+    (p) => `%R ${p.length}`,
+    [{ label: '%R', color: '#a78bfa' }],
+    (p) => {
+      const st = new Stoch(p.length);
+      return { step: (c, commit) => ({ values: [st.stepBar(c.close, c.high, c.low, commit) - 100] }) };
+    },
+    { range: [-100, 0], levels: [-80, -20] },
+  ),
+  oscillator(
+    'ao',
+    'Awesome Oscillator',
+    [],
+    () => 'AO',
+    [{ label: 'AO', color: UP, style: 'histogram' }],
+    () => {
+      const fast = new Sma(5);
+      const slow = new Sma(34);
+      const prev = new Prev();
+      return {
+        step(c, commit) {
+          const v = fast.step(hl2(c), commit) - slow.step(hl2(c), commit);
+          return { values: [v], colors: [v >= prev.step(v, commit) ? UP : DOWN] };
+        },
+      };
+    },
+    { levels: [0] },
+  ),
+  oscillator(
+    'mom',
+    'Momentum',
+    [len(10)],
+    (p) => `Mom ${p.length}`,
+    [{ label: 'Mom', color: '#5b8def' }],
+    (p) => {
+      const lag = new Lag(p.length);
+      return { step: (c, commit) => ({ values: [c.close - lag.step(c.close, commit)] }) };
+    },
+    { levels: [0] },
+  ),
+  oscillator(
+    'roc',
+    'Rate of Change',
+    [len(9)],
+    (p) => `ROC ${p.length}`,
+    [{ label: 'ROC', color: '#5b8def' }],
+    (p) => {
+      const lag = new Lag(p.length);
+      return {
+        step(c, commit) {
+          const before = lag.step(c.close, commit);
+          return { values: [(100 * (c.close - before)) / before] };
+        },
+      };
+    },
+    { levels: [0] },
+  ),
+  oscillator(
+    'trix',
+    'TRIX',
+    [len(18)],
+    (p) => `TRIX ${p.length}`,
+    [{ label: 'TRIX', color: '#e05fa0' }],
+    (p) => {
+      const [e1, e2, e3] = [1, 2, 3].map(() => new Ema(p.length));
+      const prev = new Prev();
+      return {
+        step(c, commit) {
+          const v = e3.step(e2.step(e1.step(Math.log(c.close), commit), commit), commit);
+          return { values: [10_000 * (v - prev.step(v, commit))] };
+        },
+      };
+    },
+    { levels: [0] },
+  ),
+  oscillator(
+    'cmo',
+    'Chande Momentum Oscillator',
+    [len(9)],
+    (p) => `CMO ${p.length}`,
+    [{ label: 'CMO', color: '#2fa4a9' }],
+    (p) => {
+      const prev = new Prev();
+      const ups = new Sum(p.length);
+      const downs = new Sum(p.length);
+      return {
+        step(c, commit) {
+          const d = c.close - prev.step(c.close, commit);
+          const u = ups.step(Number.isNaN(d) ? NaN : Math.max(d, 0), commit);
+          const dn = downs.step(Number.isNaN(d) ? NaN : Math.max(-d, 0), commit);
+          return { values: [u + dn === 0 ? 0 : (100 * (u - dn)) / (u + dn)] };
+        },
+      };
+    },
+    { range: [-100, 100], levels: [-50, 0, 50] },
+  ),
+  oscillator(
+    'uo',
+    'Ultimate Oscillator',
+    [num('fast', 'Fast', 7), num('mid', 'Middle', 14), num('slow', 'Slow', 28)],
+    (p) => `UO ${p.fast} ${p.mid} ${p.slow}`,
+    [{ label: 'UO', color: '#f0883e' }],
+    (p) => {
+      const prev = new Prev();
+      const windows = [p.fast, p.mid, p.slow].map((n) => [new Sum(n), new Sum(n)]);
+      return {
+        step(c, commit) {
+          const pc = prev.step(c.close, commit);
+          const low = Number.isNaN(pc) ? c.low : Math.min(c.low, pc);
+          const high = Number.isNaN(pc) ? c.high : Math.max(c.high, pc);
+          const [a1, a2, a3] = windows.map(([bp, tr]) => bp.step(c.close - low, commit) / tr.step(high - low, commit));
+          return { values: [(100 * (4 * a1 + 2 * a2 + a3)) / 7] };
+        },
+      };
+    },
+    { range: [0, 100], levels: [30, 70] },
+  ),
+  oscillator(
+    'fisher',
+    'Fisher Transform',
+    [len(9)],
+    (p) => `Fisher ${p.length}`,
+    [
+      { label: 'Fisher', color: '#2f80ed' },
+      { label: 'Trigger', color: '#f0883e' },
+    ],
+    (p) => {
+      const hh = new Highest(p.length);
+      const ll = new Lowest(p.length);
+      let value = 0;
+      let fish = NaN;
+      return {
+        step(c, commit) {
+          const h = hh.step(hl2(c), commit);
+          const l = ll.step(hl2(c), commit);
+          if (Number.isNaN(h)) return { values: [NaN, NaN] };
+          const pos = h === l ? 0 : (hl2(c) - l) / (h - l) - 0.5;
+          const v = Math.max(-0.999, Math.min(0.999, 0.66 * pos + 0.67 * value));
+          const f = 0.5 * Math.log((1 + v) / (1 - v)) + 0.5 * (Number.isNaN(fish) ? 0 : fish);
+          const trigger = fish;
+          if (commit) [value, fish] = [v, f];
+          return { values: [f, trigger] };
+        },
+      };
+    },
+    { levels: [-1.5, 0, 1.5] },
+  ),
+  oscillator(
+    'squeeze',
+    'Squeeze Momentum (BB inside KC)',
+    [num('bb', 'BB length', 20), num('bbMult', 'BB mult', 2, 0.1), num('kc', 'KC length', 20), num('kcMult', 'KC mult', 1.5, 0.1)],
+    (p) => `Squeeze ${p.bb} ${p.bbMult} ${p.kc} ${p.kcMult}`,
+    [
+      { label: 'Momentum', color: UP, style: 'histogram' },
+      { label: 'Squeeze', color: '#6b7383', style: 'dots' },
+    ],
+    (p) => {
+      const bbMid = new Sma(p.bb);
+      const bbDev = new Stdev(p.bb);
+      const kcMid = new Sma(p.kc);
+      const kcRange = new Sma(p.kc);
+      const tr = new TrueRange();
+      const hh = new Highest(p.kc);
+      const ll = new Lowest(p.kc);
+      const mid = new Sma(p.kc);
+      const reg = new Linreg(p.kc);
+      const prev = new Prev();
+      return {
+        step(c, commit) {
+          const bm = bbMid.step(c.close, commit);
+          const bd = p.bbMult * bbDev.step(c.close, commit);
+          const km = kcMid.step(c.close, commit);
+          const kr = p.kcMult * kcRange.step(tr.step(c, commit), commit);
+          const on = bm - bd > km - kr && bm + bd < km + kr;
+          const off = bm - bd < km - kr && bm + bd > km + kr;
+          const center = ((hh.step(c.high, commit) + ll.step(c.low, commit)) / 2 + mid.step(c.close, commit)) / 2;
+          const v = reg.step(c.close - center, commit);
+          const before = prev.step(v, commit);
+          const color = v > 0 ? (v > before ? UP : '#1e7a56') : v < before ? DOWN : '#8a2f39';
+          const dot = Number.isNaN(kr) ? undefined : on ? '#f0b429' : off ? '#6b7383' : '#5b8def';
+          return { values: [v, Number.isNaN(kr) ? NaN : 0], colors: [color, dot] };
+        },
+      };
+    },
+    { levels: [0], usage: 27 },
+  ),
+  oscillator(
+    'wavetrend',
+    'WaveTrend Oscillator',
+    [num('channel', 'Channel length', 10), num('average', 'Average length', 21)],
+    (p) => `WaveTrend ${p.channel} ${p.average}`,
+    [
+      { label: 'Diff', color: 'rgba(91, 141, 239, 0.45)', style: 'histogram' },
+      { label: 'WT1', color: UP },
+      { label: 'WT2', color: DOWN },
+    ],
+    (p) => {
+      const esa = new Ema(p.channel);
+      const dev = new Ema(p.channel);
+      const tci = new Ema(p.average);
+      const signal = new Sma(4);
+      return {
+        step(c, commit) {
+          const ap = hlc3(c);
+          const e = esa.step(ap, commit);
+          const d = dev.step(Math.abs(ap - e), commit);
+          const wt1 = tci.step(d === 0 ? 0 : (ap - e) / (0.015 * d), commit);
+          const wt2 = signal.step(wt1, commit);
+          return { values: [wt1 - wt2, wt1, wt2] };
+        },
+      };
+    },
+    { levels: [-60, -53, 0, 53, 60] },
+  ),
+  oscillator(
+    'dmi',
+    'ADX / DMI',
+    [len(14)],
+    (p) => `DMI ${p.length}`,
+    [
+      { label: 'ADX', color: '#e05fa0' },
+      { label: '+DI', color: UP },
+      { label: '−DI', color: DOWN },
+    ],
+    (p) => {
+      const dmi = new Dmi(p.length);
+      return {
+        step(c, commit) {
+          const r = dmi.step(c, commit);
+          return { values: [r.adx, r.plus, r.minus] };
+        },
+      };
+    },
+    { levels: [25], usage: 36 },
+  ),
+  oscillator(
+    'aroon',
+    'Aroon',
+    [len(14)],
+    (p) => `Aroon ${p.length}`,
+    [
+      { label: 'Up', color: '#f0883e' },
+      { label: 'Down', color: '#2f80ed' },
+    ],
+    (p) => {
+      const sinceHigh = new BarsSinceExtreme(p.length + 1, 1);
+      const sinceLow = new BarsSinceExtreme(p.length + 1, -1);
+      return {
+        step(c, commit) {
+          const up = (100 * (p.length - sinceHigh.step(c.high, commit))) / p.length;
+          const down = (100 * (p.length - sinceLow.step(c.low, commit))) / p.length;
+          return { values: [up, down] };
+        },
+      };
+    },
+    { range: [0, 100], levels: [30, 70] },
+  ),
+  oscillator(
+    'vortex',
+    'Vortex Indicator',
+    [len(14)],
+    (p) => `VI ${p.length}`,
+    [
+      { label: 'VI+', color: UP },
+      { label: 'VI−', color: DOWN },
+    ],
+    (p) => {
+      const prevHigh = new Prev();
+      const prevLow = new Prev();
+      const tr = new TrueRange('nan');
+      const plus = new Sum(p.length);
+      const minus = new Sum(p.length);
+      const range = new Sum(p.length);
+      return {
+        step(c, commit) {
+          const ph = prevHigh.step(c.high, commit);
+          const pl = prevLow.step(c.low, commit);
+          const r = range.step(tr.step(c, commit), commit);
+          return {
+            values: [plus.step(Math.abs(c.high - pl), commit) / r, minus.step(Math.abs(c.low - ph), commit) / r],
+          };
+        },
+      };
+    },
+    { levels: [1] },
+  ),
+  oscillator(
+    'coppock',
+    'Coppock Curve',
+    [num('wma', 'WMA length', 10), num('longRoc', 'Long ROC', 14), num('shortRoc', 'Short ROC', 11)],
+    (p) => `Coppock ${p.wma} ${p.longRoc} ${p.shortRoc}`,
+    [{ label: 'Coppock', color: '#2fa4a9' }],
+    (p) => {
+      const long = new Lag(p.longRoc);
+      const short = new Lag(p.shortRoc);
+      const wma = new Wma(p.wma);
+      return {
+        step(c, commit) {
+          const l = long.step(c.close, commit);
+          const s = short.step(c.close, commit);
+          return { values: [wma.step((100 * (c.close - l)) / l + (100 * (c.close - s)) / s, commit)] };
+        },
+      };
+    },
+    { levels: [0] },
+  ),
+];
+
+const VOLUME: IndicatorDef[] = [
+  {
+    id: 'obv',
+    name: 'On-Balance Volume',
+    group: 'Volume',
+    overlay: false,
+    inputs: [],
+    label: () => 'OBV',
+    series: [{ label: 'OBV', color: '#2f80ed' }],
+    create: () => {
+      const prev = new Prev();
+      const cum = new Cum();
+      return {
+        step(c, commit) {
+          const pc = prev.step(c.close, commit);
+          return { values: [cum.step(Number.isNaN(pc) ? 0 : Math.sign(c.close - pc) * c.volume, commit)] };
+        },
+      };
+    },
+  },
+  {
+    id: 'mfi',
+    name: 'Money Flow Index',
+    group: 'Volume',
+    overlay: false,
+    inputs: [len(14)],
+    label: (p) => `MFI ${p.length}`,
+    series: [{ label: 'MFI', color: '#a78bfa' }],
+    range: [0, 100],
+    levels: [20, 80],
+    create: (p) => {
+      const prev = new Prev();
+      const pos = new Sum(p.length);
+      const neg = new Sum(p.length);
+      return {
+        step(c, commit) {
+          const tp = hlc3(c);
+          const d = tp - prev.step(tp, commit);
+          const flow = tp * c.volume;
+          const up = pos.step(Number.isNaN(d) ? NaN : d > 0 ? flow : 0, commit);
+          const down = neg.step(Number.isNaN(d) ? NaN : d < 0 ? flow : 0, commit);
+          return { values: [down === 0 ? 100 : 100 - 100 / (1 + up / down)] };
+        },
+      };
+    },
+  },
+  {
+    id: 'cmf',
+    name: 'Chaikin Money Flow',
+    group: 'Volume',
+    overlay: false,
+    inputs: [len(20)],
+    label: (p) => `CMF ${p.length}`,
+    series: [{ label: 'CMF', color: '#2fa4a9' }],
+    levels: [0],
+    create: (p) => {
+      const mfv = new Sum(p.length);
+      const vol = new Sum(p.length);
+      return {
+        step(c, commit) {
+          const mfm = c.high === c.low ? 0 : (c.close - c.low - (c.high - c.close)) / (c.high - c.low);
+          return { values: [mfv.step(mfm * c.volume, commit) / vol.step(c.volume, commit)] };
+        },
+      };
+    },
+  },
+  {
+    id: 'ad',
+    name: 'Accumulation / Distribution',
+    group: 'Volume',
+    overlay: false,
+    inputs: [],
+    label: () => 'A/D',
+    series: [{ label: 'A/D', color: '#e8833a' }],
+    create: () => {
+      const cum = new Cum();
+      return {
+        step(c, commit) {
+          const mfm = c.high === c.low ? 0 : (c.close - c.low - (c.high - c.close)) / (c.high - c.low);
+          return { values: [cum.step(mfm * c.volume, commit)] };
+        },
+      };
+    },
+  },
+];
+
+const VOLATILITY: IndicatorDef[] = [
+  {
+    id: 'atr',
+    name: 'Average True Range (ATR)',
+    group: 'Volatility',
+    overlay: false,
+    usage: 361,
+    inputs: [len(14)],
+    label: (p) => `ATR ${p.length}`,
+    series: [{ label: 'ATR', color: '#e8833a' }],
+    create: (p) => {
+      const atr = new Atr(p.length);
+      return { step: (c, commit) => ({ values: [atr.step(c, commit)] }) };
+    },
+  },
+  {
+    id: 'bbpct',
+    name: 'Bollinger Bands %B',
+    group: 'Volatility',
+    overlay: false,
+    inputs: [len(20), num('mult', 'StdDev', 2, 0.1)],
+    label: (p) => `%B ${p.length} ${p.mult}`,
+    series: [{ label: '%B', color: '#3fb6c6' }],
+    levels: [0, 0.5, 1],
+    create: (p) => {
+      const mid = new Sma(p.length);
+      const sd = new Stdev(p.length);
+      return {
+        step(c, commit) {
+          const m = mid.step(c.close, commit);
+          const d = p.mult * sd.step(c.close, commit);
+          return { values: [d === 0 ? 0.5 : (c.close - (m - d)) / (2 * d)] };
+        },
+      };
+    },
+  },
+  {
+    id: 'bbw',
+    name: 'Bollinger BandWidth',
+    group: 'Volatility',
+    overlay: false,
+    inputs: [len(20), num('mult', 'StdDev', 2, 0.1)],
+    label: (p) => `BBW ${p.length} ${p.mult}`,
+    series: [{ label: 'BBW', color: '#3fb6c6' }],
+    create: (p) => {
+      const mid = new Sma(p.length);
+      const sd = new Stdev(p.length);
+      return {
+        step(c, commit) {
+          const m = mid.step(c.close, commit);
+          return { values: [(100 * 2 * p.mult * sd.step(c.close, commit)) / m] };
+        },
+      };
+    },
+  },
+  {
+    id: 'hv',
+    name: 'Historical Volatility (annualized %)',
+    group: 'Volatility',
+    overlay: false,
+    inputs: [len(10)],
+    label: (p) => `HV ${p.length}`,
+    series: [{ label: 'HV', color: '#e05fa0' }],
+    create: (p, ctx) => {
+      const prev = new Prev();
+      const sd = new Stdev(p.length);
+      const scale = 100 * Math.sqrt(YEAR_MS / ctx.intervalMs);
+      return { step: (c, commit) => ({ values: [scale * sd.step(Math.log(c.close / prev.step(c.close, commit)), commit)] }) };
+    },
+  },
+];
+
+const LEVELS: IndicatorDef[] = [
+  {
+    id: 'swings',
+    name: 'Swing Pivots → Support/Resistance',
+    group: 'Levels & signals',
+    overlay: true,
+    usage: 285,
+    inputs: [num('left', 'Left bars', 10), num('right', 'Right bars', 10), num('keep', 'Levels kept', 3)],
+    label: (p) => `Pivots HL ${p.left} ${p.right}`,
+    series: [],
+    autoscale: false,
+    create: (p) => {
+      const highs = new Pivot(p.left, p.right, (a, b) => a > b);
+      const lows = new Pivot(p.left, p.right, (a, b) => a < b);
+      const resistance: Ray[] = [];
+      const support: Ray[] = [];
+      let index = 0;
+      return {
+        step(c, commit) {
+          if (!commit) return { values: [] };
+          const h = highs.step(c.high, true);
+          const l = lows.step(c.low, true);
+          const markers: BarMarker[] = [];
+          if (!Number.isNaN(h)) {
+            markers.push({ back: p.right, price: h, position: 'above', color: DOWN });
+            resistance.push({ index: index - p.right, price: h, color: 'rgba(239, 79, 95, 0.55)' });
+          }
+          if (!Number.isNaN(l)) {
+            markers.push({ back: p.right, price: l, position: 'below', color: UP });
+            support.push({ index: index - p.right, price: l, color: 'rgba(38, 182, 127, 0.55)' });
+          }
+          index++;
+          return { values: [], markers };
+        },
+        rays: () => [...resistance.slice(-p.keep), ...support.slice(-p.keep)],
+      };
+    },
+  },
+  {
+    id: 'floor',
+    name: 'Pivot Points (classic floor)',
+    group: 'Levels & signals',
+    overlay: true,
+    usage: 285,
+    inputs: [],
+    label: () => 'Pivots classic',
+    series: ['R3', 'R2', 'R1', 'P', 'S1', 'S2', 'S3'].map((label) => ({
+      label,
+      color: label === 'P' ? '#f0b429' : label.startsWith('R') ? DOWN : UP,
+      stepped: true,
+    })),
+    autoscale: false,
+    create: (_p, ctx) => {
+      const pivots = new FloorPivots(pivotSession(ctx));
+      return {
+        step(c, commit) {
+          const v = pivots.step(c, commit);
+          return { values: v ? [v.r3, v.r2, v.r1, v.p, v.s1, v.s2, v.s3] : new Array<number>(7).fill(NaN) };
+        },
+      };
+    },
+  },
+];
+
+export const INDICATORS: IndicatorDef[] = [...MOVING_AVERAGES, ...TREND_AND_BANDS, ...MOMENTUM, ...VOLUME, ...VOLATILITY, ...LEVELS];
+
 export const indicatorById = (id: string) => INDICATORS.find((d) => d.id === id);
+
+export interface SeriesOverride {
+  color?: string;
+  width?: number;
+  hidden?: boolean;
+}
+
+export interface IndicatorInstance {
+  uid: string;
+  id: string;
+  params: Params;
+  hidden?: boolean;
+  styles?: SeriesOverride[];
+}

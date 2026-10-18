@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest';
+import { mergeRecent, previousClose } from './alpaca.ts';
+import { allocate, pollInterval, type Listener } from './hub.ts';
+
+const listener = (chart: string[], watch: string[]): Listener => ({ chart: new Set(chart), watch: new Set(watch), send: () => {} });
+
+describe('stream allocation', () => {
+  it('streams chart symbols first, then watchlists in order, up to the limit', () => {
+    const { wanted, streamed } = allocate([listener([], ['A', 'B', 'C']), listener(['Z'], ['B', 'D'])], 3);
+    expect(wanted).toEqual(['Z', 'A', 'B', 'C', 'D']);
+    expect([...streamed]).toEqual(['Z', 'A', 'B']);
+  });
+
+  it('paces snapshot polling to stay inside the request budget', () => {
+    expect(pollInterval(30)).toBe(2_000);
+    expect(pollInterval(200)).toBe(2_000);
+    expect(pollInterval(1000)).toBe(2_500);
+  });
+});
+
+describe('free-plan history stitching', () => {
+  const bar = (t: number, c: number) => ({ t, o: c, h: c, l: c, c, v: 100 });
+
+  it('updates the overlapping bar and appends newer ones', () => {
+    const history = [bar(1, 10), bar(2, 11)];
+    const recent = [{ ...bar(2, 13), h: 14, l: 9, v: 5 }, bar(3, 12)];
+    expect(mergeRecent(history, recent)).toEqual([bar(1, 10), { ...bar(2, 13), o: 11, h: 14, l: 9, v: 100 }, bar(3, 12)]);
+  });
+});
+
+describe('previous close', () => {
+  const now = Date.parse('2026-10-16T15:00:00Z');
+  const daily = (iso: string, c: number) => ({ t: iso, o: c, h: c, l: c, c, v: 1 });
+
+  it('uses the prior day when today has traded', () => {
+    expect(previousClose({ dailyBar: daily('2026-10-16T04:00:00Z', 101), prevDailyBar: daily('2026-10-15T04:00:00Z', 100) }, now)).toBe(100);
+  });
+
+  it('uses the latest daily bar before the first trade of the day', () => {
+    expect(previousClose({ dailyBar: daily('2026-10-15T04:00:00Z', 99), prevDailyBar: daily('2026-10-14T04:00:00Z', 98) }, now)).toBe(99);
+  });
+});

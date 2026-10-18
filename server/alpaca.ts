@@ -1,0 +1,157 @@
+import { TIMEFRAMES, type WireAsset, type WireBar, type WireQuote } from '../shared/stocks.ts';
+import { newYorkDay } from '../src/data/sessions.ts';
+import type { StockConfig } from './config.ts';
+
+const MINUTE = 60_000;
+const SNAPSHOT_BATCH = 200;
+const ASSET_TTL = 12 * 60 * MINUTE;
+const SEARCHABLE_EXCHANGES = new Set(['NASDAQ', 'NYSE', 'ARCA', 'AMEX', 'BATS']);
+
+interface RawBar {
+  t: string;
+  o: number;
+  h: number;
+  l: number;
+  c: number;
+  v: number;
+}
+
+export interface RawSnapshot {
+  latestTrade?: { p: number; t: string };
+  dailyBar?: RawBar;
+  prevDailyBar?: RawBar;
+}
+
+interface RawAsset {
+  symbol: string;
+  name: string;
+  exchange: string;
+  status: string;
+  tradable: boolean;
+}
+
+export class HttpError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+const toWire = (b: RawBar): WireBar => ({ t: Date.parse(b.t), o: b.o, h: b.h, l: b.l, c: b.c, v: b.v });
+const iso = (ms: number) => new Date(ms).toISOString();
+
+export function mergeRecent(history: WireBar[], recent: WireBar[]): WireBar[] {
+  const out = history.slice();
+  const last = out[out.length - 1];
+  for (const bar of recent) {
+    if (last && bar.t < last.t) continue;
+    if (last && bar.t === last.t) {
+      out[out.length - 1] = { ...last, h: Math.max(last.h, bar.h), l: Math.min(last.l, bar.l), c: bar.c };
+    } else {
+      out.push(bar);
+    }
+  }
+  return out;
+}
+
+export function previousClose(snapshot: RawSnapshot, now: number) {
+  const daily = snapshot.dailyBar;
+  if (!daily) return snapshot.prevDailyBar?.c ?? NaN;
+  const tradedToday = newYorkDay(Date.parse(daily.t)) === newYorkDay(now);
+  return tradedToday ? (snapshot.prevDailyBar?.c ?? daily.o) : daily.c;
+}
+
+export class AlpacaClient {
+  private readonly config: StockConfig;
+  private assets: { at: number; list: WireAsset[] } | null = null;
+  private assetsRequest: Promise<WireAsset[]> | null = null;
+
+  constructor(config: StockConfig) {
+    this.config = config;
+  }
+
+  private async get<T>(url: string): Promise<T> {
+    const res = await fetch(url, {
+      headers: { 'APCA-API-KEY-ID': this.config.keyId, 'APCA-API-SECRET-KEY': this.config.secret },
+    });
+    if (!res.ok) {
+      const body = (await res.json().catch(() => null)) as { message?: string } | null;
+      throw new HttpError(res.status === 401 || res.status === 403 ? res.status : 502, `Alpaca: ${body?.message ?? res.statusText}`);
+    }
+    return (await res.json()) as T;
+  }
+
+  private async barsPage(ticker: string, timeframe: string, params: Record<string, string>) {
+    const query = new URLSearchParams({ symbols: ticker, timeframe, adjustment: 'split', ...params });
+    const page = await this.get<{ bars: Record<string, RawBar[]> | null }>(`${this.config.dataUrl}/v2/stocks/bars?${query}`);
+    return (page.bars?.[ticker] ?? []).map(toWire);
+  }
+
+  async bars(ticker: string, interval: string, end: number | undefined, limit: number): Promise<WireBar[]> {
+    const timeframe = TIMEFRAMES[interval];
+    if (!timeframe) throw new HttpError(400, `Unsupported interval ${interval}`);
+    const now = Date.now();
+    // The free plan serves full-market (SIP) history only up to 15 minutes ago.
+    const delayed = this.config.feed === 'iex';
+    const historyEnd = delayed ? Math.min(end ?? now, now - 16 * MINUTE) : (end ?? now);
+    const history = (
+      await this.barsPage(ticker, timeframe, {
+        start: '2015-01-01T00:00:00Z',
+        end: iso(historyEnd),
+        limit: String(Math.min(10_000, limit)),
+        sort: 'desc',
+        feed: 'sip',
+      })
+    ).reverse();
+    if (!delayed || end !== undefined) return history;
+
+    const from = history.length ? history[history.length - 1].t : now - 24 * 60 * MINUTE;
+    const recent = await this.barsPage(ticker, timeframe, { start: iso(from), limit: '10000', sort: 'asc', feed: 'iex' });
+    return mergeRecent(history, recent);
+  }
+
+  async quotes(tickers: string[]): Promise<WireQuote[]> {
+    const now = Date.now();
+    const out: WireQuote[] = [];
+    for (let i = 0; i < tickers.length; i += SNAPSHOT_BATCH) {
+      const query = new URLSearchParams({ symbols: tickers.slice(i, i + SNAPSHOT_BATCH).join(','), feed: this.config.feed });
+      const snapshots = await this.get<Record<string, RawSnapshot>>(`${this.config.dataUrl}/v2/stocks/snapshots?${query}`);
+      for (const [s, snap] of Object.entries(snapshots)) {
+        const p = snap.latestTrade?.p ?? snap.dailyBar?.c;
+        if (p !== undefined) out.push({ s, p, pc: previousClose(snap, now) });
+      }
+    }
+    return out;
+  }
+
+  async search(query: string): Promise<WireAsset[]> {
+    const q = query.toUpperCase();
+    const assets = await this.assetList();
+    const rank = (a: WireAsset) =>
+      a.s === q ? 0 : a.s.startsWith(q) ? 1 : a.n.toUpperCase().startsWith(q) ? 2 : a.n.toUpperCase().includes(q) ? 3 : 4;
+    return assets
+      .map((a) => [rank(a), a] as const)
+      .filter(([r]) => r < 4)
+      .sort((a, b) => a[0] - b[0] || a[1].s.length - b[1].s.length || a[1].s.localeCompare(b[1].s))
+      .slice(0, 50)
+      .map(([, a]) => a);
+  }
+
+  private async assetList() {
+    if (this.assets && Date.now() - this.assets.at < ASSET_TTL) return this.assets.list;
+    this.assetsRequest ??= this.get<RawAsset[]>(`${this.config.tradingUrl}/v2/assets?status=active&asset_class=us_equity`)
+      .then((raw) => {
+        const list = raw
+          .filter((a) => a.tradable && SEARCHABLE_EXCHANGES.has(a.exchange))
+          .map((a) => ({ s: a.symbol, n: a.name, x: a.exchange }));
+        this.assets = { at: Date.now(), list };
+        return list;
+      })
+      .finally(() => {
+        this.assetsRequest = null;
+      });
+    return this.assetsRequest;
+  }
+}
