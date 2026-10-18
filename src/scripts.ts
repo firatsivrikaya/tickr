@@ -112,6 +112,7 @@ export class ScriptLibrary {
     const label = def.label;
     def.name = script.name;
     def.author = script.author;
+    def.about = script.about;
     def.group = script.group;
     // The legend uses tickr's name for the script in place of the script's own short title.
     def.label = (p) => (script.legend ?? script.name) + label(p).slice(short.length);

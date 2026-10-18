@@ -175,8 +175,9 @@ export interface IndicatorDef {
   id: string;
   name: string;
   group: IndicatorGroup;
-  // Who wrote it, for community scripts bundled with tickr; shown where indicators are picked.
+  // Who wrote it and what it shows, for community scripts bundled with tickr; shown where indicators are picked.
   author?: string;
+  about?: string;
   overlay: boolean;
   inputs: Input[];
   label(p: Params): string;

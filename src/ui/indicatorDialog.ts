@@ -25,6 +25,8 @@ export interface IndicatorDialogOptions {
     list(): { id: string; indicatorId: string; name: string; broken: boolean }[];
     create(): void;
     edit(id: string): void;
+    // Copies a bundled script into My scripts, where its source can be read and edited.
+    copy(indicatorId: string): void;
   };
 }
 
@@ -51,6 +53,8 @@ export class IndicatorDialog {
       const target = e.target as HTMLElement;
       const edit = target.closest<HTMLElement>('[data-edit-script]');
       if (edit) return this.opts.scripts.edit(edit.dataset.editScript!);
+      const copy = target.closest<HTMLElement>('[data-copy-script]');
+      if (copy) return this.opts.scripts.copy(copy.dataset.copyScript!);
       if (target.closest('[data-new-script]')) return this.opts.scripts.create();
       const row = target.closest<HTMLElement>('[data-add]');
       if (row) this.add(row.dataset.add!);
@@ -177,6 +181,22 @@ export class IndicatorDialog {
     }
   }
 
+  private item(d: IndicatorDef) {
+    return `<button class="ind-item" data-add="${escapeHtml(d.id)}"><span>${escapeHtml(d.name)}</span></button>`;
+  }
+
+  private community(d: IndicatorDef) {
+    const name = escapeHtml(d.name);
+    return (
+      `<div class="ind-script"><button class="ind-item" data-add="${escapeHtml(d.id)}" title="${escapeHtml(d.about ?? '')}">` +
+      `<span>${name}</span><span class="ind-author">by ${escapeHtml(d.author ?? '')}</span></button>` +
+      `<button class="icon-btn" data-copy-script="${escapeHtml(d.id)}" title="Copy to My scripts to read or edit its source" ` +
+      `aria-label="Copy ${name} to My scripts">` +
+      '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5" />' +
+      '<path d="M3.5 10.5h-1v-8h8v1" /></svg></button></div>'
+    );
+  }
+
   private renderCatalog() {
     const q = this.input.value.trim().toLowerCase();
     // Bundled community scripts sit in their group with the built-ins; the user's own are listed under My scripts.
@@ -193,7 +213,11 @@ export class IndicatorDialog {
       g,
       matches.filter((d) => d.group === g),
     ]);
-    if (!q) sections.unshift(['Popular', POPULAR.map(indicatorById).filter((d) => d !== undefined)]);
+    if (!q) {
+      sections.unshift(['Popular', POPULAR.map(indicatorById).filter((d) => d !== undefined)]);
+      const community = catalog.filter((d) => d.author);
+      if (community.length) sections.unshift(['Community scripts', community]);
+    }
     const scripts = this.opts.scripts.list().filter((s) => !q || s.name.toLowerCase().includes(q));
     const mine =
       !q || scripts.length
@@ -216,14 +240,7 @@ export class IndicatorDialog {
             .map(
               ([title, defs]) =>
                 `<h4>${title}</h4>` +
-                defs
-                  .map(
-                    (d) =>
-                      `<button class="ind-item" data-add="${escapeHtml(d.id)}"><span>${escapeHtml(d.name)}</span>` +
-                      (d.author ? `<span class="ind-author">by ${escapeHtml(d.author)}</span>` : '') +
-                      '</button>',
-                  )
-                  .join(''),
+                defs.map((d) => (d.author ? this.community(d) : this.item(d))).join(''),
             )
             .join('')
         : '<p class="ind-empty">No matches</p>';

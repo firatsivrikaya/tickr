@@ -768,6 +768,15 @@ const indicators = new IndicatorDialog($<HTMLDialogElement>('#indicators'), {
       const script = scripts.get(id);
       if (script) scriptEditor.open(script);
     },
+    copy: (indicatorId) => {
+      const def = indicatorById(indicatorId);
+      const source = scripts.sourceOf(indicatorId.slice('script:'.length));
+      if (!def || source === undefined) return;
+      void scripts.save({ name: `${def.name} (my copy)`, source }).then((script) => {
+        indicators.refresh();
+        scriptEditor.open(script);
+      });
+    },
   },
   templates: { list: () => templates, save: saveTemplate, apply: applyTemplate, remove: deleteTemplate },
   volume: {
