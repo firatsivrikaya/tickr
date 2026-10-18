@@ -1,5 +1,13 @@
+export interface MenuChoice {
+  value: string;
+  label?: string;
+  color?: string;
+  title?: string;
+}
+
 export type MenuItem =
   | { label: string; hint?: string; action: () => void; disabled?: boolean; danger?: boolean }
+  | { caption: string; choices: MenuChoice[]; selected?: string; pick: (value: string) => void }
   | 'separator';
 
 let menu: HTMLDivElement | null = null;
@@ -44,6 +52,10 @@ export function showContextMenu(x: number, y: number, items: MenuItem[]) {
       menu.appendChild(document.createElement('hr'));
       continue;
     }
+    if ('choices' in item) {
+      menu.appendChild(choiceRow(item));
+      continue;
+    }
     const button = document.createElement('button');
     button.setAttribute('role', 'menuitem');
     button.disabled = !!item.disabled;
@@ -68,6 +80,30 @@ export function showContextMenu(x: number, y: number, items: MenuItem[]) {
   window.addEventListener('resize', close);
   window.addEventListener('blur', close);
   document.addEventListener('scroll', close, true);
+}
+
+function choiceRow(item: Extract<MenuItem, { choices: MenuChoice[] }>) {
+  const row = document.createElement('div');
+  row.className = 'ctx-row';
+  row.innerHTML = '<span></span>';
+  row.querySelector('span')!.textContent = item.caption;
+  for (const choice of item.choices) {
+    const button = document.createElement('button');
+    button.setAttribute('role', 'menuitemradio');
+    button.title = choice.title ?? choice.label ?? choice.value;
+    button.textContent = choice.label ?? '';
+    if (choice.color) {
+      button.className = 'swatch';
+      button.style.background = choice.color;
+    }
+    button.classList.toggle('active', choice.value === item.selected);
+    button.addEventListener('click', () => {
+      for (const b of row.querySelectorAll('button')) b.classList.toggle('active', b === button);
+      item.pick(choice.value);
+    });
+    row.appendChild(button);
+  }
+  return row;
 }
 
 export function copyText(text: string) {

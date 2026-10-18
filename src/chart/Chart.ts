@@ -11,17 +11,28 @@ import {
 } from '../indicators/registry';
 import { StudyRunner, type RunnerSeries } from '../indicators/runner';
 import {
+  channelOffsetAt,
+  colorOf,
   hitDrawing,
   moveDrawing,
-  withAlpha,
   newId,
+  offsetDrawing,
   renderDrawing,
+  textBox,
+  textFont,
+  withAlpha,
   type Drawing,
+  type DrawingKind,
+  type DrawingStyle,
   type DrawingView,
   type Handle,
+  type TextNote,
   type Tool,
   type TwoPoint,
 } from './drawings';
+import { History } from './history';
+import { editText } from './textEditor';
+import { TouchGestures } from './touch';
 import { Legend, type LegendAction, type LegendRow } from './legend';
 import {
   chooseTimeStep,
@@ -34,7 +45,7 @@ import {
   stepPrecision,
   timeBucket,
 } from './format';
-import { PriceScale, TimeScale, logTicks, priceTicks, type ScaleMode } from './scales';
+import { PriceScale, TimeScale, clamp, logTicks, priceTicks, type ScaleMode } from './scales';
 import { heikinAshi } from './transforms';
 import { darkTheme, type Theme } from './theme';
 
@@ -66,6 +77,7 @@ export interface ChartCallbacks {
   onIndicatorAction?: (uid: string, action: LegendAction, x: number, y: number) => void;
   onScaleModeChange?: (mode: ScaleMode) => void;
   onAlertMove?: (id: string, price: number) => void;
+  onHistoryChange?: (canUndo: boolean, canRedo: boolean) => void;
 }
 
 interface ActiveIndicator {
@@ -85,7 +97,9 @@ type DragState =
   | { kind: 'priceAxis'; scale: PriceScale; lastY: number }
   | { kind: 'timeAxis'; lastX: number }
   | { kind: 'drawing'; drawing: Drawing; handle: Handle; startIdx: number; startPrice: number; orig: Drawing }
-  | { kind: 'alert'; line: AlertLine };
+  | { kind: 'alert'; line: AlertLine }
+  | { kind: 'pinch'; anchor: number; spacing: number }
+  | { kind: 'crosshair' };
 
 type Region = { kind: 'plot'; scale: PriceScale } | { kind: 'priceAxis'; scale: PriceScale } | { kind: 'timeAxis' };
 
@@ -141,6 +155,34 @@ export class Chart {
   private hover: { x: number; y: number } | null = null;
   private drag: DragState | null = null;
   private frame = 0;
+  private readonly history = new History<Drawing[]>(100);
+  private dragSnapshot: Drawing[] | null = null;
+  private showDrawings = true;
+  private defaults: Partial<Record<DrawingKind, DrawingStyle>> = {};
+  private channelStage = 0;
+  private readonly touch = new TouchGestures({
+    longPress: (x, y) => {
+      if (this.drag && this.drag.kind !== 'pan') return;
+      this.drag = { kind: 'crosshair' };
+      this.hover = { x, y };
+      this.invalidate();
+    },
+    doubleTap: () => this.resetView(),
+    pinchStart: (cx) => {
+      this.drag = { kind: 'pinch', anchor: this.time.index(cx), spacing: this.time.barSpacing };
+      this.hover = null;
+    },
+    pinch: (scale, cx) => {
+      if (this.drag?.kind !== 'pinch') return;
+      this.time.barSpacing = clamp(this.drag.spacing * scale, this.time.minSpacing, this.time.maxSpacing);
+      this.time.rightIndex = this.drag.anchor + (this.time.width - cx) / this.time.barSpacing;
+      this.time.constrain(this.candles.length);
+      this.invalidate();
+    },
+    pinchEnd: (rest) => {
+      this.drag = rest ? { kind: 'pan', lastX: rest.x, lastY: rest.y, scale: this.main } : null;
+    },
+  });
 
   constructor(
     private readonly container: HTMLElement,
@@ -334,6 +376,7 @@ export class Chart {
     this.tool = tool;
     this.draft = null;
     this.draftOrigin = null;
+    this.channelStage = 0;
     this.canvas.style.cursor = tool === 'cursor' ? 'default' : 'crosshair';
     this.callbacks.onToolChange?.(tool);
     this.invalidate();
@@ -343,12 +386,111 @@ export class Chart {
     this.drawings = drawings.map((d) => ({ ...d }));
     this.selectedId = null;
     this.hoverHit = null;
+    this.history.clear();
+    this.notifyHistory();
     this.invalidate();
   }
 
   clearDrawings() {
-    this.setDrawings([]);
-    this.callbacks.onDrawingsChange?.([]);
+    if (this.drawings.length === 0) return;
+    this.record();
+    this.drawings = [];
+    this.selectedId = null;
+    this.hoverHit = null;
+    this.emitDrawings();
+    this.invalidate();
+  }
+
+  setDrawingDefaults(defaults: Partial<Record<DrawingKind, DrawingStyle>>) {
+    this.defaults = structuredClone(defaults);
+  }
+
+  get drawingsVisible() {
+    return this.showDrawings;
+  }
+
+  setDrawingsVisible(on: boolean) {
+    this.showDrawings = on;
+    if (!on) {
+      this.selectedId = null;
+      this.hoverHit = null;
+    }
+    this.invalidate();
+  }
+
+  getDrawing(id: string): Drawing | undefined {
+    const d = this.drawings.find((x) => x.id === id);
+    return d && structuredClone(d);
+  }
+
+  updateDrawing(id: string, change: (d: Drawing) => Drawing) {
+    const i = this.drawings.findIndex((d) => d.id === id);
+    if (i < 0) return;
+    this.record();
+    this.drawings[i] = change(structuredClone(this.drawings[i]));
+    this.emitDrawings();
+    this.invalidate();
+  }
+
+  cloneDrawing(id: string) {
+    const d = this.drawings.find((x) => x.id === id);
+    if (!d) return;
+    this.record();
+    const shift = (t: number) => this.indexToTime(Math.round(this.timeToIndex(t)) + 5);
+    const copy = offsetDrawing(d, shift, -(this.main.max - this.main.min) * 0.03);
+    this.drawings.push(copy);
+    this.selectedId = copy.id;
+    this.emitDrawings();
+    this.invalidate();
+  }
+
+  editText(id: string) {
+    const d = this.drawings.find((x): x is TextNote => x.id === id && x.kind === 'text');
+    if (!d) return;
+    const b = textBox(this.drawingView(), d);
+    void editText(this.container, b.left, b.top, d.text, textFont(d), colorOf(this.theme, d)).then((text) => {
+      if (text === null || text === d.text) return;
+      if (!text.trim()) return this.deleteDrawing(id);
+      this.updateDrawing(id, (x) => ({ ...x, text }) as Drawing);
+    });
+  }
+
+  undo() {
+    const prev = this.history.undo(structuredClone(this.drawings));
+    if (prev) this.restore(prev);
+  }
+
+  redo() {
+    const next = this.history.redo(structuredClone(this.drawings));
+    if (next) this.restore(next);
+  }
+
+  private restore(drawings: Drawing[]) {
+    this.drawings = drawings;
+    this.selectedId = null;
+    this.hoverHit = null;
+    this.emitDrawings();
+    this.invalidate();
+  }
+
+  private record() {
+    this.history.record(structuredClone(this.drawings));
+  }
+
+  private notifyHistory() {
+    this.callbacks.onHistoryChange?.(this.history.canUndo, this.history.canRedo);
+  }
+
+  private styled<T extends Drawing>(d: T): T {
+    const style = this.defaults[d.kind];
+    return style ? { ...d, style: { ...style } } : d;
+  }
+
+  private commitDrawing(d: Drawing) {
+    this.record();
+    this.drawings.push(d);
+    this.selectedId = d.id;
+    this.emitDrawings();
   }
 
   hasDrawings() {
@@ -356,14 +498,13 @@ export class Chart {
   }
 
   addHorizontalLine(price: number) {
-    const d: Drawing = { id: newId(), kind: 'hline', price };
-    this.drawings.push(d);
-    this.selectedId = d.id;
-    this.emitDrawings();
+    this.commitDrawing(this.styled({ id: newId(), kind: 'hline', price }));
     this.invalidate();
   }
 
   deleteDrawing(id: string) {
+    if (!this.drawings.some((d) => d.id === id)) return;
+    this.record();
     this.drawings = this.drawings.filter((d) => d.id !== id);
     if (this.selectedId === id) this.selectedId = null;
     this.hoverHit = null;
@@ -1026,7 +1167,7 @@ export class Chart {
 
   private drawDrawings() {
     const view = this.drawingView();
-    for (const d of this.drawings) {
+    for (const d of this.showDrawings ? this.drawings : []) {
       const state = d.id === this.selectedId ? 'active' : this.hoverHit?.drawing.id === d.id ? 'hover' : 'normal';
       renderDrawing(view, d, state);
     }
@@ -1036,7 +1177,7 @@ export class Chart {
 
   private axisMarkers() {
     const { theme } = this;
-    for (const d of this.drawings) {
+    for (const d of this.showDrawings ? this.drawings : []) {
       if (d.kind === 'vline') this.timeTag(d.time, d.id === this.selectedId ? theme.drawingSelected : theme.drawing);
       if (d.kind !== 'hline') continue;
       const y = this.main.y(d.price);
@@ -1226,7 +1367,7 @@ export class Chart {
   }
 
   private hitTest(x: number, y: number): { drawing: Drawing; handle: Handle } | null {
-    if (y >= this.main.top + this.main.height || x >= this.plotW) return null;
+    if (!this.showDrawings || y >= this.main.top + this.main.height || x >= this.plotW) return null;
     const view = this.drawingView();
     for (let k = this.drawings.length - 1; k >= 0; k--) {
       const handle = hitDrawing(view, this.drawings[k], x, y);
@@ -1255,6 +1396,7 @@ export class Chart {
   }
 
   private emitDrawings() {
+    this.notifyHistory();
     this.callbacks.onDrawingsChange?.(this.drawings.map((d) => ({ ...d })));
   }
 
@@ -1263,32 +1405,54 @@ export class Chart {
     if (!draft) return;
     this.draft = null;
     this.draftOrigin = null;
+    this.channelStage = 0;
     if (this.draftTransient) {
       this.transient = draft;
       this.invalidate();
       return;
     }
-    this.drawings.push(draft);
-    this.selectedId = draft.id;
-    this.emitDrawings();
+    this.commitDrawing(draft);
     this.setTool('cursor');
+  }
+
+  private advanceDraft() {
+    if (this.draft?.kind === 'channel' && this.channelStage === 1) {
+      this.channelStage = 2;
+      this.draftOrigin = null;
+      this.invalidate();
+      return;
+    }
+    this.finishDraft();
+  }
+
+  private placeText(t: number, p: number) {
+    const note = this.styled<TextNote>({ id: newId(), kind: 'text', t, p, text: '' });
+    this.setTool('cursor');
+    const b = textBox(this.drawingView(), note);
+    void editText(this.container, b.left, b.top, '', textFont(note), colorOf(this.theme, note)).then((text) => {
+      if (!text?.trim()) return;
+      this.commitDrawing({ ...note, text });
+      this.invalidate();
+    });
   }
 
   private place(x: number, y: number, transient: boolean) {
     const { t, p } = this.snap(x, y);
     if (this.draft) {
-      this.finishDraft();
+      this.advanceDraft();
+    } else if (this.tool === 'text') {
+      this.placeText(t, p);
     } else if (this.tool === 'hline' || this.tool === 'vline') {
-      const d: Drawing = this.tool === 'hline' ? { id: newId(), kind: 'hline', price: p } : { id: newId(), kind: 'vline', time: t };
-      this.drawings.push(d);
-      this.selectedId = d.id;
-      this.emitDrawings();
+      this.commitDrawing(
+        this.styled(this.tool === 'hline' ? { id: newId(), kind: 'hline', price: p } : { id: newId(), kind: 'vline', time: t }),
+      );
       this.setTool('cursor');
     } else {
       const kind = transient || this.tool === 'cursor' ? 'measure' : this.tool;
-      this.draft = { id: newId(), kind, t1: t, p1: p, t2: t, p2: p };
+      this.draft = this.styled<TwoPoint>({ id: newId(), kind, t1: t, p1: p, t2: t, p2: p, ...(kind === 'channel' ? { offset: 0 } : {}) });
       this.draftOrigin = { x, y };
       this.draftTransient = transient;
+      this.channelStage = kind === 'channel' ? 1 : 0;
     }
     this.invalidate();
   }
@@ -1298,6 +1462,13 @@ export class Chart {
     this.canvas.setPointerCapture(e.pointerId);
     const { x, y } = this.pos(e);
     const region = this.regionAt(x, y);
+    if (e.pointerType === 'touch') {
+      if (this.touch.crosshair) {
+        this.touch.crosshair = false;
+        this.hover = null;
+      }
+      if (this.touch.down(e.pointerId, x, y)) return;
+    }
 
     if (region.kind === 'timeAxis') {
       this.drag = { kind: 'timeAxis', lastX: x };
@@ -1324,8 +1495,14 @@ export class Chart {
       return;
     }
     const hit = this.tool === 'cursor' ? this.hitTest(x, y) : null;
+    if (hit?.drawing.locked) {
+      this.selectedId = hit.drawing.id;
+      this.invalidate();
+      return;
+    }
     if (hit) {
       this.selectedId = hit.drawing.id;
+      this.dragSnapshot = structuredClone(this.drawings);
       this.drag = {
         kind: 'drawing',
         drawing: hit.drawing,
@@ -1344,7 +1521,16 @@ export class Chart {
 
   private onPointerMove = (e: PointerEvent) => {
     const { x, y } = this.pos(e);
-    this.hover = { x, y };
+    if (e.pointerType === 'touch') {
+      if (this.touch.move(e.pointerId, x, y)) return;
+      if (this.drag?.kind === 'crosshair') {
+        this.hover = { x, y };
+        this.invalidate();
+        return;
+      }
+    } else {
+      this.hover = { x, y };
+    }
     const drag = this.drag;
     const n = this.candles.length;
 
@@ -1368,7 +1554,8 @@ export class Chart {
     } else {
       if (this.draft) {
         const { t, p } = this.snap(x, y);
-        [this.draft.t2, this.draft.p2] = [t, p];
+        if (this.channelStage === 2) this.draft.offset = channelOffsetAt(this.drawingView(), this.draft, x, p);
+        else [this.draft.t2, this.draft.p2] = [t, p];
       }
       this.hoverAlert = this.tool === 'cursor' ? (this.hitAlert(x, y)?.id ?? null) : null;
       this.hoverHit = this.tool === 'cursor' && !this.hoverAlert ? this.hitTest(x, y) : null;
@@ -1396,7 +1583,23 @@ export class Chart {
 
   private onPointerUp = (e: PointerEvent) => {
     if (this.canvas.hasPointerCapture(e.pointerId)) this.canvas.releasePointerCapture(e.pointerId);
-    if (this.drag?.kind === 'drawing') this.emitDrawings();
+    if (e.pointerType === 'touch') {
+      const { x, y } = this.pos(e);
+      const wasPinch = this.drag?.kind === 'pinch';
+      this.touch.up(e.pointerId, x, y);
+      if (wasPinch || this.drag?.kind === 'crosshair') {
+        if (!wasPinch) this.drag = null;
+        this.invalidate();
+        return;
+      }
+      this.hover = null;
+    }
+    if (this.drag?.kind === 'drawing') {
+      const before = this.dragSnapshot;
+      if (before && JSON.stringify(before) !== JSON.stringify(this.drawings)) this.history.record(before);
+      this.emitDrawings();
+    }
+    this.dragSnapshot = null;
     if (this.drag?.kind === 'alert') this.callbacks.onAlertMove?.(this.drag.line.id, this.drag.line.price);
     this.drag = null;
 
@@ -1404,7 +1607,7 @@ export class Chart {
     // a click without movement waits for the second click instead.
     if (this.draft && this.draftOrigin) {
       const { x, y } = this.pos(e);
-      if (Math.hypot(x - this.draftOrigin.x, y - this.draftOrigin.y) > 6) this.finishDraft();
+      if (Math.hypot(x - this.draftOrigin.x, y - this.draftOrigin.y) > 6) this.advanceDraft();
     }
     const { x, y } = this.pos(e);
     this.canvas.style.cursor = this.cursorFor(x, y);
@@ -1412,7 +1615,7 @@ export class Chart {
   };
 
   private onPointerLeave = () => {
-    if (this.drag) return;
+    if (this.drag || this.touch.crosshair) return;
     this.hover = null;
     this.hoverHit = null;
     this.invalidate();
@@ -1439,6 +1642,10 @@ export class Chart {
     const region = this.regionAt(x, y);
     if (region.kind === 'priceAxis') region.scale.auto = true;
     else if (region.kind === 'timeAxis') this.resetView();
+    else if (this.tool === 'cursor') {
+      const hit = this.hitTest(x, y);
+      if (hit?.drawing.kind === 'text' && !hit.drawing.locked) this.editText(hit.drawing.id);
+    }
     this.invalidate();
   };
 
@@ -1470,19 +1677,25 @@ export class Chart {
 
   private onKeyDown = (e: KeyboardEvent) => {
     const target = e.target as HTMLElement | null;
-    if (target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.isContentEditable)) return;
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+      return;
+    }
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && (e.code === 'KeyZ' || e.code === 'KeyY')) {
+      e.preventDefault();
+      if (e.code === 'KeyY' || e.shiftKey) this.redo();
+      else this.undo();
+      return;
+    }
     if (e.key === 'Escape') {
       this.selectedId = null;
       this.transient = null;
       this.draft = null;
+      this.channelStage = 0;
       if (this.tool !== 'cursor') this.setTool('cursor');
       this.invalidate();
     } else if ((e.key === 'Delete' || e.key === 'Backspace') && this.selectedId) {
-      this.drawings = this.drawings.filter((d) => d.id !== this.selectedId);
-      this.selectedId = null;
-      this.hoverHit = null;
-      this.emitDrawings();
-      this.invalidate();
+      this.deleteDrawing(this.selectedId);
     }
   };
 }

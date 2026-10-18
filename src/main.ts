@@ -2,7 +2,15 @@ import './styles.css';
 import type { Alert, AlertEvent } from './alerts';
 import { AlertSync } from './alertSync';
 import { Chart, type ChartContextInfo, type ChartType } from './chart/Chart';
-import { newId, type Tool } from './chart/drawings';
+import {
+  DRAWING_COLORS,
+  newId,
+  styleable,
+  type DashStyle,
+  type Drawing,
+  type DrawingStyle,
+  type Tool,
+} from './chart/drawings';
 import type { LegendAction } from './chart/legend';
 import { formatPrice, pricePrecision } from './chart/format';
 import { darkTheme, lightTheme } from './chart/theme';
@@ -53,6 +61,10 @@ const chart = new Chart($('#chart'), {
     persist();
   },
   onAlertMove: (id, price) => updateAlert(id, (a) => ({ ...a, price, active: true, fired: undefined })),
+  onHistoryChange: (canUndo, canRedo) => {
+    $<HTMLButtonElement>('#undo').disabled = !canUndo;
+    $<HTMLButtonElement>('#redo').disabled = !canRedo;
+  },
 });
 
 const context = (): ComputeContext => ({
@@ -278,10 +290,22 @@ const LINE_TOOLS: Record<LineTool, { label: string; key: string; icon: string }>
   trend: { label: 'Trend line', key: 'Alt+T', icon: '<path d="M2.5 13.5 13.5 2.5" /><circle cx="2.5" cy="13.5" r="1.5" /><circle cx="13.5" cy="2.5" r="1.5" />' },
   ray: { label: 'Ray', key: '', icon: '<path d="M3 13 14 2" /><circle cx="3" cy="13" r="1.5" /><path d="M10.5 2H14v3.5" />' },
   extended: { label: 'Extended line', key: '', icon: '<path d="M1 15 15 1" /><circle cx="5.5" cy="10.5" r="1.4" /><circle cx="10.5" cy="5.5" r="1.4" />' },
+  arrow: { label: 'Arrow', key: 'Alt+W', icon: '<path d="M2.5 13.5 13 3" /><path d="M7.5 3H13v5.5" />' },
+  channel: { label: 'Parallel channel', key: 'Alt+P', icon: '<path d="M1.5 11 11 3.5M5 14.5l9.5-7.5" /><circle cx="1.5" cy="11" r="1.2" /><circle cx="11" cy="3.5" r="1.2" />' },
   hline: { label: 'Horizontal line', key: 'Alt+H', icon: '<path d="M1 8h14" /><circle cx="8" cy="8" r="1.5" />' },
   vline: { label: 'Vertical line', key: 'Alt+V', icon: '<path d="M8 1v14" /><circle cx="8" cy="8" r="1.5" />' },
 };
-const SHORTCUTS: Record<string, Tool> = { KeyT: 'trend', KeyH: 'hline', KeyV: 'vline', KeyF: 'fib', KeyB: 'rect', KeyM: 'measure' };
+const SHORTCUTS: Record<string, Tool> = {
+  KeyT: 'trend',
+  KeyH: 'hline',
+  KeyV: 'vline',
+  KeyF: 'fib',
+  KeyB: 'rect',
+  KeyM: 'measure',
+  KeyN: 'text',
+  KeyW: 'arrow',
+  KeyP: 'channel',
+};
 
 const toolsEl = $('#tools');
 const lineToolEl = $('#line-tool');
@@ -289,6 +313,7 @@ for (const b of toolsEl.querySelectorAll<HTMLButtonElement>('[data-tool]')) {
   b.addEventListener('click', () => chart.setTool(b.dataset.tool as Tool));
 }
 function selectTool(tool: Tool) {
+  if (tool !== 'cursor' && !chart.drawingsVisible) setDrawingsVisible(true);
   if (tool in LINE_TOOLS) {
     settings.lineTool = tool as LineTool;
     persist();
@@ -327,6 +352,68 @@ magnetEl.addEventListener('click', () => {
   applyMagnet();
 });
 $('#clear-drawings').addEventListener('click', () => chart.clearDrawings());
+$('#undo').addEventListener('click', () => chart.undo());
+$('#redo').addEventListener('click', () => chart.redo());
+
+function setDrawingsVisible(on: boolean) {
+  settings.drawingsHidden = !on;
+  persist();
+  chart.setDrawingsVisible(on);
+  const toggle = $('#drawings-toggle');
+  toggle.classList.toggle('active', !on);
+  toggle.title = on ? 'Hide all drawings' : 'Show all drawings';
+}
+$('#drawings-toggle').addEventListener('click', () => setDrawingsVisible(!chart.drawingsVisible));
+
+function restyle(id: string, patch: DrawingStyle) {
+  const current = chart.getDrawing(id);
+  if (!current) return;
+  chart.updateDrawing(id, (d) => ({ ...d, style: { ...d.style, ...patch } }));
+  settings.drawingStyles = { ...settings.drawingStyles, [current.kind]: { ...settings.drawingStyles[current.kind], ...patch } };
+  persist();
+  chart.setDrawingDefaults(settings.drawingStyles);
+}
+
+function drawingMenu(d: Drawing): MenuItem[] {
+  const items: MenuItem[] = [];
+  if (d.kind === 'text' && !d.locked) items.push({ label: 'Edit text…', action: () => chart.editText(d.id) });
+  items.push(
+    { label: 'Clone', action: () => chart.cloneDrawing(d.id) },
+    { label: d.locked ? 'Unlock' : 'Lock', action: () => chart.updateDrawing(d.id, (x) => ({ ...x, locked: !x.locked || undefined })) },
+  );
+  if (styleable(d.kind)) {
+    const style = d.style ?? {};
+    items.push('separator');
+    if (d.kind !== 'fib') {
+      items.push({
+        caption: 'Color',
+        choices: DRAWING_COLORS.map((color) => ({ value: color, color })),
+        selected: style.color,
+        pick: (color) => restyle(d.id, { color }),
+      });
+    }
+    items.push({
+      caption: d.kind === 'text' ? 'Size' : 'Width',
+      choices: [1, 2, 3, 4].map((w) => ({ value: String(w), label: String(w) })),
+      selected: style.width === undefined ? undefined : String(style.width),
+      pick: (w) => restyle(d.id, { width: Number(w) }),
+    });
+    if (d.kind !== 'text') {
+      items.push({
+        caption: 'Line',
+        choices: [
+          { value: 'solid', label: '—', title: 'Solid' },
+          { value: 'dashed', label: '- -', title: 'Dashed' },
+          { value: 'dotted', label: '···', title: 'Dotted' },
+        ],
+        selected: style.dash ?? 'solid',
+        pick: (dash) => restyle(d.id, { dash: dash as DashStyle }),
+      });
+    }
+  }
+  items.push('separator', { label: 'Delete drawing', hint: 'Del', danger: true, action: () => chart.deleteDrawing(d.id) });
+  return items;
+}
 
 function applyTheme() {
   document.documentElement.dataset.theme = settings.theme;
@@ -465,9 +552,8 @@ function showChartMenu(info: ChartContextInfo) {
       'separator',
     );
   }
-  if (drawingId) {
-    items.push({ label: 'Delete drawing', hint: 'Del', danger: true, action: () => chart.deleteDrawing(drawingId) }, 'separator');
-  }
+  const drawing = drawingId && chart.getDrawing(drawingId);
+  if (drawing) items.push(...drawingMenu(drawing), 'separator');
   if (indicatorUid) {
     const isPane = !info.mainPane;
     items.push(...indicatorMenu(indicatorUid));
@@ -543,6 +629,8 @@ applyTheme();
 applySidebar();
 applyMagnet();
 void alertSync.start();
+chart.setDrawingDefaults(settings.drawingStyles);
+setDrawingsVisible(!settings.drawingsHidden);
 renderIntervals();
 renderTools('cursor');
 chart.setChartType(settings.chartType);

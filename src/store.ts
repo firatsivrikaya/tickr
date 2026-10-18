@@ -1,6 +1,6 @@
 import type { ChartType } from './chart/Chart';
 import type { ScaleMode } from './chart/scales';
-import { newId, type Drawing } from './chart/drawings';
+import { newId, type Drawing, type DrawingKind, type DrawingStyle } from './chart/drawings';
 import { parseSymbol, qualify } from './data/symbols';
 import { INTERVALS, type Interval } from './data/types';
 import type { Alert, AlertEvent } from './alerts';
@@ -25,9 +25,11 @@ export interface Settings {
   lineTool: LineTool;
   magnet: boolean;
   scaleMode: ScaleMode;
+  drawingStyles: Partial<Record<DrawingKind, DrawingStyle>>;
+  drawingsHidden: boolean;
 }
 
-export type LineTool = 'trend' | 'ray' | 'extended' | 'hline' | 'vline';
+export type LineTool = 'trend' | 'ray' | 'extended' | 'arrow' | 'channel' | 'hline' | 'vline';
 
 interface LegacySettings extends Omit<Partial<Settings>, 'indicators'> {
   indicators?: string[];
@@ -66,6 +68,8 @@ function defaults(): Settings {
     lineTool: 'trend',
     magnet: false,
     scaleMode: 'linear',
+    drawingStyles: {},
+    drawingsHidden: false,
   };
 }
 

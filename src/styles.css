@@ -286,6 +286,74 @@ select option {
   color: var(--down);
 }
 
+.ctx-row {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 10px;
+}
+
+.ctx-row span {
+  flex: 1;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ctx-menu .ctx-row button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-width: 26px;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  font-size: 12px;
+}
+
+.ctx-menu .ctx-row button.swatch {
+  min-width: 18px;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid transparent;
+}
+
+.ctx-menu .ctx-row button.active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.ctx-menu .ctx-row button.swatch.active {
+  box-shadow: 0 0 0 2px var(--panel), 0 0 0 3px var(--text);
+}
+
+.text-editor {
+  position: absolute;
+  z-index: 4;
+  min-width: 80px;
+  padding: 3px 5px;
+  border: 1px dashed var(--accent);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--bg) 85%, transparent);
+  outline: none;
+  resize: none;
+  overflow: hidden;
+  field-sizing: content;
+  line-height: 1.25;
+}
+
+.icon-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.icon-btn:disabled:hover {
+  background: transparent;
+}
+
 .ctx-menu hr {
   margin: 4px 2px;
   border: 0;
