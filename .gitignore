@@ -1,7 +1,8 @@
 node_modules
 dist
-data
+/data
 .env
 .env.*
 !.env.example
 .claude/worktrees/
+.impeccable/
