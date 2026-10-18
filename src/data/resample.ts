@@ -14,7 +14,8 @@ import {
 } from './types.ts';
 
 const PAGE = 1000;
-const MAX_PAGES = 5;
+// The most base bars one chart load asks for, however big the provider's pages are.
+const MAX_ROWS = 5000;
 const DAY = 86_400_000;
 
 export interface FeedProfile {
@@ -23,6 +24,9 @@ export interface FeedProfile {
   zone: ExchangeZone;
   // The provider builds live bars of any size itself (from trades), so only history needs resampling.
   liveAnyInterval?: boolean;
+  // The most base bars one request may ask for. Latency, not size, dominates a request, so a provider that serves
+  // big pages loads a resampled chart in one round trip instead of several in a row.
+  page?: number;
 }
 
 export function resample(base: Candle[], interval: Interval, calendar: Calendar): Candle[] {
@@ -65,6 +69,7 @@ export class ResamplingFeed implements DataFeed {
 
   private readonly inner: DataFeed;
   private readonly profile: FeedProfile;
+  private readonly page: number;
 
   constructor(
     inner: DataFeed,
@@ -72,6 +77,7 @@ export class ResamplingFeed implements DataFeed {
   ) {
     this.inner = inner;
     this.profile = profile;
+    this.page = profile.page ?? PAGE;
   }
 
   supportsInterval(_symbol: string, interval: Interval) {
@@ -102,8 +108,7 @@ export class ResamplingFeed implements DataFeed {
     const limit = opts.limit ?? PAGE;
     const base = await this.regularBaseFor(symbol, interval, opts.endTime ?? Date.now());
     const factor = Math.max(1, Math.round(ms / intervalMs(base)));
-    const pages = Math.min(MAX_PAGES, Math.ceil(((limit + 1) * factor) / PAGE));
-    const { rows, exhausted } = await this.fetchBase(symbol, base, pages, opts.endTime);
+    const { rows, exhausted } = await this.fetchBase(symbol, base, (limit + 1) * factor, opts);
     if (rows.length === 0) return [];
     const sessions = (await this.inner.sessions!(symbol, rows[0].time - DAY, rows[rows.length - 1].time + DAY)) ?? [];
     let bars = resampleRegular(rows, ms, sessions);
@@ -120,12 +125,13 @@ export class ResamplingFeed implements DataFeed {
   async fetchCandles(symbol: string, interval: Interval, opts: CandleRequest = {}) {
     if (this.regularHours(interval, opts)) return this.fetchRegular(symbol, interval, opts);
     const base = this.baseFor(interval);
-    if (base === interval) return this.inner.fetchCandles(symbol, interval, { endTime: opts.endTime, limit: opts.limit });
+    if (base === interval) {
+      return this.inner.fetchCandles(symbol, interval, { endTime: opts.endTime, limit: opts.limit, background: opts.background });
+    }
     const { calendar } = this.profile;
     const limit = opts.limit ?? PAGE;
     const factor = Math.max(1, Math.round(intervalMs(interval) / intervalMs(base)));
-    const pages = Math.min(MAX_PAGES, Math.ceil(((limit + 1) * factor) / PAGE));
-    const { rows, exhausted } = await this.fetchBase(symbol, base, pages, opts.endTime);
+    const { rows, exhausted } = await this.fetchBase(symbol, base, (limit + 1) * factor, opts);
     let bars = resample(rows, interval, calendar);
     // The oldest bucket is cut off at the page boundary unless it starts exactly there or nothing older exists.
     if (!exhausted && bars.length && bars[0].time < rows[0].time) bars = bars.slice(1);
@@ -140,23 +146,26 @@ export class ResamplingFeed implements DataFeed {
   // page-span apart: where the market has gaps a page reaches further back than one span, so pages can overlap but
   // never leave holes, and overlaps are dropped. Providers that return short pages (Alpaca splits responses by time)
   // are walked one page at a time from the oldest bar received. Only an empty page proves there is no older data.
-  private async fetchBase(symbol: string, base: Interval, pages: number, endTime?: number) {
-    const first = await this.inner.fetchCandles(symbol, base, { endTime, limit: PAGE });
+  private async fetchBase(symbol: string, base: Interval, needed: number, { endTime, background }: CandleRequest) {
+    const { page } = this;
+    const wanted = Math.min(needed, MAX_ROWS);
+    const pages = Math.ceil(wanted / page);
+    const first = await this.inner.fetchCandles(symbol, base, { endTime, limit: pages === 1 ? wanted : page, background });
     if (first.length === 0) return { rows: first, exhausted: true };
     if (pages === 1) return { rows: first, exhausted: false };
-    if (first.length < PAGE) {
+    if (first.length < page) {
       let rows = first;
       for (let p = 1; p < pages; p++) {
-        const older = await this.inner.fetchCandles(symbol, base, { endTime: rows[0].time - 1, limit: PAGE });
+        const older = await this.inner.fetchCandles(symbol, base, { endTime: rows[0].time - 1, limit: page, background });
         if (older.length === 0) return { rows, exhausted: true };
         rows = older.concat(rows);
       }
       return { rows, exhausted: false };
     }
-    const span = PAGE * intervalMs(base);
+    const span = page * intervalMs(base);
     const older = await Promise.all(
       Array.from({ length: pages - 1 }, (_, k) =>
-        this.inner.fetchCandles(symbol, base, { endTime: first[0].time - 1 - k * span, limit: PAGE }),
+        this.inner.fetchCandles(symbol, base, { endTime: first[0].time - 1 - k * span, limit: page, background }),
       ),
     );
     const all = older.reverse().flat().concat(first).sort((a, b) => a.time - b.time);

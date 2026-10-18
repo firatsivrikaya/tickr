@@ -50,7 +50,16 @@ export function createStocksApi(config: StockConfig | null, client: AlpacaClient
         const end = url.searchParams.has('end') ? Number(url.searchParams.get('end')) : undefined;
         if (end !== undefined && !Number.isFinite(end)) throw new HttpError(400, 'Invalid end');
         const limit = Math.max(1, Math.min(10_000, Number(url.searchParams.get('limit')) || 1000));
-        return sendJson(res, 200, await client.bars(ticker, url.searchParams.get('interval') ?? '1d', end, limit));
+        const interval = url.searchParams.get('interval') ?? '1d';
+        if (url.searchParams.get('background') === '1') {
+          const bars = client.backgroundBars(ticker, interval, end, limit);
+          if (!bars) {
+            res.writeHead(204).end();
+            return true;
+          }
+          return sendJson(res, 200, await bars);
+        }
+        return sendJson(res, 200, await client.bars(ticker, interval, end, limit));
       }
       throw new HttpError(404, 'Not found');
     } catch (e) {

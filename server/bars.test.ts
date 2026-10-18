@@ -55,12 +55,65 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('Alpaca requests', () => {
+  it('runs a few at a time and retries rate-limited ones after waiting', async () => {
+    let open = 0;
+    let peak = 0;
+    let limited = 2;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        open++;
+        peak = Math.max(peak, open);
+        await Promise.resolve();
+        open--;
+        if (limited-- > 0) return new Response('{"message":"too many requests."}', { status: 429 });
+        return fakeAlpaca(url);
+      }),
+    );
+    const waits: number[] = [];
+    const client = new AlpacaClient(config, async (ms) => void waits.push(ms));
+    const bars = await client.bars('AAPL', '1h', undefined, 1000);
+    expect(bars.length).toBeGreaterThan(0);
+    expect(peak).toBeLessThanOrEqual(6);
+    expect(waits).toEqual([1000, 1000]);
+  });
+
+  it('fails cleanly when Alpaca keeps refusing, leaving no unhandled rejection behind', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{"message":"too many requests."}', { status: 429 })));
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      const client = new AlpacaClient(config, async () => {});
+      await expect(client.bars('AAPL', '1h', undefined, 1000)).rejects.toThrow('too many requests');
+      await new Promise((r) => setTimeout(r, 20));
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off('unhandledRejection', unhandled);
+    }
+  });
+});
+
+describe('background bar requests', () => {
+  it('are served from cache or spare budget, and declined once the minute is busy', async () => {
+    const client = new AlpacaClient(config, async () => {});
+    const first = client.backgroundBars('AAPL', '1h', undefined, 1000);
+    expect(first).not.toBeNull();
+    await first;
+    expect(client.backgroundBars('AAPL', '1h', undefined, 1000)).not.toBeNull();
+    for (let i = 0; i < 30; i++) await client.bars('AAPL', '1d', NOW - i * 24 * HOUR, 1000 + i);
+    expect(calls.length).toBeGreaterThanOrEqual(100);
+    expect(client.backgroundBars('MSFT', '1h', undefined, 1000)).toBeNull();
+    expect(client.backgroundBars('AAPL', '1h', undefined, 1000)).not.toBeNull();
+  });
+});
+
 describe('stock bars', () => {
   it('loads coarse intraday history as parallel date windows plus the live tail', async () => {
     const bars = await new AlpacaClient(config).bars('AAPL', '1h', undefined, 1000);
     const sip = calls.filter((u) => u.searchParams.get('feed') === 'sip');
-    // 1000 hourly bars at ~11.4 trading hours a day need 88 days: six 14-day windows, one page each.
-    expect(sip).toHaveLength(6);
+    // 1000 hourly bars at ~11.4 trading hours a day need 88 days: seven 14-day windows, one page each.
+    expect(sip).toHaveLength(7);
     expect(sip.every((u) => !u.searchParams.has('page_token'))).toBe(true);
     expect(calls.filter((u) => u.searchParams.get('feed') === 'iex')).toHaveLength(1);
     const times = bars.map((b) => b.t);

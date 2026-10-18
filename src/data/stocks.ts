@@ -8,6 +8,7 @@ import { symbolId, tickerOf, type Market, type SymbolInfo } from './symbols';
 import {
   FeedError,
   type Candle,
+  type CandleRequest,
   type ConnectionState,
   type DataFeed,
   type Interval,
@@ -93,10 +94,13 @@ export class StocksFeed implements DataFeed {
     this.statusRequest = null;
   }
 
-  async fetchCandles(symbol: string, interval: Interval, opts: { endTime?: number; limit?: number } = {}) {
+  async fetchCandles(symbol: string, interval: Interval, opts: Pick<CandleRequest, 'endTime' | 'limit' | 'background'> = {}) {
     const params = new URLSearchParams({ symbol: tickerOf(symbol), interval, limit: String(opts.limit ?? 1000) });
     if (opts.endTime !== undefined) params.set('end', String(opts.endTime));
-    const bars = await json<WireBar[]>(await fetch(`${this.base}/bars?${params}`));
+    if (opts.background) params.set('background', '1');
+    const res = await fetch(`${this.base}/bars?${params}`);
+    if (res.status === 204) throw new FeedError('busy', 'Skipped while US stock data is busy.');
+    const bars = await json<WireBar[]>(res);
     return bars.map((b): Candle => ({ time: b.t, open: b.o, high: b.h, low: b.l, close: b.c, volume: b.v }));
   }
 

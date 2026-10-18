@@ -222,17 +222,27 @@ export class Pane {
     return Math.min(intervalMs(interval) * 100, DAY_MS);
   }
 
-  private fetchLatest(symbol: string, interval = this.settings.interval) {
-    const request = { limit: PAGE_SIZE, regularHours: this.regularHours };
+  private fetchLatest(symbol: string, interval = this.settings.interval, background = false) {
+    const request = { limit: PAGE_SIZE, regularHours: this.regularHours, background };
     const key = this.cacheKey(symbol, interval);
     return this.host.candles.fetch(key, () => this.host.feed.fetchCandles(symbol, interval, request));
+  }
+
+  // Opening a chart can join a prefetch already on its way; if the source declined that one, ask again for real.
+  private async fetchOpened(symbol: string) {
+    try {
+      return await this.fetchLatest(symbol);
+    } catch (e) {
+      if (feedErrorKind(e) !== 'busy') throw e;
+      return this.fetchLatest(symbol);
+    }
   }
 
   async prefetch(symbol: string, interval = this.settings.interval) {
     const key = this.cacheKey(symbol, interval);
     if (key === this.shown || this.host.candles.has(key, this.cacheAge(interval))) return;
     if (!(this.host.feed.supportsInterval?.(symbol, interval) ?? true)) return;
-    await this.fetchLatest(symbol, interval).catch(() => {});
+    await this.fetchLatest(symbol, interval, true).catch(() => {});
   }
 
   async load(retrying = false) {
@@ -282,7 +292,7 @@ export class Pane {
     const cached = this.host.candles.get(key, this.cacheAge());
     if (cached) this.show(cached.candles, token);
     try {
-      const recent = cached && Date.now() - cached.at < JUST_FETCHED_MS ? cached.candles : await this.fetchLatest(symbol);
+      const recent = cached && Date.now() - cached.at < JUST_FETCHED_MS ? cached.candles : await this.fetchOpened(symbol);
       if (token !== this.loadToken) return;
       this.showWaiting(null);
       if (recent.length === 0) throw new FeedError('not-found', 'No data returned for this symbol.');

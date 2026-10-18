@@ -15,6 +15,7 @@ export function createFeeds() {
     calendar: NEW_YORK_CALENDAR,
     zone: 'new-york',
     liveAnyInterval: true,
+    page: 5000,
   });
   const feed = new CompositeFeed({
     crypto: new ResamplingFeed(new BinanceFeed(), { natives: BINANCE_INTERVALS, calendar: UTC_CALENDAR, zone: 'utc' }),

@@ -24,10 +24,17 @@ const DAY = 24 * 60 * MINUTE;
 // small enough for one page, so a chart costs one round trip instead of several in a row.
 const WINDOWED: Record<string, number> = { '15Min': 15 * MINUTE, '30Min': 30 * MINUTE, '1Hour': 60 * MINUTE, '4Hour': 240 * MINUTE };
 const WINDOW = 14 * DAY;
-const MAX_WINDOWS = 6;
+const MAX_WINDOWS = 16;
 // Extended sessions trade 16 hours on five days a week: about 11.4 hours per calendar day.
 const TRADING_MS_PER_DAY = (16 * 5 * 60 * MINUTE) / 7;
 const BAR_CACHE_SIZE = 300;
+// The free plan allows 200 requests a minute. Requests beyond a few at a time queue here, and a rate-limited one
+// waits and tries again, so a burst (a cold watchlist, several tabs) slows down instead of failing.
+const MAX_IN_FLIGHT = 6;
+const RATE_LIMIT_RETRIES = 3;
+// Background prefetches start only while fewer Alpaca calls than this went out in the last minute, leaving the rest
+// of the plan's 200 for charts people are opening.
+const BACKGROUND_BUDGET = 100;
 const SEARCHABLE_EXCHANGES = new Set(['NASDAQ', 'NYSE', 'ARCA', 'AMEX', 'BATS']);
 // Every browser tab shares one screener refresh: 3 list calls plus a snapshot call per 200 symbols.
 const SCREENER_TTL = 30_000;
@@ -189,15 +196,47 @@ export class AlpacaClient {
   private calendarDays: WireSession[] = [];
   private readonly barCache = new Map<string, { until: number; bars: Promise<WireBar[]> }>();
   private screenerCache: { at: number; data: Promise<WireScreener> } | null = null;
+  private inFlight = 0;
+  private readonly waiting: (() => void)[] = [];
+  private readonly waitingBackground: (() => void)[] = [];
+  private readonly calls: number[] = [];
+  private readonly sleep: (ms: number) => Promise<void>;
 
-  constructor(config: StockConfig) {
+  constructor(config: StockConfig, sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))) {
     this.config = config;
+    this.sleep = sleep;
   }
 
-  private async get<T>(url: string): Promise<T> {
-    const res = await fetch(url, {
-      headers: { 'APCA-API-KEY-ID': this.config.keyId, 'APCA-API-SECRET-KEY': this.config.secret },
-    });
+  private async get<T>(url: string, background = false): Promise<T> {
+    if (this.inFlight >= MAX_IN_FLIGHT) {
+      await new Promise<void>((r) => (background ? this.waitingBackground : this.waiting).push(r));
+    }
+    this.inFlight++;
+    try {
+      return await this.request<T>(url);
+    } finally {
+      this.inFlight--;
+      (this.waiting.shift() ?? this.waitingBackground.shift())?.();
+    }
+  }
+
+  private callsLastMinute(now = Date.now()) {
+    while (this.calls.length && this.calls[0] <= now - MINUTE) this.calls.shift();
+    return this.calls.length;
+  }
+
+  private async request<T>(url: string): Promise<T> {
+    let res: Response;
+    for (let attempt = 0; ; attempt++) {
+      this.calls.push(Date.now());
+      res = await fetch(url, {
+        headers: { 'APCA-API-KEY-ID': this.config.keyId, 'APCA-API-SECRET-KEY': this.config.secret },
+      });
+      if (res.status !== 429 || attempt === RATE_LIMIT_RETRIES) break;
+      await res.body?.cancel();
+      const after = Number(res.headers.get('retry-after'));
+      await this.sleep(after > 0 ? Math.min(after, 30) * 1000 : 1000 * 2 ** attempt);
+    }
     if (!res.ok) {
       const body = (await res.json().catch(() => null)) as { message?: string } | null;
       throw new HttpError(res.status === 401 || res.status === 403 ? res.status : 502, `Alpaca: ${body?.message ?? res.statusText}`);
@@ -205,7 +244,7 @@ export class AlpacaClient {
     return (await res.json()) as T;
   }
 
-  private async barsPage(ticker: string, timeframe: string, params: Record<string, string>) {
+  private async barsPage(ticker: string, timeframe: string, params: Record<string, string>, background = false) {
     const limit = Number(params.limit);
     const out: WireBar[] = [];
     let token: string | undefined;
@@ -214,6 +253,7 @@ export class AlpacaClient {
       if (token) query.set('page_token', token);
       const body = await this.get<{ bars: Record<string, RawBar[]> | null; next_page_token?: string | null }>(
         `${this.config.dataUrl}/v2/stocks/bars?${query}`,
+        background,
       );
       out.push(...(body.bars?.[ticker] ?? []).map(toWire));
       token = body.next_page_token ?? undefined;
@@ -224,12 +264,12 @@ export class AlpacaClient {
 
   // Settled history never changes, so it is kept for an hour; the latest page only briefly, so switching back to a
   // chart is instant while live bars stay fresh.
-  bars(ticker: string, interval: string, end: number | undefined, limit: number): Promise<WireBar[]> {
+  bars(ticker: string, interval: string, end: number | undefined, limit: number, background = false): Promise<WireBar[]> {
     const now = Date.now();
     const key = `${ticker}|${interval}|${end ?? ''}|${limit}`;
     const cached = this.barCache.get(key);
     if (cached && cached.until > now) return cached.bars;
-    const bars = this.loadBars(ticker, interval, end, limit, now);
+    const bars = this.loadBars(ticker, interval, end, limit, now, background);
     const settled = end !== undefined && end < now - 60 * MINUTE;
     this.barCache.delete(key);
     this.barCache.set(key, { until: now + (settled ? 60 * MINUTE : 10_000), bars });
@@ -238,7 +278,23 @@ export class AlpacaClient {
     return bars;
   }
 
-  private async loadBars(ticker: string, interval: string, end: number | undefined, limit: number, now: number) {
+  // A prefetch nobody is waiting for: served from cache, or loaded while Alpaca has spare budget and no chart is
+  // queued; otherwise declined (null) so it never delays a chart someone is opening.
+  backgroundBars(ticker: string, interval: string, end: number | undefined, limit: number): Promise<WireBar[]> | null {
+    const cached = this.barCache.get(`${ticker}|${interval}|${end ?? ''}|${limit}`);
+    if (cached && cached.until > Date.now()) return cached.bars;
+    if (this.waiting.length > 0 || this.callsLastMinute() >= BACKGROUND_BUDGET) return null;
+    return this.bars(ticker, interval, end, limit, true);
+  }
+
+  private async loadBars(
+    ticker: string,
+    interval: string,
+    end: number | undefined,
+    limit: number,
+    now: number,
+    background: boolean,
+  ) {
     const timeframe = TIMEFRAMES[interval];
     if (!timeframe) throw new HttpError(400, `Unsupported interval ${interval}`);
     // The free plan serves full-market (SIP) history only up to 15 minutes ago; IEX fills in the rest live.
@@ -246,39 +302,37 @@ export class AlpacaClient {
     const historyEnd = delayed ? Math.min(end ?? now, now - 16 * MINUTE) : (end ?? now);
     const recent =
       delayed && end === undefined
-        ? this.barsPage(ticker, timeframe, {
-            start: iso(historyEnd - (WINDOWED[timeframe] ?? DAY)),
-            limit: '10000',
-            sort: 'asc',
-            feed: 'iex',
-          })
+        ? this.barsPage(
+            ticker,
+            timeframe,
+            { start: iso(historyEnd - (WINDOWED[timeframe] ?? DAY)), limit: '10000', sort: 'asc', feed: 'iex' },
+            background,
+          )
         : null;
     const history = WINDOWED[timeframe]
-      ? await this.windowedHistory(ticker, timeframe, historyEnd, limit)
-      : (
-          await this.barsPage(ticker, timeframe, {
-            start: '2015-01-01T00:00:00Z',
-            end: iso(historyEnd),
-            limit: String(Math.min(10_000, limit)),
-            sort: 'desc',
-            feed: 'sip',
-          })
-        ).reverse();
-    return recent ? mergeRecent(history, await recent) : history;
+      ? this.windowedHistory(ticker, timeframe, historyEnd, limit, background)
+      : this.barsPage(
+          ticker,
+          timeframe,
+          { start: '2015-01-01T00:00:00Z', end: iso(historyEnd), limit: String(Math.min(10_000, limit)), sort: 'desc', feed: 'sip' },
+          background,
+        ).then((page) => page.reverse());
+    // Both are awaited together: a failure in one must not leave the other's failure unhandled, which ends Node.
+    const [older, latest] = await Promise.all([history, recent]);
+    return latest ? mergeRecent(older, latest) : older;
   }
 
-  private async windowedHistory(ticker: string, timeframe: string, end: number, limit: number) {
+  private async windowedHistory(ticker: string, timeframe: string, end: number, limit: number, background: boolean) {
     const perWindow = (WINDOW / DAY) * (TRADING_MS_PER_DAY / WINDOWED[timeframe]);
     const count = Math.max(1, Math.min(MAX_WINDOWS, Math.ceil(limit / perWindow)));
     const windows = await Promise.all(
       Array.from({ length: count }, (_, k) =>
-        this.barsPage(ticker, timeframe, {
-          start: iso(end - (k + 1) * WINDOW),
-          end: iso(end - k * WINDOW),
-          limit: '10000',
-          sort: 'asc',
-          feed: 'sip',
-        }),
+        this.barsPage(
+          ticker,
+          timeframe,
+          { start: iso(end - (k + 1) * WINDOW), end: iso(end - k * WINDOW), limit: '10000', sort: 'asc', feed: 'sip' },
+          background,
+        ),
       ),
     );
     const all = windows.reverse().flat();

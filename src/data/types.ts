@@ -38,7 +38,8 @@ export interface TradingSession {
   postClose: number;
 }
 
-export type FeedErrorKind = 'not-found' | 'network' | 'unavailable';
+// 'busy': a background request the source declined so it could keep its limits for charts being opened.
+export type FeedErrorKind = 'not-found' | 'network' | 'unavailable' | 'busy';
 
 export class FeedError extends Error {
   readonly kind: FeedErrorKind;
@@ -57,6 +58,8 @@ export interface CandleRequest {
   limit?: number;
   // Only regular trading hours, for markets that have them; intraday bars then start at each session's open.
   regularHours?: boolean;
+  // A prefetch nobody is waiting for yet, which a rate-limited source may decline.
+  background?: boolean;
 }
 
 export interface DataFeed {

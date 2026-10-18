@@ -74,6 +74,16 @@ describe('ResamplingFeed', () => {
     expect(inner.fetchCandles).toHaveBeenCalledTimes(5);
   });
 
+  it('asks a provider that serves big pages for everything in one request', async () => {
+    const history = Array.from({ length: 4500 }, (_, i) => bar(i, 50 + (i % 7)));
+    const { inner } = fakeFeed(history);
+    const feed = new ResamplingFeed(inner, { natives, calendar: UTC_CALENDAR, zone: 'utc', page: 5000 });
+    const bars = await feed.fetchCandles('X', '2m', { limit: 2000 });
+    expect(bars).toEqual(resample(history, '2m', UTC_CALENDAR).slice(-2000));
+    expect(inner.fetchCandles).toHaveBeenCalledTimes(1);
+    expect(inner.fetchCandles).toHaveBeenCalledWith('X', '1m', { endTime: undefined, limit: 4002 });
+  });
+
   it('walks providers that return short pages without leaving holes', async () => {
     // Like Alpaca, this provider answers at most 300 bars per request however many are asked for.
     const history = Array.from({ length: 2000 }, (_, i) => bar(i, 80 + (i % 11)));
