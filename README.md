@@ -38,6 +38,8 @@ On Alpaca's free plan, the 30 most important symbols stream tick-by-tick: the ch
 
 Alerts run on tickr's server, so they keep firing with the browser closed. Allow notifications when you create your first alert: the browser then receives a push notification for every fired alert, and clicking it opens that symbol's chart. The server must stay running (`npm run dev` or `npm start`). Alerts, the triggered log and push keys are stored in `data/` (set `TICKR_DATA_DIR` to move it). Some push services want a real contact address in `TICKR_PUSH_CONTACT` (e.g. `mailto:you@example.com`).
 
+Alerts can also follow drawings: right-click a trend line, ray, extended line, arrow or parallel channel and choose **Add alert…** to be notified when price crosses the line, or enters or leaves the channel. The line's level is measured the way the chart lays out bars, so on stocks it skips nights and weekends just like the line you see, and the alert moves with the drawing when you edit it.
+
 On a static deploy without the server, alerts still work while a tickr tab is open.
 
 ## Production

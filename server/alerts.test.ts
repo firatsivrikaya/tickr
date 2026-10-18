@@ -127,6 +127,17 @@ describe('AlertService', () => {
     expect(reloaded.log[0].alertId).toBe('a1');
   });
 
+  it('fires line alerts at the line level and names the line', () => {
+    const { s, sources } = service();
+    const now = Date.now();
+    // A flat ray at 100 drawn over the last two hours.
+    const line = { t1: now - 2 * 3_600_000, p1: 100, t2: now - 3_600_000, p2: 100, reach: 'ray' as const, label: 'ray' };
+    s.replace([alert({ price: 100, line })]);
+    sources.crypto.emit('BINANCE:BTCUSDT', 99);
+    sources.crypto.emit('BINANCE:BTCUSDT', 101);
+    expect(s.snapshot().log[0]).toMatchObject({ text: 'BTCUSDT crossing ray (100.00)', price: 101 });
+  });
+
   it('forgets the last price of symbols it stops watching', () => {
     const { s, sources } = service();
     s.replace([alert()]);
@@ -173,6 +184,15 @@ describe('alerts API', () => {
     expect((await fetch(`${base}/api/alerts`, { method: 'POST' })).status).toBe(405);
     expect((await fetch(`${base}/api/alerts/nope`)).status).toBe(404);
     expect((await fetch(`${base}/elsewhere`)).status).toBe(418);
+  });
+
+  it('keeps line alerts through the API, dropping unknown line fields', async () => {
+    const { base } = await start();
+    const line = { t1: 1, p1: 100, t2: 2, p2: 110, reach: 'ray', label: 'ray', extra: 'x' };
+    expect((await put(base, [alert({ line: line as never })])).status).toBe(200);
+    const stored = ((await (await fetch(`${base}/api/alerts`)).json()) as { alerts: Alert[] }).alerts[0];
+    expect(stored.line).toEqual({ t1: 1, p1: 100, t2: 2, p2: 110, reach: 'ray', label: 'ray' });
+    expect((await put(base, [alert({ line: { ...line, reach: 'nope' } as never })])).status).toBe(400);
   });
 
   it('stores push subscriptions and serves the key', async () => {

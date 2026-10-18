@@ -1,4 +1,13 @@
-import { ALERT_LOG_LIMIT, AlertEngine, fireAlert, type Alert, type AlertEvent } from './alerts';
+import {
+  ALERT_LOG_LIMIT,
+  AlertEngine,
+  CONTINUOUS,
+  TradingClocks,
+  alertLevel,
+  fireAlert,
+  type Alert,
+  type AlertEvent,
+} from './alerts';
 import { formatPrice, pricePrecision } from './chart/format';
 import { tickerOf } from './data/symbols';
 import type { DataFeed } from './data/types';
@@ -39,7 +48,8 @@ export class AlertSync {
   log: AlertEvent[] = loadAlertLog();
   mode: 'local' | 'server' = 'local';
   pushActive = false;
-  private readonly engine = new AlertEngine((alert, price, now) => this.fireLocally(alert, price, now));
+  private readonly engine = new AlertEngine((alert, price, now, level) => this.fireLocally(alert, price, now, level));
+  private readonly clocks = new TradingClocks((symbol, from, to) => this.feed.sessions?.(symbol, from, to) ?? null);
   private feedKey = '';
   private unsubscribe = () => {};
 
@@ -149,11 +159,19 @@ export class AlertSync {
     this.feedKey = symbols.join();
     this.unsubscribe();
     for (const s of symbols) this.engine.forget(s);
-    this.unsubscribe = this.feed.subscribeTickers(symbols, (t) => this.engine.check(this.alerts, t.symbol, t.price));
+    this.unsubscribe = this.feed.subscribeTickers(symbols, (t) =>
+      this.engine.check(this.alerts, t.symbol, t.price, Date.now(), (a) => this.clocks.clockFor(a)),
+    );
   }
 
-  private fireLocally(alert: Alert, price: number, now: number) {
-    const fired = fireAlert(alert, price, now, tickerOf(alert.symbol), format);
+  // Where an alert's level is now; for line alerts that's the line's price at this moment, measured on the
+  // symbol's trading clock (wall time until its calendar has loaded).
+  levelOf(alert: Alert, now = Date.now()) {
+    return alertLevel(alert, now, this.clocks.clockFor(alert, now) ?? CONTINUOUS);
+  }
+
+  private fireLocally(alert: Alert, price: number, now: number, level: number) {
+    const fired = fireAlert(alert, price, now, tickerOf(alert.symbol), format, level);
     this.log = [fired.event, ...this.log].slice(0, ALERT_LOG_LIMIT);
     this.set(this.alerts.map((a) => (a.id === alert.id ? fired.alert : a)));
     this.handlers.onFire(fired.event);

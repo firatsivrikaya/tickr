@@ -9,6 +9,7 @@ export interface AlertsPanelOptions {
   onDelete(id: string): void;
   onNew(): void;
   onClearLog(): void;
+  levelOf(alert: Alert): number;
 }
 
 const ICONS = {
@@ -25,7 +26,10 @@ export class AlertsPanel {
   private readonly list: HTMLUListElement;
   private readonly log: HTMLUListElement;
 
-  constructor(root: HTMLElement, opts: AlertsPanelOptions) {
+  constructor(
+    root: HTMLElement,
+    private readonly opts: AlertsPanelOptions,
+  ) {
     this.list = root.querySelector('.al-list')!;
     this.log = root.querySelector('.al-log')!;
     root.addEventListener('click', (e) => {
@@ -57,8 +61,7 @@ export class AlertsPanel {
           `<button class="icon-btn" data-act="edit" title="Edit">${icon('edit')}</button>` +
           `<button class="icon-btn" data-act="delete" title="Delete">${icon('remove')}</button>`;
         li.querySelector('strong')!.textContent = tickerOf(a.symbol);
-        li.querySelector('.al-cond')!.textContent =
-          `${CONDITIONS[a.condition]} ${formatPrice(a.price, pricePrecision(a.price))}${a.repeat ? ' · every time' : ''}`;
+        li.querySelector('.al-cond')!.textContent = `${this.condition(a)}${a.repeat ? ' · every time' : ''}`;
         li.querySelector('small')!.textContent = a.message ?? '';
         return li;
       }),
@@ -75,5 +78,13 @@ export class AlertsPanel {
       }),
     );
     this.log.classList.toggle('empty', events.length === 0);
+  }
+
+  private condition(a: Alert) {
+    const price = (p: number) => formatPrice(p, pricePrecision(p));
+    if (!a.line) return `${CONDITIONS[a.condition]} ${price(a.price)}`;
+    const level = this.opts.levelOf(a);
+    const verb = a.line.offset !== undefined ? `${CONDITIONS[a.condition]} channel` : `${CONDITIONS[a.condition]} ${a.line.label}`;
+    return Number.isFinite(level) ? `${verb} · now ${price(level)}` : `${verb} · line has ended`;
   }
 }

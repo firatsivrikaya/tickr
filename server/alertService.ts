@@ -1,5 +1,13 @@
 import { join } from 'node:path';
-import { ALERT_LOG_LIMIT, AlertEngine, fireAlert, type Alert, type AlertEvent } from '../shared/alerts.ts';
+import {
+  ALERT_LOG_LIMIT,
+  AlertEngine,
+  TradingClocks,
+  fireAlert,
+  type Alert,
+  type AlertEvent,
+  type SessionLoader,
+} from '../shared/alerts.ts';
 import { formatPrice, pricePrecision } from '../src/chart/format.ts';
 import { parseSymbol, tickerOf, type Market } from '../src/data/symbols.ts';
 import { JsonFile } from './jsonFile.ts';
@@ -11,7 +19,10 @@ export interface AlertServiceOptions {
   dataDir: string;
   sources: Partial<Record<Market, (onPrice: PriceListener) => PriceSource>>;
   notify?: () => Promise<unknown>;
+  sessions?: SessionLoader;
 }
+
+export type { SessionLoader };
 
 export class AlertService {
   private alerts: Alert[];
@@ -24,6 +35,7 @@ export class AlertService {
   private readonly notify?: () => Promise<unknown>;
   private watched = new Set<string>();
   private readonly onPrice: PriceListener;
+  private clocks: TradingClocks;
 
   constructor(options: AlertServiceOptions) {
     this.alertsFile = new JsonFile(join(options.dataDir, 'alerts.json'));
@@ -31,8 +43,9 @@ export class AlertService {
     this.alerts = this.alertsFile.read([]);
     this.log = this.logFile.read([]);
     this.notify = options.notify;
-    this.engine = new AlertEngine((alert, price, now) => this.fire(alert, price, now));
-    this.onPrice = (symbol, price) => this.engine.check(this.alerts, symbol, price);
+    this.engine = new AlertEngine((alert, price, now, level) => this.fire(alert, price, now, level));
+    this.clocks = new TradingClocks(options.sessions ?? (() => null));
+    this.onPrice = (symbol, price) => this.engine.check(this.alerts, symbol, price, Date.now(), (a) => this.clocks.clockFor(a));
     for (const [market, create] of Object.entries(options.sources) as [Market, (onPrice: PriceListener) => PriceSource][]) {
       this.sources[market] = create(this.onPrice);
     }
@@ -44,6 +57,10 @@ export class AlertService {
     if (create) this.sources[market] = create(this.onPrice);
     else delete this.sources[market];
     this.resubscribe();
+  }
+
+  setSessions(load: SessionLoader) {
+    this.clocks = new TradingClocks(load);
   }
 
   snapshot() {
@@ -81,8 +98,8 @@ export class AlertService {
     for (const source of Object.values(this.sources)) source.close();
   }
 
-  private fire(alert: Alert, price: number, now: number) {
-    const fired = fireAlert(alert, price, now, tickerOf(alert.symbol), (p) => formatPrice(p, pricePrecision(p)));
+  private fire(alert: Alert, price: number, now: number, level: number) {
+    const fired = fireAlert(alert, price, now, tickerOf(alert.symbol), (p) => formatPrice(p, pricePrecision(p)), level);
     this.alerts = this.alerts.map((a) => (a.id === alert.id ? fired.alert : a));
     this.log = [fired.event, ...this.log].slice(0, ALERT_LOG_LIMIT);
     void this.alertsFile.write(this.alerts);

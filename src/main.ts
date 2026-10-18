@@ -1,5 +1,5 @@
 import './styles.css';
-import type { Alert, AlertEvent } from './alerts';
+import type { Alert, AlertEvent, AlertLine, LineReach } from './alerts';
 import { AlertSync } from './alertSync';
 import type { ChartContextInfo, ChartType } from './chart/Chart';
 import {
@@ -8,6 +8,7 @@ import {
   styleable,
   type DashStyle,
   type Drawing,
+  type TwoPoint,
   type DrawingStyle,
   type Tool,
 } from './chart/drawings';
@@ -131,6 +132,7 @@ const host: PaneHost = {
   },
   onDrawingsChange: (pane, drawings) => {
     saveDrawings(pane.symbol, drawings);
+    followDrawings(pane.symbol, drawings);
     for (const other of panes) if (other !== pane && other.symbol === pane.symbol) other.chart.setDrawings(drawings);
   },
   onAlertMove: (id, price) => updateAlert(id, (a) => ({ ...a, price, active: true, fired: undefined })),
@@ -141,7 +143,8 @@ const host: PaneHost = {
   onReplayChange: (pane) => {
     if (pane === active()) press($('#replay-btn'), pane.replay.active);
   },
-  alertLines: (symbol) => alerts.filter((a) => a.symbol === symbol).map(({ id, price, active }) => ({ id, price, active })),
+  alertLines: (symbol) =>
+    alerts.filter((a) => a.symbol === symbol && !a.line).map(({ id, price, active }) => ({ id, price, active })),
   connectStocks: () => connectStocks.open(),
   searchSymbol: (query) => search.open(selectSymbol, query),
   closePane: (pane) => closePane(pane),
@@ -897,8 +900,66 @@ function drawingMenu(pane: Pane, d: Drawing): MenuItem[] {
       });
     }
   }
+  const lineAlert = d.kind in LINE_LABELS ? alerts.find((a) => a.line?.drawingId === d.id) : undefined;
+  if (d.kind in LINE_LABELS) {
+    items.push('separator', {
+      label: lineAlert ? 'Edit alert…' : 'Add alert…',
+      action: () => (lineAlert ? void editAlert(lineAlert.id) : void createLineAlert(pane, d as TwoPoint)),
+    });
+  }
   items.push('separator', { label: 'Delete drawing', hint: 'Del', danger: true, action: () => chart.deleteDrawing(d.id) });
   return items;
+}
+
+const LINE_LABELS: Partial<Record<Drawing['kind'], string>> = {
+  trend: 'trend line',
+  ray: 'ray',
+  extended: 'extended line',
+  arrow: 'arrow',
+  channel: 'channel',
+};
+
+function lineFrom(pane: Pane, d: TwoPoint): AlertLine {
+  return {
+    t1: d.t1,
+    p1: d.p1,
+    t2: d.t2,
+    p2: d.p2,
+    reach: d.kind === 'ray' ? 'ray' : d.kind === 'extended' ? 'extended' : 'segment',
+    offset: d.kind === 'channel' ? (d.offset ?? 0) : undefined,
+    log: pane.chart.scaleMode === 'log' || undefined,
+    hours: pane.sessions ? (pane.settings.extendedHours === false ? 'regular' : 'extended') : undefined,
+    daily: intervalMs(pane.settings.interval) >= 86_400_000 || undefined,
+    drawingId: d.id,
+    label: LINE_LABELS[d.kind]!,
+  };
+}
+
+async function createLineAlert(pane: Pane, d: TwoPoint) {
+  const line = lineFrom(pane, d);
+  const draft: Alert = { id: '', symbol: pane.symbol, condition: 'cross', price: 1, repeat: false, active: true, created: 0, line };
+  const alert = await alertDialog.open(pane.symbol, alertSync.levelOf(draft), undefined, line);
+  if (!alert) return;
+  setAlerts([...alerts, alert]);
+  void ensureNotificationPermission().then(() => alertSync.enablePush());
+}
+
+// Line alerts follow their drawing: moving or reshaping it moves the alert's line with it.
+function followDrawings(symbol: string, drawings: Drawing[]) {
+  const byId = new Map(drawings.map((d) => [d.id, d]));
+  let changed = false;
+  const next = alerts.map((a) => {
+    const d = a.symbol === symbol && a.line?.drawingId ? byId.get(a.line.drawingId) : undefined;
+    if (!d || !('t1' in d) || !a.line) return a;
+    const { t1, p1, t2, p2 } = d;
+    const offset = d.kind === 'channel' ? (d.offset ?? 0) : undefined;
+    const reach: LineReach = d.kind === 'ray' ? 'ray' : d.kind === 'extended' ? 'extended' : 'segment';
+    const l = a.line;
+    if (l.t1 === t1 && l.p1 === p1 && l.t2 === t2 && l.p2 === p2 && l.offset === offset && l.reach === reach) return a;
+    changed = true;
+    return { ...a, line: { ...l, t1, p1, t2, p2, offset, reach } };
+  });
+  if (changed) setAlerts(next);
 }
 
 function applyTheme() {
@@ -979,6 +1040,7 @@ let alerts: Alert[] = alertSync.alerts;
 let alertLog: AlertEvent[] = alertSync.log;
 const alertDialog = new AlertDialog($<HTMLDialogElement>('#alert-dialog'));
 const alertsPanel = new AlertsPanel($('.side-pane[data-pane=alerts]'), {
+  levelOf: (a) => alertSync.levelOf(a),
   onOpen: selectSymbol,
   onToggle: (id) => toggleAlert(id),
   onEdit: (id) => void editAlert(id),

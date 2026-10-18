@@ -230,8 +230,9 @@
     <dialog id="alert-dialog" class="search prompt alert-dialog">
       <form>
         <h3></h3>
+        <p class="al-line-note" hidden></p>
         <label>Condition<select name="condition"></select></label>
-        <label>Price<input name="price" type="number" step="any" min="0" required /></label>
+        <label class="al-price">Price<input name="price" type="number" step="any" min="0" required /></label>
         <label>Trigger<select name="repeat"><option value="once">Only once</option><option value="every">Every time</option></select></label>
         <label>Message<input name="message" type="text" placeholder="Optional note" autocomplete="off" /></label>
         <div class="prompt-actions">
