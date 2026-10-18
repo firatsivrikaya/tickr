@@ -14,6 +14,7 @@ export interface WatchlistOptions {
   onChange(lists: WatchlistData[], activeId: string): void;
   pickSymbol(onPick: (symbol: string) => void): void;
   prompt(title: string, initial?: string): Promise<string | null>;
+  undo(title: string, restore: () => void): void;
 }
 
 interface Row {
@@ -148,8 +149,16 @@ export class Watchlist {
   }
 
   private removeSymbol(symbol: string) {
-    this.active.symbols = this.active.symbols.filter((s) => s !== symbol);
+    const list = this.active;
+    const at = list.symbols.indexOf(symbol);
+    if (at < 0) return;
+    list.symbols = list.symbols.filter((s) => s !== symbol);
     this.changed();
+    this.opts.undo(`Removed ${parseSymbol(symbol).ticker} from ${list.name}`, () => {
+      if (!this.lists.includes(list) || list.symbols.includes(symbol)) return;
+      list.symbols.splice(Math.min(at, list.symbols.length), 0, symbol);
+      this.changed();
+    });
   }
 
   private async newList() {
@@ -170,10 +179,17 @@ export class Watchlist {
 
   private deleteList() {
     if (this.lists.length === 1) return;
-    if (!confirm(`Delete watchlist "${this.active.name}"?`)) return;
-    this.lists = this.lists.filter((l) => l.id !== this.activeId);
+    const list = this.active;
+    const at = this.lists.indexOf(list);
+    this.lists = this.lists.filter((l) => l !== list);
     this.activeId = this.lists[0].id;
     this.changed();
+    this.opts.undo(`Deleted watchlist ${list.name}`, () => {
+      if (this.lists.includes(list)) return;
+      this.lists.splice(Math.min(at, this.lists.length), 0, list);
+      this.activeId = list.id;
+      this.changed();
+    });
   }
 
   private toggleSort(key: SortKey) {

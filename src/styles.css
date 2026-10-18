@@ -824,6 +824,25 @@ select option {
   font-size: 12px;
 }
 
+.toast.undo {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-left-width: 1px;
+  border-left-color: var(--border);
+  cursor: default;
+}
+
+.toast.undo span {
+  display: none;
+}
+
+.toast.undo .btn {
+  color: var(--accent);
+  font-weight: 600;
+}
+
 @keyframes toast-in {
   from {
     transform: translateY(-6px);

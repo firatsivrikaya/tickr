@@ -651,6 +651,10 @@ export class Chart {
     return this.drawings.length > 0;
   }
 
+  drawingCount() {
+    return this.drawings.length;
+  }
+
   addHorizontalLine(price: number) {
     this.commitDrawing(this.styled({ id: newId(), kind: 'hline', price }));
     this.invalidate();

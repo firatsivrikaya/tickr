@@ -142,6 +142,10 @@ export function reconnectingSocket<T>(url: string, onMessage: (msg: T) => void, 
   return () => {
     closed = true;
     clearTimeout(timer);
-    ws?.close();
+    if (!ws) return;
+    ws.onmessage = null;
+    // Closing a socket that is still connecting makes the browser log a warning, so let it open first.
+    if (ws.readyState === WebSocket.CONNECTING) ws.onopen = () => ws?.close();
+    else ws.close();
   };
 }

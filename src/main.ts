@@ -26,7 +26,7 @@ import { ConnectStocksDialog } from './ui/connectStocks';
 import { copyText, showContextMenu, type MenuItem } from './ui/contextMenu';
 import { IndicatorDialog } from './ui/indicatorDialog';
 import { IndicatorSettings } from './ui/indicatorSettings';
-import { chime, desktopNotify, ensureNotificationPermission, toast } from './ui/notify';
+import { chime, desktopNotify, ensureNotificationPermission, toast, undoToast } from './ui/notify';
 import { promptDialog } from './ui/prompt';
 import { SymbolSearch } from './ui/symbolSearch';
 import { Watchlist } from './ui/watchlist';
@@ -390,6 +390,38 @@ function moveIndicator(pane: Pane, uid: string, dir: -1 | 1) {
   pane.setIndicators(list);
 }
 
+function removeIndicators(pane: Pane, uids: string[]) {
+  const before = pane.settings.indicators;
+  const removed = before.filter((i) => uids.includes(i.uid));
+  if (removed.length === 0) return;
+  const title = removed.length === 1 ? `Removed ${indicatorName(pane, removed[0].uid)}` : `Removed ${removed.length} indicators`;
+  pane.setIndicators(before.filter((i) => !uids.includes(i.uid)));
+  undoToast(title, () => {
+    if (!panes.includes(pane)) return;
+    const current = pane.settings.indicators;
+    const kept = new Set(current.map((i) => i.uid));
+    const restored = before.filter((i) => kept.has(i.uid) || uids.includes(i.uid)).map((i) => current.find((c) => c.uid === i.uid) ?? i);
+    const added = current.filter((i) => !before.some((b) => b.uid === i.uid));
+    pane.setIndicators([...restored, ...added]);
+  });
+}
+
+function removeComparison(pane: Pane, id: string) {
+  pane.removeComparison(id);
+  undoToast(`Removed ${parseSymbol(id).ticker} comparison`, () => {
+    if (panes.includes(pane)) pane.addComparison(id);
+  });
+}
+
+function clearDrawings(pane: Pane) {
+  const count = pane.chart.drawingCount();
+  if (count === 0) return;
+  pane.chart.clearDrawings();
+  undoToast(`Removed ${count} drawing${count === 1 ? '' : 's'}`, () => {
+    if (panes.includes(pane) && !pane.chart.hasDrawings()) pane.chart.undo();
+  });
+}
+
 function indicatorName(pane: Pane, uid: string) {
   const inst = pane.settings.indicators.find((i) => i.uid === uid);
   const def = inst && indicatorById(inst.id);
@@ -419,23 +451,23 @@ function indicatorMenu(pane: Pane, uid: string): MenuItem[] {
       action: () => updateIndicator(pane, uid, (i) => ({ ...i, params: defaultParams(def), styles: undefined, hidden: false })),
     },
     'separator',
-    { label: `Remove ${indicatorName(pane, uid)}`, danger: true, action: () => pane.setIndicators(list.filter((i) => i.uid !== uid)) },
+    { label: `Remove ${indicatorName(pane, uid)}`, danger: true, action: () => removeIndicators(pane, [uid]) },
   ];
 }
 
 function onIndicatorAction(pane: Pane, uid: string, action: LegendAction, x: number, y: number) {
   if (uid.startsWith('cmp:')) {
     const id = uid.slice(4);
-    if (action === 'remove') pane.removeComparison(id);
+    if (action === 'remove') removeComparison(pane, id);
     else if (action === 'toggle') pane.toggleComparison(id);
-    else showContextMenu(x, y, [{ label: 'Remove comparison', danger: true, action: () => pane.removeComparison(id) }]);
+    else showContextMenu(x, y, [{ label: 'Remove comparison', danger: true, action: () => removeComparison(pane, id) }]);
     return;
   }
   const inst = pane.settings.indicators.find((i) => i.uid === uid);
   if (!inst) return;
   if (action === 'toggle') updateIndicator(pane, uid, (i) => ({ ...i, hidden: !i.hidden }));
   else if (action === 'settings') indicatorSettings.open(inst);
-  else if (action === 'remove') pane.setIndicators(pane.settings.indicators.filter((i) => i.uid !== uid));
+  else if (action === 'remove') removeIndicators(pane, [uid]);
   else showContextMenu(x, y, indicatorMenu(pane, uid));
 }
 
@@ -504,7 +536,7 @@ magnetEl.addEventListener('click', () => {
   persist();
   applyMagnet();
 });
-$('#clear-drawings').addEventListener('click', () => active().chart.clearDrawings());
+$('#clear-drawings').addEventListener('click', () => clearDrawings(active()));
 $('#undo').addEventListener('click', () => active().chart.undo());
 $('#redo').addEventListener('click', () => active().chart.redo());
 
@@ -621,6 +653,7 @@ const watchlist = new Watchlist($('#watchlist'), feed, {
   },
   pickSymbol: (onPick) => search.open(onPick),
   prompt: (title, initial) => promptDialog(promptEl, title, initial),
+  undo: undoToast,
 });
 
 const alertSync = new AlertSync(feed, {
@@ -658,7 +691,15 @@ function renderAlerts() {
 const setAlerts = (next: Alert[]) => alertSync.set(next);
 const updateAlert = (id: string, change: (a: Alert) => Alert) => setAlerts(alerts.map((a) => (a.id === id ? change(a) : a)));
 const toggleAlert = (id: string) => updateAlert(id, (a) => ({ ...a, active: !a.active, fired: a.active ? a.fired : undefined }));
-const deleteAlert = (id: string) => setAlerts(alerts.filter((a) => a.id !== id));
+function deleteAlert(id: string) {
+  const removed = alerts.find((a) => a.id === id);
+  if (!removed) return;
+  setAlerts(alerts.filter((a) => a.id !== id));
+  const price = formatPrice(removed.price, pricePrecision(removed.price));
+  undoToast(`Deleted ${parseSymbol(removed.symbol).ticker} alert at ${price}`, () => {
+    if (!alerts.some((a) => a.id === id)) setAlerts([...alerts, removed]);
+  });
+}
 
 async function createAlert(price = active().chart.lastCandle()?.close) {
   if (price === undefined) return;
@@ -770,8 +811,13 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
     { label: 'Indicators…', hint: '/', action: () => indicators.open() },
     ...exportItems(),
     'separator',
-    { label: 'Remove all drawings', danger: true, disabled: !chart.hasDrawings(), action: () => chart.clearDrawings() },
-    { label: 'Remove all indicators', danger: true, disabled: !pane.settings.indicators.length, action: () => pane.setIndicators([]) },
+    { label: 'Remove all drawings', danger: true, disabled: !chart.hasDrawings(), action: () => clearDrawings(pane) },
+    {
+      label: 'Remove all indicators',
+      danger: true,
+      disabled: !pane.settings.indicators.length,
+      action: () => removeIndicators(pane, pane.settings.indicators.map((i) => i.uid)),
+    },
   );
   showContextMenu(info.clientX, info.clientY, items);
 }

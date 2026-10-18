@@ -1,21 +1,38 @@
 let stack: HTMLDivElement | null = null;
 let audio: AudioContext | null = null;
 
-export function toast(title: string, body: string, onClick?: () => void) {
+function show(className: string, title: string, body: string, ms: number) {
   stack ??= Object.assign(document.body.appendChild(document.createElement('div')), { className: 'toasts' });
   const el = document.createElement('div');
-  el.className = 'toast';
+  el.className = className;
   el.setAttribute('role', 'status');
   el.innerHTML = '<strong></strong><span></span>';
   el.querySelector('strong')!.textContent = title;
   el.querySelector('span')!.textContent = body;
   const dismiss = () => el.remove();
+  stack.appendChild(el);
+  setTimeout(dismiss, ms);
+  return { el, dismiss };
+}
+
+export function toast(title: string, body: string, onClick?: () => void) {
+  const { el, dismiss } = show('toast', title, body, 10_000);
   el.addEventListener('click', () => {
     onClick?.();
     dismiss();
   });
-  stack.appendChild(el);
-  setTimeout(dismiss, 10_000);
+}
+
+export function undoToast(title: string, undo: () => void) {
+  const { el, dismiss } = show('toast undo', title, '', 8000);
+  const button = document.createElement('button');
+  button.className = 'btn';
+  button.textContent = 'Undo';
+  button.addEventListener('click', () => {
+    undo();
+    dismiss();
+  });
+  el.append(button);
 }
 
 export async function ensureNotificationPermission() {
