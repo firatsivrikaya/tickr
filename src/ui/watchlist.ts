@@ -8,6 +8,7 @@ import { copyText, showContextMenu, type MenuItem } from './contextMenu';
 type SortKey = 'symbol' | 'price' | 'change' | 'changePct';
 
 export const SYMBOL_DRAG_TYPE = 'application/x-tickr-symbol';
+const LIST_DRAG_TYPE = 'application/x-tickr-watchlist';
 
 export interface WatchlistOptions {
   lists: WatchlistData[];
@@ -60,6 +61,7 @@ export class Watchlist {
   private current = '';
   private sort: { key: SortKey; dir: 1 | -1 } | null = null;
   private dragging: { symbol: string; from: string } | null = null;
+  private draggingList: string | null = null;
   private frame = 0;
   private streamed = '';
   private unsubscribe = () => {};
@@ -92,6 +94,7 @@ export class Watchlist {
     this.container.addEventListener('drop', (e) => this.onDrop(e));
     this.container.addEventListener('dragend', () => {
       this.dragging = null;
+      this.draggingList = null;
       this.markDrop(null);
     });
     this.render();
@@ -205,6 +208,13 @@ export class Watchlist {
   }
 
   private onDragStart(e: DragEvent) {
+    const head = (e.target as HTMLElement).closest<HTMLElement>('.wl-sec-head');
+    if (head && e.dataTransfer) {
+      this.draggingList = head.closest<HTMLElement>('[data-list]')!.dataset.list!;
+      e.dataTransfer.setData(LIST_DRAG_TYPE, this.draggingList);
+      e.dataTransfer.effectAllowed = 'move';
+      return;
+    }
     const li = (e.target as HTMLElement).closest<HTMLElement>('li[data-symbol]');
     const from = li?.closest<HTMLElement>('[data-list]')?.dataset.list;
     if (!li || !from || !e.dataTransfer) return;
@@ -216,6 +226,12 @@ export class Watchlist {
   }
 
   private onDragOver(e: DragEvent) {
+    if (this.draggingList) {
+      const target = this.listDropTarget(e);
+      this.markDrop(target && { listId: target.id, el: target.el, before: { symbol: '', after: target.after } });
+      if (target) e.preventDefault();
+      return;
+    }
     const target = this.dropTarget(e);
     this.markDrop(target);
     if (!target || !e.dataTransfer) return;
@@ -224,11 +240,39 @@ export class Watchlist {
   }
 
   private onDrop(e: DragEvent) {
+    if (this.draggingList) {
+      const target = this.listDropTarget(e);
+      this.markDrop(null);
+      if (!target) return;
+      e.preventDefault();
+      this.placeList(this.draggingList, target.id, target.after);
+      return;
+    }
     const target = this.dropTarget(e);
     this.markDrop(null);
     if (!target || !this.dragging) return;
     e.preventDefault();
     this.transfer(this.dragging.symbol, this.dragging.from, target.listId, this.copying(e, target), target.before);
+  }
+
+  private listDropTarget(e: DragEvent) {
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-list]');
+    const id = el?.dataset.list;
+    if (!el || !id) return null;
+    const box = el.getBoundingClientRect();
+    const after = e.clientY > box.top + Math.min(box.height, 60) / 2;
+    return id === this.draggingList ? null : { id, el, after };
+  }
+
+  private placeList(id: string, targetId: string, after: boolean) {
+    const list = this.listOf(id);
+    if (!list || id === targetId) return;
+    const rest = this.lists.filter((l) => l !== list);
+    const at = rest.findIndex((l) => l.id === targetId);
+    if (at < 0) return;
+    rest.splice(at + (after ? 1 : 0), 0, list);
+    this.lists = rest;
+    this.changed();
   }
 
   private copying(e: DragEvent, target: DropTarget) {
@@ -394,7 +438,7 @@ export class Watchlist {
     el.className = 'wl-section';
     el.dataset.list = list.id;
     el.innerHTML =
-      `<header class="wl-sec-head"><button class="wl-toggle" data-act="toggle">${CHEVRON}<span></span></button>` +
+      `<header class="wl-sec-head" draggable="true"><button class="wl-toggle" data-act="toggle">${CHEVRON}<span></span></button>` +
       `<button class="icon-btn" data-act="add">${PLUS}</button><button class="icon-btn" data-act="menu" aria-haspopup="menu">${DOTS}</button></header>` +
       '<ul class="wl-list" tabindex="0"></ul>';
     const section: Section = {
@@ -443,6 +487,7 @@ export class Watchlist {
       for (const s of [...section.rows.keys()]) if (!keep.has(s)) section.rows.delete(s);
       section.title.textContent = `${list.name} (${list.symbols.length})`;
       section.toggle.setAttribute('aria-expanded', String(!list.collapsed));
+      section.toggle.title = `${list.collapsed ? 'Expand' : 'Collapse'} ${list.name}. Drag to reorder lists.`;
       section.el.classList.toggle('collapsed', !!list.collapsed);
       section.el.classList.toggle('current', list.id === this.activeId);
       section.el.querySelector('[data-act=add]')!.setAttribute('title', `Add symbol to ${list.name}`);

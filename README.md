@@ -17,7 +17,7 @@ Any interval works: type a number on the chart (`5`, `45m`, `90s`, `4h`, `1D`, `
 
 ## Watchlists
 
-All watchlists are stacked in the sidebar as collapsible sections. Drag a symbol to another list to move it (hold Ctrl or Alt to copy), drag within a list to reorder, or onto a chart to open or split it. Collapsed lists don't stream live prices.
+All watchlists are stacked in the sidebar as collapsible sections. Drag a list by its header to reorder lists. Drag a symbol to another list to move it (hold Ctrl or Alt to copy), drag within a list to reorder, or onto a chart to open or split it. Collapsed lists don't stream live prices.
 
 ## Layouts and templates
 
