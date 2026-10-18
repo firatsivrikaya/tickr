@@ -19,6 +19,15 @@ const SNAPSHOT_BATCH = 200;
 // limit; the chart asks for older pages as you scroll.
 const MAX_BAR_PAGES = 4;
 const ASSET_TTL = 12 * 60 * MINUTE;
+const DAY = 24 * 60 * MINUTE;
+// Timeframes whose pages cover only a couple of weeks each. They are requested as date windows in parallel, each
+// small enough for one page, so a chart costs one round trip instead of several in a row.
+const WINDOWED: Record<string, number> = { '15Min': 15 * MINUTE, '30Min': 30 * MINUTE, '1Hour': 60 * MINUTE, '4Hour': 240 * MINUTE };
+const WINDOW = 14 * DAY;
+const MAX_WINDOWS = 6;
+// Extended sessions trade 16 hours on five days a week: about 11.4 hours per calendar day.
+const TRADING_MS_PER_DAY = (16 * 5 * 60 * MINUTE) / 7;
+const BAR_CACHE_SIZE = 300;
 const SEARCHABLE_EXCHANGES = new Set(['NASDAQ', 'NYSE', 'ARCA', 'AMEX', 'BATS']);
 // Every browser tab shares one screener refresh: 3 list calls plus a snapshot call per 200 symbols.
 const SCREENER_TTL = 30_000;
@@ -165,6 +174,7 @@ export class AlpacaClient {
   private assets: { at: number; list: WireAsset[] } | null = null;
   private assetsRequest: Promise<WireAsset[]> | null = null;
   private readonly calendars = new Map<number, { at: number; days: Promise<WireSession[]> }>();
+  private readonly barCache = new Map<string, { until: number; bars: Promise<WireBar[]> }>();
   private screenerCache: { at: number; data: Promise<WireScreener> } | null = null;
 
   constructor(config: StockConfig) {
@@ -199,27 +209,68 @@ export class AlpacaClient {
     return out.slice(0, limit);
   }
 
-  async bars(ticker: string, interval: string, end: number | undefined, limit: number): Promise<WireBar[]> {
+  // Settled history never changes, so it is kept for an hour; the latest page only briefly, so switching back to a
+  // chart is instant while live bars stay fresh.
+  bars(ticker: string, interval: string, end: number | undefined, limit: number): Promise<WireBar[]> {
+    const now = Date.now();
+    const key = `${ticker}|${interval}|${end ?? ''}|${limit}`;
+    const cached = this.barCache.get(key);
+    if (cached && cached.until > now) return cached.bars;
+    const bars = this.loadBars(ticker, interval, end, limit, now);
+    const settled = end !== undefined && end < now - 60 * MINUTE;
+    this.barCache.delete(key);
+    this.barCache.set(key, { until: now + (settled ? 60 * MINUTE : 10_000), bars });
+    bars.catch(() => this.barCache.get(key)?.bars === bars && this.barCache.delete(key));
+    while (this.barCache.size > BAR_CACHE_SIZE) this.barCache.delete(this.barCache.keys().next().value!);
+    return bars;
+  }
+
+  private async loadBars(ticker: string, interval: string, end: number | undefined, limit: number, now: number) {
     const timeframe = TIMEFRAMES[interval];
     if (!timeframe) throw new HttpError(400, `Unsupported interval ${interval}`);
-    const now = Date.now();
-    // The free plan serves full-market (SIP) history only up to 15 minutes ago.
+    // The free plan serves full-market (SIP) history only up to 15 minutes ago; IEX fills in the rest live.
     const delayed = this.config.feed === 'iex';
     const historyEnd = delayed ? Math.min(end ?? now, now - 16 * MINUTE) : (end ?? now);
-    const history = (
-      await this.barsPage(ticker, timeframe, {
-        start: '2015-01-01T00:00:00Z',
-        end: iso(historyEnd),
-        limit: String(Math.min(10_000, limit)),
-        sort: 'desc',
-        feed: 'sip',
-      })
-    ).reverse();
-    if (!delayed || end !== undefined) return history;
+    const recent =
+      delayed && end === undefined
+        ? this.barsPage(ticker, timeframe, {
+            start: iso(historyEnd - (WINDOWED[timeframe] ?? DAY)),
+            limit: '10000',
+            sort: 'asc',
+            feed: 'iex',
+          })
+        : null;
+    const history = WINDOWED[timeframe]
+      ? await this.windowedHistory(ticker, timeframe, historyEnd, limit)
+      : (
+          await this.barsPage(ticker, timeframe, {
+            start: '2015-01-01T00:00:00Z',
+            end: iso(historyEnd),
+            limit: String(Math.min(10_000, limit)),
+            sort: 'desc',
+            feed: 'sip',
+          })
+        ).reverse();
+    return recent ? mergeRecent(history, await recent) : history;
+  }
 
-    const from = history.length ? history[history.length - 1].t : now - 24 * 60 * MINUTE;
-    const recent = await this.barsPage(ticker, timeframe, { start: iso(from), limit: '10000', sort: 'asc', feed: 'iex' });
-    return mergeRecent(history, recent);
+  private async windowedHistory(ticker: string, timeframe: string, end: number, limit: number) {
+    const perWindow = (WINDOW / DAY) * (TRADING_MS_PER_DAY / WINDOWED[timeframe]);
+    const count = Math.max(1, Math.min(MAX_WINDOWS, Math.ceil(limit / perWindow)));
+    const windows = await Promise.all(
+      Array.from({ length: count }, (_, k) =>
+        this.barsPage(ticker, timeframe, {
+          start: iso(end - (k + 1) * WINDOW),
+          end: iso(end - k * WINDOW),
+          limit: '10000',
+          sort: 'asc',
+          feed: 'sip',
+        }),
+      ),
+    );
+    const all = windows.reverse().flat();
+    const unique = all.filter((b, i) => i === 0 || b.t > all[i - 1].t);
+    return unique.slice(-limit);
   }
 
   // Outside trading hours the free plan's real-time IEX feed only knows IEX's own last trades, which can differ
