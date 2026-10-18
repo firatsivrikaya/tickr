@@ -1,0 +1,185 @@
+import type { Pos } from './ast.ts';
+
+export class PineSyntaxError extends Error {
+  readonly line: number;
+  readonly column: number;
+
+  constructor(message: string, pos: Pos) {
+    super(message);
+    this.line = pos.line;
+    this.column = pos.column;
+  }
+}
+
+export type TokenKind = 'num' | 'str' | 'color' | 'ident' | 'kw' | 'op' | 'newline' | 'indent' | 'dedent' | 'eof';
+
+export interface Token {
+  kind: TokenKind;
+  text: string;
+  pos: Pos;
+  value?: number;
+  isInt?: boolean;
+}
+
+const KEYWORDS = new Set([
+  'if',
+  'else',
+  'for',
+  'to',
+  'by',
+  'in',
+  'while',
+  'switch',
+  'var',
+  'varip',
+  'and',
+  'or',
+  'not',
+  'true',
+  'false',
+  'na',
+  'break',
+  'continue',
+  'import',
+  'export',
+  'method',
+  'type',
+  'enum',
+]);
+
+const OPERATORS = [':=', '+=', '-=', '*=', '/=', '%=', '==', '!=', '<=', '>=', '=>', '+', '-', '*', '/', '%', '=', '<', '>', '?', ':', '(', ')', '[', ']', ',', '.'];
+
+// Tokens that cannot end a statement, so a line ending in one continues on the next line.
+const CONTINUES = new Set(['+', '-', '*', '/', '%', '=', ':=', '+=', '-=', '*=', '/=', '%=', '==', '!=', '<', '>', '<=', '>=', '?', ':', ',', 'and', 'or', 'not', '.']);
+// Tokens that cannot start a statement, so a line starting with one continues the previous line.
+const LEADS = new Set(['and', 'or', '?', ':', '*', '/', '%', '.', '==', '!=', '<', '>', '<=', '>=', ',', ')', ']']);
+
+interface Line {
+  level: number;
+  tokens: Token[];
+  pos: Pos;
+}
+
+export interface Lexed {
+  tokens: Token[];
+  comments: string[];
+  version: number;
+}
+
+function scanLine(text: string, line: number, depth: { n: number }, comments: string[]): Token[] {
+  const out: Token[] = [];
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    const column = i + 1;
+    if (ch === ' ' || ch === '\t') {
+      i++;
+      continue;
+    }
+    if (ch === '/' && text[i + 1] === '/') {
+      comments.push(text.slice(i + 2));
+      break;
+    }
+    const pos = { line, column };
+    if (/[0-9]/.test(ch) || (ch === '.' && /[0-9]/.test(text[i + 1] ?? ''))) {
+      const m = /^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/.exec(text.slice(i))!;
+      const t = m[0];
+      out.push({ kind: 'num', text: t, pos, value: Number(t), isInt: !/[.eE]/.test(t) });
+      i += t.length;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      let j = i + 1;
+      let value = '';
+      while (j < text.length && text[j] !== ch) {
+        if (text[j] === '\\' && j + 1 < text.length) {
+          const e = text[j + 1];
+          value += e === 'n' ? '\n' : e === 't' ? '\t' : e;
+          j += 2;
+        } else value += text[j++];
+      }
+      if (j >= text.length) throw new PineSyntaxError('Unterminated string', pos);
+      out.push({ kind: 'str', text: value, pos });
+      i = j + 1;
+      continue;
+    }
+    if (ch === '#') {
+      const m = /^#([0-9a-fA-F]{8}|[0-9a-fA-F]{6})\b/.exec(text.slice(i));
+      if (!m) throw new PineSyntaxError('Invalid color literal', pos);
+      out.push({ kind: 'color', text: `#${m[1].toLowerCase()}`, pos });
+      i += m[0].length;
+      continue;
+    }
+    if (/[A-Za-z_]/.test(ch)) {
+      const m = /^[A-Za-z_][A-Za-z0-9_]*/.exec(text.slice(i))!;
+      out.push({ kind: KEYWORDS.has(m[0]) ? 'kw' : 'ident', text: m[0], pos });
+      i += m[0].length;
+      continue;
+    }
+    const op = OPERATORS.find((o) => text.startsWith(o, i));
+    if (!op) throw new PineSyntaxError(`Unexpected character '${ch}'`, pos);
+    if (op === '(' || op === '[') depth.n++;
+    if (op === ')' || op === ']') depth.n = Math.max(0, depth.n - 1);
+    out.push({ kind: 'op', text: op, pos });
+    i += op.length;
+  }
+  return out;
+}
+
+const indentOf = (text: string) => {
+  let width = 0;
+  for (const ch of text) {
+    if (ch === ' ') width++;
+    else if (ch === '\t') width += 4;
+    else break;
+  }
+  return width;
+};
+
+export function lex(source: string): Lexed {
+  const comments: string[] = [];
+  const lines: Line[] = [];
+  const depth = { n: 0 };
+  source.split(/\r?\n/).forEach((text, k) => {
+    const lineNo = k + 1;
+    const inside = depth.n > 0;
+    const tokens = scanLine(text, lineNo, depth, comments);
+    if (tokens.length === 0) return;
+    const width = indentOf(text);
+    const last = lines[lines.length - 1];
+    const tail = last?.tokens[last.tokens.length - 1];
+    const continues =
+      last &&
+      (inside || width % 4 !== 0 || (tail && tail.kind !== 'str' && CONTINUES.has(tail.text)) || LEADS.has(tokens[0].text));
+    if (continues) last.tokens.push(...tokens);
+    else lines.push({ level: width / 4, tokens, pos: { line: lineNo, column: width + 1 } });
+  });
+
+  const tokens: Token[] = [];
+  const stack = [0];
+  for (const line of lines) {
+    const top = stack[stack.length - 1];
+    if (line.level > top) {
+      if (line.level !== top + 1) throw new PineSyntaxError('Unexpected indentation', line.pos);
+      stack.push(line.level);
+      tokens.push({ kind: 'indent', text: '', pos: line.pos });
+    } else {
+      while (line.level < stack[stack.length - 1]) {
+        stack.pop();
+        tokens.push({ kind: 'dedent', text: '', pos: line.pos });
+      }
+    }
+    tokens.push(...line.tokens);
+    tokens.push({ kind: 'newline', text: '', pos: line.tokens[line.tokens.length - 1].pos });
+  }
+  const end = { line: lines.length ? lines[lines.length - 1].pos.line + 1 : 1, column: 1 };
+  while (stack.length > 1) {
+    stack.pop();
+    tokens.push({ kind: 'dedent', text: '', pos: end });
+  }
+  tokens.push({ kind: 'eof', text: '', pos: end });
+
+  const versionLine = comments.find((c) => /^\s*@version\s*=\s*\d+/.test(c));
+  const version = versionLine ? Number(/\d+/.exec(versionLine)![0]) : 4;
+  return { tokens, comments, version };
+}

@@ -1,0 +1,1442 @@
+import type { Fill, SeriesStyle } from '../indicators/registry.ts';
+import type { Block, Expr, Pos, Script, Stmt } from './ast.ts';
+import type { Builtin, BuiltinValue } from './builtins.ts';
+import { PineSyntaxError } from './lexer.ts';
+import { FUNCTIONS, STYLE_NAMESPACES, VALUES } from './lib.ts';
+import { Frame, PineArray, PineRuntimeError, SOURCE_NAMES, newLayout, type Layout, type Ring, type Runtime } from './runtime.ts';
+import { NA, PALETTE, isNa, num, parseColor, toText, truthy, withTransparency } from './values.ts';
+
+export type Fn = (f: Frame) => unknown;
+
+export interface Diagnostic {
+  line: number;
+  column: number;
+  message: string;
+}
+
+export type InputType = 'int' | 'float' | 'bool' | 'source' | 'string' | 'color';
+
+export interface InputSpec {
+  key: string;
+  label: string;
+  type: InputType;
+  default: number | boolean | string;
+  min?: number;
+  max?: number;
+  step?: number;
+  options?: (string | number)[];
+}
+
+export interface AlertSpec {
+  title: string;
+  message: string;
+  seriesIndex: number;
+}
+
+export interface Program {
+  title: string;
+  shortTitle?: string;
+  overlay: boolean;
+  version: number;
+  inputs: InputSpec[];
+  series: SeriesStyle[];
+  levels: number[];
+  fills: Fill[];
+  alerts: AlertSpec[];
+  errors: Diagnostic[];
+  warnings: Diagnostic[];
+  history: Map<string, number>;
+  layout: Layout;
+  dynamicColors: boolean;
+  run: Fn;
+}
+
+export const MAX_HISTORY = 5000;
+const MAX_LOOP = 1_000_000;
+const DEFAULT_COLOR = PALETTE.blue;
+
+type Handle = { kind: 'plot'; index: number; source?: string } | { kind: 'hline'; price: number; index: number | null };
+
+interface SlotBinding {
+  kind: 'slot';
+  slot: number;
+  layout: Layout;
+  value?: { v: unknown };
+  intConst?: boolean;
+  expr?: Expr;
+}
+
+interface UserFunc {
+  params: string[];
+  defaults: (Fn | null)[];
+  layout: Layout;
+  body: Fn;
+}
+
+type Binding = SlotBinding | { kind: 'func'; fn: UserFunc } | { kind: 'handle'; handle: Handle };
+
+class Scope {
+  readonly names = new Map<string, Binding>();
+  readonly parent: Scope | null;
+  readonly layout: Layout;
+  readonly inFunction: boolean;
+  readonly depth: number;
+  readonly loops: number;
+
+  constructor(parent: Scope | null, layout: Layout, inFunction: boolean, depth: number, loops: number) {
+    this.parent = parent;
+    this.layout = layout;
+    this.inFunction = inFunction;
+    this.depth = depth;
+    this.loops = loops;
+  }
+
+  child(loop = false) {
+    return new Scope(this, this.layout, this.inFunction, this.depth + 1, this.loops + (loop ? 1 : 0));
+  }
+
+  lookup(name: string): Binding | undefined {
+    for (let s: Scope | null = this; s; s = s.parent) {
+      const b = s.names.get(name);
+      if (b) return b;
+    }
+    return undefined;
+  }
+}
+
+const fail = (message: string, pos: Pos): never => {
+  throw new PineSyntaxError(message, pos);
+};
+
+const runtimeError = (message: string, pos: Pos) => new PineRuntimeError(message, pos);
+
+const locate = (err: unknown, pos: Pos) =>
+  err instanceof PineRuntimeError && err.line === 0 ? new PineRuntimeError(err.message, pos) : err;
+
+const dotted = (e: Expr): string | null => {
+  if (e.kind === 'ident') return e.name;
+  if (e.kind === 'member') {
+    const head = dotted(e.object);
+    return head === null ? null : `${head}.${e.name}`;
+  }
+  return null;
+};
+
+const add = (a: unknown, b: unknown) =>
+  typeof a === 'number' && typeof b === 'number'
+    ? a + b
+    : typeof a === 'string' || typeof b === 'string'
+      ? isNa(a) || isNa(b)
+        ? NA
+        : toText(a) + toText(b)
+      : num(a) + num(b);
+
+const eq = (a: unknown, b: unknown) =>
+  typeof a === 'number' && typeof b === 'number' ? a === b : typeof a === 'string' || typeof b === 'string' ? a === b : num(a) === num(b);
+
+const ARITH: Record<string, (a: unknown, b: unknown) => unknown> = {
+  '+': add,
+  '-': (a, b) => num(a) - num(b),
+  '*': (a, b) => num(a) * num(b),
+  '/': (a, b) => num(a) / num(b),
+  '%': (a, b) => num(a) % num(b),
+};
+
+const V4_ALIASES: Record<string, string> = { tostring: 'str.tostring' };
+
+const FOLDABLE = /^(math\.(?!random|sum)|color\.|str\.|nz$|na$|int$|float$|bool$)/;
+
+const DRAWINGS = new Set(['line', 'label', 'box', 'table', 'polyline', 'linefill', 'chart']);
+
+const HIDDEN_DISPLAYS = new Set(['display.none', 'display.data_window', 'display.status_line', 'display.price_scale']);
+
+const PLOT_STYLES: Record<string, Pick<SeriesStyle, 'style' | 'stepped'>> = {
+  'plot.style_line': {},
+  'plot.style_linebr': {},
+  'plot.style_area': {},
+  'plot.style_areabr': {},
+  'plot.style_stepline': { stepped: true },
+  'plot.style_steplinebr': { stepped: true },
+  'plot.style_stepline_diamond': { stepped: true },
+  'plot.style_histogram': { style: 'histogram' },
+  'plot.style_columns': { style: 'histogram' },
+  'plot.style_circles': { style: 'dots' },
+  'plot.style_cross': { style: 'dots' },
+};
+
+const UP_SHAPES = new Set(['shape.triangleup', 'shape.arrowup', 'shape.labelup']);
+
+const INPUT_TYPES: Record<string, InputType> = {
+  'input.int': 'int',
+  'input.float': 'float',
+  'input.price': 'float',
+  'input.time': 'int',
+  'input.bool': 'bool',
+  'input.source': 'source',
+  'input.string': 'string',
+  'input.text_area': 'string',
+  'input.timeframe': 'string',
+  'input.session': 'string',
+  'input.symbol': 'string',
+  'input.color': 'color',
+};
+
+const V4_INPUT_TYPES: Record<string, InputType> = {
+  'input.integer': 'int',
+  'input.float': 'float',
+  'input.bool': 'bool',
+  'input.source': 'source',
+  'input.string': 'string',
+  'input.resolution': 'string',
+  'input.session': 'string',
+  'input.symbol': 'string',
+  'input.color': 'color',
+  'input.time': 'int',
+  'input.price': 'float',
+};
+
+const INPUT_PARAMS: Record<InputType, string[]> = {
+  int: ['defval', 'title', 'minval', 'maxval', 'step', 'tooltip', 'inline', 'group', 'confirm', 'display', 'active', 'options'],
+  float: ['defval', 'title', 'minval', 'maxval', 'step', 'tooltip', 'inline', 'group', 'confirm', 'display', 'active', 'options'],
+  bool: ['defval', 'title', 'tooltip', 'inline', 'group', 'confirm', 'display', 'active'],
+  source: ['defval', 'title', 'tooltip', 'inline', 'group', 'display', 'active'],
+  string: ['defval', 'title', 'options', 'tooltip', 'inline', 'group', 'confirm', 'display', 'active'],
+  color: ['defval', 'title', 'tooltip', 'inline', 'group', 'confirm', 'display', 'active'],
+};
+
+const OPTIONS_PARAMS = ['defval', 'title', 'options', 'tooltip', 'inline', 'group', 'confirm', 'display', 'active'];
+const V4_INPUT_PARAMS = ['defval', 'title', 'type', 'minval', 'maxval', 'confirm', 'step', 'options', 'tooltip', 'inline', 'group'];
+const V5_INPUT_PARAMS = ['defval', 'title', 'tooltip', 'inline', 'group', 'display', 'active'];
+
+const PLOT_PARAMS = [
+  'series', 'title', 'color', 'linewidth', 'style', 'trackprice', 'histbase', 'offset', 'join', 'editable', 'show_last', 'display',
+  'format', 'precision', 'force_overlay', 'linestyle', 'transp',
+];
+const SHAPE_PARAMS = [
+  'series', 'title', 'style', 'location', 'color', 'offset', 'text', 'textcolor', 'editable', 'size', 'show_last', 'display',
+  'format', 'precision', 'force_overlay', 'transp',
+];
+const CHAR_PARAMS = [
+  'series', 'title', 'char', 'location', 'color', 'offset', 'text', 'textcolor', 'editable', 'size', 'show_last', 'display',
+  'format', 'precision', 'force_overlay', 'transp',
+];
+const ARROW_PARAMS = [
+  'series', 'title', 'colorup', 'colordown', 'offset', 'minheight', 'maxheight', 'editable', 'show_last', 'display', 'format',
+  'precision', 'force_overlay', 'transp',
+];
+const HLINE_PARAMS = ['price', 'title', 'color', 'linestyle', 'linewidth', 'editable', 'display'];
+const FILL_PARAMS = ['hline1', 'hline2', 'color', 'title', 'editable', 'fillgaps', 'display', 'transp'];
+const GRADIENT_FILL_PARAMS = [
+  'plot1', 'plot2', 'top_value', 'bottom_value', 'top_color', 'bottom_color', 'title', 'display', 'fillgaps', 'editable',
+];
+const INDICATOR_PARAMS = [
+  'title', 'shorttitle', 'overlay', 'format', 'precision', 'scale', 'max_bars_back', 'timeframe', 'timeframe_gaps',
+  'explicit_plot_zorder', 'max_lines_count', 'max_labels_count', 'max_boxes_count', 'calc_bars_count', 'max_polylines_count',
+  'dynamic_requests', 'behind_chart',
+];
+const STUDY_PARAMS = [
+  'title', 'shorttitle', 'overlay', 'format', 'precision', 'scale', 'max_bars_back', 'resolution', 'resolution_gaps',
+  'max_lines_count', 'max_labels_count', 'max_boxes_count',
+];
+
+interface Args {
+  fns: (Fn | null)[];
+  exprs: (Expr | null)[];
+}
+
+type CallExpr = Extract<Expr, { kind: 'call' }>;
+
+class Compiler {
+  private readonly rt: Runtime;
+  private readonly script: Script;
+  private readonly version: number;
+  private readonly root = newLayout();
+  private readonly consts = new Map<Fn, unknown>();
+  private readonly handles = new Map<Fn, Handle>();
+  private readonly reassigned = new Set<string>();
+  private readonly extras: Fn[] = [];
+  private readonly warned = new Set<string>();
+  private declared = false;
+
+  readonly program: Program;
+
+  constructor(script: Script, rt: Runtime) {
+    this.script = script;
+    this.rt = rt;
+    this.version = script.version;
+    this.program = {
+      title: 'Script',
+      overlay: false,
+      version: script.version,
+      inputs: [],
+      series: [],
+      levels: [],
+      fills: [],
+      alerts: [],
+      errors: [],
+      warnings: [],
+      history: new Map(),
+      layout: this.root,
+      dynamicColors: false,
+      run: () => NA,
+    };
+  }
+
+  build(): Program {
+    this.collectAssignments(this.script.body);
+    const scope = new Scope(null, this.root, false, 0, 0);
+    const stmts: Fn[] = [];
+    for (const s of this.script.body) {
+      try {
+        const fn = this.stmt(s, scope);
+        if (fn) stmts.push(fn);
+      } catch (e) {
+        if (!(e instanceof PineSyntaxError)) throw e;
+        this.program.errors.push({ line: e.line, column: e.column, message: e.message });
+      }
+    }
+    if (!this.declared && this.program.errors.length === 0) {
+      this.warn('The script has no indicator() declaration', { line: 1, column: 1 });
+    }
+    const { extras } = this;
+    const n = stmts.length;
+    this.program.run = (f) => {
+      for (let k = 0; k < n; k++) stmts[k](f);
+      for (let k = 0; k < extras.length; k++) extras[k](f);
+      return NA;
+    };
+    return this.program;
+  }
+
+  private collectAssignments(block: Block) {
+    const visitExpr = (e: Expr | null): void => {
+      if (!e) return;
+      switch (e.kind) {
+        case 'if':
+          visitExpr(e.cond);
+          this.collectAssignments(e.then);
+          if (e.else) this.collectAssignments(e.else);
+          break;
+        case 'for':
+        case 'forin':
+        case 'while':
+          this.collectAssignments(e.body);
+          break;
+        case 'switch':
+          for (const c of e.cases) this.collectAssignments(c.body);
+          if (e.fallback) this.collectAssignments(e.fallback);
+          break;
+        default:
+      }
+    };
+    for (const s of block) {
+      if (s.kind === 'assign') this.reassigned.add(s.name);
+      if (s.kind === 'func') this.collectAssignments(s.body);
+      if (s.kind === 'decl' || s.kind === 'tupledecl') visitExpr(s.value);
+      if (s.kind === 'expr') visitExpr(s.expr);
+    }
+  }
+
+  private warn(message: string, pos: Pos) {
+    if (this.warned.has(message)) return;
+    this.warned.add(message);
+    this.program.warnings.push({ line: pos.line, column: pos.column, message });
+  }
+
+  private konst(v: unknown): Fn {
+    const fn = () => v;
+    this.consts.set(fn, v);
+    return fn;
+  }
+
+  private isConst(fn: Fn | null) {
+    return fn !== null && this.consts.has(fn);
+  }
+
+  private fold(fn: Fn, deps: Fn[]): Fn {
+    return deps.every((d) => this.consts.has(d)) ? this.konst(fn(null as unknown as Frame)) : fn;
+  }
+
+  private declare(scope: Scope, name: string, isVar: boolean, pos: Pos): SlotBinding {
+    if (scope.names.has(name) && name !== '_') fail(`'${name}' is already defined; use := to assign to it`, pos);
+    const slot = this.slot(scope.layout, name, isVar);
+    const b: SlotBinding = { kind: 'slot', slot, layout: scope.layout };
+    scope.names.set(name, b);
+    return b;
+  }
+
+  private slot(layout: Layout, name: string, isVar: boolean) {
+    layout.names.push(name);
+    layout.isVar.push(isVar);
+    layout.depth.push(0);
+    return layout.names.length - 1;
+  }
+
+  private viaRoot(b: SlotBinding, scope: Scope) {
+    return b.layout === this.root && scope.layout !== this.root;
+  }
+
+  private globalOnly(name: string, scope: Scope, pos: Pos) {
+    if (scope.inFunction || scope.depth > 0) fail(`${name}() can only be called in the global scope`, pos);
+  }
+
+  private stmt(s: Stmt, scope: Scope): Fn | null {
+    const { rt } = this;
+    switch (s.kind) {
+      case 'decl':
+        return this.decl(s, scope);
+      case 'tupledecl': {
+        const value = this.expr(s.value, scope);
+        const slots = s.names.map((n) => (n === '_' ? -1 : this.declare(scope, n, false, s.pos).slot));
+        const pos = s.pos;
+        return (f) => {
+          const v = value(f);
+          if (!Array.isArray(v)) throw runtimeError('Expected a tuple on the right-hand side', pos);
+          for (let k = 0; k < slots.length; k++) if (slots[k] >= 0) f.vals[slots[k]] = v[k] ?? NA;
+          return NA;
+        };
+      }
+      case 'assign': {
+        const b = scope.lookup(s.name);
+        if (!b) return fail(`Undeclared identifier '${s.name}'`, s.pos);
+        if (b.kind !== 'slot') return fail(`Cannot assign to '${s.name}'`, s.pos);
+        const value = this.expr(s.value, scope);
+        const slot = b.slot;
+        if (s.op === ':=') {
+          return this.viaRoot(b, scope) ? (f) => (f.root.vals[slot] = value(f)) : (f) => (f.vals[slot] = value(f));
+        }
+        const combine = ARITH[s.op[0]];
+        return this.viaRoot(b, scope)
+          ? (f) => (f.root.vals[slot] = combine(f.root.vals[slot], value(f)))
+          : (f) => (f.vals[slot] = combine(f.vals[slot], value(f)));
+      }
+      case 'expr':
+        return this.expr(s.expr, scope);
+      case 'func':
+        if (scope.inFunction || scope.depth > 0) fail('Functions can only be declared in the global scope', s.pos);
+        this.func(s, scope);
+        return null;
+      case 'break':
+        if (scope.loops === 0) fail('break can only be used inside a loop', s.pos);
+        return () => {
+          rt.ctl = 1;
+          return NA;
+        };
+      case 'continue':
+        if (scope.loops === 0) fail('continue can only be used inside a loop', s.pos);
+        return () => {
+          rt.ctl = 2;
+          return NA;
+        };
+    }
+  }
+
+  private decl(s: Extract<Stmt, { kind: 'decl' }>, scope: Scope): Fn {
+    let value: Fn;
+    try {
+      value = this.expr(s.value, scope);
+    } catch (e) {
+      if (!scope.names.has(s.name)) this.declare(scope, s.name, false, s.pos);
+      throw e;
+    }
+    const handle = this.handles.get(value);
+    if (handle) {
+      if (scope.names.has(s.name)) fail(`'${s.name}' is already defined`, s.pos);
+      scope.names.set(s.name, { kind: 'handle', handle });
+      return value;
+    }
+    const b = this.declare(scope, s.name, s.mode !== null, s.pos);
+    const slot = b.slot;
+    if (s.mode === null && scope.depth === 0 && !scope.inFunction && !this.reassigned.has(s.name)) {
+      if (this.isConst(value)) b.value = { v: this.consts.get(value) };
+      b.intConst = this.isIntConst(s.value, scope);
+      b.expr = s.value;
+    }
+    if (s.mode !== null) {
+      return (f) => {
+        if (f.work[slot] === 0) {
+          f.vals[slot] = value(f);
+          f.work[slot] = 1;
+        }
+        return f.vals[slot];
+      };
+    }
+    return (f) => (f.vals[slot] = value(f));
+  }
+
+  private func(s: Extract<Stmt, { kind: 'func' }>, scope: Scope) {
+    if (scope.names.has(s.name)) fail(`'${s.name}' is already defined`, s.pos);
+    const layout = newLayout();
+    const inner = new Scope(scope, layout, true, 0, 0);
+    for (const p of s.params) this.declare(inner, p.name, false, s.pos);
+    const defaults = s.params.map((p) => (p.fallback ? this.expr(p.fallback, scope) : null));
+    const body = this.seq(s.body, inner);
+    scope.names.set(s.name, { kind: 'func', fn: { params: s.params.map((p) => p.name), defaults, layout, body } });
+  }
+
+  private seq(stmts: Block, scope: Scope): Fn {
+    const fns: Fn[] = [];
+    for (const s of stmts) {
+      const fn = this.stmt(s, scope);
+      if (fn) fns.push(fn);
+    }
+    if (fns.length === 0) return () => NA;
+    if (fns.length === 1) return fns[0];
+    const { rt } = this;
+    const n = fns.length;
+    return (f) => {
+      let v: unknown = NA;
+      for (let k = 0; k < n; k++) {
+        v = fns[k](f);
+        if (rt.ctl !== 0) return v;
+      }
+      return v;
+    };
+  }
+
+  private isIntConst(e: Expr, scope: Scope): boolean {
+    switch (e.kind) {
+      case 'num':
+        return e.isInt;
+      case 'unary':
+        return e.op !== 'not' && this.isIntConst(e.expr, scope);
+      case 'binary':
+        return ['+', '-', '*', '/', '%'].includes(e.op) && this.isIntConst(e.left, scope) && this.isIntConst(e.right, scope);
+      case 'ident': {
+        const b = scope.lookup(e.name);
+        return b?.kind === 'slot' && !!b.intConst;
+      }
+      default:
+        return false;
+    }
+  }
+
+  private expr(e: Expr, scope: Scope): Fn {
+    switch (e.kind) {
+      case 'num':
+      case 'str':
+      case 'bool':
+      case 'color':
+        return this.konst(e.value);
+      case 'na':
+        return this.konst(NA);
+      case 'ident':
+        return this.ident(e.name, e.pos, scope);
+      case 'member':
+        return this.member(e, scope);
+      case 'call':
+        return this.call(e, scope);
+      case 'index':
+        return this.history(e, scope);
+      case 'unary': {
+        const x = this.expr(e.expr, scope);
+        const fn: Fn = e.op === '-' ? (f) => -num(x(f)) : e.op === '+' ? (f) => num(x(f)) : (f) => !truthy(x(f));
+        return this.fold(fn, [x]);
+      }
+      case 'binary':
+        return this.binary(e, scope);
+      case 'ternary': {
+        const c = this.expr(e.cond, scope);
+        const t = this.expr(e.then, scope);
+        const el = this.expr(e.else, scope);
+        if (this.isConst(c)) return truthy(this.consts.get(c)) ? t : el;
+        return (f) => (truthy(c(f)) ? t(f) : el(f));
+      }
+      case 'tuple': {
+        const items = e.items.map((i) => this.expr(i, scope));
+        const n = items.length;
+        const buf = new Array<unknown>(n);
+        return (f) => {
+          for (let k = 0; k < n; k++) buf[k] = items[k](f);
+          return buf;
+        };
+      }
+      case 'if': {
+        const c = this.expr(e.cond, scope);
+        const t = this.seq(e.then, scope.child());
+        const el = e.else ? this.seq(e.else, scope.child()) : null;
+        return el ? (f) => (truthy(c(f)) ? t(f) : el(f)) : (f) => (truthy(c(f)) ? t(f) : NA);
+      }
+      case 'for':
+        return this.forLoop(e, scope);
+      case 'forin':
+        return this.forIn(e, scope);
+      case 'while': {
+        const inner = scope.child(true);
+        const c = this.expr(e.cond, inner);
+        const body = this.seq(e.body, inner);
+        const { rt } = this;
+        const pos = e.pos;
+        return (f) => {
+          let v: unknown = NA;
+          let count = 0;
+          while (truthy(c(f))) {
+            v = body(f);
+            if (rt.ctl === 1) {
+              rt.ctl = 0;
+              break;
+            }
+            rt.ctl = 0;
+            if (++count > MAX_LOOP) throw runtimeError('Loop ran more than 1,000,000 iterations', pos);
+          }
+          return v;
+        };
+      }
+      case 'switch': {
+        const subject = e.subject ? this.expr(e.subject, scope) : null;
+        const matches = e.cases.map((c) => this.expr(c.match, scope));
+        const bodies = e.cases.map((c) => this.seq(c.body, scope.child()));
+        const fallback = e.fallback ? this.seq(e.fallback, scope.child()) : null;
+        const n = matches.length;
+        if (subject) {
+          return (f) => {
+            const x = subject(f);
+            for (let k = 0; k < n; k++) if (eq(x, matches[k](f))) return bodies[k](f);
+            return fallback ? fallback(f) : NA;
+          };
+        }
+        return (f) => {
+          for (let k = 0; k < n; k++) if (truthy(matches[k](f))) return bodies[k](f);
+          return fallback ? fallback(f) : NA;
+        };
+      }
+    }
+  }
+
+  private forLoop(e: Extract<Expr, { kind: 'for' }>, scope: Scope): Fn {
+    const from = this.expr(e.from, scope);
+    const to = this.expr(e.to, scope);
+    const by = e.by ? this.expr(e.by, scope) : null;
+    const inner = scope.child(true);
+    const slot = this.declare(inner, e.name, false, e.pos).slot;
+    const body = this.seq(e.body, inner);
+    const { rt } = this;
+    const pos = e.pos;
+    return (f) => {
+      const a = num(from(f));
+      const z = num(to(f));
+      if (Number.isNaN(a) || Number.isNaN(z)) return NA;
+      const size = by ? Math.abs(num(by(f))) : 1;
+      if (!(size > 0)) throw runtimeError('The for loop step must be a positive number', pos);
+      const step = a <= z ? size : -size;
+      let v: unknown = NA;
+      let count = 0;
+      for (let i = a; step > 0 ? i <= z : i >= z; i += step) {
+        f.vals[slot] = i;
+        v = body(f);
+        if (rt.ctl === 1) {
+          rt.ctl = 0;
+          break;
+        }
+        rt.ctl = 0;
+        if (++count > MAX_LOOP) throw runtimeError('Loop ran more than 1,000,000 iterations', pos);
+      }
+      return v;
+    };
+  }
+
+  private forIn(e: Extract<Expr, { kind: 'forin' }>, scope: Scope): Fn {
+    const iterable = this.expr(e.iterable, scope);
+    const inner = scope.child(true);
+    const index = e.index === null ? -1 : this.declare(inner, e.index, false, e.pos).slot;
+    const item = this.declare(inner, e.item, false, e.pos).slot;
+    const body = this.seq(e.body, inner);
+    const { rt } = this;
+    const pos = e.pos;
+    return (f) => {
+      const arr = iterable(f);
+      if (isNa(arr)) return NA;
+      if (!(arr instanceof PineArray)) throw runtimeError('for…in needs an array', pos);
+      let v: unknown = NA;
+      for (let k = 0; k < arr.items.length; k++) {
+        if (index >= 0) f.vals[index] = k;
+        f.vals[item] = arr.items[k];
+        v = body(f);
+        if (rt.ctl === 1) {
+          rt.ctl = 0;
+          break;
+        }
+        rt.ctl = 0;
+      }
+      return v;
+    };
+  }
+
+  private binary(e: Extract<Expr, { kind: 'binary' }>, scope: Scope): Fn {
+    const l = this.expr(e.left, scope);
+    const r = this.expr(e.right, scope);
+    let fn: Fn;
+    switch (e.op) {
+      case '+':
+        fn = (f) => add(l(f), r(f));
+        break;
+      case '-':
+        fn = (f) => num(l(f)) - num(r(f));
+        break;
+      case '*':
+        fn = (f) => num(l(f)) * num(r(f));
+        break;
+      case '%':
+        fn = (f) => num(l(f)) % num(r(f));
+        break;
+      case '/':
+        // Up to v5, dividing two constant ints truncates; v6 always divides exactly.
+        fn =
+          this.version < 6 && this.isIntConst(e.left, scope) && this.isIntConst(e.right, scope)
+            ? (f) => Math.trunc(num(l(f)) / num(r(f)))
+            : (f) => num(l(f)) / num(r(f));
+        break;
+      case '==':
+        fn = (f) => eq(l(f), r(f));
+        break;
+      case '!=':
+        fn = (f) => !eq(l(f), r(f));
+        break;
+      case '<':
+        fn = (f) => num(l(f)) < num(r(f));
+        break;
+      case '>':
+        fn = (f) => num(l(f)) > num(r(f));
+        break;
+      case '<=':
+        fn = (f) => num(l(f)) <= num(r(f));
+        break;
+      case '>=':
+        fn = (f) => num(l(f)) >= num(r(f));
+        break;
+      // v6 made `and`/`or` lazy; before that both sides always run, which matters for stateful calls like ta.*.
+      case 'and':
+        fn =
+          this.version >= 6
+            ? (f) => truthy(l(f)) && truthy(r(f))
+            : (f) => {
+                const a = truthy(l(f));
+                return truthy(r(f)) && a;
+              };
+        break;
+      case 'or':
+        fn =
+          this.version >= 6
+            ? (f) => truthy(l(f)) || truthy(r(f))
+            : (f) => {
+                const a = truthy(l(f));
+                return truthy(r(f)) || a;
+              };
+        break;
+    }
+    return this.fold(fn, [l, r]);
+  }
+
+  private ident(name: string, pos: Pos, scope: Scope): Fn {
+    const b = scope.lookup(name);
+    if (b) {
+      if (b.kind === 'slot') {
+        if (b.value) return this.konst(b.value.v);
+        const slot = b.slot;
+        return this.viaRoot(b, scope) ? (f) => f.root.vals[slot] : (f) => f.vals[slot];
+      }
+      if (b.kind === 'handle') {
+        const fn = () => NA;
+        this.handles.set(fn, b.handle);
+        return fn;
+      }
+      return fail(`'${name}' is a function; call it with ()`, pos);
+    }
+    const v = this.builtinValue(name, scope);
+    if (v) return v;
+    if (name === 'security') return fail('security() requests other symbols or timeframes, which isn’t supported', pos);
+    return fail(`Undeclared identifier '${name}'`, pos);
+  }
+
+  private valueOf(name: string): BuiltinValue | undefined {
+    return VALUES[name] ?? (name.includes('.') ? undefined : VALUES[`ta.${name}`]);
+  }
+
+  private builtinValue(name: string, scope: Scope): Fn | null {
+    const v = this.valueOf(name);
+    if (!v) return null;
+    if ('value' in v) return this.konst(v.value);
+    if (v.source) return this.sourceReader(v.source);
+    const { rt } = this;
+    if (v.get) {
+      const get = v.get;
+      return () => get(rt);
+    }
+    const site = scope.layout.sites++;
+    const create = v.create!;
+    const call = v.call! as (rt: Runtime, s: object) => unknown;
+    return (f) => {
+      let s = f.sites[site] as object | undefined;
+      if (s === undefined) f.sites[site] = s = create();
+      return call(rt, s);
+    };
+  }
+
+  private sourceReader(name: string): Fn {
+    const { rt } = this;
+    switch (name) {
+      case 'close':
+        return () => rt.bar.close;
+      case 'open':
+        return () => rt.bar.open;
+      case 'high':
+        return () => rt.bar.high;
+      case 'low':
+        return () => rt.bar.low;
+      case 'volume':
+        return () => rt.bar.volume;
+      case 'time':
+        return () => rt.bar.time;
+      case 'bar_index':
+        return () => rt.barIndex;
+      default:
+        return () => rt.source(name);
+    }
+  }
+
+  private member(e: Extract<Expr, { kind: 'member' }>, scope: Scope): Fn {
+    const name = dotted(e);
+    if (name === null) return fail('Fields of values can’t be read: user-defined types aren’t supported', e.pos);
+    const ns = name.slice(0, name.indexOf('.'));
+    if (scope.lookup(ns)) return fail(`Fields of '${ns}' can’t be read: user-defined types aren’t supported`, e.pos);
+    if (ns === 'strategy') return fail('Strategies aren’t supported; only indicators', e.pos);
+    if (ns === 'request') return fail(`${name} requests other symbols or timeframes, which isn’t supported`, e.pos);
+    const v = this.builtinValue(name, scope);
+    if (v) return v;
+    const { rt } = this;
+    if (DRAWINGS.has(ns) && name.endsWith('.all')) return () => new PineArray(rt, []);
+    if (STYLE_NAMESPACES.has(ns) || ns === 'input' || DRAWINGS.has(ns)) return this.konst(name);
+    if (ns === 'color') return fail(`Unknown colour '${name}'`, e.pos);
+    return fail(`Unknown built-in '${name}'`, e.pos);
+  }
+
+  private history(e: Extract<Expr, { kind: 'index' }>, scope: Scope): Fn {
+    const backFn = this.expr(e.index, scope);
+    let fixed: number | null = null;
+    if (this.isConst(backFn)) {
+      fixed = Math.trunc(num(this.consts.get(backFn)));
+      if (!(fixed >= 0)) fail('The history offset in x[n] must be a non-negative integer', e.index.pos);
+      if (fixed > MAX_HISTORY) fail(`History offsets are limited to ${MAX_HISTORY} bars`, e.index.pos);
+    }
+    const depth = fixed ?? MAX_HISTORY;
+    const back = (f: Frame) => {
+      const k = Math.trunc(num(backFn(f)));
+      return k >= 0 ? Math.min(k, MAX_HISTORY + 1) : -1;
+    };
+    const target = e.object;
+
+    if (target.kind === 'ident') {
+      const b = scope.lookup(target.name);
+      if (b?.kind === 'slot') {
+        b.layout.depth[b.slot] = Math.max(b.layout.depth[b.slot], depth);
+        const slot = b.slot;
+        const viaRoot = this.viaRoot(b, scope);
+        if (fixed !== null) {
+          const n = fixed;
+          return viaRoot ? (f) => f.root.history(slot, n) : (f) => f.history(slot, n);
+        }
+        return (f) => {
+          const k = back(f);
+          return k < 0 ? NA : (viaRoot ? f.root : f).history(slot, k);
+        };
+      }
+    }
+
+    const name = namesBuiltin(target, scope) ? dotted(target) : null;
+    const source = name ? this.valueOf(name)?.source : undefined;
+    if (source) {
+      const { history } = this.program;
+      history.set(source, Math.max(history.get(source) ?? 0, depth));
+      const read = this.sourceReader(source);
+      const { rt } = this;
+      let ring: Ring | undefined;
+      if (fixed !== null) {
+        const n = fixed;
+        if (n === 0) return read;
+        return () => (ring ??= rt.ring(source)).get(n);
+      }
+      return (f) => {
+        const k = back(f);
+        return k < 0 ? NA : k === 0 ? read(f) : (ring ??= rt.ring(source)).get(k);
+      };
+    }
+
+    const obj = this.expr(target, scope);
+    const h = this.slot(scope.layout, '', false);
+    scope.layout.depth[h] = depth;
+    if (fixed !== null) {
+      const n = fixed;
+      return (f) => {
+        const v = obj(f);
+        f.vals[h] = v;
+        return n === 0 ? v : f.history(h, n);
+      };
+    }
+    return (f) => {
+      const v = obj(f);
+      f.vals[h] = v;
+      const k = back(f);
+      return k < 0 ? NA : f.history(h, k);
+    };
+  }
+
+  private call(e: CallExpr, scope: Scope): Fn {
+    const name = dotted(e.callee);
+    if (name === null) return fail('Only named functions can be called', e.pos);
+    const dot = name.indexOf('.');
+    if (dot >= 0) {
+      const head = name.slice(0, dot);
+      const b = scope.lookup(head);
+      if (b) {
+        if (name.indexOf('.', dot + 1) >= 0) fail('User-defined types and their methods aren’t supported', e.pos);
+        return this.method(head, name.slice(dot + 1), e, scope);
+      }
+    } else {
+      const b = scope.lookup(name);
+      if (b?.kind === 'func') return this.userCall(b.fn, name, e, scope);
+      if (b) return fail(`'${name}' is not a function`, e.pos);
+    }
+    const special = this.special(name, e, scope);
+    if (special) return special;
+    const resolved = this.resolve(name);
+    if (!resolved) return fail(`Unknown function '${name}'`, e.pos);
+    return this.builtinCall(resolved, FUNCTIONS[resolved], e, scope);
+  }
+
+  private resolve(name: string): string | null {
+    if (FUNCTIONS[name]) return name;
+    if (name.includes('.')) return null;
+    const alias = V4_ALIASES[name] ?? (FUNCTIONS[`math.${name}`] ? `math.${name}` : FUNCTIONS[`ta.${name}`] ? `ta.${name}` : null);
+    return alias;
+  }
+
+  private method(head: string, method: string, e: CallExpr, scope: Scope): Fn {
+    const impl = FUNCTIONS[`array.${method}`];
+    if (!impl) {
+      this.warn(`.${method}() is ignored: drawing objects aren’t drawn yet`, e.pos);
+      return () => NA;
+    }
+    const receiver = this.ident(head, e.pos, scope);
+    const inner = this.builtinCall(`array.${method}`, impl, { ...e, args: [{ kind: 'ident', pos: e.pos, name: head }, ...e.args] }, scope);
+    return (f) => (isNa(receiver(f)) ? NA : inner(f));
+  }
+
+  private bind(name: string, params: string[], e: CallExpr, scope: Scope, variadic = false): Args {
+    if (!variadic && e.args.length > params.length) fail(`${name}() takes at most ${params.length} arguments`, e.pos);
+    const exprs: (Expr | null)[] = e.args.slice();
+    if (!variadic) while (exprs.length < params.length) exprs.push(null);
+    for (const n of e.named) {
+      const k = params.indexOf(n.name);
+      if (k < 0) {
+        this.warn(`Argument '${n.name}' of ${name}() is ignored`, n.pos);
+        continue;
+      }
+      if (exprs[k]) fail(`Argument '${n.name}' of ${name}() is given twice`, n.pos);
+      exprs[k] = n.value;
+    }
+    return { exprs, fns: exprs.map((x) => (x ? this.expr(x, scope) : null)) };
+  }
+
+  private userCall(fn: UserFunc, name: string, e: CallExpr, scope: Scope): Fn {
+    const { fns } = this.bind(name, fn.params, e, scope);
+    const args = fns.map((a, k) => a ?? fn.defaults[k] ?? fail(`Missing argument '${fn.params[k]}' for ${name}()`, e.pos));
+    const site = scope.layout.sites++;
+    const n = args.length;
+    const buf = new Array<unknown>(n);
+    const { rt } = this;
+    const { layout, body } = fn;
+    return (f) => {
+      for (let k = 0; k < n; k++) buf[k] = args[k](f);
+      let child = f.sites[site] as Frame | undefined;
+      if (child === undefined) f.sites[site] = child = new Frame(layout, f.root);
+      child.enter(rt);
+      for (let k = 0; k < n; k++) child.vals[k] = buf[k];
+      return body(child);
+    };
+  }
+
+  private builtinCall(name: string, b: Builtin, e: CallExpr, scope: Scope): Fn {
+    const { fns } = this.bind(name, b.params, e, scope, b.variadic);
+    const firstDefault = b.defaults ? b.defaults.findIndex((d) => d !== undefined) : -1;
+    const required = b.required ?? (firstDefault >= 0 ? firstDefault : b.params.length);
+    if (fns.filter((a) => a !== null).length < required) {
+      const missing = b.params[fns.findIndex((a) => a === null)] ?? b.params[0];
+      fail(`Missing argument '${missing}' for ${name}()`, e.pos);
+    }
+    const n = fns.length;
+    const defaults = b.defaults ?? [];
+    const buf = new Array<unknown>(n);
+    const { rt } = this;
+    const pos = e.pos;
+    const fill = (f: Frame) => {
+      for (let k = 0; k < n; k++) {
+        const a = fns[k];
+        buf[k] = a === null ? defaults[k] : a(f);
+      }
+    };
+    if (b.pure) {
+      const pure = b.pure;
+      const fn: Fn = (f) => {
+        fill(f);
+        try {
+          return pure(buf, rt);
+        } catch (err) {
+          throw locate(err, pos);
+        }
+      };
+      if (FOLDABLE.test(name) && fns.every((a) => a === null || this.isConst(a))) {
+        try {
+          return this.konst(fn(null as unknown as Frame));
+        } catch (err) {
+          if (err instanceof PineRuntimeError) fail(err.message, pos);
+          throw err;
+        }
+      }
+      return fn;
+    }
+    const site = scope.layout.sites++;
+    const create = b.create!;
+    const call = b.call! as (a: unknown[], rt: Runtime, s: object) => unknown;
+    return (f) => {
+      fill(f);
+      let s = f.sites[site] as object | undefined;
+      if (s === undefined) f.sites[site] = s = create();
+      return call(buf, rt, s);
+    };
+  }
+
+  private constArg(fn: Fn | null): unknown {
+    return fn !== null && this.consts.has(fn) ? this.consts.get(fn) : undefined;
+  }
+
+  private constString(fn: Fn | null, fallback: string): string {
+    const v = this.constArg(fn);
+    return typeof v === 'string' ? v : fallback;
+  }
+
+  private constNumber(fn: Fn | null): number | undefined {
+    const v = this.constArg(fn);
+    return typeof v === 'number' && !Number.isNaN(v) ? v : undefined;
+  }
+
+  private hidden(fn: Fn | null) {
+    return HIDDEN_DISPLAYS.has(this.constArg(fn) as string);
+  }
+
+  private colorHint(e: Expr | null, scope: Scope): string | undefined {
+    if (!e) return undefined;
+    switch (e.kind) {
+      case 'color':
+        return e.value;
+      case 'member': {
+        const v = this.valueOf(dotted(e) ?? '');
+        return v && typeof v.value === 'string' ? v.value : undefined;
+      }
+      case 'ternary':
+        return this.colorHint(e.then, scope) ?? this.colorHint(e.else, scope);
+      case 'call': {
+        if (dotted(e.callee)?.startsWith('color.')) {
+          const fn = this.expr(e, scope);
+          const v = this.constArg(fn);
+          if (typeof v === 'string') return v;
+        }
+        return e.args.map((a) => this.colorHint(a, scope)).find((c) => c !== undefined);
+      }
+      case 'ident': {
+        const b = scope.lookup(e.name);
+        if (b?.kind !== 'slot') return undefined;
+        return typeof b.value?.v === 'string' ? b.value.v : this.colorHint(b.expr ?? null, scope);
+      }
+      default:
+        return undefined;
+    }
+  }
+
+  private special(name: string, e: CallExpr, scope: Scope): Fn | null {
+    switch (name) {
+      case 'indicator':
+      case 'study':
+        return this.declaration(name, e, scope);
+      case 'strategy':
+        return fail('Strategies aren’t supported; only indicators', e.pos);
+      case 'library':
+        return fail('Libraries aren’t supported; only indicators', e.pos);
+      case 'security':
+        return fail('security() requests other symbols or timeframes, which isn’t supported', e.pos);
+      case 'plot':
+        return this.plot(e, scope);
+      case 'plotshape':
+      case 'plotchar':
+        return this.plotshape(name, e, scope);
+      case 'plotarrow':
+        return this.plotarrow(e, scope);
+      case 'hline':
+        return this.hline(e, scope);
+      case 'fill':
+        return this.fill(e, scope);
+      case 'alertcondition':
+        return this.alertcondition(e, scope);
+      case 'plotcandle':
+      case 'plotbar':
+      case 'bgcolor':
+      case 'barcolor':
+        this.warn(`${name}() isn’t drawn yet; it is ignored`, e.pos);
+        return () => NA;
+      case 'alert':
+        this.warn('alert() is ignored; use alertcondition() to define alerts', e.pos);
+        return () => NA;
+      case 'max_bars_back':
+        return () => NA;
+      case 'iff': {
+        if (e.args.length !== 3) fail('iff() takes 3 arguments', e.pos);
+        const [c, t, el] = e.args.map((a) => this.expr(a, scope));
+        return (f) => (truthy(c(f)) ? t(f) : el(f));
+      }
+      case 'input':
+        return this.input(name, e, scope);
+      default:
+    }
+    if (name.startsWith('input.')) return this.input(name, e, scope);
+    const ns = name.includes('.') ? name.slice(0, name.indexOf('.')) : '';
+    if (ns === 'request' || ns === 'ticker') return fail(`${name}() requests other symbols or timeframes, which isn’t supported`, e.pos);
+    if (ns === 'strategy') return fail('Strategies aren’t supported; only indicators', e.pos);
+    if (ns === 'matrix' || ns === 'map') return fail(`${ns}.* isn’t supported`, e.pos);
+    if (DRAWINGS.has(ns)) {
+      this.warn(`${ns}.* drawings aren’t drawn yet; those calls are ignored`, e.pos);
+      return () => NA;
+    }
+    if (ns === 'log') return () => NA;
+    return null;
+  }
+
+  private declaration(name: string, e: CallExpr, scope: Scope): Fn {
+    this.globalOnly(name, scope, e.pos);
+    if (this.declared) fail('The script declares itself more than once', e.pos);
+    this.declared = true;
+    const { fns } = this.bind(name, name === 'study' ? STUDY_PARAMS : INDICATOR_PARAMS, e, scope);
+    const title = this.constArg(fns[0]);
+    if (typeof title !== 'string') fail(`${name}() needs a constant title`, e.pos);
+    this.program.title = title as string;
+    const short = this.constArg(fns[1]);
+    if (typeof short === 'string' && short) this.program.shortTitle = short;
+    this.program.overlay = this.constArg(fns[2]) === true;
+    const tf = this.constArg(fns[7]);
+    if (typeof tf === 'string' && tf !== '') fail('Running on another timeframe isn’t supported', e.pos);
+    return () => NA;
+  }
+
+  private nextTitle(base: string) {
+    const used = new Set(this.program.series.map((s) => s.label));
+    if (!used.has(base)) return base;
+    let k = 2;
+    while (used.has(`${base} ${k}`)) k++;
+    return `${base} ${k}`;
+  }
+
+  private plot(e: CallExpr, scope: Scope): Fn {
+    this.globalOnly('plot', scope, e.pos);
+    const { fns, exprs } = this.bind('plot', PLOT_PARAMS, e, scope);
+    const series = fns[0] ?? fail('Missing argument \'series\' for plot()', e.pos);
+    const index = this.program.series.length;
+    const style: SeriesStyle = { label: this.nextTitle(this.constString(fns[1], '') || 'Plot'), color: DEFAULT_COLOR };
+    const styleName = this.constArg(fns[4]);
+    if (typeof styleName === 'string') {
+      if (!PLOT_STYLES[styleName]) this.warn(`${styleName} is drawn as a line`, e.pos);
+      Object.assign(style, PLOT_STYLES[styleName] ?? {});
+      if (styleName.includes('area')) this.warn('Area plots are drawn as lines', e.pos);
+    }
+    const offset = this.constNumber(fns[7]);
+    if (offset) style.offset = Math.trunc(offset);
+    else if (fns[7] && !this.isConst(fns[7])) this.warn('plot() offsets must be constant; this one is ignored', e.pos);
+    if (this.hidden(fns[11])) style.hidden = true;
+    const transp = this.constNumber(fns[16]);
+    const tint = (c: unknown) => (transp === undefined ? c : withTransparency(c, transp));
+    this.program.series.push(style);
+    const { rt } = this;
+    let fn: Fn;
+    const color = fns[2];
+    if (color === null || this.isConst(color)) {
+      const c = color === null ? DEFAULT_COLOR : this.consts.get(color);
+      if (isNa(c)) style.hidden = true;
+      else style.color = tint(c) as string;
+      fn = (f) => {
+        rt.values[index] = num(series(f));
+        return NA;
+      };
+    } else {
+      style.color = (tint(this.colorHint(exprs[2], scope) ?? DEFAULT_COLOR) as string);
+      this.program.dynamicColors = true;
+      fn = (f) => {
+        const v = num(series(f));
+        const c = color(f);
+        if (typeof c === 'string') {
+          rt.values[index] = v;
+          rt.colors[index] = (transp === undefined ? c : withTransparency(c, transp)) as string;
+        }
+        return NA;
+      };
+    }
+    this.handles.set(fn, exprs[0]?.kind === 'ident' ? { kind: 'plot', index, source: exprs[0].name } : { kind: 'plot', index });
+    return fn;
+  }
+
+  private markerColor(fn: Fn | null, fallback: string, transp: number | undefined): Fn {
+    if (fn === null) return this.konst(fallback);
+    if (transp === undefined) return fn;
+    return (f) => withTransparency(fn(f), transp);
+  }
+
+  // Markers carry their own offset, so unlike plot() lines they can follow a series or input offset.
+  private markerBack(offset: Fn | null): (f: Frame) => number {
+    if (offset === null) return () => 0;
+    return (f) => {
+      const v = Math.trunc(num(offset(f)));
+      return Number.isNaN(v) ? 0 : 0 - v;
+    };
+  }
+
+  private plotshape(name: 'plotshape' | 'plotchar', e: CallExpr, scope: Scope): Fn {
+    this.globalOnly(name, scope, e.pos);
+    const { fns } = this.bind(name, name === 'plotshape' ? SHAPE_PARAMS : CHAR_PARAMS, e, scope);
+    const series = fns[0] ?? fail(`Missing argument 'series' for ${name}()`, e.pos);
+    if (this.hidden(fns[11])) return () => NA;
+    const shape = name === 'plotshape' ? this.constString(fns[2], 'shape.xcross') : '';
+    const location = this.constString(fns[3], 'location.abovebar');
+    const color = this.markerColor(fns[4], DEFAULT_COLOR, this.constNumber(fns[15]));
+    const back = this.markerBack(fns[5]);
+    const text = fns[6] ?? (name === 'plotchar' ? this.konst(this.constString(fns[2], '★')) : null);
+    const up = UP_SHAPES.has(shape);
+    const absolute = location === 'location.absolute';
+    const below = location === 'location.belowbar' || location === 'location.bottom';
+    const { rt } = this;
+    return (f) => {
+      const v = series(f);
+      if (absolute ? isNa(v) : !truthy(v)) return NA;
+      const c = color(f);
+      if (typeof c !== 'string') return NA;
+      const marker = {
+        price: absolute ? num(v) : below ? rt.bar.low : rt.bar.high,
+        position: (absolute ? up : below) ? ('below' as const) : ('above' as const),
+        color: c,
+      };
+      const t = text?.(f);
+      const b = back(f);
+      rt.mark(Object.assign(marker, b ? { back: b } : {}, typeof t === 'string' && t !== '' ? { text: t } : {}));
+      return NA;
+    };
+  }
+
+  private plotarrow(e: CallExpr, scope: Scope): Fn {
+    this.globalOnly('plotarrow', scope, e.pos);
+    const { fns } = this.bind('plotarrow', ARROW_PARAMS, e, scope);
+    const series = fns[0] ?? fail('Missing argument \'series\' for plotarrow()', e.pos);
+    if (this.hidden(fns[9])) return () => NA;
+    const transp = this.constNumber(fns[13]);
+    const up = this.markerColor(fns[2], PALETTE.green, transp);
+    const down = this.markerColor(fns[3], PALETTE.red, transp);
+    const back = this.markerBack(fns[4]);
+    const { rt } = this;
+    return (f) => {
+      const v = num(series(f));
+      if (!(v > 0 || v < 0)) return NA;
+      const c = v > 0 ? up(f) : down(f);
+      if (typeof c !== 'string') return NA;
+      const marker = { price: v > 0 ? rt.bar.low : rt.bar.high, position: v > 0 ? ('below' as const) : ('above' as const), color: c };
+      const b = back(f);
+      rt.mark(b ? { ...marker, back: b } : marker);
+      return NA;
+    };
+  }
+
+  private hline(e: CallExpr, scope: Scope): Fn {
+    this.globalOnly('hline', scope, e.pos);
+    const { fns } = this.bind('hline', HLINE_PARAMS, e, scope);
+    const price = fns[0] ?? fail('Missing argument \'price\' for hline()', e.pos);
+    const hidden = this.hidden(fns[6]);
+    const fn = () => NA;
+    if (this.isConst(price)) {
+      const p = num(this.consts.get(price));
+      if (!hidden && !Number.isNaN(p)) this.program.levels.push(p);
+      this.handles.set(fn, { kind: 'hline', price: p, index: null });
+      return fn;
+    }
+    const index = this.program.series.length;
+    const c = this.constArg(fns[2]);
+    this.program.series.push({
+      label: this.nextTitle(this.constString(fns[1], 'Level')),
+      color: typeof c === 'string' ? c : PALETTE.gray,
+      hidden: hidden || undefined,
+    });
+    const { rt } = this;
+    const dynamic = (f: Frame) => {
+      rt.values[index] = num(price(f));
+      return NA;
+    };
+    this.handles.set(dynamic, { kind: 'hline', price: NaN, index });
+    return dynamic;
+  }
+
+  private levelSeries(h: Extract<Handle, { kind: 'hline' }>) {
+    if (h.index !== null) return h.index;
+    const index = this.program.series.length;
+    this.program.series.push({ label: this.nextTitle('Level'), color: PALETTE.gray, hidden: true });
+    const { rt } = this;
+    const price = h.price;
+    this.extras.push(() => (rt.values[index] = price));
+    h.index = index;
+    return index;
+  }
+
+  private fill(e: CallExpr, scope: Scope): Fn {
+    this.globalOnly('fill', scope, e.pos);
+    const gradient = e.args.length >= 6 || e.named.some((n) => n.name === 'top_value' || n.name === 'top_color');
+    const { fns, exprs } = this.bind('fill', gradient ? GRADIENT_FILL_PARAMS : FILL_PARAMS, e, scope);
+    const [ha, hb] = [fns[0], fns[1]].map((fn) => (fn ? this.handles.get(fn) : undefined) ?? fail('fill() needs two plots or two hlines', e.pos));
+    const [a, b] = [ha, hb].map((h) => (h.kind === 'plot' ? h.index : this.levelSeries(h)));
+    const colorAt = gradient ? 4 : 2;
+    const hidden = this.hidden(fns[gradient ? 7 : 6]);
+    const colorFn = fns[colorAt];
+    let color: unknown;
+    let colorBelow: unknown;
+    if (colorFn === null) color = withTransparency(DEFAULT_COLOR, 80);
+    else if (this.isConst(colorFn)) color = this.consts.get(colorFn);
+    else {
+      const split = gradient ? null : this.splitFill(exprs[colorAt]!, ha, hb, scope);
+      if (split) [color, colorBelow] = split;
+      else {
+        color = this.colorHint(exprs[colorAt], scope);
+        this.warn('Fills with per-bar colours are drawn in a single colour', e.pos);
+      }
+    }
+    if (gradient) this.warn('Gradient fills are drawn in a single colour', e.pos);
+    // v4 fills were 90% transparent unless told otherwise; v5 dropped `transp` and uses the colour as given.
+    const transp = gradient ? undefined : (this.constNumber(fns[7]) ?? (this.version < 5 && colorFn !== null ? 90 : undefined));
+    if (transp !== undefined) {
+      color = withTransparency(color, transp);
+      if (colorBelow !== undefined) colorBelow = withTransparency(colorBelow, transp);
+    }
+    if (!hidden && typeof color === 'string' && parseColor(color)) {
+      const fill: Fill = { a, b, color };
+      if (typeof colorBelow === 'string' && parseColor(colorBelow)) fill.colorBelow = colorBelow;
+      this.program.fills.push(fill);
+    }
+    const [pa, pb] = [fns[0]!, fns[1]!];
+    return (f) => {
+      pa(f);
+      pb(f);
+      return NA;
+    };
+  }
+
+  // `fill(p1, p2, color = x > y ? up : down)` where x and y are what p1 and p2 plot is the one per-bar fill
+  // colouring the chart can draw: one colour while the first line is on top, another while it is below.
+  private splitFill(e: Expr, a: Handle, b: Handle, scope: Scope): [string, string] | null {
+    if (e.kind !== 'ternary' || e.cond.kind !== 'binary' || a.kind !== 'plot' || b.kind !== 'plot') return null;
+    const { op, left, right } = e.cond;
+    if (left.kind !== 'ident' || right.kind !== 'ident' || !['<', '>', '<=', '>='].includes(op)) return null;
+    const above = this.constArg(this.expr(e.then, scope));
+    const below = this.constArg(this.expr(e.else, scope));
+    if (typeof above !== 'string' || typeof below !== 'string') return null;
+    const greater = op === '>' || op === '>=';
+    if (left.name === a.source && right.name === b.source) return greater ? [above, below] : [below, above];
+    if (left.name === b.source && right.name === a.source) return greater ? [below, above] : [above, below];
+    return null;
+  }
+
+  private alertcondition(e: CallExpr, scope: Scope): Fn {
+    this.globalOnly('alertcondition', scope, e.pos);
+    const { fns } = this.bind('alertcondition', ['condition', 'title', 'message'], e, scope);
+    const condition = fns[0] ?? fail('Missing argument \'condition\' for alertcondition()', e.pos);
+    const index = this.program.series.length;
+    const title = this.constString(fns[1], `Alert ${this.program.alerts.length + 1}`);
+    this.program.series.push({ label: this.nextTitle(title), color: PALETTE.gray, hidden: true });
+    this.program.alerts.push({ title, message: this.constString(fns[2], ''), seriesIndex: index });
+    const { rt } = this;
+    return (f) => {
+      rt.values[index] = truthy(condition(f)) ? 1 : 0;
+      return NA;
+    };
+  }
+
+  private input(name: string, e: CallExpr, scope: Scope): Fn {
+    if (name === 'input.enum') return fail('input.enum() isn’t supported', e.pos);
+    let type = INPUT_TYPES[name];
+    if (name !== 'input' && !type) return fail(`Unknown function '${name}'`, e.pos);
+    let params: string[];
+    if (name === 'input') params = this.version < 5 ? V4_INPUT_PARAMS : V5_INPUT_PARAMS;
+    else if ((type === 'int' || type === 'float') && e.args[2]?.kind === 'tuple') params = OPTIONS_PARAMS;
+    else params = INPUT_PARAMS[type];
+    const { fns, exprs } = this.bind(name, params, e, scope);
+    const at = (p: string) => fns[params.indexOf(p)] ?? null;
+    const defExpr = exprs[0] ?? fail(`Missing argument 'defval' for ${name}()`, e.pos);
+    const sourceName = (defExpr.kind === 'ident' && SOURCE_NAMES.includes(defExpr.name as never) && defExpr.name) || null;
+
+    if (!type) {
+      const declared = this.constArg(at('type'));
+      type = typeof declared === 'string' && V4_INPUT_TYPES[declared] ? V4_INPUT_TYPES[declared] : this.inferInput(defExpr, fns[0], sourceName);
+    }
+
+    let fallback: number | boolean | string;
+    if (type === 'source') {
+      if (!sourceName) fail(`The default source must be one of ${SOURCE_NAMES.join(', ')}`, defExpr.pos);
+      fallback = sourceName as string;
+    } else {
+      const v = this.constArg(fns[0]);
+      if (v === undefined || (typeof v !== 'number' && typeof v !== 'boolean' && typeof v !== 'string')) {
+        return fail(`${name}() needs a constant default value`, defExpr.pos);
+      }
+      fallback = type === 'bool' ? v === true : v;
+    }
+
+    const optionsExpr = exprs[params.indexOf('options')] ?? null;
+    let options: (string | number)[] | undefined;
+    if (optionsExpr) {
+      if (optionsExpr.kind !== 'tuple') fail('Input options must be a list like [1, 2, 3]', optionsExpr.pos);
+      options = (optionsExpr as Extract<Expr, { kind: 'tuple' }>).items.map((item) => {
+        const v = this.constArg(this.expr(item, scope));
+        if (typeof v !== 'string' && typeof v !== 'number') return fail('Input options must be constants', item.pos);
+        return v;
+      });
+    }
+
+    const k = this.program.inputs.length;
+    const spec: InputSpec = {
+      key: `i${k}`,
+      label: this.constString(at('title'), `Input ${k + 1}`),
+      type,
+      default: fallback,
+    };
+    const min = this.constNumber(at('minval'));
+    const max = this.constNumber(at('maxval'));
+    const step = this.constNumber(at('step'));
+    if (min !== undefined) spec.min = min;
+    if (max !== undefined) spec.max = max;
+    if (step !== undefined) spec.step = step;
+    if (options) spec.options = options;
+    this.program.inputs.push(spec);
+
+    const { rt } = this;
+    if (type === 'source') return () => rt.source(rt.inputs[k] as string);
+    if ((type === 'color' || type === 'string') && !options) return this.konst(fallback);
+    return () => rt.inputs[k];
+  }
+
+  private inferInput(e: Expr, fn: Fn | null, sourceName: string | null): InputType {
+    if (sourceName) return 'source';
+    const v = this.constArg(fn);
+    if (typeof v === 'boolean') return 'bool';
+    if (typeof v === 'number') return e.kind === 'num' && e.isInt ? 'int' : 'float';
+    if (typeof v === 'string') return parseColor(v) && (e.kind === 'color' || e.kind === 'member' || e.kind === 'call') ? 'color' : 'string';
+    return 'float';
+  }
+}
+
+const namesBuiltin = (e: Expr, scope: Scope) => {
+  if (e.kind === 'ident') return !scope.lookup(e.name);
+  if (e.kind === 'member') return dotted(e) !== null;
+  return false;
+};
+
+export function build(script: Script, rt: Runtime): Program {
+  return new Compiler(script, rt).build();
+}

@@ -51,6 +51,7 @@ export interface SeriesStyle {
   style?: 'line' | 'histogram' | 'dots';
   stepped?: boolean;
   offset?: number;
+  hidden?: boolean;
 }
 
 export interface Fill {
@@ -100,7 +101,14 @@ export type IndicatorGroup =
   | 'Momentum'
   | 'Volume'
   | 'Volatility'
-  | 'Levels & signals';
+  | 'Levels & signals'
+  | 'Scripts';
+
+export interface IndicatorAlert {
+  title: string;
+  message: string;
+  seriesIndex: number;
+}
 
 export interface IndicatorDef {
   id: string;
@@ -115,6 +123,7 @@ export interface IndicatorDef {
   fills?: Fill[];
   autoscale?: boolean;
   profile?: boolean;
+  alerts?: IndicatorAlert[];
   create(p: Params, ctx: ComputeContext): Study;
 }
 

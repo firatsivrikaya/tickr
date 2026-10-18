@@ -1,0 +1,166 @@
+import type { Candle } from '../data/types';
+import type { ComputeContext, IndicatorDef, Input, Params, Study, StudyBar } from '../indicators/registry.ts';
+import { build, type InputSpec, type Program } from './compile.ts';
+import { PineSyntaxError } from './lexer.ts';
+import { detectLicence } from './licence.ts';
+import { parse } from './parser.ts';
+import { Frame, PineRuntimeError, Runtime, SOURCE_NAMES } from './runtime.ts';
+
+export interface PineError {
+  line: number;
+  column: number;
+  message: string;
+}
+
+/**
+ * One `input.*()` of the script. tickr's indicator params are numbers, so `def()` exposes each editable input as a
+ * numeric `Input` keyed by `key`:
+ * - `int`/`float`: the value itself.
+ * - `bool`: 0 or 1.
+ * - `source`: an index into [close, open, high, low, hl2, hlc3, ohlc4, hlcc4].
+ * - any input with `options`: the index of the chosen option.
+ * `color` inputs and `string` inputs without options aren't editable that way and always use their default.
+ */
+export interface ScriptInput {
+  key: string;
+  label: string;
+  type: 'int' | 'float' | 'bool' | 'source' | 'string' | 'color';
+  default: number | boolean | string;
+  min?: number;
+  max?: number;
+  step?: number;
+  options?: (string | number)[];
+}
+
+export interface CompiledScript {
+  title: string;
+  shortTitle?: string;
+  overlay: boolean;
+  version: number;
+  inputs: ScriptInput[];
+  licence: string | null;
+  warnings: PineError[];
+  def(id: string): IndicatorDef;
+}
+
+export interface PineStudy extends Study {
+  // Set once the script fails at run time; the study then yields na for every later bar.
+  error: PineError | null;
+}
+
+const STATIC_CTX: ComputeContext = { intervalMs: 3_600_000, sessionOf: (t) => Math.floor(t / 86_400_000) };
+
+export function compile(source: string): { ok: true; script: CompiledScript } | { ok: false; errors: PineError[] } {
+  let program: Program;
+  let script: ReturnType<typeof parse>;
+  try {
+    script = parse(source);
+    program = build(script, new Runtime(STATIC_CTX));
+  } catch (e) {
+    if (e instanceof PineSyntaxError) return { ok: false, errors: [{ line: e.line, column: e.column, message: e.message }] };
+    return { ok: false, errors: [{ line: 1, column: 1, message: `Internal error: ${e instanceof Error ? e.message : String(e)}` }] };
+  }
+  if (program.errors.length) return { ok: false, errors: program.errors };
+  const parsed = script;
+  return {
+    ok: true,
+    script: {
+      title: program.title,
+      shortTitle: program.shortTitle,
+      overlay: program.overlay,
+      version: program.version,
+      inputs: program.inputs.map((i) => ({ ...i })),
+      licence: detectLicence(parsed.comments),
+      warnings: program.warnings,
+      def: (id) => indicatorDef(id, parsed, program),
+    },
+  };
+}
+
+const editable = (i: InputSpec) => i.options !== undefined || (i.type !== 'color' && i.type !== 'string');
+
+function numericInput(i: InputSpec): Input {
+  if (i.options) {
+    const at = i.options.indexOf(i.default as string | number);
+    return { key: i.key, label: i.label, value: Math.max(0, at), min: 0, max: i.options.length - 1, step: 1 };
+  }
+  if (i.type === 'bool') return { key: i.key, label: i.label, value: i.default ? 1 : 0, min: 0, max: 1, step: 1 };
+  if (i.type === 'source') {
+    return { key: i.key, label: i.label, value: Math.max(0, SOURCE_NAMES.indexOf(i.default as never)), min: 0, max: SOURCE_NAMES.length - 1, step: 1 };
+  }
+  const input: Input = { key: i.key, label: i.label, value: i.default as number };
+  if (i.min !== undefined) input.min = i.min;
+  if (i.max !== undefined) input.max = i.max;
+  input.step = i.step ?? (i.type === 'int' ? 1 : undefined);
+  if (input.step === undefined) delete input.step;
+  return input;
+}
+
+function inputValue(i: InputSpec, p: Params): unknown {
+  const raw = p[i.key];
+  if (!editable(i) || raw === undefined || Number.isNaN(raw)) return i.default;
+  const pick = <T>(list: readonly T[]) => list[Math.min(list.length - 1, Math.max(0, Math.round(raw)))];
+  if (i.options) return pick(i.options);
+  if (i.type === 'bool') return raw !== 0;
+  if (i.type === 'source') return pick(SOURCE_NAMES);
+  return i.type === 'int' ? Math.round(raw) : raw;
+}
+
+function indicatorDef(id: string, script: ReturnType<typeof parse>, program: Program): IndicatorDef {
+  const shown = program.inputs.filter(editable);
+  const short = program.shortTitle ?? program.title;
+  const def: IndicatorDef = {
+    id,
+    name: program.title,
+    group: 'Scripts',
+    overlay: program.overlay,
+    inputs: shown.map(numericInput),
+    label: (p) => [short, ...shown.filter((i) => i.type === 'int' || i.type === 'float').map((i) => inputValue(i, p))].join(' '),
+    series: program.series.map((s) => ({ ...s })),
+    create: (p, ctx) => createStudy(script, program, p, ctx),
+  };
+  if (program.levels.length) def.levels = program.levels.slice();
+  if (program.fills.length) def.fills = program.fills.map((f) => ({ ...f }));
+  if (program.alerts.length) def.alerts = program.alerts.map((a) => ({ ...a }));
+  return def;
+}
+
+const asError = (e: unknown): PineError =>
+  e instanceof PineRuntimeError
+    ? { line: e.line, column: e.column, message: e.message }
+    : { line: 1, column: 1, message: e instanceof Error ? e.message : String(e) };
+
+function createStudy(script: ReturnType<typeof parse>, meta: Program, p: Params, ctx: ComputeContext): PineStudy {
+  const rt = new Runtime(ctx);
+  const program = build(script, rt);
+  rt.setup(
+    meta.inputs.map((i) => inputValue(i, p)),
+    program.series.length,
+    program.history,
+  );
+  const root = new Frame(program.layout);
+  const bar: StudyBar = { values: rt.values };
+  const study: PineStudy = {
+    error: null,
+    step(c: Candle, commit: boolean) {
+      if (study.error) {
+        rt.values.fill(NaN);
+        bar.markers = undefined;
+        return bar;
+      }
+      try {
+        rt.begin(c, commit);
+        root.enter(rt);
+        program.run(root);
+        rt.end();
+      } catch (e) {
+        study.error = asError(e);
+        rt.values.fill(NaN);
+      }
+      bar.colors = program.dynamicColors ? rt.colors : undefined;
+      bar.markers = rt.markers.length ? rt.markers : undefined;
+      return bar;
+    },
+  };
+  return study;
+}

@@ -1,0 +1,224 @@
+import type { Candle } from '../data/types.ts';
+import type { BarMarker, ComputeContext } from '../indicators/registry.ts';
+import type { Pos } from './ast.ts';
+import { NA } from './values.ts';
+
+export class PineRuntimeError extends Error {
+  readonly line: number;
+  readonly column: number;
+
+  constructor(message: string, pos: Pos) {
+    super(message);
+    this.line = pos.line;
+    this.column = pos.column;
+  }
+}
+
+export class Ring {
+  private readonly items: unknown[];
+  private head = 0;
+  count = 0;
+
+  constructor(size: number) {
+    this.items = new Array<unknown>(Math.max(1, size)).fill(NA);
+  }
+
+  push(v: unknown) {
+    this.items[this.head] = v;
+    this.head = this.head + 1 === this.items.length ? 0 : this.head + 1;
+    if (this.count < this.items.length) this.count++;
+  }
+
+  // `back` 1 is the latest committed value: `x[1]` on the forming bar.
+  get(back: number): unknown {
+    if (back < 1 || back > this.count) return NA;
+    const i = this.head - back;
+    return this.items[i < 0 ? i + this.items.length : i];
+  }
+}
+
+export interface Layout {
+  names: string[];
+  isVar: boolean[];
+  depth: number[];
+  sites: number;
+}
+
+export const newLayout = (): Layout => ({ names: [], isVar: [], depth: [], sites: 0 });
+
+// The slots of one scope that runs once per bar: the script body, or one call site of a user function.
+// `var` slots keep their committed value apart from the working one, so previewing a forming bar can't leak.
+export class Frame {
+  readonly vals: unknown[];
+  readonly sites: unknown[];
+  readonly root: Frame;
+  private readonly saved: unknown[];
+  private readonly inited: Uint8Array;
+  readonly work: Uint8Array;
+  private readonly rings: (Ring | null)[];
+  private readonly layout: Layout;
+  touched = false;
+
+  constructor(layout: Layout, root?: Frame) {
+    this.layout = layout;
+    const n = layout.names.length;
+    this.vals = new Array<unknown>(n).fill(NA);
+    this.saved = new Array<unknown>(n).fill(NA);
+    this.inited = new Uint8Array(n);
+    this.work = new Uint8Array(n);
+    this.rings = layout.depth.map((d) => (d > 0 ? new Ring(d) : null));
+    this.sites = new Array<unknown>(layout.sites).fill(undefined);
+    this.root = root ?? this;
+  }
+
+  enter(rt: Runtime) {
+    if (this.touched) return;
+    this.touched = true;
+    rt.touched.push(this);
+    const { isVar } = this.layout;
+    for (let i = 0; i < this.vals.length; i++) {
+      if (isVar[i]) {
+        this.work[i] = this.inited[i];
+        this.vals[i] = this.inited[i] ? this.saved[i] : NA;
+      } else this.vals[i] = NA;
+    }
+  }
+
+  history(slot: number, back: number) {
+    return back === 0 ? this.vals[slot] : (this.rings[slot]?.get(back) ?? NA);
+  }
+
+  commit() {
+    this.touched = false;
+    const { isVar } = this.layout;
+    for (let i = 0; i < this.vals.length; i++) {
+      this.rings[i]?.push(this.vals[i]);
+      if (isVar[i]) {
+        this.saved[i] = this.vals[i];
+        this.inited[i] = this.work[i];
+      }
+    }
+  }
+}
+
+export class PineArray {
+  items: unknown[];
+  private readonly rt: Runtime;
+
+  constructor(rt: Runtime, items: unknown[]) {
+    this.rt = rt;
+    this.items = items;
+  }
+
+  // Arrays are shared by reference, so a preview snapshots any array before its first change and restores it after.
+  mutate(): unknown[] {
+    if (!this.rt.commit && !this.rt.journal.has(this)) this.rt.journal.set(this, this.items.slice());
+    return this.items;
+  }
+}
+
+const NO_MARKERS: BarMarker[] = [];
+
+const SOURCES = ['close', 'open', 'high', 'low', 'hl2', 'hlc3', 'ohlc4', 'hlcc4'] as const;
+export type SourceName = (typeof SOURCES)[number];
+export const SOURCE_NAMES: readonly SourceName[] = SOURCES;
+
+export class Runtime {
+  bar: Candle = { time: 0, open: NaN, high: NaN, low: NaN, close: NaN, volume: NaN };
+  commit = true;
+  barIndex = 0;
+  isNewBar = true;
+  ctl: 0 | 1 | 2 = 0;
+  readonly touched: Frame[] = [];
+  readonly journal = new Map<PineArray, unknown[]>();
+  readonly ctx: ComputeContext;
+  inputs: unknown[] = [];
+  values: number[] = [];
+  colors: (string | undefined)[] = [];
+  markers = NO_MARKERS;
+  private readonly barRings = new Map<string, Ring>();
+  private seed = 1;
+  private committedSeed = 1;
+  private lastTip = -1;
+
+  constructor(ctx: ComputeContext) {
+    this.ctx = ctx;
+  }
+
+  setup(inputs: unknown[], seriesCount: number, history: Map<string, number>) {
+    this.inputs = inputs;
+    this.values = new Array<number>(seriesCount).fill(NaN);
+    this.colors = new Array<string | undefined>(seriesCount).fill(undefined);
+    for (const [name, depth] of history) this.barRings.set(name, new Ring(depth));
+  }
+
+  begin(c: Candle, commit: boolean) {
+    this.bar = c;
+    this.commit = commit;
+    this.isNewBar = commit || this.lastTip !== this.barIndex;
+    if (!commit) this.lastTip = this.barIndex;
+    this.ctl = 0;
+    this.seed = this.committedSeed;
+    this.values.fill(NaN);
+    this.colors.fill(undefined);
+    this.markers = NO_MARKERS;
+  }
+
+  mark(m: BarMarker) {
+    if (this.markers === NO_MARKERS) this.markers = [];
+    this.markers.push(m);
+  }
+
+  end() {
+    if (this.commit) {
+      for (const f of this.touched) f.commit();
+      for (const [name, ring] of this.barRings) ring.push(this.source(name));
+      this.committedSeed = this.seed;
+      this.barIndex++;
+    } else {
+      for (const f of this.touched) f.touched = false;
+      for (const [arr, items] of this.journal) arr.items = items;
+    }
+    this.touched.length = 0;
+    this.journal.clear();
+  }
+
+  source(name: string): number {
+    const c = this.bar;
+    switch (name) {
+      case 'open':
+        return c.open;
+      case 'high':
+        return c.high;
+      case 'low':
+        return c.low;
+      case 'close':
+        return c.close;
+      case 'volume':
+        return c.volume;
+      case 'time':
+        return c.time;
+      case 'hl2':
+        return (c.high + c.low) / 2;
+      case 'hlc3':
+        return (c.high + c.low + c.close) / 3;
+      case 'ohlc4':
+        return (c.open + c.high + c.low + c.close) / 4;
+      case 'hlcc4':
+        return (c.high + c.low + 2 * c.close) / 4;
+      case 'bar_index':
+        return this.barIndex;
+      default:
+        return NaN;
+    }
+  }
+
+  ring(name: string): Ring {
+    return this.barRings.get(name)!;
+  }
+
+  random(min: number, max: number) {
+    this.seed = (this.seed * 16807) % 2147483647;
+    return min + ((this.seed - 1) / 2147483646) * (max - min);
+  }
+}

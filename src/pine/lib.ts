@@ -1,0 +1,480 @@
+import { Sum } from '../indicators/kernels.ts';
+import { fn, site, type Builtin, type BuiltinValue } from './builtins.ts';
+import { PineArray, PineRuntimeError, type Runtime } from './runtime.ts';
+import { TA, TA_VALUES } from './ta.ts';
+import {
+  NA,
+  PALETTE,
+  alphaOf,
+  formatNumber,
+  gradient,
+  isNa,
+  num,
+  parseColor,
+  rgba,
+  toText,
+  truthy,
+  withTransparency,
+} from './values.ts';
+
+export const fail = (message: string): never => {
+  throw new PineRuntimeError(message, { line: 0, column: 0 });
+};
+
+const MINTICK = 1e-8;
+
+const round = (x: number, digits?: unknown) => {
+  if (digits === undefined || isNa(digits)) return Math.sign(x) * Math.round(Math.abs(x));
+  const f = 10 ** num(digits);
+  return (Math.sign(x) * Math.round(Math.abs(x) * f)) / f;
+};
+
+const variadic = (f: (xs: number[]) => number): Builtin => ({
+  params: ['number0', 'number1'],
+  variadic: true,
+  required: 1,
+  pure: (a) => {
+    const xs = a as number[];
+    for (let k = 0; k < xs.length; k++) if (typeof xs[k] !== 'number') xs[k] = num(xs[k]);
+    return f(xs);
+  },
+});
+
+const math1 = (f: (x: number) => number) => fn(['number'], (a) => f(num(a[0])));
+
+const MATH: Record<string, Builtin> = {
+  abs: math1(Math.abs),
+  acos: math1(Math.acos),
+  asin: math1(Math.asin),
+  atan: math1(Math.atan),
+  ceil: math1(Math.ceil),
+  floor: math1(Math.floor),
+  cos: math1(Math.cos),
+  sin: math1(Math.sin),
+  tan: math1(Math.tan),
+  exp: math1(Math.exp),
+  log: math1(Math.log),
+  log10: math1(Math.log10),
+  sqrt: math1(Math.sqrt),
+  sign: math1(Math.sign),
+  todegrees: math1((x) => (x * 180) / Math.PI),
+  toradians: math1((x) => (x * Math.PI) / 180),
+  round_to_mintick: math1((x) => Math.round(x / MINTICK) * MINTICK),
+  round: fn(['number', 'precision'], (a) => round(num(a[0]), a[1]), { required: 1 }),
+  pow: fn(['base', 'exponent'], (a) => num(a[0]) ** num(a[1])),
+  max: variadic((xs) => Math.max(...xs)),
+  min: variadic((xs) => Math.min(...xs)),
+  avg: variadic((xs) => xs.reduce((s, x) => s + x, 0) / xs.length),
+  random: fn(['min', 'max', 'seed'], (a, rt) => rt.random(a[0] === undefined ? 0 : num(a[0]), a[1] === undefined ? 1 : num(a[1])), {
+    required: 0,
+  }),
+  sum: site(['source', 'length'], () => ({ n: 0, k: null as Sum | null }), (a, rt, s) => {
+    const n = Math.round(num(a[1]));
+    if (!(n >= 1)) return NA;
+    if (s.n !== n) {
+      s.n = n;
+      s.k = new Sum(n);
+    }
+    return s.k!.step(num(a[0]), rt.commit);
+  }),
+};
+
+const asArray = (v: unknown): PineArray => (v instanceof PineArray ? v : fail('Array is na or not an array'));
+
+const at = (arr: PineArray, i: unknown) => {
+  const n = arr.items.length;
+  let k = Math.trunc(num(i));
+  if (k < 0) k += n;
+  if (!(k >= 0 && k < n)) fail(`Index ${num(i)} is out of bounds; array size is ${n}`);
+  return k;
+};
+
+const numbers = (arr: PineArray) => arr.items.map(num).filter((x) => !Number.isNaN(x));
+
+const stats = (xs: number[], biased: boolean) => {
+  const n = xs.length;
+  if (n === 0) return { mean: NA, variance: NA };
+  const mean = xs.reduce((s, x) => s + x, 0) / n;
+  const ss = xs.reduce((s, x) => s + (x - mean) ** 2, 0);
+  return { mean, variance: biased ? ss / n : n > 1 ? ss / (n - 1) : NA };
+};
+
+const median = (xs: number[]) => {
+  if (xs.length === 0) return NA;
+  const s = xs.slice().sort((x, y) => x - y);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+
+const make = (a: unknown[], rt: Runtime) => {
+  const n = a[0] === undefined ? 0 : Math.max(0, Math.trunc(num(a[0])));
+  return new PineArray(rt, new Array<unknown>(n).fill(a[1] === undefined ? NA : a[1]));
+};
+
+const newArray = fn(['size', 'initial_value'], make, { required: 0 });
+
+const ARRAY: Record<string, Builtin> = {
+  new: newArray,
+  new_float: newArray,
+  new_int: newArray,
+  new_bool: newArray,
+  new_string: newArray,
+  new_color: newArray,
+  from: { params: ['arg0'], variadic: true, required: 0, pure: (a, rt) => new PineArray(rt, a.slice()) },
+  size: fn(['id'], (a) => asArray(a[0]).items.length),
+  get: fn(['id', 'index'], (a) => {
+    const arr = asArray(a[0]);
+    return arr.items[at(arr, a[1])];
+  }),
+  set: fn(['id', 'index', 'value'], (a) => {
+    const arr = asArray(a[0]);
+    arr.mutate()[at(arr, a[1])] = a[2];
+    return NA;
+  }),
+  push: fn(['id', 'value'], (a) => {
+    asArray(a[0]).mutate().push(a[1]);
+    return NA;
+  }),
+  unshift: fn(['id', 'value'], (a) => {
+    asArray(a[0]).mutate().unshift(a[1]);
+    return NA;
+  }),
+  pop: fn(['id'], (a) => {
+    const arr = asArray(a[0]);
+    if (arr.items.length === 0) fail('Cannot pop from an empty array');
+    return arr.mutate().pop();
+  }),
+  shift: fn(['id'], (a) => {
+    const arr = asArray(a[0]);
+    if (arr.items.length === 0) fail('Cannot shift from an empty array');
+    return arr.mutate().shift();
+  }),
+  insert: fn(['id', 'index', 'value'], (a) => {
+    const arr = asArray(a[0]);
+    const k = Math.trunc(num(a[1]));
+    if (!(k >= 0 && k <= arr.items.length)) fail(`Index ${k} is out of bounds; array size is ${arr.items.length}`);
+    arr.mutate().splice(k, 0, a[2]);
+    return NA;
+  }),
+  remove: fn(['id', 'index'], (a) => {
+    const arr = asArray(a[0]);
+    return arr.mutate().splice(at(arr, a[1]), 1)[0];
+  }),
+  clear: fn(['id'], (a) => {
+    asArray(a[0]).mutate().length = 0;
+    return NA;
+  }),
+  fill: fn(['id', 'value', 'index_from', 'index_to'], (a) => {
+    const arr = asArray(a[0]);
+    arr.mutate().fill(a[1], a[2] === undefined ? 0 : num(a[2]), a[3] === undefined ? undefined : num(a[3]));
+    return NA;
+  }, { required: 2 }),
+  first: fn(['id'], (a) => {
+    const arr = asArray(a[0]);
+    return arr.items[at(arr, 0)];
+  }),
+  last: fn(['id'], (a) => {
+    const arr = asArray(a[0]);
+    return arr.items[at(arr, -1)];
+  }),
+  includes: fn(['id', 'value'], (a) => asArray(a[0]).items.includes(a[1])),
+  indexof: fn(['id', 'value'], (a) => asArray(a[0]).items.indexOf(a[1])),
+  lastindexof: fn(['id', 'value'], (a) => asArray(a[0]).items.lastIndexOf(a[1])),
+  copy: fn(['id'], (a, rt) => new PineArray(rt, asArray(a[0]).items.slice())),
+  slice: fn(['id', 'index_from', 'index_to'], (a, rt) => new PineArray(rt, asArray(a[0]).items.slice(num(a[1]), num(a[2]))), {
+    }),
+  concat: fn(['id1', 'id2'], (a) => {
+    asArray(a[0]).mutate().push(...asArray(a[1]).items);
+    return a[0];
+  }),
+  reverse: fn(['id'], (a) => {
+    asArray(a[0]).mutate().reverse();
+    return NA;
+  }),
+  sort: fn(['id', 'order'], (a) => {
+    const dir = a[1] === 'order.descending' ? -1 : 1;
+    asArray(a[0])
+      .mutate()
+      .sort((x, y) => (typeof x === 'string' && typeof y === 'string' ? x.localeCompare(y) : num(x) - num(y)) * dir);
+    return NA;
+  }, { required: 1 }),
+  sort_indices: fn(['id', 'order'], (a, rt) => {
+    const dir = a[1] === 'order.descending' ? -1 : 1;
+    const items = asArray(a[0]).items;
+    return new PineArray(rt, items.map((_, k) => k).sort((x, y) => (num(items[x]) - num(items[y])) * dir));
+  }, { required: 1 }),
+  join: fn(['id', 'separator'], (a) => asArray(a[0]).items.map((v) => toText(v)).join(a[1] === undefined ? '' : String(a[1])), {
+    required: 1,
+  }),
+  sum: fn(['id'], (a) => numbers(asArray(a[0])).reduce((s, x) => s + x, 0)),
+  avg: fn(['id'], (a) => stats(numbers(asArray(a[0])), true).mean),
+  min: fn(['id', 'nth'], (a) => {
+    const xs = numbers(asArray(a[0])).sort((x, y) => x - y);
+    return xs[a[1] === undefined ? 0 : num(a[1])] ?? NA;
+  }, { required: 1 }),
+  max: fn(['id', 'nth'], (a) => {
+    const xs = numbers(asArray(a[0])).sort((x, y) => y - x);
+    return xs[a[1] === undefined ? 0 : num(a[1])] ?? NA;
+  }, { required: 1 }),
+  range: fn(['id'], (a) => {
+    const xs = numbers(asArray(a[0]));
+    return xs.length ? Math.max(...xs) - Math.min(...xs) : NA;
+  }),
+  median: fn(['id'], (a) => median(numbers(asArray(a[0])))),
+  variance: fn(['id', 'biased'], (a) => stats(numbers(asArray(a[0])), a[1] !== false).variance, { required: 1 }),
+  stdev: fn(['id', 'biased'], (a) => Math.sqrt(stats(numbers(asArray(a[0])), a[1] !== false).variance), { required: 1 }),
+  abs: fn(['id'], (a, rt) => new PineArray(rt, asArray(a[0]).items.map((v) => Math.abs(num(v))))),
+};
+
+const color1 = (f: (c: [number, number, number, number]) => number) =>
+  fn(['color'], (a) => {
+    const c = parseColor(a[0]);
+    return c ? f(c) : NA;
+  });
+
+const COLOR: Record<string, Builtin> = {
+  new: fn(['color', 'transp'], (a) => withTransparency(a[0], num(a[1]))),
+  rgb: fn(['red', 'green', 'blue', 'transp'], (a) => rgba(num(a[0]), num(a[1]), num(a[2]), alphaOf(a[3] === undefined ? 0 : num(a[3]))), {
+    required: 3,
+  }),
+  r: color1((c) => c[0]),
+  g: color1((c) => c[1]),
+  b: color1((c) => c[2]),
+  t: color1((c) => Math.round((100 * (255 - c[3])) / 255)),
+  from_gradient: fn(['value', 'bottom_value', 'top_value', 'bottom_color', 'top_color'], (a) =>
+    gradient(num(a[0]), num(a[1]), num(a[2]), a[3], a[4])),
+};
+
+function format(template: string, args: unknown[]) {
+  return template.replace(/\{(\d+)(?:,\s*number,\s*([^}]*))?(?:,\s*(number|percent|integer|currency))?\}/g, (_, k, pattern, kind) => {
+    const v = args[Number(k)];
+    if (pattern) return typeof v === 'number' ? formatNumber(v, pattern) : toText(v);
+    if (kind === 'integer') return typeof v === 'number' ? String(Math.round(v)) : toText(v);
+    if (kind === 'percent') return typeof v === 'number' ? `${formatNumber(v * 100, '#.##')}%` : toText(v);
+    return toText(v);
+  });
+}
+
+const str1 = (f: (s: string) => unknown) =>
+  fn(['source'], (a) => (typeof a[0] === 'string' ? f(a[0]) : NA));
+
+const STR: Record<string, Builtin> = {
+  tostring: fn(['value', 'format'], (a) => toText(a[0], typeof a[1] === 'string' ? a[1].replace(/^format\./, '') : undefined), {
+    required: 1,
+  }),
+  format: { params: ['formatString', 'arg0'], variadic: true, required: 1, pure: (a) => format(String(a[0]), a.slice(1)) },
+  length: str1((s) => s.length),
+  upper: str1((s) => s.toUpperCase()),
+  lower: str1((s) => s.toLowerCase()),
+  trim: str1((s) => s.trim()),
+  tonumber: str1((s) => (s.trim() === '' || Number.isNaN(Number(s)) ? NA : Number(s))),
+  contains: fn(['source', 'str'], (a) => String(a[0]).includes(String(a[1]))),
+  startswith: fn(['source', 'str'], (a) => String(a[0]).startsWith(String(a[1]))),
+  endswith: fn(['source', 'str'], (a) => String(a[0]).endsWith(String(a[1]))),
+  pos: fn(['source', 'str'], (a) => {
+    const k = String(a[0]).indexOf(String(a[1]));
+    return k < 0 ? NA : k;
+  }),
+  substring: fn(['source', 'begin_pos', 'end_pos'], (a) => String(a[0]).substring(num(a[1]), a[2] === undefined ? undefined : num(a[2])), {
+    required: 2,
+  }),
+  replace_all: fn(['source', 'target', 'replacement'], (a) => String(a[0]).split(String(a[1])).join(String(a[2]))),
+  replace: fn(['source', 'target', 'replacement', 'occurrence'], (a) => {
+    const s = String(a[0]);
+    const target = String(a[1]);
+    let k = -1;
+    for (let n = a[3] === undefined ? 0 : num(a[3]); n >= 0; n--) {
+      k = s.indexOf(target, k + 1);
+      if (k < 0) return s;
+    }
+    return s.slice(0, k) + String(a[2]) + s.slice(k + target.length);
+  }, { required: 3 }),
+  repeat: fn(['source', 'repeat', 'separator'], (a) =>
+    new Array<string>(Math.max(0, num(a[1]))).fill(String(a[0])).join(a[2] === undefined ? '' : String(a[2])),
+  { required: 2 }),
+  split: fn(['string', 'separator'], (a, rt) => new PineArray(rt, String(a[0]).split(String(a[1])))),
+};
+
+const utc = (rt: Runtime, t: unknown) => new Date(t === undefined ? rt.bar.time : num(t));
+
+const datePart = (f: (d: Date) => number) => fn(['time', 'timezone'], (a, rt) => (isNa(a[0]) && a[0] !== undefined ? NA : f(utc(rt, a[0]))), {
+  required: 0,
+});
+
+const DATE_PARTS: Record<string, (d: Date) => number> = {
+  year: (d) => d.getUTCFullYear(),
+  month: (d) => d.getUTCMonth() + 1,
+  dayofmonth: (d) => d.getUTCDate(),
+  dayofweek: (d) => d.getUTCDay() + 1,
+  hour: (d) => d.getUTCHours(),
+  minute: (d) => d.getUTCMinutes(),
+  second: (d) => d.getUTCSeconds(),
+  weekofyear: (d) => {
+    const start = Date.UTC(d.getUTCFullYear(), 0, 1);
+    return Math.floor((d.getTime() - start) / 604_800_000 + new Date(start).getUTCDay() / 7) + 1;
+  },
+};
+
+const timeframePeriod = (ms: number) => {
+  const m = ms / 60_000;
+  if (m < 1) return `${Math.round(ms / 1000)}S`;
+  if (m < 1440) return String(Math.round(m));
+  if (m < 10_080) return `${Math.round(m / 1440)}D`;
+  if (m < 40_000) return `${Math.round(m / 10_080)}W`;
+  return `${Math.round(m / 43_200)}M`;
+};
+
+const fixnan = site(['source'], () => ({ last: NA as unknown }), (a, rt, s) => {
+  if (!isNa(a[0])) {
+    if (rt.commit) s.last = a[0];
+    return a[0];
+  }
+  return s.last;
+});
+
+export const FUNCTIONS: Record<string, Builtin> = {
+  nz: fn(['source', 'replacement'], (a) => (isNa(a[0]) ? (a[1] === undefined ? 0 : a[1]) : a[0]), { required: 1 }),
+  na: fn(['x'], (a) => isNa(a[0])),
+  fixnan,
+  bool: fn(['x'], (a) => truthy(a[0])),
+  int: fn(['x'], (a) => Math.trunc(num(a[0]))),
+  float: fn(['x'], (a) => num(a[0])),
+  string: fn(['x'], (a) => a[0]),
+  color: fn(['x'], (a) => a[0]),
+  timestamp: {
+    params: ['year', 'month', 'day', 'hour', 'minute', 'second'],
+    variadic: true,
+    required: 1,
+    pure: (a) => {
+      const xs = a.filter((v) => typeof v === 'number') as number[];
+      if (xs.length === 0 && typeof a[0] === 'string') return Date.parse(a[0]);
+      const [y, mo = 1, d = 1, h = 0, mi = 0, s = 0] = xs.length > 6 ? xs.slice(-6) : xs;
+      return Date.UTC(y, mo - 1, d, h, mi, s);
+    },
+  },
+  time: fn(['timeframe', 'session'], (_, rt) => rt.bar.time, { required: 0 }),
+  time_close: fn(['timeframe', 'session'], (_, rt) => rt.bar.time + rt.ctx.intervalMs, { required: 0 }),
+  'runtime.error': fn(['message'], (a) => fail(String(a[0]))),
+  'timeframe.in_seconds': fn(['timeframe'], (_, rt) => rt.ctx.intervalMs / 1000, { required: 0 }),
+  'timeframe.change': site(['timeframe'], () => ({ key: NaN }), (_, rt, s) => {
+    const k = rt.ctx.sessionOf(rt.bar.time);
+    const changed = k !== s.key;
+    if (rt.commit) s.key = k;
+    return changed;
+  }),
+};
+
+for (const [name, f] of Object.entries(DATE_PARTS)) FUNCTIONS[name] = datePart(f);
+for (const [ns, table] of [
+  ['math', MATH],
+  ['array', ARRAY],
+  ['color', COLOR],
+  ['str', STR],
+  ['ta', TA],
+] as const) {
+  for (const [name, f] of Object.entries(table)) FUNCTIONS[`${ns}.${name}`] = f;
+}
+
+const constant = (value: unknown): BuiltinValue => ({ value });
+const series = (get: (rt: Runtime) => unknown): BuiltinValue => ({ get });
+const source = (name: string): BuiltinValue => ({ source: name });
+
+export const VALUES: Record<string, BuiltinValue> = {
+  open: source('open'),
+  high: source('high'),
+  low: source('low'),
+  close: source('close'),
+  volume: source('volume'),
+  hl2: source('hl2'),
+  hlc3: source('hlc3'),
+  ohlc4: source('ohlc4'),
+  hlcc4: source('hlcc4'),
+  time: source('time'),
+  bar_index: source('bar_index'),
+  time_close: series((rt) => rt.bar.time + rt.ctx.intervalMs),
+  time_tradingday: series((rt) => rt.bar.time),
+  timenow: series(() => Date.now()),
+  last_bar_index: constant(NA),
+  last_bar_time: constant(NA),
+  'barstate.isfirst': series((rt) => rt.barIndex === 0),
+  'barstate.islast': series((rt) => !rt.commit),
+  'barstate.isconfirmed': series((rt) => rt.commit),
+  'barstate.isnew': series((rt) => rt.isNewBar),
+  'barstate.isrealtime': series((rt) => !rt.commit),
+  'barstate.ishistory': series((rt) => rt.commit),
+  'barstate.islastconfirmedhistory': constant(false),
+  'syminfo.mintick': constant(MINTICK),
+  'syminfo.pointvalue': constant(1),
+  'syminfo.ticker': constant(''),
+  'syminfo.tickerid': constant(''),
+  'syminfo.prefix': constant(''),
+  'syminfo.description': constant(''),
+  'syminfo.currency': constant(''),
+  'syminfo.basecurrency': constant(''),
+  'syminfo.timezone': constant('UTC'),
+  'syminfo.session': constant('regular'),
+  'syminfo.type': constant(''),
+  'timeframe.period': series((rt) => timeframePeriod(rt.ctx.intervalMs)),
+  'timeframe.main_period': series((rt) => timeframePeriod(rt.ctx.intervalMs)),
+  'timeframe.multiplier': series((rt) => Number.parseInt(timeframePeriod(rt.ctx.intervalMs), 10) || 1),
+  'timeframe.isintraday': series((rt) => rt.ctx.intervalMs < 86_400_000),
+  'timeframe.isseconds': series((rt) => rt.ctx.intervalMs < 60_000),
+  'timeframe.isminutes': series((rt) => rt.ctx.intervalMs >= 60_000 && rt.ctx.intervalMs < 86_400_000),
+  'timeframe.isdaily': series((rt) => rt.ctx.intervalMs >= 86_400_000 && rt.ctx.intervalMs < 604_800_000),
+  'timeframe.isweekly': series((rt) => rt.ctx.intervalMs >= 604_800_000 && rt.ctx.intervalMs < 2_419_200_000),
+  'timeframe.ismonthly': series((rt) => rt.ctx.intervalMs >= 2_419_200_000),
+  'timeframe.isdwm': series((rt) => rt.ctx.intervalMs >= 86_400_000),
+  'math.pi': constant(Math.PI),
+  'math.e': constant(Math.E),
+  'math.phi': constant((1 + Math.sqrt(5)) / 2),
+  'math.rphi': constant((Math.sqrt(5) - 1) / 2),
+  'chart.bg_color': constant('#00000000'),
+  'chart.fg_color': constant('#c3c9d4'),
+  'chart.is_standard': constant(true),
+  'chart.is_heikinashi': constant(false),
+  'order.ascending': constant('order.ascending'),
+  'order.descending': constant('order.descending'),
+  'dayofweek.sunday': constant(1),
+  'dayofweek.monday': constant(2),
+  'dayofweek.tuesday': constant(3),
+  'dayofweek.wednesday': constant(4),
+  'dayofweek.thursday': constant(5),
+  'dayofweek.friday': constant(6),
+  'dayofweek.saturday': constant(7),
+};
+
+for (const [name, hex] of Object.entries(PALETTE)) VALUES[`color.${name}`] = constant(hex);
+for (const [name, f] of Object.entries(DATE_PARTS)) VALUES[name] = series((rt) => f(new Date(rt.bar.time)));
+for (const [name, v] of Object.entries(TA_VALUES)) VALUES[`ta.${name}`] = v;
+
+// Constants of namespaces that only steer styling or drawings; their exact values never affect the numbers.
+export const STYLE_NAMESPACES = new Set([
+  'plot',
+  'hline',
+  'shape',
+  'location',
+  'size',
+  'display',
+  'format',
+  'line',
+  'label',
+  'box',
+  'table',
+  'text',
+  'extend',
+  'xloc',
+  'yloc',
+  'position',
+  'font',
+  'scale',
+  'currency',
+  'alert',
+  'barmerge',
+  'adjustment',
+  'session',
+  'dividends',
+  'earnings',
+  'splits',
+  'backadjustment',
+  'settlement_as_close',
+]);
