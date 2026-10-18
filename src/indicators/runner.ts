@@ -16,10 +16,10 @@ export interface RunnerSeries extends SeriesStyle {
   colors?: (string | undefined)[];
 }
 
-// Bars before the last are committed; the last (forming) bar is re-evaluated on every tick
-// from the committed state, so a tick costs one step per indicator instead of a full recompute.
 const NO_MARKERS: Marker[] = [];
 
+// Bars before the last are committed; the last (forming) bar is re-evaluated on every tick
+// from the committed state, so a tick costs one step per indicator instead of a full recompute.
 export class StudyRunner {
   readonly series: RunnerSeries[];
   readonly markers: Marker[] = [];
