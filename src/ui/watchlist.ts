@@ -15,6 +15,8 @@ export interface WatchlistOptions {
   lists: WatchlistData[];
   activeId: string;
   onSelect(symbol: string): void;
+  // A row the pointer rests on, or the next ones when stepping through with the keyboard, is likely to be opened.
+  prefetch(symbol: string): void;
   onChange(lists: WatchlistData[], activeId: string): void;
   pickSymbol(onPick: (symbol: string) => void): void;
   prompt(title: string, initial?: string): Promise<string | null>;
@@ -86,6 +88,10 @@ export class Watchlist {
     });
     this.container.addEventListener('click', (e) => this.onClick(e));
     this.container.addEventListener('keydown', (e) => this.onKey(e));
+    this.container.addEventListener('pointerover', (e) => {
+      const symbol = (e.target as HTMLElement).closest<HTMLElement>('li[data-symbol]')?.dataset.symbol;
+      if (symbol && e.pointerType !== 'touch') this.opts.prefetch(symbol);
+    });
     this.container.addEventListener('contextmenu', (e) => this.onContextMenu(e));
     this.container.addEventListener('dragstart', (e) => this.onDragStart(e));
     this.container.addEventListener('dragover', (e) => this.onDragOver(e));
@@ -177,8 +183,11 @@ export class Watchlist {
     const i = order.indexOf(this.current);
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
-      const next = order[Math.max(0, Math.min(order.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))];
+      const step = e.key === 'ArrowDown' ? 1 : -1;
+      const next = order[Math.max(0, Math.min(order.length - 1, i + step))];
       if (next && next !== this.current) this.opts.onSelect(next);
+      const after = order[order.indexOf(next) + step];
+      if (after) this.opts.prefetch(after);
     } else if ((e.key === 'Delete' || e.key === 'Backspace') && i >= 0) {
       e.preventDefault();
       this.removeSymbol(list, this.current);

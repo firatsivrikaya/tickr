@@ -3,6 +3,7 @@ import type { Drawing, Tool } from './chart/drawings';
 import { formatCrosshairTime } from './chart/format';
 import { LOCAL_ZONE, UTC_ZONE, zoneById, type TimeZone, type ZonePreference } from './chart/timeZone';
 import type { LegendAction } from './chart/legend';
+import type { CandleCache } from './data/candleCache';
 import { indexEtf, indexInfo, marketZone } from './data/indices';
 import { newYorkDay, utcDay } from './data/sessions';
 import type { StocksFeed } from './data/stocks';
@@ -28,6 +29,9 @@ const RETRY_MIN_MS = 2000;
 const WAIT_NOTICE_MS = 3000;
 const SLOW_NOTICE_MS = 15_000;
 const RETRY_MAX_MS = 60_000;
+// A cached chart this recent was prefetched moments ago, so it is used as it is rather than fetched again.
+const JUST_FETCHED_MS = 10_000;
+const DAY_MS = 86_400_000;
 const COMPARE_COLORS = ['#f0883e', '#a78bfa', '#2fa4a9', '#e05fa0', '#f0b429', '#5b8def', '#33c48d'];
 
 export type PaneStatus = ConnectionState | 'unavailable';
@@ -39,6 +43,7 @@ interface ErrorAction {
 
 export interface PaneHost {
   feed: DataFeed;
+  candles: CandleCache;
   stocks: StocksFeed;
   persist(): void;
   activate(pane: Pane): void;
@@ -78,6 +83,7 @@ export class Pane {
   private zonePreference: ZonePreference = 'exchange';
   private zone: TimeZone = UTC_ZONE;
   private unsubscribeLive = () => {};
+  private shown: string | null = null;
   private unsubscribeComparisons: (() => void)[] = [];
   private historyBusy = false;
   private historyDone = false;
@@ -191,6 +197,7 @@ export class Pane {
   }
 
   destroy() {
+    if (this.shown && !this.replay.active) this.host.candles.put(this.shown, this.chart.candlesSnapshot());
     this.loadToken++;
     clearTimeout(this.retryTimer);
     this.showWaiting(null);
@@ -207,7 +214,30 @@ export class Pane {
     void this.load(true);
   }
 
+  private cacheKey(symbol = this.settings.symbol, interval = this.settings.interval) {
+    return `${symbol}|${interval}|${this.regularHours ? 'regular' : 'extended'}`;
+  }
+
+  private cacheAge(interval = this.settings.interval) {
+    return Math.min(intervalMs(interval) * 100, DAY_MS);
+  }
+
+  private fetchLatest(symbol: string, interval = this.settings.interval) {
+    const request = { limit: PAGE_SIZE, regularHours: this.regularHours };
+    const key = this.cacheKey(symbol, interval);
+    return this.host.candles.fetch(key, () => this.host.feed.fetchCandles(symbol, interval, request));
+  }
+
+  async prefetch(symbol: string, interval = this.settings.interval) {
+    const key = this.cacheKey(symbol, interval);
+    if (key === this.shown || this.host.candles.has(key, this.cacheAge(interval))) return;
+    if (!(this.host.feed.supportsInterval?.(symbol, interval) ?? true)) return;
+    await this.fetchLatest(symbol, interval).catch(() => {});
+  }
+
   async load(retrying = false) {
+    if (this.shown && !this.replay.active) this.host.candles.put(this.shown, this.chart.candlesSnapshot());
+    this.shown = null;
     const token = ++this.loadToken;
     clearTimeout(this.retryTimer);
     this.retryTimer = undefined;
@@ -248,31 +278,56 @@ export class Pane {
       setTimeout(() => this.showWaiting('slow'), SLOW_NOTICE_MS),
     ];
 
+    const key = this.cacheKey();
+    const cached = this.host.candles.get(key, this.cacheAge());
+    if (cached) this.show(cached.candles, token);
     try {
-      const candles = await this.host.feed.fetchCandles(symbol, interval, { limit: PAGE_SIZE, regularHours: this.regularHours });
+      const recent = cached && Date.now() - cached.at < JUST_FETCHED_MS ? cached.candles : await this.fetchLatest(symbol);
       if (token !== this.loadToken) return;
       this.showWaiting(null);
-      if (candles.length === 0) throw new FeedError('not-found', 'No data returned for this symbol.');
-      this.historyDone = candles.length === 0;
-      this.chart.setData(candles, this.context());
-      this.host.onTitle(this, candles[candles.length - 1]);
-      this.unsubscribeLive = this.host.feed.subscribeCandles(
-        symbol,
-        interval,
-        (c) => this.onLiveCandle(c),
-        (s) => this.setStatus(s),
-        candles[candles.length - 1],
-        { regularHours: this.regularHours },
-      );
-      void this.loadComparisons();
-      void this.loadSessions(token);
+      if (recent.length === 0) throw new FeedError('not-found', 'No data returned for this symbol.');
+      if (!cached) this.show(recent, token);
+      else if (recent !== cached.candles) this.catchUp(recent, token);
+      this.subscribeLive();
     } catch (err) {
       if (token !== this.loadToken) return;
       this.showWaiting(null);
+      // A cached chart stays up; the live feed's first tick after the gap fetches what is missing.
+      if (this.shown === key) return this.subscribeLive();
       const problem = market === 'us' || indexEtf(symbol) ? await this.host.stocks.problem() : null;
       if (token !== this.loadToken) return;
       this.onLoadError(err, ticker, problem);
     }
+  }
+
+  private show(candles: Candle[], token: number) {
+    this.showWaiting(null);
+    this.historyDone = false;
+    this.chart.setData(candles, this.context());
+    this.shown = this.cacheKey();
+    this.host.onTitle(this, candles[candles.length - 1]);
+    void this.loadComparisons();
+    void this.loadSessions(token);
+  }
+
+  // Brings a chart shown from the cache up to date with the newest page, or replaces it when too much was missed.
+  private catchUp(recent: Candle[], token: number) {
+    const last = this.chart.lastCandle();
+    if (!last || recent[0].time > last.time) return this.show(recent, token);
+    for (const c of recent) if (c.time >= last.time) this.chart.update(c);
+    this.host.onTitle(this, this.chart.lastCandle()!);
+  }
+
+  private subscribeLive() {
+    const { symbol, interval } = this.settings;
+    this.unsubscribeLive = this.host.feed.subscribeCandles(
+      symbol,
+      interval,
+      (c) => this.onLiveCandle(c),
+      (s) => this.setStatus(s),
+      this.chart.lastCandle(),
+      { regularHours: this.regularHours },
+    );
   }
 
   private onLoadError(err: unknown, ticker: string, problem: { message: string; connect: boolean } | null) {

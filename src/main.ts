@@ -18,6 +18,7 @@ import { formatDuration, formatPrice, pricePrecision } from './chart/format';
 import type { LegendAction } from './chart/legend';
 import { darkTheme, lightTheme } from './chart/theme';
 import type { ZonePreference } from './chart/timeZone';
+import { CandleCache } from './data/candleCache';
 import { createFeeds } from './data/feeds';
 import { INDICES, indexInfo, indexSymbol } from './data/indices';
 import { ScriptLibrary, scriptIndicatorId, type UserScript } from './scripts';
@@ -113,6 +114,7 @@ const active = () => activePane ?? panes[0];
 
 const host: PaneHost = {
   feed,
+  candles: new CandleCache(),
   stocks,
   persist,
   activate: (pane) => activate(pane),
@@ -126,7 +128,9 @@ const host: PaneHost = {
     if (pane === active()) document.title = `${parseSymbol(pane.symbol).ticker} ${formatPrice(c.close, pricePrecision(c.close))} · tickr`;
   },
   onLoaded: (pane) => {
-    if (pane === active()) renderToolbar();
+    if (pane !== active()) return;
+    renderToolbar();
+    scheduleWarmUp();
   },
   onContextMenu: (pane, info) => showChartMenu(pane, info),
   onIndicatorAction: (pane, uid, action, x, y) => onIndicatorAction(pane, uid, action, x, y),
@@ -207,6 +211,26 @@ function buildPanes() {
   activePane = null;
   activate(panes[Math.min(settings.activePane, count - 1)]);
   persist();
+}
+
+const WARM_UP_DELAY_MS = 1500;
+const WARM_UP_LIMIT = 30;
+let warmUpTimer: ReturnType<typeof setTimeout> | undefined;
+let warmUpRun = 0;
+
+// Fetches the watchlist's charts at the active pane's interval in the background, so opening any of them paints at
+// once. Two at a time and capped, so a long list never crowds out the chart being looked at or a provider's limits.
+function scheduleWarmUp() {
+  clearTimeout(warmUpTimer);
+  const run = ++warmUpRun;
+  warmUpTimer = setTimeout(() => {
+    const pane = active();
+    const queue = [...new Set(settings.watchlists.flatMap((l) => l.symbols))].slice(0, WARM_UP_LIMIT);
+    const worker = async () => {
+      for (let symbol = queue.shift(); symbol && run === warmUpRun; symbol = queue.shift()) await pane.prefetch(symbol);
+    };
+    void Promise.all([worker(), worker()]);
+  }, WARM_UP_DELAY_MS);
 }
 
 function activate(pane: Pane) {
@@ -544,6 +568,11 @@ function favoriteItem(interval: Interval): MenuItem {
 intervalsEl.addEventListener('click', (e) => {
   const button = (e.target as HTMLElement).closest<HTMLElement>('[data-interval]');
   if (button) setPaneInterval(active(), button.dataset.interval!);
+});
+intervalsEl.addEventListener('pointerover', (e) => {
+  const interval = (e.target as HTMLElement).closest<HTMLElement>('[data-interval]')?.dataset.interval;
+  const pane = active();
+  if (interval && e.pointerType !== 'touch') void pane.prefetch(pane.settings.symbol, interval as Interval);
 });
 intervalsEl.addEventListener('contextmenu', (e) => {
   const button = (e.target as HTMLElement).closest<HTMLElement>('[data-interval]');
@@ -1217,6 +1246,7 @@ const watchlist = new Watchlist($('#watchlist'), feed, {
     settings.activeWatchlist = activeId;
     persist();
   },
+  prefetch: (symbol) => active().prefetch(symbol),
   pickSymbol: (onPick) => search.open(onPick),
   prompt: (title, initial) => promptDialog(promptEl, title, initial),
   undo: undoToast,
