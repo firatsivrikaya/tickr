@@ -126,10 +126,20 @@ const FONT_BOLD = `600 12px ${FONT_FAMILY}`;
 const HISTORY_THRESHOLD = 40;
 
 const crisp = (v: number) => Math.round(v) + 0.5;
+const sameCandle = (a: Candle, b: Candle) =>
+  a.open === b.open && a.high === b.high && a.low === b.low && a.close === b.close && a.volume === b.volume;
 
 export class Chart {
   private readonly canvas: HTMLCanvasElement;
-  private readonly ctx: CanvasRenderingContext2D;
+  private readonly baseCtx: CanvasRenderingContext2D;
+  // Crosshair, its axis tags, time-axis labels and replay shading live on a second canvas stacked on top, so
+  // pointer moves repaint that thin layer instead of every candle and indicator underneath.
+  private readonly overlay: HTMLCanvasElement;
+  private readonly overlayCtx: CanvasRenderingContext2D;
+  private ctx: CanvasRenderingContext2D;
+  private baseDirty = true;
+  private timeLabels: { x: number; label: string }[] = [];
+  private priceLabels: { scale: PriceScale; ticks: number[]; label: (p: number) => string }[] = [];
   private readonly ro: ResizeObserver;
   private readonly legend: Legend;
   private dpr = 1;
@@ -189,7 +199,7 @@ export class Chart {
       if (this.drag && this.drag.kind !== 'pan') return;
       this.drag = { kind: 'crosshair' };
       this.hover = { x, y };
-      this.invalidate();
+      this.invalidateOverlay();
     },
     doubleTap: () => this.resetView(),
     pinchStart: (cx) => {
@@ -220,6 +230,11 @@ export class Chart {
     this.canvas.setAttribute('role', 'application');
     this.canvas.setAttribute('aria-roledescription', 'chart');
     container.appendChild(this.canvas);
+    this.overlay = document.createElement('canvas');
+    this.overlay.className = 'chart-overlay';
+    Object.assign(this.overlay.style, { position: 'absolute', pointerEvents: 'none' });
+    this.overlay.setAttribute('aria-hidden', 'true');
+    container.appendChild(this.overlay);
     this.announcer = document.createElement('div');
     this.announcer.className = 'sr-only';
     this.announcer.setAttribute('aria-live', 'polite');
@@ -242,8 +257,10 @@ export class Chart {
     );
     container.appendChild(this.corner);
     const ctx = this.canvas.getContext('2d');
-    if (!ctx) throw new Error('Canvas 2D is not supported');
-    this.ctx = ctx;
+    const overlayCtx = this.overlay.getContext('2d');
+    if (!ctx || !overlayCtx) throw new Error('Canvas 2D is not supported');
+    this.baseCtx = this.ctx = ctx;
+    this.overlayCtx = overlayCtx;
 
     this.canvas.addEventListener('pointerdown', this.onPointerDown);
     this.canvas.addEventListener('pointermove', this.onPointerMove);
@@ -267,6 +284,7 @@ export class Chart {
     this.ro.disconnect();
     window.removeEventListener('keydown', this.onKeyDown);
     this.canvas.remove();
+    this.overlay.remove();
   }
 
   setData(candles: Candle[], context: ComputeContext) {
@@ -302,6 +320,7 @@ export class Chart {
     const last = this.candles[n - 1];
     if (!last || c.time < last.time) return;
     const appended = c.time !== last.time;
+    if (!appended && sameCandle(c, last)) return;
     if (!appended) {
       this.candles[n - 1] = c;
     } else {
@@ -410,7 +429,7 @@ export class Chart {
   setSyncedTime(time: number | null) {
     if (time === this.syncedTime) return;
     this.syncedTime = time;
-    this.invalidate();
+    this.invalidateOverlay();
   }
 
   private drawSyncedTime() {
@@ -434,7 +453,7 @@ export class Chart {
   pickBar(onPick: ((index: number) => void) | null) {
     this.picking = onPick;
     this.canvas.style.cursor = onPick ? 'crosshair' : 'default';
-    this.invalidate();
+    this.invalidateOverlay();
   }
 
   private drawPickShade() {
@@ -696,10 +715,16 @@ export class Chart {
   }
 
   private invalidate() {
+    this.baseDirty = true;
+    this.invalidateOverlay();
+  }
+
+  private invalidateOverlay() {
     if (this.frame) return;
     this.frame = requestAnimationFrame(() => {
       this.frame = 0;
-      this.render();
+      if (this.baseDirty) this.renderBase();
+      this.renderOverlay();
     });
   }
 
@@ -708,12 +733,19 @@ export class Chart {
     this.dpr = window.devicePixelRatio || 1;
     this.width = Math.max(0, Math.floor(rect.width));
     this.height = Math.max(0, Math.floor(rect.height));
-    this.canvas.width = Math.round(this.width * this.dpr);
-    this.canvas.height = Math.round(this.height * this.dpr);
-    this.canvas.style.width = `${this.width}px`;
-    this.canvas.style.height = `${this.height}px`;
+    for (const c of [this.canvas, this.overlay]) {
+      c.width = Math.round(this.width * this.dpr);
+      c.height = Math.round(this.height * this.dpr);
+      c.style.width = `${this.width}px`;
+      c.style.height = `${this.height}px`;
+    }
     // Resizing clears the canvas, so repaint synchronously to avoid a flash.
     this.render();
+  }
+
+  private render() {
+    this.renderBase();
+    this.renderOverlay();
   }
 
   private layout() {
@@ -780,7 +812,8 @@ export class Chart {
     }
   }
 
-  private render() {
+  private renderBase() {
+    this.baseDirty = false;
     const { ctx, theme, dpr } = this;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = theme.background;
@@ -805,12 +838,9 @@ export class Chart {
     this.refreshComparisons();
     this.autoscale(from, to);
     this.renderCorner();
-    if (this.keyIndex !== null) {
-      const i = Math.min(this.keyIndex, n - 1);
-      this.hover = { x: this.time.x(i), y: this.main.y(this.bars()[i].close) };
-    }
 
     const timeTicks = this.timeTicks(from, to);
+    this.timeLabels = timeTicks;
     ctx.strokeStyle = theme.grid;
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -851,28 +881,54 @@ export class Chart {
     ctx.lineTo(this.width, crisp(this.plotH));
     ctx.stroke();
 
-    this.priceAxisLabels(this.main, mainTicks.ticks, mainTicks.label);
-    this.subs.forEach((s, k) => {
-      const prec = stepPrecision(subTicks[k].step);
-      this.priceAxisLabels(s.scale, subTicks[k].ticks, (p) => formatPrice(p, prec));
-    });
+    this.priceLabels = [
+      { scale: this.main, ...mainTicks },
+      ...this.subs.map((s, k) => {
+        const prec = stepPrecision(subTicks[k].step);
+        return { scale: s.scale, ticks: subTicks[k].ticks, label: (p: number) => formatPrice(p, prec) };
+      }),
+    ];
+
+    if (this.time.index(0) < HISTORY_THRESHOLD) this.callbacks.onNeedHistory?.();
+  }
+
+  private renderOverlay() {
+    const ctx = this.overlayCtx;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, this.overlay.width, this.overlay.height);
+    const n = this.candles.length;
+    if (this.width === 0 || this.height === 0 || n === 0) return;
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    if (this.keyIndex !== null) {
+      const i = Math.min(this.keyIndex, n - 1);
+      this.hover = { x: this.time.x(i), y: this.main.y(this.bars()[i].close) };
+    }
+    this.ctx = ctx;
+    try {
+      this.drawAxes();
+      this.drawPickShade();
+      this.drawSyncedTime();
+      this.drawCrosshair();
+    } finally {
+      this.ctx = this.baseCtx;
+    }
+    this.updateLegend();
+  }
+
+  // Axis text sits on the overlay because labels next to the crosshair's tags are hidden while it moves.
+  private drawAxes() {
+    const { ctx, theme } = this;
+    for (const p of this.priceLabels) this.priceAxisLabels(p.scale, p.ticks, p.label);
     ctx.fillStyle = theme.text;
     ctx.font = FONT;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const tag = this.crosshairTimeTag();
-    for (const t of timeTicks) {
+    for (const t of this.timeLabels) {
       if (tag && Math.abs(t.x - tag.x) < tag.w / 2 + 24) continue;
       ctx.fillText(t.label, t.x, this.plotH + TIME_AXIS_H / 2);
     }
     this.axisMarkers();
-
-    this.drawPickShade();
-    this.drawSyncedTime();
-    this.drawCrosshair();
-    this.updateLegend();
-
-    if (this.time.index(0) < HISTORY_THRESHOLD) this.callbacks.onNeedHistory?.();
   }
 
   private clip(scale: PriceScale, draw: () => void) {
@@ -1567,6 +1623,7 @@ export class Chart {
     out.height = this.canvas.height;
     const ctx = out.getContext('2d')!;
     ctx.drawImage(this.canvas, 0, 0);
+    ctx.drawImage(this.overlay, 0, 0);
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.textBaseline = 'middle';
     const write = (parts: LegendText[], x: number, y: number, bold = false) => {
@@ -1838,7 +1895,7 @@ export class Chart {
       if (this.touch.move(e.pointerId, x, y)) return;
       if (this.drag?.kind === 'crosshair') {
         this.hover = { x, y };
-        this.invalidate();
+        this.invalidateOverlay();
         return;
       }
     } else {
@@ -1875,9 +1932,16 @@ export class Chart {
         if (this.channelStage === 2) this.draft.offset = channelOffsetAt(this.drawingView(), this.draft, x, p);
         else [this.draft.t2, this.draft.p2] = [t, p];
       }
+      const [alert, hit] = [this.hoverAlert, this.hoverHit];
       this.hoverAlert = this.tool === 'cursor' ? (this.hitAlert(x, y)?.id ?? null) : null;
       this.hoverHit = this.tool === 'cursor' && !this.hoverAlert ? this.hitTest(x, y) : null;
       this.canvas.style.cursor = this.cursorFor(x, y);
+      const highlightChanged =
+        alert !== this.hoverAlert || hit?.drawing.id !== this.hoverHit?.drawing.id || hit?.handle !== this.hoverHit?.handle;
+      if (!this.draft && !highlightChanged) {
+        this.invalidateOverlay();
+        return;
+      }
     }
     this.invalidate();
   };
@@ -1936,8 +2000,12 @@ export class Chart {
     if (this.drag || this.touch.crosshair) return;
     this.callbacks.onCrosshair?.(null);
     this.hover = null;
-    this.hoverHit = null;
-    this.invalidate();
+    if (this.hoverHit) {
+      this.hoverHit = null;
+      this.invalidate();
+    } else {
+      this.invalidateOverlay();
+    }
   };
 
   private onWheel = (e: WheelEvent) => {
@@ -2077,7 +2145,7 @@ export class Chart {
     if (this.keyIndex === null) return;
     this.keyIndex = null;
     this.hover = null;
-    this.invalidate();
+    this.invalidateOverlay();
   };
 }
 

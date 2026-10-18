@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chooseTimeStep, formatDuration, formatTimeTick, pricePrecision, stepPrecision, timeBucket } from './format';
+import { chooseTimeStep, formatDuration, formatPrice, formatTimeTick, pricePrecision, stepPrecision, timeBucket } from './format';
 import { logTicks, niceStep, PriceScale, priceTicks, TimeScale } from './scales';
 
 describe('TimeScale', () => {
@@ -87,6 +87,19 @@ describe('ticks and precision', () => {
     const sun = new Date(2026, 9, 18, 23).getTime();
     const mon = new Date(2026, 9, 19, 1).getTime();
     expect(timeBucket(sun, step)).not.toBe(timeBucket(mon, step));
+  });
+});
+
+describe('formatPrice', () => {
+  it('matches en-US locale formatting at every precision', () => {
+    for (const precision of [0, 2, 4, 8]) {
+      for (const v of [0, 1234567.891234, -0.000123456, 82_190.42, 0.07951]) {
+        const expected = v.toLocaleString('en-US', { minimumFractionDigits: precision, maximumFractionDigits: precision });
+        expect(formatPrice(v, precision)).toBe(Math.abs(v) < 0.5 * 10 ** -precision ? formatPrice(0, precision) : expected);
+      }
+    }
+    expect(formatPrice(-0.001, 2)).toBe('0.00');
+    expect(formatPrice(NaN, 2)).toBe('—');
   });
 });
 

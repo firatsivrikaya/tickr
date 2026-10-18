@@ -10,10 +10,18 @@ export function pricePrecision(price: number) {
   return Math.min(10, Math.ceil(-Math.log10(p)) + 3);
 }
 
+// toLocaleString builds a new Intl.NumberFormat on every call, which dominated crosshair frames; reuse one per precision.
+const priceFormats = new Map<number, Intl.NumberFormat>();
+
 export function formatPrice(price: number, precision: number) {
   if (!Number.isFinite(price)) return '—';
   if (Math.abs(price) < 0.5 * 10 ** -precision) price = 0;
-  return price.toLocaleString('en-US', { minimumFractionDigits: precision, maximumFractionDigits: precision });
+  let format = priceFormats.get(precision);
+  if (!format) {
+    format = new Intl.NumberFormat('en-US', { minimumFractionDigits: precision, maximumFractionDigits: precision });
+    priceFormats.set(precision, format);
+  }
+  return format.format(price);
 }
 
 export function stepPrecision(step: number) {
