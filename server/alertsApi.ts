@@ -1,4 +1,5 @@
 import { isAlert, type Alert } from '../shared/alerts.ts';
+import { MAX_SCRIPT_LENGTH } from '../shared/scripts.ts';
 import type { AlertService } from './alertService.ts';
 import { HttpError, openEventStream, readJson, sendError, sendJson, type Handler } from './http.ts';
 import { isSubscription, type PushService } from './push.ts';
@@ -43,6 +44,7 @@ function parseAlerts(body: unknown): Alert[] {
       interval: study.interval,
       hours: study.hours,
       onClose: study.onClose,
+      script: study.script,
     },
   }));
 }
@@ -51,14 +53,18 @@ export function createAlertsApi(service: AlertService, push: PushService): Handl
   return async function handle(req, res) {
     const url = new URL(req.url ?? '/', 'http://localhost');
     const path = url.pathname;
-    if (path !== '/api/alerts' && !path.startsWith('/api/alerts/') && !path.startsWith('/api/push/')) return false;
+    if (path !== '/api/alerts' && !path.startsWith('/api/alerts/') && !path.startsWith('/api/push/') && !path.startsWith('/api/scripts/')) {
+      return false;
+    }
     const route = `${req.method} ${path}`;
     try {
       switch (route) {
         case 'GET /api/alerts':
           return sendJson(res, 200, service.snapshot());
-        case 'PUT /api/alerts':
-          return sendJson(res, 200, { alerts: service.replace(parseAlerts(await readJson(req))) });
+        case 'PUT /api/alerts': {
+          const alerts = service.replace(parseAlerts(await readJson(req)));
+          return sendJson(res, 200, { alerts, missingScripts: service.missingScripts() });
+        }
         case 'DELETE /api/alerts/log':
           service.clearLog();
           return sendJson(res, 200, { log: [] });
@@ -86,6 +92,13 @@ export function createAlertsApi(service: AlertService, push: PushService): Handl
           return sendJson(res, 200, { ok: true });
         }
       }
+      const script = /^\/api\/scripts\/([0-9a-f]{16})$/.exec(path);
+      if (script && req.method === 'PUT') {
+        const body = (await readJson(req, MAX_SCRIPT_LENGTH * 4 + 1024)) as { source?: unknown } | null;
+        service.addScript(script[1], body?.source);
+        return sendJson(res, 200, { ok: true });
+      }
+      if (script) throw new HttpError(405, 'Method not allowed');
       const known = ['/api/alerts', '/api/alerts/log', '/api/alerts/latest', '/api/alerts/stream', '/api/push/key', '/api/push/subscription'];
       throw new HttpError(known.includes(path) ? 405 : 404, known.includes(path) ? 'Method not allowed' : 'Not found');
     } catch (e) {

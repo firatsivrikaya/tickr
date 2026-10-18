@@ -1,3 +1,5 @@
+import { SCRIPT_HASH } from './scripts.ts';
+
 export type AlertCondition = 'cross' | 'crossUp' | 'crossDown' | 'above' | 'below' | 'enterChannel' | 'exitChannel';
 
 export type LineReach = 'segment' | 'ray' | 'extended';
@@ -52,6 +54,9 @@ export interface AlertStudy {
   hours?: 'regular' | 'extended';
   // Fire only once a bar has closed, rather than on any tick inside the forming bar.
   onClose: boolean;
+  // For a user script: the hash of its source. The subject is one of its alertcondition() series, which is 1 on
+  // bars where the condition holds, and the alert fires when it turns on.
+  script?: string;
 }
 
 export interface AlertEvent {
@@ -187,6 +192,7 @@ export function studyTargetText(study: AlertStudy) {
 export function describeAlert(alert: Alert, ticker: string, level: string) {
   const verb = CONDITIONS[alert.condition].toLowerCase();
   const { study } = alert;
+  if (study?.script) return `${ticker} ${study.label}: ${study.series[study.subject]}`;
   if (study) {
     const target = studyTargetText(study);
     return study.subject < 0 ? `${ticker} ${verb} ${target}` : `${ticker} ${seriesName(study, study.subject)} ${verb} ${target}`;
@@ -237,6 +243,8 @@ function isAlertLine(value: unknown): value is AlertLine {
 }
 
 const STUDY_ID = /^[a-z0-9]{1,24}$/;
+const SCRIPT_ID = /^script:[a-z0-9]{1,24}$/;
+const MAX_SERIES = 64;
 const STUDY_TEXT = /^[\w %.,()+\-\u2212/]{1,40}$/;
 const INTERVAL = /^[1-9]\d{0,5}[smhdwM]$/;
 const index = (v: unknown, max: number): v is number => Number.isInteger(v) && (v as number) >= -1 && (v as number) < max;
@@ -245,16 +253,18 @@ function isAlertStudy(value: unknown): value is AlertStudy {
   if (!value || typeof value !== 'object') return false;
   const s = value as Record<string, unknown>;
   const series = s.series;
-  if (!Array.isArray(series) || series.length === 0 || series.length > 12 || !series.every((n) => typeof n === 'string' && STUDY_TEXT.test(n))) {
+  if (!Array.isArray(series) || series.length === 0 || series.length > MAX_SERIES || !series.every((n) => typeof n === 'string' && STUDY_TEXT.test(n))) {
     return false;
   }
+  const script = s.script === undefined ? STUDY_ID.test(String(s.id)) : SCRIPT_ID.test(String(s.id)) && SCRIPT_HASH.test(String(s.script));
   const params = s.params;
   if (!params || typeof params !== 'object' || Array.isArray(params)) return false;
   const entries = Object.entries(params);
   return (
     typeof s.id === 'string' &&
-    STUDY_ID.test(s.id) &&
-    entries.length <= 12 &&
+    script &&
+    (s.script === undefined || (Number(s.subject) >= 0 && s.target === -1)) &&
+    entries.length <= MAX_SERIES &&
     entries.every(([k, v]) => /^\w{1,24}$/.test(k) && finite(v)) &&
     typeof s.label === 'string' &&
     STUDY_TEXT.test(s.label) &&

@@ -3,7 +3,7 @@ import type { Block, Expr, Pos, Script, Stmt } from './ast.ts';
 import type { Builtin, BuiltinValue } from './builtins.ts';
 import { PineSyntaxError } from './lexer.ts';
 import { FUNCTIONS, STYLE_NAMESPACES, VALUES } from './lib.ts';
-import { Frame, PineArray, PineRuntimeError, SOURCE_NAMES, newLayout, type Layout, type Ring, type Runtime } from './runtime.ts';
+import { Frame, MAX_WORK, PineArray, PineRuntimeError, SOURCE_NAMES, TOO_MUCH_WORK, newLayout, type Layout, type Ring, type Runtime } from './runtime.ts';
 import { NA, PALETTE, isNa, num, parseColor, toText, truthy, withTransparency } from './values.ts';
 
 export type Fn = (f: Frame) => unknown;
@@ -52,7 +52,6 @@ export interface Program {
 }
 
 export const MAX_HISTORY = 5000;
-const MAX_LOOP = 1_000_000;
 const DEFAULT_COLOR = PALETTE.blue;
 
 type Handle = { kind: 'plot'; index: number; source?: string } | { kind: 'hline'; price: number; index: number | null };
@@ -357,7 +356,7 @@ class Compiler {
     return deps.every((d) => this.consts.has(d)) ? this.konst(fn(null as unknown as Frame)) : fn;
   }
 
-  private declare(scope: Scope, name: string, isVar: boolean, pos: Pos): SlotBinding {
+  private declareName(scope: Scope, name: string, isVar: boolean, pos: Pos): SlotBinding {
     if (scope.names.has(name) && name !== '_') fail(`'${name}' is already defined; use := to assign to it`, pos);
     const slot = this.slot(scope.layout, name, isVar);
     const b: SlotBinding = { kind: 'slot', slot, layout: scope.layout };
@@ -387,7 +386,7 @@ class Compiler {
         return this.decl(s, scope);
       case 'tupledecl': {
         const value = this.expr(s.value, scope);
-        const slots = s.names.map((n) => (n === '_' ? -1 : this.declare(scope, n, false, s.pos).slot));
+        const slots = s.names.map((n) => (n === '_' ? -1 : this.declareName(scope, n, false, s.pos).slot));
         const pos = s.pos;
         return (f) => {
           const v = value(f);
@@ -436,7 +435,7 @@ class Compiler {
     try {
       value = this.expr(s.value, scope);
     } catch (e) {
-      if (!scope.names.has(s.name)) this.declare(scope, s.name, false, s.pos);
+      if (!scope.names.has(s.name)) this.declareName(scope, s.name, false, s.pos);
       throw e;
     }
     const handle = this.handles.get(value);
@@ -445,7 +444,7 @@ class Compiler {
       scope.names.set(s.name, { kind: 'handle', handle });
       return value;
     }
-    const b = this.declare(scope, s.name, s.mode !== null, s.pos);
+    const b = this.declareName(scope, s.name, s.mode !== null, s.pos);
     const slot = b.slot;
     if (s.mode === null && scope.depth === 0 && !scope.inFunction && !this.reassigned.has(s.name)) {
       if (this.isConst(value)) b.value = { v: this.consts.get(value) };
@@ -468,7 +467,7 @@ class Compiler {
     if (scope.names.has(s.name)) fail(`'${s.name}' is already defined`, s.pos);
     const layout = newLayout();
     const inner = new Scope(scope, layout, true, 0, 0);
-    for (const p of s.params) this.declare(inner, p.name, false, s.pos);
+    for (const p of s.params) this.declareName(inner, p.name, false, s.pos);
     const defaults = s.params.map((p) => (p.fallback ? this.expr(p.fallback, scope) : null));
     const body = this.seq(s.body, inner);
     scope.names.set(s.name, { kind: 'func', fn: { params: s.params.map((p) => p.name), defaults, layout, body } });
@@ -569,7 +568,6 @@ class Compiler {
         const pos = e.pos;
         return (f) => {
           let v: unknown = NA;
-          let count = 0;
           while (truthy(c(f))) {
             v = body(f);
             if (rt.ctl === 1) {
@@ -577,7 +575,7 @@ class Compiler {
               break;
             }
             rt.ctl = 0;
-            if (++count > MAX_LOOP) throw runtimeError('Loop ran more than 1,000,000 iterations', pos);
+            if (++rt.work > MAX_WORK) throw runtimeError(TOO_MUCH_WORK, pos);
           }
           return v;
         };
@@ -608,7 +606,7 @@ class Compiler {
     const to = this.expr(e.to, scope);
     const by = e.by ? this.expr(e.by, scope) : null;
     const inner = scope.child(true);
-    const slot = this.declare(inner, e.name, false, e.pos).slot;
+    const slot = this.declareName(inner, e.name, false, e.pos).slot;
     const body = this.seq(e.body, inner);
     const { rt } = this;
     const pos = e.pos;
@@ -620,7 +618,6 @@ class Compiler {
       if (!(size > 0)) throw runtimeError('The for loop step must be a positive number', pos);
       const step = a <= z ? size : -size;
       let v: unknown = NA;
-      let count = 0;
       for (let i = a; step > 0 ? i <= z : i >= z; i += step) {
         f.vals[slot] = i;
         v = body(f);
@@ -629,7 +626,7 @@ class Compiler {
           break;
         }
         rt.ctl = 0;
-        if (++count > MAX_LOOP) throw runtimeError('Loop ran more than 1,000,000 iterations', pos);
+        if (++rt.work > MAX_WORK) throw runtimeError(TOO_MUCH_WORK, pos);
       }
       return v;
     };
@@ -638,8 +635,8 @@ class Compiler {
   private forIn(e: Extract<Expr, { kind: 'forin' }>, scope: Scope): Fn {
     const iterable = this.expr(e.iterable, scope);
     const inner = scope.child(true);
-    const index = e.index === null ? -1 : this.declare(inner, e.index, false, e.pos).slot;
-    const item = this.declare(inner, e.item, false, e.pos).slot;
+    const index = e.index === null ? -1 : this.declareName(inner, e.index, false, e.pos).slot;
+    const item = this.declareName(inner, e.item, false, e.pos).slot;
     const body = this.seq(e.body, inner);
     const { rt } = this;
     const pos = e.pos;

@@ -117,6 +117,12 @@ export class PineArray {
   }
 }
 
+// Loop steps plus array elements created, per bar, across the whole script, so nesting cannot multiply the limit
+// and one script cannot stall the chart or the server's alerts.
+export const MAX_WORK = 1_000_000;
+export const MAX_ARRAY_SIZE = 100_000;
+export const TOO_MUCH_WORK = 'The script did too much work on one bar (over 1,000,000 loop steps or array elements)';
+
 const NO_MARKERS: BarMarker[] = [];
 
 const SOURCES = ['close', 'open', 'high', 'low', 'hl2', 'hlc3', 'ohlc4', 'hlcc4'] as const;
@@ -129,6 +135,7 @@ export class Runtime {
   barIndex = 0;
   isNewBar = true;
   ctl: 0 | 1 | 2 = 0;
+  work = 0;
   readonly touched: Frame[] = [];
   readonly journal = new Map<PineArray, unknown[]>();
   readonly ctx: ComputeContext;
@@ -158,6 +165,7 @@ export class Runtime {
     this.isNewBar = commit || this.lastTip !== this.barIndex;
     if (!commit) this.lastTip = this.barIndex;
     this.ctl = 0;
+    this.work = 0;
     this.seed = this.committedSeed;
     this.values.fill(NaN);
     this.colors.fill(undefined);

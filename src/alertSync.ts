@@ -21,12 +21,20 @@ export interface AlertSyncHandlers {
   onError(message: string): void;
   // Indicator alerts' latest values changed; only the alerts list needs redrawing.
   onValues(): void;
+  // The source of a user script by the hash an alert names, if this browser still has that version.
+  scriptSource(hash: string): string | undefined;
 }
 
 const MIGRATED_KEY = 'tickr:alerts:migrated';
 const API = '/api/alerts';
 
 const format = (p: number) => formatPrice(p, pricePrecision(p));
+
+async function putJson(url: string, body: unknown) {
+  const res = await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? `HTTP ${res.status}`);
+  return res;
+}
 
 function base64UrlToBytes(value: string) {
   const b64 = value.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(value.length / 4) * 4, '=');
@@ -126,12 +134,25 @@ export class AlertSync {
 
   private async push(alerts: Alert[]) {
     try {
-      const res = await fetch(API, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(alerts) });
-      if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? `HTTP ${res.status}`);
+      const res = await putJson(API, alerts);
+      const { missingScripts = [] } = (await res.json()) as { missingScripts?: string[] };
+      await this.uploadScripts(missingScripts);
       return true;
     } catch (e) {
       this.handlers.onError(`Couldn't save alerts: ${e instanceof Error ? e.message : String(e)}`);
       return false;
+    }
+  }
+
+  // The server keeps only the scripts its alerts run, and asks for any it doesn't have yet.
+  private async uploadScripts(hashes: string[]) {
+    for (const hash of hashes) {
+      const source = this.handlers.scriptSource(hash);
+      if (source === undefined) {
+        this.handlers.onError("A script alert can't run: that version of its script is no longer in this browser. Recreate the alert.");
+        continue;
+      }
+      await putJson(`/api/scripts/${hash}`, { source });
     }
   }
 

@@ -22,6 +22,7 @@ import { CandleCache } from './data/candleCache';
 import { createFeeds } from './data/feeds';
 import { INDICES, indexInfo, indexSymbol } from './data/indices';
 import { ScriptLibrary, scriptIndicatorId, type UserScript } from './scripts';
+import { hashScript } from '../shared/scripts';
 import type { Ticker } from './data/types';
 import { extendedQuote, marketState } from './data/marketHours';
 import { intervalLabel, intervalMs, intervalName, parseInterval, type Interval } from './data/intervals';
@@ -1271,6 +1272,7 @@ const alertSync = new AlertSync(feed, {
   onFire: (event) => notifyFired(event),
   onError: (message) => toast('Alerts', message),
   onValues: () => renderAlerts(),
+  scriptSource: (hash) => scripts.scripts.find((s) => hashScript(s.source) === hash)?.source,
 });
 let alerts: Alert[] = alertSync.alerts;
 let alertLog: AlertEvent[] = alertSync.log;

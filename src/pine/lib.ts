@@ -1,6 +1,6 @@
 import { Sum } from '../indicators/kernels.ts';
 import { fn, site, type Builtin, type BuiltinValue } from './builtins.ts';
-import { PineArray, PineRuntimeError, type Runtime } from './runtime.ts';
+import { MAX_ARRAY_SIZE, MAX_WORK, PineArray, PineRuntimeError, TOO_MUCH_WORK, type Runtime } from './runtime.ts';
 import { TA, TA_VALUES } from './ta.ts';
 import {
   NA,
@@ -106,8 +106,21 @@ const median = (xs: number[]) => {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 };
 
+// Checks an array may take `extra` more elements, and counts them towards the bar's work.
+function room(rt: Runtime, size: number, extra: number) {
+  if (size + extra > MAX_ARRAY_SIZE) fail(`Arrays hold at most ${MAX_ARRAY_SIZE.toLocaleString('en-US')} elements`);
+  rt.work += extra;
+  if (rt.work > MAX_WORK) fail(TOO_MUCH_WORK);
+}
+
+const grow = (arr: PineArray, rt: Runtime, extra: number) => {
+  room(rt, arr.items.length, extra);
+  return arr.mutate();
+};
+
 const make = (a: unknown[], rt: Runtime) => {
   const n = a[0] === undefined ? 0 : Math.max(0, Math.trunc(num(a[0])));
+  room(rt, 0, n);
   return new PineArray(rt, new Array<unknown>(n).fill(a[1] === undefined ? NA : a[1]));
 };
 
@@ -120,7 +133,15 @@ const ARRAY: Record<string, Builtin> = {
   new_bool: newArray,
   new_string: newArray,
   new_color: newArray,
-  from: { params: ['arg0'], variadic: true, required: 0, pure: (a, rt) => new PineArray(rt, a.slice()) },
+  from: {
+    params: ['arg0'],
+    variadic: true,
+    required: 0,
+    pure: (a, rt) => {
+      room(rt, 0, a.length);
+      return new PineArray(rt, a.slice());
+    },
+  },
   size: fn(['id'], (a) => asArray(a[0]).items.length),
   get: fn(['id', 'index'], (a) => {
     const arr = asArray(a[0]);
@@ -131,12 +152,12 @@ const ARRAY: Record<string, Builtin> = {
     arr.mutate()[at(arr, a[1])] = a[2];
     return NA;
   }),
-  push: fn(['id', 'value'], (a) => {
-    asArray(a[0]).mutate().push(a[1]);
+  push: fn(['id', 'value'], (a, rt) => {
+    grow(asArray(a[0]), rt, 1).push(a[1]);
     return NA;
   }),
-  unshift: fn(['id', 'value'], (a) => {
-    asArray(a[0]).mutate().unshift(a[1]);
+  unshift: fn(['id', 'value'], (a, rt) => {
+    grow(asArray(a[0]), rt, 1).unshift(a[1]);
     return NA;
   }),
   pop: fn(['id'], (a) => {
@@ -149,11 +170,11 @@ const ARRAY: Record<string, Builtin> = {
     if (arr.items.length === 0) fail('Cannot shift from an empty array');
     return arr.mutate().shift();
   }),
-  insert: fn(['id', 'index', 'value'], (a) => {
+  insert: fn(['id', 'index', 'value'], (a, rt) => {
     const arr = asArray(a[0]);
     const k = Math.trunc(num(a[1]));
     if (!(k >= 0 && k <= arr.items.length)) fail(`Index ${k} is out of bounds; array size is ${arr.items.length}`);
-    arr.mutate().splice(k, 0, a[2]);
+    grow(arr, rt, 1).splice(k, 0, a[2]);
     return NA;
   }),
   remove: fn(['id', 'index'], (a) => {
@@ -180,11 +201,16 @@ const ARRAY: Record<string, Builtin> = {
   includes: fn(['id', 'value'], (a) => asArray(a[0]).items.includes(a[1])),
   indexof: fn(['id', 'value'], (a) => asArray(a[0]).items.indexOf(a[1])),
   lastindexof: fn(['id', 'value'], (a) => asArray(a[0]).items.lastIndexOf(a[1])),
-  copy: fn(['id'], (a, rt) => new PineArray(rt, asArray(a[0]).items.slice())),
+  copy: fn(['id'], (a, rt) => {
+    const items = asArray(a[0]).items;
+    room(rt, 0, items.length);
+    return new PineArray(rt, items.slice());
+  }),
   slice: fn(['id', 'index_from', 'index_to'], (a, rt) => new PineArray(rt, asArray(a[0]).items.slice(num(a[1]), num(a[2]))), {
     }),
-  concat: fn(['id1', 'id2'], (a) => {
-    asArray(a[0]).mutate().push(...asArray(a[1]).items);
+  concat: fn(['id1', 'id2'], (a, rt) => {
+    const items = asArray(a[1]).items;
+    grow(asArray(a[0]), rt, items.length).push(...items);
     return a[0];
   }),
   reverse: fn(['id'], (a) => {

@@ -131,7 +131,9 @@ class Median {
 
 class PercentRank {
   private readonly win: Window;
-  constructor(private readonly n: number) {
+  private readonly n: number;
+  constructor(n: number) {
+    this.n = n;
     this.win = new Window(n + 1);
   }
   step(x: number, commit: boolean) {
@@ -188,7 +190,11 @@ class Correlation {
 
 class LinregOffset {
   private readonly win: Window;
-  constructor(private readonly n: number, private readonly offset: number) {
+  private readonly n: number;
+  private readonly offset: number;
+  constructor(n: number, offset: number) {
+    this.n = n;
+    this.offset = offset;
     this.win = new Window(n);
   }
   step(x: number, commit: boolean) {

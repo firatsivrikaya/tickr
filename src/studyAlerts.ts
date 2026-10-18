@@ -3,12 +3,14 @@ import { intervalMs } from './data/intervals.ts';
 import { newYorkDay, utcDay } from './data/sessions.ts';
 import { marketZone } from './data/indices.ts';
 import type { Candle, ConnectionState, DataFeed } from './data/types';
-import { indicatorById, type Study } from './indicators/registry.ts';
+import { indicatorById, type IndicatorDef, type Study } from './indicators/registry.ts';
 
 export type BarFeed = Pick<DataFeed, 'fetchCandles' | 'subscribeCandles'>;
 
 export interface StudyAlertsOptions {
   onFire(alert: Alert, price: number, now: number, value: number): void;
+  // Finds the indicator an alert runs; by default the built-in or registered one with its id.
+  resolve?(study: AlertStudy): IndicatorDef | undefined;
   now?: () => number;
   retryMs?: number;
 }
@@ -16,7 +18,8 @@ export interface StudyAlertsOptions {
 const SEED_BARS = 1000;
 
 const streamKey = (a: Alert, s: AlertStudy) => `${a.symbol}|${s.interval}|${s.hours === 'regular' ? 'rth' : 'all'}`;
-const studyKey = (s: AlertStudy) => `${s.id}|${JSON.stringify(s.params)}`;
+const studyKey = (s: AlertStudy) => `${s.id}|${s.script ?? ''}|${JSON.stringify(s.params)}`;
+const builtIn = (s: AlertStudy) => indicatorById(s.id);
 
 // One indicator instance on a stream: its streaming state plus the values of the last two closed bars and of the
 // last two looks at the forming bar, which is all a crossing needs.
@@ -104,7 +107,7 @@ class Stream {
     for (const a of this.alerts) {
       const s = a.study!;
       const key = studyKey(s);
-      const def = indicatorById(s.id);
+      const def = (this.opts.resolve ?? builtIn)(s);
       if (!def || this.instances.has(key)) continue;
       const inst: Instance = { study: def.create(s.params, ctx), closed: [], prevClosed: [], tip: [], prevTip: [] };
       for (let i = 0; i < candles.length - 1; i++) {
@@ -198,7 +201,7 @@ export class StudyAlerts {
   setAlerts(alerts: Alert[]) {
     const groups = new Map<string, Alert[]>();
     for (const a of alerts) {
-      if (!a.study || !a.active || !indicatorById(a.study.id)) continue;
+      if (!a.study || !a.active || !(this.opts.resolve ?? builtIn)(a.study)) continue;
       const key = streamKey(a, a.study);
       groups.set(key, [...(groups.get(key) ?? []), a]);
     }

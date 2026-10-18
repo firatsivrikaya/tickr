@@ -306,6 +306,22 @@ describe('errors', () => {
     expect(values.slice(0, 4)).toEqual([NaN, NaN, NaN, NaN]);
     expect(study.error).toEqual({ line: 4, column: 6, message: 'Index 2 is out of bounds; array size is 2' });
   });
+
+  it('stop a script that does too much work on one bar, however its loops are nested', () => {
+    const errorOn = (body: string) => {
+      const study = script(V5 + body).def('w').create({}, ctx) as PineStudy;
+      for (const c of bars.slice(0, 2)) study.step(c, true);
+      return study.error?.message;
+    };
+    expect(errorOn('s = 0\nfor i = 1 to 999\n    for j = 1 to 1000\n        s += 1\nplot(s)')).toBeUndefined();
+    expect(errorOn('s = 0\nfor i = 1 to 1001\n    for j = 1 to 1000\n        s += 1\nplot(s)')).toMatch(/too much work/);
+    expect(errorOn('i = 0\nwhile true\n    i += 1\nplot(i)')).toMatch(/too much work/);
+    expect(errorOn('a = array.new_float(100001)\nplot(0)')).toBe('Arrays hold at most 100,000 elements');
+    expect(errorOn('var a = array.new_float()\nfor i = 1 to 60000\n    array.push(a, i)\nplot(0)')).toMatch(
+      /at most 100,000/,
+    );
+    expect(errorOn('for i = 1 to 20\n    a = array.new_float(99999)\nplot(0)')).toMatch(/too much work/);
+  });
 });
 
 describe('previews', () => {

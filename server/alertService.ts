@@ -10,9 +10,11 @@ import {
 } from '../shared/alerts.ts';
 import { formatPrice, pricePrecision } from '../src/chart/format.ts';
 import { parseSymbol, tickerOf, type Market } from '../src/data/symbols.ts';
+import { indicatorById } from '../src/indicators/registry.ts';
 import { StudyAlerts, type BarFeed } from '../src/studyAlerts.ts';
 import { JsonFile } from './jsonFile.ts';
 import type { PriceListener, PriceSource } from './prices.ts';
+import { ScriptStore } from './scripts.ts';
 
 export type AlertBroadcast = (event: 'alerts' | 'fired' | 'log' | 'values', data: unknown) => void;
 
@@ -42,6 +44,7 @@ export class AlertService {
   private readonly onPrice: PriceListener;
   private clocks: TradingClocks;
   private readonly studies: StudyAlerts;
+  private readonly scripts: ScriptStore;
   private valuesTimer: ReturnType<typeof setInterval> | undefined;
 
   constructor(options: AlertServiceOptions) {
@@ -52,8 +55,10 @@ export class AlertService {
     this.notify = options.notify;
     this.engine = new AlertEngine((alert, price, now, level) => this.fire(alert, price, now, level));
     this.clocks = new TradingClocks(options.sessions ?? (() => null));
+    this.scripts = new ScriptStore(options.dataDir);
     this.studies = new StudyAlerts(options.bars ?? NO_BARS, {
       onFire: (alert, price, now, value) => this.fire(alert, price, now, value),
+      resolve: (study) => (study.script ? this.scripts.def(study.script, study.id) : indicatorById(study.id)),
     });
     this.onPrice = (symbol, price) => this.engine.check(this.alerts, symbol, price, Date.now(), (a) => this.clocks.clockFor(a));
     for (const [market, create] of Object.entries(options.sources) as [Market, (onPrice: PriceListener) => PriceSource][]) {
@@ -88,9 +93,24 @@ export class AlertService {
   replace(next: Alert[]) {
     this.alerts = next;
     void this.alertsFile.write(this.alerts);
+    this.scripts.keepOnly(this.scriptHashes());
     this.resubscribe();
     this.broadcast('alerts', this.alerts);
     return this.alerts;
+  }
+
+  // Scripts that alerts run but whose source the browser hasn't sent yet.
+  missingScripts() {
+    return [...this.scriptHashes()].filter((h) => !this.scripts.has(h));
+  }
+
+  addScript(hash: string, source: unknown) {
+    this.scripts.add(hash, source);
+    this.resubscribe();
+  }
+
+  private scriptHashes() {
+    return new Set(this.alerts.flatMap((a) => (a.study?.script ? [a.study.script] : [])));
   }
 
   clearLog() {
@@ -105,7 +125,7 @@ export class AlertService {
   }
 
   flush() {
-    return Promise.all([this.alertsFile.write(this.alerts), this.logFile.write(this.log)]);
+    return Promise.all([this.alertsFile.write(this.alerts), this.logFile.write(this.log), this.scripts.flush()]);
   }
 
   close() {
