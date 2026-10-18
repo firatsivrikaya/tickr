@@ -11,7 +11,7 @@ import { StocksFeed } from './data/stocks';
 import { parseSymbol } from './data/symbols';
 import { INTERVAL_MS, INTERVALS, type Candle, type ConnectionState, type DataFeed } from './data/types';
 import { defaultParams, indicatorById, type ComputeContext, type IndicatorInstance } from './indicators/registry';
-import { loadDrawings, loadSettings, saveDrawings, saveSettings } from './store';
+import { loadDrawings, loadSettings, saveDrawings, saveSettings, type LineTool } from './store';
 import { copyText, showContextMenu, type MenuItem } from './ui/contextMenu';
 import { IndicatorDialog } from './ui/indicatorDialog';
 import { IndicatorSettings } from './ui/indicatorSettings';
@@ -257,15 +257,58 @@ function onIndicatorAction(uid: string, action: LegendAction, x: number, y: numb
   else showContextMenu(x, y, indicatorMenu(uid));
 }
 
+const LINE_TOOLS: Record<LineTool, { label: string; key: string; icon: string }> = {
+  trend: { label: 'Trend line', key: 'Alt+T', icon: '<path d="M2.5 13.5 13.5 2.5" /><circle cx="2.5" cy="13.5" r="1.5" /><circle cx="13.5" cy="2.5" r="1.5" />' },
+  ray: { label: 'Ray', key: '', icon: '<path d="M3 13 14 2" /><circle cx="3" cy="13" r="1.5" /><path d="M10.5 2H14v3.5" />' },
+  extended: { label: 'Extended line', key: '', icon: '<path d="M1 15 15 1" /><circle cx="5.5" cy="10.5" r="1.4" /><circle cx="10.5" cy="5.5" r="1.4" />' },
+  hline: { label: 'Horizontal line', key: 'Alt+H', icon: '<path d="M1 8h14" /><circle cx="8" cy="8" r="1.5" />' },
+  vline: { label: 'Vertical line', key: 'Alt+V', icon: '<path d="M8 1v14" /><circle cx="8" cy="8" r="1.5" />' },
+};
+const SHORTCUTS: Record<string, Tool> = { KeyT: 'trend', KeyH: 'hline', KeyV: 'vline', KeyF: 'fib', KeyB: 'rect', KeyM: 'measure' };
+
 const toolsEl = $('#tools');
+const lineToolEl = $('#line-tool');
 for (const b of toolsEl.querySelectorAll<HTMLButtonElement>('[data-tool]')) {
   b.addEventListener('click', () => chart.setTool(b.dataset.tool as Tool));
 }
+function selectTool(tool: Tool) {
+  if (tool in LINE_TOOLS) {
+    settings.lineTool = tool as LineTool;
+    persist();
+  }
+  chart.setTool(tool);
+}
 function renderTools(active: Tool) {
+  const line = LINE_TOOLS[settings.lineTool];
+  lineToolEl.dataset.tool = settings.lineTool;
+  lineToolEl.title = line.key ? `${line.label} (${line.key})` : line.label;
+  lineToolEl.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true">${line.icon}</svg>`;
   for (const b of toolsEl.querySelectorAll<HTMLButtonElement>('[data-tool]')) {
     b.classList.toggle('active', b.dataset.tool === active);
   }
 }
+$('#line-pick').addEventListener('click', (e) => {
+  const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+  showContextMenu(
+    r.left - 30,
+    r.bottom + 4,
+    (Object.keys(LINE_TOOLS) as LineTool[]).map((tool) => ({
+      label: LINE_TOOLS[tool].label,
+      hint: LINE_TOOLS[tool].key,
+      action: () => selectTool(tool),
+    })),
+  );
+});
+const magnetEl = $('#magnet');
+function applyMagnet() {
+  chart.setMagnet(settings.magnet);
+  magnetEl.classList.toggle('active', settings.magnet);
+}
+magnetEl.addEventListener('click', () => {
+  settings.magnet = !settings.magnet;
+  persist();
+  applyMagnet();
+});
 $('#clear-drawings').addEventListener('click', () => chart.clearDrawings());
 
 function applyTheme() {
@@ -358,6 +401,11 @@ window.addEventListener('keydown', (e) => {
     chart.resetView();
     return;
   }
+  if (e.altKey && SHORTCUTS[e.code] && !search.isOpen && !indicators.isOpen && !indicatorSettings.isOpen) {
+    e.preventDefault();
+    selectTool(SHORTCUTS[e.code]);
+    return;
+  }
   if (search.isOpen || indicators.isOpen || indicatorSettings.isOpen || promptEl.open || e.ctrlKey || e.metaKey || e.altKey) return;
   if (target.tagName === 'INPUT' || target.tagName === 'SELECT') return;
   if (e.key === '/') {
@@ -371,6 +419,7 @@ window.addEventListener('keydown', (e) => {
 
 applyTheme();
 applySidebar();
+applyMagnet();
 renderIntervals();
 renderTools('cursor');
 chart.setChartType(settings.chartType);

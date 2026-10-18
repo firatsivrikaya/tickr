@@ -144,6 +144,44 @@ select:hover {
   color: var(--accent);
 }
 
+.split {
+  display: inline-flex;
+  align-items: center;
+}
+
+.split .icon-btn {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.pick-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  width: 14px;
+  padding: 0;
+  border: 0;
+  border-radius: 0 6px 6px 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.pick-btn svg {
+  width: 12px;
+  height: 12px;
+}
+
+.pick-btn:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.icon-btn.active {
+  background: var(--active);
+  color: var(--accent);
+}
+
 .symbol-btn {
   font-weight: 650;
   padding: 0 10px;

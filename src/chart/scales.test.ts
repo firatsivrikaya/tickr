@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chooseTimeStep, pricePrecision, stepPrecision, timeBucket } from './format';
+import { chooseTimeStep, formatDuration, pricePrecision, stepPrecision, timeBucket } from './format';
 import { niceStep, PriceScale, priceTicks, TimeScale } from './scales';
 
 describe('TimeScale', () => {
@@ -80,5 +80,14 @@ describe('ticks and precision', () => {
     const sun = new Date(2026, 9, 18, 23).getTime();
     const mon = new Date(2026, 9, 19, 1).getTime();
     expect(timeBucket(sun, step)).not.toBe(timeBucket(mon, step));
+  });
+});
+
+describe('formatDuration', () => {
+  it('shows the two largest units', () => {
+    expect(formatDuration(45 * 60_000)).toBe('45m');
+    expect(formatDuration((26 * 60 + 5) * 60_000)).toBe('1d 2h');
+    expect(formatDuration(3 * 86_400_000 + 30 * 60_000)).toBe('3d 30m');
+    expect(formatDuration(0)).toBe('0m');
   });
 });

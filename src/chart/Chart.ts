@@ -10,11 +10,22 @@ import {
   type Ray,
 } from '../indicators/registry';
 import { StudyRunner, type RunnerSeries } from '../indicators/runner';
-import { distToSegment, newId, type Drawing, type Handle, type Tool } from './drawings';
+import {
+  hitDrawing,
+  moveDrawing,
+  newId,
+  renderDrawing,
+  type Drawing,
+  type DrawingView,
+  type Handle,
+  type Tool,
+  type TwoPoint,
+} from './drawings';
 import { Legend, type LegendAction, type LegendRow } from './legend';
 import {
   chooseTimeStep,
   formatCrosshairTime,
+  formatDuration,
   formatPrice,
   formatTimeTick,
   formatVolume,
@@ -102,8 +113,11 @@ export class Chart {
 
   private drawings: Drawing[] = [];
   private tool: Tool = 'cursor';
-  private draft: Extract<Drawing, { kind: 'trend' }> | null = null;
+  private draft: TwoPoint | null = null;
   private draftOrigin: { x: number; y: number } | null = null;
+  private draftTransient = false;
+  private transient: TwoPoint | null = null;
+  private magnet = false;
   private selectedId: string | null = null;
   private hoverHit: { drawing: Drawing; handle: Handle } | null = null;
 
@@ -241,6 +255,10 @@ export class Chart {
   setTheme(theme: Theme) {
     this.theme = theme;
     this.invalidate();
+  }
+
+  setMagnet(on: boolean) {
+    this.magnet = on;
   }
 
   setTool(tool: Tool) {
@@ -800,48 +818,37 @@ export class Chart {
     ctx.setLineDash([]);
   }
 
+  private drawingView(): DrawingView {
+    return {
+      ctx: this.ctx,
+      theme: this.theme,
+      width: this.plotW,
+      top: this.main.top,
+      bottom: this.main.top + this.main.height,
+      x: (t) => this.time.x(this.timeToIndex(t)),
+      y: (p) => this.main.y(p),
+      price: (p) => formatPrice(p, this.precision),
+      span: (t1, t2) => {
+        const bars = Math.round(this.timeToIndex(t2) - this.timeToIndex(t1));
+        return `${bars} bars, ${formatDuration(Math.abs(t2 - t1))}`;
+      },
+    };
+  }
+
   private drawDrawings() {
-    const { ctx, theme, main, time } = this;
-    const all: Drawing[] = this.draft ? [...this.drawings, this.draft] : this.drawings;
-    for (const d of all) {
-      const active = d.id === this.selectedId || d === this.draft;
-      const hovered = this.hoverHit?.drawing.id === d.id;
-      ctx.strokeStyle = active ? theme.drawingSelected : theme.drawing;
-      ctx.lineWidth = active || hovered ? 2 : 1.5;
-      ctx.beginPath();
-      if (d.kind === 'hline') {
-        const y = crisp(main.y(d.price));
-        ctx.moveTo(0, y);
-        ctx.lineTo(this.plotW, y);
-        ctx.stroke();
-      } else {
-        const x1 = time.x(this.timeToIndex(d.t1));
-        const x2 = time.x(this.timeToIndex(d.t2));
-        const y1 = main.y(d.p1);
-        const y2 = main.y(d.p2);
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
-        ctx.stroke();
-        if (active || hovered) {
-          ctx.fillStyle = theme.background;
-          for (const [x, y] of [
-            [x1, y1],
-            [x2, y2],
-          ]) {
-            ctx.beginPath();
-            ctx.arc(x, y, 4, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.stroke();
-          }
-        }
-      }
+    const view = this.drawingView();
+    for (const d of this.drawings) {
+      const state = d.id === this.selectedId ? 'active' : this.hoverHit?.drawing.id === d.id ? 'hover' : 'normal';
+      renderDrawing(view, d, state);
     }
-    ctx.lineWidth = 1;
+    if (this.transient) renderDrawing(view, this.transient, 'normal');
+    if (this.draft) renderDrawing(view, this.draft, 'active');
   }
 
   private axisMarkers() {
     const { theme } = this;
     for (const d of this.drawings) {
+      if (d.kind === 'vline') this.timeTag(d.time, d.id === this.selectedId ? theme.drawingSelected : theme.drawing);
       if (d.kind !== 'hline') continue;
       const y = this.main.y(d.price);
       if (y < this.main.top || y > this.main.top + this.main.height) continue;
@@ -855,6 +862,22 @@ export class Chart {
         this.axisTag(formatPrice(last.close, this.precision), y, last.close >= last.open ? theme.up : theme.down, '#fff');
       }
     }
+  }
+
+  private timeTag(time: number, bg: string) {
+    const { ctx } = this;
+    const x = this.time.x(this.timeToIndex(time));
+    if (x < 0 || x > this.plotW) return;
+    const text = formatCrosshairTime(time, this.context.intervalMs);
+    ctx.font = FONT;
+    const w = ctx.measureText(text).width + 16;
+    const left = Math.max(0, Math.min(this.plotW - w, x - w / 2));
+    ctx.fillStyle = bg;
+    ctx.fillRect(left, this.plotH + 1, w, TIME_AXIS_H - 1);
+    ctx.fillStyle = '#fff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, left + w / 2, this.plotH + TIME_AXIS_H / 2);
   }
 
   private axisTag(text: string, y: number, bg: string, fg: string) {
@@ -1008,21 +1031,26 @@ export class Chart {
 
   private hitTest(x: number, y: number): { drawing: Drawing; handle: Handle } | null {
     if (y >= this.main.top + this.main.height || x >= this.plotW) return null;
+    const view = this.drawingView();
     for (let k = this.drawings.length - 1; k >= 0; k--) {
-      const d = this.drawings[k];
-      if (d.kind === 'hline') {
-        if (Math.abs(y - this.main.y(d.price)) < 6) return { drawing: d, handle: 'body' };
-        continue;
-      }
-      const x1 = this.time.x(this.timeToIndex(d.t1));
-      const x2 = this.time.x(this.timeToIndex(d.t2));
-      const y1 = this.main.y(d.p1);
-      const y2 = this.main.y(d.p2);
-      if (Math.hypot(x - x1, y - y1) < 8) return { drawing: d, handle: 'p1' };
-      if (Math.hypot(x - x2, y - y2) < 8) return { drawing: d, handle: 'p2' };
-      if (distToSegment(x, y, x1, y1, x2, y2) < 6) return { drawing: d, handle: 'body' };
+      const handle = hitDrawing(view, this.drawings[k], x, y);
+      if (handle) return { drawing: this.drawings[k], handle };
     }
     return null;
+  }
+
+  private snap(x: number, y: number) {
+    const idx = Math.round(this.time.index(x));
+    const yy = Math.min(y, this.main.top + this.main.height);
+    let price = this.main.price(yy);
+    const c = this.candles[idx];
+    if (this.magnet && c) {
+      const nearest = [c.open, c.high, c.low, c.close].reduce((a, b) =>
+        Math.abs(this.main.y(b) - yy) < Math.abs(this.main.y(a) - yy) ? b : a,
+      );
+      if (Math.abs(this.main.y(nearest) - yy) < 40) price = nearest;
+    }
+    return { t: this.indexToTime(idx), p: price };
   }
 
   private pos(e: PointerEvent | WheelEvent | MouseEvent) {
@@ -1035,11 +1063,38 @@ export class Chart {
   }
 
   private finishDraft() {
-    if (!this.draft) return;
-    this.drawings.push(this.draft);
-    this.selectedId = this.draft.id;
+    const draft = this.draft;
+    if (!draft) return;
+    this.draft = null;
+    this.draftOrigin = null;
+    if (this.draftTransient) {
+      this.transient = draft;
+      this.invalidate();
+      return;
+    }
+    this.drawings.push(draft);
+    this.selectedId = draft.id;
     this.emitDrawings();
     this.setTool('cursor');
+  }
+
+  private place(x: number, y: number, transient: boolean) {
+    const { t, p } = this.snap(x, y);
+    if (this.draft) {
+      this.finishDraft();
+    } else if (this.tool === 'hline' || this.tool === 'vline') {
+      const d: Drawing = this.tool === 'hline' ? { id: newId(), kind: 'hline', price: p } : { id: newId(), kind: 'vline', time: t };
+      this.drawings.push(d);
+      this.selectedId = d.id;
+      this.emitDrawings();
+      this.setTool('cursor');
+    } else {
+      const kind = transient || this.tool === 'cursor' ? 'measure' : this.tool;
+      this.draft = { id: newId(), kind, t1: t, p1: p, t2: t, p2: p };
+      this.draftOrigin = { x, y };
+      this.draftTransient = transient;
+    }
+    this.invalidate();
   }
 
   private onPointerDown = (e: PointerEvent) => {
@@ -1059,26 +1114,11 @@ export class Chart {
     }
 
     const inMain = region.scale === this.main;
-    const t = this.indexToTime(this.time.index(x));
     const p = this.main.price(y);
+    this.transient = null;
 
-    if (this.tool === 'hline' && inMain) {
-      this.draft = null;
-      const d: Drawing = { id: newId(), kind: 'hline', price: p };
-      this.drawings.push(d);
-      this.selectedId = d.id;
-      this.emitDrawings();
-      this.setTool('cursor');
-      return;
-    }
-    if (this.tool === 'trend' && inMain) {
-      if (this.draft) {
-        this.finishDraft();
-      } else {
-        this.draft = { id: newId(), kind: 'trend', t1: t, p1: p, t2: t, p2: p };
-        this.draftOrigin = { x, y };
-      }
-      this.invalidate();
+    if (inMain && (this.tool !== 'cursor' || e.shiftKey || this.draft)) {
+      this.place(x, y, this.tool === 'cursor');
       return;
     }
 
@@ -1124,8 +1164,8 @@ export class Chart {
       this.moveDrawing(drag, x, y);
     } else {
       if (this.draft) {
-        this.draft.t2 = this.indexToTime(this.time.index(x));
-        this.draft.p2 = this.main.price(Math.min(y, this.main.top + this.main.height));
+        const { t, p } = this.snap(x, y);
+        [this.draft.t2, this.draft.p2] = [t, p];
       }
       this.hoverHit = this.tool === 'cursor' ? this.hitTest(x, y) : null;
       this.canvas.style.cursor = this.cursorFor(x, y);
@@ -1134,28 +1174,10 @@ export class Chart {
   };
 
   private moveDrawing(drag: Extract<DragState, { kind: 'drawing' }>, x: number, y: number) {
-    const d = drag.drawing;
-    const o = drag.orig;
-    const idx = this.time.index(x);
-    const price = this.main.price(y);
-    const dIdx = idx - drag.startIdx;
-    const dP = price - drag.startPrice;
-    if (d.kind === 'hline' && o.kind === 'hline') {
-      d.price = o.price + dP;
-    } else if (d.kind === 'trend' && o.kind === 'trend') {
-      if (drag.handle === 'p1') {
-        d.t1 = this.indexToTime(idx);
-        d.p1 = price;
-      } else if (drag.handle === 'p2') {
-        d.t2 = this.indexToTime(idx);
-        d.p2 = price;
-      } else {
-        d.t1 = this.indexToTime(this.timeToIndex(o.t1) + dIdx);
-        d.t2 = this.indexToTime(this.timeToIndex(o.t2) + dIdx);
-        d.p1 = o.p1 + dP;
-        d.p2 = o.p2 + dP;
-      }
-    }
+    const { t, p } = this.snap(x, y);
+    const dIdx = this.time.index(x) - drag.startIdx;
+    const shift = (time: number) => this.indexToTime(Math.round(this.timeToIndex(time) + dIdx));
+    moveDrawing(drag.drawing, drag.orig, drag.handle, t, p, shift, this.main.price(y) - drag.startPrice);
   }
 
   private cursorFor(x: number, y: number) {
@@ -1244,6 +1266,8 @@ export class Chart {
     if (target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.isContentEditable)) return;
     if (e.key === 'Escape') {
       this.selectedId = null;
+      this.transient = null;
+      this.draft = null;
       if (this.tool !== 'cursor') this.setTool('cursor');
       this.invalidate();
     } else if ((e.key === 'Delete' || e.key === 'Backspace') && this.selectedId) {

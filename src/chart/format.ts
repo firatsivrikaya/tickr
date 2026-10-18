@@ -93,3 +93,20 @@ export function formatTimeTick(t: number, step: Step) {
   }
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
+
+export function formatDuration(ms: number) {
+  const minutes = Math.round(ms / 60_000);
+  const units: [string, number][] = [
+    ['d', 1440],
+    ['h', 60],
+    ['m', 1],
+  ];
+  const parts: string[] = [];
+  let rest = minutes;
+  for (const [name, size] of units) {
+    const n = Math.floor(rest / size);
+    if (n > 0 && parts.length < 2) parts.push(`${n}${name}`);
+    rest -= n * size;
+  }
+  return parts.join(' ') || '0m';
+}

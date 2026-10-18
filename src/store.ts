@@ -20,7 +20,11 @@ export interface Settings {
   watchlists: WatchlistData[];
   activeWatchlist: string;
   sidebar: boolean;
+  lineTool: LineTool;
+  magnet: boolean;
 }
+
+export type LineTool = 'trend' | 'ray' | 'extended' | 'hline' | 'vline';
 
 interface LegacySettings extends Omit<Partial<Settings>, 'indicators'> {
   indicators?: string[];
@@ -56,6 +60,8 @@ function defaults(): Settings {
     watchlists: [list, { id: newId(), name: 'US stocks', symbols: STOCKS }],
     activeWatchlist: list.id,
     sidebar: window.innerWidth > 820,
+    lineTool: 'trend',
+    magnet: false,
   };
 }
 

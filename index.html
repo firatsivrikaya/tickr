@@ -34,11 +34,23 @@
         <button data-tool="cursor" class="icon-btn" title="Cursor (Esc)">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2v11l3-3 2 5 2-1-2-5h4z" /></svg>
         </button>
-        <button data-tool="trend" class="icon-btn" title="Trend line">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13.5 13.5 2.5" /><circle cx="2.5" cy="13.5" r="1.5" /><circle cx="13.5" cy="2.5" r="1.5" /></svg>
+        <span class="split">
+          <button id="line-tool" data-tool="trend" class="icon-btn" title="Trend line (Alt+T)"></button>
+          <button id="line-pick" class="pick-btn" title="More line tools" aria-haspopup="menu">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 7l3 3 3-3" /></svg>
+          </button>
+        </span>
+        <button data-tool="rect" class="icon-btn" title="Rectangle (Alt+B)">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="4" width="11" height="8" rx="1" /></svg>
         </button>
-        <button data-tool="hline" class="icon-btn" title="Horizontal line">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 8h14" /><circle cx="8" cy="8" r="1.5" /></svg>
+        <button data-tool="fib" class="icon-btn" title="Fibonacci retracement (Alt+F)">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12M2 6.5h12M2 9.5h12M2 13h12" /><path d="M3 13 13 3" stroke-dasharray="1.5 1.5" /></svg>
+        </button>
+        <button data-tool="measure" class="icon-btn" title="Measure (Alt+M, or Shift+drag)">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12M5 5l3-3 3 3M5 11l3 3 3-3" /></svg>
+        </button>
+        <button id="magnet" class="icon-btn" title="Magnet: snap to open/high/low/close">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 2.5v5a4.5 4.5 0 0 0 9 0v-5M3.5 5h3M9.5 5h3M6.5 2.5v5a1.5 1.5 0 0 0 3 0v-5" /></svg>
         </button>
         <button id="clear-drawings" class="icon-btn" title="Remove all drawings">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4h10M6 4V2.5h4V4M4.5 4l.7 9.5h5.6l.7-9.5" /></svg>
