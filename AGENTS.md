@@ -19,7 +19,7 @@ tickr is **free, unlimited, performant, production-grade, and fast**. Every chan
 
 1. **No comments unless there is a really good reason.** A comment is allowed only when the code cannot say it itself: a non-obvious *why*, a workaround for a platform quirk, or an invariant that is easy to break. Never restate what the code does. No JSDoc on self-explanatory functions, no section banners, no commented-out code, no TODOs. Prefer a better name or a smaller function over a comment.
 2. **No runtime dependence on TradingView.** No TradingView code, widgets, embeds, APIs, endpoints, data, assets or Pine runtime may be loaded or called; tickr must keep working if TradingView disappears.
-   - **No code:** no `lightweight-charts`, no Charting Library or Trading Platform, no widgets, embeds or iframes, no Pine Script runtime.
+   - **No code:** no `lightweight-charts`, no Charting Library or Trading Platform, no widgets, embeds or iframes, and no TradingView-hosted or third-party Pine runtime. tickr's own Pine-compatible engine (`src/pine/`), written from scratch with no dependencies, is allowed: it runs open-licensed scripts locally on tickr's data.
    - **No services:** no TradingView APIs or endpoints (quotes, symbol search, screeners, news, ideas, calendars, logos) and no scraping of tradingview.com.
    - **No protocols or formats:** don't mimic TradingView-specific interfaces, such as the UDF datafeed protocol or the Charting Library's `IDatafeed`/`IBasicDataFeed` shapes. Data comes in through our own `DataFeed` interface.
    - **No assets:** no fonts, icons, images, color themes or copy taken from TradingView.
