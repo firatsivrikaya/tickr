@@ -87,7 +87,8 @@ export class AlertsPanel {
       const text = describeAlert(a, '', '').trim();
       const value = this.opts.levelOf(a);
       const when = `${intervalLabel(a.study.interval)}${a.study.onClose ? ' close' : ''}`;
-      return `${text[0].toUpperCase()}${text.slice(1)} · ${when}${Number.isFinite(value) ? ` · now ${price(value)}` : ''}`;
+      const now = !Number.isFinite(value) ? '' : a.study.script ? ` · ${value >= 0.5 ? 'on' : 'off'} now` : ` · now ${price(value)}`;
+      return `${text[0].toUpperCase()}${text.slice(1)} · ${when}${now}`;
     }
     if (!a.line) return `${CONDITIONS[a.condition]} ${price(a.price)}`;
     const level = this.opts.levelOf(a);

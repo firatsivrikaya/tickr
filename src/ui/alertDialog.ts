@@ -8,6 +8,7 @@ import {
   type AlertStudy,
 } from '../alerts';
 import { newId } from '../chart/drawings';
+import type { IndicatorAlert } from '../indicators/registry';
 import { formatPrice, pricePrecision } from '../chart/format';
 import { intervalName } from '../data/intervals';
 import { tickerOf } from '../data/symbols';
@@ -19,6 +20,8 @@ export class AlertDialog {
   private symbol = '';
   private line: AlertLine | null = null;
   private study: AlertStudy | null = null;
+  private signals: IndicatorAlert[] = [];
+  private suggested = '';
   private level = NaN;
 
   constructor(private readonly dialog: HTMLDialogElement) {
@@ -42,7 +45,7 @@ export class AlertDialog {
       const base = this.editing ?? { id: newId(), symbol: this.symbol, created: Date.now(), active: true };
       this.finish({
         ...base,
-        condition: this.field<HTMLSelectElement>('condition').value as AlertCondition,
+        condition: study?.script ? 'crossUp' : (this.field<HTMLSelectElement>('condition').value as AlertCondition),
         price,
         repeat: this.field<HTMLSelectElement>('repeat').value === 'every',
         message: this.field<HTMLInputElement>('message').value.trim() || undefined,
@@ -53,6 +56,7 @@ export class AlertDialog {
       });
     });
     this.field<HTMLSelectElement>('subject').addEventListener('change', () => this.fillTargets());
+    this.field<HTMLSelectElement>('signal').addEventListener('change', () => this.suggestMessage());
     this.field<HTMLSelectElement>('target').addEventListener('change', () => this.showValue());
     dialog.querySelector('[data-cancel]')!.addEventListener('click', () => this.finish(null));
     dialog.addEventListener('cancel', (e) => {
@@ -66,13 +70,25 @@ export class AlertDialog {
   }
 
   // For a line alert `price` is the line's level now (NaN when the drawn line doesn't reach the present). For an
-  // indicator alert, `study` is a draft whose subject, target and value the dialog lets the user pick.
-  open(symbol: string, price: number, existing?: Alert, line?: AlertLine, study?: AlertStudy): Promise<Alert | null> {
+  // indicator alert, `study` is a draft whose subject, target and value the dialog lets the user pick; for a script,
+  // `signals` are its alertcondition()s to choose from.
+  open(
+    symbol: string,
+    price: number,
+    existing?: Alert,
+    line?: AlertLine,
+    study?: AlertStudy,
+    signals?: IndicatorAlert[],
+  ): Promise<Alert | null> {
     this.finish(null);
     this.symbol = symbol;
     this.editing = existing ?? null;
     this.line = line ?? existing?.line ?? null;
     this.study = study ?? existing?.study ?? null;
+    const script = !!this.study?.script;
+    this.signals = !this.study?.script
+      ? []
+      : (signals ?? [{ title: this.study.series[this.study.subject], message: '', seriesIndex: this.study.subject }]);
     this.level = price;
     const channel = this.line?.offset !== undefined;
     const conditions = this.line ? (channel ? CHANNEL_CONDITIONS : LINE_CONDITIONS) : LINE_CONDITIONS;
@@ -85,7 +101,11 @@ export class AlertDialog {
     const priceInput = this.field<HTMLInputElement>('price');
     priceInput.required = !this.line && !this.study;
     this.dialog.querySelector<HTMLElement>('.al-price')!.hidden = !!(this.line || this.study);
-    for (const el of this.dialog.querySelectorAll<HTMLElement>('.al-study')) el.hidden = !this.study;
+    for (const el of this.dialog.querySelectorAll<HTMLElement>('.al-study')) {
+      el.hidden = !this.study || (script && !el.classList.contains('al-when'));
+    }
+    this.dialog.querySelector<HTMLElement>('.al-script')!.hidden = !script;
+    this.dialog.querySelector<HTMLElement>('.al-condition')!.hidden = script;
     const note = this.dialog.querySelector<HTMLElement>('.al-line-note')!;
     note.hidden = !this.line && !this.study;
     if (this.study) this.fillStudy(this.study);
@@ -97,14 +117,18 @@ export class AlertDialog {
     if (!this.line && !this.study) priceInput.value = String(existing?.price ?? Number(price.toFixed(pricePrecision(price))));
     this.field<HTMLSelectElement>('repeat').value = existing?.repeat ? 'every' : 'once';
     this.field<HTMLInputElement>('message').value = existing?.message ?? '';
+    this.suggested = '';
+    if (script && !existing) this.suggestMessage();
     this.dialog.showModal();
-    if (this.study) this.field<HTMLSelectElement>('subject').focus();
+    if (script) this.field<HTMLSelectElement>('signal').focus();
+    else if (this.study) this.field<HTMLSelectElement>('subject').focus();
     else if (this.line) condition.focus();
     else priceInput.select();
     return new Promise((resolve) => (this.resolve = resolve));
   }
 
   private fillStudy(study: AlertStudy) {
+    if (study.script) return this.fillSignals(study);
     const subject = this.field<HTMLSelectElement>('subject');
     subject.replaceChildren(
       ...study.series.map((name, i) => new Option(study.series.length > 1 ? `${study.label} ${name}` : study.label, String(i))),
@@ -117,6 +141,25 @@ export class AlertDialog {
     const hours = study.hours === 'regular' ? ', regular hours' : study.hours === 'extended' ? ', extended hours' : '';
     this.dialog.querySelector<HTMLElement>('.al-line-note')!.textContent =
       `Checked on ${intervalName(study.interval)} bars${hours}, on the server, so it fires with the browser closed.`;
+  }
+
+  private fillSignals(study: AlertStudy) {
+    const signal = this.field<HTMLSelectElement>('signal');
+    signal.replaceChildren(...this.signals.map((s) => new Option(s.title, String(s.seriesIndex))));
+    signal.value = String(study.subject);
+    if (signal.selectedIndex < 0) signal.selectedIndex = 0;
+    this.field<HTMLSelectElement>('when').value = study.onClose ? 'close' : 'tick';
+    const hours = study.hours === 'regular' ? ', regular hours' : study.hours === 'extended' ? ', extended hours' : '';
+    this.dialog.querySelector<HTMLElement>('.al-line-note')!.textContent =
+      `Fires when the script's signal turns on. Checked on ${intervalName(study.interval)} bars${hours}, on the server, so it fires with the browser closed.`;
+  }
+
+  // Offers the script's own alert message, unless the user has written one.
+  private suggestMessage() {
+    const message = this.field<HTMLInputElement>('message');
+    const next = this.signals.find((s) => String(s.seriesIndex) === this.field<HTMLSelectElement>('signal').value)?.message ?? '';
+    if (message.value.trim() === '' || message.value === this.suggested) message.value = next;
+    this.suggested = next;
   }
 
   // Something is always compared with something else: price can only be compared with the indicator's series.
@@ -141,6 +184,8 @@ export class AlertDialog {
   }
 
   private studyFromForm(draft: AlertStudy): AlertStudy | null {
+    const onClose = this.field<HTMLSelectElement>('when').value === 'close';
+    if (draft.script) return { ...draft, subject: Number(this.field<HTMLSelectElement>('signal').value), target: -1, value: 0.5, onClose };
     const subject = Number(this.field<HTMLSelectElement>('subject').value);
     const target = Number(this.field<HTMLSelectElement>('target').value);
     const input = this.field<HTMLInputElement>('value');

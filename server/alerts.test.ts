@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Alert, AlertStudy } from '../shared/alerts.ts';
+import { hashScript } from '../shared/scripts.ts';
 import type { Candle } from '../src/data/types.ts';
 import type { BarFeed } from '../src/studyAlerts.ts';
 import { AlertService } from './alertService.ts';
@@ -48,6 +49,20 @@ const rsiStudy: AlertStudy = {
   value: 10,
   interval: '1m',
   onClose: false,
+};
+
+const SCRIPT = '//@version=5\nindicator("Above")\nplot(close)\nalertcondition(close > 10, "Above 10", "Close is above 10")\n';
+const scriptStudy: AlertStudy = {
+  id: 'script:abc',
+  params: {},
+  label: 'Above',
+  series: ['Plot', 'Above 10'],
+  subject: 1,
+  target: -1,
+  value: 0.5,
+  interval: '1m',
+  onClose: false,
+  script: hashScript(SCRIPT),
 };
 
 function fakeBars(history: Candle[]) {
@@ -179,6 +194,25 @@ describe('AlertService', () => {
     s.close();
   });
 
+  it('runs script alerts once the browser has sent the script, and drops scripts no alert uses', async () => {
+    const candle = (i: number, close: number): Candle => ({ time: i * 60_000, open: close, high: close, low: close, close, volume: 1 });
+    const { bars, push } = fakeBars([candle(0, 8), candle(1, 8), candle(2, 8)]);
+    const { s, dataDir } = service(tempDir(), bars);
+    const hash = scriptStudy.script!;
+    s.replace([alert({ condition: 'crossUp', price: 0.5, study: scriptStudy })]);
+    expect(s.missingScripts()).toEqual([hash]);
+    expect(() => s.addScript(hash, `${SCRIPT} `)).toThrow("doesn't match");
+    s.addScript(hash, SCRIPT);
+    expect(s.missingScripts()).toEqual([]);
+    await vi.waitFor(() => expect(s.snapshot().values).toEqual({ a1: 0 }));
+    push(candle(2, 20));
+    expect(s.snapshot().log[0]).toMatchObject({ text: 'BTCUSDT Above: Above 10', price: 20 });
+    s.replace([]);
+    await s.flush();
+    expect(JSON.parse(readFileSync(join(dataDir, 'scripts.json'), 'utf8'))).toEqual({});
+    s.close();
+  });
+
   it('forgets the last price of symbols it stops watching', () => {
     const { s, sources } = service();
     s.replace([alert()]);
@@ -243,6 +277,24 @@ describe('alerts API', () => {
     const stored = ((await (await fetch(`${base}/api/alerts`)).json()) as { alerts: Alert[] }).alerts[0];
     expect(stored.study).toEqual(rsiStudy);
     expect((await put(base, [alert({ study: { ...rsiStudy, subject: 5 } })])).status).toBe(400);
+  });
+
+  it('asks for the scripts its alerts run and accepts only the text that matches', async () => {
+    const { base } = await start();
+    const hash = scriptStudy.script!;
+    const res = await put(base, [alert({ condition: 'crossUp', price: 0.5, study: scriptStudy })]);
+    expect(((await res.json()) as { missingScripts: string[] }).missingScripts).toEqual([hash]);
+    const upload = (h: string, source: unknown) =>
+      fetch(`${base}/api/scripts/${h}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ source }) });
+    expect((await upload(hash, 'plot(close)')).status).toBe(400);
+    expect((await upload(hashScript('nonsense('), 'nonsense(')).status).toBe(422);
+    expect((await upload(hash, SCRIPT)).status).toBe(200);
+    expect((await fetch(`${base}/api/scripts/${hash}`)).status).toBe(405);
+    const again = await put(base, [alert({ condition: 'crossUp', price: 0.5, study: scriptStudy })]);
+    expect(((await again.json()) as { missingScripts: string[] }).missingScripts).toEqual([]);
+    expect((await put(base, [alert({ study: { ...scriptStudy, script: 'nope' } })])).status).toBe(400);
+    expect((await put(base, [alert({ study: { ...scriptStudy, script: undefined } })])).status).toBe(400);
+    expect((await put(base, [alert({ study: { ...scriptStudy, target: 0 } })])).status).toBe(400);
   });
 
   it('stores push subscriptions and serves the key', async () => {

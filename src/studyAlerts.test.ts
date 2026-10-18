@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { describeAlert, isAlert, seriesTriggered, type Alert, type AlertStudy } from './alerts';
+import { describeAlert, isAlert, seriesTriggered, studyText, type Alert, type AlertStudy } from './alerts';
 import type { Candle, ConnectionState } from './data/types';
 import { StudyAlerts, type BarFeed } from './studyAlerts';
 
@@ -51,6 +51,15 @@ describe('seriesTriggered', () => {
     expect(seriesTriggered('cross', 3, 2, 4, 2)).toBe(false);
     expect(seriesTriggered('above', NaN, NaN, 5, 4)).toBe(true);
     expect(seriesTriggered('crossUp', NaN, 2, 3, 2)).toBe(false);
+  });
+});
+
+describe('studyText', () => {
+  it('keeps what an alert may carry and drops the rest', () => {
+    expect(studyText('Buy ▲ signal: "strong"')).toBe('Buy signal strong');
+    expect(studyText('RSI(14) > 70 %')).toBe('RSI(14) 70 %');
+    expect(studyText('★★★')).toBe('Alert');
+    expect(studyText('x'.repeat(50))).toHaveLength(40);
   });
 });
 

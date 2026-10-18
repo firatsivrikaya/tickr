@@ -1,5 +1,5 @@
 import './styles.css';
-import { CONDITIONS, type Alert, type AlertEvent, type AlertLine, type AlertStudy, type LineReach } from './alerts';
+import { CONDITIONS, studyText, type Alert, type AlertEvent, type AlertLine, type AlertStudy, type LineReach } from './alerts';
 import { AlertSync } from './alertSync';
 import type { ChartContextInfo, ChartType } from './chart/Chart';
 import {
@@ -20,14 +20,14 @@ import { darkTheme, lightTheme } from './chart/theme';
 import type { ZonePreference } from './chart/timeZone';
 import { CandleCache } from './data/candleCache';
 import { createFeeds } from './data/feeds';
-import { INDICES, indexInfo, indexSymbol } from './data/indices';
+import { INDICES, indexEtf, indexInfo, indexSymbol } from './data/indices';
 import { ScriptLibrary, scriptIndicatorId, type UserScript } from './scripts';
 import { hashScript } from '../shared/scripts';
 import type { Ticker } from './data/types';
 import { extendedQuote, marketState } from './data/marketHours';
 import { intervalLabel, intervalMs, intervalName, parseInterval, type Interval } from './data/intervals';
 import { INDEX_EXCHANGE, parseSymbol, qualify, symbolId } from './data/symbols';
-import { defaultParams, indicatorById, seriesOf, type IndicatorInstance } from './indicators/registry';
+import { defaultParams, indicatorById, seriesOf, type IndicatorAlert, type IndicatorInstance } from './indicators/registry';
 import { LAYOUTS, MAX_PANES, areaName, layoutIcon, paneCount, planClose, planDrop, zoneAt, type DropZone } from './layouts';
 import { Pane, type PaneHost } from './pane';
 import {
@@ -224,9 +224,11 @@ let warmUpRun = 0;
 function scheduleWarmUp() {
   clearTimeout(warmUpTimer);
   const run = ++warmUpRun;
-  warmUpTimer = setTimeout(() => {
+  warmUpTimer = setTimeout(async () => {
     const pane = active();
-    const queue = [...new Set(settings.watchlists.flatMap((l) => l.symbols))].slice(0, WARM_UP_LIMIT);
+    const stocksDown = (await stocks.problem().catch(() => null)) !== null;
+    const servable = (s: string) => !stocksDown || (parseSymbol(s).market !== 'us' && !indexEtf(s));
+    const queue = [...new Set(settings.watchlists.flatMap((l) => l.symbols))].filter(servable).slice(0, WARM_UP_LIMIT);
     const worker = async () => {
       for (let symbol = queue.shift(); symbol && run === warmUpRun; symbol = queue.shift()) await pane.prefetch(symbol);
     };
@@ -916,15 +918,29 @@ function studyDraft(pane: Pane, inst: IndicatorInstance): AlertStudy | null {
 }
 
 function studyAlertItems(pane: Pane, inst: IndicatorInstance): MenuItem[] {
-  // The server evaluates indicator alerts from the built-in catalog; it doesn't have the user's scripts.
-  if (inst.id.startsWith('script:')) return [];
   const draft = studyDraft(pane, inst);
   if (!draft) return [];
-  return [{ label: `Add alert on ${draft.label}…`, action: () => void createStudyAlert(pane, draft) }];
+  if (!inst.id.startsWith('script:')) {
+    return [{ label: `Add alert on ${draft.label}…`, action: () => void createStudyAlert(pane, draft) }];
+  }
+  const script = scripts.get(inst.id.slice('script:'.length));
+  const signals = indicatorById(inst.id)?.alerts;
+  if (!script || !signals?.length) return [];
+  const scriptDraft: AlertStudy = {
+    ...draft,
+    label: studyText(draft.label, 'Script'),
+    series: draft.series.map((name) => studyText(name)),
+    subject: signals[0].seriesIndex,
+    target: -1,
+    value: 0.5,
+    script: hashScript(script.source),
+  };
+  const named = signals.map((s) => ({ ...s, title: studyText(s.title) }));
+  return [{ label: `Add alert on ${draft.label}…`, action: () => void createStudyAlert(pane, scriptDraft, named) }];
 }
 
-async function createStudyAlert(pane: Pane, draft: AlertStudy) {
-  const alert = await alertDialog.open(pane.symbol, draft.value ?? 0, undefined, undefined, draft);
+async function createStudyAlert(pane: Pane, draft: AlertStudy, signals?: IndicatorAlert[]) {
+  const alert = await alertDialog.open(pane.symbol, draft.value ?? 0, undefined, undefined, draft, signals);
   if (!alert) return;
   setAlerts([...alerts, alert]);
   void ensureNotificationPermission().then(() => alertSync.enablePush());

@@ -246,6 +246,13 @@ const STUDY_ID = /^[a-z0-9]{1,24}$/;
 const SCRIPT_ID = /^script:[a-z0-9]{1,24}$/;
 const MAX_SERIES = 64;
 const STUDY_TEXT = /^[\w %.,()+\-\u2212/]{1,40}$/;
+
+// Fits a name from a user script into what an alert may carry, dropping characters outside STUDY_TEXT.
+export function studyText(name: string, fallback = 'Alert') {
+  const text = name.replace(/[^\w %.,()+\-\u2212/]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40).trim();
+  return text || fallback;
+}
+
 const INTERVAL = /^[1-9]\d{0,5}[smhdwM]$/;
 const index = (v: unknown, max: number): v is number => Number.isInteger(v) && (v as number) >= -1 && (v as number) < max;
 

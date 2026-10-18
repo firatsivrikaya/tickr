@@ -253,11 +253,12 @@
         <h3></h3>
         <p class="al-line-note" hidden></p>
         <label class="al-study" hidden>Watch<select name="subject"></select></label>
-        <label>Condition<select name="condition"></select></label>
+        <label class="al-script" hidden>Signal<select name="signal"></select></label>
+        <label class="al-condition">Condition<select name="condition"></select></label>
         <label class="al-study" hidden>Compared with<select name="target"></select></label>
         <label class="al-study al-value" hidden>Value<input name="value" type="number" step="any" /></label>
         <label class="al-price">Price<input name="price" type="number" step="any" min="0" required /></label>
-        <label class="al-study" hidden>
+        <label class="al-study al-when" hidden>
           Check
           <select name="when"><option value="close">Once per bar close</option><option value="tick">On every tick</option></select>
         </label>
