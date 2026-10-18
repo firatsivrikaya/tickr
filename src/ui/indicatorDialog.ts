@@ -1,6 +1,7 @@
 import { newId } from '../chart/drawings';
 import { INDICATORS, POPULAR, defaultParams, indicatorById, type IndicatorDef, type IndicatorInstance } from '../indicators/registry';
 import type { IndicatorTemplate } from '../store';
+import { escapeHtml } from './html';
 
 export interface IndicatorDialogOptions {
   get(): IndicatorInstance[];
@@ -11,6 +12,11 @@ export interface IndicatorDialogOptions {
     save(): Promise<void>;
     apply(template: IndicatorTemplate): void;
     remove(template: IndicatorTemplate): void;
+  };
+  scripts: {
+    list(): { id: string; indicatorId: string; name: string; broken: boolean }[];
+    create(): void;
+    edit(id: string): void;
   };
 }
 
@@ -34,7 +40,11 @@ export class IndicatorDialog {
       if (first) this.add(first.dataset.add!);
     });
     this.catalogEl.addEventListener('click', (e) => {
-      const row = (e.target as HTMLElement).closest<HTMLElement>('[data-add]');
+      const target = e.target as HTMLElement;
+      const edit = target.closest<HTMLElement>('[data-edit-script]');
+      if (edit) return this.opts.scripts.edit(edit.dataset.editScript!);
+      if (target.closest('[data-new-script]')) return this.opts.scripts.create();
+      const row = target.closest<HTMLElement>('[data-add]');
       if (row) this.add(row.dataset.add!);
     });
     this.activeEl.addEventListener('click', (e) => void this.onActiveClick(e.target as HTMLElement));
@@ -54,6 +64,12 @@ export class IndicatorDialog {
 
   get isOpen() {
     return this.dialog.open;
+  }
+
+  refresh() {
+    if (!this.dialog.open) return;
+    this.renderActive();
+    this.renderCatalog();
   }
 
   private add(id: string) {
@@ -104,7 +120,7 @@ export class IndicatorDialog {
       const inputs = def.inputs
         .map(
           (input) =>
-            `<label>${input.label}<input type="number" data-uid="${inst.uid}" data-key="${input.key}" ` +
+            `<label>${escapeHtml(input.label)}<input type="number" data-uid="${inst.uid}" data-key="${escapeHtml(input.key)}" ` +
             `value="${params[input.key]}" step="${input.step ?? 1}" min="${input.min ?? ''}" max="${input.max ?? ''}" /></label>`,
         )
         .join('');
@@ -163,14 +179,31 @@ export class IndicatorDialog {
       matches.filter((d) => d.group === g),
     ]);
     if (!q) sections.unshift(['Popular', POPULAR.map(indicatorById).filter((d) => d !== undefined)]);
-    this.catalogEl.innerHTML = matches.length
-      ? sections
-          .map(
-            ([title, defs]) =>
-              `<h4>${title}</h4>` +
-              defs.map((d) => `<button class="ind-item" data-add="${d.id}"><span>${d.name}</span></button>`).join(''),
-          )
-          .join('')
-      : '<p class="ind-empty">No matches</p>';
+    const scripts = this.opts.scripts.list().filter((s) => !q || s.name.toLowerCase().includes(q));
+    const mine =
+      !q || scripts.length
+        ? '<h4>My scripts</h4>' +
+          scripts
+            .map(
+              (s) =>
+                `<div class="ind-script"><button class="ind-item" data-add="${escapeHtml(s.indicatorId)}" ${s.broken ? 'disabled' : ''}>` +
+                `<span>${escapeHtml(s.name)}${s.broken ? ' · needs a fix' : ''}</span></button>` +
+                `<button class="icon-btn" data-edit-script="${escapeHtml(s.id)}" title="Edit script" aria-label="Edit ${escapeHtml(s.name)}">` +
+                '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 2.5l3 3-8 8H2.5v-3z" /></svg></button></div>',
+            )
+            .join('') +
+          (q ? '' : '<button class="ind-item ind-new" data-new-script><span>New script… (paste a Pine Script indicator)</span></button>')
+        : '';
+    this.catalogEl.innerHTML =
+      matches.length || mine
+        ? mine +
+          sections
+            .map(
+              ([title, defs]) =>
+                `<h4>${title}</h4>` +
+                defs.map((d) => `<button class="ind-item" data-add="${escapeHtml(d.id)}"><span>${escapeHtml(d.name)}</span></button>`).join(''),
+            )
+            .join('')
+        : '<p class="ind-empty">No matches</p>';
   }
 }

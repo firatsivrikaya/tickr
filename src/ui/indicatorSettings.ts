@@ -1,4 +1,5 @@
 import { defaultParams, indicatorById, seriesOf, type IndicatorInstance, type SeriesOverride } from '../indicators/registry';
+import { escapeHtml } from './html';
 
 type Tab = 'inputs' | 'style';
 
@@ -121,7 +122,7 @@ export class IndicatorSettings {
       this.body.innerHTML = def.inputs
         .map(
           (i) =>
-            `<label class="is-field"><span>${i.label}</span><input type="number" data-param="${i.key}" value="${params[i.key]}" ` +
+            `<label class="is-field"><span>${escapeHtml(i.label)}</span><input type="number" data-param="${escapeHtml(i.key)}" value="${params[i.key]}" ` +
             `step="${i.step ?? 1}" min="${i.min ?? ''}" max="${i.max ?? ''}" /></label>`,
         )
         .join('');
@@ -129,9 +130,11 @@ export class IndicatorSettings {
     }
 
     const series = seriesOf(def, params);
-    this.body.innerHTML = series.length
+    const shown = series.some((s) => !s.hidden);
+    this.body.innerHTML = shown
       ? series
           .map((s, k) => {
+            if (s.hidden) return '';
             const o = draft.styles?.[k];
             const width = o?.width ?? 1.5;
             const widths = [1, 1.5, 2, 3, 4]
@@ -139,7 +142,7 @@ export class IndicatorSettings {
               .join('');
             return (
               `<div class="is-field is-style"><label class="is-check"><input type="checkbox" data-series="${k}" data-field="hidden" ` +
-              `${o?.hidden ? '' : 'checked'} /><span>${s.label}</span></label>` +
+              `${o?.hidden ? '' : 'checked'} /><span>${escapeHtml(s.label)}</span></label>` +
               `<input type="color" data-series="${k}" data-field="color" value="${toHex(o?.color ?? s.color)}" />` +
               (s.style && s.style !== 'line' ? '<span></span>' : `<select data-series="${k}" data-field="width">${widths}</select>`) +
               '</div>'

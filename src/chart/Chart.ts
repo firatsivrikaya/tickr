@@ -399,7 +399,7 @@ export class Chart {
       const def = indicatorById(inst.id);
       if (!def) continue;
       const params = { ...defaultParams(def), ...inst.params };
-      const key = `${inst.uid}:${JSON.stringify(params)}`;
+      const key = `${inst.uid}:${def.revision ?? 0}:${JSON.stringify(params)}`;
       let active = existing.get(key);
       if (!active) {
         active = { key, uid: inst.uid, inst, runner: new StudyRunner(def, params, this.context) };
@@ -1816,9 +1816,10 @@ export class Chart {
     return { header, rows };
   }
 
+  // Series an indicator declares hidden (a script's alert conditions, fill helpers) are computed but never drawn.
   private styleOf(a: ActiveIndicator, k: number) {
     const o = a.inst.styles?.[k];
-    return { color: o?.color, width: o?.width ?? 1.5, hidden: !!o?.hidden };
+    return { color: o?.color, width: o?.width ?? 1.5, hidden: !!o?.hidden || !!a.runner.series[k]?.hidden };
   }
 
   private hitIndicator(x: number, y: number): string | undefined {

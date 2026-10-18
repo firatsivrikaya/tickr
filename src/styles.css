@@ -1847,6 +1847,124 @@ select option {
   width: min(420px, calc(100% - 32px));
 }
 
+.script-dialog {
+  width: min(820px, calc(100% - 32px));
+}
+
+.se-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-right: 16px;
+}
+
+.se-top .is-title {
+  flex: 1;
+}
+
+.se-licence {
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: help;
+}
+
+.se-licence.ok {
+  background: color-mix(in srgb, var(--up) 15%, transparent);
+  color: var(--up);
+}
+
+.se-licence.warn {
+  background: color-mix(in srgb, #e0a030 18%, transparent);
+  color: var(--text);
+}
+
+.se-name-row {
+  display: grid;
+  grid-template-columns: 60px 1fr;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.se-name {
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--field-border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.se-code {
+  display: block;
+  width: calc(100% - 32px);
+  height: min(52vh, 460px);
+  margin: 10px 16px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--field-border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  tab-size: 4;
+  white-space: pre;
+  resize: vertical;
+}
+
+.se-status {
+  max-height: 140px;
+  padding: 8px 16px;
+  overflow-y: auto;
+  font-size: 12px;
+}
+
+.se-status .se-head {
+  margin: 0 0 4px;
+  color: var(--muted);
+}
+
+.se-status .se-head.error {
+  color: var(--down);
+}
+
+.se-status ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.se-status li {
+  padding: 3px 4px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.se-status li:hover {
+  background: var(--hover);
+}
+
+.se-status li.warning {
+  color: var(--muted);
+}
+
+.se-at {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-weight: 600;
+}
+
+.btn[hidden],
+.icon-btn[hidden] {
+  display: none;
+}
+
+.btn.danger-text {
+  color: var(--down);
+}
+
 .shortcuts-dialog {
   width: min(720px, calc(100% - 32px));
 }
@@ -2117,6 +2235,28 @@ select option {
 
 .ind-templates .btn {
   height: 26px;
+}
+
+.ind-script {
+  display: flex;
+  align-items: center;
+}
+
+.ind-script .ind-item {
+  flex: 1;
+}
+
+.ind-script .icon-btn {
+  color: var(--muted);
+}
+
+.ind-item.ind-new {
+  color: var(--accent);
+}
+
+.ind-item:disabled {
+  color: var(--muted);
+  cursor: default;
 }
 
 .ind-empty {

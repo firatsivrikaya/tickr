@@ -366,6 +366,29 @@
       </footer>
     </dialog>
 
+    <dialog id="script-editor" class="search script-dialog" aria-labelledby="script-editor-title">
+      <div class="se-top">
+        <h3 id="script-editor-title" class="is-title">New script</h3>
+        <span class="se-licence" hidden></span>
+      </div>
+      <label class="se-name-row">Name<input class="se-name" type="text" autocomplete="off" spellcheck="false" placeholder="Taken from the script's title" /></label>
+      <textarea
+        class="se-code"
+        spellcheck="false"
+        autocomplete="off"
+        aria-label="Script source"
+        placeholder="//@version=5&#10;indicator(&quot;My indicator&quot;, overlay = true)&#10;plot(ta.ema(close, 21))"
+      ></textarea>
+      <div class="se-status" role="status"></div>
+      <footer class="is-footer">
+        <button class="btn danger-text" data-act="delete" hidden>Delete</button>
+        <span class="spacer"></span>
+        <button class="btn" data-act="cancel">Cancel</button>
+        <button class="btn" data-act="save">Save</button>
+        <button class="btn primary" data-act="add">Save and add to chart</button>
+      </footer>
+    </dialog>
+
     <template id="pane-template">
       <div class="pane">
         <div class="chart"></div>

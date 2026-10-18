@@ -19,6 +19,7 @@ import type { LegendAction } from './chart/legend';
 import { darkTheme, lightTheme } from './chart/theme';
 import type { ZonePreference } from './chart/timeZone';
 import { createFeeds } from './data/feeds';
+import { ScriptLibrary, scriptIndicatorId, type UserScript } from './scripts';
 import type { Ticker } from './data/types';
 import { extendedQuote, marketState } from './data/marketHours';
 import { intervalLabel, intervalMs, intervalName, parseInterval, type Interval } from './data/intervals';
@@ -49,6 +50,7 @@ import { IndicatorSettings } from './ui/indicatorSettings';
 import { chime, desktopNotify, ensureNotificationPermission, toast, undoToast } from './ui/notify';
 import { promptDialog } from './ui/prompt';
 import { Screener } from './ui/screener';
+import { ScriptEditor } from './ui/scriptEditor';
 import { SymbolSearch } from './ui/symbolSearch';
 import { SYMBOL_DRAG_TYPE, Watchlist } from './ui/watchlist';
 
@@ -685,9 +687,55 @@ function deleteTemplate(template: IndicatorTemplate) {
   });
 }
 
+const scripts = new ScriptLibrary();
+const scriptEditor = new ScriptEditor($<HTMLDialogElement>('#script-editor'), scripts, {
+  onSaved: (script, addToChart) => {
+    const def = indicatorById(scriptIndicatorId(script.id));
+    if (addToChart && def) {
+      active().setIndicators([...active().settings.indicators, { uid: newId(), id: def.id, params: defaultParams(def) }]);
+    }
+    rebuildScriptIndicators();
+    indicators.refresh();
+  },
+  onDelete: (script) => deleteScript(script),
+});
+
+// A saved or edited script replaces its definition, so every chart showing it is rebuilt.
+function rebuildScriptIndicators() {
+  for (const p of panes) p.setIndicators(p.settings.indicators);
+}
+
+function deleteScript(script: UserScript) {
+  const id = scriptIndicatorId(script.id);
+  const before = panes.map((p) => [p, p.settings.indicators] as const);
+  scripts.remove(script.id);
+  for (const p of panes) p.setIndicators(p.settings.indicators.filter((i) => i.id !== id));
+  indicators.refresh();
+  undoToast(`Deleted script ${script.name}`, () =>
+    void scripts.restore(script).then(() => {
+      for (const [p, list] of before) if (panes.includes(p)) p.setIndicators(list);
+      indicators.refresh();
+    }),
+  );
+}
+
 const indicators = new IndicatorDialog($<HTMLDialogElement>('#indicators'), {
   get: () => active().settings.indicators,
   set: (list) => active().setIndicators(list),
+  scripts: {
+    list: () =>
+      scripts.scripts.map((s) => ({
+        id: s.id,
+        indicatorId: scriptIndicatorId(s.id),
+        name: s.name,
+        broken: !!scripts.errorsOf(s.id),
+      })),
+    create: () => scriptEditor.open(),
+    edit: (id) => {
+      const script = scripts.get(id);
+      if (script) scriptEditor.open(script);
+    },
+  },
   templates: { list: () => templates, save: saveTemplate, apply: applyTemplate, remove: deleteTemplate },
   volume: {
     get: () => settings.volume,
@@ -837,6 +885,8 @@ function studyDraft(pane: Pane, inst: IndicatorInstance): AlertStudy | null {
 }
 
 function studyAlertItems(pane: Pane, inst: IndicatorInstance): MenuItem[] {
+  // The server evaluates indicator alerts from the built-in catalog; it doesn't have the user's scripts.
+  if (inst.id.startsWith('script:')) return [];
   const draft = studyDraft(pane, inst);
   if (!draft) return [];
   return [{ label: `Add alert on ${draft.label}…`, action: () => void createStudyAlert(pane, draft) }];
@@ -1445,3 +1495,7 @@ if (linkedSymbol && !linkedSymbol.includes(':')) void openLinkedTicker(linkedSym
 applyMagnet();
 setDrawingsVisible(!settings.drawingsHidden);
 void alertSync.start();
+void scripts.start().then(() => {
+  if (scripts.scripts.length) rebuildScriptIndicators();
+  indicators.refresh();
+});

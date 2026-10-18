@@ -124,6 +124,8 @@ export interface IndicatorDef {
   autoscale?: boolean;
   profile?: boolean;
   alerts?: IndicatorAlert[];
+  // Changes when a definition is replaced under the same id (an edited script), so charts rebuild it.
+  revision?: number;
   create(p: Params, ctx: ComputeContext): Study;
 }
 
@@ -1181,7 +1183,13 @@ const LEVELS: IndicatorDef[] = [
 
 export const INDICATORS: IndicatorDef[] = [...MOVING_AVERAGES, ...TREND_AND_BANDS, ...MOMENTUM, ...VOLUME, ...PROFILES, ...VOLATILITY, ...LEVELS];
 
-export const indicatorById = (id: string) => INDICATORS.find((d) => d.id === id);
+// Definitions added at run time: the user's scripts, compiled by the Pine-compatible engine.
+const registered = new Map<string, IndicatorDef>();
+export const registerIndicator = (def: IndicatorDef) => void registered.set(def.id, def);
+export const unregisterIndicator = (id: string) => void registered.delete(id);
+export const registeredIndicators = () => [...registered.values()];
+
+export const indicatorById = (id: string) => registered.get(id) ?? INDICATORS.find((d) => d.id === id);
 
 export const POPULAR = ['ema', 'sma', 'vwap', 'bb', 'supertrend', 'rsi', 'macd', 'atr'];
 

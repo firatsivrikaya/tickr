@@ -19,6 +19,10 @@ Any interval works: type a number on the chart (`5`, `45m`, `90s`, `4h`, `1D`, `
 
 All watchlists are stacked in the sidebar as collapsible sections. Drag a list by its header to reorder lists. Drag a symbol to another list to move it (hold Ctrl or Alt to copy), drag within a list to reorder, or onto a chart to open or split it. Collapsed lists don't stream live prices.
 
+## Scripts
+
+tickr runs Pine Script–compatible indicators with its own engine, written from scratch with no dependencies and nothing from TradingView. Open **Indicators → New script…**, paste an open-licensed community indicator (Pine v4–v6) or write your own, and add it to the chart. The editor checks the script as you type, points at the line of any problem, and shows the licence it finds in the header: only use scripts whose licence lets you, such as MPL-2.0, and keep their notice. Supported: the core language (variables, `var`, history `x[1]`, `if`/`for`/`while`/`switch`, user functions, arrays), about 50 `ta.*` functions, `math`, `str`, `color`, every `input.*`, and `plot`/`plotshape`/`hline`/`fill`. Other symbols or timeframes (`request.security`), strategies, and drawings or tables are not supported; the editor says so.
+
 ## Layouts and templates
 
 Drag a symbol from the watchlist onto a chart: drop it in the middle to switch that chart, or near an edge to split off a new chart on that side (up to 16 charts, with the layout chosen to match). Save any chart setup (layout, symbols, intervals, indicators, sync options) from the layout menu and switch between as many as you like. The open layout saves itself as you work. Indicator sets can be saved as templates in the Indicators dialog and applied to any chart in one click.
