@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Candle } from '../data/types';
 import { utcDay } from '../data/sessions';
+import { bundledDefs } from '../pine/testkit';
 import { INDICATORS, defaultParams, type ComputeContext } from './registry';
 import { StudyRunner } from './runner';
 
@@ -28,11 +29,13 @@ function ticksFor(c: Candle): Candle[] {
 
 const ctx: ComputeContext = { intervalMs: 3_600_000, sessionOf: utcDay };
 
+const ALL = [...INDICATORS, ...bundledDefs()];
+
 describe('incremental updates match a full recompute', () => {
   const candles = randomCandles(700);
   const start = 400;
 
-  for (const def of INDICATORS) {
+  for (const def of ALL) {
     it(def.id, () => {
       const params = defaultParams(def);
       const full = new StudyRunner(def, params, ctx);
@@ -56,7 +59,7 @@ describe('incremental updates match a full recompute', () => {
   }
 
   it('produces values for every indicator', () => {
-    for (const def of INDICATORS.filter((d) => !d.profile)) {
+    for (const def of ALL.filter((d) => !d.profile)) {
       const r = new StudyRunner(def, defaultParams(def), ctx);
       r.reset(candles);
       const defined = r.series.some((s) => s.values.some(Number.isFinite)) || r.markers.length > 0;

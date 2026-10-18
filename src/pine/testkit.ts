@@ -3,6 +3,7 @@ import type { Candle } from '../data/types';
 import { utcDay } from '../data/sessions';
 import { defaultParams, type ComputeContext, type IndicatorDef, type Params } from '../indicators/registry.ts';
 import { StudyRunner } from '../indicators/runner.ts';
+import { BUNDLED_SCRIPTS } from './bundled.ts';
 import { compile, type CompiledScript, type PineError } from './index.ts';
 
 export const ctx: ComputeContext = { intervalMs: 3_600_000, sessionOf: utcDay };
@@ -70,3 +71,6 @@ export function expectStreamingMatches(def: IndicatorDef, candles: Candle[], sta
   expect(live.markers).toEqual(full.markers);
   expect(live.tipMarkers).toEqual(full.tipMarkers);
 }
+
+// The community scripts tickr ships, compiled the way the app registers them.
+export const bundledDefs = (): IndicatorDef[] => BUNDLED_SCRIPTS.map((b) => script(b.source).def(`script:${b.id}`));

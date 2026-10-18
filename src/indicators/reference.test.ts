@@ -6,10 +6,9 @@ import btcCandles from './fixtures/btcusdt-1h.json';
 import btcReference from './fixtures/reference-btcusdt-1h.json';
 import dogeCandles from './fixtures/dogeusdt-1d.json';
 import dogeReference from './fixtures/reference-dogeusdt-1d.json';
-import { BUNDLED_SCRIPTS } from '../pine/bundled';
-import { compile } from '../pine/index';
+import { bundledDefs } from '../pine/testkit';
 import { volumeProfile } from './profile';
-import { INDICATORS, defaultParams, type IndicatorDef } from './registry';
+import { INDICATORS, defaultParams } from './registry';
 import { StudyRunner } from './runner';
 
 interface Reference {
@@ -28,18 +27,15 @@ function closeEnough(ours: number, ref: number, scale: number) {
   return Math.abs(ours - ref) <= 1e-8 * Math.max(Math.abs(ours), Math.abs(ref), 1e-6 * scale, 1e-12);
 }
 
-const bundled = BUNDLED_SCRIPTS.map((b): IndicatorDef => {
-  const result = compile(b.source);
-  if (!result.ok) throw new Error(`${b.id} doesn't compile: ${result.errors[0].message}`);
-  return result.script.def(`script:${b.id}`);
-});
+const bundled = bundledDefs();
 
 describe.each(datasets)('indicators match TA-Lib and reference formulas on $name', ({ candles: fx, reference }) => {
   const candles: Candle[] = fx.rows.map(([time, open, high, low, close, volume]) => ({ time, open, high, low, close, volume }));
   const ctx = { intervalMs: intervalMs(fx.interval), sessionOf: utcDay };
 
   it.each([...INDICATORS, ...bundled].map((d) => [d.id, d] as const))('%s', (id, def) => {
-    expect(reference.sources[id], `no reference for ${id}; add it to scripts/reference/generate.py`).toBeDefined();
+    // A bundled script is its author's code; a reference is required for built-ins and checked for scripts that have one.
+    if (!bundled.includes(def)) expect(reference.sources[id], `no reference for ${id}; add it to scripts/reference/generate.py`).toBeDefined();
     const expectedProfile = reference.profiles[id];
     if (def.profile) {
       const p = volumeProfile(candles, 0, candles.length - 1, expectedProfile.rows, expectedProfile.valueArea)!;
