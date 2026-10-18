@@ -687,7 +687,12 @@ class Compiler {
         fn = (f) => eq(l(f), r(f));
         break;
       case '!=':
-        fn = (f) => !eq(l(f), r(f));
+        // A comparison is a bool, and Pine bools are never na: with an na side it is false, not "unequal".
+        fn = (f) => {
+          const a = l(f);
+          const b = r(f);
+          return !isNa(a) && !isNa(b) && !eq(a, b);
+        };
         break;
       case '<':
         fn = (f) => num(l(f)) < num(r(f));
@@ -1208,6 +1213,7 @@ class Compiler {
     const text = fns[6] ?? (name === 'plotchar' ? this.konst(this.constString(fns[2], '★')) : null);
     const up = UP_SHAPES.has(shape);
     const absolute = location === 'location.absolute';
+    const dot = absolute && shape === 'shape.circle';
     const below = location === 'location.belowbar' || location === 'location.bottom';
     const { rt } = this;
     return (f) => {
@@ -1222,7 +1228,7 @@ class Compiler {
       };
       const t = text?.(f);
       const b = back(f);
-      rt.mark(Object.assign(marker, b ? { back: b } : {}, typeof t === 'string' && t !== '' ? { text: t } : {}));
+      rt.mark(Object.assign(marker, b ? { back: b } : {}, dot ? { dot } : {}, typeof t === 'string' && t !== '' ? { text: t } : {}));
       return NA;
     };
   }

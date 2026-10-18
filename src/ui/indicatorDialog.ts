@@ -1,5 +1,13 @@
 import { newId } from '../chart/drawings';
-import { INDICATORS, POPULAR, defaultParams, indicatorById, type IndicatorDef, type IndicatorInstance } from '../indicators/registry';
+import {
+  INDICATORS,
+  POPULAR,
+  defaultParams,
+  indicatorById,
+  registeredIndicators,
+  type IndicatorDef,
+  type IndicatorInstance,
+} from '../indicators/registry';
 import type { IndicatorTemplate } from '../store';
 import { escapeHtml } from './html';
 
@@ -171,7 +179,9 @@ export class IndicatorDialog {
 
   private renderCatalog() {
     const q = this.input.value.trim().toLowerCase();
-    const matches = INDICATORS.filter(
+    // Bundled community scripts sit in their group with the built-ins; the user's own are listed under My scripts.
+    const catalog = [...INDICATORS, ...registeredIndicators().filter((d) => d.group !== 'Scripts')];
+    const matches = catalog.filter(
       (d) => !q || d.name.toLowerCase().includes(q) || d.id.includes(q) || d.label(defaultParams(d)).toLowerCase().includes(q),
     );
     const sections: [string, IndicatorDef[]][] = [...new Set(matches.map((d) => d.group))].map((g) => [

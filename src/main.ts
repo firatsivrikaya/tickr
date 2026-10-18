@@ -923,9 +923,9 @@ function studyAlertItems(pane: Pane, inst: IndicatorInstance): MenuItem[] {
   if (!inst.id.startsWith('script:')) {
     return [{ label: `Add alert on ${draft.label}…`, action: () => void createStudyAlert(pane, draft) }];
   }
-  const script = scripts.get(inst.id.slice('script:'.length));
+  const source = scripts.sourceOf(inst.id.slice('script:'.length));
   const signals = indicatorById(inst.id)?.alerts;
-  if (!script || !signals?.length) return [];
+  if (!source || !signals?.length) return [];
   const scriptDraft: AlertStudy = {
     ...draft,
     label: studyText(draft.label, 'Script'),
@@ -933,7 +933,7 @@ function studyAlertItems(pane: Pane, inst: IndicatorInstance): MenuItem[] {
     subject: signals[0].seriesIndex,
     target: -1,
     value: 0.5,
-    script: hashScript(script.source),
+    script: hashScript(source),
   };
   const named = signals.map((s) => ({ ...s, title: studyText(s.title) }));
   return [{ label: `Add alert on ${draft.label}…`, action: () => void createStudyAlert(pane, scriptDraft, named) }];
@@ -1288,7 +1288,7 @@ const alertSync = new AlertSync(feed, {
   onFire: (event) => notifyFired(event),
   onError: (message) => toast('Alerts', message),
   onValues: () => renderAlerts(),
-  scriptSource: (hash) => scripts.scripts.find((s) => hashScript(s.source) === hash)?.source,
+  scriptSource: (hash) => scripts.sourceByHash(hash),
 });
 let alerts: Alert[] = alertSync.alerts;
 let alertLog: AlertEvent[] = alertSync.log;

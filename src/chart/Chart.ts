@@ -1409,10 +1409,15 @@ export class Chart {
       if (m.index < from || m.index > to) continue;
       const x = time.x(m.index);
       const dir = m.position === 'above' ? -1 : 1;
-      const tip = scale.y(m.price) + dir * 6;
-      const base = tip + dir * size * 1.6;
       ctx.fillStyle = m.color;
       ctx.beginPath();
+      if (m.dot) {
+        ctx.arc(x, scale.y(m.price), size * 0.6, 0, 2 * Math.PI);
+        ctx.fill();
+        continue;
+      }
+      const tip = scale.y(m.price) + dir * 6;
+      const base = tip + dir * size * 1.6;
       ctx.moveTo(x, tip);
       ctx.lineTo(x - size, base);
       ctx.lineTo(x + size, base);

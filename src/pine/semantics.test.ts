@@ -20,6 +20,12 @@ describe('series semantics', () => {
     expect(one('x = close > 3 ? close : na\nplot(fixnan(x))')).toEqual([NaN, NaN, NaN, 4, 5, 4, 4, 4, 4, 4]);
   });
 
+  it('treats comparisons with na as false, both == and !=', () => {
+    expect(one('plot(close != close[1] ? 1 : 0)').slice(0, 2)).toEqual([0, 1]);
+    expect(one('plot(close == close[1] ? 1 : 0)').slice(0, 2)).toEqual([0, 0]);
+    expect(one('plot(close > close[1] ? 1 : 0)').slice(0, 2)).toEqual([0, 1]);
+  });
+
   it('keeps var values across bars and resets the others', () => {
     expect(one('var c = 0\nc += 1\nplot(c)')).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     expect(one('d = 0\nd += 1\nplot(d)')).toEqual(new Array(10).fill(1));
@@ -252,6 +258,14 @@ alertcondition(ta.crossover(r, 70), "Overbought", "RSI crossed 70")
       [false, undefined],
     ]);
     expect(def.fills).toHaveLength(1);
+  });
+
+  it('draws circles placed at a price as dots on it', () => {
+    const r = run(script(`${V5}plotshape(bar_index == 2 ? close : na, style=shape.circle, location=location.absolute)\nplotshape(bar_index == 3, style=shape.circle)`).def('d'), bars);
+    expect(r.markers.map((m) => [m.index, m.price, !!m.dot])).toEqual([
+      [2, 3, true],
+      [3, bars[3].high, false],
+    ]);
   });
 
   it('places plotshape, plotchar and plotarrow markers', () => {

@@ -1,5 +1,7 @@
 import { newId } from './chart/drawings';
+import { hashScript } from '../shared/scripts';
 import { registerIndicator, unregisterIndicator } from './indicators/registry';
+import type { BundledScript } from './pine/bundled.ts';
 import type { PineError } from './pine/index.ts';
 
 export interface UserScript {
@@ -30,10 +32,11 @@ function write(scripts: UserScript[]) {
   } catch {}
 }
 
-// The user's Pine-compatible scripts, each registered as an indicator once compiled. The engine is loaded on first
-// use, so people without scripts never download it.
+// The user's Pine-compatible scripts and the community scripts bundled with tickr, each registered as an indicator
+// once compiled. The engine and the bundled sources load after startup, never delaying the first chart.
 export class ScriptLibrary {
   scripts: UserScript[] = read();
+  private bundled: BundledScript[] = [];
   private readonly errors = new Map<string, PineError[]>();
   private engine: Promise<typeof import('./pine/index.ts')> | null = null;
 
@@ -43,11 +46,20 @@ export class ScriptLibrary {
   }
 
   async start() {
-    await Promise.all(this.scripts.map((s) => this.register(s)));
+    this.bundled = (await import('./pine/bundled.ts')).BUNDLED_SCRIPTS;
+    await Promise.all([...this.scripts.map((s) => this.register(s)), ...this.bundled.map((b) => this.registerBundled(b))]);
   }
 
   get(id: string) {
     return this.scripts.find((s) => s.id === id);
+  }
+
+  sourceOf(id: string) {
+    return (this.get(id) ?? this.bundled.find((b) => b.id === id))?.source;
+  }
+
+  sourceByHash(hash: string) {
+    return [...this.scripts, ...this.bundled].find((s) => hashScript(s.source) === hash)?.source;
   }
 
   errorsOf(id: string) {
@@ -89,6 +101,18 @@ export class ScriptLibrary {
     const def = result.script.def(scriptIndicatorId(script.id));
     def.name = script.name;
     def.revision = script.updated;
+    registerIndicator(def);
+  }
+
+  private async registerBundled(script: BundledScript) {
+    const result = await this.compile(script.source);
+    if (!result.ok) return;
+    const def = result.script.def(scriptIndicatorId(script.id));
+    const short = result.script.shortTitle ?? result.script.title;
+    const label = def.label;
+    def.name = script.name;
+    def.group = script.group;
+    def.label = (p) => script.legend + label(p).slice(short.length);
     registerIndicator(def);
   }
 }
