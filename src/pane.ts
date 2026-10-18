@@ -3,7 +3,7 @@ import type { Drawing, Tool } from './chart/drawings';
 import { formatCrosshairTime } from './chart/format';
 import { LOCAL_ZONE, UTC_ZONE, zoneById, type TimeZone, type ZonePreference } from './chart/timeZone';
 import type { LegendAction } from './chart/legend';
-import { indexEtf, marketZone } from './data/indices';
+import { indexEtf, indexInfo, marketZone } from './data/indices';
 import { newYorkDay, utcDay } from './data/sessions';
 import type { StocksFeed } from './data/stocks';
 import { parseSymbol } from './data/symbols';
@@ -229,7 +229,14 @@ export class Pane {
     this.setStatus('connecting');
     const { ticker, exchange, market } = parseSymbol(symbol);
     const label = intervalLabel(interval);
-    this.chart.setTitle(market === 'us' ? `${ticker} · ${exchange} · ${label}` : `${ticker} · ${label}`);
+    const index = indexInfo(symbol);
+    this.chart.setTitle(
+      index
+        ? `${index.alias} · ${index.etf ? 'ETF-based' : 'Perp proxy'} · ${label}`
+        : market === 'us'
+          ? `${ticker} · ${exchange} · ${label}`
+          : `${ticker} · ${label}`,
+    );
     this.chart.setData([], this.context());
     this.chart.setDrawings(loadDrawings(symbol));
     this.chart.setAlertLines(this.host.alertLines(symbol));

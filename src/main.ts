@@ -19,6 +19,7 @@ import type { LegendAction } from './chart/legend';
 import { darkTheme, lightTheme } from './chart/theme';
 import type { ZonePreference } from './chart/timeZone';
 import { createFeeds } from './data/feeds';
+import { indexInfo } from './data/indices';
 import { ScriptLibrary, scriptIndicatorId, type UserScript } from './scripts';
 import type { Ticker } from './data/types';
 import { extendedQuote, marketState } from './data/marketHours';
@@ -478,7 +479,7 @@ function renderUndo() {
 
 function renderToolbar() {
   const pane = active();
-  $('#symbol-label').textContent = parseSymbol(pane.symbol).ticker;
+  $('#symbol-label').textContent = indexInfo(pane.symbol)?.alias ?? parseSymbol(pane.symbol).ticker;
   renderIntervals();
   chartTypeEl.value = pane.settings.chartType;
   renderStatus();
