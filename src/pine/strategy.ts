@@ -82,6 +82,9 @@ export const STRATEGY: Record<string, Builtin> = {
         limit: price(a[5]),
         loss: price(a[6]),
         stop: price(a[7]),
+        trailPrice: price(a[8]),
+        trailPoints: price(a[9]),
+        trailOffset: price(a[10]),
         comment: text(a[12]),
       });
       return NA;

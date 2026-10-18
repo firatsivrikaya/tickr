@@ -34,7 +34,7 @@ interface Order {
   raw: boolean;
 }
 
-interface Exit {
+export interface Exit {
   id: string;
   fromEntry: string;
   qtyPercent: number;
@@ -42,6 +42,11 @@ interface Exit {
   loss: number;
   limit: number;
   stop: number;
+  // A trailing stop: armed once price moves trailPoints ticks in the trade's favour (or reaches trailPrice), it then
+  // follows the best price reached, trailOffset ticks behind.
+  trailPrice: number;
+  trailPoints: number;
+  trailOffset: number;
   comment: string;
 }
 
@@ -83,6 +88,7 @@ export class Broker {
   private open: StrategyTrade[] = [];
   private closed: StrategyTrade[] = [];
   private readonly equityCurve: { time: number; equity: number }[] = [];
+  private readonly trails = new WeakMap<StrategyTrade, Map<string, { armed: boolean; best: number }>>();
   private netProfit = 0;
   private commission = 0;
   private lastClose = NaN;
@@ -199,6 +205,17 @@ export class Broker {
         const d = trade.direction;
         const target = Number.isFinite(x.limit) ? x.limit : trade.entryPrice + d * x.profit * this.mintick;
         const stop = Number.isFinite(x.stop) ? x.stop : trade.entryPrice - d * x.loss * this.mintick;
+        const trail = this.trail(trade, x, p);
+        if (trail) {
+          events.push({
+            at: trail[0],
+            price: trail[1],
+            run: (price) => {
+              if (!this.open.includes(trade)) return;
+              this.closeTrade(trade, (trade.qty * x.qtyPercent) / 100, price, x.id, x.comment);
+            },
+          });
+        }
         for (const [level, up] of [
           [target, d === 1],
           [stop, d === -1],
@@ -218,6 +235,36 @@ export class Broker {
     }
     events.sort((a, b) => a.at - b.at);
     for (const e of events) e.run(e.price);
+  }
+
+  // Walks a trailing stop along the bar's path: arming it once price reaches the activation level, raising it with the
+  // best price since, and reporting where it is hit. What it learned carries over to the next bar.
+  private trail(trade: StrategyTrade, x: Exit, p: number[]): [number, number] | null {
+    if (!Number.isFinite(x.trailOffset) || !(Number.isFinite(x.trailPoints) || Number.isFinite(x.trailPrice))) return null;
+    const d = trade.direction;
+    const activation = Number.isFinite(x.trailPrice) ? x.trailPrice : trade.entryPrice + d * x.trailPoints * this.mintick;
+    const offset = x.trailOffset * this.mintick;
+    let states = this.trails.get(trade);
+    if (!states) this.trails.set(trade, (states = new Map()));
+    const state = states.get(x.id) ?? { armed: false, best: NaN };
+    states.set(x.id, state);
+    if (state.armed && d * (p[0] - (state.best - d * offset)) <= 0) return [0, p[0]];
+    let travelled = 0;
+    for (let k = 1; k < p.length; k++) {
+      const a = p[k - 1];
+      const b = p[k];
+      if (d * (b - a) > 0) {
+        if (!state.armed && d * (b - activation) >= 0) {
+          state.armed = true;
+          state.best = b;
+        } else if (state.armed) state.best = d > 0 ? Math.max(state.best, b) : Math.min(state.best, b);
+      } else if (state.armed) {
+        const stop = state.best - d * offset;
+        if (d * (b - stop) <= 0) return [travelled + Math.abs(a - stop), stop];
+      }
+      travelled += Math.abs(b - a);
+    }
+    return null;
   }
 
   private quantity(o: Order, price: number) {

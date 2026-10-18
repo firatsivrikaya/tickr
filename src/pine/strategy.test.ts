@@ -42,6 +42,24 @@ plot(close)`, gap).report;
     expect(sl.trades[0]).toMatchObject({ exitPrice: 90, profit: -10 });
   });
 
+  it('trail a stop once the trade has moved far enough, and stop out where the bar’s path falls back to it', () => {
+    const candles = [
+      bar(0, 100, 100.5, 99.5, 100),
+      bar(1, 100, 101, 99.5, 101),
+      // Path: 101 → 100.8 → 104 → 103.5. Rising through 102 arms the stop; the best price is then 104, so it sits at 103.
+      bar(2, 101, 104, 100.8, 103.5),
+      // Path: 103.5 → 103.8 → 102: falls through 103.
+      bar(3, 103.5, 103.8, 102, 102.5),
+      bar(4, 102.5, 103, 102, 102.5),
+    ];
+    const r = backtest(`${S()}if bar_index == 0
+    strategy.entry("L", strategy.long)
+    strategy.exit("trail", "L", trail_points = 200, trail_offset = 100)
+plot(close)`, candles).report;
+    expect(r.trades[0]).toMatchObject({ entryPrice: 100, exitPrice: 103, exitBar: 3, exitId: 'trail' });
+    expect(r.trades[0].profit).toBeCloseTo(3, 9);
+  });
+
   it('reverse on an opposite entry, and allow one entry per direction unless pyramiding', () => {
     const { report: r } = backtest(`${S()}if bar_index == 0 or bar_index == 1
     strategy.entry("L", strategy.long)
