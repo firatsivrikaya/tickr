@@ -38,6 +38,7 @@ export class Watchlist {
   private readonly pending = new Map<string, Ticker>();
   private current = '';
   private sort: { key: SortKey; dir: 1 | -1 } | null = null;
+  private dragging: string | null = null;
   private frame = 0;
   private unsubscribe = () => {};
   private readonly select: HTMLSelectElement;
@@ -72,7 +73,29 @@ export class Watchlist {
       if (!symbol || !e.dataTransfer) return;
       e.dataTransfer.setData(SYMBOL_DRAG_TYPE, symbol);
       e.dataTransfer.setData('text/plain', parseSymbol(symbol).ticker);
-      e.dataTransfer.effectAllowed = 'copy';
+      e.dataTransfer.effectAllowed = 'copyMove';
+      this.dragging = symbol;
+    });
+    this.list.addEventListener('dragover', (e) => {
+      const target = this.dropTarget(e);
+      this.markDrop(target);
+      if (!target || !e.dataTransfer) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+    });
+    this.list.addEventListener('dragleave', (e) => {
+      if (!this.list.contains(e.relatedTarget as Node | null)) this.markDrop(null);
+    });
+    this.list.addEventListener('drop', (e) => {
+      const target = this.dropTarget(e);
+      this.markDrop(null);
+      if (!target || !this.dragging) return;
+      e.preventDefault();
+      this.move(this.dragging, target.symbol, target.after);
+    });
+    this.list.addEventListener('dragend', () => {
+      this.dragging = null;
+      this.markDrop(null);
     });
     this.renderSelect();
     this.render();
@@ -155,6 +178,34 @@ export class Watchlist {
       'separator',
       { label: 'Remove from list', hint: 'Del', danger: true, action: () => this.removeSymbol(symbol) },
     ]);
+  }
+
+  // Manual order only makes sense while the list isn't sorted by a column.
+  private dropTarget(e: DragEvent) {
+    if (!this.dragging || this.sort) return null;
+    const li = (e.target as HTMLElement).closest<HTMLElement>('li[data-symbol]');
+    if (!li) return null;
+    const box = li.getBoundingClientRect();
+    return { el: li, symbol: li.dataset.symbol!, after: e.clientY > box.top + box.height / 2 };
+  }
+
+  private markDrop(target: { el: HTMLElement; after: boolean } | null) {
+    for (const li of this.list.querySelectorAll('.drop-before, .drop-after')) li.classList.remove('drop-before', 'drop-after');
+    target?.el.classList.add(target.after ? 'drop-after' : 'drop-before');
+  }
+
+  private move(symbol: string, target: string, after: boolean) {
+    if (symbol === target) return;
+    const symbols = this.active.symbols.filter((s) => s !== symbol);
+    const at = symbols.indexOf(target);
+    if (at < 0) return;
+    symbols.splice(at + (after ? 1 : 0), 0, symbol);
+    this.active.symbols = symbols;
+    this.opts.onChange(
+      this.lists.map((l) => ({ ...l, symbols: [...l.symbols] })),
+      this.activeId,
+    );
+    this.reorder();
   }
 
   private removeSymbol(symbol: string) {

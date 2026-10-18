@@ -966,6 +966,14 @@ select option {
   padding: 0 6px 0 14px;
 }
 
+.wl-list li.drop-before {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+
+.wl-list li.drop-after {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
 .wl-cols {
   height: 26px;
   border-bottom: 1px solid var(--border);
