@@ -46,6 +46,7 @@ import {
   timeBucket,
 } from './format';
 import { PriceScale, TimeScale, clamp, logTicks, priceTicks, type ScaleMode } from './scales';
+import { alignCloses, mergeCandle } from './compare';
 import { heikinAshi } from './transforms';
 import { darkTheme, type Theme } from './theme';
 
@@ -61,6 +62,19 @@ export interface ChartContextInfo {
   drawingId?: string;
   indicatorUid?: string;
   alertId?: string;
+}
+
+export interface ComparisonInput {
+  id: string;
+  label: string;
+  color: string;
+  hidden: boolean;
+  candles: Candle[];
+}
+
+interface Comparison extends ComparisonInput {
+  closes: number[];
+  stale: boolean;
 }
 
 export interface AlertLine {
@@ -148,6 +162,7 @@ export class Chart {
   private transient: TwoPoint | null = null;
   private magnet = false;
   private alertLines: AlertLine[] = [];
+  private comparisons: Comparison[] = [];
   private hoverAlert: string | null = null;
   private selectedId: string | null = null;
   private hoverHit: { drawing: Drawing; handle: Handle } | null = null;
@@ -243,6 +258,7 @@ export class Chart {
     this.precision = last ? pricePrecision(last.close) : 2;
     this.main.auto = true;
     this.time.scrollToEnd(candles.length);
+    for (const c of this.comparisons) c.stale = true;
     this.rebuildDisplay();
     this.overlays = [];
     this.subs = [];
@@ -360,6 +376,77 @@ export class Chart {
   setTheme(theme: Theme) {
     this.theme = theme;
     this.invalidate();
+  }
+
+  setComparisons(list: ComparisonInput[]) {
+    this.comparisons = list.map((c) => ({ ...c, candles: c.candles.slice(), closes: [], stale: true }));
+    this.invalidate();
+  }
+
+  updateComparison(id: string, candle: Candle) {
+    const c = this.comparisons.find((x) => x.id === id);
+    if (!c) return;
+    mergeCandle(c.candles, candle);
+    c.stale = true;
+    this.invalidate();
+  }
+
+  prependComparison(id: string, older: Candle[]) {
+    const c = this.comparisons.find((x) => x.id === id);
+    const first = c?.candles[0];
+    if (!c || !first) return;
+    c.candles = older.filter((o) => o.time < first.time).concat(c.candles);
+    c.stale = true;
+    this.invalidate();
+  }
+
+  comparisonStart(id: string) {
+    return this.comparisons.find((x) => x.id === id)?.candles[0]?.time;
+  }
+
+  setComparisonHidden(id: string, hidden: boolean) {
+    const c = this.comparisons.find((x) => x.id === id);
+    if (c) c.hidden = hidden;
+    this.invalidate();
+  }
+
+  private refreshComparisons() {
+    for (const c of this.comparisons) {
+      if (!c.stale && c.closes.length === this.candles.length) continue;
+      c.closes = alignCloses(
+        this.candles.map((k) => k.time),
+        c.candles,
+      );
+      c.stale = false;
+    }
+  }
+
+  private comparisonBase(c: Comparison, from: number) {
+    for (let i = from; i < c.closes.length; i++) if (Number.isFinite(c.closes[i])) return c.closes[i];
+    return NaN;
+  }
+
+  private drawComparisons(from: number, to: number) {
+    const { ctx, main, time } = this;
+    ctx.lineWidth = 1.5;
+    ctx.lineJoin = 'round';
+    for (const c of this.comparisons) {
+      const base = this.comparisonBase(c, from);
+      if (c.hidden || !Number.isFinite(base)) continue;
+      ctx.strokeStyle = c.color;
+      ctx.beginPath();
+      let pen = false;
+      for (let i = Math.max(0, from - 1); i <= Math.min(to + 1, c.closes.length - 1); i++) {
+        const v = c.closes[i];
+        if (!Number.isFinite(v)) continue;
+        const y = main.y((main.base * v) / base);
+        if (pen) ctx.lineTo(time.x(i), y);
+        else ctx.moveTo(time.x(i), y);
+        pen = true;
+      }
+      ctx.stroke();
+    }
+    ctx.lineWidth = 1;
   }
 
   setAlertLines(lines: AlertLine[]) {
@@ -588,6 +675,14 @@ export class Chart {
         lo = Math.min(lo, closeOnly ? c[i].close : c[i].low);
         hi = Math.max(hi, closeOnly ? c[i].close : c[i].high);
       }
+      for (const cmp of this.comparisons) {
+        const base = this.comparisonBase(cmp, from);
+        if (cmp.hidden || !Number.isFinite(base)) continue;
+        for (let i = from; i <= to; i++) {
+          const v = (this.main.base * cmp.closes[i]) / base;
+          if (Number.isFinite(v)) [lo, hi] = [Math.min(lo, v), Math.max(hi, v)];
+        }
+      }
       for (const o of this.overlays) {
         if (o.runner.def.autoscale === false || o.inst.hidden) continue;
         o.runner.series.forEach((s, k) => {
@@ -636,6 +731,7 @@ export class Chart {
 
     const [from, to] = this.time.visibleRange(n);
     this.main.base = this.bars()[from]?.close ?? 1;
+    this.refreshComparisons();
     this.autoscale(from, to);
     this.renderCorner();
 
@@ -654,6 +750,7 @@ export class Chart {
     this.clip(this.main, () => {
       if (this.showVolume) this.drawVolume(from, to);
       this.drawPriceSeries(from, to);
+      this.drawComparisons(from, to);
       for (const o of this.overlays) this.drawIndicator(o, this.main);
       this.drawLastPriceLine();
       this.drawAlertLines();
@@ -1304,7 +1401,21 @@ export class Chart {
         return [{ text: formatPrice(s.values[i], prec), color: style.color ?? s.colors?.[i] ?? s.color }];
       }),
     });
+    const [first] = this.time.visibleRange(n);
+    const comparisonRows = this.comparisons.map((c): LegendRow => {
+      const base = this.comparisonBase(c, first);
+      const v = c.closes[idx];
+      const pct = ((v / base - 1) * 100).toFixed(2);
+      return {
+        uid: `cmp:${c.id}`,
+        label: c.label,
+        hidden: c.hidden,
+        actions: ['toggle', 'remove'],
+        values: Number.isFinite(v) && Number.isFinite(base) ? [{ text: `${pct}%`, color: c.color }] : [],
+      };
+    });
     this.legend.setRows([
+      ...comparisonRows,
       ...this.overlays.map((o) => row(o, this.precision)),
       ...this.subs.map((s) => row(s.ind, pricePrecision(Math.max(Math.abs(s.scale.min), Math.abs(s.scale.max))), s.scale.top + 4)),
     ]);

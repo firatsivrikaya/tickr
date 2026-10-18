@@ -27,6 +27,7 @@ export interface Settings {
   scaleMode: ScaleMode;
   drawingStyles: Partial<Record<DrawingKind, DrawingStyle>>;
   drawingsHidden: boolean;
+  comparisons: { id: string; hidden?: boolean }[];
 }
 
 export type LineTool = 'trend' | 'ray' | 'extended' | 'arrow' | 'channel' | 'hline' | 'vline';
@@ -70,6 +71,7 @@ function defaults(): Settings {
     scaleMode: 'linear',
     drawingStyles: {},
     drawingsHidden: false,
+    comparisons: [],
   };
 }
 

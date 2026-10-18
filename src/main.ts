@@ -104,6 +104,7 @@ async function load() {
     chart.setData(candles, context());
     updateDocumentTitle(candles[candles.length - 1]);
     unsubscribeLive = feed.subscribeCandles(symbol, interval, onLiveCandle, setStatus, candles[candles.length - 1]);
+    void loadComparisons();
   } catch (err) {
     if (token !== loadToken) return;
     setStatus('closed');
@@ -157,12 +158,25 @@ async function loadHistory() {
     if (token !== loadToken) return;
     if (older.length < PAGE_SIZE) historyDone = true;
     chart.prependData(older);
+    void loadComparisonHistory(older[0]?.time, token);
     historyBusy = false;
   } catch {
     setTimeout(() => {
       if (token === loadToken) historyBusy = false;
     }, 5000);
   }
+}
+
+async function loadComparisonHistory(target: number | undefined, token: number) {
+  if (target === undefined) return;
+  await Promise.all(
+    settings.comparisons.map(async ({ id }) => {
+      const start = chart.comparisonStart(id);
+      if (start === undefined || start <= target) return;
+      const older = await feed.fetchCandles(id, settings.interval, { endTime: start - 1, limit: PAGE_SIZE }).catch(() => []);
+      if (token === loadToken) chart.prependComparison(id, older);
+    }),
+  );
 }
 
 function updateDocumentTitle(c: Candle) {
@@ -242,6 +256,7 @@ const indicators = new IndicatorDialog($<HTMLDialogElement>('#indicators'), {
   },
 });
 $('#ind-btn').addEventListener('click', () => indicators.open());
+$('#compare-btn').addEventListener('click', () => search.open(addComparison));
 
 const indicatorSettings = new IndicatorSettings($<HTMLDialogElement>('#ind-settings'), (inst) =>
   setIndicators(settings.indicators.map((i) => (i.uid === inst.uid ? inst : i))),
@@ -290,7 +305,60 @@ function indicatorMenu(uid: string): MenuItem[] {
   ];
 }
 
+const COMPARE_COLORS = ['#f0883e', '#a78bfa', '#2fa4a9', '#e05fa0', '#f0b429', '#5b8def', '#33c48d'];
+let unsubscribeComparisons: (() => void)[] = [];
+
+async function loadComparisons() {
+  const token = loadToken;
+  unsubscribeComparisons.forEach((u) => u());
+  unsubscribeComparisons = [];
+  const loaded = await Promise.all(
+    settings.comparisons.map(async ({ id, hidden }, k) => {
+      try {
+        const candles = await feed.fetchCandles(id, settings.interval, { limit: PAGE_SIZE });
+        return { id, label: parseSymbol(id).ticker, color: COMPARE_COLORS[k % COMPARE_COLORS.length], hidden: !!hidden, candles };
+      } catch (e) {
+        toast(`Couldn't compare ${parseSymbol(id).ticker}`, e instanceof Error ? e.message : String(e));
+        return null;
+      }
+    }),
+  );
+  if (token !== loadToken) return;
+  const ok = loaded.filter((c) => c !== null);
+  chart.setComparisons(ok);
+  unsubscribeComparisons = ok.map((c) =>
+    feed.subscribeCandles(c.id, settings.interval, (candle) => chart.updateComparison(c.id, candle), undefined, c.candles[c.candles.length - 1]),
+  );
+}
+
+function addComparison(id: string) {
+  if (id === settings.symbol || settings.comparisons.some((c) => c.id === id)) return;
+  settings.comparisons = [...settings.comparisons, { id }];
+  persist();
+  chart.setScaleMode('percent');
+  void loadComparisons();
+}
+
+function removeComparison(id: string) {
+  settings.comparisons = settings.comparisons.filter((c) => c.id !== id);
+  persist();
+  void loadComparisons();
+}
+
+function toggleComparison(id: string) {
+  settings.comparisons = settings.comparisons.map((c) => (c.id === id ? { ...c, hidden: !c.hidden } : c));
+  persist();
+  chart.setComparisonHidden(id, !!settings.comparisons.find((c) => c.id === id)?.hidden);
+}
+
 function onIndicatorAction(uid: string, action: LegendAction, x: number, y: number) {
+  if (uid.startsWith('cmp:')) {
+    const id = uid.slice(4);
+    if (action === 'remove') removeComparison(id);
+    else if (action === 'toggle') toggleComparison(id);
+    else showContextMenu(x, y, [{ label: 'Remove comparison', danger: true, action: () => removeComparison(id) }]);
+    return;
+  }
   const inst = settings.indicators.find((i) => i.uid === uid);
   if (!inst) return;
   if (action === 'toggle') updateIndicator(uid, (i) => ({ ...i, hidden: !i.hidden }));

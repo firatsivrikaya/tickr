@@ -9,6 +9,7 @@ export interface LegendRow {
   hidden: boolean;
   values: LegendText[];
   top?: number;
+  actions?: LegendAction[];
 }
 
 export type LegendAction = 'toggle' | 'settings' | 'remove' | 'more';
@@ -92,6 +93,9 @@ export class Legend {
       els.toggle.innerHTML = icon(row.hidden ? 'hidden' : 'toggle');
       els.toggle.title = row.hidden ? 'Show' : 'Hide';
       els.values.replaceChildren(...(row.hidden ? [] : row.values.map(span)));
+      for (const b of els.el.querySelectorAll<HTMLButtonElement>('[data-act]')) {
+        b.hidden = !!row.actions && !row.actions.includes(b.dataset.act as LegendAction);
+      }
     }
     for (const [uid, els] of this.rows) {
       if (seen.has(uid)) continue;
