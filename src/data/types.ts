@@ -22,6 +22,9 @@ export interface Ticker {
 
 export type ConnectionState = 'connecting' | 'open' | 'closed';
 
+// The time zone a market keeps its clock in.
+export type ExchangeZone = 'utc' | 'new-york';
+
 // One trading day: extended hours run from preOpen to open and from close to postClose.
 export interface TradingSession {
   preOpen: number;
@@ -44,17 +47,26 @@ export class FeedError extends Error {
 export const feedErrorKind = (err: unknown): FeedErrorKind =>
   err instanceof FeedError ? err.kind : err instanceof TypeError ? 'network' : 'unavailable';
 
+export interface CandleRequest {
+  endTime?: number;
+  limit?: number;
+  // Only regular trading hours, for markets that have them; intraday bars then start at each session's open.
+  regularHours?: boolean;
+}
+
 export interface DataFeed {
-  fetchCandles(symbol: string, interval: Interval, opts?: { endTime?: number; limit?: number }): Promise<Candle[]>;
+  fetchCandles(symbol: string, interval: Interval, opts?: CandleRequest): Promise<Candle[]>;
   supportsInterval?(symbol: string, interval: Interval): boolean;
   // Trading days overlapping [from, to], or null for a market that never closes.
   sessions?(symbol: string, from: number, to: number): Promise<TradingSession[] | null>;
+  exchangeZone?(symbol: string): ExchangeZone;
   subscribeCandles(
     symbol: string,
     interval: Interval,
     onCandle: (c: Candle) => void,
     onState?: (s: ConnectionState) => void,
     seed?: Candle,
+    request?: Pick<CandleRequest, 'regularHours'>,
   ): () => void;
   subscribeTickers(symbols: string[], onTick: (t: Ticker) => void): () => void;
   searchSymbols(query: string): Promise<SymbolInfo[]>;

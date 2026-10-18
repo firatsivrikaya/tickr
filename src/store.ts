@@ -1,4 +1,5 @@
 import type { ChartType } from './chart/Chart';
+import type { ZonePreference } from './chart/timeZone';
 import type { ScaleMode } from './chart/scales';
 import { newId, type Drawing, type DrawingKind, type DrawingStyle } from './chart/drawings';
 import { parseSymbol, qualify } from './data/symbols';
@@ -21,6 +22,7 @@ export interface PaneSettings {
   indicators: IndicatorInstance[];
   scaleMode: ScaleMode;
   comparisons: { id: string; hidden?: boolean }[];
+  extendedHours: boolean;
 }
 
 export type { Layout };
@@ -42,6 +44,7 @@ export interface Settings {
   drawingsHidden: boolean;
   favoriteIntervals: Interval[];
   currentLayout: string | null;
+  timeZone: ZonePreference;
 }
 
 export interface SavedLayout {
@@ -95,6 +98,7 @@ export function paneSettings(from: Partial<PaneSettings> = {}): PaneSettings {
     indicators: from.indicators ?? [instance('ema', { length: 50 })],
     scaleMode: from.scaleMode ?? 'linear',
     comparisons: from.comparisons ?? [],
+    extendedHours: from.extendedHours !== false,
   };
 }
 
@@ -117,6 +121,7 @@ function defaults(): Settings {
     drawingsHidden: false,
     favoriteIntervals: ['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w', '1M'],
     currentLayout: null,
+    timeZone: 'exchange',
   };
 }
 
@@ -162,6 +167,7 @@ export function loadSettings(): Settings {
   Object.assign(s, fitPanes(s.layout, stored.panes?.length ? stored.panes : [legacyPane], s.activePane));
   s.watchlists = s.watchlists.map((w) => ({ ...w, symbols: w.symbols.map(qualify) }));
   if (s.watchlists.length === 0) s.watchlists = base.watchlists;
+  if (!['exchange', 'local', 'utc'].includes(s.timeZone)) s.timeZone = 'exchange';
   s.favoriteIntervals = Array.isArray(s.favoriteIntervals) ? [...new Set(s.favoriteIntervals.filter(isInterval))] : base.favoriteIntervals;
   if (!s.watchlists.some((w) => w.id === s.activeWatchlist)) s.activeWatchlist = s.watchlists[0].id;
   if (!current || !current.panes) saveSettings(s);

@@ -14,6 +14,7 @@ import {
 import { formatDuration, formatPrice, pricePrecision } from './chart/format';
 import type { LegendAction } from './chart/legend';
 import { darkTheme, lightTheme } from './chart/theme';
+import type { ZonePreference } from './chart/timeZone';
 import { createFeeds } from './data/feeds';
 import { marketState } from './data/marketHours';
 import { intervalLabel, intervalMs, intervalName, parseInterval, type Interval } from './data/intervals';
@@ -155,6 +156,25 @@ function applySharedOptions(pane: Pane) {
   pane.chart.setDrawingDefaults(settings.drawingStyles);
   pane.chart.setDrawingsVisible(!settings.drawingsHidden);
   pane.chart.setVolumeVisible(settings.volume);
+  pane.setTimeZone(settings.timeZone);
+}
+
+function timeZoneRow(pane: Pane): MenuItem {
+  return {
+    caption: 'Time',
+    choices: [
+      { value: 'exchange', label: `Exchange (${pane.exchangeZoneName})`, title: 'The market’s own clock' },
+      { value: 'local', label: 'Local', title: 'This computer’s time zone' },
+      { value: 'utc', label: 'UTC' },
+    ],
+    selected: settings.timeZone,
+    closes: true,
+    pick: (zone) => {
+      settings.timeZone = zone as ZonePreference;
+      persist();
+      for (const p of panes) p.setTimeZone(settings.timeZone);
+    },
+  };
 }
 
 function buildPanes() {
@@ -646,6 +666,7 @@ $('#more-btn').addEventListener('click', (e) => {
     ...exportItems(),
     'separator',
     { label: 'Dark theme', checked: settings.theme === 'dark', action: () => $('#theme-btn').click() },
+    timeZoneRow(pane),
   ]);
 });
 
@@ -1077,6 +1098,11 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
     );
   }
   items.push({ label: 'Reset chart view', hint: 'Alt+R', action: () => chart.resetView() });
+  items.push(timeZoneRow(pane));
+  if (pane.extendedHoursApplies) {
+    const on = pane.settings.extendedHours;
+    items.push({ label: 'Extended hours', checked: on, action: () => pane.setExtendedHours(!on) });
+  }
   if (panes.length > 1) items.push({ label: 'Close chart', action: () => closePane(pane) });
   items.push({ label: 'Keyboard shortcuts', hint: '?', action: () => shortcutsEl.showModal() });
   if (price !== undefined) {

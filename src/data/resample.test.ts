@@ -48,7 +48,7 @@ describe('ResamplingFeed', () => {
 
   it('passes native intervals through untouched', async () => {
     const { inner } = fakeFeed([bar(0, 1)]);
-    const feed = new ResamplingFeed(inner, { natives, calendar: UTC_CALENDAR });
+    const feed = new ResamplingFeed(inner, { natives, calendar: UTC_CALENDAR, zone: 'utc' });
     await feed.fetchCandles('X', '5m', { limit: 10 });
     expect(inner.fetchCandles).toHaveBeenCalledWith('X', '5m', { limit: 10 });
   });
@@ -57,7 +57,7 @@ describe('ResamplingFeed', () => {
     // 1001 one-minute bars: the first page (1000 bars) starts at minute 1, inside the 0–2 bucket of 3m bars.
     const history = Array.from({ length: 1001 }, (_, i) => bar(i, 100 + i));
     const { inner } = fakeFeed(history);
-    const feed = new ResamplingFeed(inner, { natives, calendar: UTC_CALENDAR });
+    const feed = new ResamplingFeed(inner, { natives, calendar: UTC_CALENDAR, zone: 'utc' });
     const bars = await feed.fetchCandles('X', '3m', { limit: 2 });
     expect(bars.map((b) => (b.time - T0) / MIN)).toEqual([996, 999]);
     expect(bars[1]).toEqual({ time: T0 + 999 * MIN, open: 1098, high: 1102, low: 1096, close: 1100, volume: 2 });
@@ -67,7 +67,7 @@ describe('ResamplingFeed', () => {
     // 2400 one-minute bars with a 600-minute closed market in the middle, so pages overlap when fetched in parallel.
     const history = Array.from({ length: 2400 }, (_, i) => bar(i < 1200 ? i : i + 600, 50 + (i % 7)));
     const { inner } = fakeFeed(history);
-    const feed = new ResamplingFeed(inner, { natives, calendar: UTC_CALENDAR });
+    const feed = new ResamplingFeed(inner, { natives, calendar: UTC_CALENDAR, zone: 'utc' });
     const bars = await feed.fetchCandles('X', '2m', { limit: 2000 });
     const expected = resample(history, '2m', UTC_CALENDAR);
     expect(bars).toEqual(expected);
@@ -82,7 +82,7 @@ describe('ResamplingFeed', () => {
       ...inner,
       fetchCandles: async (s, iv, opts) => (await inner.fetchCandles(s, iv, opts)).slice(-300),
     };
-    const feed = new ResamplingFeed(capped, { natives, calendar: UTC_CALENDAR });
+    const feed = new ResamplingFeed(capped, { natives, calendar: UTC_CALENDAR, zone: 'utc' });
     const bars = await feed.fetchCandles('X', '2m', { limit: 1000 });
     // 1000 two-minute bars want 2001 base bars, so three pages: 900 one-minute bars, minutes 1100–1999.
     const expected = resample(history.slice(1100), '2m', UTC_CALENDAR);
@@ -92,21 +92,21 @@ describe('ResamplingFeed', () => {
 
   it('keeps the oldest bucket when the provider has no older data', async () => {
     const { inner } = fakeFeed([bar(1, 5), bar(2, 6), bar(3, 7)]);
-    const feed = new ResamplingFeed(inner, { natives, calendar: UTC_CALENDAR });
+    const feed = new ResamplingFeed(inner, { natives, calendar: UTC_CALENDAR, zone: 'utc' });
     const bars = await feed.fetchCandles('X', '3m');
     expect(bars.map((b) => (b.time - T0) / MIN)).toEqual([0, 3]);
   });
 
   it('rejects intervals the provider cannot build', async () => {
     const { inner } = fakeFeed([]);
-    const feed = new ResamplingFeed(inner, { natives, calendar: UTC_CALENDAR });
+    const feed = new ResamplingFeed(inner, { natives, calendar: UTC_CALENDAR, zone: 'utc' });
     expect(feed.supportsInterval('X', '30s')).toBe(false);
     await expect(feed.fetchCandles('X', '30s')).rejects.toMatchObject({ kind: 'not-found' });
   });
 
   it('folds live base bars into the forming bar and rolls over to the next bucket', async () => {
     const { inner, push } = fakeFeed([bar(3, 10, 1), bar(4, 11, 1)]);
-    const feed = new ResamplingFeed(inner, { natives, calendar: UTC_CALENDAR });
+    const feed = new ResamplingFeed(inner, { natives, calendar: UTC_CALENDAR, zone: 'utc' });
     const [forming] = await feed.fetchCandles('X', '3m');
     const seen: Candle[] = [];
     feed.subscribeCandles('X', '3m', (c) => seen.push(c), undefined, forming);
@@ -123,7 +123,7 @@ describe('ResamplingFeed', () => {
   it('rebuilds the forming bar from history after a reconnect', async () => {
     const history = [bar(3, 10, 1)];
     const { inner, push, state } = fakeFeed(history);
-    const feed = new ResamplingFeed(inner, { natives, calendar: UTC_CALENDAR });
+    const feed = new ResamplingFeed(inner, { natives, calendar: UTC_CALENDAR, zone: 'utc' });
     const [forming] = await feed.fetchCandles('X', '3m');
     const seen: Candle[] = [];
     feed.subscribeCandles('X', '3m', (c) => seen.push(c), undefined, forming);

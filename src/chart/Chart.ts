@@ -31,6 +31,7 @@ import {
   type TwoPoint,
 } from './drawings';
 import { History } from './history';
+import { LOCAL_ZONE, type TimeZone } from './timeZone';
 import { editText } from './textEditor';
 import { TouchGestures } from './touch';
 import { Legend, type LegendAction, type LegendRow, type LegendText } from './legend';
@@ -94,6 +95,7 @@ export interface ChartCallbacks {
   onAlertMove?: (id: string, price: number) => void;
   onCrosshair?: (time: number | null) => void;
   onHistoryChange?: (canUndo: boolean, canRedo: boolean) => void;
+  onExtendedHoursToggle?: () => void;
 }
 
 interface ActiveIndicator {
@@ -178,6 +180,7 @@ export class Chart {
   private magnet = false;
   private alertLines: AlertLine[] = [];
   private sessions: TradingSession[] | null = null;
+  private zone: TimeZone = LOCAL_ZONE;
   private comparisons: Comparison[] = [];
   private readonly profiles = new Map<string, { key: string; profile: VolumeProfile | null }>();
   private picking: ((index: number) => void) | null = null;
@@ -246,12 +249,14 @@ export class Chart {
     this.corner = document.createElement('div');
     this.corner.className = 'scale-modes';
     this.corner.innerHTML =
+      '<button data-mode="eth" title="Extended hours: show pre-market and after-hours trading" hidden>ETH</button>' +
       '<button data-mode="auto" title="Auto-fit the price scale">auto</button>' +
       '<button data-mode="log" title="Logarithmic scale">log</button>' +
       '<button data-mode="percent" title="Percent scale">%</button>';
     this.corner.addEventListener('click', (e) => {
       const mode = (e.target as HTMLElement).closest<HTMLElement>('[data-mode]')?.dataset.mode;
-      if (mode === 'auto') this.autoScale();
+      if (mode === 'eth') this.callbacks.onExtendedHoursToggle?.();
+      else if (mode === 'auto') this.autoScale();
       else if (mode === 'log' || mode === 'percent') this.setScaleMode(this.main.mode === mode ? 'linear' : mode);
     });
     this.legend = new Legend(
@@ -537,6 +542,20 @@ export class Chart {
       ctx.stroke();
     }
     ctx.lineWidth = 1;
+  }
+
+  // null hides the toggle, for markets that trade around the clock.
+  setExtendedHours(on: boolean | null) {
+    const button = this.corner.querySelector<HTMLElement>('[data-mode=eth]')!;
+    button.hidden = on === null;
+    button.classList.toggle('active', on === true);
+    button.setAttribute('aria-pressed', String(on === true));
+  }
+
+  setTimeZone(zone: TimeZone) {
+    if (zone === this.zone) return;
+    this.zone = zone;
+    this.invalidate();
   }
 
   setSessions(sessions: TradingSession[] | null) {
@@ -986,12 +1005,12 @@ export class Chart {
   }
 
   private renderCorner() {
-    this.corner.style.width = `${this.axisW}px`;
+    this.corner.style.minWidth = `${this.axisW}px`;
     this.corner.style.height = `${TIME_AXIS_H}px`;
     const key = `${this.main.mode}|${this.main.auto}`;
     if (key === this.cornerKey) return;
     this.cornerKey = key;
-    for (const b of this.corner.querySelectorAll<HTMLElement>('[data-mode]')) {
+    for (const b of this.corner.querySelectorAll<HTMLElement>('[data-mode]:not([data-mode=eth])')) {
       const mode = b.dataset.mode;
       const on = mode === 'auto' ? this.main.auto : mode === this.main.mode;
       b.classList.toggle('active', on);
@@ -1021,15 +1040,20 @@ export class Chart {
   private timeTicks(from: number, to: number) {
     const step = chooseTimeStep(this.time.barSpacing, this.context.intervalMs);
     const out: { x: number; label: string }[] = [];
-    let prevKey = from > 0 ? timeBucket(this.candles[from - 1].time, step) : NaN;
+    const dayOf = (t: number) => Math.floor((t + this.zone.offset(t)) / DAY_MS);
+    let prevKey = from > 0 ? timeBucket(this.candles[from - 1].time, step, this.zone) : NaN;
+    // Markets that close overnight have no bar at midnight, so the first label of each new day carries the date.
+    let labelDay = from > 0 ? dayOf(this.candles[from - 1].time) : NaN;
     let lastX = -Infinity;
     for (let i = from; i <= to; i++) {
       const t = this.candles[i].time;
-      const key = timeBucket(t, step);
+      const key = timeBucket(t, step, this.zone);
       if (key !== prevKey) {
         const x = this.time.x(i);
         if (x - lastX >= 60 && x > 20 && x < this.plotW - 20) {
-          out.push({ x, label: formatTimeTick(t, step) });
+          const day = dayOf(t);
+          out.push({ x, label: formatTimeTick(t, step, this.zone, day !== labelDay && !Number.isNaN(labelDay)) });
+          labelDay = day;
           lastX = x;
         }
       }
@@ -1528,7 +1552,7 @@ export class Chart {
     const { ctx } = this;
     const x = this.time.x(this.timeToIndex(time));
     if (x < 0 || x > this.plotW) return;
-    const text = formatCrosshairTime(time, this.context.intervalMs);
+    const text = formatCrosshairTime(time, this.context.intervalMs, this.zone);
     ctx.font = FONT;
     const w = ctx.measureText(text).width + 16;
     const left = Math.max(0, Math.min(this.plotW - w, x - w / 2));
@@ -1590,7 +1614,7 @@ export class Chart {
     const h = this.hover;
     if (!h || h.x >= this.plotW || h.y >= this.plotH || this.drag?.kind === 'drawing') return null;
     const idx = Math.round(this.time.index(h.x));
-    const text = formatCrosshairTime(this.indexToTime(idx), this.context.intervalMs);
+    const text = formatCrosshairTime(this.indexToTime(idx), this.context.intervalMs, this.zone);
     this.ctx.font = FONT;
     return { x: this.time.x(idx), text, w: this.ctx.measureText(text).width + 16 };
   }
@@ -2183,7 +2207,7 @@ export class Chart {
       const p = (v: number) => formatPrice(v, this.precision);
       const change = (((c.close - base) / base) * 100).toFixed(2);
       this.announcer.textContent =
-        `${formatCrosshairTime(c.time, this.context.intervalMs)}. Open ${p(c.open)}, high ${p(c.high)}, ` +
+        `${formatCrosshairTime(c.time, this.context.intervalMs, this.zone)}. Open ${p(c.open)}, high ${p(c.high)}, ` +
         `low ${p(c.low)}, close ${p(c.close)}, ${Number(change) >= 0 ? 'up' : 'down'} ${change.replace('-', '')}%. ` +
         `Volume ${formatVolume(c.volume)}.`;
     }, 250);

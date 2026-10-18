@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { LOCAL_ZONE } from './timeZone';
 import { chooseTimeStep, formatDuration, formatPrice, formatTimeTick, pricePrecision, stepPrecision, timeBucket } from './format';
 import { logTicks, niceStep, PriceScale, priceTicks, TimeScale } from './scales';
 
@@ -79,14 +80,14 @@ describe('ticks and precision', () => {
     // 90px at 8px per 1s bar spans 11.25s, so the next step up is 15s.
     const step = chooseTimeStep(8, 1000, 90);
     expect(step).toEqual({ ms: 15_000 });
-    expect(formatTimeTick(new Date(2026, 9, 18, 9, 5, 45).getTime(), step)).toBe('09:05:45');
+    expect(formatTimeTick(new Date(2026, 9, 18, 9, 5, 45).getTime(), step, LOCAL_ZONE)).toBe('09:05:45');
   });
 
   it('buckets weekly steps from Monday', () => {
     const step = { ms: 7 * 86_400_000 };
     const sun = new Date(2026, 9, 18, 23).getTime();
     const mon = new Date(2026, 9, 19, 1).getTime();
-    expect(timeBucket(sun, step)).not.toBe(timeBucket(mon, step));
+    expect(timeBucket(sun, step, LOCAL_ZONE)).not.toBe(timeBucket(mon, step, LOCAL_ZONE));
   });
 });
 

@@ -1,3 +1,5 @@
+import { monthIndex, type TimeZone } from './timeZone';
+
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const DAY_MS = 86_400_000;
@@ -38,12 +40,14 @@ export function formatVolume(v: number) {
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
-export function formatCrosshairTime(t: number, intervalMs: number) {
-  const d = new Date(t);
-  const date = `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]} '${String(d.getFullYear()).slice(2)}`;
+const wall = (t: number, zone: TimeZone) => new Date(t + zone.offset(t));
+
+export function formatCrosshairTime(t: number, intervalMs: number, zone: TimeZone) {
+  const d = wall(t, zone);
+  const date = `${DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} '${String(d.getUTCFullYear()).slice(2)}`;
   if (intervalMs >= DAY_MS) return date;
-  const time = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  return intervalMs < 60_000 ? `${date}  ${time}:${pad(d.getSeconds())}` : `${date}  ${time}`;
+  const time = `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+  return intervalMs < 60_000 ? `${date}  ${time}:${pad(d.getUTCSeconds())}` : `${date}  ${time}`;
 }
 
 type Step = { ms: number } | { months: number };
@@ -86,29 +90,29 @@ export function chooseTimeStep(barSpacing: number, intervalMs: number, minPx = 9
   return STEPS.find((s) => stepMs(s) >= minDuration && stepMs(s) >= intervalMs) ?? STEPS[STEPS.length - 1];
 }
 
-export function timeBucket(t: number, step: Step) {
-  const d = new Date(t);
-  if ('months' in step) return Math.floor((d.getFullYear() * 12 + d.getMonth()) / step.months);
-  const local = t - d.getTimezoneOffset() * 60_000;
+// Runs once per visible bar, so it reads the zone's cached offset and never allocates.
+export function timeBucket(t: number, step: Step, zone: TimeZone) {
+  const local = t + zone.offset(t);
+  if ('months' in step) return Math.floor(monthIndex(Math.floor(local / DAY_MS)) / step.months);
   // Weekly buckets: shift so they start on Monday (epoch was a Thursday).
   const shift = step.ms >= 7 * DAY_MS ? 3 * DAY_MS : 0;
   return Math.floor((local + shift) / step.ms);
 }
 
-export function formatTimeTick(t: number, step: Step) {
-  const d = new Date(t);
-  const isYear = d.getMonth() === 0 && d.getDate() === 1;
-  if ('months' in step) return d.getMonth() === 0 ? String(d.getFullYear()) : MONTHS[d.getMonth()];
+export function formatTimeTick(t: number, step: Step, zone: TimeZone, newDay = false) {
+  const d = wall(t, zone);
+  const isYear = d.getUTCMonth() === 0 && d.getUTCDate() === 1;
+  if ('months' in step) return d.getUTCMonth() === 0 ? String(d.getUTCFullYear()) : MONTHS[d.getUTCMonth()];
   if (step.ms >= DAY_MS) {
-    if (isYear) return String(d.getFullYear());
-    if (d.getDate() === 1) return MONTHS[d.getMonth()];
-    return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+    if (isYear) return String(d.getUTCFullYear());
+    if (d.getUTCDate() === 1) return MONTHS[d.getUTCMonth()];
+    return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
   }
-  if (d.getHours() === 0 && d.getMinutes() === 0) {
-    return isYear ? String(d.getFullYear()) : `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  if (newDay || (d.getUTCHours() === 0 && d.getUTCMinutes() === 0)) {
+    return isYear ? String(d.getUTCFullYear()) : `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
   }
-  const time = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  return step.ms < 60_000 ? `${time}:${pad(d.getSeconds())}` : time;
+  const time = `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+  return step.ms < 60_000 ? `${time}:${pad(d.getUTCSeconds())}` : time;
 }
 
 export function formatDuration(ms: number) {

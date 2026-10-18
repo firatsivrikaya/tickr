@@ -1,14 +1,26 @@
 import { baseInterval, intervalLabel, intervalMs, periodStart, type Calendar, type Interval } from './intervals';
 import type { ScreenerListener } from './screener';
 import type { Market, SymbolInfo } from './symbols';
-import { FeedError, type Candle, type ConnectionState, type DataFeed, type Ticker } from './types';
+import { isIntraday, regularBase, resampleRegular, sessionBucket } from './regularHours';
+import {
+  FeedError,
+  type Candle,
+  type CandleRequest,
+  type ConnectionState,
+  type DataFeed,
+  type ExchangeZone,
+  type Ticker,
+  type TradingSession,
+} from './types';
 
 const PAGE = 1000;
 const MAX_PAGES = 5;
+const DAY = 86_400_000;
 
 export interface FeedProfile {
   natives: readonly Interval[];
   calendar: Calendar;
+  zone: ExchangeZone;
   // The provider builds live bars of any size itself (from trades), so only history needs resampling.
   liveAnyInterval?: boolean;
 }
@@ -48,7 +60,8 @@ function merge(parts: Iterable<Candle>, time: number): Candle | null {
 }
 
 export class ResamplingFeed implements DataFeed {
-  private readonly formingParts = new Map<string, Candle[]>();
+  // Base bars of the newest bar from the latest history fetch, so a live subscription can start without refetching.
+  private readonly formingParts = new Map<string, { rows: Candle[]; base: Interval; sessions?: TradingSession[] }>();
 
   constructor(
     private readonly inner: DataFeed,
@@ -65,9 +78,43 @@ export class ResamplingFeed implements DataFeed {
     return base;
   }
 
-  async fetchCandles(symbol: string, interval: Interval, opts: { endTime?: number; limit?: number } = {}) {
+  private regularHours(interval: Interval, request?: { regularHours?: boolean }) {
+    return !!request?.regularHours && isIntraday(interval) && !!this.inner.sessions;
+  }
+
+  private async regularBaseFor(symbol: string, interval: Interval, around: number) {
+    const recent = await this.inner.sessions!(symbol, around - 14 * DAY, around + DAY);
+    const session = recent?.[recent.length - 1];
+    if (!session) throw new FeedError('unavailable', 'The trading calendar is unavailable right now.');
+    const base = regularBase(interval, this.profile.natives, session.open - this.profile.calendar.dayStart(session.open));
+    if (!base) throw new FeedError('not-found', `${intervalLabel(interval)} regular-hours bars aren't available for this market.`);
+    return base;
+  }
+
+  private async fetchRegular(symbol: string, interval: Interval, opts: CandleRequest) {
+    const ms = intervalMs(interval);
+    const limit = opts.limit ?? PAGE;
+    const base = await this.regularBaseFor(symbol, interval, opts.endTime ?? Date.now());
+    const factor = Math.max(1, Math.round(ms / intervalMs(base)));
+    const pages = Math.min(MAX_PAGES, Math.ceil(((limit + 1) * factor) / PAGE));
+    const { rows, exhausted } = await this.fetchBase(symbol, base, pages, opts.endTime);
+    if (rows.length === 0) return [];
+    const sessions = (await this.inner.sessions!(symbol, rows[0].time - DAY, rows[rows.length - 1].time + DAY)) ?? [];
+    let bars = resampleRegular(rows, ms, sessions);
+    const firstRegular = rows.find((r) => !Number.isNaN(sessionBucket(r.time, ms, sessions)));
+    if (!exhausted && bars.length && firstRegular && bars[0].time < firstRegular.time) bars = bars.slice(1);
+    const forming = bars[bars.length - 1];
+    if (opts.endTime === undefined && forming) {
+      const parts = rows.filter((r) => sessionBucket(r.time, ms, sessions) === forming.time);
+      this.formingParts.set(`${symbol}|${interval}|rth`, { rows: parts, base, sessions });
+    }
+    return bars.slice(-limit);
+  }
+
+  async fetchCandles(symbol: string, interval: Interval, opts: CandleRequest = {}) {
+    if (this.regularHours(interval, opts)) return this.fetchRegular(symbol, interval, opts);
     const base = this.baseFor(interval);
-    if (base === interval) return this.inner.fetchCandles(symbol, interval, opts);
+    if (base === interval) return this.inner.fetchCandles(symbol, interval, { endTime: opts.endTime, limit: opts.limit });
     const { calendar } = this.profile;
     const limit = opts.limit ?? PAGE;
     const factor = Math.max(1, Math.round(intervalMs(interval) / intervalMs(base)));
@@ -78,7 +125,7 @@ export class ResamplingFeed implements DataFeed {
     if (!exhausted && bars.length && bars[0].time < rows[0].time) bars = bars.slice(1);
     const forming = bars[bars.length - 1];
     if (opts.endTime === undefined && forming) {
-      this.formingParts.set(`${symbol}|${interval}`, rows.filter((r) => r.time >= forming.time));
+      this.formingParts.set(`${symbol}|${interval}`, { rows: rows.filter((r) => r.time >= forming.time), base });
     }
     return bars.slice(-limit);
   }
@@ -117,13 +164,80 @@ export class ResamplingFeed implements DataFeed {
     onCandle: (c: Candle) => void,
     onState?: (s: ConnectionState) => void,
     seed?: Candle,
+    request?: Pick<CandleRequest, 'regularHours'>,
   ) {
+    if (this.regularHours(interval, request)) return this.subscribeRegular(symbol, interval, onCandle, onState, seed);
     const base = baseInterval(interval, this.profile.natives);
     if (!base) return () => {};
     if (base === interval || this.profile.liveAnyInterval) {
       return this.inner.subscribeCandles(symbol, interval, onCandle, onState, seed);
     }
     const { calendar } = this.profile;
+    return this.followBase({
+      symbol,
+      base,
+      factor: Math.max(1, Math.round(intervalMs(interval) / intervalMs(base))),
+      bucketOf: (t) => periodStart(t, interval, calendar),
+      cached: this.formingParts.get(`${symbol}|${interval}`)?.rows,
+      onCandle,
+      onState,
+      seed,
+    });
+  }
+
+  // Regular-hours bars are built from base bars on the client for history and live alike, so trades in extended
+  // hours never touch them, whatever the provider does with its own live bars.
+  private subscribeRegular(
+    symbol: string,
+    interval: Interval,
+    onCandle: (c: Candle) => void,
+    onState?: (s: ConnectionState) => void,
+    seed?: Candle,
+  ) {
+    const ms = intervalMs(interval);
+    const cached = this.formingParts.get(`${symbol}|${interval}|rth`);
+    let sessions = cached?.sessions ?? [];
+    let closed = false;
+    let unsubscribe = () => {};
+    const start = (base: Interval) => {
+      if (closed) return;
+      unsubscribe = this.followBase({
+        symbol,
+        base,
+        factor: Math.max(1, Math.round(ms / intervalMs(base))),
+        bucketOf: (t) => sessionBucket(t, ms, sessions),
+        // A month of calendar ahead keeps a long-lived chart rolling into new sessions without refetching.
+        prepare: async () => {
+          const now = Date.now();
+          const fresh = await this.inner.sessions!(symbol, now - 3 * DAY, now + 30 * DAY);
+          if (fresh?.length) sessions = fresh;
+        },
+        cached: cached?.rows,
+        onCandle,
+        onState,
+        seed,
+      });
+    };
+    if (cached) start(cached.base);
+    else void this.regularBaseFor(symbol, interval, Date.now()).then(start, () => {});
+    return () => {
+      closed = true;
+      unsubscribe();
+    };
+  }
+
+  private followBase(o: {
+    symbol: string;
+    base: Interval;
+    factor: number;
+    // Start of the bar a base bar belongs to, or NaN for base bars that belong to none.
+    bucketOf: (t: number) => number;
+    prepare?: () => Promise<void>;
+    cached?: Candle[];
+    onCandle: (c: Candle) => void;
+    onState?: (s: ConnectionState) => void;
+    seed?: Candle;
+  }) {
     const parts = new Map<number, Candle>();
     let bucket = -Infinity;
     let synced = false;
@@ -132,8 +246,8 @@ export class ResamplingFeed implements DataFeed {
     const pending: Candle[] = [];
 
     const add = (c: Candle) => {
-      const start = periodStart(c.time, interval, calendar);
-      if (start < bucket) return false;
+      const start = o.bucketOf(c.time);
+      if (Number.isNaN(start) || start < bucket) return false;
       if (start > bucket) {
         parts.clear();
         bucket = start;
@@ -143,15 +257,15 @@ export class ResamplingFeed implements DataFeed {
     };
     const emit = () => {
       const bar = merge(parts.values(), bucket);
-      if (bar) onCandle(bar);
+      if (bar) o.onCandle(bar);
     };
     // Rebuilds the forming bar from the provider's own history: on start, and after a reconnect, when base bars
     // that closed while we were offline would otherwise be missing or stale. Stream updates that arrive meanwhile
     // are queued and applied on top, since they are newer.
     const sync = async () => {
-      const factor = Math.max(1, Math.round(intervalMs(interval) / intervalMs(base)));
       try {
-        const recent = await this.inner.fetchCandles(symbol, base, { limit: Math.min(PAGE, factor) });
+        await o.prepare?.();
+        const recent = await this.inner.fetchCandles(o.symbol, o.base, { limit: Math.min(PAGE, o.factor) });
         if (closed) return;
         recent.forEach(add);
       } catch {
@@ -162,23 +276,23 @@ export class ResamplingFeed implements DataFeed {
       emit();
     };
 
-    const cached = this.formingParts.get(`${symbol}|${interval}`);
-    if (seed && cached?.length && periodStart(cached[0].time, interval, calendar) === seed.time) {
-      cached.forEach(add);
+    if (o.seed && o.cached?.length && o.bucketOf(o.cached[0].time) === o.seed.time) {
+      o.cached.forEach(add);
       synced = true;
+      if (o.prepare) void o.prepare().catch(() => {});
     } else {
       void sync();
     }
 
     const unsubscribe = this.inner.subscribeCandles(
-      symbol,
-      base,
+      o.symbol,
+      o.base,
       (c) => {
         if (!synced) pending.push(c);
         else if (add(c)) emit();
       },
       (state) => {
-        onState?.(state);
+        o.onState?.(state);
         if (state !== 'open') return;
         if (wasOpen) {
           synced = false;
@@ -191,6 +305,10 @@ export class ResamplingFeed implements DataFeed {
       closed = true;
       unsubscribe();
     };
+  }
+
+  exchangeZone() {
+    return this.profile.zone;
   }
 
   sessions(symbol: string, from: number, to: number) {

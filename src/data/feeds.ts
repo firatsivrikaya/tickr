@@ -8,8 +8,13 @@ import { StocksFeed } from './stocks';
 export function createFeeds() {
   const stocks = new StocksFeed();
   const feed = new CompositeFeed({
-    crypto: new ResamplingFeed(new BinanceFeed(), { natives: BINANCE_INTERVALS, calendar: UTC_CALENDAR }),
-    us: new ResamplingFeed(stocks, { natives: Object.keys(TIMEFRAMES), calendar: NEW_YORK_CALENDAR, liveAnyInterval: true }),
+    crypto: new ResamplingFeed(new BinanceFeed(), { natives: BINANCE_INTERVALS, calendar: UTC_CALENDAR, zone: 'utc' }),
+    us: new ResamplingFeed(stocks, {
+      natives: Object.keys(TIMEFRAMES),
+      calendar: NEW_YORK_CALENDAR,
+      zone: 'new-york',
+      liveAnyInterval: true,
+    }),
   });
   return { feed, stocks };
 }

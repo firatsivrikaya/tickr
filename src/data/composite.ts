@@ -1,6 +1,6 @@
 import { parseSymbol, type Market, type SymbolInfo } from './symbols';
 import type { ScreenerListener } from './screener';
-import type { Candle, ConnectionState, DataFeed, Interval, Ticker } from './types';
+import type { Candle, CandleRequest, ConnectionState, DataFeed, Interval, Ticker } from './types';
 
 export class CompositeFeed implements DataFeed {
   constructor(private readonly feeds: Record<Market, DataFeed>) {}
@@ -9,8 +9,12 @@ export class CompositeFeed implements DataFeed {
     return this.feeds[parseSymbol(symbol).market];
   }
 
-  fetchCandles(symbol: string, interval: Interval, opts?: { endTime?: number; limit?: number }) {
+  fetchCandles(symbol: string, interval: Interval, opts?: CandleRequest) {
     return this.feedFor(symbol).fetchCandles(symbol, interval, opts);
+  }
+
+  exchangeZone(symbol: string) {
+    return this.feedFor(symbol).exchangeZone?.(symbol) ?? 'utc';
   }
 
   sessions(symbol: string, from: number, to: number) {
@@ -28,8 +32,9 @@ export class CompositeFeed implements DataFeed {
     onCandle: (c: Candle) => void,
     onState?: (s: ConnectionState) => void,
     seed?: Candle,
+    request?: Pick<CandleRequest, 'regularHours'>,
   ) {
-    return this.feedFor(symbol).subscribeCandles(symbol, interval, onCandle, onState, seed);
+    return this.feedFor(symbol).subscribeCandles(symbol, interval, onCandle, onState, seed, request);
   }
 
   subscribeTickers(symbols: string[], onTick: (t: Ticker) => void) {

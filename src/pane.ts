@@ -1,11 +1,13 @@
 import { Chart, type AlertLine, type ChartContextInfo, type ChartType } from './chart/Chart';
 import type { Drawing, Tool } from './chart/drawings';
 import { formatCrosshairTime } from './chart/format';
+import { LOCAL_ZONE, UTC_ZONE, zoneById, type TimeZone, type ZonePreference } from './chart/timeZone';
 import type { LegendAction } from './chart/legend';
 import { newYorkDay, utcDay } from './data/sessions';
 import type { StocksFeed } from './data/stocks';
 import { parseSymbol } from './data/symbols';
 import { intervalLabel, intervalMs, intervalUnit } from './data/intervals';
+import { isIntraday } from './data/regularHours';
 import {
   FeedError,
   feedErrorKind,
@@ -66,6 +68,8 @@ export class Pane {
   canRedo = false;
   private readonly errorEl: HTMLElement;
   private loadToken = 0;
+  private zonePreference: ZonePreference = 'exchange';
+  private zone: TimeZone = UTC_ZONE;
   private unsubscribeLive = () => {};
   private unsubscribeComparisons: (() => void)[] = [];
   private historyBusy = false;
@@ -101,6 +105,7 @@ export class Pane {
         host.onHistoryChange(this);
       },
       onCrosshair: (time) => host.onCrosshair(this, time),
+      onExtendedHoursToggle: () => this.setExtendedHours(!this.settings.extendedHours),
     });
     this.replay = new Replay(this.root.querySelector<HTMLElement>('.replay-bar')!, {
       snapshot: () => this.chart.candlesSnapshot(),
@@ -111,7 +116,7 @@ export class Pane {
         host.onReplayChange(this);
         void this.load();
       },
-      describe: (time) => formatCrosshairTime(time, intervalMs(this.settings.interval)),
+      describe: (time) => formatCrosshairTime(time, intervalMs(this.settings.interval), this.zone),
     });
     this.chart.setChartType(settings.chartType);
     this.chart.setScaleMode(settings.scaleMode);
@@ -203,12 +208,14 @@ export class Pane {
       this.host.onReplayChange(this);
     }
     this.unsubscribeLive();
+    this.applyZone();
     this.historyBusy = false;
     this.historyDone = false;
     this.backfilling = false;
     this.showError(null);
     this.sessions = null;
     this.chart.setSessions(null);
+    this.chart.setExtendedHours(null);
     this.setStatus('connecting');
     const { ticker, exchange, market } = parseSymbol(symbol);
     const label = intervalLabel(interval);
@@ -219,7 +226,7 @@ export class Pane {
     this.host.onLoaded(this);
 
     try {
-      const candles = await this.host.feed.fetchCandles(symbol, interval, { limit: PAGE_SIZE });
+      const candles = await this.host.feed.fetchCandles(symbol, interval, { limit: PAGE_SIZE, regularHours: this.regularHours });
       if (token !== this.loadToken) return;
       if (candles.length === 0) throw new FeedError('not-found', 'No data returned for this symbol.');
       this.historyDone = candles.length === 0;
@@ -231,6 +238,7 @@ export class Pane {
         (c) => this.onLiveCandle(c),
         (s) => this.setStatus(s),
         candles[candles.length - 1],
+        { regularHours: this.regularHours },
       );
       void this.loadComparisons();
       void this.loadSessions(token);
@@ -289,6 +297,38 @@ export class Pane {
     this.chart.setComparisonHidden(id, !!this.settings.comparisons.find((c) => c.id === id)?.hidden);
   }
 
+  get exchangeZoneName() {
+    return this.host.feed.exchangeZone?.(this.settings.symbol) === 'new-york' ? 'New York' : 'UTC';
+  }
+
+  // Extended hours only mean something for intraday charts of markets that open and close.
+  get extendedHoursApplies() {
+    return this.sessions !== null && isIntraday(this.settings.interval);
+  }
+
+  private get regularHours() {
+    return !this.settings.extendedHours;
+  }
+
+  setExtendedHours(on: boolean) {
+    if (on === this.settings.extendedHours) return;
+    this.settings.extendedHours = on;
+    this.host.persist();
+    void this.load();
+  }
+
+  setTimeZone(preference: ZonePreference) {
+    this.zonePreference = preference;
+    this.applyZone();
+  }
+
+  private applyZone() {
+    const pref = this.zonePreference;
+    const exchange = () => zoneById(this.host.feed.exchangeZone?.(this.settings.symbol) ?? 'utc');
+    this.zone = pref === 'local' ? LOCAL_ZONE : pref === 'utc' ? UTC_ZONE : exchange();
+    this.chart.setTimeZone(this.zone);
+  }
+
   private async loadSessions(token: number) {
     const { feed } = this.host;
     const first = this.chart.firstCandle();
@@ -296,7 +336,8 @@ export class Pane {
     const sessions = await feed.sessions(this.settings.symbol, first.time, Date.now() + 14 * 86_400_000).catch(() => null);
     if (token !== this.loadToken || !sessions) return;
     this.sessions = sessions;
-    this.chart.setSessions(sessions);
+    this.chart.setSessions(this.settings.extendedHours ? sessions : null);
+    this.chart.setExtendedHours(this.extendedHoursApplies ? this.settings.extendedHours : null);
     this.host.onSessions(this);
   }
 
@@ -322,7 +363,10 @@ export class Pane {
     const token = this.loadToken;
     this.backfilling = true;
     try {
-      const recent = await this.host.feed.fetchCandles(this.settings.symbol, this.settings.interval, { limit: PAGE_SIZE });
+      const recent = await this.host.feed.fetchCandles(this.settings.symbol, this.settings.interval, {
+        limit: PAGE_SIZE,
+        regularHours: this.regularHours,
+      });
       if (token !== this.loadToken) return;
       for (const c of recent) this.chart.update(c);
     } catch {
@@ -341,6 +385,7 @@ export class Pane {
       const older = await this.host.feed.fetchCandles(this.settings.symbol, this.settings.interval, {
         endTime: first.time - 1,
         limit: PAGE_SIZE,
+        regularHours: this.regularHours,
       });
       if (token !== this.loadToken) return;
       if (older.length === 0) this.historyDone = true;
@@ -364,7 +409,7 @@ export class Pane {
     const loaded = await Promise.all(
       this.settings.comparisons.map(async ({ id, hidden }, k) => {
         try {
-          const candles = await feed.fetchCandles(id, interval, { limit: PAGE_SIZE });
+          const candles = await feed.fetchCandles(id, interval, { limit: PAGE_SIZE, regularHours: this.regularHours });
           return { id, label: parseSymbol(id).ticker, color: COMPARE_COLORS[k % COMPARE_COLORS.length], hidden: !!hidden, candles };
         } catch (e) {
           this.host.toast(`Couldn't compare ${parseSymbol(id).ticker}`, e instanceof Error ? e.message : String(e));
@@ -376,7 +421,14 @@ export class Pane {
     const ok = loaded.filter((c) => c !== null);
     this.chart.setComparisons(ok);
     this.unsubscribeComparisons = ok.map((c) =>
-      feed.subscribeCandles(c.id, interval, (candle) => this.chart.updateComparison(c.id, candle), undefined, c.candles[c.candles.length - 1]),
+      feed.subscribeCandles(
+        c.id,
+        interval,
+        (candle) => this.chart.updateComparison(c.id, candle),
+        undefined,
+        c.candles[c.candles.length - 1],
+        { regularHours: this.regularHours },
+      ),
     );
   }
 
@@ -387,7 +439,7 @@ export class Pane {
         const start = this.chart.comparisonStart(id);
         if (start === undefined || start <= target) return;
         const older = await this.host.feed
-          .fetchCandles(id, this.settings.interval, { endTime: start - 1, limit: PAGE_SIZE })
+          .fetchCandles(id, this.settings.interval, { endTime: start - 1, limit: PAGE_SIZE, regularHours: this.regularHours })
           .catch(() => []);
         if (token === this.loadToken) this.chart.prependComparison(id, older);
       }),
