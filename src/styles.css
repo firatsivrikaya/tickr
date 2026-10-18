@@ -621,6 +621,44 @@ select option {
   color: var(--text);
 }
 
+.connect-dialog {
+  width: min(460px, calc(100% - 32px));
+}
+
+.connect-steps {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.connect-dialog .connect-steps li {
+  display: list-item;
+  padding: 0;
+  font-weight: 400;
+  cursor: default;
+}
+
+.connect-dialog .connect-steps li:hover {
+  background: none;
+}
+
+.connect-steps a {
+  color: var(--accent);
+}
+
+.connect-error {
+  margin: 0;
+  color: var(--down);
+  font-size: 12px;
+}
+
+.error .btn,
+.search-note .btn {
+  margin-top: 8px;
+}
+
 .toasts {
   position: fixed;
   right: 16px;

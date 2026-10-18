@@ -2,7 +2,8 @@ import type { Market, SymbolInfo } from '../data/symbols';
 
 export interface SymbolSearchOptions {
   search(query: string): Promise<SymbolInfo[]>;
-  stocksProblem(): Promise<string | null>;
+  stocksProblem(): Promise<{ message: string; connect: boolean } | null>;
+  onConnect(): void;
 }
 
 export class SymbolSearch {
@@ -67,7 +68,16 @@ export class SymbolSearch {
     void this.query();
     void this.opts.stocksProblem().then((problem) => {
       this.note.hidden = !problem;
-      this.note.textContent = problem ?? '';
+      this.note.replaceChildren(problem?.message ?? '');
+      if (!problem?.connect) return;
+      const button = document.createElement('button');
+      button.className = 'btn primary';
+      button.textContent = 'Connect US stocks…';
+      button.addEventListener('click', () => {
+        this.dialog.close();
+        this.opts.onConnect();
+      });
+      this.note.append(' ', button);
     });
   }
 

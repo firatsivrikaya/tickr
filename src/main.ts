@@ -26,6 +26,7 @@ import { AlertDialog } from './ui/alertDialog';
 import { AlertsPanel } from './ui/alertsPanel';
 import { chime, desktopNotify, ensureNotificationPermission, toast } from './ui/notify';
 import { copyText, showContextMenu, type MenuItem } from './ui/contextMenu';
+import { ConnectStocksDialog } from './ui/connectStocks';
 import { IndicatorDialog } from './ui/indicatorDialog';
 import { IndicatorSettings } from './ui/indicatorSettings';
 import { promptDialog } from './ui/prompt';
@@ -106,7 +107,13 @@ async function load() {
   } catch (err) {
     if (token !== loadToken) return;
     setStatus('closed');
-    showError(`Couldn't load ${symbol}`, err instanceof Error ? err.message : String(err));
+    const problem = market === 'us' ? await stocks.problem() : null;
+    if (token !== loadToken) return;
+    if (problem?.connect) {
+      showError(`${ticker} needs US stock data`, problem.message, { label: 'Connect US stocks…', run: () => connectStocks.open() });
+    } else {
+      showError(`Couldn't load ${symbol}`, err instanceof Error ? err.message : String(err));
+    }
   }
 }
 
@@ -168,13 +175,19 @@ function setStatus(s: ConnectionState) {
   el.querySelector('span')!.textContent = s === 'open' ? 'Live' : s === 'connecting' ? 'Connecting' : 'Offline';
 }
 
-function showError(title: string | null, detail = '') {
+function showError(title: string | null, detail = '', action?: { label: string; run: () => void }) {
   const el = $('#error');
   el.hidden = !title;
   if (!title) return;
   el.innerHTML = '<strong></strong><span></span>';
   el.querySelector('strong')!.textContent = title;
   el.querySelector('span')!.textContent = detail;
+  if (!action) return;
+  const button = document.createElement('button');
+  button.className = 'btn primary';
+  button.textContent = action.label;
+  button.addEventListener('click', action.run);
+  el.append(button);
 }
 
 function selectSymbol(symbol: string) {
@@ -428,8 +441,18 @@ $('#theme-btn').addEventListener('click', () => {
 const search = new SymbolSearch($<HTMLDialogElement>('#search'), {
   search: (q) => feed.searchSymbols(q),
   stocksProblem: () => stocks.problem(),
+  onConnect: () => connectStocks.open(),
 });
 $('#symbol-btn').addEventListener('click', () => search.open(selectSymbol));
+
+const connectStocks = new ConnectStocksDialog(
+  $<HTMLDialogElement>('#connect-stocks'),
+  (keyId, secret) => stocks.connect(keyId, secret),
+  () => {
+    toast('US stocks connected', 'Reloading with live stock data…');
+    setTimeout(() => location.reload(), 800);
+  },
+);
 
 const promptEl = $<HTMLDialogElement>('#prompt');
 promptEl.querySelector('[data-cancel]')!.addEventListener('click', () => promptEl.close());

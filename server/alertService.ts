@@ -23,6 +23,7 @@ export class AlertService {
   private readonly listeners = new Set<AlertBroadcast>();
   private readonly notify?: () => Promise<unknown>;
   private watched = new Set<string>();
+  private readonly onPrice: PriceListener;
 
   constructor(options: AlertServiceOptions) {
     this.alertsFile = new JsonFile(join(options.dataDir, 'alerts.json'));
@@ -31,10 +32,17 @@ export class AlertService {
     this.log = this.logFile.read([]);
     this.notify = options.notify;
     this.engine = new AlertEngine((alert, price, now) => this.fire(alert, price, now));
-    const onPrice: PriceListener = (symbol, price) => this.engine.check(this.alerts, symbol, price);
+    this.onPrice = (symbol, price) => this.engine.check(this.alerts, symbol, price);
     for (const [market, create] of Object.entries(options.sources) as [Market, (onPrice: PriceListener) => PriceSource][]) {
-      this.sources[market] = create(onPrice);
+      this.sources[market] = create(this.onPrice);
     }
+    this.resubscribe();
+  }
+
+  setSource(market: Market, create: ((onPrice: PriceListener) => PriceSource) | null) {
+    this.sources[market]?.close();
+    if (create) this.sources[market] = create(this.onPrice);
+    else delete this.sources[market];
     this.resubscribe();
   }
 

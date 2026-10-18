@@ -38,6 +38,7 @@ export function appOptions(env: Record<string, string | undefined> = process.env
   return {
     stocks: stockConfig(env),
     dataDir: resolve(root, env.TICKR_DATA_DIR?.trim() || 'data'),
+    envFile: resolve(root, '.env.local'),
     pushContact: env.TICKR_PUSH_CONTACT?.trim() || undefined,
   };
 }

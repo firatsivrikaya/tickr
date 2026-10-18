@@ -9,6 +9,11 @@ async function json<T>(res: Response): Promise<T> {
   throw new Error(body?.error ?? `US stocks request failed (${res.status})`);
 }
 
+export interface StockProblem {
+  message: string;
+  connect: boolean;
+}
+
 export class StocksFeed implements DataFeed {
   private statusRequest: Promise<StockStatus> | null = null;
 
@@ -22,10 +27,21 @@ export class StocksFeed implements DataFeed {
     return this.statusRequest;
   }
 
-  async problem() {
+  async problem(): Promise<StockProblem | null> {
     const s = await this.status(true);
-    if (!s.configured) return 'US stocks are off: add Alpaca keys to .env.local (see .env.example) and restart.';
-    return s.error ?? null;
+    if (!s.configured) return { message: 'US stocks are not connected yet.', connect: true };
+    return s.error ? { message: s.error, connect: s.error.includes('keys') } : null;
+  }
+
+  async connect(keyId: string, secret: string) {
+    await json(
+      await fetch(`${this.base}/keys`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ keyId, secret }),
+      }),
+    );
+    this.statusRequest = null;
   }
 
   async fetchCandles(symbol: string, interval: Interval, opts: { endTime?: number; limit?: number } = {}) {

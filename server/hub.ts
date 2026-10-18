@@ -71,6 +71,14 @@ export class StockHub {
     if (listener.watch.size) void this.poll();
   }
 
+  close() {
+    this.listeners.clear();
+    for (const timer of [this.reconnectTimer, this.idleTimer, this.pollTimer, this.flushTimer]) clearTimeout(timer);
+    this.reconnectTimer = undefined;
+    this.problem ??= 'Stock data connection closed.';
+    this.disconnect();
+  }
+
   remove(listener: Listener) {
     this.listeners.delete(listener);
     this.sync();

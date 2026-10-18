@@ -13,9 +13,10 @@ Crypto (Binance) works with no setup.
 
 ## US stocks
 
-1. Create a free account at [alpaca.markets](https://alpaca.markets) and generate API keys.
-2. Copy `.env.example` to `.env.local` and fill in `ALPACA_KEY_ID` and `ALPACA_SECRET_KEY`.
-3. Restart `npm run dev`.
+1. Create a free account at [alpaca.markets](https://alpaca.markets) and generate API keys (paper-trading keys work).
+2. In tickr, open symbol search (or any US stock) and choose **Connect US stocks…**, then paste both keys.
+
+tickr checks the keys with Alpaca, saves them to `.env.local` on your computer and turns stocks on immediately. Saving keys is only accepted from the machine running tickr. You can also put `ALPACA_KEY_ID` and `ALPACA_SECRET_KEY` in `.env.local` yourself (see `.env.example`) and restart.
 
 On Alpaca's free plan, the 30 most important symbols stream tick-by-tick: the chart first, then your watchlist in order. Every other watchlist symbol refreshes about every 2 seconds. Live prices come from the IEX exchange; history covers all exchanges. With Alpaca's paid real-time plan, set `ALPACA_FEED=sip` and everything streams.
 
