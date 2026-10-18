@@ -18,6 +18,8 @@ export interface RunnerSeries extends SeriesStyle {
 
 // Bars before the last are committed; the last (forming) bar is re-evaluated on every tick
 // from the committed state, so a tick costs one step per indicator instead of a full recompute.
+const NO_MARKERS: Marker[] = [];
+
 export class StudyRunner {
   readonly series: RunnerSeries[];
   readonly markers: Marker[] = [];
@@ -38,24 +40,29 @@ export class StudyRunner {
   reset(candles: Candle[]) {
     this.study = this.def.create(this.params, this.ctx);
     for (const s of this.series) {
-      s.values = new Array<number>(candles.length);
+      s.values = new Array<number>(candles.length).fill(NaN);
       s.colors = undefined;
     }
     this.markers.length = 0;
-    this.tipMarkers = [];
+    this.tipMarkers = NO_MARKERS;
     this.rays = [];
     this.committed = 0;
-    for (let i = 0; i < candles.length - 1; i++) this.commit(candles[i]);
+    for (let i = 0; i < candles.length - 1; i++) this.append(candles[i]);
+    if (this.study.rays) this.rays = this.study.rays();
     if (candles.length > 0) this.tip(candles[candles.length - 1]);
   }
 
   commit(c: Candle) {
+    this.append(c);
+    this.tipMarkers = NO_MARKERS;
+    if (this.study.rays) this.rays = this.study.rays();
+  }
+
+  private append(c: Candle) {
     const i = this.committed++;
     const bar = this.study.step(c, true);
     this.write(i, bar);
-    for (const m of this.place(i, bar)) this.markers.push(m);
-    this.tipMarkers = [];
-    if (this.study.rays) this.rays = this.study.rays();
+    if (bar.markers) for (const m of this.place(i, bar)) this.markers.push(m);
   }
 
   tip(c: Candle) {
@@ -65,14 +72,17 @@ export class StudyRunner {
   }
 
   private write(i: number, bar: StudyBar) {
-    this.series.forEach((s, k) => {
-      s.values[i] = bar.values[k] ?? NaN;
-      const color = bar.colors?.[k];
+    const { values, colors } = bar;
+    for (let k = 0; k < this.series.length; k++) {
+      const s = this.series[k];
+      s.values[i] = values[k] ?? NaN;
+      const color = colors?.[k];
       if (color !== undefined || s.colors) (s.colors ??= [])[i] = color;
-    });
+    }
   }
 
   private place(i: number, bar: StudyBar): Marker[] {
-    return bar.markers?.map(({ back = 0, ...m }) => ({ ...m, index: i - back })) ?? [];
+    if (!bar.markers?.length) return NO_MARKERS;
+    return bar.markers.map(({ back = 0, ...m }) => ({ ...m, index: i - back }));
   }
 }

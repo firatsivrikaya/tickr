@@ -16,6 +16,7 @@ import {
   TrueRange,
   type Bar,
   type Kernel,
+  type PivotLevels,
 } from './kernels';
 
 const run = (k: Kernel, values: number[]) => values.map((v) => k.step(v, true));
@@ -42,9 +43,9 @@ export function atr(high: number[], low: number[], close: number[], period: numb
 }
 
 export const pivotHigh = (values: number[], left: number, right: number) =>
-  pivots(values, new Pivot(left, right, (a, b) => a > b), right);
+  pivots(values, new Pivot(left, right, 'high'), right);
 export const pivotLow = (values: number[], left: number, right: number) =>
-  pivots(values, new Pivot(left, right, (a, b) => a < b), right);
+  pivots(values, new Pivot(left, right, 'low'), right);
 
 function pivots(values: number[], k: Pivot, right: number) {
   const out = new Array<number>(values.length).fill(NaN);
@@ -128,7 +129,9 @@ export function floorPivots(
   sessionOf: (t: number) => number,
 ) {
   const k = new FloorPivots(sessionOf);
-  const out = close.map((c, i) => k.step({ time: time[i], high: high[i], low: low[i], close: c }, true));
-  const pick = (key: 'p' | 'r1' | 's1' | 'r2' | 's2' | 'r3' | 's3') => out.map((o) => (o ? o[key] : NaN));
+  const out = close.map((c, i) =>
+    k.step({ time: time[i], high: high[i], low: low[i], close: c }, true) ? { ...k.levels } : null,
+  );
+  const pick = (key: keyof PivotLevels) => out.map((o) => (o ? o[key] : NaN));
   return { p: pick('p'), r1: pick('r1'), s1: pick('s1'), r2: pick('r2'), s2: pick('s2'), r3: pick('r3'), s3: pick('s3') };
 }

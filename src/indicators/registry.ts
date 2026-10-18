@@ -125,6 +125,8 @@ const DOWN_SOFT = '#f5a6ad';
 const DAY_MS = 86_400_000;
 const YEAR_MS = 365 * DAY_MS;
 
+const EMPTY_LEVELS: StudyBar = { values: new Array<number>(7).fill(NaN) };
+
 const hl2 = (c: Candle) => (c.high + c.low) / 2;
 const hlc3 = (c: Candle) => (c.high + c.low + c.close) / 3;
 
@@ -322,8 +324,8 @@ const TREND_AND_BANDS: IndicatorDef[] = [
       const sar = new Psar(p.start, p.inc, p.max);
       return {
         step(c, commit) {
-          const r = sar.step(c, commit);
-          return { values: [r.sar], colors: [r.below ? UP : DOWN] };
+          const value = sar.step(c, commit);
+          return { values: [value], colors: [sar.isBelow ? UP : DOWN] };
         },
       };
     },
@@ -729,13 +731,16 @@ const MOMENTUM: IndicatorDef[] = [
     [{ label: 'UO', color: '#f0883e' }],
     (p) => {
       const prev = new Prev();
-      const windows = [p.fast, p.mid, p.slow].map((n) => [new Sum(n), new Sum(n)]);
+      const [bp1, bp2, bp3, tr1, tr2, tr3] = [p.fast, p.mid, p.slow, p.fast, p.mid, p.slow].map((n) => new Sum(n));
       return {
         step(c, commit) {
           const pc = prev.step(c.close, commit);
           const low = Number.isNaN(pc) ? c.low : Math.min(c.low, pc);
-          const high = Number.isNaN(pc) ? c.high : Math.max(c.high, pc);
-          const [a1, a2, a3] = windows.map(([bp, tr]) => bp.step(c.close - low, commit) / tr.step(high - low, commit));
+          const range = (Number.isNaN(pc) ? c.high : Math.max(c.high, pc)) - low;
+          const bp = c.close - low;
+          const a1 = bp1.step(bp, commit) / tr1.step(range, commit);
+          const a2 = bp2.step(bp, commit) / tr2.step(range, commit);
+          const a3 = bp3.step(bp, commit) / tr3.step(range, commit);
           return { values: [(100 * (4 * a1 + 2 * a2 + a3)) / 7] };
         },
       };
@@ -1103,8 +1108,8 @@ const LEVELS: IndicatorDef[] = [
     series: [],
     autoscale: false,
     create: (p) => {
-      const highs = new Pivot(p.left, p.right, (a, b) => a > b);
-      const lows = new Pivot(p.left, p.right, (a, b) => a < b);
+      const highs = new Pivot(p.left, p.right, 'high');
+      const lows = new Pivot(p.left, p.right, 'low');
       const resistance: Ray[] = [];
       const support: Ray[] = [];
       let index = 0;
@@ -1113,6 +1118,10 @@ const LEVELS: IndicatorDef[] = [
           if (!commit) return { values: [] };
           const h = highs.step(c.high, true);
           const l = lows.step(c.low, true);
+          if (Number.isNaN(h) && Number.isNaN(l)) {
+            index++;
+            return { values: [] };
+          }
           const markers: BarMarker[] = [];
           if (!Number.isNaN(h)) {
             markers.push({ back: p.right, price: h, position: 'above', color: DOWN });
@@ -1147,8 +1156,9 @@ const LEVELS: IndicatorDef[] = [
       const pivots = new FloorPivots(pivotSession(ctx));
       return {
         step(c, commit) {
-          const v = pivots.step(c, commit);
-          return { values: v ? [v.r3, v.r2, v.r1, v.p, v.s1, v.s2, v.s3] : new Array<number>(7).fill(NaN) };
+          if (!pivots.step(c, commit)) return EMPTY_LEVELS;
+          const v = pivots.levels;
+          return { values: [v.r3, v.r2, v.r1, v.p, v.s1, v.s2, v.s3] };
         },
       };
     },

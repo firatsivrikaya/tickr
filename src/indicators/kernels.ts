@@ -20,12 +20,19 @@ export class Window {
   push(x: number) {
     if (Number.isNaN(x) && this.count === 0) return;
     this.ring[this.head] = x;
-    this.head = (this.head + 1) % this.size;
+    this.head = this.head + 1 === this.size ? 0 : this.head + 1;
     if (this.count < this.size) this.count++;
   }
 
   ago(k: number) {
-    return this.ring[(this.head - 1 - k + this.size) % this.size];
+    const i = this.head - 1 - k;
+    return this.ring[i < 0 ? i + this.size : i];
+  }
+
+  total() {
+    let sum = 0;
+    for (let k = 0; k < this.count; k++) sum += this.ring[k];
+    return sum;
   }
 
   view(x: number): Float64Array | null {
@@ -53,9 +60,12 @@ abstract class Windowed implements Kernel {
   protected abstract reduce(w: Float64Array): number;
 }
 
+const RESYNC = 512;
+
 export class Sum implements Kernel {
   private readonly win: Window;
   private total = 0;
+  private commits = 0;
 
   constructor(private readonly period: number) {
     this.win = new Window(period);
@@ -68,9 +78,152 @@ export class Sum implements Kernel {
     if (commit) {
       this.total += x - dropped;
       this.win.push(x);
+      if (++this.commits % RESYNC === 0) this.total = this.win.total();
     }
     return v;
   }
+}
+
+class Extreme {
+  private readonly idx: Float64Array;
+  private readonly val: Float64Array;
+  private head = 0;
+  private size = 0;
+  private count = 0;
+  age = 0;
+
+  constructor(
+    private readonly period: number,
+    private readonly dir: 1 | -1,
+  ) {
+    this.idx = new Float64Array(period + 1);
+    this.val = new Float64Array(period + 1);
+  }
+
+  private slot(k: number) {
+    const j = this.head + k;
+    return j >= this.val.length ? j - this.val.length : j;
+  }
+
+  ready(x: number) {
+    return !(Number.isNaN(x) && this.count === 0) && this.count + 1 >= this.period;
+  }
+
+  peek(x: number) {
+    const i = this.count;
+    const k = this.size > 0 && this.idx[this.slot(0)] <= i - this.period ? 1 : 0;
+    if (k < this.size) {
+      const j = this.slot(k);
+      if (this.dir * this.val[j] > this.dir * x) {
+        this.age = i - this.idx[j];
+        return this.val[j];
+      }
+    }
+    this.age = 0;
+    return x;
+  }
+
+  push(x: number) {
+    if (Number.isNaN(x) && this.count === 0) return;
+    const i = this.count++;
+    while (this.size > 0 && this.dir * this.val[this.slot(this.size - 1)] <= this.dir * x) this.size--;
+    const j = this.slot(this.size);
+    this.idx[j] = i;
+    this.val[j] = x;
+    this.size++;
+    while (this.idx[this.head] <= i - this.period) {
+      this.head = this.head + 1 === this.val.length ? 0 : this.head + 1;
+      this.size--;
+    }
+  }
+}
+
+class Moments {
+  private readonly ring: Float64Array;
+  private head = 0;
+  private count = 0;
+  private s = 0;
+  private ws = 0;
+  private ss = 0;
+  shift = 0;
+  ps = 0;
+  pws = 0;
+  pss = 0;
+
+  constructor(readonly period: number) {
+    this.ring = new Float64Array(period);
+  }
+
+  ready(x: number) {
+    return !(Number.isNaN(x) && this.count === 0) && this.count + 1 >= this.period;
+  }
+
+  preview(x: number) {
+    const d = x - this.shift;
+    if (this.count < this.period) {
+      this.ps = this.s + d;
+      this.pws = this.ws + this.period * d;
+      this.pss = this.ss + d * d;
+    } else {
+      const o = this.ring[this.head] - this.shift;
+      this.ps = this.s - o + d;
+      this.pws = this.ws - this.s + this.period * d;
+      this.pss = this.ss - o * o + d * d;
+    }
+  }
+
+  push(x: number) {
+    if (Number.isNaN(x) && this.count === 0) return;
+    if (this.count === 0) this.shift = x;
+    const d = x - this.shift;
+    if (this.count < this.period) {
+      this.ws += (this.count + 1) * d;
+      this.s += d;
+      this.ss += d * d;
+    } else {
+      const o = this.ring[this.head] - this.shift;
+      this.ws += this.period * d - this.s;
+      this.s += d - o;
+      this.ss += d * d - o * o;
+    }
+    this.ring[this.head] = x;
+    this.head = this.head + 1 === this.period ? 0 : this.head + 1;
+    if (++this.count % RESYNC === 0) this.resync();
+  }
+
+  // Re-centre on the latest value and recompute exactly, so rounding error can't accumulate.
+  private resync() {
+    const n = Math.min(this.count, this.period);
+    const start = this.count >= this.period ? this.head : 0;
+    this.shift = this.ring[(start + n - 1) % this.period];
+    this.s = this.ws = this.ss = 0;
+    for (let k = 0; k < n; k++) {
+      const d = this.ring[(start + k) % this.period] - this.shift;
+      this.s += d;
+      this.ws += (k + 1) * d;
+      this.ss += d * d;
+    }
+  }
+}
+
+abstract class MomentKernel implements Kernel {
+  protected readonly m: Moments;
+
+  constructor(period: number) {
+    this.m = new Moments(period);
+  }
+
+  step(x: number, commit: boolean) {
+    let v = NaN;
+    if (this.m.ready(x)) {
+      this.m.preview(x);
+      v = this.value();
+    }
+    if (commit) this.m.push(x);
+    return v;
+  }
+
+  protected abstract value(): number;
 }
 
 export class Sma implements Kernel {
@@ -125,91 +278,108 @@ export class Rma extends Smooth {
   }
 }
 
-export class Wma extends Windowed {
-  protected reduce(w: Float64Array) {
-    let num = 0;
-    for (let k = 0; k < w.length; k++) num += w[k] * (k + 1);
-    return num / ((w.length * (w.length + 1)) / 2);
+export class Wma extends MomentKernel {
+  protected value() {
+    const n = this.m.period;
+    return this.m.shift + this.m.pws / ((n * (n + 1)) / 2);
   }
 }
 
-export class Stdev extends Windowed {
-  protected reduce(w: Float64Array) {
-    let mean = 0;
-    for (const v of w) mean += v;
-    mean /= w.length;
-    let sq = 0;
-    for (const v of w) sq += (v - mean) ** 2;
-    return Math.sqrt(sq / w.length);
+export class Stdev extends MomentKernel {
+  protected value() {
+    const n = this.m.period;
+    const mean = this.m.ps / n;
+    const variance = this.m.pss / n - mean * mean;
+    return variance <= 1e-14 * this.m.shift * this.m.shift ? 0 : Math.sqrt(variance);
   }
 }
 
-export class MeanDev extends Windowed {
-  protected reduce(w: Float64Array) {
-    let mean = 0;
-    for (const v of w) mean += v;
-    mean /= w.length;
-    let dev = 0;
-    for (const v of w) dev += Math.abs(v - mean);
-    return dev / w.length;
-  }
-}
+export class MeanDev implements Kernel {
+  private readonly sum: Sum;
+  private readonly win: Window;
 
-export class Highest extends Windowed {
-  protected reduce(w: Float64Array) {
-    let m = -Infinity;
-    for (const v of w) if (v > m) m = v;
-    return m;
-  }
-}
-
-export class Lowest extends Windowed {
-  protected reduce(w: Float64Array) {
-    let m = Infinity;
-    for (const v of w) if (v < m) m = v;
-    return m;
-  }
-}
-
-/** Bars elapsed since the window's extreme, as Aroon counts them: 0 = current bar. */
-export class BarsSinceExtreme extends Windowed {
-  constructor(
-    size: number,
-    private readonly dir: 1 | -1,
-  ) {
-    super(size);
+  constructor(private readonly period: number) {
+    this.sum = new Sum(period);
+    this.win = new Window(period);
   }
 
-  protected reduce(w: Float64Array) {
-    let at = 0;
-    for (let k = 1; k < w.length; k++) if (this.dir * w[k] >= this.dir * w[at]) at = k;
-    return w.length - 1 - at;
-  }
-}
-
-export class Lag extends Windowed {
-  constructor(bars: number) {
-    super(bars + 1);
-  }
-
-  protected reduce(w: Float64Array) {
-    return w[0];
-  }
-}
-
-export class Linreg extends Windowed {
-  protected reduce(w: Float64Array) {
-    const n = w.length;
-    let sy = 0;
-    let sxy = 0;
-    for (let k = 0; k < n; k++) {
-      sy += w[k];
-      sxy += k * w[k];
+  step(x: number, commit: boolean) {
+    const total = this.sum.step(x, false);
+    let v = NaN;
+    if (!Number.isNaN(total)) {
+      const mean = total / this.period;
+      v = Math.abs(x - mean);
+      for (let k = 0; k < this.period - 1; k++) v += Math.abs(this.win.ago(k) - mean);
+      v /= this.period;
     }
+    if (commit) {
+      this.sum.step(x, true);
+      this.win.push(x);
+    }
+    return v;
+  }
+}
+
+class ExtremeKernel implements Kernel {
+  protected readonly ext: Extreme;
+
+  constructor(period: number, dir: 1 | -1) {
+    this.ext = new Extreme(period, dir);
+  }
+
+  step(x: number, commit: boolean) {
+    const v = this.ext.ready(x) ? this.read(x) : NaN;
+    if (commit) this.ext.push(x);
+    return v;
+  }
+
+  protected read(x: number) {
+    return this.ext.peek(x);
+  }
+}
+
+export class Highest extends ExtremeKernel {
+  constructor(period: number) {
+    super(period, 1);
+  }
+}
+
+export class Lowest extends ExtremeKernel {
+  constructor(period: number) {
+    super(period, -1);
+  }
+}
+
+export class BarsSinceExtreme extends ExtremeKernel {
+  protected read(x: number) {
+    this.ext.peek(x);
+    return this.ext.age;
+  }
+}
+
+export class Lag implements Kernel {
+  private readonly win: Window;
+
+  constructor(private readonly bars: number) {
+    this.win = new Window(Math.max(1, bars));
+  }
+
+  step(x: number, commit: boolean) {
+    if (Number.isNaN(x) && this.win.count === 0) return NaN;
+    const v = this.bars === 0 ? x : this.win.count >= this.bars ? this.win.ago(this.bars - 1) : NaN;
+    if (commit) this.win.push(x);
+    return v;
+  }
+}
+
+export class Linreg extends MomentKernel {
+  protected value() {
+    const n = this.m.period;
     const sx = (n * (n - 1)) / 2;
     const sxx = ((n - 1) * n * (2 * n - 1)) / 6;
-    const slope = (n * sxy - sx * sy) / (n * sxx - sx * sx);
-    return (sy - slope * sx) / n + slope * (n - 1);
+    const sxy = this.m.pws - this.m.ps;
+    const slope = n === 1 ? 0 : (n * sxy - sx * this.m.ps) / (n * sxx - sx * sx);
+    return this.m.shift + (this.m.ps - slope * sx) / n + slope * (n - 1);
   }
 }
 
@@ -269,22 +439,24 @@ export class Cross {
 // Pivots only confirm on closed bars, so a forming bar never yields one.
 export class Pivot {
   private readonly win: Window;
+  private readonly dir: 1 | -1;
 
   constructor(
     left: number,
     private readonly right: number,
-    private readonly beats: (a: number, b: number) => boolean,
+    kind: 'high' | 'low',
   ) {
     this.win = new Window(left + right + 1);
+    this.dir = kind === 'high' ? 1 : -1;
   }
 
   step(x: number, commit: boolean) {
     if (!commit) return NaN;
     this.win.push(x);
     if (this.win.count < this.win.size) return NaN;
-    const center = this.win.ago(this.right);
-    for (let k = 0; k < this.win.size; k++) if (k !== this.right && !this.beats(center, this.win.ago(k))) return NaN;
-    return center;
+    const center = this.dir * this.win.ago(this.right);
+    for (let k = 0; k < this.win.size; k++) if (k !== this.right && !(center > this.dir * this.win.ago(k))) return NaN;
+    return this.dir * center;
   }
 }
 
@@ -407,6 +579,7 @@ export class Psar {
   private h2 = NaN;
   private l2 = NaN;
   private c1 = NaN;
+  isBelow = true;
 
   constructor(
     private readonly start: number,
@@ -415,7 +588,10 @@ export class Psar {
   ) {}
 
   step(c: Bar, commit: boolean) {
-    let { below, sar, ep, af } = this;
+    let below = this.below;
+    let sar = this.sar;
+    let ep = this.ep;
+    let af = this.af;
     let v = NaN;
     if (this.bars > 0) {
       let flipped = false;
@@ -428,12 +604,25 @@ export class Psar {
       }
       sar += af * (ep - sar);
       if (below && sar > c.low) {
-        [flipped, below, sar, ep, af] = [true, false, Math.max(c.high, ep), c.low, this.start];
+        flipped = true;
+        below = false;
+        sar = Math.max(c.high, ep);
+        ep = c.low;
+        af = this.start;
       } else if (!below && sar < c.high) {
-        [flipped, below, sar, ep, af] = [true, true, Math.min(c.low, ep), c.high, this.start];
+        flipped = true;
+        below = true;
+        sar = Math.min(c.low, ep);
+        ep = c.high;
+        af = this.start;
       }
-      if (!flipped && below && c.high > ep) [ep, af] = [c.high, Math.min(af + this.inc, this.max)];
-      if (!flipped && !below && c.low < ep) [ep, af] = [c.low, Math.min(af + this.inc, this.max)];
+      if (!flipped && below && c.high > ep) {
+        ep = c.high;
+        af = Math.min(af + this.inc, this.max);
+      } else if (!flipped && !below && c.low < ep) {
+        ep = c.low;
+        af = Math.min(af + this.inc, this.max);
+      }
       const twoBack = this.bars > 1;
       sar = below
         ? Math.min(sar, this.l1, twoBack ? this.l2 : this.l1)
@@ -441,10 +630,19 @@ export class Psar {
       v = sar;
     }
     if (commit) {
-      Object.assign(this, { below, sar, ep, af, h2: this.h1, l2: this.l1, h1: c.high, l1: c.low, c1: c.close });
+      this.below = below;
+      this.sar = sar;
+      this.ep = ep;
+      this.af = af;
+      this.h2 = this.h1;
+      this.l2 = this.l1;
+      this.h1 = c.high;
+      this.l1 = c.low;
+      this.c1 = c.close;
       this.bars++;
     }
-    return { sar: v, below };
+    this.isBelow = below;
+    return v;
   }
 }
 
@@ -486,77 +684,93 @@ export class Dmi {
   }
 }
 
-interface Hlc {
-  h: number;
-  l: number;
-  c: number;
+export interface PivotLevels {
+  p: number;
+  r1: number;
+  s1: number;
+  r2: number;
+  s2: number;
+  r3: number;
+  s3: number;
 }
 
 export class FloorPivots {
   private key = NaN;
   private partial = true;
-  private cur: Hlc = { h: -Infinity, l: Infinity, c: NaN };
-  private prev: Hlc | null = null;
+  private high = -Infinity;
+  private low = Infinity;
+  private close = NaN;
+  private prevHigh = NaN;
+  private prevLow = NaN;
+  private prevClose = NaN;
+  readonly levels: PivotLevels = { p: NaN, r1: NaN, s1: NaN, r2: NaN, s2: NaN, r3: NaN, s3: NaN };
 
   constructor(private readonly sessionOf: (time: number) => number) {}
 
   step(c: Bar & { time: number }, commit: boolean) {
     const k = this.sessionOf(c.time);
-    let { key, partial, prev } = this;
-    let cur = this.cur;
+    let { key, partial, high, low, prevHigh, prevLow, prevClose } = this;
     if (Number.isNaN(key)) {
       key = k;
     } else if (k !== key) {
       // The first loaded session is usually cut off, so it can't seed levels.
-      prev = partial ? null : cur;
+      [prevHigh, prevLow, prevClose] = partial ? [NaN, NaN, NaN] : [high, low, this.close];
       partial = false;
       key = k;
-      cur = { h: -Infinity, l: Infinity, c: NaN };
+      high = -Infinity;
+      low = Infinity;
     }
-    const next = { h: Math.max(cur.h, c.high), l: Math.min(cur.l, c.low), c: c.close };
-    if (commit) Object.assign(this, { key, partial, prev, cur: next });
-    if (!prev) return null;
-    const p = (prev.h + prev.l + prev.c) / 3;
-    const range = prev.h - prev.l;
-    return {
-      p,
-      r1: 2 * p - prev.l,
-      s1: 2 * p - prev.h,
-      r2: p + range,
-      s2: p - range,
-      r3: prev.h + 2 * (p - prev.l),
-      s3: prev.l - 2 * (prev.h - p),
-    };
+    if (commit) {
+      this.key = key;
+      this.partial = partial;
+      this.high = Math.max(high, c.high);
+      this.low = Math.min(low, c.low);
+      this.close = c.close;
+      this.prevHigh = prevHigh;
+      this.prevLow = prevLow;
+      this.prevClose = prevClose;
+    }
+    if (Number.isNaN(prevClose)) return false;
+    const p = (prevHigh + prevLow + prevClose) / 3;
+    const l = this.levels;
+    l.p = p;
+    l.r1 = 2 * p - prevLow;
+    l.s1 = 2 * p - prevHigh;
+    l.r2 = p + (prevHigh - prevLow);
+    l.s2 = p - (prevHigh - prevLow);
+    l.r3 = prevHigh + 2 * (p - prevLow);
+    l.s3 = prevLow - 2 * (prevHigh - p);
+    return true;
   }
 }
 
 export class Kama implements Kernel {
-  private readonly win: Window;
+  private readonly prevClose = new Prev();
+  private readonly noise: Sum;
+  private readonly lag: Lag;
   private prev = NaN;
   private readonly fast: number;
   private readonly slow: number;
 
   constructor(period: number, fast: number, slow: number) {
-    this.win = new Window(period + 1);
+    this.noise = new Sum(period);
+    this.lag = new Lag(period);
     this.fast = 2 / (fast + 1);
     this.slow = 2 / (slow + 1);
   }
 
   step(x: number, commit: boolean) {
-    const w = this.win.view(x);
+    const before = this.prevClose.step(x, commit);
+    const noise = this.noise.step(Math.abs(x - before), commit);
+    const then = this.lag.step(x, commit);
     let v = NaN;
-    if (w) {
-      let noise = 0;
-      for (let k = 1; k < w.length; k++) noise += Math.abs(w[k] - w[k - 1]);
-      const er = noise === 0 ? 0 : Math.abs(x - w[0]) / noise;
+    if (!Number.isNaN(noise)) {
+      const er = noise === 0 ? 0 : Math.abs(x - then) / noise;
       const sc = (er * (this.fast - this.slow) + this.slow) ** 2;
-      const base = Number.isNaN(this.prev) ? w[w.length - 2] : this.prev;
+      const base = Number.isNaN(this.prev) ? before : this.prev;
       v = base + sc * (x - base);
     }
-    if (commit) {
-      this.win.push(x);
-      this.prev = v;
-    }
+    if (commit) this.prev = v;
     return v;
   }
 }
