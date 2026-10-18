@@ -30,6 +30,8 @@ Drag a symbol from the watchlist onto a chart: drop it in the middle to switch t
 
 tickr checks the keys with Alpaca, saves them to `.env.local` on your computer and turns stocks on immediately. Saving keys is only accepted from the machine running tickr. You can also put `ALPACA_KEY_ID` and `ALPACA_SECRET_KEY` in `.env.local` yourself (see `.env.example`) and restart.
 
+Stock charts shade pre-market and after-hours bars and show whether the market is open. The **ETH** button in a chart's bottom-right corner (or "Extended hours" in its right-click menu) switches to regular-hours-only bars, built from the 9:30 open like other charting platforms do. Times on the axis follow the exchange (New York for stocks, UTC for crypto) by default; pick Local or UTC under "Time zone" in the chart menu.
+
 On Alpaca's free plan, the 30 most important symbols stream tick-by-tick: the chart first, then your watchlist in order. Every other watchlist symbol refreshes about every 2 seconds. Live prices come from the IEX exchange; history covers all exchanges. With Alpaca's paid real-time plan, set `ALPACA_FEED=sip` and everything streams.
 
 ## Alerts
