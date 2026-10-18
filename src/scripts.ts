@@ -112,7 +112,8 @@ export class ScriptLibrary {
     const label = def.label;
     def.name = script.name;
     def.group = script.group;
-    def.label = (p) => script.legend + label(p).slice(short.length);
+    // The legend shows the credited name in place of the script's own short title.
+    def.label = (p) => script.name + label(p).slice(short.length);
     registerIndicator(def);
   }
 }

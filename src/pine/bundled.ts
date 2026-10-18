@@ -7,11 +7,9 @@ export interface BundledScript {
   id: string;
   name: string;
   group: IndicatorGroup;
-  // Replaces the script's own short title in the legend, so it isn't mistaken for a built-in of the same name.
-  legend: string;
   source: string;
 }
 
 export const BUNDLED_SCRIPTS: BundledScript[] = [
-  { id: 'kivancsupertrend', name: 'SuperTrend (KivancOzbilgic)', group: 'Trend & bands', legend: 'SuperTrend K', source: supertrendKivanc },
+  { id: 'kivancsupertrend', name: 'SuperTrend (KivancOzbilgic)', group: 'Trend & bands', source: supertrendKivanc },
 ];
