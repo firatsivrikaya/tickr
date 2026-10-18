@@ -1,7 +1,7 @@
 import { REPEAT_COOLDOWN_MS, seriesTriggered, type Alert, type AlertStudy } from '../shared/alerts.ts';
 import { intervalMs } from './data/intervals.ts';
 import { newYorkDay, utcDay } from './data/sessions.ts';
-import { parseSymbol } from './data/symbols.ts';
+import { marketZone } from './data/indices.ts';
 import type { Candle, ConnectionState, DataFeed } from './data/types';
 import { indicatorById, type Study } from './indicators/registry.ts';
 
@@ -98,7 +98,7 @@ class Stream {
     }
     const ctx = {
       intervalMs: intervalMs(interval),
-      sessionOf: parseSymbol(this.symbol).market === 'us' ? newYorkDay : utcDay,
+      sessionOf: marketZone(this.symbol) === 'new-york' ? newYorkDay : utcDay,
     };
     this.instances.clear();
     for (const a of this.alerts) {

@@ -1,13 +1,18 @@
 import type { ConnectionState } from './types';
 
-type Kind = 'chart' | 'watch';
+type Kind = 'chart' | 'watch' | 'index';
 type Handler = (data: never) => void;
 
-// One EventSource per tab to tickr's own server, carrying alerts and stock trades and quotes together. Browsers
-// allow six connections per site over HTTP/1.1, so a stream per feature starved a second tab. Interests are
+// One EventSource per tab to tickr's own server, carrying alerts, stock trades and quotes, and index data together.
+// Browsers allow six connections per site over HTTP/1.1, so a stream per feature starved a second tab. Interests are
 // reference-counted; when they change the stream reconnects with the new set after a short batching delay.
 export class ServerStream {
-  private readonly counts = { alerts: 0, chart: new Map<string, number>(), watch: new Map<string, number>() };
+  private readonly counts = {
+    alerts: 0,
+    chart: new Map<string, number>(),
+    watch: new Map<string, number>(),
+    index: new Map<string, number>(),
+  };
   private readonly handlers = new Map<string, Set<Handler>>();
   private readonly states = new Set<(s: ConnectionState) => void>();
   private source: EventSource | null = null;
@@ -81,7 +86,7 @@ export class ServerStream {
   private reconnect() {
     const params = new URLSearchParams();
     if (this.counts.alerts > 0) params.set('alerts', '1');
-    for (const kind of ['chart', 'watch'] as const) {
+    for (const kind of ['chart', 'watch', 'index'] as const) {
       const symbols = [...this.counts[kind].keys()].sort();
       if (symbols.length) params.set(kind, symbols.join(','));
     }

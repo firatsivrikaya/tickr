@@ -95,4 +95,11 @@ describe('baseInterval', () => {
     expect(baseInterval('2h', ALPACA)).toBe('1h');
     expect(baseInterval('3m', ALPACA)).toBe('1m');
   });
+
+  it('builds weeks and months from days when the provider has no calendar-aligned bars of its own', () => {
+    expect(baseInterval('1w', ['1h', '1d'])).toBe('1d');
+    expect(baseInterval('3M', ['1h', '1d'])).toBe('1d');
+    expect(baseInterval('1w', ['1h'])).toBeNull();
+    expect(baseInterval('2d', ['1h'])).toBeNull();
+  });
 });

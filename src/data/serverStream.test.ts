@@ -38,9 +38,10 @@ describe('ServerStream', () => {
     stream.wantAlerts();
     stream.want('chart', ['AAPL']);
     stream.want('watch', ['MSFT', 'AAPL']);
+    stream.want('index', ['NDX@1h', 'NDX']);
     vi.advanceTimersByTime(25);
     expect(open()).toHaveLength(1);
-    expect(decodeURIComponent(open()[0].url)).toBe('/api/stream?alerts=1&chart=AAPL&watch=AAPL,MSFT');
+    expect(decodeURIComponent(open()[0].url)).toBe('/api/stream?alerts=1&chart=AAPL&watch=AAPL,MSFT&index=NDX,NDX@1h');
   });
 
   it('reference-counts symbols and closes the old stream when the set changes', () => {

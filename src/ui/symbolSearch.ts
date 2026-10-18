@@ -8,7 +8,7 @@ export interface SymbolSearchOptions {
   onConnect(): void;
 }
 
-const MARKET_LABELS: Record<Market, string> = { crypto: 'Crypto', us: 'US stocks' };
+const MARKET_LABELS: Record<Market, string> = { crypto: 'Crypto', us: 'US stocks', index: 'Index' };
 
 export type SearchView =
   | { kind: 'results'; results: SymbolInfo[]; note: string | null }

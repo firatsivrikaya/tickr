@@ -8,7 +8,10 @@ import { StockHub } from './hub.ts';
 import { createKeysApi } from './keysApi.ts';
 import { BinancePrices, HubPrices, type PriceListener } from './prices.ts';
 import { PushService } from './push.ts';
+import { HyperliquidStream } from '../src/data/hyperliquid.ts';
+import { indexEtf } from '../src/data/indices.ts';
 import { parseSymbol } from '../src/data/symbols.ts';
+import { createIndexApi, indexInterests, IndexPrices, streamIndex } from './indices.ts';
 import type { SessionLoader } from './alertService.ts';
 import { calendarSessions, serverBarFeed } from './barFeeds.ts';
 
@@ -26,15 +29,19 @@ function stocksFor(config: StockConfig | null) {
   return { config, client, hub, api: createStocksApi(config, client, hub) };
 }
 
-// US line alerts are measured in trading time, so the alert service needs the exchange calendar.
+// US line alerts, ETF-based indices included, are measured in trading time, so the alert service needs the
+// exchange calendar.
 const sessionsFrom =
   (client: AlpacaClient | null): SessionLoader =>
   (symbol, from, to) =>
-    client && parseSymbol(symbol).market === 'us' ? calendarSessions(client, from, to) : null;
+    client && (parseSymbol(symbol).market === 'us' || indexEtf(symbol)) ? calendarSessions(client, from, to) : null;
 
 export function createApp(options: AppOptions) {
   let stocks = stocksFor(options.stocks);
   const usPrices = (hub: StockHub | null) => (hub ? (onPrice: PriceListener) => new HubPrices(hub, onPrice) : null);
+  const indexStream = new HyperliquidStream();
+  const indexApi = createIndexApi();
+  const indexPrices = (hub: StockHub | null) => (onPrice: PriceListener) => new IndexPrices(indexStream, hub, onPrice);
   const push = new PushService(options.dataDir, options.pushContact);
   const initialUs = usPrices(stocks.hub);
   const alerts = new AlertService({
@@ -42,10 +49,11 @@ export function createApp(options: AppOptions) {
     sources: {
       crypto: (onPrice) => new BinancePrices(onPrice),
       ...(initialUs ? { us: initialUs } : {}),
+      index: indexPrices(stocks.hub),
     },
     notify: () => push.notify(),
     sessions: sessionsFrom(stocks.client),
-    bars: serverBarFeed(stocks),
+    bars: serverBarFeed(stocks, indexStream),
   });
   const keysApi = createKeysApi(
     options.envFile,
@@ -54,12 +62,13 @@ export function createApp(options: AppOptions) {
       stocks.hub?.close();
       stocks = stocksFor(config);
       alerts.setSource('us', usPrices(stocks.hub));
+      alerts.setSource('index', indexPrices(stocks.hub));
       alerts.setSessions(sessionsFrom(stocks.client));
-      alerts.setBars(serverBarFeed(stocks));
+      alerts.setBars(serverBarFeed(stocks, indexStream));
     },
   );
   const alertsApi = createAlertsApi(alerts, push);
-  // One event stream per browser tab for everything live (alerts, stock trades and quotes). Browsers allow only
+  // One event stream per browser tab for everything live (alerts, stocks, indices). Browsers allow only
   // six connections per site over HTTP/1.1, so a stream per feature starved a second tab of connections.
   const streamApi: Handler = async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
@@ -79,15 +88,22 @@ export function createApp(options: AppOptions) {
       hub.add(listener);
       cleanups.push(() => hub.remove(listener));
     }
+    const index = indexInterests(url);
+    if (index.length) cleanups.push(streamIndex(indexStream, index, send));
     return true;
   };
   const handle: Handler = async (req, res) =>
-    (await streamApi(req, res)) || (await keysApi(req, res)) || (await stocks.api(req, res)) || alertsApi(req, res);
+    (await streamApi(req, res)) ||
+    (await keysApi(req, res)) ||
+    (await stocks.api(req, res)) ||
+    (await indexApi(req, res)) ||
+    alertsApi(req, res);
   return {
     handle,
     close: () => {
       alerts.close();
       stocks.hub?.close();
+      indexStream.close();
     },
   };
 }

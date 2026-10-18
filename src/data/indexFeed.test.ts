@@ -1,0 +1,93 @@
+import { describe, expect, it, vi } from 'vitest';
+import { IndexFeed, scaleCandle } from './indexFeed';
+import type { Candle, DataFeed, Ticker } from './types';
+
+const bar = (time: number, o: number, h: number, l: number, c: number, v = 1000): Candle => ({
+  time,
+  open: o,
+  high: h,
+  low: l,
+  close: c,
+  volume: v,
+});
+
+function fakeFeed(candles: Candle[] = []) {
+  const ticks: ((t: Ticker) => void)[] = [];
+  const feed = {
+    fetchCandles: vi.fn(async () => candles),
+    subscribeCandles: vi.fn((_s: string, _i: string, onCandle: (c: Candle) => void) => {
+      feed.push = onCandle;
+      return () => {};
+    }),
+    subscribeTickers: vi.fn((_s: string[], onTick: (t: Ticker) => void) => {
+      ticks.push(onTick);
+      return () => {};
+    }),
+    sessions: vi.fn(async () => []),
+    searchSymbols: async () => [],
+    push: (_c: Candle) => {},
+    tick: (t: Ticker) => ticks.forEach((f) => f(t)),
+  };
+  return feed;
+}
+
+describe('ETF-based indices', () => {
+  it('scale prices by the design ratio and leave volume as traded', () => {
+    expect(scaleCandle(bar(1, 428.17, 429.5, 427.01, 429.12, 5_300_000), 100)).toEqual(
+      bar(1, 42817, 42950, 42701, 42912, 5_300_000),
+    );
+    expect(scaleCandle(bar(1, 245.6, 246.25, 244.9, 245.95), 10)).toEqual(bar(1, 2456, 2462.5, 2449, 2459.5));
+  });
+
+  it('load the ETF from the stocks feed and report in index points', async () => {
+    const stocks = fakeFeed([bar(1, 428.17, 429.5, 427.01, 429.12)]);
+    const perps = fakeFeed();
+    const feed = new IndexFeed(perps as DataFeed, stocks as DataFeed);
+    const rows = await feed.fetchCandles('INDEX:DJI', '1d', { limit: 10, regularHours: true });
+    expect(stocks.fetchCandles).toHaveBeenCalledWith('ARCA:DIA', '1d', { limit: 10, regularHours: true });
+    expect(rows[0].close).toBeCloseTo(42912, 6);
+    expect(perps.fetchCandles).not.toHaveBeenCalled();
+    expect(feed.exchangeZone('INDEX:DJI')).toBe('new-york');
+    await feed.sessions('INDEX:DJI', 0, 1);
+    expect(stocks.sessions).toHaveBeenCalledWith('ARCA:DIA', 0, 1);
+  });
+
+  it('stream live bars and quotes scaled, seeding the ETF stream in ETF prices', () => {
+    const stocks = fakeFeed();
+    const feed = new IndexFeed(fakeFeed() as DataFeed, stocks as DataFeed);
+    const live: Candle[] = [];
+    feed.subscribeCandles('INDEX:RUT', '5m', (c) => live.push(c), undefined, bar(0, 2450, 2460, 2440, 2455));
+    const seed = stocks.subscribeCandles.mock.calls[0] as unknown as [string, string, unknown, unknown, Candle];
+    expect(seed[0]).toBe('ARCA:IWM');
+    expect(seed[4].close).toBeCloseTo(245.5, 9);
+    stocks.push(bar(0, 245, 246, 244, 245.7));
+    expect(live[0].close).toBeCloseTo(2457, 9);
+
+    const ticks: Ticker[] = [];
+    feed.subscribeTickers(['INDEX:RUT', 'INDEX:NDX'], (t) => ticks.push(t));
+    expect(stocks.subscribeTickers.mock.calls[0][0]).toEqual(['ARCA:IWM']);
+    stocks.tick({ symbol: 'ARCA:IWM', price: 245.7, change: -1.3, changePct: -0.526, regularClose: 246 });
+    expect(ticks).toHaveLength(1);
+    expect(ticks[0].symbol).toBe('INDEX:RUT');
+    expect(ticks[0].price).toBeCloseTo(2457, 9);
+    expect(ticks[0].change).toBeCloseTo(-13, 9);
+    expect(ticks[0].changePct).toBe(-0.526);
+    expect(ticks[0].regularClose).toBeCloseTo(2460, 9);
+  });
+
+  it('fail clearly when there is no stock data to build them from', async () => {
+    const feed = new IndexFeed(fakeFeed() as DataFeed, null);
+    await expect(feed.fetchCandles('INDEX:DJI', '1d')).rejects.toThrow('needs US stock data');
+  });
+});
+
+describe('perp-backed indices', () => {
+  it('go to the perp feed untouched and keep UTC days', async () => {
+    const perps = fakeFeed([bar(1, 29000, 29050, 28990, 29027)]);
+    const feed = new IndexFeed(perps as DataFeed, fakeFeed() as DataFeed);
+    expect(await feed.fetchCandles('INDEX:NDX', '1h')).toEqual([bar(1, 29000, 29050, 28990, 29027)]);
+    expect(perps.fetchCandles).toHaveBeenCalledWith('INDEX:NDX', '1h', undefined);
+    expect(feed.exchangeZone('INDEX:NDX')).toBe('utc');
+    expect(await feed.sessions('INDEX:NDX', 0, 1)).toBeNull();
+  });
+});

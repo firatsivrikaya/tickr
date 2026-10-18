@@ -116,11 +116,15 @@ export function periodStart(t: number, interval: Interval, calendar: Calendar) {
 }
 
 // The largest native interval that tiles `interval` exactly. Day, week and month bars only build on their own
-// one-unit native, because providers anchor multi-day natives (e.g. 3-day bars) to dates we can't rely on.
+// one-unit native, because providers anchor multi-day natives (e.g. 3-day bars) to dates we can't rely on. Weeks and
+// months fall back to days for providers whose own weekly and monthly bars start on arbitrary dates.
 export function baseInterval(interval: Interval, natives: readonly Interval[]): Interval | null {
   if (natives.includes(interval)) return interval;
   const { unit } = split(interval);
-  if (unit === 'd' || unit === 'w' || unit === 'M') return natives.includes(`1${unit}`) ? `1${unit}` : null;
+  if (unit === 'd' || unit === 'w' || unit === 'M') {
+    if (natives.includes(`1${unit}`)) return `1${unit}`;
+    return unit !== 'd' && natives.includes('1d') ? '1d' : null;
+  }
   const ms = intervalMs(interval);
   const candidates = natives.filter((n) => 'smh'.includes(intervalUnit(n)) && ms % intervalMs(n) === 0 && DAY % intervalMs(n) === 0);
   return candidates.sort((a, b) => intervalMs(b) - intervalMs(a))[0] ?? null;

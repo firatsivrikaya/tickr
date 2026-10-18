@@ -3,6 +3,7 @@ import type { Drawing, Tool } from './chart/drawings';
 import { formatCrosshairTime } from './chart/format';
 import { LOCAL_ZONE, UTC_ZONE, zoneById, type TimeZone, type ZonePreference } from './chart/timeZone';
 import type { LegendAction } from './chart/legend';
+import { indexEtf, marketZone } from './data/indices';
 import { newYorkDay, utcDay } from './data/sessions';
 import type { StocksFeed } from './data/stocks';
 import { parseSymbol } from './data/symbols';
@@ -138,7 +139,7 @@ export class Pane {
   context(): ComputeContext {
     return {
       intervalMs: intervalMs(this.settings.interval),
-      sessionOf: parseSymbol(this.settings.symbol).market === 'us' ? newYorkDay : utcDay,
+      sessionOf: marketZone(this.settings.symbol) === 'new-york' ? newYorkDay : utcDay,
     };
   }
 
@@ -261,7 +262,7 @@ export class Pane {
     } catch (err) {
       if (token !== this.loadToken) return;
       this.showWaiting(null);
-      const problem = market === 'us' ? await this.host.stocks.problem() : null;
+      const problem = market === 'us' || indexEtf(symbol) ? await this.host.stocks.problem() : null;
       if (token !== this.loadToken) return;
       this.onLoadError(err, ticker, problem);
     }
