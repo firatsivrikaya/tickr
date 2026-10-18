@@ -49,6 +49,27 @@ interface RawCalendarDay {
 
 const hhmm = (t: string) => (t.includes(':') ? t : `${t.slice(0, 2)}:${t.slice(2)}`);
 
+const NEW_YORK = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/New_York',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
+const minutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+
+// Whether any US session (pre-market through after-hours) is trading at `t`. The delayed full-market feed lags
+// 15 minutes, so the window stays open that much past the close for it to catch up.
+export function inSession(days: WireSession[], t: number) {
+  const p = Object.fromEntries(NEW_YORK.formatToParts(t).map((x) => [x.type, x.value]));
+  const day = days.find((d) => d.d === `${p.year}-${p.month}-${p.day}`);
+  const now = Number(p.hour) * 60 + Number(p.minute);
+  return !!day && minutes(day.pre) <= now && now < minutes(day.post) + 15;
+}
+
 export const toSession = (day: RawCalendarDay): WireSession => ({
   d: day.date,
   pre: hhmm(day.session_open),
@@ -201,11 +222,22 @@ export class AlpacaClient {
     return mergeRecent(history, recent);
   }
 
+  // Outside trading hours the free plan's real-time IEX feed only knows IEX's own last trades, which can differ
+  // from the consolidated close everyone else shows, so snapshots switch to the complete (delayed) feed then.
+  private async snapshotFeed(now: number) {
+    if (this.config.feed === 'sip') return 'sip';
+    const trading = await this.calendar(new Date(now).getUTCFullYear())
+      .then((days) => inSession(days, now))
+      .catch(() => true);
+    return trading ? 'iex' : 'delayed_sip';
+  }
+
   async quotes(tickers: string[]): Promise<WireQuote[]> {
     const now = Date.now();
     const out: WireQuote[] = [];
+    const feed = await this.snapshotFeed(now);
     for (let i = 0; i < tickers.length; i += SNAPSHOT_BATCH) {
-      const query = new URLSearchParams({ symbols: tickers.slice(i, i + SNAPSHOT_BATCH).join(','), feed: this.config.feed });
+      const query = new URLSearchParams({ symbols: tickers.slice(i, i + SNAPSHOT_BATCH).join(','), feed });
       const snapshots = await this.get<Record<string, RawSnapshot>>(`${this.config.dataUrl}/v2/stocks/snapshots?${query}`);
       for (const [s, snap] of Object.entries(snapshots)) {
         const p = snap.latestTrade?.p ?? snap.dailyBar?.c;
