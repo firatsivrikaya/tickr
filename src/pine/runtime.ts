@@ -147,7 +147,12 @@ export class Runtime {
   // start of the next run rather than at the end of the preview, so the preview's drawings stay up until then.
   readonly journal = new Map<object, () => void>();
   // The lines, labels and boxes currently drawn, oldest first, and how many of each a script keeps.
-  readonly drawings = { line: new PineArray(this, []), label: new PineArray(this, []), box: new PineArray(this, []) };
+  readonly drawings = {
+    line: new PineArray(this, []),
+    label: new PineArray(this, []),
+    box: new PineArray(this, []),
+    table: new PineArray(this, []),
+  };
   readonly drawingLimits = { line: 50, label: 50, box: 50 };
   readonly ctx: ComputeContext;
   inputs: unknown[] = [];

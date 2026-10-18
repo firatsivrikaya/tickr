@@ -52,7 +52,9 @@ export interface Input {
 export interface SeriesStyle {
   label: string;
   color: string;
-  style?: 'line' | 'histogram' | 'dots';
+  style?: 'line' | 'histogram' | 'dots' | 'area';
+  // Where histograms and areas start from (Pine's histbase); 0 when not set.
+  base?: number;
   stepped?: boolean;
   offset?: number;
   hidden?: boolean;
@@ -195,10 +197,35 @@ export interface ScriptBox {
   valign: 'top' | 'center' | 'bottom';
 }
 
+export interface ScriptCell {
+  text: string;
+  textColor: string | null;
+  bgColor: string | null;
+  size: ScriptLabel['size'];
+  halign: 'left' | 'center' | 'right';
+  valign: 'top' | 'center' | 'bottom';
+}
+
+// A grid of text a script pins to its pane (Pine's table), at one of nine positions.
+export interface ScriptTable {
+  position: `${'top' | 'middle' | 'bottom'}_${'left' | 'center' | 'right'}`;
+  columns: number;
+  rows: number;
+  bgColor: string | null;
+  frameColor: string | null;
+  frameWidth: number;
+  borderColor: string | null;
+  borderWidth: number;
+  // Row by row, columns × rows of them.
+  cells: (ScriptCell | null)[];
+  merges: { c0: number; r0: number; c1: number; r1: number }[];
+}
+
 export interface ScriptDrawings {
   lines: readonly { shape: ScriptLine }[];
   labels: readonly { shape: ScriptLabel }[];
   boxes: readonly { shape: ScriptBox }[];
+  tables: readonly { shape: ScriptTable }[];
 }
 
 export interface ComputeContext {

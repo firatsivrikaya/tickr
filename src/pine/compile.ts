@@ -194,8 +194,8 @@ const HIDDEN_DISPLAYS = new Set(['display.none', 'display.data_window', 'display
 const PLOT_STYLES: Record<string, Pick<SeriesStyle, 'style' | 'stepped'>> = {
   'plot.style_line': {},
   'plot.style_linebr': {},
-  'plot.style_area': {},
-  'plot.style_areabr': {},
+  'plot.style_area': { style: 'area' },
+  'plot.style_areabr': { style: 'area' },
   'plot.style_stepline': { stepped: true },
   'plot.style_steplinebr': { stepped: true },
   'plot.style_stepline_diamond': { stepped: true },
@@ -1191,7 +1191,6 @@ class Compiler {
     const ns = name.includes('.') ? name.slice(0, name.indexOf('.')) : '';
     if (ns === 'request' || ns === 'ticker') return fail(`${name}() isn’t supported; only request.security() on this chart is`, e.pos);
     if (ns === 'matrix' || ns === 'map') return fail(`${ns}.* isn’t supported`, e.pos);
-    if (ns === 'table') this.warn('Tables aren’t drawn yet; they are ignored', e.pos);
     if (ns === 'polyline' || ns === 'linefill' || ns === 'chart') {
       this.warn(`${ns}.* isn’t drawn yet; those calls are ignored`, e.pos);
       return () => NA;
@@ -1263,8 +1262,9 @@ class Compiler {
     if (typeof styleName === 'string') {
       if (!PLOT_STYLES[styleName]) this.warn(`${styleName} is drawn as a line`, e.pos);
       Object.assign(style, PLOT_STYLES[styleName] ?? {});
-      if (styleName.includes('area')) this.warn('Area plots are drawn as lines', e.pos);
     }
+    const base = this.constNumber(fns[6]);
+    if (base) style.base = base;
     const offset = this.constNumber(fns[7]);
     if (offset) style.offset = Math.trunc(offset);
     else if (fns[7] && !this.isConst(fns[7])) this.program.offsets.set(index, fns[7]);

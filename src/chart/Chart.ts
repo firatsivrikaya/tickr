@@ -12,6 +12,7 @@ import {
   type ScriptDrawings,
   type ScriptLabel,
   type ScriptLine,
+  type ScriptTable,
 } from '../indicators/registry';
 import { StudyRunner, type RunnerSeries } from '../indicators/runner';
 import {
@@ -141,6 +142,9 @@ const TIME_AXIS_H = 28;
 const FONT_FAMILY = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 const FONT = `11px ${FONT_FAMILY}`;
 const FONT_BOLD = `600 12px ${FONT_FAMILY}`;
+// The alpha of a #rrggbbaa colour, 1 for anything else.
+const parseAlpha = (color: string) => (color.length === 9 && color[0] === '#' ? parseInt(color.slice(7), 16) / 255 : 1);
+
 const SLOW_TIP_MS = 8;
 const SLOW_TIP_EVERY_MS = 1000;
 const LABEL_SIZES = { auto: 11, tiny: 9, small: 10, normal: 12, large: 15, huge: 20 } as const;
@@ -1364,6 +1368,10 @@ export class Chart {
       if (style.hidden) return;
       if (s.style === 'histogram') this.drawHistogram(s, scale, style.color);
       else if (s.style === 'dots') this.drawDots(s, scale, style.color);
+      else if (s.style === 'area') {
+        this.drawArea(s, scale, style.color);
+        this.drawLine(s, scale, style.color, style.width);
+      }
       else this.drawLine(s, scale, style.color, style.width);
     });
     const [from, to] = this.seriesRange(0);
@@ -1404,6 +1412,80 @@ export class Chart {
     for (const { shape } of drawings.lines) this.drawScriptLine(shape, scale);
     ctx.setLineDash([]);
     for (const { shape } of drawings.labels) this.drawScriptLabel(shape, scale);
+    for (const { shape } of drawings.tables) this.drawScriptTable(shape, scale);
+  }
+
+  // A table pinned to one of nine places in its pane, each column as wide as its widest text.
+  private drawScriptTable(t: ScriptTable, scale: PriceScale) {
+    const { ctx } = this;
+    const padX = 6;
+    const padY = 4;
+    const widths = new Array<number>(t.columns).fill(0);
+    const heights = new Array<number>(t.rows).fill(0);
+    const covered = new Set<number>();
+    const spans = new Map<number, { c1: number; r1: number }>();
+    for (const m of t.merges) {
+      spans.set(m.r0 * t.columns + m.c0, { c1: m.c1, r1: m.r1 });
+      for (let r = m.r0; r <= m.r1; r++) for (let c = m.c0; c <= m.c1; c++) if (r !== m.r0 || c !== m.c0) covered.add(r * t.columns + c);
+    }
+    t.cells.forEach((cell, k) => {
+      if (!cell || covered.has(k) || spans.has(k)) return;
+      ctx.font = `${LABEL_SIZES[cell.size]}px ${FONT_FAMILY}`;
+      const lines = cell.text.split('\n');
+      const w = lines.reduce((m, l) => Math.max(m, ctx.measureText(l).width), 0);
+      const c = k % t.columns;
+      const r = Math.floor(k / t.columns);
+      widths[c] = Math.max(widths[c], w + 2 * padX);
+      heights[r] = Math.max(heights[r], lines.length * (LABEL_SIZES[cell.size] + 3) + 2 * padY - 3);
+    });
+    const width = widths.reduce((a, b) => a + b, 0);
+    const height = heights.reduce((a, b) => a + b, 0);
+    if (width === 0 || height === 0) return;
+    const margin = 8;
+    const [v, h] = t.position.split('_');
+    const left = h === 'left' ? margin : h === 'right' ? this.plotW - width - margin : (this.plotW - width) / 2;
+    const top = v === 'top' ? scale.top + margin : v === 'bottom' ? scale.top + scale.height - height - margin : scale.top + (scale.height - height) / 2;
+    if (t.bgColor) {
+      ctx.fillStyle = t.bgColor;
+      ctx.fillRect(left, top, width, height);
+    }
+    const colX = (c: number) => left + widths.slice(0, c).reduce((a, b) => a + b, 0);
+    const rowY = (r: number) => top + heights.slice(0, r).reduce((a, b) => a + b, 0);
+    t.cells.forEach((cell, k) => {
+      if (!cell || covered.has(k)) return;
+      const c = k % t.columns;
+      const r = Math.floor(k / t.columns);
+      const span = spans.get(k);
+      const x0 = colX(c);
+      const y0 = rowY(r);
+      const x1 = span ? colX(Math.min(span.c1, t.columns - 1) + 1) : x0 + widths[c];
+      const y1 = span ? rowY(Math.min(span.r1, t.rows - 1) + 1) : y0 + heights[r];
+      if (cell.bgColor) {
+        ctx.fillStyle = cell.bgColor;
+        ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+      }
+      if (t.borderColor && t.borderWidth > 0) {
+        ctx.strokeStyle = t.borderColor;
+        ctx.lineWidth = t.borderWidth;
+        ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+      }
+      if (!cell.textColor || !cell.text) return;
+      const size = LABEL_SIZES[cell.size];
+      ctx.font = `${size}px ${FONT_FAMILY}`;
+      ctx.fillStyle = cell.textColor;
+      ctx.textAlign = cell.halign;
+      ctx.textBaseline = 'top';
+      const lines = cell.text.split('\n');
+      const blockH = lines.length * (size + 3) - 3;
+      const ty = cell.valign === 'top' ? y0 + padY : cell.valign === 'bottom' ? y1 - padY - blockH : (y0 + y1 - blockH) / 2;
+      const tx = cell.halign === 'left' ? x0 + padX : cell.halign === 'right' ? x1 - padX : (x0 + x1) / 2;
+      lines.forEach((l, i) => ctx.fillText(l, tx, ty + i * (size + 3)));
+    });
+    if (t.frameColor && t.frameWidth > 0) {
+      ctx.strokeStyle = t.frameColor;
+      ctx.lineWidth = t.frameWidth;
+      ctx.strokeRect(left, top, width, height);
+    }
   }
 
   private drawScriptBox(b: ScriptBox, scale: PriceScale) {
@@ -1756,7 +1838,7 @@ export class Chart {
     const off = s.offset ?? 0;
     const [from, to] = this.seriesRange(off);
     const w = Math.max(1, Math.floor(time.barSpacing * 0.6));
-    const y0 = scale.y(0);
+    const y0 = scale.y(s.base ?? 0);
     for (let i = from; i <= to; i++) {
       const v = s.values[i];
       if (!Number.isFinite(v)) continue;
@@ -1764,6 +1846,36 @@ export class Chart {
       ctx.fillStyle = override ?? s.colors?.[i] ?? s.color;
       ctx.fillRect(Math.round(time.x(i + off) - w / 2), Math.min(y, y0), w, Math.max(1, Math.abs(y - y0)));
     }
+  }
+
+  // The area between the line and its base, one path per colour; gaps in the series end a stretch.
+  private drawArea(s: RunnerSeries, scale: PriceScale, override: string | undefined) {
+    const { ctx, time } = this;
+    const off = s.offset ?? 0;
+    const [from, to] = this.seriesRange(off);
+    const y0 = scale.y(s.base ?? 0);
+    const paths = new Map<string, Path2D>();
+    for (let i = from; i < to; i++) {
+      const a = s.values[i];
+      const b = s.values[i + 1];
+      if (!Number.isFinite(a) || !Number.isFinite(b)) continue;
+      const color = override ?? s.colors?.[i + 1] ?? s.color;
+      let path = paths.get(color);
+      if (!path) paths.set(color, (path = new Path2D()));
+      const x0 = time.x(i + off);
+      const x1 = time.x(i + 1 + off);
+      path.moveTo(x0, y0);
+      path.lineTo(x0, scale.y(a));
+      path.lineTo(x1, scale.y(b));
+      path.lineTo(x1, y0);
+      path.closePath();
+    }
+    for (const [color, path] of paths) {
+      ctx.fillStyle = color;
+      ctx.globalAlpha = parseAlpha(color) < 1 ? 1 : 0.25;
+      ctx.fill(path);
+    }
+    ctx.globalAlpha = 1;
   }
 
   private drawDots(s: RunnerSeries, scale: PriceScale, override: string | undefined) {

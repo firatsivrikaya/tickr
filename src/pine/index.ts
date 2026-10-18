@@ -277,7 +277,12 @@ function createStudy(script: ReturnType<typeof parse>, meta: Program, p: Params,
   const study: PineStudy = {
     error: null,
     drawings: () =>
-      ({ lines: rt.drawings.line.items, labels: rt.drawings.label.items, boxes: rt.drawings.box.items }) as ScriptDrawings,
+      ({
+        lines: rt.drawings.line.items,
+        labels: rt.drawings.label.items,
+        boxes: rt.drawings.box.items,
+        tables: rt.drawings.table.items,
+      }) as ScriptDrawings,
     ...(rt.broker && { strategy: () => rt.broker!.report() }),
     step(c: Candle, commit: boolean) {
       if (study.error) {

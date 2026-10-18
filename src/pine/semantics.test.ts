@@ -274,6 +274,27 @@ describe('drawing objects', () => {
     expect(limited.drawings!.lines.map((l) => l.shape.x1)).toEqual([7, 8, 9]);
   });
 
+  it('fill tables cell by cell, showing the newest table at each position', () => {
+    const def = script(`${V5}var t = table.new(position.bottom_left, 2, 2, bgcolor = color.black)
+table.cell(t, 0, 0, "Close", text_color = color.white)
+t.cell(1, 0, str.tostring(close), text_size = size.large)
+if bar_index == 3
+    table.merge_cells(t, 0, 1, 1, 1)
+    t.cell(0, 1, "merged")
+x = table.new(position.top_right, 1, 1)
+x.cell(0, 0, str.tostring(bar_index))
+plot(close)`).def('t');
+    const r = run(def, bars.slice(0, 5));
+    const tables = r.drawings!.tables.map((d) => d.shape);
+    expect(tables.map((t) => t.position)).toEqual(['bottom_left', 'top_right']);
+    const [main, latest] = tables;
+    expect(main.cells.map((c) => c?.text ?? null)).toEqual(['Close', '5', 'merged', null]);
+    expect(main.cells[1]).toMatchObject({ size: 'large', halign: 'center' });
+    expect(main.merges).toEqual([{ c0: 0, r0: 1, c1: 1, r1: 1 }]);
+    expect(latest.cells[0]?.text).toBe('4');
+    expect(() => run(script(`${V5}t = table.new(position.top_left, 1, 1)\nt.cell(3, 0, "x")\nplot(close)`).def('o'), bars.slice(0, 2))).not.toThrow();
+  });
+
   it('call methods on what a value holds, evaluating the receiver once', () => {
     const { lines } = drawn(`var ls = array.new_line()
 ls.push(line.new(bar_index, close, bar_index, close))
@@ -414,6 +435,14 @@ alertcondition(ta.crossover(r, 70), "Overbought", "RSI crossed 70")
     expect(r.series[2].colors).toEqual(['#00ff00', undefined, '#00ff00', undefined]);
   });
 
+  it('draw areas and histograms from their base', () => {
+    const def = script(`${V5}plot(close, style = plot.style_area, histbase = 5)\nplot(close, style = plot.style_columns)`).def('a');
+    expect(seriesOf(def, {}).map((x) => [x.style, x.base])).toEqual([
+      ['area', 5],
+      ['histogram', undefined],
+    ]);
+  });
+
   it('honours line widths, drawing nothing at zero while fills still use the plot', () => {
     const def = script(`${V5}a = plot(close, linewidth=0)\nb = plot(open, linewidth=3)\nc = plot(high)\nfill(a, b)\n`).def('w');
     expect(seriesOf(def, {}).map((x) => [!!x.hidden, x.width])).toEqual([
@@ -496,7 +525,7 @@ describe('errors', () => {
   });
 
   it('warn about calls that draw nothing yet', () => {
-    const r = compile(`${V5}t = table.new(position.top_right, 1, 1)\nplotcandle(open, high, low, close)\nplot(close)`);
+    const r = compile(`${V5}f = linefill.new(na, na, color.red)\nplotcandle(open, high, low, close)\nplot(close)`);
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.script.warnings.map((w) => w.line)).toEqual([3, 4]);
   });

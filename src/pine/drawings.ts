@@ -1,4 +1,4 @@
-import type { ScriptBox, ScriptLabel, ScriptLine } from '../indicators/registry.ts';
+import type { ScriptBox, ScriptCell, ScriptLabel, ScriptLine, ScriptTable } from '../indicators/registry.ts';
 import { fn, type Builtin } from './builtins.ts';
 import { PineRuntimeError, type Runtime } from './runtime.ts';
 import { NA, PALETTE, isNa, num, toText } from './values.ts';
@@ -28,8 +28,25 @@ export class Drawing<K extends Kind = Kind> {
   }
 }
 
-// Tables are accepted so scripts with dashboards run, but not drawn yet.
-export class PineTable {}
+// A table a script pins to its pane. Shared by reference and undone after previews like lines and labels; cells are
+// replaced rather than changed, so a snapshot only copies the list of them.
+export class PineTable {
+  readonly shape: ScriptTable;
+  private readonly rt: Runtime;
+
+  constructor(rt: Runtime, shape: ScriptTable) {
+    this.rt = rt;
+    this.shape = shape;
+  }
+
+  mutate(): ScriptTable {
+    if (!this.rt.commit && !this.rt.journal.has(this)) {
+      const before = { ...this.shape, cells: this.shape.cells.slice(), merges: this.shape.merges.slice() };
+      this.rt.journal.set(this, () => Object.assign(this.shape, before));
+    }
+    return this.shape;
+  }
+}
 
 const fail = (message: string): never => {
   throw new PineRuntimeError(message, { line: 0, column: 0 });
@@ -236,31 +253,124 @@ export const BOX: Record<string, Builtin> = {
   get_bottom: getter('box', (s) => s.bottom),
 };
 
-const ignored = (params: string[]) => fn(params, () => NA, { variadic: true, required: 0 });
+const POSITIONS = [
+  'top_left', 'top_center', 'top_right', 'middle_left', 'middle_center', 'middle_right', 'bottom_left', 'bottom_center',
+  'bottom_right',
+] as const;
+const position = (v: unknown) => suffix(v, 'position.', POSITIONS, 'top_right');
+
+const tableOf = (v: unknown) => (isNa(v) ? null : v instanceof PineTable ? v : fail('Expected a table'));
+
+// Writes one cell, keeping what the call leaves out; `undefined` means the argument wasn't given.
+function writeCell(t: PineTable, column: unknown, row: unknown, change: Partial<ScriptCell>) {
+  const s = t.shape;
+  const c = Math.trunc(num(column));
+  const r = Math.trunc(num(row));
+  if (!(c >= 0 && c < s.columns && r >= 0 && r < s.rows)) fail(`Cell (${c}, ${r}) is outside the ${s.columns}×${s.rows} table`);
+  const cells = t.mutate().cells;
+  const before = cells[r * s.columns + c] ?? { text: '', textColor: PALETTE.black, bgColor: null, size: 'normal', halign: 'center', valign: 'center' };
+  const next = { ...before };
+  for (const [k, v] of Object.entries(change)) if (v !== undefined) (next as Record<string, unknown>)[k] = v;
+  cells[r * s.columns + c] = next;
+}
+
+const given = <T>(v: unknown, read: (v: unknown) => T) => (v === undefined ? undefined : read(v));
+const cellText = (v: unknown) => (isNa(v) ? '' : toText(v));
+
+const tableSetter = (write: (s: ScriptTable, v: unknown) => void): Builtin =>
+  fn(['table_id', 'value'], (a) => {
+    const t = tableOf(a[0]);
+    if (t) write(t.mutate(), a[1]);
+    return NA;
+  });
+
+const cellSetter = (key: keyof ScriptCell, read: (v: unknown) => unknown): Builtin =>
+  fn(['table_id', 'column', 'row', key === 'text' ? 'text' : 'value'], (a) => {
+    const t = tableOf(a[0]);
+    if (t) writeCell(t, a[1], a[2], { [key]: read(a[3]) });
+    return NA;
+  });
 
 export const TABLE: Record<string, Builtin> = {
   new: fn(
     ['position', 'columns', 'rows', 'bgcolor', 'frame_color', 'frame_width', 'border_color', 'border_width', 'force_overlay'],
-    () => new PineTable(),
-    { required: 0 },
+    (a, rt) => {
+      const columns = Math.max(1, Math.trunc(num(a[1])) || 1);
+      const rows = Math.max(1, Math.trunc(num(a[2])) || 1);
+      const t = new PineTable(rt, {
+        position: position(a[0]),
+        columns,
+        rows,
+        bgColor: a[3] === undefined ? null : color(a[3]),
+        frameColor: a[4] === undefined ? null : color(a[4]),
+        frameWidth: a[5] === undefined ? 0 : num(a[5]),
+        borderColor: a[6] === undefined ? null : color(a[6]),
+        borderWidth: a[7] === undefined ? 0 : num(a[7]),
+        cells: new Array<ScriptCell | null>(columns * rows).fill(null),
+        merges: [],
+      });
+      // The newest table at a position is the one shown, so a table made on every bar doesn't pile up.
+      const items = rt.drawings.table.mutate();
+      const at = items.findIndex((x) => (x as PineTable).shape.position === t.shape.position);
+      if (at >= 0) items.splice(at, 1);
+      items.push(t);
+      return t;
+    },
+    { required: 3 },
   ),
-  cell: ignored([
-    'table_id', 'column', 'row', 'text', 'width', 'height', 'text_color', 'text_halign', 'text_valign', 'text_size', 'bgcolor',
-    'tooltip', 'text_font_family', 'text_formatting',
-  ]),
-  clear: ignored(['table_id']),
-  delete: ignored(['table_id']),
-  merge_cells: ignored(['table_id']),
-  set_position: ignored(['table_id']),
-  set_bgcolor: ignored(['table_id']),
-  set_border_color: ignored(['table_id']),
-  set_border_width: ignored(['table_id']),
-  set_frame_color: ignored(['table_id']),
-  set_frame_width: ignored(['table_id']),
-  ...Object.fromEntries(
-    ['text', 'text_color', 'text_size', 'text_halign', 'text_valign', 'bgcolor', 'width', 'height', 'tooltip', 'text_font_family'].map((k) => [
-      `cell_set_${k}`,
-      ignored(['table_id']),
-    ]),
+  cell: fn(
+    [
+      'table_id', 'column', 'row', 'text', 'width', 'height', 'text_color', 'text_halign', 'text_valign', 'text_size', 'bgcolor',
+      'tooltip', 'text_font_family', 'text_formatting',
+    ],
+    (a) => {
+      const t = tableOf(a[0]);
+      if (!t) return NA;
+      writeCell(t, a[1], a[2], {
+        text: given(a[3], cellText) ?? '',
+        textColor: given(a[6], color),
+        halign: given(a[7], (v) => align(v)),
+        valign: given(a[8], valign),
+        size: given(a[9], size),
+        bgColor: given(a[10], color),
+      });
+      return NA;
+    },
+    { required: 3 },
   ),
+  clear: fn(['table_id', 'start_column', 'start_row', 'end_column', 'end_row'], (a) => {
+    const t = tableOf(a[0]);
+    if (!t) return NA;
+    const s = t.mutate();
+    const c0 = Math.trunc(num(a[1]));
+    const r0 = Math.trunc(num(a[2]));
+    const c1 = a[3] === undefined ? c0 : Math.trunc(num(a[3]));
+    const r1 = a[4] === undefined ? r0 : Math.trunc(num(a[4]));
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (r >= 0 && r < s.rows && c >= 0 && c < s.columns) s.cells[r * s.columns + c] = null;
+    return NA;
+  }),
+  delete: fn(['table_id'], (a, rt) => {
+    const t = tableOf(a[0]);
+    const at = t ? rt.drawings.table.items.indexOf(t) : -1;
+    if (at >= 0) rt.drawings.table.mutate().splice(at, 1);
+    return NA;
+  }),
+  merge_cells: fn(['table_id', 'start_column', 'start_row', 'end_column', 'end_row'], (a) => {
+    const t = tableOf(a[0]);
+    if (t) t.mutate().merges.push({ c0: num(a[1]), r0: num(a[2]), c1: num(a[3]), r1: num(a[4]) });
+    return NA;
+  }),
+  set_position: tableSetter((s, v) => (s.position = position(v))),
+  set_bgcolor: tableSetter((s, v) => (s.bgColor = color(v))),
+  set_border_color: tableSetter((s, v) => (s.borderColor = color(v))),
+  set_border_width: tableSetter((s, v) => (s.borderWidth = num(v))),
+  set_frame_color: tableSetter((s, v) => (s.frameColor = color(v))),
+  set_frame_width: tableSetter((s, v) => (s.frameWidth = num(v))),
+  cell_set_text: cellSetter('text', cellText),
+  cell_set_text_color: cellSetter('textColor', color),
+  cell_set_text_size: cellSetter('size', size),
+  cell_set_text_halign: cellSetter('halign', (v) => align(v)),
+  cell_set_text_valign: cellSetter('valign', valign),
+  cell_set_bgcolor: cellSetter('bgColor', color),
+  ...Object.fromEntries(['width', 'height', 'tooltip', 'text_font_family', 'text_formatting'].map((k) => [`cell_set_${k}`, fn(['table_id', 'column', 'row', 'value'], () => NA)])),
 };
