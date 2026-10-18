@@ -5,6 +5,7 @@ const handlers = () => {
   const calls: string[] = [];
   const h: TouchHandlers = {
     longPress: (x, y) => calls.push(`long ${x},${y}`),
+    longPressRelease: (x, y) => calls.push(`menu ${x},${y}`),
     doubleTap: () => calls.push('double'),
     pinchStart: (cx) => calls.push(`start ${cx}`),
     pinch: (scale, cx) => calls.push(`pinch ${scale.toFixed(2)} ${cx}`),
@@ -48,6 +49,25 @@ describe('TouchGestures', () => {
     g.down(1, 10, 10);
     vi.advanceTimersByTime(600);
     expect(calls).toEqual(['long 10,10']);
+    expect(g.crosshair).toBe(true);
+    vi.useRealTimers();
+  });
+
+  it('opens the menu when a long press is let go without moving, but keeps the crosshair after a drag', () => {
+    vi.useFakeTimers();
+    const { h, calls } = handlers();
+    const g = new TouchGestures(h);
+    g.down(1, 10, 10);
+    vi.advanceTimersByTime(600);
+    g.up(1, 10, 10);
+    expect(calls).toEqual(['long 10,10', 'menu 10,10']);
+    expect(g.crosshair).toBe(false);
+
+    g.down(1, 10, 10);
+    vi.advanceTimersByTime(600);
+    g.move(1, 60, 10);
+    g.up(1, 60, 10);
+    expect(calls).toEqual(['long 10,10', 'menu 10,10', 'long 10,10']);
     expect(g.crosshair).toBe(true);
     vi.useRealTimers();
   });

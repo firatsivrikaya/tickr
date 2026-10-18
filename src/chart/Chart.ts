@@ -207,12 +207,23 @@ export class Chart {
   private showDrawings = true;
   private defaults: Partial<Record<DrawingKind, DrawingStyle>> = {};
   private channelStage = 0;
+  private lastTouch = -Infinity;
+  private menuFromTouch = false;
   private readonly touch = new TouchGestures({
     longPress: (x, y) => {
       if (this.drag && this.drag.kind !== 'pan') return;
       this.drag = { kind: 'crosshair' };
       this.hover = { x, y };
       this.invalidateOverlay();
+    },
+    longPressRelease: (x, y) => {
+      if (this.drag?.kind !== 'crosshair') return;
+      this.drag = null;
+      this.hover = null;
+      this.invalidateOverlay();
+      this.menuFromTouch = true;
+      const box = this.canvas.getBoundingClientRect();
+      this.openMenuAt(x, y, box.left + x, box.top + y);
     },
     doubleTap: () => this.resetView(),
     pinchStart: (cx) => {
@@ -285,6 +296,17 @@ export class Chart {
     this.canvas.addEventListener('wheel', this.onWheel, { passive: false });
     this.canvas.addEventListener('dblclick', this.onDoubleClick);
     this.canvas.addEventListener('contextmenu', this.onContextMenu);
+    // The menu opens under the finger, and the browser's compatibility click after touchend would land on its
+    // first item; cancelling that touchend suppresses the synthesized mouse events.
+    this.canvas.addEventListener(
+      'touchend',
+      (e) => {
+        if (!this.menuFromTouch) return;
+        this.menuFromTouch = false;
+        e.preventDefault();
+      },
+      { passive: false },
+    );
     this.canvas.addEventListener('blur', this.onBlur);
     window.addEventListener('keydown', this.onKeyDown);
 
@@ -1973,6 +1995,8 @@ export class Chart {
     const { x, y } = this.pos(e);
     const region = this.regionAt(x, y);
     if (e.pointerType === 'touch') {
+      this.lastTouch = performance.now();
+      this.menuFromTouch = false;
       if (this.touch.crosshair) {
         this.touch.crosshair = false;
         this.hover = null;
@@ -2193,8 +2217,15 @@ export class Chart {
 
   private onContextMenu = (e: MouseEvent) => {
     e.preventDefault();
-    if (this.candles.length === 0) return;
+    // Touch browsers that fire contextmenu on a long press would open a second menu on top of the one the
+    // long-press gesture opens, so the gesture owns menus for touch.
+    if ((e as PointerEvent).pointerType === 'touch' || performance.now() - this.lastTouch < 1000) return;
     const { x, y } = this.pos(e);
+    this.openMenuAt(x, y, e.clientX, e.clientY);
+  };
+
+  private openMenuAt(x: number, y: number, clientX: number, clientY: number) {
+    if (this.candles.length === 0) return;
     const region = this.regionAt(x, y);
     const scale = region.kind === 'timeAxis' ? null : region.scale;
     const hit = region.kind === 'plot' ? this.hitTest(x, y) : null;
@@ -2205,8 +2236,8 @@ export class Chart {
     }
     const sub = scale && this.subs.find((s) => s.scale === scale);
     this.callbacks.onContextMenu?.({
-      clientX: e.clientX,
-      clientY: e.clientY,
+      clientX,
+      clientY,
       region: region.kind,
       mainPane: scale === this.main,
       price: scale?.price(y),
@@ -2215,7 +2246,7 @@ export class Chart {
       indicatorUid: sub?.ind.uid ?? overlayUid,
       alertId: region.kind === 'plot' ? this.hitAlert(x, y)?.id : undefined,
     });
-  };
+  }
 
   private onKeyDown = (e: KeyboardEvent) => {
     if (!this.focused) return;

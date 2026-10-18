@@ -2158,6 +2158,88 @@ select option {
   }
 }
 
+.draw-sheet {
+  width: min(520px, 100%);
+  max-width: 100%;
+  margin: auto auto 0;
+  padding-bottom: env(safe-area-inset-bottom);
+  border-radius: 12px 12px 0 0;
+}
+
+.draw-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 4px 0 2px;
+}
+
+.draw-sheet-head .icon-btn {
+  width: 44px;
+  height: 44px;
+}
+
+.draw-tools {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding: 8px 12px;
+}
+
+.draw-tool {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 64px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.draw-tool:hover,
+.draw-tool:focus-visible {
+  background: var(--hover);
+}
+
+.draw-tool svg {
+  width: 20px;
+  height: 20px;
+}
+
+.draw-tool svg .rail-up,
+.draw-tool svg .rail-down {
+  stroke: none;
+  fill-opacity: 0.45;
+}
+
+.draw-tool svg .rail-up {
+  fill: var(--up);
+}
+
+.draw-tool svg .rail-down {
+  fill: var(--down);
+}
+
+.draw-actions {
+  display: flex;
+  gap: 8px;
+  padding: 4px 12px 14px;
+}
+
+.draw-actions .btn {
+  flex: 1;
+  justify-content: center;
+  min-height: 44px;
+}
+
+.draw-actions .btn.danger {
+  color: var(--down);
+}
+
 .phone-only {
   display: none;
 }
@@ -2165,6 +2247,9 @@ select option {
 @media (hover: none) {
   .ctx-menu kbd {
     display: none;
+  }
+  .al-list.empty::after {
+    content: 'No alerts. Long-press the chart, or tap + New alert.';
   }
 }
 
@@ -2174,7 +2259,7 @@ select option {
   }
   .brand,
   .status span,
-  .market,
+  .market > span,
   .toolbar > .sep,
   .ind-label,
   #intervals,
@@ -2189,16 +2274,83 @@ select option {
   }
   .toolbar {
     gap: 2px;
-    padding: 0 6px;
+    height: 52px;
+    padding: 0 4px;
   }
   .toolbar .icon-btn,
   .toolbar .btn,
   .toolbar select,
   .symbol-btn {
-    height: 38px;
+    height: 44px;
+    min-width: 44px;
   }
   .toolbar .icon-btn {
-    width: 38px;
+    width: 44px;
+  }
+  .symbol-btn {
+    padding: 0 8px;
+  }
+  #symbol-label {
+    max-width: 84px;
+  }
+  /* The market state shrinks to a dot and one word; a tap shows the full text. */
+  .market {
+    min-height: 44px;
+    margin-right: 0;
+    padding: 0 6px;
+    cursor: pointer;
+  }
+  .market::after {
+    content: 'Closed';
+  }
+  .market.open::after {
+    content: 'Open';
+  }
+  .market.pre::after {
+    content: 'Pre';
+  }
+  .market.post::after {
+    content: 'After';
+  }
+  .status {
+    margin-right: 0;
+  }
+  .wl-sec-head {
+    height: 48px;
+  }
+  .wl-toggle {
+    height: 44px;
+  }
+  .wl-sec-head .icon-btn,
+  #sheet-close,
+  .wl-list .remove {
+    width: 44px;
+    height: 44px;
+  }
+  .wl-list li {
+    height: 44px;
+  }
+  .wl-cols,
+  .wl-list li {
+    grid-template-columns: minmax(0, 1fr) 74px 56px 56px 44px;
+  }
+  .lg-row {
+    height: auto;
+    min-height: 20px;
+  }
+  .lg-actions button {
+    width: 44px;
+    height: 44px;
+  }
+  .ctx-menu button {
+    min-height: 44px;
+  }
+  .ctx-row {
+    flex-wrap: wrap;
+  }
+  .ctx-menu .ctx-row button {
+    min-width: 44px;
+    min-height: 44px;
   }
   .toolbar .interval-btn {
     width: auto;
@@ -2210,7 +2362,7 @@ select option {
   }
   .watchlist {
     position: absolute;
-    inset: 44px 0 0;
+    inset: 52px 0 0;
     z-index: 5;
     width: auto;
     border-left: 0;

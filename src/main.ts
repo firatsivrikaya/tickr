@@ -706,6 +706,8 @@ $('#more-btn').addEventListener('click', (e) => {
   const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
   const pane = active();
   showContextMenu(r.right, r.bottom + 4, [
+    { label: 'Draw…', action: () => openDrawSheet() },
+    'separator',
     ...[...chartTypeEl.options].map((o) => ({
       label: o.text,
       checked: pane.settings.chartType === o.value,
@@ -920,6 +922,56 @@ $('#line-pick').addEventListener('click', (e) => {
     })),
   );
 });
+// Phone drawing: the rail is hidden on small screens, so its essentials live in a bottom sheet.
+const DRAW_SHEET_TOOLS: [Tool, string][] = [
+  ['hline', 'Horizontal line'],
+  ['trend', 'Trend line'],
+  ['ray', 'Ray'],
+  ['long', 'Long position'],
+  ['short', 'Short position'],
+  ['text', 'Text'],
+];
+const drawSheet = $<HTMLDialogElement>('#draw-sheet');
+drawSheet.querySelector('.draw-tools')!.replaceChildren(
+  ...DRAW_SHEET_TOOLS.map(([tool, label]) => {
+    const button = document.createElement('button');
+    button.className = 'draw-tool';
+    button.dataset.tool = tool;
+    const line = LINE_TOOLS[tool as LineTool];
+    const icon = line
+      ? `<svg viewBox="0 0 16 16" aria-hidden="true">${line.icon}</svg>`
+      : (document.querySelector(`#tools [data-tool="${tool}"] svg`)?.outerHTML ?? '');
+    button.innerHTML = `${icon}<span></span>`;
+    button.querySelector('span')!.textContent = label;
+    return button;
+  }),
+);
+drawSheet.addEventListener('click', (e) => {
+  const target = e.target as HTMLElement;
+  const tool = target.closest<HTMLElement>('[data-tool]')?.dataset.tool as Tool | undefined;
+  const act = target.closest<HTMLElement>('[data-act]')?.dataset.act;
+  if (target === drawSheet || act === 'close') drawSheet.close();
+  else if (tool) {
+    drawSheet.close();
+    selectTool(tool);
+  } else if (act === 'alert') {
+    drawSheet.close();
+    void createAlert();
+  } else if (act === 'clear') {
+    drawSheet.close();
+    clearDrawings(active());
+  }
+});
+function openDrawSheet() {
+  drawSheet.showModal();
+}
+
+$('#market').addEventListener('click', () => {
+  if (!phone.matches) return;
+  const el = $('#market');
+  toast(el.querySelector('span')!.textContent ?? 'US market', el.querySelector('.ext:not([hidden])')?.textContent?.trim() ?? el.title);
+});
+
 const magnetEl = $('#magnet');
 function applyMagnet() {
   for (const p of panes) p.chart.setMagnet(settings.magnet);

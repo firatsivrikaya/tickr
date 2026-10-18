@@ -299,6 +299,20 @@
       </form>
     </dialog>
 
+    <dialog id="draw-sheet" class="search draw-sheet" aria-labelledby="draw-sheet-title">
+      <header class="draw-sheet-head">
+        <h3 id="draw-sheet-title" class="is-title">Draw</h3>
+        <button class="icon-btn" data-act="close" title="Close" aria-label="Close">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>
+        </button>
+      </header>
+      <div class="draw-tools"></div>
+      <footer class="draw-actions">
+        <button class="btn" data-act="alert">Add alert at price</button>
+        <button class="btn danger" data-act="clear">Remove all drawings</button>
+      </footer>
+    </dialog>
+
     <dialog id="shortcuts" class="search shortcuts-dialog" aria-labelledby="shortcuts-title">
       <h3 id="shortcuts-title" class="is-title">Keyboard shortcuts</h3>
       <div class="shortcuts-body">

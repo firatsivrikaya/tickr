@@ -1,5 +1,7 @@
 export interface TouchHandlers {
   longPress(x: number, y: number): void;
+  // A long press let go without moving: the touch equivalent of a right-click.
+  longPressRelease(x: number, y: number): void;
   doubleTap(x: number, y: number): void;
   pinchStart(cx: number): void;
   pinch(scale: number, cx: number): void;
@@ -14,7 +16,7 @@ const SLOP = 8;
 export class TouchGestures {
   private readonly points = new Map<number, { x: number; y: number }>();
   private pinchDist = 0;
-  private press: { id: number; x: number; y: number; at: number; moved: boolean } | null = null;
+  private press: { id: number; x: number; y: number; at: number; moved: boolean; long: boolean } | null = null;
   private lastTap: { x: number; y: number; at: number } | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
   crosshair = false;
@@ -36,9 +38,10 @@ export class TouchGestures {
       return true;
     }
     if (this.points.size > 2) return true;
-    this.press = { id, x, y, at: now, moved: false };
+    this.press = { id, x, y, at: now, moved: false, long: false };
     this.timer = setTimeout(() => {
       if (this.press && !this.press.moved && this.points.size === 1) {
+        this.press.long = true;
         this.crosshair = true;
         this.on.longPress(this.press.x, this.press.y);
       }
@@ -73,6 +76,11 @@ export class TouchGestures {
     }
     const press = this.press;
     this.press = null;
+    if (press && press.id === id && press.long && !press.moved) {
+      this.crosshair = false;
+      this.on.longPressRelease(press.x, press.y);
+      return;
+    }
     if (!press || press.id !== id || press.moved || now - press.at > TAP_MS) return;
     const last = this.lastTap;
     if (last && now - last.at < DOUBLE_TAP_MS && Math.hypot(x - last.x, y - last.y) < 30) {
