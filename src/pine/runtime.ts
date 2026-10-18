@@ -123,6 +123,28 @@ export class PineArray {
   }
 }
 
+// An object of a user-defined type. Shared by reference like arrays, so a preview of the forming bar snapshots its
+// fields before the first change, to be put back before the next run.
+export class PineObject {
+  readonly type: string;
+  fields: Record<string, unknown>;
+  private readonly rt: Runtime;
+
+  constructor(rt: Runtime, type: string, fields: Record<string, unknown>) {
+    this.rt = rt;
+    this.type = type;
+    this.fields = fields;
+  }
+
+  mutate(): Record<string, unknown> {
+    if (!this.rt.commit && !this.rt.journal.has(this)) {
+      const before = { ...this.fields };
+      this.rt.journal.set(this, () => (this.fields = before));
+    }
+    return this.fields;
+  }
+}
+
 // Loop steps plus array elements created, per bar, across the whole script, so nesting cannot multiply the limit
 // and one script cannot stall the chart or the server's alerts.
 export const MAX_WORK = 1_000_000;

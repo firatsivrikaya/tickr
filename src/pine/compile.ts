@@ -6,7 +6,7 @@ import { FUNCTIONS, STYLE_NAMESPACES, VALUES, timeframePeriod } from './lib.ts';
 import { DEFAULT_STRATEGY, type StrategyConfig } from './broker.ts';
 import { Drawing, PineTable } from './drawings.ts';
 import { parseTimeframe, sameTimeframe, type Timeframe } from './timeframes.ts';
-import { Frame, MAX_WORK, PineArray, PineRuntimeError, SOURCE_NAMES, TOO_MUCH_WORK, newLayout, type Layout, type Ring, type Runtime } from './runtime.ts';
+import { Frame, MAX_WORK, PineArray, PineObject, PineRuntimeError, SOURCE_NAMES, TOO_MUCH_WORK, newLayout, type Layout, type Ring, type Runtime } from './runtime.ts';
 import { NA, PALETTE, isNa, num, parseColor, toText, truthy, withTransparency } from './values.ts';
 
 export type Fn = (f: Frame) => unknown;
@@ -179,6 +179,27 @@ const V4_BGCOLOR_PARAMS = ['color', 'transp', 'offset', 'editable', 'show_last',
 const BGCOLOR_PARAMS = ['color', 'offset', 'editable', 'show_last', 'title', 'display', 'force_overlay'];
 
 const METHOD_NAMESPACES = ['array', 'line', 'label', 'box', 'table', 'str'];
+const POINT_FORMS: Record<string, string> = {
+  'line.new': 'line.new_from_points',
+  'label.new': 'label.new_from_point',
+  'box.new': 'box.new_from_points',
+};
+
+// What kind of value a method is called on, as method declarations name it.
+const receiverKind = (v: unknown) =>
+  v instanceof PineObject
+    ? v.type
+    : v instanceof PineArray
+      ? 'array'
+      : v instanceof Drawing
+        ? v.kind
+        : v instanceof PineTable
+          ? 'table'
+          : typeof v === 'string'
+            ? 'str'
+            : typeof v === 'boolean'
+              ? 'bool'
+              : '';
 
 const SECURITY_PARAMS = ['symbol', 'timeframe', 'expression', 'gaps', 'lookahead', 'ignore_invalid_symbol', 'currency', 'calc_bars_count'];
 // The chart's own symbol is the empty string (syminfo.tickerid); heikinashi() of it marks its Heikin Ashi candles.
@@ -304,6 +325,10 @@ class Compiler {
   private readonly reassigned = new Set<string>();
   private readonly extras: Fn[] = [];
   private readonly warned = new Set<string>();
+  // User-defined types with their fields' defaults, enums with their members' values, and methods by name.
+  private readonly types = new Map<string, { name: string; value: Fn | null }[]>();
+  private readonly enums = new Map<string, Map<string, string>>();
+  private readonly methods = new Map<string, { receiver: string; fn: UserFunc }[]>();
   private declared = false;
 
   readonly program: Program;
@@ -387,6 +412,7 @@ class Compiler {
       if (s.kind === 'func') this.collectAssignments(s.body);
       if (s.kind === 'decl' || s.kind === 'tupledecl') visitExpr(s.value);
       if (s.kind === 'expr') visitExpr(s.expr);
+      if (s.kind === 'fieldassign') visitExpr(s.value);
     }
   }
 
@@ -469,6 +495,25 @@ class Compiler {
         if (scope.inFunction || scope.depth > 0) fail('Functions can only be declared in the global scope', s.pos);
         this.func(s, scope);
         return null;
+      case 'type':
+        if (scope.inFunction || scope.depth > 0) fail('Types can only be declared in the global scope', s.pos);
+        if (this.types.has(s.name)) fail(`'${s.name}' is already defined`, s.pos);
+        this.types.set(
+          s.name,
+          s.fields.map((fd) => ({ name: fd.name, value: fd.value ? this.expr(fd.value, scope) : null })),
+        );
+        return null;
+      case 'enum': {
+        const members = new Map<string, string>();
+        for (const m of s.members) {
+          const title = m.value ? this.constArg(this.expr(m.value, scope)) : m.name;
+          members.set(m.name, typeof title === 'string' ? title : m.name);
+        }
+        this.enums.set(s.name, members);
+        return null;
+      }
+      case 'fieldassign':
+        return this.fieldAssign(s, scope);
       case 'break':
         if (scope.loops === 0) fail('break can only be used inside a loop', s.pos);
         return () => {
@@ -518,13 +563,61 @@ class Compiler {
   }
 
   private func(s: Extract<Stmt, { kind: 'func' }>, scope: Scope) {
-    if (scope.names.has(s.name)) fail(`'${s.name}' is already defined`, s.pos);
+    // Methods may share a name across receiver types; the first can also be called as a plain function.
+    const overload = s.method && this.methods.has(s.name);
+    if (!overload && scope.names.has(s.name)) fail(`'${s.name}' is already defined`, s.pos);
     const layout = newLayout();
     const inner = new Scope(scope, layout, true, 0, 0);
     for (const p of s.params) this.declareName(inner, p.name, false, s.pos);
     const defaults = s.params.map((p) => (p.fallback ? this.expr(p.fallback, scope) : null));
-    const body = this.seq(s.body, inner);
-    scope.names.set(s.name, { kind: 'func', fn: { params: s.params.map((p) => p.name), defaults, layout, body } });
+    const fn: UserFunc = { params: s.params.map((p) => p.name), defaults, layout, body: () => NA };
+    if (!overload) scope.names.set(s.name, { kind: 'func', fn });
+    if (s.method) {
+      const declared = s.params[0]?.type ?? fail('A method needs a typed first parameter', s.pos);
+      const receiver = declared === 'string' ? 'str' : declared;
+      this.methods.set(s.name, [...(this.methods.get(s.name) ?? []), { receiver, fn }]);
+    }
+    // Compiled after registering, so a function or method can call itself.
+    fn.body = this.seq(s.body, inner);
+  }
+
+  private fieldAssign(s: Extract<Stmt, { kind: 'fieldassign' }>, scope: Scope): Fn {
+    const object = this.expr(s.object, scope);
+    const value = this.expr(s.value, scope);
+    const { field, pos } = s;
+    const combine = s.op === ':=' ? null : ARITH[s.op[0]];
+    return (f) => {
+      const o = object(f);
+      if (!(o instanceof PineObject)) throw runtimeError(`Cannot set '${field}' of an object that is na`, pos);
+      const fields = o.mutate();
+      const v = value(f);
+      fields[field] = combine ? combine(fields[field], v) : v;
+      return NA;
+    };
+  }
+
+  // `Type.new(…)` fills fields from the arguments, by position or name, and the rest from the type's defaults.
+  private newObject(type: string, e: CallExpr, scope: Scope): Fn {
+    const fields = this.types.get(type)!;
+    const { fns } = this.bind(`${type}.new`, fields.map((fd) => fd.name), e, scope);
+    const { rt } = this;
+    const n = fields.length;
+    return (f) => {
+      const values: Record<string, unknown> = {};
+      for (let k = 0; k < n; k++) {
+        const given = fns[k];
+        const fallback = fields[k].value;
+        values[fields[k].name] = given ? given(f) : fallback ? fallback(f) : NA;
+      }
+      return new PineObject(rt, type, values);
+    };
+  }
+
+  private field(object: Fn, name: string): Fn {
+    return (f) => {
+      const o = object(f);
+      return o instanceof PineObject ? (o.fields[name] ?? NA) : NA;
+    };
   }
 
   private seq(stmts: Block, scope: Scope): Fn {
@@ -858,9 +951,17 @@ class Compiler {
 
   private member(e: Extract<Expr, { kind: 'member' }>, scope: Scope): Fn {
     const name = dotted(e);
-    if (name === null) return fail('Fields of values can’t be read: user-defined types aren’t supported', e.pos);
+    if (name === null) return this.field(this.expr(e.object, scope), e.name);
     const ns = name.slice(0, name.indexOf('.'));
-    if (scope.lookup(ns)) return fail(`Fields of '${ns}' can’t be read: user-defined types aren’t supported`, e.pos);
+    if (scope.lookup(ns)) {
+      const [head, ...fields] = name.split('.');
+      return fields.reduce((fn, field) => this.field(fn, field), this.ident(head, e.pos, scope));
+    }
+    const members = this.enums.get(ns);
+    if (members) {
+      const member = members.get(name.slice(ns.length + 1));
+      return member === undefined ? fail(`'${name}' isn’t a member of ${ns}`, e.pos) : this.konst(member);
+    }
     if (ns === 'request') return fail(`${name} requests other symbols or timeframes, which isn’t supported`, e.pos);
     const v = this.builtinValue(name, scope);
     if (v) return v;
@@ -952,20 +1053,35 @@ class Compiler {
     if (dot >= 0) {
       const head = name.slice(0, dot);
       const b = scope.lookup(head);
-      if (b) {
-        if (name.indexOf('.', dot + 1) >= 0) fail('User-defined types and their methods aren’t supported', e.pos);
-        return this.method({ kind: 'ident', pos: e.pos, name: head }, name.slice(dot + 1), e, scope);
+      // A built-in namespace wins over a variable of the same name: `timeframe.in_seconds()` inside a function whose
+      // parameter is called timeframe still means the built-in.
+      if (b && e.callee.kind === 'member' && !FUNCTIONS[name]) return this.method(e.callee.object, e.callee.name, e, scope);
+      if (!b && this.types.has(head)) {
+        const what = name.slice(dot + 1);
+        if (what === 'new') return this.newObject(head, e, scope);
+        if (what === 'copy') return this.method(e.args[0] ?? fail(`${name}() needs an object`, e.pos), 'copy', { ...e, args: e.args.slice(1) }, scope);
+        return fail(`Unknown function '${name}'`, e.pos);
       }
     } else {
       const b = scope.lookup(name);
       if (b?.kind === 'func') return this.userCall(b.fn, name, e, scope);
       if (b) return fail(`'${name}' is not a function`, e.pos);
     }
+    const points = POINT_FORMS[name];
+    if (points && e.args[0] && this.isPoint(e.args[0], scope)) return this.builtinCall(points, FUNCTIONS[points], e, scope);
     const special = this.special(name, e, scope);
     if (special) return special;
     const resolved = this.resolve(name);
     if (!resolved) return fail(`Unknown function '${name}'`, e.pos);
     return this.builtinCall(resolved, FUNCTIONS[resolved], e, scope);
+  }
+
+  // Whether an argument is visibly a chart.point: made by chart.point.*, or a variable first set from one.
+  private isPoint(e: Expr, scope: Scope): boolean {
+    if (e.kind === 'call') return dotted(e.callee)?.startsWith('chart.point.') ?? false;
+    if (e.kind !== 'ident') return false;
+    const b = scope.lookup(e.name);
+    return b?.kind === 'slot' && !!b.expr && this.isPoint(b.expr, scope);
   }
 
   private resolve(name: string): string | null {
@@ -979,28 +1095,26 @@ class Compiler {
   // The receiver is evaluated once and handed to the call, as in `lines.shift().delete()`.
   private method(object: Expr, method: string, e: CallExpr, scope: Scope): Fn {
     const kinds = METHOD_NAMESPACES.filter((ns) => FUNCTIONS[`${ns}.${method}`]);
-    if (kinds.length === 0) return fail(`Unknown method '.${method}()'`, e.pos);
+    const user = this.methods.get(method) ?? [];
+    if (kinds.length === 0 && user.length === 0 && method !== 'copy') return fail(`Unknown method '.${method}()'`, e.pos);
     const receiver = this.expr(object, scope);
     let current: unknown = NA;
     const self: Expr = { kind: 'compiled', pos: e.pos, fn: () => current };
-    const call = (ns: string) => this.builtinCall(`${ns}.${method}`, FUNCTIONS[`${ns}.${method}`], { ...e, args: [self, ...e.args] }, scope);
-    const calls = new Map(kinds.map((ns) => [ns, call(ns)]));
-    const fallback = calls.get(kinds[0])!;
+    const args = { ...e, args: [self, ...e.args] };
+    const calls = new Map<string, Fn>();
+    for (const m of user) calls.set(m.receiver, this.userCall(m.fn, method, args, scope));
+    for (const ns of kinds) if (!calls.has(ns)) calls.set(ns, this.builtinCall(`${ns}.${method}`, FUNCTIONS[`${ns}.${method}`], args, scope));
+    const fallback = calls.values().next().value;
+    const { rt } = this;
     return (f) => {
       const value = receiver(f);
       if (isNa(value)) return NA;
-      const kind =
-        value instanceof PineArray
-          ? 'array'
-          : value instanceof Drawing
-            ? value.kind
-            : value instanceof PineTable
-              ? 'table'
-              : typeof value === 'string'
-                ? 'str'
-                : '';
       current = value;
-      return (calls.get(kind) ?? fallback)(f);
+      const call = calls.get(receiverKind(value)) ?? (typeof value === 'number' ? (calls.get('int') ?? calls.get('float')) : undefined);
+      if (call) return call(f);
+      if (method === 'copy' && value instanceof PineObject) return new PineObject(rt, value.type, { ...value.fields });
+      if (!fallback) throw runtimeError(`No method '.${method}()' for this value`, e.pos);
+      return fallback(f);
     };
   }
 
@@ -1191,7 +1305,7 @@ class Compiler {
     const ns = name.includes('.') ? name.slice(0, name.indexOf('.')) : '';
     if (ns === 'request' || ns === 'ticker') return fail(`${name}() isn’t supported; only request.security() on this chart is`, e.pos);
     if (ns === 'matrix' || ns === 'map') return fail(`${ns}.* isn’t supported`, e.pos);
-    if (ns === 'polyline' || ns === 'linefill' || ns === 'chart') {
+    if (ns === 'polyline' || ns === 'linefill' || (ns === 'chart' && !FUNCTIONS[name])) {
       this.warn(`${ns}.* isn’t drawn yet; those calls are ignored`, e.pos);
       return () => NA;
     }
@@ -1583,8 +1697,7 @@ class Compiler {
   }
 
   private input(name: string, e: CallExpr, scope: Scope): Fn {
-    if (name === 'input.enum') return fail('input.enum() isn’t supported', e.pos);
-    let type = INPUT_TYPES[name];
+    let type = name === 'input.enum' ? 'string' : INPUT_TYPES[name];
     if (name !== 'input' && !type) return fail(`Unknown function '${name}'`, e.pos);
     let params: string[];
     if (name === 'input') params = this.version < 5 ? V4_INPUT_PARAMS : V5_INPUT_PARAMS;
@@ -1614,7 +1727,11 @@ class Compiler {
 
     const optionsExpr = exprs[params.indexOf('options')] ?? null;
     let options: (string | number)[] | undefined;
-    if (optionsExpr) {
+    if (name === 'input.enum' && !optionsExpr) {
+      const members = defExpr.kind === 'member' ? this.enums.get(dotted(defExpr.object) ?? '') : undefined;
+      if (!members) fail('input.enum() needs an enum member as its default', defExpr.pos);
+      options = [...members!.values()];
+    } else if (optionsExpr) {
       if (optionsExpr.kind !== 'tuple') fail('Input options must be a list like [1, 2, 3]', optionsExpr.pos);
       options = (optionsExpr as Extract<Expr, { kind: 'tuple' }>).items.map((item) => {
         const v = this.constArg(this.expr(item, scope));

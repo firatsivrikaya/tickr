@@ -28,7 +28,7 @@ describe('series semantics', () => {
   it('lets type, enum and method be ordinary names outside declarations', () => {
     expect(one('f(x, type) =>\n    type == "double" ? x * 2 : x\nplot(f(close, "double"))').slice(0, 2)).toEqual([2, 4]);
     expect(one('method = 3\nenum = method + 1\nplot(enum)')[0]).toBe(4);
-    expect(errorsOf(`${V5}type Point\n    float x\nplot(close)`)[0].message).toBe('User-defined types are not supported');
+    expect(errorsOf(`${V5}type Point\n    float x\nplot(close)`)).toEqual([]);
   });
 
   it('treats comparisons with na as false, both == and !=', () => {
@@ -249,6 +249,81 @@ plot(security(tickerid, period, close) * line)`;
     const r = run(def, bars);
     expect(r.series[1].values).toEqual(bars.map((b) => b.close * 2));
     expect(errorsOf(`${V5}plot(close, color=lime)`)[0].message).toBe("Undeclared identifier 'lime'");
+  });
+});
+
+describe('user-defined types', () => {
+  it('build objects from positional and named arguments, with defaults evaluated when made', () => {
+    const src = `${V5}type pivot
+    float level
+    bool crossed = false
+    int barIndex = bar_index
+var pivot first = pivot.new(na)
+p = pivot.new(close, barIndex = 99)
+q = pivot.new(level = close * 2)
+plot(p.level)
+plot(p.barIndex)
+plot(q.level + (q.crossed ? 1 : 0))
+plot(q.barIndex)
+plot(na(first.level) ? first.barIndex : -1)`;
+    const [level, given, named, made, first] = series(src, bars);
+    expect(level.slice(0, 3)).toEqual([1, 2, 3]);
+    expect(given.slice(0, 2)).toEqual([99, 99]);
+    expect(named.slice(0, 2)).toEqual([2, 4]);
+    expect(made.slice(0, 3)).toEqual([0, 1, 2]);
+    expect(first.slice(0, 3)).toEqual([0, 0, 0]);
+  });
+
+  it('assign fields by reference, keep var objects across bars, and undo previews', () => {
+    const src = `${V5}type counter
+    int n = 0
+    float last
+var c = counter.new()
+c.n += 1
+c.last := close
+holder = array.new<counter>()
+holder.push(c)
+holder.get(0).last := close * 10
+plot(c.n)
+plot(c.last)`;
+    const def = script(src).def('c');
+    const [n, last] = run(def, bars).series.map((x) => x.values);
+    expect(n).toEqual(bars.map((_, i) => i + 1));
+    expect(last.slice(0, 3)).toEqual([10, 20, 30]);
+    expectStreamingMatches(def, randomCandles(40), 25);
+  });
+
+  it('call methods by receiver type, also as plain functions, and copy objects', () => {
+    const src = `${V5}type box2
+    float lo
+    float hi
+method width(box2 this) =>
+    this.hi - this.lo
+method widen(box2 this, float amount) =>
+    this.hi += amount
+    this
+method width(array<float> xs) =>
+    xs.max() - xs.min()
+b = box2.new(1, close)
+c = b.copy()
+c.widen(10)
+plot(b.width())
+plot(width(c))
+plot(array.from(1.0, 4.0, close).width())`;
+    const [b, c, xs] = series(src, bars);
+    expect(b.slice(0, 3)).toEqual([0, 1, 2]);
+    expect(c.slice(0, 3)).toEqual([10, 11, 12]);
+    expect(xs.slice(0, 5)).toEqual([3, 3, 3, 3, 4]);
+  });
+
+  it('read enum members and offer them as an input', () => {
+    const s = script(`${V5}enum Mode
+    fast = "Fast"
+    slow = "Slow"
+m = input.enum(Mode.slow, "Mode")
+plot(m == Mode.fast ? 1 : 2)`);
+    expect(s.inputs[0]).toMatchObject({ type: 'string', default: 'Slow', options: ['Fast', 'Slow'] });
+    expect(run(s.def('e'), bars.slice(0, 1), { i0: 0 }).series[0].values[0]).toBe(1);
   });
 });
 

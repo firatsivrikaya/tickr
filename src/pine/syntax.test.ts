@@ -114,7 +114,6 @@ while total > 10
 
   it('rejects language features tickr does not run', () => {
     expect(syntaxError('//@version=5\nimport user/lib/1 as lib')).toMatchObject({ line: 2, column: 1 });
-    expect(syntaxError('//@version=5\ntype Point\n    float x')).toMatchObject({ line: 2, column: 1 });
-    expect(syntaxError('//@version=5\nmethod double(float x) => x * 2')).toMatchObject({ line: 2, column: 1 });
+    expect(syntaxError('//@version=5\ntype Point\nfloat x = 1')).toMatchObject({ line: 3, column: 1 });
   });
 });

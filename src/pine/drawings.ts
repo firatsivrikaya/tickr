@@ -1,6 +1,6 @@
 import type { ScriptBox, ScriptCell, ScriptLabel, ScriptLine, ScriptTable } from '../indicators/registry.ts';
 import { fn, type Builtin } from './builtins.ts';
-import { PineRuntimeError, type Runtime } from './runtime.ts';
+import { PineObject, PineRuntimeError, type Runtime } from './runtime.ts';
 import { NA, PALETTE, isNa, num, toText } from './values.ts';
 
 type Kind = 'line' | 'label' | 'box';
@@ -73,6 +73,12 @@ const LABEL_STYLES = [
 const labelStyle = (v: unknown) => suffix(v, 'label.style_', LABEL_STYLES, 'label_down');
 const yloc = (v: unknown) => suffix(v, 'yloc.', ['price', 'abovebar', 'belowbar'] as const, 'price');
 
+const isPoint = (v: unknown): v is PineObject => v instanceof PineObject && v.type === 'chart.point';
+// Where a chart.point sits on the x axis an object uses: its time with xloc.bar_time, its bar index otherwise.
+const pointX = (p: PineObject, loc: 'bar' | 'time') => num(loc === 'time' ? p.fields.time : p.fields.index);
+const pointY = (p: PineObject) => num(p.fields.price);
+
+
 function add<K extends Kind>(rt: Runtime, kind: K, shape: Shape[K]): Drawing<K> {
   const d = new Drawing(rt, kind, shape);
   const items = rt.drawings[kind].mutate();
@@ -125,22 +131,31 @@ export const LINE: Record<string, Builtin> = {
   new: fn(
     ['x1', 'y1', 'x2', 'y2', 'xloc', 'extend', 'color', 'style', 'width', 'force_overlay'],
     (a, rt) => {
-      if (typeof a[0] === 'object' && a[0] !== null) fail('line.new() with chart.point isn’t supported; pass x and y values');
+      const points = isPoint(a[0]) && isPoint(a[1]);
+      const arg = (k: number) => a[k];
+      const loc = xloc(arg(4));
+      const [p1, p2] = [a[0], a[1]] as PineObject[];
       return add(rt, 'line', {
-        x1: num(a[0]),
-        y1: num(a[1]),
-        x2: num(a[2]),
-        y2: num(a[3]),
-        xloc: xloc(a[4]),
-        extend: extend(a[5]),
-        color: a[6] === undefined ? PALETTE.blue : color(a[6]),
-        style: lineStyle(a[7]),
-        width: a[8] === undefined ? 1 : num(a[8]),
+        x1: points ? pointX(p1, loc) : num(a[0]),
+        y1: points ? pointY(p1) : num(a[1]),
+        x2: points ? pointX(p2, loc) : num(a[2]),
+        y2: points ? pointY(p2) : num(a[3]),
+        xloc: loc,
+        extend: extend(arg(5)),
+        color: arg(6) === undefined ? PALETTE.blue : color(arg(6)),
+        style: lineStyle(arg(7)),
+        width: arg(8) === undefined ? 1 : num(arg(8)),
       });
     },
-    { required: 4 },
+    { required: 2 },
   ),
   ...common('line'),
+  set_first_point: setter('line', ['point'], (s, [p]) => {
+    if (isPoint(p)) [s.x1, s.y1] = [pointX(p, s.xloc), pointY(p)];
+  }),
+  set_second_point: setter('line', ['point'], (s, [p]) => {
+    if (isPoint(p)) [s.x2, s.y2] = [pointX(p, s.xloc), pointY(p)];
+  }),
   set_x1: setter('line', ['x'], (s, [x]) => (s.x1 = num(x))),
   set_y1: setter('line', ['y'], (s, [y]) => (s.y1 = num(y))),
   set_x2: setter('line', ['x'], (s, [x]) => (s.x2 = num(x))),
@@ -168,23 +183,29 @@ export const LABEL: Record<string, Builtin> = {
   new: fn(
     ['x', 'y', 'text', 'xloc', 'yloc', 'color', 'style', 'textcolor', 'size', 'textalign', 'tooltip', 'text_font_family', 'force_overlay'],
     (a, rt) => {
-      if (typeof a[0] === 'object' && a[0] !== null) fail('label.new() with chart.point isn’t supported; pass x and y values');
+      const point = isPoint(a[0]) ? a[0] : null;
+      const arg = (k: number) => (point && k === 2 ? (a[2] ?? a[1]) : a[k]);
+      const loc = xloc(arg(3));
+      const text = arg(2);
       return add(rt, 'label', {
-        x: num(a[0]),
-        y: num(a[1]),
-        xloc: xloc(a[3]),
-        yloc: yloc(a[4]),
-        text: isNa(a[2]) || a[2] === undefined ? '' : toText(a[2]),
-        color: a[5] === undefined ? PALETTE.blue : color(a[5]),
-        style: labelStyle(a[6]),
-        textColor: a[7] === undefined ? PALETTE.black : color(a[7]),
-        size: size(a[8]),
-        align: align(a[9]),
+        x: point ? pointX(point, loc) : num(a[0]),
+        y: point ? pointY(point) : num(a[1]),
+        xloc: loc,
+        yloc: yloc(arg(4)),
+        text: isNa(text) || text === undefined ? '' : toText(text),
+        color: arg(5) === undefined ? PALETTE.blue : color(arg(5)),
+        style: labelStyle(arg(6)),
+        textColor: arg(7) === undefined ? PALETTE.black : color(arg(7)),
+        size: size(arg(8)),
+        align: align(arg(9)),
       });
     },
-    { required: 2 },
+    { required: 1 },
   ),
   ...common('label'),
+  set_point: setter('label', ['point'], (s, [p]) => {
+    if (isPoint(p)) [s.x, s.y] = [pointX(p, s.xloc), pointY(p)];
+  }),
   set_x: setter('label', ['x'], (s, [x]) => (s.x = num(x))),
   set_y: setter('label', ['y'], (s, [y]) => (s.y = num(y))),
   set_xy: setter('label', ['x', 'y'], (s, [x, y]) => ((s.x = num(x)), (s.y = num(y)))),
@@ -209,28 +230,38 @@ export const BOX: Record<string, Builtin> = {
       'text_size', 'text_color', 'text_halign', 'text_valign', 'text_wrap', 'text_font_family', 'force_overlay',
     ],
     (a, rt) => {
-      if (typeof a[0] === 'object' && a[0] !== null) fail('box.new() with chart.point isn’t supported; pass x and y values');
+      const points = isPoint(a[0]) && isPoint(a[1]);
+      const arg = (k: number) => a[k];
+      const loc = xloc(arg(8));
+      const [tl, br] = [a[0], a[1]] as PineObject[];
+      const text = arg(10);
       return add(rt, 'box', {
-        left: num(a[0]),
-        top: num(a[1]),
-        right: num(a[2]),
-        bottom: num(a[3]),
-        borderColor: a[4] === undefined ? PALETTE.blue : color(a[4]),
-        borderWidth: a[5] === undefined ? 1 : num(a[5]),
-        borderStyle: lineStyle(a[6]),
-        extend: extend(a[7]),
-        xloc: xloc(a[8]),
-        bgColor: a[9] === undefined ? PALETTE.blue : color(a[9]),
-        text: isNa(a[10]) || a[10] === undefined ? '' : toText(a[10]),
-        textSize: size(a[11]),
-        textColor: a[12] === undefined ? PALETTE.black : color(a[12]),
-        halign: align(a[13]),
-        valign: valign(a[14]),
+        left: points ? pointX(tl, loc) : num(a[0]),
+        top: points ? pointY(tl) : num(a[1]),
+        right: points ? pointX(br, loc) : num(a[2]),
+        bottom: points ? pointY(br) : num(a[3]),
+        borderColor: arg(4) === undefined ? PALETTE.blue : color(arg(4)),
+        borderWidth: arg(5) === undefined ? 1 : num(arg(5)),
+        borderStyle: lineStyle(arg(6)),
+        extend: extend(arg(7)),
+        xloc: loc,
+        bgColor: arg(9) === undefined ? PALETTE.blue : color(arg(9)),
+        text: isNa(text) || text === undefined ? '' : toText(text),
+        textSize: size(arg(11)),
+        textColor: arg(12) === undefined ? PALETTE.black : color(arg(12)),
+        halign: align(arg(13)),
+        valign: valign(arg(14)),
       });
     },
-    { required: 4 },
+    { required: 2 },
   ),
   ...common('box'),
+  set_top_left_point: setter('box', ['point'], (s, [p]) => {
+    if (isPoint(p)) [s.left, s.top] = [pointX(p, s.xloc), pointY(p)];
+  }),
+  set_bottom_right_point: setter('box', ['point'], (s, [p]) => {
+    if (isPoint(p)) [s.right, s.bottom] = [pointX(p, s.xloc), pointY(p)];
+  }),
   set_left: setter('box', ['left'], (s, [v]) => (s.left = num(v))),
   set_top: setter('box', ['top'], (s, [v]) => (s.top = num(v))),
   set_right: setter('box', ['right'], (s, [v]) => (s.right = num(v))),
@@ -374,3 +405,56 @@ export const TABLE: Record<string, Builtin> = {
   cell_set_bgcolor: cellSetter('bgColor', color),
   ...Object.fromEntries(['width', 'height', 'tooltip', 'text_font_family', 'text_formatting'].map((k) => [`cell_set_${k}`, fn(['table_id', 'column', 'row', 'value'], () => NA)])),
 };
+
+const point = (rt: Runtime, time: unknown, index: unknown, price: unknown) =>
+  new PineObject(rt, 'chart.point', { time: num(time), index: num(index), price: num(price) });
+
+export const CHART_POINT: Record<string, Builtin> = {
+  new: fn(['time', 'index', 'price'], (a, rt) => point(rt, a[0], a[1], a[2])),
+  from_index: fn(['index', 'price'], (a, rt) => point(rt, NA, a[0], a[1])),
+  from_time: fn(['time', 'price'], (a, rt) => point(rt, a[0], NA, a[1])),
+  now: fn(['price'], (a, rt) => point(rt, rt.bar.time, rt.barIndex, a[0] === undefined ? rt.bar.close : a[0]), { required: 0 }),
+  copy: fn(['id'], (a, rt) => (isPoint(a[0]) ? point(rt, a[0].fields.time, a[0].fields.index, a[0].fields.price) : NA)),
+};
+
+// The chart.point forms, chosen by the compiler when a call's first argument is a point, with Pine's parameter names.
+const fromPoints = (name: string, params: string[], xParams: string[]): Builtin => {
+  const target = { line: LINE, label: LABEL, box: BOX }[name]!.new;
+  return fn(
+    params,
+    (a, rt) => {
+      // Lay the arguments out as the x/y form expects them, with the points standing in for the coordinates.
+      const out: unknown[] = new Array(xParams.length).fill(undefined);
+      params.forEach((p, k) => {
+        const at = xParams.indexOf(p);
+        if (at >= 0) out[at] = a[k];
+      });
+      out[0] = a[0];
+      out[1] = a[1];
+      return target.pure!(out, rt);
+    },
+    { required: 1 },
+  );
+};
+
+LINE.new_from_points = fromPoints(
+  'line',
+  ['first_point', 'second_point', 'xloc', 'extend', 'color', 'style', 'width', 'force_overlay'],
+  ['x1', 'y1', 'x2', 'y2', 'xloc', 'extend', 'color', 'style', 'width', 'force_overlay'],
+);
+LABEL.new_from_point = fromPoints(
+  'label',
+  ['point', 'text', 'xloc', 'yloc', 'color', 'style', 'textcolor', 'size', 'textalign', 'tooltip', 'text_font_family', 'force_overlay'],
+  ['x', 'y', 'text', 'xloc', 'yloc', 'color', 'style', 'textcolor', 'size', 'textalign', 'tooltip', 'text_font_family', 'force_overlay'],
+);
+BOX.new_from_points = fromPoints(
+  'box',
+  [
+    'top_left', 'bottom_right', 'border_color', 'border_width', 'border_style', 'extend', 'xloc', 'bgcolor', 'text', 'text_size',
+    'text_color', 'text_halign', 'text_valign', 'text_wrap', 'text_font_family', 'force_overlay',
+  ],
+  [
+    'left', 'top', 'right', 'bottom', 'border_color', 'border_width', 'border_style', 'extend', 'xloc', 'bgcolor', 'text',
+    'text_size', 'text_color', 'text_halign', 'text_valign', 'text_wrap', 'text_font_family', 'force_overlay',
+  ],
+);

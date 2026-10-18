@@ -1,8 +1,9 @@
 import { Sum } from '../indicators/kernels.ts';
 import { fn, site, type Builtin, type BuiltinValue } from './builtins.ts';
 import { MAX_ARRAY_SIZE, MAX_WORK, PineArray, PineRuntimeError, TOO_MUCH_WORK, type Runtime } from './runtime.ts';
-import { BOX, LABEL, LINE, TABLE } from './drawings.ts';
+import { BOX, CHART_POINT, LABEL, LINE, TABLE } from './drawings.ts';
 import { STRATEGY, STRATEGY_VALUES } from './strategy.ts';
+import { parseTimeframe } from './timeframes.ts';
 import { TA, TA_VALUES } from './ta.ts';
 import {
   NA,
@@ -131,6 +132,17 @@ const make = (a: unknown[], rt: Runtime) => {
 
 const newArray = fn(['size', 'initial_value'], make, { required: 0 });
 
+const lowerBound = (xs: number[], v: number) => {
+  let lo = 0;
+  let hi = xs.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (xs[mid] < v) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+};
+
 const ARRAY: Record<string, Builtin> = {
   new: newArray,
   new_float: newArray,
@@ -209,6 +221,27 @@ const ARRAY: Record<string, Builtin> = {
     return arr.items[at(arr, -1)];
   }),
   includes: fn(['id', 'value'], (a) => asArray(a[0]).items.includes(a[1])),
+  // On an array sorted ascending: where the value is (or -1), and the last index at or below / first at or above it.
+  binary_search: fn(['id', 'val'], (a) => {
+    const xs = asArray(a[0]).items as number[];
+    const at = lowerBound(xs, num(a[1]));
+    return xs[at] === num(a[1]) ? at : -1;
+  }),
+  binary_search_leftmost: fn(['id', 'val'], (a) => {
+    const xs = asArray(a[0]).items as number[];
+    const v = num(a[1]);
+    const at = lowerBound(xs, v);
+    return xs[at] === v ? at : at - 1;
+  }),
+  binary_search_rightmost: fn(['id', 'val'], (a) => {
+    const xs = asArray(a[0]).items as number[];
+    const v = num(a[1]);
+    const at = lowerBound(xs, v);
+    if (xs[at] !== v) return at;
+    let k = at;
+    while (xs[k + 1] === v) k++;
+    return k;
+  }),
   indexof: fn(['id', 'value'], (a) => asArray(a[0]).items.indexOf(a[1])),
   lastindexof: fn(['id', 'value'], (a) => asArray(a[0]).items.lastIndexOf(a[1])),
   copy: fn(['id'], (a, rt) => {
@@ -391,7 +424,14 @@ export const FUNCTIONS: Record<string, Builtin> = {
   time: fn(['timeframe', 'session'], (_, rt) => rt.bar.time, { required: 0 }),
   time_close: fn(['timeframe', 'session'], (_, rt) => rt.bar.time + rt.ctx.intervalMs, { required: 0 }),
   'runtime.error': fn(['message'], (a) => fail(String(a[0]))),
-  'timeframe.in_seconds': fn(['timeframe'], (_, rt) => rt.ctx.intervalMs / 1000, { required: 0 }),
+  'timeframe.in_seconds': fn(
+    ['timeframe'],
+    (a, rt) => {
+      const tf = a[0] === undefined || isNa(a[0]) || a[0] === '' ? null : parseTimeframe(toText(a[0]));
+      return (tf ? tf.ms : rt.ctx.intervalMs) / 1000;
+    },
+    { required: 0 },
+  ),
   'timeframe.change': site(['timeframe'], () => ({ key: NaN }), (_, rt, s) => {
     const k = rt.ctx.sessionOf(rt.bar.time);
     const changed = k !== s.key;
@@ -411,6 +451,7 @@ for (const [ns, table] of [
   ['label', LABEL],
   ['box', BOX],
   ['table', TABLE],
+  ['chart.point', CHART_POINT],
   ['strategy', STRATEGY],
 ] as const) {
   for (const [name, f] of Object.entries(table)) FUNCTIONS[`${ns}.${name}`] = f;
@@ -435,8 +476,8 @@ export const VALUES: Record<string, BuiltinValue> = {
   time_close: series((rt) => rt.bar.time + rt.ctx.intervalMs),
   time_tradingday: series((rt) => rt.bar.time),
   timenow: series(() => Date.now()),
-  last_bar_index: constant(NA),
-  last_bar_time: constant(NA),
+  last_bar_index: series((rt) => rt.ctx.lastBar?.index ?? rt.barIndex),
+  last_bar_time: series((rt) => rt.ctx.lastBar?.time ?? rt.bar.time),
   'barstate.isfirst': series((rt) => rt.barIndex === 0),
   'barstate.islast': series((rt) => !rt.commit),
   'barstate.isconfirmed': series((rt) => rt.commit),

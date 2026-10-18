@@ -43,6 +43,14 @@ export type AssignOp = ':=' | '+=' | '-=' | '*=' | '/=' | '%=';
 export interface Param {
   name: string;
   fallback: Expr | null;
+  // The declared type, when the parameter has one: `float`, `array`, or a user-defined type's name.
+  type?: string;
+}
+
+export interface FieldDef {
+  name: string;
+  value: Expr | null;
+  pos: Pos;
 }
 
 export type Stmt =
@@ -50,7 +58,10 @@ export type Stmt =
   | { kind: 'tupledecl'; pos: Pos; names: string[]; value: Expr }
   | { kind: 'assign'; pos: Pos; name: string; op: AssignOp; value: Expr }
   | { kind: 'expr'; pos: Pos; expr: Expr }
-  | { kind: 'func'; pos: Pos; name: string; params: Param[]; body: Block }
+  | { kind: 'func'; pos: Pos; name: string; params: Param[]; body: Block; method?: boolean }
+  | { kind: 'type'; pos: Pos; name: string; fields: FieldDef[] }
+  | { kind: 'enum'; pos: Pos; name: string; members: FieldDef[] }
+  | { kind: 'fieldassign'; pos: Pos; object: Expr; field: string; op: AssignOp; value: Expr }
   | { kind: 'break'; pos: Pos }
   | { kind: 'continue'; pos: Pos };
 

@@ -1,7 +1,6 @@
-import type { AssignOp, BinaryOp, Block, Expr, NamedArg, Param, Pos, Script, Stmt, SwitchCase } from './ast.ts';
+import type { AssignOp, BinaryOp, Block, Expr, FieldDef, NamedArg, Param, Pos, Script, Stmt, SwitchCase } from './ast.ts';
 import { PineSyntaxError, lex, type Token } from './lexer.ts';
 
-const TYPE_WORDS = new Set(['int', 'float', 'bool', 'color', 'string', 'label', 'line', 'box', 'table', 'linefill', 'polyline', 'chart']);
 const QUALIFIERS = new Set(['simple', 'series', 'const', 'input']);
 const ASSIGN_OPS = new Set([':=', '+=', '-=', '*=', '/=', '%=']);
 const BLOCK_STARTS = new Set(['if', 'for', 'while', 'switch']);
@@ -107,8 +106,11 @@ class Parser {
     const pos = t.pos;
     if (t.kind === 'kw') {
       if (t.text === 'import') this.fail('Libraries (import) are not supported');
-      if (t.text === 'type' || t.text === 'enum') this.fail('User-defined types are not supported');
-      if (t.text === 'method') this.fail('Methods are not supported');
+      if (t.text === 'type' || t.text === 'enum') return this.typeDef(t.text);
+      if (t.text === 'method') {
+        this.next();
+        return { ...this.functionDef(), method: true };
+      }
       if (t.text === 'export') {
         this.next();
         return this.statement();
@@ -141,8 +143,64 @@ class Parser {
       }
     }
     const expr = this.expressionOrBlock();
+    const op = this.t;
+    if (expr.kind === 'member' && op.kind === 'op' && ASSIGN_OPS.has(op.text)) {
+      this.next();
+      return { kind: 'fieldassign', pos, object: expr.object, field: expr.name, op: op.text as AssignOp, value: this.valueOrBlock() };
+    }
     if (!this.isBlockExpr(expr)) this.endOfStatement();
     return { kind: 'expr', pos, expr };
+  }
+
+  // `type Name` or `enum Name`, then an indented line per field (`float price = 0`) or member (`up = "Up"`).
+  private typeDef(kind: 'type' | 'enum'): Stmt {
+    const pos = this.next().pos;
+    const name = this.ident();
+    if (this.t.kind !== 'newline') this.fail(`Expected the ${kind === 'type' ? 'fields' : 'members'} of '${name}' on the next lines`);
+    this.next();
+    const fields: FieldDef[] = [];
+    if (this.kind() !== 'indent') this.fail(`Expected the ${kind === 'type' ? 'fields' : 'members'} of '${name}' on indented lines`);
+    this.next();
+    while (this.kind() !== 'dedent' && this.kind() !== 'eof') {
+      if (this.t.kind === 'newline') {
+        this.next();
+        continue;
+      }
+      const at = this.t.pos;
+      if (kind === 'type') this.skipType();
+      const field = this.ident();
+      let value: Expr | null = null;
+      if (this.is('=')) {
+        this.next();
+        value = this.expression();
+      }
+      this.endOfStatement();
+      fields.push({ name: field, value, pos: at });
+    }
+    if (this.kind() === 'dedent') this.next();
+    return kind === 'type' ? { kind: 'type', pos, name, fields } : { kind: 'enum', pos, name, members: fields };
+  }
+
+  // A type in front of a name: `float`, `series int`, `array<float>`, `float[]` or a user-defined type.
+  private skipType(): string | undefined {
+    while (this.t.kind === 'ident' && QUALIFIERS.has(this.t.text) && this.peek(1).kind === 'ident') this.next();
+    if (this.t.kind !== 'ident') return undefined;
+    const name = this.t.text;
+    if (this.is('<', 1)) {
+      this.skipGeneric();
+      return name;
+    }
+    if (this.is('[', 1) && this.is(']', 2)) {
+      this.next();
+      this.next();
+      this.next();
+      return 'array';
+    }
+    if (this.peek(1).kind === 'ident') {
+      this.next();
+      return name;
+    }
+    return undefined;
   }
 
   private isBlockExpr(e: Expr) {
@@ -199,23 +257,20 @@ class Parser {
     }
   }
 
-  private functionDef(): Stmt {
+  private functionDef(): Extract<Stmt, { kind: 'func' }> {
     const pos = this.t.pos;
     const name = this.next().text;
     this.expect('(');
     const params: Param[] = [];
     while (!this.is(')')) {
-      while (this.t.kind === 'ident' && (QUALIFIERS.has(this.t.text) || TYPE_WORDS.has(this.t.text)) && this.peek(1).kind === 'ident') {
-        this.next();
-      }
-      if (this.t.kind === 'ident' && this.is('<', 1)) this.skipGeneric();
+      const type = this.skipType();
       const p = this.ident();
       let fallback: Expr | null = null;
       if (this.is('=')) {
         this.next();
         fallback = this.expression();
       }
-      params.push({ name: p, fallback });
+      params.push(type ? { name: p, fallback, type } : { name: p, fallback });
       if (!this.is(')')) this.expect(',');
     }
     this.expect(')');

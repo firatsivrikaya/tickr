@@ -27,6 +27,7 @@ export class StudyRunner {
   rays: Ray[] = [];
   private study: Study;
   private committed = 0;
+  private readonly last = { index: -1, time: NaN };
 
   readonly def: IndicatorDef;
   readonly params: Params;
@@ -39,9 +40,9 @@ export class StudyRunner {
   ) {
     this.def = def;
     this.params = params;
-    this.ctx = ctx;
+    this.ctx = { ...ctx, lastBar: this.last };
     this.series = seriesOf(def, params).map((s) => ({ ...s, values: [] }));
-    this.study = def.create(params, ctx);
+    this.study = def.create(params, this.ctx);
   }
 
   get drawings() {
@@ -53,6 +54,8 @@ export class StudyRunner {
   }
 
   reset(candles: Candle[]) {
+    this.last.index = candles.length - 1;
+    this.last.time = candles[candles.length - 1]?.time ?? NaN;
     this.study = this.def.create(this.params, this.ctx);
     for (const s of this.series) {
       s.values = new Array<number>(candles.length).fill(NaN);
@@ -81,6 +84,10 @@ export class StudyRunner {
   }
 
   tip(c: Candle) {
+    if (this.committed >= this.last.index) {
+      this.last.index = this.committed;
+      this.last.time = c.time;
+    }
     const bar = this.study.step(c, false);
     this.write(this.committed, bar);
     this.tipMarkers = this.place(this.committed, bar);

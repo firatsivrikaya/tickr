@@ -231,6 +231,8 @@ export interface ScriptDrawings {
 export interface ComputeContext {
   intervalMs: number;
   sessionOf: (time: number) => number;
+  // The chart's last bar as the runner knows it, for Pine's last_bar_index and last_bar_time on every bar.
+  lastBar?: { index: number; time: number };
 }
 
 export type IndicatorGroup =
