@@ -14,6 +14,7 @@ const view: DrawingView = {
   y: (p) => 500 - p,
   price: (p) => p.toFixed(2),
   span: () => '',
+  outcome: () => null,
 };
 
 const channel: TwoPoint = { id: 'c', kind: 'channel', t1: 0, p1: 100, t2: 200, p2: 200, offset: 50 };

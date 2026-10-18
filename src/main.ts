@@ -1,9 +1,11 @@
 import './styles.css';
-import type { Alert, AlertEvent, AlertLine, LineReach } from './alerts';
+import { CONDITIONS, type Alert, type AlertEvent, type AlertLine, type LineReach } from './alerts';
 import { AlertSync } from './alertSync';
 import type { ChartContextInfo, ChartType } from './chart/Chart';
 import {
   DRAWING_COLORS,
+  flipPosition,
+  isPosition,
   newId,
   styleable,
   type DashStyle,
@@ -146,6 +148,11 @@ const host: PaneHost = {
   },
   alertLines: (symbol) =>
     alerts.filter((a) => a.symbol === symbol && !a.line).map(({ id, price, active }) => ({ id, price, active })),
+  alertBells: (symbol) => alertBells(symbol),
+  onAlertBell: (drawingId) => {
+    const alert = alerts.find((a) => a.line?.drawingId === drawingId);
+    if (alert) void editAlert(alert.id);
+  },
   connectStocks: () => connectStocks.open(),
   searchSymbol: (query) => search.open(selectSymbol, query),
   closePane: (pane) => closePane(pane),
@@ -826,6 +833,8 @@ const SHORTCUTS: Record<string, Tool> = {
   KeyN: 'text',
   KeyW: 'arrow',
   KeyP: 'channel',
+  KeyL: 'long',
+  KeyK: 'short',
 };
 
 const toolsEl = $('#tools');
@@ -899,6 +908,13 @@ function drawingMenu(pane: Pane, d: Drawing): MenuItem[] {
   const { chart } = pane;
   const items: MenuItem[] = [];
   if (d.kind === 'text' && !d.locked) items.push({ label: 'Edit text…', action: () => chart.editText(d.id) });
+  if (isPosition(d)) {
+    items.push(
+      { label: 'Position size…', action: () => void sizePosition(pane, d.id) },
+      { label: `Flip to ${d.kind === 'long' ? 'short' : 'long'}`, action: () => chart.updateDrawing(d.id, (x) => (isPosition(x) ? flipPosition(x) : x)) },
+      'separator',
+    );
+  }
   items.push(
     { label: 'Clone', action: () => chart.cloneDrawing(d.id) },
     { label: d.locked ? 'Unlock' : 'Lock', action: () => chart.updateDrawing(d.id, (x) => ({ ...x, locked: !x.locked || undefined })) },
@@ -1083,7 +1099,36 @@ const alertsPanel = new AlertsPanel($('.side-pane[data-pane=alerts]'), {
 });
 
 function syncAlertLines() {
-  for (const p of panes) p.chart.setAlertLines(host.alertLines(p.symbol));
+  for (const p of panes) {
+    p.chart.setAlertLines(host.alertLines(p.symbol));
+    p.chart.setAlertBells(alertBells(p.symbol));
+  }
+}
+
+function alertBells(symbol: string) {
+  const bells = new Map<string, { active: boolean; title: string }>();
+  for (const a of alerts) {
+    const id = a.symbol === symbol ? a.line?.drawingId : undefined;
+    if (!id || !a.line) continue;
+    const subject = a.line.offset !== undefined ? 'channel' : a.line.label;
+    bells.set(id, { active: a.active, title: `Alert: ${CONDITIONS[a.condition]} ${subject}${a.active ? '' : ' (paused)'}. Click to edit.` });
+  }
+  return bells;
+}
+
+// Account size and risk % size a position; an account size of 0 clears the sizing.
+async function sizePosition(pane: Pane, id: string) {
+  const d = pane.chart.getDrawing(id);
+  if (!d || !isPosition(d)) return;
+  const account = await promptDialog(promptEl, 'Account size (0 to clear)', d.account ? String(d.account) : '');
+  if (account === null) return;
+  const risk = await promptDialog(promptEl, 'Risk per trade (%)', String(d.risk ?? 1));
+  if (risk === null) return;
+  const number = (text: string | null) => {
+    const n = Number(text?.replace(/[,%\s]/g, ''));
+    return Number.isFinite(n) && n > 0 ? n : undefined;
+  };
+  pane.chart.updateDrawing(id, (x) => (isPosition(x) ? { ...x, account: number(account), risk: number(risk) } : x));
 }
 
 function renderAlerts() {

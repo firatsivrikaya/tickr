@@ -11,12 +11,15 @@ import {
 } from '../indicators/registry';
 import { StudyRunner, type RunnerSeries } from '../indicators/runner';
 import {
+  bellAnchor,
   channelOffsetAt,
   colorOf,
   hitDrawing,
   moveDrawing,
   newId,
   offsetDrawing,
+  positionOutcome,
+  renderBell,
   renderDrawing,
   textBox,
   textFont,
@@ -26,6 +29,7 @@ import {
   type DrawingStyle,
   type DrawingView,
   type Handle,
+  type Position,
   type TextNote,
   type Tool,
   type TwoPoint,
@@ -96,6 +100,7 @@ export interface ChartCallbacks {
   onCrosshair?: (time: number | null) => void;
   onHistoryChange?: (canUndo: boolean, canRedo: boolean) => void;
   onExtendedHoursToggle?: () => void;
+  onAlertBell?: (drawingId: string) => void;
 }
 
 interface ActiveIndicator {
@@ -179,6 +184,7 @@ export class Chart {
   private transient: TwoPoint | null = null;
   private magnet = false;
   private alertLines: AlertLine[] = [];
+  private bells = new Map<string, { active: boolean; title: string }>();
   private sessions: TradingSession[] | null = null;
   private zone: TimeZone = LOCAL_ZONE;
   private comparisons: Comparison[] = [];
@@ -560,6 +566,12 @@ export class Chart {
 
   setSessions(sessions: TradingSession[] | null) {
     this.sessions = sessions;
+    this.invalidate();
+  }
+
+  // Drawings that carry an alert get a bell; `active` false draws it muted (a paused alert).
+  setAlertBells(bells: Map<string, { active: boolean; title: string }>) {
+    this.bells = bells;
     this.invalidate();
   }
 
@@ -1478,7 +1490,44 @@ export class Chart {
         const bars = Math.round(this.timeToIndex(t2) - this.timeToIndex(t1));
         return `${bars} bars, ${formatDuration(Math.abs(t2 - t1))}`;
       },
+      outcome: (d) => {
+        const hit = positionOutcome(this.candles, this.firstBarAt(d.start), d);
+        return hit && { hit: hit.hit, time: this.candles[hit.index].time };
+      },
     };
+  }
+
+  private firstBarAt(time: number) {
+    const c = this.candles;
+    let lo = 0;
+    let hi = c.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (c[mid].time < time) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  }
+
+  private hitBell(x: number, y: number) {
+    if (!this.showDrawings || this.bells.size === 0) return null;
+    const view = this.drawingView();
+    for (const d of this.drawings) {
+      if (!this.bells.has(d.id)) continue;
+      const at = bellAnchor(view, d);
+      if (at && Math.hypot(x - at[0], y - at[1]) <= 9) return d.id;
+    }
+    return null;
+  }
+
+  private drawBells(view: DrawingView) {
+    if (this.bells.size === 0) return;
+    for (const d of this.drawings) {
+      const bell = this.bells.get(d.id);
+      const at = bell && bellAnchor(view, d);
+      if (!bell || !at || at[1] < this.main.top || at[1] > this.main.top + this.main.height) continue;
+      renderBell(this.ctx, at[0], at[1], bell.active ? this.theme.alert : this.theme.textMuted, this.theme.background);
+    }
   }
 
   private drawDrawings() {
@@ -1489,6 +1538,7 @@ export class Chart {
     }
     if (this.transient) renderDrawing(view, this.transient, 'normal');
     if (this.draft) renderDrawing(view, this.draft, 'active');
+    if (this.showDrawings) this.drawBells(view);
   }
 
   private axisMarkers() {
@@ -1881,6 +1931,9 @@ export class Chart {
         this.styled(this.tool === 'hline' ? { id: newId(), kind: 'hline', price: p } : { id: newId(), kind: 'vline', time: t }),
       );
       this.setTool('cursor');
+    } else if (this.tool === 'long' || this.tool === 'short') {
+      this.commitDrawing(this.newPosition(this.tool, x, t, p));
+      this.setTool('cursor');
     } else {
       const kind = transient || this.tool === 'cursor' ? 'measure' : this.tool;
       this.draft = this.styled<TwoPoint>({ id: newId(), kind, t1: t, p1: p, t2: t, p2: p, ...(kind === 'channel' ? { offset: 0 } : {}) });
@@ -1889,6 +1942,29 @@ export class Chart {
       this.channelStage = kind === 'channel' ? 1 : 0;
     }
     this.invalidate();
+  }
+
+  // A new position starts at the click: the stop two average bar ranges away (bounded to a quarter of the visible
+  // price span so it stays on screen), the target at twice that for a 2:1 reward, about a sixth of the view wide.
+  private newPosition(kind: 'long' | 'short', x: number, start: number, entry: number): Position {
+    const at = Math.min(this.candles.length - 1, Math.max(0, Math.round(this.time.index(x))));
+    let range = 0;
+    let n = 0;
+    for (let i = Math.max(0, at - 13); i <= at; i++, n++) range += this.candles[i].high - this.candles[i].low;
+    const span = this.main.max - this.main.min;
+    const risk = Math.min(n ? (2 * range) / n : span * 0.05, span / 4) || entry * 0.01;
+    const sign = kind === 'long' ? 1 : -1;
+    const [from, to] = this.time.visibleRange(this.candles.length);
+    const width = Math.max(10, Math.round((to - from) / 6));
+    return {
+      id: newId(),
+      kind,
+      start,
+      end: this.indexToTime(Math.round(this.time.index(x)) + width),
+      entry,
+      stop: entry - sign * risk,
+      target: entry + sign * 2 * risk,
+    };
   }
 
   private onPointerDown = (e: PointerEvent) => {
@@ -1931,6 +2007,11 @@ export class Chart {
       return;
     }
 
+    const bell = this.tool === 'cursor' && inMain ? this.hitBell(x, y) : null;
+    if (bell) {
+      this.callbacks.onAlertBell?.(bell);
+      return;
+    }
     const alert = this.tool === 'cursor' && inMain ? this.hitAlert(x, y) : undefined;
     if (alert) {
       this.drag = { kind: 'alert', line: alert };
@@ -2005,9 +2086,11 @@ export class Chart {
         else [this.draft.t2, this.draft.p2] = [t, p];
       }
       const [alert, hit] = [this.hoverAlert, this.hoverHit];
-      this.hoverAlert = this.tool === 'cursor' ? (this.hitAlert(x, y)?.id ?? null) : null;
-      this.hoverHit = this.tool === 'cursor' && !this.hoverAlert ? this.hitTest(x, y) : null;
-      this.canvas.style.cursor = this.cursorFor(x, y);
+      const bell = this.tool === 'cursor' ? this.hitBell(x, y) : null;
+      this.canvas.title = bell ? (this.bells.get(bell)?.title ?? '') : '';
+      this.hoverAlert = this.tool === 'cursor' && !bell ? (this.hitAlert(x, y)?.id ?? null) : null;
+      this.hoverHit = this.tool === 'cursor' && !bell && !this.hoverAlert ? this.hitTest(x, y) : null;
+      this.canvas.style.cursor = bell ? 'pointer' : this.cursorFor(x, y);
       const highlightChanged =
         alert !== this.hoverAlert || hit?.drawing.id !== this.hoverHit?.drawing.id || hit?.handle !== this.hoverHit?.handle;
       if (!this.draft && !highlightChanged) {

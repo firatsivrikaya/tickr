@@ -20,11 +20,25 @@ export type TwoPoint = Common & { kind: TwoPointKind; t1: number; p1: number; t2
 
 export type TextNote = Common & { kind: 'text'; t: number; p: number; text: string };
 
+// A planned trade: entry, protective stop and profit target over a time span. Account size and risk % are optional
+// and only used to size the position.
+export type Position = Common & {
+  kind: 'long' | 'short';
+  start: number;
+  end: number;
+  entry: number;
+  stop: number;
+  target: number;
+  account?: number;
+  risk?: number;
+};
+
 export type Drawing =
   | (Common & { kind: 'hline'; price: number })
   | (Common & { kind: 'vline'; time: number })
   | TwoPoint
-  | TextNote;
+  | TextNote
+  | Position;
 
 export type DrawingKind = Drawing['kind'];
 export type Tool = 'cursor' | DrawingKind;
@@ -41,8 +55,64 @@ export const DRAWING_COLORS = ['#4c8dff', '#26b67f', '#ef4f5f', '#f0b429', '#a78
 export const newId = () => Math.random().toString(36).slice(2, 10);
 
 export const isTwoPoint = (d: Drawing): d is TwoPoint => 't1' in d;
+export const isPosition = (d: Drawing): d is Position => d.kind === 'long' || d.kind === 'short';
 
-export const styleable = (kind: DrawingKind) => kind !== 'measure';
+export const styleable = (kind: DrawingKind) => kind !== 'measure' && kind !== 'long' && kind !== 'short';
+
+export interface PositionStats {
+  reward: number;
+  risk: number;
+  rewardPct: number;
+  riskPct: number;
+  ratio: number;
+  // Only when an account size and risk % are set: the money at risk and the quantity that risks exactly that.
+  riskAmount: number | null;
+  qty: number | null;
+}
+
+export function positionStats(d: Position): PositionStats {
+  const reward = Math.abs(d.target - d.entry);
+  const risk = Math.abs(d.entry - d.stop);
+  const riskAmount = d.account && d.risk ? (d.account * d.risk) / 100 : null;
+  return {
+    reward,
+    risk,
+    rewardPct: d.entry ? (reward / d.entry) * 100 : 0,
+    riskPct: d.entry ? (risk / d.entry) * 100 : 0,
+    ratio: risk > 0 ? reward / risk : NaN,
+    riskAmount,
+    qty: riskAmount !== null && risk > 0 ? riskAmount / risk : null,
+  };
+}
+
+export interface OutcomeBar {
+  time: number;
+  high: number;
+  low: number;
+}
+
+// Walks the bars from `from` (the first bar at or after the position's start) until the target or stop is touched.
+// When one bar reaches both, which came first isn't knowable from OHLC, so it counts as the stop, the cautious read.
+export function positionOutcome(bars: ArrayLike<OutcomeBar>, from: number, d: Position): { hit: 'target' | 'stop'; index: number } | null {
+  const long = d.kind === 'long';
+  for (let i = Math.max(0, from); i < bars.length && bars[i].time <= d.end; i++) {
+    const { high, low } = bars[i];
+    if (long ? low <= d.stop : high >= d.stop) return { hit: 'stop', index: i };
+    if (long ? high >= d.target : low <= d.target) return { hit: 'target', index: i };
+  }
+  return null;
+}
+
+// Keeps target and stop on their own side of the entry while dragging, so a long never turns into a short.
+export function clampPosition(d: Position) {
+  const sign = d.kind === 'long' ? 1 : -1;
+  if ((d.target - d.entry) * sign < 0) d.target = d.entry;
+  if ((d.entry - d.stop) * sign < 0) d.stop = d.entry;
+}
+
+export function flipPosition(d: Position): Position {
+  return { ...d, kind: d.kind === 'long' ? 'short' : 'long', target: 2 * d.entry - d.target, stop: 2 * d.entry - d.stop };
+}
 
 export interface DrawingView {
   ctx: CanvasRenderingContext2D;
@@ -54,6 +124,7 @@ export interface DrawingView {
   y(price: number): number;
   price(p: number): string;
   span(t1: number, t2: number): string;
+  outcome(d: Position): { hit: 'target' | 'stop'; time: number } | null;
 }
 
 export function distToSegment(px: number, py: number, x1: number, y1: number, x2: number, y2: number) {
@@ -122,7 +193,22 @@ export function channelOffsetAt(v: DrawingView, d: TwoPoint, x: number, p: numbe
   return p - (d.p1 + (d.p2 - d.p1) * frac);
 }
 
+function positionBox(v: DrawingView, d: Position) {
+  const xa = v.x(d.start);
+  const xb = v.x(d.end);
+  return { left: Math.min(xa, xb), right: Math.max(xa, xb), yEntry: v.y(d.entry), yTarget: v.y(d.target), yStop: v.y(d.stop) };
+}
+
 export function handlesOf(v: DrawingView, d: Drawing): [Handle, number, number][] {
+  if (isPosition(d)) {
+    const b = positionBox(v, d);
+    return [
+      ['p1', b.left, b.yEntry],
+      ['p2', b.left, b.yTarget],
+      ['p3', b.left, b.yStop],
+      ['p4', b.right, b.yEntry],
+    ];
+  }
   if (!isTwoPoint(d)) return [];
   const { x1, y1, x2, y2 } = corners(v, d);
   const ends: [Handle, number, number][] = [
@@ -155,6 +241,13 @@ export function hitDrawing(v: DrawingView, d: Drawing, x: number, y: number): Ha
     return x >= b.left - 4 && x <= b.left + b.w + 4 && y >= b.top - 4 && y <= b.top + b.h + 4 ? 'body' : null;
   }
   for (const [handle, hx, hy] of handlesOf(v, d)) if (Math.hypot(x - hx, y - hy) < 8) return handle;
+  if (isPosition(d)) {
+    const b = positionBox(v, d);
+    const top = Math.min(b.yTarget, b.yStop);
+    const bottom = Math.max(b.yTarget, b.yStop);
+    return x >= b.left && x <= b.right && y >= top && y <= bottom ? 'body' : null;
+  }
+  if (!isTwoPoint(d)) return null;
   const { x1, y1, x2, y2 } = corners(v, d);
   if (d.kind === 'rect' || d.kind === 'measure') {
     const inside = x >= Math.min(x1, x2) && x <= Math.max(x1, x2) && y >= Math.min(y1, y2) && y <= Math.max(y1, y2);
@@ -184,7 +277,17 @@ export function moveDrawing(d: Drawing, orig: Drawing, handle: Handle, t: number
   if (d.kind === 'hline' && orig.kind === 'hline') d.price = orig.price + dp;
   else if (d.kind === 'vline' && orig.kind === 'vline') d.time = shift(orig.time);
   else if (d.kind === 'text' && orig.kind === 'text') [d.t, d.p] = [shift(orig.t), orig.p + dp];
-  else if (isTwoPoint(d) && isTwoPoint(orig)) {
+  else if (isPosition(d) && isPosition(orig)) {
+    if (handle === 'p1') [d.start, d.entry] = [t, p];
+    else if (handle === 'p2') d.target = p;
+    else if (handle === 'p3') d.stop = p;
+    else if (handle === 'p4') d.end = t;
+    else {
+      [d.start, d.end] = [shift(orig.start), shift(orig.end)];
+      [d.entry, d.stop, d.target] = [orig.entry + dp, orig.stop + dp, orig.target + dp];
+    }
+    clampPosition(d);
+  } else if (isTwoPoint(d) && isTwoPoint(orig)) {
     if (handle === 'p1') [d.t1, d.p1] = [t, p];
     else if (handle === 'p2') [d.t2, d.p2] = [t, p];
     else if (handle === 'p3' && d.kind === 'channel') d.offset = p - (orig.p1 + orig.p2) / 2;
@@ -236,6 +339,8 @@ export function renderDrawing(v: DrawingView, d: Drawing, state: 'normal' | 'hov
     renderMeasure(v, d);
   } else if (d.kind === 'channel') {
     renderChannel(v, d, color);
+  } else if (isPosition(d)) {
+    renderPosition(v, d);
   } else {
     const [x1, y1, x2, y2] = segment(v, d);
     ctx.moveTo(x1, y1);
@@ -347,6 +452,84 @@ function label(v: DrawingView, text: string[], x: number, y: number, bg: string,
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
   text.forEach((t, i) => ctx.fillText(t, left + w / 2, y + 4 + i * 15));
+}
+
+function renderPosition(v: DrawingView, d: Position) {
+  const { ctx, theme } = v;
+  const b = positionBox(v, d);
+  const w = b.right - b.left;
+  ctx.setLineDash([]);
+  ctx.fillStyle = withAlpha(theme.up, 0.16);
+  ctx.fillRect(b.left, Math.min(b.yEntry, b.yTarget), w, Math.abs(b.yTarget - b.yEntry));
+  ctx.fillStyle = withAlpha(theme.down, 0.16);
+  ctx.fillRect(b.left, Math.min(b.yEntry, b.yStop), w, Math.abs(b.yStop - b.yEntry));
+
+  const outcome = v.outcome(d);
+  if (outcome) {
+    const hx = Math.max(b.left, Math.min(b.right, v.x(outcome.time)));
+    const won = outcome.hit === 'target';
+    const yExit = won ? b.yTarget : b.yStop;
+    ctx.fillStyle = withAlpha(won ? theme.up : theme.down, 0.22);
+    ctx.fillRect(b.left, Math.min(b.yEntry, yExit), hx - b.left, Math.abs(yExit - b.yEntry));
+    ctx.strokeStyle = theme.text;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(b.left, b.yEntry);
+    ctx.lineTo(hx, yExit);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  ctx.strokeStyle = theme.text;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(b.left, Math.round(b.yEntry) + 0.5);
+  ctx.lineTo(b.right, Math.round(b.yEntry) + 0.5);
+  ctx.stroke();
+
+  const s = positionStats(d);
+  const long = d.kind === 'long';
+  const mid = (b.left + b.right) / 2;
+  const qty = s.qty === null ? '' : ` · Qty ${s.qty < 10 ? s.qty.toPrecision(3) : Math.round(s.qty)}`;
+  const targetText = `Target ${v.price(d.target)} (${long ? '+' : '-'}${s.rewardPct.toFixed(2)}%)`;
+  const stopText = `Stop ${v.price(d.stop)} (${long ? '-' : '+'}${s.riskPct.toFixed(2)}%)`;
+  const targetAbove = b.yTarget < b.yEntry;
+  label(v, [targetText], mid, targetAbove ? b.yTarget - 23 : b.yTarget + 2, theme.up, 'center');
+  label(v, [stopText], mid, targetAbove ? b.yStop + 2 : b.yStop - 23, theme.down, 'center');
+  const lines = [`${long ? 'Long' : 'Short'} · R/R ${Number.isFinite(s.ratio) ? s.ratio.toFixed(2) : '—'}${qty}`];
+  if (s.riskAmount !== null) lines.push(`Risk ${s.riskAmount.toLocaleString('en-US', { maximumFractionDigits: 2 })}`);
+  if (outcome) lines.push(outcome.hit === 'target' ? 'Target hit' : 'Stop hit');
+  const labelY = targetAbove ? b.yEntry + 4 : b.yEntry - 8 - lines.length * 15;
+  label(v, lines, mid, labelY, theme.labelBg, 'center');
+}
+
+// Where an alert bell sits for a drawing: just past its last point, above the line.
+export function bellAnchor(v: DrawingView, d: Drawing): [number, number] | null {
+  if (isPosition(d)) return [Math.min(v.width - 10, positionBox(v, d).right + 12), v.y(d.entry) - 12];
+  if (!isTwoPoint(d)) return null;
+  const x1 = v.x(d.t1);
+  const x2 = v.x(d.t2);
+  const [x, y] = x2 >= x1 ? [x2, v.y(d.p2)] : [x1, v.y(d.p1)];
+  return [Math.min(v.width - 10, x + 12), y - 12];
+}
+
+export function renderBell(ctx: CanvasRenderingContext2D, x: number, y: number, color: string, background: string) {
+  ctx.setLineDash([]);
+  ctx.fillStyle = background;
+  ctx.beginPath();
+  ctx.arc(x, y, 8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x - 4.5, y + 3);
+  ctx.quadraticCurveTo(x - 4, y - 5, x, y - 5);
+  ctx.quadraticCurveTo(x + 4, y - 5, x + 4.5, y + 3);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(x, y + 4.5, 1.4, 0, Math.PI * 2);
+  ctx.fill();
 }
 
 function renderFib(v: DrawingView, d: TwoPoint) {

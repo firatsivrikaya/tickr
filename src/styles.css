@@ -215,6 +215,20 @@ select:hover {
   height: 32px;
 }
 
+.rail svg .rail-up,
+.rail svg .rail-down {
+  stroke: none;
+  fill-opacity: 0.45;
+}
+
+.rail svg .rail-up {
+  fill: var(--up);
+}
+
+.rail svg .rail-down {
+  fill: var(--down);
+}
+
 .rail-sep {
   width: 22px;
   height: 1px;

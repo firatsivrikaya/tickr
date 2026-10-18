@@ -48,10 +48,12 @@ export interface PaneHost {
   onHistoryChange(pane: Pane): void;
   onDrawingsChange(pane: Pane, drawings: Drawing[]): void;
   onAlertMove(id: string, price: number): void;
+  onAlertBell(drawingId: string): void;
   onCrosshair(pane: Pane, time: number | null): void;
   onReplayChange(pane: Pane): void;
   onSessions(pane: Pane): void;
   alertLines(symbol: string): AlertLine[];
+  alertBells(symbol: string): Map<string, { active: boolean; title: string }>;
   connectStocks(): void;
   searchSymbol(query: string): void;
   closePane(pane: Pane): void;
@@ -100,6 +102,7 @@ export class Pane {
         host.persist();
       },
       onAlertMove: (id, price) => host.onAlertMove(id, price),
+      onAlertBell: (drawingId) => host.onAlertBell(drawingId),
       onHistoryChange: (canUndo, canRedo) => {
         [this.canUndo, this.canRedo] = [canUndo, canRedo];
         host.onHistoryChange(this);
@@ -223,6 +226,7 @@ export class Pane {
     this.chart.setData([], this.context());
     this.chart.setDrawings(loadDrawings(symbol));
     this.chart.setAlertLines(this.host.alertLines(symbol));
+    this.chart.setAlertBells(this.host.alertBells(symbol));
     this.host.onLoaded(this);
 
     try {
