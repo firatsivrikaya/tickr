@@ -119,6 +119,8 @@ type DragState =
 
 type Region = { kind: 'plot'; scale: PriceScale } | { kind: 'priceAxis'; scale: PriceScale } | { kind: 'timeAxis' };
 
+// Below this plot width the full OHLC line wraps over the candles, so the legend keeps only close and change.
+const COMPACT_LEGEND_WIDTH = 480;
 const TIME_AXIS_H = 28;
 const FONT_FAMILY = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 const FONT = `11px ${FONT_FAMILY}`;
@@ -1572,13 +1574,19 @@ export class Chart {
     const diff = c.close - base;
     const muted = (text: string) => ({ text, color: theme.textMuted });
     const value = (text: string) => ({ text, color });
-    const header: LegendText[] = [
-      { text: this.title, color: theme.text },
-      ...(['O', 'H', 'L', 'C'] as const).flatMap((k, i) => [muted(k), value(formatPrice([c.open, c.high, c.low, c.close][i], this.precision))]),
-      value(`${diff >= 0 ? '+' : ''}${formatPrice(diff, this.precision)} (${((diff / base) * 100).toFixed(2)}%)`),
-      muted('Vol'),
-      { text: formatVolume(c.volume), color: theme.text },
-    ];
+    const sign = diff >= 0 ? '+' : '';
+    const pct = `${sign}${((diff / base) * 100).toFixed(2)}%`;
+    const change = `${sign}${formatPrice(diff, this.precision)} (${pct.slice(sign.length)})`;
+    const header: LegendText[] =
+      this.plotW < COMPACT_LEGEND_WIDTH
+        ? [{ text: this.title, color: theme.text }, value(formatPrice(c.close, this.precision)), value(pct)]
+        : [
+            { text: this.title, color: theme.text },
+            ...(['O', 'H', 'L', 'C'] as const).flatMap((k, i) => [muted(k), value(formatPrice([c.open, c.high, c.low, c.close][i], this.precision))]),
+            value(change),
+            muted('Vol'),
+            { text: formatVolume(c.volume), color: theme.text },
+          ];
 
     const profileValue = (a: ActiveIndicator) => {
       const p = this.profiles.get(a.uid)?.profile;
