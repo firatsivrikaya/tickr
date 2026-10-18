@@ -49,6 +49,13 @@ export interface ChartContextInfo {
   precision: number;
   drawingId?: string;
   indicatorUid?: string;
+  alertId?: string;
+}
+
+export interface AlertLine {
+  id: string;
+  price: number;
+  active: boolean;
 }
 
 export interface ChartCallbacks {
@@ -58,6 +65,7 @@ export interface ChartCallbacks {
   onContextMenu?: (info: ChartContextInfo) => void;
   onIndicatorAction?: (uid: string, action: LegendAction, x: number, y: number) => void;
   onScaleModeChange?: (mode: ScaleMode) => void;
+  onAlertMove?: (id: string, price: number) => void;
 }
 
 interface ActiveIndicator {
@@ -76,7 +84,8 @@ type DragState =
   | { kind: 'pan'; lastX: number; lastY: number; scale: PriceScale }
   | { kind: 'priceAxis'; scale: PriceScale; lastY: number }
   | { kind: 'timeAxis'; lastX: number }
-  | { kind: 'drawing'; drawing: Drawing; handle: Handle; startIdx: number; startPrice: number; orig: Drawing };
+  | { kind: 'drawing'; drawing: Drawing; handle: Handle; startIdx: number; startPrice: number; orig: Drawing }
+  | { kind: 'alert'; line: AlertLine };
 
 type Region = { kind: 'plot'; scale: PriceScale } | { kind: 'priceAxis'; scale: PriceScale } | { kind: 'timeAxis' };
 
@@ -124,6 +133,8 @@ export class Chart {
   private draftTransient = false;
   private transient: TwoPoint | null = null;
   private magnet = false;
+  private alertLines: AlertLine[] = [];
+  private hoverAlert: string | null = null;
   private selectedId: string | null = null;
   private hoverHit: { drawing: Drawing; handle: Handle } | null = null;
 
@@ -306,6 +317,12 @@ export class Chart {
 
   setTheme(theme: Theme) {
     this.theme = theme;
+    this.invalidate();
+  }
+
+  setAlertLines(lines: AlertLine[]) {
+    if (this.drag?.kind === 'alert') return;
+    this.alertLines = lines.map((l) => ({ ...l }));
     this.invalidate();
   }
 
@@ -498,6 +515,7 @@ export class Chart {
       this.drawPriceSeries(from, to);
       for (const o of this.overlays) this.drawIndicator(o, this.main);
       this.drawLastPriceLine();
+      this.drawAlertLines();
       this.drawDrawings();
     });
 
@@ -968,6 +986,27 @@ export class Chart {
     ctx.setLineDash([]);
   }
 
+  private drawAlertLines() {
+    const { ctx, theme } = this;
+    for (const a of this.alertLines) {
+      const y = crisp(this.main.y(a.price));
+      ctx.strokeStyle = a.active ? theme.alert : theme.levels;
+      ctx.lineWidth = this.hoverAlert === a.id || this.drag?.kind === 'alert' ? 2 : 1;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(this.plotW, y);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.lineWidth = 1;
+  }
+
+  private hitAlert(x: number, y: number) {
+    if (x >= this.plotW || y >= this.main.top + this.main.height) return undefined;
+    return this.alertLines.find((a) => Math.abs(this.main.y(a.price) - y) < 5);
+  }
+
   private drawingView(): DrawingView {
     return {
       ctx: this.ctx,
@@ -1004,6 +1043,12 @@ export class Chart {
       if (y < this.main.top || y > this.main.top + this.main.height) continue;
       const active = d.id === this.selectedId;
       this.axisTag(this.mainLabel(d.price), y, active ? theme.drawingSelected : theme.drawing, '#fff');
+    }
+    for (const a of this.alertLines) {
+      const y = this.main.y(a.price);
+      if (y >= this.main.top && y <= this.main.top + this.main.height) {
+        this.axisTag(this.mainLabel(a.price), y, a.active ? theme.alert : theme.labelBg, '#fff');
+      }
     }
     const last = this.lastCandle();
     if (last) {
@@ -1273,6 +1318,11 @@ export class Chart {
       return;
     }
 
+    const alert = this.tool === 'cursor' && inMain ? this.hitAlert(x, y) : undefined;
+    if (alert) {
+      this.drag = { kind: 'alert', line: alert };
+      return;
+    }
     const hit = this.tool === 'cursor' ? this.hitTest(x, y) : null;
     if (hit) {
       this.selectedId = hit.drawing.id;
@@ -1313,12 +1363,15 @@ export class Chart {
       drag.lastY = y;
     } else if (drag?.kind === 'drawing') {
       this.moveDrawing(drag, x, y);
+    } else if (drag?.kind === 'alert') {
+      drag.line.price = this.snap(x, y).p;
     } else {
       if (this.draft) {
         const { t, p } = this.snap(x, y);
         [this.draft.t2, this.draft.p2] = [t, p];
       }
-      this.hoverHit = this.tool === 'cursor' ? this.hitTest(x, y) : null;
+      this.hoverAlert = this.tool === 'cursor' ? (this.hitAlert(x, y)?.id ?? null) : null;
+      this.hoverHit = this.tool === 'cursor' && !this.hoverAlert ? this.hitTest(x, y) : null;
       this.canvas.style.cursor = this.cursorFor(x, y);
     }
     this.invalidate();
@@ -1336,6 +1389,7 @@ export class Chart {
     if (region.kind === 'timeAxis') return 'ew-resize';
     if (region.kind === 'priceAxis') return 'ns-resize';
     if (this.tool !== 'cursor') return 'crosshair';
+    if (this.hoverAlert) return 'ns-resize';
     if (this.hoverHit) return this.hoverHit.handle === 'body' ? 'move' : 'pointer';
     return 'crosshair';
   }
@@ -1343,6 +1397,7 @@ export class Chart {
   private onPointerUp = (e: PointerEvent) => {
     if (this.canvas.hasPointerCapture(e.pointerId)) this.canvas.releasePointerCapture(e.pointerId);
     if (this.drag?.kind === 'drawing') this.emitDrawings();
+    if (this.drag?.kind === 'alert') this.callbacks.onAlertMove?.(this.drag.line.id, this.drag.line.price);
     this.drag = null;
 
     // A trend line drawn with press-drag-release finishes on release;
@@ -1409,6 +1464,7 @@ export class Chart {
       precision: sub ? pricePrecision(Math.max(Math.abs(sub.scale.min), Math.abs(sub.scale.max))) : this.precision,
       drawingId: hit?.drawing.id,
       indicatorUid: sub?.ind.uid ?? overlayUid,
+      alertId: region.kind === 'plot' ? this.hitAlert(x, y)?.id : undefined,
     });
   };
 

@@ -1,4 +1,5 @@
 import './styles.css';
+import { AlertEngine, CONDITIONS, type Alert, type AlertEvent } from './alerts';
 import { Chart, type ChartContextInfo, type ChartType } from './chart/Chart';
 import { newId, type Tool } from './chart/drawings';
 import type { LegendAction } from './chart/legend';
@@ -11,7 +12,20 @@ import { StocksFeed } from './data/stocks';
 import { parseSymbol } from './data/symbols';
 import { INTERVAL_MS, INTERVALS, type Candle, type ConnectionState, type DataFeed } from './data/types';
 import { defaultParams, indicatorById, type ComputeContext, type IndicatorInstance } from './indicators/registry';
-import { loadDrawings, loadSettings, saveDrawings, saveSettings, type LineTool } from './store';
+import {
+  loadAlertLog,
+  loadAlerts,
+  loadDrawings,
+  loadSettings,
+  saveAlertLog,
+  saveAlerts,
+  saveDrawings,
+  saveSettings,
+  type LineTool,
+} from './store';
+import { AlertDialog } from './ui/alertDialog';
+import { AlertsPanel } from './ui/alertsPanel';
+import { chime, desktopNotify, ensureNotificationPermission, toast } from './ui/notify';
 import { copyText, showContextMenu, type MenuItem } from './ui/contextMenu';
 import { IndicatorDialog } from './ui/indicatorDialog';
 import { IndicatorSettings } from './ui/indicatorSettings';
@@ -41,6 +55,7 @@ const chart = new Chart($('#chart'), {
     settings.scaleMode = mode;
     persist();
   },
+  onAlertMove: (id, price) => updateAlert(id, (a) => ({ ...a, price, active: true, fired: undefined })),
 });
 
 const context = (): ComputeContext => ({
@@ -68,6 +83,7 @@ async function load() {
   chart.setTitle(market === 'us' ? `${ticker} · ${exchange} · ${interval}` : `${ticker} · ${interval}`);
   chart.setData([], context());
   chart.setDrawings(loadDrawings(symbol));
+  syncAlertLines();
   watchlist.setActive(symbol);
 
   try {
@@ -347,6 +363,89 @@ const watchlist = new Watchlist($('#watchlist'), feed, {
   prompt: (title, initial) => promptDialog(promptEl, title, initial),
 });
 
+let alerts: Alert[] = loadAlerts();
+let alertLog: AlertEvent[] = loadAlertLog();
+let alertFeedKey = '';
+let unsubscribeAlertFeed = () => {};
+const alertDialog = new AlertDialog($<HTMLDialogElement>('#alert-dialog'));
+const alertEngine = new AlertEngine(fireAlert);
+const alertsPanel = new AlertsPanel($('.side-pane[data-pane=alerts]'), {
+  onOpen: selectSymbol,
+  onToggle: (id) => toggleAlert(id),
+  onEdit: (id) => void editAlert(id),
+  onDelete: (id) => deleteAlert(id),
+  onNew: () => void createAlert(),
+  onClearLog: () => {
+    alertLog = [];
+    saveAlertLog(alertLog);
+    renderAlerts();
+  },
+});
+
+function syncAlertLines() {
+  chart.setAlertLines(alerts.filter((a) => a.symbol === settings.symbol).map(({ id, price, active }) => ({ id, price, active })));
+}
+
+function renderAlerts() {
+  alertsPanel.render(alerts, alertLog);
+  const active = alerts.filter((a) => a.active).length;
+  $('.al-count').textContent = active ? String(active) : '';
+}
+
+function setAlerts(next: Alert[]) {
+  alerts = next;
+  saveAlerts(alerts);
+  renderAlerts();
+  syncAlertLines();
+  const symbols = [...new Set(alerts.filter((a) => a.active).map((a) => a.symbol))].sort();
+  if (symbols.join() === alertFeedKey) return;
+  alertFeedKey = symbols.join();
+  unsubscribeAlertFeed();
+  for (const s of symbols) alertEngine.forget(s);
+  unsubscribeAlertFeed = feed.subscribeTickers(symbols, (t) => alertEngine.check(alerts, t.symbol, t.price));
+}
+
+function updateAlert(id: string, change: (a: Alert) => Alert) {
+  setAlerts(alerts.map((a) => (a.id === id ? change(a) : a)));
+}
+
+const toggleAlert = (id: string) => updateAlert(id, (a) => ({ ...a, active: !a.active, fired: a.active ? a.fired : undefined }));
+const deleteAlert = (id: string) => setAlerts(alerts.filter((a) => a.id !== id));
+
+async function createAlert(price = chart.lastCandle()?.close) {
+  if (price === undefined) return;
+  void ensureNotificationPermission();
+  const alert = await alertDialog.open(settings.symbol, price);
+  if (alert) setAlerts([...alerts, alert]);
+}
+
+async function editAlert(id: string) {
+  const existing = alerts.find((a) => a.id === id);
+  if (!existing) return;
+  const alert = await alertDialog.open(existing.symbol, existing.price, existing);
+  if (alert) updateAlert(id, () => alert);
+}
+
+function fireAlert(alert: Alert, price: number, now: number) {
+  const ticker = parseSymbol(alert.symbol).ticker;
+  const text = `${ticker} ${CONDITIONS[alert.condition].toLowerCase()} ${formatPrice(alert.price, pricePrecision(alert.price))}`;
+  alertLog = [{ alertId: alert.id, symbol: alert.symbol, text, price, time: now }, ...alertLog].slice(0, 100);
+  saveAlertLog(alertLog);
+  updateAlert(alert.id, (a) => ({ ...a, fired: now, active: a.repeat }));
+  const body = alert.message ?? `Price ${formatPrice(price, pricePrecision(price))}`;
+  const open = () => selectSymbol(alert.symbol);
+  toast(text, body, open);
+  desktopNotify(text, body, open);
+  chime();
+}
+
+for (const tab of document.querySelectorAll<HTMLElement>('.side-tabs [data-pane]')) {
+  tab.addEventListener('click', () => {
+    for (const t of document.querySelectorAll<HTMLElement>('.side-tabs [data-pane]')) t.classList.toggle('active', t === tab);
+    for (const pane of document.querySelectorAll<HTMLElement>('.side-pane')) pane.hidden = pane.dataset.pane !== tab.dataset.pane;
+  });
+}
+
 function applySidebar() {
   document.body.classList.toggle('no-sidebar', !settings.sidebar);
   $('#sidebar-btn').classList.toggle('active', settings.sidebar);
@@ -366,7 +465,16 @@ function indicatorName(uid: string) {
 function showChartMenu(info: ChartContextInfo) {
   const { ticker } = parseSymbol(settings.symbol);
   const items: MenuItem[] = [];
-  const { drawingId, indicatorUid, price } = info;
+  const { drawingId, indicatorUid, price, alertId } = info;
+  const alert = alertId && alerts.find((a) => a.id === alertId);
+  if (alert) {
+    items.push(
+      { label: 'Edit alert…', action: () => void editAlert(alert.id) },
+      { label: alert.active ? 'Pause alert' : 'Resume alert', action: () => toggleAlert(alert.id) },
+      { label: 'Delete alert', danger: true, action: () => deleteAlert(alert.id) },
+      'separator',
+    );
+  }
   if (drawingId) {
     items.push({ label: 'Delete drawing', hint: 'Del', danger: true, action: () => chart.deleteDrawing(drawingId) }, 'separator');
   }
@@ -390,7 +498,12 @@ function showChartMenu(info: ChartContextInfo) {
   if (price !== undefined) {
     const text = formatPrice(price, info.precision);
     items.push({ label: `Copy price ${text}`, action: () => copyText(text.replace(/,/g, '')) });
-    if (info.mainPane) items.push({ label: `Add horizontal line at ${text}`, action: () => chart.addHorizontalLine(price) });
+    if (info.mainPane) {
+      items.push(
+        { label: `Add alert at ${text}`, hint: 'Alt+A', action: () => void createAlert(price) },
+        { label: `Add horizontal line at ${text}`, action: () => chart.addHorizontalLine(price) },
+      );
+    }
   }
   const listed = watchlist.has(settings.symbol);
   items.push(
@@ -414,12 +527,18 @@ window.addEventListener('keydown', (e) => {
     chart.resetView();
     return;
   }
+  if (e.altKey && e.code === 'KeyA' && !alertDialog.isOpen) {
+    e.preventDefault();
+    void createAlert();
+    return;
+  }
   if (e.altKey && SHORTCUTS[e.code] && !search.isOpen && !indicators.isOpen && !indicatorSettings.isOpen) {
     e.preventDefault();
     selectTool(SHORTCUTS[e.code]);
     return;
   }
-  if (search.isOpen || indicators.isOpen || indicatorSettings.isOpen || promptEl.open || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (search.isOpen || indicators.isOpen || indicatorSettings.isOpen || alertDialog.isOpen || promptEl.open) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (target.tagName === 'INPUT' || target.tagName === 'SELECT') return;
   if (e.key === '/') {
     e.preventDefault();
@@ -433,6 +552,7 @@ window.addEventListener('keydown', (e) => {
 applyTheme();
 applySidebar();
 applyMagnet();
+setAlerts(alerts);
 renderIntervals();
 renderTools('cursor');
 chart.setChartType(settings.chartType);

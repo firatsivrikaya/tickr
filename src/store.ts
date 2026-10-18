@@ -3,6 +3,7 @@ import type { ScaleMode } from './chart/scales';
 import { newId, type Drawing } from './chart/drawings';
 import { parseSymbol, qualify } from './data/symbols';
 import { INTERVALS, type Interval } from './data/types';
+import type { Alert, AlertEvent } from './alerts';
 import type { IndicatorInstance } from './indicators/registry';
 
 export interface WatchlistData {
@@ -113,6 +114,10 @@ export function loadSettings(): Settings {
 }
 
 export const saveSettings = (s: Settings) => write(KEY, s);
+export const loadAlerts = () => read<Alert[]>('tickr:alerts:v1') ?? [];
+export const saveAlerts = (alerts: Alert[]) => write('tickr:alerts:v1', alerts);
+export const loadAlertLog = () => read<AlertEvent[]>('tickr:alert-log:v1') ?? [];
+export const saveAlertLog = (log: AlertEvent[]) => write('tickr:alert-log:v1', log.slice(0, 100));
 export const loadDrawings = (symbol: string) =>
   read<Drawing[]>(DRAWINGS_KEY(symbol)) ??
   (parseSymbol(symbol).market === 'crypto' ? read<Drawing[]>(DRAWINGS_KEY(parseSymbol(symbol).ticker)) : null) ??

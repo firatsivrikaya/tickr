@@ -1,0 +1,79 @@
+import { CONDITIONS, type Alert, type AlertEvent } from '../alerts';
+import { formatPrice, pricePrecision } from '../chart/format';
+import { tickerOf } from '../data/symbols';
+
+export interface AlertsPanelOptions {
+  onOpen(symbol: string): void;
+  onToggle(id: string): void;
+  onEdit(id: string): void;
+  onDelete(id: string): void;
+  onNew(): void;
+  onClearLog(): void;
+}
+
+const ICONS = {
+  pause: '<path d="M5.5 3.5v9M10.5 3.5v9" />',
+  play: '<path d="M5 3.5v9l7-4.5z" />',
+  edit: '<path d="M10.5 2.5l3 3-8 8H2.5v-3z" />',
+  remove: '<path d="M4 4l8 8M12 4l-8 8" />',
+};
+
+const icon = (name: keyof typeof ICONS) => `<svg viewBox="0 0 16 16" aria-hidden="true">${ICONS[name]}</svg>`;
+const time = (ms: number) => new Date(ms).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+export class AlertsPanel {
+  private readonly list: HTMLUListElement;
+  private readonly log: HTMLUListElement;
+
+  constructor(root: HTMLElement, opts: AlertsPanelOptions) {
+    this.list = root.querySelector('.al-list')!;
+    this.log = root.querySelector('.al-log')!;
+    root.addEventListener('click', (e) => {
+      const target = e.target as HTMLElement;
+      const act = target.closest<HTMLElement>('[data-act]')?.dataset.act;
+      const item = target.closest<HTMLElement>('[data-id]');
+      const id = item?.dataset.id;
+      if (act === 'new-alert') opts.onNew();
+      else if (act === 'clear-log') opts.onClearLog();
+      else if (act === 'toggle' && id) opts.onToggle(id);
+      else if (act === 'edit' && id) opts.onEdit(id);
+      else if (act === 'delete' && id) opts.onDelete(id);
+      else if (item?.dataset.symbol) opts.onOpen(item.dataset.symbol);
+    });
+  }
+
+  render(alerts: Alert[], events: AlertEvent[]) {
+    this.list.replaceChildren(
+      ...alerts.map((a) => {
+        const li = document.createElement('li');
+        li.dataset.id = a.id;
+        li.dataset.symbol = a.symbol;
+        li.className = a.active ? '' : 'paused';
+        const state = a.active ? 'Active' : a.fired && !a.repeat ? 'Triggered' : 'Paused';
+        li.innerHTML =
+          '<span class="al-main"><strong></strong><span class="al-cond"></span><small></small></span>' +
+          `<span class="al-state">${state}</span>` +
+          `<button class="icon-btn" data-act="toggle" title="${a.active ? 'Pause' : 'Resume'}">${icon(a.active ? 'pause' : 'play')}</button>` +
+          `<button class="icon-btn" data-act="edit" title="Edit">${icon('edit')}</button>` +
+          `<button class="icon-btn" data-act="delete" title="Delete">${icon('remove')}</button>`;
+        li.querySelector('strong')!.textContent = tickerOf(a.symbol);
+        li.querySelector('.al-cond')!.textContent =
+          `${CONDITIONS[a.condition]} ${formatPrice(a.price, pricePrecision(a.price))}${a.repeat ? ' · every time' : ''}`;
+        li.querySelector('small')!.textContent = a.message ?? '';
+        return li;
+      }),
+    );
+    this.list.classList.toggle('empty', alerts.length === 0);
+    this.log.replaceChildren(
+      ...events.map((ev) => {
+        const li = document.createElement('li');
+        li.dataset.symbol = ev.symbol;
+        li.innerHTML = '<span></span><time></time>';
+        li.querySelector('span')!.textContent = ev.text;
+        li.querySelector('time')!.textContent = time(ev.time);
+        return li;
+      }),
+    );
+    this.log.classList.toggle('empty', events.length === 0);
+  }
+}

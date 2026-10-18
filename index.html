@@ -75,27 +75,44 @@
         <div id="error" class="error" hidden></div>
       </div>
       <aside id="watchlist" class="watchlist">
-        <div class="wl-head">
-          <select class="wl-select" aria-label="Watchlist"></select>
-          <button class="icon-btn" data-act="add" title="Add symbol">
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>
-          </button>
-          <button class="icon-btn" data-act="menu" title="Watchlist actions" aria-haspopup="true">
-            <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.5" cy="8" r=".8" class="fill" /><circle cx="8" cy="8" r=".8" class="fill" /><circle cx="12.5" cy="8" r=".8" class="fill" /></svg>
-          </button>
-          <div class="menu wl-menu" hidden>
-            <button data-act="new">New list…</button>
-            <button data-act="rename">Rename…</button>
-            <button data-act="delete">Delete list</button>
+        <div class="side-tabs" role="tablist">
+          <button data-pane="watch" class="active">Watchlist</button>
+          <button data-pane="alerts">Alerts <span class="al-count"></span></button>
+        </div>
+        <div class="side-pane" data-pane="watch">
+          <div class="wl-head">
+            <select class="wl-select" aria-label="Watchlist"></select>
+            <button class="icon-btn" data-act="add" title="Add symbol">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>
+            </button>
+            <button class="icon-btn" data-act="menu" title="Watchlist actions" aria-haspopup="true">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.5" cy="8" r=".8" class="fill" /><circle cx="8" cy="8" r=".8" class="fill" /><circle cx="12.5" cy="8" r=".8" class="fill" /></svg>
+            </button>
+            <div class="menu wl-menu" hidden>
+              <button data-act="new">New list…</button>
+              <button data-act="rename">Rename…</button>
+              <button data-act="delete">Delete list</button>
+            </div>
           </div>
+          <div class="wl-cols">
+            <button data-sort="symbol">Symbol</button>
+            <button data-sort="price">Last</button>
+            <button data-sort="change">Chg</button>
+            <button data-sort="changePct">Chg%</button>
+          </div>
+          <ul class="wl-list" tabindex="0" aria-label="Symbols"></ul>
         </div>
-        <div class="wl-cols">
-          <button data-sort="symbol">Symbol</button>
-          <button data-sort="price">Last</button>
-          <button data-sort="change">Chg</button>
-          <button data-sort="changePct">Chg%</button>
+        <div class="side-pane" data-pane="alerts" hidden>
+          <div class="al-head">
+            <button class="btn" data-act="new-alert" title="Create alert (Alt+A)">+ New alert</button>
+          </div>
+          <ul class="al-list"></ul>
+          <div class="al-log-head">
+            <span>Triggered</span>
+            <button class="btn" data-act="clear-log">Clear</button>
+          </div>
+          <ul class="al-log"></ul>
         </div>
-        <ul class="wl-list" tabindex="0" aria-label="Symbols"></ul>
       </aside>
     </main>
 
@@ -136,6 +153,20 @@
         <button class="btn" data-act="cancel">Cancel</button>
         <button class="btn primary" data-act="ok">OK</button>
       </footer>
+    </dialog>
+
+    <dialog id="alert-dialog" class="search prompt alert-dialog">
+      <form>
+        <h3></h3>
+        <label>Condition<select name="condition"></select></label>
+        <label>Price<input name="price" type="number" step="any" min="0" required /></label>
+        <label>Trigger<select name="repeat"><option value="once">Only once</option><option value="every">Every time</option></select></label>
+        <label>Message<input name="message" type="text" placeholder="Optional note" autocomplete="off" /></label>
+        <div class="prompt-actions">
+          <button class="btn primary" type="submit">Create</button>
+          <button class="btn" type="button" data-cancel>Cancel</button>
+        </div>
+      </form>
     </dialog>
 
     <dialog id="prompt" class="search prompt">

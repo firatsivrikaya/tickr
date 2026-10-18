@@ -370,6 +370,227 @@ select option {
   color: var(--accent);
 }
 
+.side-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 6px 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.side-tabs button {
+  padding: 6px 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.side-tabs button.active {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+}
+
+.al-count:not(:empty) {
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: var(--hover);
+  font-size: 11px;
+}
+
+.side-pane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.side-pane[hidden] {
+  display: none;
+}
+
+.al-head,
+.al-log-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+}
+
+.al-log-head {
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.al-log-head .btn {
+  height: 22px;
+  font-size: 11px;
+  text-transform: none;
+}
+
+.al-list,
+.al-log {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+}
+
+.al-list {
+  flex: 1;
+}
+
+.al-log {
+  max-height: 35%;
+}
+
+.al-list li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 6px 6px 12px;
+  cursor: pointer;
+}
+
+.al-list li:hover,
+.al-log li:hover {
+  background: var(--hover);
+}
+
+.al-list li.paused .al-main {
+  opacity: 0.55;
+}
+
+.al-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.al-main small {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.al-cond {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.al-state {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.al-list .icon-btn {
+  width: 24px;
+  height: 24px;
+}
+
+.al-list .icon-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+.al-list.empty::after,
+.al-log.empty::after {
+  display: block;
+  padding: 10px 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.al-list.empty::after {
+  content: 'No alerts. Right-click the chart or press Alt+A to add one.';
+}
+
+.al-log.empty::after {
+  content: 'Nothing triggered yet.';
+}
+
+.al-log li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 12px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.al-log time {
+  flex: none;
+  color: var(--muted);
+}
+
+.alert-dialog form {
+  display: grid;
+  gap: 10px;
+}
+
+.alert-dialog label {
+  display: grid;
+  grid-template-columns: 90px 1fr;
+  align-items: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.alert-dialog select,
+.alert-dialog input {
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.toasts {
+  position: fixed;
+  right: 16px;
+  bottom: 40px;
+  z-index: 60;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 8px;
+}
+
+.toast {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 240px;
+  max-width: 340px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-left: 3px solid #f29b2e;
+  border-radius: 8px;
+  background: var(--panel);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+  cursor: pointer;
+  animation: toast-in 0.18s ease-out;
+}
+
+.toast span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+@keyframes toast-in {
+  from {
+    transform: translateY(-6px);
+    opacity: 0;
+  }
+}
+
 .wl-head {
   display: flex;
   align-items: center;
