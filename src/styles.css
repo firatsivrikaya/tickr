@@ -2209,6 +2209,11 @@ select option {
   background: var(--active);
 }
 
+.ind-author {
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .ind-templates {
   display: flex;
   flex-wrap: wrap;

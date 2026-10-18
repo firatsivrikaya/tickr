@@ -20,24 +20,27 @@ import wavetrendLazybear from './bundled/wavetrend-lazybear.pine?raw';
 export interface BundledScript {
   id: string;
   name: string;
+  // A shorter name for the legend, where the full one is long.
+  legend?: string;
+  author: string;
   group: IndicatorGroup;
   source: string;
 }
 
 export const BUNDLED_SCRIPTS: BundledScript[] = [
-  { id: 'kivancsupertrend', name: 'SuperTrend (KivancOzbilgic)', group: 'Trend & bands', source: supertrendKivanc },
-  { id: 'kivancpmax', name: 'PMax (KivancOzbilgic)', group: 'Trend & bands', source: pmaxKivanc },
-  { id: 'kivancott', name: 'OTT (KivancOzbilgic)', group: 'Trend & bands', source: ottKivanc },
-  { id: 'kivancalphatrend', name: 'AlphaTrend (KivancOzbilgic)', group: 'Trend & bands', source: alphatrendKivanc },
-  { id: 'evergethalftrend', name: 'HalfTrend (everget)', group: 'Trend & bands', source: halftrendEverget },
-  { id: 'evergetchandelier', name: 'Chandelier Exit (everget)', group: 'Trend & bands', source: chandelierEverget },
-  { id: 'qqemod', name: 'QQE MOD (Mihkel00)', group: 'Momentum', source: qqeMod },
-  { id: 'utbot', name: 'UT Bot Alerts (QuantNomad)', group: 'Trend & bands', source: utBotQuantnomad },
-  { id: 'rangefilterdw', name: 'Range Filter (DonovanWall)', group: 'Trend & bands', source: rangeFilterDonovanwall },
-  { id: 'sslchannel', name: 'SSL Channel (ErwinBeckers)', group: 'Trend & bands', source: sslChannelErwinbeckers },
-  { id: 'hullsuite', name: 'Hull Suite (InSilico)', group: 'Moving averages', source: hullSuiteInsilico },
-  { id: 'squeezelazybear', name: 'Squeeze Momentum (LazyBear)', group: 'Momentum', source: squeezeLazybear },
-  { id: 'wavetrendlazybear', name: 'WaveTrend (LazyBear)', group: 'Momentum', source: wavetrendLazybear },
-  { id: 'cipherb', name: 'VuManChu Cipher B (vumanchu)', group: 'Momentum', source: cipherBVumanchu },
-  { id: 'vixfixcm', name: 'Williams Vix Fix (ChrisMoody)', group: 'Volatility', source: vixFixChrismoody },
+  { id: 'kivancsupertrend', name: 'SuperTrend', author: 'KivancOzbilgic', group: 'Trend & bands', source: supertrendKivanc },
+  { id: 'kivancpmax', name: 'PMax (Profit Maximizer)', legend: 'PMax', author: 'KivancOzbilgic', group: 'Trend & bands', source: pmaxKivanc },
+  { id: 'kivancott', name: 'OTT (Optimized Trend Tracker)', legend: 'OTT', author: 'KivancOzbilgic', group: 'Trend & bands', source: ottKivanc },
+  { id: 'kivancalphatrend', name: 'AlphaTrend', author: 'KivancOzbilgic', group: 'Trend & bands', source: alphatrendKivanc },
+  { id: 'evergethalftrend', name: 'HalfTrend', author: 'everget', group: 'Trend & bands', source: halftrendEverget },
+  { id: 'evergetchandelier', name: 'Chandelier Exit', author: 'everget', group: 'Trend & bands', source: chandelierEverget },
+  { id: 'qqemod', name: 'QQE MOD', author: 'Mihkel00', group: 'Momentum', source: qqeMod },
+  { id: 'utbot', name: 'UT Bot Alerts', author: 'QuantNomad', group: 'Trend & bands', source: utBotQuantnomad },
+  { id: 'rangefilterdw', name: 'Range Filter', author: 'DonovanWall', group: 'Trend & bands', source: rangeFilterDonovanwall },
+  { id: 'sslchannel', name: 'SSL Channel', author: 'ErwinBeckers', group: 'Trend & bands', source: sslChannelErwinbeckers },
+  { id: 'hullsuite', name: 'Hull Suite', author: 'InSilico', group: 'Moving averages', source: hullSuiteInsilico },
+  { id: 'squeezelazybear', name: 'Squeeze Momentum', author: 'LazyBear', group: 'Momentum', source: squeezeLazybear },
+  { id: 'wavetrendlazybear', name: 'WaveTrend', author: 'LazyBear', group: 'Momentum', source: wavetrendLazybear },
+  { id: 'cipherb', name: 'VuManChu Cipher B', author: 'vumanchu', group: 'Momentum', source: cipherBVumanchu },
+  { id: 'vixfixcm', name: 'Williams Vix Fix', author: 'ChrisMoody', group: 'Volatility', source: vixFixChrismoody },
 ];

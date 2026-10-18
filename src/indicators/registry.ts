@@ -123,6 +123,8 @@ export interface IndicatorDef {
   id: string;
   name: string;
   group: IndicatorGroup;
+  // Who wrote it, for community scripts bundled with tickr; shown where indicators are picked.
+  author?: string;
   overlay: boolean;
   inputs: Input[];
   label(p: Params): string;

@@ -182,7 +182,12 @@ export class IndicatorDialog {
     // Bundled community scripts sit in their group with the built-ins; the user's own are listed under My scripts.
     const catalog = [...INDICATORS, ...registeredIndicators().filter((d) => d.group !== 'Scripts')];
     const matches = catalog.filter(
-      (d) => !q || d.name.toLowerCase().includes(q) || d.id.includes(q) || d.label(defaultParams(d)).toLowerCase().includes(q),
+      (d) =>
+        !q ||
+        d.name.toLowerCase().includes(q) ||
+        d.id.includes(q) ||
+        d.label(defaultParams(d)).toLowerCase().includes(q) ||
+        !!d.author?.toLowerCase().includes(q),
     );
     const sections: [string, IndicatorDef[]][] = [...new Set(matches.map((d) => d.group))].map((g) => [
       g,
@@ -211,7 +216,14 @@ export class IndicatorDialog {
             .map(
               ([title, defs]) =>
                 `<h4>${title}</h4>` +
-                defs.map((d) => `<button class="ind-item" data-add="${escapeHtml(d.id)}"><span>${escapeHtml(d.name)}</span></button>`).join(''),
+                defs
+                  .map(
+                    (d) =>
+                      `<button class="ind-item" data-add="${escapeHtml(d.id)}"><span>${escapeHtml(d.name)}</span>` +
+                      (d.author ? `<span class="ind-author">by ${escapeHtml(d.author)}</span>` : '') +
+                      '</button>',
+                  )
+                  .join(''),
             )
             .join('')
         : '<p class="ind-empty">No matches</p>';
