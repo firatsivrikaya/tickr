@@ -18,6 +18,7 @@
       </button>
       <span class="sep"></span>
       <div id="intervals" class="group" role="group" aria-label="Interval"></div>
+      <select id="interval-select" class="phone-only" aria-label="Interval"></select>
       <span class="sep"></span>
       <select id="chart-type" aria-label="Chart type">
         <option value="candles">Candles</option>
@@ -30,7 +31,7 @@
       </select>
       <button id="ind-btn" class="btn" aria-haspopup="dialog" title="Indicators (/)">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 12 5 7l3 3 6-7" /></svg>
-        Indicators
+        <span class="ind-label">Indicators</span>
       </button>
       <button id="snapshot-btn" class="icon-btn" title="Snapshot and export (Alt+S saves an image)" aria-haspopup="menu">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5.5A1.5 1.5 0 0 1 3.5 4h1.6l1-1.5h3.8l1 1.5h1.6A1.5 1.5 0 0 1 14 5.5v6A1.5 1.5 0 0 1 12.5 13h-9A1.5 1.5 0 0 1 2 11.5z" /><circle cx="8" cy="8.5" r="2.4" /></svg>
@@ -93,6 +94,9 @@
       <button id="theme-btn" class="icon-btn" title="Toggle theme">
         <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" /><path d="M8 2.5a5.5 5.5 0 0 0 0 11z" class="fill" /></svg>
       </button>
+      <button id="more-btn" class="icon-btn phone-only" title="More" aria-label="More" aria-haspopup="menu">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.5" cy="8" r=".8" class="fill" /><circle cx="8" cy="8" r=".8" class="fill" /><circle cx="12.5" cy="8" r=".8" class="fill" /></svg>
+      </button>
     </header>
 
     <main class="layout">
@@ -101,9 +105,12 @@
       </div>
       <aside id="watchlist" class="watchlist">
         <div class="side-tabs" role="tablist">
-          <button data-pane="watch" class="active">Watchlist</button>
-          <button data-pane="alerts">Alerts <span class="al-count"></span></button>
+          <button role="tab" aria-selected="true" data-pane="watch" class="active">Watchlist</button>
+          <button role="tab" aria-selected="false" data-pane="alerts">Alerts <span class="al-count"></span></button>
         </div>
+        <button id="sheet-close" class="icon-btn phone-only" title="Close" aria-label="Close watchlist">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
+        </button>
         <div class="side-pane" data-pane="watch">
           <div class="wl-head">
             <select class="wl-select" aria-label="Watchlist"></select>

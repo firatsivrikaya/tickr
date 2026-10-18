@@ -18,7 +18,7 @@ import { BinanceFeed } from './data/binance';
 import { CompositeFeed } from './data/composite';
 import { StocksFeed } from './data/stocks';
 import { parseSymbol, qualify } from './data/symbols';
-import { INTERVALS, type DataFeed } from './data/types';
+import { INTERVALS, type DataFeed, type Interval } from './data/types';
 import { defaultParams, indicatorById, type IndicatorInstance } from './indicators/registry';
 import { Pane, type PaneHost } from './pane';
 import { LAYOUT_PANES, loadSettings, paneSettings, saveDrawings, saveSettings, type Layout, type LineTool } from './store';
@@ -59,6 +59,8 @@ const LAYOUTS: [Layout, string][] = [
 ];
 
 const panesEl = $('#panes');
+// On a phone the watchlist is a sheet over the chart, so its open state is per visit and never persisted.
+const phone = matchMedia('(max-width: 820px)');
 let panes: Pane[] = [];
 let activePane: Pane | null = null;
 const active = () => activePane ?? panes[0];
@@ -182,10 +184,17 @@ function selectSymbol(symbol: string) {
   else active().setSymbol(symbol);
 }
 
+const intervalLabel = (iv: Interval) => (iv === '1d' ? '1D' : iv === '1w' ? '1W' : iv);
 const intervalsEl = $('#intervals');
+const intervalSelect = $<HTMLSelectElement>('#interval-select');
+intervalSelect.innerHTML = INTERVALS.map((iv) => `<option value="${iv}">${intervalLabel(iv)}</option>`).join('');
+intervalSelect.addEventListener('change', () => {
+  active().setInterval(intervalSelect.value as Interval);
+  renderIntervals();
+});
 for (const iv of INTERVALS) {
   const b = document.createElement('button');
-  b.textContent = iv === '1d' ? '1D' : iv === '1w' ? '1W' : iv;
+  b.textContent = intervalLabel(iv);
   b.dataset.interval = iv;
   b.addEventListener('click', () => {
     active().setInterval(iv);
@@ -194,6 +203,7 @@ for (const iv of INTERVALS) {
   intervalsEl.appendChild(b);
 }
 function renderIntervals() {
+  intervalSelect.value = active()?.settings.interval ?? '';
   for (const b of intervalsEl.querySelectorAll<HTMLButtonElement>('button')) {
     b.classList.toggle('active', b.dataset.interval === active()?.settings.interval);
   }
@@ -263,6 +273,28 @@ const indicators = new IndicatorDialog($<HTMLDialogElement>('#indicators'), {
 $('#ind-btn').addEventListener('click', () => indicators.open());
 $('#compare-btn').addEventListener('click', () => search.open((id) => active().addComparison(id)));
 $('#replay-btn').addEventListener('click', () => active().toggleReplay());
+
+$('#more-btn').addEventListener('click', (e) => {
+  const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+  const pane = active();
+  showContextMenu(r.right, r.bottom + 4, [
+    ...[...chartTypeEl.options].map((o) => ({
+      label: o.text,
+      checked: pane.settings.chartType === o.value,
+      action: () => {
+        pane.setChartType(o.value as ChartType);
+        chartTypeEl.value = o.value;
+      },
+    })),
+    'separator',
+    { label: 'Compare symbol…', action: () => $('#compare-btn').click() },
+    { label: 'Bar replay', checked: pane.replay.active, action: () => pane.toggleReplay() },
+    'separator',
+    ...exportItems(),
+    'separator',
+    { label: 'Dark theme', checked: settings.theme === 'dark', action: () => $('#theme-btn').click() },
+  ]);
+});
 
 const indicatorSettings = new IndicatorSettings($<HTMLDialogElement>('#ind-settings'), (inst) =>
   active().setIndicators(active().settings.indicators.map((i) => (i.uid === inst.uid ? inst : i))),
@@ -500,7 +532,10 @@ promptEl.querySelector('[data-cancel]')!.addEventListener('click', () => promptE
 const watchlist = new Watchlist($('#watchlist'), feed, {
   lists: settings.watchlists,
   activeId: settings.activeWatchlist,
-  onSelect: selectSymbol,
+  onSelect: (symbol) => {
+    selectSymbol(symbol);
+    if (phone.matches) setSidebar(false);
+  },
   onChange: (lists, activeId) => {
     settings.watchlists = lists;
     settings.activeWatchlist = activeId;
@@ -575,20 +610,32 @@ navigator.serviceWorker?.addEventListener('message', (e: MessageEvent<{ type?: s
 
 for (const tab of document.querySelectorAll<HTMLElement>('.side-tabs [data-pane]')) {
   tab.addEventListener('click', () => {
-    for (const t of document.querySelectorAll<HTMLElement>('.side-tabs [data-pane]')) t.classList.toggle('active', t === tab);
+    for (const t of document.querySelectorAll<HTMLElement>('.side-tabs [data-pane]')) {
+      t.classList.toggle('active', t === tab);
+      t.setAttribute('aria-selected', String(t === tab));
+    }
     for (const pane of document.querySelectorAll<HTMLElement>('.side-pane')) pane.hidden = pane.dataset.pane !== tab.dataset.pane;
   });
 }
 
+let sheetOpen = false;
+
 function applySidebar() {
-  document.body.classList.toggle('no-sidebar', !settings.sidebar);
-  $('#sidebar-btn').classList.toggle('active', settings.sidebar);
+  const open = phone.matches ? sheetOpen : settings.sidebar;
+  document.body.classList.toggle('no-sidebar', !open);
+  $('#sidebar-btn').classList.toggle('active', open);
 }
-$('#sidebar-btn').addEventListener('click', () => {
-  settings.sidebar = !settings.sidebar;
-  persist();
+function setSidebar(open: boolean) {
+  if (phone.matches) sheetOpen = open;
+  else {
+    settings.sidebar = open;
+    persist();
+  }
   applySidebar();
-});
+}
+$('#sidebar-btn').addEventListener('click', () => setSidebar(document.body.classList.contains('no-sidebar')));
+$('#sheet-close').addEventListener('click', () => setSidebar(false));
+phone.addEventListener('change', applySidebar);
 
 function showChartMenu(pane: Pane, info: ChartContextInfo) {
   const { chart } = pane;

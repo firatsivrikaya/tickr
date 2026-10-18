@@ -198,7 +198,8 @@ select option {
   background: var(--panel);
 }
 
-#chart-type {
+#chart-type,
+#interval-select {
   field-sizing: content;
 }
 
@@ -1429,17 +1430,67 @@ select option {
   }
 }
 
+.phone-only {
+  display: none;
+}
+
+@media (hover: none) {
+  .ctx-menu kbd {
+    display: none;
+  }
+}
+
 @media (max-width: 820px) {
-  .watchlist {
-    position: absolute;
-    top: 44px;
-    right: 0;
-    bottom: 0;
-    z-index: 5;
-    box-shadow: -8px 0 24px rgb(0 0 0 / 0.25);
+  .phone-only {
+    display: inline-flex;
   }
   .brand,
-  .status span {
+  .status span,
+  .toolbar > .sep,
+  .ind-label,
+  #intervals,
+  #chart-type,
+  #snapshot-btn,
+  #layout-btn,
+  #replay-btn,
+  #compare-btn,
+  #tools,
+  #theme-btn {
+    display: none;
+  }
+  .toolbar {
+    gap: 2px;
+    padding: 0 6px;
+  }
+  .toolbar .icon-btn,
+  .toolbar .btn,
+  .toolbar select,
+  .symbol-btn {
+    height: 38px;
+  }
+  .toolbar .icon-btn {
+    width: 38px;
+  }
+  .watchlist {
+    position: absolute;
+    inset: 44px 0 0;
+    z-index: 5;
+    width: auto;
+    border-left: 0;
+  }
+  #sheet-close {
+    position: absolute;
+    top: 6px;
+    right: 8px;
+  }
+  .panes[data-layout] {
+    grid-template: 'a' / 1fr;
+  }
+  .panes > .pane {
+    grid-area: a !important;
+  }
+  .panes:has(> .active) > .pane:not(.active),
+  .pane.active::after {
     display: none;
   }
 }
