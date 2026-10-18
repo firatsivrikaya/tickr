@@ -105,7 +105,7 @@ export class Pane {
         host.onHistoryChange(this);
       },
       onCrosshair: (time) => host.onCrosshair(this, time),
-      onExtendedHoursToggle: () => this.setExtendedHours(!this.settings.extendedHours),
+      onExtendedHoursToggle: () => this.setExtendedHours(!this.settings.showExtendedHours),
     });
     this.replay = new Replay(this.root.querySelector<HTMLElement>('.replay-bar')!, {
       snapshot: () => this.chart.candlesSnapshot(),
@@ -307,12 +307,12 @@ export class Pane {
   }
 
   private get regularHours() {
-    return !this.settings.extendedHours;
+    return !this.settings.showExtendedHours;
   }
 
   setExtendedHours(on: boolean) {
-    if (on === this.settings.extendedHours) return;
-    this.settings.extendedHours = on;
+    if (on === this.settings.showExtendedHours) return;
+    this.settings.showExtendedHours = on;
     this.host.persist();
     void this.load();
   }
@@ -336,8 +336,8 @@ export class Pane {
     const sessions = await feed.sessions(this.settings.symbol, first.time, Date.now() + 14 * 86_400_000).catch(() => null);
     if (token !== this.loadToken || !sessions) return;
     this.sessions = sessions;
-    this.chart.setSessions(this.settings.extendedHours ? sessions : null);
-    this.chart.setExtendedHours(this.extendedHoursApplies ? this.settings.extendedHours : null);
+    this.chart.setSessions(this.settings.showExtendedHours ? sessions : null);
+    this.chart.setExtendedHours(this.extendedHoursApplies ? this.settings.showExtendedHours : null);
     this.host.onSessions(this);
   }
 

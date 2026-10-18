@@ -22,7 +22,8 @@ export interface PaneSettings {
   indicators: IndicatorInstance[];
   scaleMode: ScaleMode;
   comparisons: { id: string; hidden?: boolean }[];
-  extendedHours: boolean;
+  // Off by default, as on most charting platforms: stock charts show the regular session unless asked.
+  showExtendedHours: boolean;
 }
 
 export type { Layout };
@@ -98,7 +99,7 @@ export function paneSettings(from: Partial<PaneSettings> = {}): PaneSettings {
     indicators: from.indicators ?? [instance('ema', { length: 50 })],
     scaleMode: from.scaleMode ?? 'linear',
     comparisons: from.comparisons ?? [],
-    extendedHours: from.extendedHours !== false,
+    showExtendedHours: from.showExtendedHours === true,
   };
 }
 

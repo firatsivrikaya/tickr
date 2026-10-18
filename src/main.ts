@@ -928,7 +928,7 @@ function lineFrom(pane: Pane, d: TwoPoint): AlertLine {
     reach: d.kind === 'ray' ? 'ray' : d.kind === 'extended' ? 'extended' : 'segment',
     offset: d.kind === 'channel' ? (d.offset ?? 0) : undefined,
     log: pane.chart.scaleMode === 'log' || undefined,
-    hours: pane.sessions ? (pane.settings.extendedHours === false ? 'regular' : 'extended') : undefined,
+    hours: pane.sessions ? (pane.settings.showExtendedHours === false ? 'regular' : 'extended') : undefined,
     daily: intervalMs(pane.settings.interval) >= 86_400_000 || undefined,
     drawingId: d.id,
     label: LINE_LABELS[d.kind]!,
@@ -1162,7 +1162,7 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
   items.push({ label: 'Reset chart view', hint: 'Alt+R', action: () => chart.resetView() });
   items.push(timeZoneRow(pane));
   if (pane.extendedHoursApplies) {
-    const on = pane.settings.extendedHours;
+    const on = pane.settings.showExtendedHours;
     items.push({ label: 'Extended hours', checked: on, action: () => pane.setExtendedHours(!on) });
   }
   if (panes.length > 1) items.push({ label: 'Close chart', action: () => closePane(pane) });
