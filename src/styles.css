@@ -359,6 +359,21 @@ select option {
   font-size: 12px;
 }
 
+.ctx-menu .ctx-row button.icon-choice {
+  padding: 0 3px;
+}
+
+.icon-choice svg {
+  width: 22px;
+  height: 15px;
+}
+
+.icon-choice rect {
+  fill: var(--hover);
+  stroke: currentColor;
+  stroke-width: 1;
+}
+
 .ctx-menu .ctx-row button.swatch {
   min-width: 18px;
   width: 18px;
@@ -423,6 +438,35 @@ select option {
   min-height: 0;
 }
 
+.drop-preview {
+  position: absolute;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--accent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--text);
+  font-weight: 600;
+  pointer-events: none;
+  transition:
+    left 0.08s,
+    top 0.08s,
+    width 0.08s,
+    height 0.08s;
+}
+
+.drop-preview[hidden] {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drop-preview {
+    transition: none;
+  }
+}
+
 .chart-wrap {
   position: relative;
   flex: 1;
@@ -436,22 +480,6 @@ select option {
   gap: 1px;
   background: var(--border);
   grid-template-areas: 'a';
-}
-
-.panes[data-layout='2v'] {
-  grid-template: 'a b' / 1fr 1fr;
-}
-
-.panes[data-layout='2h'] {
-  grid-template: 'a' 'b' / 1fr;
-}
-
-.panes[data-layout='3'] {
-  grid-template: 'a b' 'a c' / 3fr 2fr;
-}
-
-.panes[data-layout='4'] {
-  grid-template: 'a b' 'c d' / 1fr 1fr;
 }
 
 .pane {
@@ -1623,7 +1651,7 @@ select option {
     right: 8px;
   }
   .panes[data-layout] {
-    grid-template: 'a' / 1fr;
+    grid-template: 'a' / 1fr !important;
   }
   .panes > .pane {
     grid-area: a !important;

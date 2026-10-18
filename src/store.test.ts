@@ -31,7 +31,7 @@ describe('saved layouts', () => {
   it('drops malformed entries and falls back for unknown layouts and intervals', () => {
     storage.set(
       'tickr:layouts:v1',
-      JSON.stringify([null, { id: 'x' }, { id: 'b', name: 'B', layout: '9', panes: [{ interval: 'bogus' }, {}] }]),
+      JSON.stringify([null, { id: 'x' }, { id: 'b', name: 'B', layout: 'nope', panes: [{ interval: 'bogus' }, {}] }]),
     );
     const layouts = loadLayouts();
     expect(layouts.map((l) => l.id)).toEqual(['b']);

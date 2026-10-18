@@ -17,7 +17,7 @@ Any interval works: type a number on the chart (`5`, `45m`, `90s`, `4h`, `1D`, `
 
 ## Layouts and templates
 
-Save any chart setup (layout, symbols, intervals, indicators, sync options) from the layout menu and switch between as many as you like. The open layout saves itself as you work. Indicator sets can be saved as templates in the Indicators dialog and applied to any chart in one click.
+Drag a symbol from the watchlist onto a chart: drop it in the middle to switch that chart, or near an edge to split off a new chart on that side (up to 16 charts, with the layout chosen to match). Save any chart setup (layout, symbols, intervals, indicators, sync options) from the layout menu and switch between as many as you like. The open layout saves itself as you work. Indicator sets can be saved as templates in the Indicators dialog and applied to any chart in one click.
 
 ## US stocks
 

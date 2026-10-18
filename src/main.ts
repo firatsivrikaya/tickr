@@ -18,9 +18,9 @@ import { createFeeds } from './data/feeds';
 import { intervalLabel, intervalMs, intervalName, parseInterval, type Interval } from './data/intervals';
 import { parseSymbol, qualify } from './data/symbols';
 import { defaultParams, indicatorById, type IndicatorInstance } from './indicators/registry';
+import { LAYOUTS, MAX_PANES, areaName, layoutIcon, paneCount, planDrop, zoneAt, type DropZone } from './layouts';
 import { Pane, type PaneHost } from './pane';
 import {
-  LAYOUT_PANES,
   loadLayouts,
   loadSettings,
   loadTemplates,
@@ -43,7 +43,7 @@ import { IndicatorSettings } from './ui/indicatorSettings';
 import { chime, desktopNotify, ensureNotificationPermission, toast, undoToast } from './ui/notify';
 import { promptDialog } from './ui/prompt';
 import { SymbolSearch } from './ui/symbolSearch';
-import { Watchlist } from './ui/watchlist';
+import { SYMBOL_DRAG_TYPE, Watchlist } from './ui/watchlist';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => {
   const el = document.querySelector<T>(sel);
@@ -87,13 +87,6 @@ async function openLinkedTicker(ticker: string) {
   else toast(`${ticker} wasn't found`, 'Check the link, or look it up in symbol search.');
 }
 
-const LAYOUTS: [Layout, string][] = [
-  ['1', 'Single chart'],
-  ['2v', 'Two charts, side by side'],
-  ['2h', 'Two charts, stacked'],
-  ['3', 'Three charts'],
-  ['4', 'Four charts'],
-];
 
 const panesEl = $('#panes');
 const press = (el: Element, on: boolean) => {
@@ -157,7 +150,7 @@ function applySharedOptions(pane: Pane) {
 }
 
 function buildPanes() {
-  const count = LAYOUT_PANES[settings.layout];
+  const count = paneCount(settings.layout);
   const template = active()?.settings ?? settings.panes[0];
   while (settings.panes.length < count) settings.panes.push(paneSettings(structuredClone(template)));
   settings.panes.length = count;
@@ -168,8 +161,7 @@ function buildPanes() {
     panes.push(pane);
     void pane.load();
   }
-  panesEl.dataset.layout = settings.layout;
-  panes.forEach((p, i) => (p.root.style.gridArea = 'abcd'[i]));
+  arrangePanes();
   activePane = null;
   activate(panes[Math.min(settings.activePane, count - 1)]);
   persist();
@@ -244,6 +236,96 @@ function deleteLayout(target: SavedLayout) {
     savedLayouts.splice(Math.min(at, savedLayouts.length), 0, target);
     saveLayouts(savedLayouts);
   });
+}
+
+function arrangePanes() {
+  panesEl.dataset.layout = settings.layout;
+  panesEl.style.gridTemplate = LAYOUTS[settings.layout].template;
+  panes.forEach((p, i) => (p.root.style.gridArea = areaName(i)));
+}
+
+const LAYOUT_ROWS: [string, Layout[]][] = [
+  ['1 to 3', ['1', '2v', '2h', '3', '3r', '3t', '3b', '3v', '3h']],
+  ['4 to 9', ['4', '5', '6', '7', '8', '9']],
+  ['10 to 16', ['10', '11', '12', '13', '14', '15', '16']],
+];
+
+const dropPreview = Object.assign(document.createElement('div'), { className: 'drop-preview', hidden: true });
+panesEl.parentElement!.append(dropPreview);
+let draggedSymbol: string | null = null;
+document.addEventListener('dragstart', (e) => {
+  draggedSymbol = (e.target as HTMLElement).closest<HTMLElement>('[data-symbol]')?.dataset.symbol ?? null;
+});
+document.addEventListener('dragend', () => {
+  draggedSymbol = null;
+  dropPreview.hidden = true;
+});
+
+function dropTarget(e: DragEvent): { index: number; zone: DropZone } | null {
+  const index = panes.findIndex((p) => p.root.contains(e.target as Node));
+  if (index < 0) return null;
+  const rect = panes[index].root.getBoundingClientRect();
+  const zone = zoneAt((e.clientX - rect.left) / rect.width, (e.clientY - rect.top) / rect.height);
+  return { index, zone: phone.matches || panes.length >= MAX_PANES ? 'center' : zone };
+}
+
+function showDropPreview({ index, zone }: { index: number; zone: DropZone }) {
+  const pane = panes[index].root.getBoundingClientRect();
+  const wrap = panesEl.getBoundingClientRect();
+  const half = { left: [0, 0, 0.5, 1], right: [0.5, 0, 0.5, 1], top: [0, 0, 1, 0.5], bottom: [0, 0.5, 1, 0.5], center: [0, 0, 1, 1] }[zone];
+  Object.assign(dropPreview.style, {
+    left: `${pane.left - wrap.left + half[0] * pane.width}px`,
+    top: `${pane.top - wrap.top + half[1] * pane.height}px`,
+    width: `${half[2] * pane.width}px`,
+    height: `${half[3] * pane.height}px`,
+  });
+  const ticker = draggedSymbol ? parseSymbol(draggedSymbol).ticker : 'Symbol';
+  dropPreview.textContent = zone === 'center' ? `Show ${ticker} here` : `New ${ticker} chart`;
+  dropPreview.hidden = false;
+}
+
+panesEl.addEventListener('dragover', (e) => {
+  if (!e.dataTransfer?.types.includes(SYMBOL_DRAG_TYPE)) return;
+  const target = dropTarget(e);
+  if (!target) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'copy';
+  showDropPreview(target);
+});
+panesEl.addEventListener('dragleave', (e) => {
+  if (!panesEl.contains(e.relatedTarget as Node | null)) dropPreview.hidden = true;
+});
+panesEl.addEventListener('drop', (e) => {
+  const symbol = e.dataTransfer?.getData(SYMBOL_DRAG_TYPE);
+  const target = dropTarget(e);
+  dropPreview.hidden = true;
+  if (!symbol || !target) return;
+  e.preventDefault();
+  dropSymbol(symbol, target.index, target.zone);
+});
+
+function dropSymbol(symbol: string, index: number, zone: DropZone) {
+  const source = panes[index];
+  const plan = planDrop(settings.layout, index, zone);
+  if (!plan) {
+    activate(source);
+    selectSymbol(symbol);
+    return;
+  }
+  const fresh = new Pane(panesEl, paneSettings({ ...structuredClone(source.settings), symbol, comparisons: [] }), host);
+  applySharedOptions(fresh);
+  panes = plan.slots.map((slot) => (slot === 'new' ? fresh : panes[slot]));
+  settings.panes = panes.map((p) => p.settings);
+  settings.layout = plan.layout;
+  if (settings.syncSymbol) {
+    settings.syncSymbol = false;
+    toast('Symbol sync turned off', 'Each chart now keeps its own symbol.');
+  }
+  arrangePanes();
+  activePane = null;
+  activate(fresh);
+  void fresh.load();
+  persist();
 }
 
 function setLayout(layout: Layout) {
@@ -410,7 +492,15 @@ $('#layout-btn').addEventListener('click', (e) => {
         ]
       : []),
     'separator',
-    ...LAYOUTS.map(([layout, label]) => ({ label, checked: settings.layout === layout, action: () => setLayout(layout) })),
+    ...LAYOUT_ROWS.map(
+      ([caption, list]): MenuItem => ({
+        caption,
+        choices: list.map((layout) => ({ value: layout, icon: layoutIcon(layout), title: LAYOUTS[layout].label })),
+        selected: settings.layout,
+        closes: true,
+        pick: (layout) => setLayout(layout as Layout),
+      }),
+    ),
     'separator',
     {
       label: 'Sync symbol across charts',

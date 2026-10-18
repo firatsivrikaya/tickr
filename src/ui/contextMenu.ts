@@ -4,6 +4,8 @@ export interface MenuChoice {
   color?: string;
   title?: string;
   disabled?: boolean;
+  // Trusted SVG markup, shown instead of the label.
+  icon?: string;
 }
 
 export type MenuItem =
@@ -94,7 +96,10 @@ function choiceRow(item: Extract<MenuItem, { choices: MenuChoice[] }>) {
     const button = document.createElement('button');
     button.setAttribute('role', 'menuitemradio');
     button.title = choice.title ?? choice.label ?? choice.value;
-    button.textContent = choice.label ?? '';
+    if (choice.icon) {
+      button.className = 'icon-choice';
+      button.innerHTML = choice.icon;
+    } else button.textContent = choice.label ?? '';
     if (choice.color) {
       button.className = 'swatch';
       button.style.background = choice.color;

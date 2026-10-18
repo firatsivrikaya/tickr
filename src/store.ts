@@ -3,6 +3,7 @@ import type { ScaleMode } from './chart/scales';
 import { newId, type Drawing, type DrawingKind, type DrawingStyle } from './chart/drawings';
 import { parseSymbol, qualify } from './data/symbols';
 import { isInterval, type Interval } from './data/intervals';
+import { isLayout, paneCount, type Layout } from './layouts';
 import type { Alert, AlertEvent } from './alerts';
 import type { IndicatorInstance } from './indicators/registry';
 
@@ -21,9 +22,7 @@ export interface PaneSettings {
   comparisons: { id: string; hidden?: boolean }[];
 }
 
-export type Layout = '1' | '2v' | '2h' | '3' | '4';
-
-export const LAYOUT_PANES: Record<Layout, number> = { '1': 1, '2v': 2, '2h': 2, '3': 3, '4': 4 };
+export type { Layout };
 
 export interface Settings {
   panes: PaneSettings[];
@@ -169,10 +168,10 @@ export function loadSettings(): Settings {
 }
 
 function fitPanes(layout: unknown, stored: Partial<PaneSettings>[], activePane: unknown) {
-  const fitted = typeof layout === 'string' && layout in LAYOUT_PANES ? (layout as Layout) : '1';
+  const fitted: Layout = isLayout(layout) ? layout : '1';
   const panes = stored.map(paneSettings);
-  while (panes.length < LAYOUT_PANES[fitted]) panes.push(paneSettings(panes[0]));
-  panes.length = LAYOUT_PANES[fitted];
+  while (panes.length < paneCount(fitted)) panes.push(paneSettings(panes[0]));
+  panes.length = paneCount(fitted);
   const active = typeof activePane === 'number' ? activePane : 0;
   return { layout: fitted, panes, activePane: Math.min(Math.max(0, active), panes.length - 1) };
 }

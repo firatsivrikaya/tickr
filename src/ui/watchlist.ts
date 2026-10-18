@@ -7,6 +7,8 @@ import { copyText, showContextMenu, type MenuItem } from './contextMenu';
 
 type SortKey = 'symbol' | 'price' | 'change' | 'changePct';
 
+export const SYMBOL_DRAG_TYPE = 'application/x-tickr-symbol';
+
 export interface WatchlistOptions {
   lists: WatchlistData[];
   activeId: string;
@@ -65,6 +67,13 @@ export class Watchlist {
     });
     this.list.addEventListener('keydown', (e) => this.onKey(e));
     this.list.addEventListener('contextmenu', (e) => this.onContextMenu(e));
+    this.list.addEventListener('dragstart', (e) => {
+      const symbol = (e.target as HTMLElement).closest<HTMLElement>('li[data-symbol]')?.dataset.symbol;
+      if (!symbol || !e.dataTransfer) return;
+      e.dataTransfer.setData(SYMBOL_DRAG_TYPE, symbol);
+      e.dataTransfer.setData('text/plain', parseSymbol(symbol).ticker);
+      e.dataTransfer.effectAllowed = 'copy';
+    });
     this.renderSelect();
     this.render();
   }
@@ -254,6 +263,7 @@ export class Watchlist {
     for (const symbol of symbols) {
       if (this.rows.has(symbol)) continue;
       const el = document.createElement('li');
+      el.draggable = true;
       el.dataset.symbol = symbol;
       el.innerHTML =
         '<span class="sym"></span><span class="price">—</span><span class="chg"></span><span class="pct"></span>' +
