@@ -1146,6 +1146,10 @@ class Compiler {
     if (offset) style.offset = Math.trunc(offset);
     else if (fns[7] && !this.isConst(fns[7])) this.warn('plot() offsets must be constant; this one is ignored', e.pos);
     if (this.hidden(fns[11])) style.hidden = true;
+    const width = this.constNumber(fns[3]);
+    // A zero-width plot draws nothing but still anchors fills, a common way to shade against a hidden level.
+    if (width === 0) style.hidden = true;
+    else if (width !== undefined && width > 1) style.width = width;
     const transp = this.constNumber(fns[16]);
     const tint = (c: unknown) => (transp === undefined ? c : withTransparency(c, transp));
     this.program.series.push(style);
@@ -1295,14 +1299,15 @@ class Compiler {
     const colorFn = fns[colorAt];
     let color: unknown;
     let colorBelow: unknown;
+    let perBar: Fn | null = null;
     if (colorFn === null) color = withTransparency(DEFAULT_COLOR, 80);
     else if (this.isConst(colorFn)) color = this.consts.get(colorFn);
     else {
       const split = gradient ? null : this.splitFill(exprs[colorAt]!, ha, hb, scope);
       if (split) [color, colorBelow] = split;
       else {
-        color = this.colorHint(exprs[colorAt], scope);
-        this.warn('Fills with per-bar colours are drawn in a single colour', e.pos);
+        color = this.colorHint(exprs[colorAt], scope) ?? DEFAULT_COLOR;
+        if (!gradient) perBar = colorFn;
       }
     }
     if (gradient) this.warn('Gradient fills are drawn in a single colour', e.pos);
@@ -1312,15 +1317,32 @@ class Compiler {
       color = withTransparency(color, transp);
       if (colorBelow !== undefined) colorBelow = withTransparency(colorBelow, transp);
     }
+    let paint: Fn | null = null;
     if (!hidden && typeof color === 'string' && parseColor(color)) {
       const fill: Fill = { a, b, color };
       if (typeof colorBelow === 'string' && parseColor(colorBelow)) fill.colorBelow = colorBelow;
+      if (perBar) paint = this.fillColors(fill, perBar, transp);
       this.program.fills.push(fill);
     }
     const [pa, pb] = [fns[0]!, fns[1]!];
     return (f) => {
       pa(f);
       pb(f);
+      paint?.(f);
+      return NA;
+    };
+  }
+
+  // A fill whose colour changes bar by bar keeps its colours in a hidden series the chart reads them from.
+  private fillColors(fill: Fill, color: Fn, transp: number | undefined): Fn {
+    const index = this.program.series.length;
+    this.program.series.push({ label: this.nextTitle('Fill colour'), color: fill.color, hidden: true });
+    this.program.dynamicColors = true;
+    fill.colors = index;
+    const { rt } = this;
+    return (f) => {
+      const c = color(f);
+      if (typeof c === 'string') rt.colors[index] = (transp === undefined ? c : withTransparency(c, transp)) as string;
       return NA;
     };
   }

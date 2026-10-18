@@ -52,6 +52,7 @@ export interface SeriesStyle {
   stepped?: boolean;
   offset?: number;
   hidden?: boolean;
+  width?: number;
 }
 
 export interface Fill {
@@ -59,6 +60,8 @@ export interface Fill {
   b: number;
   color: string;
   colorBelow?: string;
+  // A hidden series whose per-bar colours paint the fill bar by bar; a bar without one isn't filled.
+  colors?: number;
 }
 
 export interface BarMarker {

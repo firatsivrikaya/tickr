@@ -233,6 +233,26 @@ alertcondition(ta.crossover(r, 70), "Overbought", "RSI crossed 70")
     expect(r.series[4].values.every((v) => v === 0 || v === 1)).toBe(true);
   });
 
+  it('paints a fill bar by bar when its colour changes, leaving bars with na unfilled', () => {
+    const s = script(`${V5}a = plot(close)\nb = plot(open)\nfill(a, b, color = bar_index % 2 == 0 ? #00ff00 : na)\n`);
+    const def = s.def('f');
+    expect(s.warnings).toEqual([]);
+    expect(def.fills).toEqual([{ a: 0, b: 1, color: '#00ff00', colors: 2 }]);
+    expect(seriesOf(def, {})[2]).toMatchObject({ label: 'Fill colour', hidden: true });
+    const r = run(def, bars.slice(0, 4));
+    expect(r.series[2].colors).toEqual(['#00ff00', undefined, '#00ff00', undefined]);
+  });
+
+  it('honours line widths, drawing nothing at zero while fills still use the plot', () => {
+    const def = script(`${V5}a = plot(close, linewidth=0)\nb = plot(open, linewidth=3)\nc = plot(high)\nfill(a, b)\n`).def('w');
+    expect(seriesOf(def, {}).map((x) => [!!x.hidden, x.width])).toEqual([
+      [true, undefined],
+      [false, 3],
+      [false, undefined],
+    ]);
+    expect(def.fills).toHaveLength(1);
+  });
+
   it('places plotshape, plotchar and plotarrow markers', () => {
     const r = run(
       script(`//@version=5

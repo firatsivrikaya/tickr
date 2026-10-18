@@ -1248,7 +1248,10 @@ export class Chart {
     }
 
     for (const f of def.fills ?? []) {
-      if (!this.styleOf(active, f.a).hidden && !this.styleOf(active, f.b).hidden) this.drawFill(series[f.a], series[f.b], f, scale);
+      // Only series the user hid stop a fill: scripts often fill between plots they don't draw themselves.
+      if (active.inst.styles?.[f.a]?.hidden || active.inst.styles?.[f.b]?.hidden) continue;
+      if (f.colors === undefined) this.drawFill(series[f.a], series[f.b], f, scale);
+      else this.drawColoredFill(series[f.a], series[f.b], series[f.colors]?.colors, scale);
     }
 
     if (def.levels) {
@@ -1329,7 +1332,10 @@ export class Chart {
     const above = new Path2D();
     const below = new Path2D();
     for (let i = from; i < to; i++) {
-      const [a0, a1, b0, b1] = [a.values[i], a.values[i + 1], b.values[i], b.values[i + 1]];
+      const a0 = a.values[i];
+      const a1 = a.values[i + 1];
+      const b0 = b.values[i];
+      const b1 = b.values[i + 1];
       if (!(Number.isFinite(a0) && Number.isFinite(a1) && Number.isFinite(b0) && Number.isFinite(b1))) continue;
       const path = fill.colorBelow && a0 < b0 ? below : above;
       const x0 = time.x(i + off);
@@ -1345,6 +1351,36 @@ export class Chart {
     if (fill.colorBelow) {
       ctx.fillStyle = fill.colorBelow;
       ctx.fill(below);
+    }
+  }
+
+  // One path per colour, so a fill that changes colour bar by bar still costs one fill() call per colour.
+  private drawColoredFill(a: RunnerSeries, b: RunnerSeries, colors: (string | undefined)[] | undefined, scale: PriceScale) {
+    if (!colors) return;
+    const { ctx, time } = this;
+    const off = a.offset ?? 0;
+    const [from, to] = this.seriesRange(off);
+    const paths = new Map<string, Path2D>();
+    for (let i = from; i < to; i++) {
+      const color = colors[i + 1];
+      const a0 = a.values[i];
+      const a1 = a.values[i + 1];
+      const b0 = b.values[i];
+      const b1 = b.values[i + 1];
+      if (!color || !(Number.isFinite(a0) && Number.isFinite(a1) && Number.isFinite(b0) && Number.isFinite(b1))) continue;
+      let path = paths.get(color);
+      if (!path) paths.set(color, (path = new Path2D()));
+      const x0 = time.x(i + off);
+      const x1 = time.x(i + 1 + off);
+      path.moveTo(x0, scale.y(a0));
+      path.lineTo(x1, scale.y(a1));
+      path.lineTo(x1, scale.y(b1));
+      path.lineTo(x0, scale.y(b0));
+      path.closePath();
+    }
+    for (const [color, path] of paths) {
+      ctx.fillStyle = color;
+      ctx.fill(path);
     }
   }
 
@@ -1819,7 +1855,8 @@ export class Chart {
   // Series an indicator declares hidden (a script's alert conditions, fill helpers) are computed but never drawn.
   private styleOf(a: ActiveIndicator, k: number) {
     const o = a.inst.styles?.[k];
-    return { color: o?.color, width: o?.width ?? 1.5, hidden: !!o?.hidden || !!a.runner.series[k]?.hidden };
+    const s = a.runner.series[k];
+    return { color: o?.color, width: o?.width ?? s?.width ?? 1.5, hidden: !!o?.hidden || !!s?.hidden };
   }
 
   private hitIndicator(x: number, y: number): string | undefined {
