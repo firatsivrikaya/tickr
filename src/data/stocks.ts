@@ -122,7 +122,7 @@ export class StocksFeed implements DataFeed {
           const id = ids.get(q.s);
           if (!id) continue;
           const changePct = q.pc ? ((q.p - q.pc) / q.pc) * 100 : 0;
-          onTick({ symbol: id, price: q.p, change: q.p - q.pc, changePct, regularClose: q.rc, time: q.t });
+          onTick({ symbol: id, price: q.p, change: q.p - q.pc, changePct, regularClose: q.rc, time: q.t, extended: q.x });
         }
       },
     });

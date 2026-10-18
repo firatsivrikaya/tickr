@@ -113,16 +113,27 @@ export class Watchlist {
     }
   }
 
-  get activeName() {
-    return this.active.name;
+  has(symbol: string) {
+    return this.lists.some((l) => l.symbols.includes(symbol));
   }
 
-  has(symbol: string) {
-    return this.active.symbols.includes(symbol);
+  // The list a symbol is in, or the one "Add to watchlist" would put it in.
+  nameFor(symbol: string) {
+    return (this.lists.find((l) => l.symbols.includes(symbol)) ?? this.targetFor(symbol)).name;
   }
 
   add(symbol: string) {
-    this.addTo(this.activeId, symbol);
+    this.addTo(this.targetFor(symbol).id, symbol);
+  }
+
+  // The list in use, unless it holds other markets only: then the first list with the same market, so a stock
+  // added from anywhere doesn't land in the crypto list.
+  private targetFor(symbol: string) {
+    const market = parseSymbol(symbol).market;
+    const holds = (l: WatchlistData) => l.symbols.some((s) => parseSymbol(s).market === market);
+    const active = this.active;
+    if (active.symbols.length === 0 || holds(active)) return active;
+    return this.lists.find(holds) ?? active;
   }
 
   private get active() {
@@ -534,7 +545,15 @@ export class Watchlist {
     row.ticker = t;
     const prec = pricePrecision(t.price);
     const dir = t.change >= 0 ? 'up' : 'down';
-    row.price.textContent = formatPrice(t.price, prec);
+    const value = formatPrice(t.price, prec);
+    if (t.extended) {
+      const tag = Object.assign(document.createElement('small'), { className: 'ext-tag', textContent: t.extended === 'pre' ? 'PM' : 'AH' });
+      row.price.replaceChildren(tag, value);
+      row.price.title = t.extended === 'pre' ? 'Pre-market price' : 'After-hours price';
+    } else {
+      row.price.textContent = value;
+      row.price.removeAttribute('title');
+    }
     row.change.textContent = `${t.change >= 0 ? '+' : ''}${formatPrice(t.change, prec)}`;
     row.pct.textContent = `${t.changePct >= 0 ? '+' : ''}${t.changePct.toFixed(2)}%`;
     row.change.className = `chg ${dir}`;

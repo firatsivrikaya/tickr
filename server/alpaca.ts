@@ -72,11 +72,23 @@ const minutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.sl
 
 // Whether any US session (pre-market through after-hours) is trading at `t`. The delayed full-market feed lags
 // 15 minutes, so the window stays open that much past the close for it to catch up.
-export function inSession(days: WireSession[], t: number) {
+function newYorkClock(t: number) {
   const p = Object.fromEntries(NEW_YORK.formatToParts(t).map((x) => [x.type, x.value]));
-  const day = days.find((d) => d.d === `${p.year}-${p.month}-${p.day}`);
-  const now = Number(p.hour) * 60 + Number(p.minute);
-  return !!day && minutes(day.pre) <= now && now < minutes(day.post) + 15;
+  return { date: `${p.year}-${p.month}-${p.day}`, minute: Number(p.hour) * 60 + Number(p.minute) };
+}
+
+export function inSession(days: WireSession[], t: number) {
+  const { date, minute } = newYorkClock(t);
+  const day = days.find((d) => d.d === date);
+  return !!day && minutes(day.pre) <= minute && minute < minutes(day.post) + 15;
+}
+
+// Which part of a trading day a trade at `t` belongs to, so extended-hours prices can be labelled.
+export function sessionPart(days: WireSession[], t: number): 'pre' | 'regular' | 'post' | null {
+  const { date, minute } = newYorkClock(t);
+  const day = days.find((d) => d.d === date);
+  if (!day || minute < minutes(day.pre) || minute >= minutes(day.post)) return null;
+  return minute < minutes(day.o) ? 'pre' : minute < minutes(day.c) ? 'regular' : 'post';
 }
 
 export const toSession = (day: RawCalendarDay): WireSession => ({
@@ -174,6 +186,7 @@ export class AlpacaClient {
   private assets: { at: number; list: WireAsset[] } | null = null;
   private assetsRequest: Promise<WireAsset[]> | null = null;
   private readonly calendars = new Map<number, { at: number; days: Promise<WireSession[]> }>();
+  private calendarDays: WireSession[] = [];
   private readonly barCache = new Map<string, { until: number; bars: Promise<WireBar[]> }>();
   private screenerCache: { at: number; data: Promise<WireScreener> } | null = null;
 
@@ -293,7 +306,7 @@ export class AlpacaClient {
       for (const [s, snap] of Object.entries(snapshots)) {
         const p = snap.latestTrade?.p ?? snap.dailyBar?.c;
         const t = snap.latestTrade ? Date.parse(snap.latestTrade.t) : undefined;
-        if (p !== undefined) out.push({ s, p, pc: previousClose(snap, now), rc: snap.dailyBar?.c, t });
+        if (p !== undefined) out.push({ s, p, pc: previousClose(snap, now), rc: snap.dailyBar?.c, t, x: this.extendedPart(t) });
       }
     }
     return out;
@@ -359,6 +372,7 @@ export class AlpacaClient {
     const days = this.get<RawCalendarDay[]>(`${this.config.tradingUrl}/v2/calendar?start=${year}-01-01&end=${year}-12-31`).then(
       (raw) => raw.map(toSession),
     );
+    void days.then((list) => (this.calendarDays = [...this.calendarDays.filter((d) => !d.d.startsWith(`${year}-`)), ...list]));
     days.catch(() => this.calendars.delete(year));
     this.calendars.set(year, { at: Date.now(), days });
     return days;
@@ -367,6 +381,14 @@ export class AlpacaClient {
   // Loads the asset list ahead of the first search, which would otherwise wait over a second for it.
   warm() {
     void this.assetList().catch(() => {});
+    void this.calendar(new Date().getUTCFullYear()).catch(() => {});
+  }
+
+  // Pre-market or after-hours for a trade at `t`, from the calendar loaded so far.
+  extendedPart(t: number | undefined): 'pre' | 'post' | undefined {
+    if (t === undefined) return undefined;
+    const part = sessionPart(this.calendarDays, t);
+    return part === 'pre' || part === 'post' ? part : undefined;
   }
 
   private async assetList() {

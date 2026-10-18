@@ -255,7 +255,7 @@ export class Chart {
     this.corner = document.createElement('div');
     this.corner.className = 'scale-modes';
     this.corner.innerHTML =
-      '<button data-mode="eth" title="Extended hours: show pre-market and after-hours trading" hidden>ETH</button>' +
+      '<button data-mode="eth" title="Extended hours: show pre-market and after-hours trading" hidden>ext</button>' +
       '<button data-mode="auto" title="Auto-fit the price scale">auto</button>' +
       '<button data-mode="log" title="Logarithmic scale">log</button>' +
       '<button data-mode="percent" title="Percent scale">%</button>';

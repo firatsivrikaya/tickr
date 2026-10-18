@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inSession, mergeRecent, previousClose, toSession } from './alpaca.ts';
+import { inSession, mergeRecent, previousClose, sessionPart, toSession } from './alpaca.ts';
 import { allocate, pollInterval, type Listener } from './hub.ts';
 
 const listener = (chart: string[], watch: string[]): Listener => ({ chart: new Set(chart), watch: new Set(watch), send: () => {} });
@@ -85,5 +85,17 @@ describe('trading session check', () => {
     expect(inSession(days, Date.parse('2026-11-27T22:14:00Z'))).toBe(true);
     expect(inSession(days, Date.parse('2026-11-27T22:15:00Z'))).toBe(false);
     expect(inSession(days, Date.parse('2026-11-26T15:00:00Z'))).toBe(false);
+  });
+});
+
+describe('session part of a trade', () => {
+  const days = [{ d: '2026-10-16', pre: '04:00', o: '09:30', c: '16:00', post: '20:00' }];
+
+  it('labels pre-market, regular and after-hours trades in New York time', () => {
+    // 16 Oct is in daylight time (UTC−4).
+    expect(sessionPart(days, Date.parse('2026-10-16T12:00:00Z'))).toBe('pre');
+    expect(sessionPart(days, Date.parse('2026-10-16T13:30:00Z'))).toBe('regular');
+    expect(sessionPart(days, Date.parse('2026-10-16T20:00:00Z'))).toBe('post');
+    expect(sessionPart(days, Date.parse('2026-10-17T00:00:00Z'))).toBeNull();
   });
 });

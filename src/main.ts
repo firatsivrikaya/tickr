@@ -397,11 +397,22 @@ function setLayout(layout: Layout) {
 }
 
 function renderStatus() {
-  const s = active().status;
+  const pane = active();
+  const s = pane.status;
   const el = $('#status');
-  el.className = `status ${s}`;
-  el.querySelector('span')!.textContent =
-    s === 'open' ? 'Live' : s === 'connecting' ? 'Connecting' : s === 'unavailable' ? 'No data' : 'Offline';
+  // A stream stays connected over a closed market, but calling it "Live" beside "Closed" reads as a contradiction.
+  const idle = s === 'open' && !!pane.sessions && marketState(pane.sessions, Date.now()).phase === 'closed';
+  el.className = `status ${s}${idle ? ' idle' : ''}`;
+  el.title = idle ? 'Connected. Prices update when trading resumes.' : 'Live data connection';
+  el.querySelector('span')!.textContent = idle
+    ? 'Connected'
+    : s === 'open'
+      ? 'Live'
+      : s === 'connecting'
+        ? 'Connecting'
+        : s === 'unavailable'
+          ? 'No data'
+          : 'Offline';
 }
 
 const MARKET_LABELS = { open: 'Open', pre: 'Pre-market', post: 'After hours', closed: 'Closed' } as const;
@@ -426,6 +437,7 @@ function watchMarketTicker(symbol: string) {
 }
 
 function renderMarket() {
+  renderStatus();
   const el = $('#market');
   const sessions = active()?.sessions;
   el.hidden = !sessions;
@@ -1109,7 +1121,7 @@ new Screener($('#screener'), {
     selectSymbol(symbol);
     if (phone.matches) setSidebar(false);
   },
-  watchlist: { name: () => watchlist.activeName, has: (s) => watchlist.has(s), add: (s) => watchlist.add(s) },
+  watchlist: { name: (s) => watchlist.nameFor(s), has: (s) => watchlist.has(s), add: (s) => watchlist.add(s) },
 });
 
 const alertSync = new AlertSync(feed, {
@@ -1275,6 +1287,17 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
       'separator',
     );
   }
+  if (price !== undefined) {
+    const text = formatPrice(price, info.precision);
+    if (info.mainPane) {
+      items.push(
+        { label: `Add alert at ${text}`, hint: 'Alt+A', action: () => void createAlert(price) },
+        { label: `Add horizontal line at ${text}`, action: () => chart.addHorizontalLine(price) },
+      );
+    }
+    items.push({ label: `Copy price ${text}`, action: () => copyText(text.replace(/,/g, '')) }, 'separator');
+  }
+  items.push({ label: 'Indicators…', hint: '/', action: () => indicators.open() });
   items.push({ label: 'Reset chart view', hint: 'Alt+R', action: () => chart.resetView() });
   items.push(timeZoneRow(pane));
   if (pane.extendedHoursApplies) {
@@ -1283,26 +1306,26 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
   }
   if (panes.length > 1) items.push({ label: 'Close chart', action: () => closePane(pane) });
   items.push({ label: 'Keyboard shortcuts', hint: '?', action: () => shortcutsEl.showModal() });
-  if (price !== undefined) {
-    const text = formatPrice(price, info.precision);
-    items.push({ label: `Copy price ${text}`, action: () => copyText(text.replace(/,/g, '')) });
-    if (info.mainPane) {
-      items.push(
-        { label: `Add alert at ${text}`, hint: 'Alt+A', action: () => void createAlert(price) },
-        { label: `Add horizontal line at ${text}`, action: () => chart.addHorizontalLine(price) },
-      );
-    }
-  }
   const listed = watchlist.has(pane.symbol);
+  const listName = watchlist.nameFor(pane.symbol);
   items.push(
+    'separator',
     {
-      label: listed ? `${ticker} is in ${watchlist.activeName}` : `Add ${ticker} to ${watchlist.activeName}`,
+      label: listed ? `${ticker} is in ${listName} ✓` : `Add ${ticker} to ${listName}`,
       disabled: listed,
       action: () => watchlist.add(pane.symbol),
     },
     'separator',
-    { label: 'Indicators…', hint: '/', action: () => indicators.open() },
-    ...exportItems(),
+    {
+      caption: 'Export',
+      choices: [
+        { value: 'download', label: 'Image', title: 'Download chart image (Alt+S)' },
+        { value: 'clipboard', label: 'Copy', title: 'Copy chart image' },
+        { value: 'csv', label: 'CSV', title: 'Export chart data (CSV)' },
+      ],
+      closes: true,
+      pick: (v) => (v === 'csv' ? pane.exportCsv() : snapshot(v as 'download' | 'clipboard')),
+    },
     'separator',
     { label: 'Remove all drawings', danger: true, disabled: !chart.hasDrawings(), action: () => clearDrawings(pane) },
     {

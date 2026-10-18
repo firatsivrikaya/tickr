@@ -21,6 +21,8 @@ export interface Ticker {
   // Markets with sessions: the latest regular-session close and when the latest trade happened.
   regularClose?: number;
   time?: number;
+  // Set when the price is from pre-market or after-hours trading.
+  extended?: 'pre' | 'post';
 }
 
 export type ConnectionState = 'connecting' | 'open' | 'closed';

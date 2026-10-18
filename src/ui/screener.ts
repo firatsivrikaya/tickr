@@ -10,7 +10,7 @@ import { SYMBOL_DRAG_TYPE } from './watchlist';
 export interface ScreenerOptions {
   start(market: Market, onRows: ScreenerListener, onState: (s: ConnectionState) => void): (() => void) | null;
   onSelect(symbol: string): void;
-  watchlist: { name(): string; has(symbol: string): boolean; add(symbol: string): void };
+  watchlist: { name(symbol: string): string; has(symbol: string): boolean; add(symbol: string): void };
 }
 
 interface Prefs extends ScreenerQuery {
@@ -404,7 +404,7 @@ export class Screener {
     showContextMenu(e.clientX, e.clientY, [
       { label: 'Open chart', action: () => this.opts.onSelect(id) },
       {
-        label: listed ? `In ${watchlist.name()}` : `Add to ${watchlist.name()}`,
+        label: listed ? `In ${watchlist.name(id)}` : `Add to ${watchlist.name(id)}`,
         disabled: listed,
         action: () => watchlist.add(id),
       },
