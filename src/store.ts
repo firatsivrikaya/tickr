@@ -88,6 +88,22 @@ const LEGACY_INDICATORS: Record<string, IndicatorInstance['id'] | [string, Recor
   adx: 'dmi',
 };
 
+// Bundled community scripts were first saved under ids that included their authors' names.
+const RENAMED_SCRIPTS: Record<string, string> = {
+  kivancsupertrend: 'supertrend',
+  kivancpmax: 'pmax',
+  kivancott: 'ott',
+  kivancalphatrend: 'alphatrend',
+  evergethalftrend: 'halftrend',
+  evergetchandelier: 'chandelier',
+  rangefilterdw: 'rangefilter',
+  squeezelazybear: 'squeeze',
+  wavetrendlazybear: 'wavetrend',
+  vixfixcm: 'vixfix',
+};
+const renamed = (id: string) => (id.startsWith('script:') ? `script:${RENAMED_SCRIPTS[id.slice(7)] ?? id.slice(7)}` : id);
+const withCurrentIds = <T extends { id: string }>(list: T[]) => list.map((i) => ({ ...i, id: renamed(i.id) }));
+
 const CRYPTO = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'XRPUSDT', 'DOGEUSDT', 'ADAUSDT', 'AVAXUSDT', 'LINKUSDT'].map(qualify);
 const STOCKS = ['NASDAQ:AAPL', 'NASDAQ:MSFT', 'NASDAQ:NVDA', 'NASDAQ:AMZN', 'NASDAQ:GOOGL', 'NASDAQ:META', 'NASDAQ:TSLA', 'ARCA:SPY', 'NASDAQ:QQQ'];
 
@@ -96,7 +112,7 @@ export function paneSettings(from: Partial<PaneSettings> = {}): PaneSettings {
     symbol: qualify(from.symbol ?? CRYPTO[0]),
     interval: isInterval(from.interval) ? from.interval : '1h',
     chartType: from.chartType ?? 'candles',
-    indicators: from.indicators ?? [instance('ema', { length: 50 })],
+    indicators: from.indicators ? withCurrentIds(from.indicators) : [instance('ema', { length: 50 })],
     scaleMode: from.scaleMode ?? 'linear',
     comparisons: from.comparisons ?? [],
     showExtendedHours: from.showExtendedHours === true,
@@ -205,10 +221,13 @@ export const saveLayouts = (layouts: SavedLayout[]) => write('tickr:layouts:v1',
 export function loadTemplates(): IndicatorTemplate[] {
   const stored = read<IndicatorTemplate[]>('tickr:indicator-templates:v1');
   if (!Array.isArray(stored)) return [];
-  return stored.filter((t) => typeof t?.id === 'string' && typeof t.name === 'string' && Array.isArray(t.indicators));
+  return stored
+    .filter((t) => typeof t?.id === 'string' && typeof t.name === 'string' && Array.isArray(t.indicators))
+    .map((t) => ({ ...t, indicators: withCurrentIds(t.indicators) }));
 }
 export const saveTemplates = (templates: IndicatorTemplate[]) => write('tickr:indicator-templates:v1', templates);
-export const loadAlerts = () => read<Alert[]>('tickr:alerts:v1') ?? [];
+export const loadAlerts = () =>
+  (read<Alert[]>('tickr:alerts:v1') ?? []).map((a) => (a.study ? { ...a, study: { ...a.study, id: renamed(a.study.id) } } : a));
 export const saveAlerts = (alerts: Alert[]) => write('tickr:alerts:v1', alerts);
 export const loadAlertLog = () => read<AlertEvent[]>('tickr:alert-log:v1') ?? [];
 export const saveAlertLog = (log: AlertEvent[]) => write('tickr:alert-log:v1', log.slice(0, 100));

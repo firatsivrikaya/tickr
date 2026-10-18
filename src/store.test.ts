@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { loadLayouts, loadTemplates, saveLayouts } from './store';
+import { loadAlerts, loadLayouts, loadTemplates, saveLayouts } from './store';
 
 let storage: Map<string, string>;
 
@@ -59,5 +59,17 @@ describe('indicator templates', () => {
       JSON.stringify([{ id: 't', name: 'Trend', indicators: [{ id: 'ema', params: { length: 21 } }] }, { id: 'bad' }]),
     );
     expect(loadTemplates()).toEqual([{ id: 't', name: 'Trend', indicators: [{ id: 'ema', params: { length: 21 } }] }]);
+  });
+});
+
+describe('bundled script ids', () => {
+  it('move charts, templates and alerts saved under the old author-named ids to the plain ones', () => {
+    const st = (id: string) => ({ uid: 'u', id, params: {} });
+    storage.set('tickr:layouts:v1', JSON.stringify([{ id: 'l', name: 'L', layout: '1', panes: [{ indicators: [st('script:kivancsupertrend'), st('ema')] }] }]));
+    storage.set('tickr:indicator-templates:v1', JSON.stringify([{ id: 't', name: 'T', indicators: [{ id: 'script:wavetrendlazybear', params: {} }] }]));
+    storage.set('tickr:alerts:v1', JSON.stringify([{ id: 'a', study: { id: 'script:evergethalftrend' } }, { id: 'b', price: 1 }]));
+    expect(loadLayouts()[0].panes[0].indicators.map((i) => i.id)).toEqual(['script:supertrend', 'ema']);
+    expect(loadTemplates()[0].indicators[0].id).toBe('script:wavetrend');
+    expect(loadAlerts().map((a) => a.study?.id)).toEqual(['script:halftrend', undefined]);
   });
 });

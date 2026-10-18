@@ -114,7 +114,7 @@ def supertrend(h, l, c, period, mult):
 
 
 # KivancOzbilgic's SuperTrend (tradingview.com/script/r6dAP7yi), which tickr bundles as a Pine script
-# (src/pine/bundled/supertrend-kivanc.pine), written out as a plain loop: bands ratchet while the previous close stays
+# (src/pine/bundled/supertrend.pine), written out as a plain loop: bands ratchet while the previous close stays
 # on their side, and the trend flips when the close crosses the previous bar's band.
 def trailing_supertrend(h, l, c, period, mult):
     atr = rma(tr_pine(h, l, c), period)
@@ -352,7 +352,7 @@ def references(name, interval_ms, t, o, h, l, c, v):
         'macross': ('TA-Lib SMA 50/200', [talib.SMA(c, 50), talib.SMA(c, 200)]),
         'ribbon': ('TA-Lib EMA x6', [talib.EMA(c, n) for n in [8, 13, 21, 34, 55, 89]]),
         'supertrend': ('Python SuperTrend', [np.where(st_dir == 1, st_line, nan), np.where(st_dir == -1, st_line, nan)]),
-        'script:kivancsupertrend': (
+        'script:supertrend': (
             'Python loop of KivancOzbilgic SuperTrend',
             [np.where(stk_trend == 1, stk_up, nan), np.where(stk_trend == 1, nan, stk_dn), (o + h + l + c) / 4, None, None, stk_buy, stk_sell, stk_change],
         ),
