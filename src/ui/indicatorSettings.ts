@@ -1,4 +1,4 @@
-import { defaultParams, indicatorById, seriesOf, type IndicatorInstance, type SeriesOverride } from '../indicators/registry';
+import { defaultParams, indicatorById, seriesOf, type IndicatorInstance, type Input, type SeriesOverride } from '../indicators/registry';
 import { escapeHtml } from './html';
 
 type Tab = 'inputs' | 'style';
@@ -10,6 +10,22 @@ export function toHex(color: string) {
   const rgb = /rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/i.exec(color);
   if (!rgb) return '#888888';
   return `#${rgb.slice(1, 4).map((v) => Number(v).toString(16).padStart(2, '0')).join('')}`;
+}
+
+function inputField(i: Input, value: number) {
+  const label = `<span>${escapeHtml(i.label)}</span>`;
+  const key = escapeHtml(i.key);
+  if (i.toggle) {
+    return `<label class="is-field is-toggle">${label}<input type="checkbox" data-param="${key}"${value ? ' checked' : ''} /></label>`;
+  }
+  if (i.options) {
+    const options = i.options.map((o, k) => `<option value="${k}"${k === value ? ' selected' : ''}>${escapeHtml(o)}</option>`);
+    return `<label class="is-field">${label}<select data-param="${key}">${options.join('')}</select></label>`;
+  }
+  return (
+    `<label class="is-field">${label}<input type="number" data-param="${key}" value="${value}" ` +
+    `step="${i.step ?? 1}" min="${i.min ?? ''}" max="${i.max ?? ''}" /></label>`
+  );
 }
 
 export class IndicatorSettings {
@@ -72,9 +88,11 @@ export class IndicatorSettings {
     if (!draft || !def) return;
     const { param, series, field } = el.dataset;
     if (param !== undefined) {
-      if (!committed || !Number.isFinite(el.valueAsNumber)) return;
-      const min = el.min === '' ? -Infinity : Number(el.min);
-      draft.params = { ...draft.params, [param]: Math.max(min, el.valueAsNumber) };
+      if (!committed) return;
+      const value = el.type === 'checkbox' ? Number(el.checked) : el instanceof HTMLSelectElement ? Number(el.value) : el.valueAsNumber;
+      if (!Number.isFinite(value)) return;
+      const min = el.min === '' || el.min === undefined ? -Infinity : Number(el.min);
+      draft.params = { ...draft.params, [param]: Math.max(min, value) };
     } else if (series !== undefined && field) {
       if (field !== 'color' && !committed) return;
       const k = Number(series);
@@ -119,13 +137,7 @@ export class IndicatorSettings {
     }
 
     if (this.tab === 'inputs') {
-      this.body.innerHTML = def.inputs
-        .map(
-          (i) =>
-            `<label class="is-field"><span>${escapeHtml(i.label)}</span><input type="number" data-param="${escapeHtml(i.key)}" value="${params[i.key]}" ` +
-            `step="${i.step ?? 1}" min="${i.min ?? ''}" max="${i.max ?? ''}" /></label>`,
-        )
-        .join('');
+      this.body.innerHTML = def.inputs.map((i) => inputField(i, params[i.key])).join('');
       return;
     }
 

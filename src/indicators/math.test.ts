@@ -18,6 +18,7 @@ import {
   sma,
   stochastic,
   supertrend,
+  trailingSupertrend,
   trueRange,
   vwap,
 } from './math';
@@ -147,6 +148,29 @@ describe('vwap', () => {
   it('weights typical price by volume', () => {
     const v = vwap([3, 6], [1, 2], [2, 4], [1, 3]);
     expect(v[1]).toBeCloseTo(3.5);
+  });
+});
+
+describe('trailingSupertrend', () => {
+  const high = [11, 12, 13, 10, 8];
+  const low = [9, 10, 11, 6, 6];
+  const closes = [10, 11, 12, 7, 7];
+
+  it('ratchets its bands and flips on the previous band, with Wilder ATR', () => {
+    // TR 2, 2, 2, 6, 2 (the first bar's range counts); RMA(2): -, 2, 2, 4, 3. Bar 3: hl2 8 − 4 = 4, but the
+    // previous close 12 was above the previous lower band 10, so it holds at 10; the close 7 is below it: down.
+    const st = trailingSupertrend(high, low, closes, 2, 1);
+    close(st.up, [NaN, 9, 10, 10, 4]);
+    close(st.dn, [NaN, 13, 13, 12, 10]);
+    expect(st.trend).toEqual([1, 1, 1, -1, -1]);
+  });
+
+  it('can average true range simply, waiting for a previous close like sma(tr)', () => {
+    // TR -, 2, 2, 6, 2; SMA(2): -, -, 2, 4, 4.
+    const st = trailingSupertrend(high, low, closes, 2, 1, true);
+    close(st.up, [NaN, NaN, 10, 10, 3]);
+    close(st.dn, [NaN, NaN, 14, 12, 11]);
+    expect(st.trend).toEqual([1, 1, 1, -1, -1]);
   });
 });
 

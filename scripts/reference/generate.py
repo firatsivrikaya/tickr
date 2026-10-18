@@ -113,6 +113,32 @@ def supertrend(h, l, c, period, mult):
     return line, direction
 
 
+# The community SuperTrend popularised by Kivanc Ozbilgic (tradingview.com/script/r6dAP7yi), reimplemented from its
+# published rule rather than copied: bands ratchet while the previous close stays on their side, and the trend flips
+# when the close crosses the previous bar's band.
+def trailing_supertrend(h, l, c, period, mult):
+    atr = rma(tr_pine(h, l, c), period)
+    hl2 = (h + l) / 2
+    ups, dns, trends = np.full(len(c), nan), np.full(len(c), nan), np.ones(len(c))
+    prev_up = prev_dn = prev_close = nan
+    trend = 1
+    for i in range(len(c)):
+        up, dn = hl2[i] - mult * atr[i], hl2[i] + mult * atr[i]
+        up1 = up if math.isnan(prev_up) else prev_up
+        dn1 = dn if math.isnan(prev_dn) else prev_dn
+        if prev_close > up1:
+            up = max(up, up1)
+        if prev_close < dn1:
+            dn = min(dn, dn1)
+        if trend == -1 and c[i] > dn1:
+            trend = 1
+        elif trend == 1 and c[i] < up1:
+            trend = -1
+        ups[i], dns[i], trends[i] = up, dn, trend
+        prev_up, prev_dn, prev_close = up, dn, c[i]
+    return ups, dns, trends
+
+
 def chandelier(h, l, c, n, mult):
     a = mult * rma(tr_pine(h, l, c), n)
     hh, ll = talib.MAX(h, n), talib.MIN(l, n)
@@ -264,6 +290,8 @@ def references(name, interval_ms, t, o, h, l, c, v):
     fastk, fastd = talib.STOCHRSI(c, 14, 14, 3, 0)
     aroon_down, aroon_up = talib.AROON(h, l, 14)
     st_line, st_dir = supertrend(h, l, c, 10, 3)
+    stk_up, stk_dn, stk_trend = trailing_supertrend(h, l, c, 10, 3)
+    stk_live = np.where(np.isfinite(stk_up), stk_trend, 0)
     tr = tr_pine(h, l, c)
     tr_from1 = tr.copy()
     tr_from1[0] = nan
@@ -321,6 +349,7 @@ def references(name, interval_ms, t, o, h, l, c, v):
         'macross': ('TA-Lib SMA 50/200', [talib.SMA(c, 50), talib.SMA(c, 200)]),
         'ribbon': ('TA-Lib EMA x6', [talib.EMA(c, n) for n in [8, 13, 21, 34, 55, 89]]),
         'supertrend': ('Python SuperTrend', [np.where(st_dir == 1, st_line, nan), np.where(st_dir == -1, st_line, nan)]),
+        'supertrend-kivanc': ('Python SuperTrend, Kivanc Ozbilgic form', [np.where(stk_trend == 1, stk_up, nan), np.where(stk_trend == 1, nan, stk_dn), (o + h + l + c) / 4]),
         'psar': ('TA-Lib SAR', [psar]),
         'ichimoku': ('Python Ichimoku (TA-Lib MAX/MIN)', [conv, base, c, (conv + base) / 2, span_b]),
         'chandelier': ('Python Chandelier Exit', [chand_long, chand_short]),
@@ -360,6 +389,7 @@ def references(name, interval_ms, t, o, h, l, c, v):
     return refs, {
         'swings': ('Python pivots 10/10', sorted([[i, 'above', ''] for i in pivots(h, 10, 10, lambda a, b: a > b)] + [[i, 'below', ''] for i in pivots(l, 10, 10, lambda a, b: a < b)])),
         'macross': ('Python SMA crossings', cross_markers(talib.SMA(c, 50), talib.SMA(c, 200))),
+        'supertrend-kivanc': ('Python SuperTrend flips, Kivanc Ozbilgic form', [[i, 'below' if stk_live[i] == 1 else 'above', 'Buy' if stk_live[i] == 1 else 'Sell'] for i in range(1, len(c)) if stk_live[i - 1] == -stk_live[i] != 0]),
         'supertrend': ('Python SuperTrend flips', [[i, 'below' if st_dir[i] == 1 else 'above', 'Buy' if st_dir[i] == 1 else 'Sell'] for i in range(1, len(c)) if st_dir[i - 1] != 0 and st_dir[i] != st_dir[i - 1]]),
     }
 

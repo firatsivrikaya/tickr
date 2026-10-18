@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { detectLicence } from './licence.ts';
 import { seriesOf } from '../indicators/registry.ts';
 import { compile, type PineStudy } from './index.ts';
+import { SOURCE_NAMES } from './runtime.ts';
 import { closes, ctx, errorsOf, expectStreamingMatches, randomCandles, run, script, series } from './testkit.ts';
 
 const V5 = '//@version=5\nindicator("t")\n';
@@ -181,9 +182,9 @@ plot(mode == "sum" ? math.sum(x, len) : ta.highest(x, len), color=tint)
     const def = s.def('inputs');
     expect(def.inputs).toEqual([
       { key: 'i0', label: 'Length', value: 3, min: 1, max: 50, step: 1 },
-      { key: 'i1', label: 'Use high', value: 0, min: 0, max: 1, step: 1 },
-      { key: 'i2', label: 'Source', value: 0, min: 0, max: 7, step: 1 },
-      { key: 'i3', label: 'Mode', value: 0, min: 0, max: 1, step: 1 },
+      { key: 'i1', label: 'Use high', value: 0, min: 0, max: 1, step: 1, toggle: true },
+      { key: 'i2', label: 'Source', value: 0, min: 0, max: 7, step: 1, options: [...SOURCE_NAMES] },
+      { key: 'i3', label: 'Mode', value: 0, min: 0, max: 1, step: 1, options: ['sum', 'max'] },
     ]);
     expect(seriesOf(def, {})[0]).toMatchObject({ color: '#ef4f5f' });
     expect(def.label({ i0: 3, i1: 0, i2: 0, i3: 0 })).toBe('Inputs 3');

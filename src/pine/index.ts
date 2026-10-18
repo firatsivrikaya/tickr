@@ -82,11 +82,13 @@ const editable = (i: InputSpec) => i.options !== undefined || (i.type !== 'color
 function numericInput(i: InputSpec): Input {
   if (i.options) {
     const at = i.options.indexOf(i.default as string | number);
-    return { key: i.key, label: i.label, value: Math.max(0, at), min: 0, max: i.options.length - 1, step: 1 };
+    const options = i.options.map(String);
+    return { key: i.key, label: i.label, value: Math.max(0, at), min: 0, max: options.length - 1, step: 1, options };
   }
-  if (i.type === 'bool') return { key: i.key, label: i.label, value: i.default ? 1 : 0, min: 0, max: 1, step: 1 };
+  if (i.type === 'bool') return { key: i.key, label: i.label, value: i.default ? 1 : 0, min: 0, max: 1, step: 1, toggle: true };
   if (i.type === 'source') {
-    return { key: i.key, label: i.label, value: Math.max(0, SOURCE_NAMES.indexOf(i.default as never)), min: 0, max: SOURCE_NAMES.length - 1, step: 1 };
+    const value = Math.max(0, SOURCE_NAMES.indexOf(i.default as never));
+    return { key: i.key, label: i.label, value, min: 0, max: SOURCE_NAMES.length - 1, step: 1, options: [...SOURCE_NAMES] };
   }
   const input: Input = { key: i.key, label: i.label, value: i.default as number };
   if (i.min !== undefined) input.min = i.min;

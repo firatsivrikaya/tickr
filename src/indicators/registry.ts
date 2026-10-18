@@ -27,6 +27,7 @@ import {
   Stoch,
   Sum,
   SuperTrend,
+  TrailingSuperTrend,
   Tema,
   TrueRange,
   Wma,
@@ -43,6 +44,10 @@ export interface Input {
   min?: number;
   max?: number;
   step?: number;
+  // An on/off switch, stored as 1 or 0.
+  toggle?: boolean;
+  // Labels of a choice, stored as the index of the one picked.
+  options?: string[];
 }
 
 export interface SeriesStyle {
@@ -146,6 +151,16 @@ const hlc3 = (c: Candle) => (c.high + c.low + c.close) / 3;
 
 const len = (value: number, label = 'Length'): Input => ({ key: 'length', label, value, min: 1, max: 1000, step: 1 });
 const num = (key: string, label: string, value: number, step = 1, min = step): Input => ({ key, label, value, min, step });
+const toggle = (key: string, label: string, on: boolean): Input => ({ key, label, value: on ? 1 : 0, min: 0, max: 1, step: 1, toggle: true });
+const choice = (key: string, label: string, options: string[], value = 0): Input => ({
+  key,
+  label,
+  value,
+  min: 0,
+  max: options.length - 1,
+  step: 1,
+  options,
+});
 
 export const seriesOf = (def: IndicatorDef, p: Params) => (typeof def.series === 'function' ? def.series(p) : def.series);
 export const defaultParams = (def: IndicatorDef): Params => Object.fromEntries(def.inputs.map((i) => [i.key, i.value]));
@@ -318,6 +333,45 @@ const TREND_AND_BANDS: IndicatorDef[] = [
           return {
             values: [dir === 1 ? line : NaN, dir === -1 ? line : NaN],
             markers: flipMarkers(before, dir, line),
+          };
+        },
+      };
+    },
+  },
+  {
+    // From the idea of Kıvanç Özbilgiç's community SuperTrend: its band rule, ATR choice, signals and highlighting.
+    id: 'supertrend-kivanc',
+    name: 'SuperTrend (Kıvanç)',
+    group: 'Trend & bands',
+    overlay: true,
+    inputs: [
+      num('atr', 'ATR length', 10),
+      num('mult', 'Multiplier', 3, 0.1),
+      choice('smoothing', 'ATR smoothing', ['Wilder (RMA)', 'Simple (SMA)']),
+      toggle('signals', 'Buy/Sell signals', true),
+      toggle('highlight', 'Trend highlighting', true),
+    ],
+    label: (p) => `SuperTrend K ${p.atr} ${p.mult}`,
+    series: [
+      { label: 'Up trend', color: UP, width: 2 },
+      { label: 'Down trend', color: DOWN, width: 2 },
+      { label: 'Price', color: UP, hidden: true },
+    ],
+    fills: [
+      { a: 2, b: 0, color: `${UP}1a` },
+      { a: 2, b: 1, color: `${DOWN}1a` },
+    ],
+    create: (p) => {
+      const st = new TrailingSuperTrend(p.atr, p.mult, p.smoothing === 1);
+      const prevTrend = new Prev();
+      return {
+        step(c, commit) {
+          const { up, dn, trend } = st.step(c, commit);
+          const before = prevTrend.step(Number.isNaN(up) ? 0 : trend, commit);
+          const line = trend === 1 ? up : dn;
+          return {
+            values: [trend === 1 ? up : NaN, trend === 1 ? NaN : dn, p.highlight ? (c.open + c.high + c.low + c.close) / 4 : NaN],
+            markers: p.signals ? flipMarkers(before, Number.isNaN(up) ? 0 : trend, line) : undefined,
           };
         },
       };

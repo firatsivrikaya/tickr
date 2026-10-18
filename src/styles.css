@@ -2052,7 +2052,7 @@ select option {
 
 .is-field {
   display: grid;
-  grid-template-columns: 1fr 100px;
+  grid-template-columns: 1fr 120px;
   align-items: center;
   gap: 10px;
 }
@@ -2077,6 +2077,19 @@ select option {
   border: 1px solid var(--border);
   border-radius: 5px;
   background: var(--bg);
+  cursor: pointer;
+}
+
+.is-toggle {
+  cursor: pointer;
+}
+
+.is-toggle input {
+  justify-self: start;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
   cursor: pointer;
 }
 

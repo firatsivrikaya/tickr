@@ -13,6 +13,7 @@ import {
   Stdev,
   Stoch,
   SuperTrend,
+  TrailingSuperTrend,
   TrueRange,
   type Bar,
   type Kernel,
@@ -92,6 +93,12 @@ export function supertrend(high: number[], low: number[], close: number[], perio
   const k = new SuperTrend(period, mult);
   const out = bars(high, low, close).map((b) => k.step(b, true));
   return { line: out.map((o) => o.line), dir: out.map((o) => o.dir) };
+}
+
+export function trailingSupertrend(high: number[], low: number[], close: number[], period: number, mult: number, simpleAtr = false) {
+  const k = new TrailingSuperTrend(period, mult, simpleAtr);
+  const out = bars(high, low, close).map((b) => k.step(b, true));
+  return { up: out.map((o) => o.up), dn: out.map((o) => o.dn), trend: out.map((o) => o.trend) };
 }
 
 export function keltner(high: number[], low: number[], close: number[], period: number, atrPeriod: number, mult: number) {

@@ -607,6 +607,48 @@ export class SuperTrend {
   }
 }
 
+// SuperTrend in the form popularised by Kıvanç Özbilgiç's community script: bands at hl2 ± mult × ATR that only
+// tighten while price stays on their side, and a trend that flips when the close crosses the *previous* bar's band
+// (Pine's ta.supertrend compares with the current one, so the two can flip a bar apart). ATR is Wilder's, or a
+// simple average of true range, which like Pine's sma(tr) waits for a previous close.
+export class TrailingSuperTrend {
+  private readonly tr: TrueRange;
+  private readonly avg: Rma | Sma;
+  private up = NaN;
+  private dn = NaN;
+  private trend = 1;
+  private prevClose = NaN;
+
+  private readonly mult: number;
+
+  constructor(period: number, mult: number, simpleAtr = false) {
+    this.mult = mult;
+    this.tr = new TrueRange(simpleAtr ? 'nan' : 'range');
+    this.avg = simpleAtr ? new Sma(period) : new Rma(period);
+  }
+
+  step(c: Bar, commit: boolean) {
+    const a = this.avg.step(this.tr.step(c, commit), commit);
+    const mid = (c.high + c.low) / 2;
+    let up = mid - this.mult * a;
+    let dn = mid + this.mult * a;
+    const up1 = Number.isNaN(this.up) ? up : this.up;
+    const dn1 = Number.isNaN(this.dn) ? dn : this.dn;
+    if (this.prevClose > up1) up = Math.max(up, up1);
+    if (this.prevClose < dn1) dn = Math.min(dn, dn1);
+    let trend = this.trend;
+    if (trend === -1 && c.close > dn1) trend = 1;
+    else if (trend === 1 && c.close < up1) trend = -1;
+    if (commit) {
+      this.up = up;
+      this.dn = dn;
+      this.trend = trend;
+      this.prevClose = c.close;
+    }
+    return { up, dn, trend };
+  }
+}
+
 // Wilder's Parabolic SAR, in TA-Lib's form: the SAR for a bar is clamped against the two prior bars'
 // range before that bar is tested for a reversal, the opening direction follows the first bar's
 // dominant directional move, and the first step clamps against that bar alone.
