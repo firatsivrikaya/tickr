@@ -5,6 +5,8 @@ import { PineSyntaxError } from './lexer.ts';
 import { detectLicence } from './licence.ts';
 import { parse } from './parser.ts';
 import { Frame, PineRuntimeError, Runtime, SOURCE_NAMES } from './runtime.ts';
+import { bucketEnd, bucketOf, parseTimeframe, type Timeframe } from './timeframes.ts';
+import { NA } from './values.ts';
 
 export interface PineError {
   line: number;
@@ -140,7 +142,8 @@ const asError = (e: unknown): PineError =>
     ? { line: e.line, column: e.column, message: e.message }
     : { line: 1, column: 1, message: e instanceof Error ? e.message : String(e) };
 
-function createStudy(script: ReturnType<typeof parse>, meta: Program, p: Params, ctx: ComputeContext): PineStudy {
+// One run of the compiled script over a series of bars.
+function instance(script: ReturnType<typeof parse>, meta: Program, p: Params, ctx: ComputeContext) {
   const rt = new Runtime(ctx);
   const program = build(script, rt);
   rt.setup(
@@ -148,7 +151,78 @@ function createStudy(script: ReturnType<typeof parse>, meta: Program, p: Params,
     program.series.length,
     program.history,
   );
+  rt.secured = new Array<unknown>(program.securities).fill(NA);
   const root = new Frame(program.layout);
+  return {
+    rt,
+    program,
+    run(c: Candle, commit: boolean) {
+      rt.begin(c, commit);
+      root.enter(rt);
+      program.run(root);
+      rt.end();
+    },
+  };
+}
+
+// A run on a higher timeframe, fed bars it builds from the chart's. As on TradingView's history, a value shows once
+// its bar has closed (on the chart bar that closes it, where that is known), so nothing repaints; with lookahead the
+// developing bar's value shows, which is what `expression[1]` with lookahead relies on.
+function higherTimeframe(script: ReturnType<typeof parse>, meta: Program, p: Params, ctx: ComputeContext, frame: Timeframe) {
+  const run = instance(script, meta, p, { ...ctx, intervalMs: frame.ms });
+  let bucket = NaN;
+  let forming: Candle | null = null;
+  let confirmed: unknown[] = run.rt.secured.slice();
+  let closing = false;
+  let seen = -1;
+  return (call: number, lookahead: boolean, step: number, bar: Candle, commit: boolean) => {
+    if (seen !== step) {
+      seen = step;
+      const b = bucketOf(frame, bar.time, ctx);
+      // The previous bar is complete once a chart bar of the next one arrives, even as a preview: none of its own
+      // chart bars can change any more.
+      if (forming && b !== bucket) {
+        run.run(forming, true);
+        confirmed = run.rt.secured.slice();
+        forming = null;
+      }
+      const start = frame.unit === 'S' || frame.unit === 'm' ? b * frame.ms : bar.time;
+      const next: Candle = forming
+        ? {
+            time: forming.time,
+            open: forming.open,
+            high: Math.max(forming.high, bar.high),
+            low: Math.min(forming.low, bar.low),
+            close: bar.close,
+            volume: forming.volume + bar.volume,
+          }
+        : { ...bar, time: start };
+      if (commit) {
+        forming = next;
+        bucket = b;
+      }
+      run.run(next, false);
+      const end = bucketEnd(frame, b);
+      closing = end !== null && bar.time + ctx.intervalMs >= end;
+    }
+    return lookahead || closing ? run.rt.secured[call] : confirmed[call];
+  };
+}
+
+function createStudy(script: ReturnType<typeof parse>, meta: Program, p: Params, ctx: ComputeContext): PineStudy {
+  const main = instance(script, meta, p, ctx);
+  const { rt, program } = main;
+  const higher = new Map<string, ReturnType<typeof higherTimeframe> | null>();
+  let step = 0;
+  rt.higherTimeframe = (call, tf, lookahead) => {
+    let read = higher.get(tf);
+    if (read === undefined) {
+      const frame = parseTimeframe(tf);
+      read = frame && frame.ms > ctx.intervalMs ? higherTimeframe(script, meta, p, ctx, frame) : null;
+      higher.set(tf, read);
+    }
+    return read ? read(call, lookahead, step, rt.bar, rt.commit) : NA;
+  };
   const bar: StudyBar = { values: rt.values };
   const study: PineStudy = {
     error: null,
@@ -158,11 +232,9 @@ function createStudy(script: ReturnType<typeof parse>, meta: Program, p: Params,
         bar.markers = undefined;
         return bar;
       }
+      step++;
       try {
-        rt.begin(c, commit);
-        root.enter(rt);
-        program.run(root);
-        rt.end();
+        main.run(c, commit);
       } catch (e) {
         study.error = asError(e);
         rt.values.fill(NaN);

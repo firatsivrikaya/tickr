@@ -143,6 +143,10 @@ export class Runtime {
   values: number[] = [];
   colors: (string | undefined)[] = [];
   markers = NO_MARKERS;
+  // What this run's security() calls returned this bar, by call, for a run on a lower timeframe to read.
+  secured: unknown[] = [];
+  // On the chart's own run: answers security() calls for higher timeframes.
+  higherTimeframe: ((call: number, timeframe: string, lookahead: boolean) => unknown) | null = null;
   private readonly barRings = new Map<string, Ring>();
   private seed = 1;
   private committedSeed = 1;
@@ -169,6 +173,7 @@ export class Runtime {
     this.seed = this.committedSeed;
     this.values.fill(NaN);
     this.colors.fill(undefined);
+    this.secured.fill(NA);
     this.markers = NO_MARKERS;
   }
 

@@ -3,6 +3,7 @@ import type { Block, Expr, Pos, Script, Stmt } from './ast.ts';
 import type { Builtin, BuiltinValue } from './builtins.ts';
 import { PineSyntaxError } from './lexer.ts';
 import { FUNCTIONS, STYLE_NAMESPACES, VALUES, timeframePeriod } from './lib.ts';
+import { parseTimeframe, sameTimeframe, type Timeframe } from './timeframes.ts';
 import { Frame, MAX_WORK, PineArray, PineRuntimeError, SOURCE_NAMES, TOO_MUCH_WORK, newLayout, type Layout, type Ring, type Runtime } from './runtime.ts';
 import { NA, PALETTE, isNa, num, parseColor, toText, truthy, withTransparency } from './values.ts';
 
@@ -44,6 +45,7 @@ export interface Program {
   fills: Fill[];
   barColors: number | null;
   backgrounds: number[];
+  securities: number;
   alerts: AlertSpec[];
   errors: Diagnostic[];
   warnings: Diagnostic[];
@@ -305,6 +307,7 @@ class Compiler {
       fills: [],
       barColors: null,
       backgrounds: [],
+      securities: 0,
       alerts: [],
       errors: [],
       warnings: [],
@@ -1438,42 +1441,61 @@ class Compiler {
     return null;
   }
 
-  // Only this chart's own symbol and timeframe are at hand: they are read directly, and Heikin Ashi candles of the
-  // chart's timeframe are built bar by bar. Anything else gives na, so the rest of the script still runs.
+  // This chart's symbol on its own timeframe is read directly, with Heikin Ashi candles built bar by bar. A higher
+  // timeframe is answered by a second run of the script on that timeframe's bars, which records what this call
+  // returns there. Other symbols and lower timeframes give na, so the rest of the script still runs.
   private security(e: CallExpr, scope: Scope): Fn {
     const { fns, exprs } = this.bind('security', SECURITY_PARAMS, e, scope);
     const [symbol, timeframe, expression] = fns;
     if (!symbol || !timeframe || !expression) return fail('security() needs a symbol, a timeframe and an expression', e.pos);
-    this.warn('Only this chart’s own symbol and timeframe can be requested; other requests give na', e.pos);
+    this.warn('Only this chart’s symbol can be requested, on its own or a higher timeframe; anything else gives na', e.pos);
     const read = exprs[2];
     const price = read?.kind === 'ident' && HEIKIN_ASHI_PRICES.has(read.name) ? read.name : null;
+    const lookahead = this.constString(fns[4], '') === 'barmerge.lookahead_on';
     const site = scope.layout.sites++;
+    const call = this.program.securities++;
     const { rt } = this;
+    let mine: Timeframe | null | undefined;
+    const own = (tf: unknown) => {
+      if (isNa(tf) || tf === '') return true;
+      mine ??= parseTimeframe(timeframePeriod(rt.ctx.intervalMs));
+      const theirs = parseTimeframe(toText(tf));
+      return !!mine && !!theirs && sameTimeframe(mine, theirs);
+    };
     return (f) => {
       const tf = timeframe(f);
-      if (!(isNa(tf) || tf === '' || tf === timeframePeriod(rt.ctx.intervalMs))) return NA;
       const sym = symbol(f);
-      if (isNa(sym) || sym === '') return expression(f);
-      if (sym !== HEIKIN_ASHI || price === null) return NA;
-      let ha = f.sites[site] as { open: number; close: number } | undefined;
-      if (ha === undefined) f.sites[site] = ha = { open: NaN, close: NaN };
-      const b = rt.bar;
-      const close = (b.open + b.high + b.low + b.close) / 4;
-      const open = Number.isNaN(ha.open) ? (b.open + b.close) / 2 : (ha.open + ha.close) / 2;
-      if (rt.commit) {
-        ha.open = open;
-        ha.close = close;
-      }
-      const high = Math.max(b.high, open, close);
-      const low = Math.min(b.low, open, close);
-      if (price === 'open') return open;
-      if (price === 'high') return high;
-      if (price === 'low') return low;
-      if (price === 'hl2') return (high + low) / 2;
-      if (price === 'hlc3') return (high + low + close) / 3;
-      if (price === 'ohlc4') return (open + high + low + close) / 4;
-      return close;
+      const chartSymbol = isNa(sym) || sym === '' || sym === HEIKIN_ASHI;
+      if (!chartSymbol) return NA;
+      if (!own(tf)) return rt.higherTimeframe ? rt.higherTimeframe(call, toText(tf), lookahead) : NA;
+      const value = this.ownTimeframe(f, sym, price, site, expression);
+      rt.secured[call] = value;
+      return value;
     };
+  }
+
+  private ownTimeframe(f: Frame, sym: unknown, price: string | null, site: number, expression: Fn): unknown {
+    if (isNa(sym) || sym === '') return expression(f);
+    if (price === null) return NA;
+    const { rt } = this;
+    let ha = f.sites[site] as { open: number; close: number } | undefined;
+    if (ha === undefined) f.sites[site] = ha = { open: NaN, close: NaN };
+    const b = rt.bar;
+    const close = (b.open + b.high + b.low + b.close) / 4;
+    const open = Number.isNaN(ha.open) ? (b.open + b.close) / 2 : (ha.open + ha.close) / 2;
+    if (rt.commit) {
+      ha.open = open;
+      ha.close = close;
+    }
+    const high = Math.max(b.high, open, close);
+    const low = Math.min(b.low, open, close);
+    if (price === 'open') return open;
+    if (price === 'high') return high;
+    if (price === 'low') return low;
+    if (price === 'hl2') return (high + low) / 2;
+    if (price === 'hlc3') return (high + low + close) / 3;
+    if (price === 'ohlc4') return (open + high + low + close) / 4;
+    return close;
   }
 
   private alertcondition(e: CallExpr, scope: Scope): Fn {

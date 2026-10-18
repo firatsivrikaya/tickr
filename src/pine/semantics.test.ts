@@ -254,9 +254,38 @@ describe('security', () => {
     const sma = series(`${V5}plot(ta.sma(close, 3))`, candles)[0];
     expect(out('syminfo.tickerid, timeframe.period')).toEqual(sma);
     expect(out('syminfo.tickerid, ""')).toEqual(sma);
-    expect(out('syminfo.tickerid, "240"').every(Number.isNaN)).toBe(true);
     expect(out('"BINANCE:ETHUSDT", timeframe.period').every(Number.isNaN)).toBe(true);
     expect(series('//@version=4\nstudy("t")\nplot(security(syminfo.tickerid, "", sma(close, 3)))', candles)[0]).toEqual(sma);
+  });
+
+  it('runs the script on a higher timeframe, showing a value once its bar has closed', () => {
+    // Hourly bars from midnight UTC: hours 0–3 make the first 4h bar, which closes with hour 3.
+    const closes = candles.map((c) => c.close);
+    const [c4, sma4, prev4, daily, lower] = series(
+      `${V5}plot(request.security(syminfo.tickerid, "240", close))
+plot(request.security(syminfo.tickerid, "240", ta.sma(close, 2)))
+plot(request.security(syminfo.tickerid, "240", close[1], lookahead = barmerge.lookahead_on))
+plot(request.security(syminfo.tickerid, "D", close))
+plot(request.security(syminfo.tickerid, "15", close))`,
+      candles,
+    );
+    const htfClose = (k: number) => closes[4 * k + 3];
+    candles.forEach((_, i) => {
+      const k = Math.floor(i / 4);
+      const shown = i % 4 === 3 ? k : k - 1;
+      expect(c4[i]).toBe(shown >= 0 ? htfClose(shown) : NaN);
+      if (shown >= 1) expect(sma4[i]).toBeCloseTo((htfClose(shown) + htfClose(shown - 1)) / 2, 9);
+      else expect(sma4[i]).toBeNaN();
+      expect(prev4[i]).toBe(k >= 1 ? htfClose(k - 1) : NaN);
+      const day = Math.floor(i / 24);
+      expect(daily[i]).toBe(day >= 1 ? closes[24 * day - 1] : NaN);
+    });
+    expect(lower.every(Number.isNaN)).toBe(true);
+  });
+
+  it('gives the same higher-timeframe values streaming as when recomputed', () => {
+    const def = script(`${V5}plot(request.security(syminfo.tickerid, "240", ta.ema(close, 3)))\nplot(request.security(syminfo.tickerid, "D", high))`).def('mtf');
+    expectStreamingMatches(def, candles, 30);
   });
 
   it('builds Heikin Ashi candles of this chart, also inside previews of the forming bar', () => {
@@ -391,7 +420,9 @@ describe('errors', () => {
     expect(at('//@version=5\nstrategy("s")')[0]).toEqual([2, 1, expect.stringContaining('Strategies')]);
     expect(at(`${V5}m = matrix.new<float>(2, 2)`)[0]).toEqual([3, 5, 'matrix.* isn’t supported']);
     const r = compile(`${V5}x = request.security(syminfo.tickerid, "D", close)\nplot(x)`);
-    expect(r.ok && r.script.warnings.map((w) => w.message)).toEqual(['Only this chart’s own symbol and timeframe can be requested; other requests give na']);
+    expect(r.ok && r.script.warnings.map((w) => w.message)).toEqual([
+      'Only this chart’s symbol can be requested, on its own or a higher timeframe; anything else gives na',
+    ]);
     expect(at(`${V5}if close > 0\n    plot(close)`)[0]).toEqual([4, 5, 'plot() can only be called in the global scope']);
   });
 
