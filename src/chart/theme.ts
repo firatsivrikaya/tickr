@@ -1,6 +1,7 @@
 export interface Theme {
   background: string;
   grid: string;
+  extendedHours: string;
   border: string;
   text: string;
   textMuted: string;
@@ -23,6 +24,7 @@ export interface Theme {
 export const darkTheme: Theme = {
   background: '#0e1116',
   grid: 'rgba(160, 174, 192, 0.07)',
+  extendedHours: 'rgba(106, 160, 255, 0.05)',
   border: '#232833',
   text: '#c3c9d4',
   textMuted: '#7a8394',
@@ -45,6 +47,7 @@ export const darkTheme: Theme = {
 export const lightTheme: Theme = {
   background: '#ffffff',
   grid: 'rgba(30, 41, 59, 0.06)',
+  extendedHours: 'rgba(31, 90, 214, 0.045)',
   border: '#e3e6eb',
   text: '#2a3140',
   textMuted: '#6b7383',

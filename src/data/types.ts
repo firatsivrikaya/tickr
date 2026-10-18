@@ -22,6 +22,14 @@ export interface Ticker {
 
 export type ConnectionState = 'connecting' | 'open' | 'closed';
 
+// One trading day: extended hours run from preOpen to open and from close to postClose.
+export interface TradingSession {
+  preOpen: number;
+  open: number;
+  close: number;
+  postClose: number;
+}
+
 export type FeedErrorKind = 'not-found' | 'network' | 'unavailable';
 
 export class FeedError extends Error {
@@ -39,6 +47,8 @@ export const feedErrorKind = (err: unknown): FeedErrorKind =>
 export interface DataFeed {
   fetchCandles(symbol: string, interval: Interval, opts?: { endTime?: number; limit?: number }): Promise<Candle[]>;
   supportsInterval?(symbol: string, interval: Interval): boolean;
+  // Trading days overlapping [from, to], or null for a market that never closes.
+  sessions?(symbol: string, from: number, to: number): Promise<TradingSession[] | null>;
   subscribeCandles(
     symbol: string,
     interval: Interval,

@@ -1,7 +1,16 @@
-import type { StockStatus, WireAsset, WireBar, WireQuote, WireTrade } from '../../shared/stocks';
+import type { StockStatus, WireAsset, WireBar, WireQuote, WireSession, WireTrade } from '../../shared/stocks';
 import { TradeAggregator } from './aggregate';
+import { newYorkTime } from './sessions';
 import { symbolId, tickerOf, type SymbolInfo } from './symbols';
-import { FeedError, type Candle, type ConnectionState, type DataFeed, type Interval, type Ticker } from './types';
+import {
+  FeedError,
+  type Candle,
+  type ConnectionState,
+  type DataFeed,
+  type Interval,
+  type Ticker,
+  type TradingSession,
+} from './types';
 
 async function json<T>(res: Response): Promise<T> {
   if (res.ok) return (await res.json()) as T;
@@ -18,7 +27,35 @@ export interface StockProblem {
 export class StocksFeed implements DataFeed {
   private statusRequest: Promise<StockStatus> | null = null;
 
+  private readonly calendars = new Map<number, Promise<TradingSession[]>>();
+
   constructor(private readonly base = '/api/us') {}
+
+  async sessions(_symbol: string, from: number, to: number) {
+    const first = new Date(from).getUTCFullYear();
+    const last = new Date(to).getUTCFullYear();
+    const years = await Promise.all(Array.from({ length: last - first + 1 }, (_, i) => this.calendar(first + i)));
+    return years.flat().filter((s) => s.postClose >= from && s.preOpen <= to);
+  }
+
+  private calendar(year: number) {
+    let days = this.calendars.get(year);
+    if (!days) {
+      days = fetch(`${this.base}/calendar?year=${year}`)
+        .then((r) => json<WireSession[]>(r))
+        .then((list) =>
+          list.map((s) => ({
+            preOpen: newYorkTime(s.d, s.pre),
+            open: newYorkTime(s.d, s.o),
+            close: newYorkTime(s.d, s.c),
+            postClose: newYorkTime(s.d, s.post),
+          })),
+        );
+      days.catch(() => this.calendars.delete(year));
+      this.calendars.set(year, days);
+    }
+    return days;
+  }
 
   status(fresh = false) {
     if (fresh) this.statusRequest = null;

@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest';
+import { marketState } from './marketHours';
+import { newYorkTime } from './sessions';
+import type { TradingSession } from './types';
+
+const day = (d: string, close = '16:00', post = '20:00'): TradingSession => ({
+  preOpen: newYorkTime(d, '04:00'),
+  open: newYorkTime(d, '09:30'),
+  close: newYorkTime(d, close),
+  postClose: newYorkTime(d, post),
+});
+
+// Thanksgiving week 2026: Wednesday normal, Thursday closed, Friday closes early, then Monday.
+const sessions = [day('2026-11-25'), day('2026-11-27', '13:00', '17:00'), day('2026-11-30')];
+const at = (d: string, t: string) => newYorkTime(d, t);
+
+describe('newYorkTime', () => {
+  it('converts New York wall time across daylight saving', () => {
+    expect(newYorkTime('2026-07-01', '09:30')).toBe(Date.UTC(2026, 6, 1, 13, 30));
+    expect(newYorkTime('2026-12-01', '09:30')).toBe(Date.UTC(2026, 11, 1, 14, 30));
+  });
+});
+
+describe('marketState', () => {
+  it('walks through pre-market, regular hours and after hours', () => {
+    expect(marketState(sessions, at('2026-11-25', '08:00'))).toEqual({
+      phase: 'pre',
+      changesAt: at('2026-11-25', '09:30'),
+      nextOpen: at('2026-11-25', '09:30'),
+    });
+    expect(marketState(sessions, at('2026-11-25', '12:00'))).toEqual({
+      phase: 'open',
+      changesAt: at('2026-11-25', '16:00'),
+      nextOpen: at('2026-11-27', '09:30'),
+    });
+    expect(marketState(sessions, at('2026-11-25', '17:00')).phase).toBe('post');
+  });
+
+  it('is closed over the holiday and points at the next open', () => {
+    expect(marketState(sessions, at('2026-11-26', '12:00'))).toEqual({
+      phase: 'closed',
+      changesAt: at('2026-11-27', '04:00'),
+      nextOpen: at('2026-11-27', '09:30'),
+    });
+  });
+
+  it('follows early closes', () => {
+    expect(marketState(sessions, at('2026-11-27', '13:30'))).toEqual({
+      phase: 'post',
+      changesAt: at('2026-11-27', '17:00'),
+      nextOpen: at('2026-11-30', '09:30'),
+    });
+    expect(marketState(sessions, at('2026-11-28', '10:00')).nextOpen).toBe(at('2026-11-30', '09:30'));
+  });
+
+  it('reports no next open past the end of the calendar', () => {
+    expect(marketState(sessions, at('2026-12-01', '21:00'))).toEqual({ phase: 'closed', changesAt: null, nextOpen: null });
+  });
+});

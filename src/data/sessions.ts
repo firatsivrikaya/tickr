@@ -38,6 +38,14 @@ export function newYorkWeekStart(t: number) {
   return monday - newYorkOffset(monday + 4 * HOUR);
 }
 
+// A New York wall-clock time on a given date ('2026-11-27', '09:30') as a UTC timestamp.
+export function newYorkTime(date: string, hhmm: string) {
+  const [y, m, d] = date.split('-').map(Number);
+  const [hh, mm] = hhmm.split(':').map(Number);
+  const local = Date.UTC(y, m - 1, d, hh, mm);
+  return local - newYorkOffset(local + 4 * HOUR);
+}
+
 export function newYorkMonthStart(t: number) {
   const local = new Date(t + newYorkOffset(t));
   const first = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), 1);

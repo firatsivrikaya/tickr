@@ -1,4 +1,4 @@
-import type { Candle } from '../data/types';
+import type { Candle, TradingSession } from '../data/types';
 import { utcDay } from '../data/sessions';
 import {
   defaultParams,
@@ -121,6 +121,7 @@ type Region = { kind: 'plot'; scale: PriceScale } | { kind: 'priceAxis'; scale: 
 
 // Below this plot width the full OHLC line wraps over the candles, so the legend keeps only close and change.
 const COMPACT_LEGEND_WIDTH = 480;
+const DAY_MS = 86_400_000;
 const TIME_AXIS_H = 28;
 const FONT_FAMILY = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 const FONT = `11px ${FONT_FAMILY}`;
@@ -176,6 +177,7 @@ export class Chart {
   private transient: TwoPoint | null = null;
   private magnet = false;
   private alertLines: AlertLine[] = [];
+  private sessions: TradingSession[] | null = null;
   private comparisons: Comparison[] = [];
   private readonly profiles = new Map<string, { key: string; profile: VolumeProfile | null }>();
   private picking: ((index: number) => void) | null = null;
@@ -537,6 +539,11 @@ export class Chart {
     ctx.lineWidth = 1;
   }
 
+  setSessions(sessions: TradingSession[] | null) {
+    this.sessions = sessions;
+    this.invalidate();
+  }
+
   setAlertLines(lines: AlertLine[]) {
     if (this.drag?.kind === 'alert') return;
     this.alertLines = lines.map((l) => ({ ...l }));
@@ -841,6 +848,7 @@ export class Chart {
     this.autoscale(from, to);
     this.renderCorner();
 
+    this.drawExtendedHours(from, to);
     const timeTicks = this.timeTicks(from, to);
     this.timeLabels = timeTicks;
     ctx.strokeStyle = theme.grid;
@@ -1480,6 +1488,38 @@ export class Chart {
       const y = this.main.y(last.close);
       if (y >= this.main.top && y <= this.main.top + this.main.height) {
         this.axisTag(this.mainLabel(last.close), y, last.close >= last.open ? theme.up : theme.down, '#fff');
+      }
+    }
+  }
+
+  // Shades bars that open outside regular trading hours, one rectangle per run of consecutive bars.
+  private drawExtendedHours(from: number, to: number) {
+    const sessions = this.sessions;
+    if (!sessions?.length || this.context.intervalMs >= DAY_MS) return;
+    const { ctx, candles } = this;
+    const half = this.time.barSpacing / 2;
+    let lo = 0;
+    let hi = sessions.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (sessions[mid].close <= candles[from].time) lo = mid + 1;
+      else hi = mid;
+    }
+    ctx.fillStyle = this.theme.extendedHours;
+    let k = lo;
+    let runStart = -1;
+    for (let i = from; i <= to + 1; i++) {
+      let extended = false;
+      if (i <= to) {
+        const t = candles[i].time;
+        while (k < sessions.length && sessions[k].close <= t) k++;
+        extended = k >= sessions.length || t < sessions[k].open;
+      }
+      if (extended && runStart < 0) runStart = i;
+      else if (!extended && runStart >= 0) {
+        const left = Math.max(0, this.time.x(runStart) - half);
+        ctx.fillRect(left, 0, Math.min(this.plotW, this.time.x(i - 1) + half) - left, this.plotH);
+        runStart = -1;
       }
     }
   }

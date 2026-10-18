@@ -1,4 +1,4 @@
-import { TIMEFRAMES, type WireAsset, type WireBar, type WireQuote } from '../shared/stocks.ts';
+import { TIMEFRAMES, type WireAsset, type WireBar, type WireQuote, type WireSession } from '../shared/stocks.ts';
 import { newYorkDay } from '../src/data/sessions.ts';
 import type { StockConfig } from './config.ts';
 import { HttpError } from './http.ts';
@@ -26,6 +26,24 @@ export interface RawSnapshot {
   dailyBar?: RawBar;
   prevDailyBar?: RawBar;
 }
+
+interface RawCalendarDay {
+  date: string;
+  open: string;
+  close: string;
+  session_open: string;
+  session_close: string;
+}
+
+const hhmm = (t: string) => (t.includes(':') ? t : `${t.slice(0, 2)}:${t.slice(2)}`);
+
+export const toSession = (day: RawCalendarDay): WireSession => ({
+  d: day.date,
+  pre: hhmm(day.session_open),
+  o: hhmm(day.open),
+  c: hhmm(day.close),
+  post: hhmm(day.session_close),
+});
 
 interface RawAsset {
   symbol: string;
@@ -66,6 +84,7 @@ export class AlpacaClient {
   private readonly config: StockConfig;
   private assets: { at: number; list: WireAsset[] } | null = null;
   private assetsRequest: Promise<WireAsset[]> | null = null;
+  private readonly calendars = new Map<number, { at: number; days: Promise<WireSession[]> }>();
 
   constructor(config: StockConfig) {
     this.config = config;
@@ -147,6 +166,18 @@ export class AlpacaClient {
       .sort((a, b) => a[0] - b[0] || a[1].s.length - b[1].s.length || a[1].s.localeCompare(b[1].s))
       .slice(0, 50)
       .map(([, a]) => a);
+  }
+
+  // A whole year per request: the calendar only changes when exchanges announce holidays, so a day-old copy is fine.
+  calendar(year: number): Promise<WireSession[]> {
+    const cached = this.calendars.get(year);
+    if (cached && Date.now() - cached.at < 24 * 60 * MINUTE) return cached.days;
+    const days = this.get<RawCalendarDay[]>(`${this.config.tradingUrl}/v2/calendar?start=${year}-01-01&end=${year}-12-31`).then(
+      (raw) => raw.map(toSession),
+    );
+    days.catch(() => this.calendars.delete(year));
+    this.calendars.set(year, { at: Date.now(), days });
+    return days;
   }
 
   // Loads the asset list ahead of the first search, which would otherwise wait over a second for it.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mergeRecent, previousClose } from './alpaca.ts';
+import { mergeRecent, previousClose, toSession } from './alpaca.ts';
 import { allocate, pollInterval, type Listener } from './hub.ts';
 
 const listener = (chart: string[], watch: string[]): Listener => ({ chart: new Set(chart), watch: new Set(watch), send: () => {} });
@@ -51,5 +51,17 @@ describe('previous close', () => {
     const premarket = { p: 102, t: '2026-10-16T10:00:00Z' };
     const snapshot = { dailyBar: daily('2026-10-15T04:00:00Z', 99), prevDailyBar: daily('2026-10-14T04:00:00Z', 98), latestTrade: premarket };
     expect(previousClose(snapshot, now)).toBe(99);
+  });
+});
+
+describe('trading calendar', () => {
+  it('normalises Alpaca calendar days, including early closes', () => {
+    expect(toSession({ date: '2026-11-27', open: '09:30', close: '13:00', session_open: '0400', session_close: '1700' })).toEqual({
+      d: '2026-11-27',
+      pre: '04:00',
+      o: '09:30',
+      c: '13:00',
+      post: '17:00',
+    });
   });
 });

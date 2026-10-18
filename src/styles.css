@@ -302,6 +302,37 @@ select option {
   background: var(--down);
 }
 
+.market {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+  flex: none;
+}
+
+.market[hidden] {
+  display: none;
+}
+
+.market i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.market.open i {
+  background: var(--up);
+}
+
+.market.pre i,
+.market.post i {
+  background: #e0a030;
+}
+
 .menu {
   position: absolute;
   z-index: 10;
@@ -1920,6 +1951,7 @@ select option {
   }
   .brand,
   .status span,
+  .market,
   .toolbar > .sep,
   .ind-label,
   #intervals,

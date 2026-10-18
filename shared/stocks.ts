@@ -20,6 +20,16 @@ export interface WireQuote {
   pc: number;
 }
 
+// One trading day in New York local time: date, then pre-market start, regular open, regular close and
+// after-hours end as HH:MM.
+export interface WireSession {
+  d: string;
+  pre: string;
+  o: string;
+  c: string;
+  post: string;
+}
+
 export interface WireAsset {
   s: string;
   n: string;

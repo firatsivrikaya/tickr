@@ -13,6 +13,11 @@ export class CompositeFeed implements DataFeed {
     return this.feedFor(symbol).fetchCandles(symbol, interval, opts);
   }
 
+  sessions(symbol: string, from: number, to: number) {
+    const feed = this.feedFor(symbol);
+    return feed.sessions ? feed.sessions(symbol, from, to) : Promise.resolve(null);
+  }
+
   supportsInterval(symbol: string, interval: Interval) {
     return this.feedFor(symbol).supportsInterval?.(symbol, interval) ?? true;
   }

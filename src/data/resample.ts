@@ -193,6 +193,10 @@ export class ResamplingFeed implements DataFeed {
     };
   }
 
+  sessions(symbol: string, from: number, to: number) {
+    return this.inner.sessions ? this.inner.sessions(symbol, from, to) : Promise.resolve(null);
+  }
+
   subscribeTickers(symbols: string[], onTick: (t: Ticker) => void) {
     return this.inner.subscribeTickers(symbols, onTick);
   }

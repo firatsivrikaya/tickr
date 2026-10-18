@@ -6,7 +6,15 @@ import { newYorkDay, utcDay } from './data/sessions';
 import type { StocksFeed } from './data/stocks';
 import { parseSymbol } from './data/symbols';
 import { intervalLabel, intervalMs, intervalUnit } from './data/intervals';
-import { FeedError, feedErrorKind, type Candle, type ConnectionState, type DataFeed, type Interval } from './data/types';
+import {
+  FeedError,
+  feedErrorKind,
+  type Candle,
+  type ConnectionState,
+  type DataFeed,
+  type Interval,
+  type TradingSession,
+} from './data/types';
 import type { ComputeContext, IndicatorInstance } from './indicators/registry';
 import { loadDrawings, type PaneSettings } from './store';
 import { canvasBlob, copyImage, download, fileStem, toCsv } from './export';
@@ -40,6 +48,7 @@ export interface PaneHost {
   onAlertMove(id: string, price: number): void;
   onCrosshair(pane: Pane, time: number | null): void;
   onReplayChange(pane: Pane): void;
+  onSessions(pane: Pane): void;
   alertLines(symbol: string): AlertLine[];
   connectStocks(): void;
   searchSymbol(query: string): void;
@@ -52,6 +61,7 @@ export class Pane {
   readonly chart: Chart;
   readonly replay: Replay;
   status: PaneStatus = 'connecting';
+  sessions: TradingSession[] | null = null;
   canUndo = false;
   canRedo = false;
   private readonly errorEl: HTMLElement;
@@ -197,6 +207,8 @@ export class Pane {
     this.historyDone = false;
     this.backfilling = false;
     this.showError(null);
+    this.sessions = null;
+    this.chart.setSessions(null);
     this.setStatus('connecting');
     const { ticker, exchange, market } = parseSymbol(symbol);
     const label = intervalLabel(interval);
@@ -221,6 +233,7 @@ export class Pane {
         candles[candles.length - 1],
       );
       void this.loadComparisons();
+      void this.loadSessions(token);
     } catch (err) {
       if (token !== this.loadToken) return;
       const problem = market === 'us' ? await this.host.stocks.problem() : null;
@@ -276,6 +289,17 @@ export class Pane {
     this.chart.setComparisonHidden(id, !!this.settings.comparisons.find((c) => c.id === id)?.hidden);
   }
 
+  private async loadSessions(token: number) {
+    const { feed } = this.host;
+    const first = this.chart.firstCandle();
+    if (!feed.sessions || !first) return;
+    const sessions = await feed.sessions(this.settings.symbol, first.time, Date.now() + 14 * 86_400_000).catch(() => null);
+    if (token !== this.loadToken || !sessions) return;
+    this.sessions = sessions;
+    this.chart.setSessions(sessions);
+    this.host.onSessions(this);
+  }
+
   private setStatus(state: PaneStatus) {
     this.status = state;
     this.host.onStatus(this);
@@ -321,6 +345,7 @@ export class Pane {
       if (token !== this.loadToken) return;
       if (older.length === 0) this.historyDone = true;
       this.chart.prependData(older);
+      if (this.sessions) void this.loadSessions(token);
       void this.loadComparisonHistory(older[0]?.time, token);
       this.historyBusy = false;
     } catch {

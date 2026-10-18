@@ -11,10 +11,11 @@ import {
   type DrawingStyle,
   type Tool,
 } from './chart/drawings';
-import { formatPrice, pricePrecision } from './chart/format';
+import { formatDuration, formatPrice, pricePrecision } from './chart/format';
 import type { LegendAction } from './chart/legend';
 import { darkTheme, lightTheme } from './chart/theme';
 import { createFeeds } from './data/feeds';
+import { marketState } from './data/marketHours';
 import { intervalLabel, intervalMs, intervalName, parseInterval, type Interval } from './data/intervals';
 import { parseSymbol, qualify } from './data/symbols';
 import { defaultParams, indicatorById, type IndicatorInstance } from './indicators/registry';
@@ -109,6 +110,9 @@ const host: PaneHost = {
   activate: (pane) => activate(pane),
   onStatus: (pane) => {
     if (pane === active()) renderStatus();
+  },
+  onSessions: (pane) => {
+    if (pane === active()) renderMarket();
   },
   onTitle: (pane, c) => {
     if (pane === active()) document.title = `${parseSymbol(pane.symbol).ticker} ${formatPrice(c.close, pricePrecision(c.close))} · tickr`;
@@ -369,6 +373,27 @@ function renderStatus() {
     s === 'open' ? 'Live' : s === 'connecting' ? 'Connecting' : s === 'unavailable' ? 'No data' : 'Offline';
 }
 
+const MARKET_LABELS = { open: 'Open', pre: 'Pre-market', post: 'After hours', closed: 'Closed' } as const;
+
+function renderMarket() {
+  const el = $('#market');
+  const sessions = active()?.sessions;
+  el.hidden = !sessions;
+  if (!sessions) return;
+  const now = Date.now();
+  const { phase, changesAt, nextOpen } = marketState(sessions, now);
+  const until = (t: number | null) => (t === null ? '' : formatDuration(Math.max(0, t - now)));
+  const detail =
+    phase === 'open' ? `closes in ${until(changesAt)}` : nextOpen !== null ? `opens in ${until(nextOpen)}` : '';
+  el.className = `market ${phase}`;
+  el.querySelector('span')!.textContent = detail ? `${MARKET_LABELS[phase]} · ${detail}` : MARKET_LABELS[phase];
+  el.title =
+    phase === 'pre' || phase === 'post'
+      ? `Extended hours trading. ${phase === 'pre' ? 'Regular session opens' : 'Extended hours end'} in ${until(changesAt)}.`
+      : `US market ${phase === 'open' ? 'open' : 'closed'}`;
+}
+setInterval(renderMarket, 30_000);
+
 function renderUndo() {
   $<HTMLButtonElement>('#undo').disabled = !active().canUndo;
   $<HTMLButtonElement>('#redo').disabled = !active().canRedo;
@@ -380,6 +405,7 @@ function renderToolbar() {
   renderIntervals();
   chartTypeEl.value = pane.settings.chartType;
   renderStatus();
+  renderMarket();
   renderUndo();
   renderTools('cursor');
   press($('#replay-btn'), pane.replay.active);
