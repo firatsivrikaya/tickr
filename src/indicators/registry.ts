@@ -115,6 +115,7 @@ export interface IndicatorDef {
   levels?: number[];
   fills?: Fill[];
   autoscale?: boolean;
+  profile?: boolean;
   create(p: Params, ctx: ComputeContext): Study;
 }
 
@@ -1025,6 +1026,21 @@ const VOLUME: IndicatorDef[] = [
   },
 ];
 
+const PROFILES: IndicatorDef[] = [
+  {
+    id: 'vrvp',
+    name: 'Volume Profile (visible range)',
+    group: 'Volume',
+    overlay: true,
+    inputs: [num('rows', 'Rows', 24), num('valueArea', 'Value area %', 70), num('width', 'Width %', 30)],
+    label: (p) => `VRVP ${p.rows} ${p.valueArea}`,
+    series: [],
+    autoscale: false,
+    profile: true,
+    create: () => ({ step: () => ({ values: [] }) }),
+  },
+];
+
 const VOLATILITY: IndicatorDef[] = [
   {
     id: 'atr',
@@ -1166,7 +1182,7 @@ const LEVELS: IndicatorDef[] = [
   },
 ];
 
-export const INDICATORS: IndicatorDef[] = [...MOVING_AVERAGES, ...TREND_AND_BANDS, ...MOMENTUM, ...VOLUME, ...VOLATILITY, ...LEVELS];
+export const INDICATORS: IndicatorDef[] = [...MOVING_AVERAGES, ...TREND_AND_BANDS, ...MOMENTUM, ...VOLUME, ...PROFILES, ...VOLATILITY, ...LEVELS];
 
 export const indicatorById = (id: string) => INDICATORS.find((d) => d.id === id);
 

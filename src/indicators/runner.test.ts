@@ -56,7 +56,7 @@ describe('incremental updates match a full recompute', () => {
   }
 
   it('produces values for every indicator', () => {
-    for (const def of INDICATORS) {
+    for (const def of INDICATORS.filter((d) => !d.profile)) {
       const r = new StudyRunner(def, defaultParams(def), ctx);
       r.reset(candles);
       const defined = r.series.some((s) => s.values.some(Number.isFinite)) || r.markers.length > 0;

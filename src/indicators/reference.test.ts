@@ -5,6 +5,7 @@ import btcCandles from './fixtures/btcusdt-1h.json';
 import btcReference from './fixtures/reference-btcusdt-1h.json';
 import dogeCandles from './fixtures/dogeusdt-1d.json';
 import dogeReference from './fixtures/reference-dogeusdt-1d.json';
+import { volumeProfile } from './profile';
 import { INDICATORS, defaultParams } from './registry';
 import { StudyRunner } from './runner';
 
@@ -12,6 +13,7 @@ interface Reference {
   sources: Record<string, string>;
   series: Record<string, ({ index: number[]; values: (number | null)[] } | null)[]>;
   markers: Record<string, [number, string, string][]>;
+  profiles: Record<string, { rows: number; valueArea: number; low: number; step: number; up: number[]; down: number[]; poc: number; valueLow: number; valueHigh: number }>;
 }
 
 const datasets = [
@@ -29,6 +31,17 @@ describe.each(datasets)('indicators match TA-Lib and reference formulas on $name
 
   it.each(INDICATORS.map((d) => [d.id, d] as const))('%s', (id, def) => {
     expect(reference.sources[id], `no reference for ${id}; add it to scripts/reference/generate.py`).toBeDefined();
+    const expectedProfile = reference.profiles[id];
+    if (def.profile) {
+      const p = volumeProfile(candles, 0, candles.length - 1, expectedProfile.rows, expectedProfile.valueArea)!;
+      const scale = Math.max(...expectedProfile.up, ...expectedProfile.down);
+      for (const key of ['up', 'down'] as const) {
+        p[key].forEach((v, r) => expect(closeEnough(v, expectedProfile[key][r], scale), `${key} row ${r}`).toBe(true));
+      }
+      expect([p.poc, p.valueLow, p.valueHigh]).toEqual([expectedProfile.poc, expectedProfile.valueLow, expectedProfile.valueHigh]);
+      expect(closeEnough(p.low, expectedProfile.low, p.low) && closeEnough(p.step, expectedProfile.step, p.step)).toBe(true);
+      return;
+    }
     const runner = new StudyRunner(def, defaultParams(def), ctx);
     runner.reset(candles);
 

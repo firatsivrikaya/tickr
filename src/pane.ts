@@ -8,6 +8,7 @@ import { parseSymbol } from './data/symbols';
 import { INTERVAL_MS, type Candle, type ConnectionState, type DataFeed, type Interval } from './data/types';
 import type { ComputeContext, IndicatorInstance } from './indicators/registry';
 import { loadDrawings, type PaneSettings } from './store';
+import { canvasBlob, copyImage, download, fileStem, toCsv } from './export';
 import { Replay } from './ui/replay';
 
 const PAGE_SIZE = 1000;
@@ -125,6 +126,23 @@ export class Pane {
     this.settings.indicators = list;
     this.host.persist();
     this.chart.setIndicators(list);
+  }
+
+  private get stem() {
+    return fileStem(parseSymbol(this.settings.symbol).ticker, this.settings.interval);
+  }
+
+  exportCsv() {
+    const { header, rows } = this.chart.exportTable();
+    download(`${this.stem}.csv`, new Blob([toCsv(header, rows)], { type: 'text/csv' }));
+  }
+
+  async snapshot(target: 'download' | 'clipboard') {
+    const { ticker } = parseSymbol(this.settings.symbol);
+    const caption = `tickr · ${ticker} · ${this.settings.interval} · ${new Date().toLocaleString()}`;
+    const blob = await canvasBlob(this.chart.snapshot(caption));
+    if (target === 'download') download(`${this.stem}.png`, blob);
+    else await copyImage(blob);
   }
 
   toggleReplay() {

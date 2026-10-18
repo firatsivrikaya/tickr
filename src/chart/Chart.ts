@@ -33,7 +33,7 @@ import {
 import { History } from './history';
 import { editText } from './textEditor';
 import { TouchGestures } from './touch';
-import { Legend, type LegendAction, type LegendRow } from './legend';
+import { Legend, type LegendAction, type LegendRow, type LegendText } from './legend';
 import {
   chooseTimeStep,
   formatCrosshairTime,
@@ -46,6 +46,7 @@ import {
   timeBucket,
 } from './format';
 import { PriceScale, TimeScale, clamp, logTicks, priceTicks, type ScaleMode } from './scales';
+import { volumeProfile, type VolumeProfile } from '../indicators/profile';
 import { alignCloses, mergeCandle } from './compare';
 import { heikinAshi } from './transforms';
 import { darkTheme, type Theme } from './theme';
@@ -164,6 +165,7 @@ export class Chart {
   private magnet = false;
   private alertLines: AlertLine[] = [];
   private comparisons: Comparison[] = [];
+  private readonly profiles = new Map<string, { key: string; profile: VolumeProfile | null }>();
   private picking: ((index: number) => void) | null = null;
   private focused = true;
   private syncedTime: number | null = null;
@@ -1087,6 +1089,10 @@ export class Chart {
     const { ctx } = this;
     const { def, series } = active.runner;
     if (active.inst.hidden) return;
+    if (def.profile) {
+      this.drawProfile(active);
+      return;
+    }
 
     for (const f of def.fills ?? []) {
       if (!this.styleOf(active, f.a).hidden && !this.styleOf(active, f.b).hidden) this.drawFill(series[f.a], series[f.b], f, scale);
@@ -1115,6 +1121,52 @@ export class Chart {
     this.drawRays(active.runner.rays, scale, to);
     this.drawMarkers(active.runner.markers, scale, from, to);
     this.drawMarkers(active.runner.tipMarkers, scale, from, to);
+  }
+
+  private profileFor(a: ActiveIndicator) {
+    const n = this.candles.length;
+    if (n === 0) return null;
+    const [from, to] = this.time.visibleRange(n);
+    const last = this.candles[n - 1];
+    const { rows, valueArea } = a.runner.params;
+    const key = `${from}|${to}|${n}|${last.close}|${last.volume}|${rows}|${valueArea}`;
+    const cached = this.profiles.get(a.uid);
+    if (cached?.key === key) return cached.profile;
+    const profile = volumeProfile(this.candles, from, to, rows, valueArea);
+    this.profiles.set(a.uid, { key, profile });
+    return profile;
+  }
+
+  private drawProfile(a: ActiveIndicator) {
+    const p = this.profileFor(a);
+    if (!p) return;
+    const { ctx, main, theme } = this;
+    const width = (this.plotW * a.runner.params.width) / 100;
+    let max = 0;
+    for (let r = 0; r < p.up.length; r++) max = Math.max(max, p.up[r] + p.down[r]);
+    if (!(max > 0)) return;
+    const colors = [withAlpha(theme.up, 0.2), withAlpha(theme.down, 0.2), withAlpha(theme.up, 0.45), withAlpha(theme.down, 0.45)];
+    for (let r = 0; r < p.up.length; r++) {
+      const top = main.y(p.low + (r + 1) * p.step);
+      const height = main.y(p.low + r * p.step) - top;
+      const h = Math.max(1, height > 3 ? height - 1 : height);
+      const value = r >= p.valueLow && r <= p.valueHigh ? 2 : 0;
+      const upW = (width * p.up[r]) / max;
+      const downW = (width * p.down[r]) / max;
+      const x = this.plotW - upW - downW;
+      ctx.fillStyle = colors[value];
+      ctx.fillRect(x, top, upW, h);
+      ctx.fillStyle = colors[value + 1];
+      ctx.fillRect(x + upW, top, downW, h);
+    }
+    const y = Math.round(main.y(p.low + (p.poc + 0.5) * p.step));
+    ctx.strokeStyle = theme.alert;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(this.plotW, y);
+    ctx.stroke();
+    ctx.lineWidth = 1;
   }
 
   private drawFill(a: RunnerSeries, b: RunnerSeries, fill: Fill, scale: PriceScale) {
@@ -1417,6 +1469,12 @@ export class Chart {
   }
 
   private updateLegend() {
+    const { header, rows } = this.legendData();
+    this.legend.setHeader(header);
+    this.legend.setRows(rows);
+  }
+
+  private legendData(): { header: LegendText[]; rows: LegendRow[] } {
     const { theme } = this;
     const n = this.candles.length;
     const h = this.hover;
@@ -1429,20 +1487,24 @@ export class Chart {
     const diff = c.close - base;
     const muted = (text: string) => ({ text, color: theme.textMuted });
     const value = (text: string) => ({ text, color });
-    this.legend.setHeader([
+    const header: LegendText[] = [
       { text: this.title, color: theme.text },
       ...(['O', 'H', 'L', 'C'] as const).flatMap((k, i) => [muted(k), value(formatPrice([c.open, c.high, c.low, c.close][i], this.precision))]),
       value(`${diff >= 0 ? '+' : ''}${formatPrice(diff, this.precision)} (${((diff / base) * 100).toFixed(2)}%)`),
       muted('Vol'),
       { text: formatVolume(c.volume), color: theme.text },
-    ]);
+    ];
 
+    const profileValue = (a: ActiveIndicator) => {
+      const p = this.profiles.get(a.uid)?.profile;
+      return p ? [{ text: `POC ${formatPrice(p.low + (p.poc + 0.5) * p.step, this.precision)}`, color: theme.alert }] : [];
+    };
     const row = (a: ActiveIndicator, prec: number, top?: number): LegendRow => ({
       uid: a.uid,
       label: a.runner.def.label(a.runner.params),
       hidden: !!a.inst.hidden,
       top,
-      values: a.runner.series.flatMap((s, k) => {
+      values: a.runner.def.profile ? profileValue(a) : a.runner.series.flatMap((s, k) => {
         const style = this.styleOf(a, k);
         if (style.hidden) return [];
         const i = idx - (s.offset ?? 0);
@@ -1462,11 +1524,66 @@ export class Chart {
         values: Number.isFinite(v) && Number.isFinite(base) ? [{ text: `${pct}%`, color: c.color }] : [],
       };
     });
-    this.legend.setRows([
+    const rows = [
       ...comparisonRows,
       ...this.overlays.map((o) => row(o, this.precision)),
       ...this.subs.map((s) => row(s.ind, pricePrecision(Math.max(Math.abs(s.scale.min), Math.abs(s.scale.max))), s.scale.top + 4)),
+    ];
+    return { header, rows };
+  }
+
+  snapshot(caption: string): HTMLCanvasElement {
+    const out = document.createElement('canvas');
+    out.width = this.canvas.width;
+    out.height = this.canvas.height;
+    const ctx = out.getContext('2d')!;
+    ctx.drawImage(this.canvas, 0, 0);
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.textBaseline = 'middle';
+    const write = (parts: LegendText[], x: number, y: number, bold = false) => {
+      for (const [k, part] of parts.entries()) {
+        ctx.font = bold && k === 0 ? FONT_BOLD : FONT;
+        ctx.fillStyle = part.color;
+        ctx.fillText(part.text, x, y);
+        x += ctx.measureText(part.text).width + 6;
+      }
+    };
+    if (this.candles.length) {
+      const { header, rows } = this.legendData();
+      write(header, 10, 16, true);
+      let y = 34;
+      for (const row of rows) {
+        const parts = [{ text: row.label, color: this.theme.textMuted }, ...(row.hidden ? [] : row.values)];
+        if (row.top === undefined) {
+          write(parts, 10, y);
+          y += 18;
+        } else {
+          write(parts, 10, row.top + 10);
+        }
+      }
+    }
+    ctx.font = FONT;
+    ctx.fillStyle = this.theme.textMuted;
+    ctx.fillText(caption, 10, this.plotH - 12);
+    return out;
+  }
+
+  exportTable() {
+    const indicators = this.indicators().filter((a) => !a.runner.def.profile);
+    const header = ['time', 'open', 'high', 'low', 'close', 'volume'];
+    for (const a of indicators) {
+      const name = a.runner.def.label(a.runner.params);
+      for (const s of a.runner.series) header.push(a.runner.series.length > 1 ? `${name} ${s.label}` : name);
+    }
+    for (const c of this.comparisons) header.push(`${c.label} close`);
+    const cell = (v: number | undefined) => (v !== undefined && Number.isFinite(v) ? String(v) : '');
+    const rows = this.candles.map((k, i) => [
+      new Date(k.time).toISOString(),
+      ...[k.open, k.high, k.low, k.close, k.volume].map(String),
+      ...indicators.flatMap((a) => a.runner.series.map((s) => cell(s.values[i]))),
+      ...this.comparisons.map((c) => cell(c.closes[i])),
     ]);
+    return { header, rows };
   }
 
   private styleOf(a: ActiveIndicator, k: number) {

@@ -198,6 +198,26 @@ function renderIntervals() {
 const chartTypeEl = $<HTMLSelectElement>('#chart-type');
 chartTypeEl.addEventListener('change', () => active().setChartType(chartTypeEl.value as ChartType));
 
+function snapshot(target: 'download' | 'clipboard') {
+  active()
+    .snapshot(target)
+    .then(() => {
+      if (target === 'clipboard') toast('Chart image copied', 'Paste it anywhere.');
+    })
+    .catch((e: unknown) => toast("Couldn't take a snapshot", e instanceof Error ? e.message : String(e)));
+}
+
+const exportItems = (): MenuItem[] => [
+  { label: 'Download chart image', hint: 'Alt+S', action: () => snapshot('download') },
+  { label: 'Copy chart image', action: () => snapshot('clipboard') },
+  { label: 'Export chart data (CSV)', action: () => active().exportCsv() },
+];
+
+$('#snapshot-btn').addEventListener('click', (e) => {
+  const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+  showContextMenu(r.left, r.bottom + 4, exportItems());
+});
+
 $('#layout-btn').addEventListener('click', (e) => {
   const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
   const check = (on: boolean) => (on ? '✓ ' : '');
@@ -614,6 +634,8 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
     },
     'separator',
     { label: 'Indicators…', hint: '/', action: () => indicators.open() },
+    ...exportItems(),
+    'separator',
     { label: 'Remove all drawings', danger: true, disabled: !chart.hasDrawings(), action: () => chart.clearDrawings() },
     { label: 'Remove all indicators', danger: true, disabled: !pane.settings.indicators.length, action: () => pane.setIndicators([]) },
   );
@@ -631,6 +653,11 @@ window.addEventListener('keydown', (e) => {
   if (e.altKey && e.code === 'KeyR') {
     e.preventDefault();
     pane.chart.resetView();
+    return;
+  }
+  if (e.altKey && e.code === 'KeyS') {
+    e.preventDefault();
+    snapshot('download');
     return;
   }
   if (e.altKey && e.code === 'KeyA' && !alertDialog.isOpen) {

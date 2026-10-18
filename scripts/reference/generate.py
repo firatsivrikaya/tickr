@@ -227,6 +227,35 @@ def cross_markers(fast, slow):
     return out
 
 
+def volume_profile(o, h, l, c, v, rows, value_area):
+    lo, hi = l.min(), h.max()
+    step = (hi - lo) / rows
+    edges = lo + step * np.arange(rows + 1)
+    up, down = np.zeros(rows), np.zeros(rows)
+    for i in range(len(c)):
+        target = up if c[i] >= o[i] else down
+        span = h[i] - l[i]
+        if span == 0:
+            target[min(rows - 1, int((l[i] - lo) // step))] += v[i]
+            continue
+        overlap = np.clip(np.minimum(h[i], edges[1:]) - np.maximum(l[i], edges[:-1]), 0, None)
+        target += v[i] * overlap / span
+    total = up + down
+    poc = int(np.argmax(total))
+    a = b = poc
+    covered = total[poc]
+    while covered < total.sum() * value_area / 100 and (a > 0 or b < rows - 1):
+        below = total[a - 1] if a > 0 else -1
+        above = total[b + 1] if b < rows - 1 else -1
+        if above >= below:
+            b += 1
+            covered += total[b]
+        else:
+            a -= 1
+            covered += total[a]
+    return {'rows': rows, 'valueArea': value_area, 'low': lo, 'step': step, 'up': up.tolist(), 'down': down.tolist(), 'poc': poc, 'valueLow': a, 'valueHigh': b}
+
+
 def references(name, interval_ms, t, o, h, l, c, v):
     hl2, hlc3 = (h + l) / 2, (h + l + c) / 3
     up, mid, lo = talib.BBANDS(c, 20, 2, 2)
@@ -354,6 +383,8 @@ for name in ['btcusdt-1h', 'dogeusdt-1d']:
         idx = list(range(start, len(c), SAMPLE_EVERY))
         out['sources'][ind_id] = source
         out['series'][ind_id] = [None if s is None else {'index': idx, 'values': [rounded(float(s[i])) for i in idx]} for s in series]
+    out['profiles'] = {'vrvp': volume_profile(o, h, l, c, v, 24, 70)}
+    out['sources']['vrvp'] = 'NumPy volume profile over the whole fixture'
     for ind_id, (source, markers) in marker_refs.items():
         out['markers'][ind_id] = sorted(markers)
         out['sources'].setdefault(ind_id, source)
