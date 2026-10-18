@@ -83,11 +83,23 @@ export class ResamplingFeed implements DataFeed {
     return bars.slice(-limit);
   }
 
-  // Pages after the first are requested in parallel at end times one page-span apart. Where the market has gaps a
-  // page reaches further back than one span, so pages can overlap but never leave holes; overlaps are dropped.
+  // When the provider fills whole pages, the pages after the first are requested in parallel at end times one
+  // page-span apart: where the market has gaps a page reaches further back than one span, so pages can overlap but
+  // never leave holes, and overlaps are dropped. Providers that return short pages (Alpaca splits responses by time)
+  // are walked one page at a time from the oldest bar received. Only an empty page proves there is no older data.
   private async fetchBase(symbol: string, base: Interval, pages: number, endTime?: number) {
     const first = await this.inner.fetchCandles(symbol, base, { endTime, limit: PAGE });
-    if (first.length < PAGE || pages === 1) return { rows: first, exhausted: first.length < PAGE };
+    if (first.length === 0) return { rows: first, exhausted: true };
+    if (pages === 1) return { rows: first, exhausted: false };
+    if (first.length < PAGE) {
+      let rows = first;
+      for (let p = 1; p < pages; p++) {
+        const older = await this.inner.fetchCandles(symbol, base, { endTime: rows[0].time - 1, limit: PAGE });
+        if (older.length === 0) return { rows, exhausted: true };
+        rows = older.concat(rows);
+      }
+      return { rows, exhausted: false };
+    }
     const span = PAGE * intervalMs(base);
     const older = await Promise.all(
       Array.from({ length: pages - 1 }, (_, k) =>
@@ -96,7 +108,7 @@ export class ResamplingFeed implements DataFeed {
     );
     const all = older.reverse().flat().concat(first).sort((a, b) => a.time - b.time);
     const rows = all.filter((c, i) => i === 0 || c.time !== all[i - 1].time);
-    return { rows, exhausted: older.some((page) => page.length < PAGE) };
+    return { rows, exhausted: older.some((page) => page.length === 0) };
   }
 
   subscribeCandles(

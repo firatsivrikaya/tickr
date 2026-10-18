@@ -5,7 +5,7 @@ import type { LegendAction } from './chart/legend';
 import { newYorkDay, utcDay } from './data/sessions';
 import type { StocksFeed } from './data/stocks';
 import { parseSymbol } from './data/symbols';
-import { intervalMs, intervalUnit } from './data/intervals';
+import { intervalLabel, intervalMs, intervalUnit } from './data/intervals';
 import { FeedError, feedErrorKind, type Candle, type ConnectionState, type DataFeed, type Interval } from './data/types';
 import type { ComputeContext, IndicatorInstance } from './indicators/registry';
 import { loadDrawings, type PaneSettings } from './store';
@@ -199,7 +199,8 @@ export class Pane {
     this.showError(null);
     this.setStatus('connecting');
     const { ticker, exchange, market } = parseSymbol(symbol);
-    this.chart.setTitle(market === 'us' ? `${ticker} · ${exchange} · ${interval}` : `${ticker} · ${interval}`);
+    const label = intervalLabel(interval);
+    this.chart.setTitle(market === 'us' ? `${ticker} · ${exchange} · ${label}` : `${ticker} · ${label}`);
     this.chart.setData([], this.context());
     this.chart.setDrawings(loadDrawings(symbol));
     this.chart.setAlertLines(this.host.alertLines(symbol));

@@ -74,6 +74,22 @@ describe('ResamplingFeed', () => {
     expect(inner.fetchCandles).toHaveBeenCalledTimes(5);
   });
 
+  it('walks providers that return short pages without leaving holes', async () => {
+    // Like Alpaca, this provider answers at most 300 bars per request however many are asked for.
+    const history = Array.from({ length: 2000 }, (_, i) => bar(i, 80 + (i % 11)));
+    const { inner } = fakeFeed(history);
+    const capped: DataFeed = {
+      ...inner,
+      fetchCandles: async (s, iv, opts) => (await inner.fetchCandles(s, iv, opts)).slice(-300),
+    };
+    const feed = new ResamplingFeed(capped, { natives, calendar: UTC_CALENDAR });
+    const bars = await feed.fetchCandles('X', '2m', { limit: 1000 });
+    // 1000 two-minute bars want 2001 base bars, so three pages: 900 one-minute bars, minutes 1100–1999.
+    const expected = resample(history.slice(1100), '2m', UTC_CALENDAR);
+    expect(expected).toHaveLength(450);
+    expect(bars).toEqual(expected);
+  });
+
   it('keeps the oldest bucket when the provider has no older data', async () => {
     const { inner } = fakeFeed([bar(1, 5), bar(2, 6), bar(3, 7)]);
     const feed = new ResamplingFeed(inner, { natives, calendar: UTC_CALENDAR });

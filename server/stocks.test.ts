@@ -36,7 +36,20 @@ describe('previous close', () => {
     expect(previousClose({ dailyBar: daily('2026-10-16T04:00:00Z', 101), prevDailyBar: daily('2026-10-15T04:00:00Z', 100) }, now)).toBe(100);
   });
 
-  it('uses the latest daily bar before the first trade of the day', () => {
+  it("keeps the last session's change until a new session trades", () => {
+    const sunday = Date.parse('2026-10-18T12:00:00Z');
+    const friday = { dailyBar: daily('2026-10-16T04:00:00Z', 101), prevDailyBar: daily('2026-10-15T04:00:00Z', 100) };
+    const lastTrade = { p: 101, t: '2026-10-16T23:59:00Z' };
+    expect(previousClose({ ...friday, latestTrade: lastTrade }, sunday)).toBe(100);
+  });
+
+  it('falls back to the clock when there is no trade to go by', () => {
     expect(previousClose({ dailyBar: daily('2026-10-15T04:00:00Z', 99), prevDailyBar: daily('2026-10-14T04:00:00Z', 98) }, now)).toBe(99);
+  });
+
+  it('measures pre-market trades on a new day from the last close', () => {
+    const premarket = { p: 102, t: '2026-10-16T10:00:00Z' };
+    const snapshot = { dailyBar: daily('2026-10-15T04:00:00Z', 99), prevDailyBar: daily('2026-10-14T04:00:00Z', 98), latestTrade: premarket };
+    expect(previousClose(snapshot, now)).toBe(99);
   });
 });

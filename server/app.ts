@@ -18,6 +18,7 @@ export interface AppOptions {
 
 function stocksFor(config: StockConfig | null) {
   const client = config ? new AlpacaClient(config) : null;
+  client?.warm();
   const hub = client && config ? new StockHub(client, config) : null;
   return { config, hub, api: createStocksApi(config, client, hub) };
 }

@@ -1060,6 +1060,10 @@ select option {
   text-overflow: ellipsis;
 }
 
+.wl-list .sym:has(.badge) .ticker {
+  flex: none;
+}
+
 .wl-list .price,
 .wl-list .chg,
 .wl-list .pct {
@@ -1401,7 +1405,9 @@ select option {
 
 .search .badge,
 .wl-list .badge {
-  flex: none;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   padding: 1px 5px;
   border-radius: 4px;
   background: var(--hover);
