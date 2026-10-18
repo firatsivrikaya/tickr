@@ -18,12 +18,12 @@ tickr is **free, unlimited, performant, production-grade, and fast**. Every chan
 ## Hard rules
 
 1. **No comments unless there is a really good reason.** A comment is allowed only when the code cannot say it itself: a non-obvious *why*, a workaround for a platform quirk, or an invariant that is easy to break. Never restate what the code does. No JSDoc on self-explanatory functions, no section banners, no commented-out code, no TODOs. Prefer a better name or a smaller function over a comment.
-2. **Zero dependence on TradingView, of any kind.**
+2. **No runtime dependence on TradingView.** No TradingView code, widgets, embeds, APIs, endpoints, data, assets or Pine runtime may be loaded or called; tickr must keep working if TradingView disappears.
    - **No code:** no `lightweight-charts`, no Charting Library or Trading Platform, no widgets, embeds or iframes, no Pine Script runtime.
    - **No services:** no TradingView APIs or endpoints (quotes, symbol search, screeners, news, ideas, calendars, logos) and no scraping of tradingview.com.
    - **No protocols or formats:** don't mimic TradingView-specific interfaces, such as the UDF datafeed protocol or the Charting Library's `IDatafeed`/`IBasicDataFeed` shapes. Data comes in through our own `DataFeed` interface.
    - **No assets:** no fonts, icons, images, color themes or copy taken from TradingView.
-   - Public indicator *concepts* and formulas (SMA, RSI, ATR…) are general knowledge. Implement them from the math, never by porting TradingView source.
+   - Public indicator *concepts* and formulas (SMA, RSI, ATR…) are general knowledge; implement them from the math. Indicator *logic* may be ported from open-source scripts when their licence allows it (e.g. MPL-2.0): keep the original licence notice and credit in the ported file, and note the source in `scripts/reference/generate.py`. Scripts without a licence that allows reuse outside TradingView are reimplemented from the idea, never copied.
 3. **No third-party charting library.** Rendering lives in `src/chart/` and stays ours.
 4. **Zero runtime dependencies.** `dependencies` in `package.json` stays empty, and the server uses Node built-ins only. Dev tooling is limited to Vite, TypeScript, Vitest and `@types/node`. Ask before adding anything.
 5. **No secrets in the repo.** Data sources must work without API keys, or read keys from the environment.
@@ -73,7 +73,7 @@ public/sw.js    Service worker that shows push notifications for fired alerts
   - `commit = true` advances the state by one closed bar.
   - `commit = false` previews the forming bar *without mutating any state*. A live tick re-runs only that preview.
   - Build new indicators from the existing kernels (`Sma`, `Ema`, `Rma`, `Wma`, `Stdev`, `TrueRange`/`Atr`, `Highest`/`Lowest`, `Lag`, `Sum`, `Pivot`, `Cross`…) rather than re-implementing them. Use `NaN` during warm-up.
-  - Follow Pine Script semantics where they exist (for example, `Rma` = Wilder smoothing seeded with an SMA). Implement from published formulas, never from TradingView source.
+  - Follow Pine Script semantics where they exist (for example, `Rma` = Wilder smoothing seeded with an SMA). Implement from published formulas, or port open-source script logic under hard rule 2.
   - Every new kernel gets a test with hand-computed values (via the batch wrappers in `math.ts`).
   - To expose an indicator, add it to `INDICATORS` in `registry.ts`. `runner.test.ts` then automatically checks that incremental updates match a full recompute.
   - Every indicator also needs an independent reference in `scripts/reference/generate.py`: TA-Lib where it exists, otherwise a direct loop-based implementation of the published formula. Regenerate the fixtures (see `scripts/reference/README.md`). `reference.test.ts` fails for any indicator without one. When tickr deliberately follows a different convention from TA-Lib (e.g. Pine's warm-up), document it there instead of loosening the tolerance.
