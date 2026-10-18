@@ -32,7 +32,7 @@ import {
   Wma,
   Zlema,
   type Kernel,
-} from './kernels';
+} from './kernels.ts';
 
 export type Params = Record<string, number>;
 

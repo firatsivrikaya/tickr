@@ -1,4 +1,4 @@
-import { newYorkOffset } from '../data/sessions';
+import { newYorkOffset } from '../data/sessions.ts';
 import type { ExchangeZone } from '../data/types';
 
 export type ZoneId = ExchangeZone | 'local';

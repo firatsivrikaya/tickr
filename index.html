@@ -237,8 +237,15 @@
       <form>
         <h3></h3>
         <p class="al-line-note" hidden></p>
+        <label class="al-study" hidden>Watch<select name="subject"></select></label>
         <label>Condition<select name="condition"></select></label>
+        <label class="al-study" hidden>Compared with<select name="target"></select></label>
+        <label class="al-study al-value" hidden>Value<input name="value" type="number" step="any" /></label>
         <label class="al-price">Price<input name="price" type="number" step="any" min="0" required /></label>
+        <label class="al-study" hidden>
+          Check
+          <select name="when"><option value="close">Once per bar close</option><option value="tick">On every tick</option></select>
+        </label>
         <label>Trigger<select name="repeat"><option value="once">Only once</option><option value="every">Every time</option></select></label>
         <label>Message<input name="message" type="text" placeholder="Optional note" autocomplete="off" /></label>
         <div class="prompt-actions">

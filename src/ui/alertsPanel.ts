@@ -1,5 +1,6 @@
-import { CONDITIONS, type Alert, type AlertEvent } from '../alerts';
+import { CONDITIONS, describeAlert, type Alert, type AlertEvent } from '../alerts';
 import { formatPrice, pricePrecision } from '../chart/format';
+import { intervalLabel } from '../data/intervals';
 import { tickerOf } from '../data/symbols';
 
 export interface AlertsPanelOptions {
@@ -82,6 +83,12 @@ export class AlertsPanel {
 
   private condition(a: Alert) {
     const price = (p: number) => formatPrice(p, pricePrecision(p));
+    if (a.study) {
+      const text = describeAlert(a, '', '').trim();
+      const value = this.opts.levelOf(a);
+      const when = `${intervalLabel(a.study.interval)}${a.study.onClose ? ' close' : ''}`;
+      return `${text[0].toUpperCase()}${text.slice(1)} · ${when}${Number.isFinite(value) ? ` · now ${price(value)}` : ''}`;
+    }
     if (!a.line) return `${CONDITIONS[a.condition]} ${price(a.price)}`;
     const level = this.opts.levelOf(a);
     const verb = a.line.offset !== undefined ? `${CONDITIONS[a.condition]} channel` : `${CONDITIONS[a.condition]} ${a.line.label}`;

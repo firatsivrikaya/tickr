@@ -1,5 +1,5 @@
 import './styles.css';
-import { CONDITIONS, type Alert, type AlertEvent, type AlertLine, type LineReach } from './alerts';
+import { CONDITIONS, type Alert, type AlertEvent, type AlertLine, type AlertStudy, type LineReach } from './alerts';
 import { AlertSync } from './alertSync';
 import type { ChartContextInfo, ChartType } from './chart/Chart';
 import {
@@ -23,7 +23,7 @@ import type { Ticker } from './data/types';
 import { extendedQuote, marketState } from './data/marketHours';
 import { intervalLabel, intervalMs, intervalName, parseInterval, type Interval } from './data/intervals';
 import { parseSymbol, qualify } from './data/symbols';
-import { defaultParams, indicatorById, type IndicatorInstance } from './indicators/registry';
+import { defaultParams, indicatorById, seriesOf, type IndicatorInstance } from './indicators/registry';
 import { LAYOUTS, MAX_PANES, areaName, layoutIcon, paneCount, planClose, planDrop, zoneAt, type DropZone } from './layouts';
 import { Pane, type PaneHost } from './pane';
 import {
@@ -793,9 +793,46 @@ function indicatorMenu(pane: Pane, uid: string): MenuItem[] {
       label: 'Reset to defaults',
       action: () => updateIndicator(pane, uid, (i) => ({ ...i, params: defaultParams(def), styles: undefined, hidden: false })),
     },
+    ...studyAlertItems(pane, inst),
     'separator',
     { label: `Remove ${indicatorName(pane, uid)}`, danger: true, action: () => removeIndicators(pane, [uid]) },
   ];
+}
+
+// Indicator alerts. A draft starts from the chart the indicator is on: its interval and trading hours become the
+// alert's bars. Overlays usually mean "price crosses the line", oscillators "the line crosses a level".
+function studyDraft(pane: Pane, inst: IndicatorInstance): AlertStudy | null {
+  const def = indicatorById(inst.id);
+  if (!def) return null;
+  const params = { ...defaultParams(def), ...inst.params };
+  const series = seriesOf(def, params).map((s) => s.label);
+  if (series.length === 0) return null;
+  const level = def.levels?.[def.levels.length - 1];
+  return {
+    id: def.id,
+    params,
+    label: def.label(params),
+    series,
+    subject: def.overlay ? -1 : 0,
+    target: def.overlay ? 0 : -1,
+    value: def.overlay ? undefined : (level ?? 0),
+    interval: pane.settings.interval,
+    hours: pane.sessions ? (pane.settings.showExtendedHours ? 'extended' : 'regular') : undefined,
+    onClose: true,
+  };
+}
+
+function studyAlertItems(pane: Pane, inst: IndicatorInstance): MenuItem[] {
+  const draft = studyDraft(pane, inst);
+  if (!draft) return [];
+  return [{ label: `Add alert on ${draft.label}…`, action: () => void createStudyAlert(pane, draft) }];
+}
+
+async function createStudyAlert(pane: Pane, draft: AlertStudy) {
+  const alert = await alertDialog.open(pane.symbol, draft.value ?? 0, undefined, undefined, draft);
+  if (!alert) return;
+  setAlerts([...alerts, alert]);
+  void ensureNotificationPermission().then(() => alertSync.enablePush());
 }
 
 function onIndicatorAction(pane: Pane, uid: string, action: LegendAction, x: number, y: number) {
@@ -1084,6 +1121,7 @@ const alertSync = new AlertSync(feed, {
   },
   onFire: (event) => notifyFired(event),
   onError: (message) => toast('Alerts', message),
+  onValues: () => renderAlerts(),
 });
 let alerts: Alert[] = alertSync.alerts;
 let alertLog: AlertEvent[] = alertSync.log;

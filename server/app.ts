@@ -8,9 +8,9 @@ import { StockHub } from './hub.ts';
 import { createKeysApi } from './keysApi.ts';
 import { BinancePrices, HubPrices, type PriceListener } from './prices.ts';
 import { PushService } from './push.ts';
-import { newYorkTime } from '../src/data/sessions.ts';
 import { parseSymbol } from '../src/data/symbols.ts';
 import type { SessionLoader } from './alertService.ts';
+import { calendarSessions, serverBarFeed } from './barFeeds.ts';
 
 export interface AppOptions {
   stocks: StockConfig | null;
@@ -29,19 +29,8 @@ function stocksFor(config: StockConfig | null) {
 // US line alerts are measured in trading time, so the alert service needs the exchange calendar.
 const sessionsFrom =
   (client: AlpacaClient | null): SessionLoader =>
-  (symbol, from, to) => {
-    if (!client || parseSymbol(symbol).market !== 'us') return null;
-    const first = new Date(from).getUTCFullYear();
-    const years = Array.from({ length: new Date(to).getUTCFullYear() - first + 1 }, (_, i) => first + i);
-    return Promise.all(years.map((y) => client.calendar(y))).then((calendars) =>
-      calendars.flat().map((d) => ({
-        preOpen: newYorkTime(d.d, d.pre),
-        open: newYorkTime(d.d, d.o),
-        close: newYorkTime(d.d, d.c),
-        postClose: newYorkTime(d.d, d.post),
-      })),
-    );
-  };
+  (symbol, from, to) =>
+    client && parseSymbol(symbol).market === 'us' ? calendarSessions(client, from, to) : null;
 
 export function createApp(options: AppOptions) {
   let stocks = stocksFor(options.stocks);
@@ -56,6 +45,7 @@ export function createApp(options: AppOptions) {
     },
     notify: () => push.notify(),
     sessions: sessionsFrom(stocks.client),
+    bars: serverBarFeed(stocks),
   });
   const keysApi = createKeysApi(
     options.envFile,
@@ -65,6 +55,7 @@ export function createApp(options: AppOptions) {
       stocks = stocksFor(config);
       alerts.setSource('us', usPrices(stocks.hub));
       alerts.setSessions(sessionsFrom(stocks.client));
+      alerts.setBars(serverBarFeed(stocks));
     },
   );
   const alertsApi = createAlertsApi(alerts, push);

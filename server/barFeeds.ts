@@ -1,0 +1,104 @@
+import { TIMEFRAMES, type WireTrade } from '../shared/stocks.ts';
+import { TradeAggregator } from '../src/data/aggregate.ts';
+import { BINANCE_INTERVALS, BinanceFeed } from '../src/data/binance.ts';
+import { NEW_YORK_CALENDAR, UTC_CALENDAR } from '../src/data/intervals.ts';
+import { ResamplingFeed } from '../src/data/resample.ts';
+import { newYorkTime } from '../src/data/sessions.ts';
+import { parseSymbol, tickerOf } from '../src/data/symbols.ts';
+import type { Candle, CandleRequest, ConnectionState, DataFeed, Interval, TradingSession } from '../src/data/types.ts';
+import type { BarFeed } from '../src/studyAlerts.ts';
+import type { AlpacaClient } from './alpaca.ts';
+import type { Listener, StockHub } from './hub.ts';
+
+export function calendarSessions(client: AlpacaClient, from: number, to: number): Promise<TradingSession[]> {
+  const first = new Date(from).getUTCFullYear();
+  const years = Array.from({ length: new Date(to).getUTCFullYear() - first + 1 }, (_, i) => first + i);
+  return Promise.all(years.map((y) => client.calendar(y))).then((calendars) =>
+    calendars.flat().map((d) => ({
+      preOpen: newYorkTime(d.d, d.pre),
+      open: newYorkTime(d.d, d.o),
+      close: newYorkTime(d.d, d.c),
+      postClose: newYorkTime(d.d, d.post),
+    })),
+  );
+}
+
+// The server side of the browser's stocks feed: history straight from Alpaca, live bars from the hub's trade
+// stream through the same aggregator, so indicator alerts see the bars the chart shows.
+export class AlpacaBars implements DataFeed {
+  private readonly client: AlpacaClient;
+  private readonly hub: StockHub;
+
+  constructor(client: AlpacaClient, hub: StockHub) {
+    this.client = client;
+    this.hub = hub;
+  }
+
+  async fetchCandles(symbol: string, interval: Interval, opts: CandleRequest = {}): Promise<Candle[]> {
+    const bars = await this.client.bars(tickerOf(symbol), interval, opts.endTime, opts.limit ?? 1000);
+    return bars.map((b) => ({ time: b.t, open: b.o, high: b.h, low: b.l, close: b.c, volume: b.v }));
+  }
+
+  sessions(_symbol: string, from: number, to: number) {
+    return calendarSessions(this.client, from, to);
+  }
+
+  subscribeCandles(
+    symbol: string,
+    interval: Interval,
+    onCandle: (c: Candle) => void,
+    onState?: (s: ConnectionState) => void,
+    seed?: Candle,
+  ) {
+    const aggregator = new TradeAggregator(interval, seed);
+    const listener: Listener = {
+      chart: new Set([tickerOf(symbol)]),
+      watch: new Set(),
+      send: (event, data) => {
+        if (event !== 'trades') return;
+        let latest: Candle | null = null;
+        for (const t of data as WireTrade[]) latest = aggregator.add(t.p, t.v, t.t) ?? latest;
+        if (latest) onCandle(latest);
+      },
+    };
+    this.hub.add(listener);
+    onState?.('open');
+    return () => this.hub.remove(listener);
+  }
+
+  subscribeTickers() {
+    return () => {};
+  }
+
+  async searchSymbols() {
+    return [];
+  }
+}
+
+const binanceBars = () => new ResamplingFeed(new BinanceFeed(), { natives: BINANCE_INTERVALS, calendar: UTC_CALENDAR, zone: 'utc' });
+
+// Bars for indicator alerts, routed by market like the browser's composite feed.
+export function serverBarFeed(stocks: { client: AlpacaClient | null; hub: StockHub | null }): BarFeed {
+  const feeds = {
+    crypto: binanceBars(),
+    us:
+      stocks.client && stocks.hub
+        ? new ResamplingFeed(new AlpacaBars(stocks.client, stocks.hub), {
+            natives: Object.keys(TIMEFRAMES),
+            calendar: NEW_YORK_CALENDAR,
+            zone: 'new-york',
+            liveAnyInterval: true,
+          })
+        : null,
+  };
+  return {
+    fetchCandles(symbol, interval, opts) {
+      const feed = feeds[parseSymbol(symbol).market];
+      return feed ? feed.fetchCandles(symbol, interval, opts) : Promise.reject(new Error('US stocks are not connected'));
+    },
+    subscribeCandles(symbol, interval, onCandle, onState, seed, request) {
+      const feed = feeds[parseSymbol(symbol).market];
+      return feed ? feed.subscribeCandles(symbol, interval, onCandle, onState, seed, request) : () => {};
+    },
+  };
+}

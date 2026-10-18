@@ -12,7 +12,10 @@ export class Window {
   private head = 0;
   count = 0;
 
-  constructor(readonly size: number) {
+  readonly size: number;
+
+  constructor(size: number) {
+    this.size = size;
     this.ring = new Float64Array(size);
     this.scratch = new Float64Array(size);
   }
@@ -67,7 +70,10 @@ export class Sum implements Kernel {
   private total = 0;
   private commits = 0;
 
-  constructor(private readonly period: number) {
+  private readonly period: number;
+
+  constructor(period: number) {
+    this.period = period;
     this.win = new Window(period);
   }
 
@@ -92,10 +98,15 @@ class Extreme {
   private count = 0;
   age = 0;
 
+  private readonly period: number;
+  private readonly dir: 1 | -1;
+
   constructor(
-    private readonly period: number,
-    private readonly dir: 1 | -1,
+    period: number,
+    dir: 1 | -1,
   ) {
+    this.period = period;
+    this.dir = dir;
     this.idx = new Float64Array(period + 1);
     this.val = new Float64Array(period + 1);
   }
@@ -150,7 +161,10 @@ class Moments {
   pws = 0;
   pss = 0;
 
-  constructor(readonly period: number) {
+  readonly period: number;
+
+  constructor(period: number) {
+    this.period = period;
     this.ring = new Float64Array(period);
   }
 
@@ -229,7 +243,10 @@ abstract class MomentKernel implements Kernel {
 export class Sma implements Kernel {
   private readonly sum: Sum;
 
-  constructor(private readonly period: number) {
+  private readonly period: number;
+
+  constructor(period: number) {
+    this.period = period;
     this.sum = new Sum(period);
   }
 
@@ -243,10 +260,16 @@ class Smooth implements Kernel {
   private seed = 0;
   private prev = NaN;
 
+  private readonly period: number;
+  private readonly alpha: number;
+
   constructor(
-    private readonly period: number,
-    private readonly alpha: number,
-  ) {}
+    period: number,
+    alpha: number,
+  ) {
+    this.period = period;
+    this.alpha = alpha;
+  }
 
   step(x: number, commit: boolean) {
     if (Number.isNaN(x) && this.count === 0) return NaN;
@@ -298,7 +321,10 @@ export class MeanDev implements Kernel {
   private readonly sum: Sum;
   private readonly win: Window;
 
-  constructor(private readonly period: number) {
+  private readonly period: number;
+
+  constructor(period: number) {
+    this.period = period;
     this.sum = new Sum(period);
     this.win = new Window(period);
   }
@@ -360,7 +386,10 @@ export class BarsSinceExtreme extends ExtremeKernel {
 export class Lag implements Kernel {
   private readonly win: Window;
 
-  constructor(private readonly bars: number) {
+  private readonly bars: number;
+
+  constructor(bars: number) {
+    this.bars = bars;
     this.win = new Window(Math.max(1, bars));
   }
 
@@ -441,11 +470,14 @@ export class Pivot {
   private readonly win: Window;
   private readonly dir: 1 | -1;
 
+  private readonly right: number;
+
   constructor(
     left: number,
-    private readonly right: number,
+    right: number,
     kind: 'high' | 'low',
   ) {
+    this.right = right;
     this.win = new Window(left + right + 1);
     this.dir = kind === 'high' ? 1 : -1;
   }
@@ -463,7 +495,11 @@ export class Pivot {
 export class TrueRange {
   private prevClose = NaN;
 
-  constructor(private readonly firstBar: 'range' | 'nan' = 'range') {}
+  private readonly firstBar: 'range' | 'nan';
+
+  constructor(firstBar: 'range' | 'nan' = 'range') {
+    this.firstBar = firstBar;
+  }
 
   step(c: Bar, commit: boolean) {
     const v = Number.isNaN(this.prevClose)
@@ -538,10 +574,13 @@ export class SuperTrend {
   private trend = 1;
   private prevClose = NaN;
 
+  private readonly mult: number;
+
   constructor(
     period: number,
-    private readonly mult: number,
+    mult: number,
   ) {
+    this.mult = mult;
     this.atr = new Atr(period);
   }
 
@@ -581,11 +620,19 @@ export class Psar {
   private l1 = NaN;
   isBelow = true;
 
+  private readonly start: number;
+  private readonly inc: number;
+  private readonly max: number;
+
   constructor(
-    private readonly start: number,
-    private readonly inc: number,
-    private readonly max: number,
-  ) {}
+    start: number,
+    inc: number,
+    max: number,
+  ) {
+    this.start = start;
+    this.inc = inc;
+    this.max = max;
+  }
 
   step(c: Bar, commit: boolean) {
     let { long, sar, ep, af } = this;
@@ -686,7 +733,11 @@ export class FloorPivots {
   private prevClose = NaN;
   readonly levels: PivotLevels = { p: NaN, r1: NaN, s1: NaN, r2: NaN, s2: NaN, r3: NaN, s3: NaN };
 
-  constructor(private readonly sessionOf: (time: number) => number) {}
+  private readonly sessionOf: (time: number) => number;
+
+  constructor(sessionOf: (time: number) => number) {
+    this.sessionOf = sessionOf;
+  }
 
   step(c: Bar & { time: number }, commit: boolean) {
     const k = this.sessionOf(c.time);
@@ -760,7 +811,10 @@ export class McGinley implements Kernel {
   private readonly ema: Ema;
   private prev = NaN;
 
-  constructor(private readonly period: number) {
+  private readonly period: number;
+
+  constructor(period: number) {
+    this.period = period;
     this.ema = new Ema(period);
   }
 

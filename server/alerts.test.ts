@@ -4,8 +4,10 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
-import type { Alert } from '../shared/alerts.ts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Alert, AlertStudy } from '../shared/alerts.ts';
+import type { Candle } from '../src/data/types.ts';
+import type { BarFeed } from '../src/studyAlerts.ts';
 import { AlertService } from './alertService.ts';
 import { createAlertsApi } from './alertsApi.ts';
 import type { PriceListener, PriceSource } from './prices.ts';
@@ -36,10 +38,35 @@ class FakeSource implements PriceSource {
   close() {}
 }
 
-function service(dataDir = tempDir()) {
+const rsiStudy: AlertStudy = {
+  id: 'sma',
+  params: { length: 2 },
+  label: 'SMA 2',
+  series: ['SMA'],
+  subject: 0,
+  target: -1,
+  value: 10,
+  interval: '1m',
+  onClose: false,
+};
+
+function fakeBars(history: Candle[]) {
+  let push: (c: Candle) => void = () => {};
+  const bars: BarFeed = {
+    fetchCandles: vi.fn(async () => history),
+    subscribeCandles: (_s, _iv, onCandle) => {
+      push = onCandle;
+      return () => {};
+    },
+  };
+  return { bars, push: (c: Candle) => push(c) };
+}
+
+function service(dataDir = tempDir(), bars?: BarFeed) {
   const sources: Record<string, FakeSource> = {};
   let notified = 0;
   const s = new AlertService({
+    bars,
     dataDir,
     sources: {
       crypto: (onPrice) => (sources.crypto = new FakeSource(onPrice)),
@@ -138,6 +165,20 @@ describe('AlertService', () => {
     expect(s.snapshot().log[0]).toMatchObject({ text: 'BTCUSDT crossing ray (100.00)', price: 101 });
   });
 
+  it('fires indicator alerts from live bars and reports their latest value', async () => {
+    const candle = (i: number, close: number): Candle => ({ time: i * 60_000, open: close, high: close, low: close, close, volume: 1 });
+    const { bars, push } = fakeBars([candle(0, 8), candle(1, 8), candle(2, 8)]);
+    const { s, sources } = service(tempDir(), bars);
+    s.replace([alert({ condition: 'crossUp', price: 10, study: rsiStudy })]);
+    expect(sources.crypto.symbols).toEqual([]);
+    await vi.waitFor(() => expect(s.snapshot().values).toEqual({ a1: 8 }));
+    // The forming bar moves to 20: SMA(2) of 8 and 20 is 14, up through 10.
+    push(candle(2, 20));
+    expect(s.snapshot().log[0]).toMatchObject({ text: 'BTCUSDT SMA 2 crossing up 10.00', price: 20 });
+    expect(s.snapshot().alerts[0].active).toBe(false);
+    s.close();
+  });
+
   it('forgets the last price of symbols it stops watching', () => {
     const { s, sources } = service();
     s.replace([alert()]);
@@ -193,6 +234,15 @@ describe('alerts API', () => {
     const stored = ((await (await fetch(`${base}/api/alerts`)).json()) as { alerts: Alert[] }).alerts[0];
     expect(stored.line).toEqual({ t1: 1, p1: 100, t2: 2, p2: 110, reach: 'ray', label: 'ray' });
     expect((await put(base, [alert({ line: { ...line, reach: 'nope' } as never })])).status).toBe(400);
+  });
+
+  it('keeps indicator alerts through the API, dropping unknown study fields', async () => {
+    const { base } = await start();
+    const study = { ...rsiStudy, extra: 'x', params: { length: 2 } };
+    expect((await put(base, [alert({ study: study as AlertStudy })])).status).toBe(200);
+    const stored = ((await (await fetch(`${base}/api/alerts`)).json()) as { alerts: Alert[] }).alerts[0];
+    expect(stored.study).toEqual(rsiStudy);
+    expect((await put(base, [alert({ study: { ...rsiStudy, subject: 5 } })])).status).toBe(400);
   });
 
   it('stores push subscriptions and serves the key', async () => {

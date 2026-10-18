@@ -1,13 +1,16 @@
-import { NEW_YORK_CALENDAR, intervalMs, intervalUnit, periodStart, type Interval } from './intervals';
+import { NEW_YORK_CALENDAR, intervalMs, intervalUnit, periodStart, type Interval } from './intervals.ts';
 import type { Candle } from './types';
 
 export class TradeAggregator {
   private bar: Candle | null;
 
+  private readonly interval: Interval;
+
   constructor(
-    private readonly interval: Interval,
+    interval: Interval,
     seed?: Candle,
   ) {
+    this.interval = interval;
     this.bar = seed ? { ...seed } : null;
   }
 

@@ -1,4 +1,4 @@
-import { newYorkDayStart, newYorkMonthStart, newYorkWeekStart } from './sessions';
+import { newYorkDayStart, newYorkMonthStart, newYorkWeekStart } from './sessions.ts';
 
 export type Interval = string;
 type Unit = 's' | 'm' | 'h' | 'd' | 'w' | 'M';

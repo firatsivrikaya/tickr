@@ -1,7 +1,7 @@
-import { startBinanceScreener } from './binanceScreener';
+import { startBinanceScreener } from './binanceScreener.ts';
 import type { ScreenerListener } from './screener';
-import { CRYPTO_EXCHANGE, symbolId, tickerOf, type Market, type SymbolInfo } from './symbols';
-import { FeedError, type Candle, type ConnectionState, type DataFeed, type Interval, type Ticker } from './types';
+import { CRYPTO_EXCHANGE, symbolId, tickerOf, type Market, type SymbolInfo } from './symbols.ts';
+import { FeedError, type Candle, type ConnectionState, type DataFeed, type Interval, type Ticker } from './types.ts';
 
 const REST = 'https://api.binance.com/api/v3';
 const WS = 'wss://stream.binance.com:9443';

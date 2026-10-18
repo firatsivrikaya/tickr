@@ -40,6 +40,8 @@ Alerts run on tickr's server, so they keep firing with the browser closed. Allow
 
 Alerts can also follow drawings: right-click a trend line, ray, extended line, arrow or parallel channel and choose **Add alert…** to be notified when price crosses the line, or enters or leaves the channel. The line's level is measured the way the chart lays out bars, so on stocks it skips nights and weekends just like the line you see, and the alert moves with the drawing when you edit it.
 
+Indicators get alerts too: open an indicator's menu (its legend **⋯** or a right-click) and choose **Add alert on …**. Watch one of its lines, or the price, against a value or another of its lines: RSI above 70, MACD crossing its signal, price crossing EMA 200. Alerts check once per bar close by default (or on every tick) on the chart's interval and hours, and run on the server like every other alert.
+
 On a static deploy without the server, alerts still work while a tickr tab is open.
 
 ## Production

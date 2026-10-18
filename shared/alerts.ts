@@ -32,6 +32,26 @@ export interface Alert {
   created: number;
   fired?: number;
   line?: AlertLine;
+  study?: AlertStudy;
+}
+
+// An alert on an indicator: one of its plotted series (or the close price) compared with a fixed value or with
+// another of its series, evaluated on bars of the chart's interval.
+export interface AlertStudy {
+  id: string;
+  params: Record<string, number>;
+  label: string;
+  // Labels of the indicator's series, in order, for the alert's text.
+  series: string[];
+  // The series index the condition is about, or -1 for the close price.
+  subject: number;
+  // The series index it is compared with, or -1 for `value`.
+  target: number;
+  value?: number;
+  interval: string;
+  hours?: 'regular' | 'extended';
+  // Fire only once a bar has closed, rather than on any tick inside the forming bar.
+  onClose: boolean;
 }
 
 export interface AlertEvent {
@@ -136,8 +156,41 @@ export function alertTriggered(alert: Alert, prev: number | undefined, price: nu
   return alert.condition === 'enterChannel' ? !was && is : was && !is;
 }
 
+// Crossing of two moving series: the gap between them changes sign. Touching counts as crossing, as for prices.
+export function seriesTriggered(condition: AlertCondition, a0: number, b0: number, a1: number, b1: number) {
+  if (!Number.isFinite(a1) || !Number.isFinite(b1)) return false;
+  if (condition === 'above') return a1 > b1;
+  if (condition === 'below') return a1 < b1;
+  if (!Number.isFinite(a0) || !Number.isFinite(b0)) return false;
+  const up = a0 < b0 && a1 >= b1;
+  const down = a0 > b0 && a1 <= b1;
+  if (condition === 'crossUp') return up;
+  if (condition === 'crossDown') return down;
+  return condition === 'cross' && (up || down);
+}
+
+// "MACD 12 26 9" already names its MACD series, so only add a series name the label doesn't start with.
+function seriesName(study: AlertStudy, index: number) {
+  if (index < 0 || study.series.length < 2) return study.label;
+  const name = study.series[index];
+  return study.label.toLowerCase().startsWith(name.toLowerCase()) ? study.label : `${study.label} ${name}`;
+}
+
+// Indicator levels read as entered: whole numbers with two decimals, others at up to six significant digits.
+export const formatLevel = (v: number) => (Number.isInteger(v) ? v.toFixed(2) : String(Number(v.toPrecision(6))));
+
+export function studyTargetText(study: AlertStudy) {
+  if (study.target < 0) return formatLevel(study.value ?? NaN);
+  return study.subject < 0 ? seriesName(study, study.target) : study.series[study.target];
+}
+
 export function describeAlert(alert: Alert, ticker: string, level: string) {
   const verb = CONDITIONS[alert.condition].toLowerCase();
+  const { study } = alert;
+  if (study) {
+    const target = studyTargetText(study);
+    return study.subject < 0 ? `${ticker} ${verb} ${target}` : `${ticker} ${seriesName(study, study.subject)} ${verb} ${target}`;
+  }
   if (!alert.line) return `${ticker} ${verb} ${level}`;
   if (alert.condition === 'enterChannel' || alert.condition === 'exitChannel') return `${ticker} ${verb} ${alert.line.label}`;
   return `${ticker} ${verb} ${alert.line.label} (${level})`;
@@ -183,12 +236,48 @@ function isAlertLine(value: unknown): value is AlertLine {
   );
 }
 
+const STUDY_ID = /^[a-z0-9]{1,24}$/;
+const STUDY_TEXT = /^[\w %.,()+\-\u2212/]{1,40}$/;
+const INTERVAL = /^[1-9]\d{0,5}[smhdwM]$/;
+const index = (v: unknown, max: number): v is number => Number.isInteger(v) && (v as number) >= -1 && (v as number) < max;
+
+function isAlertStudy(value: unknown): value is AlertStudy {
+  if (!value || typeof value !== 'object') return false;
+  const s = value as Record<string, unknown>;
+  const series = s.series;
+  if (!Array.isArray(series) || series.length === 0 || series.length > 12 || !series.every((n) => typeof n === 'string' && STUDY_TEXT.test(n))) {
+    return false;
+  }
+  const params = s.params;
+  if (!params || typeof params !== 'object' || Array.isArray(params)) return false;
+  const entries = Object.entries(params);
+  return (
+    typeof s.id === 'string' &&
+    STUDY_ID.test(s.id) &&
+    entries.length <= 12 &&
+    entries.every(([k, v]) => /^\w{1,24}$/.test(k) && finite(v)) &&
+    typeof s.label === 'string' &&
+    STUDY_TEXT.test(s.label) &&
+    index(s.subject, series.length) &&
+    index(s.target, series.length) &&
+    s.subject !== s.target &&
+    !(s.subject === -1 && s.target === -1) &&
+    (s.target !== -1 || finite(s.value)) &&
+    (s.value === undefined || finite(s.value)) &&
+    typeof s.interval === 'string' &&
+    INTERVAL.test(s.interval) &&
+    (s.hours === undefined || s.hours === 'regular' || s.hours === 'extended') &&
+    typeof s.onClose === 'boolean'
+  );
+}
+
 export function isAlert(value: unknown): value is Alert {
   if (!value || typeof value !== 'object') return false;
   const a = value as Record<string, unknown>;
   const channel = a.condition === 'enterChannel' || a.condition === 'exitChannel';
   if (a.line !== undefined && !isAlertLine(a.line)) return false;
   if (channel && (a.line as AlertLine | undefined)?.offset === undefined) return false;
+  if (a.study !== undefined && (!isAlertStudy(a.study) || channel || a.line !== undefined)) return false;
   return (
     typeof a.id === 'string' &&
     a.id.length > 0 &&
@@ -199,7 +288,7 @@ export function isAlert(value: unknown): value is Alert {
     a.condition in CONDITIONS &&
     typeof a.price === 'number' &&
     Number.isFinite(a.price) &&
-    a.price > 0 &&
+    (a.price > 0 || a.study !== undefined) &&
     typeof a.repeat === 'boolean' &&
     typeof a.active === 'boolean' &&
     typeof a.created === 'number' &&
@@ -228,7 +317,7 @@ export class AlertEngine {
     const prev = this.last.get(symbol);
     this.last.set(symbol, price);
     for (const alert of alerts) {
-      if (!alert.active || alert.symbol !== symbol) continue;
+      if (!alert.active || alert.symbol !== symbol || alert.study) continue;
       if (alert.repeat && alert.fired !== undefined && now - alert.fired < REPEAT_COOLDOWN_MS) continue;
       const clock = alert.line ? clockFor(alert) : CONTINUOUS;
       if (clock && alertTriggered(alert, prev, price, now, clock)) this.onFire(alert, price, now, alertLevel(alert, now, clock));

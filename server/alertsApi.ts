@@ -9,7 +9,7 @@ function parseAlerts(body: unknown): Alert[] {
   if (!Array.isArray(body) || body.length > MAX_ALERTS || !body.every(isAlert)) throw new HttpError(400, 'Invalid alerts');
   const ids = new Set(body.map((a) => a.id));
   if (ids.size !== body.length) throw new HttpError(400, 'Duplicate alert ids');
-  return body.map(({ id, symbol, condition, price, repeat, active, message, created, fired, line }) => ({
+  return body.map(({ id, symbol, condition, price, repeat, active, message, created, fired, line, study }) => ({
     id,
     symbol,
     condition,
@@ -31,6 +31,18 @@ function parseAlerts(body: unknown): Alert[] {
       daily: line.daily,
       drawingId: line.drawingId,
       label: line.label,
+    },
+    study: study && {
+      id: study.id,
+      params: Object.fromEntries(Object.entries(study.params)),
+      label: study.label,
+      series: [...study.series],
+      subject: study.subject,
+      target: study.target,
+      value: study.value,
+      interval: study.interval,
+      hours: study.hours,
+      onClose: study.onClose,
     },
   }));
 }

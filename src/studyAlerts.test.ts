@@ -1,0 +1,146 @@
+import { describe, expect, it, vi } from 'vitest';
+import { describeAlert, isAlert, seriesTriggered, type Alert, type AlertStudy } from './alerts';
+import type { Candle, ConnectionState } from './data/types';
+import { StudyAlerts, type BarFeed } from './studyAlerts';
+
+const M = 60_000;
+const T0 = Date.UTC(2026, 9, 18, 12);
+const bar = (i: number, close: number): Candle => ({ time: T0 + i * M, open: close, high: close, low: close, close, volume: 1 });
+
+const sma2: AlertStudy = { id: 'sma', params: { length: 2 }, label: 'SMA 2', series: ['SMA'], subject: 0, target: -1, value: 10, interval: '1m', onClose: true };
+const alert = (over: Partial<Alert> = {}, study: Partial<AlertStudy> = {}): Alert => ({
+  id: 'a',
+  symbol: 'BINANCE:BTCUSDT',
+  condition: 'crossUp',
+  price: 10,
+  repeat: false,
+  active: true,
+  created: 0,
+  study: { ...sma2, ...study },
+  ...over,
+});
+
+function fakeFeed(history: Candle[]) {
+  let push: (c: Candle) => void = () => {};
+  let state: (s: ConnectionState) => void = () => {};
+  const unsubscribe = vi.fn();
+  const feed: BarFeed = {
+    fetchCandles: vi.fn(async () => history),
+    subscribeCandles: vi.fn((_s, _iv, onCandle, onState) => {
+      push = onCandle;
+      state = onState ?? (() => {});
+      return unsubscribe;
+    }),
+  };
+  return { feed, unsubscribe, push: (c: Candle) => push(c), state: (s: ConnectionState) => state(s) };
+}
+
+async function setup(alerts: Alert[], history: Candle[]) {
+  const fired: [string, number, number][] = [];
+  const f = fakeFeed(history);
+  const engine = new StudyAlerts(f.feed, { onFire: (a, price, _now, value) => fired.push([a.id, price, value]), now: () => T0 });
+  engine.setAlerts(alerts);
+  await vi.waitFor(() => expect(f.feed.subscribeCandles).toHaveBeenCalled());
+  return { ...f, engine, fired };
+}
+
+describe('seriesTriggered', () => {
+  it('crosses when the gap between two series changes sign, touching included', () => {
+    expect(seriesTriggered('crossUp', 1, 2, 2, 2)).toBe(true);
+    expect(seriesTriggered('crossDown', 3, 2, 1, 1.5)).toBe(true);
+    expect(seriesTriggered('cross', 3, 2, 4, 2)).toBe(false);
+    expect(seriesTriggered('above', NaN, NaN, 5, 4)).toBe(true);
+    expect(seriesTriggered('crossUp', NaN, 2, 3, 2)).toBe(false);
+  });
+});
+
+describe('StudyAlerts', () => {
+  it('fires on bar close when the closed bar crosses, not on the tick inside it', async () => {
+    // SMA(2) of the closed bars 8, 8 is 8. The forming bar moves to 20: the tick preview is 14 but the alert waits
+    // for the close; once the next bar starts, the closed SMA (8 + 20) / 2 = 14 has crossed up through 10.
+    const { push, fired } = await setup([alert()], [bar(0, 8), bar(1, 8), bar(2, 8)]);
+    push(bar(2, 20));
+    expect(fired).toEqual([]);
+    push(bar(3, 20));
+    expect(fired).toEqual([['a', 20, 14]]);
+  });
+
+  it('fires on the tick when asked to', async () => {
+    const { push, fired, engine } = await setup([alert({}, { onClose: false })], [bar(0, 8), bar(1, 8), bar(2, 8)]);
+    expect(engine.value(alert({}, { onClose: false }))).toBe(8);
+    push(bar(2, 20));
+    expect(fired).toEqual([['a', 20, 14]]);
+  });
+
+  it('compares price with a series', async () => {
+    // Closed 10 and 12; forming 9 gives SMA (12 + 9) / 2 = 10.5 above price 9. A tick to 15 makes SMA 13.5 with
+    // price 15 above it: price crossed up through the average.
+    const a = alert({}, { subject: -1, target: 0, value: undefined, onClose: false });
+    const { push, fired } = await setup([a], [bar(0, 10), bar(1, 12), bar(2, 9)]);
+    push(bar(2, 15));
+    expect(fired).toEqual([['a', 15, 15]]);
+  });
+
+  it('respects the repeat cooldown and paused alerts', async () => {
+    const cooling = alert({ repeat: true, fired: T0 - 1000 }, { onClose: false });
+    const { push, fired } = await setup([cooling], [bar(0, 8), bar(1, 8), bar(2, 8)]);
+    push(bar(2, 20));
+    expect(fired).toEqual([]);
+  });
+
+  it('drops streams no alert needs and rebuilds after a reconnect', async () => {
+    const { feed, state, unsubscribe, engine } = await setup([alert()], [bar(0, 8), bar(1, 8), bar(2, 8)]);
+    expect(engine.streamCount).toBe(1);
+    state('closed');
+    state('open');
+    await vi.waitFor(() => expect(feed.fetchCandles).toHaveBeenCalledTimes(2));
+    engine.setAlerts([alert({ active: false })]);
+    expect(engine.streamCount).toBe(0);
+    expect(unsubscribe).toHaveBeenCalled();
+  });
+
+  it('shares one stream between alerts on the same symbol and interval', async () => {
+    const { feed, engine } = await setup([alert(), alert({ id: 'b' }, { params: { length: 3 }, label: 'SMA 3' })], [bar(0, 8), bar(1, 8), bar(2, 8)]);
+    expect(engine.streamCount).toBe(1);
+    expect(feed.fetchCandles).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('indicator alert text and validation', () => {
+  const macd: AlertStudy = {
+    id: 'macd',
+    params: { fast: 12, slow: 26, signal: 9 },
+    label: 'MACD 12 26 9',
+    series: ['MACD', 'Signal', 'Histogram'],
+    subject: 0,
+    target: 1,
+    interval: '1h',
+    onClose: true,
+  };
+
+  it('reads naturally', () => {
+    expect(describeAlert(alert({}, { id: 'rsi', label: 'RSI 14', series: ['RSI'], value: 70 }), 'BTCUSDT', '')).toBe(
+      'BTCUSDT RSI 14 crossing up 70.00',
+    );
+    expect(describeAlert(alert({ symbol: 'NASDAQ:AAPL', study: macd }), 'AAPL', '')).toBe('AAPL MACD 12 26 9 crossing up Signal');
+    expect(describeAlert(alert({}, { id: 'ema', label: 'EMA 200', series: ['EMA'], subject: -1, target: 0 }), 'BTCUSDT', '')).toBe(
+      'BTCUSDT crossing up EMA 200',
+    );
+    const bands = { id: 'bb', label: 'BB 20 2', series: ['Basis', 'Upper', 'Lower'], subject: -1, target: 1 };
+    expect(describeAlert(alert({}, bands), 'BTCUSDT', '')).toBe('BTCUSDT crossing up BB 20 2 Upper');
+    expect(describeAlert(alert({}, { value: 0.00125 }), 'BTCUSDT', '')).toBe('BTCUSDT SMA 2 crossing up 0.00125');
+  });
+
+  it('validates the study shape strictly', () => {
+    expect(isAlert(alert({ price: 0 }))).toBe(true);
+    expect(isAlert(alert({ study: macd }))).toBe(true);
+    expect(isAlert(alert({}, { subject: -1, target: -1 }))).toBe(false);
+    expect(isAlert(alert({}, { target: -1, value: undefined }))).toBe(false);
+    expect(isAlert(alert({}, { subject: 3 }))).toBe(false);
+    expect(isAlert(alert({}, { id: 'Bad Id' }))).toBe(false);
+    expect(isAlert(alert({}, { interval: 'forever' }))).toBe(false);
+    expect(isAlert(alert({}, { label: '<b>' }))).toBe(false);
+    expect(isAlert(alert({ condition: 'exitChannel' }))).toBe(false);
+    expect(isAlert(alert({ price: 0, study: undefined }))).toBe(false);
+  });
+});

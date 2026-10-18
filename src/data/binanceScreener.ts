@@ -1,5 +1,5 @@
-import { rangePosition, splitPair, type ScreenerListener, type ScreenerRow } from './screener';
-import { CRYPTO_EXCHANGE, symbolId } from './symbols';
+import { rangePosition, splitPair, type ScreenerListener, type ScreenerRow } from './screener.ts';
+import { CRYPTO_EXCHANGE, symbolId } from './symbols.ts';
 import type { ConnectionState } from './types';
 
 export const SCREENER_QUOTES = [

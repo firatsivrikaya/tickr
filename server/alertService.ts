@@ -10,16 +10,21 @@ import {
 } from '../shared/alerts.ts';
 import { formatPrice, pricePrecision } from '../src/chart/format.ts';
 import { parseSymbol, tickerOf, type Market } from '../src/data/symbols.ts';
+import { StudyAlerts, type BarFeed } from '../src/studyAlerts.ts';
 import { JsonFile } from './jsonFile.ts';
 import type { PriceListener, PriceSource } from './prices.ts';
 
-export type AlertBroadcast = (event: 'alerts' | 'fired' | 'log', data: unknown) => void;
+export type AlertBroadcast = (event: 'alerts' | 'fired' | 'log' | 'values', data: unknown) => void;
+
+const NO_BARS: BarFeed = { fetchCandles: () => Promise.resolve([]), subscribeCandles: () => () => {} };
+const VALUES_MS = 5000;
 
 export interface AlertServiceOptions {
   dataDir: string;
   sources: Partial<Record<Market, (onPrice: PriceListener) => PriceSource>>;
   notify?: () => Promise<unknown>;
   sessions?: SessionLoader;
+  bars?: BarFeed;
 }
 
 export type { SessionLoader };
@@ -36,6 +41,8 @@ export class AlertService {
   private watched = new Set<string>();
   private readonly onPrice: PriceListener;
   private clocks: TradingClocks;
+  private readonly studies: StudyAlerts;
+  private valuesTimer: ReturnType<typeof setInterval> | undefined;
 
   constructor(options: AlertServiceOptions) {
     this.alertsFile = new JsonFile(join(options.dataDir, 'alerts.json'));
@@ -45,6 +52,9 @@ export class AlertService {
     this.notify = options.notify;
     this.engine = new AlertEngine((alert, price, now, level) => this.fire(alert, price, now, level));
     this.clocks = new TradingClocks(options.sessions ?? (() => null));
+    this.studies = new StudyAlerts(options.bars ?? NO_BARS, {
+      onFire: (alert, price, now, value) => this.fire(alert, price, now, value),
+    });
     this.onPrice = (symbol, price) => this.engine.check(this.alerts, symbol, price, Date.now(), (a) => this.clocks.clockFor(a));
     for (const [market, create] of Object.entries(options.sources) as [Market, (onPrice: PriceListener) => PriceSource][]) {
       this.sources[market] = create(this.onPrice);
@@ -63,8 +73,12 @@ export class AlertService {
     this.clocks = new TradingClocks(load);
   }
 
+  setBars(bars: BarFeed) {
+    this.studies.setFeed(bars, this.alerts);
+  }
+
   snapshot() {
-    return { alerts: this.alerts, log: this.log };
+    return { alerts: this.alerts, log: this.log, values: this.studies.values(this.alerts) };
   }
 
   latest() {
@@ -96,9 +110,13 @@ export class AlertService {
 
   close() {
     for (const source of Object.values(this.sources)) source.close();
+    this.studies.close();
+    clearInterval(this.valuesTimer);
   }
 
-  private fire(alert: Alert, price: number, now: number, level: number) {
+  private fire(stale: Alert, price: number, now: number, level: number) {
+    const alert = this.alerts.find((a) => a.id === stale.id && a.active);
+    if (!alert) return;
     const fired = fireAlert(alert, price, now, tickerOf(alert.symbol), (p) => formatPrice(p, pricePrecision(p)), level);
     this.alerts = this.alerts.map((a) => (a.id === alert.id ? fired.alert : a));
     this.log = [fired.event, ...this.log].slice(0, ALERT_LOG_LIMIT);
@@ -110,12 +128,25 @@ export class AlertService {
     void this.notify?.();
   }
 
-  private broadcast(event: 'alerts' | 'fired' | 'log', data: unknown) {
+  // Indicator alerts show their latest value in the browser, so it is sent every few seconds while any is active.
+  private watchValues() {
+    const watching = this.alerts.some((a) => a.study && a.active);
+    if (watching && !this.valuesTimer) {
+      this.valuesTimer = setInterval(() => this.broadcast('values', this.studies.values(this.alerts)), VALUES_MS);
+    } else if (!watching && this.valuesTimer) {
+      clearInterval(this.valuesTimer);
+      this.valuesTimer = undefined;
+    }
+  }
+
+  private broadcast(event: 'alerts' | 'fired' | 'log' | 'values', data: unknown) {
     for (const listener of this.listeners) listener(event, data);
   }
 
   private resubscribe() {
-    const active = new Set(this.alerts.filter((a) => a.active).map((a) => a.symbol));
+    this.studies.setAlerts(this.alerts);
+    this.watchValues();
+    const active = new Set(this.alerts.filter((a) => a.active && !a.study).map((a) => a.symbol));
     for (const symbol of this.watched) if (!active.has(symbol)) this.engine.forget(symbol);
     this.watched = active;
     const byMarket: Partial<Record<Market, string[]>> = {};

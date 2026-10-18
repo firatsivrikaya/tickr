@@ -12,11 +12,14 @@ import { formatPrice, pricePrecision } from './chart/format';
 import { tickerOf } from './data/symbols';
 import type { DataFeed } from './data/types';
 import { loadAlertLog, loadAlerts, saveAlertLog, saveAlerts } from './store';
+import { StudyAlerts } from './studyAlerts';
 
 export interface AlertSyncHandlers {
   onChange(alerts: Alert[], log: AlertEvent[]): void;
   onFire(event: AlertEvent): void;
   onError(message: string): void;
+  // Indicator alerts' latest values changed; only the alerts list needs redrawing.
+  onValues(): void;
 }
 
 const MIGRATED_KEY = 'tickr:alerts:migrated';
@@ -50,24 +53,30 @@ export class AlertSync {
   pushActive = false;
   private readonly engine = new AlertEngine((alert, price, now, level) => this.fireLocally(alert, price, now, level));
   private readonly clocks = new TradingClocks((symbol, from, to) => this.feed.sessions?.(symbol, from, to) ?? null);
+  private readonly studies: StudyAlerts;
+  private values: Record<string, number> = {};
+  private valuesTimer: ReturnType<typeof setInterval> | undefined;
   private feedKey = '';
   private unsubscribe = () => {};
 
   constructor(
     private readonly feed: DataFeed,
     private readonly handlers: AlertSyncHandlers,
-  ) {}
+  ) {
+    this.studies = new StudyAlerts(feed, { onFire: (alert, price, now, value) => this.fireLocally(alert, price, now, value) });
+  }
 
   async start() {
     this.changed();
     const snapshot = await fetch(API, { cache: 'no-store' })
-      .then((r) => (r.ok ? (r.json() as Promise<{ alerts: Alert[]; log: AlertEvent[] }>) : null))
+      .then((r) => (r.ok ? (r.json() as Promise<{ alerts: Alert[]; log: AlertEvent[]; values?: Record<string, number> }>) : null))
       .catch(() => null);
     if (!snapshot || !Array.isArray(snapshot.alerts)) {
       this.watchLocally();
       return;
     }
     this.mode = 'server';
+    this.values = snapshot.values ?? {};
     let alerts = snapshot.alerts;
     if (!readFlag()) {
       const known = new Set(alerts.map((a) => a.id));
@@ -133,6 +142,10 @@ export class AlertSync {
     });
     source.addEventListener('alerts', (e) => this.apply(JSON.parse((e as MessageEvent<string>).data) as Alert[], this.log));
     source.addEventListener('log', (e) => this.apply(this.alerts, JSON.parse((e as MessageEvent<string>).data) as AlertEvent[]));
+    source.addEventListener('values', (e) => {
+      this.values = JSON.parse((e as MessageEvent<string>).data) as Record<string, number>;
+      this.handlers.onValues();
+    });
     source.addEventListener('fired', (e) => {
       const event = JSON.parse((e as MessageEvent<string>).data) as AlertEvent;
       this.apply(this.alerts, [event, ...this.log.filter((l) => l.time !== event.time || l.alertId !== event.alertId)]);
@@ -154,7 +167,14 @@ export class AlertSync {
 
   private watchLocally() {
     if (this.mode !== 'local') return;
-    const symbols = [...new Set(this.alerts.filter((a) => a.active).map((a) => a.symbol))].sort();
+    this.studies.setAlerts(this.alerts);
+    const watching = this.alerts.some((a) => a.study && a.active);
+    if (watching && !this.valuesTimer) this.valuesTimer = setInterval(() => this.handlers.onValues(), 5000);
+    if (!watching && this.valuesTimer) {
+      clearInterval(this.valuesTimer);
+      this.valuesTimer = undefined;
+    }
+    const symbols = [...new Set(this.alerts.filter((a) => a.active && !a.study).map((a) => a.symbol))].sort();
     if (symbols.join() === this.feedKey) return;
     this.feedKey = symbols.join();
     this.unsubscribe();
@@ -167,6 +187,7 @@ export class AlertSync {
   // Where an alert's level is now; for line alerts that's the line's price at this moment, measured on the
   // symbol's trading clock (wall time until its calendar has loaded).
   levelOf(alert: Alert, now = Date.now()) {
+    if (alert.study) return this.mode === 'server' ? (this.values[alert.id] ?? NaN) : this.studies.value(alert);
     return alertLevel(alert, now, this.clocks.clockFor(alert, now) ?? CONTINUOUS);
   }
 

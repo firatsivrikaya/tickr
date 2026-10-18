@@ -9,7 +9,7 @@ import {
   type SeriesStyle,
   type Study,
   type StudyBar,
-} from './registry';
+} from './registry.ts';
 
 export interface RunnerSeries extends SeriesStyle {
   values: number[];
@@ -28,11 +28,18 @@ export class StudyRunner {
   private study: Study;
   private committed = 0;
 
+  readonly def: IndicatorDef;
+  readonly params: Params;
+  private readonly ctx: ComputeContext;
+
   constructor(
-    readonly def: IndicatorDef,
-    readonly params: Params,
-    private readonly ctx: ComputeContext,
+    def: IndicatorDef,
+    params: Params,
+    ctx: ComputeContext,
   ) {
+    this.def = def;
+    this.params = params;
+    this.ctx = ctx;
     this.series = seriesOf(def, params).map((s) => ({ ...s, values: [] }));
     this.study = def.create(params, ctx);
   }

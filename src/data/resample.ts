@@ -1,7 +1,7 @@
-import { baseInterval, intervalLabel, intervalMs, periodStart, type Calendar, type Interval } from './intervals';
+import { baseInterval, intervalLabel, intervalMs, periodStart, type Calendar, type Interval } from './intervals.ts';
 import type { ScreenerListener } from './screener';
 import type { Market, SymbolInfo } from './symbols';
-import { isIntraday, regularBase, resampleRegular, sessionBucket } from './regularHours';
+import { isIntraday, regularBase, resampleRegular, sessionBucket } from './regularHours.ts';
 import {
   FeedError,
   type Candle,
@@ -11,7 +11,7 @@ import {
   type ExchangeZone,
   type Ticker,
   type TradingSession,
-} from './types';
+} from './types.ts';
 
 const PAGE = 1000;
 const MAX_PAGES = 5;
@@ -63,10 +63,16 @@ export class ResamplingFeed implements DataFeed {
   // Base bars of the newest bar from the latest history fetch, so a live subscription can start without refetching.
   private readonly formingParts = new Map<string, { rows: Candle[]; base: Interval; sessions?: TradingSession[] }>();
 
+  private readonly inner: DataFeed;
+  private readonly profile: FeedProfile;
+
   constructor(
-    private readonly inner: DataFeed,
-    private readonly profile: FeedProfile,
-  ) {}
+    inner: DataFeed,
+    profile: FeedProfile,
+  ) {
+    this.inner = inner;
+    this.profile = profile;
+  }
 
   supportsInterval(_symbol: string, interval: Interval) {
     return baseInterval(interval, this.profile.natives) !== null;
