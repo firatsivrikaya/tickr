@@ -356,6 +356,12 @@
       </form>
     </dialog>
 
+    <dialog id="palette" class="search palette" aria-label="Command palette">
+      <input type="text" placeholder="Search symbols, indicators, tools, intervals, layouts and actions" autocomplete="off" spellcheck="false"
+        aria-controls="palette-list" />
+      <ul id="palette-list" class="cp-list" role="listbox"></ul>
+    </dialog>
+
     <dialog id="prompt" class="search prompt">
       <form method="dialog">
         <h3></h3>
@@ -390,6 +396,7 @@
             <dt>Type a letter</dt><dd>Search symbols</dd>
             <dt>Type a number</dt><dd>Change interval: 5, 45m, 90s, 4h, 1D, 2W, 3M</dd>
             <dt><kbd>/</kbd></dt><dd>Indicators</dd>
+            <dt><kbd>Ctrl</kbd> <kbd>K</kbd></dt><dd>Command palette: find anything</dd>
             <dt><kbd>?</kbd></dt><dd>This list</dd>
           </dl>
         </section>

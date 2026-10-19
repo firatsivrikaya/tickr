@@ -31,8 +31,10 @@ import { extendedQuote, marketState } from './data/marketHours';
 import { intervalLabel, intervalMs, intervalName, parseInterval, type Interval } from './data/intervals';
 import { INDEX_EXCHANGE, parseSymbol, qualify, symbolId } from './data/symbols';
 import {
+  INDICATORS,
   defaultParams,
   indicatorById,
+  registeredIndicators,
   seriesOf,
   withInstance,
   type IndicatorAlert,
@@ -58,6 +60,7 @@ import {
 import { AlertsPanel } from './ui/alertsPanel';
 import { copyText, showContextMenu, type MenuItem } from './ui/contextMenu';
 import { lazy } from './ui/lazy';
+import type { Command } from './ui/commandPalette';
 import { timeframesFor } from './indicators/timeframe';
 import { chime, desktopNotify, ensureNotificationPermission, toast, undoToast } from './ui/notify';
 import { promptDialog } from './ui/prompt';
@@ -936,20 +939,13 @@ window.addEventListener('beforeinstallprompt', (e) => {
 });
 window.addEventListener('appinstalled', () => (installPrompt = null));
 
-function installItems(): MenuItem[] {
+function installApp() {
   const prompt = installPrompt;
-  if (!prompt) return [];
-  return [
-    'separator',
-    {
-      label: 'Install tickr app…',
-      action: () => {
-        installPrompt = null;
-        void prompt.prompt().catch(() => {});
-      },
-    },
-  ];
+  installPrompt = null;
+  void prompt?.prompt().catch(() => {});
 }
+
+const installItems = (): MenuItem[] => (installPrompt ? ['separator', { label: 'Install tickr app…', action: installApp }] : []);
 
 $('#more-btn').addEventListener('click', (e) => {
   const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -1851,6 +1847,7 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
     items.push({ label: 'Extended hours', checked: on, action: () => pane.setExtendedHours(!on) });
   }
   if (panes.length > 1) items.push({ label: 'Close chart', action: () => closePane(pane) });
+  items.push({ label: 'Command palette…', hint: 'Ctrl+K', action: () => void palette.use((p) => p.open()) });
   items.push({ label: 'Keyboard shortcuts', hint: '?', action: () => shortcutsEl.showModal() });
   items.push(...installItems());
   const listed = watchlist.has(pane.symbol);
@@ -1885,9 +1882,79 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
   showContextMenu(info.clientX, info.clientY, items);
 }
 
+function paletteCommands(query: string): Command[] {
+  const pane = active();
+  const out: Command[] = [];
+  const add = (group: string, label: string, run: () => void, hint?: string, keywords?: string, alias?: string) =>
+    out.push({ group, label, run, hint, keywords, alias });
+  if (query) add('Symbol', `Search symbols for “${query}”`, () => search.open(selectSymbol, query.toUpperCase()));
+  for (const symbol of new Set(settings.watchlists.flatMap((l) => l.symbols))) {
+    add('Symbol', parseSymbol(symbol).ticker, () => selectSymbol(symbol), undefined, symbol);
+  }
+  for (const [, list] of INTERVAL_PRESETS) {
+    for (const iv of list) add('Interval', intervalName(iv), () => setPaneInterval(pane, iv), intervalLabel(iv), iv, iv.toLowerCase());
+  }
+  for (const o of chartTypeEl.options) {
+    add('Chart type', o.text, () => {
+      pane.setChartType(o.value as ChartType);
+      chartTypeEl.value = o.value;
+    });
+  }
+  const catalog = [...INDICATORS, ...registeredIndicators()];
+  for (const def of catalog) {
+    const addIt = () => pane.setIndicators(withInstance(pane.settings.indicators, { uid: newId(), id: def.id, params: defaultParams(def) }));
+    add('Add indicator', def.name, addIt, undefined, `${def.group} ${def.author ?? ''}`, def.id);
+  }
+  for (const group of GROUPS) {
+    for (const [tool, info] of Object.entries(TOOL_GROUPS[group]) as [Tool, ToolInfo][]) add('Draw', info.label, () => selectTool(tool), info.key);
+  }
+  add('Draw', 'Long position', () => selectTool('long'), 'Alt+L');
+  add('Draw', 'Short position', () => selectTool('short'), 'Alt+K');
+  for (const l of savedLayouts) add('Layout', `Open ${l.name}`, () => openLayout(l));
+  for (const [, list] of LAYOUT_ROWS) for (const layout of list) add('Layout', LAYOUTS[layout].label, () => setLayout(layout));
+  const tab = (name: string, pane: string) =>
+    add('Show', name, () => {
+      setSidebar(true);
+      document.querySelector<HTMLElement>(`.side-tabs [data-pane=${pane}]`)?.click();
+    });
+  tab('Watchlist', 'watch');
+  tab('Alerts', 'alerts');
+  tab('Screener', 'screen');
+  tab('Objects on the chart', 'objects');
+  tab('Data window', 'data');
+  add('Alerts', 'New alert', () => void createAlert(), 'Alt+A');
+  add('Alerts', 'Send alerts to Telegram, Discord, ntfy…', () => void notifiersDialog.use((d) => d.open()));
+  add('Chart', 'Indicators…', () => void indicators.use((d) => d.open()), '/');
+  add('Chart', 'Compare symbol…', () => search.open((id) => pane.addComparison(id)));
+  add('Chart', pane.replay.active ? 'Stop bar replay' : 'Bar replay', () => pane.toggleReplay());
+  add('Chart', 'Reset chart view', () => pane.chart.resetView(), 'Alt+R');
+  add('Chart', settings.drawingsHidden ? 'Show all drawings' : 'Hide all drawings', () => setDrawingsVisible(settings.drawingsHidden));
+  add('Chart', 'Remove all drawings', () => clearDrawings(pane));
+  add('Chart', 'Download chart image', () => snapshot('download'), 'Alt+S');
+  add('Chart', 'Copy chart image', () => snapshot('clipboard'));
+  add('Chart', 'Export chart data (CSV)', () => pane.exportCsv());
+  add('App', settings.theme === 'dark' ? 'Light theme' : 'Dark theme', () => $('#theme-btn').click(), undefined, 'theme');
+  add('App', settings.sidebar ? 'Hide sidebar' : 'Show sidebar', () => $('#sidebar-btn').click());
+  add('App', 'Back up everything…', () => backUp());
+  add('App', 'Restore from backup…', () => pickBackup());
+  add('App', 'Keyboard shortcuts', () => shortcutsEl.showModal(), '?');
+  if (installPrompt) add('App', 'Install tickr app…', installApp);
+  return out;
+}
+
+const palette = lazy(async () => {
+  const { CommandPalette } = await import('./ui/commandPalette');
+  return new CommandPalette($<HTMLDialogElement>('#palette'), paletteCommands);
+}, loadFailed);
+
 window.addEventListener('keydown', (e) => {
   const target = e.target as HTMLElement;
   const pane = active();
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    if (!palette.current?.isOpen) void palette.use((p) => p.open());
+    return;
+  }
   if (pane.replay.active && e.shiftKey && e.key === 'ArrowRight') {
     e.preventDefault();
     pane.replay.stepOnce();
@@ -1913,7 +1980,15 @@ window.addEventListener('keydown', (e) => {
     selectTool(SHORTCUTS[e.code]);
     return;
   }
-  if (search.isOpen || indicators.current?.isOpen || indicatorSettings.current?.isOpen || alertDialog.current?.isOpen || promptEl.open || shortcutsEl.open) {
+  if (
+    search.isOpen ||
+    indicators.current?.isOpen ||
+    indicatorSettings.current?.isOpen ||
+    alertDialog.current?.isOpen ||
+    palette.current?.isOpen ||
+    promptEl.open ||
+    shortcutsEl.open
+  ) {
     return;
   }
   if (e.ctrlKey || e.metaKey || e.altKey) return;

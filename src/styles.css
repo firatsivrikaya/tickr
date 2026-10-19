@@ -1101,6 +1101,73 @@ body.resizing-sidebar {
   text-align: right;
 }
 
+.palette {
+  width: min(560px, calc(100% - 32px));
+  padding: 0;
+}
+
+.palette input {
+  width: 100%;
+  height: 46px;
+  padding: 0 14px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+  outline: none;
+}
+
+.cp-list {
+  max-height: min(420px, 60vh);
+  margin: 0;
+  padding: 4px 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.cp-list li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 7px 14px;
+  cursor: pointer;
+}
+
+.cp-list li.active {
+  background: var(--hover);
+}
+
+.cp-group {
+  flex: none;
+  width: 96px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cp-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cp-list kbd {
+  flex: none;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.cp-list .cp-empty {
+  color: var(--muted);
+  cursor: default;
+}
+
 .alert-dialog label[hidden] {
   display: none;
 }
