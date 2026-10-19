@@ -40,6 +40,7 @@ export interface Settings {
   watchlists: WatchlistData[];
   activeWatchlist: string;
   sidebar: boolean;
+  sidebarWidth: number;
   lineTool: LineTool;
   magnet: boolean;
   drawingStyles: Partial<Record<DrawingKind, DrawingStyle>>;
@@ -76,6 +77,7 @@ interface LegacySettings extends Omit<StoredSettings, 'indicators'> {
 }
 
 const KEY = 'tickr:settings:v2';
+export const SIDEBAR_WIDTH = 340;
 const LEGACY_KEY = 'tickr:settings:v1';
 const DRAWINGS_KEY = (symbol: string) => `tickr:drawings:v1:${symbol}`;
 
@@ -134,6 +136,7 @@ function defaults(): Settings {
     watchlists: [list, { id: newId(), name: 'US stocks', symbols: STOCKS }],
     activeWatchlist: list.id,
     sidebar: window.innerWidth > 820,
+    sidebarWidth: SIDEBAR_WIDTH,
     lineTool: 'trend',
     magnet: false,
     drawingStyles: {},
@@ -187,6 +190,7 @@ export function loadSettings(): Settings {
   s.watchlists = s.watchlists.map((w) => ({ ...w, symbols: w.symbols.map(qualify) }));
   if (s.watchlists.length === 0) s.watchlists = base.watchlists;
   if (!['exchange', 'local', 'utc'].includes(s.timeZone)) s.timeZone = 'exchange';
+  if (!Number.isFinite(s.sidebarWidth)) s.sidebarWidth = SIDEBAR_WIDTH;
   s.favoriteIntervals = Array.isArray(s.favoriteIntervals) ? [...new Set(s.favoriteIntervals.filter(isInterval))] : base.favoriteIntervals;
   if (!s.watchlists.some((w) => w.id === s.activeWatchlist)) s.activeWatchlist = s.watchlists[0].id;
   if (!current || !current.panes) saveSettings(s);

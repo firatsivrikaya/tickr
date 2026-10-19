@@ -696,10 +696,32 @@ select option {
   position: relative;
   display: flex;
   flex-direction: column;
-  width: 340px;
+  width: var(--sidebar-width, 340px);
   border-left: 1px solid var(--border);
   background: var(--panel);
   flex: none;
+  container-type: inline-size;
+}
+
+.side-resize {
+  position: absolute;
+  inset: 0 auto 0 -3px;
+  z-index: 3;
+  width: 6px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.side-resize:hover,
+.side-resize:focus-visible,
+.side-resize.dragging {
+  background: color-mix(in srgb, var(--accent) 45%, transparent);
+  outline: none;
+}
+
+body.resizing-sidebar {
+  cursor: col-resize;
+  user-select: none;
 }
 
 .no-sidebar .watchlist {
@@ -2502,6 +2524,25 @@ select option {
   margin-top: 12px;
 }
 
+@container (max-width: 339px) {
+  .wl-cols,
+  .wl-list li {
+    grid-template-columns: minmax(0, 1fr) 74px 56px 16px;
+  }
+  .wl-cols [data-sort='change'],
+  .wl-list .chg {
+    display: none;
+  }
+  .sc-cols,
+  .sc-row {
+    grid-template-columns: minmax(0, 1fr) 68px 54px 50px;
+  }
+  .sc-cols [data-sort='range'],
+  .sc-range {
+    display: none;
+  }
+}
+
 @media (max-width: 1180px) {
   .btn-label {
     display: none;
@@ -2720,6 +2761,9 @@ select option {
     z-index: 5;
     width: auto;
     border-left: 0;
+  }
+  .side-resize {
+    display: none;
   }
   #sheet-close {
     position: absolute;

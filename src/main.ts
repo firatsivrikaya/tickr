@@ -46,6 +46,7 @@ import {
   saveLayouts,
   saveSettings,
   saveTemplates,
+  SIDEBAR_WIDTH,
   type Layout,
   type IndicatorTemplate,
   type LineTool,
@@ -1442,6 +1443,54 @@ function setSidebar(open: boolean) {
   applySidebar();
 }
 $('#sidebar-btn').addEventListener('click', () => setSidebar(document.body.classList.contains('no-sidebar')));
+
+const SIDEBAR_MIN = 280;
+// The chart keeps at least this much room however wide the watchlist is dragged.
+const CHART_MIN = 360;
+const sidebarEl = $('#watchlist');
+const sidebarHandle = $('.side-resize');
+const clampSidebar = (w: number) => Math.round(Math.max(SIDEBAR_MIN, Math.min(w, window.innerWidth - CHART_MIN)));
+
+function applySidebarWidth() {
+  const width = clampSidebar(settings.sidebarWidth);
+  sidebarEl.style.setProperty('--sidebar-width', `${width}px`);
+  sidebarHandle.setAttribute('aria-valuenow', String(width));
+}
+
+function setSidebarWidth(width: number, save: boolean) {
+  settings.sidebarWidth = clampSidebar(width);
+  applySidebarWidth();
+  if (save) persist();
+}
+
+sidebarHandle.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  const startX = e.clientX;
+  const startWidth = sidebarEl.getBoundingClientRect().width;
+  sidebarHandle.setPointerCapture(e.pointerId);
+  sidebarHandle.classList.add('dragging');
+  document.body.classList.add('resizing-sidebar');
+  const move = (m: PointerEvent) => setSidebarWidth(startWidth + startX - m.clientX, false);
+  const end = () => {
+    sidebarHandle.removeEventListener('pointermove', move);
+    sidebarHandle.classList.remove('dragging');
+    document.body.classList.remove('resizing-sidebar');
+    persist();
+  };
+  sidebarHandle.addEventListener('pointermove', move);
+  sidebarHandle.addEventListener('lostpointercapture', end, { once: true });
+});
+sidebarHandle.addEventListener('dblclick', () => setSidebarWidth(SIDEBAR_WIDTH, true));
+sidebarHandle.addEventListener('keydown', (e) => {
+  const step = e.shiftKey ? 50 : 10;
+  if (e.key === 'ArrowLeft') setSidebarWidth(settings.sidebarWidth + step, true);
+  else if (e.key === 'ArrowRight') setSidebarWidth(settings.sidebarWidth - step, true);
+  else return;
+  e.preventDefault();
+});
+window.addEventListener('resize', applySidebarWidth);
+applySidebarWidth();
 $('#sheet-close').addEventListener('click', () => setSidebar(false));
 phone.addEventListener('change', applySidebar);
 

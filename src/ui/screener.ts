@@ -168,7 +168,9 @@ export class Screener {
       e.dataTransfer.setData('text/plain', this.rows.find((r) => r.id === id)?.ticker ?? id);
       e.dataTransfer.effectAllowed = 'copy';
     });
-    new ResizeObserver(() => this.onVisibility()).observe(this.list);
+    // Restarting renders into the list being observed; doing it inside the callback trips the browser's
+    // "ResizeObserver loop" error, so it waits for the next frame.
+    new ResizeObserver(() => requestAnimationFrame(() => this.onVisibility())).observe(this.list);
     this.renderControls();
   }
 
