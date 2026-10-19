@@ -60,7 +60,7 @@ The **Screener** tab lists every crypto pair or US stock with price, change, dol
 
 ## Paper trading
 
-The sidebar's **Trade** tab is a practice account that starts with $100,000. Buy or sell the chart's symbol with market, limit or stop orders, size them by quantity or by a share of your buying power, and add a take-profit and a stop-loss that go in once the order fills, each cancelling the other. Positions and resting orders show on the chart, with live profit and loss in the tab; **Close** exits a position at the market and **Reset…** starts over with any amount. There is no leverage: everything held may be worth at most the account's equity, and shorts count against it like longs.
+The sidebar's **Trade** tab is a practice account that starts with $100,000. Buy or sell the chart's symbol with market, limit or stop orders, size them by quantity or by a share of your buying power, and add a take-profit and a stop-loss that go in once the order fills, each cancelling the other. Positions and resting orders show on the chart, where an order's line can be dragged to a new price, with live profit and loss in the tab; **Close** exits a position at the market and **Reset…** starts over with any amount. There is no leverage: everything held may be worth at most the account's equity, and shorts count against it like longs.
 
 The account lives on tickr's server (`data/paper.json`), so resting orders fill against live prices with every browser closed, like alerts. Fills happen at the first price the server sees past the order's level: a limit at its price or better, a stop at the market once touched. There are no fees or slippage beyond that.
 
@@ -74,7 +74,7 @@ Press `Ctrl+K` (`Cmd+K` on a Mac) for the command palette: one search box for sy
 
 ## Back up
 
-**Back up everything…** in the snapshot menu saves settings, watchlists, layouts, drawings, templates, scripts and the server's alerts to one file. **Restore from backup…** loads it on any browser, and the toast after a restore can undo it. Most of this lives in the browser's storage, so back up before clearing site data.
+**Back up everything…** in the snapshot menu saves settings, watchlists, layouts, drawings, templates, scripts, the server's alerts and the paper trading account to one file. **Restore from backup…** loads it on any browser, and the toast after a restore can undo it. Most of this lives in the browser's storage, so back up before clearing site data.
 
 ## US stocks
 

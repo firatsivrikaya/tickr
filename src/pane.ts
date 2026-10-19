@@ -66,6 +66,7 @@ export interface PaneHost {
   onObjectsChange(pane: Pane): void;
   onSelectionChange(pane: Pane, drawingId: string | null): void;
   onAlertMove(id: string, price: number): void;
+  onTradeMove(id: string, price: number): void;
   onAlertBell(drawingId: string): void;
   onCrosshair(pane: Pane, time: number | null): void;
   // The time span a chart shows changed: its left and right edges.
@@ -138,6 +139,7 @@ export class Pane {
         host.persist();
       },
       onAlertMove: (id, price) => host.onAlertMove(id, price),
+      onTradeMove: (id, price) => host.onTradeMove(id, price),
       onAlertBell: (drawingId) => host.onAlertBell(drawingId),
       onHistoryChange: (canUndo, canRedo) => {
         [this.canUndo, this.canRedo] = [canUndo, canRedo];

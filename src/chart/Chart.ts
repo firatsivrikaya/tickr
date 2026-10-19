@@ -125,6 +125,8 @@ export interface TradeLine {
   price: number;
   label: string;
   tone: 'up' | 'down' | 'order';
+  // A resting order's id: its line can be dragged to a new price.
+  id?: string;
 }
 
 // A drawing's alert marker. `price` puts it on the level the alert watches, for alerts on one of several lines.
@@ -142,6 +144,7 @@ export interface ChartCallbacks {
   onIndicatorAction?: (uid: string, action: LegendAction, x: number, y: number) => void;
   onScaleModeChange?: (mode: ScaleMode) => void;
   onAlertMove?: (id: string, price: number) => void;
+  onTradeMove?: (id: string, price: number) => void;
   onCrosshair?: (time: number | null) => void;
   onHistoryChange?: (canUndo: boolean, canRedo: boolean) => void;
   onExtendedHoursToggle?: () => void;
@@ -174,6 +177,7 @@ type DragState =
   | { kind: 'timeAxis'; lastX: number }
   | { kind: 'drawing'; drawing: Drawing; handle: Handle; startIdx: number; startPrice: number; orig: Drawing }
   | { kind: 'alert'; line: AlertLine }
+  | { kind: 'trade'; line: TradeLine }
   | { kind: 'pinch'; anchor: number; spacing: number }
   | { kind: 'crosshair' };
 
@@ -262,6 +266,7 @@ export class Chart {
   private focused = true;
   private syncedTime: number | null = null;
   private hoverAlert: string | null = null;
+  private hoverTrade: string | null = null;
   private selectedId: string | null = null;
   private reportedSelection: string | null = null;
   private tradeLines: TradeLine[] = [];
@@ -841,8 +846,14 @@ export class Chart {
   }
 
   setTradeLines(lines: TradeLine[]) {
-    this.tradeLines = lines;
+    if (this.drag?.kind === 'trade') return;
+    this.tradeLines = lines.map((l) => ({ ...l }));
     this.invalidate();
+  }
+
+  private hitTrade(x: number, y: number) {
+    if (x >= this.plotW || y >= this.main.top + this.main.height) return undefined;
+    return this.tradeLines.find((l) => l.id && Math.abs(this.main.y(l.price) - y) < 5);
   }
 
   private tradeColor(l: TradeLine) {
@@ -859,6 +870,7 @@ export class Chart {
       const y = crisp(this.main.y(l.price));
       const color = this.tradeColor(l);
       ctx.strokeStyle = color;
+      ctx.lineWidth = l.id && (l.id === this.hoverTrade || (this.drag?.kind === 'trade' && this.drag.line === l)) ? 2 : 1;
       ctx.setLineDash([4, 3]);
       ctx.beginPath();
       ctx.moveTo(0, y);
@@ -873,6 +885,7 @@ export class Chart {
       ctx.fillStyle = '#fff';
       ctx.fillText(l.label, this.plotW - w - 64, Math.round(y) + 0.5);
     }
+    ctx.lineWidth = 1;
   }
 
   setAlertLines(lines: AlertLine[]) {
@@ -2944,6 +2957,11 @@ export class Chart {
       this.drag = { kind: 'alert', line: alert };
       return;
     }
+    const trade = this.tool === 'cursor' && inMain ? this.hitTrade(x, y) : undefined;
+    if (trade) {
+      this.drag = { kind: 'trade', line: trade };
+      return;
+    }
     const hit = this.tool === 'cursor' ? this.hitTest(x, y) : null;
     if (hit?.drawing.locked) {
       this.selectedId = hit.drawing.id;
@@ -3000,18 +3018,22 @@ export class Chart {
       drag.lastY = y;
     } else if (drag?.kind === 'drawing') {
       this.moveDrawing(drag, x, y);
-    } else if (drag?.kind === 'alert') {
+    } else if (drag?.kind === 'alert' || drag?.kind === 'trade') {
       drag.line.price = this.snap(x, y).p;
     } else {
       if (this.draft) this.moveDraft(this.draft, x, y);
-      const [alert, hit] = [this.hoverAlert, this.hoverHit];
+      const [alert, trade, hit] = [this.hoverAlert, this.hoverTrade, this.hoverHit];
       const bell = this.tool === 'cursor' ? this.hitBell(x, y) : null;
       this.canvas.title = bell ? (this.bells.get(bell)?.title ?? '') : '';
       this.hoverAlert = this.tool === 'cursor' && !bell ? (this.hitAlert(x, y)?.id ?? null) : null;
-      this.hoverHit = this.tool === 'cursor' && !bell && !this.hoverAlert ? this.hitTest(x, y) : null;
+      this.hoverTrade = this.tool === 'cursor' && !bell && !this.hoverAlert ? (this.hitTrade(x, y)?.id ?? null) : null;
+      this.hoverHit = this.tool === 'cursor' && !bell && !this.hoverAlert && !this.hoverTrade ? this.hitTest(x, y) : null;
       this.canvas.style.cursor = bell ? 'pointer' : this.cursorFor(x, y);
       const highlightChanged =
-        alert !== this.hoverAlert || hit?.drawing.id !== this.hoverHit?.drawing.id || hit?.handle !== this.hoverHit?.handle;
+        alert !== this.hoverAlert ||
+        trade !== this.hoverTrade ||
+        hit?.drawing.id !== this.hoverHit?.drawing.id ||
+        hit?.handle !== this.hoverHit?.handle;
       if (!this.draft && !highlightChanged) {
         this.invalidateOverlay();
         return;
@@ -3049,7 +3071,7 @@ export class Chart {
     if (region.kind === 'timeAxis') return 'ew-resize';
     if (region.kind === 'priceAxis') return 'ns-resize';
     if (this.tool !== 'cursor') return 'crosshair';
-    if (this.hoverAlert) return 'ns-resize';
+    if (this.hoverAlert || this.hoverTrade) return 'ns-resize';
     if (this.hoverHit) return this.hoverHit.handle === 'body' ? 'move' : 'pointer';
     return 'crosshair';
   }
@@ -3074,6 +3096,7 @@ export class Chart {
     }
     this.dragSnapshot = null;
     if (this.drag?.kind === 'alert') this.callbacks.onAlertMove?.(this.drag.line.id, this.drag.line.price);
+    if (this.drag?.kind === 'trade' && this.drag.line.id) this.callbacks.onTradeMove?.(this.drag.line.id, this.drag.line.price);
     this.drag = null;
 
     // A trend line drawn with press-drag-release finishes on release;

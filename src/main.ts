@@ -175,6 +175,11 @@ const host: PaneHost = {
     if (pane === activePane) objectTree.current?.select(id);
   },
   onAlertMove: (id, price) => updateAlert(id, (a) => ({ ...a, price, active: true, fired: undefined })),
+  onTradeMove: (id, price) =>
+    void paperClient.move(id, Number(price.toFixed(pricePrecision(price)))).catch((e: unknown) => {
+      toast('Couldn’t move the order', e instanceof Error ? e.message : String(e));
+      syncTradeLines();
+    }),
   onViewChange: (pane, from, to) => {
     if (settings.syncTime) for (const other of panes) if (other !== pane) other.chart.showTimeRange(from, to);
   },
@@ -704,7 +709,7 @@ const serverAlerts = () => (alertSync.mode === 'server' ? alerts : undefined);
 
 function backUp() {
   try {
-    const backup = createBackup(localStorage, serverAlerts());
+    const backup = createBackup(localStorage, serverAlerts(), Date.now(), paperClient.account);
     download(backupFileName(), new Blob([JSON.stringify(backup)], { type: 'application/json' }));
   } catch {
     toast('Couldn’t back up', 'The browser’s storage isn’t available.');
@@ -726,7 +731,7 @@ function pickBackup() {
 
 function restore(backup: Backup, undoable: boolean) {
   try {
-    applyBackup(localStorage, backup, undoable ? createBackup(localStorage, serverAlerts()) : null);
+    applyBackup(localStorage, backup, undoable ? createBackup(localStorage, serverAlerts(), Date.now(), paperClient.account) : null);
   } catch {
     toast('Couldn’t restore', 'The browser’s storage isn’t available or is full.');
     return;
@@ -743,6 +748,9 @@ function finishRestore() {
   }
   if (!pending) return;
   if (pending.alerts && alertSync.mode === 'server') setAlerts(pending.alerts);
+  if (pending.paper && paperClient.available) {
+    void paperClient.restore(pending.paper).catch((e: unknown) => toast('Couldn’t restore paper trading', e instanceof Error ? e.message : String(e)));
+  }
   const when = pending.created ? new Date(pending.created).toLocaleString() : 'the backup';
   const title = `Restored from ${when}`;
   if (!pending.undoable) return toast(title, '');
@@ -1649,8 +1657,8 @@ function tradeLines(symbol: string): TradeLine[] {
   }
   for (const o of account.orders) {
     if (o.symbol !== symbol || o.price === undefined) continue;
-    if (o.reduceOnly) lines.push({ price: o.price, label: `${o.type === 'limit' ? 'Take profit' : 'Stop loss'} ${qty(o.qty)}`, tone: o.type === 'limit' ? 'up' : 'down' });
-    else lines.push({ price: o.price, label: `${o.side === 'buy' ? 'Buy' : 'Sell'} ${o.type} ${qty(o.qty)}`, tone: 'order' });
+    if (o.reduceOnly) lines.push({ id: o.id, price: o.price, label: `${o.type === 'limit' ? 'Take profit' : 'Stop loss'} ${qty(o.qty)}`, tone: o.type === 'limit' ? 'up' : 'down' });
+    else lines.push({ id: o.id, price: o.price, label: `${o.side === 'buy' ? 'Buy' : 'Sell'} ${o.type} ${qty(o.qty)}`, tone: 'order' });
   }
   return lines;
 }
@@ -2086,8 +2094,8 @@ if (linkedSymbol && !linkedSymbol.includes(':')) void openLinkedTicker(linkedSym
 applyMagnet();
 setDrawingsVisible(!settings.drawingsHidden);
 const alertsStarted = alertSync.start();
-void paperClient.start();
+const paperStarted = paperClient.start();
 // Registered up front, not only for push, so the browser offers to install tickr as an app.
 void navigator.serviceWorker?.register('/sw.js').catch(() => {});
 if (panes.some((p) => usesScripts(p.settings.indicators))) void loadScripts();
-void alertsStarted.then(finishRestore);
+void Promise.all([alertsStarted, paperStarted]).then(finishRestore);

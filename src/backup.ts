@@ -1,4 +1,5 @@
 import type { Alert } from './alerts';
+import type { PaperAccount } from '../shared/paper';
 
 // Everything tickr keeps in the browser lives under this prefix: settings, watchlists, layouts, drawings, templates
 // and scripts. The keys that carry a restore across the reload sit outside it, so a restore never overwrites them.
@@ -11,13 +12,15 @@ export interface Backup {
   version: 1;
   created: number;
   storage: Record<string, string>;
-  // The server's alerts, which live outside the browser.
+  // The server's alerts and paper trading account, which live outside the browser.
   alerts?: Alert[];
+  paper?: PaperAccount;
 }
 
 export interface PendingRestore {
   created: number;
   alerts?: Alert[];
+  paper?: PaperAccount;
   undoable: boolean;
 }
 
@@ -30,10 +33,10 @@ function keys(storage: Storage) {
   return out;
 }
 
-export function createBackup(storage: Storage, alerts: Alert[] | undefined, now = Date.now()): Backup {
+export function createBackup(storage: Storage, alerts: Alert[] | undefined, now = Date.now(), paper?: PaperAccount | null): Backup {
   const data: Record<string, string> = {};
   for (const key of keys(storage)) data[key] = storage.getItem(key) ?? '';
-  return { format: 'tickr-backup', version: 1, created: now, storage: data, ...(alerts ? { alerts } : {}) };
+  return { format: 'tickr-backup', version: 1, created: now, storage: data, ...(alerts ? { alerts } : {}), ...(paper ? { paper } : {}) };
 }
 
 export function parseBackup(text: string): Backup {
@@ -53,7 +56,8 @@ export function parseBackup(text: string): Backup {
     if (key.startsWith(PREFIX) && typeof value === 'string') storage[key] = value;
   }
   const alerts = Array.isArray(b.alerts) ? b.alerts : undefined;
-  return { format: 'tickr-backup', version: 1, created: Number(b.created) || 0, storage, ...(alerts ? { alerts } : {}) };
+  const paper = b.paper && typeof b.paper === 'object' ? b.paper : undefined;
+  return { format: 'tickr-backup', version: 1, created: Number(b.created) || 0, storage, ...(alerts ? { alerts } : {}), ...(paper ? { paper } : {}) };
 }
 
 // Replaces what the browser holds with the backup, keeping the current state so the restore can be undone. The app
@@ -63,7 +67,7 @@ export function applyBackup(storage: Storage, backup: Backup, current: Backup | 
   else storage.removeItem(UNDO_KEY);
   for (const key of keys(storage)) storage.removeItem(key);
   for (const [key, value] of Object.entries(backup.storage)) storage.setItem(key, value);
-  const pending: PendingRestore = { created: backup.created, alerts: backup.alerts, undoable: current !== null };
+  const pending: PendingRestore = { created: backup.created, alerts: backup.alerts, paper: backup.paper, undoable: current !== null };
   storage.setItem(PENDING_KEY, JSON.stringify(pending));
 }
 

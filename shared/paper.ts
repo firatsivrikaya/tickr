@@ -163,6 +163,17 @@ export function placeOrder(
   return order;
 }
 
+// Moves a resting order to `price`. An entry's bracket must still sit on the right sides of its new price.
+export function modifyOrder(acct: PaperAccount, id: string, price: number) {
+  const o = acct.orders.find((x) => x.id === id);
+  if (!o) throw new PaperError('That order is no longer open.');
+  if (o.type === 'market') throw new PaperError('A market order has no price to move.');
+  if (!finite(price) || price <= 0) throw new PaperError('The price must be more than 0.');
+  if (!o.reduceOnly) checkBracket(o, price);
+  o.price = price;
+  return o;
+}
+
 export function cancelOrder(acct: PaperAccount, id: string) {
   const before = acct.orders.length;
   acct.orders = acct.orders.filter((o) => o.id !== id);
@@ -258,6 +269,37 @@ export function closeOrderFor(acct: PaperAccount, symbol: string): OrderInput {
 }
 
 export const symbolsWatched = (acct: PaperAccount) => [...new Set(acct.orders.map((o) => o.symbol))];
+
+// An account from a backup file, rebuilt from the fields that check out; null when it isn't one.
+export function sanitizeAccount(value: unknown): PaperAccount | null {
+  if (!isAccount(value)) return null;
+  const text = (v: unknown) => typeof v === 'string' && v.length > 0 && v.length <= 64;
+  const positions = value.positions.filter(
+    (p): p is PaperPosition => !!p && SYMBOL_ID.test(String(p.symbol)) && finite(p.qty) && p.qty !== 0 && finite(p.avgPrice),
+  );
+  const orders = value.orders.flatMap((o): PaperOrder[] => {
+    try {
+      const checked = validateOrder(o);
+      if (!text(o.id)) return [];
+      return [{ ...checked, id: o.id, created: finite(o.created) ? o.created : 0, ...(text(o.oco) ? { oco: o.oco } : {}) }];
+    } catch {
+      return [];
+    }
+  });
+  const fills = value.fills.filter(
+    (f): f is PaperFill =>
+      !!f && text(f.id) && SYMBOL_ID.test(String(f.symbol)) && (f.side === 'buy' || f.side === 'sell') && finite(f.qty) && finite(f.price) && finite(f.time) && finite(f.realized),
+  );
+  return {
+    version: 1,
+    initialCash: value.initialCash,
+    cash: value.cash,
+    positions: positions.map(({ symbol, qty, avgPrice }) => ({ symbol, qty, avgPrice })),
+    orders: orders.slice(0, MAX_OPEN_ORDERS),
+    fills: fills.slice(0, FILL_HISTORY),
+    created: finite(value.created) ? value.created : Date.now(),
+  };
+}
 
 export function isAccount(value: unknown): value is PaperAccount {
   const a = value as Partial<PaperAccount> | null;

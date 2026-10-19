@@ -4,6 +4,8 @@ import {
   cancelOrder,
   closeOrderFor,
   equity,
+  modifyOrder,
+  sanitizeAccount,
   newAccount,
   onPrice,
   PaperError,
@@ -73,6 +75,27 @@ describe('paper trading', () => {
     onPrice(a, S, 105, 3, id);
     expect(a.positions).toEqual([]);
     expect(a.orders).toEqual([]);
+  });
+
+  it('moves a resting order, keeping its bracket on the right sides', () => {
+    const a = newAccount(10_000, 0);
+    const o = placeOrder(a, order({ type: 'limit', price: 95, takeProfit: 110, stopLoss: 90 }), id(), 0, at(100));
+    modifyOrder(a, o.id, 97);
+    expect(a.orders[0].price).toBe(97);
+    expect(() => modifyOrder(a, o.id, 89)).toThrow('stop-loss must be below');
+    expect(() => modifyOrder(a, 'gone', 1)).toThrow('no longer open');
+  });
+
+  it('rebuilds an account from a backup, dropping what doesn’t check out', () => {
+    const a = newAccount(10_000, 0);
+    placeOrder(a, order({ type: 'limit', price: 95 }), id(), 0, at(100));
+    const raw = JSON.parse(JSON.stringify(a));
+    raw.positions.push({ symbol: S, qty: 2, avgPrice: 100 }, { symbol: 'bad', qty: 1, avgPrice: 1 });
+    raw.orders.push({ id: 'x', symbol: S, side: 'up', type: 'market', qty: 1 });
+    const clean = sanitizeAccount(raw)!;
+    expect(clean.positions).toEqual([{ symbol: S, qty: 2, avgPrice: 100 }]);
+    expect(clean.orders.map((o) => o.price)).toEqual([95]);
+    expect(sanitizeAccount({ version: 2 })).toBeNull();
   });
 
   it('refuses orders it cannot honour', () => {

@@ -3,8 +3,10 @@ import { join } from 'node:path';
 import {
   cancelOrder,
   closeOrderFor,
+  modifyOrder,
   isAccount,
   newAccount,
+  sanitizeAccount,
   onPrice,
   PaperError,
   placeOrder,
@@ -73,8 +75,23 @@ export class PaperService {
     this.changed();
   }
 
+  move(id: string, price: number) {
+    const order = modifyOrder(this.account, id, price);
+    this.changed();
+    const last = this.last.get(order.symbol);
+    if (last !== undefined) this.tick(order.symbol, last);
+    return order;
+  }
+
   close(symbol: string, quote?: number) {
     return this.place(closeOrderFor(this.account, symbol), quote);
+  }
+
+  restore(value: unknown) {
+    const account = sanitizeAccount(value);
+    if (!account) throw new PaperError('That isn’t a paper trading account.');
+    this.account = account;
+    this.changed();
   }
 
   reset(cash: number) {
@@ -129,6 +146,10 @@ export function createPaperApi(paper: PaperService): Handler {
         if (typeof body?.symbol !== 'string') throw new HttpError(400, 'Expected { symbol }.');
         return sendJson(res, 201, paper.close(body.symbol, quoteOf(body)));
       }
+      if (route === 'POST /api/paper/restore') {
+        paper.restore(await readJson(req, 2_000_000));
+        return sendJson(res, 200, paper.snapshot());
+      }
       if (route === 'POST /api/paper/reset') {
         const body = (await readJson(req, 1024)) as { cash?: unknown } | null;
         paper.reset(Number(body?.cash));
@@ -138,6 +159,10 @@ export function createPaperApi(paper: PaperService): Handler {
       if (cancel && req.method === 'DELETE') {
         paper.cancel(cancel[1]);
         return sendJson(res, 200, { ok: true });
+      }
+      if (cancel && req.method === 'PATCH') {
+        const body = (await readJson(req, 1024)) as { price?: unknown } | null;
+        return sendJson(res, 200, paper.move(cancel[1], Number(body?.price)));
       }
       throw new HttpError(cancel ? 405 : 404, cancel ? 'Method not allowed' : 'Not found');
     } catch (e) {

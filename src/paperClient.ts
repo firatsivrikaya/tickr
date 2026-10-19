@@ -35,12 +35,20 @@ export class PaperClient {
     return call('/orders', { method: 'POST', body: JSON.stringify({ order, quote }) });
   }
 
+  move(id: string, price: number) {
+    return call(`/orders/${id}`, { method: 'PATCH', body: JSON.stringify({ price }) });
+  }
+
   cancel(id: string) {
     return call(`/orders/${id}`, { method: 'DELETE' });
   }
 
   close(symbol: string, quote: number | undefined) {
     return call('/close', { method: 'POST', body: JSON.stringify({ symbol, quote }) });
+  }
+
+  async restore(account: PaperAccount) {
+    this.set(await call<PaperAccount>('/restore', { method: 'POST', body: JSON.stringify(account) }));
   }
 
   async reset(cash: number) {
