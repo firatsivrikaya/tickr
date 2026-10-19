@@ -113,6 +113,7 @@ export class ScriptLibrary {
     const def = result.script.def(scriptIndicatorId(script.id));
     def.name = script.name;
     def.revision = script.updated;
+    def.source = script.source;
     registerIndicator(def);
   }
 
@@ -126,6 +127,7 @@ export class ScriptLibrary {
     def.author = script.author;
     def.about = script.about;
     def.group = script.group;
+    def.source = script.source;
     // The legend uses tickr's name for the script in place of the script's own short title.
     def.label = (p) => (script.legend ?? script.name) + label(p).slice(short.length);
     registerIndicator(def);

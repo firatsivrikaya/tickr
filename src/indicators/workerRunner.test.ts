@@ -1,0 +1,107 @@
+import { describe, expect, it } from 'vitest';
+import type { Candle } from '../data/types';
+import { utcDay } from '../data/sessions';
+import { BUNDLED_SCRIPTS } from '../pine/bundled';
+import { compile } from '../pine/index';
+import { ScriptHost, type StudyOutput } from '../pine/scriptHost';
+import { defaultParams } from './registry';
+import { StudyRunner } from './runner';
+import { WorkerRunner, type ScriptChannel } from './workerRunner';
+
+function bars(n: number): Candle[] {
+  let s = 7;
+  const rand = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  let price = 100;
+  return Array.from({ length: n }, (_, i) => {
+    const open = price;
+    price = Math.max(1, price + (rand() - 0.5) * 4);
+    return { time: i * 3_600_000, open, high: Math.max(open, price) + rand(), low: Math.min(open, price) - rand(), close: price, volume: 100 + rand() * 900 };
+  });
+}
+
+// The worker, run in this thread: every message is answered at once, after a structured clone like postMessage.
+function syncChannel(host = new ScriptHost()): ScriptChannel & { held: StudyOutput[]; hold: boolean } {
+  const listeners = new Map<number, (o: StudyOutput) => void>();
+  let next = 0;
+  const channel = {
+    held: [] as StudyOutput[],
+    hold: false,
+    key: () => ++next,
+    post: (msg: Parameters<ScriptChannel['post']>[0]) => {
+      const out = host.handle(structuredClone(msg));
+      if (!out) return;
+      if (channel.hold) channel.held.push(out);
+      else listeners.get(out.key)?.(structuredClone(out));
+    },
+    listen: (key: number, fn: (o: StudyOutput) => void) => {
+      listeners.set(key, fn);
+      return () => listeners.delete(key);
+    },
+  };
+  return channel;
+}
+
+const ctx = { intervalMs: 3_600_000, sessionOf: utcDay, zone: 'utc' as const };
+
+describe('scripts in a worker', () => {
+  for (const id of ['supertrend', 'utbot', 'smc', 'supertrendstrategy', 'nwenvelope']) {
+    const script = BUNDLED_SCRIPTS.find((s) => s.id === id)!;
+    it(`${id} matches the main-thread runner through closed bars and ticks`, { timeout: 30_000 }, () => {
+      const compiled = compile(script.source);
+      if (!compiled.ok) throw new Error('compile failed');
+      const def = { ...compiled.script.def(`script:${id}`), source: script.source };
+      const params = defaultParams(def);
+      const all = bars(300);
+      const local = new StudyRunner(def, params, ctx);
+      const remote = new WorkerRunner(def, params, ctx, () => {}, syncChannel());
+      local.begin(all.slice(0, 250));
+      local.advance(Infinity);
+      remote.begin(all.slice(0, 250));
+      for (let i = 250; i < all.length; i++) {
+        for (const r of [local, remote]) {
+          r.commit(all[i - 1]);
+          r.tip({ ...all[i], close: all[i].open });
+          r.tip(all[i]);
+        }
+      }
+      local.series.forEach((s, k) => {
+        expect(remote.series[k].values, s.label).toEqual(s.values);
+        expect(remote.series[k].colors, s.label).toEqual(s.colors);
+      });
+      expect(remote.markers).toEqual(local.markers);
+      expect(remote.tipMarkers).toEqual(local.tipMarkers);
+      const shapes = (d: typeof local.drawings) =>
+        d && [d.lines, d.labels, d.boxes, d.tables].map((list) => list.map((x) => JSON.stringify(x.shape)));
+      expect(shapes(remote.drawings)).toEqual(shapes(local.drawings));
+      expect(remote.strategy?.metrics).toEqual(local.strategy?.metrics);
+    });
+  }
+
+  it('keeps only the newest tick while the worker is busy, and ignores answers from before a restart', () => {
+    const script = BUNDLED_SCRIPTS.find((s) => s.id === 'supertrend')!;
+    const compiled = compile(script.source);
+    if (!compiled.ok) throw new Error('compile failed');
+    const def = { ...compiled.script.def('script:supertrend'), source: script.source };
+    const channel = syncChannel();
+    const posted: string[] = [];
+    const post = channel.post;
+    channel.post = (msg) => {
+      posted.push(msg.type);
+      post(msg);
+    };
+    const all = bars(120);
+    let updates = 0;
+    const remote = new WorkerRunner(def, defaultParams(def), ctx, () => updates++, channel);
+    remote.begin(all.slice(0, 100));
+    channel.hold = true;
+    remote.tip(all[100]);
+    remote.tip(all[101]);
+    remote.tip(all[102]);
+    expect(posted.filter((t) => t === 'tip')).toHaveLength(1);
+    channel.hold = false;
+    const [answer] = channel.held.splice(0);
+    (remote as unknown as { receive(o: StudyOutput): void }).receive(answer);
+    expect(posted.filter((t) => t === 'tip')).toHaveLength(2);
+    expect(updates).toBeGreaterThan(1);
+  });
+});

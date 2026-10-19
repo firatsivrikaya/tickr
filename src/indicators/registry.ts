@@ -1,5 +1,5 @@
 import type { Calendar, Interval } from '../data/intervals';
-import type { Candle, DerivativeKind, DerivativePoint } from '../data/types';
+import type { Candle, DerivativeKind, DerivativePoint, ExchangeZone } from '../data/types';
 import { repeatHue } from './hue.ts';
 import {
   Alma,
@@ -239,6 +239,8 @@ export interface ComputeContext {
   derivatives?: (kind: DerivativeKind) => readonly DerivativePoint[] | null;
   // The market's calendar, for indicators computed on a longer timeframe than the chart's.
   calendar?: Calendar;
+  // The market's time zone, which sessionOf follows, for a script run in a worker where functions can't go.
+  zone?: ExchangeZone;
 }
 
 export type IndicatorGroup =
@@ -280,6 +282,8 @@ export interface IndicatorDef {
   alerts?: IndicatorAlert[];
   // Changes when a definition is replaced under the same id (an edited script), so charts rebuild it.
   revision?: number;
+  // A Pine script's source, so it can run in a worker.
+  source?: string;
   // Futures-market data it shows, which the chart fetches for it; it is computed in the browser only.
   derivative?: DerivativeKind;
   create(p: Params, ctx: ComputeContext): Study;

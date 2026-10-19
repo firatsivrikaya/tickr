@@ -5,8 +5,10 @@ import {
   indicatorById,
   type ComputeContext,
   type Fill,
+  type IndicatorDef,
   type IndicatorInstance,
   type Marker,
+  type Params,
   type Ray,
   type ScriptBox,
   type ScriptDrawings,
@@ -18,6 +20,7 @@ import { shiftHue } from '../indicators/hue';
 import { onTimeframe, supportsTimeframe } from '../indicators/timeframe';
 import { intervalMs } from '../data/intervals';
 import { StudyRunner, type RunnerSeries } from '../indicators/runner';
+import { WorkerRunner, workersAvailable } from '../indicators/workerRunner';
 import {
   bellAnchor,
   channelOffsetAt,
@@ -159,7 +162,7 @@ interface ActiveIndicator {
   key: string;
   uid: string;
   inst: IndicatorInstance;
-  runner: StudyRunner;
+  runner: StudyRunner | WorkerRunner;
   tipCost?: number;
   tippedAt?: number;
   pendingTip?: Candle | null;
@@ -407,7 +410,10 @@ export class Chart {
   }
 
   destroy() {
-    for (const a of this.indicators()) clearTimeout(a.tipTimer);
+    for (const a of this.indicators()) {
+      clearTimeout(a.tipTimer);
+      if (a.runner instanceof WorkerRunner) a.runner.dispose();
+    }
     cancelAnimationFrame(this.frame);
     clearTimeout(this.announceTimer);
     this.studyQueue.port1.close();
@@ -608,8 +614,9 @@ export class Chart {
       const params = { ...defaultParams(def), ...inst.params };
       const key = `${inst.uid}:${def.revision ?? 0}:${tf}:${JSON.stringify(params)}`;
       let active = existing.get(key);
+      existing.delete(key);
       if (!active) {
-        active = { key, uid: inst.uid, inst, runner: new StudyRunner(def, params, this.context) };
+        active = { key, uid: inst.uid, inst, runner: this.runnerFor(def, params) };
         if (inst.hue) for (const s of active.runner.series) s.color = shiftHue(s.color, inst.hue);
         active.runner.begin(this.candles);
       }
@@ -617,10 +624,25 @@ export class Chart {
       if (def.overlay) overlays.push(active);
       else subs.push({ ind: active, scale: scales.get(key) ?? new PriceScale(0.12, 0.08) });
     }
+    for (const gone of existing.values()) {
+      clearTimeout(gone.tipTimer);
+      if (gone.runner instanceof WorkerRunner) gone.runner.dispose();
+    }
     this.overlays = overlays;
     this.subs = subs;
     this.computeStudies(FIRST_STUDY_SLICE_MS);
     this.invalidate();
+  }
+
+  // Pine scripts run in a worker, so a heavy one can't stall the chart; built-in indicators are cheap enough here.
+  private runnerFor(def: IndicatorDef, params: Params) {
+    if (def.source && workersAvailable()) {
+      return new WorkerRunner(def, params, this.context, (full) => {
+        this.invalidate();
+        if (full) this.callbacks.onStudiesReady?.();
+      });
+    }
+    return new StudyRunner(def, params, this.context);
   }
 
   // True when a study finished in this slice.

@@ -1,0 +1,119 @@
+import type { Candle, ExchangeZone } from '../data/types';
+import { newYorkDay, utcDay } from '../data/sessions';
+import type { Marker, Ray, ScriptDrawings, StrategyReport } from '../indicators/registry';
+import { StudyRunner } from '../indicators/runner';
+import { compile } from './index';
+
+// What crosses between the chart and the script worker. Bars travel as flat arrays of six numbers each.
+export type HostRequest =
+  | { type: 'create'; key: number; source: string; id: string; params: Record<string, number>; intervalMs: number; zone: ExchangeZone }
+  | { type: 'begin'; key: number; bars: Float64Array }
+  | { type: 'commit'; key: number; bar: number[] }
+  | { type: 'tip'; key: number; bar: number[] }
+  | { type: 'dispose'; key: number };
+
+export interface StudyOutput {
+  key: number;
+  // Every bar's values from `from` on; `full` replaces what the chart had.
+  full: boolean;
+  from: number;
+  length: number;
+  values: number[][];
+  colors: ((string | undefined)[] | undefined)[];
+  // Closed-bar markers added since the last message (all of them when `full`).
+  markers: Marker[];
+  tipMarkers: Marker[];
+  rays: Ray[];
+  drawings: ScriptDrawings | null;
+  strategy: StrategyReport | null;
+  // Answers a tip; the chart sends the next one only after this, so a slow script never builds a queue.
+  tip: boolean;
+}
+
+export const packBars = (bars: readonly Candle[]) => {
+  const out = new Float64Array(bars.length * 6);
+  bars.forEach((c, i) => out.set([c.time, c.open, c.high, c.low, c.close, c.volume], i * 6));
+  return out;
+};
+
+export const packBar = (c: Candle) => [c.time, c.open, c.high, c.low, c.close, c.volume];
+
+const unpack = (a: ArrayLike<number>, i = 0): Candle => ({
+  time: a[i],
+  open: a[i + 1],
+  high: a[i + 2],
+  low: a[i + 3],
+  close: a[i + 4],
+  volume: a[i + 5],
+});
+
+// Only the shapes cross to the chart: the objects around them belong to the script's runtime.
+function plainDrawings(d: ScriptDrawings | null): ScriptDrawings | null {
+  if (!d) return null;
+  const shapes = <T,>(list: readonly { shape: T }[]) => list.map(({ shape }) => ({ shape }));
+  return { lines: shapes(d.lines), labels: shapes(d.labels), boxes: shapes(d.boxes), tables: shapes(d.tables) };
+}
+
+interface Hosted {
+  runner: StudyRunner;
+  markers: number;
+}
+
+// Runs scripts for the chart, one StudyRunner each, in whatever thread it lives in.
+export class ScriptHost {
+  private readonly studies = new Map<number, Hosted>();
+
+  handle(msg: HostRequest): StudyOutput | null {
+    if (msg.type === 'create') {
+      const compiled = compile(msg.source);
+      if (!compiled.ok) return null;
+      const def = compiled.script.def(msg.id);
+      const ctx = { intervalMs: msg.intervalMs, sessionOf: msg.zone === 'new-york' ? newYorkDay : utcDay };
+      this.studies.set(msg.key, { runner: new StudyRunner(def, msg.params, ctx), markers: 0 });
+      return null;
+    }
+    if (msg.type === 'dispose') {
+      this.studies.delete(msg.key);
+      return null;
+    }
+    const hosted = this.studies.get(msg.key);
+    if (!hosted) return null;
+    const { runner } = hosted;
+    if (msg.type === 'begin') {
+      const bars: Candle[] = [];
+      for (let i = 0; i < msg.bars.length; i += 6) bars.push(unpack(msg.bars, i));
+      runner.reset(bars);
+      hosted.markers = 0;
+      return this.output(msg.key, hosted, 0, true, false);
+    }
+    const length = runner.series[0]?.values.length ?? 0;
+    if (msg.type === 'commit') {
+      runner.commit(unpack(msg.bar));
+      return this.output(msg.key, hosted, Math.max(0, length - 1), false, false);
+    }
+    runner.tip(unpack(msg.bar));
+    return this.output(msg.key, hosted, Math.max(0, length - 1), false, true);
+  }
+
+  private output(key: number, hosted: Hosted, from: number, full: boolean, tip: boolean): StudyOutput {
+    const { runner } = hosted;
+    const length = runner.series[0]?.values.length ?? 0;
+    const start = Math.min(from, length);
+    const markers = runner.markers.slice(full ? 0 : hosted.markers);
+    hosted.markers = runner.markers.length;
+    return {
+      key,
+      full,
+      from: start,
+      length,
+      values: runner.series.map((s) => s.values.slice(start)),
+      colors: runner.series.map((s) => s.colors?.slice(start)),
+      markers,
+      tipMarkers: runner.tipMarkers,
+      rays: runner.rays,
+      drawings: plainDrawings(runner.drawings),
+      strategy: runner.strategy,
+      tip,
+    };
+  }
+}
