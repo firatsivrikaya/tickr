@@ -3,7 +3,7 @@ import { CONDITIONS, studyText, type Alert, type AlertEvent, type AlertLine, typ
 import { AlertSync } from './alertSync';
 import { download } from './export';
 import { applyBackup, backupFileName, createBackup, parseBackup, takePendingRestore, undoBackup, type Backup } from './backup';
-import type { AlertBell, ChartContextInfo, ChartType, TradeLine } from './chart/Chart';
+import { BOXED, type AlertBell, type ChartContextInfo, type ChartType, type TradeLine } from './chart/Chart';
 import {
   DRAWING_COLORS,
   flipPosition,
@@ -674,9 +674,9 @@ async function askInterval(initial: string) {
   else toast(`"${text}" isn't an interval`, 'Try 5, 45m, 90s, 4h, 1D, 2W or 3M.');
 }
 
-async function askRenkoBox(pane: Pane) {
+async function askBoxSize(pane: Pane) {
   const current = pane.settings.renkoBox;
-  const text = await promptDialog(promptEl, 'Renko box size, or ATR to size it by the 14-bar ATR', String(current ?? 'ATR'));
+  const text = await promptDialog(promptEl, 'Box size, or ATR to size it by the 14-bar ATR', String(current ?? 'ATR'));
   if (text === null) return;
   const box = Number(text.replace(',', '.'));
   if (text.toLowerCase() === 'atr') pane.setRenkoBox(null);
@@ -1892,13 +1892,13 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
     if (!info.mainPane) items.push({ label: 'Auto-scale pane', action: () => chart.autoScale(indicatorUid) });
     items.push('separator');
   }
-  if (pane.settings.chartType === 'renko') {
-    const box = formatPrice(chart.renkoBoxSize, pricePrecision(chart.renkoBoxSize));
+  if (BOXED.has(pane.settings.chartType)) {
+    const box = formatPrice(chart.boxSize, pricePrecision(chart.boxSize));
     items.push(
       {
-        label: 'Renko box size…',
+        label: pane.settings.chartType === 'kagi' ? 'Reversal amount…' : 'Box size…',
         hint: pane.settings.renkoBox === null ? `ATR ${box}` : box,
-        action: () => void askRenkoBox(pane),
+        action: () => void askBoxSize(pane),
       },
       'separator',
     );

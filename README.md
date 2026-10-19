@@ -27,7 +27,7 @@ Any interval works: type a number on the chart (`5`, `45m`, `90s`, `4h`, `1D`, `
 
 ## Chart types
 
-Candles, hollow candles, Heikin Ashi, bars, line, area, baseline and Renko. Renko bricks default to the 14-bar ATR; set your own under **Renko box size…** in the chart menu (type `ATR` to go back). **Compare** overlays other symbols in percent, **Replay** steps through history bar by bar, and the snapshot menu saves or copies an image or exports the bars as CSV.
+Candles, hollow candles, Heikin Ashi, bars, line, area and baseline, plus five built from price movement rather than time: Renko, three-line break, range bars, Kagi (thick when it rises past the last shoulder, thin below the last waist) and Point & Figure (X and O columns, three-box reversal). Their box defaults to the 14-bar ATR; set your own under **Box size…** in the chart menu (type `ATR` to go back). Indicators run on the built bars. **Compare** overlays other symbols in percent, **Replay** steps through history bar by bar, and the snapshot menu saves or copies an image or exports the bars as CSV.
 
 ## Indicators
 

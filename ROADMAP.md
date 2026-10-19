@@ -10,7 +10,6 @@ Decided to do later, for the reason given.
 | Item | Why it waits | Notes |
 |---|---|---|
 | 1 px hairlines when zoomed far out | Cosmetic; needs a measurement first | Thin candles and wicks blur when bars are under 2 px wide |
-| More chart types | Lower demand than the above | Range bars, line break, Kagi, Point & Figure. Renko exists |
 | Symbol info panel | Needs a fundamentals source | SEC EDGAR (free, no key) for US stocks: sector, market cap, earnings dates |
 | Economic calendar | Needs a free source that allows reuse | FRED release dates cover US data only |
 | Order book / depth view | Crypto only; Binance depth stream is free | Side panel or a heatmap overlay |

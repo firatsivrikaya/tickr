@@ -74,10 +74,36 @@ import { PriceScale, TimeScale, clamp, logTicks, priceTicks, type ScaleMode } fr
 import { volumeProfile, type VolumeProfile } from '../indicators/profile';
 import { alignCloses, mergeCandle } from './compare';
 import { atrBox, Renko } from './renko';
+import { Kagi, LineBreak, PointFigure, RangeBars, type BarBuilder } from './priceBars';
 import { heikinAshi } from './transforms';
 import { darkTheme, type Theme } from './theme';
 
-export type ChartType = 'candles' | 'hollow' | 'heikin' | 'bars' | 'line' | 'area' | 'baseline' | 'renko';
+export type ChartType =
+  | 'candles'
+  | 'hollow'
+  | 'heikin'
+  | 'bars'
+  | 'line'
+  | 'area'
+  | 'baseline'
+  | 'renko'
+  | 'linebreak'
+  | 'range'
+  | 'kagi'
+  | 'pnf';
+
+// Chart types whose bars are built from price movement rather than time.
+const BUILT = new Set<ChartType>(['renko', 'linebreak', 'range', 'kagi', 'pnf']);
+// Those sized by a price box (all but line break, which counts lines).
+export const BOXED = new Set<ChartType>(['renko', 'range', 'kagi', 'pnf']);
+
+function builderFor(type: ChartType, box: number): BarBuilder {
+  if (type === 'linebreak') return new LineBreak(3);
+  if (type === 'range') return new RangeBars(box);
+  if (type === 'kagi') return new Kagi(box);
+  if (type === 'pnf') return new PointFigure(box);
+  return new Renko(box);
+}
 
 export interface ChartContextInfo {
   clientX: number;
@@ -231,12 +257,15 @@ export class Chart {
 
   private candles: Candle[] = [];
   private ha: Candle[] = [];
-  // On a Renko chart the bars are bricks; these are the feed's candles they are built from, which the chart's
-  // callers still read and write. `renkoCommitted` bricks come from closed candles, the rest from the forming one.
+  // On a chart built from price movement (Renko, Kagi…) the bars come from these, the feed's candles, which the
+  // chart's callers still read and write. `builtCommitted` bars come from closed candles, the rest from the forming one.
   private raw: Candle[] | null = null;
-  private renko: Renko | null = null;
-  private renkoCommitted = 0;
+  private builder: BarBuilder | null = null;
+  private builtCommitted = 0;
   private renkoBox: number | null = null;
+  // Kagi: per bar, whether its line starts thick, and the price where it changes thickness (NaN when it doesn't).
+  private kagiThick: boolean[] = [];
+  private kagiSwitch: number[] = [];
   private readonly corner: HTMLDivElement;
   private cornerKey = '';
   private context: ComputeContext = { intervalMs: 3_600_000, sessionOf: utcDay };
@@ -424,8 +453,8 @@ export class Chart {
   }
 
   setData(candles: Candle[], context: ComputeContext) {
-    this.raw = this.chartType === 'renko' ? candles.slice() : null;
-    this.candles = this.raw ? this.bricksFrom(this.raw, this.renkoBox ?? atrBox(this.raw)) : candles.slice();
+    this.raw = BUILT.has(this.chartType) ? candles.slice() : null;
+    this.candles = this.raw ? this.buildFrom(this.raw, this.renkoBox ?? atrBox(this.raw)) : candles.slice();
     this.keyIndex = null;
     this.context = context;
     const last = candles[candles.length - 1];
@@ -459,12 +488,12 @@ export class Chart {
     else this.applyBar(c);
   }
 
-  private bricksFrom(raw: Candle[], box: number) {
-    this.renko = new Renko(box);
+  private buildFrom(raw: Candle[], box: number) {
+    const builder = (this.builder = builderFor(this.chartType, box));
     const out: Candle[] = [];
-    for (let i = 0; i < raw.length - 1; i++) this.renko.step(raw[i], true, out);
-    this.renkoCommitted = out.length;
-    if (raw.length) this.renko.step(raw[raw.length - 1], false, out);
+    for (let i = 0; i < raw.length - 1; i++) builder.step(raw[i], true, out);
+    this.builtCommitted = out.length;
+    if (raw.length) builder.step(raw[raw.length - 1], false, out);
     return out;
   }
 
@@ -473,10 +502,11 @@ export class Chart {
   private prependRaw(older: Candle[]) {
     const raw = this.raw!;
     const fresh = raw.length ? older.filter((c) => c.time < raw[0].time) : older;
-    if (fresh.length === 0 || !this.renko) return;
+    if (fresh.length === 0 || !this.builder) return;
     const shown = this.candles[Math.max(0, Math.min(this.candles.length - 1, Math.round(this.time.rightIndex)))]?.time;
     this.raw = fresh.concat(raw);
-    this.candles = this.bricksFrom(this.raw, this.renko.box);
+    this.candles = this.buildFrom(this.raw, this.builder.box);
+    this.rebuildDisplay();
     if (shown !== undefined) {
       const at = this.candles.findIndex((b) => b.time >= shown);
       if (at >= 0) this.time.rightIndex += at - Math.round(this.time.rightIndex);
@@ -491,36 +521,39 @@ export class Chart {
     this.invalidate();
   }
 
-  // A live candle moves the bricks only at their end: new ones append like new bars. A forming candle that falls back
-  // can take back bricks it had made, which is rare enough to start the studies over for.
+  // A live candle moves the built bars only at their end: new ones append like new bars, and a bar still forming (a
+  // range bar, a Kagi line, a P&F column) keeps its time and open and updates in place. A forming candle that falls
+  // back can take back bars it had made, which is rare enough to start the studies over for.
   private updateRaw(c: Candle) {
     const raw = this.raw!;
-    const renko = this.renko;
+    const builder = this.builder;
     const last = raw[raw.length - 1];
-    if (!renko || (last && c.time < last.time)) return;
-    const base = this.renkoCommitted;
+    if (!builder || (last && c.time < last.time)) return;
+    const base = this.builtCommitted;
     const tail: Candle[] = [];
     if (last && c.time !== last.time) {
-      renko.step(last, true, tail);
-      this.renkoCommitted += tail.length;
+      builder.step(last, true, tail);
+      this.builtCommitted += tail.length;
       raw.push(c);
     } else if (last) {
       raw[raw.length - 1] = c;
     } else {
       raw.push(c);
     }
-    renko.step(c, false, tail);
+    builder.step(c, false, tail);
     const n = this.candles.length;
     let same = 0;
-    while (same < tail.length && base + same < n && sameBrick(this.candles[base + same], tail[same])) same++;
+    while (same < tail.length && base + same < n && sameStart(this.candles[base + same], tail[same])) same++;
     if (base + same < n) {
       const following = this.time.rightIndex >= n - 1;
       this.candles.length = base + same;
       for (let i = same; i < tail.length; i++) this.candles.push(tail[i]);
       if (following) this.time.rightIndex = this.candles.length - 1;
+      this.rebuildDisplay();
       this.restartStudies();
       return;
     }
+    if (same > 0 && !sameBar(this.candles[n - 1], tail[same - 1])) this.applyBar(tail[same - 1]);
     for (let i = same; i < tail.length; i++) this.applyBar(tail[i]);
   }
 
@@ -672,7 +705,7 @@ export class Chart {
 
   setChartType(type: ChartType) {
     const source = this.raw ?? this.candles;
-    const rebuild = (type === 'renko') !== (this.raw !== null);
+    const rebuild = BUILT.has(type) || BUILT.has(this.chartType);
     this.chartType = type;
     if (rebuild) return this.setData(source, this.context);
     this.rebuildDisplay();
@@ -686,8 +719,8 @@ export class Chart {
     if (this.raw) this.setData(this.raw, this.context);
   }
 
-  get renkoBoxSize() {
-    return this.renko?.box ?? NaN;
+  get boxSize() {
+    return this.builder?.box ?? NaN;
   }
 
   get scaleMode() {
@@ -708,11 +741,40 @@ export class Chart {
 
   private rebuildDisplay() {
     this.ha = [];
+    this.kagiThick = [];
+    this.kagiSwitch = [];
+    if (this.chartType === 'kagi') this.kagiFrom(0);
     if (this.chartType !== 'heikin') return;
     for (const c of this.candles) this.ha.push(heikinAshi(c, this.ha[this.ha.length - 1]));
   }
 
+  // Kagi thickness: the line turns thick (yang) when it rises past the last shoulder, the high where the previous
+  // rise ended, and thin (yin) when it falls past the last waist. Recomputed from `from`, so a live tick redoes one bar.
+  private kagiFrom(from: number) {
+    const c = this.candles;
+    this.kagiThick.length = from;
+    this.kagiSwitch.length = from;
+    let thick = from > 0 ? this.kagiThick[from - 1] !== !Number.isNaN(this.kagiSwitch[from - 1]) : c[0]?.close > c[0]?.open;
+    let shoulder = -Infinity;
+    let waist = Infinity;
+    for (let i = Math.max(0, from - 2); i < from; i++) {
+      if (c[i].close > c[i].open) shoulder = c[i].close;
+      else waist = c[i].close;
+    }
+    for (let i = from; i < c.length; i++) {
+      const { open, close } = c[i];
+      this.kagiThick.push(thick);
+      let at = NaN;
+      if (close > open && !thick && close > shoulder && shoulder > -Infinity) [at, thick] = [shoulder, true];
+      else if (close < open && thick && close < waist && waist < Infinity) [at, thick] = [waist, false];
+      this.kagiSwitch.push(at);
+      if (close > open) shoulder = close;
+      else waist = close;
+    }
+  }
+
   private updateDisplay(appended: boolean) {
+    if (this.chartType === 'kagi') this.kagiFrom(Math.max(0, this.candles.length - (appended ? 2 : 1)));
     if (this.chartType !== 'heikin') return;
     const n = this.candles.length;
     if (!appended) this.ha.pop();
@@ -1503,7 +1565,84 @@ export class Chart {
     const type = this.chartType;
     if (type === 'line' || type === 'area' || type === 'baseline') this.drawCloseLine(from, to);
     else if (type === 'hollow') this.drawHollow(from, to);
+    else if (type === 'kagi') this.drawKagi(from, to);
+    else if (type === 'pnf') this.drawPointFigure(from, to);
     else this.drawCandles(from, to);
+  }
+
+  private drawKagi(from: number, to: number) {
+    const { ctx, theme, main, time } = this;
+    const c = this.candles;
+    const segment = (thick: boolean, x1: number, y1: number, x2: number, y2: number) => {
+      ctx.strokeStyle = thick ? theme.up : theme.down;
+      ctx.lineWidth = thick ? 3 : 1.25;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    };
+    ctx.lineCap = 'square';
+    for (let i = Math.max(0, from - 1); i <= to; i++) {
+      const x = Math.round(time.x(i)) + 0.5;
+      const yo = main.y(c[i].open);
+      const yc = main.y(c[i].close);
+      const thick = this.kagiThick[i];
+      if (i > 0) segment(thick, Math.round(time.x(i - 1)) + 0.5, yo, x, yo);
+      const at = this.kagiSwitch[i];
+      if (Number.isNaN(at)) segment(thick, x, yo, x, yc);
+      else {
+        segment(thick, x, yo, x, main.y(at));
+        segment(!thick, x, main.y(at), x, yc);
+      }
+    }
+    ctx.lineCap = 'butt';
+    ctx.lineWidth = 1;
+  }
+
+  // X boxes up, O boxes down. Boxes too small to draw as marks fill the column instead.
+  private drawPointFigure(from: number, to: number) {
+    const { ctx, theme, main, time } = this;
+    const c = this.candles;
+    const b = this.boxSize;
+    if (!(b > 0)) return this.drawCandles(from, to);
+    const boxH = Math.abs(main.y(b) - main.y(0)) || Math.abs(main.y(c[from].close + b) - main.y(c[from].close));
+    const w = Math.max(2, time.barSpacing * 0.8);
+    const top = main.top;
+    const bottom = main.top + main.height;
+    ctx.lineWidth = 1.5;
+    for (let i = from; i <= to; i++) {
+      const k = c[i];
+      const up = k.close > k.open;
+      const x = time.x(i);
+      ctx.strokeStyle = ctx.fillStyle = up ? theme.up : theme.down;
+      const lo = Math.round(Math.min(k.open, k.close) / b);
+      const hi = Math.round(Math.max(k.open, k.close) / b);
+      const h = Math.abs(main.y((lo + 1) * b) - main.y(lo * b)) || boxH;
+      if (h < 5 || w < 5) {
+        const y1 = main.y(hi * b);
+        ctx.fillRect(x - w / 2, y1, w, Math.max(1, main.y(lo * b) - y1));
+        continue;
+      }
+      ctx.beginPath();
+      for (let j = lo; j < hi; j++) {
+        const yTop = main.y((j + 1) * b);
+        const yBottom = main.y(j * b);
+        if (yBottom < top || yTop > bottom) continue;
+        const cy = (yTop + yBottom) / 2;
+        const rx = Math.min(w, h) * 0.38;
+        if (up) {
+          ctx.moveTo(x - rx, cy - rx);
+          ctx.lineTo(x + rx, cy + rx);
+          ctx.moveTo(x + rx, cy - rx);
+          ctx.lineTo(x - rx, cy + rx);
+        } else {
+          ctx.moveTo(x + rx, cy);
+          ctx.arc(x, cy, rx, 0, Math.PI * 2);
+        }
+      }
+      ctx.stroke();
+    }
+    ctx.lineWidth = 1;
   }
 
   private closePath(from: number, to: number) {
@@ -3308,4 +3447,6 @@ function extend(s: RunnerSeries, from: number, to: number, lo: number, hi: numbe
   return [lo, hi];
 }
 
-const sameBrick = (a: Candle, b: Candle) => a.time === b.time && a.open === b.open && a.close === b.close;
+const sameStart = (a: Candle, b: Candle) => a.time === b.time && a.open === b.open;
+const sameBar = (a: Candle, b: Candle) =>
+  sameStart(a, b) && a.close === b.close && a.high === b.high && a.low === b.low && a.volume === b.volume;
