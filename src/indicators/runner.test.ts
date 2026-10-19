@@ -27,7 +27,9 @@ function ticksFor(c: Candle): Candle[] {
   ];
 }
 
-const ctx: ComputeContext = { intervalMs: 3_600_000, sessionOf: utcDay };
+// Futures data for the derivative indicators: a point every 2.5 bars, so some bars get none and some get two.
+const futures = Array.from({ length: 400 }, (_, i) => ({ time: i * 9_000_000, value: Math.sin(i) }));
+const ctx: ComputeContext = { intervalMs: 3_600_000, sessionOf: utcDay, derivatives: () => futures };
 
 const BUNDLED = bundledDefs();
 const ALL = [...INDICATORS, ...BUNDLED];

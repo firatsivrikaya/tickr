@@ -926,7 +926,8 @@ function indicatorMenu(pane: Pane, uid: string): MenuItem[] {
 // alert's bars. Overlays usually mean "price crosses the line", oscillators "the line crosses a level".
 function studyDraft(pane: Pane, inst: IndicatorInstance): AlertStudy | null {
   const def = indicatorById(inst.id);
-  if (!def) return null;
+  // The alert service runs on the server, which has no futures data to compute these from.
+  if (!def || def.derivative) return null;
   const params = { ...defaultParams(def), ...inst.params };
   const series = seriesOf(def, params).map((s) => s.label);
   if (series.length === 0) return null;

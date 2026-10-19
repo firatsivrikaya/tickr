@@ -33,7 +33,10 @@ describe.each(datasets)('indicators match TA-Lib and reference formulas on $name
   const candles: Candle[] = fx.rows.map(([time, open, high, low, close, volume]) => ({ time, open, high, low, close, volume }));
   const ctx = { intervalMs: intervalMs(fx.interval), sessionOf: utcDay };
 
-  it.each([...INDICATORS, ...bundled].map((d) => [d.id, d] as const))('%s', (id, def) => {
+  // Derivative indicators show data fetched from an exchange rather than a formula over candles; derivatives.test.ts
+  // checks how they line it up with bars.
+  const computed = INDICATORS.filter((d) => !d.derivative);
+  it.each([...computed, ...bundled].map((d) => [d.id, d] as const))('%s', (id, def) => {
     // A bundled script is its author's code; a reference is required for built-ins and checked for scripts that have one.
     if (!bundled.includes(def)) expect(reference.sources[id], `no reference for ${id}; add it to scripts/reference/generate.py`).toBeDefined();
     const expectedProfile = reference.profiles[id];

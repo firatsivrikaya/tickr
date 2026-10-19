@@ -8,6 +8,7 @@ import {
   type CandleRequest,
   type ConnectionState,
   type DataFeed,
+  type DerivativeKind,
   type ExchangeZone,
   type Ticker,
   type TradingSession,
@@ -340,5 +341,9 @@ export class ResamplingFeed implements DataFeed {
 
   screen(market: Market, onRows: ScreenerListener, onState?: (s: ConnectionState) => void) {
     return this.inner.screen?.(market, onRows, onState) ?? null;
+  }
+
+  fetchDerivatives(symbol: string, kind: DerivativeKind, interval: Interval, from: number, to: number) {
+    return this.inner.fetchDerivatives?.(symbol, kind, interval, from, to) ?? Promise.resolve([]);
   }
 }

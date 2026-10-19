@@ -489,6 +489,13 @@ export class Chart {
   }
 
   // True when a study finished in this slice.
+  // Futures data for the derivative indicators arrived or changed: only those start over.
+  refreshDerivatives() {
+    for (const a of this.indicators()) if (a.runner.def.derivative) a.runner.begin(this.candles);
+    this.computeStudies(FIRST_STUDY_SLICE_MS);
+    this.invalidate();
+  }
+
   private computeStudies(sliceMs: number) {
     const deadline = performance.now() + sliceMs;
     let finished = false;

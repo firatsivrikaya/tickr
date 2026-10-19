@@ -16,10 +16,12 @@ import {
   type Candle,
   type ConnectionState,
   type DataFeed,
+  type DerivativeKind,
+  type DerivativePoint,
   type Interval,
   type TradingSession,
 } from './data/types';
-import type { ComputeContext, IndicatorInstance } from './indicators/registry';
+import { indicatorById, type ComputeContext, type IndicatorInstance } from './indicators/registry';
 import { loadDrawings, type PaneSettings } from './store';
 import { canvasBlob, copyImage, download, fileStem, toCsv } from './export';
 import { Replay } from './ui/replay';
@@ -28,6 +30,8 @@ import { summary } from './ui/strategyReport';
 
 const PAGE_SIZE = 1000;
 const RETRY_MIN_MS = 2000;
+// Open interest moves every five minutes and the predicted funding rate continuously; once a minute keeps up.
+const DERIVATIVES_REFRESH_MS = 60_000;
 const WAIT_NOTICE_MS = 3000;
 const SLOW_NOTICE_MS = 15_000;
 const RETRY_MAX_MS = 60_000;
@@ -96,6 +100,9 @@ export class Pane {
   private backfilling = false;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private retryDelay = RETRY_MIN_MS;
+  private derivatives = new Map<DerivativeKind, DerivativePoint[]>();
+  private derivativesLoading = new Set<DerivativeKind>();
+  private derivativeTimer: ReturnType<typeof setInterval> | undefined;
 
   constructor(
     parent: HTMLElement,
@@ -166,6 +173,7 @@ export class Pane {
     return {
       intervalMs: intervalMs(this.settings.interval),
       sessionOf: marketZone(this.settings.symbol) === 'new-york' ? newYorkDay : utcDay,
+      derivatives: (kind) => this.derivatives.get(kind) ?? null,
     };
   }
 
@@ -192,6 +200,7 @@ export class Pane {
     this.host.persist();
     this.chart.setIndicators(list);
     this.renderStrategy(true);
+    void this.loadDerivatives(this.loadToken);
   }
 
   // A strategy on the chart shows its backtest in a strip, refreshed as bars close; the full report opens from it.
@@ -247,6 +256,7 @@ export class Pane {
     this.showWaiting(null);
     this.unsubscribeLive();
     this.unsubscribeComparisons.forEach((u) => u());
+    clearInterval(this.derivativeTimer);
     this.replay.reset();
     this.chart.destroy();
     this.root.remove();
@@ -331,6 +341,10 @@ export class Pane {
           ? `${ticker} · ${exchange} · ${label}`
           : `${ticker} · ${label}`,
     );
+    this.derivatives = new Map();
+    this.derivativesLoading = new Set();
+    clearInterval(this.derivativeTimer);
+    this.derivativeTimer = undefined;
     this.chart.setData([], this.context());
     this.chart.setDrawings(loadDrawings(symbol));
     this.chart.setAlertLines(this.host.alertLines(symbol));
@@ -373,6 +387,47 @@ export class Pane {
     this.renderStrategy(true);
     void this.loadComparisons();
     void this.loadSessions(token);
+    void this.loadDerivatives(token);
+    clearInterval(this.derivativeTimer);
+    this.derivativeTimer = setInterval(() => {
+      const last = this.chart.lastCandle();
+      if (last) void this.loadDerivatives(token, last.time - intervalMs(this.settings.interval), Infinity);
+    }, DERIVATIVES_REFRESH_MS);
+  }
+
+  // Futures data for the derivative indicators on the chart: a kind seen for the first time is fetched for every
+  // loaded bar, otherwise [from, to] is fetched again and replaces what was held there.
+  private async loadDerivatives(token: number, from?: number, to?: number) {
+    const fetchDerivatives = this.host.feed.fetchDerivatives?.bind(this.host.feed);
+    const first = this.chart.firstCandle();
+    const kinds = new Set(this.settings.indicators.flatMap((i) => indicatorById(i.id)?.derivative ?? []));
+    if (!fetchDerivatives || !first || kinds.size === 0) return;
+    const { symbol, interval } = this.settings;
+    const now = Date.now();
+    const loaded = await Promise.all(
+      [...kinds].map(async (kind) => {
+        const known = this.derivatives.has(kind);
+        if (known ? from === undefined : this.derivativesLoading.has(kind)) return null;
+        const start = known && from !== undefined ? from : first.time;
+        const end = known ? (to ?? Infinity) : Infinity;
+        const loading = this.derivativesLoading;
+        if (!known) loading.add(kind);
+        const points = await fetchDerivatives(symbol, kind, interval, start, Math.min(end, now)).catch(() => null);
+        loading.delete(kind);
+        return points && { kind, start, end, points };
+      }),
+    );
+    if (token !== this.loadToken) return;
+    let changed = false;
+    for (const r of loaded) {
+      if (!r) continue;
+      const held = this.derivatives.get(r.kind) ?? [];
+      const before = held.filter((p) => p.time < r.start);
+      const after = held.filter((p) => p.time > r.end);
+      this.derivatives.set(r.kind, [...before, ...r.points, ...after]);
+      changed = true;
+    }
+    if (changed) this.chart.refreshDerivatives();
   }
 
   // Brings a chart shown from the cache up to date with the newest page, or replaces it when too much was missed.
@@ -539,6 +594,7 @@ export class Pane {
       if (older.length === 0) this.historyDone = true;
       this.chart.prependData(older);
       this.renderStrategy(true);
+      if (older.length) void this.loadDerivatives(token, older[0].time, first.time - 1);
       if (this.sessions) void this.loadSessions(token);
       void this.loadComparisonHistory(older[0]?.time, token);
       this.historyBusy = false;

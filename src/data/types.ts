@@ -62,6 +62,15 @@ export interface CandleRequest {
   background?: boolean;
 }
 
+// Futures-market figures for a symbol whose market has a perpetual: the funding rate in % per settlement, open
+// interest in the base asset, and the ratio of long to short accounts.
+export type DerivativeKind = 'funding' | 'openInterest' | 'longShort';
+
+export interface DerivativePoint {
+  time: number;
+  value: number;
+}
+
 export interface DataFeed {
   fetchCandles(symbol: string, interval: Interval, opts?: CandleRequest): Promise<Candle[]>;
   supportsInterval?(symbol: string, interval: Interval): boolean;
@@ -80,4 +89,12 @@ export interface DataFeed {
   searchSymbols(query: string): Promise<SymbolInfo[]>;
   // Streams every symbol in a market for the screener; null when the source has no screener for it.
   screen?(market: Market, onRows: ScreenerListener, onState?: (s: ConnectionState) => void): (() => void) | null;
+  // Points in [from, to], oldest first; empty when the symbol has no such data.
+  fetchDerivatives?(
+    symbol: string,
+    kind: DerivativeKind,
+    interval: Interval,
+    from: number,
+    to: number,
+  ): Promise<DerivativePoint[]>;
 }

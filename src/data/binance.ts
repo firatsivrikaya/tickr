@@ -1,7 +1,16 @@
+import { fetchFutures } from './binanceFutures.ts';
 import { startBinanceScreener } from './binanceScreener.ts';
 import type { ScreenerListener } from './screener';
 import { CRYPTO_EXCHANGE, symbolId, tickerOf, type Market, type SymbolInfo } from './symbols.ts';
-import { FeedError, type Candle, type ConnectionState, type DataFeed, type Interval, type Ticker } from './types.ts';
+import {
+  FeedError,
+  type Candle,
+  type ConnectionState,
+  type DataFeed,
+  type DerivativeKind,
+  type Interval,
+  type Ticker,
+} from './types.ts';
 
 const REST = 'https://api.binance.com/api/v3';
 const WS = 'wss://stream.binance.com:9443';
@@ -86,6 +95,10 @@ export class BinanceFeed implements DataFeed {
   screen(market: Market, onRows: ScreenerListener, onState?: (s: ConnectionState) => void) {
     if (market !== 'crypto') return null;
     return startBinanceScreener({ fetch: (url) => fetch(url), socket: reconnectingSocket, rest: REST, ws: WS }, onRows, onState);
+  }
+
+  fetchDerivatives(symbol: string, kind: DerivativeKind, interval: Interval, from: number, to: number) {
+    return fetchFutures(tickerOf(symbol), kind, interval, from, to);
   }
 
   async searchSymbols(query: string): Promise<SymbolInfo[]> {

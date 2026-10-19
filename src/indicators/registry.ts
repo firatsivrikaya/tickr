@@ -1,4 +1,4 @@
-import type { Candle } from '../data/types';
+import type { Candle, DerivativeKind, DerivativePoint } from '../data/types';
 import { repeatHue } from './hue.ts';
 import {
   Alma,
@@ -234,6 +234,8 @@ export interface ComputeContext {
   sessionOf: (time: number) => number;
   // The chart's last bar as the runner knows it, for Pine's last_bar_index and last_bar_time on every bar.
   lastBar?: { index: number; time: number };
+  // Futures-market data the chart has loaded for its symbol, oldest first, for indicators that show it.
+  derivatives?: (kind: DerivativeKind) => readonly DerivativePoint[] | null;
 }
 
 export type IndicatorGroup =
@@ -243,6 +245,7 @@ export type IndicatorGroup =
   | 'Volume'
   | 'Volatility'
   | 'Levels & signals'
+  | 'Derivatives'
   | 'Strategies'
   | 'Scripts';
 
@@ -274,6 +277,8 @@ export interface IndicatorDef {
   alerts?: IndicatorAlert[];
   // Changes when a definition is replaced under the same id (an edited script), so charts rebuild it.
   revision?: number;
+  // Futures-market data it shows, which the chart fetches for it; it is computed in the browser only.
+  derivative?: DerivativeKind;
   create(p: Params, ctx: ComputeContext): Study;
 }
 
@@ -1331,7 +1336,78 @@ const LEVELS: IndicatorDef[] = [
   },
 ];
 
-export const INDICATORS: IndicatorDef[] = [...MOVING_AVERAGES, ...TREND_AND_BANDS, ...MOMENTUM, ...VOLUME, ...PROFILES, ...VOLATILITY, ...LEVELS];
+// Each bar shows the latest point published by its close; the forming bar previews the newest one without moving on.
+function derivativeStudy(kind: DerivativeKind, ctx: ComputeContext, bar: (v: number) => StudyBar): Study {
+  const points = ctx.derivatives?.(kind) ?? [];
+  let next = 0;
+  let last = NaN;
+  return {
+    step(c, commit) {
+      const close = c.time + ctx.intervalMs;
+      let i = next;
+      let v = last;
+      while (i < points.length && points[i].time <= close) v = points[i++].value;
+      if (commit) {
+        next = i;
+        last = v;
+      }
+      return bar(v);
+    },
+  };
+}
+
+const derivative = (
+  kind: DerivativeKind,
+  name: string,
+  short: string,
+  series: SeriesStyle[],
+  bar: (v: number) => StudyBar,
+  extra: Partial<IndicatorDef> = {},
+): IndicatorDef => ({
+  id: kind,
+  name,
+  group: 'Derivatives',
+  overlay: false,
+  inputs: [],
+  label: () => short,
+  series,
+  derivative: kind,
+  create: (_p, ctx) => derivativeStudy(kind, ctx, bar),
+  ...extra,
+});
+
+const DERIVATIVES: IndicatorDef[] = [
+  derivative(
+    'funding',
+    'Funding rate (perpetual)',
+    'Funding %',
+    [{ label: 'Funding', color: UP, style: 'histogram' }],
+    (v) => ({ values: [v], colors: [v < 0 ? DOWN : UP] }),
+    { levels: [0] },
+  ),
+  derivative('openInterest', 'Open interest (perpetual)', 'Open interest', [{ label: 'OI', color: '#f0b429' }], (v) => ({
+    values: [v],
+  })),
+  derivative(
+    'longShort',
+    'Long/short account ratio',
+    'Long/short',
+    [{ label: 'Ratio', color: '#5b8def' }],
+    (v) => ({ values: [v] }),
+    { levels: [1] },
+  ),
+];
+
+export const INDICATORS: IndicatorDef[] = [
+  ...MOVING_AVERAGES,
+  ...TREND_AND_BANDS,
+  ...MOMENTUM,
+  ...VOLUME,
+  ...PROFILES,
+  ...VOLATILITY,
+  ...LEVELS,
+  ...DERIVATIVES,
+];
 
 // Definitions added at run time: the user's scripts, compiled by the Pine-compatible engine.
 const registered = new Map<string, IndicatorDef>();
