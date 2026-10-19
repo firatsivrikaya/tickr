@@ -1,6 +1,7 @@
 import { download } from '../export';
-import type { StrategyMetrics, StrategyReport, StrategyTrade } from '../indicators/registry';
+import type { StrategyReport, StrategyTrade } from '../indicators/registry';
 import { escapeHtml } from './html';
+import { money, pct, signed, summary, tone } from './strategySummary';
 
 export interface ReportFormat {
   price(p: number): string;
@@ -8,23 +9,6 @@ export interface ReportFormat {
 }
 
 type Tab = 'overview' | 'trades';
-
-const money = (v: number) =>
-  Number.isFinite(v) ? v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—';
-const signed = (v: number) => (Number.isFinite(v) && v > 0 ? '+' : '') + money(v);
-const pct = (v: number) => (Number.isFinite(v) ? `${v > 0 ? '+' : ''}${v.toFixed(2)}%` : '—');
-const tone = (v: number) => (!Number.isFinite(v) || v === 0 ? '' : v > 0 ? 'up' : 'down');
-
-export function summary(m: StrategyMetrics) {
-  const pf = Number.isFinite(m.profitFactor) ? m.profitFactor.toFixed(2) : m.profitFactor === Infinity ? '∞' : '—';
-  return [
-    { label: 'Net P/L', value: `${signed(m.netProfit)} (${pct(m.netProfitPct)})`, tone: tone(m.netProfit) },
-    { label: 'Trades', value: String(m.trades), tone: '' },
-    { label: 'Win rate', value: Number.isFinite(m.winRate) ? `${m.winRate.toFixed(1)}%` : '—', tone: '' },
-    { label: 'Profit factor', value: pf, tone: '' },
-    { label: 'Max drawdown', value: Number.isFinite(m.maxDrawdownPct) ? `${m.maxDrawdownPct.toFixed(2)}%` : '—', tone: m.maxDrawdown > 0 ? 'down' : '' },
-  ];
-}
 
 // A strategy's backtest: its figures, equity curve and every trade.
 export class StrategyReportDialog {

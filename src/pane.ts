@@ -26,7 +26,7 @@ import { loadDrawings, type PaneSettings } from './store';
 import { canvasBlob, copyImage, download, fileStem, toCsv } from './export';
 import { Replay } from './ui/replay';
 import { escapeHtml } from './ui/html';
-import { summary } from './ui/strategyReport';
+import { summary } from './ui/strategySummary';
 
 const PAGE_SIZE = 1000;
 const RETRY_MIN_MS = 2000;

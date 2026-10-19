@@ -52,17 +52,11 @@ import {
   type ToolGroup,
   type SavedLayout,
 } from './store';
-import { AlertDialog } from './ui/alertDialog';
 import { AlertsPanel } from './ui/alertsPanel';
-import { ConnectStocksDialog } from './ui/connectStocks';
 import { copyText, showContextMenu, type MenuItem } from './ui/contextMenu';
-import { IndicatorDialog } from './ui/indicatorDialog';
-import { IndicatorSettings } from './ui/indicatorSettings';
+import { lazy } from './ui/lazy';
 import { chime, desktopNotify, ensureNotificationPermission, toast, undoToast } from './ui/notify';
 import { promptDialog } from './ui/prompt';
-import { Screener } from './ui/screener';
-import { ScriptEditor } from './ui/scriptEditor';
-import { StrategyReportDialog } from './ui/strategyReport';
 import { SymbolSearch } from './ui/symbolSearch';
 import { SYMBOL_DRAG_TYPE, Watchlist } from './ui/watchlist';
 
@@ -74,6 +68,7 @@ const $ = <T extends HTMLElement = HTMLElement>(sel: string) => {
 
 const { feed, stocks } = createFeeds();
 const settings = loadSettings();
+const loadFailed = () => toast('Couldn’t open this', 'Check your connection, or reload the page if tickr was just updated.');
 let savedLayouts = loadLayouts();
 const currentLayout = () => savedLayouts.find((l) => l.id === settings.currentLayout);
 // The open saved layout follows every change, the way a document autosaves.
@@ -170,18 +165,20 @@ const host: PaneHost = {
     const alert = alerts.find((a) => a.line?.drawingId === drawingId);
     if (alert) void editAlert(alert.id);
   },
-  connectStocks: () => connectStocks.open(),
+  connectStocks: () => void connectStocks.use((d) => d.open()),
   searchSymbol: (query) => search.open(selectSymbol, query),
   closePane: (pane) => closePane(pane),
   onStrategy: (pane, open) => {
     const strategy = pane.strategyReport();
     if (!strategy) return;
     const name = `${strategy.name} · ${parseSymbol(pane.symbol).ticker} · ${pane.settings.interval}`;
-    if (!open) return strategyReport.update(name, strategy.report);
-    strategyReport.open(name, strategy.report, {
-      price: (p) => formatPrice(p, pricePrecision(p)),
-      time: (t) => pane.describeTime(t),
-    });
+    if (!open) return strategyReport.current?.update(name, strategy.report);
+    void strategyReport.use((d) =>
+      d.open(name, strategy.report, {
+        price: (p) => formatPrice(p, pricePrecision(p)),
+        time: (t) => pane.describeTime(t),
+      }),
+    );
   },
   toast,
 };
@@ -750,17 +747,20 @@ function deleteTemplate(template: IndicatorTemplate) {
 }
 
 const scripts = new ScriptLibrary();
-const scriptEditor = new ScriptEditor($<HTMLDialogElement>('#script-editor'), scripts, {
-  onSaved: (script, addToChart) => {
-    const def = indicatorById(scriptIndicatorId(script.id));
-    if (addToChart && def) {
-      active().setIndicators(withInstance(active().settings.indicators, { uid: newId(), id: def.id, params: defaultParams(def) }));
-    }
-    rebuildScriptIndicators();
-    indicators.refresh();
-  },
-  onDelete: (script) => deleteScript(script),
-});
+const scriptEditor = lazy(async () => {
+  const { ScriptEditor } = await import('./ui/scriptEditor');
+  return new ScriptEditor($<HTMLDialogElement>('#script-editor'), scripts, {
+    onSaved: (script, addToChart) => {
+      const def = indicatorById(scriptIndicatorId(script.id));
+      if (addToChart && def) {
+        active().setIndicators(withInstance(active().settings.indicators, { uid: newId(), id: def.id, params: defaultParams(def) }));
+      }
+      rebuildScriptIndicators();
+      indicators.current?.refresh();
+    },
+    onDelete: (script) => deleteScript(script),
+  });
+}, loadFailed);
 
 // A saved or edited script replaces its definition, so every chart showing it is rebuilt.
 function rebuildScriptIndicators() {
@@ -772,52 +772,55 @@ function deleteScript(script: UserScript) {
   const before = panes.map((p) => [p, p.settings.indicators] as const);
   scripts.remove(script.id);
   for (const p of panes) p.setIndicators(p.settings.indicators.filter((i) => i.id !== id));
-  indicators.refresh();
+  indicators.current?.refresh();
   undoToast(`Deleted script ${script.name}`, () =>
     void scripts.restore(script).then(() => {
       for (const [p, list] of before) if (panes.includes(p)) p.setIndicators(list);
-      indicators.refresh();
+      indicators.current?.refresh();
     }),
   );
 }
 
-const indicators = new IndicatorDialog($<HTMLDialogElement>('#indicators'), {
-  get: () => active().settings.indicators,
-  set: (list) => active().setIndicators(list),
-  scripts: {
-    list: () =>
-      scripts.scripts.map((s) => ({
-        id: s.id,
-        indicatorId: scriptIndicatorId(s.id),
-        name: s.name,
-        broken: !!scripts.errorsOf(s.id),
-      })),
-    create: () => scriptEditor.open(),
-    edit: (id) => {
-      const script = scripts.get(id);
-      if (script) scriptEditor.open(script);
+const indicators = lazy(async () => {
+  const { IndicatorDialog } = await import('./ui/indicatorDialog');
+  return new IndicatorDialog($<HTMLDialogElement>('#indicators'), {
+    get: () => active().settings.indicators,
+    set: (list) => active().setIndicators(list),
+    scripts: {
+      list: () =>
+        scripts.scripts.map((s) => ({
+          id: s.id,
+          indicatorId: scriptIndicatorId(s.id),
+          name: s.name,
+          broken: !!scripts.errorsOf(s.id),
+        })),
+      create: () => void scriptEditor.use((e) => e.open()),
+      edit: (id) => {
+        const script = scripts.get(id);
+        if (script) void scriptEditor.use((e) => e.open(script));
+      },
+      copy: (indicatorId) => {
+        const def = indicatorById(indicatorId);
+        const source = scripts.sourceOf(indicatorId.slice('script:'.length));
+        if (!def || source === undefined) return;
+        void scripts.save({ name: `${def.name} (my copy)`, source }).then((script) => {
+          indicators.current?.refresh();
+          void scriptEditor.use((e) => e.open(script));
+        });
+      },
     },
-    copy: (indicatorId) => {
-      const def = indicatorById(indicatorId);
-      const source = scripts.sourceOf(indicatorId.slice('script:'.length));
-      if (!def || source === undefined) return;
-      void scripts.save({ name: `${def.name} (my copy)`, source }).then((script) => {
-        indicators.refresh();
-        scriptEditor.open(script);
-      });
+    templates: { list: () => templates, save: saveTemplate, apply: applyTemplate, remove: deleteTemplate },
+    volume: {
+      get: () => settings.volume,
+      set: (on) => {
+        settings.volume = on;
+        persist();
+        for (const p of panes) p.chart.setVolumeVisible(on);
+      },
     },
-  },
-  templates: { list: () => templates, save: saveTemplate, apply: applyTemplate, remove: deleteTemplate },
-  volume: {
-    get: () => settings.volume,
-    set: (on) => {
-      settings.volume = on;
-      persist();
-      for (const p of panes) p.chart.setVolumeVisible(on);
-    },
-  },
-});
-$('#ind-btn').addEventListener('click', () => indicators.open());
+  });
+}, loadFailed);
+$('#ind-btn').addEventListener('click', () => void indicators.use((d) => d.open()));
 $('#compare-btn').addEventListener('click', () => search.open((id) => active().addComparison(id)));
 $('#replay-btn').addEventListener('click', () => active().toggleReplay());
 
@@ -846,9 +849,12 @@ $('#more-btn').addEventListener('click', (e) => {
   ]);
 });
 
-const indicatorSettings = new IndicatorSettings($<HTMLDialogElement>('#ind-settings'), (inst) =>
-  active().setIndicators(active().settings.indicators.map((i) => (i.uid === inst.uid ? inst : i))),
-);
+const indicatorSettings = lazy(async () => {
+  const { IndicatorSettings } = await import('./ui/indicatorSettings');
+  return new IndicatorSettings($<HTMLDialogElement>('#ind-settings'), (inst) =>
+    active().setIndicators(active().settings.indicators.map((i) => (i.uid === inst.uid ? inst : i))),
+  );
+}, loadFailed);
 
 const isOverlay = (inst: IndicatorInstance) => !!indicatorById(inst.id)?.overlay;
 
@@ -913,7 +919,7 @@ function indicatorMenu(pane: Pane, uid: string): MenuItem[] {
   const first = peers[0]?.uid === uid;
   const last = peers[peers.length - 1]?.uid === uid;
   return [
-    { label: 'Settings…', action: () => indicatorSettings.open(inst) },
+    { label: 'Settings…', action: () => void indicatorSettings.use((d) => d.open(inst)) },
     { label: inst.hidden ? 'Show' : 'Hide', action: () => updateIndicator(pane, uid, (i) => ({ ...i, hidden: !i.hidden })) },
     { label: 'Duplicate', action: () => pane.setIndicators(withInstance(list, { ...structuredClone(inst), uid: newId() })) },
     def.overlay
@@ -979,7 +985,7 @@ function studyAlertItems(pane: Pane, inst: IndicatorInstance): MenuItem[] {
 }
 
 async function createStudyAlert(pane: Pane, draft: AlertStudy, signals?: IndicatorAlert[]) {
-  const alert = await alertDialog.open(pane.symbol, draft.value ?? 0, undefined, undefined, draft, signals);
+  const alert = await alertDialog.use((d) => d.open(pane.symbol, draft.value ?? 0, undefined, undefined, draft, signals));
   if (!alert) return;
   setAlerts([...alerts, alert]);
   void ensureNotificationPermission().then(() => alertSync.enablePush());
@@ -1002,7 +1008,7 @@ function onIndicatorAction(pane: Pane, uid: string, action: LegendAction, x: num
   const inst = pane.settings.indicators.find((i) => i.uid === uid);
   if (!inst) return;
   if (action === 'toggle') updateIndicator(pane, uid, (i) => ({ ...i, hidden: !i.hidden }));
-  else if (action === 'settings') indicatorSettings.open(inst);
+  else if (action === 'settings') void indicatorSettings.use((d) => d.open(inst));
   else if (action === 'remove') removeIndicators(pane, [uid]);
   else showContextMenu(x, y, [resetViewItem(pane), 'separator', ...indicatorMenu(pane, uid)]);
 }
@@ -1281,7 +1287,7 @@ function lineFrom(pane: Pane, d: TwoPoint): AlertLine {
 async function createLineAlert(pane: Pane, d: TwoPoint) {
   const line = lineFrom(pane, d);
   const draft: Alert = { id: '', symbol: pane.symbol, condition: 'cross', price: 1, repeat: false, active: true, created: 0, line };
-  const alert = await alertDialog.open(pane.symbol, alertSync.levelOf(draft), undefined, line);
+  const alert = await alertDialog.use((d) => d.open(pane.symbol, alertSync.levelOf(draft), undefined, line));
   if (!alert) return;
   setAlerts([...alerts, alert]);
   void ensureNotificationPermission().then(() => alertSync.enablePush());
@@ -1327,18 +1333,21 @@ const search = new SymbolSearch($<HTMLDialogElement>('#search'), {
     });
   },
   stocksProblem: () => stocks.problem(),
-  onConnect: () => connectStocks.open(),
+  onConnect: () => void connectStocks.use((d) => d.open()),
 });
 $('#symbol-btn').addEventListener('click', () => search.open(selectSymbol));
 
-const connectStocks = new ConnectStocksDialog(
-  $<HTMLDialogElement>('#connect-stocks'),
-  (keyId, secret) => stocks.connect(keyId, secret),
-  () => {
-    toast('US stocks connected', 'Reloading with live stock data…');
-    setTimeout(() => location.reload(), 800);
-  },
-);
+const connectStocks = lazy(async () => {
+  const { ConnectStocksDialog } = await import('./ui/connectStocks');
+  return new ConnectStocksDialog(
+    $<HTMLDialogElement>('#connect-stocks'),
+    (keyId, secret) => stocks.connect(keyId, secret),
+    () => {
+      toast('US stocks connected', 'Reloading with live stock data…');
+      setTimeout(() => location.reload(), 800);
+    },
+  );
+}, loadFailed);
 
 const promptEl = $<HTMLDialogElement>('#prompt');
 const shortcutsEl = $<HTMLDialogElement>('#shortcuts');
@@ -1365,14 +1374,17 @@ const watchlist = new Watchlist($('#watchlist'), feed, {
   undo: undoToast,
 });
 
-new Screener($('#screener'), {
-  start: (market, onRows, onState) => feed.screen?.(market, onRows, onState) ?? null,
-  onSelect: (symbol) => {
-    selectSymbol(symbol);
-    if (phone.matches) setSidebar(false);
-  },
-  watchlist: { name: (s) => watchlist.nameFor(s), has: (s) => watchlist.has(s), add: (s) => watchlist.add(s) },
-});
+const screener = lazy(async () => {
+  const { Screener } = await import('./ui/screener');
+  return new Screener($('#screener'), {
+    start: (market, onRows, onState) => feed.screen?.(market, onRows, onState) ?? null,
+    onSelect: (symbol) => {
+      selectSymbol(symbol);
+      if (phone.matches) setSidebar(false);
+    },
+    watchlist: { name: (s) => watchlist.nameFor(s), has: (s) => watchlist.has(s), add: (s) => watchlist.add(s) },
+  });
+}, loadFailed);
 
 const alertSync = new AlertSync(feed, {
   onChange: (list, log) => {
@@ -1388,8 +1400,15 @@ const alertSync = new AlertSync(feed, {
 });
 let alerts: Alert[] = alertSync.alerts;
 let alertLog: AlertEvent[] = alertSync.log;
-const alertDialog = new AlertDialog($<HTMLDialogElement>('#alert-dialog'));
-const strategyReport = new StrategyReportDialog($<HTMLDialogElement>('#strategy-report'));
+const alertDialog = lazy(
+  async () => new (await import('./ui/alertDialog')).AlertDialog($<HTMLDialogElement>('#alert-dialog')),
+  loadFailed,
+);
+const strategyReport = lazy(
+  async () =>
+    new (await import('./ui/strategyReport')).StrategyReportDialog($<HTMLDialogElement>('#strategy-report')),
+  loadFailed,
+);
 const alertsPanel = new AlertsPanel($('.side-pane[data-pane=alerts]'), {
   levelOf: (a) => alertSync.levelOf(a),
   onOpen: selectSymbol,
@@ -1454,7 +1473,7 @@ function deleteAlert(id: string) {
 
 async function createAlert(price = active().chart.lastCandle()?.close) {
   if (price === undefined) return;
-  const alert = await alertDialog.open(active().symbol, price);
+  const alert = await alertDialog.use((d) => d.open(active().symbol, price));
   if (!alert) return;
   setAlerts([...alerts, alert]);
   void ensureNotificationPermission().then(() => alertSync.enablePush());
@@ -1463,7 +1482,7 @@ async function createAlert(price = active().chart.lastCandle()?.close) {
 async function editAlert(id: string) {
   const existing = alerts.find((a) => a.id === id);
   if (!existing) return;
-  const alert = await alertDialog.open(existing.symbol, existing.price, existing);
+  const alert = await alertDialog.use((d) => d.open(existing.symbol, existing.price, existing));
   if (alert) updateAlert(id, () => alert);
 }
 
@@ -1486,6 +1505,7 @@ for (const tab of document.querySelectorAll<HTMLElement>('.side-tabs [data-pane]
       t.setAttribute('aria-selected', String(t === tab));
     }
     for (const pane of document.querySelectorAll<HTMLElement>('.side-pane')) pane.hidden = pane.dataset.pane !== tab.dataset.pane;
+    if (tab.dataset.pane === 'screen') void screener.use(() => {});
   });
 }
 
@@ -1610,7 +1630,7 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
     }
     items.push({ label: `Copy price ${text}`, action: () => copyText(text.replace(/,/g, '')) }, 'separator');
   }
-  items.push({ label: 'Indicators…', hint: '/', action: () => indicators.open() });
+  items.push({ label: 'Indicators…', hint: '/', action: () => void indicators.use((d) => d.open()) });
   items.push(timeZoneRow(pane));
   if (pane.extendedHoursApplies) {
     const on = pane.settings.showExtendedHours;
@@ -1668,24 +1688,24 @@ window.addEventListener('keydown', (e) => {
     snapshot('download');
     return;
   }
-  if (e.altKey && e.code === 'KeyA' && !alertDialog.isOpen) {
+  if (e.altKey && e.code === 'KeyA' && !alertDialog.current?.isOpen) {
     e.preventDefault();
     void createAlert();
     return;
   }
-  if (e.altKey && SHORTCUTS[e.code] && !search.isOpen && !indicators.isOpen && !indicatorSettings.isOpen) {
+  if (e.altKey && SHORTCUTS[e.code] && !search.isOpen && !indicators.current?.isOpen && !indicatorSettings.current?.isOpen) {
     e.preventDefault();
     selectTool(SHORTCUTS[e.code]);
     return;
   }
-  if (search.isOpen || indicators.isOpen || indicatorSettings.isOpen || alertDialog.isOpen || promptEl.open || shortcutsEl.open) {
+  if (search.isOpen || indicators.current?.isOpen || indicatorSettings.current?.isOpen || alertDialog.current?.isOpen || promptEl.open || shortcutsEl.open) {
     return;
   }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA') return;
   if (e.key === '/') {
     e.preventDefault();
-    indicators.open();
+    void indicators.use((d) => d.open());
   } else if (e.key === '?') {
     e.preventDefault();
     shortcutsEl.showModal();
@@ -1707,5 +1727,5 @@ setDrawingsVisible(!settings.drawingsHidden);
 void alertSync.start();
 void scripts.start().then(() => {
   if (scripts.scripts.length) rebuildScriptIndicators();
-  indicators.refresh();
+  indicators.current?.refresh();
 });
