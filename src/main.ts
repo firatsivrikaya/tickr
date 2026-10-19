@@ -133,7 +133,9 @@ const host: PaneHost = {
     if (pane === active()) renderMarket();
   },
   onTitle: (pane, c) => {
-    if (pane === active()) document.title = `${parseSymbol(pane.symbol).ticker} ${formatPrice(c.close, pricePrecision(c.close))} · tickr`;
+    if (pane !== active()) return;
+    document.title = `${parseSymbol(pane.symbol).ticker} ${formatPrice(c.close, pricePrecision(c.close))} · tickr`;
+    scheduleDataWindow();
   },
   onLoaded: (pane) => {
     if (pane !== active()) return;
@@ -155,7 +157,9 @@ const host: PaneHost = {
     refreshObjects();
   },
   onObjectsChange: (pane) => {
-    if (pane === activePane) refreshObjects();
+    if (pane !== activePane) return;
+    refreshObjects();
+    scheduleDataWindow();
   },
   onSelectionChange: (pane, id) => {
     if (pane === activePane) objectTree.current?.select(id);
@@ -165,6 +169,7 @@ const host: PaneHost = {
     if (settings.syncTime) for (const other of panes) if (other !== pane) other.chart.showTimeRange(from, to);
   },
   onCrosshair: (pane, time) => {
+    if (pane === activePane) scheduleDataWindow();
     if (!settings.syncCrosshair) return;
     for (const other of panes) if (other !== pane) other.chart.setSyncedTime(time);
   },
@@ -277,6 +282,7 @@ function activate(pane: Pane) {
   }
   renderToolbar();
   refreshObjects();
+  scheduleDataWindow();
 }
 
 function applyWorkingSet(source: SavedLayout, layoutId: string | null) {
@@ -1458,6 +1464,20 @@ const objectTree = lazy(async () => {
   });
 }, loadFailed);
 
+const dataWindow = lazy(async () => new (await import('./ui/dataWindow')).DataWindowPanel($('#data-window')), loadFailed);
+const dataWindowEl = $('#data-window');
+let dataWindowFrame = 0;
+
+// Coalesced to one update per frame: the crosshair and live ticks can both ask many times a frame.
+function scheduleDataWindow() {
+  if (dataWindowFrame || !dataWindow.current || dataWindowEl.hidden) return;
+  dataWindowFrame = requestAnimationFrame(() => {
+    dataWindowFrame = 0;
+    const pane = activePane;
+    if (pane) dataWindow.current?.render(parseSymbol(pane.symbol).ticker, pane.chart.dataWindow());
+  });
+}
+
 function refreshObjects() {
   const tree = objectTree.current;
   const pane = activePane;
@@ -1602,6 +1622,7 @@ for (const tab of document.querySelectorAll<HTMLElement>('.side-tabs [data-pane]
     for (const pane of document.querySelectorAll<HTMLElement>('.side-pane')) pane.hidden = pane.dataset.pane !== tab.dataset.pane;
     if (tab.dataset.pane === 'screen') void screener.use(() => {});
     if (tab.dataset.pane === 'objects') void objectTree.use(() => refreshObjects());
+    if (tab.dataset.pane === 'data') void dataWindow.use(() => scheduleDataWindow());
   });
 }
 

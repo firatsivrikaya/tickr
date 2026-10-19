@@ -736,11 +736,14 @@ body.resizing-sidebar {
   display: flex;
   gap: 2px;
   padding: 6px 8px 0;
+  overflow-x: auto;
   border-bottom: 1px solid var(--border);
+  scrollbar-width: none;
 }
 
 .side-tabs button {
-  padding: 6px 10px;
+  flex: none;
+  padding: 6px 8px;
   border: 0;
   border-bottom: 2px solid transparent;
   background: none;
@@ -1040,6 +1043,62 @@ body.resizing-sidebar {
   .ot-list li:not(:hover) .icon-btn:not(.on) {
     opacity: 1;
   }
+}
+
+.dw-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 6px 0 12px;
+}
+
+.dw-time,
+.dw-empty {
+  margin: 4px 12px 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.dw-section {
+  padding: 4px 12px 8px;
+}
+
+.dw-section + .dw-section {
+  border-top: 1px solid var(--border);
+}
+
+.dw-section.dim {
+  opacity: 0.5;
+}
+
+.dw-section h3 {
+  margin: 4px 0;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dw-section dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  margin: 0;
+  font-size: 12px;
+}
+
+.dw-section dt {
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dw-section dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
 }
 
 .alert-dialog label[hidden] {

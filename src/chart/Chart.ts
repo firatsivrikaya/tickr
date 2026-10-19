@@ -104,6 +104,19 @@ export interface AlertLine {
   active: boolean;
 }
 
+export interface DataRow {
+  label: string;
+  text: string;
+  color: string;
+}
+
+// Every value at the crosshair (or the last bar): the bar itself, then each comparison and indicator.
+export interface DataWindow {
+  time: string;
+  bar: DataRow[];
+  sections: { label: string; hidden: boolean; rows: DataRow[] }[];
+}
+
 export interface ChartCallbacks {
   onNeedHistory?: () => void;
   onDrawingsChange?: (drawings: Drawing[]) => void;
@@ -2422,12 +2435,57 @@ export class Chart {
     this.legend.setRows(rows);
   }
 
+  private hoverIndex() {
+    const n = this.candles.length;
+    const h = this.hover;
+    return h && h.x < this.plotW && h.y < this.plotH ? Math.max(0, Math.min(n - 1, Math.round(this.time.index(h.x)))) : n - 1;
+  }
+
+  dataWindow(): DataWindow | null {
+    const { theme } = this;
+    const idx = this.hoverIndex();
+    const c = this.bars()[idx];
+    if (!c) return null;
+    const prev = this.bars()[idx - 1];
+    const color = c.close >= c.open ? theme.up : theme.down;
+    const diff = c.close - (prev ? prev.close : c.open);
+    const sign = diff >= 0 ? '+' : '';
+    const price = (label: string, v: number) => ({ label, text: formatPrice(v, this.precision), color });
+    const bar: DataRow[] = [
+      price('Open', c.open),
+      price('High', c.high),
+      price('Low', c.low),
+      price('Close', c.close),
+      { label: 'Change', text: `${sign}${formatPrice(diff, this.precision)}`, color },
+      { label: 'Change %', text: `${sign}${((diff / (prev ? prev.close : c.open)) * 100).toFixed(2)}%`, color },
+      ...(c.volume ? [{ label: 'Volume', text: formatVolume(c.volume), color: theme.text }] : []),
+    ];
+    const study = (a: ActiveIndicator, prec: number) => ({
+      label: a.runner.def.label(a.runner.params),
+      hidden: !!a.inst.hidden,
+      rows: a.runner.series.flatMap((s, k): DataRow[] => {
+        const style = this.styleOf(a, k);
+        if (style.hidden) return [];
+        const i = idx - (s.offset ?? 0);
+        return [{ label: s.label, text: formatPrice(s.values[i], prec), color: style.color ?? s.colors?.[i] ?? s.color }];
+      }),
+    });
+    const sections = [
+      ...this.comparisons.map((cmp) => ({
+        label: cmp.label,
+        hidden: cmp.hidden,
+        rows: [{ label: 'Close', text: formatPrice(cmp.closes[idx], pricePrecision(cmp.closes[idx])), color: cmp.color }],
+      })),
+      ...this.overlays.filter((o) => !o.runner.def.profile).map((o) => study(o, this.precision)),
+      ...this.subs.map((s) => study(s.ind, pricePrecision(Math.max(Math.abs(s.scale.min), Math.abs(s.scale.max))))),
+    ];
+    return { time: formatCrosshairTime(c.time, this.context.intervalMs, this.zone), bar, sections };
+  }
+
   private legendData(): { header: LegendText[]; rows: LegendRow[] } {
     const { theme } = this;
     const n = this.candles.length;
-    const h = this.hover;
-    const idx =
-      h && h.x < this.plotW && h.y < this.plotH ? Math.max(0, Math.min(n - 1, Math.round(this.time.index(h.x)))) : n - 1;
+    const idx = this.hoverIndex();
     const c = this.bars()[idx];
     const prev = this.bars()[idx - 1];
     const color = c.close >= c.open ? theme.up : theme.down;
