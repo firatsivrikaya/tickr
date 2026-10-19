@@ -10,6 +10,7 @@ import type { StocksFeed } from './data/stocks';
 import { parseSymbol } from './data/symbols';
 import { intervalLabel, intervalMs, intervalUnit } from './data/intervals';
 import { isIntraday } from './data/regularHours';
+import { extendedQuote } from './data/marketHours';
 import {
   FeedError,
   feedErrorKind,
@@ -98,6 +99,7 @@ export class Pane {
   private zonePreference: ZonePreference = 'exchange';
   private zone: TimeZone = UTC_ZONE;
   private unsubscribeLive = () => {};
+  private unwatchExtended = () => {};
   private shown: string | null = null;
   private unsubscribeComparisons: (() => void)[] = [];
   private historyBusy = false;
@@ -270,6 +272,7 @@ export class Pane {
     clearTimeout(this.retryTimer);
     this.showWaiting(null);
     this.unsubscribeLive();
+    this.unwatchExtended();
     this.unsubscribeComparisons.forEach((u) => u());
     clearInterval(this.derivativeTimer);
     this.replay.reset();
@@ -337,6 +340,8 @@ export class Pane {
       this.host.onReplayChange(this);
     }
     this.unsubscribeLive();
+    this.unwatchExtended();
+    this.chart.setExtendedPrice(null);
     this.applyZone();
     this.historyBusy = false;
     this.historyDone = false;
@@ -555,7 +560,20 @@ export class Pane {
     this.sessions = sessions;
     this.chart.setSessions(this.settings.showExtendedHours ? sessions : null);
     this.chart.setExtendedHours(this.extendedHoursApplies ? this.settings.showExtendedHours : null);
+    this.watchExtended(sessions);
     this.host.onSessions(this);
+  }
+
+  // When pre-market and after-hours bars aren't drawn, their latest price still shows on the price scale.
+  private watchExtended(sessions: TradingSession[]) {
+    this.unwatchExtended();
+    if (this.extendedHoursApplies && this.settings.showExtendedHours) return;
+    const { symbol } = this.settings;
+    this.unwatchExtended = this.host.feed.subscribeTickers([symbol], (t) => {
+      if (t.symbol !== symbol) return;
+      const quote = extendedQuote(sessions, t, Date.now());
+      this.chart.setExtendedPrice(quote && { price: quote.price, label: quote.label === 'Pre-market' ? 'Pre' : 'Post' });
+    });
   }
 
   private setStatus(state: PaneStatus) {
