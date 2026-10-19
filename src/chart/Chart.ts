@@ -153,6 +153,8 @@ const LABEL_SIZES = { auto: 11, tiny: 9, small: 10, normal: 12, large: 15, huge:
 const HISTORY_THRESHOLD = 40;
 
 const crisp = (v: number) => Math.round(v) + 0.5;
+const spans = (a: number[], b: number[], i: number) =>
+  Number.isFinite(a[i]) && Number.isFinite(a[i + 1]) && Number.isFinite(b[i]) && Number.isFinite(b[i + 1]);
 const sameCandle = (a: Candle, b: Candle) =>
   a.open === b.open && a.high === b.high && a.low === b.low && a.close === b.close && a.volume === b.volume;
 
@@ -1697,26 +1699,22 @@ export class Chart {
   }
 
   private drawFill(a: RunnerSeries, b: RunnerSeries, fill: Fill, scale: PriceScale) {
-    const { ctx, time } = this;
+    const { ctx } = this;
     const off = a.offset ?? 0;
     const [from, to] = this.seriesRange(off);
     const above = new Path2D();
     const below = new Path2D();
-    for (let i = from; i < to; i++) {
-      const a0 = a.values[i];
-      const a1 = a.values[i + 1];
-      const b0 = b.values[i];
-      const b1 = b.values[i + 1];
-      if (!(Number.isFinite(a0) && Number.isFinite(a1) && Number.isFinite(b0) && Number.isFinite(b1))) continue;
-      const path = fill.colorBelow && a0 < b0 ? below : above;
-      const x0 = time.x(i + off);
-      const x1 = time.x(i + 1 + off);
-      path.moveTo(x0, scale.y(a0));
-      path.lineTo(x1, scale.y(a1));
-      path.lineTo(x1, scale.y(b1));
-      path.lineTo(x0, scale.y(b0));
-      path.closePath();
-    }
+    const av = a.values;
+    const bv = b.values;
+    this.eachRun(
+      from,
+      to,
+      (i) => {
+        if (!spans(av, bv, i)) return null;
+        return fill.colorBelow && av[i] < bv[i] ? below : above;
+      },
+      (path, start, end) => this.band(path, av, bv, start, end, off, scale),
+    );
     ctx.fillStyle = fill.color;
     ctx.fill(above);
     if (fill.colorBelow) {
@@ -1728,31 +1726,55 @@ export class Chart {
   // One path per colour, so a fill that changes colour bar by bar still costs one fill() call per colour.
   private drawColoredFill(a: RunnerSeries, b: RunnerSeries, colors: (string | undefined)[] | undefined, scale: PriceScale) {
     if (!colors) return;
-    const { ctx, time } = this;
+    const { ctx } = this;
     const off = a.offset ?? 0;
     const [from, to] = this.seriesRange(off);
     const paths = new Map<string, Path2D>();
-    for (let i = from; i < to; i++) {
-      const color = colors[i + 1];
-      const a0 = a.values[i];
-      const a1 = a.values[i + 1];
-      const b0 = b.values[i];
-      const b1 = b.values[i + 1];
-      if (!color || !(Number.isFinite(a0) && Number.isFinite(a1) && Number.isFinite(b0) && Number.isFinite(b1))) continue;
-      let path = paths.get(color);
-      if (!path) paths.set(color, (path = new Path2D()));
-      const x0 = time.x(i + off);
-      const x1 = time.x(i + 1 + off);
-      path.moveTo(x0, scale.y(a0));
-      path.lineTo(x1, scale.y(a1));
-      path.lineTo(x1, scale.y(b1));
-      path.lineTo(x0, scale.y(b0));
-      path.closePath();
-    }
+    const av = a.values;
+    const bv = b.values;
+    this.eachRun(
+      from,
+      to,
+      (i) => {
+        const color = colors[i + 1];
+        if (!color || !spans(av, bv, i)) return null;
+        let path = paths.get(color);
+        if (!path) paths.set(color, (path = new Path2D()));
+        return path;
+      },
+      (path, start, end) => this.band(path, av, bv, start, end, off, scale),
+    );
     for (const [color, path] of paths) {
       ctx.fillStyle = color;
       ctx.fill(path);
     }
+  }
+
+  // Walks the segments between neighbouring bars and hands over each stretch that goes to the same path, so a fill is
+  // one polygon per stretch rather than one shape per bar; thousands of sub-pixel shapes are slow to rasterise.
+  private eachRun(
+    from: number,
+    to: number,
+    pathOf: (i: number) => Path2D | null,
+    draw: (path: Path2D, start: number, end: number) => void,
+  ) {
+    let start = from;
+    let current: Path2D | null = null;
+    for (let i = from; i <= to; i++) {
+      const path = i < to ? pathOf(i) : null;
+      if (path === current) continue;
+      if (current) draw(current, start, i);
+      current = path;
+      start = i;
+    }
+  }
+
+  private band(path: Path2D, a: number[], b: number[], start: number, end: number, off: number, scale: PriceScale) {
+    const { time } = this;
+    path.moveTo(time.x(start + off), scale.y(a[start]));
+    for (let i = start + 1; i <= end; i++) path.lineTo(time.x(i + off), scale.y(a[i]));
+    for (let i = end; i >= start; i--) path.lineTo(time.x(i + off), scale.y(b[i]));
+    path.closePath();
   }
 
   private drawRays(rays: Ray[], scale: PriceScale, to: number) {
@@ -1859,21 +1881,24 @@ export class Chart {
     const [from, to] = this.seriesRange(off);
     const y0 = scale.y(s.base ?? 0);
     const paths = new Map<string, Path2D>();
-    for (let i = from; i < to; i++) {
-      const a = s.values[i];
-      const b = s.values[i + 1];
-      if (!Number.isFinite(a) || !Number.isFinite(b)) continue;
-      const color = override ?? s.colors?.[i + 1] ?? s.color;
-      let path = paths.get(color);
-      if (!path) paths.set(color, (path = new Path2D()));
-      const x0 = time.x(i + off);
-      const x1 = time.x(i + 1 + off);
-      path.moveTo(x0, y0);
-      path.lineTo(x0, scale.y(a));
-      path.lineTo(x1, scale.y(b));
-      path.lineTo(x1, y0);
-      path.closePath();
-    }
+    const v = s.values;
+    this.eachRun(
+      from,
+      to,
+      (i) => {
+        if (!Number.isFinite(v[i]) || !Number.isFinite(v[i + 1])) return null;
+        const color = override ?? s.colors?.[i + 1] ?? s.color;
+        let path = paths.get(color);
+        if (!path) paths.set(color, (path = new Path2D()));
+        return path;
+      },
+      (path, start, end) => {
+        path.moveTo(time.x(start + off), y0);
+        for (let i = start; i <= end; i++) path.lineTo(time.x(i + off), scale.y(v[i]));
+        path.lineTo(time.x(end + off), y0);
+        path.closePath();
+      },
+    );
     for (const [color, path] of paths) {
       ctx.fillStyle = color;
       ctx.globalAlpha = parseAlpha(color) < 1 ? 1 : 0.25;
