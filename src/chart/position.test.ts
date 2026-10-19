@@ -25,6 +25,7 @@ const view: DrawingView = {
   price: (p) => p.toFixed(2),
   span: () => '',
   outcome: () => null,
+  vwap: () => null,
 };
 
 const long: Position = { id: 'p', kind: 'long', start: 100, end: 300, entry: 200, stop: 190, target: 230 };

@@ -19,6 +19,8 @@ import { StudyRunner, type RunnerSeries } from '../indicators/runner';
 import {
   bellAnchor,
   channelOffsetAt,
+  isThreePoint,
+  threePointKind,
   colorOf,
   hitDrawing,
   moveDrawing,
@@ -35,11 +37,14 @@ import {
   type DrawingStyle,
   type DrawingView,
   type Handle,
+  type Brush,
   type Position,
   type TextNote,
+  type ThreePoint,
   type Tool,
   type TwoPoint,
 } from './drawings';
+import { AnchoredVwap } from './avwap';
 import { History } from './history';
 import { LOCAL_ZONE, type TimeZone } from './timeZone';
 import { editText } from './textEditor';
@@ -207,10 +212,10 @@ export class Chart {
 
   private drawings: Drawing[] = [];
   private tool: Tool = 'cursor';
-  private draft: TwoPoint | null = null;
+  private draft: TwoPoint | ThreePoint | Brush | null = null;
   private draftOrigin: { x: number; y: number } | null = null;
   private draftTransient = false;
-  private transient: TwoPoint | null = null;
+  private transient: Drawing | null = null;
   private magnet = false;
   private alertLines: AlertLine[] = [];
   private bells = new Map<string, { active: boolean; title: string }>();
@@ -239,7 +244,10 @@ export class Chart {
   private dragSnapshot: Drawing[] | null = null;
   private showDrawings = true;
   private defaults: Partial<Record<DrawingKind, DrawingStyle>> = {};
-  private channelStage = 0;
+  // A channel or three-point drawing being placed: 1 while its second point follows the pointer, 2 for the third.
+  private draftStage = 0;
+  // Anchored VWAPs by anchor time, so live ticks only extend them.
+  private readonly vwaps = new Map<number, AnchoredVwap>();
   private lastTouch = -Infinity;
   private menuFromTouch = false;
   private readonly touch = new TouchGestures({
@@ -804,7 +812,7 @@ export class Chart {
     this.tool = tool;
     this.draft = null;
     this.draftOrigin = null;
-    this.channelStage = 0;
+    this.draftStage = 0;
     this.canvas.style.cursor = tool === 'cursor' ? 'default' : 'crosshair';
     this.callbacks.onToolChange?.(tool);
     this.invalidate();
@@ -2116,6 +2124,29 @@ export class Chart {
         const hit = positionOutcome(this.candles, this.firstBarAt(d.start), d);
         return hit && { hit: hit.hit, time: this.candles[hit.index].time };
       },
+      vwap: (time) => this.vwapLine(time),
+    };
+  }
+
+  private vwapLine(time: number) {
+    const candles = this.candles;
+    const start = this.firstBarAt(time);
+    if (start >= candles.length) return null;
+    let vwap = this.vwaps.get(time);
+    if (!vwap || !vwap.matches(candles, start)) {
+      if (this.vwaps.size > this.drawings.length + 8) this.vwaps.clear();
+      vwap = new AnchoredVwap(start);
+      this.vwaps.set(time, vwap);
+    }
+    vwap.update(candles);
+    const line = vwap;
+    const [from, to] = this.time.visibleRange(candles.length);
+    return {
+      start,
+      from: Math.max(from, start),
+      to: Math.min(to, candles.length - 1),
+      x: (i: number) => this.time.x(i),
+      y: (i: number) => this.main.y(line.at(i)),
     };
   }
 
@@ -2517,7 +2548,7 @@ export class Chart {
     if (!draft) return;
     this.draft = null;
     this.draftOrigin = null;
-    this.channelStage = 0;
+    this.draftStage = 0;
     if (this.draftTransient) {
       this.transient = draft;
       this.invalidate();
@@ -2528,8 +2559,8 @@ export class Chart {
   }
 
   private advanceDraft() {
-    if (this.draft?.kind === 'channel' && this.channelStage === 1) {
-      this.channelStage = 2;
+    if (this.draft && (this.draft.kind === 'channel' || isThreePoint(this.draft)) && this.draftStage === 1) {
+      this.draftStage = 2;
       this.draftOrigin = null;
       this.invalidate();
       return;
@@ -2554,20 +2585,39 @@ export class Chart {
       this.advanceDraft();
     } else if (this.tool === 'text') {
       this.placeText(t, p);
-    } else if (this.tool === 'hline' || this.tool === 'vline') {
+    } else if (this.tool === 'hline' || this.tool === 'vline' || this.tool === 'hray' || this.tool === 'avwap') {
+      const id = newId();
+      const tool = this.tool;
       this.commitDrawing(
-        this.styled(this.tool === 'hline' ? { id: newId(), kind: 'hline', price: p } : { id: newId(), kind: 'vline', time: t }),
+        this.styled<Drawing>(
+          tool === 'hline'
+            ? { id, kind: 'hline', price: p }
+            : tool === 'hray'
+              ? { id, kind: 'hray', time: t, price: p }
+              : tool === 'avwap'
+                ? { id, kind: 'avwap', time: t }
+                : { id, kind: 'vline', time: t },
+        ),
       );
       this.setTool('cursor');
+    } else if (this.tool === 'brush') {
+      this.draft = this.styled<Brush>({ id: newId(), kind: 'brush', points: [t, p] });
+      this.draftOrigin = { x, y };
+      this.draftTransient = false;
+    } else if (threePointKind(this.tool)) {
+      this.draft = this.styled<ThreePoint>({ id: newId(), kind: this.tool, t1: t, p1: p, t2: t, p2: p, t3: t, p3: p });
+      this.draftOrigin = { x, y };
+      this.draftTransient = false;
+      this.draftStage = 1;
     } else if (this.tool === 'long' || this.tool === 'short') {
       this.commitDrawing(this.newPosition(this.tool, x, t, p));
       this.setTool('cursor');
     } else {
-      const kind = transient || this.tool === 'cursor' ? 'measure' : this.tool;
+      const kind = transient || this.tool === 'cursor' ? 'measure' : (this.tool as TwoPoint['kind']);
       this.draft = this.styled<TwoPoint>({ id: newId(), kind, t1: t, p1: p, t2: t, p2: p, ...(kind === 'channel' ? { offset: 0 } : {}) });
       this.draftOrigin = { x, y };
       this.draftTransient = transient;
-      this.channelStage = kind === 'channel' ? 1 : 0;
+      this.draftStage = kind === 'channel' ? 1 : 0;
     }
     this.invalidate();
   }
@@ -2710,11 +2760,7 @@ export class Chart {
     } else if (drag?.kind === 'alert') {
       drag.line.price = this.snap(x, y).p;
     } else {
-      if (this.draft) {
-        const { t, p } = this.snap(x, y);
-        if (this.channelStage === 2) this.draft.offset = channelOffsetAt(this.drawingView(), this.draft, x, p);
-        else [this.draft.t2, this.draft.p2] = [t, p];
-      }
+      if (this.draft) this.moveDraft(this.draft, x, y);
       const [alert, hit] = [this.hoverAlert, this.hoverHit];
       const bell = this.tool === 'cursor' ? this.hitBell(x, y) : null;
       this.canvas.title = bell ? (this.bells.get(bell)?.title ?? '') : '';
@@ -2730,6 +2776,23 @@ export class Chart {
     }
     this.invalidate();
   };
+
+  private moveDraft(draft: TwoPoint | ThreePoint | Brush, x: number, y: number) {
+    const { t, p } = this.snap(x, y);
+    if (draft.kind === 'brush') {
+      const pts = draft.points;
+      const [lx, ly] = [this.time.x(this.timeToIndex(pts[pts.length - 2])), this.main.y(pts[pts.length - 1])];
+      // The brush follows the raw pointer (no magnet), keeping a point every few pixels.
+      if (Math.hypot(x - lx, y - ly) >= 3) pts.push(this.indexToTime(this.time.index(x)), this.main.price(y));
+    } else if (isThreePoint(draft)) {
+      if (this.draftStage === 2) [draft.t3, draft.p3] = [t, p];
+      else [draft.t2, draft.p2, draft.t3, draft.p3] = [t, p, t, p];
+    } else if (this.draftStage === 2) {
+      draft.offset = channelOffsetAt(this.drawingView(), draft, x, p);
+    } else {
+      [draft.t2, draft.p2] = [t, p];
+    }
+  }
 
   private moveDrawing(drag: Extract<DragState, { kind: 'drawing' }>, x: number, y: number) {
     const { t, p } = this.snap(x, y);
@@ -2772,7 +2835,10 @@ export class Chart {
 
     // A trend line drawn with press-drag-release finishes on release;
     // a click without movement waits for the second click instead.
-    if (this.draft && this.draftOrigin) {
+    if (this.draft?.kind === 'brush') {
+      if (this.draft.points.length >= 4) this.finishDraft();
+      else this.draft = null;
+    } else if (this.draft && this.draftOrigin) {
       const { x, y } = this.pos(e);
       if (Math.hypot(x - this.draftOrigin.x, y - this.draftOrigin.y) > 6) this.advanceDraft();
     }
@@ -2876,7 +2942,7 @@ export class Chart {
       this.selectedId = null;
       this.transient = null;
       this.draft = null;
-      this.channelStage = 0;
+      this.draftStage = 0;
       if (this.tool !== 'cursor') this.setTool('cursor');
       this.invalidate();
     } else if ((e.key === 'Delete' || e.key === 'Backspace') && this.selectedId) {

@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { channelOffsetAt, hitDrawing, moveDrawing, offsetDrawing, type DrawingView, type TextNote, type TwoPoint } from './drawings';
+import {
+  channelOffsetAt,
+  FIB_EXTENSIONS,
+  fibExtPrice,
+  hitDrawing,
+  moveDrawing,
+  offsetDrawing,
+  type Drawing,
+  type DrawingView,
+  type TextNote,
+  type ThreePoint,
+  type TwoPoint,
+} from './drawings';
 import { darkTheme } from './theme';
 
 const ctx = { font: '', measureText: (t: string) => ({ width: t.length * 7 }) } as unknown as CanvasRenderingContext2D;
@@ -15,6 +27,7 @@ const view: DrawingView = {
   price: (p) => p.toFixed(2),
   span: () => '',
   outcome: () => null,
+  vwap: () => null,
 };
 
 const channel: TwoPoint = { id: 'c', kind: 'channel', t1: 0, p1: 100, t2: 200, p2: 200, offset: 50 };
@@ -61,5 +74,59 @@ describe('offsetDrawing', () => {
     expect(copy.id).not.toBe('a');
     expect(copy.locked).toBeUndefined();
     expect(line.t1).toBe(0);
+  });
+});
+
+describe('three-point tools', () => {
+  const fork: ThreePoint = { id: 'f', kind: 'pitchfork', t1: 0, p1: 100, t2: 100, p2: 200, t3: 100, p3: 0 };
+
+  it('pitchfork tines run parallel to the median from the outer points', () => {
+    expect(hitDrawing(view, fork, 300, 400)).toBe('body');
+    expect(hitDrawing(view, fork, 300, 300)).toBe('body');
+    expect(hitDrawing(view, fork, 300, 500)).toBe('body');
+    expect(hitDrawing(view, fork, 300, 350)).toBeNull();
+    expect(hitDrawing(view, fork, 100, 300)).toBe('p2');
+  });
+
+  it('a fib extension projects the first leg from the third point', () => {
+    const ext: ThreePoint = { id: 'e', kind: 'fibext', t1: 0, p1: 100, t2: 50, p2: 150, t3: 80, p3: 120 };
+    const expected = [120, 150.9, 170, 200.9, 250.9, 300.9, 331.8];
+    FIB_EXTENSIONS.forEach((l, i) => expect(fibExtPrice(ext, l)).toBeCloseTo(expected[i]));
+    expect(hitDrawing(view, ext, 100, 500 - 170)).toBe('body');
+    expect(hitDrawing(view, ext, 200, 500 - 170)).toBeNull();
+  });
+
+  it('move as a whole or by any point', () => {
+    const tri: ThreePoint = { id: 't', kind: 'triangle', t1: 0, p1: 0, t2: 100, p2: 0, t3: 50, p3: 100 };
+    const moved = structuredClone(tri);
+    moveDrawing(moved, tri, 'p3', 60, 90, (t) => t, 0);
+    expect([moved.t3, moved.p3, moved.t1]).toEqual([60, 90, 0]);
+    moveDrawing(moved, tri, 'body', 0, 0, (t) => t + 10, 5);
+    expect([moved.t1, moved.p1, moved.t3, moved.p3]).toEqual([10, 5, 60, 105]);
+    expect(hitDrawing(view, tri, 50, 470)).toBe('body');
+  });
+});
+
+describe('single-point and freehand tools', () => {
+  it('a horizontal ray only reaches right of its start', () => {
+    const ray: Drawing = { id: 'h', kind: 'hray', time: 200, price: 100 };
+    expect(hitDrawing(view, ray, 600, 400)).toBe('body');
+    expect(hitDrawing(view, ray, 100, 400)).toBeNull();
+    expect(hitDrawing(view, ray, 200, 400)).toBe('p1');
+  });
+
+  it('a brush is hit along its stroke and moves every point', () => {
+    const brush: Drawing = { id: 'b', kind: 'brush', points: [0, 100, 50, 150, 100, 100] };
+    expect(hitDrawing(view, brush, 25, 375)).toBe('body');
+    expect(hitDrawing(view, brush, 50, 300)).toBeNull();
+    const moved = structuredClone(brush);
+    moveDrawing(moved, brush, 'body', 0, 0, (t) => t + 5, -10);
+    expect(moved.kind === 'brush' && moved.points).toEqual([5, 90, 55, 140, 105, 90]);
+  });
+
+  it('an ellipse is hit inside its outline', () => {
+    const ellipse: TwoPoint = { id: 'e', kind: 'ellipse', t1: 0, p1: 0, t2: 200, p2: 100 };
+    expect(hitDrawing(view, ellipse, 100, 450)).toBe('body');
+    expect(hitDrawing(view, ellipse, 10, 410)).toBeNull();
   });
 });

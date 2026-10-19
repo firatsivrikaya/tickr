@@ -14,9 +14,35 @@ interface Common {
   locked?: boolean;
 }
 
-export type TwoPointKind = 'trend' | 'ray' | 'extended' | 'arrow' | 'rect' | 'fib' | 'measure' | 'channel';
+export type TwoPointKind =
+  | 'trend'
+  | 'ray'
+  | 'extended'
+  | 'arrow'
+  | 'rect'
+  | 'ellipse'
+  | 'fib'
+  | 'measure'
+  | 'pricerange'
+  | 'daterange'
+  | 'channel';
 
 export type TwoPoint = Common & { kind: TwoPointKind; t1: number; p1: number; t2: number; p2: number; offset?: number };
+
+export type ThreePointKind = 'triangle' | 'fibext' | 'pitchfork';
+
+export type ThreePoint = Common & {
+  kind: ThreePointKind;
+  t1: number;
+  p1: number;
+  t2: number;
+  p2: number;
+  t3: number;
+  p3: number;
+};
+
+// A freehand stroke, as time, price pairs.
+export type Brush = Common & { kind: 'brush'; points: number[] };
 
 export type TextNote = Common & { kind: 'text'; t: number; p: number; text: string };
 
@@ -35,8 +61,12 @@ export type Position = Common & {
 
 export type Drawing =
   | (Common & { kind: 'hline'; price: number })
+  | (Common & { kind: 'hray'; time: number; price: number })
   | (Common & { kind: 'vline'; time: number })
+  | (Common & { kind: 'avwap'; time: number })
   | TwoPoint
+  | ThreePoint
+  | Brush
   | TextNote
   | Position;
 
@@ -45,6 +75,7 @@ export type Tool = 'cursor' | DrawingKind;
 export type Handle = 'body' | 'p1' | 'p2' | 'p3' | 'p4';
 
 export const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
+export const FIB_EXTENSIONS = [0, 0.618, 1, 1.618, 2.618, 3.618, 4.236];
 const FIB_COLORS = ['#8a93a3', '#e0524f', '#e5953a', '#3fae6a', '#2fa3a8', '#4a7fd8', '#8a93a3'];
 const DASHES: Record<DashStyle, number[]> = { solid: [], dashed: [7, 4], dotted: [1, 4] };
 const FONT_FAMILY = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
@@ -54,7 +85,10 @@ export const DRAWING_COLORS = ['#4c8dff', '#26b67f', '#ef4f5f', '#f0b429', '#a78
 
 export const newId = () => Math.random().toString(36).slice(2, 10);
 
-export const isTwoPoint = (d: Drawing): d is TwoPoint => 't1' in d;
+export const isTwoPoint = (d: Drawing): d is TwoPoint => 't1' in d && !('t3' in d);
+export const isThreePoint = (d: Drawing): d is ThreePoint => 't3' in d;
+export const threePointKind = (kind: string): kind is ThreePointKind =>
+  kind === 'triangle' || kind === 'fibext' || kind === 'pitchfork';
 export const isPosition = (d: Drawing): d is Position => d.kind === 'long' || d.kind === 'short';
 
 export const styleable = (kind: DrawingKind) => kind !== 'measure' && kind !== 'long' && kind !== 'short';
@@ -125,6 +159,8 @@ export interface DrawingView {
   price(p: number): string;
   span(t1: number, t2: number): string;
   outcome(d: Position): { hit: 'target' | 'stop'; time: number } | null;
+  // The anchored VWAP from the first bar at or after `time`, over the bars [from, to] on screen.
+  vwap(time: number): { start: number; from: number; to: number; x(i: number): number; y(i: number): number } | null;
 }
 
 export function distToSegment(px: number, py: number, x1: number, y1: number, x2: number, y2: number) {
@@ -137,6 +173,36 @@ export function distToSegment(px: number, py: number, x1: number, y1: number, x2
 
 export function fibPrice(d: TwoPoint, level: number) {
   return d.p2 + (d.p1 - d.p2) * level;
+}
+
+// A trend-based extension projects the A→B move from C.
+export function fibExtPrice(d: ThreePoint, level: number) {
+  return d.p3 + (d.p2 - d.p1) * level;
+}
+
+function points3(v: DrawingView, d: ThreePoint) {
+  return { x1: v.x(d.t1), y1: v.y(d.p1), x2: v.x(d.t2), y2: v.y(d.p2), x3: v.x(d.t3), y3: v.y(d.p3) };
+}
+
+// Andrews' pitchfork: the median runs from the first point through the middle of the other two, and the tines run
+// parallel to it from each of them, all extended to the right.
+function pitchfork(v: DrawingView, d: ThreePoint) {
+  const { x1, y1, x2, y2, x3, y3 } = points3(v, d);
+  const mx = (x2 + x3) / 2;
+  const my = (y2 + y3) / 2;
+  const [, , ex, ey] = extend(x1, y1, mx, my, false);
+  const [dx, dy] = [ex - x1, ey - y1];
+  return { x1, y1, x2, y2, x3, y3, mx, my, ex, ey, dx, dy };
+}
+
+function fibExtSpan(v: DrawingView, d: ThreePoint) {
+  const { x1, x2, x3 } = points3(v, d);
+  return [x3, x3 + Math.max(40, Math.abs(x2 - x1))];
+}
+
+function nearPath(x: number, y: number, xs: (i: number) => number, ys: (i: number) => number, from: number, to: number) {
+  for (let i = from; i < to; i++) if (distToSegment(x, y, xs(i), ys(i), xs(i + 1), ys(i + 1)) < 6) return true;
+  return false;
 }
 
 export function withAlpha(hex: string, alpha: number) {
@@ -200,6 +266,19 @@ function positionBox(v: DrawingView, d: Position) {
 }
 
 export function handlesOf(v: DrawingView, d: Drawing): [Handle, number, number][] {
+  if (d.kind === 'hray') return [['p1', v.x(d.time), v.y(d.price)]];
+  if (d.kind === 'avwap') {
+    const line = v.vwap(d.time);
+    return line ? [['p1', line.x(line.start), line.y(line.start)]] : [];
+  }
+  if (isThreePoint(d)) {
+    const { x1, y1, x2, y2, x3, y3 } = points3(v, d);
+    return [
+      ['p1', x1, y1],
+      ['p2', x2, y2],
+      ['p3', x3, y3],
+    ];
+  }
   if (isPosition(d)) {
     const b = positionBox(v, d);
     return [
@@ -219,9 +298,11 @@ export function handlesOf(v: DrawingView, d: Drawing): [Handle, number, number][
     const q = parallel(v, d);
     return [...ends, ['p3', (q.x1 + q.x2) / 2, (q.y1 + q.y2) / 2]];
   }
-  if (d.kind !== 'rect' && d.kind !== 'measure') return ends;
+  if (!BOXES.has(d.kind)) return ends;
   return [...ends, ['p3', x1, y2], ['p4', x2, y1]];
 }
+
+const BOXES = new Set<DrawingKind>(['rect', 'ellipse', 'measure', 'pricerange', 'daterange']);
 
 function insideQuad(x: number, y: number, pts: [number, number][]) {
   let inside = false;
@@ -235,12 +316,22 @@ function insideQuad(x: number, y: number, pts: [number, number][]) {
 
 export function hitDrawing(v: DrawingView, d: Drawing, x: number, y: number): Handle | null {
   if (d.kind === 'hline') return Math.abs(y - v.y(d.price)) < 6 ? 'body' : null;
+  if (d.kind === 'brush') {
+    const pts = d.points;
+    return nearPath(x, y, (i) => v.x(pts[2 * i]), (i) => v.y(pts[2 * i + 1]), 0, pts.length / 2 - 1) ? 'body' : null;
+  }
   if (d.kind === 'vline') return Math.abs(x - v.x(d.time)) < 6 ? 'body' : null;
   if (d.kind === 'text') {
     const b = textBox(v, d);
     return x >= b.left - 4 && x <= b.left + b.w + 4 && y >= b.top - 4 && y <= b.top + b.h + 4 ? 'body' : null;
   }
   for (const [handle, hx, hy] of handlesOf(v, d)) if (Math.hypot(x - hx, y - hy) < 8) return handle;
+  if (d.kind === 'hray') return Math.abs(y - v.y(d.price)) < 6 && x >= v.x(d.time) - 6 ? 'body' : null;
+  if (d.kind === 'avwap') {
+    const line = v.vwap(d.time);
+    return line && nearPath(x, y, line.x, line.y, line.from, line.to) ? 'body' : null;
+  }
+  if (isThreePoint(d)) return hitThreePoint(v, d, x, y) ? 'body' : null;
   if (isPosition(d)) {
     const b = positionBox(v, d);
     const top = Math.min(b.yTarget, b.yStop);
@@ -249,7 +340,11 @@ export function hitDrawing(v: DrawingView, d: Drawing, x: number, y: number): Ha
   }
   if (!isTwoPoint(d)) return null;
   const { x1, y1, x2, y2 } = corners(v, d);
-  if (d.kind === 'rect' || d.kind === 'measure') {
+  if (d.kind === 'ellipse') {
+    const [rx, ry] = [Math.abs(x2 - x1) / 2 || 1, Math.abs(y2 - y1) / 2 || 1];
+    return ((x - (x1 + x2) / 2) / rx) ** 2 + ((y - (y1 + y2) / 2) / ry) ** 2 <= 1.1 ? 'body' : null;
+  }
+  if (BOXES.has(d.kind)) {
     const inside = x >= Math.min(x1, x2) && x <= Math.max(x1, x2) && y >= Math.min(y1, y2) && y <= Math.max(y1, y2);
     return inside ? 'body' : null;
   }
@@ -273,8 +368,47 @@ export function hitDrawing(v: DrawingView, d: Drawing, x: number, y: number): Ha
   return distToSegment(x, y, sx1, sy1, sx2, sy2) < 6 ? 'body' : null;
 }
 
+function hitThreePoint(v: DrawingView, d: ThreePoint, x: number, y: number) {
+  const { x1, y1, x2, y2, x3, y3 } = points3(v, d);
+  if (d.kind === 'triangle') {
+    const tri: [number, number][] = [
+      [x1, y1],
+      [x2, y2],
+      [x3, y3],
+    ];
+    return insideQuad(x, y, tri) || distToSegment(x, y, x1, y1, x2, y2) < 6 || distToSegment(x, y, x2, y2, x3, y3) < 6;
+  }
+  if (d.kind === 'fibext') {
+    const [left, right] = fibExtSpan(v, d);
+    const onLevel = x >= left && x <= right && FIB_EXTENSIONS.some((l) => Math.abs(y - v.y(fibExtPrice(d, l))) < 5);
+    return onLevel || distToSegment(x, y, x1, y1, x2, y2) < 5 || distToSegment(x, y, x2, y2, x3, y3) < 5;
+  }
+  const f = pitchfork(v, d);
+  return (
+    distToSegment(x, y, f.x1, f.y1, f.ex, f.ey) < 6 ||
+    distToSegment(x, y, f.x2, f.y2, f.x2 + f.dx, f.y2 + f.dy) < 6 ||
+    distToSegment(x, y, f.x3, f.y3, f.x3 + f.dx, f.y3 + f.dy) < 6 ||
+    distToSegment(x, y, x2, y2, x3, y3) < 6
+  );
+}
+
 export function moveDrawing(d: Drawing, orig: Drawing, handle: Handle, t: number, p: number, shift: (t: number) => number, dp: number) {
   if (d.kind === 'hline' && orig.kind === 'hline') d.price = orig.price + dp;
+  else if (d.kind === 'hray' && orig.kind === 'hray') {
+    if (handle === 'p1') [d.time, d.price] = [t, p];
+    else [d.time, d.price] = [shift(orig.time), orig.price + dp];
+  } else if (d.kind === 'avwap' && orig.kind === 'avwap') d.time = handle === 'p1' ? t : shift(orig.time);
+  else if (d.kind === 'brush' && orig.kind === 'brush') {
+    d.points = orig.points.map((v, i) => (i % 2 === 0 ? shift(v) : v + dp));
+  } else if (isThreePoint(d) && isThreePoint(orig)) {
+    if (handle === 'p1') [d.t1, d.p1] = [t, p];
+    else if (handle === 'p2') [d.t2, d.p2] = [t, p];
+    else if (handle === 'p3') [d.t3, d.p3] = [t, p];
+    else {
+      [d.t1, d.t2, d.t3] = [shift(orig.t1), shift(orig.t2), shift(orig.t3)];
+      [d.p1, d.p2, d.p3] = [orig.p1 + dp, orig.p2 + dp, orig.p3 + dp];
+    }
+  }
   else if (d.kind === 'vline' && orig.kind === 'vline') d.time = shift(orig.time);
   else if (d.kind === 'text' && orig.kind === 'text') [d.t, d.p] = [shift(orig.t), orig.p + dp];
   else if (isPosition(d) && isPosition(orig)) {
@@ -315,11 +449,20 @@ export function renderDrawing(v: DrawingView, d: Drawing, state: 'normal' | 'hov
   const color = colorOf(theme, d);
   applyStroke(ctx, d, color, state !== 'normal');
   ctx.beginPath();
-  if (d.kind === 'hline') {
+  if (d.kind === 'hline' || d.kind === 'hray') {
     const y = Math.round(v.y(d.price)) + 0.5;
-    ctx.moveTo(0, y);
+    ctx.moveTo(d.kind === 'hray' ? v.x(d.time) : 0, y);
     ctx.lineTo(v.width, y);
     ctx.stroke();
+  } else if (d.kind === 'avwap') {
+    renderVwap(v, d.time);
+  } else if (d.kind === 'brush') {
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    for (let i = 0; i < d.points.length; i += 2) ctx.lineTo(v.x(d.points[i]), v.y(d.points[i + 1]));
+    ctx.stroke();
+  } else if (isThreePoint(d)) {
+    renderThreePoint(v, d, color);
   } else if (d.kind === 'vline') {
     const x = Math.round(v.x(d.time)) + 0.5;
     ctx.moveTo(x, v.top);
@@ -332,6 +475,14 @@ export function renderDrawing(v: DrawingView, d: Drawing, state: 'normal' | 'hov
     ctx.fillStyle = withAlpha(color, 0.12);
     ctx.fillRect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1));
     ctx.strokeRect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1));
+  } else if (d.kind === 'ellipse') {
+    const { x1, y1, x2, y2 } = corners(v, d);
+    ctx.ellipse((x1 + x2) / 2, (y1 + y2) / 2, Math.abs(x2 - x1) / 2, Math.abs(y2 - y1) / 2, 0, 0, Math.PI * 2);
+    ctx.fillStyle = withAlpha(color, 0.12);
+    ctx.fill();
+    ctx.stroke();
+  } else if (d.kind === 'pricerange' || d.kind === 'daterange') {
+    renderRange(v, d, color);
   } else if (d.kind === 'fib') {
     renderFib(v, d);
   } else if (d.kind === 'measure') {
@@ -352,6 +503,104 @@ export function renderDrawing(v: DrawingView, d: Drawing, state: 'normal' | 'hov
   ctx.lineCap = 'butt';
   if (state !== 'normal') renderHandles(v, d, color);
   ctx.lineWidth = 1;
+}
+
+function renderVwap(v: DrawingView, time: number) {
+  const { ctx } = v;
+  const line = v.vwap(time);
+  if (!line) return;
+  for (let i = line.from; i <= line.to; i++) ctx.lineTo(line.x(i), line.y(i));
+  ctx.stroke();
+}
+
+function renderThreePoint(v: DrawingView, d: ThreePoint, color: string) {
+  const { ctx } = v;
+  const { x1, y1, x2, y2, x3, y3 } = points3(v, d);
+  if (d.kind === 'triangle') {
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.lineTo(x3, y3);
+    ctx.closePath();
+    ctx.fillStyle = withAlpha(color, 0.12);
+    ctx.fill();
+    ctx.stroke();
+    return;
+  }
+  if (d.kind === 'fibext') {
+    renderFibExt(v, d);
+    return;
+  }
+  const f = pitchfork(v, d);
+  ctx.save();
+  ctx.fillStyle = withAlpha(color, 0.08);
+  ctx.beginPath();
+  ctx.moveTo(f.x2, f.y2);
+  ctx.lineTo(f.x2 + f.dx, f.y2 + f.dy);
+  ctx.lineTo(f.x3 + f.dx, f.y3 + f.dy);
+  ctx.lineTo(f.x3, f.y3);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+  ctx.beginPath();
+  ctx.moveTo(f.x1, f.y1);
+  ctx.lineTo(f.ex, f.ey);
+  ctx.moveTo(f.x2, f.y2);
+  ctx.lineTo(f.x2 + f.dx, f.y2 + f.dy);
+  ctx.moveTo(f.x3, f.y3);
+  ctx.lineTo(f.x3 + f.dx, f.y3 + f.dy);
+  ctx.moveTo(f.x2, f.y2);
+  ctx.lineTo(f.x3, f.y3);
+  ctx.stroke();
+}
+
+function renderFibExt(v: DrawingView, d: ThreePoint) {
+  const { ctx } = v;
+  const { x1, y1, x2, y2, x3, y3 } = points3(v, d);
+  const [left, right] = fibExtSpan(v, d);
+  ctx.font = `11px ${FONT_FAMILY}`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'bottom';
+  FIB_EXTENSIONS.forEach((level, k) => {
+    const price = fibExtPrice(d, level);
+    const y = Math.round(v.y(price)) + 0.5;
+    const color = FIB_COLORS[k % FIB_COLORS.length];
+    ctx.strokeStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(left, y);
+    ctx.lineTo(right, y);
+    ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.fillText(`${level} (${v.price(price)})`, left + 2, y - 2);
+  });
+  ctx.lineWidth = 1;
+  ctx.setLineDash([4, 4]);
+  ctx.strokeStyle = withAlpha(v.theme.drawing, 0.7);
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.lineTo(x3, y3);
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+// A price range measures only the move between the two prices, a date range only the bars and time between them.
+function renderRange(v: DrawingView, d: TwoPoint, color: string) {
+  const { ctx } = v;
+  const { x1, y1, x2, y2 } = corners(v, d);
+  const [left, top] = [Math.min(x1, x2), Math.min(y1, y2)];
+  const [w, h] = [Math.abs(x2 - x1), Math.abs(y2 - y1)];
+  ctx.fillStyle = withAlpha(color, 0.12);
+  ctx.fillRect(left, top, w, h);
+  const price = d.kind === 'pricerange';
+  const [ax1, ay1, ax2, ay2] = price ? [left + w / 2, y1, left + w / 2, y2] : [x1, top + h / 2, x2, top + h / 2];
+  ctx.moveTo(ax1, ay1);
+  ctx.lineTo(ax2, ay2);
+  ctx.stroke();
+  renderArrowHead(ctx, ax1, ay1, ax2, ay2, color, 1);
+  const change = d.p2 - d.p1;
+  const pct = d.p1 ? (change / d.p1) * 100 : 0;
+  const text = price ? `${change >= 0 ? '+' : ''}${v.price(change)} (${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%)` : v.span(d.t1, d.t2);
+  label(v, [text], left + w / 2, price && change < 0 ? top + h + 6 : top - 27, color, 'center');
 }
 
 function renderHandles(v: DrawingView, d: Drawing, color: string) {

@@ -81,20 +81,29 @@
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2v11l3-3 2 5 2-1-2-5h4z" /></svg>
         </button>
         <span class="split">
-          <button id="line-tool" data-tool="trend" class="icon-btn" title="Trend line (Alt+T)"></button>
-          <button id="line-pick" class="pick-btn" title="More line tools" aria-haspopup="menu">
+          <button data-group="line" data-tool="trend" class="icon-btn"></button>
+          <button data-pick="line" class="pick-btn" title="More line tools" aria-haspopup="menu">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13h10V3z" class="fill" /></svg>
           </button>
         </span>
-        <button data-tool="rect" class="icon-btn" title="Rectangle (Alt+B)">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="4" width="11" height="8" rx="1" /></svg>
-        </button>
-        <button data-tool="fib" class="icon-btn" title="Fibonacci retracement (Alt+F)">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12M2 6.5h12M2 9.5h12M2 13h12" /><path d="M3 13 13 3" stroke-dasharray="1.5 1.5" /></svg>
-        </button>
-        <button data-tool="measure" class="icon-btn" title="Measure (Alt+M, or Shift+drag)">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12M5 5l3-3 3 3M5 11l3 3 3-3" /></svg>
-        </button>
+        <span class="split">
+          <button data-group="shape" data-tool="rect" class="icon-btn"></button>
+          <button data-pick="shape" class="pick-btn" title="More shapes" aria-haspopup="menu">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13h10V3z" class="fill" /></svg>
+          </button>
+        </span>
+        <span class="split">
+          <button data-group="fib" data-tool="fib" class="icon-btn"></button>
+          <button data-pick="fib" class="pick-btn" title="More Fibonacci tools" aria-haspopup="menu">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13h10V3z" class="fill" /></svg>
+          </button>
+        </span>
+        <span class="split">
+          <button data-group="measure" data-tool="measure" class="icon-btn"></button>
+          <button data-pick="measure" class="pick-btn" title="More measuring tools" aria-haspopup="menu">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13h10V3z" class="fill" /></svg>
+          </button>
+        </span>
         <button data-tool="text" class="icon-btn" title="Text note (Alt+N)">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3.5h10M8 3.5V13M6 13h4" /></svg>
         </button>

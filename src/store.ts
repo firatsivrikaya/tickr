@@ -1,7 +1,7 @@
 import type { ChartType } from './chart/Chart';
 import type { ZonePreference } from './chart/timeZone';
 import type { ScaleMode } from './chart/scales';
-import { newId, type Drawing, type DrawingKind, type DrawingStyle } from './chart/drawings';
+import { newId, type Drawing, type DrawingKind, type DrawingStyle, type Tool } from './chart/drawings';
 import { parseSymbol, qualify } from './data/symbols';
 import { isInterval, type Interval } from './data/intervals';
 import { isLayout, paneCount, type Layout } from './layouts';
@@ -43,7 +43,8 @@ export interface Settings {
   activeWatchlist: string;
   sidebar: boolean;
   sidebarWidth: number;
-  lineTool: LineTool;
+  // The tool each split button on the drawing rail last had.
+  groupTools: Record<ToolGroup, Tool>;
   magnet: boolean;
   drawingStyles: Partial<Record<DrawingKind, DrawingStyle>>;
   drawingsHidden: boolean;
@@ -69,7 +70,8 @@ export interface IndicatorTemplate {
   indicators: Omit<IndicatorInstance, 'uid'>[];
 }
 
-export type LineTool = 'trend' | 'ray' | 'extended' | 'arrow' | 'channel' | 'hline' | 'vline';
+export type ToolGroup = 'line' | 'shape' | 'fib' | 'measure';
+const GROUP_TOOLS: Record<ToolGroup, Tool> = { line: 'trend', shape: 'rect', fib: 'fib', measure: 'measure' };
 
 type StoredSettings = Partial<Settings> & Partial<PaneSettings>;
 
@@ -140,7 +142,7 @@ function defaults(): Settings {
     activeWatchlist: list.id,
     sidebar: window.innerWidth > 820,
     sidebarWidth: SIDEBAR_WIDTH,
-    lineTool: 'trend',
+    groupTools: { ...GROUP_TOOLS },
     magnet: false,
     drawingStyles: {},
     drawingsHidden: false,
@@ -194,6 +196,8 @@ export function loadSettings(): Settings {
   if (s.watchlists.length === 0) s.watchlists = base.watchlists;
   if (!['exchange', 'local', 'utc'].includes(s.timeZone)) s.timeZone = 'exchange';
   if (!Number.isFinite(s.sidebarWidth)) s.sidebarWidth = SIDEBAR_WIDTH;
+  const { lineTool } = stored as { lineTool?: Tool };
+  s.groupTools = { ...GROUP_TOOLS, ...(lineTool ? { line: lineTool } : {}), ...stored.groupTools };
   s.favoriteIntervals = Array.isArray(s.favoriteIntervals) ? [...new Set(s.favoriteIntervals.filter(isInterval))] : base.favoriteIntervals;
   if (!s.watchlists.some((w) => w.id === s.activeWatchlist)) s.activeWatchlist = s.watchlists[0].id;
   if (!current || !current.panes) saveSettings(s);
