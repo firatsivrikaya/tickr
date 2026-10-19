@@ -148,6 +148,7 @@ const host: PaneHost = {
     pane.chart.setTradeLines(tradeLines(pane.symbol));
     if (pane !== active()) return;
     paperPanel.current?.symbolChanged();
+    infoPanel.current?.update();
     renderToolbar();
     scheduleWarmUp();
   },
@@ -299,6 +300,7 @@ function activate(pane: Pane) {
   refreshObjects();
   scheduleDataWindow();
   paperPanel.current?.symbolChanged();
+  infoPanel.current?.update();
 }
 
 function applyWorkingSet(source: SavedLayout, layoutId: string | null) {
@@ -1647,6 +1649,15 @@ const paperPanel = lazy(async () => {
   });
 }, loadFailed);
 
+const infoPanel = lazy(async () => {
+  const { InfoPanel } = await import('./ui/infoPanel');
+  return new InfoPanel($('#info'), {
+    symbol: () => active().symbol,
+    chartPrice: () => active().chart.lastCandle()?.close,
+    watch: (symbols, onTick) => feed.subscribeTickers(symbols, onTick),
+  });
+}, loadFailed);
+
 function tradeLines(symbol: string): TradeLine[] {
   const account = paperClient.account;
   if (!account) return [];
@@ -1800,6 +1811,7 @@ for (const tab of document.querySelectorAll<HTMLElement>('.side-tabs [data-pane]
     if (tab.dataset.pane === 'objects') void objectTree.use(() => refreshObjects());
     if (tab.dataset.pane === 'data') void dataWindow.use(() => scheduleDataWindow());
     if (tab.dataset.pane === 'trade') void paperPanel.use((p) => p.update());
+    if (tab.dataset.pane === 'info') void infoPanel.use((p) => p.update());
   });
 }
 
@@ -2000,6 +2012,7 @@ function paletteCommands(query: string): Command[] {
   tab('Objects on the chart', 'objects');
   tab('Data window', 'data');
   tab('Paper trading', 'trade');
+  tab('Symbol info and fundamentals', 'info');
   add('Alerts', 'New alert', () => void createAlert(), 'Alt+A');
   add('Alerts', 'Send alerts to Telegram, Discord, ntfy…', () => void notifiersDialog.use((d) => d.open()));
   add('Chart', 'Indicators…', () => openIndicators(), '/');

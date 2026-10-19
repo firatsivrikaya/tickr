@@ -72,6 +72,10 @@ Drag a symbol from the watchlist onto a chart: drop it in the middle to switch t
 
 Press `Ctrl+K` (`Cmd+K` on a Mac) for the command palette: one search box for symbols, intervals, chart types, indicators, drawing tools, layouts and app actions. The sidebar's **Objects** tab lists every indicator and drawing on the active chart, to hide, lock, select or remove each one, and the **Data** tab shows every value under the crosshair.
 
+## Company figures
+
+The sidebar's **Info** tab shows what the chart's symbol is and, for US stocks, the company's figures from its SEC filings: market cap and P/E at the live price, trailing-twelve-month revenue, earnings and margins, dividend yield, shares, cash, debt and equity, a quarterly revenue and net income chart, five fiscal years, and links to recent filings. tickr's server fetches them from SEC EDGAR (free, no key) and keeps them for 12 hours. SEC asks every client for a contact address: set `TICKR_SEC_CONTACT` (otherwise `TICKR_PUSH_CONTACT` is used).
+
 ## Back up
 
 **Back up everything…** in the snapshot menu saves settings, watchlists, layouts, drawings, templates, scripts, the server's alerts and the paper trading account to one file. **Restore from backup…** loads it on any browser, and the toast after a restore can undo it. Most of this lives in the browser's storage, so back up before clearing site data.

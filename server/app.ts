@@ -10,6 +10,7 @@ import { BinancePrices, HubPrices, type PriceListener } from './prices.ts';
 import { PushService } from './push.ts';
 import { createNotifiersApi, Notifiers } from './notifiers.ts';
 import { createPaperApi, PaperService } from './paper.ts';
+import { createFundamentalsApi, FundamentalsService } from './fundamentals.ts';
 import { HyperliquidStream } from '../src/data/hyperliquid.ts';
 import { indexEtf } from '../src/data/indices.ts';
 import { parseSymbol } from '../src/data/symbols.ts';
@@ -24,6 +25,8 @@ export interface AppOptions {
   pushContact?: string;
   // Where tickr is reachable from outside, so alert messages can link to the chart.
   publicUrl?: string;
+  // An email SEC EDGAR can reach the operator at, which it asks every client to send.
+  secContact?: string;
 }
 
 function stocksFor(config: StockConfig | null) {
@@ -68,6 +71,7 @@ export function createApp(options: AppOptions) {
     index: indexPrices(stocks.hub),
   });
   const paperApi = createPaperApi(paper);
+  const fundamentalsApi = createFundamentalsApi(new FundamentalsService(options.secContact));
   const keysApi = createKeysApi(
     options.envFile,
     () => stocks.config,
@@ -119,6 +123,7 @@ export function createApp(options: AppOptions) {
     (await indexApi(req, res)) ||
     (await notifiersApi(req, res)) ||
     (await paperApi(req, res)) ||
+    (await fundamentalsApi(req, res)) ||
     alertsApi(req, res);
   return {
     handle,

@@ -41,5 +41,6 @@ export function appOptions(env: Record<string, string | undefined> = process.env
     envFile: resolve(root, '.env.local'),
     pushContact: env.TICKR_PUSH_CONTACT?.trim() || undefined,
     publicUrl: env.TICKR_PUBLIC_URL?.trim() || undefined,
+    secContact: env.TICKR_SEC_CONTACT?.trim() || env.TICKR_PUSH_CONTACT?.trim() || undefined,
   };
 }

@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest';
+import { extract, quarters, series, trailing, type Fact, FundamentalsService } from './fundamentals.ts';
+
+// A company with a fiscal year ending in late September, like Apple's.
+const revenue: Fact[] = [
+  { start: '2024-09-29', end: '2025-09-27', val: 400, filed: '2025-10-30', form: '10-K' },
+  { start: '2024-09-29', end: '2025-06-28', val: 300, filed: '2025-08-01', form: '10-Q' },
+  { start: '2025-03-30', end: '2025-06-28', val: 95, filed: '2025-08-01', form: '10-Q' },
+  { start: '2025-09-28', end: '2026-03-28', val: 230, filed: '2026-05-01', form: '10-Q' },
+  { start: '2024-09-29', end: '2025-03-29', val: 205, filed: '2025-05-01', form: '10-Q' },
+  { start: '2025-09-28', end: '2026-06-27', val: 345, filed: '2026-07-31', form: '10-Q' },
+  { start: '2026-03-29', end: '2026-06-27', val: 115, filed: '2026-07-31', form: '10-Q' },
+];
+
+describe('SEC figures', () => {
+  it('adds the year-to-date since the annual report, less the same stretch a year earlier', () => {
+    expect(trailing(revenue)).toBe(400 + 345 - 300);
+    expect(trailing(revenue.slice(0, 1))).toBe(400);
+  });
+
+  it('works out the fourth quarter from the year and its first nine months', () => {
+    const q = quarters(revenue);
+    expect(q.get('2025-09-27')).toBe(100);
+    expect(q.get('2026-06-27')).toBe(115);
+  });
+
+  it('keeps the latest filing of each period and the concept with the newest figures', () => {
+    const facts = {
+      Revenues: { units: { USD: [{ start: '2019-01-01', end: '2019-12-31', val: 1, filed: '2020-02-01' }] } },
+      RevenueFromContractWithCustomerExcludingAssessedTax: {
+        units: {
+          USD: [
+            { start: '2024-09-29', end: '2025-09-27', val: 390, filed: '2025-10-30' },
+            { start: '2024-09-29', end: '2025-09-27', val: 400, filed: '2026-10-30' },
+          ],
+        },
+      },
+    };
+    expect(series(facts, ['RevenueFromContractWithCustomerExcludingAssessedTax', 'Revenues']).map((f) => f.val)).toEqual([400]);
+  });
+
+  it('extracts what the panel shows, summing share classes', () => {
+    const f = extract(
+      'NASDAQ:TEST',
+      {
+        facts: {
+          'us-gaap': { Revenues: { units: { USD: revenue } }, Assets: { units: { USD: [{ end: '2026-06-27', val: 900 }] } } },
+          dei: { EntityCommonStockSharesOutstanding: { units: { shares: [{ end: '2026-07-17', val: 10 }, { end: '2026-07-17', val: 5 }] } } },
+        },
+      },
+      {
+        cik: '0000000042',
+        name: 'Test Inc.',
+        sicDescription: 'Testing',
+        filings: { recent: { form: ['4', '10-Q'], filingDate: ['2026-08-01', '2026-07-31'], accessionNumber: ['a', '0000000042-26-000001'], primaryDocument: ['x', 'q3.htm'] } },
+      },
+    );
+    expect(f).toMatchObject({ cik: 42, name: 'Test Inc.', shares: 15, balance: { assets: 900, asOf: '2026-06-27' }, ttm: { revenue: 445 } });
+    expect(f.filings).toEqual([{ form: '10-Q', date: '2026-07-31', url: 'https://www.sec.gov/Archives/edgar/data/42/000000004226000001/q3.htm' }]);
+  });
+
+  it('names itself to SEC and caches what it fetched', async () => {
+    const asked: string[] = [];
+    const send = (async (url: string, init?: RequestInit) => {
+      asked.push(`${url} ${(init?.headers as Record<string, string>)['User-Agent']}`);
+      if (url.endsWith('company_tickers.json')) return Response.json({ 0: { cik_str: 42, ticker: 'BRK-B' } });
+      if (url.includes('submissions')) return Response.json({ cik: '0000000042', name: 'Berkshire' });
+      return Response.json({ facts: {} });
+    }) as typeof fetch;
+    const service = new FundamentalsService('mailto:me@example.com', send);
+    expect((await service.get('NYSE:BRK.B'))?.name).toBe('Berkshire');
+    await service.get('NYSE:BRK.B');
+    expect(asked).toHaveLength(3);
+    expect(asked[0]).toContain('me@example.com');
+    expect(await service.get('NYSE:NOPE')).toBeNull();
+  });
+});
