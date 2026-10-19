@@ -118,6 +118,7 @@ export interface ChartCallbacks {
   onAlertBell?: (drawingId: string) => void;
   onLegendCollapse?: (collapsed: boolean) => void;
   onStudiesReady?: () => void;
+  onSelectionChange?: (drawingId: string | null) => void;
 }
 
 interface ActiveIndicator {
@@ -231,6 +232,7 @@ export class Chart {
   private syncedTime: number | null = null;
   private hoverAlert: string | null = null;
   private selectedId: string | null = null;
+  private reportedSelection: string | null = null;
   private hoverHit: { drawing: Drawing; handle: Handle } | null = null;
 
   private hover: { x: number; y: number } | null = null;
@@ -857,6 +859,20 @@ export class Chart {
     this.invalidate();
   }
 
+  listDrawings(): Drawing[] {
+    return structuredClone(this.drawings);
+  }
+
+  get selectedDrawing() {
+    return this.selectedId;
+  }
+
+  selectDrawing(id: string | null) {
+    const d = id === null ? undefined : this.drawings.find((x) => x.id === id);
+    this.selectedId = d && !d.hidden && this.showDrawings ? d.id : null;
+    this.invalidate();
+  }
+
   getDrawing(id: string): Drawing | undefined {
     const d = this.drawings.find((x) => x.id === id);
     return d && structuredClone(d);
@@ -867,6 +883,7 @@ export class Chart {
     if (i < 0) return;
     this.record();
     this.drawings[i] = change(structuredClone(this.drawings[i]));
+    if (this.drawings[i].hidden && this.selectedId === id) this.selectedId = null;
     this.emitDrawings();
     this.invalidate();
   }
@@ -991,6 +1008,10 @@ export class Chart {
       this.frame = 0;
       if (this.baseDirty) this.renderBase();
       this.renderOverlay();
+      if (this.selectedId !== this.reportedSelection) {
+        this.reportedSelection = this.selectedId;
+        this.callbacks.onSelectionChange?.(this.selectedId);
+      }
     });
   }
 
@@ -2179,6 +2200,7 @@ export class Chart {
   private drawBells(view: DrawingView) {
     if (this.bells.size === 0) return;
     for (const d of this.drawings) {
+      if (d.hidden) continue;
       const bell = this.bells.get(d.id);
       const at = bell && bellAnchor(view, d);
       if (!bell || !at || at[1] < this.main.top || at[1] > this.main.top + this.main.height) continue;
@@ -2189,6 +2211,7 @@ export class Chart {
   private drawDrawings() {
     const view = this.drawingView();
     for (const d of this.showDrawings ? this.drawings : []) {
+      if (d.hidden) continue;
       const state = d.id === this.selectedId ? 'active' : this.hoverHit?.drawing.id === d.id ? 'hover' : 'normal';
       renderDrawing(view, d, state);
     }
@@ -2200,6 +2223,7 @@ export class Chart {
   private axisMarkers() {
     const { theme } = this;
     for (const d of this.showDrawings ? this.drawings : []) {
+      if (d.hidden) continue;
       if (d.kind === 'vline') this.timeTag(d.time, d.id === this.selectedId ? theme.drawingSelected : theme.drawing);
       if (d.kind !== 'hline') continue;
       const y = this.main.y(d.price);
@@ -2516,6 +2540,7 @@ export class Chart {
     if (!this.showDrawings || y >= this.main.top + this.main.height || x >= this.plotW) return null;
     const view = this.drawingView();
     for (let k = this.drawings.length - 1; k >= 0; k--) {
+      if (this.drawings[k].hidden) continue;
       const handle = hitDrawing(view, this.drawings[k], x, y);
       if (handle) return { drawing: this.drawings[k], handle };
     }

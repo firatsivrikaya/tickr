@@ -67,12 +67,13 @@ describe('text notes', () => {
 });
 
 describe('offsetDrawing', () => {
-  it('returns an unlocked copy with a new id, shifted in time and price', () => {
-    const line: TwoPoint = { id: 'a', kind: 'arrow', t1: 0, p1: 1, t2: 10, p2: 2, locked: true, style: { color: '#ff0000' } };
+  it('returns an unlocked, visible copy with a new id, shifted in time and price', () => {
+    const line: TwoPoint = { id: 'a', kind: 'arrow', t1: 0, p1: 1, t2: 10, p2: 2, locked: true, hidden: true, style: { color: '#ff0000' } };
     const copy = offsetDrawing(line, (t) => t + 5, -1);
     expect(copy).toMatchObject({ kind: 'arrow', t1: 5, p1: 0, t2: 15, p2: 1, style: { color: '#ff0000' } });
     expect(copy.id).not.toBe('a');
     expect(copy.locked).toBeUndefined();
+    expect(copy.hidden).toBeUndefined();
     expect(line.t1).toBe(0);
   });
 });

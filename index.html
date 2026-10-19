@@ -145,6 +145,7 @@
           <button role="tab" aria-selected="true" data-pane="watch" class="active">Watchlist</button>
           <button role="tab" aria-selected="false" data-pane="alerts">Alerts <span class="al-count"></span></button>
           <button role="tab" aria-selected="false" data-pane="screen">Screener</button>
+          <button role="tab" aria-selected="false" data-pane="objects" title="Indicators and drawings on the chart">Objects</button>
         </div>
         <button id="sheet-close" class="icon-btn phone-only" title="Close" aria-label="Close watchlist">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
@@ -176,6 +177,7 @@
           </div>
           <ul class="al-log"></ul>
         </div>
+        <div id="objects" class="side-pane" data-pane="objects" hidden></div>
         <div id="screener" class="side-pane" data-pane="screen" hidden>
           <div class="sc-controls">
             <select class="sc-market" aria-label="Market">

@@ -61,6 +61,9 @@ export interface PaneHost {
   onToolChange(pane: Pane, tool: Tool): void;
   onHistoryChange(pane: Pane): void;
   onDrawingsChange(pane: Pane, drawings: Drawing[]): void;
+  // The indicators or drawings shown changed without an edit to the drawings (a new symbol, an indicator change).
+  onObjectsChange(pane: Pane): void;
+  onSelectionChange(pane: Pane, drawingId: string | null): void;
   onAlertMove(id: string, price: number): void;
   onAlertBell(drawingId: string): void;
   onCrosshair(pane: Pane, time: number | null): void;
@@ -121,6 +124,7 @@ export class Pane {
     this.chart = new Chart(this.root.querySelector<HTMLElement>('.chart')!, {
       onNeedHistory: () => void this.loadHistory(),
       onDrawingsChange: (d) => host.onDrawingsChange(this, d),
+      onSelectionChange: (id) => host.onSelectionChange(this, id),
       onToolChange: (t) => host.onToolChange(this, t),
       onContextMenu: (info) => host.onContextMenu(this, info),
       onIndicatorAction: (uid, action, x, y) => host.onIndicatorAction(this, uid, action, x, y),
@@ -206,6 +210,7 @@ export class Pane {
     this.settings.indicators = list;
     this.host.persist();
     this.chart.setIndicators(list);
+    this.host.onObjectsChange(this);
     this.renderStrategy(true);
     void this.loadDerivatives(this.loadToken);
   }
@@ -354,6 +359,7 @@ export class Pane {
     this.derivativeTimer = undefined;
     this.chart.setData([], this.context());
     this.chart.setDrawings(loadDrawings(symbol));
+    this.host.onObjectsChange(this);
     this.chart.setAlertLines(this.host.alertLines(symbol));
     this.chart.setAlertBells(this.host.alertBells(symbol));
     this.host.onLoaded(this);

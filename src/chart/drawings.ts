@@ -12,6 +12,7 @@ interface Common {
   id: string;
   style?: DrawingStyle;
   locked?: boolean;
+  hidden?: boolean;
 }
 
 export type TwoPointKind =
@@ -452,7 +453,7 @@ export function moveDrawing(d: Drawing, orig: Drawing, handle: Handle, t: number
 }
 
 export function offsetDrawing(d: Drawing, shift: (t: number) => number, dp: number): Drawing {
-  const copy = { ...structuredClone(d), id: newId(), locked: undefined };
+  const copy = { ...structuredClone(d), id: newId(), locked: undefined, hidden: undefined };
   moveDrawing(copy, d, 'body', 0, 0, shift, dp);
   return copy;
 }

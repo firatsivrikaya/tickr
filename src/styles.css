@@ -892,6 +892,156 @@ body.resizing-sidebar {
   color: var(--muted);
 }
 
+.ot-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 4px 10px 4px 12px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.ot-head + .ot-list + .ot-head {
+  border-top: 1px solid var(--border);
+}
+
+.ot-head .btn {
+  height: 22px;
+  margin-left: auto;
+  font-size: 11px;
+  text-transform: none;
+}
+
+.ot-count {
+  padding: 0 5px;
+  border-radius: 8px;
+  background: var(--hover);
+}
+
+.ot-list {
+  margin: 0;
+  padding: 0 0 6px;
+  list-style: none;
+}
+
+.ot-list:last-child {
+  flex: 1;
+  overflow-y: auto;
+}
+
+.ot-list li {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 32px;
+  padding: 2px 6px 2px 12px;
+  cursor: pointer;
+}
+
+.ot-list li:hover {
+  background: var(--hover);
+}
+
+.ot-list li.selected {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.ot-list li.dim .ot-name,
+.ot-list li.dim .ot-icon {
+  opacity: 0.45;
+}
+
+.ot-icon {
+  display: flex;
+  flex: none;
+  margin-right: 6px;
+  color: var(--muted);
+}
+
+.ot-icon svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.3;
+}
+
+.ot-name {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ot-name small {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+}
+
+.ot-list .icon-btn {
+  width: 24px;
+  height: 24px;
+}
+
+.ot-list .icon-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+.ot-list li:not(:hover, :focus-within) .icon-btn:not(.on) {
+  opacity: 0;
+}
+
+.ot-list .icon-btn.on {
+  color: var(--accent);
+}
+
+.ot-list.empty::after {
+  display: block;
+  padding: 2px 12px 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ot-list[data-list='indicators'].empty::after {
+  content: 'No indicators. Press / to add one.';
+}
+
+.ot-list[data-list='drawings'].empty::after {
+  content: 'No drawings on this symbol.';
+}
+
+.ot-notice {
+  margin: 0 12px 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ot-notice button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+@media (hover: none) {
+  .ot-list li:not(:hover) .icon-btn:not(.on) {
+    opacity: 1;
+  }
+}
+
 .alert-dialog label[hidden] {
   display: none;
 }

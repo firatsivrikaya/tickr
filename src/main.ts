@@ -150,6 +150,13 @@ const host: PaneHost = {
     saveDrawings(pane.symbol, drawings);
     followDrawings(pane.symbol, drawings);
     for (const other of panes) if (other !== pane && other.symbol === pane.symbol) other.chart.setDrawings(drawings);
+    refreshObjects();
+  },
+  onObjectsChange: (pane) => {
+    if (pane === activePane) refreshObjects();
+  },
+  onSelectionChange: (pane, id) => {
+    if (pane === activePane) objectTree.current?.select(id);
   },
   onAlertMove: (id, price) => updateAlert(id, (a) => ({ ...a, price, active: true, fired: undefined })),
   onCrosshair: (pane, time) => {
@@ -264,6 +271,7 @@ function activate(pane: Pane) {
     if (p !== pane) p.chart.setTool('cursor');
   }
   renderToolbar();
+  refreshObjects();
 }
 
 function applyWorkingSet(source: SavedLayout, layoutId: string | null) {
@@ -1198,6 +1206,7 @@ function setDrawingsVisible(on: boolean) {
   const toggle = $('#drawings-toggle');
   press(toggle, !on);
   toggle.title = on ? 'Hide all drawings' : 'Show all drawings';
+  refreshObjects();
 }
 $('#drawings-toggle').addEventListener('click', () => setDrawingsVisible(settings.drawingsHidden));
 
@@ -1392,6 +1401,61 @@ const screener = lazy(async () => {
   });
 }, loadFailed);
 
+const DRAWING_NAMES: Partial<Record<Tool, string>> = { long: 'Long position', short: 'Short position' };
+
+function drawingDetail(d: Drawing) {
+  if (isNote(d)) return d.text.split('\n')[0];
+  if (d.kind === 'hline' || d.kind === 'hray') return formatPrice(d.price, pricePrecision(d.price));
+  if (isPosition(d)) return `Entry ${formatPrice(d.entry, pricePrecision(d.entry))}`;
+  return '';
+}
+
+const objectTree = lazy(async () => {
+  const { ObjectTree } = await import('./ui/objectTree');
+  return new ObjectTree($('#objects'), {
+    onIndicator: (uid, act) => {
+      const pane = active();
+      const inst = pane.settings.indicators.find((i) => i.uid === uid);
+      if (!inst) return;
+      if (act === 'toggle') updateIndicator(pane, uid, (i) => ({ ...i, hidden: !i.hidden }));
+      else if (act === 'settings') void indicatorSettings.use((d) => d.open(inst));
+      else removeIndicators(pane, [uid]);
+    },
+    onDrawing: (id, act) => {
+      const { chart } = active();
+      if (act === 'select') chart.selectDrawing(id);
+      else if (act === 'remove') chart.deleteDrawing(id);
+      else if (act === 'toggle') chart.updateDrawing(id, (d) => ({ ...d, hidden: !d.hidden || undefined }));
+      else chart.updateDrawing(id, (d) => ({ ...d, locked: !d.locked || undefined }));
+    },
+    onRemoveDrawings: () => clearDrawings(active()),
+    onShowDrawings: () => setDrawingsVisible(true),
+  });
+}, loadFailed);
+
+function refreshObjects() {
+  const tree = objectTree.current;
+  const pane = activePane;
+  if (!tree || !pane) return;
+  tree.render({
+    indicators: pane.settings.indicators.map((i) => ({
+      uid: i.uid,
+      label: indicatorById(i.id)?.label(i.params) ?? i.id,
+      hidden: !!i.hidden,
+    })),
+    drawings: pane.chart.listDrawings().map((d) => ({
+      id: d.id,
+      label: toolInfo(d.kind)?.label ?? DRAWING_NAMES[d.kind] ?? d.kind,
+      detail: drawingDetail(d),
+      icon: toolIcon(d.kind),
+      hidden: !!d.hidden,
+      locked: !!d.locked,
+    })),
+    selected: pane.chart.selectedDrawing,
+    drawingsHidden: settings.drawingsHidden,
+  });
+}
+
 const alertSync = new AlertSync(feed, {
   onChange: (list, log) => {
     alerts = list;
@@ -1512,6 +1576,7 @@ for (const tab of document.querySelectorAll<HTMLElement>('.side-tabs [data-pane]
     }
     for (const pane of document.querySelectorAll<HTMLElement>('.side-pane')) pane.hidden = pane.dataset.pane !== tab.dataset.pane;
     if (tab.dataset.pane === 'screen') void screener.use(() => {});
+    if (tab.dataset.pane === 'objects') void objectTree.use(() => refreshObjects());
   });
 }
 
