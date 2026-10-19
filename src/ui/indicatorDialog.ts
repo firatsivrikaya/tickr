@@ -28,6 +28,8 @@ export interface IndicatorDialogOptions {
     edit(id: string): void;
     // Copies a bundled script into My scripts, where its source can be read and edited.
     copy(indicatorId: string): void;
+    // True once the community scripts are in; they load the first time the dialog opens.
+    loaded(): boolean;
   };
 }
 
@@ -219,6 +221,7 @@ export class IndicatorDialog {
       const community = catalog.filter((d) => d.author);
       if (community.length) sections.unshift(['Community scripts', community]);
     }
+    const loading = !q && !this.opts.scripts.loaded() ? '<h4>Community scripts</h4><p class="ind-empty">Loading…</p>' : '';
     const scripts = this.opts.scripts.list().filter((s) => !q || s.name.toLowerCase().includes(q));
     const mine =
       !q || scripts.length
@@ -236,7 +239,8 @@ export class IndicatorDialog {
         : '';
     this.catalogEl.innerHTML =
       matches.length || mine
-        ? mine +
+        ? loading +
+          mine +
           sections
             .map(
               ([title, defs]) =>

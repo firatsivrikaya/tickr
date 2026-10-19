@@ -22,7 +22,7 @@ export interface AlertSyncHandlers {
   // Indicator alerts' latest values changed; only the alerts list needs redrawing.
   onValues(): void;
   // The source of a user script by the hash an alert names, if this browser still has that version.
-  scriptSource(hash: string): string | undefined;
+  scriptSource(hash: string): Promise<string | undefined>;
 }
 
 const MIGRATED_KEY = 'tickr:alerts:migrated';
@@ -147,7 +147,7 @@ export class AlertSync {
   // The server keeps only the scripts its alerts run, and asks for any it doesn't have yet.
   private async uploadScripts(hashes: string[]) {
     for (const hash of hashes) {
-      const source = this.handlers.scriptSource(hash);
+      const source = await this.handlers.scriptSource(hash).catch(() => undefined);
       if (source === undefined) {
         this.handlers.onError("A script alert can't run: that version of its script is no longer in this browser. Recreate the alert.");
         continue;

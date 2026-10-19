@@ -45,9 +45,20 @@ export class ScriptLibrary {
     return (await this.engine).compile(source);
   }
 
-  async start() {
-    this.bundled = (await import('./pine/bundled.ts')).BUNDLED_SCRIPTS;
-    await Promise.all([...this.scripts.map((s) => this.register(s)), ...this.bundled.map((b) => this.registerBundled(b))]);
+  private ready: Promise<void> | null = null;
+  loaded = false;
+
+  // Loads the Pine engine and the bundled scripts, and registers every script as an indicator. Kept out of startup
+  // (they are bigger than the rest of the app together), so it runs only once something needs a script.
+  ensure() {
+    return (this.ready ??= (async () => {
+      this.bundled = (await import('./pine/bundled.ts')).BUNDLED_SCRIPTS;
+      await Promise.all([...this.scripts.map((s) => this.register(s)), ...this.bundled.map((b) => this.registerBundled(b))]);
+      this.loaded = true;
+    })().catch((e: unknown) => {
+      this.ready = null;
+      throw e;
+    }));
   }
 
   get(id: string) {
@@ -58,7 +69,8 @@ export class ScriptLibrary {
     return (this.get(id) ?? this.bundled.find((b) => b.id === id))?.source;
   }
 
-  sourceByHash(hash: string) {
+  async sourceByHash(hash: string) {
+    await this.ensure();
     return [...this.scripts, ...this.bundled].find((s) => hashScript(s.source) === hash)?.source;
   }
 

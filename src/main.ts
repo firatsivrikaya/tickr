@@ -166,6 +166,7 @@ const host: PaneHost = {
     refreshObjects();
   },
   onObjectsChange: (pane) => {
+    if (!scripts.loaded && usesScripts(pane.settings.indicators)) void loadScripts();
     if (pane !== activePane) return;
     refreshObjects();
     scheduleDataWindow();
@@ -876,6 +877,28 @@ function rebuildScriptIndicators() {
   for (const p of panes) p.setIndicators(p.settings.indicators);
 }
 
+const usesScripts = (list: IndicatorInstance[]) => list.some((i) => i.id.startsWith('script:'));
+let scriptsLoading: Promise<void> | null = null;
+
+// Charts showing a script draw it once the engine is in; until then the script's place in the legend stays empty.
+function loadScripts() {
+  return (scriptsLoading ??= scripts
+    .ensure()
+    .then(() => {
+      rebuildScriptIndicators();
+      indicators.current?.refresh();
+    })
+    .catch(() => {
+      scriptsLoading = null;
+      loadFailed();
+    }));
+}
+
+function openIndicators() {
+  void loadScripts();
+  void indicators.use((d) => d.open());
+}
+
 function deleteScript(script: UserScript) {
   const id = scriptIndicatorId(script.id);
   const before = panes.map((p) => [p, p.settings.indicators] as const);
@@ -903,7 +926,8 @@ const indicators = lazy(async () => {
           name: s.name,
           broken: !!scripts.errorsOf(s.id),
         })),
-      create: () => void scriptEditor.use((e) => e.open()),
+      loaded: () => scripts.loaded,
+    create: () => void scriptEditor.use((e) => e.open()),
       edit: (id) => {
         const script = scripts.get(id);
         if (script) void scriptEditor.use((e) => e.open(script));
@@ -929,7 +953,7 @@ const indicators = lazy(async () => {
     },
   });
 }, loadFailed);
-$('#ind-btn').addEventListener('click', () => void indicators.use((d) => d.open()));
+$('#ind-btn').addEventListener('click', () => openIndicators());
 $('#compare-btn').addEventListener('click', () => search.open((id) => active().addComparison(id)));
 $('#replay-btn').addEventListener('click', () => active().toggleReplay());
 
@@ -1892,7 +1916,7 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
     }
     items.push({ label: `Copy price ${text}`, action: () => copyText(text.replace(/,/g, '')) }, 'separator');
   }
-  items.push({ label: 'Indicators…', hint: '/', action: () => void indicators.use((d) => d.open()) });
+  items.push({ label: 'Indicators…', hint: '/', action: () => openIndicators() });
   items.push(timeZoneRow(pane));
   if (pane.extendedHoursApplies) {
     const on = pane.settings.showExtendedHours;
@@ -1977,7 +2001,7 @@ function paletteCommands(query: string): Command[] {
   tab('Paper trading', 'trade');
   add('Alerts', 'New alert', () => void createAlert(), 'Alt+A');
   add('Alerts', 'Send alerts to Telegram, Discord, ntfy…', () => void notifiersDialog.use((d) => d.open()));
-  add('Chart', 'Indicators…', () => void indicators.use((d) => d.open()), '/');
+  add('Chart', 'Indicators…', () => openIndicators(), '/');
   add('Chart', 'Compare symbol…', () => search.open((id) => pane.addComparison(id)));
   add('Chart', pane.replay.active ? 'Stop bar replay' : 'Bar replay', () => pane.toggleReplay());
   add('Chart', 'Reset chart view', () => pane.chart.resetView(), 'Alt+R');
@@ -2005,6 +2029,7 @@ window.addEventListener('keydown', (e) => {
   const pane = active();
   if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
     e.preventDefault();
+    void loadScripts();
     if (!palette.current?.isOpen) void palette.use((p) => p.open());
     return;
   }
@@ -2048,7 +2073,7 @@ window.addEventListener('keydown', (e) => {
   if (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA') return;
   if (e.key === '/') {
     e.preventDefault();
-    void indicators.use((d) => d.open());
+    openIndicators();
   } else if (e.key === '?') {
     e.preventDefault();
     shortcutsEl.showModal();
@@ -2071,9 +2096,5 @@ const alertsStarted = alertSync.start();
 void paperClient.start();
 // Registered up front, not only for push, so the browser offers to install tickr as an app.
 void navigator.serviceWorker?.register('/sw.js').catch(() => {});
-const scriptsStarted = scripts.start().then(() => {
-  if (scripts.scripts.length) rebuildScriptIndicators();
-  indicators.current?.refresh();
-});
-// Restored alerts may run restored scripts, so they go to the server once both have loaded.
-void Promise.all([alertsStarted, scriptsStarted]).then(finishRestore);
+if (panes.some((p) => usesScripts(p.settings.indicators))) void loadScripts();
+void alertsStarted.then(finishRestore);

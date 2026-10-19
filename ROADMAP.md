@@ -10,7 +10,6 @@ Decided to do later, for the reason given.
 | Item | Why it waits | Notes |
 |---|---|---|
 | Pine engine in a Web Worker | Large; only one script is slow today | Nadaraya-Watson costs about 58 ms per live tick, more than a frame. A worker takes script work off the main thread |
-| Load the Pine engine and community scripts only when used | Doesn't count against the 100 KB budget, but downloads at startup | About 77 KB gzipped (`pine` + `bundled` chunks) loads even when no chart uses a script |
 | 1 px hairlines when zoomed far out | Cosmetic; needs a measurement first | Thin candles and wicks blur when bars are under 2 px wide |
 | More chart types | Lower demand than the above | Range bars, line break, Kagi, Point & Figure. Renko exists |
 | Symbol info panel | Needs a fundamentals source | SEC EDGAR (free, no key) for US stocks: sector, market cap, earnings dates |
