@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { indexEtf, indexSymbol, INDICES, marketZone, searchIndices } from './indices';
+import { indexEtf, indexFred, indexSymbol, INDICES, marketZone, searchIndices } from './indices';
 import { parseSymbol } from './symbols';
 
 const tickers = (query: string) => searchIndices(query).map((s) => s.ticker);
@@ -33,9 +33,23 @@ describe('index symbols', () => {
     expect(tickers('SP500')).toEqual(['SPX']);
     expect(tickers('jp225')).toEqual(['N225']);
     expect(tickers('russell')).toEqual(['RUT']);
-    expect(tickers('US')).toEqual(['NDX', 'SPX', 'DJI', 'RUT']);
+    expect(tickers('US')).toEqual(['NDX', 'SPX', 'DJI', 'RUT', 'WTI', 'US10Y']);
     expect(tickers('  ')).toEqual([]);
     expect(tickers('aapl')).toEqual([]);
+  });
+
+  it('cover commodities and rates under their everyday names', () => {
+    expect(tickers('brent')).toEqual(['BRENT']);
+    expect(tickers('ukoil')).toEqual(['BRENT']);
+    expect(tickers('petrol')).toEqual(['BRENT', 'WTI']);
+    expect(tickers('xauusd')).toEqual(['GOLD']);
+    expect(tickers('us10y')).toEqual(['US10Y']);
+    expect(tickers('treasury')).toEqual(['US10Y']);
+    const tenYear = searchIndices('us10y')[0];
+    expect(tenYear.name).toBe('US 10-year Treasury yield · daily close, Federal Reserve');
+    expect(tenYear.note).toBe('Daily, FRED');
+    expect(indexFred('INDEX:US10Y')).toBe('DGS10');
+    expect(indexFred('INDEX:BRENT')).toBeNull();
   });
 
   it('keep time like the market behind them', () => {

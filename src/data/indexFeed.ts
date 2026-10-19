@@ -1,4 +1,4 @@
-import { indexEtf, marketZone, searchIndices } from './indices.ts';
+import { indexEtf, indexFred, marketZone, searchIndices } from './indices.ts';
 import type { SymbolInfo } from './symbols.ts';
 import {
   FeedError,
@@ -32,10 +32,19 @@ export const scaleTicker = (t: Ticker, symbol: string, k: number): Ticker => ({
 export class IndexFeed implements DataFeed {
   private readonly perps: DataFeed;
   private readonly stocks: DataFeed | null;
+  private readonly rates: DataFeed | null;
 
-  constructor(perps: DataFeed, stocks: DataFeed | null) {
+  constructor(perps: DataFeed, stocks: DataFeed | null, rates: DataFeed | null = null) {
     this.perps = perps;
     this.stocks = stocks;
+    this.rates = rates;
+  }
+
+  // The feed behind a symbol that isn't ETF-based: daily rates or perps.
+  private direct(symbol: string) {
+    if (!indexFred(symbol)) return this.perps;
+    if (!this.rates) throw new FeedError('unavailable', 'Daily rates need tickr’s server.');
+    return this.rates;
   }
 
   private stocksFeed() {
@@ -45,14 +54,14 @@ export class IndexFeed implements DataFeed {
 
   async fetchCandles(symbol: string, interval: Interval, opts?: CandleRequest) {
     const etf = indexEtf(symbol);
-    if (!etf) return this.perps.fetchCandles(symbol, interval, opts);
+    if (!etf) return this.direct(symbol).fetchCandles(symbol, interval, opts);
     const rows = await this.stocksFeed().fetchCandles(etf.symbol, interval, opts);
     return rows.map((c) => scaleCandle(c, etf.scale));
   }
 
   supportsInterval(symbol: string, interval: Interval) {
     const etf = indexEtf(symbol);
-    const feed = etf ? this.stocks : this.perps;
+    const feed = etf ? this.stocks : indexFred(symbol) ? this.rates : this.perps;
     return feed?.supportsInterval?.(etf?.symbol ?? symbol, interval) ?? true;
   }
 
@@ -74,7 +83,7 @@ export class IndexFeed implements DataFeed {
     request?: Pick<CandleRequest, 'regularHours'>,
   ) {
     const etf = indexEtf(symbol);
-    if (!etf) return this.perps.subscribeCandles(symbol, interval, onCandle, onState, seed, request);
+    if (!etf) return this.direct(symbol).subscribeCandles(symbol, interval, onCandle, onState, seed, request);
     if (!this.stocks) return () => {};
     return this.stocks.subscribeCandles(
       etf.symbol,
@@ -87,13 +96,15 @@ export class IndexFeed implements DataFeed {
   }
 
   subscribeTickers(symbols: string[], onTick: (t: Ticker) => void) {
-    const perps = symbols.filter((s) => !indexEtf(s));
+    const perps = symbols.filter((s) => !indexEtf(s) && !indexFred(s));
+    const rates = symbols.filter((s) => indexFred(s));
     const etfs = new Map<string, { id: string; scale: number }>();
     for (const id of symbols) {
       const etf = indexEtf(id);
       if (etf) etfs.set(etf.symbol, { id, scale: etf.scale });
     }
     const stops = [this.perps.subscribeTickers(perps, onTick)];
+    if (rates.length && this.rates) stops.push(this.rates.subscribeTickers(rates, onTick));
     if (etfs.size && this.stocks) {
       stops.push(
         this.stocks.subscribeTickers([...etfs.keys()], (t) => {

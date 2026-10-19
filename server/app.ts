@@ -11,7 +11,7 @@ import { PushService } from './push.ts';
 import { HyperliquidStream } from '../src/data/hyperliquid.ts';
 import { indexEtf } from '../src/data/indices.ts';
 import { parseSymbol } from '../src/data/symbols.ts';
-import { createIndexApi, indexInterests, IndexPrices, streamIndex } from './indices.ts';
+import { createIndexApi, FredRates, indexInterests, IndexPrices, streamIndex } from './indices.ts';
 import type { SessionLoader } from './alertService.ts';
 import { calendarSessions, serverBarFeed } from './barFeeds.ts';
 
@@ -40,8 +40,10 @@ export function createApp(options: AppOptions) {
   let stocks = stocksFor(options.stocks);
   const usPrices = (hub: StockHub | null) => (hub ? (onPrice: PriceListener) => new HubPrices(hub, onPrice) : null);
   const indexStream = new HyperliquidStream();
-  const indexApi = createIndexApi();
-  const indexPrices = (hub: StockHub | null) => (onPrice: PriceListener) => new IndexPrices(indexStream, hub, onPrice);
+  const rates = new FredRates();
+  const indexApi = createIndexApi(undefined, rates);
+  const indexPrices = (hub: StockHub | null) => (onPrice: PriceListener) =>
+    new IndexPrices(indexStream, hub, onPrice, rates);
   const push = new PushService(options.dataDir, options.pushContact);
   const initialUs = usPrices(stocks.hub);
   const alerts = new AlertService({
@@ -53,7 +55,7 @@ export function createApp(options: AppOptions) {
     },
     notify: () => push.notify(),
     sessions: sessionsFrom(stocks.client),
-    bars: serverBarFeed(stocks, indexStream),
+    bars: serverBarFeed(stocks, indexStream, rates),
   });
   const keysApi = createKeysApi(
     options.envFile,
@@ -64,7 +66,7 @@ export function createApp(options: AppOptions) {
       alerts.setSource('us', usPrices(stocks.hub));
       alerts.setSource('index', indexPrices(stocks.hub));
       alerts.setSessions(sessionsFrom(stocks.client));
-      alerts.setBars(serverBarFeed(stocks, indexStream));
+      alerts.setBars(serverBarFeed(stocks, indexStream, rates));
     },
   );
   const alertsApi = createAlertsApi(alerts, push);

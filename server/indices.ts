@@ -1,13 +1,25 @@
 import type { IndexStatus, WireIndexCandle } from '../shared/indices.ts';
-import type { WireQuote } from '../shared/stocks.ts';
+import type { WireBar, WireQuote } from '../shared/stocks.ts';
 import { isPerpIndex, perpCandles, PERP_PROFILE, type HyperliquidStream } from '../src/data/hyperliquid.ts';
-import { indexEtf } from '../src/data/indices.ts';
+import { INDICES, indexEtf, indexFred } from '../src/data/indices.ts';
 import { tickerOf } from '../src/data/symbols.ts';
+import {
+  FeedError,
+  type Candle,
+  type CandleRequest,
+  type ConnectionState,
+  type DataFeed,
+  type Interval,
+} from '../src/data/types.ts';
 import { HttpError, sendError, sendJson, type Handler } from './http.ts';
 import type { StockHub } from './hub.ts';
 import { HubPrices, type PriceListener, type PriceSource } from './prices.ts';
 
 const FLUSH_MS = 100;
+const FRED_URL = 'https://fred.stlouisfed.org/graph/fredgraph.csv?id=';
+// FRED publishes a series once a day; an hour old is fresh enough, and a stale copy beats none when it is down.
+const FRED_TTL = 60 * 60_000;
+const FRED_SERIES = new Set(INDICES.flatMap((i) => (i.fred ? [i.fred] : [])));
 const MAX_INTERESTS = 64;
 const INTEREST = /^([A-Z0-9]{1,12})(?:@(\w{1,4}))?$/;
 
@@ -57,7 +69,120 @@ export function streamIndex(stream: HyperliquidStream, interests: string[], send
   };
 }
 
-export function createIndexApi(fetchFn?: typeof fetch): Handler {
+// One FRED row per day: "2026-10-15,5.10"; days without a value (holidays) are blank or ".". Each day opens at the
+// previous close so candles show the day's move instead of a flat dash.
+export function parseFred(csv: string): WireBar[] {
+  const out: WireBar[] = [];
+  let prev = NaN;
+  for (const line of csv.split('\n').slice(1)) {
+    const [date, raw] = line.trim().split(',');
+    const c = Number(raw);
+    const t = Date.parse(`${date}T00:00:00Z`);
+    if (!raw || raw === '.' || !Number.isFinite(c) || !Number.isFinite(t)) continue;
+    const o = Number.isNaN(prev) ? c : prev;
+    out.push({ t, o, h: Math.max(o, c), l: Math.min(o, c), c, v: 0 });
+    prev = c;
+  }
+  return out;
+}
+
+export class FredRates {
+  private readonly cache = new Map<string, { at: number; bars: WireBar[] }>();
+  private readonly pending = new Map<string, Promise<WireBar[]>>();
+  private readonly fetchFn: typeof fetch;
+  private readonly now: () => number;
+
+  constructor(fetchFn: typeof fetch = (u, i) => fetch(u, i), now = () => Date.now()) {
+    this.fetchFn = fetchFn;
+    this.now = now;
+  }
+
+  async bars(series: string): Promise<WireBar[]> {
+    const cached = this.cache.get(series);
+    if (cached && this.now() - cached.at < FRED_TTL) return cached.bars;
+    let request = this.pending.get(series);
+    if (!request) {
+      request = this.load(series).finally(() => this.pending.delete(series));
+      this.pending.set(series, request);
+    }
+    try {
+      return await request;
+    } catch (e) {
+      if (cached) return cached.bars;
+      throw e;
+    }
+  }
+
+  private async load(series: string) {
+    const res = await this.fetchFn(FRED_URL + encodeURIComponent(series));
+    if (!res.ok) throw new HttpError(502, `FRED: ${res.status} ${res.statusText}`);
+    const bars = parseFred(await res.text());
+    if (bars.length === 0) throw new HttpError(502, 'FRED returned no data');
+    this.cache.set(series, { at: this.now(), bars });
+    return bars;
+  }
+}
+
+const toCandle = (b: WireBar): Candle => ({ time: b.t, open: b.o, high: b.h, low: b.l, close: b.c, volume: b.v });
+
+// Daily rates for indicator alerts, straight from the shared FRED cache; a new daily value arrives as a new bar.
+export class FredBars implements DataFeed {
+  private readonly rates: FredRates;
+
+  constructor(rates: FredRates) {
+    this.rates = rates;
+  }
+
+  private series(symbol: string) {
+    const series = indexFred(symbol);
+    if (!series) throw new FeedError('not-found', `No daily series for ${symbol}.`);
+    return series;
+  }
+
+  async fetchCandles(symbol: string, interval: Interval, opts: CandleRequest = {}) {
+    if (interval !== '1d') throw new FeedError('not-found', 'Only daily values are published for this rate.');
+    const end = opts.endTime ?? Infinity;
+    const bars = (await this.rates.bars(this.series(symbol))).filter((b) => b.t <= end);
+    return bars.slice(-(opts.limit ?? 1000)).map(toCandle);
+  }
+
+  supportsInterval(_symbol: string, interval: Interval) {
+    return interval === '1d';
+  }
+
+  subscribeCandles(
+    symbol: string,
+    interval: Interval,
+    onCandle: (c: Candle) => void,
+    onState?: (s: ConnectionState) => void,
+  ) {
+    onState?.('open');
+    if (interval !== '1d') return () => {};
+    let last: WireBar | undefined;
+    const poll = () =>
+      void this.rates
+        .bars(this.series(symbol))
+        .then((bars) => {
+          const bar = bars[bars.length - 1];
+          if (last && (bar.t !== last.t || bar.c !== last.c)) onCandle(toCandle(bar));
+          last = bar;
+        })
+        .catch(() => {});
+    poll();
+    const timer = setInterval(poll, FRED_TTL);
+    return () => clearInterval(timer);
+  }
+
+  subscribeTickers() {
+    return () => {};
+  }
+
+  async searchSymbols() {
+    return [];
+  }
+}
+
+export function createIndexApi(fetchFn?: typeof fetch, rates = new FredRates(fetchFn)): Handler {
   return async function handle(req, res) {
     const url = new URL(req.url ?? '/', 'http://localhost');
     if (!url.pathname.startsWith('/api/index/')) return false;
@@ -65,6 +190,15 @@ export function createIndexApi(fetchFn?: typeof fetch): Handler {
     try {
       if (req.method !== 'GET') throw new HttpError(405, 'Method not allowed');
       if (route === 'status') return sendJson(res, 200, { live: true } satisfies IndexStatus);
+      if (route === 'rates') {
+        const series = url.searchParams.get('series') ?? '';
+        if (!FRED_SERIES.has(series)) throw new HttpError(404, 'Unknown series');
+        const end = url.searchParams.has('end') ? Number(url.searchParams.get('end')) : Infinity;
+        if (!Number.isFinite(end) && end !== Infinity) throw new HttpError(400, 'Invalid end');
+        const limit = Math.max(1, Math.min(20_000, Number(url.searchParams.get('limit')) || 1000));
+        const bars = (await rates.bars(series)).filter((b) => b.t <= end);
+        return sendJson(res, 200, bars.slice(-limit));
+      }
       if (route === 'bars') {
         const ticker = url.searchParams.get('symbol') ?? '';
         const interval = url.searchParams.get('interval') ?? '';
@@ -87,19 +221,33 @@ export function createIndexApi(fetchFn?: typeof fetch): Handler {
   };
 }
 
-// Prices for index alerts: perps from the shared stream, ETF-based indices from the stock hub, scaled.
+// Prices for index alerts: perps from the shared stream, ETF-based indices from the stock hub, scaled, and daily
+// rates from FRED as each new value is published.
 export class IndexPrices implements PriceSource {
   private readonly stream: HyperliquidStream;
   private readonly hub: StockHub | null;
   private readonly onPrice: PriceListener;
+  private readonly rates: FredRates;
   private stops: (() => void)[] = [];
   private etfs: HubPrices | null = null;
   private key = '';
 
-  constructor(stream: HyperliquidStream, hub: StockHub | null, onPrice: PriceListener) {
+  constructor(stream: HyperliquidStream, hub: StockHub | null, onPrice: PriceListener, rates = new FredRates()) {
     this.stream = stream;
     this.hub = hub;
     this.onPrice = onPrice;
+    this.rates = rates;
+  }
+
+  private pollRate(id: string, series: string) {
+    const poll = () =>
+      void this.rates
+        .bars(series)
+        .then((bars) => this.onPrice(id, bars[bars.length - 1].c))
+        .catch(() => {});
+    poll();
+    const timer = setInterval(poll, FRED_TTL);
+    return () => clearInterval(timer);
   }
 
   setSymbols(ids: string[]) {
@@ -110,7 +258,9 @@ export class IndexPrices implements PriceSource {
     const etfs = new Map<string, { id: string; scale: number }>();
     for (const id of ids) {
       const etf = indexEtf(id);
+      const series = indexFred(id);
       if (etf) etfs.set(etf.symbol, { id, scale: etf.scale });
+      else if (series) this.stops.push(this.pollRate(id, series));
       else if (isPerpIndex(tickerOf(id))) this.stops.push(this.stream.quotes(tickerOf(id), (q) => this.onPrice(id, q.p)));
     }
     if (etfs.size && this.hub) {

@@ -11,8 +11,18 @@ const IDLE_CLOSE_MS = 30_000;
 const PING_MS = 50_000;
 const OPEN = 1;
 
-// Perpetuals on Hyperliquid's "xyz" market that track each index.
-const COINS: Record<string, string> = { NDX: 'xyz:XYZ100', SPX: 'xyz:SP500', N225: 'xyz:JP225' };
+// Perpetuals on Hyperliquid's "xyz" market that track each index or commodity.
+const COINS: Record<string, string> = {
+  NDX: 'xyz:XYZ100',
+  SPX: 'xyz:SP500',
+  N225: 'xyz:JP225',
+  BRENT: 'xyz:BRENTOIL',
+  WTI: 'xyz:CL',
+  GOLD: 'xyz:GOLD',
+  SILVER: 'xyz:SILVER',
+  NATGAS: 'xyz:NATGAS',
+  COPPER: 'xyz:COPPER',
+};
 
 // Hyperliquid's weekly and monthly candles start on arbitrary dates and its 3-day ones on dates we can't rely on,
 // so those are built from days. It keeps only the latest 5,000 candles per interval.

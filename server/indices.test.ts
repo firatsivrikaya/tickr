@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HyperliquidStream } from '../src/data/hyperliquid.ts';
 import type { Listener, StockHub } from './hub.ts';
-import { indexInterests, IndexPrices, streamIndex } from './indices.ts';
+import { createIndexApi, FredBars, FredRates, indexInterests, IndexPrices, parseFred, streamIndex } from './indices.ts';
 
 class FakeSocket {
   static all: FakeSocket[] = [];
@@ -95,5 +95,81 @@ describe('index fan-out', () => {
     expect(listeners.size).toBe(0);
     FakeSocket.all[0].emit('activeAssetCtx', ctx('29026.0'));
     expect(onPrice).toHaveBeenCalledTimes(2);
+  });
+});
+
+const FRED_CSV = 'observation_date,DGS10\n2026-10-12,\n2026-10-13,5.05\n2026-10-14,.\n2026-10-15,5.10\n';
+const day = (d: string) => Date.parse(`${d}T00:00:00Z`);
+
+describe('FRED daily rates', () => {
+  it('parse one bar per published day from the previous close, skipping holidays', () => {
+    expect(parseFred(FRED_CSV)).toEqual([
+      { t: day('2026-10-13'), o: 5.05, h: 5.05, l: 5.05, c: 5.05, v: 0 },
+      { t: day('2026-10-15'), o: 5.05, h: 5.1, l: 5.05, c: 5.1, v: 0 },
+    ]);
+  });
+
+  it('fetch once per hour, share a request in flight and fall back to a stale copy', async () => {
+    let now = 0;
+    let fail = false;
+    const fetchFn = vi.fn(async () => (fail ? new Response('down', { status: 503 }) : new Response(FRED_CSV)));
+    const rates = new FredRates(fetchFn as unknown as typeof fetch, () => now);
+    const [a, b] = await Promise.all([rates.bars('DGS10'), rates.bars('DGS10')]);
+    expect(a).toBe(b);
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    now = 30 * 60_000;
+    await rates.bars('DGS10');
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    now = 2 * 60 * 60_000;
+    fail = true;
+    expect(await rates.bars('DGS10')).toBe(a);
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+    await expect(new FredRates(fetchFn as unknown as typeof fetch).bars('DGS10')).rejects.toThrow('FRED: 503');
+  });
+
+  it('serve known series only, up to an end time', async () => {
+    const fetchFn = async () => new Response(FRED_CSV);
+    const api = createIndexApi(fetchFn as unknown as typeof fetch);
+    const call = async (path: string) => {
+      let status = 0;
+      let body = '';
+      const res = {
+        writeHead: (s: number) => ((status = s), res),
+        setHeader: () => res,
+        end: (b?: string) => ((body = b ?? ''), res),
+      };
+      await api({ url: path, method: 'GET' } as never, res as never);
+      return { status, body: JSON.parse(body || 'null') };
+    };
+    expect((await call('/api/index/rates?series=DGS10')).body.map((b: { c: number }) => b.c)).toEqual([5.05, 5.1]);
+    expect((await call(`/api/index/rates?series=DGS10&end=${day('2026-10-14')}`)).body).toHaveLength(1);
+    expect((await call('/api/index/rates?series=DGS10&limit=1')).body[0].c).toBe(5.1);
+    expect((await call('/api/index/rates?series=SP500')).status).toBe(404);
+  });
+
+  it('price alerts and indicator alerts from the shared cache', async () => {
+    vi.useFakeTimers();
+    let csv = FRED_CSV;
+    let now = 0;
+    const rates = new FredRates((async () => new Response(csv)) as unknown as typeof fetch, () => now);
+    const onPrice = vi.fn();
+    const prices = new IndexPrices(new HyperliquidStream('wss://test', () => new FakeSocket() as never), null, onPrice, rates);
+    prices.setSymbols(['INDEX:US10Y']);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onPrice).toHaveBeenLastCalledWith('INDEX:US10Y', 5.1);
+
+    const bars = new FredBars(rates);
+    expect((await bars.fetchCandles('INDEX:US10Y', '1d')).map((c) => c.close)).toEqual([5.05, 5.1]);
+    const candles: number[] = [];
+    const stop = bars.subscribeCandles('INDEX:US10Y', '1d', (c) => candles.push(c.close));
+    await vi.advanceTimersByTimeAsync(0);
+    csv += '2026-10-16,5.02\n';
+    now = 2 * 60 * 60_000;
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+    expect(candles).toEqual([5.02]);
+    expect(onPrice).toHaveBeenLastCalledWith('INDEX:US10Y', 5.02);
+    stop();
+    prices.close();
+    vi.useRealTimers();
   });
 });

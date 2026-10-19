@@ -2158,8 +2158,7 @@ export class Chart {
             { text: this.title, color: theme.text },
             ...(['O', 'H', 'L', 'C'] as const).flatMap((k, i) => [muted(k), value(formatPrice([c.open, c.high, c.low, c.close][i], this.precision))]),
             value(change),
-            muted('Vol'),
-            { text: formatVolume(c.volume), color: theme.text },
+            ...(c.volume ? [muted('Vol'), { text: formatVolume(c.volume), color: theme.text }] : []),
           ];
 
     const profileValue = (a: ActiveIndicator) => {

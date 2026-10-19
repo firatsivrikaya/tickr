@@ -4,7 +4,7 @@ import { formatCrosshairTime } from './chart/format';
 import { LOCAL_ZONE, UTC_ZONE, zoneById, type TimeZone, type ZonePreference } from './chart/timeZone';
 import type { LegendAction } from './chart/legend';
 import type { CandleCache } from './data/candleCache';
-import { indexEtf, indexInfo, marketZone } from './data/indices';
+import { indexEtf, indexInfo, indexNote, marketZone } from './data/indices';
 import { newYorkDay, utcDay } from './data/sessions';
 import type { StocksFeed } from './data/stocks';
 import { parseSymbol } from './data/symbols';
@@ -290,6 +290,13 @@ export class Pane {
     clearTimeout(this.retryTimer);
     this.retryTimer = undefined;
     if (!retrying) this.retryDelay = RETRY_MIN_MS;
+    // A daily-only series (like a FRED rate) opened on an intraday interval moves to daily instead of showing nothing.
+    if (!(this.host.feed.supportsInterval?.(this.settings.symbol, this.settings.interval) ?? true)) {
+      if (this.host.feed.supportsInterval?.(this.settings.symbol, '1d')) {
+        this.settings.interval = '1d';
+        this.host.persist();
+      }
+    }
     const { symbol, interval } = this.settings;
     if (this.replay.active) {
       this.replay.reset();
@@ -310,7 +317,7 @@ export class Pane {
     const index = indexInfo(symbol);
     this.chart.setTitle(
       index
-        ? `${index.alias} · ${index.etf ? 'ETF-based' : 'Perp proxy'} · ${label}`
+        ? `${index.alias} · ${indexNote(index)} · ${label}`
         : market === 'us'
           ? `${ticker} · ${exchange} · ${label}`
           : `${ticker} · ${label}`,

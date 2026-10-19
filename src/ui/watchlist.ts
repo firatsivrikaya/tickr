@@ -1,6 +1,6 @@
 import { newId } from '../chart/drawings';
 import { formatPrice, pricePrecision } from '../chart/format';
-import { indexInfo } from '../data/indices';
+import { indexInfo, indexNote } from '../data/indices';
 import { parseSymbol } from '../data/symbols';
 import type { DataFeed, Ticker } from '../data/types';
 import type { WatchlistData } from '../store';
@@ -486,7 +486,11 @@ export class Watchlist {
     el.querySelector('.sym')!.innerHTML = '<span class="ticker"></span>';
     const index = indexInfo(symbol);
     el.querySelector('.sym .ticker')!.textContent = index?.alias ?? ticker;
-    if (index) el.title = `${index.name} · ${index.etf ? 'ETF-based' : 'perp proxy'}, not the official index`;
+    if (index) {
+      el.title = index.fred
+        ? `${index.name}: the official daily close from the Federal Reserve (FRED)`
+        : `${index.name} · ${indexNote(index).toLowerCase()}, not the official ${index.kind === 'commodity' ? 'benchmark price' : 'index'}`;
+    }
     if (market === 'us') {
       const badge = Object.assign(document.createElement('span'), { className: 'badge', title: exchange });
       badge.textContent = EXCHANGE_CODES[exchange] ?? exchange;

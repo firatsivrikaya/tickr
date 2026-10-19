@@ -1,6 +1,7 @@
 import { TIMEFRAMES } from '../../shared/stocks';
 import { BINANCE_INTERVALS, BinanceFeed } from './binance';
 import { CompositeFeed } from './composite';
+import { FredFeed } from './fred';
 import { PERP_PROFILE } from './hyperliquid';
 import { perpIndexFeed } from './indexClient';
 import { IndexFeed } from './indexFeed';
@@ -20,7 +21,11 @@ export function createFeeds() {
   const feed = new CompositeFeed({
     crypto: new ResamplingFeed(new BinanceFeed(), { natives: BINANCE_INTERVALS, calendar: UTC_CALENDAR, zone: 'utc' }),
     us,
-    index: new IndexFeed(new ResamplingFeed(perpIndexFeed(), PERP_PROFILE), us),
+    index: new IndexFeed(
+      new ResamplingFeed(perpIndexFeed(), PERP_PROFILE),
+      us,
+      new ResamplingFeed(new FredFeed(), { natives: ['1d'], calendar: UTC_CALENDAR, zone: 'utc' }),
+    ),
   });
   return { feed, stocks };
 }

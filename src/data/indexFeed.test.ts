@@ -91,3 +91,18 @@ describe('perp-backed indices', () => {
     expect(await feed.sessions('INDEX:NDX', 0, 1)).toBeNull();
   });
 });
+
+describe('daily rates', () => {
+  it('route to the rates feed, or explain that they need the server', async () => {
+    const perps = fakeFeed();
+    const rates = fakeFeed([bar(1, 5.1, 5.1, 5.1, 5.1, 0)]);
+    const feed = new IndexFeed(perps as unknown as DataFeed, null, rates as unknown as DataFeed);
+    expect(await feed.fetchCandles('INDEX:US10Y', '1d')).toEqual([bar(1, 5.1, 5.1, 5.1, 5.1, 0)]);
+    expect(perps.fetchCandles).not.toHaveBeenCalled();
+    feed.subscribeTickers(['INDEX:US10Y', 'INDEX:BRENT'], () => {});
+    expect(rates.subscribeTickers).toHaveBeenCalledWith(['INDEX:US10Y'], expect.any(Function));
+    expect(perps.subscribeTickers).toHaveBeenCalledWith(['INDEX:BRENT'], expect.any(Function));
+    const alone = new IndexFeed(perps as unknown as DataFeed, null);
+    await expect(alone.fetchCandles('INDEX:US10Y', '1d')).rejects.toThrow('need tickr’s server');
+  });
+});

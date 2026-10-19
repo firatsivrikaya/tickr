@@ -11,6 +11,7 @@ import type { Candle, CandleRequest, ConnectionState, DataFeed, Interval, Tradin
 import type { BarFeed } from '../src/studyAlerts.ts';
 import type { AlpacaClient } from './alpaca.ts';
 import type { Listener, StockHub } from './hub.ts';
+import { FredBars, type FredRates } from './indices.ts';
 
 export function calendarSessions(client: AlpacaClient, from: number, to: number): Promise<TradingSession[]> {
   const first = new Date(from).getUTCFullYear();
@@ -83,6 +84,7 @@ const binanceBars = () => new ResamplingFeed(new BinanceFeed(), { natives: BINAN
 export function serverBarFeed(
   stocks: { client: AlpacaClient | null; hub: StockHub | null },
   indexStream: HyperliquidStream,
+  rates: FredRates,
 ): BarFeed {
   const us =
     stocks.client && stocks.hub
@@ -96,7 +98,11 @@ export function serverBarFeed(
   const feeds = {
     crypto: binanceBars(),
     us,
-    index: new IndexFeed(new ResamplingFeed(new HyperliquidFeed(indexStream), PERP_PROFILE), us),
+    index: new IndexFeed(
+      new ResamplingFeed(new HyperliquidFeed(indexStream), PERP_PROFILE),
+      us,
+      new ResamplingFeed(new FredBars(rates), { natives: ['1d'], calendar: UTC_CALENDAR, zone: 'utc' }),
+    ),
   };
   return {
     fetchCandles(symbol, interval, opts) {
