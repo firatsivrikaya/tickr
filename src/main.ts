@@ -1,6 +1,8 @@
 import './styles.css';
 import { CONDITIONS, studyText, type Alert, type AlertEvent, type AlertLine, type AlertStudy, type LineReach } from './alerts';
 import { AlertSync } from './alertSync';
+import { download } from './export';
+import { applyBackup, backupFileName, createBackup, parseBackup, takePendingRestore, undoBackup, type Backup } from './backup';
 import type { ChartContextInfo, ChartType } from './chart/Chart';
 import {
   DRAWING_COLORS,
@@ -684,7 +686,66 @@ const exportItems = (): MenuItem[] => [
   { label: 'Download chart image', hint: 'Alt+S', action: () => snapshot('download') },
   { label: 'Copy chart image', action: () => snapshot('clipboard') },
   { label: 'Export chart data (CSV)', action: () => active().exportCsv() },
+  'separator',
+  { label: 'Back up everything…', action: () => backUp() },
+  { label: 'Restore from backup…', action: () => pickBackup() },
 ];
+
+const serverAlerts = () => (alertSync.mode === 'server' ? alerts : undefined);
+
+function backUp() {
+  try {
+    const backup = createBackup(localStorage, serverAlerts());
+    download(backupFileName(), new Blob([JSON.stringify(backup)], { type: 'application/json' }));
+  } catch {
+    toast('Couldn’t back up', 'The browser’s storage isn’t available.');
+  }
+}
+
+function pickBackup() {
+  const input = Object.assign(document.createElement('input'), { type: 'file', accept: '.json,application/json' });
+  input.addEventListener('change', () => {
+    const file = input.files?.[0];
+    if (!file) return;
+    void file
+      .text()
+      .then((text) => restore(parseBackup(text), true))
+      .catch((e: unknown) => toast('Couldn’t restore', e instanceof Error ? e.message : String(e)));
+  });
+  input.click();
+}
+
+function restore(backup: Backup, undoable: boolean) {
+  try {
+    applyBackup(localStorage, backup, undoable ? createBackup(localStorage, serverAlerts()) : null);
+  } catch {
+    toast('Couldn’t restore', 'The browser’s storage isn’t available or is full.');
+    return;
+  }
+  location.reload();
+}
+
+function finishRestore() {
+  let pending = null;
+  try {
+    pending = takePendingRestore(localStorage);
+  } catch {
+    return;
+  }
+  if (!pending) return;
+  if (pending.alerts && alertSync.mode === 'server') setAlerts(pending.alerts);
+  const when = pending.created ? new Date(pending.created).toLocaleString() : 'the backup';
+  const title = `Restored from ${when}`;
+  if (!pending.undoable) return toast(title, '');
+  undoToast(title, () => {
+    try {
+      const previous = undoBackup(localStorage);
+      if (previous) restore(previous, false);
+    } catch {
+      toast('Couldn’t undo', 'The browser’s storage isn’t available.');
+    }
+  });
+}
 
 $('#snapshot-btn').addEventListener('click', (e) => {
   const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -1868,10 +1929,12 @@ buildPanes();
 if (linkedSymbol && !linkedSymbol.includes(':')) void openLinkedTicker(linkedSymbol);
 applyMagnet();
 setDrawingsVisible(!settings.drawingsHidden);
-void alertSync.start();
+const alertsStarted = alertSync.start();
 // Registered up front, not only for push, so the browser offers to install tickr as an app.
 void navigator.serviceWorker?.register('/sw.js').catch(() => {});
-void scripts.start().then(() => {
+const scriptsStarted = scripts.start().then(() => {
   if (scripts.scripts.length) rebuildScriptIndicators();
   indicators.current?.refresh();
 });
+// Restored alerts may run restored scripts, so they go to the server once both have loaded.
+void Promise.all([alertsStarted, scriptsStarted]).then(finishRestore);
