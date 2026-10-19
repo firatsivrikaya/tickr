@@ -224,6 +224,7 @@ function higherTimeframe(script: ReturnType<typeof parse>, meta: Program, p: Par
   let forming: Candle | null = null;
   let confirmed: unknown[] = run.rt.secured.slice();
   let closing = false;
+  let next: Candle | null = null;
   let seen = -1;
   return (call: number, lookahead: boolean, step: number, bar: Candle, commit: boolean) => {
     if (seen !== step) {
@@ -237,7 +238,7 @@ function higherTimeframe(script: ReturnType<typeof parse>, meta: Program, p: Par
         forming = null;
       }
       const start = frame.unit === 'S' || frame.unit === 'm' ? b * frame.ms : bar.time;
-      const next: Candle = forming
+      next = forming
         ? {
             time: forming.time,
             open: forming.open,
@@ -251,11 +252,16 @@ function higherTimeframe(script: ReturnType<typeof parse>, meta: Program, p: Par
         forming = next;
         bucket = b;
       }
-      run.run(next, false);
       const end = bucketEnd(frame, b);
       closing = end !== null && bar.time + ctx.intervalMs >= end;
     }
-    return lookahead || closing ? run.rt.secured[call] : confirmed[call];
+    if (!lookahead && !closing) return confirmed[call];
+    // The developing bar is only read with lookahead or on its closing chart bar, so it is run on demand, once a step.
+    if (next) {
+      run.run(next, false);
+      next = null;
+    }
+    return run.rt.secured[call];
   };
 }
 

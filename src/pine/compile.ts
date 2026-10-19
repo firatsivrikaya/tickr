@@ -1641,11 +1641,18 @@ class Compiler {
     const call = this.program.securities++;
     const { rt } = this;
     let mine: Timeframe | null | undefined;
+    const owned = new Map<string, boolean>();
     const own = (tf: unknown) => {
       if (isNa(tf) || tf === '') return true;
-      mine ??= parseTimeframe(timeframePeriod(rt.ctx.intervalMs));
-      const theirs = parseTimeframe(toText(tf));
-      return !!mine && !!theirs && sameTimeframe(mine, theirs);
+      const text = toText(tf);
+      let result = owned.get(text);
+      if (result === undefined) {
+        mine ??= parseTimeframe(timeframePeriod(rt.ctx.intervalMs));
+        const theirs = parseTimeframe(text);
+        result = !!mine && !!theirs && sameTimeframe(mine, theirs);
+        owned.set(text, result);
+      }
+      return result;
     };
     return (f) => {
       const tf = timeframe(f);
