@@ -4,7 +4,7 @@ import type { Market } from '../data/symbols';
 import { feedErrorKind, type Candle, type ConnectionState } from '../data/types';
 import { intervalLabel, isInterval, type Interval } from '../data/intervals';
 import { STALE_AFTER_MS } from '../data/stocksScreener';
-import { showContextMenu } from './contextMenu';
+import { showContextMenu, type MenuItem } from './contextMenu';
 import { applyQuery, formatUsd, type ScreenerQuery, type ScreenerSortKey } from './screenerQuery';
 import { barsFor, describeRule, evaluateRule, isRule, RULE_PRESETS, sameRule, type RuleResult, type ScreenRule } from './screenerRules';
 import { SYMBOL_DRAG_TYPE } from './watchlist';
@@ -12,7 +12,7 @@ import { SYMBOL_DRAG_TYPE } from './watchlist';
 export interface ScreenerOptions {
   start(market: Market, onRows: ScreenerListener, onState: (s: ConnectionState) => void): (() => void) | null;
   onSelect(symbol: string): void;
-  watchlist: { name(symbol: string): string; has(symbol: string): boolean; add(symbol: string): void };
+  watchlistMenu(symbol: string): MenuItem;
   // Bars for checking indicator rules; a background request the source may decline when busy.
   candles(symbol: string, interval: Interval, limit: number): Promise<Candle[]>;
   prompt(title: string, initial: string): Promise<string | null>;
@@ -588,15 +588,9 @@ export class Screener {
     if (!id) return;
     e.preventDefault();
     this.setActive(id);
-    const { watchlist } = this.opts;
-    const listed = watchlist.has(id);
     showContextMenu(e.clientX, e.clientY, [
       { label: 'Open chart', action: () => this.opts.onSelect(id) },
-      {
-        label: listed ? `In ${watchlist.name(id)}` : `Add to ${watchlist.name(id)}`,
-        disabled: listed,
-        action: () => watchlist.add(id),
-      },
+      this.opts.watchlistMenu(id),
     ]);
   }
 }

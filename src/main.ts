@@ -1534,7 +1534,7 @@ const screener = lazy(async () => {
       selectSymbol(symbol);
       if (phone.matches) setSidebar(false);
     },
-    watchlist: { name: (s) => watchlist.nameFor(s), has: (s) => watchlist.has(s), add: (s) => watchlist.add(s) },
+    watchlistMenu: (s) => watchlist.menuFor(s),
     candles: (symbol, interval, limit) => feed.fetchCandles(symbol, interval, { limit, background: true, regularHours: true }),
     prompt: (title, initial) => promptDialog(promptEl, title, initial),
   });
@@ -1866,7 +1866,6 @@ const resetViewItem = (pane: Pane): MenuItem => ({ label: 'Reset chart view', hi
 
 function showChartMenu(pane: Pane, info: ChartContextInfo) {
   const { chart } = pane;
-  const { ticker } = parseSymbol(pane.symbol);
   const items: MenuItem[] = [resetViewItem(pane), 'separator'];
   const { drawingId, indicatorUid, price, alertId } = info;
   const alert = alertId && alerts.find((a) => a.id === alertId);
@@ -1926,15 +1925,9 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
   items.push({ label: 'Command palette…', hint: 'Ctrl+K', action: () => void palette.use((p) => p.open()) });
   items.push({ label: 'Keyboard shortcuts', hint: '?', action: () => shortcutsEl.showModal() });
   items.push(...installItems());
-  const listed = watchlist.has(pane.symbol);
-  const listName = watchlist.nameFor(pane.symbol);
   items.push(
     'separator',
-    {
-      label: listed ? `${ticker} is in ${listName} ✓` : `Add ${ticker} to ${listName}`,
-      disabled: listed,
-      action: () => watchlist.add(pane.symbol),
-    },
+    watchlist.menuFor(pane.symbol),
     'separator',
     {
       caption: 'Export',

@@ -128,31 +128,24 @@ export class Watchlist {
     }
   }
 
-  has(symbol: string) {
-    return this.lists.some((l) => l.symbols.includes(symbol));
-  }
-
-  // The list a symbol is in, or the one "Add to watchlist" would put it in.
-  nameFor(symbol: string) {
-    return (this.lists.find((l) => l.symbols.includes(symbol)) ?? this.targetFor(symbol)).name;
-  }
-
-  add(symbol: string) {
-    this.addTo(this.targetFor(symbol).id, symbol);
-  }
-
-  // The list in use, unless it holds other markets only: then the first list with the same market, so a stock
-  // added from anywhere doesn't land in the crypto list.
-  private targetFor(symbol: string) {
-    const market = parseSymbol(symbol).market;
-    const holds = (l: WatchlistData) => l.symbols.some((s) => parseSymbol(s).market === market);
-    const active = this.active;
-    if (active.symbols.length === 0 || holds(active)) return active;
-    return this.lists.find(holds) ?? active;
-  }
-
-  private get active() {
-    return this.lists.find((l) => l.id === this.activeId) ?? this.lists[0];
+  // "Add to watchlist ›": every list, ticked where the symbol already is, so a click adds or removes it there; or a
+  // new list that starts with it.
+  menuFor(symbol: string): MenuItem {
+    const holding = this.lists.filter((l) => l.symbols.includes(symbol));
+    const label = holding.length
+      ? `In ${holding[0].name}${holding.length > 1 ? ` and ${holding.length - 1} more` : ''}`
+      : 'Add to watchlist';
+    return {
+      label,
+      submenu: () => [
+        ...this.lists.map((l) => {
+          const has = l.symbols.includes(symbol);
+          return { label: l.name, checked: has, action: () => (has ? this.removeSymbol(l, symbol) : this.addTo(l.id, symbol)) };
+        }),
+        'separator',
+        { label: 'New list…', action: () => void this.newList(symbol) },
+      ],
+    };
   }
 
   private listOf(id: string | undefined) {
@@ -209,14 +202,24 @@ export class Watchlist {
     e.preventDefault();
     const symbol = li.dataset.symbol!;
     const others = this.lists.filter((l) => l !== list);
-    const transfers: MenuItem[] = others.flatMap((l) => [
-      { label: `Move to ${l.name}`, disabled: l.symbols.includes(symbol), action: () => this.transfer(symbol, list.id, l.id, false) },
-      { label: `Copy to ${l.name}`, disabled: l.symbols.includes(symbol), action: () => this.transfer(symbol, list.id, l.id, true) },
-    ]);
+    const transfer = (copy: boolean): MenuItem => ({
+      label: copy ? 'Copy to' : 'Move to',
+      submenu: () => [
+        ...others.map((l) => ({
+          label: l.name,
+          disabled: l.symbols.includes(symbol),
+          action: () => this.transfer(symbol, list.id, l.id, copy),
+        })),
+        ...(others.length ? ['separator' as const] : []),
+        { label: 'New list…', action: () => void this.newList(symbol, copy ? null : list) },
+      ],
+    });
     showContextMenu(e.clientX, e.clientY, [
       { label: 'Open chart', action: () => this.opts.onSelect(symbol) },
       { label: 'Copy symbol', action: () => copyText(parseSymbol(symbol).ticker) },
-      ...(transfers.length ? ['separator' as const, ...transfers] : []),
+      'separator',
+      transfer(false),
+      transfer(true),
       'separator',
       { label: `Remove from ${list.name}`, hint: 'Del', danger: true, action: () => this.removeSymbol(list, symbol) },
     ]);
@@ -380,10 +383,12 @@ export class Watchlist {
     this.changed();
   }
 
-  private async newList() {
-    const name = await this.opts.prompt('New watchlist', '');
+  // `symbol` starts the new list; with `from`, it moves out of that list.
+  private async newList(symbol?: string, from: WatchlistData | null = null) {
+    const name = await this.opts.prompt(symbol ? `New watchlist with ${parseSymbol(symbol).ticker}` : 'New watchlist', '');
     if (!name) return;
-    const list: WatchlistData = { id: newId(), name, symbols: [] };
+    if (symbol && from) from.symbols = from.symbols.filter((s) => s !== symbol);
+    const list: WatchlistData = { id: newId(), name, symbols: symbol ? [symbol] : [] };
     this.lists.push(list);
     this.activeId = list.id;
     this.changed();

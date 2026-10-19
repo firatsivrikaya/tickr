@@ -11,13 +11,26 @@ export interface MenuChoice {
 export type MenuItem =
   | { label: string; hint?: string; action: () => void; disabled?: boolean; danger?: boolean; checked?: boolean }
   | { caption: string; choices: MenuChoice[]; selected?: string; pick: (value: string) => void; closes?: boolean }
+  // Opens a second menu beside this one, built when it opens.
+  | { label: string; submenu: () => MenuItem[]; disabled?: boolean }
   | 'separator';
 
 let menu: HTMLDivElement | null = null;
+let sub: { el: HTMLDivElement; from: HTMLButtonElement } | null = null;
 let restoreFocus: HTMLElement | null = null;
+let hoverTimer: ReturnType<typeof setTimeout> | undefined;
+
+function closeSub() {
+  clearTimeout(hoverTimer);
+  if (!sub) return;
+  sub.from.setAttribute('aria-expanded', 'false');
+  sub.el.remove();
+  sub = null;
+}
 
 function close() {
   if (!menu) return;
+  closeSub();
   menu.remove();
   menu = null;
   window.removeEventListener('pointerdown', onOutside, true);
@@ -29,55 +42,116 @@ function close() {
 }
 
 function onOutside(e: PointerEvent) {
-  if (menu && !menu.contains(e.target as Node)) close();
+  const target = e.target as Node;
+  if (menu && !menu.contains(target) && !sub?.el.contains(target)) close();
 }
 
 function onKey(e: KeyboardEvent) {
   if (!menu) return;
-  const items = [...menu.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
-  const i = items.indexOf(document.activeElement as HTMLButtonElement);
-  if (e.key === 'Escape') close();
-  else if (e.key === 'ArrowDown') items[(i + 1) % items.length]?.focus();
+  const inSub = !!sub && sub.el.contains(document.activeElement);
+  const container = inSub ? sub!.el : menu;
+  const items = [...container.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
+  const active = document.activeElement as HTMLButtonElement;
+  const i = items.indexOf(active);
+  if (e.key === 'Escape' || (e.key === 'ArrowLeft' && inSub)) {
+    if (inSub) {
+      const from = sub!.from;
+      closeSub();
+      from.focus();
+    } else close();
+  } else if (e.key === 'ArrowDown') items[(i + 1) % items.length]?.focus();
   else if (e.key === 'ArrowUp') items[(i - 1 + items.length) % items.length]?.focus();
+  else if (e.key === 'ArrowRight' && !inSub && active?.dataset.submenu !== undefined) active.click();
   else return;
   e.preventDefault();
   e.stopPropagation();
 }
 
-export function showContextMenu(x: number, y: number, items: MenuItem[]) {
-  close();
-  restoreFocus = document.activeElement as HTMLElement | null;
-  menu = document.createElement('div');
-  menu.className = 'menu ctx-menu';
-  menu.setAttribute('role', 'menu');
-  menu.classList.toggle('has-checks', items.some((i) => typeof i === 'object' && 'checked' in i));
+function build(items: MenuItem[], onSub: (button: HTMLButtonElement, items: () => MenuItem[]) => void) {
+  const el = document.createElement('div');
+  el.className = 'menu ctx-menu';
+  el.setAttribute('role', 'menu');
+  el.classList.toggle('has-checks', items.some((i) => typeof i === 'object' && 'checked' in i));
   for (const item of items) {
     if (item === 'separator') {
-      menu.appendChild(document.createElement('hr'));
+      el.appendChild(document.createElement('hr'));
       continue;
     }
     if ('choices' in item) {
-      menu.appendChild(choiceRow(item));
+      el.appendChild(choiceRow(item));
       continue;
     }
     const button = document.createElement('button');
-    button.setAttribute('role', item.checked === undefined ? 'menuitem' : 'menuitemcheckbox');
-    if (item.checked !== undefined) button.setAttribute('aria-checked', String(item.checked));
     button.disabled = !!item.disabled;
-    button.classList.toggle('danger', !!item.danger);
     button.innerHTML = '<span></span><kbd></kbd>';
     button.querySelector('span')!.textContent = item.label;
+    if ('submenu' in item) {
+      button.setAttribute('role', 'menuitem');
+      button.setAttribute('aria-haspopup', 'menu');
+      button.setAttribute('aria-expanded', 'false');
+      button.dataset.submenu = '';
+      button.querySelector('kbd')!.textContent = '›';
+      button.addEventListener('click', () => onSub(button, item.submenu));
+      // Hovering opens it too, after a moment, so passing over the row on the way down doesn't flash it open.
+      button.addEventListener('pointerenter', (e) => {
+        if (e.pointerType !== 'mouse') return;
+        clearTimeout(hoverTimer);
+        hoverTimer = setTimeout(() => sub?.from !== button && onSub(button, item.submenu), 150);
+      });
+      el.appendChild(button);
+      continue;
+    }
+    button.setAttribute('role', item.checked === undefined ? 'menuitem' : 'menuitemcheckbox');
+    if (item.checked !== undefined) button.setAttribute('aria-checked', String(item.checked));
+    button.classList.toggle('danger', !!item.danger);
     button.querySelector('kbd')!.textContent = item.hint ?? '';
     button.addEventListener('click', () => {
       close();
       item.action();
     });
-    menu.appendChild(button);
+    button.addEventListener('pointerenter', (e) => {
+      if (e.pointerType === 'mouse' && sub && el === menu) {
+        clearTimeout(hoverTimer);
+        hoverTimer = setTimeout(closeSub, 150);
+      }
+    });
+    el.appendChild(button);
   }
-  document.body.appendChild(menu);
-  const { width, height } = menu.getBoundingClientRect();
-  menu.style.left = `${Math.max(4, Math.min(x, window.innerWidth - width - 4))}px`;
-  menu.style.top = `${Math.max(4, y + height > window.innerHeight - 4 ? y - height : y)}px`;
+  return el;
+}
+
+// A menu that would run off the bottom opens upwards from the pointer; a submenu that would run off the right opens
+// on the left of its parent, and slides up to stay on screen.
+function place(el: HTMLElement, x: number, y: number, flipX?: number) {
+  document.body.appendChild(el);
+  const { width, height } = el.getBoundingClientRect();
+  const left = x + width > window.innerWidth - 4 && flipX !== undefined ? flipX - width : x;
+  const below = y + height <= window.innerHeight - 4;
+  const top = below ? y : flipX === undefined ? y - height : window.innerHeight - 4 - height;
+  el.style.left = `${Math.max(4, Math.min(left, window.innerWidth - width - 4))}px`;
+  el.style.top = `${Math.max(4, top)}px`;
+}
+
+function openSub(button: HTMLButtonElement, items: () => MenuItem[]) {
+  if (sub?.from === button) {
+    sub.el.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true });
+    return;
+  }
+  closeSub();
+  const el = build(items(), () => {});
+  el.classList.add('ctx-sub');
+  const r = button.getBoundingClientRect();
+  place(el, r.right - 2, r.top - 5, r.left + 2);
+  button.setAttribute('aria-expanded', 'true');
+  sub = { el, from: button };
+  el.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true });
+}
+
+export function showContextMenu(x: number, y: number, items: MenuItem[]) {
+  close();
+  restoreFocus = document.activeElement as HTMLElement | null;
+  menu = build(items, openSub);
+  place(menu, x, y);
   menu.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true });
 
   window.addEventListener('pointerdown', onOutside, true);

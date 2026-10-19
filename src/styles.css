@@ -433,6 +433,14 @@ select option {
   color: var(--accent);
 }
 
+.ctx-menu [aria-expanded='true'] {
+  background: var(--hover);
+}
+
+.ctx-sub {
+  min-width: 190px;
+}
+
 .ctx-menu .danger:not(:disabled) {
   color: var(--down);
 }
@@ -3306,7 +3314,7 @@ body.resizing-sidebar {
 }
 
 @media (hover: none) {
-  .ctx-menu kbd {
+  .ctx-menu button:not([data-submenu]) kbd {
     display: none;
   }
   .al-list.empty::after {
