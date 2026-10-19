@@ -27,7 +27,14 @@ import type { Ticker } from './data/types';
 import { extendedQuote, marketState } from './data/marketHours';
 import { intervalLabel, intervalMs, intervalName, parseInterval, type Interval } from './data/intervals';
 import { INDEX_EXCHANGE, parseSymbol, qualify, symbolId } from './data/symbols';
-import { defaultParams, indicatorById, seriesOf, type IndicatorAlert, type IndicatorInstance } from './indicators/registry';
+import {
+  defaultParams,
+  indicatorById,
+  seriesOf,
+  withInstance,
+  type IndicatorAlert,
+  type IndicatorInstance,
+} from './indicators/registry';
 import { LAYOUTS, MAX_PANES, areaName, layoutIcon, paneCount, planClose, planDrop, zoneAt, type DropZone } from './layouts';
 import { Pane, type PaneHost } from './pane';
 import {
@@ -736,7 +743,7 @@ const scriptEditor = new ScriptEditor($<HTMLDialogElement>('#script-editor'), sc
   onSaved: (script, addToChart) => {
     const def = indicatorById(scriptIndicatorId(script.id));
     if (addToChart && def) {
-      active().setIndicators([...active().settings.indicators, { uid: newId(), id: def.id, params: defaultParams(def) }]);
+      active().setIndicators(withInstance(active().settings.indicators, { uid: newId(), id: def.id, params: defaultParams(def) }));
     }
     rebuildScriptIndicators();
     indicators.refresh();
@@ -897,7 +904,7 @@ function indicatorMenu(pane: Pane, uid: string): MenuItem[] {
   return [
     { label: 'Settings…', action: () => indicatorSettings.open(inst) },
     { label: inst.hidden ? 'Show' : 'Hide', action: () => updateIndicator(pane, uid, (i) => ({ ...i, hidden: !i.hidden })) },
-    { label: 'Duplicate', action: () => pane.setIndicators([...list, { ...structuredClone(inst), uid: newId() }]) },
+    { label: 'Duplicate', action: () => pane.setIndicators(withInstance(list, { ...structuredClone(inst), uid: newId() })) },
     def.overlay
       ? { label: 'Bring to front', disabled: last, action: () => moveIndicator(pane, uid, 1) }
       : { label: 'Move pane up', disabled: first, action: () => moveIndicator(pane, uid, -1) },

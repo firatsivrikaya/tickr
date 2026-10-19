@@ -14,6 +14,7 @@ import {
   type ScriptLine,
   type ScriptTable,
 } from '../indicators/registry';
+import { shiftHue } from '../indicators/hue';
 import { StudyRunner, type RunnerSeries } from '../indicators/runner';
 import {
   bellAnchor,
@@ -459,6 +460,7 @@ export class Chart {
       let active = existing.get(key);
       if (!active) {
         active = { key, uid: inst.uid, inst, runner: new StudyRunner(def, params, this.context) };
+        if (inst.hue) for (const s of active.runner.series) s.color = shiftHue(s.color, inst.hue);
         active.runner.reset(this.candles);
       }
       active.inst = inst;

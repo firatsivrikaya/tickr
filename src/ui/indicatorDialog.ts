@@ -5,6 +5,7 @@ import {
   defaultParams,
   indicatorById,
   registeredIndicators,
+  withInstance,
   type IndicatorDef,
   type IndicatorInstance,
 } from '../indicators/registry';
@@ -87,7 +88,7 @@ export class IndicatorDialog {
   private add(id: string) {
     const def = indicatorById(id);
     if (!def) return;
-    this.opts.set([...this.opts.get(), { uid: newId(), id, params: defaultParams(def) }]);
+    this.opts.set(withInstance(this.opts.get(), { uid: newId(), id, params: defaultParams(def) }));
     this.renderActive();
   }
 

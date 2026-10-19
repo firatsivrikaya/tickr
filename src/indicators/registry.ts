@@ -1,4 +1,5 @@
 import type { Candle } from '../data/types';
+import { repeatHue } from './hue.ts';
 import {
   Alma,
   Atr,
@@ -1354,4 +1355,12 @@ export interface IndicatorInstance {
   params: Params;
   hidden?: boolean;
   styles?: SeriesOverride[];
+  // Set on a repeat copy of an indicator: its colours are turned this far around the colour wheel.
+  hue?: number;
+}
+
+export function withInstance(list: IndicatorInstance[], inst: IndicatorInstance): IndicatorInstance[] {
+  const { hue: _, ...fresh } = inst;
+  const hue = repeatHue(list.filter((i) => i.id === inst.id).map((i) => i.hue));
+  return [...list, hue === undefined ? fresh : { ...fresh, hue }];
 }

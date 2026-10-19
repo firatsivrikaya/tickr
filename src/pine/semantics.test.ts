@@ -207,6 +207,11 @@ plot(mode == "sum" ? math.sum(x, len) : ta.highest(x, len), color=tint)
     expect(def.label({ i0: 3, i1: 0, i2: 0, i3: 0 })).toBe('Inputs 3');
   });
 
+  it('name an untitled input after its variable, as TradingView does', () => {
+    const s = script(`${V5}Length = input.int(21)\nfast = input(2) * 2\nplot(close * Length * fast)`);
+    expect(s.inputs.map((i) => i.label)).toEqual(['Length', 'Input 2']);
+  });
+
   it('work out plot offsets that depend on inputs for the chosen settings', () => {
     const def = script(`${V5}right = input.int(3)\nplot(close, offset = -right)\nplot(close, offset = -(right + 1))\nplot(close)`).def('o');
     expect(seriesOf(def, defaultParams(def)).map((x) => x.offset)).toEqual([-3, -4, undefined]);

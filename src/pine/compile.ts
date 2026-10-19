@@ -323,6 +323,7 @@ class Compiler {
   private readonly consts = new Map<Fn, unknown>();
   private readonly handles = new Map<Fn, Handle>();
   private readonly reassigned = new Set<string>();
+  private declaring: { expr: Expr; name: string } | null = null;
   private readonly extras: Fn[] = [];
   private readonly warned = new Set<string>();
   // User-defined types with their fields' defaults, enums with their members' values, and methods by name.
@@ -531,6 +532,7 @@ class Compiler {
 
   private decl(s: Extract<Stmt, { kind: 'decl' }>, scope: Scope): Fn {
     let value: Fn;
+    this.declaring = { expr: s.value, name: s.name };
     try {
       value = this.expr(s.value, scope);
     } catch (e) {
@@ -1743,7 +1745,8 @@ class Compiler {
     const k = this.program.inputs.length;
     const spec: InputSpec = {
       key: `i${k}`,
-      label: this.constString(at('title'), `Input ${k + 1}`),
+      // Like TradingView, an input without a title is named after the variable it is assigned to.
+      label: this.constString(at('title'), this.declaring?.expr === e ? this.declaring.name : `Input ${k + 1}`),
       type,
       default: fallback,
     };

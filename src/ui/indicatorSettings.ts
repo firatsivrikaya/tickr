@@ -1,3 +1,4 @@
+import { shiftHue } from '../indicators/hue';
 import { defaultParams, indicatorById, seriesOf, type IndicatorInstance, type Input, type SeriesOverride } from '../indicators/registry';
 import { escapeHtml } from './html';
 
@@ -155,7 +156,7 @@ export class IndicatorSettings {
             return (
               `<div class="is-field is-style"><label class="is-check"><input type="checkbox" data-series="${k}" data-field="hidden" ` +
               `${o?.hidden ? '' : 'checked'} /><span>${escapeHtml(s.label)}</span></label>` +
-              `<input type="color" data-series="${k}" data-field="color" value="${toHex(o?.color ?? s.color)}" />` +
+              `<input type="color" data-series="${k}" data-field="color" value="${toHex(o?.color ?? (draft.hue ? shiftHue(s.color, draft.hue) : s.color))}" />` +
               (s.style && s.style !== 'line' ? '<span></span>' : `<select data-series="${k}" data-field="width">${widths}</select>`) +
               '</div>'
             );
