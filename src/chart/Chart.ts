@@ -119,6 +119,7 @@ export interface ChartCallbacks {
   onLegendCollapse?: (collapsed: boolean) => void;
   onStudiesReady?: () => void;
   onSelectionChange?: (drawingId: string | null) => void;
+  onViewChange?: (from: number, to: number) => void;
 }
 
 interface ActiveIndicator {
@@ -233,6 +234,7 @@ export class Chart {
   private hoverAlert: string | null = null;
   private selectedId: string | null = null;
   private reportedSelection: string | null = null;
+  private readonly reportedView = { from: NaN, to: NaN };
   private hoverHit: { drawing: Drawing; handle: Handle } | null = null;
 
   private hover: { x: number; y: number } | null = null;
@@ -978,6 +980,32 @@ export class Chart {
     this.invalidate();
   }
 
+  private viewRange() {
+    return { from: this.indexToTime(this.time.index(0)), to: this.indexToTime(this.time.rightIndex) };
+  }
+
+  // Tells the host the time span shown, when it changed since last told (or always, with `force`).
+  reportView(force = true) {
+    if (this.candles.length === 0 || this.time.width === 0) return;
+    const { from, to } = this.viewRange();
+    if (!force && from === this.reportedView.from && to === this.reportedView.to) return;
+    Object.assign(this.reportedView, { from, to });
+    this.callbacks.onViewChange?.(from, to);
+  }
+
+  // Shows the span another chart shows. The span it ends up with counts as already reported, so charts following each
+  // other don't echo it back; when bars can't get wide or narrow enough, it keeps the span's middle.
+  showTimeRange(from: number, to: number) {
+    if (this.candles.length === 0 || this.time.width === 0 || !(to > from)) return;
+    const i0 = this.timeToIndex(from);
+    const i1 = this.timeToIndex(to);
+    const spacing = this.time.width / Math.max(1e-9, i1 - i0);
+    this.time.barSpacing = clamp(spacing, this.time.minSpacing, this.time.maxSpacing);
+    this.time.rightIndex = (i0 + i1) / 2 + this.time.width / this.time.barSpacing / 2;
+    Object.assign(this.reportedView, this.viewRange());
+    this.invalidate();
+  }
+
   resetView() {
     this.time.barSpacing = 8;
     this.time.scrollToEnd(this.candles.length);
@@ -1012,6 +1040,7 @@ export class Chart {
         this.reportedSelection = this.selectedId;
         this.callbacks.onSelectionChange?.(this.selectedId);
       }
+      if (this.callbacks.onViewChange) this.reportView(false);
     });
   }
 

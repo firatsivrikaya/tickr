@@ -90,6 +90,8 @@ function captureLayout(target: SavedLayout) {
   target.activePane = settings.activePane;
   target.syncSymbol = settings.syncSymbol;
   target.syncCrosshair = settings.syncCrosshair;
+  target.syncInterval = settings.syncInterval;
+  target.syncTime = settings.syncTime;
   target.panes = structuredClone(settings.panes);
 }
 const linkedSymbol = new URLSearchParams(location.search).get('symbol')?.trim().toUpperCase();
@@ -159,6 +161,9 @@ const host: PaneHost = {
     if (pane === activePane) objectTree.current?.select(id);
   },
   onAlertMove: (id, price) => updateAlert(id, (a) => ({ ...a, price, active: true, fired: undefined })),
+  onViewChange: (pane, from, to) => {
+    if (settings.syncTime) for (const other of panes) if (other !== pane) other.chart.showTimeRange(from, to);
+  },
   onCrosshair: (pane, time) => {
     if (!settings.syncCrosshair) return;
     for (const other of panes) if (other !== pane) other.chart.setSyncedTime(time);
@@ -280,6 +285,8 @@ function applyWorkingSet(source: SavedLayout, layoutId: string | null) {
   settings.activePane = source.activePane;
   settings.syncSymbol = source.syncSymbol;
   settings.syncCrosshair = source.syncCrosshair;
+  settings.syncInterval = source.syncInterval;
+  settings.syncTime = source.syncTime;
   settings.panes = structuredClone(source.panes);
   panes.forEach((p) => p.destroy());
   panes = [];
@@ -303,7 +310,7 @@ function openLayout(target: SavedLayout) {
 async function saveLayoutAs() {
   const name = await promptDialog(promptEl, 'Save layout as', currentLayout() ? `${currentLayout()!.name} copy` : 'My layout');
   if (!name) return;
-  const layout: SavedLayout = { id: newId(), name, updated: 0, layout: '1', activePane: 0, syncSymbol: false, syncCrosshair: true, panes: [] };
+  const layout: SavedLayout = { id: newId(), name, updated: 0, layout: '1', activePane: 0, syncSymbol: false, syncCrosshair: true, syncInterval: false, syncTime: false, panes: [] };
   captureLayout(layout);
   savedLayouts = [...savedLayouts, layout];
   settings.currentLayout = layout.id;
@@ -559,7 +566,7 @@ const intervalsEl = $('#intervals');
 const byDuration = (a: Interval, b: Interval) => intervalMs(a) - intervalMs(b);
 
 function setPaneInterval(pane: Pane, interval: Interval) {
-  pane.setInterval(interval);
+  for (const p of settings.syncInterval ? panes : [pane]) if (p.settings.interval !== interval) p.setInterval(interval);
   renderIntervals();
 }
 
@@ -717,6 +724,24 @@ $('#layout-btn').addEventListener('click', (e) => {
         settings.syncCrosshair = !settings.syncCrosshair;
         persist();
         for (const p of panes) p.chart.setSyncedTime(null);
+      },
+    },
+    {
+      label: 'Sync interval across charts',
+      checked: settings.syncInterval,
+      action: () => {
+        settings.syncInterval = !settings.syncInterval;
+        persist();
+        if (settings.syncInterval) setPaneInterval(active(), active().settings.interval);
+      },
+    },
+    {
+      label: 'Sync date range across charts',
+      checked: settings.syncTime,
+      action: () => {
+        settings.syncTime = !settings.syncTime;
+        persist();
+        if (settings.syncTime) active().chart.reportView();
       },
     },
   ]);

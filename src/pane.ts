@@ -67,6 +67,8 @@ export interface PaneHost {
   onAlertMove(id: string, price: number): void;
   onAlertBell(drawingId: string): void;
   onCrosshair(pane: Pane, time: number | null): void;
+  // The time span a chart shows changed: its left and right edges.
+  onViewChange(pane: Pane, from: number, to: number): void;
   onReplayChange(pane: Pane): void;
   onSessions(pane: Pane): void;
   alertLines(symbol: string): AlertLine[];
@@ -125,6 +127,7 @@ export class Pane {
       onNeedHistory: () => void this.loadHistory(),
       onDrawingsChange: (d) => host.onDrawingsChange(this, d),
       onSelectionChange: (id) => host.onSelectionChange(this, id),
+      onViewChange: (from, to) => host.onViewChange(this, from, to),
       onToolChange: (t) => host.onToolChange(this, t),
       onContextMenu: (info) => host.onContextMenu(this, info),
       onIndicatorAction: (uid, action, x, y) => host.onIndicatorAction(this, uid, action, x, y),

@@ -37,6 +37,8 @@ export interface Settings {
   activePane: number;
   syncSymbol: boolean;
   syncCrosshair: boolean;
+  syncInterval: boolean;
+  syncTime: boolean;
   volume: boolean;
   theme: 'dark' | 'light';
   watchlists: WatchlistData[];
@@ -61,6 +63,8 @@ export interface SavedLayout {
   activePane: number;
   syncSymbol: boolean;
   syncCrosshair: boolean;
+  syncInterval: boolean;
+  syncTime: boolean;
   panes: PaneSettings[];
 }
 
@@ -136,6 +140,8 @@ function defaults(): Settings {
     activePane: 0,
     syncSymbol: false,
     syncCrosshair: true,
+    syncInterval: false,
+    syncTime: false,
     volume: true,
     theme: matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark',
     watchlists: [list, { id: newId(), name: 'US stocks', symbols: STOCKS }],
@@ -226,6 +232,8 @@ export function loadLayouts(): SavedLayout[] {
       updated: l.updated ?? 0,
       syncSymbol: !!l.syncSymbol,
       syncCrosshair: l.syncCrosshair ?? true,
+      syncInterval: !!l.syncInterval,
+      syncTime: !!l.syncTime,
       ...fitPanes(l.layout, l.panes!, l.activePane),
     }));
 }
