@@ -24,7 +24,7 @@ const VALUES_MS = 5000;
 export interface AlertServiceOptions {
   dataDir: string;
   sources: Partial<Record<Market, (onPrice: PriceListener) => PriceSource>>;
-  notify?: () => Promise<unknown>;
+  notify?: (event: AlertEvent) => Promise<unknown>;
   sessions?: SessionLoader;
   bars?: BarFeed;
 }
@@ -39,7 +39,7 @@ export class AlertService {
   private readonly engine: AlertEngine;
   private readonly sources: Partial<Record<Market, PriceSource>> = {};
   private readonly listeners = new Set<AlertBroadcast>();
-  private readonly notify?: () => Promise<unknown>;
+  private readonly notify?: (event: AlertEvent) => Promise<unknown>;
   private watched = new Set<string>();
   private readonly onPrice: PriceListener;
   private clocks: TradingClocks;
@@ -145,7 +145,7 @@ export class AlertService {
     this.broadcast('fired', fired.event);
     this.broadcast('alerts', this.alerts);
     this.resubscribe();
-    void this.notify?.();
+    void this.notify?.(fired.event);
   }
 
   // Indicator alerts show their latest value in the browser, so it is sent every few seconds while any is active.

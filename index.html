@@ -173,6 +173,7 @@
         <div class="side-pane" data-pane="alerts" hidden>
           <div class="al-head">
             <button class="btn" data-act="new-alert" title="Create alert (Alt+A)">+ New alert</button>
+            <button class="btn" data-act="notify" title="Also send fired alerts to Telegram, Discord, ntfy or a webhook">Send to…</button>
           </div>
           <ul class="al-list"></ul>
           <div class="al-log-head">
@@ -308,6 +309,49 @@
         <div class="prompt-actions">
           <button class="btn" type="button" data-cancel>Cancel</button>
           <button class="btn primary" type="submit">Connect</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="notifiers" class="search prompt alert-dialog connect-dialog notify-dialog">
+      <form>
+        <h3>Send alerts to…</h3>
+        <p class="menu-note">The server sends every fired alert to these as well, even with the browser closed.</p>
+        <ul class="nf-list"></ul>
+        <div class="nf-add">
+          <label>New channel
+            <select name="kind">
+              <option value="telegram">Telegram</option>
+              <option value="discord">Discord</option>
+              <option value="ntfy">ntfy</option>
+              <option value="webhook">Webhook (JSON)</option>
+            </select>
+          </label>
+          <div data-kind="telegram">
+            <label>Bot token<input name="tgToken" type="password" autocomplete="off" spellcheck="false" /></label>
+            <label>Chat ID<input name="tgChat" autocomplete="off" spellcheck="false" /></label>
+            <p class="menu-note">Create a bot with @BotFather and send it any message. Your chat ID is the number @userinfobot replies with.</p>
+          </div>
+          <div data-kind="discord" hidden>
+            <label>Webhook URL<input name="dcUrl" type="password" autocomplete="off" spellcheck="false" /></label>
+            <p class="menu-note">In Discord: Server settings → Integrations → Webhooks → New webhook → Copy webhook URL.</p>
+          </div>
+          <div data-kind="ntfy" hidden>
+            <label>Topic<input name="ntfyTopic" autocomplete="off" spellcheck="false" /></label>
+            <label>Server<input name="ntfyUrl" placeholder="https://ntfy.sh" autocomplete="off" spellcheck="false" /></label>
+            <label>Access token (optional)<input name="ntfyToken" type="password" autocomplete="off" /></label>
+            <p class="menu-note">Subscribe to the same topic in the ntfy app. Anyone who knows a topic on ntfy.sh can read it, so pick one that is hard to guess.</p>
+          </div>
+          <div data-kind="webhook" hidden>
+            <label>URL<input name="hookUrl" type="password" autocomplete="off" spellcheck="false" /></label>
+            <p class="menu-note">tickr POSTs each fired alert as JSON: symbol, text, message, price and time.</p>
+          </div>
+        </div>
+        <p class="nf-remote menu-note" hidden>Channels can be added or removed only on the computer running tickr.</p>
+        <p class="connect-error" role="alert" hidden></p>
+        <div class="prompt-actions">
+          <button class="btn" type="button" data-cancel>Done</button>
+          <button class="btn primary" type="submit">Add channel</button>
         </div>
       </form>
     </dialog>

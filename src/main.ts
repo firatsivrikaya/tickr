@@ -1606,6 +1606,10 @@ const alertDialog = lazy(
   async () => new (await import('./ui/alertDialog')).AlertDialog($<HTMLDialogElement>('#alert-dialog')),
   loadFailed,
 );
+const notifiersDialog = lazy(
+  async () => new (await import('./ui/notifiersDialog')).NotifiersDialog($<HTMLDialogElement>('#notifiers')),
+  loadFailed,
+);
 const strategyReport = lazy(
   async () =>
     new (await import('./ui/strategyReport')).StrategyReportDialog($<HTMLDialogElement>('#strategy-report')),
@@ -1618,6 +1622,7 @@ const alertsPanel = new AlertsPanel($('.side-pane[data-pane=alerts]'), {
   onEdit: (id) => void editAlert(id),
   onDelete: (id) => deleteAlert(id),
   onNew: () => void createAlert(),
+  onNotify: () => void notifiersDialog.use((d) => d.open()),
   onClearLog: () => alertSync.clearLog(),
 });
 

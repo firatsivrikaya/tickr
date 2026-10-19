@@ -9,6 +9,7 @@ export interface AlertsPanelOptions {
   onEdit(id: string): void;
   onDelete(id: string): void;
   onNew(): void;
+  onNotify(): void;
   onClearLog(): void;
   levelOf(alert: Alert): number;
 }
@@ -39,6 +40,7 @@ export class AlertsPanel {
       const item = target.closest<HTMLElement>('[data-id]');
       const id = item?.dataset.id;
       if (act === 'new-alert') opts.onNew();
+      else if (act === 'notify') opts.onNotify();
       else if (act === 'clear-log') opts.onClearLog();
       else if (act === 'toggle' && id) opts.onToggle(id);
       else if (act === 'edit' && id) opts.onEdit(id);

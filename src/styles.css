@@ -1143,6 +1143,88 @@ body.resizing-sidebar {
   width: min(460px, calc(100% - 32px));
 }
 
+.nf-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nf-list.empty::after {
+  content: 'No channels yet.';
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.nf-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.alert-dialog .nf-name {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.nf-list input[type='checkbox'] {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+
+.nf-list .btn {
+  height: 26px;
+  font-size: 12px;
+}
+
+.nf-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nf-status {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.nf-status.up {
+  color: var(--up);
+}
+
+.nf-status.down {
+  color: var(--down);
+}
+
+.nf-add {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.nf-add > div {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nf-add [hidden] {
+  display: none;
+}
+
 .connect-steps {
   margin: 0;
   padding-left: 18px;

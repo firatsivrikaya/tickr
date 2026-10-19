@@ -46,6 +46,8 @@ Alerts can also follow drawings: right-click a trend line, ray, extended line, a
 
 Indicators get alerts too: open an indicator's menu (its legend **⋯** or a right-click) and choose **Add alert on …**. Watch one of its lines, or the price, against a value or another of its lines: RSI above 70, MACD crossing its signal, price crossing EMA 200. Alerts check once per bar close by default (or on every tick) on the chart's interval and hours, and run on the server like every other alert.
 
+Fired alerts can also go to Telegram, Discord, ntfy or any webhook: open the Alerts tab, choose **Send to…** and add a channel, then press **Test**. The server sends them, so they arrive with every browser closed. Channels can only be added or removed on the computer running tickr, since they make the server send requests to the address you enter. Set `TICKR_PUBLIC_URL` to the address you reach tickr at, and each message links to the chart.
+
 On a static deploy without the server, alerts still work while a tickr tab is open.
 
 ## Production

@@ -8,6 +8,7 @@ import { StockHub } from './hub.ts';
 import { createKeysApi } from './keysApi.ts';
 import { BinancePrices, HubPrices, type PriceListener } from './prices.ts';
 import { PushService } from './push.ts';
+import { createNotifiersApi, Notifiers } from './notifiers.ts';
 import { HyperliquidStream } from '../src/data/hyperliquid.ts';
 import { indexEtf } from '../src/data/indices.ts';
 import { parseSymbol } from '../src/data/symbols.ts';
@@ -20,6 +21,8 @@ export interface AppOptions {
   dataDir: string;
   envFile: string;
   pushContact?: string;
+  // Where tickr is reachable from outside, so alert messages can link to the chart.
+  publicUrl?: string;
 }
 
 function stocksFor(config: StockConfig | null) {
@@ -45,6 +48,7 @@ export function createApp(options: AppOptions) {
   const indexPrices = (hub: StockHub | null) => (onPrice: PriceListener) =>
     new IndexPrices(indexStream, hub, onPrice, rates);
   const push = new PushService(options.dataDir, options.pushContact);
+  const notifiers = new Notifiers(options.dataDir, options.publicUrl);
   const initialUs = usPrices(stocks.hub);
   const alerts = new AlertService({
     dataDir: options.dataDir,
@@ -53,7 +57,7 @@ export function createApp(options: AppOptions) {
       ...(initialUs ? { us: initialUs } : {}),
       index: indexPrices(stocks.hub),
     },
-    notify: () => push.notify(),
+    notify: (event) => Promise.all([push.notify(), notifiers.notify(event)]),
     sessions: sessionsFrom(stocks.client),
     bars: serverBarFeed(stocks, indexStream, rates),
   });
@@ -70,6 +74,7 @@ export function createApp(options: AppOptions) {
     },
   );
   const alertsApi = createAlertsApi(alerts, push);
+  const notifiersApi = createNotifiersApi(notifiers);
   // One event stream per browser tab for everything live (alerts, stocks, indices). Browsers allow only
   // six connections per site over HTTP/1.1, so a stream per feature starved a second tab of connections.
   const streamApi: Handler = async (req, res) => {
@@ -99,6 +104,7 @@ export function createApp(options: AppOptions) {
     (await keysApi(req, res)) ||
     (await stocks.api(req, res)) ||
     (await indexApi(req, res)) ||
+    (await notifiersApi(req, res)) ||
     alertsApi(req, res);
   return {
     handle,
