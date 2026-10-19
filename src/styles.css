@@ -2524,7 +2524,7 @@ body.resizing-sidebar {
   margin-top: 12px;
 }
 
-@container (max-width: 339px) {
+@container (max-width: 329px) {
   .wl-cols,
   .wl-list li {
     grid-template-columns: minmax(0, 1fr) 74px 56px 16px;
