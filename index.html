@@ -104,9 +104,12 @@
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13h10V3z" class="fill" /></svg>
           </button>
         </span>
-        <button data-tool="text" class="icon-btn" title="Text note (Alt+N)">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3.5h10M8 3.5V13M6 13h4" /></svg>
-        </button>
+        <span class="split">
+          <button data-group="note" data-tool="text" class="icon-btn"></button>
+          <button data-pick="note" class="pick-btn" title="More text tools" aria-haspopup="menu">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13h10V3z" class="fill" /></svg>
+          </button>
+        </span>
         <button data-tool="long" class="icon-btn" title="Long position (Alt+L)">
           <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="6" rx="1" class="fill rail-up" /><rect x="2.5" y="8.5" width="11" height="5" rx="1" /><path d="M8 11.5V5M5.5 7.5 8 5l2.5 2.5" /></svg>
         </button>

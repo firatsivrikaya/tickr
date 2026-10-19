@@ -70,8 +70,8 @@ export interface IndicatorTemplate {
   indicators: Omit<IndicatorInstance, 'uid'>[];
 }
 
-export type ToolGroup = 'line' | 'shape' | 'fib' | 'measure';
-const GROUP_TOOLS: Record<ToolGroup, Tool> = { line: 'trend', shape: 'rect', fib: 'fib', measure: 'measure' };
+export type ToolGroup = 'line' | 'shape' | 'fib' | 'measure' | 'note';
+const GROUP_TOOLS: Record<ToolGroup, Tool> = { line: 'trend', shape: 'rect', fib: 'fib', measure: 'measure', note: 'text' };
 
 type StoredSettings = Partial<Settings> & Partial<PaneSettings>;
 

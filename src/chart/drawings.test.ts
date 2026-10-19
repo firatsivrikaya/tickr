@@ -130,3 +130,26 @@ describe('single-point and freehand tools', () => {
     expect(hitDrawing(view, ellipse, 10, 410)).toBeNull();
   });
 });
+
+describe('callouts', () => {
+  const callout: Drawing = { id: 'k', kind: 'callout', t: 0, p: 100, bt: 200, bp: 300, text: 'hi' };
+
+  it('grabs the tip, the bubble or the pointer', () => {
+    expect(hitDrawing(view, callout, 1, 401)).toBe('p1');
+    expect(hitDrawing(view, callout, 210, 200)).toBe('p2');
+    expect(hitDrawing(view, callout, 107.5, 300)).toBe('body');
+    expect(hitDrawing(view, callout, 100, 450)).toBeNull();
+  });
+
+  it('dragging the bubble leaves the tip where it points, dragging the pointer moves both', () => {
+    const bubble = structuredClone(callout);
+    moveDrawing(bubble, callout, 'p2', 0, 0, (t) => t + 5, -10);
+    expect(bubble).toMatchObject({ t: 0, p: 100, bt: 205, bp: 290 });
+    const both = structuredClone(callout);
+    moveDrawing(both, callout, 'body', 0, 0, (t) => t + 5, -10);
+    expect(both).toMatchObject({ t: 5, p: 90, bt: 205, bp: 290 });
+    const tip = structuredClone(callout);
+    moveDrawing(tip, callout, 'p1', 50, 120, (t) => t, 0);
+    expect(tip).toMatchObject({ t: 50, p: 120, bt: 200, bp: 300 });
+  });
+});

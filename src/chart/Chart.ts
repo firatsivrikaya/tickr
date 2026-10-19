@@ -19,6 +19,7 @@ import { StudyRunner, type RunnerSeries } from '../indicators/runner';
 import {
   bellAnchor,
   channelOffsetAt,
+  isNote,
   isThreePoint,
   threePointKind,
   colorOf,
@@ -37,7 +38,9 @@ import {
   type DrawingStyle,
   type DrawingView,
   type Handle,
+  type Note,
   type Brush,
+  type Callout,
   type Position,
   type TextNote,
   type ThreePoint,
@@ -881,10 +884,10 @@ export class Chart {
   }
 
   editText(id: string) {
-    const d = this.drawings.find((x): x is TextNote => x.id === id && x.kind === 'text');
+    const d = this.drawings.find((x): x is Note => x.id === id && isNote(x));
     if (!d) return;
     const b = textBox(this.drawingView(), d);
-    void editText(this.container, b.left, b.top, d.text, textFont(d), colorOf(this.theme, d)).then((text) => {
+    void editText(this.container, b.left, b.top, d.text, textFont(d), this.editorInk(d)).then((text) => {
       if (text === null || text === d.text) return;
       if (!text.trim()) return this.deleteDrawing(id);
       this.updateDrawing(id, (x) => ({ ...x, text }) as Drawing);
@@ -2568,11 +2571,27 @@ export class Chart {
     this.finishDraft();
   }
 
-  private placeText(t: number, p: number) {
-    const note = this.styled<TextNote>({ id: newId(), kind: 'text', t, p, text: '' });
+  private editorInk(d: Note) {
+    return d.kind === 'callout' ? this.theme.text : colorOf(this.theme, d);
+  }
+
+  // A callout's bubble starts up and to the right of the point it describes.
+  private placeText(x: number, y: number, t: number, p: number) {
+    const note =
+      this.tool === 'callout'
+        ? this.styled<Callout>({
+            id: newId(),
+            kind: 'callout',
+            t,
+            p,
+            bt: this.indexToTime(Math.round(this.time.index(x + 40))),
+            bp: this.main.price(Math.max(this.main.top + 20, y - 60)),
+            text: '',
+          })
+        : this.styled<TextNote>({ id: newId(), kind: 'text', t, p, text: '' });
     this.setTool('cursor');
     const b = textBox(this.drawingView(), note);
-    void editText(this.container, b.left, b.top, '', textFont(note), colorOf(this.theme, note)).then((text) => {
+    void editText(this.container, b.left, b.top, '', textFont(note), this.editorInk(note)).then((text) => {
       if (!text?.trim()) return;
       this.commitDrawing({ ...note, text });
       this.invalidate();
@@ -2583,8 +2602,8 @@ export class Chart {
     const { t, p } = this.snap(x, y);
     if (this.draft) {
       this.advanceDraft();
-    } else if (this.tool === 'text') {
-      this.placeText(t, p);
+    } else if (this.tool === 'text' || this.tool === 'callout') {
+      this.placeText(x, y, t, p);
     } else if (this.tool === 'hline' || this.tool === 'vline' || this.tool === 'hray' || this.tool === 'avwap') {
       const id = newId();
       const tool = this.tool;
@@ -2882,7 +2901,7 @@ export class Chart {
     else if (region.kind === 'timeAxis') this.resetView();
     else if (this.tool === 'cursor') {
       const hit = this.hitTest(x, y);
-      if (hit?.drawing.kind === 'text' && !hit.drawing.locked) this.editText(hit.drawing.id);
+      if (hit && isNote(hit.drawing) && !hit.drawing.locked) this.editText(hit.drawing.id);
     }
     this.invalidate();
   };

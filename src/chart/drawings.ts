@@ -46,6 +46,11 @@ export type Brush = Common & { kind: 'brush'; points: number[] };
 
 export type TextNote = Common & { kind: 'text'; t: number; p: number; text: string };
 
+// A text bubble at (bt, bp) with a pointer to the point (t, p) it describes.
+export type Callout = Common & { kind: 'callout'; t: number; p: number; bt: number; bp: number; text: string };
+
+export type Note = TextNote | Callout;
+
 // A planned trade: entry, protective stop and profit target over a time span. Account size and risk % are optional
 // and only used to size the position.
 export type Position = Common & {
@@ -67,7 +72,7 @@ export type Drawing =
   | TwoPoint
   | ThreePoint
   | Brush
-  | TextNote
+  | Note
   | Position;
 
 export type DrawingKind = Drawing['kind'];
@@ -90,6 +95,7 @@ export const isThreePoint = (d: Drawing): d is ThreePoint => 't3' in d;
 export const threePointKind = (kind: string): kind is ThreePointKind =>
   kind === 'triangle' || kind === 'fibext' || kind === 'pitchfork';
 export const isPosition = (d: Drawing): d is Position => d.kind === 'long' || d.kind === 'short';
+export const isNote = (d: Drawing): d is Note => d.kind === 'text' || d.kind === 'callout';
 
 export const styleable = (kind: DrawingKind) => kind !== 'measure' && kind !== 'long' && kind !== 'short';
 
@@ -214,7 +220,7 @@ export function colorOf(theme: Theme, d: Drawing) {
   return d.style?.color ?? (d.kind === 'text' ? theme.text : theme.drawing);
 }
 
-export function textFont(d: TextNote) {
+export function textFont(d: Note) {
   return `${10 + 3 * (d.style?.width ?? 1)}px ${FONT_FAMILY}`;
 }
 
@@ -240,16 +246,17 @@ function segment(v: DrawingView, d: TwoPoint) {
   return [x1, y1, x2, y2];
 }
 
-export function textBox(v: DrawingView, d: TextNote) {
+export function textBox(v: DrawingView, d: Note) {
   const { ctx } = v;
   ctx.font = textFont(d);
   const lines = (d.text || ' ').split('\n');
   const size = 10 + 3 * (d.style?.width ?? 1);
-  const w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 10;
-  const h = lines.length * size * 1.25 + 6;
-  const left = v.x(d.t);
-  const top = v.y(d.p) - h / 2;
-  return { left, top, w, h, lines, size };
+  const pad = d.kind === 'callout' ? 8 : 5;
+  const w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 2 * pad;
+  const h = lines.length * size * 1.25 + (d.kind === 'callout' ? 10 : 6);
+  const left = v.x(d.kind === 'callout' ? d.bt : d.t);
+  const top = v.y(d.kind === 'callout' ? d.bp : d.p) - h / 2;
+  return { left, top, w, h, lines, size, pad };
 }
 
 export function channelOffsetAt(v: DrawingView, d: TwoPoint, x: number, p: number) {
@@ -267,6 +274,7 @@ function positionBox(v: DrawingView, d: Position) {
 
 export function handlesOf(v: DrawingView, d: Drawing): [Handle, number, number][] {
   if (d.kind === 'hray') return [['p1', v.x(d.time), v.y(d.price)]];
+  if (d.kind === 'callout') return [['p1', v.x(d.t), v.y(d.p)]];
   if (d.kind === 'avwap') {
     const line = v.vwap(d.time);
     return line ? [['p1', line.x(line.start), line.y(line.start)]] : [];
@@ -321,9 +329,14 @@ export function hitDrawing(v: DrawingView, d: Drawing, x: number, y: number): Ha
     return nearPath(x, y, (i) => v.x(pts[2 * i]), (i) => v.y(pts[2 * i + 1]), 0, pts.length / 2 - 1) ? 'body' : null;
   }
   if (d.kind === 'vline') return Math.abs(x - v.x(d.time)) < 6 ? 'body' : null;
-  if (d.kind === 'text') {
+  if (isNote(d)) {
     const b = textBox(v, d);
-    return x >= b.left - 4 && x <= b.left + b.w + 4 && y >= b.top - 4 && y <= b.top + b.h + 4 ? 'body' : null;
+    const inBox = x >= b.left - 4 && x <= b.left + b.w + 4 && y >= b.top - 4 && y <= b.top + b.h + 4;
+    if (d.kind === 'text') return inBox ? 'body' : null;
+    const [tx, ty] = [v.x(d.t), v.y(d.p)];
+    if (Math.hypot(x - tx, y - ty) < 8) return 'p1';
+    if (inBox) return 'p2';
+    return distToSegment(x, y, tx, ty, b.left + b.w / 2, b.top + b.h / 2) < 6 ? 'body' : null;
   }
   for (const [handle, hx, hy] of handlesOf(v, d)) if (Math.hypot(x - hx, y - hy) < 8) return handle;
   if (d.kind === 'hray') return Math.abs(y - v.y(d.price)) < 6 && x >= v.x(d.time) - 6 ? 'body' : null;
@@ -411,6 +424,13 @@ export function moveDrawing(d: Drawing, orig: Drawing, handle: Handle, t: number
   }
   else if (d.kind === 'vline' && orig.kind === 'vline') d.time = shift(orig.time);
   else if (d.kind === 'text' && orig.kind === 'text') [d.t, d.p] = [shift(orig.t), orig.p + dp];
+  else if (d.kind === 'callout' && orig.kind === 'callout') {
+    if (handle === 'p1') [d.t, d.p] = [t, p];
+    else {
+      [d.bt, d.bp] = [shift(orig.bt), orig.bp + dp];
+      if (handle === 'body') [d.t, d.p] = [shift(orig.t), orig.p + dp];
+    }
+  }
   else if (isPosition(d) && isPosition(orig)) {
     if (handle === 'p1') [d.start, d.entry] = [t, p];
     else if (handle === 'p2') d.target = p;
@@ -470,6 +490,8 @@ export function renderDrawing(v: DrawingView, d: Drawing, state: 'normal' | 'hov
     ctx.stroke();
   } else if (d.kind === 'text') {
     renderText(v, d, color, state);
+  } else if (d.kind === 'callout') {
+    renderCallout(v, d, color, state);
   } else if (d.kind === 'rect') {
     const { x1, y1, x2, y2 } = corners(v, d);
     ctx.fillStyle = withAlpha(color, 0.12);
@@ -653,6 +675,48 @@ function renderText(v: DrawingView, d: TextNote, color: string, state: 'normal' 
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
   b.lines.forEach((line, i) => ctx.fillText(line, b.left + 5, b.top + 3 + i * b.size * 1.25));
+}
+
+// Dark text on light bubble colours, white on the rest (Rec. 709 luma).
+function inkOn(hex: string) {
+  const n = parseInt(hex.slice(1), 16);
+  const luma = 0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255);
+  return luma > 160 ? '#131722' : '#ffffff';
+}
+
+function renderCallout(v: DrawingView, d: Callout, color: string, state: 'normal' | 'hover' | 'active') {
+  const { ctx } = v;
+  const b = textBox(v, d);
+  const [tx, ty] = [v.x(d.t), v.y(d.p)];
+  const [cx, cy] = [b.left + b.w / 2, b.top + b.h / 2];
+  const len = Math.hypot(tx - cx, ty - cy) || 1;
+  const half = Math.min(5, b.h / 2 - 2);
+  const [nx, ny] = [(-(ty - cy) / len) * half, ((tx - cx) / len) * half];
+  ctx.setLineDash([]);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(cx + nx, cy + ny);
+  ctx.lineTo(tx, ty);
+  ctx.lineTo(cx - nx, cy - ny);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.roundRect(b.left, b.top, b.w, b.h, 5);
+  ctx.fill();
+  if (state !== 'normal') {
+    ctx.strokeStyle = inkOn(color);
+    ctx.globalAlpha = 0.5;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(b.left + 2, b.top + 2, b.w - 4, b.h - 4, 4);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+  ctx.font = textFont(d);
+  ctx.fillStyle = inkOn(color);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  b.lines.forEach((line, i) => ctx.fillText(line, b.left + b.pad, b.top + 5 + i * b.size * 1.25));
 }
 
 function renderChannel(v: DrawingView, d: TwoPoint, color: string) {

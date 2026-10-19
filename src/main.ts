@@ -5,6 +5,7 @@ import type { ChartContextInfo, ChartType } from './chart/Chart';
 import {
   DRAWING_COLORS,
   flipPosition,
+  isNote,
   isPosition,
   newId,
   styleable,
@@ -1055,6 +1056,10 @@ const TOOL_GROUPS: Record<ToolGroup, Partial<Record<Tool, ToolInfo>>> = {
     daterange: { label: 'Date range', key: '', icon: '<path d="M4 8h10M11.5 5.5 14 8l-2.5 2.5M2 3v10M14 3v10" />' },
     avwap: { label: 'Anchored VWAP', key: '', icon: '<path d="M3 12c3-1 4-6.5 7-6.5s3 2 4 1.5" /><circle cx="2.4" cy="12.4" r="1.4" />' },
   },
+  note: {
+    text: { label: 'Text note', key: 'Alt+N', icon: '<path d="M3 3.5h10M8 3.5V13M6 13h4" />' },
+    callout: { label: 'Callout', key: '', icon: '<path d="M2.5 3h11v7H7l-3.5 3.5V10h-1z" /><path d="M5 5.5h6M5 7.7h4" />' },
+  },
 };
 const GROUPS = Object.keys(TOOL_GROUPS) as ToolGroup[];
 const groupOf = (tool: Tool) => GROUPS.find((g) => tool in TOOL_GROUPS[g]);
@@ -1133,6 +1138,7 @@ const DRAW_SHEET_TOOLS: [Tool, string][] = [
   ['long', 'Long position'],
   ['short', 'Short position'],
   ['text', 'Text'],
+  ['callout', 'Callout'],
 ];
 const drawSheet = $<HTMLDialogElement>('#draw-sheet');
 drawSheet.querySelector('.draw-tools')!.replaceChildren(
@@ -1207,7 +1213,7 @@ function restyle(pane: Pane, id: string, patch: DrawingStyle) {
 function drawingMenu(pane: Pane, d: Drawing): MenuItem[] {
   const { chart } = pane;
   const items: MenuItem[] = [];
-  if (d.kind === 'text' && !d.locked) items.push({ label: 'Edit text…', action: () => chart.editText(d.id) });
+  if (isNote(d) && !d.locked) items.push({ label: 'Edit text…', action: () => chart.editText(d.id) });
   if (isPosition(d)) {
     items.push(
       { label: 'Position size…', action: () => void sizePosition(pane, d.id) },
@@ -1231,12 +1237,12 @@ function drawingMenu(pane: Pane, d: Drawing): MenuItem[] {
       });
     }
     items.push({
-      caption: d.kind === 'text' ? 'Size' : 'Width',
+      caption: isNote(d) ? 'Size' : 'Width',
       choices: [1, 2, 3, 4].map((w) => ({ value: String(w), label: String(w) })),
       selected: style.width === undefined ? undefined : String(style.width),
       pick: (w) => restyle(pane, d.id, { width: Number(w) }),
     });
-    if (d.kind !== 'text') {
+    if (!isNote(d)) {
       items.push({
         caption: 'Line',
         choices: [
