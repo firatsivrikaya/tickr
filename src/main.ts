@@ -864,6 +864,31 @@ $('#ind-btn').addEventListener('click', () => void indicators.use((d) => d.open(
 $('#compare-btn').addEventListener('click', () => search.open((id) => active().addComparison(id)));
 $('#replay-btn').addEventListener('click', () => active().toggleReplay());
 
+interface InstallPrompt extends Event {
+  prompt(): Promise<void>;
+}
+let installPrompt: InstallPrompt | null = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  installPrompt = e as InstallPrompt;
+});
+window.addEventListener('appinstalled', () => (installPrompt = null));
+
+function installItems(): MenuItem[] {
+  const prompt = installPrompt;
+  if (!prompt) return [];
+  return [
+    'separator',
+    {
+      label: 'Install tickr app…',
+      action: () => {
+        installPrompt = null;
+        void prompt.prompt().catch(() => {});
+      },
+    },
+  ];
+}
+
 $('#more-btn').addEventListener('click', (e) => {
   const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
   const pane = active();
@@ -886,6 +911,7 @@ $('#more-btn').addEventListener('click', (e) => {
     'separator',
     { label: 'Dark theme', checked: settings.theme === 'dark', action: () => $('#theme-btn').click() },
     timeZoneRow(pane),
+    ...installItems(),
   ]);
 });
 
@@ -1755,6 +1781,7 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
   }
   if (panes.length > 1) items.push({ label: 'Close chart', action: () => closePane(pane) });
   items.push({ label: 'Keyboard shortcuts', hint: '?', action: () => shortcutsEl.showModal() });
+  items.push(...installItems());
   const listed = watchlist.has(pane.symbol);
   const listName = watchlist.nameFor(pane.symbol);
   items.push(
@@ -1842,6 +1869,8 @@ if (linkedSymbol && !linkedSymbol.includes(':')) void openLinkedTicker(linkedSym
 applyMagnet();
 setDrawingsVisible(!settings.drawingsHidden);
 void alertSync.start();
+// Registered up front, not only for push, so the browser offers to install tickr as an app.
+void navigator.serviceWorker?.register('/sw.js').catch(() => {});
 void scripts.start().then(() => {
   if (scripts.scripts.length) rebuildScriptIndicators();
   indicators.current?.refresh();
