@@ -80,13 +80,12 @@ function harness(responses: (() => Promise<Response>)[]) {
   const stop = startBinanceScreener(
     {
       fetch,
-      socket: (_url, onMessage, onState) => {
+      stream: (_name, onMessage, onState) => {
         push = onMessage;
         streamState = onState ?? (() => {});
         return () => {};
       },
       rest: 'https://rest',
-      ws: 'wss://ws',
       setTimeout: (fn) => timers.push(fn),
       clearTimeout: () => {},
     },

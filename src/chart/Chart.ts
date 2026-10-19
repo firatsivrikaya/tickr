@@ -249,8 +249,9 @@ export class Chart {
   private hoverAlert: string | null = null;
   private selectedId: string | null = null;
   private reportedSelection: string | null = null;
-  private extendedPrice: { price: number; label: string } | null = null;
+  private extendedPrice: { price: number; phase: 'pre' | 'post' } | null = null;
   private readonly reportedView = { from: NaN, to: NaN };
+  private reportedCrosshair: number | null = null;
   private hoverHit: { drawing: Drawing; handle: Handle } | null = null;
 
   private hover: { x: number; y: number } | null = null;
@@ -999,11 +1000,21 @@ export class Chart {
   }
 
   // The latest pre-market or after-hours price, shown on the price scale while those bars are not on the chart.
-  setExtendedPrice(quote: { price: number; label: string } | null) {
+  setExtendedPrice(quote: { price: number; phase: 'pre' | 'post' } | null) {
     const was = this.extendedPrice;
-    if (was === quote || (was && quote && was.price === quote.price && was.label === quote.label)) return;
+    if (was === quote || (was && quote && was.price === quote.price && was.phase === quote.phase)) return;
     this.extendedPrice = quote;
     this.invalidate();
+  }
+
+  // After each frame rather than on pointer moves, so a pan or zoom under a still mouse also moves the time it points at.
+  private reportCrosshair() {
+    if (!this.callbacks.onCrosshair || this.candles.length === 0) return;
+    const h = this.hover;
+    const time = h && h.x < this.plotW && h.y < this.plotH ? this.indexToTime(Math.round(this.time.index(h.x))) : null;
+    if (time === this.reportedCrosshair) return;
+    this.reportedCrosshair = time;
+    this.callbacks.onCrosshair(time);
   }
 
   private viewRange() {
@@ -1067,6 +1078,7 @@ export class Chart {
         this.callbacks.onSelectionChange?.(this.selectedId);
       }
       if (this.callbacks.onViewChange) this.reportView(false);
+      this.reportCrosshair();
     });
   }
 
@@ -2165,7 +2177,7 @@ export class Chart {
     const ext = this.extendedPrice;
     if (ext) {
       const ey = crisp(this.main.y(ext.price));
-      ctx.strokeStyle = this.theme.extendedPrice;
+      ctx.strokeStyle = ext.phase === 'pre' ? this.theme.preMarket : this.theme.postMarket;
       ctx.beginPath();
       ctx.moveTo(0, ey);
       ctx.lineTo(this.plotW, ey);
@@ -2312,17 +2324,19 @@ export class Chart {
     const ext = this.extendedPrice;
     const ey = ext ? this.main.y(ext.price) : NaN;
     if (ext && ey >= this.main.top && ey <= this.main.top + this.main.height) {
-      this.axisTag(this.mainLabel(ext.price), ey, theme.extendedPrice, '#fff');
+      const color = ext.phase === 'pre' ? theme.preMarket : theme.postMarket;
+      const label = ext.phase === 'pre' ? 'Pre' : 'Post';
+      this.axisTag(this.mainLabel(ext.price), ey, color, '#fff');
       const { ctx } = this;
       ctx.font = FONT;
-      const w = ctx.measureText(ext.label).width + 10;
-      ctx.fillStyle = theme.extendedPrice;
+      const w = ctx.measureText(label).width + 10;
+      ctx.fillStyle = color;
       ctx.beginPath();
       ctx.roundRect(this.plotW - w - 4, Math.round(ey - 8), w, 16, 3);
       ctx.fill();
       ctx.fillStyle = '#fff';
       ctx.textAlign = 'center';
-      ctx.fillText(ext.label, this.plotW - 4 - w / 2, Math.round(ey) + 0.5);
+      ctx.fillText(label, this.plotW - 4 - w / 2, Math.round(ey) + 0.5);
     }
   }
 
@@ -2904,10 +2918,6 @@ export class Chart {
       this.hover = { x, y };
       this.keyIndex = null;
     }
-    if (this.callbacks.onCrosshair && this.candles.length) {
-      const inPlot = x < this.plotW && y < this.plotH;
-      this.callbacks.onCrosshair(inPlot ? this.indexToTime(Math.round(this.time.index(x))) : null);
-    }
     const drag = this.drag;
     const n = this.candles.length;
 
@@ -3018,6 +3028,7 @@ export class Chart {
 
   private onPointerLeave = () => {
     if (this.drag || this.touch.crosshair) return;
+    this.reportedCrosshair = null;
     this.callbacks.onCrosshair?.(null);
     this.hover = null;
     if (this.hoverHit) {

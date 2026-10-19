@@ -67,9 +67,8 @@ export function fillUsdVolumes(rows: Map<string, ScreenerRow>) {
 
 export interface BinanceScreenerDeps {
   fetch: (url: string) => Promise<Response>;
-  socket: (url: string, onMessage: (msg: MiniTicker[]) => void, onState?: (s: ConnectionState) => void) => () => void;
+  stream: (name: string, onMessage: (msg: MiniTicker[]) => void, onState?: (s: ConnectionState) => void) => () => void;
   rest: string;
-  ws: string;
   setTimeout?: (fn: () => void, ms: number) => unknown;
   clearTimeout?: (id: unknown) => void;
 }
@@ -128,8 +127,8 @@ export function startBinanceScreener(deps: BinanceScreenerDeps, onRows: Screener
   };
 
   onState?.('connecting');
-  const unsubscribe = deps.socket(
-    `${deps.ws}/ws/!miniTicker@arr`,
+  const unsubscribe = deps.stream(
+    '!miniTicker@arr',
     (batch) => {
       if (!Array.isArray(batch)) return;
       if (!ready) {

@@ -1,5 +1,6 @@
 import { fetchFutures } from './binanceFutures.ts';
 import { startBinanceScreener } from './binanceScreener.ts';
+import { BinanceStreams } from './binanceStreams.ts';
 import type { ScreenerListener } from './screener';
 import { CRYPTO_EXCHANGE, symbolId, tickerOf, type Market, type SymbolInfo } from './symbols.ts';
 import {
@@ -14,7 +15,6 @@ import {
 
 const REST = 'https://api.binance.com/api/v3';
 const WS = 'wss://stream.binance.com:9443';
-const STREAMS_PER_SOCKET = 200;
 export const BINANCE_INTERVALS = ['1s', '1m', '3m', '5m', '15m', '30m', '1h', '2h', '4h', '6h', '8h', '12h', '1d', '3d', '1w', '1M'];
 const QUOTES = ['USDT', 'USDC', 'FDUSD', 'BTC', 'ETH', 'EUR', 'TRY'];
 
@@ -25,11 +25,14 @@ interface KlineEvent {
 }
 
 interface MiniTickerEvent {
-  data: { s: string; c: string; o: string };
+  s: string;
+  c: string;
+  o: string;
 }
 
-export const chunk = <T>(items: T[], size: number) =>
-  Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size));
+const streams = typeof WebSocket === 'undefined' ? null : new BinanceStreams(`${WS}/stream`);
+const stream = <T>(name: string, onMessage: (data: T) => void, onState?: (s: ConnectionState) => void) =>
+  streams ? streams.subscribe(name, onMessage, onState) : () => {};
 
 const ticker = (pair: string, price: number, open: number): Ticker => ({
   symbol: symbolId(CRYPTO_EXCHANGE, pair),
@@ -61,8 +64,8 @@ export class BinanceFeed implements DataFeed {
     onCandle: (c: Candle) => void,
     onState?: (s: ConnectionState) => void,
   ) {
-    return reconnectingSocket(
-      `${WS}/ws/${tickerOf(symbol).toLowerCase()}@kline_${interval}`,
+    return stream(
+      `${tickerOf(symbol).toLowerCase()}@kline_${interval}`,
       (msg: KlineEvent) => {
         const k = msg.k;
         onCandle({ time: k.t, open: +k.o, high: +k.h, low: +k.l, close: +k.c, volume: +k.v });
@@ -80,11 +83,8 @@ export class BinanceFeed implements DataFeed {
         if (!closed) tickers.forEach(onTick);
       })
       .catch(() => {});
-    const sockets = chunk(pairs, STREAMS_PER_SOCKET).map((group) =>
-      reconnectingSocket(
-        `${WS}/stream?streams=${group.map((s) => `${s.toLowerCase()}@miniTicker`).join('/')}`,
-        (msg: MiniTickerEvent) => onTick(ticker(msg.data.s, +msg.data.c, +msg.data.o)),
-      ),
+    const sockets = pairs.map((pair) =>
+      stream(`${pair.toLowerCase()}@miniTicker`, (msg: MiniTickerEvent) => onTick(ticker(msg.s, +msg.c, +msg.o))),
     );
     return () => {
       closed = true;
@@ -94,7 +94,7 @@ export class BinanceFeed implements DataFeed {
 
   screen(market: Market, onRows: ScreenerListener, onState?: (s: ConnectionState) => void) {
     if (market !== 'crypto') return null;
-    return startBinanceScreener({ fetch: (url) => fetch(url), socket: reconnectingSocket, rest: REST, ws: WS }, onRows, onState);
+    return startBinanceScreener({ fetch: (url) => fetch(url), stream, rest: REST }, onRows, onState);
   }
 
   fetchDerivatives(symbol: string, kind: DerivativeKind, interval: Interval, from: number, to: number) {
@@ -135,37 +135,4 @@ export class BinanceFeed implements DataFeed {
     const rows = (await res.json()) as { symbol: string; lastPrice: string; openPrice: string }[];
     return rows.map((r) => ticker(r.symbol, +r.lastPrice, +r.openPrice));
   }
-}
-
-export function reconnectingSocket<T>(url: string, onMessage: (msg: T) => void, onState?: (s: ConnectionState) => void) {
-  let ws: WebSocket | null = null;
-  let closed = false;
-  let attempt = 0;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-
-  const open = () => {
-    onState?.('connecting');
-    ws = new WebSocket(url);
-    ws.onopen = () => {
-      attempt = 0;
-      onState?.('open');
-    };
-    ws.onmessage = (e) => onMessage(JSON.parse(e.data as string) as T);
-    ws.onclose = () => {
-      if (closed) return;
-      onState?.('closed');
-      timer = setTimeout(open, Math.min(30_000, 1000 * 2 ** attempt++));
-    };
-  };
-
-  open();
-  return () => {
-    closed = true;
-    clearTimeout(timer);
-    if (!ws) return;
-    ws.onmessage = null;
-    // Closing a socket that is still connecting makes the browser log a warning, so let it open first.
-    if (ws.readyState === WebSocket.CONNECTING) ws.onopen = () => ws?.close();
-    else ws.close();
-  };
 }
