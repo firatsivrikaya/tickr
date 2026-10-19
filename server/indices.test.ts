@@ -147,6 +147,27 @@ describe('FRED daily rates', () => {
     expect((await call('/api/index/rates?series=SP500')).status).toBe(404);
   });
 
+  it('price alerts on series without a perp as each value is published', async () => {
+    vi.useFakeTimers();
+    let csv = 'observation_date,UNRATE\n2026-08-01,4.3\n2026-09-01,4.2\n';
+    let now = 0;
+    const rates = new FredRates((async () => new Response(csv)) as unknown as typeof fetch, () => now);
+    const onPrice = vi.fn();
+    const stream = new HyperliquidStream('wss://test', () => new FakeSocket() as unknown as WebSocket);
+    const prices = new IndexPrices(stream, null, onPrice, rates);
+    prices.setSymbols(['INDEX:USUR']);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onPrice).toHaveBeenLastCalledWith('INDEX:USUR', 4.2);
+    csv += '2026-10-01,4.4\n';
+    now = 2 * 60 * 60_000;
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+    expect(onPrice).toHaveBeenLastCalledWith('INDEX:USUR', 4.4);
+    prices.close();
+    await vi.advanceTimersByTimeAsync(2 * 60 * 60_000);
+    expect(onPrice).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
+  });
+
   it('feed indicator alerts from the shared cache, a new daily value arriving as a new bar', async () => {
     vi.useFakeTimers();
     let csv = FRED_CSV;

@@ -116,3 +116,19 @@ describe('rates', () => {
     expect((await alone.fetchCandles('INDEX:US10Y', '1d')).map((c) => c.time)).toEqual([3, 4]);
   });
 });
+
+describe('economic series', () => {
+  it('come from FRED alone, monthly ones on monthly bars and up', async () => {
+    const perps = fakeFeed();
+    const rates = fakeFeed([bar(1, 4.3, 4.3, 4.2, 4.2, 0)]);
+    const feed = new IndexFeed(perps as unknown as DataFeed, null, rates as unknown as DataFeed);
+    expect(await feed.fetchCandles('INDEX:USUR', '1M')).toEqual([bar(1, 4.3, 4.3, 4.2, 4.2, 0)]);
+    expect(perps.fetchCandles).not.toHaveBeenCalled();
+    expect(feed.supportsInterval('INDEX:USUR', '1d')).toBe(false);
+    expect(feed.supportsInterval('INDEX:USUR', '3M')).toBe(true);
+    feed.subscribeTickers(['INDEX:USUR', 'INDEX:VIX', 'INDEX:GOLD'], () => {});
+    expect(rates.subscribeTickers).toHaveBeenCalledWith(['INDEX:USUR', 'INDEX:VIX'], expect.any(Function));
+    const alone = new IndexFeed(perps as unknown as DataFeed, null);
+    await expect(alone.fetchCandles('INDEX:VIX', '1d')).rejects.toThrow('need tickr’s server');
+  });
+});

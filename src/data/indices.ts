@@ -9,14 +9,16 @@ export interface IndexInfo {
   ticker: string;
   alias: string;
   name: string;
-  kind: 'index' | 'commodity' | 'forex' | 'rate' | 'crypto';
+  kind: 'index' | 'commodity' | 'forex' | 'rate' | 'crypto' | 'economy';
   // Other words people search for it by.
   keywords?: string[];
   // The Hyperliquid perpetual that tracks it, as "dex:COIN".
   perp?: string;
   etf?: { symbol: string; scale: number };
-  // A daily FRED series for the history before the perp, or for everything when there is no perp.
+  // A FRED series for the history before the perp, or for everything when there is no perp.
   fred?: string;
+  // FRED publishes it once a month, so it charts on monthly bars and up.
+  monthly?: boolean;
 }
 
 const perp = (
@@ -33,6 +35,16 @@ const RATE_WORDS = ['treasury', 'bond', 'yield', 'rates', 'tahvil'];
 const rate = (years: number, ticker: string, coin: string, fred: string, keywords: string[] = []): IndexInfo => ({
   ...perp('rate', ticker, `US ${years}-year Treasury yield`, coin, [...keywords, ...RATE_WORDS]),
   fred,
+});
+
+const economy = (ticker: string, name: string, fred: string, keywords: string[], monthly = false): IndexInfo => ({
+  ticker,
+  alias: ticker,
+  name,
+  kind: 'economy',
+  fred,
+  keywords: [...keywords, 'economy', 'macro'],
+  ...(monthly ? { monthly } : {}),
 });
 
 export const INDICES: readonly IndexInfo[] = [
@@ -60,6 +72,13 @@ export const INDICES: readonly IndexInfo[] = [
   perp('crypto', 'TOTAL2', 'Crypto market cap excluding Bitcoin, $B', 'para:TOTAL2', ['altcoin', 'marketcap']),
   perp('crypto', 'BTCD', 'Bitcoin dominance, %', 'para:BTCD', ['dominance'], 'BTC.D'),
   perp('crypto', 'OTHERS', 'Crypto market cap outside the top 10, $B', 'para:OTHERS', ['altcoin', 'marketcap']),
+  economy('USCPI', 'US consumer price index (CPI-U)', 'CPIAUCSL', ['cpi', 'inflation', 'enflasyon'], true),
+  economy('USUR', 'US unemployment rate, %', 'UNRATE', ['unemployment', 'jobs', 'issizlik'], true),
+  economy('FEDFUNDS', 'Effective federal funds rate, %', 'DFF', ['fed', 'interest', 'faiz']),
+  economy('USM2', 'US M2 money supply, $B', 'M2SL', ['m2', 'money', 'liquidity'], true),
+  economy('T10Y2Y', 'US 10-year minus 2-year Treasury spread, %', 'T10Y2Y', ['spread', 'curve', 'inversion']),
+  economy('VIX', 'CBOE Volatility Index', 'VIXCLS', ['volatility', 'fear']),
+  economy('USDBROAD', 'US dollar index, broad trade-weighted', 'DTWEXBGS', ['dxy', 'dollar', 'usd', 'dolar']),
 ];
 
 export function indexInfo(id: string) {
@@ -73,8 +92,11 @@ export const indexFred = (id: string) => indexInfo(id)?.fred ?? null;
 
 export const indexPerp = (id: string) => indexInfo(id)?.perp ?? null;
 
+export const indexMonthly = (id: string) => !!indexInfo(id)?.monthly;
+
 // How each stand-in gets its numbers, said briefly next to its name.
-export const indexNote = (i: IndexInfo) => (i.perp ? 'Perp proxy' : i.etf ? 'ETF-based' : 'Daily, FRED');
+export const indexNote = (i: IndexInfo) =>
+  i.perp ? 'Perp proxy' : i.etf ? 'ETF-based' : i.monthly ? 'Monthly, FRED' : 'Daily, FRED';
 
 // The clock a symbol's days follow. Perps trade around the clock on UTC days; ETF-based indices follow New York.
 export function marketZone(id: string): ExchangeZone {
@@ -84,7 +106,7 @@ export function marketZone(id: string): ExchangeZone {
 
 export function indexSymbol(i: IndexInfo): SymbolInfo {
   const etf = i.etf && `≈ ${parseSymbol(i.etf.symbol).ticker} × ${i.etf.scale}`;
-  const source = !i.perp ? 'daily close, Federal Reserve' : i.fred ? 'live perp, FRED history' : 'live perp';
+  const source = i.perp ? (i.fred ? 'live perp, FRED history' : 'live perp') : i.monthly ? 'monthly, FRED' : 'daily, FRED';
   return {
     id: symbolId(INDEX_EXCHANGE, i.ticker),
     ticker: i.ticker,

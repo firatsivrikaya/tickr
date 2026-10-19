@@ -52,6 +52,7 @@ const OFFICIAL: Record<IndexInfo['kind'], string> = {
   forex: 'interbank rate',
   rate: 'Treasury yield',
   crypto: 'index',
+  economy: 'figure',
 };
 
 const FLASH_UP = 'rgba(38, 182, 127, 0.28)';
@@ -496,7 +497,7 @@ export class Watchlist {
     if (index) {
       el.title = index.perp || index.etf
         ? `${index.name} · ${indexNote(index).toLowerCase()}, not the official ${OFFICIAL[index.kind]}`
-        : `${index.name}: the official daily close from the Federal Reserve (FRED)`;
+        : `${index.name}: official ${index.monthly ? 'monthly' : 'daily'} data from FRED (Federal Reserve Bank of St. Louis)`;
     }
     if (market === 'us') {
       const badge = Object.assign(document.createElement('span'), { className: 'badge', title: exchange });

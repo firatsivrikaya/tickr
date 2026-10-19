@@ -1,4 +1,5 @@
-import { indexEtf, indexFred, indexPerp, marketZone, searchIndices } from './indices.ts';
+import { indexEtf, indexFred, indexMonthly, indexPerp, marketZone, searchIndices } from './indices.ts';
+import { intervalUnit } from './intervals.ts';
 import { isIntraday } from './regularHours.ts';
 import type { SymbolInfo } from './symbols.ts';
 import {
@@ -77,6 +78,7 @@ export class IndexFeed implements DataFeed {
   }
 
   supportsInterval(symbol: string, interval: Interval) {
+    if (indexMonthly(symbol) && intervalUnit(interval) !== 'M') return false;
     const etf = indexEtf(symbol);
     const feed = etf ? this.stocks : indexPerp(symbol) || !indexFred(symbol) ? this.perps : this.rates;
     return feed?.supportsInterval?.(etf?.symbol ?? symbol, interval) ?? true;

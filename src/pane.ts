@@ -296,10 +296,13 @@ export class Pane {
     clearTimeout(this.retryTimer);
     this.retryTimer = undefined;
     if (!retrying) this.retryDelay = RETRY_MIN_MS;
-    // A daily-only series (like a FRED rate) opened on an intraday interval moves to daily instead of showing nothing.
-    if (!(this.host.feed.supportsInterval?.(this.settings.symbol, this.settings.interval) ?? true)) {
-      if (this.host.feed.supportsInterval?.(this.settings.symbol, '1d')) {
-        this.settings.interval = '1d';
+    // A daily or monthly series (FRED's) opened on an interval it doesn't have moves to one it has instead of showing
+    // nothing.
+    const { feed } = this.host;
+    if (!(feed.supportsInterval?.(this.settings.symbol, this.settings.interval) ?? true)) {
+      const fallback = (['1d', '1M'] as const).find((i) => feed.supportsInterval?.(this.settings.symbol, i));
+      if (fallback) {
+        this.settings.interval = fallback;
         this.host.persist();
       }
     }

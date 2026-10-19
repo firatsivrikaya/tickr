@@ -221,19 +221,33 @@ export function createIndexApi(fetchFn?: typeof fetch, rates = new FredRates(fet
   };
 }
 
-// Prices for index alerts: perps from the shared stream, ETF-based indices from the stock hub, scaled.
+// Prices for index alerts: perps from the shared stream, ETF-based indices from the stock hub, scaled, and FRED
+// series as each new value is published.
 export class IndexPrices implements PriceSource {
   private readonly stream: HyperliquidStream;
   private readonly hub: StockHub | null;
   private readonly onPrice: PriceListener;
+  private readonly rates: FredRates;
   private stops: (() => void)[] = [];
   private etfs: HubPrices | null = null;
   private key = '';
 
-  constructor(stream: HyperliquidStream, hub: StockHub | null, onPrice: PriceListener) {
+  constructor(stream: HyperliquidStream, hub: StockHub | null, onPrice: PriceListener, rates = new FredRates()) {
     this.stream = stream;
     this.hub = hub;
     this.onPrice = onPrice;
+    this.rates = rates;
+  }
+
+  private pollFred(id: string, series: string) {
+    const poll = () =>
+      void this.rates
+        .bars(series)
+        .then((bars) => this.onPrice(id, bars[bars.length - 1].c))
+        .catch(() => {});
+    poll();
+    const timer = setInterval(poll, FRED_TTL);
+    return () => clearInterval(timer);
   }
 
   setSymbols(ids: string[]) {
@@ -244,8 +258,10 @@ export class IndexPrices implements PriceSource {
     const etfs = new Map<string, { id: string; scale: number }>();
     for (const id of ids) {
       const etf = indexEtf(id);
+      const series = indexFred(id);
       if (etf) etfs.set(etf.symbol, { id, scale: etf.scale });
       else if (isPerpIndex(tickerOf(id))) this.stops.push(this.stream.quotes(tickerOf(id), (q) => this.onPrice(id, q.p)));
+      else if (series) this.stops.push(this.pollFred(id, series));
     }
     if (etfs.size && this.hub) {
       this.etfs = new HubPrices(this.hub, (etfId, price) => {

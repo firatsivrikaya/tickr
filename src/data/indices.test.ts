@@ -29,11 +29,14 @@ describe('index symbols', () => {
   it('are found by ticker, CFD-style alias or name, ignoring punctuation', () => {
     expect(tickers('us100')).toEqual(['NDX']);
     expect(tickers('nasdaq')).toEqual(['NDX']);
-    expect(tickers('s&p')).toEqual(['SPX']);
+    expect(tickers('s&p')).toEqual(['SPX', 'T10Y2Y']);
     expect(tickers('SP500')).toEqual(['SPX']);
     expect(tickers('jp225')).toEqual(['N225']);
     expect(tickers('russell')).toEqual(['RUT']);
-    expect(tickers('US')).toEqual(['NDX', 'SPX', 'DJI', 'RUT', 'WTI', 'EURUSD', 'GBPUSD', 'USDJPY', 'US02Y', 'US10Y', 'US30Y']);
+    expect(tickers('US')).toEqual([
+      ...['NDX', 'SPX', 'DJI', 'RUT', 'WTI', 'EURUSD', 'GBPUSD', 'USDJPY', 'US02Y', 'US10Y', 'US30Y'],
+      ...['USCPI', 'USUR', 'USM2', 'T10Y2Y', 'USDBROAD'],
+    ]);
     expect(tickers('spx500')).toEqual(['SPX']);
     expect(tickers('  ')).toEqual([]);
     expect(tickers('aapl')).toEqual([]);
@@ -48,8 +51,8 @@ describe('index symbols', () => {
     expect(tickers('eurusd')).toEqual(['EURUSD']);
     expect(tickers('yen')).toEqual(['USDJPY']);
     expect(tickers('kospi')).toEqual(['KS200']);
-    expect(tickers('us10y')).toEqual(['US10Y']);
-    expect(tickers('treasury')).toEqual(['US02Y', 'US10Y', 'US30Y']);
+    expect(tickers('us10y')).toEqual(['US10Y', 'T10Y2Y']);
+    expect(tickers('treasury')).toEqual(['US02Y', 'US10Y', 'US30Y', 'T10Y2Y']);
     expect(tickers('btc.d')).toEqual(['BTCD']);
     expect(tickers('total2')).toEqual(['TOTAL2']);
     const tenYear = searchIndices('us10y')[0];
@@ -58,6 +61,17 @@ describe('index symbols', () => {
     expect(indexFred('INDEX:US10Y')).toBe('DGS10');
     expect(indexPerp('INDEX:US10Y')).toBe('para:10Y');
     expect(indexFred('INDEX:BRENT')).toBeNull();
+  });
+
+  it('include economic series from FRED', () => {
+    expect(tickers('cpi')).toEqual(['USCPI']);
+    expect(tickers('inflation')).toEqual(['USCPI']);
+    expect(tickers('vix')).toEqual(['VIX']);
+    expect(tickers('dxy')).toEqual(['USDBROAD']);
+    const cpi = searchIndices('cpi')[0];
+    expect(cpi.name).toBe('US consumer price index (CPI-U) · monthly, FRED');
+    expect(cpi.note).toBe('Monthly, FRED');
+    expect(searchIndices('vix')[0].note).toBe('Daily, FRED');
   });
 
   it('keep time like the market behind them', () => {

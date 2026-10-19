@@ -42,7 +42,8 @@ export function createApp(options: AppOptions) {
   const indexStream = new HyperliquidStream();
   const rates = new FredRates();
   const indexApi = createIndexApi(undefined, rates);
-  const indexPrices = (hub: StockHub | null) => (onPrice: PriceListener) => new IndexPrices(indexStream, hub, onPrice);
+  const indexPrices = (hub: StockHub | null) => (onPrice: PriceListener) =>
+    new IndexPrices(indexStream, hub, onPrice, rates);
   const push = new PushService(options.dataDir, options.pushContact);
   const initialUs = usPrices(stocks.hub);
   const alerts = new AlertService({
