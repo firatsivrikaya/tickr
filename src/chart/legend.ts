@@ -38,13 +38,17 @@ export class Legend {
   private readonly root: HTMLDivElement;
   private readonly header: HTMLDivElement;
   private readonly stack: HTMLDivElement;
+  private readonly fold: HTMLButtonElement;
   private readonly rows = new Map<string, RowElements>();
   private headerKey = '';
+  private foldKey = '';
+  collapsed = false;
 
   constructor(
     container: HTMLElement,
     onAction: (uid: string, action: LegendAction, x: number, y: number) => void,
     onContextMenu: (uid: string, x: number, y: number) => void,
+    onCollapse: (collapsed: boolean) => void,
   ) {
     this.root = document.createElement('div');
     this.root.className = 'legend';
@@ -52,9 +56,16 @@ export class Legend {
     this.header.className = 'lg-header';
     this.stack = document.createElement('div');
     this.stack.className = 'lg-stack';
-    this.root.append(this.header, this.stack);
+    this.fold = document.createElement('button');
+    this.fold.className = 'lg-fold';
+    this.fold.hidden = true;
+    this.root.append(this.header, this.stack, this.fold);
     container.appendChild(this.root);
 
+    this.fold.addEventListener('click', () => {
+      this.setCollapsed(!this.collapsed);
+      onCollapse(this.collapsed);
+    });
     this.root.addEventListener('click', (e) => {
       const button = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-act]');
       const uid = button?.closest<HTMLElement>('[data-uid]')?.dataset.uid;
@@ -110,6 +121,28 @@ export class Legend {
       if (el !== order) this.stack.insertBefore(el, order);
       order = el.nextElementSibling;
     }
+    this.renderFold();
+  }
+
+  setCollapsed(collapsed: boolean) {
+    this.collapsed = collapsed;
+    this.root.classList.toggle('collapsed', collapsed);
+    this.renderFold();
+  }
+
+  private renderFold() {
+    const count = this.stack.childElementCount;
+    const key = `${count}|${this.collapsed}`;
+    if (key === this.foldKey) return;
+    this.foldKey = key;
+    this.fold.hidden = count === 0;
+    const label = this.collapsed ? `Show indicators (${count})` : 'Hide indicators';
+    this.fold.title = label;
+    this.fold.setAttribute('aria-label', label);
+    this.fold.setAttribute('aria-expanded', String(!this.collapsed));
+    this.fold.innerHTML =
+      `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${this.collapsed ? 'M4 6l4 4 4-4' : 'M4 10l4-4 4 4'}"/></svg>` +
+      (this.collapsed ? `<span>${count}</span>` : '');
   }
 
   private createRow(uid: string): RowElements {

@@ -129,6 +129,10 @@ export class Pane {
       },
       onCrosshair: (time) => host.onCrosshair(this, time),
       onExtendedHoursToggle: () => this.setExtendedHours(!this.settings.showExtendedHours),
+      onLegendCollapse: (collapsed) => {
+        this.settings.legendCollapsed = collapsed;
+        host.persist();
+      },
     });
     this.replay = new Replay(this.root.querySelector<HTMLElement>('.replay-bar')!, {
       snapshot: () => this.chart.candlesSnapshot(),
@@ -149,6 +153,7 @@ export class Pane {
     });
     this.chart.setChartType(settings.chartType);
     this.chart.setScaleMode(settings.scaleMode);
+    this.chart.setLegendCollapsed(settings.legendCollapsed);
     this.chart.setIndicators(settings.indicators);
   }
 

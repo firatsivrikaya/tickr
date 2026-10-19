@@ -106,6 +106,7 @@ export interface ChartCallbacks {
   onHistoryChange?: (canUndo: boolean, canRedo: boolean) => void;
   onExtendedHoursToggle?: () => void;
   onAlertBell?: (drawingId: string) => void;
+  onLegendCollapse?: (collapsed: boolean) => void;
 }
 
 interface ActiveIndicator {
@@ -295,6 +296,7 @@ export class Chart {
       container,
       (uid, action, x, y) => this.callbacks.onIndicatorAction?.(uid, action, x, y),
       (uid, x, y) => this.callbacks.onIndicatorAction?.(uid, 'more', x, y),
+      (collapsed) => this.callbacks.onLegendCollapse?.(collapsed),
     );
     container.appendChild(this.corner);
     const ctx = this.canvas.getContext('2d');
@@ -2129,6 +2131,10 @@ export class Chart {
     return { x: this.time.x(idx), text, w: this.ctx.measureText(text).width + 16 };
   }
 
+  setLegendCollapsed(collapsed: boolean) {
+    this.legend.setCollapsed(collapsed);
+  }
+
   private updateLegend() {
     const { header, rows } = this.legendData();
     this.legend.setHeader(header);
@@ -2222,6 +2228,7 @@ export class Chart {
       for (const row of rows) {
         const parts = [{ text: row.label, color: this.theme.textMuted }, ...(row.hidden ? [] : row.values)];
         if (row.top === undefined) {
+          if (this.legend.collapsed) continue;
           write(parts, 10, y);
           y += 18;
         } else {
