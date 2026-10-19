@@ -1,7 +1,7 @@
 import { fetchFutures } from './binanceFutures.ts';
 import { startBinanceScreener } from './binanceScreener.ts';
 import { BinanceStreams } from './binanceStreams.ts';
-import type { ScreenerListener } from './screener';
+import type { ScreenerListener } from './screener.ts';
 import { CRYPTO_EXCHANGE, symbolId, tickerOf, type Market, type SymbolInfo } from './symbols.ts';
 import {
   FeedError,

@@ -1,5 +1,5 @@
-import type { Calendar, Interval } from '../data/intervals';
-import type { Candle, DerivativeKind, DerivativePoint, ExchangeZone } from '../data/types';
+import type { Calendar, Interval } from '../data/intervals.ts';
+import type { Candle, DerivativeKind, DerivativePoint, ExchangeZone } from '../data/types.ts';
 import { repeatHue } from './hue.ts';
 import {
   Alma,

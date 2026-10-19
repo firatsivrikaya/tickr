@@ -1,4 +1,4 @@
-import type { Candle } from '../data/types';
+import type { Candle } from '../data/types.ts';
 import type { ComputeContext, IndicatorDef, Input, Params, ScriptDrawings, Study, StudyBar } from '../indicators/registry.ts';
 import { build, type InputSpec, type Program } from './compile.ts';
 import { PineSyntaxError } from './lexer.ts';

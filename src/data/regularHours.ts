@@ -1,5 +1,5 @@
 import { intervalMs, intervalUnit, type Interval } from './intervals.ts';
-import type { Candle, TradingSession } from './types';
+import type { Candle, TradingSession } from './types.ts';
 
 export const isIntraday = (interval: Interval) => 'smh'.includes(intervalUnit(interval));
 

@@ -1,4 +1,4 @@
-import type { Candle } from '../data/types';
+import type { Candle } from '../data/types.ts';
 import type { StrategyMetrics, StrategyReport, StrategyTrade } from '../indicators/registry.ts';
 
 export interface StrategyConfig {

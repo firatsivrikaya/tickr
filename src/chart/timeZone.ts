@@ -1,5 +1,5 @@
 import { newYorkOffset } from '../data/sessions.ts';
-import type { ExchangeZone } from '../data/types';
+import type { ExchangeZone } from '../data/types.ts';
 
 export type ZoneId = ExchangeZone | 'local';
 export type ZonePreference = 'exchange' | 'local' | 'utc';

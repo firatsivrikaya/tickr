@@ -1,6 +1,6 @@
 import { baseInterval, intervalLabel, intervalMs, periodStart, type Calendar, type Interval } from './intervals.ts';
-import type { ScreenerListener } from './screener';
-import type { Market, SymbolInfo } from './symbols';
+import type { ScreenerListener } from './screener.ts';
+import type { Market, SymbolInfo } from './symbols.ts';
 import { isIntraday, regularBase, resampleRegular, sessionBucket } from './regularHours.ts';
 import {
   FeedError,

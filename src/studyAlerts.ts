@@ -2,7 +2,7 @@ import { REPEAT_COOLDOWN_MS, seriesTriggered, type Alert, type AlertStudy } from
 import { intervalMs } from './data/intervals.ts';
 import { newYorkDay, utcDay } from './data/sessions.ts';
 import { marketZone } from './data/indices.ts';
-import type { Candle, ConnectionState, DataFeed } from './data/types';
+import type { Candle, ConnectionState, DataFeed } from './data/types.ts';
 import { indicatorById, type IndicatorDef, type Study } from './indicators/registry.ts';
 
 export type BarFeed = Pick<DataFeed, 'fetchCandles' | 'subscribeCandles'>;

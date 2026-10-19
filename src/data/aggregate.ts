@@ -1,5 +1,5 @@
 import { NEW_YORK_CALENDAR, intervalMs, intervalUnit, periodStart, type Interval } from './intervals.ts';
-import type { Candle } from './types';
+import type { Candle } from './types.ts';
 
 export class TradeAggregator {
   private bar: Candle | null;

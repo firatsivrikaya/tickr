@@ -1,4 +1,4 @@
-import type { Candle } from '../data/types';
+import type { Candle } from '../data/types.ts';
 
 export interface Kernel {
   step(x: number, commit: boolean): number;

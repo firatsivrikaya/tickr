@@ -1,4 +1,4 @@
-import type { ConnectionState } from './types';
+import type { ConnectionState } from './types.ts';
 
 // Binance allows 1024 streams per connection and 5 messages a second from the client, so subscriptions are batched
 // and sent at most every 250 ms.

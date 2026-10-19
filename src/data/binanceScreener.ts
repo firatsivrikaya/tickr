@@ -1,6 +1,6 @@
 import { rangePosition, splitPair, type ScreenerListener, type ScreenerRow } from './screener.ts';
 import { CRYPTO_EXCHANGE, symbolId } from './symbols.ts';
-import type { ConnectionState } from './types';
+import type { ConnectionState } from './types.ts';
 
 export const SCREENER_QUOTES = [
   'USDT', 'USDC', 'FDUSD', 'TUSD', 'BUSD', 'USDP', 'USD1', 'DAI', 'BTC', 'ETH', 'BNB', 'SOL', 'XRP', 'DOGE', 'TRX',

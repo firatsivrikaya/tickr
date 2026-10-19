@@ -1,6 +1,6 @@
-import type { Interval } from './intervals';
-import type { ScreenerListener } from './screener';
-import type { Market, SymbolInfo } from './symbols';
+import type { Interval } from './intervals.ts';
+import type { ScreenerListener } from './screener.ts';
+import type { Market, SymbolInfo } from './symbols.ts';
 
 export type { Interval };
 

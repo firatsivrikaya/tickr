@@ -1,4 +1,4 @@
-import type { ConnectionState } from './types';
+import type { ConnectionState } from './types.ts';
 
 export interface ScreenerRow {
   id: string;
