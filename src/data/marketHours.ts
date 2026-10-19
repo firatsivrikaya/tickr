@@ -25,6 +25,7 @@ export interface ExtendedQuote {
   price: number;
   change: number;
   changePct: number;
+  delayed?: boolean;
 }
 
 // The extended-hours price to show beside a regular-hours chart, as other platforms do: a pre-market trade measured
@@ -36,9 +37,9 @@ export function extendedQuote(sessions: TradingSession[], ticker: Ticker, now: n
   const session = sessions.find((s) => s.preOpen <= at && at < s.postClose);
   if (!session) return null;
   if (at < session.open) {
-    return { label: 'Pre-market', price: ticker.price, change: ticker.change, changePct: ticker.changePct };
+    return { label: 'Pre-market', price: ticker.price, change: ticker.change, changePct: ticker.changePct, delayed: ticker.delayed };
   }
   if (at < session.close || ticker.regularClose === undefined || ticker.regularClose <= 0) return null;
   const change = ticker.price - ticker.regularClose;
-  return { label: 'After hours', price: ticker.price, change, changePct: (change / ticker.regularClose) * 100 };
+  return { label: 'After hours', price: ticker.price, change, changePct: (change / ticker.regularClose) * 100, delayed: ticker.delayed };
 }

@@ -545,13 +545,13 @@ function renderMarket() {
   extEl.hidden = !ext;
   if (!ext) return;
   const sign = ext.change >= 0 ? '+' : '';
-  extEl.firstElementChild!.textContent = `${ext.label} ${formatPrice(ext.price, pricePrecision(ext.price))}`;
+  extEl.firstElementChild!.textContent = `${ext.label}${ext.delayed ? ' (15 min)' : ''} ${formatPrice(ext.price, pricePrecision(ext.price))}`;
   const pct = extEl.querySelector('b')!;
   pct.textContent = `${sign}${ext.changePct.toFixed(2)}%`;
   pct.className = ext.change >= 0 ? 'up' : 'down';
   extEl.title = `${ext.label}: ${sign}${formatPrice(ext.change, pricePrecision(ext.price))} (${sign}${ext.changePct.toFixed(2)}%) from the ${
     ext.label === 'Pre-market' ? 'previous' : 'regular'
-  } close`;
+  } close${ext.delayed ? '. IEX had no trade, so this is the full market 15 minutes ago' : ''}`;
 }
 setInterval(renderMarket, 30_000);
 

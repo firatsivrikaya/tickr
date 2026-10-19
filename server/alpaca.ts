@@ -133,6 +133,15 @@ export function mergeRecent(history: WireBar[], recent: WireBar[]): WireBar[] {
 
 // Change is measured for the session of the latest trade, as traders expect: over a weekend Friday's move stays
 // on screen, and only a trade on a new day (pre-market included) starts measuring from the last close.
+// The delayed full-market trade, when it is newer than the live IEX one.
+export function mergeDelayed(live: RawSnapshot, delayed: RawSnapshot | undefined) {
+  const trade = delayed?.latestTrade;
+  if (!trade) return null;
+  const t = Date.parse(trade.t);
+  const liveT = live.latestTrade ? Date.parse(live.latestTrade.t) : -Infinity;
+  return t > liveT ? { p: trade.p, t } : null;
+}
+
 export function previousClose(snapshot: RawSnapshot, now: number) {
   const daily = snapshot.dailyBar;
   if (!daily) return snapshot.prevDailyBar?.c ?? NaN;
@@ -354,13 +363,21 @@ export class AlpacaClient {
     const now = Date.now();
     const out: WireQuote[] = [];
     const feed = await this.snapshotFeed(now);
+    // Before the open and after the close almost no single stock trades on IEX (big ETFs do), so its last trade is
+    // the 4 pm close while the stock trades on elsewhere. The full market, 15 minutes late, fills that in.
+    const extended = feed === 'iex' && this.extendedPart(now) !== undefined;
     for (let i = 0; i < tickers.length; i += SNAPSHOT_BATCH) {
-      const query = new URLSearchParams({ symbols: tickers.slice(i, i + SNAPSHOT_BATCH).join(','), feed });
-      const snapshots = await this.get<Record<string, RawSnapshot>>(`${this.config.dataUrl}/v2/stocks/snapshots?${query}`);
+      const symbols = tickers.slice(i, i + SNAPSHOT_BATCH).join(',');
+      const fetch = (f: string) =>
+        this.get<Record<string, RawSnapshot>>(`${this.config.dataUrl}/v2/stocks/snapshots?${new URLSearchParams({ symbols, feed: f })}`);
+      const [snapshots, delayed] = await Promise.all([fetch(feed), extended ? fetch('delayed_sip').catch(() => null) : null]);
       for (const [s, snap] of Object.entries(snapshots)) {
-        const p = snap.latestTrade?.p ?? snap.dailyBar?.c;
-        const t = snap.latestTrade ? Date.parse(snap.latestTrade.t) : undefined;
-        if (p !== undefined) out.push({ s, p, pc: previousClose(snap, now), rc: snap.dailyBar?.c, t, x: this.extendedPart(t) });
+        const late = mergeDelayed(snap, delayed?.[s]);
+        const p = late?.p ?? snap.latestTrade?.p ?? snap.dailyBar?.c;
+        const t = late?.t ?? (snap.latestTrade ? Date.parse(snap.latestTrade.t) : undefined);
+        if (p === undefined) continue;
+        const rc = late ? (delayed?.[s]?.dailyBar?.c ?? snap.dailyBar?.c) : snap.dailyBar?.c;
+        out.push({ s, p, pc: previousClose(snap, now), rc, t, x: this.extendedPart(t), ...(late ? { dl: 1 as const } : {}) });
       }
     }
     return out;

@@ -302,7 +302,7 @@ export class Chart {
   private selectedId: string | null = null;
   private reportedSelection: string | null = null;
   private tradeLines: TradeLine[] = [];
-  private extendedPrice: { price: number; phase: 'pre' | 'post' } | null = null;
+  private extendedPrice: { price: number; phase: 'pre' | 'post'; delayed: boolean } | null = null;
   private readonly reportedView = { from: NaN, to: NaN };
   private reportedCrosshair: number | null = null;
   private hoverHit: { drawing: Drawing; handle: Handle } | null = null;
@@ -1155,9 +1155,9 @@ export class Chart {
   }
 
   // The latest pre-market or after-hours price, shown on the price scale while those bars are not on the chart.
-  setExtendedPrice(quote: { price: number; phase: 'pre' | 'post' } | null) {
+  setExtendedPrice(quote: { price: number; phase: 'pre' | 'post'; delayed: boolean } | null) {
     const was = this.extendedPrice;
-    if (was === quote || (was && quote && was.price === quote.price && was.phase === quote.phase)) return;
+    if (was === quote || (was && quote && was.price === quote.price && was.phase === quote.phase && was.delayed === quote.delayed)) return;
     this.extendedPrice = quote;
     this.invalidate();
   }
@@ -2276,16 +2276,28 @@ export class Chart {
         continue;
       }
       const tip = scale.y(m.price) + dir * 6;
+      // A marker with text is a label pointing at its price (Buy, Sell); one without, a small triangle.
+      if (m.text && showText) {
+        const w = ctx.measureText(m.text).width + 10;
+        const h = 17;
+        const top = dir > 0 ? tip + 4 : tip - 4 - h;
+        ctx.moveTo(x, tip);
+        ctx.lineTo(x + 4, tip + dir * 4);
+        ctx.lineTo(x - 4, tip + dir * 4);
+        ctx.closePath();
+        ctx.roundRect(x - w / 2, top, w, h, 3);
+        ctx.fill();
+        ctx.fillStyle = inkOn(toHexColor(m.color));
+        ctx.textBaseline = 'middle';
+        ctx.fillText(m.text, x, top + h / 2 + 0.5);
+        continue;
+      }
       const base = tip + dir * size * 1.6;
       ctx.moveTo(x, tip);
       ctx.lineTo(x - size, base);
       ctx.lineTo(x + size, base);
       ctx.closePath();
       ctx.fill();
-      if (m.text && showText) {
-        ctx.textBaseline = dir < 0 ? 'bottom' : 'top';
-        ctx.fillText(m.text, x, base + dir * 3);
-      }
     }
   }
 
@@ -2564,10 +2576,13 @@ export class Chart {
       }
     }
     const ext = this.extendedPrice;
-    const ey = ext ? this.main.y(ext.price) : NaN;
-    if (ext && ey >= this.main.top && ey <= this.main.top + this.main.height) {
+    const at = ext ? this.main.y(ext.price) : NaN;
+    if (ext && at >= this.main.top && at <= this.main.top + this.main.height) {
       const color = ext.phase === 'pre' ? theme.preMarket : theme.postMarket;
-      const label = ext.phase === 'pre' ? 'Pre' : 'Post';
+      const label = `${ext.phase === 'pre' ? 'Pre' : 'Post'}${ext.delayed ? ' · 15m' : ''}`;
+      // Close to the last price, its tag would hide that one's, so it steps aside to the side its price lies on.
+      const yLast = last ? this.main.y(last.close) : NaN;
+      const ey = Math.abs(at - yLast) < AXIS_TAG_H ? yLast + (at < yLast || (at === yLast && ext.price >= last!.close) ? -AXIS_TAG_H : AXIS_TAG_H) : at;
       this.axisTag(this.mainLabel(ext.price), ey, color, '#fff');
       const { ctx } = this;
       ctx.font = FONT;
@@ -2632,7 +2647,7 @@ export class Chart {
 
   private axisTag(text: string, y: number, bg: string, fg: string) {
     const { ctx } = this;
-    const h = 18;
+    const h = AXIS_TAG_H;
     const top = Math.round(y - h / 2);
     ctx.fillStyle = bg;
     ctx.fillRect(this.plotW + 1, top, this.axisW - 1, h);
@@ -3454,6 +3469,13 @@ function extend(s: RunnerSeries, from: number, to: number, lo: number, hi: numbe
   return [lo, hi];
 }
 
+// inkOn reads #rrggbb; marker colours can also come as rgb()/rgba() from scripts.
+function toHexColor(color: string) {
+  if (/^#[0-9a-f]{6}$/i.test(color)) return color;
+  const rgb = /rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/i.exec(color);
+  return rgb ? `#${rgb.slice(1, 4).map((v) => Number(v).toString(16).padStart(2, '0')).join('')}` : '#000000';
+}
+const AXIS_TAG_H = 18;
 const sameStart = (a: Candle, b: Candle) => a.time === b.time && a.open === b.open;
 const sameBar = (a: Candle, b: Candle) =>
   sameStart(a, b) && a.close === b.close && a.high === b.high && a.low === b.low && a.volume === b.volume;

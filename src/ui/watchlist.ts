@@ -578,7 +578,7 @@ export class Watchlist {
     if (t.extended) {
       const tag = Object.assign(document.createElement('small'), { className: 'ext-tag', textContent: t.extended === 'pre' ? 'PM' : 'AH' });
       row.price.replaceChildren(tag, value);
-      row.price.title = t.extended === 'pre' ? 'Pre-market price' : 'After-hours price';
+      row.price.title = `${t.extended === 'pre' ? 'Pre-market' : 'After-hours'} price${t.delayed ? ', 15 minutes delayed' : ''}`;
     } else {
       row.price.textContent = value;
       row.price.removeAttribute('title');

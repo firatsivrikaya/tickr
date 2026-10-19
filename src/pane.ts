@@ -617,7 +617,9 @@ export class Pane {
     this.unwatchExtended = this.host.feed.subscribeTickers([symbol], (t) => {
       if (t.symbol !== symbol) return;
       const quote = extendedQuote(sessions, t, Date.now());
-      this.chart.setExtendedPrice(quote && { price: quote.price, phase: quote.label === 'Pre-market' ? 'pre' : 'post' });
+      this.chart.setExtendedPrice(
+        quote && { price: quote.price, phase: quote.label === 'Pre-market' ? 'pre' : 'post', delayed: !!quote.delayed },
+      );
     });
   }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inSession, mergeRecent, previousClose, sessionPart, toSession } from './alpaca.ts';
+import { inSession, mergeDelayed, mergeRecent, previousClose, sessionPart, toSession } from './alpaca.ts';
 import { allocate, pollInterval, type Listener } from './hub.ts';
 
 const listener = (chart: string[], watch: string[]): Listener => ({ chart: new Set(chart), watch: new Set(watch), send: () => {} });
@@ -97,5 +97,16 @@ describe('session part of a trade', () => {
     expect(sessionPart(days, Date.parse('2026-10-16T13:30:00Z'))).toBe('regular');
     expect(sessionPart(days, Date.parse('2026-10-16T20:00:00Z'))).toBe('post');
     expect(sessionPart(days, Date.parse('2026-10-17T00:00:00Z'))).toBeNull();
+  });
+});
+
+describe('after-hours prices from the delayed full market', () => {
+  const live = { latestTrade: { p: 262.5, t: '2026-10-19T19:59:59Z' } };
+  it('takes the delayed trade when it is newer than the last IEX trade', () => {
+    expect(mergeDelayed(live, { latestTrade: { p: 262.53, t: '2026-10-19T20:15:57Z' } })).toEqual({ p: 262.53, t: Date.parse('2026-10-19T20:15:57Z') });
+  });
+  it('keeps the IEX trade when it is the newer one, or nothing came back', () => {
+    expect(mergeDelayed(live, { latestTrade: { p: 262.4, t: '2026-10-19T19:50:00Z' } })).toBeNull();
+    expect(mergeDelayed(live, undefined)).toBeNull();
   });
 });

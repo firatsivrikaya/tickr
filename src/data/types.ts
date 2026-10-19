@@ -23,6 +23,8 @@ export interface Ticker {
   time?: number;
   // Set when the price is from pre-market or after-hours trading.
   extended?: 'pre' | 'post';
+  // The price is 15 minutes old: the full market's, where the live feed had no trade.
+  delayed?: boolean;
 }
 
 export type ConnectionState = 'connecting' | 'open' | 'closed';

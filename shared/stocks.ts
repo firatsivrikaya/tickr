@@ -24,6 +24,8 @@ export interface WireQuote {
   t?: number;
   // Set when the latest trade was pre-market or after hours.
   x?: 'pre' | 'post';
+  // Set when the price comes from the full market 15 minutes late rather than IEX live.
+  dl?: 1;
 }
 
 // One trading day in New York local time: date, then pre-market start, regular open, regular close and
