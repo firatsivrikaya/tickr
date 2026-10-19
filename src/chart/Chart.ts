@@ -120,6 +120,13 @@ export interface DataWindow {
   sections: { label: string; hidden: boolean; rows: DataRow[] }[];
 }
 
+// A drawing's alert marker. `price` puts it on the level the alert watches, for alerts on one of several lines.
+export interface AlertBell {
+  active: boolean;
+  title: string;
+  price?: number;
+}
+
 export interface ChartCallbacks {
   onNeedHistory?: () => void;
   onDrawingsChange?: (drawings: Drawing[]) => void;
@@ -239,7 +246,7 @@ export class Chart {
   private transient: Drawing | null = null;
   private magnet = false;
   private alertLines: AlertLine[] = [];
-  private bells = new Map<string, { active: boolean; title: string }>();
+  private bells = new Map<string, AlertBell>();
   private sessions: TradingSession[] | null = null;
   private zone: TimeZone = LOCAL_ZONE;
   private comparisons: Comparison[] = [];
@@ -820,7 +827,7 @@ export class Chart {
   }
 
   // Drawings that carry an alert get a bell; `active` false draws it muted (a paused alert).
-  setAlertBells(bells: Map<string, { active: boolean; title: string }>) {
+  setAlertBells(bells: Map<string, AlertBell>) {
     this.bells = bells;
     this.invalidate();
   }
@@ -2268,11 +2275,16 @@ export class Chart {
     if (!this.showDrawings || this.bells.size === 0) return null;
     const view = this.drawingView();
     for (const d of this.drawings) {
-      if (!this.bells.has(d.id)) continue;
-      const at = bellAnchor(view, d);
+      const at = d.hidden ? null : this.bellAt(view, d);
       if (at && Math.hypot(x - at[0], y - at[1]) <= 9) return d.id;
     }
     return null;
+  }
+
+  private bellAt(view: DrawingView, d: Drawing): [number, number] | null {
+    const bell = this.bells.get(d.id);
+    const anchor = bell ? bellAnchor(view, d) : null;
+    return anchor && bell?.price !== undefined ? [anchor[0], view.y(bell.price) - 12] : anchor;
   }
 
   private drawBells(view: DrawingView) {
@@ -2280,7 +2292,7 @@ export class Chart {
     for (const d of this.drawings) {
       if (d.hidden) continue;
       const bell = this.bells.get(d.id);
-      const at = bell && bellAnchor(view, d);
+      const at = bell && this.bellAt(view, d);
       if (!bell || !at || at[1] < this.main.top || at[1] > this.main.top + this.main.height) continue;
       renderBell(this.ctx, at[0], at[1], bell.active ? this.theme.alert : this.theme.textMuted, this.theme.background);
     }

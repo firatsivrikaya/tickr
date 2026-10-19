@@ -20,6 +20,8 @@ export interface AlertLine {
   hours?: 'regular' | 'extended';
   daily?: boolean;
   drawingId?: string;
+  // Which of the drawing's lines, when it has several: a fib level, a position's target or stop.
+  part?: string;
   label: string;
 }
 
@@ -81,6 +83,7 @@ export const CONDITIONS: Record<AlertCondition, string> = {
 export const LINE_CONDITIONS: AlertCondition[] = ['cross', 'crossUp', 'crossDown', 'above', 'below'];
 export const CHANNEL_CONDITIONS: AlertCondition[] = ['exitChannel', 'enterChannel'];
 const LINE_LABEL = /^[\w ,.()-]{1,40}$/;
+const LINE_PART = /^[\w.:-]{1,24}$/;
 
 // Measures how far apart two moments are in trading time, the axis a chart lays bars out on.
 export interface TradingClock {
@@ -237,6 +240,7 @@ function isAlertLine(value: unknown): value is AlertLine {
     (l.hours === undefined || l.hours === 'regular' || l.hours === 'extended') &&
     (l.daily === undefined || typeof l.daily === 'boolean') &&
     (l.drawingId === undefined || (typeof l.drawingId === 'string' && l.drawingId.length <= 64)) &&
+    (l.part === undefined || (typeof l.part === 'string' && LINE_PART.test(l.part))) &&
     typeof l.label === 'string' &&
     LINE_LABEL.test(l.label)
   );

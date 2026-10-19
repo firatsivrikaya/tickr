@@ -821,6 +821,12 @@ function renderPosition(v: DrawingView, d: Position) {
 // Where an alert bell sits for a drawing: just past its last point, above the line.
 export function bellAnchor(v: DrawingView, d: Drawing): [number, number] | null {
   if (isPosition(d)) return [Math.min(v.width - 10, positionBox(v, d).right + 12), v.y(d.entry) - 12];
+  if (d.kind === 'hline') return [v.width - 80, v.y(d.price) - 12];
+  if (d.kind === 'hray') return [Math.min(v.width - 10, v.x(d.time) + 12), v.y(d.price) - 12];
+  if (isThreePoint(d)) {
+    const { x1, y1 } = points3(v, d);
+    return [Math.min(v.width - 10, x1 + 12), y1 - 12];
+  }
   if (!isTwoPoint(d)) return null;
   const x1 = v.x(d.t1);
   const x2 = v.x(d.t2);

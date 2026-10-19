@@ -1,9 +1,9 @@
 import './styles.css';
-import { CONDITIONS, studyText, type Alert, type AlertEvent, type AlertLine, type AlertStudy, type LineReach } from './alerts';
+import { CONDITIONS, studyText, type Alert, type AlertEvent, type AlertLine, type AlertStudy } from './alerts';
 import { AlertSync } from './alertSync';
 import { download } from './export';
 import { applyBackup, backupFileName, createBackup, parseBackup, takePendingRestore, undoBackup, type Backup } from './backup';
-import type { ChartContextInfo, ChartType } from './chart/Chart';
+import type { AlertBell, ChartContextInfo, ChartType } from './chart/Chart';
 import {
   DRAWING_COLORS,
   flipPosition,
@@ -13,7 +13,6 @@ import {
   styleable,
   type DashStyle,
   type Drawing,
-  type TwoPoint,
   type DrawingStyle,
   type Tool,
 } from './chart/drawings';
@@ -60,6 +59,7 @@ import {
 import { AlertsPanel } from './ui/alertsPanel';
 import { copyText, showContextMenu, type MenuItem } from './ui/contextMenu';
 import { lazy } from './ui/lazy';
+import { alertTargets, targetOf, type AlertTarget } from './drawingAlerts';
 import type { Command } from './ui/commandPalette';
 import { timeframesFor } from './indicators/timeframe';
 import { chime, desktopNotify, ensureNotificationPermission, toast, undoToast } from './ui/notify';
@@ -1383,43 +1383,34 @@ function drawingMenu(pane: Pane, d: Drawing): MenuItem[] {
       });
     }
   }
-  const lineAlert = d.kind in LINE_LABELS ? alerts.find((a) => a.line?.drawingId === d.id) : undefined;
-  if (d.kind in LINE_LABELS) {
-    items.push('separator', {
-      label: lineAlert ? 'Edit alert…' : 'Add alert…',
-      action: () => (lineAlert ? void editAlert(lineAlert.id) : void createLineAlert(pane, d as TwoPoint)),
+  const targets = alertTargets(d);
+  if (targets.length) items.push('separator');
+  for (const target of targets) {
+    const existing = alerts.find((a) => a.symbol === pane.symbol && a.line?.drawingId === d.id && a.line.part === target.part);
+    const on = targets.length > 1 ? ` on ${target.label}` : '';
+    items.push({
+      label: existing ? `Edit alert${on}…` : `Add alert${on}…`,
+      action: () => (existing ? void editAlert(existing.id) : void createLineAlert(pane, d, target)),
     });
   }
   items.push('separator', { label: 'Delete drawing', hint: 'Del', danger: true, action: () => chart.deleteDrawing(d.id) });
   return items;
 }
 
-const LINE_LABELS: Partial<Record<Drawing['kind'], string>> = {
-  trend: 'trend line',
-  ray: 'ray',
-  extended: 'extended line',
-  arrow: 'arrow',
-  channel: 'channel',
-};
-
-function lineFrom(pane: Pane, d: TwoPoint): AlertLine {
+function lineFrom(pane: Pane, d: Drawing, target: AlertTarget): AlertLine {
   return {
-    t1: d.t1,
-    p1: d.p1,
-    t2: d.t2,
-    p2: d.p2,
-    reach: d.kind === 'ray' ? 'ray' : d.kind === 'extended' ? 'extended' : 'segment',
-    offset: d.kind === 'channel' ? (d.offset ?? 0) : undefined,
+    ...target.shape,
     log: pane.chart.scaleMode === 'log' || undefined,
     hours: pane.sessions ? (pane.settings.showExtendedHours === false ? 'regular' : 'extended') : undefined,
     daily: intervalMs(pane.settings.interval) >= 86_400_000 || undefined,
     drawingId: d.id,
-    label: LINE_LABELS[d.kind]!,
+    part: target.part,
+    label: target.label,
   };
 }
 
-async function createLineAlert(pane: Pane, d: TwoPoint) {
-  const line = lineFrom(pane, d);
+async function createLineAlert(pane: Pane, d: Drawing, target: AlertTarget) {
+  const line = lineFrom(pane, d, target);
   const draft: Alert = { id: '', symbol: pane.symbol, condition: 'cross', price: 1, repeat: false, active: true, created: 0, line };
   const alert = await alertDialog.use((d) => d.open(pane.symbol, alertSync.levelOf(draft), undefined, line));
   if (!alert) return;
@@ -1433,14 +1424,13 @@ function followDrawings(symbol: string, drawings: Drawing[]) {
   let changed = false;
   const next = alerts.map((a) => {
     const d = a.symbol === symbol && a.line?.drawingId ? byId.get(a.line.drawingId) : undefined;
-    if (!d || !('t1' in d) || !a.line) return a;
-    const { t1, p1, t2, p2 } = d;
-    const offset = d.kind === 'channel' ? (d.offset ?? 0) : undefined;
-    const reach: LineReach = d.kind === 'ray' ? 'ray' : d.kind === 'extended' ? 'extended' : 'segment';
+    const target = d && a.line ? targetOf(d, a.line.part) : undefined;
+    if (!target || !a.line) return a;
+    const s = target.shape;
     const l = a.line;
-    if (l.t1 === t1 && l.p1 === p1 && l.t2 === t2 && l.p2 === p2 && l.offset === offset && l.reach === reach) return a;
+    if (l.t1 === s.t1 && l.p1 === s.p1 && l.t2 === s.t2 && l.p2 === s.p2 && l.offset === s.offset && l.reach === s.reach) return a;
     changed = true;
-    return { ...a, line: { ...l, t1, p1, t2, p2, offset, reach } };
+    return { ...a, line: { ...l, ...s, offset: s.offset } };
   });
   if (changed) setAlerts(next);
 }
@@ -1650,12 +1640,17 @@ function syncAlertLines() {
 }
 
 function alertBells(symbol: string) {
-  const bells = new Map<string, { active: boolean; title: string }>();
+  const bells = new Map<string, AlertBell>();
   for (const a of alerts) {
     const id = a.symbol === symbol ? a.line?.drawingId : undefined;
     if (!id || !a.line) continue;
-    const subject = a.line.offset !== undefined ? 'channel' : a.line.label;
-    bells.set(id, { active: a.active, title: `Alert: ${CONDITIONS[a.condition]} ${subject}${a.active ? '' : ' (paused)'}. Click to edit.` });
+    if (bells.get(id)?.active && !a.active) continue;
+    const subject = a.line.label;
+    bells.set(id, {
+      active: a.active,
+      title: `Alert: ${CONDITIONS[a.condition]} ${subject}${a.active ? '' : ' (paused)'}. Click to edit.`,
+      price: a.line.part && a.line.p1 === a.line.p2 ? a.line.p1 : undefined,
+    });
   }
   return bells;
 }

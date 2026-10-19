@@ -31,6 +31,7 @@ function parseAlerts(body: unknown): Alert[] {
       hours: line.hours,
       daily: line.daily,
       drawingId: line.drawingId,
+      part: line.part,
       label: line.label,
     },
     study: study && {

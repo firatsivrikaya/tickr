@@ -1,4 +1,4 @@
-import { Chart, type AlertLine, type ChartContextInfo, type ChartType } from './chart/Chart';
+import { Chart, type AlertBell, type AlertLine, type ChartContextInfo, type ChartType } from './chart/Chart';
 import type { Drawing, Tool } from './chart/drawings';
 import { formatCrosshairTime } from './chart/format';
 import { LOCAL_ZONE, UTC_ZONE, zoneById, type TimeZone, type ZonePreference } from './chart/timeZone';
@@ -73,7 +73,7 @@ export interface PaneHost {
   onReplayChange(pane: Pane): void;
   onSessions(pane: Pane): void;
   alertLines(symbol: string): AlertLine[];
-  alertBells(symbol: string): Map<string, { active: boolean; title: string }>;
+  alertBells(symbol: string): Map<string, AlertBell>;
   connectStocks(): void;
   searchSymbol(query: string): void;
   closePane(pane: Pane): void;
