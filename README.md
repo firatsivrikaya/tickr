@@ -58,6 +58,12 @@ All watchlists are stacked in the sidebar as collapsible sections; drag the side
 
 The **Screener** tab lists every crypto pair or US stock with price, change, dollar volume and where the price sits in the day's range, filtered by quote currency, list, text and volume. **+ Indicator** adds rules every row must pass, such as RSI above 70, price above EMA 200 or MACD above its signal, all on one timeframe you pick. Rows are checked in the background from the top down and refreshed every two minutes.
 
+## Paper trading
+
+The sidebar's **Trade** tab is a practice account that starts with $100,000. Buy or sell the chart's symbol with market, limit or stop orders, size them by quantity or by a share of your buying power, and add a take-profit and a stop-loss that go in once the order fills, each cancelling the other. Positions and resting orders show on the chart, with live profit and loss in the tab; **Close** exits a position at the market and **Reset…** starts over with any amount. There is no leverage: everything held may be worth at most the account's equity, and shorts count against it like longs.
+
+The account lives on tickr's server (`data/paper.json`), so resting orders fill against live prices with every browser closed, like alerts. Fills happen at the first price the server sees past the order's level: a limit at its price or better, a stop at the market once touched. There are no fees or slippage beyond that.
+
 ## Layouts and sync
 
 Drag a symbol from the watchlist onto a chart: drop it in the middle to switch that chart, or near an edge to split off a new chart on that side (up to 16 charts, with the layout chosen to match). The layout menu syncs the symbol, interval, date range and crosshair across charts. Save any chart setup (layout, symbols, intervals, indicators and sync options) from the layout menu and switch between as many as you like. The open layout saves itself as you work.

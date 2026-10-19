@@ -9,6 +9,7 @@ import { createKeysApi } from './keysApi.ts';
 import { BinancePrices, HubPrices, type PriceListener } from './prices.ts';
 import { PushService } from './push.ts';
 import { createNotifiersApi, Notifiers } from './notifiers.ts';
+import { createPaperApi, PaperService } from './paper.ts';
 import { HyperliquidStream } from '../src/data/hyperliquid.ts';
 import { indexEtf } from '../src/data/indices.ts';
 import { parseSymbol } from '../src/data/symbols.ts';
@@ -61,6 +62,12 @@ export function createApp(options: AppOptions) {
     sessions: sessionsFrom(stocks.client),
     bars: serverBarFeed(stocks, indexStream, rates),
   });
+  const paper = new PaperService(options.dataDir, {
+    crypto: (onPrice) => new BinancePrices(onPrice),
+    ...(initialUs ? { us: initialUs } : {}),
+    index: indexPrices(stocks.hub),
+  });
+  const paperApi = createPaperApi(paper);
   const keysApi = createKeysApi(
     options.envFile,
     () => stocks.config,
@@ -69,6 +76,8 @@ export function createApp(options: AppOptions) {
       stocks = stocksFor(config);
       alerts.setSource('us', usPrices(stocks.hub));
       alerts.setSource('index', indexPrices(stocks.hub));
+      paper.setSource('us', usPrices(stocks.hub));
+      paper.setSource('index', indexPrices(stocks.hub));
       alerts.setSessions(sessionsFrom(stocks.client));
       alerts.setBars(serverBarFeed(stocks, indexStream, rates));
     },
@@ -86,6 +95,10 @@ export function createApp(options: AppOptions) {
     if (url.searchParams.get('alerts') === '1') {
       send('snapshot', alerts.snapshot());
       cleanups.push(alerts.subscribe(send));
+    }
+    if (url.searchParams.get('paper') === '1') {
+      send('paper', paper.snapshot());
+      cleanups.push(paper.subscribe(send));
     }
     const chart = tickers(url, 'chart');
     const watch = tickers(url, 'watch');
@@ -105,11 +118,13 @@ export function createApp(options: AppOptions) {
     (await stocks.api(req, res)) ||
     (await indexApi(req, res)) ||
     (await notifiersApi(req, res)) ||
+    (await paperApi(req, res)) ||
     alertsApi(req, res);
   return {
     handle,
     close: () => {
       alerts.close();
+      paper.shutdown();
       stocks.hub?.close();
       indexStream.close();
     },

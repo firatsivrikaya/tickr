@@ -9,6 +9,7 @@ type Handler = (data: never) => void;
 export class ServerStream {
   private readonly counts = {
     alerts: 0,
+    paper: 0,
     chart: new Map<string, number>(),
     watch: new Map<string, number>(),
     index: new Map<string, number>(),
@@ -28,13 +29,21 @@ export class ServerStream {
   }
 
   wantAlerts() {
-    this.counts.alerts++;
+    return this.wantFlag('alerts');
+  }
+
+  wantPaper() {
+    return this.wantFlag('paper');
+  }
+
+  private wantFlag(flag: 'alerts' | 'paper') {
+    this.counts[flag]++;
     this.schedule();
     let released = false;
     return () => {
       if (released) return;
       released = true;
-      this.counts.alerts--;
+      this.counts[flag]--;
       this.schedule();
     };
   }
@@ -86,6 +95,7 @@ export class ServerStream {
   private reconnect() {
     const params = new URLSearchParams();
     if (this.counts.alerts > 0) params.set('alerts', '1');
+    if (this.counts.paper > 0) params.set('paper', '1');
     for (const kind of ['chart', 'watch', 'index'] as const) {
       const symbols = [...this.counts[kind].keys()].sort();
       if (symbols.length) params.set(kind, symbols.join(','));

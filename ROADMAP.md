@@ -9,7 +9,6 @@ Decided to do later, for the reason given.
 
 | Item | Why it waits | Notes |
 |---|---|---|
-| Paper trading | Needs a decision: server (fills 24/7, like alerts) or browser only (fills only while open) | $100k virtual account; market, limit and stop orders; stop-loss and take-profit; positions and orders on the chart; a sidebar tab with balance, P/L and history |
 | Pine engine in a Web Worker | Large; only one script is slow today | Nadaraya-Watson costs about 58 ms per live tick, more than a frame. A worker takes script work off the main thread |
 | Load the Pine engine and community scripts only when used | Doesn't count against the 100 KB budget, but downloads at startup | About 77 KB gzipped (`pine` + `bundled` chunks) loads even when no chart uses a script |
 | 1 px hairlines when zoomed far out | Cosmetic; needs a measurement first | Thin candles and wicks blur when bars are under 2 px wide |

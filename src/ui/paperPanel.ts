@@ -1,0 +1,289 @@
+import { buyingPower, equity, openProfit, type OrderInput, type OrderType, type PaperAccount, type Side } from '../../shared/paper';
+import { formatPrice, pricePrecision } from '../chart/format';
+import { tickerOf } from '../data/symbols';
+import type { Ticker } from '../data/types';
+import type { PaperClient } from '../paperClient';
+import { escapeHtml } from './html';
+import { formatUsd } from './screenerQuery';
+
+export interface PaperPanelOptions {
+  client: PaperClient;
+  // The active chart's symbol and its latest price, which the ticket trades.
+  symbol(): string;
+  chartPrice(): number | undefined;
+  watch(symbols: string[], onTick: (t: Ticker) => void): () => void;
+  onSelect(symbol: string): void;
+  prompt(title: string, initial: string): Promise<string | null>;
+}
+
+const price = (v: number) => formatPrice(v, pricePrecision(v));
+const money = (v: number) =>
+  Number.isFinite(v) ? `${v < 0 ? '−' : ''}$${Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '—';
+// To the cent first, so float dust doesn't show as "+$0.00" or colour a flat result.
+const cents = (v: number) => Math.round(v * 100) / 100 || 0;
+const signedMoney = (v: number) => (cents(v) > 0 ? `+${money(cents(v))}` : money(cents(v)));
+const tone = (v: number) => (cents(v) > 0 ? 'up' : cents(v) < 0 ? 'down' : '');
+const qtyText = (q: number) => String(Number(Math.abs(q).toPrecision(8)));
+const time = (t: number) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+const SHARES = [0.1, 0.25, 0.5, 1];
+
+export class PaperPanel {
+  private readonly root: HTMLElement;
+  private readonly opts: PaperPanelOptions;
+  private side: Side = 'buy';
+  private readonly prices = new Map<string, number>();
+  private unwatch = () => {};
+  private watchKey = '';
+  private frame = 0;
+  private busy = false;
+
+  constructor(root: HTMLElement, opts: PaperPanelOptions) {
+    this.root = root;
+    this.opts = opts;
+    root.innerHTML = `
+      <div class="pt-account"></div>
+      <form class="pt-ticket" novalidate>
+        <div class="pt-head"><strong class="pt-symbol"></strong><span class="pt-last"></span></div>
+        <div class="pt-sides" role="radiogroup" aria-label="Side">
+          <button type="button" data-side="buy" role="radio">Buy</button>
+          <button type="button" data-side="sell" role="radio">Sell</button>
+        </div>
+        <div class="pt-fields">
+          <label>Type<select name="type"><option value="market">Market</option><option value="limit">Limit</option><option value="stop">Stop</option></select></label>
+          <label>Quantity<input name="qty" type="number" min="0" step="any" inputmode="decimal" autocomplete="off" /></label>
+          <label class="pt-price" hidden>Price<input name="price" type="number" min="0" step="any" inputmode="decimal" autocomplete="off" /></label>
+          <label>Take profit<input name="tp" type="number" min="0" step="any" inputmode="decimal" placeholder="Optional" autocomplete="off" /></label>
+          <label>Stop loss<input name="sl" type="number" min="0" step="any" inputmode="decimal" placeholder="Optional" autocomplete="off" /></label>
+        </div>
+        <div class="pt-shares">${SHARES.map((s) => `<button type="button" data-share="${s}">${s * 100}%</button>`).join('')}</div>
+        <p class="pt-cost"></p>
+        <p class="pt-error" role="alert" hidden></p>
+        <button class="btn primary pt-submit" type="submit"></button>
+      </form>
+      <section><h4>Positions <span class="pt-count" data-count="positions"></span></h4><ul class="pt-list" data-list="positions"></ul></section>
+      <section><h4>Orders <span class="pt-count" data-count="orders"></span></h4><ul class="pt-list" data-list="orders"></ul></section>
+      <section><h4>History</h4><ul class="pt-list" data-list="fills"></ul></section>
+      <p class="pt-offline" hidden>Paper trading needs the tickr server, which isn’t reachable.</p>`;
+    const form = this.form;
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      void this.submit();
+    });
+    form.addEventListener('input', () => this.renderTicket());
+    // A limit or stop starts from the current price, to adjust from.
+    this.field('type').addEventListener('change', () => {
+      const last = this.priceOf(this.opts.symbol());
+      if (this.field('type').value !== 'market' && this.field('price').value === '' && last !== undefined) {
+        this.field('price').value = String(last);
+      }
+      this.renderTicket();
+    });
+    root.addEventListener('click', (e) => void this.onClick(e));
+  }
+
+  private get form() {
+    return this.root.querySelector<HTMLFormElement>('.pt-ticket')!;
+  }
+
+  private field(name: string) {
+    return this.form.querySelector<HTMLInputElement & HTMLSelectElement>(`[name=${name}]`)!;
+  }
+
+  private priceOf(symbol: string) {
+    return this.prices.get(symbol) ?? (symbol === this.opts.symbol() ? this.opts.chartPrice() : undefined);
+  }
+
+  // Re-renders at most once a frame: live prices arrive many times a second.
+  update() {
+    this.frame ||= requestAnimationFrame(() => {
+      this.frame = 0;
+      this.render();
+    });
+  }
+
+  private render() {
+    const account = this.opts.client.account;
+    this.root.querySelector<HTMLElement>('.pt-offline')!.hidden = !!account;
+    for (const el of this.root.querySelectorAll<HTMLElement>('.pt-account, .pt-ticket, section')) el.hidden = !account;
+    if (!account) return;
+    this.watchPrices(account);
+    this.renderAccount(account);
+    this.renderTicket();
+    this.renderLists(account);
+  }
+
+  private watchPrices(account: PaperAccount) {
+    const symbols = [...new Set([this.opts.symbol(), ...account.positions.map((p) => p.symbol)])].sort();
+    const key = symbols.join(',');
+    if (key === this.watchKey) return;
+    this.watchKey = key;
+    this.unwatch();
+    this.unwatch = this.opts.watch(symbols, (t) => {
+      this.prices.set(t.symbol, t.price);
+      this.update();
+    });
+  }
+
+  private renderAccount(a: PaperAccount) {
+    const prices = (s: string) => this.priceOf(s);
+    const total = equity(a, prices);
+    const pl = total - a.initialCash;
+    this.root.querySelector('.pt-account')!.innerHTML =
+      `<div><small>Equity</small><strong>${money(total)}</strong></div>` +
+      `<div><small>P/L</small><strong class="${tone(pl)}">${signedMoney(pl)}</strong><small class="${tone(pl)}">${(
+        (pl / a.initialCash) *
+        100
+      ).toFixed(2)}%</small></div>` +
+      `<div><small>Cash</small><strong>${money(a.cash)}</strong></div>` +
+      '<button type="button" class="btn" data-act="reset" title="Start over with fresh cash">Reset…</button>';
+  }
+
+  private ticketOrder(): OrderInput | null {
+    const type = this.field('type').value as OrderType;
+    const num = (name: string) => (this.field(name).value === '' ? undefined : Number(this.field(name).value));
+    const qty = num('qty');
+    if (!qty) return null;
+    return {
+      symbol: this.opts.symbol(),
+      side: this.side,
+      type,
+      qty,
+      ...(type !== 'market' ? { price: num('price') } : {}),
+      ...(num('tp') !== undefined ? { takeProfit: num('tp') } : {}),
+      ...(num('sl') !== undefined ? { stopLoss: num('sl') } : {}),
+    };
+  }
+
+  private renderTicket() {
+    const account = this.opts.client.account;
+    if (!account) return;
+    const symbol = this.opts.symbol();
+    const last = this.priceOf(symbol);
+    const type = this.field('type').value as OrderType;
+    this.root.querySelector('.pt-symbol')!.textContent = tickerOf(symbol);
+    this.root.querySelector('.pt-last')!.textContent = last === undefined ? '' : price(last);
+    for (const b of this.root.querySelectorAll<HTMLElement>('[data-side]')) {
+      const on = b.dataset.side === this.side;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-checked', String(on));
+    }
+    this.root.querySelector<HTMLElement>('.pt-price')!.hidden = type === 'market';
+    const order = this.ticketOrder();
+    const at = type === 'market' ? last : order?.price;
+    const power = buyingPower(account, (s) => this.priceOf(s));
+    const cost = order && at ? order.qty * at : NaN;
+    this.root.querySelector('.pt-cost')!.textContent = `${Number.isFinite(cost) ? `≈ ${formatUsd(cost)} · ` : ''}Buying power ${formatUsd(power)}`;
+    const submit = this.root.querySelector<HTMLButtonElement>('.pt-submit')!;
+    submit.textContent = `${this.side === 'buy' ? 'Buy' : 'Sell'} ${order ? qtyText(order.qty) : ''} ${tickerOf(symbol)}`.replace(/\s+/g, ' ');
+    submit.classList.toggle('sell', this.side === 'sell');
+    submit.disabled = this.busy || !order;
+  }
+
+  private renderLists(a: PaperAccount) {
+    const list = (name: string) => this.root.querySelector<HTMLUListElement>(`[data-list=${name}]`)!;
+    const count = (name: string, n: number) => (this.root.querySelector(`[data-count=${name}]`)!.textContent = n ? String(n) : '');
+    count('positions', a.positions.length);
+    count('orders', a.orders.length);
+    list('positions').innerHTML = a.positions
+      .map((p) => {
+        const last = this.priceOf(p.symbol);
+        const pl = last === undefined ? NaN : openProfit(p, last);
+        return (
+          `<li data-symbol="${escapeHtml(p.symbol)}"><span class="pt-main"><strong>${escapeHtml(tickerOf(p.symbol))}</strong>` +
+          `<small class="${p.qty > 0 ? 'up' : 'down'}">${p.qty > 0 ? 'Long' : 'Short'} ${qtyText(p.qty)} @ ${price(p.avgPrice)}</small></span>` +
+          `<span class="pt-pl ${tone(pl)}">${signedMoney(pl)}</span>` +
+          `<button type="button" class="btn" data-close="${escapeHtml(p.symbol)}">Close</button></li>`
+        );
+      })
+      .join('');
+    list('orders').innerHTML = a.orders
+      .map((o) => {
+        const kind = o.reduceOnly ? (o.type === 'limit' ? 'Take profit' : o.type === 'stop' ? 'Stop loss' : 'Close') : `${o.side === 'buy' ? 'Buy' : 'Sell'} ${o.type}`;
+        return (
+          `<li data-symbol="${escapeHtml(o.symbol)}"><span class="pt-main"><strong>${escapeHtml(tickerOf(o.symbol))}</strong>` +
+          `<small class="${(o.reduceOnly ? o.type === 'limit' : o.side === 'buy') ? 'up' : 'down'}">${kind} ${qtyText(o.qty)}${o.price !== undefined ? ` @ ${price(o.price)}` : ''}</small></span>` +
+          `<button type="button" class="btn" data-cancel="${o.id}">Cancel</button></li>`
+        );
+      })
+      .join('');
+    list('fills').innerHTML = a.fills
+      .slice(0, 50)
+      .map(
+        (f) =>
+          `<li data-symbol="${escapeHtml(f.symbol)}"><span class="pt-main"><strong>${escapeHtml(tickerOf(f.symbol))}</strong>` +
+          `<small>${f.side === 'buy' ? 'Bought' : 'Sold'} ${qtyText(f.qty)} @ ${price(f.price)} · ${time(f.time)}</small></span>` +
+          (f.realized ? `<span class="pt-pl ${tone(f.realized)}">${signedMoney(f.realized)}</span>` : '') +
+          '</li>',
+      )
+      .join('');
+    for (const name of ['positions', 'orders', 'fills']) list(name).classList.toggle('empty', list(name).childElementCount === 0);
+  }
+
+  private error(message: string | null) {
+    const el = this.root.querySelector<HTMLElement>('.pt-error')!;
+    el.hidden = !message;
+    el.textContent = message ?? '';
+  }
+
+  private async run(action: () => Promise<unknown>) {
+    this.error(null);
+    try {
+      await action();
+      return true;
+    } catch (e) {
+      this.error(e instanceof Error ? e.message : String(e));
+      return false;
+    }
+  }
+
+  private async submit() {
+    const order = this.ticketOrder();
+    if (!order || this.busy) return;
+    this.busy = true;
+    this.renderTicket();
+    const ok = await this.run(() => this.opts.client.place(order, this.priceOf(order.symbol)));
+    this.busy = false;
+    if (ok) for (const name of ['tp', 'sl']) this.field(name).value = '';
+    this.renderTicket();
+  }
+
+  private async onClick(e: Event) {
+    const target = e.target as HTMLElement;
+    const side = target.closest<HTMLElement>('[data-side]')?.dataset.side as Side | undefined;
+    if (side) {
+      this.side = side;
+      return this.renderTicket();
+    }
+    const share = target.closest<HTMLElement>('[data-share]')?.dataset.share;
+    const account = this.opts.client.account;
+    if (share && account) {
+      const at = this.field('type').value === 'market' ? this.priceOf(this.opts.symbol()) : Number(this.field('price').value);
+      if (!at) return;
+      const qty = (buyingPower(account, (s) => this.priceOf(s)) * Number(share)) / at;
+      this.field('qty').value = String(Number(qty.toPrecision(qty >= 1 ? 6 : 4)));
+      return this.renderTicket();
+    }
+    const close = target.closest<HTMLElement>('[data-close]')?.dataset.close;
+    if (close) return void this.run(() => this.opts.client.close(close, this.priceOf(close)));
+    const cancel = target.closest<HTMLElement>('[data-cancel]')?.dataset.cancel;
+    if (cancel) return void this.run(() => this.opts.client.cancel(cancel));
+    if (target.closest('[data-act=reset]')) return void this.reset();
+    const row = target.closest<HTMLElement>('li[data-symbol]');
+    if (row?.dataset.symbol) this.opts.onSelect(row.dataset.symbol);
+  }
+
+  private async reset() {
+    const account = this.opts.client.account;
+    const answer = await this.opts.prompt('Start over with this much cash', String(account?.initialCash ?? 100000));
+    if (answer === null) return;
+    const cash = Number(answer.replace(/[$,\s]/g, ''));
+    await this.run(() => this.opts.client.reset(cash));
+  }
+
+  // The ticket follows the chart: a new symbol starts from its own price.
+  symbolChanged() {
+    this.field('price').value = '';
+    this.field('qty').value = '';
+    this.update();
+  }
+}

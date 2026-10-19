@@ -1175,6 +1175,256 @@ body.resizing-sidebar {
   cursor: default;
 }
 
+#trade {
+  overflow-y: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.pt-account {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.pt-account div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pt-account small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.pt-account strong {
+  font-size: 14px;
+}
+
+.pt-account .btn {
+  height: 24px;
+  margin-left: auto;
+  font-size: 11px;
+}
+
+.pt-ticket {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.pt-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.pt-last {
+  color: var(--muted);
+}
+
+.pt-sides {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+
+.pt-sides button {
+  height: 30px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pt-sides [data-side='buy'].active {
+  border-color: var(--up);
+  background: color-mix(in srgb, var(--up) 14%, transparent);
+  color: var(--up);
+}
+
+.pt-sides [data-side='sell'].active {
+  border-color: var(--down);
+  background: color-mix(in srgb, var(--down) 14%, transparent);
+  color: var(--down);
+}
+
+.pt-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 8px;
+}
+
+.pt-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.pt-fields label[hidden] {
+  display: none;
+}
+
+.pt-fields input,
+.pt-fields select {
+  width: 100%;
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid var(--field-border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.pt-shares {
+  display: flex;
+  gap: 4px;
+}
+
+.pt-shares button {
+  flex: 1;
+  height: 22px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: none;
+  color: var(--muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.pt-shares button:hover {
+  color: var(--text);
+}
+
+.pt-cost,
+.pt-error,
+.pt-offline {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.pt-error {
+  color: var(--down);
+}
+
+.pt-error[hidden],
+.pt-offline[hidden] {
+  display: none;
+}
+
+.pt-offline {
+  padding: 12px;
+}
+
+.pt-ticket .btn.pt-submit {
+  height: 32px;
+  background: var(--up);
+  border-color: var(--up);
+}
+
+.pt-ticket .btn.pt-submit.sell {
+  background: var(--down);
+  border-color: var(--down);
+}
+
+#trade section h4 {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 10px 12px 4px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.pt-count:not(:empty) {
+  padding: 0 5px;
+  border-radius: 8px;
+  background: var(--hover);
+}
+
+.pt-list {
+  margin: 0;
+  padding: 0 0 6px;
+  list-style: none;
+}
+
+.pt-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  cursor: pointer;
+}
+
+.pt-list li:hover {
+  background: var(--hover);
+}
+
+.pt-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pt-main small {
+  overflow: hidden;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pt-pl {
+  font-size: 12px;
+}
+
+.pt-list .btn {
+  height: 24px;
+  font-size: 11px;
+}
+
+.pt-list.empty::after {
+  display: block;
+  padding: 0 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.pt-list[data-list='positions'].empty::after {
+  content: 'No open positions.';
+}
+
+.pt-list[data-list='orders'].empty::after {
+  content: 'No open orders.';
+}
+
+.pt-list[data-list='fills'].empty::after {
+  content: 'No trades yet.';
+}
+
+#trade .up {
+  color: var(--up);
+}
+
+#trade .down {
+  color: var(--down);
+}
+
 .alert-dialog label[hidden] {
   display: none;
 }

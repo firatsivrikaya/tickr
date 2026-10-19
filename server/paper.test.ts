@@ -1,0 +1,84 @@
+import { mkdtempSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { PaperAccount } from '../shared/paper.ts';
+import { createPaperApi, PaperService } from './paper.ts';
+import type { PriceListener, PriceSource } from './prices.ts';
+
+const tempDir = () => mkdtempSync(join(tmpdir(), 'tickr-paper-'));
+const S = 'BINANCE:BTCUSDT';
+
+class FakeSource implements PriceSource {
+  symbols: string[] = [];
+  readonly emit: PriceListener;
+  constructor(emit: PriceListener) {
+    this.emit = emit;
+  }
+  setSymbols(ids: string[]) {
+    this.symbols = ids;
+  }
+  close() {}
+}
+
+function service(dir = tempDir()) {
+  let source!: FakeSource;
+  const paper = new PaperService(dir, { crypto: (emit) => (source = new FakeSource(emit)) });
+  return { paper, source: () => source, dir };
+}
+
+describe('PaperService', () => {
+  it('watches symbols with open orders and fills them on live prices', () => {
+    const { paper, source } = service();
+    const updates: PaperAccount[] = [];
+    paper.subscribe((_, a) => updates.push(structuredClone(a)));
+    paper.place({ symbol: S, side: 'buy', type: 'limit', qty: 1, price: 95 }, 100);
+    expect(source().symbols).toEqual([S]);
+    source().emit(S, 96);
+    expect(paper.snapshot().positions).toEqual([]);
+    source().emit(S, 94);
+    expect(paper.snapshot().positions).toEqual([{ symbol: S, qty: 1, avgPrice: 94 }]);
+    expect(source().symbols).toEqual([]);
+    expect(updates.length).toBe(2);
+  });
+
+  it('fills a market order at once when it already has a price, and keeps the account on disk', async () => {
+    const { paper, source, dir } = service();
+    paper.place({ symbol: S, side: 'buy', type: 'limit', qty: 1, price: 1 }, 100);
+    source().emit(S, 100);
+    paper.place({ symbol: S, side: 'buy', type: 'market', qty: 2 });
+    expect(paper.snapshot().positions[0]).toMatchObject({ qty: 2, avgPrice: 100 });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(new PaperService(dir, {}).snapshot().positions[0]).toMatchObject({ qty: 2 });
+  });
+});
+
+describe('paper API', () => {
+  let server: Server | null = null;
+  afterEach(() => server?.close());
+
+  it('places, cancels and resets, and explains rejected orders', async () => {
+    const { paper } = service();
+    const api = createPaperApi(paper);
+    server = createServer((req, res) => void api(req, res));
+    await new Promise<void>((r) => server!.listen(0, '127.0.0.1', r));
+    const base = `http://127.0.0.1:${(server!.address() as AddressInfo).port}/api/paper`;
+    const post = (path: string, body: unknown) => fetch(`${base}${path}`, { method: 'POST', body: JSON.stringify(body) });
+
+    const placed = await post('/orders', { order: { symbol: S, side: 'buy', type: 'limit', qty: 1, price: 90 }, quote: 100 });
+    expect(placed.status).toBe(201);
+    const { id } = (await placed.json()) as { id: string };
+    expect((await fetch(`${base}/orders/${id}`, { method: 'DELETE' })).status).toBe(200);
+
+    const rejected = await post('/orders', { order: { symbol: S, side: 'buy', type: 'market', qty: 1e9 }, quote: 100 });
+    expect(rejected.status).toBe(400);
+    expect(((await rejected.json()) as { error: string }).error).toContain('buying power');
+
+    const reset = await post('/reset', { cash: 5000 });
+    expect(((await reset.json()) as PaperAccount).cash).toBe(5000);
+    expect((await post('/reset', { cash: -1 })).status).toBe(400);
+    expect((await post('/close', { symbol: S })).status).toBe(400);
+  });
+});

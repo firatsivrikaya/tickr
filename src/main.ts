@@ -3,7 +3,7 @@ import { CONDITIONS, studyText, type Alert, type AlertEvent, type AlertLine, typ
 import { AlertSync } from './alertSync';
 import { download } from './export';
 import { applyBackup, backupFileName, createBackup, parseBackup, takePendingRestore, undoBackup, type Backup } from './backup';
-import type { AlertBell, ChartContextInfo, ChartType } from './chart/Chart';
+import type { AlertBell, ChartContextInfo, ChartType, TradeLine } from './chart/Chart';
 import {
   DRAWING_COLORS,
   flipPosition,
@@ -59,6 +59,7 @@ import {
 import { AlertsPanel } from './ui/alertsPanel';
 import { copyText, showContextMenu, type MenuItem } from './ui/contextMenu';
 import { lazy } from './ui/lazy';
+import { PaperClient } from './paperClient';
 import { alertTargets, targetOf, type AlertTarget } from './drawingAlerts';
 import type { Command } from './ui/commandPalette';
 import { timeframesFor } from './indicators/timeframe';
@@ -144,7 +145,9 @@ const host: PaneHost = {
     scheduleDataWindow();
   },
   onLoaded: (pane) => {
+    pane.chart.setTradeLines(tradeLines(pane.symbol));
     if (pane !== active()) return;
+    paperPanel.current?.symbolChanged();
     renderToolbar();
     scheduleWarmUp();
   },
@@ -289,6 +292,7 @@ function activate(pane: Pane) {
   renderToolbar();
   refreshObjects();
   scheduleDataWindow();
+  paperPanel.current?.symbolChanged();
 }
 
 function applyWorkingSet(source: SavedLayout, layoutId: string | null) {
@@ -1594,6 +1598,43 @@ function refreshObjects() {
   });
 }
 
+const paperClient = new PaperClient(() => {
+  paperPanel.current?.update();
+  syncTradeLines();
+});
+
+const paperPanel = lazy(async () => {
+  const { PaperPanel } = await import('./ui/paperPanel');
+  return new PaperPanel($('#trade'), {
+    client: paperClient,
+    symbol: () => active().symbol,
+    chartPrice: () => active().chart.lastCandle()?.close,
+    watch: (symbols, onTick) => feed.subscribeTickers(symbols, onTick),
+    onSelect: (symbol) => selectSymbol(symbol),
+    prompt: (title, initial) => promptDialog(promptEl, title, initial),
+  });
+}, loadFailed);
+
+function tradeLines(symbol: string): TradeLine[] {
+  const account = paperClient.account;
+  if (!account) return [];
+  const qty = (q: number) => String(Number(Math.abs(q).toPrecision(8)));
+  const lines: TradeLine[] = [];
+  for (const p of account.positions) {
+    if (p.symbol === symbol) lines.push({ price: p.avgPrice, label: `${p.qty > 0 ? 'Long' : 'Short'} ${qty(p.qty)}`, tone: p.qty > 0 ? 'up' : 'down' });
+  }
+  for (const o of account.orders) {
+    if (o.symbol !== symbol || o.price === undefined) continue;
+    if (o.reduceOnly) lines.push({ price: o.price, label: `${o.type === 'limit' ? 'Take profit' : 'Stop loss'} ${qty(o.qty)}`, tone: o.type === 'limit' ? 'up' : 'down' });
+    else lines.push({ price: o.price, label: `${o.side === 'buy' ? 'Buy' : 'Sell'} ${o.type} ${qty(o.qty)}`, tone: 'order' });
+  }
+  return lines;
+}
+
+function syncTradeLines() {
+  for (const p of panes) p.chart.setTradeLines(tradeLines(p.symbol));
+}
+
 const alertSync = new AlertSync(feed, {
   onChange: (list, log) => {
     alerts = list;
@@ -1726,6 +1767,7 @@ for (const tab of document.querySelectorAll<HTMLElement>('.side-tabs [data-pane]
     if (tab.dataset.pane === 'screen') void screener.use(() => {});
     if (tab.dataset.pane === 'objects') void objectTree.use(() => refreshObjects());
     if (tab.dataset.pane === 'data') void dataWindow.use(() => scheduleDataWindow());
+    if (tab.dataset.pane === 'trade') void paperPanel.use((p) => p.update());
   });
 }
 
@@ -1932,6 +1974,7 @@ function paletteCommands(query: string): Command[] {
   tab('Screener', 'screen');
   tab('Objects on the chart', 'objects');
   tab('Data window', 'data');
+  tab('Paper trading', 'trade');
   add('Alerts', 'New alert', () => void createAlert(), 'Alt+A');
   add('Alerts', 'Send alerts to Telegram, Discord, ntfy…', () => void notifiersDialog.use((d) => d.open()));
   add('Chart', 'Indicators…', () => void indicators.use((d) => d.open()), '/');
@@ -2025,6 +2068,7 @@ if (linkedSymbol && !linkedSymbol.includes(':')) void openLinkedTicker(linkedSym
 applyMagnet();
 setDrawingsVisible(!settings.drawingsHidden);
 const alertsStarted = alertSync.start();
+void paperClient.start();
 // Registered up front, not only for push, so the browser offers to install tickr as an app.
 void navigator.serviceWorker?.register('/sw.js').catch(() => {});
 const scriptsStarted = scripts.start().then(() => {

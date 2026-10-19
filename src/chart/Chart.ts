@@ -120,6 +120,13 @@ export interface DataWindow {
   sections: { label: string; hidden: boolean; rows: DataRow[] }[];
 }
 
+// A paper-trading position or order on the chart: its price, a short label, and which way it leans.
+export interface TradeLine {
+  price: number;
+  label: string;
+  tone: 'up' | 'down' | 'order';
+}
+
 // A drawing's alert marker. `price` puts it on the level the alert watches, for alerts on one of several lines.
 export interface AlertBell {
   active: boolean;
@@ -257,6 +264,7 @@ export class Chart {
   private hoverAlert: string | null = null;
   private selectedId: string | null = null;
   private reportedSelection: string | null = null;
+  private tradeLines: TradeLine[] = [];
   private extendedPrice: { price: number; phase: 'pre' | 'post' } | null = null;
   private readonly reportedView = { from: NaN, to: NaN };
   private reportedCrosshair: number | null = null;
@@ -832,6 +840,41 @@ export class Chart {
     this.invalidate();
   }
 
+  setTradeLines(lines: TradeLine[]) {
+    this.tradeLines = lines;
+    this.invalidate();
+  }
+
+  private tradeColor(l: TradeLine) {
+    return l.tone === 'up' ? this.theme.up : l.tone === 'down' ? this.theme.down : this.theme.drawing;
+  }
+
+  private drawTradeLines() {
+    if (this.tradeLines.length === 0) return;
+    const { ctx } = this;
+    ctx.font = FONT;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    for (const l of this.tradeLines) {
+      const y = crisp(this.main.y(l.price));
+      const color = this.tradeColor(l);
+      ctx.strokeStyle = color;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(this.plotW, y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const w = ctx.measureText(l.label).width + 12;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.roundRect(this.plotW - w - 70, Math.round(y - 9), w, 18, 3);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.fillText(l.label, this.plotW - w - 64, Math.round(y) + 0.5);
+    }
+  }
+
   setAlertLines(lines: AlertLine[]) {
     if (this.drag?.kind === 'alert') return;
     this.alertLines = lines.map((l) => ({ ...l }));
@@ -1223,6 +1266,7 @@ export class Chart {
       for (const o of this.overlays) this.drawIndicator(o, this.main);
       this.drawLastPriceLine();
       this.drawAlertLines();
+      this.drawTradeLines();
       this.drawDrawings();
     });
 
@@ -2326,6 +2370,10 @@ export class Chart {
       if (y >= this.main.top && y <= this.main.top + this.main.height) {
         this.axisTag(this.mainLabel(a.price), y, a.active ? theme.alert : theme.labelBg, '#fff');
       }
+    }
+    for (const l of this.tradeLines) {
+      const y = this.main.y(l.price);
+      if (y >= this.main.top && y <= this.main.top + this.main.height) this.axisTag(this.mainLabel(l.price), y, this.tradeColor(l), '#fff');
     }
     const last = this.lastCandle();
     if (last) {
