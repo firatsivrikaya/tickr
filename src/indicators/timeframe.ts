@@ -23,7 +23,7 @@ export function onTimeframe(def: IndicatorDef, interval: Interval): IndicatorDef
     create: (params, ctx) => {
       const inner = def.create(params, { ...ctx, intervalMs: intervalMs(interval), lastBar: undefined });
       if (intervalMs(interval) <= ctx.intervalMs) return inner;
-      return new HigherTimeframe(inner, interval, ctx.calendar ?? UTC_CALENDAR);
+      return new HigherTimeframe(inner, interval, ctx.calendar ?? UTC_CALENDAR, ctx.history?.(interval) ?? null);
     },
   };
 }
@@ -33,15 +33,25 @@ const EMPTY: StudyBar = { values: [] };
 class HigherTimeframe implements Study {
   private bucket: Candle | null = null;
   private closed: StudyBar = EMPTY;
+  private warm: readonly Candle[] | null;
 
   constructor(
     private readonly inner: Study,
     private readonly interval: Interval,
     private readonly calendar: typeof UTC_CALENDAR,
-  ) {}
+    warm: readonly Candle[] | null,
+  ) {
+    this.warm = warm;
+  }
 
   step(c: Candle, commit: boolean): StudyBar {
     const start = periodStart(c.time, this.interval, this.calendar);
+    // Fetched bars of the longer interval from before the chart's first bar warm the study up, so the chart's first
+    // bars already show it; those overlapping the chart are left to be built from the chart's own bars.
+    if (this.warm) {
+      for (const h of this.warm) if (h.time < start) this.closed = copy(this.inner.step(h, true));
+      this.warm = null;
+    }
     const bucket = this.bucket;
     if (!bucket || bucket.time !== start) {
       // `c` opens a new period, so the bucket so far is a whole closed bar.

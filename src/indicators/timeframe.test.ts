@@ -27,6 +27,21 @@ describe('indicators on a longer timeframe', () => {
     expect(on4h.def.label(params)).toBe('RSI 14 · 4h');
   });
 
+  it('warms up on bars of the longer interval from before the chart, so the first chart bar has a value', () => {
+    const rsi = indicatorById('rsi')!;
+    const params = defaultParams(rsi);
+    const all = resample(candles, '4h', UTC_CALENDAR);
+    const direct = new StudyRunner(rsi, params, { ...ctx, intervalMs: 4 * HOUR });
+    direct.reset(all);
+    // The chart starts 30 four-hour bars in; those 30 come from the fetched history.
+    const chart = candles.slice(120);
+    const warmed = new StudyRunner(onTimeframe(rsi, '4h'), params, { ...ctx, history: () => all.slice(0, 30) });
+    warmed.reset(chart);
+    const want = chart.map((_, i) => direct.series[0].values[30 + Math.floor(i / 4) - 1]);
+    expect(warmed.series[0].values).toEqual(want);
+    expect(Number.isFinite(warmed.series[0].values[0])).toBe(true);
+  });
+
   it('falls back to the chart’s bars when the timeframe isn’t longer', () => {
     const sma = indicatorById('sma')!;
     const params = defaultParams(sma);

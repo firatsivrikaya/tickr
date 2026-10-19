@@ -22,8 +22,6 @@ Not started and not yet prioritised.
 
 - **More screener rules.** The screener filters on RSI, EMA, SMA and MACD; any built-in indicator could be offered,
   with its value shown as a column.
-- **Longer-timeframe indicators with their own history.** An indicator on a longer timeframe is built from the bars the
-  chart has loaded, so a 200-day EMA on a 15m chart has too few days to show. Fetching the longer bars would fix it.
 
 ## Known gaps
 

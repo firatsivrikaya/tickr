@@ -680,6 +680,13 @@ export class Chart {
 
   // True when a study finished in this slice.
   // Futures data for the derivative indicators arrived or changed: only those start over.
+  // Restarts indicators computed on these longer intervals, whose warm-up bars just arrived.
+  refreshTimeframes(intervals: string[]) {
+    for (const a of this.indicators()) if (a.inst.timeframe && intervals.includes(a.inst.timeframe)) a.runner.begin(this.candles);
+    this.computeStudies(FIRST_STUDY_SLICE_MS);
+    this.invalidate();
+  }
+
   refreshDerivatives() {
     for (const a of this.indicators()) if (a.runner.def.derivative) a.runner.begin(this.candles);
     this.computeStudies(FIRST_STUDY_SLICE_MS);

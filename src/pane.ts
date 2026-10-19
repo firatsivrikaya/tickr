@@ -23,6 +23,7 @@ import {
   type TradingSession,
 } from './data/types';
 import { indicatorById, type ComputeContext, type IndicatorInstance } from './indicators/registry';
+import { supportsTimeframe } from './indicators/timeframe';
 import { loadDrawings, type PaneSettings } from './store';
 import { canvasBlob, copyImage, download, fileStem, toCsv } from './export';
 import { Replay } from './ui/replay';
@@ -30,6 +31,8 @@ import { escapeHtml } from './ui/html';
 import { summary } from './ui/strategySummary';
 
 const PAGE_SIZE = 1000;
+// Enough bars of a longer interval to settle slow indicators on it, like a 200-bar EMA.
+const HIGHER_BARS = 500;
 const RETRY_MIN_MS = 2000;
 // Open interest moves every five minutes and the predicted funding rate continuously; once a minute keeps up.
 const DERIVATIVES_REFRESH_MS = 60_000;
@@ -110,6 +113,9 @@ export class Pane {
   private retryDelay = RETRY_MIN_MS;
   private derivatives = new Map<DerivativeKind, DerivativePoint[]>();
   private derivativesLoading = new Set<DerivativeKind>();
+  // Bars of longer intervals from before the chart's first bar, for indicators computed on them.
+  private higher = new Map<Interval, Candle[]>();
+  private higherLoading = new Set<Interval>();
   private derivativeTimer: ReturnType<typeof setInterval> | undefined;
 
   constructor(
@@ -188,6 +194,7 @@ export class Pane {
       calendar: marketZone(this.settings.symbol) === 'new-york' ? NEW_YORK_CALENDAR : UTC_CALENDAR,
       zone: marketZone(this.settings.symbol),
       derivatives: (kind) => this.derivatives.get(kind) ?? null,
+      history: (interval) => this.higher.get(interval) ?? null,
     };
   }
 
@@ -222,6 +229,7 @@ export class Pane {
     this.host.onObjectsChange(this);
     this.renderStrategy(true);
     void this.loadDerivatives(this.loadToken);
+    void this.loadHigher(this.loadToken);
   }
 
   // A strategy on the chart shows its backtest in a strip, refreshed as bars close; the full report opens from it.
@@ -367,6 +375,8 @@ export class Pane {
     );
     this.derivatives = new Map();
     this.derivativesLoading = new Set();
+    this.higher = new Map();
+    this.higherLoading = new Set();
     clearInterval(this.derivativeTimer);
     this.derivativeTimer = undefined;
     this.chart.setData([], this.context());
@@ -413,6 +423,7 @@ export class Pane {
     void this.loadComparisons();
     void this.loadSessions(token);
     void this.loadDerivatives(token);
+    void this.loadHigher(token);
     clearInterval(this.derivativeTimer);
     this.derivativeTimer = setInterval(() => {
       const last = this.chart.lastCandle();
@@ -453,6 +464,36 @@ export class Pane {
       changed = true;
     }
     if (changed) this.chart.refreshDerivatives();
+  }
+
+  // Indicators on a longer timeframe warm up on that timeframe's own bars from before the chart, so they show from the
+  // chart's first bar instead of only once enough of them have been built from the chart's bars.
+  private async loadHigher(token: number) {
+    const first = this.chart.firstCandle();
+    if (!first) return;
+    const chartMs = intervalMs(this.settings.interval);
+    const wanted = new Set(
+      this.settings.indicators.flatMap((i) => {
+        const def = indicatorById(i.id);
+        return i.timeframe && def && supportsTimeframe(def) && intervalMs(i.timeframe) > chartMs ? [i.timeframe] : [];
+      }),
+    );
+    const { symbol } = this.settings;
+    const loaded = await Promise.all(
+      [...wanted]
+        .filter((tf) => !this.higher.has(tf) && !this.higherLoading.has(tf))
+        .map(async (tf) => {
+          this.higherLoading.add(tf);
+          const request = { endTime: first.time - 1, limit: HIGHER_BARS, regularHours: this.regularHours };
+          const bars = await this.host.feed.fetchCandles(symbol, tf, request).catch(() => null);
+          this.higherLoading.delete(tf);
+          return bars && ([tf, bars.filter((c) => c.time < first.time)] as const);
+        }),
+    );
+    if (token !== this.loadToken) return;
+    const got = loaded.filter((x) => x !== null);
+    for (const [tf, bars] of got) this.higher.set(tf, bars);
+    if (got.length) this.chart.refreshTimeframes(got.map(([tf]) => tf));
   }
 
   // Brings a chart shown from the cache up to date with the newest page, or replaces it when too much was missed.

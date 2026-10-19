@@ -31,7 +31,7 @@ Candles, hollow candles, Heikin Ashi, bars, line, area and baseline, plus five b
 
 ## Indicators
 
-Press `/` or **Indicators** to add any of them, as many times as you like; a second copy of an indicator gets its own colours. The legend shows each indicator's values under the crosshair; hide, open settings or remove from its row, or fold the whole legend to a count. Built-in indicators have a **Timeframe** setting, to compute one on longer bars than the chart's, such as a 4-hour RSI on a 15-minute chart. Each bar then shows the last closed longer bar's value, so history never repaints. The longer bars are built from the bars the chart has loaded, so an indicator with a long warm-up needs enough history on screen. Save an indicator set as a template in the Indicators dialog and apply it to any chart in one click.
+Press `/` or **Indicators** to add any of them, as many times as you like; a second copy of an indicator gets its own colours. The legend shows each indicator's values under the crosshair; hide, open settings or remove from its row, or fold the whole legend to a count. Built-in indicators have a **Timeframe** setting, to compute one on longer bars than the chart's, such as a 4-hour RSI on a 15-minute chart. Each bar then shows the last closed longer bar's value, so history never repaints. It warms up on that timeframe's own bars from before the chart, so even a 200-day EMA on a 15-minute chart shows from the first bar. Save an indicator set as a template in the Indicators dialog and apply it to any chart in one click.
 
 ## Scripts
 

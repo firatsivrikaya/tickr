@@ -241,6 +241,8 @@ export interface ComputeContext {
   calendar?: Calendar;
   // The market's time zone, which sessionOf follows, for a script run in a worker where functions can't go.
   zone?: ExchangeZone;
+  // Bars of a longer interval from before the chart's first bar, to warm up indicators computed on that interval.
+  history?: (interval: Interval) => readonly Candle[] | null;
 }
 
 export type IndicatorGroup =
