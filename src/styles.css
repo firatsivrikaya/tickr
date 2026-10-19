@@ -1909,6 +1909,61 @@ body.resizing-sidebar {
   color: var(--accent);
 }
 
+.sc-rules {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px 6px;
+}
+
+.sc-rule {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  border: 1px solid var(--accent);
+  border-radius: 11px;
+  background: var(--active);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.sc-rule button,
+.sc-add-rule {
+  height: 100%;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.sc-rule button + button {
+  padding: 0 7px 0 2px;
+  font-size: 13px;
+}
+
+.sc-add-rule {
+  height: 22px;
+  border: 1px dashed var(--border);
+  border-radius: 11px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.sc-add-rule:hover {
+  color: var(--text);
+}
+
+.sc-rule-tf {
+  height: 22px;
+  margin-left: auto;
+  font-size: 11px;
+}
+
 .sc-grid {
   display: flex;
   flex: 1;

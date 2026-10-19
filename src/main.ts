@@ -1517,6 +1517,8 @@ const screener = lazy(async () => {
       if (phone.matches) setSidebar(false);
     },
     watchlist: { name: (s) => watchlist.nameFor(s), has: (s) => watchlist.has(s), add: (s) => watchlist.add(s) },
+    candles: (symbol, interval, limit) => feed.fetchCandles(symbol, interval, { limit, background: true, regularHours: true }),
+    prompt: (title, initial) => promptDialog(promptEl, title, initial),
   });
 }, loadFailed);
 

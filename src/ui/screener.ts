@@ -1,21 +1,36 @@
 import { formatPrice, pricePrecision } from '../chart/format';
 import type { ScreenerInfo, ScreenerListener, ScreenerRow } from '../data/screener';
 import type { Market } from '../data/symbols';
-import type { ConnectionState } from '../data/types';
+import { feedErrorKind, type Candle, type ConnectionState } from '../data/types';
+import { intervalLabel, isInterval, type Interval } from '../data/intervals';
 import { STALE_AFTER_MS } from '../data/stocksScreener';
 import { showContextMenu } from './contextMenu';
 import { applyQuery, formatUsd, type ScreenerQuery, type ScreenerSortKey } from './screenerQuery';
+import { barsFor, describeRule, evaluateRule, isRule, RULE_PRESETS, sameRule, type RuleResult, type ScreenRule } from './screenerRules';
 import { SYMBOL_DRAG_TYPE } from './watchlist';
 
 export interface ScreenerOptions {
   start(market: Market, onRows: ScreenerListener, onState: (s: ConnectionState) => void): (() => void) | null;
   onSelect(symbol: string): void;
   watchlist: { name(symbol: string): string; has(symbol: string): boolean; add(symbol: string): void };
+  // Bars for checking indicator rules; a background request the source may decline when busy.
+  candles(symbol: string, interval: Interval, limit: number): Promise<Candle[]>;
+  prompt(title: string, initial: string): Promise<string | null>;
 }
 
 interface Prefs extends ScreenerQuery {
   market: Market;
+  // Indicator rules every row must pass, all checked on bars of `ruleInterval`.
+  rules: ScreenRule[];
+  ruleInterval: Interval;
 }
+
+const RULE_INTERVALS: Interval[] = ['15m', '1h', '4h', '1d', '1w'];
+// How long a row's checked rules stand before the next look refreshes them.
+const RULE_TTL_MS = 120_000;
+const RULE_RETRY_MS = 5000;
+// Requests in flight at once: Binance allows plenty; the stock server shares Alpaca's limit with the charts.
+const RULE_CONCURRENCY: Record<Market, number> = { crypto: 6, us: 2, index: 2 };
 
 interface Slot {
   el: HTMLDivElement;
@@ -44,7 +59,17 @@ const US_LISTS: [list: string, label: string, sort: ScreenerSortKey, dir: 1 | -1
   ['', 'All', 'volumeUsd', -1],
 ];
 const SORT_KEYS: ScreenerSortKey[] = ['ticker', 'price', 'changePct', 'volumeUsd', 'range'];
-const DEFAULTS: Prefs = { market: 'crypto', quote: 'USDT', list: 'active', text: '', minVolume: 1e6, sort: 'volumeUsd', dir: -1 };
+const DEFAULTS: Prefs = {
+  market: 'crypto',
+  quote: 'USDT',
+  list: 'active',
+  text: '',
+  minVolume: 1e6,
+  sort: 'volumeUsd',
+  dir: -1,
+  rules: [],
+  ruleInterval: '1d',
+};
 
 function loadPrefs(): Prefs {
   try {
@@ -57,6 +82,8 @@ function loadPrefs(): Prefs {
       minVolume: typeof saved.minVolume === 'number' && saved.minVolume >= 0 ? saved.minVolume : DEFAULTS.minVolume,
       sort: saved.sort && SORT_KEYS.includes(saved.sort) ? saved.sort : DEFAULTS.sort,
       dir: saved.dir === 1 ? 1 : -1,
+      rules: Array.isArray(saved.rules) ? saved.rules.filter(isRule) : [],
+      ruleInterval: isInterval(saved.ruleInterval) && RULE_INTERVALS.includes(saved.ruleInterval) ? saved.ruleInterval : DEFAULTS.ruleInterval,
     };
   } catch {
     return { ...DEFAULTS };
@@ -99,6 +126,13 @@ export class Screener {
   private readonly retry: HTMLButtonElement;
   private frame = 0;
   private dirty = false;
+  private base: ScreenerRow[] = [];
+  private checked = new Map<string, { at: number; results: (RuleResult | null)[] }>();
+  private queue: string[] = [];
+  private queued = new Set<string>();
+  private inflight = 0;
+  private scanGen = 0;
+  private refilterFrame = 0;
 
   constructor(
     private readonly root: HTMLElement,
@@ -130,6 +164,13 @@ export class Screener {
       this.prefs.minVolume = Number(volume.value);
       this.persist();
       this.refilter();
+    });
+    root.querySelector('.sc-rules')!.addEventListener('click', (e) => void this.onRuleClick(e));
+    root.querySelector('.sc-rules')!.addEventListener('change', (e) => {
+      const select = e.target as HTMLSelectElement;
+      if (!select.matches('.sc-rule-tf')) return;
+      this.prefs.ruleInterval = select.value;
+      this.rulesChanged();
     });
     const quotes = root.querySelector<HTMLElement>('.sc-quotes')!;
     quotes.addEventListener('click', (e) => {
@@ -172,6 +213,7 @@ export class Screener {
     // "ResizeObserver loop" error, so it waits for the next frame.
     new ResizeObserver(() => requestAnimationFrame(() => this.onVisibility())).observe(this.list);
     this.renderControls();
+    this.renderRules();
   }
 
   private onVisibility() {
@@ -188,12 +230,16 @@ export class Screener {
   private halt() {
     this.stop?.();
     this.stop = null;
+    this.queue = [];
+    this.queued.clear();
     this.waitTimers.forEach(clearTimeout);
     this.waitTimers = [];
   }
 
   private restart() {
     this.halt();
+    this.scanGen++;
+    this.checked.clear();
     this.rows = [];
     this.info = null;
     this.state = 'connecting';
@@ -220,17 +266,140 @@ export class Screener {
   private persist() {
     savePrefs(this.prefs);
     this.renderControls();
+    this.renderRules();
   }
 
   private refilter() {
     const us = this.prefs.market === 'us';
-    this.view = applyQuery(this.rows, us ? { ...this.prefs, quote: '' } : { ...this.prefs, list: '' });
+    this.base = applyQuery(this.rows, us ? { ...this.prefs, quote: '' } : { ...this.prefs, list: '' });
+    this.view = this.prefs.rules.length ? this.base.filter((r) => this.passes(r.id)) : this.base;
+    if (this.prefs.rules.length && this.stop) this.scan();
     this.spacer.style.height = `${this.view.length * ROW_H}px`;
     this.list.classList.toggle('show-quote', us || !this.prefs.quote);
     this.list.classList.toggle('us', us);
     this.list.setAttribute('aria-rowcount', String(this.view.length));
     this.renderStatus();
     this.schedule();
+  }
+
+  private passes(id: string) {
+    const entry = this.checked.get(id);
+    return !!entry && entry.results.every((r) => r?.pass);
+  }
+
+  private rulesChanged() {
+    this.scanGen++;
+    this.checked.clear();
+    this.queue = [];
+    this.queued.clear();
+    this.persist();
+    this.refilter();
+  }
+
+  // Checks the filtered rows top-down, a few requests at a time, so what's on screen is answered first.
+  private scan() {
+    const now = Date.now();
+    for (const r of this.base) {
+      const entry = this.checked.get(r.id);
+      if (this.queued.has(r.id) || (entry && now - entry.at < RULE_TTL_MS)) continue;
+      this.queued.add(r.id);
+      this.queue.push(r.id);
+    }
+    this.pump();
+  }
+
+  private pump() {
+    while (this.inflight < RULE_CONCURRENCY[this.prefs.market] && this.queue.length) {
+      const id = this.queue.shift()!;
+      this.inflight++;
+      void this.check(id, this.scanGen).finally(() => {
+        this.inflight--;
+        this.pump();
+      });
+    }
+  }
+
+  private async check(id: string, gen: number) {
+    const { rules, ruleInterval } = this.prefs;
+    try {
+      const candles = await this.opts.candles(id, ruleInterval, barsFor(rules));
+      if (gen !== this.scanGen) return;
+      this.checked.set(id, { at: Date.now(), results: rules.map((r) => evaluateRule(r, candles)) });
+    } catch (e) {
+      if (gen !== this.scanGen) return;
+      const kind = feedErrorKind(e);
+      if (kind === 'busy' || kind === 'network') {
+        // Left queued, so it isn't asked for again before the retry.
+        setTimeout(() => {
+          if (gen !== this.scanGen) return;
+          this.queue.push(id);
+          this.pump();
+        }, RULE_RETRY_MS);
+        return;
+      }
+      this.checked.set(id, { at: Date.now(), results: rules.map(() => null) });
+    }
+    this.queued.delete(id);
+    // Many answers land within a frame; one refilter covers them.
+    this.refilterFrame ||= requestAnimationFrame(() => {
+      this.refilterFrame = 0;
+      this.refilter();
+    });
+  }
+
+  private renderRules() {
+    const el = this.root.querySelector<HTMLElement>('.sc-rules')!;
+    const { rules, ruleInterval } = this.prefs;
+    const options = RULE_INTERVALS.map(
+      (iv) => `<option value="${iv}"${iv === ruleInterval ? ' selected' : ''}>${intervalLabel(iv)}</option>`,
+    ).join('');
+    el.innerHTML =
+      rules
+        .map(
+          (r, i) =>
+            `<span class="sc-rule"><button data-rule="${i}" title="Change the value">${describeRule(r)}</button>` +
+            `<button data-remove="${i}" title="Remove" aria-label="Remove ${describeRule(r)}">×</button></span>`,
+        )
+        .join('') +
+      '<button class="sc-add-rule" data-add-rule title="Only show rows whose indicators pass a rule">+ Indicator</button>' +
+      (rules.length ? `<select class="sc-rule-tf" aria-label="Timeframe the rules check">${options}</select>` : '');
+  }
+
+  private async onRuleClick(e: Event) {
+    const target = e.target as HTMLElement;
+    const button = target.closest<HTMLElement>('button');
+    if (!button) return;
+    const { rules } = this.prefs;
+    if (button.dataset.remove !== undefined) {
+      this.prefs.rules = rules.filter((_, i) => i !== Number(button.dataset.remove));
+      return this.rulesChanged();
+    }
+    if (button.dataset.addRule !== undefined) {
+      const r = button.getBoundingClientRect();
+      showContextMenu(
+        r.left,
+        r.bottom + 4,
+        RULE_PRESETS.map((preset) => ({
+          label: describeRule(preset),
+          disabled: rules.some((x) => sameRule(x, preset)),
+          action: () => {
+            this.prefs.rules = [...rules, preset];
+            this.rulesChanged();
+          },
+        })),
+      );
+      return;
+    }
+    if (button.dataset.rule === undefined) return;
+    const i = Number(button.dataset.rule);
+    const rule = rules[i];
+    if (rule.kind === 'macd') return;
+    const title = rule.kind === 'rsi' ? `RSI ${rule.op}` : `Price ${rule.op} ${rule.kind.toUpperCase()} of how many bars?`;
+    const answer = await this.opts.prompt(title, String(rule.value));
+    const value = Number(answer);
+    if (answer === null || !isRule({ ...rule, value })) return;
+    this.prefs.rules = rules.map((x, k) => (k === i ? { ...rule, value } : x));
+    this.rulesChanged();
   }
 
   private schedule() {
@@ -277,7 +446,10 @@ export class Screener {
     const us = this.prefs.market === 'us';
     const noun = us ? 'stocks' : 'pairs';
     const shut = !!info && Date.now() - info.asOf > STALE_AFTER_MS + info.delayedMinutes * 60_000;
-    const count = `${this.view.length.toLocaleString('en-US')} of ${this.rows.length.toLocaleString('en-US')} ${noun}`;
+    const pending = this.prefs.rules.length ? this.base.filter((r) => !this.checked.has(r.id)).length : 0;
+    const count = this.prefs.rules.length
+      ? `${this.view.length.toLocaleString('en-US')} ${this.view.length === 1 ? 'match' : 'matches'}${pending ? ` · checking ${(this.base.length - pending).toLocaleString('en-US')} of ${this.base.length.toLocaleString('en-US')}` : ` of ${this.base.length.toLocaleString('en-US')} ${noun}`}`
+      : `${this.view.length.toLocaleString('en-US')} of ${this.rows.length.toLocaleString('en-US')} ${noun}`;
     const waited = Date.now() - this.startedAt;
     const stalled = !this.rows.length && state !== 'unsupported' && (state === 'closed' || waited >= STALLED_NOTICE_MS);
     const text =

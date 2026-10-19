@@ -24,18 +24,12 @@ Decided to do later, for the reason given.
 
 ## Candidates
 
-Not started and not yet prioritised. Each is checked against the code as of this writing: none of these exist.
+Not started and not yet prioritised.
 
-- **Interval and time-range sync across charts.** Only symbol and crosshair sync exist.
-- **Installable app.** A web manifest so tickr installs like a desktop or phone app. The service worker is already there for push.
-- **Data window.** A panel with every indicator value under the crosshair, instead of only the legend.
-- **Alert delivery to other apps.** Webhook, Telegram, Discord or ntfy, sent from the server alongside Web Push.
-- **Back up and restore.** Export and import watchlists, layouts, drawings, templates and scripts as one file, since
-  most of it lives in the browser's storage.
-- **Indicators on another timeframe.** A timeframe input on built-in indicators (a 4h RSI on a 15m chart). Pine scripts
-  can already do this for the chart's own symbol with `request.security`.
-- **Screener filters on indicators.** RSI below 30, price above EMA 200, and so on.
-- **Command palette.** One search box for symbols, indicators, tools and settings.
+- **More screener rules.** The screener filters on RSI, EMA, SMA and MACD; any built-in indicator could be offered,
+  with its value shown as a column.
+- **Longer-timeframe indicators with their own history.** An indicator on a longer timeframe is built from the bars the
+  chart has loaded, so a 200-day EMA on a 15m chart has too few days to show. Fetching the longer bars would fix it.
 
 ## Known gaps
 
@@ -46,3 +40,5 @@ Small follow-ups found along the way.
 - **Object tree:** two drawings of the same kind look alike ("Trend line", "Trend line"). Only prices and text show as
   detail.
 - **Callout:** the text editor shows plain text while typing, not the bubble.
+- **Crosshair sync:** after zooming with the wheel, other charts keep the crosshair at the time under the mouse before
+  the zoom until the mouse moves.

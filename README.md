@@ -23,9 +23,17 @@ All watchlists are stacked in the sidebar as collapsible sections. Drag a list b
 
 tickr runs Pine Script–compatible indicators with its own engine, written from scratch with no dependencies and nothing from TradingView. Open **Indicators → New script…**, paste an open-licensed community indicator (Pine v4–v6) or write your own, and add it to the chart. The editor checks the script as you type, points at the line of any problem, and shows the licence it finds in the header: only use scripts whose licence lets you, such as MPL-2.0, and keep their notice. Supported: the core language (variables, `var`, history `x[1]`, `if`/`for`/`while`/`switch`, user functions, arrays), about 50 `ta.*` functions, `math`, `str`, `color`, every `input.*`, and `plot`/`plotshape`/`hline`/`fill`. Other symbols or timeframes (`request.security`), strategies, and drawings or tables are not supported; the editor says so.
 
+## Finding things
+
+Press `Ctrl+K` (`Cmd+K` on a Mac) for the command palette: one search box for symbols, intervals, chart types, indicators, drawing tools, layouts and app actions. The sidebar's **Objects** tab lists every indicator and drawing on the chart, to hide, lock, select or remove each one, and the **Data** tab shows every value under the crosshair.
+
+## Back up
+
+**Back up everything…** in the snapshot menu saves settings, watchlists, layouts, drawings, templates, scripts and the server's alerts to one file; **Restore from backup…** loads it on any browser, and the toast after a restore can undo it. Most of this lives in the browser's storage, so back up before clearing site data.
+
 ## Layouts and templates
 
-Drag a symbol from the watchlist onto a chart: drop it in the middle to switch that chart, or near an edge to split off a new chart on that side (up to 16 charts, with the layout chosen to match). Save any chart setup (layout, symbols, intervals, indicators, sync options) from the layout menu and switch between as many as you like. The open layout saves itself as you work. Indicator sets can be saved as templates in the Indicators dialog and applied to any chart in one click.
+Drag a symbol from the watchlist onto a chart: drop it in the middle to switch that chart, or near an edge to split off a new chart on that side (up to 16 charts, with the layout chosen to match). Save any chart setup (layout, symbols, intervals, indicators, sync options: symbol, interval, date range and crosshair) from the layout menu and switch between as many as you like. The open layout saves itself as you work. Indicator sets can be saved as templates in the Indicators dialog and applied to any chart in one click.
 
 ## US stocks
 
