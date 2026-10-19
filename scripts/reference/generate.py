@@ -139,6 +139,22 @@ def trailing_supertrend(h, l, c, period, mult):
     return ups, dns, trends
 
 
+# HPotter's KAMA (tradingview.com/script/RsdQHpdq), bundled as src/pine/bundled/kama-hpotter.pine, as a plain
+# loop. It seeds from 0 rather than from price, and until there are `n` bars of noise the efficiency ratio is 0
+# (Pine compares na as false), so its warm-up differs from TA-Lib's KAMA.
+def hpotter_kama(c, n):
+    out = np.zeros(len(c))
+    ama = 0.0
+    for i in range(len(c)):
+        ratio = 0.0
+        if i >= n:
+            noise = np.sum(np.abs(c[i - n + 1:i + 1] - c[i - n:i]))
+            ratio = abs(c[i] - c[i - n]) / noise if noise != 0 else 0.0
+        ama += (ratio * (0.666 - 0.0645) + 0.0645) ** 2 * (c[i] - ama)
+        out[i] = ama
+    return out
+
+
 def chandelier(h, l, c, n, mult):
     a = mult * rma(tr_pine(h, l, c), n)
     hh, ll = talib.MAX(h, n), talib.MIN(l, n)
@@ -305,6 +321,8 @@ def references(name, interval_ms, t, o, h, l, c, v):
     dev = ema(np.abs(ap - esa), 10)
     wt1 = ema((ap - esa) / (0.015 * dev), 21)
     wt2 = sma(wt1, 4)
+    wt_cross = ((wt1 > wt2) & (lag(wt1, 1) <= lag(wt2, 1))) | ((wt1 < wt2) & (lag(wt1, 1) >= lag(wt2, 1)))
+    wt_dots = np.where(wt_cross, wt2, nan)
 
     vm_plus = np.abs(h - lag(l, 1))
     vm_minus = np.abs(l - lag(h, 1))
@@ -378,6 +396,11 @@ def references(name, interval_ms, t, o, h, l, c, v):
         'fisher': ('Python Fisher (Ehlers)', [fish, trig]),
         'squeeze': ('Python Squeeze momentum', [linreg(c - sqz_center, 20), None]),
         'wavetrend': ('Python WaveTrend', [wt1 - wt2, wt1, wt2]),
+        'script:wavetrendcrosses': (
+            'Python WaveTrend with LazyBear crosses',
+            [np.zeros(len(c)), np.full(len(c), 60.0), np.full(len(c), -60.0), np.full(len(c), 53.0), np.full(len(c), -53.0), wt1, wt2, wt1 - wt2, wt_dots, wt_dots],
+        ),
+        'script:kama': ('Python loop of HPotter KAMA', [hpotter_kama(c, 21)]),
         'dmi': ('TA-Lib ADX/+DI/-DI', [talib.ADX(h, l, c, 14), talib.PLUS_DI(h, l, c, 14), talib.MINUS_DI(h, l, c, 14)]),
         'aroon': ('TA-Lib AROON', [aroon_up, aroon_down]),
         'vortex': ('Python Vortex', [vi_plus, vi_minus]),

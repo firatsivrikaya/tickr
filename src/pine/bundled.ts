@@ -4,6 +4,7 @@ import chandelier from './bundled/chandelier.pine?raw';
 import cipherB from './bundled/cipher-b.pine?raw';
 import divergences from './bundled/divergences.pine?raw';
 import halftrend from './bundled/halftrend.pine?raw';
+import hpotterKama from './bundled/kama-hpotter.pine?raw';
 import hullSuite from './bundled/hull-suite.pine?raw';
 import nadarayaWatson from './bundled/nadaraya-watson.pine?raw';
 import ott from './bundled/ott.pine?raw';
@@ -22,6 +23,7 @@ import trendLines from './bundled/trend-lines.pine?raw';
 import utBot from './bundled/ut-bot.pine?raw';
 import vixFix from './bundled/vix-fix.pine?raw';
 import wavetrend from './bundled/wavetrend.pine?raw';
+import wavetrendCrosses from './bundled/wavetrend-crosses.pine?raw';
 
 // Community scripts that ship with tickr, credited to their authors in their source. They are listed with the
 // built-in indicators and can't be edited or deleted.
@@ -129,6 +131,15 @@ export const BUNDLED_SCRIPTS: BundledScript[] = [
     source: hullSuite,
   },
   {
+    id: 'kama',
+    name: 'Kaufman Moving Average Adaptive (KAMA)',
+    legend: 'KAMA',
+    author: 'HPotter',
+    about: 'Adaptive moving average: slow in sideways chop, fast when price trends or breaks out.',
+    group: 'Moving averages',
+    source: hpotterKama,
+  },
+  {
     id: 'squeeze',
     name: 'Squeeze Momentum',
     author: 'LazyBear',
@@ -143,6 +154,15 @@ export const BUNDLED_SCRIPTS: BundledScript[] = [
     about: 'Channel-normalised oscillator with overbought/oversold crosses.',
     group: 'Momentum',
     source: wavetrend,
+  },
+  {
+    id: 'wavetrendcrosses',
+    name: 'WaveTrend with Crosses',
+    legend: 'WT Crosses',
+    author: 'LazyBear',
+    about: 'WaveTrend with dots where WT1 crosses WT2, and bars coloured on each cross.',
+    group: 'Momentum',
+    source: wavetrendCrosses,
   },
   {
     id: 'cipherb',
