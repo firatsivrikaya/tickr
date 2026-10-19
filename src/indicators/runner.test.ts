@@ -75,3 +75,43 @@ describe('incremental updates match a full recompute', () => {
     }
   });
 });
+
+describe('history computed in slices', () => {
+  const candles = randomCandles(400, 5);
+
+  const cases = ALL.map((d) => [d.id, d] as const);
+
+  it.each(cases)('%s matches one full pass while bars keep arriving', { timeout: 30_000 }, (_, def) => {
+    const params = defaultParams(def);
+    const full = new StudyRunner(def, params, ctx);
+    full.reset(candles);
+
+    const shown = candles.slice(0, 200);
+    const sliced = new StudyRunner(def, params, ctx);
+    sliced.begin(shown);
+    expect(sliced.series.every((s) => s.values.length === 0)).toBe(true);
+    expect(sliced.drawings).toBeNull();
+    let slices = 0;
+    // An expired deadline still moves on by at least one bar; meanwhile live updates are left to the slices.
+    while (!sliced.advance(-1)) {
+      slices++;
+      expect(sliced.series.every((s) => s.values.length === 0)).toBe(true);
+      shown.push(...candles.slice(shown.length, shown.length + 30));
+      sliced.commit(shown[shown.length - 2]);
+      sliced.tip(shown[shown.length - 1]);
+    }
+    for (let i = shown.length; i < candles.length; i++) {
+      sliced.commit(candles[i - 1]);
+      sliced.tip(candles[i]);
+    }
+
+    expect(slices).toBeGreaterThan(1);
+    full.series.forEach((s, k) => {
+      expect(sliced.series[k].values, s.label).toEqual(s.values);
+      expect(sliced.series[k].colors, s.label).toEqual(s.colors);
+    });
+    expect(sliced.markers).toEqual(full.markers);
+    expect(sliced.tipMarkers).toEqual(full.tipMarkers);
+    expect(sliced.rays).toEqual(full.rays);
+  });
+});

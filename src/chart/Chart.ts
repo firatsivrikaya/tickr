@@ -108,6 +108,7 @@ export interface ChartCallbacks {
   onExtendedHoursToggle?: () => void;
   onAlertBell?: (drawingId: string) => void;
   onLegendCollapse?: (collapsed: boolean) => void;
+  onStudiesReady?: () => void;
 }
 
 interface ActiveIndicator {
@@ -149,6 +150,8 @@ const parseAlpha = (color: string) => (color.length === 9 && color[0] === '#' ? 
 
 const SLOW_TIP_MS = 8;
 const SLOW_TIP_EVERY_MS = 1000;
+const FIRST_STUDY_SLICE_MS = 40;
+const STUDY_SLICE_MS = 12;
 const LABEL_SIZES = { auto: 11, tiny: 9, small: 10, normal: 12, large: 15, huge: 20 } as const;
 const HISTORY_THRESHOLD = 40;
 
@@ -221,6 +224,10 @@ export class Chart {
   private announceTimer: ReturnType<typeof setTimeout> | undefined;
   private drag: DragState | null = null;
   private frame = 0;
+  // Studies still working through history continue a slice at a time between frames, so the chart paints first and
+  // stays responsive while a slow script computes.
+  private readonly studyQueue = new MessageChannel();
+  private studiesQueued = false;
   private readonly history = new History<Drawing[]>(100);
   private dragSnapshot: Drawing[] | null = null;
   private showDrawings = true;
@@ -330,6 +337,10 @@ export class Chart {
     this.canvas.addEventListener('blur', this.onBlur);
     window.addEventListener('keydown', this.onKeyDown);
 
+    this.studyQueue.port1.onmessage = () => {
+      this.studiesQueued = false;
+      if (this.computeStudies(STUDY_SLICE_MS)) this.callbacks.onStudiesReady?.();
+    };
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(container);
     this.resize();
@@ -339,6 +350,7 @@ export class Chart {
     for (const a of this.indicators()) clearTimeout(a.tipTimer);
     cancelAnimationFrame(this.frame);
     clearTimeout(this.announceTimer);
+    this.studyQueue.port1.close();
     this.ro.disconnect();
     window.removeEventListener('keydown', this.onKeyDown);
     this.canvas.remove();
@@ -369,7 +381,8 @@ export class Chart {
     if (this.keyIndex !== null) this.keyIndex += fresh.length;
     if (this.drag?.kind === 'drawing') this.drag.startIdx += fresh.length;
     this.rebuildDisplay();
-    for (const a of this.indicators()) a.runner.reset(this.candles);
+    for (const a of this.indicators()) a.runner.begin(this.candles);
+    this.computeStudies(FIRST_STUDY_SLICE_MS);
     this.invalidate();
   }
 
@@ -463,7 +476,7 @@ export class Chart {
       if (!active) {
         active = { key, uid: inst.uid, inst, runner: new StudyRunner(def, params, this.context) };
         if (inst.hue) for (const s of active.runner.series) s.color = shiftHue(s.color, inst.hue);
-        active.runner.reset(this.candles);
+        active.runner.begin(this.candles);
       }
       active.inst = inst;
       if (def.overlay) overlays.push(active);
@@ -471,7 +484,26 @@ export class Chart {
     }
     this.overlays = overlays;
     this.subs = subs;
+    this.computeStudies(FIRST_STUDY_SLICE_MS);
     this.invalidate();
+  }
+
+  // True when a study finished in this slice.
+  private computeStudies(sliceMs: number) {
+    const deadline = performance.now() + sliceMs;
+    let finished = false;
+    let waiting = false;
+    for (const a of this.indicators()) {
+      if (!a.runner.pending) continue;
+      if (a.runner.advance(deadline)) finished = true;
+      else waiting = true;
+    }
+    if (finished) this.invalidate();
+    if (waiting && !this.studiesQueued) {
+      this.studiesQueued = true;
+      this.studyQueue.port2.postMessage(null);
+    }
+    return finished;
   }
 
   setChartType(type: ChartType) {

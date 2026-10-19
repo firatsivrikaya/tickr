@@ -129,6 +129,7 @@ export class Pane {
       },
       onCrosshair: (time) => host.onCrosshair(this, time),
       onExtendedHoursToggle: () => this.setExtendedHours(!this.settings.showExtendedHours),
+      onStudiesReady: () => this.renderStrategy(true),
       onLegendCollapse: (collapsed) => {
         this.settings.legendCollapsed = collapsed;
         host.persist();
