@@ -1524,11 +1524,24 @@ const screener = lazy(async () => {
 
 const DRAWING_NAMES: Partial<Record<Tool, string>> = { long: 'Long position', short: 'Short position' };
 
-function drawingDetail(d: Drawing) {
+// Where a drawing starts, so two of the same kind can be told apart.
+function drawingStart(d: Drawing): number | null {
+  if ('t1' in d) return d.t1;
+  if (isPosition(d)) return d.start;
+  if (d.kind === 'brush') return d.points[0] ?? null;
+  if (isNote(d)) return d.t;
+  return 'time' in d ? d.time : null;
+}
+
+function drawingDetail(pane: Pane, d: Drawing) {
   if (isNote(d)) return d.text.split('\n')[0];
-  if (d.kind === 'hline' || d.kind === 'hray') return formatPrice(d.price, pricePrecision(d.price));
-  if (isPosition(d)) return `Entry ${formatPrice(d.entry, pricePrecision(d.entry))}`;
-  return '';
+  const price = (p: number) => formatPrice(p, pricePrecision(p));
+  if (d.kind === 'hline') return price(d.price);
+  const start = drawingStart(d);
+  const when = start === null ? '' : pane.describeTime(start);
+  if (d.kind === 'hray') return `${price(d.price)} · ${when}`;
+  if (isPosition(d)) return `Entry ${price(d.entry)} · ${when}`;
+  return when;
 }
 
 const objectTree = lazy(async () => {
@@ -1581,7 +1594,7 @@ function refreshObjects() {
     drawings: pane.chart.listDrawings().map((d) => ({
       id: d.id,
       label: toolInfo(d.kind)?.label ?? DRAWING_NAMES[d.kind] ?? d.kind,
-      detail: drawingDetail(d),
+      detail: drawingDetail(pane, d),
       icon: toolIcon(d.kind),
       hidden: !!d.hidden,
       locked: !!d.locked,

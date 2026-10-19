@@ -1,6 +1,6 @@
 # tickr
 
-A fast, self-hosted charting app with its own Canvas 2D chart engine, 50+ streaming indicators, drawings, multiple watchlists, crypto and US stocks. No runtime dependencies and nothing from TradingView.
+A fast, self-hosted charting app with its own Canvas 2D chart engine and its own Pine Script–compatible engine: 56 streaming indicators, 25 bundled community scripts, 20 drawing tools, multi-chart layouts, a screener, and alerts that fire with the browser closed. Crypto, US stocks, indices, commodities, forex, yields and US economic data. No runtime dependencies and nothing from TradingView.
 
 ## Run
 
@@ -9,31 +9,66 @@ npm install
 npm run dev          # http://localhost:5173
 ```
 
-Crypto (Binance) works with no setup.
+Crypto (Binance), indices, commodities and economic data work with no setup; US stocks need a free Alpaca account (below).
+
+To use tickr like a desktop or phone app, install it from the browser's address bar or choose **Install tickr app…** in the chart menu. It opens in its own window with its own icon.
+
+## Markets
+
+- **Crypto:** every Binance spot pair, live.
+- **US stocks and ETFs:** through Alpaca (see [US stocks](#us-stocks)).
+- **Indices and macro:** the symbol search's **Indices & macro** tab. Indices (Nasdaq 100, S&P 500, Dow, Russell 2000, Nikkei 225, KOSPI 200), commodities (Brent, WTI, heating oil, natural gas, gold, silver, platinum, palladium, copper), forex (EUR/USD, GBP/USD, USD/JPY) and US 2-, 10- and 30-year yields stream live from Hyperliquid perpetuals, with years of daily history from FRED in front of them. Crypto market indices (TOTAL2, BTC.D, OTHERS) are built from Binance.
+- **US economic data:** CPI, unemployment, the Fed funds rate, M2, the 10Y–2Y spread, VIX and the broad dollar index, from FRED.
+- **Futures data for crypto:** the **Funding rate**, **Open interest** and **Long/short ratio** indicators show Binance futures data under any pair's chart.
 
 ## Intervals
 
 Any interval works: type a number on the chart (`5`, `45m`, `90s`, `4h`, `1D`, `2W`, `3M`) or pick one from the interval menu. Intervals the data source doesn't offer are built from the largest one it does, both for history and live, so a 45-minute chart is made from 15-minute bars and a 2-day chart from daily bars. Seconds intervals are crypto-only. Right-click an interval in the toolbar, or use the menu, to add or remove it from the toolbar. Press `?` for all keyboard shortcuts.
 
-## Watchlists
+## Chart types
 
-All watchlists are stacked in the sidebar as collapsible sections. Drag a list by its header to reorder lists. Drag a symbol to another list to move it (hold Ctrl or Alt to copy), drag within a list to reorder, or onto a chart to open or split it. Collapsed lists don't stream live prices.
+Candles, hollow candles, Heikin Ashi, bars, line, area, baseline and Renko. Renko bricks default to the 14-bar ATR; set your own under **Renko box size…** in the chart menu (type `ATR` to go back). **Compare** overlays other symbols in percent, **Replay** steps through history bar by bar, and the snapshot menu saves or copies an image or exports the bars as CSV.
+
+## Indicators
+
+Press `/` or **Indicators** to add any of them, as many times as you like; a second copy of an indicator gets its own colours. The legend shows each indicator's values under the crosshair; hide, open settings or remove from its row, or fold the whole legend to a count. Built-in indicators have a **Timeframe** setting, to compute one on longer bars than the chart's, such as a 4-hour RSI on a 15-minute chart. Each bar then shows the last closed longer bar's value, so history never repaints. The longer bars are built from the bars the chart has loaded, so an indicator with a long warm-up needs enough history on screen. Save an indicator set as a template in the Indicators dialog and apply it to any chart in one click.
 
 ## Scripts
 
-tickr runs Pine Script–compatible indicators with its own engine, written from scratch with no dependencies and nothing from TradingView. Open **Indicators → New script…**, paste an open-licensed community indicator (Pine v4–v6) or write your own, and add it to the chart. The editor checks the script as you type, points at the line of any problem, and shows the licence it finds in the header: only use scripts whose licence lets you, such as MPL-2.0, and keep their notice. Supported: the core language (variables, `var`, history `x[1]`, `if`/`for`/`while`/`switch`, user functions, arrays), about 50 `ta.*` functions, `math`, `str`, `color`, every `input.*`, and `plot`/`plotshape`/`hline`/`fill`. Other symbols or timeframes (`request.security`), strategies, and drawings or tables are not supported; the editor says so.
+tickr runs Pine Script–compatible indicators and strategies with its own engine, written from scratch with no dependencies and nothing from TradingView. Open **Indicators → New script…**, paste an open-licensed community script (Pine v4–v6) or write your own, and add it to the chart. The editor checks the script as you type, points at the line of any problem, and shows the licence it finds in the header: only use scripts whose licence lets you, such as MPL-2.0, and keep their notice.
+
+Supported: the core language (variables, `var`, history `x[1]`, `if`/`for`/`while`/`switch`, user functions, arrays), the `ta.*`, `math`, `str` and `color` libraries, every `input.*`, `plot`/`plotshape`/`hline`/`fill`/`bgcolor`/`barcolor`, drawings (`line`, `label`, `box`) and tables, `alertcondition`, `request.security` on the chart's own symbol at its own or a longer timeframe, and `strategy()` scripts, whose backtest shows in a strip under the chart with a full report of figures and trades. Other symbols, `matrix` and `map` are not supported; the editor says so. 25 well-known community scripts come bundled, each credited to its author.
+
+## Drawing
+
+The left rail groups the tools; the small corner arrow on a button opens its group, and the button keeps the tool you last picked.
+
+- **Lines:** trend line, ray, extended line, arrow, parallel channel, pitchfork, horizontal line, horizontal ray, vertical line
+- **Shapes:** rectangle, ellipse, triangle, brush
+- **Fibonacci:** retracement, trend-based extension
+- **Measure:** measure (or Shift+drag), price range, date range, anchored VWAP
+- **Text:** text note, callout
+- **Positions:** long and short, with risk/reward and position sizing
+
+Drawings are stored in time and price, so they stay put through zooms, history loads and interval changes, and every chart of the same symbol shares them. Right-click one to restyle, clone, lock or delete it. The magnet snaps to open, high, low and close. Ctrl+Z undoes.
+
+## Watchlists and screener
+
+All watchlists are stacked in the sidebar as collapsible sections; drag the sidebar's edge to resize it. Drag a list by its header to reorder lists. Drag a symbol to another list to move it (hold Ctrl or Alt to copy), drag within a list to reorder, or onto a chart to open or split it. Collapsed lists don't stream live prices.
+
+The **Screener** tab lists every crypto pair or US stock with price, change, dollar volume and where the price sits in the day's range, filtered by quote currency, list, text and volume. **+ Indicator** adds rules every row must pass, such as RSI above 70, price above EMA 200 or MACD above its signal, all on one timeframe you pick. Rows are checked in the background from the top down and refreshed every two minutes.
+
+## Layouts and sync
+
+Drag a symbol from the watchlist onto a chart: drop it in the middle to switch that chart, or near an edge to split off a new chart on that side (up to 16 charts, with the layout chosen to match). The layout menu syncs the symbol, interval, date range and crosshair across charts. Save any chart setup (layout, symbols, intervals, indicators and sync options) from the layout menu and switch between as many as you like. The open layout saves itself as you work.
 
 ## Finding things
 
-Press `Ctrl+K` (`Cmd+K` on a Mac) for the command palette: one search box for symbols, intervals, chart types, indicators, drawing tools, layouts and app actions. The sidebar's **Objects** tab lists every indicator and drawing on the chart, to hide, lock, select or remove each one, and the **Data** tab shows every value under the crosshair.
+Press `Ctrl+K` (`Cmd+K` on a Mac) for the command palette: one search box for symbols, intervals, chart types, indicators, drawing tools, layouts and app actions. The sidebar's **Objects** tab lists every indicator and drawing on the active chart, to hide, lock, select or remove each one, and the **Data** tab shows every value under the crosshair.
 
 ## Back up
 
-**Back up everything…** in the snapshot menu saves settings, watchlists, layouts, drawings, templates, scripts and the server's alerts to one file; **Restore from backup…** loads it on any browser, and the toast after a restore can undo it. Most of this lives in the browser's storage, so back up before clearing site data.
-
-## Layouts and templates
-
-Drag a symbol from the watchlist onto a chart: drop it in the middle to switch that chart, or near an edge to split off a new chart on that side (up to 16 charts, with the layout chosen to match). Save any chart setup (layout, symbols, intervals, indicators, sync options: symbol, interval, date range and crosshair) from the layout menu and switch between as many as you like. The open layout saves itself as you work. Indicator sets can be saved as templates in the Indicators dialog and applied to any chart in one click.
+**Back up everything…** in the snapshot menu saves settings, watchlists, layouts, drawings, templates, scripts and the server's alerts to one file. **Restore from backup…** loads it on any browser, and the toast after a restore can undo it. Most of this lives in the browser's storage, so back up before clearing site data.
 
 ## US stocks
 
@@ -42,7 +77,7 @@ Drag a symbol from the watchlist onto a chart: drop it in the middle to switch t
 
 tickr checks the keys with Alpaca, saves them to `.env.local` on your computer and turns stocks on immediately. Saving keys is only accepted from the machine running tickr. You can also put `ALPACA_KEY_ID` and `ALPACA_SECRET_KEY` in `.env.local` yourself (see `.env.example`) and restart.
 
-Stock charts show the regular session by default, with bars built from the 9:30 open, and the toolbar shows whether the market is open. The **ETH** button in a chart's bottom-right corner (or "Extended hours" in its right-click menu) adds pre-market and after-hours bars, shaded so they stand apart from the regular session. Times on the axis follow the exchange (New York for stocks, UTC for crypto) by default; pick Local or UTC under "Time zone" in the chart menu.
+Stock charts show the regular session by default, with bars built from the 9:30 open, and the toolbar shows whether the market is open. The **ETH** button in a chart's bottom-right corner (or "Extended hours" in its right-click menu) adds pre-market and after-hours bars, shaded so they stand apart from the regular session. While those bars are hidden, the latest pre-market or after-hours price still shows as an orange **Pre** or purple **Post** tag on the price scale, with a dotted line across the chart. Times on the axis follow the exchange (New York for stocks, UTC for crypto) by default; pick Local or UTC under "Time zone" in the chart menu.
 
 On Alpaca's free plan, the 30 most important symbols stream tick-by-tick: the chart first, then your watchlist in order. Every other watchlist symbol refreshes about every 2 seconds. Live prices come from the IEX exchange; history covers all exchanges. With Alpaca's paid real-time plan, set `ALPACA_FEED=sip` and everything streams.
 

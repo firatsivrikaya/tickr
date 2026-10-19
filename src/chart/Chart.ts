@@ -21,6 +21,7 @@ import { StudyRunner, type RunnerSeries } from '../indicators/runner';
 import {
   bellAnchor,
   channelOffsetAt,
+  inkOn,
   isNote,
   isThreePoint,
   threePointKind,
@@ -925,7 +926,7 @@ export class Chart {
     const d = this.drawings.find((x): x is Note => x.id === id && isNote(x));
     if (!d) return;
     const b = textBox(this.drawingView(), d);
-    void editText(this.container, b.left, b.top, d.text, textFont(d), this.editorInk(d)).then((text) => {
+    void this.editor(d, b, d.text).then((text) => {
       if (text === null || text === d.text) return;
       if (!text.trim()) return this.deleteDrawing(id);
       this.updateDrawing(id, (x) => ({ ...x, text }) as Drawing);
@@ -2735,8 +2736,11 @@ export class Chart {
     this.finishDraft();
   }
 
-  private editorInk(d: Note) {
-    return d.kind === 'callout' ? this.theme.text : colorOf(this.theme, d);
+  private editor(d: Note, b: { left: number; top: number }, text: string) {
+    const color = colorOf(this.theme, d);
+    return d.kind === 'callout'
+      ? editText(this.container, b.left, b.top, text, textFont(d), inkOn(color), color)
+      : editText(this.container, b.left, b.top, text, textFont(d), color);
   }
 
   // A callout's bubble starts up and to the right of the point it describes.
@@ -2755,7 +2759,7 @@ export class Chart {
         : this.styled<TextNote>({ id: newId(), kind: 'text', t, p, text: '' });
     this.setTool('cursor');
     const b = textBox(this.drawingView(), note);
-    void editText(this.container, b.left, b.top, '', textFont(note), this.editorInk(note)).then((text) => {
+    void this.editor(note, b, '').then((text) => {
       if (!text?.trim()) return;
       this.commitDrawing({ ...note, text });
       this.invalidate();

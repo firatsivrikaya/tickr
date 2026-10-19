@@ -1,9 +1,10 @@
-export function editText(container: HTMLElement, x: number, y: number, initial: string, font: string, color: string) {
+// `bubble` is a callout's fill, so the text is typed into what it will look like.
+export function editText(container: HTMLElement, x: number, y: number, initial: string, font: string, color: string, bubble?: string) {
   const el = document.createElement('textarea');
-  el.className = 'text-editor';
+  el.className = bubble ? 'text-editor bubble' : 'text-editor';
   el.value = initial;
   el.rows = Math.max(1, initial.split('\n').length);
-  Object.assign(el.style, { left: `${x}px`, top: `${y}px`, font, color });
+  Object.assign(el.style, { left: `${x}px`, top: `${y}px`, font, color }, bubble ? { background: bubble } : {});
   container.appendChild(el);
   return new Promise<string | null>((resolve) => {
     let done = false;

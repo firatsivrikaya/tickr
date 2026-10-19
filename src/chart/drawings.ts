@@ -679,7 +679,7 @@ function renderText(v: DrawingView, d: TextNote, color: string, state: 'normal' 
 }
 
 // Dark text on light bubble colours, white on the rest (Rec. 709 luma).
-function inkOn(hex: string) {
+export function inkOn(hex: string) {
   const n = parseInt(hex.slice(1), 16);
   const luma = 0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255);
   return luma > 160 ? '#131722' : '#ffffff';

@@ -511,6 +511,13 @@ select option {
   line-height: 1.25;
 }
 
+.text-editor.bubble {
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 5px;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
 .icon-btn:disabled {
   opacity: 0.35;
   cursor: default;

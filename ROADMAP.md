@@ -35,10 +35,5 @@ Not started and not yet prioritised.
 
 Small follow-ups found along the way.
 
-- **README:** the Scripts section is out of date. It says strategies, drawings and tables are unsupported, but they
-  work now.
-- **Object tree:** two drawings of the same kind look alike ("Trend line", "Trend line"). Only prices and text show as
-  detail.
-- **Callout:** the text editor shows plain text while typing, not the bubble.
-- **Crosshair sync:** after zooming with the wheel, other charts keep the crosshair at the time under the mouse before
-  the zoom until the mouse moves.
+- **Idle Binance connection:** the shared connection closes after a minute with no streams, which can still make
+  Chrome log "Ping received after close" once. It only happens with no chart or watchlist on crypto.
