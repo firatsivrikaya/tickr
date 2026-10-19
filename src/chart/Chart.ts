@@ -59,10 +59,11 @@ import {
 import { PriceScale, TimeScale, clamp, logTicks, priceTicks, type ScaleMode } from './scales';
 import { volumeProfile, type VolumeProfile } from '../indicators/profile';
 import { alignCloses, mergeCandle } from './compare';
+import { atrBox, Renko } from './renko';
 import { heikinAshi } from './transforms';
 import { darkTheme, type Theme } from './theme';
 
-export type ChartType = 'candles' | 'hollow' | 'heikin' | 'bars' | 'line' | 'area' | 'baseline';
+export type ChartType = 'candles' | 'hollow' | 'heikin' | 'bars' | 'line' | 'area' | 'baseline' | 'renko';
 
 export interface ChartContextInfo {
   clientX: number;
@@ -183,6 +184,12 @@ export class Chart {
 
   private candles: Candle[] = [];
   private ha: Candle[] = [];
+  // On a Renko chart the bars are bricks; these are the feed's candles they are built from, which the chart's
+  // callers still read and write. `renkoCommitted` bricks come from closed candles, the rest from the forming one.
+  private raw: Candle[] | null = null;
+  private renko: Renko | null = null;
+  private renkoCommitted = 0;
+  private renkoBox: number | null = null;
   private readonly corner: HTMLDivElement;
   private cornerKey = '';
   private context: ComputeContext = { intervalMs: 3_600_000, sessionOf: utcDay };
@@ -358,13 +365,14 @@ export class Chart {
   }
 
   setData(candles: Candle[], context: ComputeContext) {
-    this.candles = candles.slice();
+    this.raw = this.chartType === 'renko' ? candles.slice() : null;
+    this.candles = this.raw ? this.bricksFrom(this.raw, this.renkoBox ?? atrBox(this.raw)) : candles.slice();
     this.keyIndex = null;
     this.context = context;
     const last = candles[candles.length - 1];
     this.precision = last ? pricePrecision(last.close) : 2;
     this.main.auto = true;
-    this.time.scrollToEnd(candles.length);
+    this.time.scrollToEnd(this.candles.length);
     for (const c of this.comparisons) c.stale = true;
     this.rebuildDisplay();
     this.overlays = [];
@@ -373,6 +381,7 @@ export class Chart {
   }
 
   prependData(older: Candle[]) {
+    if (this.raw) return this.prependRaw(older);
     const first = this.candles[0];
     const fresh = first ? older.filter((c) => c.time < first.time) : older;
     if (fresh.length === 0) return;
@@ -387,6 +396,76 @@ export class Chart {
   }
 
   update(c: Candle) {
+    if (this.raw) this.updateRaw(c);
+    else this.applyBar(c);
+  }
+
+  private bricksFrom(raw: Candle[], box: number) {
+    this.renko = new Renko(box);
+    const out: Candle[] = [];
+    for (let i = 0; i < raw.length - 1; i++) this.renko.step(raw[i], true, out);
+    this.renkoCommitted = out.length;
+    if (raw.length) this.renko.step(raw[raw.length - 1], false, out);
+    return out;
+  }
+
+  // Older candles change where the first bricks fall, so the bricks are rebuilt on the same box and the view keeps
+  // the brick it was showing.
+  private prependRaw(older: Candle[]) {
+    const raw = this.raw!;
+    const fresh = raw.length ? older.filter((c) => c.time < raw[0].time) : older;
+    if (fresh.length === 0 || !this.renko) return;
+    const shown = this.candles[Math.max(0, Math.min(this.candles.length - 1, Math.round(this.time.rightIndex)))]?.time;
+    this.raw = fresh.concat(raw);
+    this.candles = this.bricksFrom(this.raw, this.renko.box);
+    if (shown !== undefined) {
+      const at = this.candles.findIndex((b) => b.time >= shown);
+      if (at >= 0) this.time.rightIndex += at - Math.round(this.time.rightIndex);
+    }
+    this.keyIndex = null;
+    this.restartStudies();
+  }
+
+  private restartStudies() {
+    for (const a of this.indicators()) a.runner.begin(this.candles);
+    this.computeStudies(FIRST_STUDY_SLICE_MS);
+    this.invalidate();
+  }
+
+  // A live candle moves the bricks only at their end: new ones append like new bars. A forming candle that falls back
+  // can take back bricks it had made, which is rare enough to start the studies over for.
+  private updateRaw(c: Candle) {
+    const raw = this.raw!;
+    const renko = this.renko;
+    const last = raw[raw.length - 1];
+    if (!renko || (last && c.time < last.time)) return;
+    const base = this.renkoCommitted;
+    const tail: Candle[] = [];
+    if (last && c.time !== last.time) {
+      renko.step(last, true, tail);
+      this.renkoCommitted += tail.length;
+      raw.push(c);
+    } else if (last) {
+      raw[raw.length - 1] = c;
+    } else {
+      raw.push(c);
+    }
+    renko.step(c, false, tail);
+    const n = this.candles.length;
+    let same = 0;
+    while (same < tail.length && base + same < n && sameBrick(this.candles[base + same], tail[same])) same++;
+    if (base + same < n) {
+      const following = this.time.rightIndex >= n - 1;
+      this.candles.length = base + same;
+      for (let i = same; i < tail.length; i++) this.candles.push(tail[i]);
+      if (following) this.time.rightIndex = this.candles.length - 1;
+      this.restartStudies();
+      return;
+    }
+    for (let i = same; i < tail.length; i++) this.applyBar(tail[i]);
+  }
+
+  private applyBar(c: Candle) {
     const n = this.candles.length;
     const last = this.candles[n - 1];
     if (!last || c.time < last.time) return;
@@ -444,11 +523,12 @@ export class Chart {
   }
 
   lastCandle(): Candle | undefined {
-    return this.candles[this.candles.length - 1];
+    const candles = this.raw ?? this.candles;
+    return candles[candles.length - 1];
   }
 
   firstCandle(): Candle | undefined {
-    return this.candles[0];
+    return (this.raw ?? this.candles)[0];
   }
 
   setTitle(title: string) {
@@ -514,9 +594,23 @@ export class Chart {
   }
 
   setChartType(type: ChartType) {
+    const source = this.raw ?? this.candles;
+    const rebuild = (type === 'renko') !== (this.raw !== null);
     this.chartType = type;
+    if (rebuild) return this.setData(source, this.context);
     this.rebuildDisplay();
     this.invalidate();
+  }
+
+  // A fixed Renko box size, or null for the ATR default.
+  setRenkoBox(box: number | null) {
+    if (box === this.renkoBox) return;
+    this.renkoBox = box;
+    if (this.raw) this.setData(this.raw, this.context);
+  }
+
+  get renkoBoxSize() {
+    return this.renko?.box ?? NaN;
   }
 
   get scaleMode() {
@@ -583,7 +677,7 @@ export class Chart {
   }
 
   candlesSnapshot() {
-    return this.candles.slice();
+    return (this.raw ?? this.candles).slice();
   }
 
   pickBar(onPick: ((index: number) => void) | null) {
@@ -2858,3 +2952,5 @@ function extend(s: RunnerSeries, from: number, to: number, lo: number, hi: numbe
   }
   return [lo, hi];
 }
+
+const sameBrick = (a: Candle, b: Candle) => a.time === b.time && a.open === b.open && a.close === b.close;

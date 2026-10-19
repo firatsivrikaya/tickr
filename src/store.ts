@@ -25,6 +25,8 @@ export interface PaneSettings {
   // Off by default, as on most charting platforms: stock charts show the regular session unless asked.
   showExtendedHours: boolean;
   legendCollapsed: boolean;
+  // A fixed Renko box size; null sizes it by ATR.
+  renkoBox: number | null;
 }
 
 export type { Layout };
@@ -120,6 +122,7 @@ export function paneSettings(from: Partial<PaneSettings> = {}): PaneSettings {
     comparisons: from.comparisons ?? [],
     showExtendedHours: from.showExtendedHours === true,
     legendCollapsed: from.legendCollapsed === true,
+    renkoBox: typeof from.renkoBox === 'number' && from.renkoBox > 0 ? from.renkoBox : null,
   };
 }
 

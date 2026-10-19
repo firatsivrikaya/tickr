@@ -159,6 +159,7 @@ export class Pane {
       },
       describe: (time) => formatCrosshairTime(time, intervalMs(this.settings.interval), this.zone),
     });
+    this.chart.setRenkoBox(settings.renkoBox);
     this.chart.setChartType(settings.chartType);
     this.chart.setScaleMode(settings.scaleMode);
     this.chart.setLegendCollapsed(settings.legendCollapsed);
@@ -193,6 +194,12 @@ export class Pane {
     this.settings.chartType = type;
     this.host.persist();
     this.chart.setChartType(type);
+  }
+
+  setRenkoBox(box: number | null) {
+    this.settings.renkoBox = box;
+    this.host.persist();
+    this.chart.setRenkoBox(box);
   }
 
   setIndicators(list: IndicatorInstance[]) {

@@ -639,6 +639,16 @@ async function askInterval(initial: string) {
   else toast(`"${text}" isn't an interval`, 'Try 5, 45m, 90s, 4h, 1D, 2W or 3M.');
 }
 
+async function askRenkoBox(pane: Pane) {
+  const current = pane.settings.renkoBox;
+  const text = await promptDialog(promptEl, 'Renko box size, or ATR to size it by the 14-bar ATR', String(current ?? 'ATR'));
+  if (text === null) return;
+  const box = Number(text.replace(',', '.'));
+  if (text.toLowerCase() === 'atr') pane.setRenkoBox(null);
+  else if (Number.isFinite(box) && box > 0) pane.setRenkoBox(box);
+  else toast(`"${text}" isn't a box size`, 'Use a positive price step, like 50 or 0.5.');
+}
+
 const chartTypeEl = $<HTMLSelectElement>('#chart-type');
 chartTypeEl.addEventListener('change', () => active().setChartType(chartTypeEl.value as ChartType));
 
@@ -1517,6 +1527,17 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
     items.push(...indicatorMenu(pane, indicatorUid));
     if (!info.mainPane) items.push({ label: 'Auto-scale pane', action: () => chart.autoScale(indicatorUid) });
     items.push('separator');
+  }
+  if (pane.settings.chartType === 'renko') {
+    const box = formatPrice(chart.renkoBoxSize, pricePrecision(chart.renkoBoxSize));
+    items.push(
+      {
+        label: 'Renko box size…',
+        hint: pane.settings.renkoBox === null ? `ATR ${box}` : box,
+        action: () => void askRenkoBox(pane),
+      },
+      'separator',
+    );
   }
   if (info.region === 'priceAxis' && info.mainPane) {
     const mode = chart.scaleMode;
