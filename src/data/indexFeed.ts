@@ -1,4 +1,5 @@
-import { indexEtf, indexFred, marketZone, searchIndices } from './indices.ts';
+import { indexEtf, indexFred, indexPerp, marketZone, searchIndices } from './indices.ts';
+import { isIntraday } from './regularHours.ts';
 import type { SymbolInfo } from './symbols.ts';
 import {
   FeedError,
@@ -28,7 +29,8 @@ export const scaleTicker = (t: Ticker, symbol: string, k: number): Ticker => ({
 });
 
 // Index symbols: perp-backed ones go to the perp feed, ETF-based ones are the ETF's bars and quotes from the US
-// stocks feed, scaled up to index points.
+// stocks feed, scaled up to index points, and daily rates come from FRED. A rate with both shows the perp's bars
+// and reaches back into FRED's daily history before the perp listed.
 export class IndexFeed implements DataFeed {
   private readonly perps: DataFeed;
   private readonly stocks: DataFeed | null;
@@ -40,11 +42,25 @@ export class IndexFeed implements DataFeed {
     this.rates = rates;
   }
 
-  // The feed behind a symbol that isn't ETF-based: daily rates or perps.
+  // The feed behind a symbol that isn't ETF-based: its perp, or FRED when it has none.
   private direct(symbol: string) {
-    if (!indexFred(symbol)) return this.perps;
+    if (indexPerp(symbol) || !indexFred(symbol)) return this.perps;
+    return this.ratesFeed();
+  }
+
+  private ratesFeed() {
     if (!this.rates) throw new FeedError('unavailable', 'Daily rates need tickr’s server.');
     return this.rates;
+  }
+
+  private async withHistory(symbol: string, interval: Interval, opts: CandleRequest = {}) {
+    const [perp, daily] = await Promise.all([
+      this.perps.fetchCandles(symbol, interval, opts),
+      this.rates ? this.rates.fetchCandles(symbol, interval, opts).catch(() => []) : [],
+    ]);
+    const first = perp[0]?.time ?? Infinity;
+    const rows = [...daily.filter((c) => c.time < first), ...perp];
+    return opts.limit === undefined ? rows : rows.slice(-opts.limit);
   }
 
   private stocksFeed() {
@@ -54,6 +70,7 @@ export class IndexFeed implements DataFeed {
 
   async fetchCandles(symbol: string, interval: Interval, opts?: CandleRequest) {
     const etf = indexEtf(symbol);
+    if (indexPerp(symbol) && indexFred(symbol) && !isIntraday(interval)) return this.withHistory(symbol, interval, opts);
     if (!etf) return this.direct(symbol).fetchCandles(symbol, interval, opts);
     const rows = await this.stocksFeed().fetchCandles(etf.symbol, interval, opts);
     return rows.map((c) => scaleCandle(c, etf.scale));
@@ -61,7 +78,7 @@ export class IndexFeed implements DataFeed {
 
   supportsInterval(symbol: string, interval: Interval) {
     const etf = indexEtf(symbol);
-    const feed = etf ? this.stocks : indexFred(symbol) ? this.rates : this.perps;
+    const feed = etf ? this.stocks : indexPerp(symbol) || !indexFred(symbol) ? this.perps : this.rates;
     return feed?.supportsInterval?.(etf?.symbol ?? symbol, interval) ?? true;
   }
 
@@ -96,8 +113,8 @@ export class IndexFeed implements DataFeed {
   }
 
   subscribeTickers(symbols: string[], onTick: (t: Ticker) => void) {
-    const perps = symbols.filter((s) => !indexEtf(s) && !indexFred(s));
-    const rates = symbols.filter((s) => indexFred(s));
+    const perps = symbols.filter((s) => !indexEtf(s) && (indexPerp(s) || !indexFred(s)));
+    const rates = symbols.filter((s) => !indexPerp(s) && indexFred(s));
     const etfs = new Map<string, { id: string; scale: number }>();
     for (const id of symbols) {
       const etf = indexEtf(id);

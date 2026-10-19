@@ -1,6 +1,6 @@
 import { newId } from '../chart/drawings';
 import { formatPrice, pricePrecision } from '../chart/format';
-import { indexInfo, indexNote } from '../data/indices';
+import { indexInfo, indexNote, type IndexInfo } from '../data/indices';
 import { parseSymbol } from '../data/symbols';
 import type { DataFeed, Ticker } from '../data/types';
 import type { WatchlistData } from '../store';
@@ -46,6 +46,13 @@ interface DropTarget {
 }
 
 const EXCHANGE_CODES: Record<string, string> = { NASDAQ: 'NAS' };
+const OFFICIAL: Record<IndexInfo['kind'], string> = {
+  index: 'index',
+  commodity: 'benchmark price',
+  forex: 'interbank rate',
+  rate: 'Treasury yield',
+  crypto: 'index',
+};
 
 const FLASH_UP = 'rgba(38, 182, 127, 0.28)';
 const FLASH_DOWN = 'rgba(239, 79, 95, 0.28)';
@@ -487,9 +494,9 @@ export class Watchlist {
     const index = indexInfo(symbol);
     el.querySelector('.sym .ticker')!.textContent = index?.alias ?? ticker;
     if (index) {
-      el.title = index.fred
-        ? `${index.name}: the official daily close from the Federal Reserve (FRED)`
-        : `${index.name} · ${indexNote(index).toLowerCase()}, not the official ${index.kind === 'commodity' ? 'benchmark price' : 'index'}`;
+      el.title = index.perp || index.etf
+        ? `${index.name} · ${indexNote(index).toLowerCase()}, not the official ${OFFICIAL[index.kind]}`
+        : `${index.name}: the official daily close from the Federal Reserve (FRED)`;
     }
     if (market === 'us') {
       const badge = Object.assign(document.createElement('span'), { className: 'badge', title: exchange });

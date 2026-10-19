@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { indexEtf, indexFred, indexSymbol, INDICES, marketZone, searchIndices } from './indices';
+import { indexEtf, indexFred, indexPerp, indexSymbol, INDICES, marketZone, searchIndices } from './indices';
 import { parseSymbol } from './symbols';
 
 const tickers = (query: string) => searchIndices(query).map((s) => s.ticker);
@@ -33,22 +33,30 @@ describe('index symbols', () => {
     expect(tickers('SP500')).toEqual(['SPX']);
     expect(tickers('jp225')).toEqual(['N225']);
     expect(tickers('russell')).toEqual(['RUT']);
-    expect(tickers('US')).toEqual(['NDX', 'SPX', 'DJI', 'RUT', 'WTI', 'US10Y']);
+    expect(tickers('US')).toEqual(['NDX', 'SPX', 'DJI', 'RUT', 'WTI', 'EURUSD', 'GBPUSD', 'USDJPY', 'US02Y', 'US10Y', 'US30Y']);
+    expect(tickers('spx500')).toEqual(['SPX']);
     expect(tickers('  ')).toEqual([]);
     expect(tickers('aapl')).toEqual([]);
   });
 
-  it('cover commodities and rates under their everyday names', () => {
+  it('cover commodities, forex, rates and crypto indices under their everyday names', () => {
     expect(tickers('brent')).toEqual(['BRENT']);
     expect(tickers('ukoil')).toEqual(['BRENT']);
     expect(tickers('petrol')).toEqual(['BRENT', 'WTI']);
     expect(tickers('xauusd')).toEqual(['GOLD']);
+    expect(tickers('platin')).toEqual(['PLATINUM']);
+    expect(tickers('eurusd')).toEqual(['EURUSD']);
+    expect(tickers('yen')).toEqual(['USDJPY']);
+    expect(tickers('kospi')).toEqual(['KS200']);
     expect(tickers('us10y')).toEqual(['US10Y']);
-    expect(tickers('treasury')).toEqual(['US10Y']);
+    expect(tickers('treasury')).toEqual(['US02Y', 'US10Y', 'US30Y']);
+    expect(tickers('btc.d')).toEqual(['BTCD']);
+    expect(tickers('total2')).toEqual(['TOTAL2']);
     const tenYear = searchIndices('us10y')[0];
-    expect(tenYear.name).toBe('US 10-year Treasury yield · daily close, Federal Reserve');
-    expect(tenYear.note).toBe('Daily, FRED');
+    expect(tenYear.name).toBe('US 10-year Treasury yield · live perp, FRED history');
+    expect(tenYear.note).toBe('Perp proxy');
     expect(indexFred('INDEX:US10Y')).toBe('DGS10');
+    expect(indexPerp('INDEX:US10Y')).toBe('para:10Y');
     expect(indexFred('INDEX:BRENT')).toBeNull();
   });
 

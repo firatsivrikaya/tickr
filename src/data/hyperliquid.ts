@@ -1,5 +1,6 @@
 import type { WireQuote } from '../../shared/stocks.ts';
 import { intervalMs, UTC_CALENDAR, type Interval } from './intervals.ts';
+import { INDICES } from './indices.ts';
 import type { FeedProfile } from './resample.ts';
 import { tickerOf } from './symbols.ts';
 import { FeedError, type Candle, type CandleRequest, type ConnectionState, type DataFeed, type Ticker } from './types.ts';
@@ -11,18 +12,9 @@ const IDLE_CLOSE_MS = 30_000;
 const PING_MS = 50_000;
 const OPEN = 1;
 
-// Perpetuals on Hyperliquid's "xyz" market that track each index or commodity.
-const COINS: Record<string, string> = {
-  NDX: 'xyz:XYZ100',
-  SPX: 'xyz:SP500',
-  N225: 'xyz:JP225',
-  BRENT: 'xyz:BRENTOIL',
-  WTI: 'xyz:CL',
-  GOLD: 'xyz:GOLD',
-  SILVER: 'xyz:SILVER',
-  NATGAS: 'xyz:NATGAS',
-  COPPER: 'xyz:COPPER',
-};
+const COINS: Record<string, string> = Object.fromEntries(
+  INDICES.flatMap((i) => (i.perp ? [[i.ticker, i.perp]] : [])),
+);
 
 // Hyperliquid's weekly and monthly candles start on arbitrary dates and its 3-day ones on dates we can't rely on,
 // so those are built from days. It keeps only the latest 5,000 candles per interval.

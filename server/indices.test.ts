@@ -147,17 +147,11 @@ describe('FRED daily rates', () => {
     expect((await call('/api/index/rates?series=SP500')).status).toBe(404);
   });
 
-  it('price alerts and indicator alerts from the shared cache', async () => {
+  it('feed indicator alerts from the shared cache, a new daily value arriving as a new bar', async () => {
     vi.useFakeTimers();
     let csv = FRED_CSV;
     let now = 0;
     const rates = new FredRates((async () => new Response(csv)) as unknown as typeof fetch, () => now);
-    const onPrice = vi.fn();
-    const prices = new IndexPrices(new HyperliquidStream('wss://test', () => new FakeSocket() as never), null, onPrice, rates);
-    prices.setSymbols(['INDEX:US10Y']);
-    await vi.advanceTimersByTimeAsync(0);
-    expect(onPrice).toHaveBeenLastCalledWith('INDEX:US10Y', 5.1);
-
     const bars = new FredBars(rates);
     expect((await bars.fetchCandles('INDEX:US10Y', '1d')).map((c) => c.close)).toEqual([5.05, 5.1]);
     const candles: number[] = [];
@@ -167,9 +161,7 @@ describe('FRED daily rates', () => {
     now = 2 * 60 * 60_000;
     await vi.advanceTimersByTimeAsync(60 * 60_000);
     expect(candles).toEqual([5.02]);
-    expect(onPrice).toHaveBeenLastCalledWith('INDEX:US10Y', 5.02);
     stop();
-    prices.close();
     vi.useRealTimers();
   });
 });

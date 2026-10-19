@@ -92,17 +92,27 @@ describe('perp-backed indices', () => {
   });
 });
 
-describe('daily rates', () => {
-  it('route to the rates feed, or explain that they need the server', async () => {
-    const perps = fakeFeed();
-    const rates = fakeFeed([bar(1, 5.1, 5.1, 5.1, 5.1, 0)]);
+describe('rates', () => {
+  it('trade live on their perp and reach back into FRED for the days before it listed', async () => {
+    const perps = fakeFeed([bar(3, 5.1, 5.2, 5.0, 5.15), bar(4, 5.15, 5.2, 5.1, 5.12)]);
+    const rates = fakeFeed([bar(1, 4.9, 4.9, 4.9, 4.9, 0), bar(2, 4.9, 5.0, 4.9, 5.0, 0), bar(3, 5.0, 5.1, 5.0, 5.1, 0)]);
     const feed = new IndexFeed(perps as unknown as DataFeed, null, rates as unknown as DataFeed);
-    expect(await feed.fetchCandles('INDEX:US10Y', '1d')).toEqual([bar(1, 5.1, 5.1, 5.1, 5.1, 0)]);
-    expect(perps.fetchCandles).not.toHaveBeenCalled();
+    expect((await feed.fetchCandles('INDEX:US10Y', '1d')).map((c) => [c.time, c.close])).toEqual([
+      [1, 4.9],
+      [2, 5.0],
+      [3, 5.15],
+      [4, 5.12],
+    ]);
+    expect((await feed.fetchCandles('INDEX:US10Y', '1w', { limit: 2 })).map((c) => c.time)).toEqual([3, 4]);
+    rates.fetchCandles.mockClear();
+    await feed.fetchCandles('INDEX:US10Y', '1h');
+    expect(rates.fetchCandles).not.toHaveBeenCalled();
+    perps.fetchCandles.mockResolvedValueOnce([]);
+    expect((await feed.fetchCandles('INDEX:US10Y', '1d', { endTime: 0 })).map((c) => c.time)).toEqual([1, 2, 3]);
     feed.subscribeTickers(['INDEX:US10Y', 'INDEX:BRENT'], () => {});
-    expect(rates.subscribeTickers).toHaveBeenCalledWith(['INDEX:US10Y'], expect.any(Function));
-    expect(perps.subscribeTickers).toHaveBeenCalledWith(['INDEX:BRENT'], expect.any(Function));
+    expect(perps.subscribeTickers).toHaveBeenCalledWith(['INDEX:US10Y', 'INDEX:BRENT'], expect.any(Function));
+    expect(rates.subscribeTickers).not.toHaveBeenCalled();
     const alone = new IndexFeed(perps as unknown as DataFeed, null);
-    await expect(alone.fetchCandles('INDEX:US10Y', '1d')).rejects.toThrow('need tickr’s server');
+    expect((await alone.fetchCandles('INDEX:US10Y', '1d')).map((c) => c.time)).toEqual([3, 4]);
   });
 });

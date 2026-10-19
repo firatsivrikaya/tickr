@@ -1,41 +1,65 @@
 import { INDEX_EXCHANGE, parseSymbol, symbolId, type SymbolInfo } from './symbols.ts';
 import type { ExchangeZone } from './types.ts';
 
-// Stock indices tickr charts without an index data licence, so none of them is the official index value. Most follow
-// a perpetual contract that tracks its index around the clock; the rest scale an ETF by the fraction of the index
-// one share is designed to hold.
+// Markets tickr charts without a data licence for them, so none of these is the official price. Most follow a
+// perpetual contract on Hyperliquid that tracks the market around the clock; some scale an ETF by the fraction of the
+// index one share is designed to hold; rates add the Federal Reserve's daily history (FRED) from before their perp
+// listed.
 export interface IndexInfo {
   ticker: string;
   alias: string;
   name: string;
-  kind: 'index' | 'commodity' | 'rate';
+  kind: 'index' | 'commodity' | 'forex' | 'rate' | 'crypto';
   // Other words people search for it by.
   keywords?: string[];
+  // The Hyperliquid perpetual that tracks it, as "dex:COIN".
+  perp?: string;
   etf?: { symbol: string; scale: number };
-  // A daily series from the Federal Reserve (FRED), for what has no free live feed.
+  // A daily FRED series for the history before the perp, or for everything when there is no perp.
   fred?: string;
 }
 
+const perp = (
+  kind: IndexInfo['kind'],
+  ticker: string,
+  name: string,
+  coin: string,
+  keywords?: string[],
+  alias = ticker,
+): IndexInfo => ({ ticker, alias, name, kind, perp: coin, ...(keywords ? { keywords } : {}) });
+
+const RATE_WORDS = ['treasury', 'bond', 'yield', 'rates', 'tahvil'];
+
+const rate = (years: number, ticker: string, coin: string, fred: string, keywords: string[] = []): IndexInfo => ({
+  ...perp('rate', ticker, `US ${years}-year Treasury yield`, coin, [...keywords, ...RATE_WORDS]),
+  fred,
+});
+
 export const INDICES: readonly IndexInfo[] = [
-  { ticker: 'NDX', alias: 'US100', name: 'Nasdaq 100', kind: 'index' },
-  { ticker: 'SPX', alias: 'US500', name: 'S&P 500', kind: 'index' },
+  perp('index', 'NDX', 'Nasdaq 100', 'xyz:XYZ100', undefined, 'US100'),
+  perp('index', 'SPX', 'S&P 500', 'xyz:SP500', ['spx500'], 'US500'),
   { ticker: 'DJI', alias: 'US30', name: 'Dow Jones Industrial Average', kind: 'index', etf: { symbol: 'ARCA:DIA', scale: 100 } },
   { ticker: 'RUT', alias: 'US2000', name: 'Russell 2000', kind: 'index', etf: { symbol: 'ARCA:IWM', scale: 10 } },
-  { ticker: 'N225', alias: 'JP225', name: 'Nikkei 225', kind: 'index' },
-  { ticker: 'BRENT', alias: 'BRENT', name: 'Brent crude oil', kind: 'commodity', keywords: ['ukoil', 'oil', 'petrol', 'crude'] },
-  { ticker: 'WTI', alias: 'WTI', name: 'WTI crude oil', kind: 'commodity', keywords: ['usoil', 'oil', 'petrol', 'crude'] },
-  { ticker: 'GOLD', alias: 'GOLD', name: 'Gold', kind: 'commodity', keywords: ['xauusd', 'xau', 'altin'] },
-  { ticker: 'SILVER', alias: 'SILVER', name: 'Silver', kind: 'commodity', keywords: ['xagusd', 'xag', 'gumus'] },
-  { ticker: 'NATGAS', alias: 'NATGAS', name: 'Natural gas', kind: 'commodity', keywords: ['gas', 'ngas'] },
-  { ticker: 'COPPER', alias: 'COPPER', name: 'Copper', kind: 'commodity', keywords: ['bakir'] },
-  {
-    ticker: 'US10Y',
-    alias: 'US10Y',
-    name: 'US 10-year Treasury yield',
-    kind: 'rate',
-    fred: 'DGS10',
-    keywords: ['tnx', 'treasury', 'bond', 'yield', 'rates', 'tahvil'],
-  },
+  perp('index', 'N225', 'Nikkei 225', 'xyz:JP225', undefined, 'JP225'),
+  perp('index', 'KS200', 'KOSPI 200', 'xyz:KR200', ['kospi', 'korea'], 'KR200'),
+  perp('commodity', 'BRENT', 'Brent crude oil', 'xyz:BRENTOIL', ['ukoil', 'oil', 'petrol', 'crude']),
+  perp('commodity', 'WTI', 'WTI crude oil', 'xyz:CL', ['usoil', 'oil', 'petrol', 'crude']),
+  perp('commodity', 'HEATOIL', 'Heating oil', 'xyz:HO', ['diesel', 'ulsd']),
+  perp('commodity', 'NATGAS', 'Natural gas', 'xyz:NATGAS', ['gas', 'ngas']),
+  perp('commodity', 'GOLD', 'Gold', 'xyz:GOLD', ['xauusd', 'xau', 'altin']),
+  perp('commodity', 'SILVER', 'Silver', 'xyz:SILVER', ['xagusd', 'xag', 'gumus']),
+  perp('commodity', 'PLATINUM', 'Platinum', 'xyz:PLATINUM', ['xptusd', 'xpt', 'platin']),
+  perp('commodity', 'PALLADIUM', 'Palladium', 'xyz:PALLADIUM', ['xpdusd', 'xpd']),
+  perp('commodity', 'COPPER', 'Copper', 'xyz:COPPER', ['bakir']),
+  perp('forex', 'EURUSD', 'Euro / US dollar', 'xyz:EUR', ['eur', 'euro', 'fx', 'forex']),
+  perp('forex', 'GBPUSD', 'British pound / US dollar', 'xyz:GBP', ['gbp', 'cable', 'sterling', 'fx', 'forex']),
+  perp('forex', 'USDJPY', 'US dollar / Japanese yen', 'xyz:JPY', ['jpy', 'yen', 'fx', 'forex']),
+  rate(2, 'US02Y', 'para:2Y', 'DGS2'),
+  rate(10, 'US10Y', 'para:10Y', 'DGS10', ['tnx']),
+  rate(30, 'US30Y', 'para:30Y', 'DGS30'),
+  perp('crypto', 'TOTAL2', 'Crypto market cap excluding Bitcoin, $B', 'para:TOTAL2', ['altcoin', 'marketcap']),
+  perp('crypto', 'BTCD', 'Bitcoin dominance, %', 'para:BTCD', ['dominance'], 'BTC.D'),
+  perp('crypto', 'OTHERS', 'Crypto market cap outside the top 10, $B', 'para:OTHERS', ['altcoin', 'marketcap']),
 ];
 
 export function indexInfo(id: string) {
@@ -47,8 +71,10 @@ export const indexEtf = (id: string) => indexInfo(id)?.etf ?? null;
 
 export const indexFred = (id: string) => indexInfo(id)?.fred ?? null;
 
+export const indexPerp = (id: string) => indexInfo(id)?.perp ?? null;
+
 // How each stand-in gets its numbers, said briefly next to its name.
-export const indexNote = (i: IndexInfo) => (i.fred ? 'Daily, FRED' : i.etf ? 'ETF-based' : 'Perp proxy');
+export const indexNote = (i: IndexInfo) => (i.perp ? 'Perp proxy' : i.etf ? 'ETF-based' : 'Daily, FRED');
 
 // The clock a symbol's days follow. Perps trade around the clock on UTC days; ETF-based indices follow New York.
 export function marketZone(id: string): ExchangeZone {
@@ -58,13 +84,14 @@ export function marketZone(id: string): ExchangeZone {
 
 export function indexSymbol(i: IndexInfo): SymbolInfo {
   const etf = i.etf && `≈ ${parseSymbol(i.etf.symbol).ticker} × ${i.etf.scale}`;
+  const source = !i.perp ? 'daily close, Federal Reserve' : i.fred ? 'live perp, FRED history' : 'live perp';
   return {
     id: symbolId(INDEX_EXCHANGE, i.ticker),
     ticker: i.ticker,
     exchange: INDEX_EXCHANGE,
     market: 'index',
     alias: i.alias,
-    name: `${i.name} · ${etf ?? (i.fred ? 'daily close, Federal Reserve' : 'live perp')}`,
+    name: `${i.name} · ${etf ?? source}`,
     note: indexNote(i),
   };
 }
