@@ -1,5 +1,7 @@
 import { shiftHue } from '../indicators/hue';
 import { defaultParams, indicatorById, seriesOf, type IndicatorInstance, type Input, type SeriesOverride } from '../indicators/registry';
+import { supportsTimeframe } from '../indicators/timeframe';
+import { intervalLabel, intervalName, type Interval } from '../data/intervals';
 import { escapeHtml } from './html';
 
 type Tab = 'inputs' | 'style';
@@ -40,6 +42,8 @@ export class IndicatorSettings {
   constructor(
     private readonly dialog: HTMLDialogElement,
     private readonly apply: (inst: IndicatorInstance) => void,
+    // The longer timeframes an indicator on the chart could be computed on.
+    private readonly timeframes: () => Interval[] = () => [],
   ) {
     this.title = dialog.querySelector('.is-title')!;
     this.body = dialog.querySelector('.is-body')!;
@@ -74,9 +78,17 @@ export class IndicatorSettings {
     if (!def) return;
     this.original = structuredClone(inst);
     this.draft = structuredClone(inst);
-    this.tab = def.inputs.length ? tab : 'style';
+    this.tab = this.hasInputs(def) ? tab : 'style';
     this.render();
     this.dialog.showModal();
+  }
+
+  private timeframeChoices(def: NonNullable<ReturnType<typeof indicatorById>>) {
+    return supportsTimeframe(def) ? this.timeframes() : [];
+  }
+
+  private hasInputs(def: NonNullable<ReturnType<typeof indicatorById>>) {
+    return def.inputs.length > 0 || this.timeframeChoices(def).length > 0;
   }
 
   private get def() {
@@ -88,7 +100,10 @@ export class IndicatorSettings {
     const def = this.def;
     if (!draft || !def) return;
     const { param, series, field } = el.dataset;
-    if (param !== undefined) {
+    if (el.dataset.timeframe !== undefined) {
+      if (!committed) return;
+      draft.timeframe = el.value || undefined;
+    } else if (param !== undefined) {
       if (!committed) return;
       const value = el.type === 'checkbox' ? Number(el.checked) : el instanceof HTMLSelectElement ? Number(el.value) : el.valueAsNumber;
       if (!Number.isFinite(value)) return;
@@ -105,13 +120,32 @@ export class IndicatorSettings {
       return;
     }
     this.apply(structuredClone(draft));
-    this.title.textContent = def.label({ ...defaultParams(def), ...draft.params });
+    this.title.textContent = this.titleOf(def, draft);
+  }
+
+  private titleOf(def: NonNullable<ReturnType<typeof indicatorById>>, draft: IndicatorInstance) {
+    const label = def.label({ ...defaultParams(def), ...draft.params });
+    return draft.timeframe ? `${label} · ${intervalLabel(draft.timeframe)}` : label;
+  }
+
+  private timeframeField(def: NonNullable<ReturnType<typeof indicatorById>>, current: Interval | undefined) {
+    const choices = this.timeframeChoices(def);
+    if (choices.length === 0) return '';
+    const option = (value: string, text: string) =>
+      `<option value="${escapeHtml(value)}"${value === (current ?? '') ? ' selected' : ''}>${escapeHtml(text)}</option>`;
+    const kept = current && !choices.includes(current) ? [current] : [];
+    return (
+      '<label class="is-field"><span>Timeframe</span><select data-timeframe>' +
+      option('', 'Chart') +
+      [...kept, ...choices].map((tf) => option(tf, intervalName(tf))).join('') +
+      '</select></label>'
+    );
   }
 
   private reset() {
     const def = this.def;
     if (!this.draft || !def) return;
-    this.draft = { ...this.draft, params: defaultParams(def), styles: undefined };
+    this.draft = { ...this.draft, params: defaultParams(def), styles: undefined, timeframe: undefined };
     this.apply(structuredClone(this.draft));
     this.render();
   }
@@ -130,15 +164,15 @@ export class IndicatorSettings {
     const def = this.def;
     if (!draft || !def) return;
     const params = { ...defaultParams(def), ...draft.params };
-    this.title.textContent = def.label(params);
+    this.title.textContent = this.titleOf(def, draft);
     for (const t of this.tabs.querySelectorAll<HTMLElement>('[data-tab]')) {
       t.classList.toggle('active', t.dataset.tab === this.tab);
       t.setAttribute('aria-selected', String(t.dataset.tab === this.tab));
-      t.hidden = t.dataset.tab === 'inputs' && def.inputs.length === 0;
+      t.hidden = t.dataset.tab === 'inputs' && !this.hasInputs(def);
     }
 
     if (this.tab === 'inputs') {
-      this.body.innerHTML = def.inputs.map((i) => inputField(i, params[i.key])).join('');
+      this.body.innerHTML = this.timeframeField(def, draft.timeframe) + def.inputs.map((i) => inputField(i, params[i.key])).join('');
       return;
     }
 

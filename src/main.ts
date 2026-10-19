@@ -58,6 +58,7 @@ import {
 import { AlertsPanel } from './ui/alertsPanel';
 import { copyText, showContextMenu, type MenuItem } from './ui/contextMenu';
 import { lazy } from './ui/lazy';
+import { timeframesFor } from './indicators/timeframe';
 import { chime, desktopNotify, ensureNotificationPermission, toast, undoToast } from './ui/notify';
 import { promptDialog } from './ui/prompt';
 import { SymbolSearch } from './ui/symbolSearch';
@@ -978,8 +979,10 @@ $('#more-btn').addEventListener('click', (e) => {
 
 const indicatorSettings = lazy(async () => {
   const { IndicatorSettings } = await import('./ui/indicatorSettings');
-  return new IndicatorSettings($<HTMLDialogElement>('#ind-settings'), (inst) =>
-    active().setIndicators(active().settings.indicators.map((i) => (i.uid === inst.uid ? inst : i))),
+  return new IndicatorSettings(
+    $<HTMLDialogElement>('#ind-settings'),
+    (inst) => active().setIndicators(active().settings.indicators.map((i) => (i.uid === inst.uid ? inst : i))),
+    () => timeframesFor(intervalMs(active().settings.interval)),
   );
 }, loadFailed);
 
@@ -1075,15 +1078,17 @@ function studyDraft(pane: Pane, inst: IndicatorInstance): AlertStudy | null {
   const series = seriesOf(def, params).map((s) => s.label);
   if (series.length === 0) return null;
   const level = def.levels?.[def.levels.length - 1];
+  // On a longer timeframe the alert checks that timeframe's bars, which are what the chart shows once they close.
+  const timeframe = inst.timeframe && intervalMs(inst.timeframe) > intervalMs(pane.settings.interval) ? inst.timeframe : null;
   return {
     id: def.id,
     params,
-    label: def.label(params),
+    label: timeframe ? `${def.label(params)} · ${intervalLabel(timeframe)}` : def.label(params),
     series,
     subject: def.overlay ? -1 : 0,
     target: def.overlay ? 0 : -1,
     value: def.overlay ? undefined : (level ?? 0),
-    interval: pane.settings.interval,
+    interval: timeframe ?? pane.settings.interval,
     hours: pane.sessions ? (pane.settings.showExtendedHours ? 'extended' : 'regular') : undefined,
     onClose: true,
   };
@@ -1572,7 +1577,7 @@ function refreshObjects() {
   tree.render({
     indicators: pane.settings.indicators.map((i) => ({
       uid: i.uid,
-      label: indicatorById(i.id)?.label(i.params) ?? i.id,
+      label: `${indicatorById(i.id)?.label(i.params) ?? i.id}${i.timeframe ? ` · ${intervalLabel(i.timeframe)}` : ''}`,
       hidden: !!i.hidden,
     })),
     drawings: pane.chart.listDrawings().map((d) => ({

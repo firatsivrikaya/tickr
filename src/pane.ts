@@ -8,7 +8,7 @@ import { indexEtf, indexInfo, indexNote, marketZone } from './data/indices';
 import { newYorkDay, utcDay } from './data/sessions';
 import type { StocksFeed } from './data/stocks';
 import { parseSymbol } from './data/symbols';
-import { intervalLabel, intervalMs, intervalUnit } from './data/intervals';
+import { intervalLabel, intervalMs, intervalUnit, NEW_YORK_CALENDAR, UTC_CALENDAR } from './data/intervals';
 import { isIntraday } from './data/regularHours';
 import { extendedQuote } from './data/marketHours';
 import {
@@ -183,6 +183,7 @@ export class Pane {
     return {
       intervalMs: intervalMs(this.settings.interval),
       sessionOf: marketZone(this.settings.symbol) === 'new-york' ? newYorkDay : utcDay,
+      calendar: marketZone(this.settings.symbol) === 'new-york' ? NEW_YORK_CALENDAR : UTC_CALENDAR,
       derivatives: (kind) => this.derivatives.get(kind) ?? null,
     };
   }

@@ -1,3 +1,4 @@
+import type { Calendar, Interval } from '../data/intervals';
 import type { Candle, DerivativeKind, DerivativePoint } from '../data/types';
 import { repeatHue } from './hue.ts';
 import {
@@ -236,6 +237,8 @@ export interface ComputeContext {
   lastBar?: { index: number; time: number };
   // Futures-market data the chart has loaded for its symbol, oldest first, for indicators that show it.
   derivatives?: (kind: DerivativeKind) => readonly DerivativePoint[] | null;
+  // The market's calendar, for indicators computed on a longer timeframe than the chart's.
+  calendar?: Calendar;
 }
 
 export type IndicatorGroup =
@@ -1433,6 +1436,8 @@ export interface IndicatorInstance {
   styles?: SeriesOverride[];
   // Set on a repeat copy of an indicator: its colours are turned this far around the colour wheel.
   hue?: number;
+  // Computed on this longer timeframe instead of the chart's.
+  timeframe?: Interval;
 }
 
 export function withInstance(list: IndicatorInstance[], inst: IndicatorInstance): IndicatorInstance[] {

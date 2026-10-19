@@ -15,6 +15,8 @@ import {
   type ScriptTable,
 } from '../indicators/registry';
 import { shiftHue } from '../indicators/hue';
+import { onTimeframe, supportsTimeframe } from '../indicators/timeframe';
+import { intervalMs } from '../data/intervals';
 import { StudyRunner, type RunnerSeries } from '../indicators/runner';
 import {
   bellAnchor,
@@ -577,10 +579,12 @@ export class Chart {
     const overlays: ActiveIndicator[] = [];
     const subs: SubPane[] = [];
     for (const inst of instances) {
-      const def = indicatorById(inst.id);
-      if (!def) continue;
+      const base = indicatorById(inst.id);
+      if (!base) continue;
+      const tf = inst.timeframe && supportsTimeframe(base) && intervalMs(inst.timeframe) > this.context.intervalMs ? inst.timeframe : '';
+      const def = tf ? onTimeframe(base, tf) : base;
       const params = { ...defaultParams(def), ...inst.params };
-      const key = `${inst.uid}:${def.revision ?? 0}:${JSON.stringify(params)}`;
+      const key = `${inst.uid}:${def.revision ?? 0}:${tf}:${JSON.stringify(params)}`;
       let active = existing.get(key);
       if (!active) {
         active = { key, uid: inst.uid, inst, runner: new StudyRunner(def, params, this.context) };

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { Candle } from '../data/types';
 import { utcDay } from '../data/sessions';
 import { bundledDefs } from '../pine/testkit';
-import { INDICATORS, defaultParams, type ComputeContext } from './registry';
+import { INDICATORS, defaultParams, indicatorById, type ComputeContext } from './registry';
+import { onTimeframe } from './timeframe';
 import { StudyRunner } from './runner';
 
 function randomCandles(n: number, seed = 1): Candle[] {
@@ -32,7 +33,9 @@ const futures = Array.from({ length: 400 }, (_, i) => ({ time: i * 9_000_000, va
 const ctx: ComputeContext = { intervalMs: 3_600_000, sessionOf: utcDay, derivatives: () => futures };
 
 const BUNDLED = bundledDefs();
-const ALL = [...INDICATORS, ...BUNDLED];
+// A few indicators computed on 4h bars built from the 1h test bars.
+const LONGER = ['sma', 'rsi', 'macd', 'bb', 'supertrend'].map((id) => ({ ...onTimeframe(indicatorById(id)!, '4h'), id: `${id}@4h` }));
+const ALL = [...INDICATORS, ...BUNDLED, ...LONGER];
 
 const drew = (r: StudyRunner) => {
   const d = r.drawings;
