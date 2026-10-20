@@ -507,12 +507,14 @@ class Compiler {
         const pos = s.pos;
         return (f) => {
           const v = value(f);
-          if (!Array.isArray(v)) {
+          // A request with no data, such as another symbol's, gives na for every name.
+          const none = isNa(v);
+          if (!none && !Array.isArray(v)) {
             throw runtimeError('Expected a tuple on the right-hand side', pos);
           }
           for (let k = 0; k < slots.length; k++) {
             if (slots[k] >= 0) {
-              f.vals[slots[k]] = v[k] ?? NA;
+              f.vals[slots[k]] = none ? NA : ((v as unknown[])[k] ?? NA);
             }
           }
           return NA;
@@ -1386,7 +1388,9 @@ class Compiler {
           throw locate(err, pos);
         }
       };
-      if (FOLDABLE.test(name) && fns.every((a) => a === null || this.isConst(a))) {
+      // A date string is the same instant on every chart, so `timestamp("2024-01-01")` is a constant, as inputs need.
+      const date = name === 'timestamp' && fns.filter((a) => a !== null).length === 1;
+      if ((FOLDABLE.test(name) || date) && fns.every((a) => a === null || this.isConst(a))) {
         try {
           return this.konst(fn(null as unknown as Frame));
         } catch (err) {

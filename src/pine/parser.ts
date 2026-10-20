@@ -224,30 +224,55 @@ class Parser {
     return kind === 'type' ? { kind: 'type', pos, name, fields } : { kind: 'enum', pos, name, members: fields };
   }
 
-  // A type in front of a name: `float`, `series int`, `array<float>`, `float[]` or a user-defined type.
+  // How many tokens from k on spell a type: `float`, `chart.point`, `array<float>`, `float[]` or a user-defined type;
+  // 0 when none does.
+  private typeLength(k: number) {
+    if (this.peek(k).kind !== 'ident') {
+      return 0;
+    }
+    let n = 1;
+    while (this.is('.', k + n) && this.peek(k + n + 1).kind === 'ident') {
+      n += 2;
+    }
+    if (this.is('<', k + n)) {
+      let depth = 0;
+      for (let j = k + n; ; j++) {
+        const u = this.peek(j);
+        if (u.kind === 'eof' || u.kind === 'newline') {
+          return 0;
+        }
+        if (u.text === '<') {
+          depth++;
+        }
+        if (u.text === '>' && --depth === 0) {
+          return j - k + 1;
+        }
+      }
+    }
+    if (this.is('[', k + n) && this.is(']', k + n + 1)) {
+      return n + 2;
+    }
+    return n;
+  }
+
+  // A type in front of a name, consumed and returned (`array` for `float[]`, the base name for generics).
   private skipType(): string | undefined {
     while (this.t.kind === 'ident' && QUALIFIERS.has(this.t.text) && this.peek(1).kind === 'ident') {
       this.next();
     }
-    if (this.t.kind !== 'ident') {
+    const n = this.typeLength(0);
+    if (n === 0 || this.peek(n).kind !== 'ident') {
       return undefined;
     }
-    const name = this.t.text;
-    if (this.is('<', 1)) {
-      this.skipGeneric();
-      return name;
+    const tokens: string[] = [];
+    for (let k = 0; k < n; k++) {
+      tokens.push(this.next().text);
     }
-    if (this.is('[', 1) && this.is(']', 2)) {
-      this.next();
-      this.next();
-      this.next();
+    const end = tokens.findIndex((t) => t === '<' || t === '[');
+    if (tokens[end] === '[') {
       return 'array';
     }
-    if (this.peek(1).kind === 'ident') {
-      this.next();
-      return name;
-    }
-    return undefined;
+    return tokens.slice(0, end < 0 ? n : end).join('');
   }
 
   private isBlockExpr(e: Expr) {
@@ -348,76 +373,20 @@ class Parser {
     return { kind: 'func', pos, name, params, body: [{ kind: 'expr', pos: exprPos, expr: value }] };
   }
 
-  private skipGeneric() {
-    this.next();
-    this.expect('<');
-    let depth = 1;
-    while (depth > 0) {
-      const t = this.next();
-      if (t.kind === 'eof' || t.kind === 'newline') {
-        this.fail('Unterminated type arguments', t.pos);
-      }
-      if (t.text === '<') {
-        depth++;
-      }
-      if (t.text === '>') {
-        depth--;
-      }
-    }
-  }
-
   private isTypedDecl() {
     let k = 0;
     while (this.peek(k).kind === 'ident' && QUALIFIERS.has(this.peek(k).text)) {
       k++;
     }
-    const t = this.peek(k);
-    if (t.kind !== 'ident') {
-      return false;
-    }
-    if (this.is('<', k + 1)) {
-      let depth = 0;
-      let j = k + 1;
-      while (true) {
-        const u = this.peek(j);
-        if (u.kind === 'eof' || u.kind === 'newline') {
-          return false;
-        }
-        if (u.text === '<') {
-          depth++;
-        }
-        if (u.text === '>') {
-          depth--;
-          if (depth === 0) {
-            break;
-          }
-        }
-        j++;
-      }
-      return this.peek(j + 1).kind === 'ident' && this.is('=', j + 2);
-    }
-    if (this.is('[', k + 1) && this.is(']', k + 2)) {
-      return this.peek(k + 3).kind === 'ident' && this.is('=', k + 4);
-    }
-    return this.peek(k + 1).kind === 'ident' && this.is('=', k + 2);
+    const n = this.typeLength(k);
+    return n > 0 && this.peek(k + n).kind === 'ident' && this.is('=', k + n + 1);
   }
 
   private declaration(mode: 'var' | 'varip' | null, pos: Pos): Stmt {
     while (this.t.kind === 'ident' && QUALIFIERS.has(this.t.text) && this.peek(1).kind === 'ident') {
       this.next();
     }
-    let type: string | null = null;
-    if (this.t.kind === 'ident' && this.peek(1).kind === 'ident') {
-      type = this.next().text;
-    } else if (this.t.kind === 'ident' && this.is('<', 1)) {
-      type = this.t.text;
-      this.skipGeneric();
-    } else if (this.t.kind === 'ident' && this.is('[', 1) && this.is(']', 2)) {
-      type = 'array';
-      this.next();
-      this.next();
-      this.next();
-    }
+    const type = this.skipType() ?? null;
     const name = this.ident();
     if (!this.is('=')) {
       this.fail(`Expected '=' after '${name}'`);
@@ -459,6 +428,8 @@ class Parser {
         const iterable = this.expression();
         return { kind: 'forin', pos, index, item, iterable, body: this.block() };
       }
+      // A typed loop variable, `for int i = 0 to 9` or `for chart.point p in points`; the type changes nothing.
+      this.skipType();
       const name = this.ident();
       if (this.is('in')) {
         this.next();

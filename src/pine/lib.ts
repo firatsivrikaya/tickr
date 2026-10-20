@@ -5,6 +5,7 @@ import { BOX, CHART_POINT, LABEL, LINE, TABLE } from './drawings.ts';
 import { STRATEGY, STRATEGY_VALUES } from './strategy.ts';
 import { parseTimeframe } from './timeframes.ts';
 import { TA, TA_VALUES } from './ta.ts';
+import { exchangeZone, fromWallClock, inSession, parseDate, wallClock } from './zones.ts';
 import {
   NA,
   PALETTE,
@@ -405,11 +406,26 @@ const STR: Record<string, Builtin> = {
   split: fn(['string', 'separator'], (a, rt) => new PineArray(rt, String(a[0]).split(String(a[1])))),
 };
 
-const utc = (rt: Runtime, t: unknown) => new Date(t === undefined ? rt.bar.time : num(t));
+const zoneArg = (rt: Runtime, zone: unknown) => (typeof zone === 'string' && zone !== '' ? zone : exchangeZone(rt));
 
-const datePart = (f: (d: Date) => number) => fn(['time', 'timezone'], (a, rt) => (isNa(a[0]) && a[0] !== undefined ? NA : f(utc(rt, a[0]))), {
-  required: 0,
-});
+const local = (rt: Runtime, t: unknown, zone: unknown) => wallClock(t === undefined ? rt.bar.time : num(t), zoneArg(rt, zone));
+
+const datePart = (f: (d: Date) => number) =>
+  fn(['time', 'timezone'], (a, rt) => (isNa(a[0]) && a[0] !== undefined ? NA : f(local(rt, a[0], a[1]))), { required: 0 });
+
+// The bar's time, or na when a session is given and the bar opens outside it; the timeframe and bars back are ignored.
+const sessionTime = (shift: (rt: Runtime) => number) =>
+  fn(
+    ['timeframe', 'session', 'timezone', 'bars_back', 'timeframe_bars_back'],
+    (a, rt) => {
+      const session = a[1];
+      if (typeof session === 'string' && session !== '' && !inSession(rt.bar.time, session, zoneArg(rt, a[2]))) {
+        return NA;
+      }
+      return rt.bar.time + shift(rt);
+    },
+    { required: 0 },
+  );
 
 const DATE_PARTS: Record<string, (d: Date) => number> = {
   year: (d) => d.getUTCFullYear(),
@@ -465,17 +481,18 @@ export const FUNCTIONS: Record<string, Builtin> = {
     params: ['year', 'month', 'day', 'hour', 'minute', 'second'],
     variadic: true,
     required: 1,
-    pure: (a) => {
+    // `timestamp(dateString)`, or the parts of a date on the wall clock of the zone given first or else the exchange's.
+    pure: (a, rt) => {
       const xs = a.filter((v) => typeof v === 'number') as number[];
       if (xs.length === 0 && typeof a[0] === 'string') {
-        return Date.parse(a[0]);
+        return parseDate(a[0]);
       }
       const [y, mo = 1, d = 1, h = 0, mi = 0, s = 0] = xs.length > 6 ? xs.slice(-6) : xs;
-      return Date.UTC(y, mo - 1, d, h, mi, s);
+      return fromWallClock(Date.UTC(y, mo - 1, d, h, mi, s), zoneArg(rt, typeof a[0] === 'string' ? a[0] : ''));
     },
   },
-  time: fn(['timeframe', 'session'], (_, rt) => rt.bar.time, { required: 0 }),
-  time_close: fn(['timeframe', 'session'], (_, rt) => rt.bar.time + rt.ctx.intervalMs, { required: 0 }),
+  time: sessionTime(() => 0),
+  time_close: sessionTime((rt) => rt.ctx.intervalMs),
   'runtime.error': fn(['message'], (a) => fail(String(a[0]))),
   'timeframe.in_seconds': fn(
     ['timeframe'],
@@ -552,7 +569,7 @@ export const VALUES: Record<string, BuiltinValue> = {
   'syminfo.description': constant(''),
   'syminfo.currency': constant(''),
   'syminfo.basecurrency': constant(''),
-  'syminfo.timezone': constant('UTC'),
+  'syminfo.timezone': series(exchangeZone),
   'syminfo.session': constant('regular'),
   'syminfo.type': constant(''),
   'timeframe.period': series((rt) => timeframePeriod(rt.ctx.intervalMs)),
@@ -588,7 +605,7 @@ for (const [name, hex] of Object.entries(PALETTE)) {
   VALUES[`color.${name}`] = constant(hex);
 }
 for (const [name, f] of Object.entries(DATE_PARTS)) {
-  VALUES[name] = series((rt) => f(new Date(rt.bar.time)));
+  VALUES[name] = series((rt) => f(wallClock(rt.bar.time, exchangeZone(rt))));
 }
 for (const [name, v] of Object.entries(TA_VALUES)) {
   VALUES[`ta.${name}`] = v;

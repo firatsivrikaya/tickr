@@ -87,6 +87,11 @@ plot(smooth(high))
     expect(before.slice(0, 3)).toEqual([NaN, 2, 4]);
   });
 
+  it('gives na to every name of a tuple a request has no data for', () => {
+    const src = '[o, c] = request.security("NASDAQ:AAPL", "", [open, close])\nplot(na(o) and na(c) ? 1 : 0)';
+    expect(one(src, bars, V6).slice(0, 2)).toEqual([1, 1]);
+  });
+
   it('takes namespaced types as type arguments', () => {
     const src = 'pts = array.new<chart.point>()\npts.push(chart.point.from_index(bar_index, close))\narray<chart.point> more = array.new<chart.point>(1)\nplot(pts.size() + more.size())';
     expect(one(src, bars, V6).slice(0, 2)).toEqual([2, 2]);
