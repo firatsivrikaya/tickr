@@ -1,85 +1,187 @@
 import type { Candle } from '../data/types';
-import { ema, macd, rsi, sma } from '../indicators/math';
+import {
+  defaultParams,
+  INDICATORS,
+  indicatorById,
+  seriesOf,
+  type ComputeContext,
+  type IndicatorDef,
+  type Params,
+} from '../indicators/registry';
 
-export type RuleKind = 'rsi' | 'ema' | 'sma' | 'macd';
+export type RuleOp = 'above' | 'below' | 'crosses-above' | 'crosses-below';
+export type Operand = { kind: 'price' } | { kind: 'plot'; plot: number } | { kind: 'value'; value: number };
 
-// RSI: its 14-bar value against `value`. EMA and SMA: the price against the average of `value` bars. MACD: its line
-// against its signal line (12, 26, 9).
+// One indicator's output, or the price, against a number, the price, or another of its outputs, on the latest bar.
 export interface ScreenRule {
-  kind: RuleKind;
-  op: 'above' | 'below';
-  value: number;
+  id: string;
+  params: Params;
+  left: Operand;
+  op: RuleOp;
+  right: Operand;
 }
 
 export interface RuleResult {
   pass: boolean;
-  // What the rule compares, for showing it: the RSI, the average, or the MACD line minus its signal.
+  // The indicator output the rule looks at, for showing and sorting by.
   value: number;
 }
 
-export const RULE_PRESETS: ScreenRule[] = [
-  { kind: 'rsi', op: 'below', value: 30 },
-  { kind: 'rsi', op: 'above', value: 70 },
-  { kind: 'ema', op: 'above', value: 200 },
-  { kind: 'ema', op: 'below', value: 200 },
-  { kind: 'sma', op: 'above', value: 50 },
-  { kind: 'sma', op: 'below', value: 50 },
-  { kind: 'macd', op: 'above', value: 0 },
-  { kind: 'macd', op: 'below', value: 0 },
+export const OPS: [RuleOp, string][] = [
+  ['above', 'above'],
+  ['below', 'below'],
+  ['crosses-above', 'crosses above'],
+  ['crosses-below', 'crosses below'],
 ];
 
-export function describeRule(r: ScreenRule) {
-  if (r.kind === 'rsi') return `RSI ${r.op} ${r.value}`;
-  if (r.kind === 'macd') return `MACD ${r.op} signal`;
-  return `Price ${r.op} ${r.kind.toUpperCase()} ${r.value}`;
+const DAY = 86_400_000;
+const price: Operand = { kind: 'price' };
+const plot = (n: number): Operand => ({ kind: 'plot', plot: n });
+const value = (v: number): Operand => ({ kind: 'value', value: v });
+
+export function ruleFor(id: string, params: Partial<Params>, left: Operand, op: RuleOp, right: Operand): ScreenRule {
+  const def = indicatorById(id)!;
+  return { id, params: { ...defaultParams(def), ...params } as Params, left, op, right };
 }
 
-export const sameRule = (a: ScreenRule, b: ScreenRule) => a.kind === b.kind && a.op === b.op && a.value === b.value;
+// Built-in indicators whose outputs are plain values on each bar: not volume profiles, futures data or markers.
+export const ruleIndicators = (): IndicatorDef[] => INDICATORS.filter((d) => !d.profile && !d.derivative && !d.author && plotsOf(d, defaultParams(d)).length > 0);
 
-export function isRule(value: unknown): value is ScreenRule {
-  const r = value as Partial<ScreenRule> | null;
-  return (
-    !!r &&
-    (r.kind === 'rsi' || r.kind === 'ema' || r.kind === 'sma' || r.kind === 'macd') &&
-    (r.op === 'above' || r.op === 'below') &&
-    typeof r.value === 'number' &&
-    Number.isFinite(r.value) &&
-    (r.kind === 'rsi' ? r.value >= 0 && r.value <= 100 : r.kind === 'macd' || (r.value >= 1 && r.value <= 1000))
-  );
+export const plotsOf = (def: IndicatorDef, params: Params) =>
+  seriesOf(def, params).flatMap((s, i) => (s.hidden ? [] : [{ index: i, label: s.label }]));
+
+export const RULE_PRESETS: ScreenRule[] = [
+  ruleFor('rsi', {}, plot(0), 'below', value(30)),
+  ruleFor('rsi', {}, plot(0), 'above', value(70)),
+  ruleFor('ema', { length: 200 }, price, 'above', plot(0)),
+  ruleFor('ema', { length: 200 }, price, 'below', plot(0)),
+  ruleFor('sma', { length: 50 }, price, 'above', plot(0)),
+  ruleFor('sma', { length: 50 }, price, 'crosses-above', plot(0)),
+  ruleFor('macd', {}, plot(1), 'above', plot(2)),
+  ruleFor('macd', {}, plot(1), 'crosses-above', plot(2)),
+  ruleFor('dmi', {}, plot(0), 'above', value(25)),
+  ruleFor('stoch', {}, plot(0), 'below', value(20)),
+  ruleFor('bb', {}, price, 'above', plot(0)),
+  ruleFor('bb', {}, price, 'below', plot(2)),
+  ruleFor('supertrend', {}, price, 'above', plot(0)),
+  ruleFor('mfi', {}, plot(0), 'below', value(20)),
+];
+
+export function operandName(r: ScreenRule, o: Operand) {
+  if (o.kind === 'price') return 'Price';
+  if (o.kind === 'value') return String(o.value);
+  const def = indicatorById(r.id);
+  if (!def) return '?';
+  const plots = plotsOf(def, r.params);
+  const label = def.label(r.params);
+  const series = plots.find((p) => p.index === o.plot)?.label ?? '?';
+  return plots.length === 1 || label.startsWith(`${series} `) ? label : `${label} ${series}`;
 }
 
-// Enough bars for the rule's value to settle: exponential averages take a few times their length to forget the
+export const describeRule = (r: ScreenRule) =>
+  `${operandName(r, r.left)} ${OPS.find(([op]) => op === r.op)![1]} ${operandName(r, r.right)}`;
+
+// The output a rule is about: its first indicator operand, which the screener shows as a column.
+export const shownPlot = (r: ScreenRule) => (r.left.kind === 'plot' ? r.left : r.right.kind === 'plot' ? r.right : null);
+
+export function shownLabel(r: ScreenRule) {
+  const shown = shownPlot(r);
+  const def = indicatorById(r.id);
+  if (!shown || !def) return '';
+  return plotsOf(def, r.params).find((p) => p.index === shown.plot)?.label ?? '';
+}
+
+export const sameRule = (a: ScreenRule, b: ScreenRule) => JSON.stringify(a) === JSON.stringify(b);
+
+function isOperand(o: unknown, plots: number): o is Operand {
+  const x = o as { kind?: string; plot?: unknown; value?: unknown } | null;
+  if (!x) return false;
+  if (x.kind === 'price') return true;
+  if (x.kind === 'value') return typeof x.value === 'number' && Number.isFinite(x.value);
+  return x.kind === 'plot' && Number.isInteger(x.plot) && (x.plot as number) >= 0 && (x.plot as number) < plots;
+}
+
+// Rules saved before any indicator could be used: { kind: 'rsi' | 'ema' | 'sma' | 'macd', op, value }.
+function fromLegacy(r: { kind?: unknown; op?: unknown; value?: unknown }): ScreenRule | null {
+  const op = r.op === 'above' || r.op === 'below' ? r.op : null;
+  if (!op || typeof r.value !== 'number' || !Number.isFinite(r.value)) return null;
+  if (r.kind === 'rsi') return ruleFor('rsi', {}, plot(0), op, value(r.value));
+  if (r.kind === 'ema' || r.kind === 'sma') return ruleFor(r.kind, { length: r.value }, price, op, plot(0));
+  if (r.kind === 'macd') return ruleFor('macd', {}, plot(1), op, plot(2));
+  return null;
+}
+
+// A saved rule, checked and brought up to date; null when it can't be used.
+export function readRule(saved: unknown): ScreenRule | null {
+  const r = saved as Partial<ScreenRule> & { kind?: unknown; value?: unknown };
+  if (!r || typeof r !== 'object') return null;
+  if (r.kind !== undefined) return fromLegacy(r);
+  const def = typeof r.id === 'string' ? ruleIndicators().find((d) => d.id === r.id) : undefined;
+  if (!def || !r.params || typeof r.params !== 'object' || !OPS.some(([op]) => op === r.op)) return null;
+  const params = { ...defaultParams(def) } as Params;
+  for (const i of def.inputs) {
+    const v = (r.params as Record<string, unknown>)[i.key];
+    if (typeof v === 'number' && Number.isFinite(v)) params[i.key] = Math.min(i.max ?? Infinity, Math.max(i.min ?? -Infinity, v));
+  }
+  const plots = seriesOf(def, params).length;
+  if (!isOperand(r.left, plots) || !isOperand(r.right, plots) || r.left.kind === 'value') return null;
+  return { id: def.id, params, left: r.left, op: r.op!, right: r.right };
+}
+
+// Enough bars for the slowest input to settle: exponential averages take a few times their length to forget their
 // seed, so EMA 200 asks for 1000 bars.
 export function barsFor(rules: ScreenRule[]) {
   let need = 120;
   for (const r of rules) {
-    if (r.kind === 'ema') need = Math.max(need, r.value * 5);
-    else if (r.kind === 'sma') need = Math.max(need, r.value + 20);
-    else if (r.kind === 'macd') need = Math.max(need, 200);
+    const def = indicatorById(r.id);
+    for (const i of def?.inputs ?? []) {
+      if (i.toggle || i.options || (i.step ?? 1) < 1) continue;
+      need = Math.max(need, (r.params[i.key] ?? i.value) * 5);
+    }
   }
   return Math.min(1000, Math.ceil(need));
 }
 
-// The rule on the latest bar, the one still forming included, like the screener's prices; null when there are too
-// few bars for a value.
-export function evaluateRule(r: ScreenRule, candles: Candle[]): RuleResult | null {
-  const closes = candles.map((c) => c.close);
-  const last = closes.length - 1;
-  if (last < 0) return null;
-  let value: number;
-  let subject: number;
-  let against: number;
-  if (r.kind === 'rsi') {
-    value = rsi(closes, 14)[last];
-    [subject, against] = [value, r.value];
-  } else if (r.kind === 'macd') {
-    const m = macd(closes, 12, 26, 9);
-    value = m.line[last] - m.signal[last];
-    [subject, against] = [value, 0];
-  } else {
-    value = (r.kind === 'ema' ? ema : sma)(closes, r.value)[last];
-    [subject, against] = [closes[last], value];
+export const ruleContext = (intervalMs: number): ComputeContext => ({ intervalMs, sessionOf: (t) => Math.floor(t / DAY) * DAY });
+
+// Each indicator's outputs on the last two bars, the one still forming included like the screener's prices; rules
+// sharing an indicator and settings compute it once.
+export function lastOutputs(rules: ScreenRule[], candles: Candle[], ctx: ComputeContext) {
+  const out = new Map<string, { prev: number[]; cur: number[] } | null>();
+  const last = candles.length - 1;
+  for (const r of rules) {
+    const key = `${r.id}|${JSON.stringify(r.params)}`;
+    if (out.has(key)) continue;
+    const def = indicatorById(r.id);
+    if (!def || last < 1) {
+      out.set(key, null);
+      continue;
+    }
+    const study = def.create(r.params, ctx);
+    let prev: number[] = [];
+    let cur: number[] = [];
+    for (let i = 0; i <= last; i++) {
+      const bar = study.step(candles[i], i < last);
+      if (i >= last - 1) [prev, cur] = [cur, [...bar.values]];
+    }
+    out.set(key, { prev, cur });
   }
-  if (!Number.isFinite(subject) || !Number.isFinite(against)) return null;
-  return { pass: r.op === 'above' ? subject > against : subject < against, value };
+  return out;
+}
+
+export function evaluateRule(r: ScreenRule, candles: Candle[], outputs = lastOutputs([r], candles, ruleContext(DAY))): RuleResult | null {
+  const values = outputs.get(`${r.id}|${JSON.stringify(r.params)}`);
+  if (!values) return null;
+  const last = candles.length - 1;
+  const at = (o: Operand, bar: 'prev' | 'cur') =>
+    o.kind === 'price' ? candles[bar === 'cur' ? last : last - 1].close : o.kind === 'value' ? o.value : values[bar][o.plot];
+  const [a, b] = [at(r.left, 'cur'), at(r.right, 'cur')];
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+  const shown = shownPlot(r);
+  const result = (pass: boolean): RuleResult => ({ pass, value: shown ? values.cur[shown.plot] : a });
+  if (r.op === 'above') return result(a > b);
+  if (r.op === 'below') return result(a < b);
+  const [pa, pb] = [at(r.left, 'prev'), at(r.right, 'prev')];
+  if (!Number.isFinite(pa) || !Number.isFinite(pb)) return null;
+  return result(r.op === 'crosses-above' ? pa <= pb && a > b : pa >= pb && a < b);
 }

@@ -6,7 +6,22 @@ import { intervalLabel, intervalMs, isInterval, type Interval } from '../data/in
 import { STALE_AFTER_MS } from '../data/stocksScreener';
 import { showContextMenu, type MenuItem } from './contextMenu';
 import { applyQuery, formatUsd, type ScreenerQuery, type ScreenerSortKey } from './screenerQuery';
-import { barsFor, describeRule, evaluateRule, isRule, RULE_PRESETS, sameRule, type RuleResult, type ScreenRule } from './screenerRules';
+import { escapeHtml } from './html';
+import type { RuleEditor } from './ruleEditor';
+import {
+  barsFor,
+  describeRule,
+  evaluateRule,
+  lastOutputs,
+  readRule,
+  ruleContext,
+  RULE_PRESETS,
+  sameRule,
+  shownLabel,
+  type RuleResult,
+  type ScreenRule,
+} from './screenerRules';
+import { indicatorById } from '../indicators/registry';
 import { SYMBOL_DRAG_TYPE } from './watchlist';
 
 export interface ScreenerOptions {
@@ -15,7 +30,6 @@ export interface ScreenerOptions {
   watchlistMenu(symbol: string): MenuItem;
   // Bars for checking indicator rules; a background request the source may decline when busy.
   candles(symbol: string, interval: Interval, limit: number): Promise<Candle[]>;
-  prompt(title: string, initial: string): Promise<string | null>;
 }
 
 interface Prefs extends ScreenerQuery {
@@ -42,7 +56,8 @@ interface Slot {
   pct: HTMLSpanElement;
   volume: HTMLSpanElement;
   range: HTMLSpanElement;
-  shown: { id: string; price: string; pct: string; volume: string; range: number; index: number };
+  value: HTMLSpanElement;
+  shown: { id: string; price: string; pct: string; volume: string; range: number; value: string; index: number };
 }
 
 const SLOW_NOTICE_MS = 3000;
@@ -60,7 +75,7 @@ const US_LISTS: [list: string, label: string, sort: ScreenerSortKey, dir: 1 | -1
   ['losers', 'Losers', 'changePct', 1],
   ['', 'All', 'volumeUsd', -1],
 ];
-const SORT_KEYS: ScreenerSortKey[] = ['ticker', 'price', 'changePct', 'volumeUsd', 'range'];
+const SORT_KEYS: ScreenerSortKey[] = ['ticker', 'price', 'changePct', 'volumeUsd', 'range', 'rule'];
 const DEFAULTS: Prefs = {
   market: 'crypto',
   quote: 'USDT',
@@ -84,7 +99,7 @@ function loadPrefs(): Prefs {
       minVolume: typeof saved.minVolume === 'number' && saved.minVolume >= 0 ? saved.minVolume : DEFAULTS.minVolume,
       sort: saved.sort && SORT_KEYS.includes(saved.sort) ? saved.sort : DEFAULTS.sort,
       dir: saved.dir === 1 ? 1 : -1,
-      rules: Array.isArray(saved.rules) ? saved.rules.filter(isRule) : [],
+      rules: Array.isArray(saved.rules) ? saved.rules.flatMap((r) => readRule(r) ?? []) : [],
       ruleInterval: isInterval(saved.ruleInterval) && RULE_INTERVALS.includes(saved.ruleInterval) ? saved.ruleInterval : DEFAULTS.ruleInterval,
     };
   } catch {
@@ -130,6 +145,7 @@ export class Screener {
   private dirty = false;
   private base: ScreenerRow[] = [];
   private checked = new Map<string, { at: number; results: (RuleResult | null)[] }>();
+  private editor: RuleEditor | null = null;
   private queue: string[] = [];
   private queued = new Set<string>();
   private inflight = 0;
@@ -273,7 +289,9 @@ export class Screener {
 
   private refilter() {
     const us = this.prefs.market === 'us';
-    this.base = applyQuery(this.rows, us ? { ...this.prefs, quote: '' } : { ...this.prefs, list: '' });
+    const query = us ? { ...this.prefs, quote: '' } : { ...this.prefs, list: '' };
+    if (query.sort === 'rule' && !this.prefs.rules.length) query.sort = 'volumeUsd';
+    this.base = applyQuery(this.rows, query, (id) => this.checked.get(id)?.results[0]?.value ?? NaN);
     this.view = this.prefs.rules.length ? this.base.filter((r) => this.passes(r.id)) : this.base;
     if (this.prefs.rules.length && this.stop) this.scan();
     this.spacer.style.height = `${this.view.length * ROW_H}px`;
@@ -328,7 +346,8 @@ export class Screener {
     try {
       const candles = await this.opts.candles(id, ruleInterval, barsFor(rules));
       if (gen !== this.scanGen) return;
-      this.checked.set(id, { at: Date.now(), results: rules.map((r) => evaluateRule(r, candles)) });
+      const outputs = lastOutputs(rules, candles, ruleContext(intervalMs(ruleInterval)));
+      this.checked.set(id, { at: Date.now(), results: rules.map((r) => evaluateRule(r, candles, outputs)) });
     } catch (e) {
       if (gen !== this.scanGen) return;
       const kind = feedErrorKind(e);
@@ -361,12 +380,16 @@ export class Screener {
       rules
         .map(
           (r, i) =>
-            `<span class="sc-rule"><button data-rule="${i}" title="Change the value">${describeRule(r)}</button>` +
-            `<button data-remove="${i}" title="Remove" aria-label="Remove ${describeRule(r)}">×</button></span>`,
+            `<span class="sc-rule"><button data-rule="${i}" title="Edit this rule">${escapeHtml(describeRule(r))}</button>` +
+            `<button data-remove="${i}" title="Remove" aria-label="Remove ${escapeHtml(describeRule(r))}">×</button></span>`,
         )
         .join('') +
       '<button class="sc-add-rule" data-add-rule title="Only show rows whose indicators pass a rule">+ Indicator</button>' +
       (rules.length ? `<select class="sc-rule-tf" aria-label="Timeframe the rules check">${options}</select>` : '');
+    this.root.querySelector('.sc-grid')!.classList.toggle('rules', rules.length > 0);
+    const column = this.root.querySelector<HTMLElement>('.sc-cols [data-sort=rule]')!;
+    column.textContent = rules.length ? shownLabel(rules[0]) || 'Value' : '';
+    column.title = rules.length ? `${describeRule(rules[0])}: the value on the latest bar` : '';
   }
 
   private async onRuleClick(e: Event) {
@@ -383,27 +406,50 @@ export class Screener {
       showContextMenu(
         r.left,
         r.bottom + 4,
-        RULE_PRESETS.map((preset) => ({
-          label: describeRule(preset),
-          disabled: rules.some((x) => sameRule(x, preset)),
-          action: () => {
-            this.prefs.rules = [...rules, preset];
-            this.rulesChanged();
-          },
-        })),
+        [
+          { label: 'Any indicator…', action: () => void this.editRule(null) },
+          'separator',
+          ...RULE_PRESETS.map((preset) => ({
+            label: describeRule(preset),
+            disabled: rules.some((x) => sameRule(x, preset)),
+            action: () => this.setRules([...rules, preset]),
+          })),
+        ],
       );
       return;
     }
     if (button.dataset.rule === undefined) return;
-    const i = Number(button.dataset.rule);
-    const rule = rules[i];
-    if (rule.kind === 'macd') return;
-    const title = rule.kind === 'rsi' ? `RSI ${rule.op}` : `Price ${rule.op} ${rule.kind.toUpperCase()} of how many bars?`;
-    const answer = await this.opts.prompt(title, String(rule.value));
-    const value = Number(answer);
-    if (answer === null || !isRule({ ...rule, value })) return;
-    this.prefs.rules = rules.map((x, k) => (k === i ? { ...rule, value } : x));
+    await this.editRule(Number(button.dataset.rule));
+  }
+
+  private async editRule(index: number | null) {
+    this.editor ??= new (await import('./ruleEditor')).RuleEditor();
+    const rule = await this.editor.edit(index === null ? null : this.prefs.rules[index]);
+    if (!rule) return;
+    const { rules } = this.prefs;
+    if (index === null) {
+      if (!rules.some((x) => sameRule(x, rule))) this.setRules([...rules, rule]);
+    } else if (!sameRule(rules[index], rule)) {
+      this.setRules(rules.map((x, k) => (k === index ? rule : x)));
+    }
+  }
+
+  private setRules(rules: ScreenRule[]) {
+    this.prefs.rules = rules;
     this.rulesChanged();
+  }
+
+  private ruleValueText(id: string) {
+    const rule = this.prefs.rules[0];
+    const entry = rule && this.checked.get(id);
+    if (!entry) return '';
+    const v = entry.results[0]?.value;
+    if (v === undefined || !Number.isFinite(v)) return '—';
+    // Lines drawn on the price read like prices; oscillators and volume lines get two decimals or a short form.
+    if (indicatorById(rule.id)?.overlay) return formatPrice(v, pricePrecision(v));
+    const abs = Math.abs(v);
+    if (abs >= 1e5) return formatUsd(v).slice(1);
+    return v.toFixed(abs >= 100 ? 1 : 2);
   }
 
   private schedule() {
@@ -513,7 +559,7 @@ export class Screener {
     el.innerHTML =
       '<span class="sc-sym" role="gridcell"><span class="ticker"></span><span class="quote"></span></span>' +
       '<span class="sc-price" role="gridcell"></span><span class="sc-pct" role="gridcell"></span>' +
-      '<span class="sc-vol" role="gridcell"></span><span class="sc-range" role="gridcell"></span>';
+      '<span class="sc-vol" role="gridcell"></span><span class="sc-range" role="gridcell"></span><span class="sc-val" role="gridcell"></span>';
     this.spacer.appendChild(el);
     const q = <T extends HTMLElement>(s: string) => el.querySelector<T>(s)!;
     return {
@@ -524,7 +570,8 @@ export class Screener {
       pct: q('.sc-pct'),
       volume: q('.sc-vol'),
       range: q('.sc-range'),
-      shown: { id: '', price: '', pct: '', volume: '', range: NaN, index: -1 },
+      value: q('.sc-val'),
+      shown: { id: '', price: '', pct: '', volume: '', range: NaN, value: '', index: -1 },
     };
   }
 
@@ -552,6 +599,8 @@ export class Screener {
     }
     const volume = formatUsd(row.volumeUsd);
     if (shown.volume !== volume) slot.volume.textContent = shown.volume = volume;
+    const value = this.ruleValueText(row.id);
+    if (shown.value !== value) slot.value.textContent = shown.value = value;
     if (!Object.is(shown.range, row.range)) {
       shown.range = row.range;
       slot.range.style.setProperty('--pos', Number.isNaN(row.range) ? '0.5' : String(row.range));

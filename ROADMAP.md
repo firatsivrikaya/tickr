@@ -20,8 +20,8 @@ Decided to do later, for the reason given.
 
 Not started and not yet prioritised.
 
-- **More screener rules.** The screener filters on RSI, EMA, SMA and MACD; any built-in indicator could be offered,
-  with its value shown as a column.
+- **Live overnight bars:** Alpaca's free overnight feed has only the latest trade, so the chart can't draw bars for
+  8 pm to 4 am. They could be built from those prices while a page is open.
 
 ## Known gaps
 

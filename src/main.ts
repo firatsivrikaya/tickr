@@ -1560,7 +1560,6 @@ const screener = lazy(async () => {
     },
     watchlistMenu: (s) => watchlist.menuFor(s),
     candles: (symbol, interval, limit) => feed.fetchCandles(symbol, interval, { limit, background: true, regularHours: true }),
-    prompt: (title, initial) => promptDialog(promptEl, title, initial),
   });
 }, loadFailed);
 

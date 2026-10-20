@@ -1,6 +1,6 @@
 import type { ScreenerRow } from '../data/screener';
 
-export type ScreenerSortKey = 'ticker' | 'price' | 'changePct' | 'volumeUsd' | 'range';
+export type ScreenerSortKey = 'ticker' | 'price' | 'changePct' | 'volumeUsd' | 'range' | 'rule';
 
 export interface ScreenerQuery {
   quote: string;
@@ -12,7 +12,8 @@ export interface ScreenerQuery {
   dir: 1 | -1;
 }
 
-export function applyQuery(rows: ScreenerRow[], q: ScreenerQuery): ScreenerRow[] {
+// `ruleValue` gives each row's value of the first indicator rule, for sorting by it.
+export function applyQuery(rows: ScreenerRow[], q: ScreenerQuery, ruleValue: (id: string) => number = () => NaN): ScreenerRow[] {
   const text = q.text.trim().toUpperCase();
   const out = rows.filter(
     (r) =>
@@ -25,7 +26,7 @@ export function applyQuery(rows: ScreenerRow[], q: ScreenerQuery): ScreenerRow[]
   if (sort === 'ticker') return out.sort((a, b) => dir * a.ticker.localeCompare(b.ticker));
   // Missing values (a flat range, an unknown dollar volume) go last whichever way the column is sorted.
   return out.sort((a, b) => {
-    const [x, y] = [a[sort], b[sort]];
+    const [x, y] = sort === 'rule' ? [ruleValue(a.id), ruleValue(b.id)] : [a[sort], b[sort]];
     if (Number.isNaN(x)) return Number.isNaN(y) ? 0 : 1;
     if (Number.isNaN(y)) return -1;
     return dir * (x - y) || a.ticker.localeCompare(b.ticker);

@@ -2410,6 +2410,37 @@ body.resizing-sidebar {
   padding: 0 10px 0 14px;
 }
 
+.sc-cols [data-sort='rule'],
+.sc-val {
+  display: none;
+}
+
+.sc-grid.rules .sc-cols,
+.sc-grid.rules .sc-row {
+  grid-template-columns: minmax(0, 1fr) 72px 58px 72px;
+}
+
+/* The rule's value takes the place of volume and range, which still filter but aren't shown. */
+.sc-grid.rules .sc-cols [data-sort='range'],
+.sc-grid.rules .sc-range,
+.sc-grid.rules .sc-cols [data-sort='volumeUsd'],
+.sc-grid.rules .sc-vol {
+  display: none;
+}
+
+.sc-grid.rules .sc-cols [data-sort='rule'],
+.sc-grid.rules .sc-val {
+  display: block;
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sc-val {
+  font-variant-numeric: tabular-nums;
+}
+
 .sc-cols {
   height: 26px;
   border-top: 1px solid var(--border);
@@ -3114,6 +3145,27 @@ body.resizing-sidebar {
   gap: 10px;
 }
 
+.is-field[hidden] {
+  display: none;
+}
+
+.rule-dialog .rule-inputs {
+  display: grid;
+  gap: 8px;
+}
+
+.rule-dialog .rule-inputs:empty {
+  display: none;
+}
+
+.rule-preview {
+  margin: 4px 0 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--hover);
+  font-size: 12px;
+}
+
 .is-style {
   grid-template-columns: 1fr 44px 76px;
 }
@@ -3383,6 +3435,10 @@ body.resizing-sidebar {
   .sc-cols [data-sort='range'],
   .sc-range {
     display: none;
+  }
+  .sc-grid.rules .sc-cols,
+  .sc-grid.rules .sc-row {
+    grid-template-columns: minmax(0, 1fr) 68px 54px 66px;
   }
 }
 

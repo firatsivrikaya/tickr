@@ -15,7 +15,7 @@ export function toHex(color: string) {
   return `#${rgb.slice(1, 4).map((v) => Number(v).toString(16).padStart(2, '0')).join('')}`;
 }
 
-function inputField(i: Input, value: number) {
+export function inputField(i: Input, value: number) {
   const label = `<span>${escapeHtml(i.label)}</span>`;
   const key = escapeHtml(i.key);
   if (i.toggle) {
