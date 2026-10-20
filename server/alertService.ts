@@ -10,6 +10,7 @@ import {
 } from '../shared/alerts.ts';
 import { formatPrice, pricePrecision } from '../src/chart/format.ts';
 import { parseSymbol, tickerOf, type Market } from '../src/data/symbols.ts';
+import { evaluate, spreadOf, type Spread } from '../src/data/spreadFormula.ts';
 import { indicatorById } from '../src/indicators/registry.ts';
 import { StudyAlerts, type BarFeed } from '../src/studyAlerts.ts';
 import { JsonFile } from './jsonFile.ts';
@@ -41,6 +42,9 @@ export class AlertService {
   private readonly listeners = new Set<AlertBroadcast>();
   private readonly notify?: (event: AlertEvent) => Promise<unknown>;
   private watched = new Set<string>();
+  // Formulas with active alerts, priced from their legs' latest prices.
+  private spreads: { id: string; spread: Spread }[] = [];
+  private readonly legPrices = new Map<string, number>();
   private readonly onPrice: PriceListener;
   private clocks: TradingClocks;
   private readonly studies: StudyAlerts;
@@ -60,7 +64,17 @@ export class AlertService {
       onFire: (alert, price, now, value) => this.fire(alert, price, now, value),
       resolve: (study) => (study.script ? this.scripts.def(study.script, study.id) : indicatorById(study.id)),
     });
-    this.onPrice = (symbol, price) => this.engine.check(this.alerts, symbol, price, Date.now(), (a) => this.clocks.clockFor(a));
+    this.onPrice = (symbol, price) => {
+      const now = Date.now();
+      this.engine.check(this.alerts, symbol, price, now, (a) => this.clocks.clockFor(a));
+      if (!this.spreads.length) return;
+      this.legPrices.set(symbol, price);
+      for (const { id, spread } of this.spreads) {
+        if (!spread.legs.includes(symbol)) continue;
+        const value = evaluate(spread.root, spread.legs.map((leg) => this.legPrices.get(leg) ?? NaN));
+        if (Number.isFinite(value)) this.engine.check(this.alerts, id, value, now, (a) => this.clocks.clockFor(a));
+      }
+    };
     for (const [market, create] of Object.entries(options.sources) as [Market, (onPrice: PriceListener) => PriceSource][]) {
       this.sources[market] = create(this.onPrice);
     }
@@ -169,8 +183,14 @@ export class AlertService {
     const active = new Set(this.alerts.filter((a) => a.active && !a.study).map((a) => a.symbol));
     for (const symbol of this.watched) if (!active.has(symbol)) this.engine.forget(symbol);
     this.watched = active;
+    this.spreads = [...active].flatMap((id) => {
+      const spread = spreadOf(id);
+      return spread ? [{ id, spread }] : [];
+    });
+    const legs = new Set(this.spreads.flatMap((s) => s.spread.legs));
+    for (const leg of this.legPrices.keys()) if (!legs.has(leg)) this.legPrices.delete(leg);
     const byMarket: Partial<Record<Market, string[]>> = {};
-    for (const symbol of active) (byMarket[parseSymbol(symbol).market] ??= []).push(symbol);
+    for (const symbol of new Set([...active, ...legs])) (byMarket[parseSymbol(symbol).market] ??= []).push(symbol);
     for (const [market, source] of Object.entries(this.sources) as [Market, PriceSource][]) {
       source.setSymbols(byMarket[market] ?? []);
     }

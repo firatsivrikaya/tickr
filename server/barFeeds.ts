@@ -6,7 +6,8 @@ import { IndexFeed } from '../src/data/indexFeed.ts';
 import { NEW_YORK_CALENDAR, UTC_CALENDAR } from '../src/data/intervals.ts';
 import { ResamplingFeed } from '../src/data/resample.ts';
 import { newYorkTime } from '../src/data/sessions.ts';
-import { parseSymbol, tickerOf } from '../src/data/symbols.ts';
+import { parseSymbol, tickerOf, type Market } from '../src/data/symbols.ts';
+import { SpreadFeed } from '../src/data/spread.ts';
 import type { Candle, CandleRequest, ConnectionState, DataFeed, Interval, TradingSession } from '../src/data/types.ts';
 import type { BarFeed } from '../src/studyAlerts.ts';
 import type { AlpacaClient } from './alpaca.ts';
@@ -97,7 +98,7 @@ export function serverBarFeed(
           liveAnyInterval: true,
         })
       : null;
-  const feeds = {
+  const feeds: Record<Market, BarFeed | null> = {
     crypto: binanceBars(),
     us,
     index: new IndexFeed(
@@ -108,8 +109,9 @@ export function serverBarFeed(
       us,
       new ResamplingFeed(new FredBars(rates), { natives: ['1d'], calendar: UTC_CALENDAR, zone: 'utc' }),
     ),
+    spread: new SpreadFeed(() => bars),
   };
-  return {
+  const bars: BarFeed = {
     fetchCandles(symbol, interval, opts) {
       const feed = feeds[parseSymbol(symbol).market];
       return feed ? feed.fetchCandles(symbol, interval, opts) : Promise.reject(new Error('US stocks are not connected'));
@@ -119,4 +121,5 @@ export function serverBarFeed(
       return feed ? feed.subscribeCandles(symbol, interval, onCandle, onState, seed, request) : () => {};
     },
   };
+  return bars;
 }

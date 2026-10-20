@@ -15,6 +15,26 @@ export interface WatchlistData {
   collapsed?: boolean;
 }
 
+// Colour flags on symbols, by symbol id: an index into FLAG_COLORS.
+export type Flags = Record<string, number>;
+
+const FLAGS_KEY = 'tickr:flags:v1';
+
+export function loadFlags(): Flags {
+  try {
+    const saved = JSON.parse(localStorage.getItem(FLAGS_KEY) ?? '{}') as Record<string, unknown>;
+    return Object.fromEntries(Object.entries(saved).filter((e): e is [string, number] => Number.isInteger(e[1]) && (e[1] as number) >= 0 && (e[1] as number) < 7));
+  } catch {
+    return {};
+  }
+}
+
+export function saveFlags(flags: Flags) {
+  try {
+    localStorage.setItem(FLAGS_KEY, JSON.stringify(flags));
+  } catch {}
+}
+
 export interface PaneSettings {
   symbol: string;
   interval: Interval;
@@ -48,6 +68,8 @@ export interface Settings {
   // The tool each split button on the drawing rail last had.
   groupTools: Record<ToolGroup, Tool>;
   magnet: boolean;
+  // Time left until the latest bar closes, under its price on the scale.
+  countdown: boolean;
   drawingStyles: Partial<Record<DrawingKind, DrawingStyle>>;
   drawingsHidden: boolean;
   favoriteIntervals: Interval[];
@@ -150,6 +172,7 @@ function defaults(): Settings {
     sidebarWidth: SIDEBAR_WIDTH,
     groupTools: { ...GROUP_TOOLS },
     magnet: false,
+    countdown: true,
     drawingStyles: {},
     drawingsHidden: false,
     favoriteIntervals: ['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w', '1M'],

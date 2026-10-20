@@ -169,6 +169,19 @@ describe('AlertService', () => {
     expect(reloaded.log[0].alertId).toBe('a1');
   });
 
+  it('prices formula alerts from their legs in every market', () => {
+    const { s, sources } = service();
+    s.replace([alert({ symbol: 'SPREAD:NASDAQ:AAPL/BINANCE:BTCUSDT', price: 0.01 })]);
+    expect(sources.crypto.symbols).toEqual(['BINANCE:BTCUSDT']);
+    expect(sources.us.symbols).toEqual(['NASDAQ:AAPL']);
+    sources.us.emit('NASDAQ:AAPL', 900);
+    sources.crypto.emit('BINANCE:BTCUSDT', 100_000);
+    expect(s.snapshot().alerts[0].active).toBe(true);
+    sources.us.emit('NASDAQ:AAPL', 1100);
+    expect(s.snapshot().log[0]).toMatchObject({ text: 'AAPL/BTCUSDT crossing 0.01000', price: 0.011 });
+    expect(sources.us.symbols).toEqual([]);
+  });
+
   it('fires line alerts at the line level and names the line', () => {
     const { s, sources } = service();
     const now = Date.now();

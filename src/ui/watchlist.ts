@@ -3,7 +3,7 @@ import { formatPrice, pricePrecision } from '../chart/format';
 import { indexInfo, indexNote, type IndexInfo } from '../data/indices';
 import { parseSymbol } from '../data/symbols';
 import type { DataFeed, Ticker } from '../data/types';
-import type { WatchlistData } from '../store';
+import { loadFlags, saveFlags, type Flags, type WatchlistData } from '../store';
 import { copyText, showContextMenu, type MenuItem } from './contextMenu';
 
 type SortKey = 'symbol' | 'price' | 'change' | 'changePct';
@@ -60,6 +60,18 @@ const EXTENDED_TAGS: Record<NonNullable<Ticker['extended']>, [string, string]> =
   post: ['AH', 'After-hours'],
   overnight: ['ON', 'Overnight'],
 };
+export const FLAG_COLORS: [name: string, color: string][] = [
+  ['Red', '#ef4f5f'],
+  ['Orange', '#e8833a'],
+  ['Yellow', '#e0b12a'],
+  ['Green', '#26b67f'],
+  ['Cyan', '#2fb3c9'],
+  ['Blue', '#2f80ed'],
+  ['Purple', '#a26bf2'],
+];
+// The section that gathers every flagged symbol; it isn't a list of its own, so nothing is saved under it.
+const FLAGGED = 'flagged';
+const FLAG = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 14V2.5M4 3h7.5l-1.8 3 1.8 3H4" /></svg>';
 const FLASH_UP = 'rgba(38, 182, 127, 0.28)';
 const FLASH_DOWN = 'rgba(239, 79, 95, 0.28)';
 
@@ -83,6 +95,9 @@ export class Watchlist {
   private unsubscribe = () => {};
   private readonly container: HTMLElement;
   private readonly cols: HTMLElement;
+  private flags: Flags = loadFlags();
+  private lastFlag = 0;
+  private flaggedCollapsed = false;
 
   constructor(
     root: HTMLElement,
@@ -153,12 +168,37 @@ export class Watchlist {
     };
   }
 
+  // "Flag ›": the colours, ticked where the symbol has one, and a way to take it off.
+  flagMenu(symbol: string): MenuItem {
+    const flag = this.flags[symbol];
+    return {
+      label: flag === undefined ? 'Flag' : `Flagged ${FLAG_COLORS[flag][0].toLowerCase()}`,
+      submenu: () => [
+        ...FLAG_COLORS.map(([name], k) => ({ label: name, checked: flag === k, action: () => this.setFlag(symbol, k) })),
+        'separator',
+        { label: 'Remove flag', disabled: flag === undefined, action: () => this.setFlag(symbol, null) },
+      ],
+    };
+  }
+
+  setFlag(symbol: string, color: number | null) {
+    if (color === null) delete this.flags[symbol];
+    else this.flags = { ...this.flags, [symbol]: (this.lastFlag = color) };
+    saveFlags(this.flags);
+    this.render();
+  }
+
+  private flagged(): WatchlistData | undefined {
+    const symbols = Object.keys(this.flags).sort((a, b) => this.flags[a] - this.flags[b]);
+    return symbols.length ? { id: FLAGGED, name: 'Flagged', symbols, collapsed: this.flaggedCollapsed } : undefined;
+  }
+
   private listOf(id: string | undefined) {
-    return this.lists.find((l) => l.id === id);
+    return id === FLAGGED ? this.flagged() : this.lists.find((l) => l.id === id);
   }
 
   private use(listId: string) {
-    if (listId === this.activeId) return;
+    if (listId === this.activeId || listId === FLAGGED) return;
     this.activeId = listId;
     for (const [id, section] of this.sections) section.el.classList.toggle('current', id === listId);
     this.save();
@@ -172,7 +212,10 @@ export class Watchlist {
     const act = target.closest<HTMLElement>('[data-act]')?.dataset.act;
     const li = target.closest<HTMLLIElement>('li[data-symbol]');
     this.use(list.id);
-    if (act === 'toggle') this.setCollapsed(list, !list.collapsed);
+    if (act === 'flag' && li) {
+      const symbol = li.dataset.symbol!;
+      this.setFlag(symbol, this.flags[symbol] === undefined ? this.lastFlag : null);
+    } else if (act === 'toggle') this.setCollapsed(list, !list.collapsed);
     else if (act === 'add') this.opts.pickSymbol((s) => this.addTo(list.id, s));
     else if (act === 'menu') this.listMenu(list, target.closest<HTMLElement>('[data-act]')!);
     else if (act === 'remove' && li) this.removeSymbol(list, li.dataset.symbol!);
@@ -206,7 +249,8 @@ export class Watchlist {
     if (!li || !list) return;
     e.preventDefault();
     const symbol = li.dataset.symbol!;
-    const others = this.lists.filter((l) => l !== list);
+    const flagged = list.id === FLAGGED;
+    const others = this.lists.filter((l) => l.id !== list.id);
     const transfer = (copy: boolean): MenuItem => ({
       label: copy ? 'Copy to' : 'Move to',
       submenu: () => [
@@ -222,16 +266,29 @@ export class Watchlist {
     showContextMenu(e.clientX, e.clientY, [
       { label: 'Open chart', action: () => this.opts.onSelect(symbol) },
       { label: 'Copy symbol', action: () => copyText(parseSymbol(symbol).ticker) },
+      this.flagMenu(symbol),
       'separator',
-      transfer(false),
+      ...(flagged ? [] : [transfer(false)]),
       transfer(true),
       'separator',
-      { label: `Remove from ${list.name}`, hint: 'Del', danger: true, action: () => this.removeSymbol(list, symbol) },
+      {
+        label: flagged ? 'Remove flag' : `Remove from ${list.name}`,
+        hint: 'Del',
+        danger: !flagged,
+        action: () => this.removeSymbol(list, symbol),
+      },
     ]);
   }
 
   private listMenu(list: WatchlistData, anchor: HTMLElement) {
     const r = anchor.getBoundingClientRect();
+    if (list.id === FLAGGED) {
+      showContextMenu(r.left, r.bottom + 4, [
+        { label: 'Flag a symbol…', action: () => this.opts.pickSymbol((s) => this.setFlag(s, this.lastFlag)) },
+        { label: 'Remove all flags', danger: true, action: () => this.clearFlags() },
+      ]);
+      return;
+    }
     const at = this.lists.indexOf(list);
     showContextMenu(r.left, r.bottom + 4, [
       { label: 'Add symbol…', action: () => this.opts.pickSymbol((s) => this.addTo(list.id, s)) },
@@ -247,6 +304,7 @@ export class Watchlist {
   private onDragStart(e: DragEvent) {
     const head = (e.target as HTMLElement).closest<HTMLElement>('.wl-sec-head');
     if (head && e.dataTransfer) {
+      if (head.closest<HTMLElement>('[data-list]')!.dataset.list === FLAGGED) return e.preventDefault();
       this.draggingList = head.closest<HTMLElement>('[data-list]')!.dataset.list!;
       e.dataTransfer.setData(LIST_DRAG_TYPE, this.draggingList);
       e.dataTransfer.effectAllowed = 'move';
@@ -342,6 +400,8 @@ export class Watchlist {
   }
 
   private transfer(symbol: string, fromId: string, toId: string, copy: boolean, before?: DropTarget['before']) {
+    if (toId === FLAGGED) return this.setFlag(symbol, this.flags[symbol] ?? this.lastFlag);
+    if (fromId === FLAGGED) copy = true;
     const from = this.listOf(fromId);
     const to = this.listOf(toId);
     if (!from || !to || before?.symbol === symbol) return;
@@ -356,6 +416,7 @@ export class Watchlist {
   }
 
   private addTo(listId: string, symbol: string) {
+    if (listId === FLAGGED) return this.setFlag(symbol, this.lastFlag);
     const list = this.listOf(listId);
     if (!list || list.symbols.includes(symbol)) return;
     list.symbols.push(symbol);
@@ -364,6 +425,13 @@ export class Watchlist {
   }
 
   private removeSymbol(list: WatchlistData, symbol: string) {
+    if (list.id === FLAGGED) {
+      const color = this.flags[symbol];
+      if (color === undefined) return;
+      this.setFlag(symbol, null);
+      this.opts.undo(`Removed the flag from ${parseSymbol(symbol).ticker}`, () => this.setFlag(symbol, color));
+      return;
+    }
     const at = list.symbols.indexOf(symbol);
     if (at < 0) return;
     list.symbols = list.symbols.filter((s) => s !== symbol);
@@ -376,6 +444,10 @@ export class Watchlist {
   }
 
   private setCollapsed(list: WatchlistData, collapsed: boolean) {
+    if (list.id === FLAGGED) {
+      this.flaggedCollapsed = collapsed;
+      return this.render();
+    }
     list.collapsed = collapsed;
     this.changed();
   }
@@ -498,6 +570,7 @@ export class Watchlist {
     el.draggable = true;
     el.dataset.symbol = symbol;
     el.innerHTML =
+      `<button class="flag" data-act="flag">${FLAG}</button>` +
       '<span class="sym"></span><span class="price">—</span><span class="chg"></span><span class="pct"></span>' +
       '<button class="remove" data-act="remove">×</button>';
     const { ticker, exchange, market } = parseSymbol(symbol);
@@ -526,7 +599,8 @@ export class Watchlist {
 
   private render() {
     for (const [id] of this.sections) if (!this.listOf(id)) this.sections.delete(id);
-    const sections = this.lists.map((list) => {
+    const flagged = this.flagged();
+    const sections = [...(flagged ? [flagged] : []), ...this.lists].map((list) => {
       const section = this.section(list);
       const keep = new Set(list.symbols);
       for (const s of [...section.rows.keys()]) if (!keep.has(s)) section.rows.delete(s);
@@ -541,6 +615,7 @@ export class Watchlist {
       section.list.hidden = !!list.collapsed;
       section.list.replaceChildren(...this.order(list).map((s) => this.row(section, s).el));
       section.list.classList.toggle('empty', list.symbols.length === 0);
+      for (const [symbol, row] of section.rows) this.paintFlag(row, symbol);
       return section.el;
     });
     this.container.replaceChildren(...sections);
@@ -548,9 +623,32 @@ export class Watchlist {
     this.subscribe();
   }
 
+  private paintFlag(row: Row, symbol: string) {
+    const flag = this.flags[symbol];
+    const button = row.el.querySelector<HTMLElement>('.flag')!;
+    row.el.classList.toggle('flagged', flag !== undefined);
+    row.el.style.setProperty('--flag', flag === undefined ? '' : FLAG_COLORS[flag][1]);
+    const ticker = parseSymbol(symbol).ticker;
+    button.title = flag === undefined ? `Flag ${ticker} ${FLAG_COLORS[this.lastFlag][0].toLowerCase()}` : `Flagged ${FLAG_COLORS[flag][0].toLowerCase()}. Click to remove.`;
+    button.setAttribute('aria-label', button.title);
+  }
+
+  private clearFlags() {
+    const before = this.flags;
+    this.flags = {};
+    saveFlags(this.flags);
+    this.render();
+    this.opts.undo('Removed all flags', () => {
+      this.flags = { ...before, ...this.flags };
+      saveFlags(this.flags);
+      this.render();
+    });
+  }
+
   // Collapsed lists don't stream: on plans that cap live symbols, that budget goes to the lists on screen.
   private subscribe() {
-    const symbols = [...new Set(this.lists.filter((l) => !l.collapsed).flatMap((l) => l.symbols))];
+    const shown = [...this.lists, this.flagged()].filter((l): l is WatchlistData => !!l && !l.collapsed);
+    const symbols = [...new Set(shown.flatMap((l) => l.symbols))];
     const key = symbols.join(',');
     if (key === this.streamed) return;
     this.streamed = key;

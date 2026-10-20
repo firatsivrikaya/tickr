@@ -2280,6 +2280,44 @@ body.resizing-sidebar {
   color: var(--text);
 }
 
+.wl-list li {
+  position: relative;
+}
+
+.wl-list .flag {
+  position: absolute;
+  top: 50%;
+  left: 1px;
+  width: 13px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(-50%);
+}
+
+.wl-list .flag svg {
+  width: 11px;
+  height: 11px;
+}
+
+.wl-list li:hover .flag,
+.wl-list .flag:focus-visible {
+  opacity: 0.6;
+}
+
+.wl-list li.flagged .flag {
+  color: var(--flag);
+  opacity: 1;
+}
+
+.wl-list li.flagged .flag path {
+  fill: var(--flag);
+}
+
 #screener {
   font-variant-numeric: tabular-nums;
 }

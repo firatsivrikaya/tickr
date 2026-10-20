@@ -1,5 +1,6 @@
 import { INDEX_EXCHANGE, parseSymbol, symbolId, type SymbolInfo } from './symbols.ts';
 import type { ExchangeZone } from './types.ts';
+import { spreadOf } from './spreadFormula.ts';
 
 // Markets tickr charts without a data licence for them, so none of these is the official price. Most follow a
 // perpetual contract on Hyperliquid that tracks the market around the clock; some scale an ETF by the fraction of the
@@ -101,6 +102,10 @@ export const indexNote = (i: IndexInfo) =>
 // The clock a symbol's days follow. Perps trade around the clock on UTC days; ETF-based indices follow New York.
 export function marketZone(id: string): ExchangeZone {
   const { market } = parseSymbol(id);
+  if (market === 'spread') {
+    const zones = new Set((spreadOf(id)?.legs ?? []).map(marketZone));
+    return zones.size === 1 ? [...zones][0] : 'utc';
+  }
   return market === 'us' || (market === 'index' && indexEtf(id)) ? 'new-york' : 'utc';
 }
 

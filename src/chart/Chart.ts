@@ -298,6 +298,9 @@ export class Chart {
   private reportedSelection: string | null = null;
   private tradeLines: TradeLine[] = [];
   private extendedPrice: { price: number; phase: ExtendedPhase; delayed: boolean } | null = null;
+  private barClose: ((time: number) => number | null) | null = null;
+  private countdownTimer: ReturnType<typeof setInterval> | undefined;
+  private countdownShown = false;
   private readonly reportedView = { from: NaN, to: NaN };
   private reportedCrosshair: number | null = null;
   private hoverHit: { drawing: Drawing; handle: Handle } | null = null;
@@ -440,6 +443,7 @@ export class Chart {
     }
     cancelAnimationFrame(this.frame);
     clearTimeout(this.announceTimer);
+    clearInterval(this.countdownTimer);
     this.studyQueue.port1.close();
     this.ro.disconnect();
     window.removeEventListener('keydown', this.onKeyDown);
@@ -930,6 +934,26 @@ export class Chart {
     if (zone === this.zone) return;
     this.zone = zone;
     this.invalidate();
+  }
+
+  // When a bar closes, for the countdown under the latest price; null turns the countdown off.
+  setBarClose(barClose: ((time: number) => number | null) | null) {
+    this.barClose = barClose;
+    clearInterval(this.countdownTimer);
+    if (barClose) this.countdownTimer = setInterval(() => this.countdownShown && this.invalidate(), 1000);
+    this.invalidate();
+  }
+
+  private countdown(last: Candle) {
+    if (!this.barClose || BUILT.has(this.chartType)) return null;
+    const end = this.barClose(last.time);
+    const left = end === null ? 0 : end - Date.now();
+    if (left <= 0 || left > end! - last.time) return null;
+    const s = Math.ceil(left / 1000);
+    const [d, h, m] = [Math.floor(s / 86_400), Math.floor(s / 3600) % 24, Math.floor(s / 60) % 60];
+    const two = (n: number) => String(n).padStart(2, '0');
+    if (d > 0) return `${d}d ${h}h`;
+    return h > 0 ? `${two(h)}:${two(m)}:${two(s % 60)}` : `${two(m)}:${two(s % 60)}`;
   }
 
   setSessions(sessions: TradingSession[] | null) {
@@ -2576,10 +2600,12 @@ export class Chart {
       if (y >= this.main.top && y <= this.main.top + this.main.height) this.axisTag(this.mainLabel(l.price), y, this.tradeColor(l), '#fff');
     }
     const last = this.lastCandle();
+    const left = last ? this.countdown(last) : null;
+    this.countdownShown = left !== null;
     if (last) {
       const y = this.main.y(last.close);
       if (y >= this.main.top && y <= this.main.top + this.main.height) {
-        this.axisTag(this.mainLabel(last.close), y, last.close >= last.open ? theme.up : theme.down, '#fff');
+        this.axisTag(this.mainLabel(last.close), y, last.close >= last.open ? theme.up : theme.down, '#fff', left);
       }
     }
     const ext = this.extendedPrice;
@@ -2589,7 +2615,13 @@ export class Chart {
       const label = `${PHASE_LABELS[ext.phase]}${ext.delayed ? ' · 15m' : ''}`;
       // Close to the last price, its tag would hide that one's, so it steps aside to the side its price lies on.
       const yLast = last ? this.main.y(last.close) : NaN;
-      const ey = Math.abs(at - yLast) < AXIS_TAG_H ? yLast + (at < yLast || (at === yLast && ext.price >= last!.close) ? -AXIS_TAG_H : AXIS_TAG_H) : at;
+      const below = left ? AXIS_TAG_H + COUNTDOWN_H : AXIS_TAG_H;
+      const ey =
+        at > yLast - AXIS_TAG_H && at < yLast + below
+          ? at < yLast || (at === yLast && ext.price >= last!.close)
+            ? yLast - AXIS_TAG_H
+            : yLast + below
+          : at;
       this.axisTag(this.mainLabel(ext.price), ey, color, '#fff');
       const { ctx } = this;
       ctx.font = FONT;
@@ -2652,17 +2684,19 @@ export class Chart {
     ctx.fillText(text, left + w / 2, this.plotH + TIME_AXIS_H / 2);
   }
 
-  private axisTag(text: string, y: number, bg: string, fg: string) {
+  // `sub`, such as the countdown to the bar's close, goes on a second line so the price stays level with its line.
+  private axisTag(text: string, y: number, bg: string, fg: string, sub: string | null = null) {
     const { ctx } = this;
     const h = AXIS_TAG_H;
     const top = Math.round(y - h / 2);
     ctx.fillStyle = bg;
-    ctx.fillRect(this.plotW + 1, top, this.axisW - 1, h);
+    ctx.fillRect(this.plotW + 1, top, this.axisW - 1, h + (sub ? COUNTDOWN_H : 0));
     ctx.fillStyle = fg;
     ctx.font = FONT;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText(text, this.plotW + 8, top + h / 2 + 0.5);
+    if (sub) ctx.fillText(sub, this.plotW + 8, top + h + COUNTDOWN_H / 2 - 1.5);
   }
 
   private drawCrosshair() {
@@ -3483,6 +3517,7 @@ function toHexColor(color: string) {
   return rgb ? `#${rgb.slice(1, 4).map((v) => Number(v).toString(16).padStart(2, '0')).join('')}` : '#000000';
 }
 const AXIS_TAG_H = 18;
+const COUNTDOWN_H = 13;
 
 export type ExtendedPhase = 'pre' | 'post' | 'overnight';
 const PHASE_LABELS: Record<ExtendedPhase, string> = { pre: 'Pre', post: 'Post', overnight: 'Overnight' };

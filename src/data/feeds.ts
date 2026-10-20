@@ -7,6 +7,7 @@ import { perpIndexFeed } from './indexClient';
 import { IndexFeed } from './indexFeed';
 import { NEW_YORK_CALENDAR, UTC_CALENDAR } from './intervals';
 import { ResamplingFeed } from './resample';
+import { LazySpreadFeed } from './lazySpread';
 import { StocksFeed } from './stocks';
 
 export function createFeeds() {
@@ -18,7 +19,7 @@ export function createFeeds() {
     liveAnyInterval: true,
     page: 5000,
   });
-  const feed = new CompositeFeed({
+  const feed: CompositeFeed = new CompositeFeed({
     crypto: new ResamplingFeed(new BinanceFeed(), { natives: BINANCE_INTERVALS, calendar: UTC_CALENDAR, zone: 'utc' }),
     us,
     index: new IndexFeed(
@@ -26,6 +27,7 @@ export function createFeeds() {
       us,
       new ResamplingFeed(new FredFeed(), { natives: ['1d'], calendar: UTC_CALENDAR, zone: 'utc' }),
     ),
+    spread: new LazySpreadFeed(() => feed),
   });
   return { feed, stocks };
 }

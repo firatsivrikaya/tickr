@@ -57,7 +57,6 @@ import {
   type ToolGroup,
   type SavedLayout,
 } from './store';
-import { AlertsPanel } from './ui/alertsPanel';
 import { copyText, showContextMenu, type MenuItem } from './ui/contextMenu';
 import { lazy } from './ui/lazy';
 import { PaperClient } from './paperClient';
@@ -223,6 +222,7 @@ window.addEventListener('online', () => panes.forEach((p) => p.retryNow()));
 function applySharedOptions(pane: Pane) {
   pane.chart.setTheme(settings.theme === 'dark' ? darkTheme : lightTheme);
   pane.chart.setMagnet(settings.magnet);
+  pane.setCountdown(settings.countdown);
   pane.chart.setDrawingDefaults(settings.drawingStyles);
   pane.chart.setDrawingsVisible(!settings.drawingsHidden);
   pane.chart.setVolumeVisible(settings.volume);
@@ -1558,7 +1558,7 @@ const screener = lazy(async () => {
       selectSymbol(symbol);
       if (phone.matches) setSidebar(false);
     },
-    watchlistMenu: (s) => watchlist.menuFor(s),
+    watchlistMenu: (s) => [watchlist.menuFor(s), watchlist.flagMenu(s)],
     candles: (symbol, interval, limit) => feed.fetchCandles(symbol, interval, { limit, background: true, regularHours: true }),
   });
 }, loadFailed);
@@ -1718,16 +1718,20 @@ const strategyReport = lazy(
     new (await import('./ui/strategyReport')).StrategyReportDialog($<HTMLDialogElement>('#strategy-report')),
   loadFailed,
 );
-const alertsPanel = new AlertsPanel($('.side-pane[data-pane=alerts]'), {
-  levelOf: (a) => alertSync.levelOf(a),
-  onOpen: selectSymbol,
-  onToggle: (id) => toggleAlert(id),
-  onEdit: (id) => void editAlert(id),
-  onDelete: (id) => deleteAlert(id),
-  onNew: () => void createAlert(),
-  onNotify: () => void notifiersDialog.use((d) => d.open()),
-  onClearLog: () => alertSync.clearLog(),
-});
+const alertsPanel = lazy(
+  async () =>
+    new (await import('./ui/alertsPanel')).AlertsPanel($('.side-pane[data-pane=alerts]'), {
+      levelOf: (a) => alertSync.levelOf(a),
+      onOpen: selectSymbol,
+      onToggle: (id) => toggleAlert(id),
+      onEdit: (id) => void editAlert(id),
+      onDelete: (id) => deleteAlert(id),
+      onNew: () => void createAlert(),
+      onNotify: () => void notifiersDialog.use((d) => d.open()),
+      onClearLog: () => alertSync.clearLog(),
+    }),
+  loadFailed,
+);
 
 function syncAlertLines() {
   for (const p of panes) {
@@ -1768,7 +1772,7 @@ async function sizePosition(pane: Pane, id: string) {
 }
 
 function renderAlerts() {
-  alertsPanel.render(alerts, alertLog);
+  alertsPanel.current?.render(alerts, alertLog);
   const count = alerts.filter((a) => a.active).length;
   $('.al-count').textContent = count ? String(count) : '';
 }
@@ -1820,6 +1824,7 @@ for (const tab of document.querySelectorAll<HTMLElement>('.side-tabs [data-pane]
       t.setAttribute('aria-selected', String(t === tab));
     }
     for (const pane of document.querySelectorAll<HTMLElement>('.side-pane')) pane.hidden = pane.dataset.pane !== tab.dataset.pane;
+    if (tab.dataset.pane === 'alerts') void alertsPanel.use((p) => p.render(alerts, alertLog));
     if (tab.dataset.pane === 'screen') void screener.use(() => {});
     if (tab.dataset.pane === 'objects') void objectTree.use(() => refreshObjects());
     if (tab.dataset.pane === 'data') void dataWindow.use(() => scheduleDataWindow());
@@ -1954,6 +1959,15 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
     const on = pane.settings.showExtendedHours;
     items.push({ label: 'Extended hours', checked: on, action: () => pane.setExtendedHours(!on) });
   }
+  items.push({
+    label: 'Countdown to bar close',
+    checked: settings.countdown,
+    action: () => {
+      settings.countdown = !settings.countdown;
+      persist();
+      for (const p of panes) p.setCountdown(settings.countdown);
+    },
+  });
   if (panes.length > 1) items.push({ label: 'Close chart', action: () => closePane(pane) });
   items.push({ label: 'Command palette…', hint: 'Ctrl+K', action: () => void palette.use((p) => p.open()) });
   items.push({ label: 'Keyboard shortcuts', hint: '?', action: () => shortcutsEl.showModal() });
@@ -1961,6 +1975,7 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
   items.push(
     'separator',
     watchlist.menuFor(pane.symbol),
+    watchlist.flagMenu(pane.symbol),
     'separator',
     {
       caption: 'Export',

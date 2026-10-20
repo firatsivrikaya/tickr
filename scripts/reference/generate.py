@@ -259,6 +259,77 @@ def pivots(x, left, right, beats):
     return found
 
 
+def candle_patterns(o, h, l, c):
+    # TA-Lib's CDL functions with their default settings; tickr labels each bar's bullish matches below it and the
+    # rest above, in this order. Dojis are off by default.
+    found = [
+        ('Engulfing', talib.CDLENGULFING(o, h, l, c), None),
+        ('Harami', talib.CDLHARAMI(o, h, l, c), None),
+        ('Hammer', talib.CDLHAMMER(o, h, l, c), 1),
+        ('Hanging man', talib.CDLHANGINGMAN(o, h, l, c), -1),
+        ('Inverted hammer', talib.CDLINVERTEDHAMMER(o, h, l, c), 1),
+        ('Shooting star', talib.CDLSHOOTINGSTAR(o, h, l, c), -1),
+        ('Morning star', talib.CDLMORNINGSTAR(o, h, l, c, penetration=0.3), 1),
+        ('Evening star', talib.CDLEVENINGSTAR(o, h, l, c, penetration=0.3), -1),
+        ('Piercing', talib.CDLPIERCING(o, h, l, c), 1),
+        ('Dark cloud', talib.CDLDARKCLOUDCOVER(o, h, l, c, penetration=0.5), -1),
+    ]
+    out = []
+    for i in range(len(c)):
+        below, above = [], []
+        for name, values, side in found:
+            if values[i] == 0:
+                continue
+            (below if (side if side is not None else np.sign(values[i])) == 1 else above).append(name)
+        if below:
+            out.append([i, 'below', ' · '.join(below)])
+        if above:
+            out.append([i, 'above', ' · '.join(above)])
+    return out
+
+
+def zigzag(h, l, deviation):
+    # Pivots at least `deviation` apart: the running high (or low) becomes a pivot once a later bar's low (or high)
+    # has come back that far from it. Before the first such swing both are tracked.
+    pivots, direction = [], 0
+    hi, hi_at, lo, lo_at = -math.inf, -1, math.inf, -1
+    for i in range(len(h)):
+        if direction >= 0 and h[i] > hi:
+            hi, hi_at = h[i], i
+        if direction <= 0 and l[i] < lo:
+            lo, lo_at = l[i], i
+        if direction == 0:
+            if lo_at < hi_at and hi >= lo * (1 + deviation):
+                pivots.append((lo_at, lo, False))
+                direction = 1
+            elif hi_at < lo_at and lo <= hi * (1 - deviation):
+                pivots.append((hi_at, hi, True))
+                direction = -1
+        elif direction == 1 and hi_at != i and l[i] <= hi * (1 - deviation):
+            pivots.append((hi_at, hi, True))
+            direction, lo, lo_at = -1, l[i], i
+        elif direction == -1 and lo_at != i and h[i] >= lo * (1 + deviation):
+            pivots.append((lo_at, lo, False))
+            direction, hi, hi_at = 1, h[i], i
+    tip = (hi_at, hi) if direction == 1 else (lo_at, lo) if direction == -1 else None
+    return pivots, tip
+
+
+def zigzag_lines(h, l):
+    pivots, tip = zigzag(h, l, 0.05)
+    pivots = pivots[-300:]
+    lines = [[a[0], a[1], b[0], b[1]] for a, b in zip(pivots, pivots[1:])]
+    if pivots and tip and tip[0] > pivots[-1][0]:
+        lines.append([pivots[-1][0], pivots[-1][1], tip[0], tip[1]])
+    return lines
+
+
+def autofib_lines(h, l):
+    pivots, _ = zigzag(h, l, 0.05)
+    (a, pa, _), (b, pb, _) = pivots[-2], pivots[-1]
+    return [[a, pb + (pa - pb) * level, a + 1, pb + (pa - pb) * level] for level in [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1]]
+
+
 def cross_markers(fast, slow):
     out = []
     for i in range(1, len(fast)):
@@ -416,8 +487,12 @@ def references(name, interval_ms, t, o, h, l, c, v):
         'floor': ('Python floor pivots', floor_pivots(t, h, l, c, session)),
     }
     return refs, {
+        'zigzag': ('Python loop Zig Zag 5%', zigzag_lines(h, l)),
+        'autofib': ('Python Fibonacci levels of the last Zig Zag 5% swing', autofib_lines(h, l)),
+    }, {
         'swings': ('Python pivots 10/10', sorted([[i, 'above', ''] for i in pivots(h, 10, 10, lambda a, b: a > b)] + [[i, 'below', ''] for i in pivots(l, 10, 10, lambda a, b: a < b)])),
         'macross': ('Python SMA crossings', cross_markers(talib.SMA(c, 50), talib.SMA(c, 200))),
+        'patterns': ('TA-Lib CDL patterns', candle_patterns(o, h, l, c)),
         'supertrend': ('Python SuperTrend flips', [[i, 'below' if st_dir[i] == 1 else 'above', 'Buy' if st_dir[i] == 1 else 'Sell'] for i in range(1, len(c)) if st_dir[i - 1] != 0 and st_dir[i] != st_dir[i - 1]]),
     }
 
@@ -434,8 +509,8 @@ def rounded(x):
 for name in ['btcusdt-1h', 'dogeusdt-1d']:
     fx, t, o, h, l, c, v = load(name)
     interval_ms = {'1h': 3_600_000, '1d': DAY}[fx['interval']]
-    refs, marker_refs = references(name, interval_ms, t, o, h, l, c, v)
-    out = {'warmup': WARMUP, 'seeded': sorted(SEEDED), 'series': {}, 'markers': {}, 'sources': {}}
+    refs, line_refs, marker_refs = references(name, interval_ms, t, o, h, l, c, v)
+    out = {'warmup': WARMUP, 'seeded': sorted(SEEDED), 'series': {}, 'markers': {}, 'lines': {}, 'sources': {}}
     for ind_id, (source, series) in refs.items():
         start = WARMUP if ind_id in SEEDED else 0
         idx = list(range(start, len(c), SAMPLE_EVERY))
@@ -443,6 +518,9 @@ for name in ['btcusdt-1h', 'dogeusdt-1d']:
         out['series'][ind_id] = [None if s is None else {'index': idx, 'values': [rounded(float(s[i])) for i in idx]} for s in series]
     out['profiles'] = {'vrvp': volume_profile(o, h, l, c, v, 24, 70)}
     out['sources']['vrvp'] = 'NumPy volume profile over the whole fixture'
+    for ind_id, (source, lines) in line_refs.items():
+        out['lines'][ind_id] = [[rounded(float(x)) for x in line] for line in lines]
+        out['sources'][ind_id] = source
     for ind_id, (source, markers) in marker_refs.items():
         out['markers'][ind_id] = sorted(markers)
         out['sources'].setdefault(ind_id, source)

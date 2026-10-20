@@ -12,6 +12,7 @@ describe('CompositeFeed search', () => {
     crypto: feed(() => []),
     us: feed(() => [stock('NASDAQ:QQQ', 'Invesco QQQ'), stock('NASDAQ:NDAQ', 'Nasdaq, Inc.'), stock('NASDAQ:US', 'US')]),
     index: feed(searchIndices),
+    spread: feed(() => []),
   });
 
   it('puts an index whose name matches ahead of stocks named after it', async () => {

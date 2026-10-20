@@ -1,6 +1,8 @@
 import type { Calendar, Interval } from '../data/intervals.ts';
 import type { Candle, DerivativeKind, DerivativePoint, ExchangeZone } from '../data/types.ts';
 import { repeatHue } from './hue.ts';
+import { CandlePatterns, type PatternGroup } from './patterns.ts';
+import { ZigZag, type SwingPoint } from './zigzag.ts';
 import {
   Alma,
   Atr,
@@ -296,6 +298,46 @@ const DOWN = '#ef4f5f';
 const UP_SOFT = '#9fdcc5';
 const DOWN_SOFT = '#f5a6ad';
 const DAY_MS = 86_400_000;
+const NEUTRAL = '#8b93a7';
+// Zig Zag keeps its latest swings on the chart, as scripts keep their latest lines.
+const SWINGS_DRAWN = 300;
+const ZIGZAG = '#2f80ed';
+const FIB_LEVELS: [number, string][] = [
+  [0, '#8b93a7'],
+  [0.236, '#ef4f5f'],
+  [0.382, '#e8833a'],
+  [0.5, '#26b67f'],
+  [0.618, '#2f9e9e'],
+  [0.786, '#2f80ed'],
+  [1, '#8b93a7'],
+];
+const priceText = (v: number) => v.toLocaleString('en-US', { maximumSignificantDigits: 6 });
+const swingLine = (a: SwingPoint, b: SwingPoint, style: ScriptLine['style']): ScriptLine => ({
+  x1: a.index, y1: a.price, x2: b.index, y2: b.price, xloc: 'bar', extend: 'none', color: ZIGZAG, style, width: 2,
+});
+function swingLabel(b: SwingPoint, before: SwingPoint | null): ScriptLabel {
+  const move = before ? ` (${b.price >= before.price ? '+' : ''}${((b.price / before.price - 1) * 100).toFixed(2)}%)` : '';
+  return {
+    x: b.index, y: b.price, xloc: 'bar', yloc: 'price', text: priceText(b.price) + move, color: ZIGZAG,
+    style: b.high ? 'label_down' : 'label_up', textColor: '#ffffff', size: 'small', align: 'center',
+  };
+}
+const fibLine = (from: number, price: number, color: string): ScriptLine => ({
+  x1: from, y1: price, x2: from + 1, y2: price, xloc: 'bar', extend: 'right', color, style: 'solid', width: 1,
+});
+const fibLabel = (from: number, level: number, price: number, color: string): ScriptLabel => ({
+  x: from, y: price, xloc: 'bar', yloc: 'price', text: `${level} (${priceText(price)})`, color: null,
+  style: 'label_right', textColor: color, size: 'small', align: 'right',
+});
+const PATTERN_GROUPS: [PatternGroup, string][] = [
+  ['doji', 'Doji'],
+  ['engulfing', 'Engulfing'],
+  ['harami', 'Harami'],
+  ['hammer', 'Hammer and hanging man'],
+  ['inverted', 'Inverted hammer and shooting star'],
+  ['stars', 'Morning and evening star'],
+  ['piercing', 'Piercing and dark cloud'],
+];
 const YEAR_MS = 365 * DAY_MS;
 
 const EMPTY_LEVELS: StudyBar = { values: new Array<number>(7).fill(NaN) };
@@ -1316,6 +1358,106 @@ const LEVELS: IndicatorDef[] = [
           return { values: [], markers };
         },
         rays: () => [...resistance.slice(-p.keep), ...support.slice(-p.keep)],
+      };
+    },
+  },
+  {
+    id: 'patterns',
+    name: 'Candlestick Patterns',
+    group: 'Levels & signals',
+    about: 'Classic candlestick patterns, as TA-Lib defines them: bullish ones labelled below the bar, bearish ones above.',
+    overlay: true,
+    // Dojis are common and say little on their own, so they start hidden.
+    inputs: PATTERN_GROUPS.map(([key, label]) => ({ key, label, value: key === 'doji' ? 0 : 1, min: 0, max: 1, step: 1, toggle: true })),
+    label: () => 'Patterns',
+    series: [],
+    autoscale: false,
+    create: (p) => {
+      const patterns = new CandlePatterns(PATTERN_GROUPS.flatMap(([key]) => (p[key] ? [key] : [])));
+      return {
+        step(c, commit) {
+          const hits = patterns.step(c, commit);
+          if (!hits.length) return { values: [] };
+          const bull = hits.filter((h) => h.side === 1).map((h) => h.name);
+          const other = hits.filter((h) => h.side !== 1);
+          const markers: BarMarker[] = [];
+          if (bull.length) markers.push({ price: c.low, position: 'below', color: UP, text: bull.join(' · ') });
+          if (other.length) {
+            const color = other.some((h) => h.side === -1) ? DOWN : NEUTRAL;
+            markers.push({ price: c.high, position: 'above', color, text: other.map((h) => h.name).join(' · ') });
+          }
+          return { values: [], markers };
+        },
+      };
+    },
+  },
+  {
+    id: 'zigzag',
+    name: 'Zig Zag',
+    group: 'Levels & signals',
+    about: 'Joins swing highs and lows that are at least the deviation apart, labelling each with its price and move.',
+    overlay: true,
+    inputs: [
+      num('deviation', 'Deviation %', 5, 0.1),
+      { key: 'labels', label: 'Price and change labels', value: 1, min: 0, max: 1, step: 1, toggle: true },
+      { key: 'extend', label: 'Extend to the latest extreme', value: 1, min: 0, max: 1, step: 1, toggle: true },
+    ],
+    label: (p) => `Zig Zag ${p.deviation}%`,
+    series: [],
+    autoscale: false,
+    create: (p) => {
+      const zz = new ZigZag(p.deviation / 100);
+      return {
+        step(c, commit) {
+          zz.step(c, commit);
+          return { values: [] };
+        },
+        drawings: () => {
+          const points = zz.points().slice(-SWINGS_DRAWN);
+          const lines = points.slice(1).map((b, k) => ({ shape: swingLine(points[k], b, 'solid') }));
+          const last = points[points.length - 1];
+          if (p.extend && last && zz.tip && zz.tip.index > last.index) lines.push({ shape: swingLine(last, zz.tip, 'dashed') });
+          const labels = p.labels
+            ? points.map((b, k) => ({ shape: swingLabel(b, k > 0 ? points[k - 1] : null) }))
+            : [];
+          return { lines, labels, boxes: [], tables: [] };
+        },
+      };
+    },
+  },
+  {
+    id: 'autofib',
+    name: 'Auto Fib Retracement',
+    group: 'Levels & signals',
+    about: 'Fibonacci retracement of the latest Zig Zag swing, redrawn as new swings form.',
+    overlay: true,
+    inputs: [
+      num('deviation', 'Deviation %', 5, 0.1),
+      { key: 'reverse', label: 'Reverse (0 at the swing’s start)', value: 0, min: 0, max: 1, step: 1, toggle: true },
+    ],
+    label: (p) => `Auto Fib ${p.deviation}%`,
+    series: [],
+    autoscale: false,
+    create: (p) => {
+      const zz = new ZigZag(p.deviation / 100);
+      return {
+        step(c, commit) {
+          zz.step(c, commit);
+          return { values: [] };
+        },
+        drawings: () => {
+          const points = zz.points();
+          if (points.length < 2) return { lines: [], labels: [], boxes: [], tables: [] };
+          const [from, to] = points.slice(-2);
+          const [zero, one] = p.reverse ? [from.price, to.price] : [to.price, from.price];
+          const levels = FIB_LEVELS.map(([level, color]) => ({ level, color, price: zero + (one - zero) * level }));
+          return {
+            lines: levels.map(({ price, color }) => ({ shape: fibLine(from.index, price, color) })),
+            labels: levels.map(({ level, price, color }) => ({ shape: fibLabel(from.index, level, price, color) })),
+            boxes: [],
+            tables: [],
+          };
+        },
       };
     },
   },

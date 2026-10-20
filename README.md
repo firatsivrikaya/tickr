@@ -1,6 +1,6 @@
 # tickr
 
-A fast, self-hosted charting app with its own Canvas 2D chart engine and its own Pine Script–compatible engine: 56 streaming indicators, 25 bundled community scripts, 20 drawing tools, multi-chart layouts, a screener, and alerts that fire with the browser closed. Crypto, US stocks, indices, commodities, forex, yields and US economic data. No runtime dependencies and nothing from TradingView.
+A fast, self-hosted charting app with its own Canvas 2D chart engine and its own Pine Script–compatible engine: 59 streaming indicators, 25 bundled community scripts, 20 drawing tools, multi-chart layouts, a screener, and alerts that fire with the browser closed. Crypto, US stocks, indices, commodities, forex, yields and US economic data. No runtime dependencies and nothing from TradingView.
 
 ## Run
 
@@ -19,6 +19,7 @@ To use tickr like a desktop or phone app, install it from the browser's address 
 - **US stocks and ETFs:** through Alpaca (see [US stocks](#us-stocks)).
 - **Indices and macro:** the symbol search's **Indices & macro** tab. Indices (Nasdaq 100, S&P 500, Dow, Russell 2000, Nikkei 225, KOSPI 200), commodities (Brent, WTI, heating oil, natural gas, gold, silver, platinum, palladium, copper), forex (EUR/USD, GBP/USD, USD/JPY) and US 2-, 10- and 30-year yields stream live from Hyperliquid perpetuals, with years of daily history from FRED in front of them. With the tickr server running, their history goes through it: charts, tabs and alerts opening together share one request, and requests are paced to stay inside Hyperliquid's rate limit. Crypto market indices (TOTAL2, BTC.D, OTHERS) are built from Binance.
 - **US economic data:** CPI, unemployment, the Fed funds rate, M2, the 10Y–2Y spread, VIX and the broad dollar index, from FRED.
+- **Formulas:** type a formula into symbol search, such as `BTCUSDT/ETHUSDT`, `GOLD/SILVER` or `SPY-QQQ*0.8`, and chart it like any symbol, with indicators, drawings and alerts. Formulas use `+ - * /`, numbers and parentheses over up to six symbols, from any markets; their bars line up by period, so a stock and a coin can be divided too.
 - **Futures data for crypto:** the **Funding rate**, **Open interest** and **Long/short ratio** indicators show Binance futures data under any pair's chart.
 
 ## Intervals
@@ -27,11 +28,13 @@ Any interval works: type a number on the chart (`5`, `45m`, `90s`, `4h`, `1D`, `
 
 ## Chart types
 
-Candles, hollow candles, Heikin Ashi, bars, line, area and baseline, plus five built from price movement rather than time: Renko, three-line break, range bars, Kagi (thick when it rises past the last shoulder, thin below the last waist) and Point & Figure (X and O columns, three-box reversal). Their box defaults to the 14-bar ATR; set your own under **Box size…** in the chart menu (type `ATR` to go back). Indicators run on the built bars. **Compare** overlays other symbols in percent, **Replay** steps through history bar by bar, and the snapshot menu saves or copies an image or exports the bars as CSV.
+Candles, hollow candles, Heikin Ashi, bars, line, area and baseline, plus five built from price movement rather than time: Renko, three-line break, range bars, Kagi (thick when it rises past the last shoulder, thin below the last waist) and Point & Figure (X and O columns, three-box reversal). Their box defaults to the 14-bar ATR; set your own under **Box size…** in the chart menu (type `ATR` to go back). Indicators run on the built bars. The latest price on the scale counts down to the bar's close (for stocks, to the session's); turn it off under **Countdown to bar close** in the chart menu. **Compare** overlays other symbols in percent, **Replay** steps through history bar by bar, and the snapshot menu saves or copies an image or exports the bars as CSV.
 
 ## Indicators
 
 Press `/` or **Indicators** to add any of them, as many times as you like; a second copy of an indicator gets its own colours. The legend shows each indicator's values under the crosshair; hide, open settings or remove from its row, or fold the whole legend to a count. Built-in indicators have a **Timeframe** setting, to compute one on longer bars than the chart's, such as a 4-hour RSI on a 15-minute chart. Each bar then shows the last closed longer bar's value, so history never repaints. It warms up on that timeframe's own bars from before the chart, so even a 200-day EMA on a 15-minute chart shows from the first bar. Save an indicator set as a template in the Indicators dialog and apply it to any chart in one click.
+
+**Candlestick Patterns** labels engulfing, harami, hammer, hanging man, inverted hammer, shooting star, morning and evening star, piercing and dark cloud (and doji, off by default) as TA-Lib defines them, bullish below the bar and bearish above. **Zig Zag** joins swings at least a set percentage apart with their prices and moves, and **Auto Fib Retracement** draws Fibonacci levels over the latest of those swings.
 
 ## Scripts
 
@@ -54,7 +57,7 @@ Drawings are stored in time and price, so they stay put through zooms, history l
 
 ## Watchlists and screener
 
-All watchlists are stacked in the sidebar as collapsible sections; drag the sidebar's edge to resize it. Drag a list by its header to reorder lists. Drag a symbol to another list to move it (hold Ctrl or Alt to copy), drag within a list to reorder, or onto a chart to open or split it. Collapsed lists don't stream live prices.
+All watchlists are stacked in the sidebar as collapsible sections; drag the sidebar's edge to resize it. Drag a list by its header to reorder lists. Drag a symbol to another list to move it (hold Ctrl or Alt to copy), drag within a list to reorder, or onto a chart to open or split it. Collapsed lists don't stream live prices. Click the flag at the left of a row (or right-click → **Flag**) to mark a symbol in one of seven colours; flagged symbols gather in a **Flagged** section on top, and dragging a symbol onto it flags it.
 
 The **Screener** tab lists every crypto pair or US stock with price, change, dollar volume and where the price sits in the day's range, filtered by quote currency, list, text and volume. **+ Indicator** adds rules every row must pass, all on one timeframe you pick: pick one of the presets (RSI below 30, price above EMA 200, MACD crossing its signal, ADX above 25…) or **Any indicator…** to build one from any built-in indicator with its own settings, comparing one of its lines with a value, the price or another of its lines (above, below, crosses above, crosses below). The first rule's value replaces the volume and range columns, and sorting by it ranks the matches. Rows are checked in the background from the top down and refreshed every two minutes. On daily and longer timeframes, US stocks are fetched about a hundred at a time, so checking a whole list takes a few requests out of Alpaca's 200 a minute.
 

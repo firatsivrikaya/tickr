@@ -62,6 +62,7 @@ export class PaperService {
   // `quote` is the price the browser shows, used only to check the order until the server's own price arrives.
   place(input: unknown, quote?: number) {
     const order = validateOrder(input);
+    if (parseSymbol(order.symbol).market === 'spread') throw new HttpError(400, 'Formulas of symbols can’t be traded.');
     const prices = (s: string) => this.last.get(s) ?? (s === order.symbol && quote && quote > 0 ? quote : undefined);
     const placed = placeOrder(this.account, order, randomUUID(), Date.now(), prices);
     this.changed();

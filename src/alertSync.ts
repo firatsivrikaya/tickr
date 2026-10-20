@@ -13,7 +13,7 @@ import { serverStream } from './data/serverStream';
 import { tickerOf } from './data/symbols';
 import type { DataFeed } from './data/types';
 import { loadAlertLog, loadAlerts, saveAlertLog, saveAlerts } from './store';
-import { StudyAlerts } from './studyAlerts';
+import type { StudyAlerts } from './studyAlerts';
 
 export interface AlertSyncHandlers {
   onChange(alerts: Alert[], log: AlertEvent[]): void;
@@ -62,7 +62,9 @@ export class AlertSync {
   pushActive = false;
   private readonly engine = new AlertEngine((alert, price, now, level) => this.fireLocally(alert, price, now, level));
   private readonly clocks = new TradingClocks((symbol, from, to) => this.feed.sessions?.(symbol, from, to) ?? null);
-  private readonly studies: StudyAlerts;
+  // Indicator alerts evaluated here, only without the server; loaded when the first one needs it.
+  private studies: StudyAlerts | null = null;
+  private studiesLoading = false;
   private values: Record<string, number> = {};
   private valuesTimer: ReturnType<typeof setInterval> | undefined;
   private feedKey = '';
@@ -71,9 +73,7 @@ export class AlertSync {
   constructor(
     private readonly feed: DataFeed,
     private readonly handlers: AlertSyncHandlers,
-  ) {
-    this.studies = new StudyAlerts(feed, { onFire: (alert, price, now, value) => this.fireLocally(alert, price, now, value) });
-  }
+  ) {}
 
   async start() {
     this.changed();
@@ -185,7 +185,17 @@ export class AlertSync {
 
   private watchLocally() {
     if (this.mode !== 'local') return;
-    this.studies.setAlerts(this.alerts);
+    if (this.studies) this.studies.setAlerts(this.alerts);
+    else if (this.alerts.some((a) => a.study) && !this.studiesLoading) {
+      this.studiesLoading = true;
+      void import('./studyAlerts')
+        .then(({ StudyAlerts }) => {
+          this.studies = new StudyAlerts(this.feed, { onFire: (alert, price, now, value) => this.fireLocally(alert, price, now, value) });
+          if (this.mode === 'local') this.studies.setAlerts(this.alerts);
+        })
+        .catch(() => {})
+        .finally(() => (this.studiesLoading = false));
+    }
     const watching = this.alerts.some((a) => a.study && a.active);
     if (watching && !this.valuesTimer) this.valuesTimer = setInterval(() => this.handlers.onValues(), 5000);
     if (!watching && this.valuesTimer) {
@@ -205,7 +215,7 @@ export class AlertSync {
   // Where an alert's level is now; for line alerts that's the line's price at this moment, measured on the
   // symbol's trading clock (wall time until its calendar has loaded).
   levelOf(alert: Alert, now = Date.now()) {
-    if (alert.study) return this.mode === 'server' ? (this.values[alert.id] ?? NaN) : this.studies.value(alert);
+    if (alert.study) return this.mode === 'server' ? (this.values[alert.id] ?? NaN) : (this.studies?.value(alert) ?? NaN);
     return alertLevel(alert, now, this.clocks.clockFor(alert, now) ?? CONTINUOUS);
   }
 

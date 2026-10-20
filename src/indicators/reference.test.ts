@@ -15,6 +15,8 @@ interface Reference {
   sources: Record<string, string>;
   series: Record<string, ({ index: number[]; values: (number | null)[] } | null)[]>;
   markers: Record<string, [number, string, string][]>;
+  // Lines an indicator draws, as [x1, y1, x2, y2] in bars and prices.
+  lines: Record<string, [number, number, number, number][]>;
   profiles: Record<string, { rows: number; valueArea: number; low: number; step: number; up: number[]; down: number[]; poc: number; valueLow: number; valueHigh: number }>;
 }
 
@@ -64,6 +66,13 @@ describe.each(datasets)('indicators match TA-Lib and reference formulas on $name
         expect(closeEnough(actual, expected, scale), `${id} ${runner.series[k].label} at bar ${i}: ${actual} vs ${expected}`).toBe(true);
       });
     });
+
+    const lines = reference.lines[id];
+    if (lines) {
+      const ours = (runner.drawings?.lines ?? []).map(({ shape: s }) => [s.x1, s.y1, s.x2, s.y2]);
+      expect(ours).toHaveLength(lines.length);
+      ours.forEach((l, n) => l.forEach((v, k) => expect(closeEnough(v, lines[n][k], Math.abs(lines[n][k])), `${id} line ${n}`).toBe(true)));
+    }
 
     const markers = reference.markers[id];
     if (markers) {

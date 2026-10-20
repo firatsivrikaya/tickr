@@ -1,4 +1,3 @@
-import { fetchFutures } from './binanceFutures.ts';
 import { BinanceStreams } from './binanceStreams.ts';
 import { startLoaded, type ScreenerListener } from './screener.ts';
 import { CRYPTO_EXCHANGE, symbolId, tickerOf, type Market, type SymbolInfo } from './symbols.ts';
@@ -99,7 +98,8 @@ export class BinanceFeed implements DataFeed {
   }
 
   fetchDerivatives(symbol: string, kind: DerivativeKind, interval: Interval, from: number, to: number) {
-    return fetchFutures(tickerOf(symbol), kind, interval, from, to);
+    // Only futures indicators need this, so it loads with the first of them.
+    return import('./binanceFutures.ts').then(({ fetchFutures }) => fetchFutures(tickerOf(symbol), kind, interval, from, to));
   }
 
   async searchSymbols(query: string): Promise<SymbolInfo[]> {

@@ -27,7 +27,7 @@ import { SYMBOL_DRAG_TYPE } from './watchlist';
 export interface ScreenerOptions {
   start(market: Market, onRows: ScreenerListener, onState: (s: ConnectionState) => void): (() => void) | null;
   onSelect(symbol: string): void;
-  watchlistMenu(symbol: string): MenuItem;
+  watchlistMenu(symbol: string): MenuItem[];
   // Bars for checking indicator rules; a background request the source may decline when busy.
   candles(symbol: string, interval: Interval, limit: number): Promise<Candle[]>;
 }
@@ -44,7 +44,7 @@ const RULE_INTERVALS: Interval[] = ['15m', '1h', '4h', '1d', '1w'];
 const RULE_TTL_MS = 120_000;
 const RULE_RETRY_MS = 5000;
 // Requests in flight at once: Binance allows plenty; the stock server shares Alpaca's limit with the charts.
-const RULE_CONCURRENCY: Record<Market, number> = { crypto: 6, us: 2, index: 2 };
+const RULE_CONCURRENCY: Record<Market, number> = { crypto: 6, us: 2, index: 2, spread: 2 };
 // US stock bars of a day or longer are fetched for many stocks at once, so they are asked for together.
 const BATCH_CONCURRENCY = 100;
 
@@ -643,7 +643,7 @@ export class Screener {
     this.setActive(id);
     showContextMenu(e.clientX, e.clientY, [
       { label: 'Open chart', action: () => this.opts.onSelect(id) },
-      this.opts.watchlistMenu(id),
+      ...this.opts.watchlistMenu(id),
     ]);
   }
 }

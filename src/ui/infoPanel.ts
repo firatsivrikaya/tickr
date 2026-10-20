@@ -14,7 +14,7 @@ export interface InfoPanelOptions {
 
 type State = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ok'; data: Fundamentals };
 
-const MARKETS: Record<string, string> = { crypto: 'Crypto', us: 'US stock', index: 'Index & macro' };
+const MARKETS: Record<string, string> = { crypto: 'Crypto', us: 'US stock', index: 'Index & macro', spread: 'Formula' };
 const num = (v: number | null | undefined, fmt: (v: number) => string) => (v === null || v === undefined || !Number.isFinite(v) ? '—' : fmt(v));
 const usd = (v: number | null | undefined) => num(v, formatUsd);
 const pct = (v: number | null | undefined) => num(v, (x) => `${(x * 100).toFixed(1)}%`);

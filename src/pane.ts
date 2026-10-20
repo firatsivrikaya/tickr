@@ -8,7 +8,7 @@ import { indexEtf, indexInfo, indexNote, marketZone } from './data/indices';
 import { newYorkDay, utcDay } from './data/sessions';
 import type { StocksFeed } from './data/stocks';
 import { parseSymbol } from './data/symbols';
-import { intervalLabel, intervalMs, intervalUnit, NEW_YORK_CALENDAR, UTC_CALENDAR } from './data/intervals';
+import { intervalLabel, intervalMs, intervalUnit, NEW_YORK_CALENDAR, periodStart, UTC_CALENDAR } from './data/intervals';
 import { isIntraday } from './data/regularHours';
 import { extendedQuote, type ExtendedQuote } from './data/marketHours';
 import {
@@ -187,6 +187,26 @@ export class Pane {
 
   get symbol() {
     return this.settings.symbol;
+  }
+
+  setCountdown(on: boolean) {
+    this.chart.setBarClose(on ? (time) => this.barClose(time) : null);
+  }
+
+  // When the bar opened at `time` closes, for the countdown on the price scale; null when that can't be told, as for
+  // a stock's weekly bar or during replay.
+  barClose(time: number): number | null {
+    if (this.replay.active) return null;
+    const { interval, showExtendedHours } = this.settings;
+    const ms = intervalMs(interval);
+    if (this.sessions) {
+      const session = this.sessions.find((s) => s.postClose > time);
+      if (!session || session.preOpen > time + ms || ms > DAY_MS) return null;
+      if (ms === DAY_MS) return session.close;
+      return Math.min(time + ms, showExtendedHours ? session.postClose : session.close);
+    }
+    // Weeks and months end where the next one starts, which a few days past the bar's nominal length lands in.
+    return ms >= 7 * DAY_MS ? periodStart(time + ms + 3 * DAY_MS, interval, this.context().calendar!) : time + ms;
   }
 
   context(): ComputeContext {
