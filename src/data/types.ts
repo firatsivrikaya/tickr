@@ -105,6 +105,14 @@ export interface Footprint {
   from: number;
 }
 
+// A position the exchange closed out: `long` when a long was liquidated, which sells into the market.
+export interface Liquidation {
+  time: number;
+  price: number;
+  quantity: number;
+  long: boolean;
+}
+
 export interface DataFeed {
   fetchCandles(symbol: string, interval: Interval, opts?: CandleRequest): Promise<Candle[]>;
   supportsInterval?(symbol: string, interval: Interval): boolean;
@@ -132,6 +140,8 @@ export interface DataFeed {
     onChange: (f: Footprint) => void,
     onState?: (s: ConnectionState) => void,
   ): (() => void) | null;
+  // Liquidations as they happen, from now on; null when the symbol has none to report.
+  liquidations?(symbol: string, onLiquidation: (l: Liquidation) => void): (() => void) | null;
   // The latest news about a symbol, newest first.
   fetchNews?(symbol: string): Promise<NewsStory[]>;
   // The company events a symbol has had, oldest first; empty for markets without them.

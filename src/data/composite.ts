@@ -1,6 +1,6 @@
 import { parseSymbol, type Market, type SymbolInfo } from './symbols';
 import type { ScreenerListener, ScreenerMarket } from './screener';
-import type { Candle, CandleRequest, ConnectionState, DataFeed, DerivativeKind, Footprint, Interval, Ticker } from './types';
+import type { Candle, CandleRequest, ConnectionState, DataFeed, DerivativeKind, Footprint, Interval, Liquidation, Ticker } from './types';
 
 export interface SearchOutcome {
   results: SymbolInfo[];
@@ -68,6 +68,10 @@ export class CompositeFeed implements DataFeed {
 
   footprint(symbol: string, interval: Interval, since: number, onChange: (f: Footprint) => void, onState?: (s: ConnectionState) => void) {
     return this.feedFor(symbol).footprint?.(symbol, interval, since, onChange, onState) ?? null;
+  }
+
+  liquidations(symbol: string, onLiquidation: (l: Liquidation) => void) {
+    return this.feedFor(symbol).liquidations?.(symbol, onLiquidation) ?? null;
   }
 
   fetchDerivatives(symbol: string, kind: DerivativeKind, interval: Interval, from: number, to: number) {

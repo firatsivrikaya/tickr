@@ -17,6 +17,7 @@ import {
   type DerivativeKind,
   type Footprint,
   type Interval,
+  type Liquidation,
   type Ticker,
 } from './types.ts';
 
@@ -117,6 +118,13 @@ const FUTURES: Venue = {
   tradesWeight: 20,
   footprintPages: 40,
 };
+
+interface ForceOrder {
+  S: 'BUY' | 'SELL';
+  ap: string;
+  z: string;
+  T: number;
+}
 
 const venueOf = (symbol: string) => (isPerpetual(tickerOf(symbol)) ? FUTURES : SPOT);
 const pairFor = (symbol: string) => pairOf(tickerOf(symbol));
@@ -277,6 +285,16 @@ export class BinanceFeed implements DataFeed {
       stopped = true;
       stop?.();
     };
+  }
+
+  liquidations(symbol: string, onLiquidation: (l: Liquidation) => void) {
+    if (!isPerpetual(tickerOf(symbol))) {
+      return null;
+    }
+    // Binance reports at most one liquidation per symbol a second, the latest, so busy moves are undercounted.
+    return FUTURES.stream<{ o: ForceOrder }>(`${pairFor(symbol).toLowerCase()}@forceOrder`, ({ o }) =>
+      onLiquidation({ time: o.T, price: Number(o.ap), quantity: Number(o.z), long: o.S === 'SELL' }),
+    );
   }
 
   fetchDerivatives(symbol: string, kind: DerivativeKind, interval: Interval, from: number, to: number) {

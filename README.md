@@ -15,7 +15,7 @@ To use tickr like a desktop or phone app, install it from the browser's address 
 
 ## Markets
 
-- **Crypto:** every Binance spot pair and USDⓈ-M perpetual (search `BTCUSDT.P`, listed right after its spot pair), live. Alerts and paper trading work on both.
+- **Crypto:** every Binance spot pair and USDⓈ-M perpetual (search `BTCUSDT.P`, listed right after its spot pair), live. Alerts and paper trading work on both. Perpetual charts mark liquidations as bubbles sized by their dollar value (red for longs closed out, green for shorts), with the bar's totals in the legend. Binance reports them live only, at most one a second per symbol, so they start when the chart opens and undercount busy moves; turn them off under **Liquidations** in the chart menu.
 - **US stocks and ETFs:** through Alpaca (see [US stocks](#us-stocks)).
 - **Indices and macro:** the symbol search's **Indices & macro** tab. Indices (Nasdaq 100, S&P 500, Dow, Russell 2000, Nikkei 225, KOSPI 200), commodities (Brent, WTI, heating oil, natural gas, gold, silver, platinum, palladium, copper), forex (EUR/USD, GBP/USD, USD/JPY) and US 2-, 10- and 30-year yields stream live from Hyperliquid perpetuals, with years of daily history from FRED in front of them. With the tickr server running, their history goes through it: charts, tabs and alerts opening together share one request, and requests are paced to stay inside Hyperliquid's rate limit. Crypto market indices (TOTAL2, BTC.D, OTHERS) are built from Binance.
 - **US economic data:** CPI, unemployment, the Fed funds rate, M2, the 10Y–2Y spread, VIX and the broad dollar index, from FRED.

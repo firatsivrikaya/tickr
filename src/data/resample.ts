@@ -12,6 +12,7 @@ import {
   addBuyVolume,
   type ExchangeZone,
   type Footprint,
+  type Liquidation,
   type Ticker,
   type TradingSession,
 } from './types.ts';
@@ -408,6 +409,10 @@ export class ResamplingFeed implements DataFeed {
 
   footprint(symbol: string, interval: Interval, since: number, onChange: (f: Footprint) => void, onState?: (s: ConnectionState) => void) {
     return this.inner.footprint?.(symbol, interval, since, onChange, onState) ?? null;
+  }
+
+  liquidations(symbol: string, onLiquidation: (l: Liquidation) => void) {
+    return this.inner.liquidations?.(symbol, onLiquidation) ?? null;
   }
 
   fetchDerivatives(symbol: string, kind: DerivativeKind, interval: Interval, from: number, to: number) {

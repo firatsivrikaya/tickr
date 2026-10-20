@@ -74,6 +74,8 @@ export interface Settings {
   countdown: boolean;
   // Earnings, dividend and split markers on stock charts.
   events: boolean;
+  // Liquidation bubbles on perpetual futures charts.
+  liquidations: boolean;
   drawingStyles: Partial<Record<DrawingKind, DrawingStyle>>;
   drawingsHidden: boolean;
   favoriteIntervals: Interval[];
@@ -179,6 +181,7 @@ function defaults(): Settings {
     magnet: false,
     countdown: true,
     events: true,
+    liquidations: true,
     drawingStyles: {},
     drawingsHidden: false,
     favoriteIntervals: ['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w', '1M'],

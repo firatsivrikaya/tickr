@@ -68,6 +68,7 @@ import { alignCloses, mergeCandle } from './compare';
 import type { BarBuilder } from './priceBars';
 import { heikinAshi } from './transforms';
 import { darkTheme, type Theme } from './theme';
+import { drawLiquidations, type Liquidations } from './liquidations';
 import { FONT, FONT_BOLD, FONT_FAMILY } from './fonts';
 
 export type ChartType =
@@ -264,6 +265,7 @@ export class Chart {
   // Kagi: per bar, whether its line starts thick, and the price where it changes thickness (NaN when it doesn't).
   private kagiThick: boolean[] = [];
   private footprint: Footprint | null = null;
+  private liquidations: Liquidations | null = null;
   private footprintNote = '';
   private kagiSwitch: number[] = [];
   private readonly corner: HTMLDivElement;
@@ -889,6 +891,12 @@ export class Chart {
     if (this.chartType === 'footprint') {
       this.invalidate();
     }
+  }
+
+  // Dollars liquidated per bar, drawn as bubbles; null to draw none.
+  setLiquidations(liquidations: Liquidations | null) {
+    this.liquidations = liquidations;
+    this.invalidate();
   }
 
   // A fixed Renko box size, or null for the ATR default.
@@ -1748,6 +1756,9 @@ export class Chart {
       this.drawAlertLines();
       this.drawTradeLines();
       this.drawEvents(from, to);
+      if (this.liquidations && !BUILT.has(this.chartType)) {
+        drawLiquidations(ctx, this.liquidations, this.candles, from, to, this.time, this.main, theme);
+      }
       this.drawDrawings();
     });
 
@@ -3158,6 +3169,19 @@ export class Chart {
     return { time: formatCrosshairTime(c.time, this.context.intervalMs, this.zone), bar, sections };
   }
 
+  private liquidationText(time: number): LegendText[] {
+    const bar = BUILT.has(this.chartType) ? undefined : this.liquidations?.get(time);
+    if (!bar) {
+      return [];
+    }
+    const { theme } = this;
+    return [
+      { text: 'Liq', color: theme.textMuted },
+      ...(bar.long ? [{ text: `L $${formatVolume(bar.long)}`, color: theme.down }] : []),
+      ...(bar.short ? [{ text: `S $${formatVolume(bar.short)}`, color: theme.up }] : []),
+    ];
+  }
+
   private legendData(): { header: LegendText[]; rows: LegendRow[] } {
     const { theme } = this;
     const n = this.candles.length;
@@ -3180,6 +3204,7 @@ export class Chart {
             ...(['O', 'H', 'L', 'C'] as const).flatMap((k, i) => [muted(k), value(formatPrice([c.open, c.high, c.low, c.close][i], this.precision))]),
             value(change),
             ...(c.volume ? [muted('Vol'), { text: formatVolume(c.volume), color: theme.text }] : []),
+            ...this.liquidationText(c.time),
           ];
 
     const profileValue = (a: ActiveIndicator) => {

@@ -282,6 +282,7 @@ function applySharedOptions(pane: Pane) {
   pane.chart.setMagnet(settings.magnet);
   pane.setCountdown(settings.countdown);
   pane.setEventsShown(settings.events);
+  pane.setLiquidationsShown(settings.liquidations);
   pane.chart.setDrawingDefaults(settings.drawingStyles);
   pane.chart.setDrawingsVisible(!settings.drawingsHidden);
   pane.chart.setVolumeVisible(settings.volume);
@@ -2455,6 +2456,19 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
       }
     },
   });
+  if (isPerpetual(parseSymbol(pane.symbol).ticker)) {
+    items.push({
+      label: 'Liquidations',
+      checked: settings.liquidations,
+      action: () => {
+        settings.liquidations = !settings.liquidations;
+        persist();
+        for (const p of panes) {
+          p.setLiquidationsShown(settings.liquidations);
+        }
+      },
+    });
+  }
   if (parseSymbol(pane.symbol).market === 'us') {
     items.push({
       label: 'Earnings, dividends and splits',

@@ -20,8 +20,10 @@ import {
   type DerivativeKind,
   type DerivativePoint,
   type Interval,
+  type Liquidation,
   type TradingSession,
 } from './data/types';
+import { addLiquidation, bucketLiquidations, type Liquidations } from './chart/liquidations';
 import { indicatorById, type ComputeContext, type IndicatorInstance } from './indicators/registry';
 import { supportsTimeframe } from './indicators/timeframe';
 import { loadDrawings, type PaneSettings } from './store';
@@ -39,6 +41,8 @@ const RETRY_MIN_MS = 2000;
 // Open interest moves every five minutes and the predicted funding rate continuously; once a minute keeps up.
 const DERIVATIVES_REFRESH_MS = 60_000;
 const WAIT_NOTICE_MS = 3000;
+// Liquidations kept per chart; past it the older half goes.
+const MAX_LIQUIDATIONS = 50_000;
 const SLOW_NOTICE_MS = 15_000;
 const RETRY_MAX_MS = 60_000;
 // A cached chart this recent was prefetched moments ago, so it is used as it is rather than fetched again.
@@ -109,6 +113,11 @@ export class Pane {
   private unsubscribeLive = () => {};
   private unwatchExtended = () => {};
   private stopFootprint = () => {};
+  private showLiquidations = false;
+  private liquidationsSymbol = '';
+  private liquidationList: Liquidation[] = [];
+  private liquidationBars: Liquidations | null = null;
+  private stopLiquidations = () => {};
   private shown: string | null = null;
   private unsubscribeComparisons: (() => void)[] = [];
   private historyBusy = false;
@@ -190,6 +199,48 @@ export class Pane {
 
   get symbol() {
     return this.settings.symbol;
+  }
+
+  setLiquidationsShown(on: boolean) {
+    this.showLiquidations = on;
+    this.watchLiquidations();
+  }
+
+  // Liquidations from when the chart opened, kept per symbol so a timeframe change regroups them.
+  private watchLiquidations() {
+    const { symbol, interval } = this.settings;
+    if (!this.showLiquidations || symbol !== this.liquidationsSymbol) {
+      this.stopLiquidations();
+      this.stopLiquidations = () => {};
+      this.liquidationsSymbol = '';
+      this.liquidationList = [];
+      this.liquidationBars = null;
+      this.chart.setLiquidations(null);
+    }
+    if (!this.showLiquidations) {
+      return;
+    }
+    if (!this.liquidationsSymbol) {
+      this.liquidationsSymbol = symbol;
+      const stop = this.host.feed.liquidations?.(symbol, (l) => this.onLiquidation(l));
+      if (!stop) {
+        return;
+      }
+      this.stopLiquidations = stop;
+    }
+    this.liquidationBars = bucketLiquidations(this.liquidationList, interval);
+    this.chart.setLiquidations(this.liquidationBars);
+  }
+
+  private onLiquidation(l: Liquidation) {
+    if (this.liquidationList.length >= MAX_LIQUIDATIONS) {
+      this.liquidationList.splice(0, MAX_LIQUIDATIONS / 2);
+    }
+    this.liquidationList.push(l);
+    if (this.liquidationBars) {
+      addLiquidation(this.liquidationBars, l, this.settings.interval);
+      this.chart.setLiquidations(this.liquidationBars);
+    }
   }
 
   // Earnings, dividends and splits, fetched once per symbol.
@@ -372,6 +423,7 @@ export class Pane {
     this.unsubscribeLive();
     this.unwatchExtended();
     this.stopFootprint();
+    this.stopLiquidations();
     this.unsubscribeComparisons.forEach((u) => u());
     clearInterval(this.derivativeTimer);
     this.replay.reset();
@@ -539,6 +591,7 @@ export class Pane {
     this.host.onTitle(this, candles[candles.length - 1]);
     this.renderStrategy(true);
     this.watchFootprint();
+    this.watchLiquidations();
     void this.loadComparisons();
     void this.loadSessions(token);
     void this.loadEvents();
