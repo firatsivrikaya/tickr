@@ -161,7 +161,8 @@ const host: PaneHost = {
     if (pane !== active()) {
       return;
     }
-    document.title = `${parseSymbol(pane.symbol).ticker} ${formatPrice(c.close, pricePrecision(c.close))} · tickr`;
+    titleClose = c.close;
+    renderTitle();
     scheduleDataWindow();
   },
   onLoaded: (pane) => {
@@ -606,8 +607,23 @@ function renderStatus() {
 
 const MARKET_LABELS = { open: 'Open', pre: 'Pre-market', post: 'After hours', closed: 'Closed' } as const;
 
-// The open stock chart's latest trade, for the extended-hours price beside the market state.
+// The open chart's latest trade: the day's change for the tab title and, on stocks, the extended-hours price.
 let marketTicker: Ticker | null = null;
+let titleClose = NaN;
+
+// The symbol, its price and, as TradingView shows in its tab, an arrow and the change from the previous close.
+function renderTitle() {
+  const pane = active();
+  if (!pane || !Number.isFinite(titleClose)) {
+    return;
+  }
+  const price = formatPrice(titleClose, pricePrecision(titleClose));
+  const t = marketTicker?.symbol === pane.symbol ? marketTicker : null;
+  const previous = t ? t.price - t.change : NaN;
+  const pct = previous > 0 ? (titleClose / previous - 1) * 100 : NaN;
+  const change = Number.isFinite(pct) ? ` ${pct >= 0 ? '▲' : '▼'} ${pct >= 0 ? '+' : '−'}${Math.abs(pct).toFixed(2)}%` : '';
+  document.title = `${parseSymbol(pane.symbol).ticker} ${price}${change} · tickr`;
+}
 let marketTickerSymbol = '';
 let unwatchMarketTicker = () => {};
 
@@ -625,6 +641,7 @@ function watchMarketTicker(symbol: string) {
         }
         marketTicker = t;
         renderMarket();
+        renderTitle();
       })
     : () => {};
 }
@@ -634,7 +651,7 @@ function renderMarket() {
   const el = $('#market');
   const sessions = active()?.sessions;
   el.hidden = !sessions;
-  watchMarketTicker(sessions ? active().symbol : '');
+  watchMarketTicker(active()?.symbol ?? '');
   if (!sessions) {
     return;
   }
