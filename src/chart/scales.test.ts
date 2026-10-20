@@ -63,7 +63,8 @@ describe('PriceScale', () => {
 describe('ticks and precision', () => {
   it('picks 1-2-5 steps', () => {
     expect(niceStep(100, 10)).toBe(10);
-    expect(niceStep(100, 40)).toBe(2);
+    expect(niceStep(100, 40)).toBe(2.5);
+    expect(niceStep(100, 50)).toBe(2);
     expect(niceStep(0.05, 10)).toBeCloseTo(0.005);
   });
 

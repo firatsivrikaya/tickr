@@ -125,12 +125,14 @@ export function niceStep(span: number, target: number) {
   const raw = span / Math.max(1, target);
   const mag = 10 ** Math.floor(Math.log10(raw));
   const n = raw / mag;
-  const nice = n < 1.5 ? 1 : n < 3 ? 2 : n < 7 ? 5 : 10;
+  // Steps of 1, 2, 2.5 and 5, each taking the spans nearest to it on a log scale.
+  const nice = n < 1.42 ? 1 : n < 2.24 ? 2 : n < 3.54 ? 2.5 : n < 7.08 ? 5 : 10;
   return nice * mag;
 }
 
 export function priceTicks(min: number, max: number, heightPx: number) {
-  const step = niceStep(max - min, heightPx / 56);
+  // A label every 32 px or so, as dense as TradingView's price scale.
+  const step = niceStep(max - min, heightPx / 32);
   if (!(step > 0) || !Number.isFinite(step)) {
     return { step: 1, ticks: [] as number[] };
   }
