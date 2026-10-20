@@ -9,6 +9,7 @@ import {
   type ConnectionState,
   type DataFeed,
   type DerivativeKind,
+  addBuyVolume,
   type ExchangeZone,
   type Footprint,
   type Ticker,
@@ -41,8 +42,9 @@ export function resample(base: Candle[], interval: Interval, calendar: Calendar)
       bar.low = Math.min(bar.low, c.low);
       bar.close = c.close;
       bar.volume += c.volume;
+      bar.buyVolume = addBuyVolume(bar.buyVolume, c.buyVolume);
     } else {
-      bar = { time: start, open: c.open, high: c.high, low: c.low, close: c.close, volume: c.volume };
+      bar = { time: start, open: c.open, high: c.high, low: c.low, close: c.close, volume: c.volume, buyVolume: c.buyVolume };
       out.push(bar);
     }
   }
@@ -55,6 +57,7 @@ function merge(parts: Iterable<Candle>, time: number): Candle | null {
   let high = -Infinity;
   let low = Infinity;
   let volume = 0;
+  let buyVolume: number | undefined = 0;
   for (const c of parts) {
     if (!first || c.time < first.time) {
       first = c;
@@ -65,8 +68,9 @@ function merge(parts: Iterable<Candle>, time: number): Candle | null {
     high = Math.max(high, c.high);
     low = Math.min(low, c.low);
     volume += c.volume;
+    buyVolume = addBuyVolume(buyVolume, c.buyVolume);
   }
-  return first && last ? { time, open: first.open, high, low, close: last.close, volume } : null;
+  return first && last ? { time, open: first.open, high, low, close: last.close, volume, buyVolume } : null;
 }
 
 export class ResamplingFeed implements DataFeed {

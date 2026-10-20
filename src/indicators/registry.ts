@@ -1207,6 +1207,32 @@ const VOLUME: IndicatorDef[] = [
     },
   },
   {
+    id: 'cvd',
+    smoothing: true,
+    name: 'Cumulative Volume Delta',
+    group: 'Volume',
+    overlay: false,
+    inputs: [{ key: 'reset', label: 'Reset', value: 0, options: ['Each session', 'Never'] }],
+    label: () => 'CVD',
+    about: 'Volume bought at the ask minus volume sold at the bid, added up bar by bar. It needs each bar’s buy and sell split, which crypto pairs have; other markets show nothing.',
+    series: [{ label: 'CVD', color: '#00bcd4' }],
+    create: (p, ctx) => {
+      let session = NaN;
+      let total = 0;
+      return {
+        step(c, commit) {
+          const s = p.reset ? 0 : ctx.sessionOf(c.time);
+          const base = s === session ? total : 0;
+          const next = c.buyVolume === undefined ? base : base + 2 * c.buyVolume - c.volume;
+          if (commit) {
+            [session, total] = [s, next];
+          }
+          return { values: [c.buyVolume === undefined ? NaN : next] };
+        },
+      };
+    },
+  },
+  {
     id: 'mfi',
     smoothing: true,
     name: 'Money Flow Index',

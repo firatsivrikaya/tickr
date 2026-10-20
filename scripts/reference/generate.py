@@ -14,7 +14,7 @@ nan = np.nan
 def load(name):
     fx = json.load(open(f'{FIX}/{name}.json'))
     a = np.array(fx['rows'], dtype=float)
-    return fx, a[:, 0], a[:, 1], a[:, 2], a[:, 3], a[:, 4], a[:, 5]
+    return fx, a[:, 0], a[:, 1], a[:, 2], a[:, 3], a[:, 4], a[:, 5], a[:, 6]
 
 
 def first(x):
@@ -226,6 +226,21 @@ def vwap_session(t, h, l, c, v):
     return out
 
 
+# Bought minus sold by takers each bar (volume - 2 * the bought part is what was sold), summed through each UTC day.
+# A bar without the split shows nothing and leaves the sum as it was.
+def cvd_session(t, v, bv):
+    out = np.full(len(v), nan)
+    session, total = None, 0.0
+    for i in range(len(v)):
+        s = math.floor(t[i] / DAY)
+        if s != session:
+            session, total = s, 0.0
+        if math.isfinite(bv[i]):
+            total += 2 * bv[i] - v[i]
+            out[i] = total
+    return out
+
+
 def floor_pivots(t, h, l, c, key):
     names = ['r3', 'r2', 'r1', 'p', 's1', 's2', 's3']
     out = {k: np.full(len(c), nan) for k in names}
@@ -369,7 +384,7 @@ def volume_profile(o, h, l, c, v, rows, value_area):
     return {'rows': rows, 'valueArea': value_area, 'low': lo, 'step': step, 'up': up.tolist(), 'down': down.tolist(), 'poc': poc, 'valueLow': a, 'valueHigh': b}
 
 
-def references(name, interval_ms, t, o, h, l, c, v):
+def references(name, interval_ms, t, o, h, l, c, v, bv):
     hl2, hlc3 = (h + l) / 2, (h + l + c) / 3
     up, mid, lo = talib.BBANDS(c, 20, 2, 2)
     macd, signal, hist = talib.MACD(c, 12, 26, 9)
@@ -452,6 +467,7 @@ def references(name, interval_ms, t, o, h, l, c, v):
         'keltner': ('Python Keltner (TA-Lib EMA)', [talib.EMA(c, 20) + 2 * rma(tr, 10), talib.EMA(c, 20), talib.EMA(c, 20) - 2 * rma(tr, 10)]),
         'donchian': ('TA-Lib MAX/MIN', [talib.MAX(h, 20), (talib.MAX(h, 20) + talib.MIN(l, 20)) / 2, talib.MIN(l, 20)]),
         'vwap': ('Python session VWAP', [vwap_session(t, h, l, c, v)]),
+        'cvd': ('Python session cumulative volume delta from taker buy volume', [cvd_session(t, v, bv)]),
         'rsi': ('TA-Lib RSI', [talib.RSI(c, 14)]),
         'macd': ('TA-Lib MACD', [hist, macd, signal]),
         'stoch': ('TA-Lib STOCH', [slowk, slowd]),
@@ -507,9 +523,9 @@ def rounded(x):
 
 
 for name in ['btcusdt-1h', 'dogeusdt-1d']:
-    fx, t, o, h, l, c, v = load(name)
+    fx, t, o, h, l, c, v, bv = load(name)
     interval_ms = {'1h': 3_600_000, '1d': DAY}[fx['interval']]
-    refs, line_refs, marker_refs = references(name, interval_ms, t, o, h, l, c, v)
+    refs, line_refs, marker_refs = references(name, interval_ms, t, o, h, l, c, v, bv)
     out = {'warmup': WARMUP, 'seeded': sorted(SEEDED), 'series': {}, 'markers': {}, 'lines': {}, 'sources': {}}
     for ind_id, (source, series) in refs.items():
         start = WARMUP if ind_id in SEEDED else 0

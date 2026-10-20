@@ -17,10 +17,11 @@ const WS = 'wss://stream.binance.com:9443';
 export const BINANCE_INTERVALS = ['1s', '1m', '3m', '5m', '15m', '30m', '1h', '2h', '4h', '6h', '8h', '12h', '1d', '3d', '1w', '1M'];
 const QUOTES = ['USDT', 'USDC', 'FDUSD', 'BTC', 'ETH', 'EUR', 'TRY'];
 
-type RawKline = [number, string, string, string, string, string, ...unknown[]];
+// Open time, OHLC, volume, close time, quote volume, trade count, taker buy volume, …
+type RawKline = [number, string, string, string, string, string, number, string, number, string, ...unknown[]];
 
 interface KlineEvent {
-  k: { t: number; o: string; h: string; l: string; c: string; v: string };
+  k: { t: number; o: string; h: string; l: string; c: string; v: string; V: string };
 }
 
 interface MiniTickerEvent {
@@ -55,7 +56,7 @@ export class BinanceFeed implements DataFeed {
     }
     const rows = (await res.json()) as RawKline[];
     return rows.map(
-      (r): Candle => ({ time: r[0], open: +r[1], high: +r[2], low: +r[3], close: +r[4], volume: +r[5] }),
+      (r): Candle => ({ time: r[0], open: +r[1], high: +r[2], low: +r[3], close: +r[4], volume: +r[5], buyVolume: +r[9] }),
     );
   }
 
@@ -69,7 +70,7 @@ export class BinanceFeed implements DataFeed {
       `${tickerOf(symbol).toLowerCase()}@kline_${interval}`,
       (msg: KlineEvent) => {
         const k = msg.k;
-        onCandle({ time: k.t, open: +k.o, high: +k.h, low: +k.l, close: +k.c, volume: +k.v });
+        onCandle({ time: k.t, open: +k.o, high: +k.h, low: +k.l, close: +k.c, volume: +k.v, buyVolume: +k.V });
       },
       onState,
     );

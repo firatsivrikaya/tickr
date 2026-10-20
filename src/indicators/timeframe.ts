@@ -1,4 +1,4 @@
-import type { Candle } from '../data/types';
+import { addBuyVolume, type Candle } from '../data/types';
 import { intervalLabel, intervalMs, periodStart, UTC_CALENDAR, type Interval } from '../data/intervals.ts';
 import type { IndicatorDef, Study, StudyBar } from './registry.ts';
 
@@ -73,6 +73,7 @@ class HigherTimeframe implements Study {
       bucket.low = Math.min(bucket.low, c.low);
       bucket.close = c.close;
       bucket.volume += c.volume;
+      bucket.buyVolume = addBuyVolume(bucket.buyVolume, c.buyVolume);
     }
     return this.closed;
   }

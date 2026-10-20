@@ -11,7 +11,12 @@ export interface Candle {
   low: number;
   close: number;
   volume: number;
+  // The part of the volume bought by takers (at the ask), where the source reports it; the rest was sold at the bid.
+  buyVolume?: number;
 }
+
+// The bought volume of two bars together, known only when both are.
+export const addBuyVolume = (a: number | undefined, b: number | undefined) => (a === undefined || b === undefined ? undefined : a + b);
 
 export interface Ticker {
   symbol: string;

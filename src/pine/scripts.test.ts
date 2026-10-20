@@ -5,8 +5,9 @@ import { defaultParams, indicatorById, seriesOf, type IndicatorDef } from '../in
 import { REALISTIC, RIBBON, RSI_DIVERGENCE, SQUEEZE, TREND_SIGNALS, VWAP_BANDS } from './fixtures/scripts.ts';
 import { compile } from './index.ts';
 import { expectStreamingMatches, randomCandles, run, script, series } from './testkit.ts';
+import { fixtureCandles } from '../indicators/fixtures/candles';
 
-const candles: Candle[] = btc.rows.map(([time, open, high, low, close, volume]) => ({ time, open, high, low, close, volume }));
+const candles: Candle[] = fixtureCandles(btc);
 const close = (a: number, b: number) => Math.abs(a - b) <= 1e-9 * Math.max(Math.abs(a), Math.abs(b), 1e-12);
 
 describe('realistic scripts', () => {

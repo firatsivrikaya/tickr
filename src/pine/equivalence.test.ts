@@ -7,6 +7,7 @@ import doge from '../indicators/fixtures/dogeusdt-1d.json';
 import { defaultParams, indicatorById, type IndicatorDef } from '../indicators/registry.ts';
 import { StudyRunner } from '../indicators/runner.ts';
 import { expectStreamingMatches, script } from './testkit.ts';
+import { fixtureCandles } from '../indicators/fixtures/candles';
 
 const SMA = `//@version=5
 indicator("SMA", overlay=true)
@@ -123,7 +124,7 @@ const sameValue = (a: number, b: number) =>
   (Number.isNaN(a) && Number.isNaN(b)) || Math.abs(a - b) <= 1e-9 * Math.max(Math.abs(a), Math.abs(b), 1e-12);
 
 describe.each(datasets)('Pine scripts match the built-in indicators on $name', ({ fx }) => {
-  const candles: Candle[] = fx.rows.map(([time, open, high, low, close, volume]) => ({ time, open, high, low, close, volume }));
+  const candles: Candle[] = fixtureCandles(fx);
   const context = { intervalMs: intervalMs(fx.interval as never), sessionOf: utcDay };
 
   it.each(CASES)('%s: %s', (id, _, source) => {
@@ -165,7 +166,7 @@ describe.each(datasets)('Pine scripts match the built-in indicators on $name', (
 });
 
 describe('Pine scripts stream like a full recompute', () => {
-  const candles: Candle[] = btc.rows.map(([time, open, high, low, close, volume]) => ({ time, open, high, low, close, volume }));
+  const candles: Candle[] = fixtureCandles(btc);
   it.each(CASES)('%s: %s', (id, _, source) => {
     expectStreamingMatches(script(source).def(`script-${id}`), candles);
   });

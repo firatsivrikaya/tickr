@@ -10,6 +10,7 @@ import { bundledDefs } from '../pine/testkit';
 import { volumeProfile } from './profile';
 import { INDICATORS, defaultParams } from './registry';
 import { StudyRunner } from './runner';
+import { fixtureCandles } from './fixtures/candles';
 
 interface Reference {
   sources: Record<string, string>;
@@ -32,7 +33,7 @@ function closeEnough(ours: number, ref: number, scale: number) {
 const bundled = bundledDefs();
 
 describe.each(datasets)('indicators match TA-Lib and reference formulas on $name', ({ candles: fx, reference }) => {
-  const candles: Candle[] = fx.rows.map(([time, open, high, low, close, volume]) => ({ time, open, high, low, close, volume }));
+  const candles: Candle[] = fixtureCandles(fx);
   const ctx = { intervalMs: intervalMs(fx.interval), sessionOf: utcDay };
 
   // Derivative indicators show data fetched from an exchange rather than a formula over candles; derivatives.test.ts

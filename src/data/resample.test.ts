@@ -34,6 +34,12 @@ function fakeFeed(history: Candle[]) {
 }
 
 describe('resample', () => {
+  it('adds up the bought volume, unknown once any part lacks it', () => {
+    const base = [0, 1, 2, 3, 4, 5].map((i) => ({ ...bar(i, 100, 10), buyVolume: i }));
+    delete base[4].buyVolume;
+    expect(resample(base, '3m', UTC_CALENDAR).map((c) => c.buyVolume)).toEqual([3, undefined]);
+  });
+
   it('merges base bars into buckets: first open, extreme high/low, last close, summed volume', () => {
     const base = [bar(0, 10, 1), bar(1, 12, 2), bar(2, 11, 3), bar(3, 15, 4)];
     expect(resample(base, '3m', UTC_CALENDAR)).toEqual([

@@ -4,8 +4,7 @@ import doge from '../indicators/fixtures/dogeusdt-1d.json';
 import { BUNDLED_SCRIPTS } from './bundled';
 import { compile, type PineStudy } from './index';
 import { ctx } from './testkit';
-
-const candlesOf = (fx: typeof btc) => fx.rows.map(([time, open, high, low, close, volume]) => ({ time, open, high, low, close, volume }));
+import { fixtureCandles } from '../indicators/fixtures/candles';
 
 describe.each(BUNDLED_SCRIPTS)('bundled script $id', ({ id, source }) => {
   it('credits its author and links the original', () => {
@@ -20,7 +19,7 @@ describe.each(BUNDLED_SCRIPTS)('bundled script $id', ({ id, source }) => {
       throw new Error(`${id}: ${result.errors.map((e) => `L${e.line}: ${e.message}`).join('; ')}`);
     }
     for (const fx of [btc, doge]) {
-      const candles = candlesOf(fx);
+      const candles = fixtureCandles(fx);
       const study = result.script.def(`script:${id}`).create({}, ctx) as PineStudy;
       let finite = 0;
       for (const c of candles.slice(0, -1)) {

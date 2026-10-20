@@ -15,15 +15,16 @@ function randomCandles(n: number, seed = 1): Candle[] {
     price = Math.max(1, price + (rand() - 0.5) * 4);
     const high = Math.max(open, price) + rand() * 2;
     const low = Math.min(open, price) - rand() * 2;
-    return { time: i * 3_600_000, open, high, low, close: price, volume: 100 + rand() * 900 };
+    const volume = 100 + rand() * 900;
+    return { time: i * 3_600_000, open, high, low, close: price, volume, buyVolume: volume * ((i * 0.37) % 1) };
   });
 }
 
 function ticksFor(c: Candle): Candle[] {
   const mid = (c.high + c.low) / 2;
   return [
-    { ...c, high: c.open, low: c.open, close: c.open, volume: c.volume * 0.1 },
-    { ...c, high: Math.max(c.open, mid), low: Math.min(c.open, mid), close: mid, volume: c.volume * 0.5 },
+    { ...c, high: c.open, low: c.open, close: c.open, volume: c.volume * 0.1, buyVolume: c.buyVolume! * 0.1 },
+    { ...c, high: Math.max(c.open, mid), low: Math.min(c.open, mid), close: mid, volume: c.volume * 0.5, buyVolume: c.buyVolume! * 0.5 },
     c,
   ];
 }
