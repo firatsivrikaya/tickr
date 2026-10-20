@@ -72,8 +72,8 @@ export const FLAG_COLORS: [name: string, color: string][] = [
 // The section that gathers every flagged symbol; it isn't a list of its own, so nothing is saved under it.
 const FLAGGED = 'flagged';
 const FLAG = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 14V2.5M4 3h7.5l-1.8 3 1.8 3H4" /></svg>';
-const FLASH_UP = 'rgba(38, 182, 127, 0.28)';
-const FLASH_DOWN = 'rgba(239, 79, 95, 0.28)';
+const FLASH_UP = 'rgba(8, 153, 129, 0.28)';
+const FLASH_DOWN = 'rgba(242, 54, 69, 0.28)';
 
 const CHEVRON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>';
 const PLUS = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>';

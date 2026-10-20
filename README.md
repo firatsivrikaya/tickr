@@ -24,7 +24,7 @@ To use tickr like a desktop or phone app, install it from the browser's address 
 
 ## Intervals
 
-Any interval works: type a number on the chart (`5`, `45m`, `90s`, `4h`, `1D`, `2W`, `3M`) or pick one from the interval menu. Intervals the data source doesn't offer are built from the largest one it does, both for history and live, so a 45-minute chart is made from 15-minute bars and a 2-day chart from daily bars. Seconds intervals are crypto-only. Right-click an interval in the toolbar, or use the menu, to add or remove it from the toolbar. Press `?` for all keyboard shortcuts. tickr uses the Inter typeface, bundled with it under the SIL Open Font License; pick **Font → System font** in the chart menu to use your operating system's instead.
+Any interval works: type a number on the chart (`5`, `45m`, `90s`, `4h`, `1D`, `2W`, `3M`) or pick one from the interval menu. Intervals the data source doesn't offer are built from the largest one it does, both for history and live, so a 45-minute chart is made from 15-minute bars and a 2-day chart from daily bars. Seconds intervals are crypto-only. Right-click an interval in the toolbar, or use the menu, to add or remove it from the toolbar. Press `?` for all keyboard shortcuts. tickr uses your operating system's interface font; **Font → Inter** in the chart menu switches to the Inter typeface, bundled with tickr under the SIL Open Font License.
 
 ## Chart types
 

@@ -1490,8 +1490,8 @@ function followDrawings(symbol: string, drawings: Drawing[]) {
 }
 
 function applyFont() {
-  const inter = settings.font !== 'system';
-  document.documentElement.dataset.font = settings.font;
+  const inter = settings.typeface === 'inter';
+  document.documentElement.dataset.font = settings.typeface;
   setFontFamily(inter ? `Inter, ${SYSTEM_FONTS}` : SYSTEM_FONTS);
   for (const p of panes) p.chart.refreshFonts();
   // Canvases draw with whatever is loaded; once Inter arrives they're drawn again with it.
@@ -1503,14 +1503,14 @@ const fontItem = (): MenuItem => ({
   submenu: () =>
     (
       [
-        ['inter', 'Inter'],
         ['system', 'System font'],
+        ['inter', 'Inter'],
       ] as const
     ).map(([font, label]) => ({
       label,
-      checked: settings.font === font,
+      checked: settings.typeface === font,
       action: () => {
-        settings.font = font;
+        settings.typeface = font;
         persist();
         applyFont();
       },

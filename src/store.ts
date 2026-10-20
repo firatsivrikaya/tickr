@@ -61,8 +61,8 @@ export interface Settings {
   syncTime: boolean;
   volume: boolean;
   theme: 'dark' | 'light';
-  // Inter, bundled with tickr, or the operating system's own interface font.
-  font: 'inter' | 'system';
+  // The operating system's interface font, or Inter, bundled with tickr.
+  typeface: 'system' | 'inter';
   watchlists: WatchlistData[];
   activeWatchlist: string;
   sidebar: boolean;
@@ -170,7 +170,7 @@ function defaults(): Settings {
     syncTime: false,
     volume: true,
     theme: matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark',
-    font: 'inter',
+    typeface: 'system',
     watchlists: [list, { id: newId(), name: 'US stocks', symbols: STOCKS }],
     activeWatchlist: list.id,
     sidebar: window.innerWidth > 820,
@@ -230,7 +230,8 @@ export function loadSettings(): Settings {
   s.watchlists = s.watchlists.map((w) => ({ ...w, symbols: w.symbols.map(qualify) }));
   if (s.watchlists.length === 0) s.watchlists = base.watchlists;
   if (!['exchange', 'local', 'utc'].includes(s.timeZone)) s.timeZone = 'exchange';
-  if (s.font !== 'system') s.font = 'inter';
+  if (s.typeface !== 'inter') s.typeface = 'system';
+  delete (s as { font?: unknown }).font;
   if (!Number.isFinite(s.sidebarWidth)) s.sidebarWidth = SIDEBAR_WIDTH;
   const { lineTool } = stored as { lineTool?: Tool };
   s.groupTools = { ...GROUP_TOOLS, ...(lineTool ? { line: lineTool } : {}), ...stored.groupTools };
