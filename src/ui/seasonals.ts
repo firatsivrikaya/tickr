@@ -1,5 +1,6 @@
 import type { Candle, DataFeed } from '../data/types';
 import { escapeHtml } from './html';
+import { loadSeasonalHidden, saveSeasonalHidden } from '../store';
 
 const DAY = 86_400_000;
 const PAGE = 1000;
@@ -51,6 +52,7 @@ export class SeasonalsDialog {
   private years: SeasonalYear[] = [];
   private readonly hidden = new Set<number>();
   private request = 0;
+  private symbol = '';
 
   constructor(feed: Pick<DataFeed, 'fetchCandles'>) {
     this.feed = feed;
@@ -72,6 +74,7 @@ export class SeasonalsDialog {
       } else {
         this.hidden.add(year);
       }
+      this.remember();
       this.draw(null);
     });
     const svg = this.dialog.querySelector<SVGSVGElement>('.ss-chart')!;
@@ -86,8 +89,12 @@ export class SeasonalsDialog {
   async open(symbol: string, name: string) {
     const id = ++this.request;
     this.dialog.querySelector('h3')!.textContent = `${name} seasonals`;
+    this.symbol = symbol;
     this.years = [];
     this.hidden.clear();
+    for (const year of loadSeasonalHidden()[symbol] ?? []) {
+      this.hidden.add(year);
+    }
     this.status('Loading daily history…');
     if (!this.dialog.open) {
       this.dialog.showModal();
@@ -109,6 +116,16 @@ export class SeasonalsDialog {
         this.status(e instanceof Error ? e.message : 'Couldn’t load daily history.');
       }
     }
+  }
+
+  private remember() {
+    const saved = loadSeasonalHidden();
+    if (this.hidden.size) {
+      saved[this.symbol] = [...this.hidden].sort();
+    } else {
+      delete saved[this.symbol];
+    }
+    saveSeasonalHidden(saved);
   }
 
   private async history(symbol: string) {

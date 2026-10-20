@@ -306,3 +306,9 @@ export const loadDrawings = (symbol: string) =>
   (parseSymbol(symbol).market === 'crypto' ? read<Drawing[]>(DRAWINGS_KEY(parseSymbol(symbol).ticker)) : null) ??
   [];
 export const saveDrawings = (symbol: string, d: Drawing[]) => write(DRAWINGS_KEY(symbol), d);
+
+// Years hidden in the seasonals chart, by symbol id; a symbol with none has no entry.
+export type SeasonalHidden = Record<string, number[]>;
+const SEASONALS_KEY = 'tickr:seasonals-hidden:v1';
+export const loadSeasonalHidden = () => read<SeasonalHidden>(SEASONALS_KEY) ?? {};
+export const saveSeasonalHidden = (hidden: SeasonalHidden) => write(SEASONALS_KEY, hidden);
