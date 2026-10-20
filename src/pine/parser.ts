@@ -602,6 +602,9 @@ class Parser {
       if (t.kind !== 'ident') {
         return false;
       }
+      while (this.is('.', k + 1) && this.peek(k + 2).kind === 'ident') {
+        k += 2;
+      }
       const sep = this.peek(k + 1);
       if (sep.text === '>') {
         return this.is('(', k + 2);
@@ -615,13 +618,23 @@ class Parser {
 
   private typeArgs() {
     this.expect('<');
-    const out = [this.ident()];
+    const out = [this.typeName()];
     while (this.is(',')) {
       this.next();
-      out.push(this.ident());
+      out.push(this.typeName());
     }
     this.expect('>');
     return out;
+  }
+
+  // A type, which may be namespaced: `chart.point`.
+  private typeName() {
+    let name = this.ident();
+    while (this.is('.')) {
+      this.next();
+      name += `.${this.ident()}`;
+    }
+    return name;
   }
 
   private args(): [Expr[], NamedArg[]] {

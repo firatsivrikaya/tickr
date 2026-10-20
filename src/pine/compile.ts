@@ -1271,10 +1271,23 @@ class Compiler {
     for (const m of user) {
       calls.set(m.receiver, this.userCall(m.fn, method, args, scope));
     }
+    // A namespace whose function doesn't take these arguments can't be the one meant: `t.clear(0, 0)` is a table's.
+    let mismatch: unknown = null;
     for (const ns of kinds) {
-      if (!calls.has(ns)) {
-        calls.set(ns, this.builtinCall(`${ns}.${method}`, FUNCTIONS[`${ns}.${method}`], args, scope));
+      if (calls.has(ns)) {
+        continue;
       }
+      try {
+        calls.set(ns, this.builtinCall(`${ns}.${method}`, FUNCTIONS[`${ns}.${method}`], args, scope));
+      } catch (err) {
+        if (!(err instanceof PineSyntaxError)) {
+          throw err;
+        }
+        mismatch ??= err;
+      }
+    }
+    if (calls.size === 0 && mismatch) {
+      throw mismatch;
     }
     const fallback = calls.values().next().value;
     const { rt } = this;

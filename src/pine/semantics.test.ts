@@ -87,6 +87,11 @@ plot(smooth(high))
     expect(before.slice(0, 3)).toEqual([NaN, 2, 4]);
   });
 
+  it('takes namespaced types as type arguments', () => {
+    const src = 'pts = array.new<chart.point>()\npts.push(chart.point.from_index(bar_index, close))\narray<chart.point> more = array.new<chart.point>(1)\nplot(pts.size() + more.size())';
+    expect(one(src, bars, V6).slice(0, 2)).toEqual([2, 2]);
+  });
+
   it('divides constant ints like the declared version', () => {
     expect(one('plot(7 / 2)')[0]).toBe(3);
     expect(one('plot(7 / 2)', bars, V6)[0]).toBe(3.5);
@@ -373,6 +378,20 @@ plot(close)`).def('t');
     expect(main.merges).toEqual([{ c0: 0, r0: 1, c1: 1, r1: 1 }]);
     expect(latest.cells[0]?.text).toBe('4');
     expect(() => run(script(`${V5}t = table.new(position.top_left, 1, 1)\nt.cell(3, 0, "x")\nplot(close)`).def('o'), bars.slice(0, 2))).not.toThrow();
+  });
+
+  it('clears a whole table when given only the table, and one cell when given its column and row', () => {
+    const def = script(`${V6}var t = table.new(position.top_left, 2, 1)
+t.cell(0, 0, "a")
+t.cell(1, 0, "b")
+if bar_index == 1
+    t.clear(1, 0)
+if bar_index == 2
+    t.clear()
+plot(close)`).def('c');
+    const cells = (n: number) => run(def, bars.slice(0, n)).drawings!.tables[0].shape.cells.map((c) => c?.text ?? null);
+    expect(cells(2)).toEqual(['a', null]);
+    expect(cells(3)).toEqual([null, null]);
   });
 
   it('call methods on what a value holds, evaluating the receiver once', () => {

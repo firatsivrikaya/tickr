@@ -413,10 +413,12 @@ export const TABLE: Record<string, Builtin> = {
       return NA;
     }
     const s = t.mutate();
-    const c0 = Math.trunc(num(a[1]));
-    const r0 = Math.trunc(num(a[2]));
-    const c1 = a[3] === undefined ? c0 : Math.trunc(num(a[3]));
-    const r1 = a[4] === undefined ? r0 : Math.trunc(num(a[4]));
+    // With only the table given, as v6 allows, the whole table clears.
+    const whole = a[1] === undefined && a[2] === undefined;
+    const c0 = whole ? 0 : Math.trunc(num(a[1] ?? 0));
+    const r0 = whole ? 0 : Math.trunc(num(a[2] ?? 0));
+    const c1 = whole ? s.columns - 1 : a[3] === undefined ? c0 : Math.trunc(num(a[3]));
+    const r1 = whole ? s.rows - 1 : a[4] === undefined ? r0 : Math.trunc(num(a[4]));
     for (let r = r0; r <= r1; r++) {
       for (let c = c0; c <= c1; c++) {
         if (r >= 0 && r < s.rows && c >= 0 && c < s.columns) {
@@ -425,7 +427,7 @@ export const TABLE: Record<string, Builtin> = {
       }
     }
     return NA;
-  }),
+  }, { required: 1 }),
   delete: fn(['table_id'], (a, rt) => {
     const t = tableOf(a[0]);
     const at = t ? rt.drawings.table.items.indexOf(t) : -1;
