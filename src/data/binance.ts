@@ -84,6 +84,8 @@ interface Venue {
   klinesWeight: (limit: number) => number;
   // Ticker of a pair on this venue: the pair itself on spot, with the perpetual suffix on futures.
   ticker: (pair: string) => string;
+  // Weight of a page of trades.
+  tradesWeight: number;
   // Pages of trades a footprint may fetch going back: futures charge five times spot's weight per page against a
   // budget less than half the size.
   footprintPages: number;
@@ -101,6 +103,7 @@ const SPOT: Venue = {
   meter: new WeightMeter(3000),
   klinesWeight: () => 2,
   ticker: (pair) => pair,
+  tradesWeight: 4,
   footprintPages: 150,
 };
 
@@ -111,6 +114,7 @@ const FUTURES: Venue = {
   meter: new WeightMeter(1200),
   klinesWeight: (limit) => (limit < 100 ? 1 : limit < 500 ? 2 : limit <= 1000 ? 5 : 10),
   ticker: perpetualTicker,
+  tradesWeight: 20,
   footprintPages: 40,
 };
 
@@ -250,7 +254,16 @@ export class BinanceFeed implements DataFeed {
     import('./binanceFootprint.ts').then(
       ({ startFootprint }) => {
         if (!stopped) {
-          const deps = { fetch: (url: string) => fetch(url), stream: venue.stream, rest: venue.rest, pages: venue.footprintPages };
+          // Trades only add detail to bars already drawn, so they wait behind charts for the request budget.
+          const metered = async (url: string) => {
+            venue.meter.take(venue.tradesWeight, true);
+            const res = await fetch(url);
+            if (res.status === 429 || res.status === 418) {
+              venue.meter.pause(Number(res.headers.get('retry-after')) || 0);
+            }
+            return res;
+          };
+          const deps = { fetch: metered, stream: venue.stream, rest: venue.rest, pages: venue.footprintPages };
           stop = startFootprint(deps, pairFor(symbol), interval, since, onChange, onState);
         }
       },
