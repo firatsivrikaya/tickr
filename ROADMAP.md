@@ -20,8 +20,9 @@ Decided to do later, for the reason given.
 
 Not started and not yet prioritised.
 
-- **Live overnight bars:** Alpaca's free overnight feed has only the latest trade, so the chart can't draw bars for
-  8 pm to 4 am. They could be built from those prices while a page is open.
+- **Overnight bars:** Alpaca's free overnight feed serves only the latest trade (checked 2026-10-20: its trades,
+  quotes and bars history all reject `feed=overnight`), so the chart can't draw bars for 8 pm to 4 am. Bars sampled
+  from that price every few seconds would miss highs, lows and volume, so this waits for a source with real history.
 
 ## Known gaps
 
