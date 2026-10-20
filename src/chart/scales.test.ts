@@ -23,6 +23,16 @@ describe('TimeScale', () => {
     expect(t.barSpacing).toBe(16);
   });
 
+  it('leaves a few bars of room past the last one, but at most a tenth of the width', () => {
+    const t = new TimeScale();
+    t.width = 800;
+    t.scrollToEnd(100);
+    expect(t.rightIndex).toBe(105);
+    t.barSpacing = 90;
+    t.scrollToEnd(100);
+    expect(t.width - t.x(99)).toBeCloseTo(80);
+  });
+
   it('clamps the visible range to loaded bars', () => {
     const t = new TimeScale();
     t.width = 800;

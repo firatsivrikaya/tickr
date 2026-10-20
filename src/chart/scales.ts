@@ -26,8 +26,10 @@ export class TimeScale {
     this.rightIndex -= dx / this.barSpacing;
   }
 
+  // Room past the last bar: a few bars, but no more than a tenth of the width when bars are wide.
   scrollToEnd(barCount: number) {
-    this.rightIndex = barCount - 1 + this.rightMargin;
+    const room = this.width > 0 ? Math.min(this.rightMargin, (this.width * 0.1) / this.barSpacing) : this.rightMargin;
+    this.rightIndex = barCount - 1 + room;
   }
 
   constrain(barCount: number) {

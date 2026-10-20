@@ -871,9 +871,14 @@ export class Chart {
   private widenFor(type: ChartType) {
     const { time } = this;
     const anchor = time.index(time.width);
+    const atEnd = anchor >= this.candles.length - 1;
     time.maxSpacing = type === 'footprint' ? FOOTPRINT_MAX_SPACING : MAX_SPACING;
     time.barSpacing = type === 'footprint' ? Math.max(time.barSpacing, FOOTPRINT_SPACING) : Math.min(time.barSpacing, MAX_SPACING);
-    time.rightIndex = anchor;
+    if (atEnd) {
+      time.scrollToEnd(this.candles.length);
+    } else {
+      time.rightIndex = anchor;
+    }
   }
 
   // Trades by price for the footprint chart type, or null with a note saying why there are none.
