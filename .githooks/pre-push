@@ -1,0 +1,8 @@
+#!/bin/sh
+# The checks CI would run, on this machine before anything leaves it. `git push --no-verify` skips them.
+set -e
+echo "pre-push: typecheck, tests, build and startup size"
+npm run --silent typecheck
+npx vitest run --silent
+npx vite build --logLevel warn
+npm run --silent size

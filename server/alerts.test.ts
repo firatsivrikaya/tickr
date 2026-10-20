@@ -129,7 +129,7 @@ describe('VAPID', () => {
     expect(push.count).toBe(1);
     expect(calls[0].headers.Authorization).toMatch(new RegExp(`^vapid t=[\\w-]+\\.[\\w-]+\\.[\\w-]+, k=${push.publicKey}$`));
     expect(calls[0].headers.TTL).toBe('86400');
-    await new Promise((r) => setTimeout(r, 20));
+    await push.flush();
     const again = new PushService(dir, 'mailto:me@example.com', send);
     expect(again.publicKey).toBe(push.publicKey);
     expect(again.count).toBe(1);

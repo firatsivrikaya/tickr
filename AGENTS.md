@@ -49,7 +49,7 @@ npm run size       # startup JS against the 100 KB gzip budget (after a build)
 npm start          # production server: serves dist/ and the stocks API
 ```
 
-Before calling work done, run `npm run typecheck`, `npm test`, `npm run build` and `npm run size`. CI (`.github/workflows/ci.yml`) runs the same on every push. For UI or rendering changes, also look at the result in a browser.
+Before calling work done, run `npm run typecheck`, `npm test`, `npm run build` and `npm run size`. A git pre-push hook (`.githooks/pre-push`, set up by `npm install`) runs the same before every push; there is no hosted CI. For UI or rendering changes, also look at the result in a browser.
 
 ## Layout
 

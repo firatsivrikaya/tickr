@@ -133,6 +133,11 @@ export class PaperService {
     }
   }
 
+  // Resolves once the account as it stands is on disk.
+  flush() {
+    return this.file.write(this.account);
+  }
+
   private changed() {
     void this.file.write(this.account);
     this.resubscribe();

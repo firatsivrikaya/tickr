@@ -50,7 +50,7 @@ describe('PaperService', () => {
     source().emit(S, 100);
     paper.place({ symbol: S, side: 'buy', type: 'market', qty: 2 });
     expect(paper.snapshot().positions[0]).toMatchObject({ qty: 2, avgPrice: 100 });
-    await new Promise((r) => setTimeout(r, 20));
+    await paper.flush();
     expect(new PaperService(dir, {}).snapshot().positions[0]).toMatchObject({ qty: 2 });
   });
 });

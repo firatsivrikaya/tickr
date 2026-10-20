@@ -65,18 +65,22 @@ export class PushService {
   private readonly file: JsonFile<PushSubscriptionData[]>;
   private readonly send: typeof fetch;
   private subscriptions: PushSubscriptionData[];
+  private readonly keysSaved: Promise<void>;
 
   constructor(dataDir: string, subject = 'mailto:tickr@example.com', send: typeof fetch = fetch) {
     const keyFile = new JsonFile<Vapid | null>(join(dataDir, 'vapid.json'));
     const stored = keyFile.read(null);
     this.vapid = stored ?? generateVapid();
-    if (!stored) {
-      void keyFile.write(this.vapid);
-    }
+    this.keysSaved = stored ? Promise.resolve() : keyFile.write(this.vapid);
     this.subject = subject;
     this.send = send;
     this.file = new JsonFile(join(dataDir, 'push-subscriptions.json'));
     this.subscriptions = this.file.read([]);
+  }
+
+  // Resolves once the keys and subscriptions as they stand are on disk.
+  async flush() {
+    await Promise.all([this.keysSaved, this.file.write(this.subscriptions)]);
   }
 
   get publicKey() {
