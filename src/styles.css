@@ -2350,13 +2350,16 @@ body.resizing-sidebar {
 }
 
 .wl-list .ext-dot {
-  display: inline-block;
+  flex: none;
   width: 6px;
   height: 6px;
-  margin-right: 5px;
+  margin-left: -2px;
   border-radius: 50%;
-  vertical-align: 1px;
   background: #e0a030;
+}
+
+.wl-list .ext-dot[hidden] {
+  display: none;
 }
 
 .wl-list .ext-dot.post {

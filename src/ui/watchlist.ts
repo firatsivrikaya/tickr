@@ -30,6 +30,7 @@ interface Row {
   price: HTMLSpanElement;
   change: HTMLSpanElement;
   pct: HTMLSpanElement;
+  dot: HTMLElement;
   ticker?: Ticker;
 }
 
@@ -686,7 +687,7 @@ export class Watchlist {
       '<span class="sym"></span><span class="price">—</span><span class="chg"></span><span class="pct"></span>' +
       '<button class="remove" data-act="remove">×</button>';
     const { ticker, exchange, market } = parseSymbol(symbol);
-    el.querySelector('.sym')!.innerHTML = '<span class="ticker"></span>';
+    el.querySelector('.sym')!.innerHTML = '<span class="ticker"></span><i class="ext-dot" hidden></i>';
     const index = indexInfo(symbol);
     const perp = market === 'crypto' && isPerpetual(ticker);
     el.querySelector('.sym .ticker')!.textContent = index?.alias ?? (perp ? pairOf(ticker) : ticker);
@@ -707,7 +708,13 @@ export class Watchlist {
     const remove = el.querySelector<HTMLButtonElement>('.remove')!;
     remove.title = 'Remove';
     remove.setAttribute('aria-label', `Remove ${ticker}`);
-    const row: Row = { el, price: el.querySelector('.price')!, change: el.querySelector('.chg')!, pct: el.querySelector('.pct')! };
+    const row: Row = {
+      el,
+      price: el.querySelector('.price')!,
+      change: el.querySelector('.chg')!,
+      pct: el.querySelector('.pct')!,
+      dot: el.querySelector('.ext-dot')!,
+    };
     section.rows.set(symbol, row);
     const known = this.tickers.get(symbol);
     if (known) {
@@ -813,12 +820,12 @@ export class Watchlist {
     const prec = pricePrecision(t.price);
     const dir = t.change >= 0 ? 'up' : 'down';
     const value = formatPrice(t.price, prec);
+    row.price.textContent = value;
+    row.dot.hidden = !t.extended;
     if (t.extended) {
-      const dot = Object.assign(document.createElement('i'), { className: `ext-dot ${t.extended}` });
-      row.price.replaceChildren(dot, value);
-      row.price.title = `${EXTENDED_LABELS[t.extended]} price${t.delayed ? ', 15 minutes delayed' : ''}`;
+      row.dot.className = `ext-dot ${t.extended}`;
+      row.price.title = row.dot.title = `${EXTENDED_LABELS[t.extended]} price${t.delayed ? ', 15 minutes delayed' : ''}`;
     } else {
-      row.price.textContent = value;
       row.price.removeAttribute('title');
     }
     row.change.textContent = `${t.change >= 0 ? '+' : ''}${formatPrice(t.change, prec)}`;
