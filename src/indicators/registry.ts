@@ -290,6 +290,10 @@ export interface IndicatorDef {
   source?: string;
   // Futures-market data it shows, which the chart fetches for it; it is computed in the browser only.
   derivative?: DerivativeKind;
+  // Reads only the close, so any price (an index into SOURCES, its default) can stand in for it.
+  priceSource?: number;
+  // Offers a moving average of its first line, as TradingView's oscillators do.
+  smoothing?: boolean;
   create(p: Params, ctx: ComputeContext): Study;
 }
 
@@ -371,6 +375,7 @@ function movingAverage(
     label: (p) => `${short} ${p.length}`,
     series: [{ label: short, color }],
     create: (p) => closeStudy(make(p)),
+    priceSource: 0,
     ...extra,
   };
 }
@@ -416,6 +421,7 @@ const MOVING_AVERAGES: IndicatorDef[] = [
   movingAverage('mcginley', 'McGinley Dynamic', 'McGinley', '#d4a72c', 14, (p) => new McGinley(p.length)),
   {
     id: 'vwma',
+    priceSource: 0,
     name: 'Volume-Weighted Moving Average',
     group: 'Moving averages',
     overlay: true,
@@ -430,6 +436,7 @@ const MOVING_AVERAGES: IndicatorDef[] = [
   },
   {
     id: 'kama',
+    priceSource: 0,
     name: 'Kaufman Adaptive Moving Average (KAMA)',
     group: 'Moving averages',
     overlay: true,
@@ -440,6 +447,7 @@ const MOVING_AVERAGES: IndicatorDef[] = [
   },
   {
     id: 'alma',
+    priceSource: 0,
     name: 'Arnaud Legoux Moving Average (ALMA)',
     group: 'Moving averages',
     overlay: true,
@@ -450,6 +458,7 @@ const MOVING_AVERAGES: IndicatorDef[] = [
   },
   {
     id: 'macross',
+    priceSource: 0,
     name: 'MA Cross (golden / death cross)',
     group: 'Moving averages',
     overlay: true,
@@ -481,6 +490,7 @@ const MOVING_AVERAGES: IndicatorDef[] = [
   },
   {
     id: 'ribbon',
+    priceSource: 0,
     name: 'EMA Ribbon (8–89)',
     group: 'Moving averages',
     overlay: true,
@@ -618,10 +628,11 @@ const TREND_AND_BANDS: IndicatorDef[] = [
   },
   {
     id: 'bb',
+    priceSource: 0,
     name: 'Bollinger Bands',
     group: 'Trend & bands',
     overlay: true,
-    inputs: [len(20), num('mult', 'StdDev', 2, 0.1)],
+    inputs: [len(20), num('mult', 'StdDev', 2, 0.1), { key: 'basis', label: 'Basis MA type', value: 0, options: ['SMA', 'EMA', 'SMMA (RMA)', 'WMA', 'VWMA'] }],
     label: (p) => `BB ${p.length} ${p.mult}`,
     series: [
       { label: 'Upper', color: '#3fb6c6' },
@@ -630,11 +641,11 @@ const TREND_AND_BANDS: IndicatorDef[] = [
     ],
     fills: [{ a: 0, b: 2, color: 'rgba(63, 182, 198, 0.07)' }],
     create: (p) => {
-      const mid = new Sma(p.length);
+      const mid = averageOf([1, 3, 4, 5, 6][p.basis] ?? 1, p.length);
       const sd = new Stdev(p.length);
       return {
         step(c, commit) {
-          const m = mid.step(c.close, commit);
+          const m = mid(c.close, c.volume, commit);
           const d = p.mult * sd.step(c.close, commit);
           return { values: [m + d, m, m - d] };
         },
@@ -737,12 +748,18 @@ const MOMENTUM: IndicatorDef[] = [
     (p) => `RSI ${p.length}`,
     [{ label: 'RSI', color: '#a78bfa' }],
     (p) => closeStudy(new Rsi(p.length)),
-    { range: [0, 100], levels: [30, 70] },
+    { priceSource: 0, smoothing: true, range: [0, 100], levels: [30, 70] },
   ),
   oscillator(
     'macd',
     'MACD',
-    [num('fast', 'Fast length', 12), num('slow', 'Slow length', 26), num('signal', 'Signal length', 9)],
+    [
+      num('fast', 'Fast length', 12),
+      num('slow', 'Slow length', 26),
+      num('signal', 'Signal length', 9),
+      { key: 'oscType', label: 'Oscillator MA type', value: 0, options: ['EMA', 'SMA'] },
+      { key: 'signalType', label: 'Signal line MA type', value: 0, options: ['EMA', 'SMA'] },
+    ],
     (p) => `MACD ${p.fast} ${p.slow} ${p.signal}`,
     [
       { label: 'Hist', color: '#888', style: 'histogram' },
@@ -750,9 +767,9 @@ const MOMENTUM: IndicatorDef[] = [
       { label: 'Signal', color: '#f0883e' },
     ],
     (p) => {
-      const fast = new Ema(p.fast);
-      const slow = new Ema(p.slow);
-      const signal = new Ema(p.signal);
+      const fast = p.oscType ? new Sma(p.fast) : new Ema(p.fast);
+      const slow = p.oscType ? new Sma(p.slow) : new Ema(p.slow);
+      const signal = p.signalType ? new Sma(p.signal) : new Ema(p.signal);
       const prevHist = new Prev();
       return {
         step(c, commit) {
@@ -766,7 +783,7 @@ const MOMENTUM: IndicatorDef[] = [
         },
       };
     },
-    { levels: [0] },
+    { priceSource: 0, levels: [0] },
   ),
   oscillator(
     'stoch',
@@ -811,7 +828,7 @@ const MOMENTUM: IndicatorDef[] = [
         },
       };
     },
-    { range: [0, 100], levels: [20, 80] },
+    { priceSource: 0, range: [0, 100], levels: [20, 80] },
   ),
   oscillator(
     'cci',
@@ -824,14 +841,14 @@ const MOMENTUM: IndicatorDef[] = [
       const dev = new MeanDev(p.length);
       return {
         step(c, commit) {
-          const tp = hlc3(c);
+          const tp = c.close;
           const m = mean.step(tp, commit);
           const d = dev.step(tp, commit);
           return { values: [d === 0 ? 0 : (tp - m) / (0.015 * d)] };
         },
       };
     },
-    { levels: [-100, 0, 100] },
+    { priceSource: 5, smoothing: true, levels: [-100, 0, 100] },
   ),
   oscillator(
     'willr',
@@ -874,7 +891,7 @@ const MOMENTUM: IndicatorDef[] = [
       const lag = new Lag(p.length);
       return { step: (c, commit) => ({ values: [c.close - lag.step(c.close, commit)] }) };
     },
-    { levels: [0] },
+    { priceSource: 0, smoothing: true, levels: [0] },
   ),
   oscillator(
     'roc',
@@ -891,7 +908,7 @@ const MOMENTUM: IndicatorDef[] = [
         },
       };
     },
-    { levels: [0] },
+    { priceSource: 0, smoothing: true, levels: [0] },
   ),
   oscillator(
     'trix',
@@ -909,7 +926,7 @@ const MOMENTUM: IndicatorDef[] = [
         },
       };
     },
-    { levels: [0] },
+    { priceSource: 0, levels: [0] },
   ),
   oscillator(
     'cmo',
@@ -930,7 +947,7 @@ const MOMENTUM: IndicatorDef[] = [
         },
       };
     },
-    { range: [-100, 100], levels: [-50, 0, 50] },
+    { priceSource: 0, smoothing: true, range: [-100, 100], levels: [-50, 0, 50] },
   ),
   oscillator(
     'uo',
@@ -1144,13 +1161,14 @@ const MOMENTUM: IndicatorDef[] = [
         },
       };
     },
-    { levels: [0] },
+    { priceSource: 0, levels: [0] },
   ),
 ];
 
 const VOLUME: IndicatorDef[] = [
   {
     id: 'obv',
+    smoothing: true,
     name: 'On-Balance Volume',
     group: 'Volume',
     overlay: false,
@@ -1170,6 +1188,7 @@ const VOLUME: IndicatorDef[] = [
   },
   {
     id: 'mfi',
+    smoothing: true,
     name: 'Money Flow Index',
     group: 'Volume',
     overlay: false,
@@ -1265,6 +1284,7 @@ const VOLATILITY: IndicatorDef[] = [
   },
   {
     id: 'bbpct',
+    priceSource: 0,
     name: 'Bollinger Bands %B',
     group: 'Volatility',
     overlay: false,
@@ -1286,6 +1306,7 @@ const VOLATILITY: IndicatorDef[] = [
   },
   {
     id: 'bbw',
+    priceSource: 0,
     name: 'Bollinger BandWidth',
     group: 'Volatility',
     overlay: false,
@@ -1305,6 +1326,7 @@ const VOLATILITY: IndicatorDef[] = [
   },
   {
     id: 'hv',
+    priceSource: 0,
     name: 'Historical Volatility (annualized %)',
     group: 'Volatility',
     overlay: false,
@@ -1549,6 +1571,81 @@ const DERIVATIVES: IndicatorDef[] = [
   ),
 ];
 
+export const SOURCES: [label: string, pick: (c: Candle) => number][] = [
+  ['Close', (c) => c.close],
+  ['Open', (c) => c.open],
+  ['High', (c) => c.high],
+  ['Low', (c) => c.low],
+  ['HL2', hl2],
+  ['HLC3', hlc3],
+  ['OHLC4', (c) => (c.open + c.high + c.low + c.close) / 4],
+  ['HLCC4', (c) => (c.high + c.low + 2 * c.close) / 4],
+];
+const MA_TYPES = ['None', 'SMA', 'SMA + Bollinger Bands', 'EMA', 'SMMA (RMA)', 'WMA', 'VWMA'];
+const SMOOTHING = '#f0b429';
+
+function averageOf(type: number, length: number): (x: number, volume: number, commit: boolean) => number {
+  if (type === 6) {
+    const pv = new Sum(length);
+    const v = new Sum(length);
+    return (x, volume, commit) => pv.step(x * volume, commit) / v.step(volume, commit);
+  }
+  const k = type === 3 ? new Ema(length) : type === 4 ? new Rma(length) : type === 5 ? new Wma(length) : new Sma(length);
+  return (x, _volume, commit) => k.step(x, commit);
+}
+
+// The settings TradingView's built-ins share: the price a close-only indicator reads, a moving average of an
+// oscillator's line (with Bollinger Bands around it if asked), and an offset that shifts every line by bars.
+function withCommonInputs(def: IndicatorDef): IndicatorDef {
+  const plots = seriesOf(def, defaultParams(def)).length > 0 && !def.profile;
+  if (def.priceSource === undefined && !def.smoothing && !plots) return def;
+  const inputs: Input[] = [...def.inputs];
+  if (def.priceSource !== undefined) inputs.push({ key: 'source', label: 'Source', value: def.priceSource, options: SOURCES.map(([l]) => l) });
+  if (def.smoothing) {
+    inputs.push(
+      { key: 'maType', label: 'Smoothing', value: 0, options: MA_TYPES },
+      { ...len(14, 'Smoothing length'), key: 'maLength' },
+      num('maMult', 'Smoothing BB StdDev', 2, 0.1),
+    );
+  }
+  if (plots) inputs.push({ key: 'shift', label: 'Offset', value: 0, min: -500, max: 500, step: 1 });
+  return {
+    ...def,
+    inputs,
+    label: (p) => def.label(p) + (def.priceSource !== undefined && p.source !== def.priceSource ? ` ${SOURCES[p.source]?.[0] ?? ''}` : ''),
+    series: (p) => {
+      let out = seriesOf(def, p);
+      if (def.smoothing && p.maType) {
+        out = [...out, { label: 'Smoothing', color: SMOOTHING }];
+        if (p.maType === 2) out.push({ label: 'Upper band', color: '#7d8796' }, { label: 'Lower band', color: '#7d8796' });
+      }
+      return p.shift ? out.map((s) => ({ ...s, offset: (s.offset ?? 0) + p.shift })) : out;
+    },
+    create: (p, ctx) => {
+      const inner = def.create(p, ctx);
+      const pick = def.priceSource !== undefined && p.source !== 0 ? SOURCES[p.source]?.[1] : undefined;
+      const average = def.smoothing && p.maType ? averageOf(p.maType, p.maLength) : null;
+      const deviation = def.smoothing && p.maType === 2 ? new Stdev(p.maLength) : null;
+      if (!pick && !average) return inner;
+      const scratch: Candle = { time: 0, open: 0, high: 0, low: 0, close: 0, volume: 0 };
+      const step = (c: Candle, commit: boolean): StudyBar => {
+        if (pick) {
+          Object.assign(scratch, c);
+          scratch.close = pick(c);
+        }
+        const bar = inner.step(pick ? scratch : c, commit);
+        if (!average) return bar;
+        const v = bar.values[0];
+        const m = average(v, c.volume, commit);
+        const d = deviation ? p.maMult * deviation.step(v, commit) : NaN;
+        const extra = deviation ? [m, m + d, m - d] : [m];
+        return { ...bar, values: [...bar.values, ...extra] };
+      };
+      return { step, rays: inner.rays?.bind(inner), drawings: inner.drawings?.bind(inner), strategy: inner.strategy?.bind(inner) };
+    },
+  };
+}
+
 export const INDICATORS: IndicatorDef[] = [
   ...MOVING_AVERAGES,
   ...TREND_AND_BANDS,
@@ -1558,7 +1655,7 @@ export const INDICATORS: IndicatorDef[] = [
   ...VOLATILITY,
   ...LEVELS,
   ...DERIVATIVES,
-];
+].map(withCommonInputs);
 
 // Definitions added at run time: the user's scripts, compiled by the Pine-compatible engine.
 const registered = new Map<string, IndicatorDef>();

@@ -66,7 +66,6 @@ import type { Command } from './ui/commandPalette';
 import { timeframesFor } from './indicators/timeframe';
 import { chime, desktopNotify, ensureNotificationPermission, toast, undoToast } from './ui/notify';
 import { promptDialog } from './ui/prompt';
-import { SymbolSearch } from './ui/symbolSearch';
 import { SYMBOL_DRAG_TYPE, Watchlist } from './ui/watchlist';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => {
@@ -1526,20 +1525,36 @@ $('#theme-btn').addEventListener('click', () => {
   applyTheme();
 });
 
-const search = new SymbolSearch($<HTMLDialogElement>('#search'), {
-  search: (q) => feed.searchAll(q),
-  suggestions: () => {
-    const current = settings.watchlists.filter((l) => l.id === settings.activeWatchlist);
-    const lists = [...current, ...settings.watchlists.filter((l) => l.id !== settings.activeWatchlist)];
-    const indices = INDICES.map((i) => symbolId(INDEX_EXCHANGE, i.ticker));
-    return [...new Set([...lists.flatMap((l) => l.symbols), ...indices])].map((id) => {
-      const index = indexInfo(id);
-      return index ? indexSymbol(index) : { id, ...parseSymbol(id) };
-    });
+const symbolSearch = lazy(
+  async () =>
+    new (await import('./ui/symbolSearch')).SymbolSearch($<HTMLDialogElement>('#search'), {
+      search: (q) => feed.searchAll(q),
+      suggestions: () => {
+        const current = settings.watchlists.filter((l) => l.id === settings.activeWatchlist);
+        const lists = [...current, ...settings.watchlists.filter((l) => l.id !== settings.activeWatchlist)];
+        const indices = INDICES.map((i) => symbolId(INDEX_EXCHANGE, i.ticker));
+        return [...new Set([...lists.flatMap((l) => l.symbols), ...indices])].map((id) => {
+          const index = indexInfo(id);
+          return index ? indexSymbol(index) : { id, ...parseSymbol(id) };
+        });
+      },
+      stocksProblem: () => stocks.problem(),
+      onConnect: () => void connectStocks.use((d) => d.open()),
+    }),
+  loadFailed,
+);
+// Search loads with the first use; until then it counts as open, so letters typed meanwhile don't each open it.
+let searchLoading = false;
+const search = {
+  get isOpen() {
+    return searchLoading || !!symbolSearch.current?.isOpen;
   },
-  stocksProblem: () => stocks.problem(),
-  onConnect: () => void connectStocks.use((d) => d.open()),
-});
+  open(onPick: (id: string) => void, initial?: string) {
+    if (symbolSearch.current) return symbolSearch.current.open(onPick, initial);
+    searchLoading = true;
+    void symbolSearch.use((s) => s.open(onPick, initial)).finally(() => (searchLoading = false));
+  },
+};
 $('#symbol-btn').addEventListener('click', () => search.open(selectSymbol));
 
 const connectStocks = lazy(async () => {
@@ -2171,3 +2186,6 @@ const paperStarted = paperClient.start();
 void navigator.serviceWorker?.register('/sw.js').catch(() => {});
 if (panes.some((p) => usesScripts(p.settings.indicators))) void loadScripts();
 void Promise.all([alertsStarted, paperStarted]).then(finishRestore);
+// Symbol search is the first thing most visits open, so it loads as soon as the browser is idle.
+const idle = window.requestIdleCallback ?? ((fn: () => void) => setTimeout(fn, 1500));
+idle(() => void symbolSearch.use(() => {}));
