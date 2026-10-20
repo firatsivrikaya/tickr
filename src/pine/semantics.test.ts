@@ -93,6 +93,10 @@ plot(smooth(high))
     expect(one(method, bars, V6).slice(0, 2)).toEqual([8, 9]);
   });
 
+  it('lets a variable be named like a qualifier', () => {
+    expect(one('f(float input) =>\n    input <= 2 ? 1.0 : 0.0\nplot(f(close))', bars, V6).slice(0, 3)).toEqual([1, 1, 0]);
+  });
+
   it('makes an empty array for a size of na', () => {
     expect(one('a = array.new<float>(int(na), 0)\nplot(a.size())', bars, V6)[0]).toBe(0);
   });

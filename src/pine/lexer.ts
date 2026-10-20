@@ -165,11 +165,40 @@ const indentOf = (text: string) => {
   return width;
 };
 
+// A string in triple quotes may run over several lines, which only wrap it: each break and the indent after it are
+// dropped, and `\n` writes a real one. Each becomes a one-line string, and the breaks it held move to the end of its
+// line so the lines after it keep their numbers.
+function foldTripleQuotes(source: string) {
+  let out = '';
+  let i = 0;
+  while (i < source.length) {
+    const open = source.slice(i).search(/'''|"""/);
+    if (open < 0) {
+      break;
+    }
+    const start = i + open;
+    const quote = source.slice(start, start + 3);
+    const end = source.indexOf(quote, start + 3);
+    if (end < 0) {
+      break;
+    }
+    const body = source.slice(start + 3, end);
+    const breaks = (body.match(/\n/g) ?? []).length;
+    const q = quote[0];
+    const folded = body.replace(/\r?\n[ \t]*/g, '').replaceAll(q, `\\${q}`);
+    const lineEnd = source.indexOf('\n', end + 3);
+    const rest = lineEnd < 0 ? source.length : lineEnd;
+    out += source.slice(i, start) + q + folded + q + source.slice(end + 3, rest) + '\n'.repeat(breaks);
+    i = rest;
+  }
+  return out + source.slice(i);
+}
+
 export function lex(source: string): Lexed {
   const comments: string[] = [];
   const lines: Line[] = [];
   const depth = { n: 0 };
-  source.split(/\r?\n/).forEach((text, k) => {
+  foldTripleQuotes(source).split(/\r?\n/).forEach((text, k) => {
     const lineNo = k + 1;
     const inside = depth.n > 0;
     const tokens = scanLine(text, lineNo, depth, comments);

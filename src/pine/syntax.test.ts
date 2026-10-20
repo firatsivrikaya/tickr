@@ -32,6 +32,12 @@ describe('lexer', () => {
     expect(comments).toEqual([' note']);
   });
 
+  it('reads a triple-quoted string over several lines as one, keeping later line numbers', () => {
+    const { tokens } = lex("t = '''one,\n     two\\nthree'''\nx = 1");
+    expect(tokens.find((t) => t.kind === 'str')?.text).toBe('one,two\nthree');
+    expect(tokens.find((t) => t.text === 'x')?.pos.line).toBe(3);
+  });
+
   it('takes the version from the annotation and, like TradingView, defaults to 1', () => {
     expect(lex('//@version=6\nx = 1').version).toBe(6);
     expect(lex('x = 1').version).toBe(1);

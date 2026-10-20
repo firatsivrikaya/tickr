@@ -159,7 +159,8 @@ class Parser {
       if (this.is('(', 1) && this.isFunctionDef()) {
         return this.functionDef();
       }
-      if (QUALIFIERS.has(t.text) || this.isTypedDecl()) {
+      // A qualifier comes before a type; `input <= 1` uses a variable that happens to be named input.
+      if ((QUALIFIERS.has(t.text) && this.peek(1).kind === 'ident') || this.isTypedDecl()) {
         return this.declaration(null, pos);
       }
       const op = this.peek(1);
@@ -375,7 +376,7 @@ class Parser {
 
   private isTypedDecl() {
     let k = 0;
-    while (this.peek(k).kind === 'ident' && QUALIFIERS.has(this.peek(k).text)) {
+    while (this.peek(k).kind === 'ident' && QUALIFIERS.has(this.peek(k).text) && this.peek(k + 1).kind === 'ident') {
       k++;
     }
     const n = this.typeLength(k);
