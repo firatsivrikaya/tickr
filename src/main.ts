@@ -1187,6 +1187,7 @@ const indicators = lazy(async () => {
 }, loadFailed);
 $('#ind-btn').addEventListener('click', () => openIndicators());
 $('#compare-btn').addEventListener('click', () => search.open((id) => active().addComparison(id)));
+$('#heatmap-btn').addEventListener('click', () => openHeatmap(marketOf(active().symbol)));
 $('#replay-btn').addEventListener('click', () => active().toggleReplay());
 
 interface InstallPrompt extends Event {

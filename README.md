@@ -61,7 +61,7 @@ All watchlists are stacked in the sidebar as collapsible sections; drag the side
 
 The **Screener** tab lists every crypto pair, crypto perpetual (coins and Binance's stock and commodity perpetuals) or US stock with price, change, dollar volume and where the price sits in the day's range, filtered by quote currency, list, text and volume. **+ Indicator** adds rules every row must pass, all on one timeframe you pick: pick one of the presets (RSI below 30, price above EMA 200, MACD crossing its signal, ADX above 25…) or **Any indicator…** to build one from any built-in indicator with its own settings, comparing one of its lines with a value, the price or another of its lines (above, below, crosses above, crosses below). The first rule's value replaces the volume and range columns, and sorting by it ranks the matches. Rows are checked in the background from the top down and refreshed every two minutes. On daily and longer timeframes, US stocks are fetched about a hundred at a time, so checking a whole list takes a few requests out of Alpaca's 200 a minute.
 
-**Heatmap** (at the foot of the screener, or **Market heatmap** in the command palette) tiles the 50 biggest coins (spot or perpetuals) by 24h dollar volume, or the most active US stocks by today's, coloured by the change, and updates live. Click a tile to open its chart.
+**Heatmap** (in the toolbar, at the foot of the screener, or **Market heatmap** in the command palette) tiles the 50 biggest coins (spot or perpetuals) by 24h dollar volume, or the most active US stocks by today's, coloured by the change, and updates live. Click a tile to open its chart.
 
 ## Paper trading
 
