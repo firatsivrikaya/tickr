@@ -7,24 +7,25 @@ export const truthy = (v: unknown) => v === true || (typeof v === 'number' && v 
 
 export const num = (v: unknown): number => (typeof v === 'number' ? v : v === true ? 1 : v === false ? 0 : NaN);
 
+// Pine's named colours, with the values TradingView documents for them.
 export const PALETTE: Record<string, string> = {
-  black: '#000000',
+  aqua: '#00bcd4',
+  black: '#363a45',
+  blue: '#2196f3',
+  fuchsia: '#e040fb',
+  gray: '#787b86',
+  green: '#4caf50',
+  lime: '#00e676',
+  maroon: '#880e4f',
+  navy: '#311b92',
+  olive: '#808000',
+  orange: '#ff9800',
+  purple: '#9c27b0',
+  red: '#f23645',
+  silver: '#b2b5be',
+  teal: '#089981',
   white: '#ffffff',
-  red: '#ef4f5f',
-  green: '#26b67f',
-  blue: '#5b8def',
-  orange: '#f0883e',
-  yellow: '#f0b429',
-  purple: '#a78bfa',
-  fuchsia: '#e05fa0',
-  lime: '#7ed957',
-  aqua: '#3fb6c6',
-  teal: '#2fa4a9',
-  navy: '#2b4a8b',
-  maroon: '#9b2d3a',
-  olive: '#8a8f3a',
-  gray: '#8a93a3',
-  silver: '#c3c9d4',
+  yellow: '#fdd835',
 };
 
 export function parseColor(c: unknown): [number, number, number, number] | null {

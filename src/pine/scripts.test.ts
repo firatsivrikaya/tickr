@@ -22,13 +22,13 @@ describe('realistic scripts', () => {
   it('EMA ribbon: lines are EMAs coloured by slope, with crossings marked', () => {
     const def = script(RIBBON).def('ribbon');
     expect(def.inputs.map((i) => i.value)).toEqual([8, 6, 0]);
-    expect(def.fills).toEqual([{ a: 0, b: 5, color: '#26b67f26', colorBelow: '#ef4f5f26' }]);
+    expect(def.fills).toEqual([{ a: 0, b: 5, color: '#4caf5026', colorBelow: '#f2364526' }]);
     const r = run(def, candles);
     const ema20 = series('//@version=5\nindicator("e")\nplot(ta.ema(close, 20))', candles)[0];
     r.series[2].values.forEach((v, i) => expect(Object.is(v, ema20[i]) || close(v, ema20[i])).toBe(true));
     const e1 = r.series[0];
     for (let i = 10; i < 30; i++) {
-      expect(e1.colors?.[i]).toBe(e1.values[i] >= e1.values[i - 1] ? '#26b67fcc' : '#ef4f5fcc');
+      expect(e1.colors?.[i]).toBe(e1.values[i] >= e1.values[i - 1] ? '#4caf50cc' : '#f23645cc');
     }
     expect(r.markers.length).toBeGreaterThan(0);
     for (const m of r.markers) {

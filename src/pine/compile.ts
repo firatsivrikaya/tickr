@@ -62,7 +62,8 @@ export interface Program {
 }
 
 export const MAX_HISTORY = 5000;
-const DEFAULT_COLOR = PALETTE.blue;
+// What TradingView draws a plot in when the script gives no colour.
+const DEFAULT_COLOR = '#2962ff';
 
 type Handle = { kind: 'plot'; index: number; source?: string } | { kind: 'hline'; price: number; index: number | null };
 

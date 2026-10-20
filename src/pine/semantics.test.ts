@@ -170,7 +170,7 @@ plotshape(true, text=t, location=location.abovebar)`;
   it('hides plot bars whose colour is na and colours the rest per bar', () => {
     const r = run(script(V5 + 'plot(close, color = close > 3 ? color.green : na)').def('t'), bars);
     expect(r.series[0].values.slice(2, 5)).toEqual([NaN, 4, 5]);
-    expect(r.series[0].colors?.[3]).toBe('#26b67f');
+    expect(r.series[0].colors?.[3]).toBe('#4caf50');
   });
 
   it('supports arrays, including method syntax and rollback of previews', () => {
@@ -255,7 +255,7 @@ plot(mode == "sum" ? math.sum(x, len) : ta.highest(x, len), color=tint)
       ['i1', 'bool', false],
       ['i2', 'source', 'close'],
       ['i3', 'string', 'sum'],
-      ['i4', 'color', '#ef4f5f'],
+      ['i4', 'color', '#f23645'],
     ]);
     const def = s.def('inputs');
     expect(def.inputs).toEqual([
@@ -264,7 +264,7 @@ plot(mode == "sum" ? math.sum(x, len) : ta.highest(x, len), color=tint)
       { key: 'i2', label: 'Source', value: 0, min: 0, max: 7, step: 1, options: [...SOURCE_NAMES] },
       { key: 'i3', label: 'Mode', value: 0, min: 0, max: 1, step: 1, options: ['sum', 'max'] },
     ]);
-    expect(seriesOf(def, {})[0]).toMatchObject({ color: '#ef4f5f' });
+    expect(seriesOf(def, {})[0]).toMatchObject({ color: '#f23645' });
     expect(def.label({ i0: 3, i1: 0, i2: 0, i3: 0 })).toBe('Inputs 3');
   });
 
@@ -564,8 +564,8 @@ alertcondition(ta.crossover(r, 70), "Overbought", "RSI crossed 70")
       ['Overbought', true],
     ]);
     expect(def.fills).toEqual([
-      { a: 2, b: 3, color: '#a78bfa1a' },
-      { a: 0, b: 1, color: '#5b8def33' },
+      { a: 2, b: 3, color: '#9c27b01a' },
+      { a: 0, b: 1, color: '#2962ff33' },
     ]);
     expect(def.alerts).toEqual([{ title: 'Overbought', message: 'RSI crossed 70', seriesIndex: 4 }]);
     const r = run(def, randomCandles(200));
@@ -630,10 +630,10 @@ plotarrow(bar_index == 3 ? 1 : bar_index == 4 ? -1 : 0)
       bars,
     );
     expect(r.markers).toEqual([
-      { index: 1, price: 3, position: 'above', color: '#ef4f5f' },
-      { index: 2, price: 2, position: 'below', color: '#5b8def', text: 'x' },
-      { index: 3, price: 3, position: 'below', color: '#26b67f' },
-      { index: 4, price: 6, position: 'above', color: '#ef4f5f' },
+      { index: 1, price: 3, position: 'above', color: '#f23645' },
+      { index: 2, price: 2, position: 'below', color: '#2962ff', text: 'x' },
+      { index: 3, price: 3, position: 'below', color: '#4caf50' },
+      { index: 4, price: 6, position: 'above', color: '#f23645' },
     ]);
   });
 });

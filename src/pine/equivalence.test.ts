@@ -70,10 +70,10 @@ indicator("SuperTrend", overlay=true)
 atrPeriod = input.int(10, "ATR length")
 factor = input.float(3.0, "Multiplier", step=0.1)
 [st, direction] = ta.supertrend(factor, atrPeriod)
-plot(direction < 0 ? st : na, "Up", color=color.green, style=plot.style_linebr)
-plot(direction > 0 ? st : na, "Down", color=color.red, style=plot.style_linebr)
-plotshape(direction < 0 and direction[1] > 0 ? st : na, "Buy", shape.labelup, location.absolute, color.green, text="Buy")
-plotshape(direction > 0 and direction[1] < 0 ? st : na, "Sell", shape.labeldown, location.absolute, color.red, text="Sell")
+plot(direction < 0 ? st : na, "Up", color=#26b67f, style=plot.style_linebr)
+plot(direction > 0 ? st : na, "Down", color=#ef4f5f, style=plot.style_linebr)
+plotshape(direction < 0 and direction[1] > 0 ? st : na, "Buy", shape.labelup, location.absolute, #26b67f, text="Buy")
+plotshape(direction > 0 and direction[1] < 0 ? st : na, "Sell", shape.labeldown, location.absolute, #ef4f5f, text="Sell")
 `;
 
 // Written out by hand: ATR bands that only tighten until price closes through them, and a trend that flips
@@ -98,10 +98,10 @@ if not na(atr)
         trend := -1
 dir = na(atr) ? 0 : trend
 line = dir == 1 ? lower : upper
-plot(dir == 1 ? line : na, "Up", color=color.green)
-plot(dir == -1 ? line : na, "Down", color=color.red)
-plotshape(dir[1] == -1 and dir == 1 ? line : na, "Buy", shape.labelup, location.absolute, color.green, text="Buy")
-plotshape(dir[1] == 1 and dir == -1 ? line : na, "Sell", shape.labeldown, location.absolute, color.red, text="Sell")
+plot(dir == 1 ? line : na, "Up", color=#26b67f)
+plot(dir == -1 ? line : na, "Down", color=#ef4f5f)
+plotshape(dir[1] == -1 and dir == 1 ? line : na, "Buy", shape.labelup, location.absolute, #26b67f, text="Buy")
+plotshape(dir[1] == 1 and dir == -1 ? line : na, "Sell", shape.labeldown, location.absolute, #ef4f5f, text="Sell")
 `;
 
 const CASES: [string, string, string, number[]?][] = [
