@@ -72,6 +72,7 @@ import type { BarBuilder } from './priceBars';
 import { heikinAshi } from './transforms';
 import { darkTheme, type Theme } from './theme';
 import { drawLiquidations, type Liquidations } from './liquidations';
+import { drawBookHeat, type BookHeat } from './bookHeat';
 import { mergeIntrabar } from '../indicators/intrabars';
 import { FONT, FONT_BOLD, FONT_FAMILY } from './fonts';
 
@@ -284,6 +285,7 @@ export class Chart {
   private kagiThick: boolean[] = [];
   private footprint: Footprint | null = null;
   private liquidations: Liquidations | null = null;
+  private bookHeat: BookHeat | null = null;
   private readonly intrabars = new Map<string, Candle[]>();
   private readonly readIntrabars = (tf: string) => this.intrabars.get(tf) ?? null;
   private funding: Funding | null = null;
@@ -994,6 +996,12 @@ export class Chart {
   // A perpetual's live funding rate and time to the next settlement, in the legend; null for none.
   setFunding(funding: Funding | null) {
     this.funding = funding;
+    this.invalidate();
+  }
+
+  // Resting order book size by price and bar, drawn behind the candles; null to draw none.
+  setBookHeat(heat: BookHeat | null) {
+    this.bookHeat = heat;
     this.invalidate();
   }
 
@@ -1848,6 +1856,9 @@ export class Chart {
     this.clip(this.main, () => {
       for (const o of this.overlays) {
         this.drawBackgrounds(o, this.main, from, to);
+      }
+      if (this.bookHeat && !BUILT.has(this.chartType)) {
+        drawBookHeat(ctx, this.bookHeat, this.candles, from, to, this.time, this.main, this.plotW);
       }
       if (this.showVolume && !this.footprintShown()) {
         this.drawVolume(from, to);

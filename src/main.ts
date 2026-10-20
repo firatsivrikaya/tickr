@@ -284,6 +284,7 @@ function applySharedOptions(pane: Pane) {
   pane.setCountdown(settings.countdown);
   pane.setEventsShown(settings.events);
   pane.setLiquidationsShown(settings.liquidations);
+  pane.setOrderBookShown(settings.orderBook);
   pane.chart.setDrawingDefaults(settings.drawingStyles);
   pane.chart.setDrawingsVisible(!settings.drawingsHidden);
   pane.chart.setVolumeVisible(settings.volume);
@@ -2475,6 +2476,19 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
       }
     },
   });
+  if (parseSymbol(pane.symbol).market === 'crypto') {
+    items.push({
+      label: 'Order book heatmap',
+      checked: settings.orderBook,
+      action: () => {
+        settings.orderBook = !settings.orderBook;
+        persist();
+        for (const p of panes) {
+          p.setOrderBookShown(settings.orderBook);
+        }
+      },
+    });
+  }
   if (isPerpetual(parseSymbol(pane.symbol).ticker)) {
     items.push({
       label: 'Liquidations',

@@ -25,6 +25,7 @@ import {
   type TradingSession,
 } from './data/types';
 import { addLiquidation, bucketLiquidations, type Liquidations } from './chart/liquidations';
+import { addBookSample, newBookHeat } from './chart/bookHeat';
 import { indicatorById, type ComputeContext, type IndicatorInstance } from './indicators/registry';
 import { supportsTimeframe } from './indicators/timeframe';
 import { loadDrawings, type PaneSettings } from './store';
@@ -123,6 +124,9 @@ export class Pane {
   private liquidationBars: Liquidations | null = null;
   private stopLiquidations = () => {};
   private stopFunding = () => {};
+  private showOrderBook = false;
+  private orderBookKey = '';
+  private stopOrderBook = () => {};
   private stopIntrabars = () => {};
   private intrabarsKey = '';
   private fundingSymbol = '';
@@ -241,6 +245,34 @@ export class Pane {
     }
     this.liquidationBars = bucketLiquidations(this.liquidationList, interval);
     this.chart.setLiquidations(this.liquidationBars);
+  }
+
+  setOrderBookShown(on: boolean) {
+    this.showOrderBook = on;
+    this.watchOrderBook();
+  }
+
+  // The live order book as a heatmap behind the bars, from when it was turned on; a new symbol or interval starts it
+  // over, since its columns are bars.
+  private watchOrderBook() {
+    const { symbol, interval } = this.settings;
+    const key = this.showOrderBook ? `${symbol}|${interval}` : '';
+    if (key === this.orderBookKey) {
+      return;
+    }
+    this.orderBookKey = key;
+    this.stopOrderBook();
+    this.stopOrderBook = () => {};
+    this.chart.setBookHeat(null);
+    if (!key) {
+      return;
+    }
+    const heat = newBookHeat();
+    const stop = this.host.feed.orderBook?.(symbol, (book) => {
+      addBookSample(heat, book, interval);
+      this.chart.setBookHeat(heat);
+    });
+    this.stopOrderBook = stop ?? (() => {});
   }
 
   private watchFunding() {
@@ -507,6 +539,7 @@ export class Pane {
     this.stopFootprint();
     this.stopLiquidations();
     this.stopFunding();
+    this.stopOrderBook();
     this.stopIntrabars();
     this.unsubscribeComparisons.forEach((u) => u());
     clearInterval(this.derivativeTimer);
@@ -681,6 +714,7 @@ export class Pane {
     this.watchFootprint();
     this.watchLiquidations();
     this.watchFunding();
+    this.watchOrderBook();
     void this.watchIntrabars(token);
     void this.loadComparisons();
     void this.loadSessions(token);

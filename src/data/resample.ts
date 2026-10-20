@@ -14,6 +14,7 @@ import {
   type Footprint,
   type Funding,
   type Liquidation,
+  type OrderBook,
   type Ticker,
   type TradingSession,
 } from './types.ts';
@@ -418,6 +419,10 @@ export class ResamplingFeed implements DataFeed {
 
   funding(symbol: string, onFunding: (f: Funding) => void) {
     return this.inner.funding?.(symbol, onFunding) ?? null;
+  }
+
+  orderBook(symbol: string, onBook: (book: OrderBook) => void) {
+    return this.inner.orderBook?.(symbol, onBook) ?? null;
   }
 
   fetchDerivatives(symbol: string, kind: DerivativeKind, interval: Interval, from: number, to: number) {

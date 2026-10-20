@@ -19,6 +19,7 @@ import {
   type Funding,
   type Interval,
   type Liquidation,
+  type OrderBook,
   type Ticker,
 } from './types.ts';
 
@@ -88,6 +89,8 @@ interface Venue {
   ticker: (pair: string) => string;
   // Weight of a page of trades.
   tradesWeight: number;
+  // Weight of a 1,000-level order book snapshot.
+  depthWeight: number;
   // Pages of trades a footprint may fetch going back: futures charge five times spot's weight per page against a
   // budget less than half the size.
   footprintPages: number;
@@ -106,6 +109,7 @@ const SPOT: Venue = {
   klinesWeight: () => 2,
   ticker: (pair) => pair,
   tradesWeight: 4,
+  depthWeight: 50,
   footprintPages: 150,
 };
 
@@ -117,6 +121,7 @@ const FUTURES: Venue = {
   klinesWeight: (limit) => (limit < 100 ? 1 : limit < 500 ? 2 : limit <= 1000 ? 5 : 10),
   ticker: perpetualTicker,
   tradesWeight: 20,
+  depthWeight: 20,
   footprintPages: 40,
 };
 
@@ -296,6 +301,30 @@ export class BinanceFeed implements DataFeed {
     return FUTURES.stream<{ o: ForceOrder }>(`${pairFor(symbol).toLowerCase()}@forceOrder`, ({ o }) =>
       onLiquidation({ time: o.T, price: Number(o.ap), quantity: Number(o.z), long: o.S === 'SELL' }),
     );
+  }
+
+  orderBook(symbol: string, onBook: (book: OrderBook) => void) {
+    let stop: (() => void) | null = null;
+    let stopped = false;
+    const venue = venueOf(symbol);
+    // Only charts showing the order book heatmap need this, so it loads with the first of them.
+    void import('./binanceBook.ts').then(({ startOrderBook }) => {
+      if (!stopped) {
+        const metered = async (url: string) => {
+          venue.meter.take(venue.depthWeight, false);
+          const res = await fetch(url);
+          if (res.status === 429 || res.status === 418) {
+            venue.meter.pause(Number(res.headers.get('retry-after')) || 0);
+          }
+          return res;
+        };
+        stop = startOrderBook({ fetch: metered, stream: venue.stream, rest: venue.rest }, pairFor(symbol), onBook);
+      }
+    });
+    return () => {
+      stopped = true;
+      stop?.();
+    };
   }
 
   funding(symbol: string, onFunding: (f: Funding) => void) {

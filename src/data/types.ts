@@ -117,6 +117,13 @@ export interface Liquidation {
   long: boolean;
 }
 
+// An order book in sync with the exchange: size resting at each price, and when it was read.
+export interface OrderBook {
+  bids: Map<number, number>;
+  asks: Map<number, number>;
+  time: number;
+}
+
 // A perpetual's funding rate as it stands now, a fraction per settlement, and when the next settlement is.
 export interface Funding {
   rate: number;
@@ -152,6 +159,8 @@ export interface DataFeed {
   ): (() => void) | null;
   // Liquidations as they happen, from now on; null when the symbol has none to report.
   liquidations?(symbol: string, onLiquidation: (l: Liquidation) => void): (() => void) | null;
+  // The live order book, handed out about once a second; null where the source has none.
+  orderBook?(symbol: string, onBook: (book: OrderBook) => void): (() => void) | null;
   // The live funding rate of a perpetual; null for anything else.
   funding?(symbol: string, onFunding: (f: Funding) => void): (() => void) | null;
   // The latest news about a symbol, newest first.

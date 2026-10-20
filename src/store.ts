@@ -76,6 +76,8 @@ export interface Settings {
   events: boolean;
   // Liquidation bubbles on perpetual futures charts.
   liquidations: boolean;
+  // The live order book drawn as a heatmap behind crypto charts.
+  orderBook: boolean;
   drawingStyles: Partial<Record<DrawingKind, DrawingStyle>>;
   drawingsHidden: boolean;
   favoriteIntervals: Interval[];
@@ -182,6 +184,7 @@ function defaults(): Settings {
     countdown: true,
     events: true,
     liquidations: true,
+    orderBook: false,
     drawingStyles: {},
     drawingsHidden: false,
     favoriteIntervals: ['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w', '1M'],
