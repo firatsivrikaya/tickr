@@ -33,6 +33,25 @@ export type ScreenerListener = (rows: ScreenerRow[], changed: Set<string> | null
 
 export type ScreenerStart = (onRows: ScreenerListener, onState?: (s: ConnectionState) => void) => () => void;
 
+// Starts a screener whose code is loaded on first use; stopping it before then cancels the start.
+export function startLoaded(load: () => Promise<ScreenerStart>, onRows: ScreenerListener, onState?: (s: ConnectionState) => void) {
+  let stop: (() => void) | null = null;
+  let stopped = false;
+  onState?.('connecting');
+  load().then(
+    (start) => {
+      if (!stopped) stop = start(onRows, onState);
+    },
+    () => {
+      if (!stopped) onState?.('closed');
+    },
+  );
+  return () => {
+    stopped = true;
+    stop?.();
+  };
+}
+
 export function rangePosition(price: number, low: number, high: number) {
   if (!(high > low)) return NaN;
   return Math.min(1, Math.max(0, (price - low) / (high - low)));

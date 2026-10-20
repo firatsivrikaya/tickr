@@ -2,7 +2,8 @@ import './styles.css';
 import { CONDITIONS, studyText, type Alert, type AlertEvent, type AlertLine, type AlertStudy } from './alerts';
 import { AlertSync } from './alertSync';
 import { download } from './export';
-import { applyBackup, backupFileName, createBackup, parseBackup, takePendingRestore, undoBackup, type Backup } from './backup';
+import type { Backup } from './backup';
+import { takePendingRestore } from './pendingRestore';
 import { BOXED, type AlertBell, type ChartContextInfo, type ChartType, type TradeLine } from './chart/Chart';
 import {
   DRAWING_COLORS,
@@ -709,7 +710,16 @@ const exportItems = (): MenuItem[] => [
 
 const serverAlerts = () => (alertSync.mode === 'server' ? alerts : undefined);
 
-function backUp() {
+const backups = () =>
+  import('./backup').catch(() => {
+    loadFailed();
+    return null;
+  });
+
+async function backUp() {
+  const m = await backups();
+  if (!m) return;
+  const { backupFileName, createBackup } = m;
   try {
     const backup = createBackup(localStorage, serverAlerts(), Date.now(), paperClient.account);
     download(backupFileName(), new Blob([JSON.stringify(backup)], { type: 'application/json' }));
@@ -723,15 +733,17 @@ function pickBackup() {
   input.addEventListener('change', () => {
     const file = input.files?.[0];
     if (!file) return;
-    void file
-      .text()
-      .then((text) => restore(parseBackup(text), true))
+    void Promise.all([file.text(), backups()])
+      .then(([text, m]) => m && restore(m.parseBackup(text), true))
       .catch((e: unknown) => toast('Couldn’t restore', e instanceof Error ? e.message : String(e)));
   });
   input.click();
 }
 
-function restore(backup: Backup, undoable: boolean) {
+async function restore(backup: Backup, undoable: boolean) {
+  const m = await backups();
+  if (!m) return;
+  const { applyBackup, createBackup } = m;
   try {
     applyBackup(localStorage, backup, undoable ? createBackup(localStorage, serverAlerts(), Date.now(), paperClient.account) : null);
   } catch {
@@ -756,10 +768,12 @@ function finishRestore() {
   const when = pending.created ? new Date(pending.created).toLocaleString() : 'the backup';
   const title = `Restored from ${when}`;
   if (!pending.undoable) return toast(title, '');
-  undoToast(title, () => {
+  undoToast(title, async () => {
+    const m = await backups();
+    if (!m) return;
     try {
-      const previous = undoBackup(localStorage);
-      if (previous) restore(previous, false);
+      const previous = m.undoBackup(localStorage);
+      if (previous) await restore(previous, false);
     } catch {
       toast('Couldn’t undo', 'The browser’s storage isn’t available.');
     }

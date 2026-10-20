@@ -1,7 +1,6 @@
 import { fetchFutures } from './binanceFutures.ts';
-import { startBinanceScreener } from './binanceScreener.ts';
 import { BinanceStreams } from './binanceStreams.ts';
-import type { ScreenerListener } from './screener.ts';
+import { startLoaded, type ScreenerListener } from './screener.ts';
 import { CRYPTO_EXCHANGE, symbolId, tickerOf, type Market, type SymbolInfo } from './symbols.ts';
 import {
   FeedError,
@@ -94,7 +93,9 @@ export class BinanceFeed implements DataFeed {
 
   screen(market: Market, onRows: ScreenerListener, onState?: (s: ConnectionState) => void) {
     if (market !== 'crypto') return null;
-    return startBinanceScreener({ fetch: (url) => fetch(url), stream, rest: REST }, onRows, onState);
+    const load = () =>
+      import('./binanceScreener.ts').then(({ startBinanceScreener }) => startBinanceScreener.bind(null, { fetch: (url) => fetch(url), stream, rest: REST }));
+    return startLoaded(load, onRows, onState);
   }
 
   fetchDerivatives(symbol: string, kind: DerivativeKind, interval: Interval, from: number, to: number) {

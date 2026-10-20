@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { applyBackup, createBackup, parseBackup, takePendingRestore, undoBackup } from './backup';
+import { applyBackup, createBackup, parseBackup, undoBackup } from './backup';
+import { takePendingRestore } from './pendingRestore';
 
 function memoryStorage(entries: Record<string, string> = {}): Storage {
   const map = new Map(Object.entries(entries));

@@ -1,10 +1,10 @@
 import type { Alert } from './alerts';
 import type { PaperAccount } from '../shared/paper';
+import { PENDING_KEY, type PendingRestore } from './pendingRestore';
 
 // Everything tickr keeps in the browser lives under this prefix: settings, watchlists, layouts, drawings, templates
 // and scripts. The keys that carry a restore across the reload sit outside it, so a restore never overwrites them.
 const PREFIX = 'tickr:';
-const PENDING_KEY = 'tickr-restore-pending';
 const UNDO_KEY = 'tickr-restore-undo';
 
 export interface Backup {
@@ -15,13 +15,6 @@ export interface Backup {
   // The server's alerts and paper trading account, which live outside the browser.
   alerts?: Alert[];
   paper?: PaperAccount;
-}
-
-export interface PendingRestore {
-  created: number;
-  alerts?: Alert[];
-  paper?: PaperAccount;
-  undoable: boolean;
 }
 
 function keys(storage: Storage) {
@@ -69,17 +62,6 @@ export function applyBackup(storage: Storage, backup: Backup, current: Backup | 
   for (const [key, value] of Object.entries(backup.storage)) storage.setItem(key, value);
   const pending: PendingRestore = { created: backup.created, alerts: backup.alerts, paper: backup.paper, undoable: current !== null };
   storage.setItem(PENDING_KEY, JSON.stringify(pending));
-}
-
-export function takePendingRestore(storage: Storage): PendingRestore | null {
-  const raw = storage.getItem(PENDING_KEY);
-  storage.removeItem(PENDING_KEY);
-  if (!raw) return null;
-  try {
-    return JSON.parse(raw) as PendingRestore;
-  } catch {
-    return null;
-  }
 }
 
 export function undoBackup(storage: Storage): Backup | null {

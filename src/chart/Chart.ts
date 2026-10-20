@@ -73,8 +73,7 @@ import {
 import { PriceScale, TimeScale, clamp, logTicks, priceTicks, type ScaleMode } from './scales';
 import { volumeProfile, type VolumeProfile } from '../indicators/profile';
 import { alignCloses, mergeCandle } from './compare';
-import { atrBox, Renko } from './renko';
-import { Kagi, LineBreak, PointFigure, RangeBars, type BarBuilder } from './priceBars';
+import type { BarBuilder } from './priceBars';
 import { heikinAshi } from './transforms';
 import { darkTheme, type Theme } from './theme';
 
@@ -97,13 +96,8 @@ const BUILT = new Set<ChartType>(['renko', 'linebreak', 'range', 'kagi', 'pnf'])
 // Those sized by a price box (all but line break, which counts lines).
 export const BOXED = new Set<ChartType>(['renko', 'range', 'kagi', 'pnf']);
 
-function builderFor(type: ChartType, box: number): BarBuilder {
-  if (type === 'linebreak') return new LineBreak(3);
-  if (type === 'range') return new RangeBars(box);
-  if (type === 'kagi') return new Kagi(box);
-  if (type === 'pnf') return new PointFigure(box);
-  return new Renko(box);
-}
+// Loaded the first time a chart switches to one of the BUILT types, which few charts use.
+let priceBars: typeof import('./priceBars') | null = null;
 
 export interface ChartContextInfo {
   clientX: number;
@@ -273,6 +267,7 @@ export class Chart {
   private title = '';
   private precision = 2;
   private chartType: ChartType = 'candles';
+  private wantedType: ChartType = 'candles';
   private theme: Theme = darkTheme;
   private showVolume = true;
 
@@ -454,7 +449,7 @@ export class Chart {
 
   setData(candles: Candle[], context: ComputeContext) {
     this.raw = BUILT.has(this.chartType) ? candles.slice() : null;
-    this.candles = this.raw ? this.buildFrom(this.raw, this.renkoBox ?? atrBox(this.raw)) : candles.slice();
+    this.candles = this.raw ? this.buildFrom(this.raw, this.renkoBox ?? priceBars!.atrBox(this.raw)) : candles.slice();
     this.keyIndex = null;
     this.context = context;
     const last = candles[candles.length - 1];
@@ -489,7 +484,7 @@ export class Chart {
   }
 
   private buildFrom(raw: Candle[], box: number) {
-    const builder = (this.builder = builderFor(this.chartType, box));
+    const builder = (this.builder = priceBars!.builderFor(this.chartType, box));
     const out: Candle[] = [];
     for (let i = 0; i < raw.length - 1; i++) builder.step(raw[i], true, out);
     this.builtCommitted = out.length;
@@ -711,6 +706,18 @@ export class Chart {
   }
 
   setChartType(type: ChartType) {
+    this.wantedType = type;
+    if (BUILT.has(type) && !priceBars) {
+      // Until the builders arrive the chart keeps its current type; a failed load leaves it there.
+      void import('./priceBars').then(
+        (m) => {
+          priceBars = m;
+          if (this.wantedType === type) this.setChartType(type);
+        },
+        () => {},
+      );
+      return;
+    }
     const source = this.raw ?? this.candles;
     const rebuild = BUILT.has(type) || BUILT.has(this.chartType);
     this.chartType = type;
@@ -3478,7 +3485,7 @@ function toHexColor(color: string) {
 const AXIS_TAG_H = 18;
 
 export type ExtendedPhase = 'pre' | 'post' | 'overnight';
-const PHASE_LABELS: Record<ExtendedPhase, string> = { pre: 'Pre', post: 'Post', overnight: 'Night' };
+const PHASE_LABELS: Record<ExtendedPhase, string> = { pre: 'Pre', post: 'Post', overnight: 'Overnight' };
 const phaseColor = (theme: Theme, phase: ExtendedPhase) =>
   phase === 'pre' ? theme.preMarket : phase === 'post' ? theme.postMarket : theme.overnight;
 const sameStart = (a: Candle, b: Candle) => a.time === b.time && a.open === b.open;

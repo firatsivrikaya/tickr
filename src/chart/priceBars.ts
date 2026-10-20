@@ -1,4 +1,8 @@
 import type { Candle } from '../data/types';
+import type { ChartType } from './Chart';
+import { Renko } from './renko';
+
+export { atrBox } from './renko';
 
 // Charts whose bars come from price movement rather than time: each builder turns the feed's candles into its own
 // bars. `step(c, true, out)` advances by a closed candle and appends the bars it completed; `step(c, false, out)`
@@ -180,4 +184,12 @@ export class PointFigure implements BarBuilder {
     if (commit) Object.assign(this, { dir, lo, hi, time, volume });
     else if (dir !== 0) out.push(column(dir, lo, hi, time, volume));
   }
+}
+
+export function builderFor(type: ChartType, box: number): BarBuilder {
+  if (type === 'linebreak') return new LineBreak(3);
+  if (type === 'range') return new RangeBars(box);
+  if (type === 'kagi') return new Kagi(box);
+  if (type === 'pnf') return new PointFigure(box);
+  return new Renko(box);
 }

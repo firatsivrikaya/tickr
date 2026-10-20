@@ -1,8 +1,7 @@
 import type { StockStatus, WireAsset, WireBar, WireQuote, WireSession, WireTrade } from '../../shared/stocks';
 import { TradeAggregator } from './aggregate';
 import { serverStream, type ServerStream } from './serverStream';
-import type { ScreenerListener } from './screener';
-import { startStocksScreener } from './stocksScreener';
+import { startLoaded, type ScreenerListener } from './screener';
 import { newYorkTime } from './sessions';
 import { symbolId, tickerOf, type Market, type SymbolInfo } from './symbols';
 import {
@@ -56,7 +55,8 @@ export class StocksFeed implements DataFeed {
 
   screen(market: Market, onRows: ScreenerListener, onState?: (s: ConnectionState) => void) {
     if (market !== 'us') return null;
-    return startStocksScreener({ fetch: (url) => fetch(url), url: `${this.base}/screener` }, onRows, onState);
+    const deps = { fetch: (url: string) => fetch(url), url: `${this.base}/screener` };
+    return startLoaded(() => import('./stocksScreener').then(({ startStocksScreener }) => startStocksScreener.bind(null, deps)), onRows, onState);
   }
 
   async sessions(_symbol: string, from: number, to: number) {
