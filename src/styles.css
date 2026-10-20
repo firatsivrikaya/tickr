@@ -2334,6 +2334,14 @@ body.resizing-sidebar {
   flex: none;
 }
 
+/* The perpetual suffix stays when a long pair is cut short. */
+.wl-list .sym .perp {
+  flex: none;
+  margin-left: -6px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
 .wl-list .price,
 .wl-list .chg,
 .wl-list .pct {

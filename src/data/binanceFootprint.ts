@@ -15,12 +15,13 @@ export interface FootprintDeps {
   fetch: (url: string) => Promise<Response>;
   stream: (name: string, onMessage: (t: AggTrade) => void, onState?: (s: ConnectionState) => void) => () => void;
   rest: string;
+  // Pages of trades to fetch going back from now; the venue's request budget sets it.
+  pages?: number;
   setTimeout?: (fn: () => void, ms: number) => unknown;
   clearTimeout?: (id: unknown) => void;
 }
 
 const PAGE = 1000;
-// Pages fetched going back from now, at a weight of 4 each against Binance's 6000 a minute.
 const MAX_PAGES = 150;
 const PARALLEL = 3;
 // A longer gap in the live stream, after a long disconnect, starts the footprint over instead.
@@ -160,12 +161,13 @@ export function startFootprint(
     emit();
   };
 
+  const budget = deps.pages ?? MAX_PAGES;
   const backfill = async (gen: number) => {
     let pages = 0;
-    while (oldest > 0 && pages < MAX_PAGES && oldestTime >= since) {
+    while (oldest > 0 && pages < budget && oldestTime >= since) {
       const requests: Promise<AggTrade[]>[] = [];
       let hi = oldest;
-      for (let k = 0; k < PARALLEL && pages < MAX_PAGES && hi > 0; k++, pages++) {
+      for (let k = 0; k < PARALLEL && pages < budget && hi > 0; k++, pages++) {
         const lo = Math.max(0, hi - PAGE);
         requests.push(get({ fromId: lo, limit: hi - lo }));
         hi = lo;

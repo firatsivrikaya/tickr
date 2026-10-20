@@ -1,7 +1,7 @@
 import { newId } from '../chart/drawings';
 import { formatPrice, pricePrecision } from '../chart/format';
 import { indexInfo, indexNote, type IndexInfo } from '../data/indices';
-import { parseSymbol } from '../data/symbols';
+import { isPerpetual, pairOf, parseSymbol } from '../data/symbols';
 import type { DataFeed, Ticker } from '../data/types';
 import { loadFlags, saveFlags, type Flags, type WatchlistData } from '../store';
 import { copyText, showContextMenu, type MenuItem } from './contextMenu';
@@ -688,11 +688,16 @@ export class Watchlist {
     const { ticker, exchange, market } = parseSymbol(symbol);
     el.querySelector('.sym')!.innerHTML = '<span class="ticker"></span>';
     const index = indexInfo(symbol);
-    el.querySelector('.sym .ticker')!.textContent = index?.alias ?? ticker;
+    const perp = market === 'crypto' && isPerpetual(ticker);
+    el.querySelector('.sym .ticker')!.textContent = index?.alias ?? (perp ? pairOf(ticker) : ticker);
     if (index) {
       el.title = index.perp || index.etf
         ? `${index.name} · ${indexNote(index).toLowerCase()}, not the official ${OFFICIAL[index.kind]}`
         : `${index.name}: official ${index.monthly ? 'monthly' : 'daily'} data from FRED (Federal Reserve Bank of St. Louis)`;
+    }
+    if (perp) {
+      el.querySelector('.sym')!.append(Object.assign(document.createElement('span'), { className: 'perp', textContent: '.P' }));
+      el.title = `${pairOf(ticker)} perpetual futures`;
     }
     if (market === 'us') {
       const badge = Object.assign(document.createElement('span'), { className: 'badge', title: exchange });

@@ -1,5 +1,5 @@
 import type { WireQuote } from '../shared/stocks.ts';
-import { CRYPTO_EXCHANGE, symbolId, tickerOf } from '../src/data/symbols.ts';
+import { CRYPTO_EXCHANGE, isPerpetual, pairOf, perpetualTicker, symbolId, tickerOf } from '../src/data/symbols.ts';
 import type { Listener, StockHub } from './hub.ts';
 
 export type PriceListener = (symbol: string, price: number) => void;
@@ -18,25 +18,31 @@ interface MiniTicker {
 export class BinancePrices implements PriceSource {
   private readonly onPrice: PriceListener;
   private readonly url: string;
+  private readonly futuresUrl: string;
   private sockets: WebSocket[] = [];
   private timers: NodeJS.Timeout[] = [];
   private key = '';
 
-  constructor(onPrice: PriceListener, url = 'wss://stream.binance.com:9443') {
+  constructor(onPrice: PriceListener, url = 'wss://stream.binance.com:9443/stream', futuresUrl = 'wss://fstream.binance.com/market/stream') {
     this.onPrice = onPrice;
     this.url = url;
+    this.futuresUrl = futuresUrl;
   }
 
+  // Spot pairs and perpetuals (BTCUSDT.P) stream from different hosts.
   setSymbols(ids: string[]) {
-    const pairs = [...new Set(ids.map(tickerOf))].sort();
-    const key = pairs.join(',');
+    const tickers = [...new Set(ids.map(tickerOf))].sort();
+    const key = tickers.join(',');
     if (key === this.key) {
       return;
     }
     this.close();
     this.key = key;
-    for (let i = 0; i < pairs.length; i += STREAMS_PER_SOCKET) {
-      this.open(pairs.slice(i, i + STREAMS_PER_SOCKET), 0);
+    for (const perps of [false, true]) {
+      const pairs = tickers.filter((t) => isPerpetual(t) === perps).map(pairOf);
+      for (let i = 0; i < pairs.length; i += STREAMS_PER_SOCKET) {
+        this.open(pairs.slice(i, i + STREAMS_PER_SOCKET), perps, 0);
+      }
     }
   }
 
@@ -53,9 +59,9 @@ export class BinancePrices implements PriceSource {
     }
   }
 
-  private open(pairs: string[], attempt: number) {
+  private open(pairs: string[], perps: boolean, attempt: number) {
     const streams = pairs.map((p) => `${p.toLowerCase()}@miniTicker`).join('/');
-    const ws = new WebSocket(`${this.url}/stream?streams=${streams}`);
+    const ws = new WebSocket(`${perps ? this.futuresUrl : this.url}?streams=${streams}`);
     this.sockets.push(ws);
     let opened = false;
     ws.onopen = () => (opened = true);
@@ -63,7 +69,7 @@ export class BinancePrices implements PriceSource {
       const msg = JSON.parse(String(e.data)) as MiniTicker;
       const price = Number(msg.data?.c);
       if (msg.data?.s && Number.isFinite(price)) {
-        this.onPrice(symbolId(CRYPTO_EXCHANGE, msg.data.s), price);
+        this.onPrice(symbolId(CRYPTO_EXCHANGE, perps ? perpetualTicker(msg.data.s) : msg.data.s), price);
       }
     };
     ws.onclose = () => {
@@ -72,7 +78,7 @@ export class BinancePrices implements PriceSource {
       }
       this.sockets = this.sockets.filter((s) => s !== ws);
       const next = opened ? 0 : attempt + 1;
-      this.timers.push(setTimeout(() => this.open(pairs, next), Math.min(60_000, 1000 * 2 ** next)));
+      this.timers.push(setTimeout(() => this.open(pairs, perps, next), Math.min(60_000, 1000 * 2 ** next)));
     };
   }
 }
