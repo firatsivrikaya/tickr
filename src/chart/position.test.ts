@@ -1,16 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
-  bellAnchor,
   clampPosition,
   flipPosition,
-  handlesOf,
-  hitDrawing,
   moveDrawing,
   positionOutcome,
   positionStats,
   type DrawingView,
   type Position,
 } from './drawings';
+import { bellAnchor, handlesOf, hitDrawing } from './drawingRender';
 import { darkTheme } from './theme';
 
 const ctx = { font: '', measureText: (t: string) => ({ width: t.length * 7 }) } as unknown as CanvasRenderingContext2D;

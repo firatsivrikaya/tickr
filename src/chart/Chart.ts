@@ -22,21 +22,15 @@ import { intervalMs } from '../data/intervals';
 import { StudyRunner, type RunnerSeries } from '../indicators/runner';
 import { WorkerRunner, workersAvailable } from '../indicators/workerRunner';
 import {
-  bellAnchor,
-  channelOffsetAt,
   inkOn,
   isNote,
   isThreePoint,
   threePointKind,
   colorOf,
-  hitDrawing,
   moveDrawing,
   newId,
   offsetDrawing,
   positionOutcome,
-  renderBell,
-  renderDrawing,
-  textBox,
   textFont,
   withAlpha,
   type Drawing,
@@ -99,6 +93,9 @@ export const BOXED = new Set<ChartType>(['renko', 'range', 'kagi', 'pnf']);
 
 // Loaded the first time a chart switches to one of the BUILT types, which few charts use.
 let priceBars: typeof import('./priceBars') | null = null;
+// Drawing and hit-testing drawings, loaded with the first drawing or tool on any chart.
+let kit: typeof import('./drawingRender') | null = null;
+let kitLoad: Promise<unknown> | null = null;
 
 export interface ChartContextInfo {
   clientX: number;
@@ -299,6 +296,7 @@ export class Chart {
   private barClose: ((time: number) => number | null) | null = null;
   private countdownTimer: ReturnType<typeof setInterval> | undefined;
   private countdownShown = false;
+  private awaitingKit = false;
   private readonly reportedView = { from: NaN, to: NaN };
   private reportedCrosshair: number | null = null;
   private hoverHit: { drawing: Drawing; handle: Handle } | null = null;
@@ -934,6 +932,23 @@ export class Chart {
     this.invalidate();
   }
 
+  private drawingKit() {
+    if (kit || this.awaitingKit) return kit;
+    this.awaitingKit = true;
+    kitLoad ??= import('./drawingRender').then((m) => (kit = m));
+    kitLoad.then(
+      () => {
+        this.awaitingKit = false;
+        this.invalidate();
+      },
+      () => {
+        kitLoad = null;
+        this.awaitingKit = false;
+      },
+    );
+    return null;
+  }
+
   // When a bar closes, for the countdown under the latest price; null turns the countdown off.
   setBarClose(barClose: ((time: number) => number | null) | null) {
     this.barClose = barClose;
@@ -1024,6 +1039,7 @@ export class Chart {
     this.draftOrigin = null;
     this.draftStage = 0;
     this.canvas.style.cursor = tool === 'cursor' ? 'default' : 'crosshair';
+    if (tool !== 'cursor') this.drawingKit();
     this.callbacks.onToolChange?.(tool);
     this.invalidate();
   }
@@ -1107,8 +1123,9 @@ export class Chart {
 
   editText(id: string) {
     const d = this.drawings.find((x): x is Note => x.id === id && isNote(x));
-    if (!d) return;
-    const b = textBox(this.drawingView(), d);
+    const k = this.drawingKit();
+    if (!d || !k) return;
+    const b = k.textBox(this.drawingView(), d);
     void this.editor(d, b, d.text).then((text) => {
       if (text === null || text === d.text) return;
       if (!text.trim()) return this.deleteDrawing(id);
@@ -2555,7 +2572,7 @@ export class Chart {
 
   private bellAt(view: DrawingView, d: Drawing): [number, number] | null {
     const bell = this.bells.get(d.id);
-    const anchor = bell ? bellAnchor(view, d) : null;
+    const anchor = bell && kit ? kit.bellAnchor(view, d) : null;
     return anchor && bell?.price !== undefined ? [anchor[0], view.y(bell.price) - 12] : anchor;
   }
 
@@ -2566,19 +2583,21 @@ export class Chart {
       const bell = this.bells.get(d.id);
       const at = bell && this.bellAt(view, d);
       if (!bell || !at || at[1] < this.main.top || at[1] > this.main.top + this.main.height) continue;
-      renderBell(this.ctx, at[0], at[1], bell.active ? this.theme.alert : this.theme.textMuted, this.theme.background);
+      kit?.renderBell(this.ctx, at[0], at[1], bell.active ? this.theme.alert : this.theme.textMuted, this.theme.background);
     }
   }
 
   private drawDrawings() {
+    const k = this.drawings.length || this.transient || this.draft ? this.drawingKit() : null;
+    if (!k) return;
     const view = this.drawingView();
     for (const d of this.showDrawings ? this.drawings : []) {
       if (d.hidden) continue;
       const state = d.id === this.selectedId ? 'active' : this.hoverHit?.drawing.id === d.id ? 'hover' : 'normal';
-      renderDrawing(view, d, state);
+      k.renderDrawing(view, d, state);
     }
-    if (this.transient) renderDrawing(view, this.transient, 'normal');
-    if (this.draft) renderDrawing(view, this.draft, 'active');
+    if (this.transient) k.renderDrawing(view, this.transient, 'normal');
+    if (this.draft) k.renderDrawing(view, this.draft, 'active');
     if (this.showDrawings) this.drawBells(view);
   }
 
@@ -2978,11 +2997,11 @@ export class Chart {
   }
 
   private hitTest(x: number, y: number): { drawing: Drawing; handle: Handle } | null {
-    if (!this.showDrawings || y >= this.main.top + this.main.height || x >= this.plotW) return null;
+    if (!kit || !this.showDrawings || y >= this.main.top + this.main.height || x >= this.plotW) return null;
     const view = this.drawingView();
     for (let k = this.drawings.length - 1; k >= 0; k--) {
       if (this.drawings[k].hidden) continue;
-      const handle = hitDrawing(view, this.drawings[k], x, y);
+      const handle = kit.hitDrawing(view, this.drawings[k], x, y);
       if (handle) return { drawing: this.drawings[k], handle };
     }
     return null;
@@ -3059,7 +3078,9 @@ export class Chart {
           })
         : this.styled<TextNote>({ id: newId(), kind: 'text', t, p, text: '' });
     this.setTool('cursor');
-    const b = textBox(this.drawingView(), note);
+    const k = this.drawingKit();
+    if (!k) return;
+    const b = k.textBox(this.drawingView(), note);
     void this.editor(note, b, '').then((text) => {
       if (!text?.trim()) return;
       this.commitDrawing({ ...note, text });
@@ -3281,7 +3302,7 @@ export class Chart {
       if (this.draftStage === 2) [draft.t3, draft.p3] = [t, p];
       else [draft.t2, draft.p2, draft.t3, draft.p3] = [t, p, t, p];
     } else if (this.draftStage === 2) {
-      draft.offset = channelOffsetAt(this.drawingView(), draft, x, p);
+      if (kit) draft.offset = kit.channelOffsetAt(this.drawingView(), draft, x, p);
     } else {
       [draft.t2, draft.p2] = [t, p];
     }

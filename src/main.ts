@@ -2186,6 +2186,9 @@ const paperStarted = paperClient.start();
 void navigator.serviceWorker?.register('/sw.js').catch(() => {});
 if (panes.some((p) => usesScripts(p.settings.indicators))) void loadScripts();
 void Promise.all([alertsStarted, paperStarted]).then(finishRestore);
-// Symbol search is the first thing most visits open, so it loads as soon as the browser is idle.
+// Symbol search and drawing code are what most visits need next, so they load as soon as the browser is idle.
 const idle = window.requestIdleCallback ?? ((fn: () => void) => setTimeout(fn, 1500));
-idle(() => void symbolSearch.use(() => {}));
+idle(() => {
+  void symbolSearch.use(() => {});
+  void import('./chart/drawingRender').catch(() => {});
+});

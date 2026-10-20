@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  channelOffsetAt,
   FIB_EXTENSIONS,
   fibExtPrice,
-  hitDrawing,
   moveDrawing,
   offsetDrawing,
   type Drawing,
@@ -12,6 +10,7 @@ import {
   type ThreePoint,
   type TwoPoint,
 } from './drawings';
+import { channelOffsetAt, hitDrawing } from './drawingRender';
 import { darkTheme } from './theme';
 
 const ctx = { font: '', measureText: (t: string) => ({ width: t.length * 7 }) } as unknown as CanvasRenderingContext2D;
