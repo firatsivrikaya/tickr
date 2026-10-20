@@ -3015,12 +3015,13 @@ body.resizing-sidebar {
 }
 
 .lg-row:hover .lg-actions,
+.lg-row.focused .lg-actions,
 .lg-row:focus-within .lg-actions,
 .lg-row.hidden .lg-actions {
   display: inline-flex;
 }
 
-.lg-row.hidden:not(:hover, :focus-within) .lg-actions button:not([data-act='toggle']) {
+.lg-row.hidden:not(:hover, :focus-within, .focused) .lg-actions button:not([data-act='toggle']) {
   display: none;
 }
 

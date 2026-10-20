@@ -3640,6 +3640,7 @@ export class Chart {
     } else {
       this.hover = { x, y };
       this.keyIndex = null;
+      this.focusLegend(y);
     }
     const drag = this.drag;
     const n = this.candles.length;
@@ -3791,7 +3792,19 @@ export class Chart {
     this.invalidate();
   };
 
+  private focusLegend(y: number) {
+    const scale = y < this.plotH ? this.paneAt(y) : this.main;
+    let uid: string | null = null;
+    for (const s of this.subs) {
+      if (s.scale === scale) {
+        uid = s.ind.uid;
+      }
+    }
+    this.legend.focus(uid);
+  }
+
   private onPointerLeave = () => {
+    this.legend.focus(null);
     if (this.drag || this.touch.crosshair) {
       return;
     }

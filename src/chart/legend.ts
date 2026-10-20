@@ -41,6 +41,7 @@ export class Legend {
   private readonly fold: HTMLButtonElement;
   private readonly rows = new Map<string, RowElements>();
   private headerKey = '';
+  private focused: string | null = null;
   private foldKey = '';
   collapsed = false;
 
@@ -92,6 +93,20 @@ export class Legend {
     }
     this.headerKey = key;
     this.header.replaceChildren(...parts.map(span));
+  }
+
+  // The indicator whose pane the pointer is over shows its buttons, as hovering its row would.
+  focus(uid: string | null) {
+    if (uid === this.focused) {
+      return;
+    }
+    if (this.focused) {
+      this.rows.get(this.focused)?.el.classList.remove('focused');
+    }
+    this.focused = uid;
+    if (uid) {
+      this.rows.get(uid)?.el.classList.add('focused');
+    }
   }
 
   setRows(rows: LegendRow[]) {
