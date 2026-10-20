@@ -55,6 +55,8 @@ export class StockHub {
   private pollTimer: NodeJS.Timeout | undefined;
   private flushTimer: NodeJS.Timeout | undefined;
   private polling = false;
+  // A listener arrived during a poll, which asked for the symbols wanted before it.
+  private pollAgain = false;
   private lastError = '';
   problem: string | null = null;
 
@@ -187,7 +189,10 @@ export class StockHub {
   }
 
   private async poll() {
-    if (this.polling) return;
+    if (this.polling) {
+      this.pollAgain = true;
+      return;
+    }
     clearTimeout(this.pollTimer);
     const symbols = [...new Set([...this.listeners].flatMap((l) => [...l.watch]))];
     if (symbols.length === 0) return;
@@ -204,7 +209,10 @@ export class StockHub {
       this.warn(`snapshot poll failed: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       this.polling = false;
-      if (this.listeners.size) this.pollTimer = setTimeout(() => void this.poll(), pollInterval(symbols.length));
+      const again = this.pollAgain;
+      this.pollAgain = false;
+      if (again) void this.poll();
+      else if (this.listeners.size) this.pollTimer = setTimeout(() => void this.poll(), pollInterval(symbols.length));
     }
   }
 

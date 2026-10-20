@@ -173,3 +173,29 @@ describe('news text', () => {
     expect(plainText('&bogus; &#0;')).toBe('&bogus; &#0;');
   });
 });
+
+describe('watchlist prices', () => {
+  it('fetches a symbol asked for during a poll as soon as that poll ends', async () => {
+    const { StockHub } = await import('./hub.ts');
+    const asked: string[][] = [];
+    let release = () => {};
+    const client = {
+      quotes: vi.fn(async (symbols: string[]) => {
+        asked.push(symbols);
+        if (asked.length === 1) await new Promise<void>((r) => (release = r));
+        return symbols.map((s) => ({ s, p: 10, pc: 9 }));
+      }),
+      extendedPart: () => undefined,
+    };
+    const config = { keyId: 'k', secret: 's', feed: 'iex' as const, dataUrl: '', tradingUrl: '', streamUrl: '', streamLimit: 30 };
+    const hub = new StockHub(client as never, config);
+    hub.problem = 'no stream in tests';
+    const got: string[] = [];
+    hub.add({ chart: new Set(), watch: new Set(['AAPL']), send: () => {} });
+    hub.add({ chart: new Set(), watch: new Set(['SMH']), send: (_e, data) => got.push(...(data as { s: string }[]).map((q) => q.s)) });
+    release();
+    await vi.waitFor(() => expect(got).toContain('SMH'), { timeout: 1000 });
+    expect(asked).toEqual([['AAPL'], ['AAPL', 'SMH']]);
+    hub.close();
+  });
+});
