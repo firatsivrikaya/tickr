@@ -49,7 +49,7 @@ The left rail groups the tools; the small corner arrow on a button opens its gro
 - **Lines:** trend line, ray, extended line, arrow, parallel channel, pitchfork, horizontal line, horizontal ray, vertical line
 - **Shapes:** rectangle, ellipse, triangle, brush
 - **Fibonacci:** retracement, trend-based extension
-- **Measure:** measure (or Shift+drag), price range, date range, anchored VWAP
+- **Measure:** measure (or Shift+drag), price range, date range, fixed range volume profile (volume at each price for the bars you drag across, with its busiest price and value area), anchored VWAP
 - **Text:** text note, callout
 - **Positions:** long and short, with risk/reward and position sizing
 

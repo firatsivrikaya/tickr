@@ -1234,6 +1234,7 @@ const TOOL_GROUPS: Record<ToolGroup, Partial<Record<Tool, ToolInfo>>> = {
     measure: { label: 'Measure (or Shift+drag)', key: 'Alt+M', icon: '<path d="M8 2v12M5 5l3-3 3 3M5 11l3 3 3-3" />' },
     pricerange: { label: 'Price range', key: '', icon: '<path d="M8 4v10M5.5 6.5 8 4l2.5 2.5M3 2h10M3 14h10" />' },
     daterange: { label: 'Date range', key: '', icon: '<path d="M4 8h10M11.5 5.5 14 8l-2.5 2.5M2 3v10M14 3v10" />' },
+    vprofile: { label: 'Fixed range volume profile', key: '', icon: '<path d="M2 2v12M2 4h5M2 6.5h9M2 9h12M2 11.5h7" />' },
     avwap: { label: 'Anchored VWAP', key: '', icon: '<path d="M3 12c3-1 4-6.5 7-6.5s3 2 4 1.5" /><circle cx="2.4" cy="12.4" r="1.4" />' },
   },
   note: {

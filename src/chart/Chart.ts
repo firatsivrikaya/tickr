@@ -297,6 +297,7 @@ export class Chart {
   private events: MarketEvent[] = [];
   // Where each event marker was last drawn, for hovering.
   private eventSpots: { x: number; y: number; event: MarketEvent }[] = [];
+  private readonly rangeProfiles = new Map<string, VolumeProfile | null>();
   private countdownTimer: ReturnType<typeof setInterval> | undefined;
   private countdownShown = false;
   private awaitingKit = false;
@@ -2565,7 +2566,24 @@ export class Chart {
         return hit && { hit: hit.hit, time: this.candles[hit.index].time };
       },
       vwap: (time) => this.vwapLine(time),
+      profile: (t1, t2) => this.rangeProfile(t1, t2),
     };
+  }
+
+  // Fixed-range profiles, by range and by the bars in it, so panning reuses them and only a range reaching the
+  // forming bar is redone on a tick.
+  private rangeProfile(t1: number, t2: number) {
+    const n = this.candles.length;
+    const from = this.firstBarAt(Math.min(t1, t2));
+    const to = Math.min(n - 1, Math.floor(this.timeToIndex(Math.max(t1, t2)) + 1e-9));
+    if (from > to || to < 0) return null;
+    const last = this.candles[to];
+    const key = `${this.candles[from].time}|${last.time}|${to - from}${to === n - 1 ? `|${last.close}|${last.high}|${last.low}|${last.volume}` : ''}`;
+    if (this.rangeProfiles.has(key)) return this.rangeProfiles.get(key)!;
+    if (this.rangeProfiles.size > 64) this.rangeProfiles.clear();
+    const p = volumeProfile(this.candles, from, to, 24, 70);
+    this.rangeProfiles.set(key, p);
+    return p;
   }
 
   private vwapLine(time: number) {

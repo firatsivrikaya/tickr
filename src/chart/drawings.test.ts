@@ -27,6 +27,7 @@ const view: DrawingView = {
   span: () => '',
   outcome: () => null,
   vwap: () => null,
+  profile: () => null,
 };
 
 const channel: TwoPoint = { id: 'c', kind: 'channel', t1: 0, p1: 100, t2: 200, p2: 200, offset: 50 };
@@ -151,5 +152,26 @@ describe('callouts', () => {
     const tip = structuredClone(callout);
     moveDrawing(tip, callout, 'p1', 50, 120, (t) => t, 0);
     expect(tip).toMatchObject({ t: 50, p: 120, bt: 200, bp: 300 });
+  });
+});
+
+describe('fixed range volume profile', () => {
+  // Bars between t=100 and t=300 traded from 50 to 150, whatever height the range was dragged at.
+  const profiled: DrawingView = {
+    ...view,
+    profile: () => ({ low: 50, step: 25, up: [1, 2, 3, 4], down: [0, 1, 0, 1], poc: 3, valueLow: 1, valueHigh: 3 }),
+  };
+  const d: TwoPoint = { id: 'v', kind: 'vprofile', t1: 300, p1: 400, t2: 100, p2: 420 };
+
+  it('is selected anywhere over its bars’ prices, not where it was dragged', () => {
+    expect(hitDrawing(profiled, d, 200, 400)).toBe('body');
+    expect(hitDrawing(profiled, d, 200, 90)).toBeNull();
+    expect(hitDrawing(profiled, d, 350, 400)).toBeNull();
+    expect(hitDrawing(view, d, 200, 400)).toBeNull();
+  });
+
+  it('puts its handles at the middle of the profile', () => {
+    expect(hitDrawing(profiled, d, 100, 400)).toBe('p2');
+    expect(hitDrawing(profiled, d, 300, 400)).toBe('p1');
   });
 });

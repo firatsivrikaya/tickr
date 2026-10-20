@@ -105,8 +105,24 @@ function positionBox(v: DrawingView, d: Position) {
   return { left: Math.min(xa, xb), right: Math.max(xa, xb), yEntry: v.y(d.entry), yTarget: v.y(d.target), yStop: v.y(d.stop) };
 }
 
+// A fixed-range profile spans its bars' prices whatever height it was dragged to; its handles sit on its middle.
+function profileBox(v: DrawingView, d: TwoPoint) {
+  const p = v.profile(d.t1, d.t2);
+  if (!p) return null;
+  const [x1, x2] = [v.x(d.t1), v.x(d.t2)].sort((a, b) => a - b);
+  return { p, x1, x2, top: v.y(p.low + p.up.length * p.step), bottom: v.y(p.low) };
+}
+
 export function handlesOf(v: DrawingView, d: Drawing): [Handle, number, number][] {
   if (d.kind === 'hray') return [['p1', v.x(d.time), v.y(d.price)]];
+  if (d.kind === 'vprofile') {
+    const b = profileBox(v, d);
+    const y = b ? (b.top + b.bottom) / 2 : v.y(d.p1);
+    return [
+      ['p1', v.x(d.t1), y],
+      ['p2', v.x(d.t2), y],
+    ];
+  }
   if (d.kind === 'callout') return [['p1', v.x(d.t), v.y(d.p)]];
   if (d.kind === 'avwap') {
     const line = v.vwap(d.time);
@@ -178,6 +194,10 @@ export function hitDrawing(v: DrawingView, d: Drawing, x: number, y: number): Ha
     return line && nearPath(x, y, line.x, line.y, line.from, line.to) ? 'body' : null;
   }
   if (isThreePoint(d)) return hitThreePoint(v, d, x, y) ? 'body' : null;
+  if (d.kind === 'vprofile') {
+    const b = profileBox(v, d);
+    return b && x >= b.x1 && x <= b.x2 && y >= b.top && y <= b.bottom ? 'body' : null;
+  }
   if (isPosition(d)) {
     const b = positionBox(v, d);
     const top = Math.min(b.yTarget, b.yStop);
@@ -286,6 +306,8 @@ export function renderDrawing(v: DrawingView, d: Drawing, state: 'normal' | 'hov
     ctx.stroke();
   } else if (d.kind === 'pricerange' || d.kind === 'daterange') {
     renderRange(v, d, color);
+  } else if (d.kind === 'vprofile') {
+    renderProfile(v, d);
   } else if (d.kind === 'fib') {
     renderFib(v, d);
   } else if (d.kind === 'measure') {
@@ -387,6 +409,41 @@ function renderFibExt(v: DrawingView, d: ThreePoint) {
 }
 
 // A price range measures only the move between the two prices, a date range only the bars and time between them.
+// Rows grow right from the range's start, up to 70% of its width: value-area rows stronger, the busiest price (POC)
+// as a line across the range.
+function renderProfile(v: DrawingView, d: TwoPoint) {
+  const b = profileBox(v, d);
+  if (!b) return;
+  const { ctx, theme } = v;
+  const { p, x1, x2 } = b;
+  let max = 0;
+  for (let r = 0; r < p.up.length; r++) max = Math.max(max, p.up[r] + p.down[r]);
+  if (!(max > 0)) return;
+  ctx.fillStyle = withAlpha(theme.drawing, 0.05);
+  ctx.fillRect(x1, b.top, x2 - x1, b.bottom - b.top);
+  const width = Math.max(20, (x2 - x1) * 0.7);
+  const colors = [withAlpha(theme.up, 0.25), withAlpha(theme.down, 0.25), withAlpha(theme.up, 0.55), withAlpha(theme.down, 0.55)];
+  for (let r = 0; r < p.up.length; r++) {
+    const top = v.y(p.low + (r + 1) * p.step);
+    const height = v.y(p.low + r * p.step) - top;
+    const h = Math.max(1, height > 3 ? height - 1 : height);
+    const inValue = r >= p.valueLow && r <= p.valueHigh ? 2 : 0;
+    const upW = (width * p.up[r]) / max;
+    ctx.fillStyle = colors[inValue];
+    ctx.fillRect(x1, top, upW, h);
+    ctx.fillStyle = colors[inValue + 1];
+    ctx.fillRect(x1 + upW, top, (width * p.down[r]) / max, h);
+  }
+  const y = Math.round(v.y(p.low + (p.poc + 0.5) * p.step)) + 0.5;
+  ctx.strokeStyle = theme.alert;
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.moveTo(x1, y);
+  ctx.lineTo(x2, y);
+  ctx.stroke();
+}
+
 function renderRange(v: DrawingView, d: TwoPoint, color: string) {
   const { ctx } = v;
   const { x1, y1, x2, y2 } = corners(v, d);

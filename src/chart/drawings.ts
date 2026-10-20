@@ -1,3 +1,4 @@
+import type { VolumeProfile } from '../indicators/profile';
 import type { Theme } from './theme';
 import { FONT_FAMILY } from './fonts';
 
@@ -27,6 +28,7 @@ export type TwoPointKind =
   | 'measure'
   | 'pricerange'
   | 'daterange'
+  | 'vprofile'
   | 'channel';
 
 export type TwoPoint = Common & { kind: TwoPointKind; t1: number; p1: number; t2: number; p2: number; offset?: number };
@@ -95,7 +97,7 @@ export const threePointKind = (kind: string): kind is ThreePointKind =>
 export const isPosition = (d: Drawing): d is Position => d.kind === 'long' || d.kind === 'short';
 export const isNote = (d: Drawing): d is Note => d.kind === 'text' || d.kind === 'callout';
 
-export const styleable = (kind: DrawingKind) => kind !== 'measure' && kind !== 'long' && kind !== 'short';
+export const styleable = (kind: DrawingKind) => kind !== 'measure' && kind !== 'long' && kind !== 'short' && kind !== 'vprofile';
 
 export interface PositionStats {
   reward: number;
@@ -165,6 +167,8 @@ export interface DrawingView {
   outcome(d: Position): { hit: 'target' | 'stop'; time: number } | null;
   // The anchored VWAP from the first bar at or after `time`, over the bars [from, to] on screen.
   vwap(time: number): { start: number; from: number; to: number; x(i: number): number; y(i: number): number } | null;
+  // The volume profile of the bars between two times.
+  profile(t1: number, t2: number): VolumeProfile | null;
 }
 
 export function distToSegment(px: number, py: number, x1: number, y1: number, x2: number, y2: number) {
