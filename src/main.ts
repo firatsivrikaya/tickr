@@ -20,6 +20,7 @@ import {
 import { formatDuration, formatPrice, pricePrecision } from './chart/format';
 import type { LegendAction } from './chart/legend';
 import { darkTheme, lightTheme } from './chart/theme';
+import { setFontFamily, SYSTEM_FONTS } from './chart/fonts';
 import type { ZonePreference } from './chart/timeZone';
 import { CandleCache } from './data/candleCache';
 import { createFeeds } from './data/feeds';
@@ -1487,6 +1488,34 @@ function followDrawings(symbol: string, drawings: Drawing[]) {
   if (changed) setAlerts(next);
 }
 
+function applyFont() {
+  const inter = settings.font !== 'system';
+  document.documentElement.dataset.font = settings.font;
+  setFontFamily(inter ? `Inter, ${SYSTEM_FONTS}` : SYSTEM_FONTS);
+  for (const p of panes) p.chart.refreshFonts();
+  // Canvases draw with whatever is loaded; once Inter arrives they're drawn again with it.
+  if (inter) void document.fonts?.load('11px Inter').then(() => panes.forEach((p) => p.chart.refreshFonts()), () => {});
+}
+
+const fontItem = (): MenuItem => ({
+  label: 'Font',
+  submenu: () =>
+    (
+      [
+        ['inter', 'Inter'],
+        ['system', 'System font'],
+      ] as const
+    ).map(([font, label]) => ({
+      label,
+      checked: settings.font === font,
+      action: () => {
+        settings.font = font;
+        persist();
+        applyFont();
+      },
+    })),
+});
+
 function applyTheme() {
   document.documentElement.dataset.theme = settings.theme;
   for (const p of panes) p.chart.setTheme(settings.theme === 'dark' ? darkTheme : lightTheme);
@@ -1968,6 +1997,7 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
       for (const p of panes) p.setCountdown(settings.countdown);
     },
   });
+  items.push(fontItem());
   if (panes.length > 1) items.push({ label: 'Close chart', action: () => closePane(pane) });
   items.push({ label: 'Command palette…', hint: 'Ctrl+K', action: () => void palette.use((p) => p.open()) });
   items.push({ label: 'Keyboard shortcuts', hint: '?', action: () => shortcutsEl.showModal() });
@@ -2130,6 +2160,7 @@ window.addEventListener('keydown', (e) => {
 
 document.documentElement.dataset.theme = settings.theme;
 applySidebar();
+applyFont();
 buildPanes();
 if (linkedSymbol && !linkedSymbol.includes(':')) void openLinkedTicker(linkedSymbol);
 applyMagnet();

@@ -76,6 +76,7 @@ import { alignCloses, mergeCandle } from './compare';
 import type { BarBuilder } from './priceBars';
 import { heikinAshi } from './transforms';
 import { darkTheme, type Theme } from './theme';
+import { FONT, FONT_BOLD, FONT_FAMILY } from './fonts';
 
 export type ChartType =
   | 'candles'
@@ -210,9 +211,6 @@ type Region = { kind: 'plot'; scale: PriceScale } | { kind: 'priceAxis'; scale: 
 const COMPACT_LEGEND_WIDTH = 480;
 const DAY_MS = 86_400_000;
 const TIME_AXIS_H = 28;
-const FONT_FAMILY = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
-const FONT = `11px ${FONT_FAMILY}`;
-const FONT_BOLD = `600 12px ${FONT_FAMILY}`;
 // The alpha of a #rrggbbaa colour, 1 for anything else.
 const parseAlpha = (color: string) => (color.length === 9 && color[0] === '#' ? parseInt(color.slice(7), 16) / 255 : 1);
 
@@ -1246,6 +1244,12 @@ export class Chart {
     const from = Math.floor(this.time.index(0)) - offset - 1;
     const to = Math.ceil(this.time.rightIndex) - offset + 1;
     return [Math.max(0, from), Math.min(n - 1, to)];
+  }
+
+  // The app's font changed, or finished loading: canvases only pick it up when redrawn.
+  refreshFonts() {
+    this.invalidate();
+    this.invalidateOverlay();
   }
 
   private invalidate() {
