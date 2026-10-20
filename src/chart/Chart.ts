@@ -109,6 +109,10 @@ let footprintKit: typeof import('./footprint') | null = null;
 const MAX_SPACING = 80;
 const FOOTPRINT_MAX_SPACING = 240;
 const FOOTPRINT_SPACING = 90;
+const DEFAULT_SPACING = 6;
+// Room under the candles: clear of the volume bars (the bottom 18%) when they show, as on TradingView.
+const MARGIN_OVER_VOLUME = 0.22;
+const MARGIN_BOTTOM = 0.1;
 const STUDIES_RETRY_MS = 5000;
 const COLLAPSED_SUB_H = 24;
 
@@ -296,7 +300,7 @@ export class Chart {
   private showVolume = true;
 
   private readonly time = new TimeScale();
-  private readonly main = new PriceScale(0.1, 0.14);
+  private readonly main = new PriceScale(0.12, 0.22);
   private overlays: ActiveIndicator[] = [];
   private subs: SubPane[] = [];
 
@@ -1637,7 +1641,7 @@ export class Chart {
   }
 
   resetView() {
-    this.time.barSpacing = this.chartType === 'footprint' ? FOOTPRINT_SPACING : 8;
+    this.time.barSpacing = this.chartType === 'footprint' ? FOOTPRINT_SPACING : DEFAULT_SPACING;
     this.time.scrollToEnd(this.candles.length);
     this.main.auto = true;
     for (const s of this.subs) {
@@ -1740,6 +1744,7 @@ export class Chart {
 
   private autoscale(from: number, to: number) {
     const c = this.bars();
+    this.main.setMarginBottom(this.showVolume && !this.footprintShown() ? MARGIN_OVER_VOLUME : MARGIN_BOTTOM);
     if (this.main.auto) {
       const closeOnly = this.chartType === 'line' || this.chartType === 'area' || this.chartType === 'baseline';
       let lo = Infinity;

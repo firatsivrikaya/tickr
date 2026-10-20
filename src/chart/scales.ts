@@ -2,11 +2,12 @@ export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.ma
 
 export class TimeScale {
   width = 0;
-  barSpacing = 8;
+  // TradingView's defaults: 6 px a bar and ten bars of room past the last.
+  barSpacing = 6;
   rightIndex = 0;
   readonly minSpacing = 0.5;
   maxSpacing = 80;
-  readonly rightMargin = 6;
+  readonly rightMargin = 10;
 
   x(i: number) {
     return this.width - (this.rightIndex - i) * this.barSpacing;
@@ -78,6 +79,10 @@ export class PriceScale {
     const lo = this.unit(this.min);
     const hi = this.unit(this.max);
     return this.fromUnit(hi - ((y - this.top) / this.height) * (hi - lo));
+  }
+
+  setMarginBottom(margin: number) {
+    this.marginBottom = margin;
   }
 
   fit(lo: number, hi: number) {

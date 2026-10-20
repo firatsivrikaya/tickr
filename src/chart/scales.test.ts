@@ -20,14 +20,14 @@ describe('TimeScale', () => {
     const before = t.index(300);
     t.zoom(2, 300);
     expect(t.index(300)).toBeCloseTo(before);
-    expect(t.barSpacing).toBe(16);
+    expect(t.barSpacing).toBe(12);
   });
 
   it('leaves a few bars of room past the last one, but at most a tenth of the width', () => {
     const t = new TimeScale();
     t.width = 800;
     t.scrollToEnd(100);
-    expect(t.rightIndex).toBe(105);
+    expect(t.rightIndex).toBe(109);
     t.barSpacing = 90;
     t.scrollToEnd(100);
     expect(t.width - t.x(99)).toBeCloseTo(80);
