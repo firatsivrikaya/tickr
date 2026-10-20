@@ -132,3 +132,45 @@ export function inSession(time: number, session: string, zone: string) {
   }
   return false;
 }
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const PATTERN = /'[^']*'|y+|M+|d+|E+|H+|h+|m+|s+|S+|a|Z/g;
+
+// The instant on the zone's wall clock, written with Java date pattern letters as str.format_time takes them.
+export function formatTime(time: number, pattern: string, zone: string) {
+  const offset = zoneOffset(time, zone);
+  const d = new Date(time + offset);
+  const pad = (n: number, width: number) => String(n).padStart(width, '0');
+  return pattern.replace(PATTERN, (t) => {
+    const n = t.length;
+    switch (t[0]) {
+      case "'":
+        return t.length === 2 ? "'" : t.slice(1, -1);
+      case 'y':
+        return n === 2 ? pad(d.getUTCFullYear() % 100, 2) : pad(d.getUTCFullYear(), n);
+      case 'M':
+        return n >= 4 ? MONTHS[d.getUTCMonth()] : n === 3 ? MONTHS[d.getUTCMonth()].slice(0, 3) : pad(d.getUTCMonth() + 1, n);
+      case 'd':
+        return pad(d.getUTCDate(), n);
+      case 'E':
+        return n >= 4 ? DAYS[d.getUTCDay()] : DAYS[d.getUTCDay()].slice(0, 3);
+      case 'H':
+        return pad(d.getUTCHours(), n);
+      case 'h':
+        return pad(d.getUTCHours() % 12 || 12, n);
+      case 'm':
+        return pad(d.getUTCMinutes(), n);
+      case 's':
+        return pad(d.getUTCSeconds(), n);
+      case 'S':
+        return pad(d.getUTCMilliseconds(), 3).slice(0, n);
+      case 'a':
+        return d.getUTCHours() < 12 ? 'AM' : 'PM';
+      default: {
+        const minutes = Math.round(offset / 60_000);
+        return `${minutes < 0 ? '-' : '+'}${pad(Math.floor(Math.abs(minutes) / 60), 2)}${pad(Math.abs(minutes) % 60, 2)}`;
+      }
+    }
+  });
+}

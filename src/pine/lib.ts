@@ -5,7 +5,7 @@ import { BOX, CHART_POINT, LABEL, LINE, TABLE } from './drawings.ts';
 import { STRATEGY, STRATEGY_VALUES } from './strategy.ts';
 import { parseTimeframe } from './timeframes.ts';
 import { TA, TA_VALUES } from './ta.ts';
-import { exchangeZone, fromWallClock, inSession, parseDate, wallClock } from './zones.ts';
+import { exchangeZone, formatTime, fromWallClock, inSession, parseDate, wallClock } from './zones.ts';
 import {
   NA,
   PALETTE,
@@ -415,6 +415,12 @@ const STR: Record<string, Builtin> = {
     required: 1,
   }),
   format: { params: ['formatString', 'arg0'], variadic: true, required: 1, pure: (a) => format(String(a[0]), a.slice(1)) },
+  format_time: fn(
+    ['time', 'format', 'timezone'],
+    (a, rt) =>
+      isNa(a[0]) ? NA : formatTime(num(a[0]), typeof a[1] === 'string' ? a[1] : "yyyy-MM-dd'T'HH:mm:ssZ", zoneArg(rt, a[2])),
+    { required: 1 },
+  ),
   length: str1((s) => s.length),
   upper: str1((s) => s.toUpperCase()),
   lower: str1((s) => s.toLowerCase()),
@@ -551,6 +557,7 @@ export const FUNCTIONS: Record<string, Builtin> = {
     },
     { required: 0 },
   ),
+  'timeframe.from_seconds': fn(['seconds'], (a) => (isNa(a[0]) ? NA : timeframePeriod(num(a[0]) * 1000))),
   'timeframe.change': site(['timeframe'], () => ({ key: NaN }), (_, rt, s) => {
     const k = rt.ctx.sessionOf(rt.bar.time);
     const changed = k !== s.key;
@@ -622,6 +629,8 @@ export const VALUES: Record<string, BuiltinValue> = {
   'syminfo.timezone': series(exchangeZone),
   'syminfo.session': constant('regular'),
   'syminfo.type': constant(''),
+  'syminfo.root': constant(''),
+  'syminfo.volumetype': constant('base'),
   'timeframe.period': series((rt) => timeframePeriod(rt.ctx.intervalMs)),
   'timeframe.main_period': series((rt) => timeframePeriod(rt.ctx.intervalMs)),
   'timeframe.multiplier': series((rt) => Number.parseInt(timeframePeriod(rt.ctx.intervalMs), 10) || 1),
@@ -632,6 +641,7 @@ export const VALUES: Record<string, BuiltinValue> = {
   'timeframe.isweekly': series((rt) => rt.ctx.intervalMs >= 604_800_000 && rt.ctx.intervalMs < 2_419_200_000),
   'timeframe.ismonthly': series((rt) => rt.ctx.intervalMs >= 2_419_200_000),
   'timeframe.isdwm': series((rt) => rt.ctx.intervalMs >= 86_400_000),
+  'timeframe.isticks': constant(false),
   'math.pi': constant(Math.PI),
   'math.e': constant(Math.E),
   'math.phi': constant((1 + Math.sqrt(5)) / 2),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { utcDay } from '../data/sessions';
-import { fromWallClock, inSession, parseDate, wallClock, zoneOffset } from './zones.ts';
+import { formatTime, fromWallClock, inSession, parseDate, wallClock, zoneOffset } from './zones.ts';
 import { closes, run, script } from './testkit.ts';
 
 const NY = 'America/New_York';
@@ -22,6 +22,13 @@ describe('time zones', () => {
     expect(parseDate('2024-01-01')).toBe(at('2024-01-01T00:00:00Z'));
     expect(parseDate('20 Feb 2020 15:30 +0200')).toBe(at('2020-02-20T13:30:00Z'));
     expect(parseDate('Feb 20 2020 15:30')).toBe(at('2020-02-20T15:30:00Z'));
+  });
+
+  it('formats times with Java date patterns on the zone\'s clock', () => {
+    const t = at('2026-10-19T13:05:09Z');
+    expect(formatTime(t, "yyyy-MM-dd'T'HH:mm:ssZ", NY)).toBe('2026-10-19T09:05:09-0400');
+    expect(formatTime(t, 'EEE dd MMM yy, hh:mm a', 'UTC')).toBe('Mon 19 Oct 26, 01:05 PM');
+    expect(formatTime(t, "EEEE MMMM d 'at' H", 'UTC+3')).toBe('Monday October 19 at 16');
   });
 
   it('matches sessions on the wall clock, overnight and by day', () => {
@@ -57,6 +64,11 @@ describe('Pine dates', () => {
     const [exchange, given] = run(ts, hours('2026-10-19T13:00:00Z', 1), undefined, nyCtx).series.map((s) => s.values[0]);
     expect(exchange).toBe(at('2026-10-19T13:30:00Z'));
     expect(given).toBe(at('2026-10-19T09:30:00Z'));
+  });
+
+  it('names a timeframe from seconds', () => {
+    const def = script(`${V6}plot(timeframe.from_seconds(3600) == "60" and timeframe.from_seconds(86400) == "1D" and str.format_time(0, "yyyy", "UTC") == "1970" ? 1 : 0)`).def('f');
+    expect(run(def, hours('2026-10-19T13:00:00Z', 1)).series[0].values[0]).toBe(1);
   });
 
   it('takes a date string as a constant input default', () => {

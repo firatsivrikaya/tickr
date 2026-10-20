@@ -1247,9 +1247,6 @@ class Compiler {
       if (user) {
         return this.userCall(user, name, e, scope);
       }
-      if (scope.lookup(name)) {
-        return fail(`'${name}' is not a function`, e.pos);
-      }
     }
     const points = POINT_FORMS[name];
     if (points && e.args[0] && this.isPoint(e.args[0], scope)) {
@@ -1261,7 +1258,7 @@ class Compiler {
     }
     const resolved = this.resolve(name);
     if (!resolved) {
-      return fail(`Unknown function '${name}'`, e.pos);
+      return fail(scope.lookup(name) ? `'${name}' is not a function` : `Unknown function '${name}'`, e.pos);
     }
     return this.builtinCall(resolved, FUNCTIONS[resolved], e, scope);
   }

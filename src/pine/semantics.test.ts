@@ -87,6 +87,10 @@ plot(smooth(high))
     expect(before.slice(0, 3)).toEqual([NaN, 2, 4]);
   });
 
+  it('calls a built-in function even with a variable of the same name in scope', () => {
+    expect(one('max = 0.0\nmax := math.max(max, close)\nplot(max(max, 3))', bars)[0]).toBe(3);
+  });
+
   it('names functions apart from variables', () => {
     expect(one('ma(x, n) => ta.sma(x, n)\nma = ma(close, 2)\nplot(ma)', bars, V6).slice(0, 3)).toEqual([NaN, 1.5, 2.5]);
     const method = 'type S\n    float c\nmethod close(S s) => s.c\ns = S.new(7)\nplot(close + s.close())';
