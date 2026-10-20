@@ -189,6 +189,7 @@ export class SeasonalsDialog {
         return (
           `<li data-year="${yr.year}" class="${this.hidden.has(yr.year) ? 'off' : ''}" title="Show or hide ${yr.year}">` +
           `<span class="ss-swatch" style="background:${colorOf(yr.year)}"></span>${yr.year}` +
+          (yr.year % 4 === 0 ? '<span class="ss-tag" title="US presidential election year">Election</span>' : '') +
           `<span class="ss-value ${v === undefined ? '' : v >= 0 ? 'up' : 'down'}">${v === undefined ? '—' : escapeHtml(percent(v))}</span></li>`
         );
       })

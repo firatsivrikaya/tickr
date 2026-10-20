@@ -30,6 +30,7 @@ export interface ScreenerOptions {
   watchlistMenu(symbol: string): MenuItem[];
   // Bars for checking indicator rules; a background request the source may decline when busy.
   candles(symbol: string, interval: Interval, limit: number): Promise<Candle[]>;
+  openHeatmap(market: Market): void;
 }
 
 interface Prefs extends ScreenerQuery {
@@ -162,6 +163,7 @@ export class Screener {
     this.empty = root.querySelector('.sc-empty')!;
     this.retry = root.querySelector('.sc-retry')!;
     this.retry.addEventListener('click', () => this.restart());
+    root.querySelector('.sc-heatmap')!.addEventListener('click', () => this.opts.openHeatmap(this.prefs.market));
 
     const market = root.querySelector<HTMLSelectElement>('.sc-market')!;
     market.value = this.prefs.market;

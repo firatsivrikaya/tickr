@@ -30,7 +30,7 @@ import { hashScript } from '../shared/scripts';
 import type { Ticker } from './data/types';
 import { extendedQuote, marketState } from './data/marketHours';
 import { intervalLabel, intervalMs, intervalName, parseInterval, type Interval } from './data/intervals';
-import { INDEX_EXCHANGE, parseSymbol, qualify, symbolId } from './data/symbols';
+import { INDEX_EXCHANGE, parseSymbol, qualify, symbolId, type Market } from './data/symbols';
 import {
   INDICATORS,
   defaultParams,
@@ -1910,8 +1910,22 @@ const screener = lazy(async () => {
     },
     watchlistMenu: (s) => [watchlist.menuFor(s), watchlist.flagMenu(s)],
     candles: (symbol, interval, limit) => feed.fetchCandles(symbol, interval, { limit, background: true, regularHours: true }),
+    openHeatmap,
   });
 }, loadFailed);
+
+const heatmap = lazy(
+  async () =>
+    new (await import('./ui/heatmap')).HeatmapDialog({
+      start: (market, onRows, onState) => feed.screen?.(market, onRows, onState) ?? null,
+      onSelect: selectSymbol,
+    }),
+  loadFailed,
+);
+
+function openHeatmap(market: Market) {
+  void heatmap.use((d) => d.open(market === 'us' ? 'us' : 'crypto'));
+}
 
 const DRAWING_NAMES: Partial<Record<Tool, string>> = { long: 'Long position', short: 'Short position' };
 
@@ -2531,6 +2545,7 @@ function paletteCommands(query: string): Command[] {
   tab('Watchlist', 'watch');
   tab('Alerts', 'alerts');
   tab('Screener', 'screen');
+  add('Show', 'Market heatmap', () => openHeatmap(parseSymbol(pane.symbol).market), undefined, 'crypto stocks treemap');
   tab('Objects on the chart', 'objects');
   tab('Data window', 'data');
   tab('Paper trading', 'trade');
