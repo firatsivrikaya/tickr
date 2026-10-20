@@ -88,11 +88,22 @@ export function drawFootprints(
   for (let i = from; i <= to; i++) {
     const c = bars[i];
     const levels = fp.bars.get(c.time);
-    if (!levels || c.time <= fp.from) {
+    if (!levels || c.time < fp.from) {
       continue;
     }
-    scanLow = Math.floor(Math.round(c.low / fp.step) / scanMultiple);
-    scanRows = Math.min(MAX_ROWS, Math.floor(Math.round(c.high / fp.step) / scanMultiple) - scanLow + 1);
+    let lowLevel = Math.round(c.low / fp.step);
+    let highLevel = Math.round(c.high / fp.step);
+    // The bar the fetched trades start part way through shows only the prices those trades reached.
+    if (c.time === fp.from && fp.start > c.time) {
+      lowLevel = Infinity;
+      highLevel = -Infinity;
+      for (const level of levels.keys()) {
+        lowLevel = Math.min(lowLevel, level);
+        highLevel = Math.max(highLevel, level);
+      }
+    }
+    scanLow = Math.floor(lowLevel / scanMultiple);
+    scanRows = Math.min(MAX_ROWS, Math.floor(highLevel / scanMultiple) - scanLow + 1);
     buys.fill(0, 0, scanRows);
     sells.fill(0, 0, scanRows);
     levels.forEach(accumulate);

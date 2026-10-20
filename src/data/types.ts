@@ -101,8 +101,12 @@ export interface Footprint {
   step: number;
   // By bar open time, then by level: volume bought at the ask and sold at the bid.
   bars: Map<number, Map<number, [buy: number, sell: number]>>;
-  // The first bar whose trades are all in; older bars are missing some or all of theirs.
+  // The bar the oldest trade counted falls in: it and later bars have footprints, the first of them possibly partial.
   from: number;
+  // When the oldest trade counted happened; -Infinity once the whole history is in.
+  start: number;
+  // Still paging back through older trades.
+  loading: boolean;
 }
 
 // A position the exchange closed out: `long` when a long was liquidated, which sells into the market.

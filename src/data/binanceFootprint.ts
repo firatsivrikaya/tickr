@@ -71,7 +71,7 @@ export function startFootprint(
 ) {
   const later = deps.setTimeout ?? ((fn, ms) => setTimeout(fn, ms));
   const cancel = deps.clearTimeout ?? ((id) => clearTimeout(id as ReturnType<typeof setTimeout>));
-  const fp: Footprint = { step: 0, bars: new Map(), from: Infinity };
+  const fp: Footprint = { step: 0, bars: new Map(), from: Infinity, start: Infinity, loading: true };
   let closed = false;
   let ready = false;
   let buffered: AggTrade[] = [];
@@ -141,6 +141,7 @@ export function startFootprint(
     oldest = trades[0].a;
     oldestTime = trades[0].T;
     fp.from = oldest === 0 ? -Infinity : periodStart(oldestTime, interval, UTC_CALENDAR);
+    fp.start = oldest === 0 ? -Infinity : oldestTime;
   };
 
   const fillGap = async (from: number, to: number, gen: number) => {
@@ -190,8 +191,11 @@ export function startFootprint(
         hi = lo;
       }
       const results = await Promise.all(requests).catch(() => null);
-      if (closed || gen !== generation || !results) {
+      if (closed || gen !== generation) {
         return;
+      }
+      if (!results) {
+        break;
       }
       for (const page of results) {
         page.forEach(add);
@@ -199,6 +203,8 @@ export function startFootprint(
       reachedBack(results[results.length - 1]);
       emit();
     }
+    fp.loading = false;
+    emit();
   };
 
   const init = async () => {
@@ -215,6 +221,7 @@ export function startFootprint(
       reachedBack(page);
       if (!last) {
         fp.from = -Infinity;
+        fp.start = -Infinity;
       }
       ready = true;
       const waiting = buffered;
@@ -235,6 +242,8 @@ export function startFootprint(
     generation++;
     fp.bars = new Map();
     fp.from = Infinity;
+    fp.start = Infinity;
+    fp.loading = true;
     ready = false;
     buffered = [];
     newest = -1;

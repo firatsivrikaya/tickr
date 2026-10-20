@@ -102,6 +102,8 @@ describe('startFootprint', () => {
     // 5000 trades span 500 s. The newest page reaches back to trade 4000 (400 s in), after T0 + 6 min, so three more
     // pages go out at once and reach trade 1000 (100 s in); the bar holding it is the partial one.
     expect(fp!.from).toBe(T0 + MINUTE);
+    expect(fp!.loading).toBe(false);
+    expect(fp!.start).toBe(T0 + 100_000);
     expect(ex.requests).toHaveLength(4);
     expect(totals(fp!).buy + totals(fp!).sell).toBe(4000);
     stop();

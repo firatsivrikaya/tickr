@@ -233,6 +233,7 @@ type Region = { kind: 'plot'; scale: PriceScale } | { kind: 'priceAxis'; scale: 
 // Below this plot width the full OHLC line wraps over the candles, so the legend keeps only close and change.
 const COMPACT_LEGEND_WIDTH = 480;
 const DAY_MS = 86_400_000;
+const MINUTE_MS = 60_000;
 // A session narrower than this on screen shows no profile: its rows would be slivers.
 const MIN_SESSION_PROFILE_PX = 24;
 const TIME_AXIS_H = 28;
@@ -2197,7 +2198,7 @@ export class Chart {
       footprintKit!.drawFootprints(this.ctx, fp!, this.candles, from, to, this.time, this.main, this.theme);
     }
     this.drawCandles(from, to, wide ? fp : null);
-    const note = this.footprintNote || (wide || !fp ? '' : 'Zoom in to see the volume at each price');
+    const note = this.footprintNote || (fp ? (wide ? this.footprintCoverage(fp, from) : 'Zoom in to see the volume at each price') : '');
     if (note) {
       const { ctx } = this;
       ctx.font = FONT;
@@ -2206,6 +2207,18 @@ export class Chart {
       ctx.textBaseline = 'bottom';
       ctx.fillText(note, 8, this.main.top + this.main.height - 6);
     }
+  }
+
+  // Why bars on screen are plain candles, or a footprint is partial: trades still loading, or older than were fetched.
+  private footprintCoverage(fp: Footprint, from: number) {
+    const first = this.candles[from];
+    if (!first || first.time > fp.from || !(fp.start > -Infinity)) {
+      return '';
+    }
+    if (fp.loading) {
+      return 'Loading trades…';
+    }
+    return `Trades from ${formatCrosshairTime(fp.start, MINUTE_MS, this.zone)} · earlier bars show candles`;
   }
 
   // `skip` leaves out the bars a footprint has already drawn.
@@ -2233,7 +2246,7 @@ export class Chart {
     for (const up of [true, false]) {
       ctx.fillStyle = up ? theme.up : theme.down;
       for (let i = from; i <= to; i++) {
-        if (c[i].close >= c[i].open === up && !tint?.[i] && !(skip && c[i].time > skip.from && skip.bars.has(c[i].time))) {
+        if (c[i].close >= c[i].open === up && !tint?.[i] && !(skip && c[i].time >= skip.from && skip.bars.has(c[i].time))) {
           draw(i);
         }
       }
