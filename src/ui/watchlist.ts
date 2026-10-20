@@ -57,10 +57,10 @@ const OFFICIAL: Record<IndexInfo['kind'], string> = {
   economy: 'figure',
 };
 
-const EXTENDED_TAGS: Record<NonNullable<Ticker['extended']>, [string, string]> = {
-  pre: ['PM', 'Pre-market'],
-  post: ['AH', 'After-hours'],
-  overnight: ['ON', 'Overnight'],
+const EXTENDED_LABELS: Record<NonNullable<Ticker['extended']>, string> = {
+  pre: 'Pre-market',
+  post: 'After-hours',
+  overnight: 'Overnight',
 };
 export const FLAG_COLORS: [name: string, color: string][] = [
   ['Red', '#ef4f5f'],
@@ -814,10 +814,9 @@ export class Watchlist {
     const dir = t.change >= 0 ? 'up' : 'down';
     const value = formatPrice(t.price, prec);
     if (t.extended) {
-      const [short, long] = EXTENDED_TAGS[t.extended];
-      const tag = Object.assign(document.createElement('small'), { className: `ext-tag ${t.extended}`, textContent: short });
-      row.price.replaceChildren(tag, value);
-      row.price.title = `${long} price${t.delayed ? ', 15 minutes delayed' : ''}`;
+      const dot = Object.assign(document.createElement('i'), { className: `ext-dot ${t.extended}` });
+      row.price.replaceChildren(dot, value);
+      row.price.title = `${EXTENDED_LABELS[t.extended]} price${t.delayed ? ', 15 minutes delayed' : ''}`;
     } else {
       row.price.textContent = value;
       row.price.removeAttribute('title');
