@@ -3784,6 +3784,10 @@ body.resizing-sidebar {
   .wl-list li {
     grid-template-columns: minmax(0, 1fr) 74px 56px 56px 44px;
   }
+  /* Clears the wider remove column, so the last heading lines up with its values. */
+  .wl-cols button:last-child {
+    padding-right: 50px;
+  }
   .lg-row {
     height: auto;
     min-height: 20px;
@@ -3828,6 +3832,10 @@ body.resizing-sidebar {
     position: absolute;
     top: 6px;
     right: 8px;
+  }
+  /* The tab strip stops short of the close button beside it, and scrolls within that. */
+  .side-tabs {
+    margin-right: 52px;
   }
   .panes[data-layout] {
     grid-template: 'a' / 1fr !important;

@@ -5,8 +5,10 @@ const DAY = 86_400_000;
 const PAGE = 1000;
 const MAX_PAGES = 3;
 const YEARS = 8;
+// The chart's shape on a wide screen; on a narrow one it is drawn at its own width so its labels stay readable.
 const W = 760;
 const H = 360;
+const MIN_H = 240;
 const PAD = { left: 44, right: 12, top: 12, bottom: 24 };
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const COLORS = ['#2962ff', '#ff9800', '#089981', '#f23645', '#9c6ade', '#00bcd4', '#e91e63', '#8bc34a'];
@@ -53,6 +55,7 @@ export class SeasonalsDialog {
   private readonly hiddenBy = new Map<string, Set<number>>();
   private hidden = new Set<number>();
   private request = 0;
+  private width = W;
 
   constructor(feed: Pick<DataFeed, 'fetchCandles'>) {
     this.feed = feed;
@@ -79,10 +82,15 @@ export class SeasonalsDialog {
     const svg = this.dialog.querySelector<SVGSVGElement>('.ss-chart')!;
     svg.addEventListener('pointermove', (e) => {
       const box = svg.getBoundingClientRect();
-      const x = ((e.clientX - box.left) / box.width) * W;
-      this.draw(Math.round(((x - PAD.left) / (W - PAD.left - PAD.right)) * 365));
+      const x = ((e.clientX - box.left) / box.width) * this.width;
+      this.draw(Math.round(((x - PAD.left) / (this.width - PAD.left - PAD.right)) * 365));
     });
     svg.addEventListener('pointerleave', () => this.draw(null));
+    new ResizeObserver(() => {
+      if (this.dialog.open && this.years.length) {
+        this.draw(null);
+      }
+    }).observe(svg);
   }
 
   async open(symbol: string, name: string) {
@@ -147,17 +155,28 @@ export class SeasonalsDialog {
       }
     }
     const span = hi - lo || 1;
-    const x = (day: number) => PAD.left + (day / 365) * (W - PAD.left - PAD.right);
-    const y = (v: number) => PAD.top + ((hi - v) / span) * (H - PAD.top - PAD.bottom);
+    const svg = this.dialog.querySelector('.ss-chart')!;
+    // An <svg>'s clientWidth reads 0 in Chrome; its box has the real width.
+    const width = Math.min(W, Math.round(svg.getBoundingClientRect().width) || W);
+    const height = width < W ? Math.max(MIN_H, Math.round((width * H) / W)) : H;
+    this.width = width;
+    svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+    const x = (day: number) => PAD.left + (day / 365) * (width - PAD.left - PAD.right);
+    const y = (v: number) => PAD.top + ((hi - v) / span) * (height - PAD.top - PAD.bottom);
+    // Every other month when twelve names won't fit.
+    const monthEvery = (width - PAD.left - PAD.right) / 12 < 30 ? 2 : 1;
     const step = span > 2 ? 0.5 : span > 0.8 ? 0.2 : span > 0.3 ? 0.1 : 0.05;
     let grid = '';
     for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) {
-      grid += `<line class="ss-grid${Math.abs(v) < 1e-9 ? ' ss-zero' : ''}" x1="${PAD.left}" x2="${W - PAD.right}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" />`;
+      grid += `<line class="ss-grid${Math.abs(v) < 1e-9 ? ' ss-zero' : ''}" x1="${PAD.left}" x2="${width - PAD.right}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" />`;
       grid += `<text class="ss-axis" x="${PAD.left - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end">${Math.round(v * 100)}%</text>`;
     }
     MONTHS.forEach((m, i) => {
+      if (i % monthEvery) {
+        return;
+      }
       const day = dayOfYear(Date.UTC(2001, i, 1));
-      grid += `<text class="ss-axis" x="${x(day + 15).toFixed(1)}" y="${H - 6}" text-anchor="middle">${m}</text>`;
+      grid += `<text class="ss-axis" x="${x(day + 15).toFixed(1)}" y="${height - 6}" text-anchor="middle">${m}</text>`;
     });
     const latest = this.years.at(-1)?.year;
     const colorOf = (year: number) => COLORS[(latest! - year) % COLORS.length];
@@ -167,7 +186,7 @@ export class SeasonalsDialog {
         return `<path d="${d}" fill="none" stroke="${colorOf(yr.year)}" stroke-width="${yr.year === latest ? 2.5 : 1.2}" opacity="${yr.year === latest ? 1 : 0.75}" />`;
       })
       .join('');
-    const cursor = hover === null || hover < 0 || hover > 365 ? '' : `<line class="ss-cursor" x1="${x(hover)}" x2="${x(hover)}" y1="${PAD.top}" y2="${H - PAD.bottom}" />`;
+    const cursor = hover === null || hover < 0 || hover > 365 ? '' : `<line class="ss-cursor" x1="${x(hover)}" x2="${x(hover)}" y1="${PAD.top}" y2="${height - PAD.bottom}" />`;
     this.dialog.querySelector('.ss-chart')!.innerHTML = grid + lines + cursor;
     const valueAt = (yr: SeasonalYear) => {
       if (hover === null) {
