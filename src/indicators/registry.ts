@@ -104,6 +104,8 @@ export interface Study {
   drawings?(): ScriptDrawings;
   // A strategy's backtest so far: its trades, equity and figures.
   strategy?(): StrategyReport;
+  // The shorter timeframes a script has requested bars of while running.
+  intrabars?(): string[];
 }
 
 export interface StrategyTrade {
@@ -242,6 +244,9 @@ export interface ComputeContext {
   zone?: ExchangeZone;
   // Bars of a longer interval from before the chart's first bar, to warm up indicators computed on that interval.
   history?: (interval: Interval) => readonly Candle[] | null;
+  // Bars of a shorter Pine timeframe ("1", "5", "1S"…) inside the chart's, oldest first, the last of them maybe still
+  // forming, for scripts that request them.
+  intrabars?: (timeframe: string) => readonly Candle[] | null;
 }
 
 export type IndicatorGroup =
@@ -291,6 +296,8 @@ export interface IndicatorDef {
   source?: string;
   // Futures-market data it shows, which the chart fetches for it; it is computed in the browser only.
   derivative?: DerivativeKind;
+  // Shorter Pine timeframes a script requests bars of, which the chart fetches for it.
+  intrabars?: string[];
   // Reads only the close, so any price (an index into SOURCES, its default) can stand in for it.
   priceSource?: number;
   // Offers a moving average of its first line, as TradingView's oscillators do.

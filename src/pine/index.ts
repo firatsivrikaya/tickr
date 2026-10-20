@@ -8,6 +8,7 @@ import { Frame, PineRuntimeError, Runtime, SOURCE_NAMES } from './runtime.ts';
 import { bucketEnd, bucketOf, parseTimeframe, type Timeframe } from './timeframes.ts';
 import { NA, PALETTE } from './values.ts';
 import { Broker } from './broker.ts';
+import { timeframePeriod } from './lib.ts';
 
 export interface PineError {
   line: number;
@@ -197,6 +198,9 @@ function indicatorDef(id: string, script: ReturnType<typeof parse>, program: Pro
   if (program.barColors !== null) {
     def.barColors = program.barColors;
   }
+  if (program.intrabars.size) {
+    def.intrabars = [...program.intrabars];
+  }
   if (program.backgrounds.length) {
     def.backgrounds = program.backgrounds.slice();
   }
@@ -303,6 +307,48 @@ function higherTimeframe(script: ReturnType<typeof parse>, meta: Program, p: Par
   };
 }
 
+// A run on a shorter timeframe, over the bars the chart fetched for it. Each chart bar reads the values its own
+// intrabars gave, in order; closed intrabars run once, and a forming last one is previewed like the chart's tip.
+function lowerTimeframe(script: ReturnType<typeof parse>, meta: Program, p: Params, ctx: ComputeContext, tf: string, frame: Timeframe) {
+  const run = instance(script, meta, p, { ...ctx, intervalMs: frame.ms });
+  run.rt.intrabarRun = true;
+  const chart = parseTimeframe(timeframePeriod(ctx.intervalMs))!;
+  let done = 0;
+  let bucket = NaN;
+  let closed: unknown[][] = [];
+  let shown: unknown[][] = [];
+  let seen = -1;
+  const take = (into: unknown[][]) => {
+    // A tuple's array is reused by the next run, so each intrabar keeps a copy.
+    run.rt.secured.forEach((v, call) => (into[call] ??= []).push(Array.isArray(v) ? v.slice() : v));
+  };
+  return (call: number, step: number, bar: Candle, commit: boolean) => {
+    if (seen !== step) {
+      seen = step;
+      const list = ctx.intrabars?.(tf) ?? [];
+      const b = bucketOf(chart, bar.time, ctx);
+      if (b !== bucket) {
+        bucket = b;
+        closed = [];
+      }
+      while (done < list.length && bucketOf(chart, list[done].time, ctx) < b) {
+        done++;
+      }
+      while (done < list.length && bucketOf(chart, list[done].time, ctx) === b && (commit || done < list.length - 1)) {
+        run.run(list[done], true);
+        take(closed);
+        done++;
+      }
+      shown = closed.map((values) => values.slice());
+      if (done < list.length && bucketOf(chart, list[done].time, ctx) === b) {
+        run.run(list[done], false);
+        take(shown);
+      }
+    }
+    return shown[call] ?? [];
+  };
+}
+
 function createStudy(script: ReturnType<typeof parse>, meta: Program, p: Params, ctx: ComputeContext): PineStudy {
   const main = instance(script, meta, p, ctx, true);
   const { rt, program } = main;
@@ -317,6 +363,16 @@ function createStudy(script: ReturnType<typeof parse>, meta: Program, p: Params,
     }
     return read ? read(call, lookahead, step, rt.bar, rt.commit) : NA;
   };
+  const lower = new Map<string, ReturnType<typeof lowerTimeframe> | null>();
+  rt.lowerTimeframe = (call, tf) => {
+    let read = lower.get(tf);
+    if (read === undefined) {
+      const frame = parseTimeframe(tf);
+      read = frame && frame.ms < ctx.intervalMs ? lowerTimeframe(script, meta, p, ctx, tf, frame) : null;
+      lower.set(tf, read);
+    }
+    return read ? read(call, step, rt.bar, rt.commit).slice() : [];
+  };
   const bar: StudyBar = { values: rt.values };
   const study: PineStudy = {
     error: null,
@@ -328,6 +384,8 @@ function createStudy(script: ReturnType<typeof parse>, meta: Program, p: Params,
         tables: rt.drawings.table.items,
       }) as ScriptDrawings,
     ...(rt.broker && { strategy: () => rt.broker!.report() }),
+    // The shorter timeframes the script has asked for, which the chart fetches and hands back through ctx.intrabars.
+    intrabars: () => [...lower.keys()].filter((tf) => lower.get(tf) !== null),
     step(c: Candle, commit: boolean) {
       if (study.error) {
         rt.values.fill(NaN);

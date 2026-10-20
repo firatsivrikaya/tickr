@@ -72,6 +72,7 @@ import type { BarBuilder } from './priceBars';
 import { heikinAshi } from './transforms';
 import { darkTheme, type Theme } from './theme';
 import { drawLiquidations, type Liquidations } from './liquidations';
+import { mergeIntrabar } from '../indicators/intrabars';
 import { FONT, FONT_BOLD, FONT_FAMILY } from './fonts';
 
 export type ChartType =
@@ -110,6 +111,10 @@ const FOOTPRINT_MAX_SPACING = 240;
 const FOOTPRINT_SPACING = 90;
 const STUDIES_RETRY_MS = 5000;
 const COLLAPSED_SUB_H = 24;
+
+// Whether a script reads bars of this timeframe, as compiled in or asked for while running.
+const wantsIntrabars = (a: ActiveIndicator, timeframe: string) =>
+  !!a.runner.def.intrabars?.includes(timeframe) || a.runner.intrabars.includes(timeframe);
 // Pine's color.green and color.red, which TradingView's RSI fills past its levels with.
 const OVERBOUGHT = '#4CAF50';
 const OVERSOLD = '#F23645';
@@ -272,6 +277,8 @@ export class Chart {
   private kagiThick: boolean[] = [];
   private footprint: Footprint | null = null;
   private liquidations: Liquidations | null = null;
+  private readonly intrabars = new Map<string, Candle[]>();
+  private readonly readIntrabars = (tf: string) => this.intrabars.get(tf) ?? null;
   private funding: Funding | null = null;
   private footprintNote = '';
   private kagiSwitch: number[] = [];
@@ -780,15 +787,86 @@ export class Chart {
 
   // Pine scripts run in a worker, so a heavy one can't stall the chart; built-in indicators are cheap enough here.
   private runnerFor(def: IndicatorDef, params: Params) {
+    const context = { ...this.context, intrabars: this.readIntrabars };
     if (def.source && workersAvailable()) {
-      return new WorkerRunner(def, params, this.context, (full) => {
+      const runner: WorkerRunner = new WorkerRunner(def, params, context, (full) => {
         this.invalidate();
+        if (full && this.handIntrabars(runner)) {
+          return;
+        }
         if (full) {
           this.callbacks.onStudiesReady?.();
         }
       });
+      for (const tf of def.intrabars ?? []) {
+        const bars = this.intrabars.get(tf);
+        if (bars) {
+          runner.setIntrabars(tf, bars);
+        }
+      }
+      return runner;
     }
-    return new StudyRunner(def, params, this.context);
+    return new StudyRunner(def, params, context);
+  }
+
+  // Bars of a shorter timeframe for the scripts that request them, which start over on them.
+  setIntrabars(timeframe: string, bars: Candle[]) {
+    this.intrabars.set(timeframe, bars);
+    for (const a of this.indicators()) {
+      if (wantsIntrabars(a, timeframe)) {
+        if (a.runner instanceof WorkerRunner) {
+          a.runner.setIntrabars(timeframe, bars);
+        }
+        a.runner.begin(this.candles);
+      }
+    }
+    this.computeStudies(FIRST_STUDY_SLICE_MS);
+    this.invalidate();
+  }
+
+  // A live bar of a shorter timeframe; the scripts read it on the chart's next tick.
+  updateIntrabar(timeframe: string, bar: Candle) {
+    const list = this.intrabars.get(timeframe);
+    if (!list) {
+      return;
+    }
+    mergeIntrabar(list, bar);
+    for (const a of this.indicators()) {
+      if (a.runner instanceof WorkerRunner && wantsIntrabars(a, timeframe)) {
+        a.runner.updateIntrabar(timeframe, bar);
+      }
+    }
+  }
+
+  clearIntrabars() {
+    this.intrabars.clear();
+  }
+
+  // A script that asked for bars the chart already has, but its worker doesn't, gets them and starts over.
+  private handIntrabars(runner: WorkerRunner) {
+    let handed = false;
+    for (const tf of runner.intrabars) {
+      const bars = this.intrabars.get(tf);
+      if (bars && !runner.given.has(tf)) {
+        runner.setIntrabars(tf, bars);
+        handed = true;
+      }
+    }
+    if (handed) {
+      runner.begin(this.candles);
+    }
+    return handed;
+  }
+
+  // The shorter timeframes the scripts on the chart read, as compiled in or asked for while running.
+  wantedIntrabars() {
+    const out = new Set<string>();
+    for (const a of this.indicators()) {
+      for (const tf of [...(a.runner.def.intrabars ?? []), ...a.runner.intrabars]) {
+        out.add(tf);
+      }
+    }
+    return [...out];
   }
 
   // True when a study finished in this slice.

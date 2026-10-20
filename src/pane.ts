@@ -8,7 +8,8 @@ import { indexEtf, indexInfo, indexNote, marketZone } from './data/indices';
 import { newYorkDay, utcDay } from './data/sessions';
 import type { StocksFeed } from './data/stocks';
 import { parseSymbol } from './data/symbols';
-import { intervalLabel, intervalMs, intervalUnit, NEW_YORK_CALENDAR, periodStart, UTC_CALENDAR } from './data/intervals';
+import { intervalLabel, intervalMs, intervalUnit, isInterval, NEW_YORK_CALENDAR, periodStart, UTC_CALENDAR } from './data/intervals';
+import { mergeIntrabar } from './indicators/intrabars';
 import { isIntraday } from './data/regularHours';
 import { extendedQuote, type ExtendedQuote } from './data/marketHours';
 import {
@@ -41,6 +42,9 @@ const RETRY_MIN_MS = 2000;
 // Open interest moves every five minutes and the predicted funding rate continuously; once a minute keeps up.
 const DERIVATIVES_REFRESH_MS = 60_000;
 const WAIT_NOTICE_MS = 3000;
+// Pages of shorter-timeframe bars a script's request.security_lower_tf() may load, so one script can't spend a data
+// source's request budget.
+const INTRABAR_PAGES = 20;
 // Liquidations kept per chart; past it the older half goes.
 const MAX_LIQUIDATIONS = 50_000;
 const SLOW_NOTICE_MS = 15_000;
@@ -119,6 +123,8 @@ export class Pane {
   private liquidationBars: Liquidations | null = null;
   private stopLiquidations = () => {};
   private stopFunding = () => {};
+  private stopIntrabars = () => {};
+  private intrabarsKey = '';
   private fundingSymbol = '';
   private shown: string | null = null;
   private unsubscribeComparisons: (() => void)[] = [];
@@ -169,7 +175,10 @@ export class Pane {
       },
       onCrosshair: (time) => host.onCrosshair(this, time),
       onExtendedHoursToggle: () => this.setExtendedHours(!this.settings.showExtendedHours),
-      onStudiesReady: () => this.renderStrategy(true),
+      onStudiesReady: () => {
+        this.renderStrategy(true);
+        void this.watchIntrabars(this.loadToken);
+      },
       onLegendCollapse: (collapsed) => {
         this.settings.legendCollapsed = collapsed;
         host.persist();
@@ -368,6 +377,66 @@ export class Pane {
     this.renderStrategy(true);
     void this.loadDerivatives(this.loadToken);
     void this.loadHigher(this.loadToken);
+    void this.watchIntrabars(this.loadToken);
+  }
+
+  // Bars of the shorter timeframes the chart's scripts request, back to its first bar (or INTRABAR_PAGES pages) and
+  // then live; live bars arriving while the history loads wait for it.
+  private async watchIntrabars(token: number) {
+    const first = this.chart.firstCandle();
+    const { symbol, interval } = this.settings;
+    const wanted = new Map<string, Interval>();
+    for (const tf of this.chart.wantedIntrabars()) {
+      const shorter = pineInterval(tf);
+      if (shorter && intervalMs(shorter) < intervalMs(interval) && this.host.feed.supportsInterval?.(symbol, shorter) !== false) {
+        wanted.set(tf, shorter);
+      }
+    }
+    const key = first && wanted.size ? `${symbol}|${interval}|${[...wanted.keys()].sort().join(',')}` : '';
+    if (key === this.intrabarsKey) {
+      return;
+    }
+    this.stopIntrabars();
+    this.chart.clearIntrabars();
+    this.intrabarsKey = key;
+    const stops: (() => void)[] = [];
+    this.stopIntrabars = () => stops.forEach((stop) => stop());
+    if (!key || !first) {
+      return;
+    }
+    const current = () => token === this.loadToken && key === this.intrabarsKey;
+    const request = { regularHours: this.regularHours };
+    await Promise.all(
+      [...wanted].map(async ([tf, shorter]) => {
+        let shown: Candle[] | null = null;
+        const early: Candle[] = [];
+        stops.push(
+          this.host.feed.subscribeCandles(symbol, shorter, (c) => (shown ? this.chart.updateIntrabar(tf, c) : mergeIntrabar(early, c)), undefined, undefined, request),
+        );
+        const pages: Candle[][] = [];
+        let endTime: number | undefined;
+        for (let p = 0; p < INTRABAR_PAGES && current(); p++) {
+          const page = await this.host.feed.fetchCandles(symbol, shorter, { ...request, endTime, limit: PAGE_SIZE }).catch(() => null);
+          if (!page?.length) {
+            break;
+          }
+          pages.unshift(page);
+          if (page[0].time <= first.time) {
+            break;
+          }
+          endTime = page[0].time - 1;
+        }
+        if (!current()) {
+          return;
+        }
+        const bars = pages.flat().filter((c) => c.time >= first.time);
+        for (const c of early) {
+          mergeIntrabar(bars, c);
+        }
+        shown = bars;
+        this.chart.setIntrabars(tf, bars);
+      }),
+    );
   }
 
   // A strategy on the chart shows its backtest in a strip, refreshed as bars close; the full report opens from it.
@@ -438,6 +507,7 @@ export class Pane {
     this.stopFootprint();
     this.stopLiquidations();
     this.stopFunding();
+    this.stopIntrabars();
     this.unsubscribeComparisons.forEach((u) => u());
     clearInterval(this.derivativeTimer);
     this.replay.reset();
@@ -521,6 +591,10 @@ export class Pane {
     this.stopFootprint();
     this.stopFootprint = () => {};
     this.chart.setFootprint(null);
+    this.stopIntrabars();
+    this.stopIntrabars = () => {};
+    this.intrabarsKey = '';
+    this.chart.clearIntrabars();
     this.chart.setExtendedPrice(null);
     this.applyZone();
     this.historyBusy = false;
@@ -607,6 +681,7 @@ export class Pane {
     this.watchFootprint();
     this.watchLiquidations();
     this.watchFunding();
+    void this.watchIntrabars(token);
     void this.loadComparisons();
     void this.loadSessions(token);
     void this.loadEvents();
@@ -1026,4 +1101,16 @@ export class Pane {
       el.append(button);
     }
   }
+}
+
+// A Pine timeframe ("1S", "5", "60", "1D") as tickr names the interval, or null for one it doesn't have.
+function pineInterval(tf: string): Interval | null {
+  const m = /^(\d*)([SDWM]?)$/.exec(tf.trim());
+  if (!m) {
+    return null;
+  }
+  const n = Number(m[1] || 1);
+  const unit = m[2];
+  const name = unit === 'S' ? `${n}s` : unit === 'D' ? `${n}d` : unit === 'W' ? `${n}w` : unit === 'M' ? `${n}M` : n % 60 === 0 ? `${n / 60}h` : `${n}m`;
+  return isInterval(name) ? name : null;
 }

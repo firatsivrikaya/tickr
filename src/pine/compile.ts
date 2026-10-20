@@ -48,6 +48,8 @@ export interface Program {
   barColors: number | null;
   backgrounds: number[];
   securities: number;
+  // The shorter timeframes request.security_lower_tf() reads.
+  intrabars: Set<string>;
   // The backtest settings of a strategy() script, null for an indicator.
   strategy: StrategyConfig | null;
   // Plot offsets that depend on inputs, by series: fixed once the inputs are, so they are worked out per settings.
@@ -221,6 +223,7 @@ const receiverKind = (v: unknown) =>
               ? 'bool'
               : '';
 
+const LOWER_SECURITY_PARAMS = ['symbol', 'timeframe', 'expression', 'ignore_invalid_symbol', 'currency', 'ignore_invalid_timeframe', 'calc_bars_count'];
 const SECURITY_PARAMS = ['symbol', 'timeframe', 'expression', 'gaps', 'lookahead', 'ignore_invalid_symbol', 'currency', 'calc_bars_count'];
 // The chart's own symbol is the empty string (syminfo.tickerid); heikinashi() of it marks its Heikin Ashi candles.
 const HEIKIN_ASHI = 'heikinashi:';
@@ -369,6 +372,7 @@ class Compiler {
       barColors: null,
       backgrounds: [],
       securities: 0,
+      intrabars: new Set(),
       strategy: null,
       offsets: new Map(),
       alerts: [],
@@ -1510,6 +1514,8 @@ class Compiler {
       case 'security':
       case 'request.security':
         return this.security(e, scope);
+      case 'request.security_lower_tf':
+        return this.lowerSecurity(e, scope);
       case 'heikinashi':
       case 'ticker.heikinashi': {
         const { fns } = this.bind(name, ['symbol'], e, scope);
@@ -2013,6 +2019,42 @@ class Compiler {
       const value = this.ownTimeframe(f, sym, price, site, expression);
       rt.secured[call] = value;
       return value;
+    };
+  }
+
+  // An array of the expression's value on each bar of a shorter timeframe inside the chart's bar, from a run of the
+  // script on those bars. Only the chart's symbol and a timeframe fixed when the script compiles can be read.
+  private lowerSecurity(e: CallExpr, scope: Scope): Fn {
+    const { fns, exprs } = this.bind('security_lower_tf', LOWER_SECURITY_PARAMS, e, scope);
+    const [symbol, timeframe, expression] = fns;
+    if (!symbol || !timeframe || !expression) {
+      return fail('request.security_lower_tf() needs a symbol, a timeframe and an expression', e.pos);
+    }
+    const fixed = this.constArg(timeframe);
+    if (typeof fixed === 'string' && parseTimeframe(fixed)) {
+      this.program.intrabars.add(fixed);
+    }
+    const tuple = exprs[2]?.kind === 'tuple' ? exprs[2].items.length : 0;
+    const call = this.program.securities++;
+    const { rt } = this;
+    const empty = () => (tuple ? Array.from({ length: tuple }, () => new PineArray(rt, [])) : new PineArray(rt, []));
+    return (f) => {
+      const sym = symbol(f);
+      if (!(isNa(sym) || sym === '')) {
+        return empty();
+      }
+      // On the shorter timeframe's own run the timeframe isn't asked again: a script that picks it from the chart's
+      // would pick another there.
+      const tf = rt.intrabarRun ? '' : toText(timeframe(f));
+      const frame = tf === '' ? null : parseTimeframe(tf);
+      if (!frame || frame.ms >= rt.ctx.intervalMs) {
+        const value = expression(f);
+        rt.secured[call] = value;
+        return tuple ? (value as unknown[]).map((v) => new PineArray(rt, [v])) : new PineArray(rt, [value]);
+      }
+      const values = rt.lowerTimeframe ? rt.lowerTimeframe(call, tf) : [];
+      // A tuple of values per intrabar comes back as a tuple of arrays, one per element.
+      return tuple ? Array.from({ length: tuple }, (_, k) => new PineArray(rt, values.map((v) => (v as unknown[])[k]))) : new PineArray(rt, values);
     };
   }
 

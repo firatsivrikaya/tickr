@@ -212,6 +212,9 @@ export class Runtime {
   secured: unknown[] = [];
   // On the chart's own run: answers security() calls for higher timeframes.
   higherTimeframe: ((call: number, timeframe: string, lookahead: boolean) => unknown) | null = null;
+  lowerTimeframe: ((call: number, timeframe: string) => unknown[]) | null = null;
+  // Set on a run over a shorter timeframe's bars, where every request.security_lower_tf() call reads its expression.
+  intrabarRun = false;
   // A strategy's broker, on the chart's own run of a strategy() script.
   broker: Broker | null = null;
   // The symbol's price step, judged from its first bar's price.

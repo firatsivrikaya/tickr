@@ -63,6 +63,10 @@ export class StudyRunner {
     return this.pending ? null : (this.study.strategy?.() ?? null);
   }
 
+  get intrabars() {
+    return this.study.intrabars?.() ?? [];
+  }
+
   reset(candles: Candle[]) {
     this.begin(candles);
     this.advance(Infinity);

@@ -43,6 +43,9 @@ export class WorkerRunner {
   markers: Marker[] = [];
   tipMarkers: Marker[] = [];
   rays: Ray[] = [];
+  intrabars: string[] = [];
+  // The timeframes whose bars the worker has.
+  readonly given = new Set<string>();
   readonly pending = false;
   readonly def: IndicatorDef;
   readonly params: Params;
@@ -77,6 +80,18 @@ export class WorkerRunner {
 
   get drawings() {
     return this.ready ? this.shownDrawings : null;
+  }
+
+  // Hands the worker the shorter-timeframe bars the script requests; begin() then reruns it on them.
+  setIntrabars(timeframe: string, bars: readonly Candle[]) {
+    this.given.add(timeframe);
+    const packed = new Float64Array(bars.length * 6);
+    bars.forEach((c, i) => packed.set(pack(c), i * 6));
+    this.channel.post({ type: 'intrabars', key: this.key, timeframe, bars: packed }, [packed.buffer]);
+  }
+
+  updateIntrabar(timeframe: string, bar: Candle) {
+    this.channel.post({ type: 'intrabar', key: this.key, timeframe, bar: pack(bar) });
   }
 
   get strategy() {
@@ -158,6 +173,7 @@ export class WorkerRunner {
     this.rays = out.rays;
     this.shownDrawings = out.drawings;
     this.shownStrategy = out.strategy;
+    this.intrabars = out.intrabars;
     this.ready = true;
     this.onUpdate(out.full);
   }

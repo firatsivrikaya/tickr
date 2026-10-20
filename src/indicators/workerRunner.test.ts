@@ -96,6 +96,30 @@ describe('scripts in a worker', () => {
     expect(remote.series[0].values[0]).toBe(9);
   });
 
+  it('runs lower-timeframe requests on the intrabars the chart hands over, live ones included', () => {
+    const source = '//@version=6\nindicator("v")\nv = request.security_lower_tf(syminfo.tickerid, "15", volume)\nplot(v.sum())\nplot(v.size())';
+    const compiled = compile(source);
+    if (!compiled.ok) {
+      throw new Error('compile failed');
+    }
+    const def = { ...compiled.script.def('script:v'), source };
+    const hours = bars(10);
+    const quarters = hours.flatMap((h) => [0, 1, 2, 3].map((q) => ({ ...h, time: h.time + q * 900_000, volume: q + 1 })));
+    const arrived = quarters.slice(0, 38);
+    const local = new StudyRunner(def, {}, { ...ctx, intrabars: () => arrived });
+    const remote = new WorkerRunner(def, {}, ctx, () => {}, syncChannel());
+    remote.setIntrabars('15', arrived);
+    local.reset(hours);
+    remote.begin(hours);
+    expect(remote.series[1].values).toEqual(local.series[1].values);
+    arrived.push(quarters[38]);
+    remote.updateIntrabar('15', quarters[38]);
+    local.tip(hours[9]);
+    remote.tip(hours[9]);
+    expect(remote.series[0].values).toEqual(local.series[0].values);
+    expect(local.series[1].values.slice(-2)).toEqual([4, 3]);
+  });
+
   it('keeps only the newest tick while the worker is busy, and ignores answers from before a restart', () => {
     const script = BUNDLED_SCRIPTS.find((s) => s.id === 'supertrend')!;
     const compiled = compile(script.source);
