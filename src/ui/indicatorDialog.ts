@@ -33,10 +33,22 @@ export interface IndicatorDialogOptions {
   };
 }
 
+const FOLD_KEY = 'tickr:indicators:on-chart-folded';
+
+function savedFold() {
+  try {
+    return localStorage.getItem(FOLD_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 export class IndicatorDialog {
   private readonly input: HTMLInputElement;
   private readonly activeEl: HTMLElement;
   private readonly catalogEl: HTMLElement;
+  // The indicators on the chart, with their inputs, folded down to a heading.
+  private folded = savedFold();
 
   constructor(
     private readonly dialog: HTMLDialogElement,
@@ -113,6 +125,14 @@ export class IndicatorDialog {
   }
 
   private async onActiveClick(target: HTMLElement) {
+    if (target.closest('[data-fold]')) {
+      this.folded = !this.folded;
+      try {
+        localStorage.setItem(FOLD_KEY, this.folded ? '1' : '0');
+      } catch {}
+      this.renderActive();
+      return;
+    }
     const { templates } = this.opts;
     const remove = target.closest<HTMLElement>('[data-remove]');
     const apply = target.closest<HTMLElement>('[data-template]');
@@ -177,8 +197,16 @@ export class IndicatorDialog {
           '</div>',
       ];
     });
+    const chevron = this.folded ? 'M6 4l4 4-4 4' : 'M4 6l4 4 4-4';
+    const heading =
+      `<h4><button class="ind-fold" data-fold aria-expanded="${!this.folded}">` +
+      `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${chevron}" /></svg>On chart${rows.length ? ` (${rows.length})` : ''}</button></h4>`;
+    if (this.folded) {
+      this.activeEl.innerHTML = heading;
+      return;
+    }
     this.activeEl.innerHTML =
-      '<h4>On chart</h4>' +
+      heading +
       `<label class="ind-row ind-volume"><input type="checkbox" data-volume ${this.opts.volume.get() ? 'checked' : ''} /> Volume bars</label>` +
       (rows.length ? rows.join('') : '<p class="ind-empty">No indicators yet. Pick one below.</p>');
     this.activeEl.append(this.templatesRow(rows.length > 0));
