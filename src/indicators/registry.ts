@@ -289,6 +289,8 @@ export interface IndicatorDef {
   backgrounds?: number[];
   autoscale?: boolean;
   profile?: boolean;
+  // A profile per trading session rather than one over the visible bars.
+  sessions?: boolean;
   alerts?: IndicatorAlert[];
   // Changes when a definition is replaced under the same id (an edited script), so charts rebuild it.
   revision?: number;
@@ -1335,6 +1337,20 @@ const PROFILES: IndicatorDef[] = [
     series: [],
     autoscale: false,
     profile: true,
+    create: () => ({ step: () => ({ values: [] }) }),
+  },
+  {
+    id: 'svp',
+    name: 'Session Volume Profile',
+    group: 'Volume',
+    overlay: true,
+    about: "Volume at each price for every trading session, drawn from the session's start; intraday charts only.",
+    inputs: [num('rows', 'Rows', 24), num('valueArea', 'Value area %', 70), num('width', 'Width %', 30)],
+    label: (p) => `SVP ${p.rows} ${p.valueArea}`,
+    series: [],
+    autoscale: false,
+    profile: true,
+    sessions: true,
     create: () => ({ step: () => ({ values: [] }) }),
   },
 ];

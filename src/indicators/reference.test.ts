@@ -46,7 +46,9 @@ describe.each(datasets)('indicators match TA-Lib and reference formulas on $name
     }
     const expectedProfile = reference.profiles[id];
     if (def.profile) {
-      const p = volumeProfile(candles, 0, candles.length - 1, expectedProfile.rows, expectedProfile.valueArea)!;
+      // A session profile is checked on the fixture's first session, a UTC day.
+      const end = def.sessions ? candles.findIndex((c) => utcDay(c.time) !== utcDay(candles[0].time)) - 1 : candles.length - 1;
+      const p = volumeProfile(candles, 0, end < 0 ? candles.length - 1 : end, expectedProfile.rows, expectedProfile.valueArea)!;
       const scale = Math.max(...expectedProfile.up, ...expectedProfile.down);
       for (const key of ['up', 'down'] as const) {
         p[key].forEach((v, r) => expect(closeEnough(v, expectedProfile[key][r], scale), `${key} row ${r}`).toBe(true));

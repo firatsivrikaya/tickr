@@ -229,6 +229,8 @@ type Region = { kind: 'plot'; scale: PriceScale } | { kind: 'priceAxis'; scale: 
 // Below this plot width the full OHLC line wraps over the candles, so the legend keeps only close and change.
 const COMPACT_LEGEND_WIDTH = 480;
 const DAY_MS = 86_400_000;
+// A session narrower than this on screen shows no profile: its rows would be slivers.
+const MIN_SESSION_PROFILE_PX = 24;
 const TIME_AXIS_H = 28;
 // The alpha of a #rrggbbaa colour, 1 for anything else.
 const parseAlpha = (color: string) => (color.length === 9 && color[0] === '#' ? parseInt(color.slice(7), 16) / 255 : 1);
@@ -311,6 +313,12 @@ export class Chart {
   private zone: TimeZone = LOCAL_ZONE;
   private comparisons: Comparison[] = [];
   private readonly profiles = new Map<string, { key: string; profile: VolumeProfile | null }>();
+  private readonly sessionProfiles = new Map<string, VolumeProfile | null>();
+  private readonly sessionCache: { candles: Candle[] | null; sessionOf: ((t: number) => number) | null; days: number[] } = {
+    candles: null,
+    sessionOf: null,
+    days: [],
+  };
   private picking: ((index: number) => void) | null = null;
   private focused = true;
   private syncedTime: number | null = null;
@@ -2318,7 +2326,11 @@ export class Chart {
       return;
     }
     if (def.profile) {
-      this.drawProfile(active);
+      if (def.sessions) {
+        this.drawSessionProfiles(active);
+      } else {
+        this.drawProfile(active);
+      }
       return;
     }
 
@@ -2421,11 +2433,15 @@ export class Chart {
 
   private drawProfile(a: ActiveIndicator) {
     const p = this.profileFor(a);
-    if (!p) {
-      return;
+    if (p) {
+      this.drawProfileRows(p, 0, this.plotW, (this.plotW * a.runner.params.width) / 100, false);
     }
+  }
+
+  // One profile in [left, right]: its rows grow `width` px from the right edge, or from the left when `fromLeft`, and
+  // its point of control spans the whole box.
+  private drawProfileRows(p: VolumeProfile, left: number, right: number, width: number, fromLeft: boolean) {
     const { ctx, main, theme } = this;
-    const width = (this.plotW * a.runner.params.width) / 100;
     let max = 0;
     for (let r = 0; r < p.up.length; r++) {
       max = Math.max(max, p.up[r] + p.down[r]);
@@ -2441,7 +2457,7 @@ export class Chart {
       const value = r >= p.valueLow && r <= p.valueHigh ? 2 : 0;
       const upW = (width * p.up[r]) / max;
       const downW = (width * p.down[r]) / max;
-      const x = this.plotW - upW - downW;
+      const x = fromLeft ? left : right - upW - downW;
       ctx.fillStyle = colors[value];
       ctx.fillRect(x, top, upW, h);
       ctx.fillStyle = colors[value + 1];
@@ -2449,12 +2465,93 @@ export class Chart {
     }
     const y = Math.round(main.y(p.low + (p.poc + 0.5) * p.step));
     ctx.strokeStyle = theme.alert;
-    ctx.lineWidth = 2;
+    ctx.lineWidth = fromLeft ? 1 : 2;
     ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(this.plotW, y);
+    ctx.moveTo(left, y);
+    ctx.lineTo(right, y);
     ctx.stroke();
     ctx.lineWidth = 1;
+  }
+
+  // Every trading session on screen gets its own profile, from its first bar; on daily bars and longer a session is a
+  // single bar, so nothing is drawn.
+  private drawSessionProfiles(a: ActiveIndicator) {
+    const n = this.candles.length;
+    if (n === 0 || this.context.intervalMs >= DAY_MS) {
+      return;
+    }
+    const days = this.sessionDays();
+    const [from, to] = this.time.visibleRange(n);
+    const spacing = this.time.barSpacing;
+    const share = a.runner.params.width / 100;
+    let start = from;
+    while (start > 0 && days[start - 1] === days[from]) {
+      start--;
+    }
+    while (start <= to) {
+      let end = start;
+      while (end + 1 < n && days[end + 1] === days[start]) {
+        end++;
+      }
+      const left = this.time.x(start) - spacing / 2;
+      const right = this.time.x(end) + spacing / 2;
+      const p = right - left >= MIN_SESSION_PROFILE_PX ? this.sessionProfile(a, start, end) : null;
+      if (p) {
+        this.drawProfileRows(p, left, right, (right - left) * share, true);
+      }
+      start = end + 1;
+    }
+  }
+
+  private hoveredSessionProfile(a: ActiveIndicator, i: number) {
+    const n = this.candles.length;
+    if (i < 0 || i >= n || this.context.intervalMs >= DAY_MS) {
+      return null;
+    }
+    const days = this.sessionDays();
+    let start = i;
+    let end = i;
+    while (start > 0 && days[start - 1] === days[i]) {
+      start--;
+    }
+    while (end + 1 < n && days[end + 1] === days[i]) {
+      end++;
+    }
+    return this.sessionProfile(a, start, end);
+  }
+
+  // The session each bar belongs to, kept as bars arrive and worked out again only when older bars are added.
+  private sessionDays() {
+    const c = this.candles;
+    const cache = this.sessionCache;
+    // New data and older history replace the candle array; live bars only grow it.
+    if (cache.candles !== c || cache.days.length > c.length || cache.sessionOf !== this.context.sessionOf) {
+      cache.candles = c;
+      cache.sessionOf = this.context.sessionOf;
+      cache.days = [];
+    }
+    for (let i = cache.days.length; i < c.length; i++) {
+      cache.days.push(this.context.sessionOf(c[i].time));
+    }
+    return cache.days;
+  }
+
+  // A session's profile, kept until its bars change: only the forming session's is redone on a tick.
+  private sessionProfile(a: ActiveIndicator, start: number, end: number) {
+    const c = this.candles;
+    const last = c[end];
+    const { rows, valueArea } = a.runner.params;
+    const key = `${a.uid}|${c[start].time}|${end - start}|${rows}|${valueArea}${end === c.length - 1 ? `|${last.high}|${last.low}|${last.close}|${last.volume}` : ''}`;
+    const cached = this.sessionProfiles.get(key);
+    if (cached !== undefined) {
+      return cached;
+    }
+    if (this.sessionProfiles.size > 512) {
+      this.sessionProfiles.clear();
+    }
+    const profile = volumeProfile(c, start, end, rows, valueArea);
+    this.sessionProfiles.set(key, profile);
+    return profile;
   }
 
   private drawFill(a: RunnerSeries, b: RunnerSeries, fill: Fill, scale: PriceScale) {
@@ -3338,7 +3435,7 @@ export class Chart {
           ];
 
     const profileValue = (a: ActiveIndicator) => {
-      const p = this.profiles.get(a.uid)?.profile;
+      const p = a.runner.def.sessions ? this.hoveredSessionProfile(a, idx) : this.profiles.get(a.uid)?.profile;
       return p ? [{ text: `POC ${formatPrice(p.low + (p.poc + 0.5) * p.step, this.precision)}`, color: theme.alert }] : [];
     };
     const row = (a: ActiveIndicator, prec: number, top?: number): LegendRow => ({

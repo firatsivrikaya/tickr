@@ -535,6 +535,9 @@ for name in ['btcusdt-1h', 'dogeusdt-1d']:
         out['series'][ind_id] = [None if s is None else {'index': idx, 'values': [rounded(float(s[i])) for i in idx]} for s in series]
     out['profiles'] = {'vrvp': volume_profile(o, h, l, c, v, 24, 70)}
     out['sources']['vrvp'] = 'NumPy volume profile over the whole fixture'
+    day_one = t // DAY == t[0] // DAY
+    out['profiles']['svp'] = volume_profile(o[day_one], h[day_one], l[day_one], c[day_one], v[day_one], 24, 70)
+    out['sources']['svp'] = 'NumPy volume profile over the first session (UTC day) of the fixture'
     for ind_id, (source, lines) in line_refs.items():
         out['lines'][ind_id] = [[rounded(float(x)) for x in line] for line in lines]
         out['sources'][ind_id] = source
