@@ -63,6 +63,8 @@ import { lazy } from './ui/lazy';
 import { PaperClient } from './paperClient';
 import { alertTargets, targetOf, type AlertTarget } from './drawingAlerts';
 import type { Command } from './ui/commandPalette';
+import { ListAlerts } from './listAlerts';
+import type { ListAlert } from '../shared/listAlerts';
 import { timeframesFor } from './indicators/timeframe';
 import { chime, desktopNotify, ensureNotificationPermission, toast, undoToast } from './ui/notify';
 import { promptDialog } from './ui/prompt';
@@ -1578,6 +1580,37 @@ shortcutsEl.addEventListener('click', (e) => {
 });
 promptEl.querySelector('[data-cancel]')!.addEventListener('click', () => promptEl.close());
 
+const listAlerts = new ListAlerts(() => renderAlerts());
+const ruleEditor = lazy(async () => new (await import('./ui/ruleEditor')).RuleEditor(), loadFailed);
+
+async function changeListAlerts(next: ListAlert[]) {
+  await listAlerts.set(next).catch((e: unknown) => toast('Couldn’t save the alert', e instanceof Error ? e.message : String(e)));
+}
+
+// New or edited alert on a watchlist, built in the screener's rule editor with a timeframe.
+async function editListAlert(listId: string, existing?: ListAlert) {
+  const list = settings.watchlists.find((l) => l.id === listId);
+  if (!listAlerts.available) {
+    toast('Watchlist alerts need the tickr server', 'They are checked there, so they fire with the browser closed.');
+    return;
+  }
+  const result = await ruleEditor.use((e) => e.editAlert(existing?.rule ?? null, existing?.interval ?? '1d', list?.name ?? existing?.listName ?? 'list'));
+  if (!result) {
+    return;
+  }
+  const alert: ListAlert = {
+    id: existing?.id ?? newId(),
+    listId,
+    listName: (list?.name ?? existing?.listName ?? 'List').slice(0, 60),
+    symbols: list ? [...list.symbols] : (existing?.symbols ?? []),
+    rule: result.rule,
+    interval: result.interval,
+    active: true,
+    created: existing?.created ?? Date.now(),
+  };
+  await changeListAlerts(existing ? listAlerts.list.map((a) => (a.id === alert.id ? alert : a)) : [...listAlerts.list, alert]);
+}
+
 const watchlist = new Watchlist($('#watchlist'), feed, {
   lists: settings.watchlists,
   activeId: settings.activeWatchlist,
@@ -1589,7 +1622,9 @@ const watchlist = new Watchlist($('#watchlist'), feed, {
     settings.watchlists = lists;
     settings.activeWatchlist = activeId;
     persist();
+    listAlerts.follow(lists);
   },
+  alertOnList: (list) => void editListAlert(list.id),
   prefetch: (symbol) => active().prefetch(symbol),
   pickSymbol: (onPick) => search.open(onPick),
   prompt: (title, initial) => promptDialog(promptEl, title, initial),
@@ -1776,6 +1811,21 @@ const alertsPanel = lazy(
       onNew: () => void createAlert(),
       onNotify: () => void notifiersDialog.use((d) => d.open()),
       onClearLog: () => alertSync.clearLog(),
+      onListToggle: (id) => void changeListAlerts(listAlerts.list.map((a) => (a.id === id ? { ...a, active: !a.active } : a))),
+      onListEdit: (id) => {
+        const a = listAlerts.list.find((x) => x.id === id);
+        if (a) {
+          void editListAlert(a.listId, a);
+        }
+      },
+      onListDelete: (id) => {
+        const removed = listAlerts.list.find((a) => a.id === id);
+        if (!removed) {
+          return;
+        }
+        void changeListAlerts(listAlerts.list.filter((a) => a.id !== id));
+        undoToast(`Deleted the alert on ${removed.listName}`, () => void changeListAlerts([...listAlerts.list, removed]));
+      },
     }),
   loadFailed,
 );
@@ -1819,8 +1869,8 @@ async function sizePosition(pane: Pane, id: string) {
 }
 
 function renderAlerts() {
-  alertsPanel.current?.render(alerts, alertLog);
-  const count = alerts.filter((a) => a.active).length;
+  alertsPanel.current?.render(alerts, alertLog, listAlerts.list);
+  const count = alerts.filter((a) => a.active).length + listAlerts.list.filter((a) => a.active).length;
   $('.al-count').textContent = count ? String(count) : '';
 }
 
@@ -1871,7 +1921,9 @@ for (const tab of document.querySelectorAll<HTMLElement>('.side-tabs [data-pane]
       t.setAttribute('aria-selected', String(t === tab));
     }
     for (const pane of document.querySelectorAll<HTMLElement>('.side-pane')) pane.hidden = pane.dataset.pane !== tab.dataset.pane;
-    if (tab.dataset.pane === 'alerts') void alertsPanel.use((p) => p.render(alerts, alertLog));
+    if (tab.dataset.pane === 'alerts') {
+      void alertsPanel.use((p) => p.render(alerts, alertLog, listAlerts.list));
+    }
     if (tab.dataset.pane === 'screen') void screener.use(() => {});
     if (tab.dataset.pane === 'objects') void objectTree.use(() => refreshObjects());
     if (tab.dataset.pane === 'data') void dataWindow.use(() => scheduleDataWindow());
@@ -2195,6 +2247,7 @@ if (linkedSymbol && !linkedSymbol.includes(':')) void openLinkedTicker(linkedSym
 applyMagnet();
 setDrawingsVisible(!settings.drawingsHidden);
 const alertsStarted = alertSync.start();
+void listAlerts.start();
 const paperStarted = paperClient.start();
 // Registered up front, not only for push, so the browser offers to install tickr as an app.
 void navigator.serviceWorker?.register('/sw.js').catch(() => {});

@@ -18,6 +18,7 @@ import { createIndexApi, FredRates, indexInterests, IndexPrices, streamIndex } f
 import type { SessionLoader } from './alertService.ts';
 import { calendarSessions, serverBarFeed } from './barFeeds.ts';
 import { PerpHistory } from './perpHistory.ts';
+import { createListAlertsApi, ListAlertService } from './listAlerts.ts';
 
 export interface AppOptions {
   stocks: StockConfig | null;
@@ -67,6 +68,9 @@ export function createApp(options: AppOptions) {
     sessions: sessionsFrom(stocks.client),
     bars: serverBarFeed(stocks, indexStream, rates, perps),
   });
+  let bars = serverBarFeed(stocks, indexStream, rates, perps);
+  const listAlerts = new ListAlertService(options.dataDir, () => bars, (event) => alerts.record(event));
+  listAlerts.start();
   const paper = new PaperService(options.dataDir, {
     crypto: (onPrice) => new BinancePrices(onPrice),
     ...(initialUs ? { us: initialUs } : {}),
@@ -85,10 +89,12 @@ export function createApp(options: AppOptions) {
       paper.setSource('us', usPrices(stocks.hub));
       paper.setSource('index', indexPrices(stocks.hub));
       alerts.setSessions(sessionsFrom(stocks.client));
-      alerts.setBars(serverBarFeed(stocks, indexStream, rates, perps));
+      bars = serverBarFeed(stocks, indexStream, rates, perps);
+      alerts.setBars(bars);
     },
   );
   const alertsApi = createAlertsApi(alerts, push);
+  const listAlertsApi = createListAlertsApi(listAlerts);
   const notifiersApi = createNotifiersApi(notifiers);
   // One event stream per browser tab for everything live (alerts, stocks, indices). Browsers allow only
   // six connections per site over HTTP/1.1, so a stream per feature starved a second tab of connections.
@@ -126,11 +132,13 @@ export function createApp(options: AppOptions) {
     (await notifiersApi(req, res)) ||
     (await paperApi(req, res)) ||
     (await fundamentalsApi(req, res)) ||
+    (await listAlertsApi(req, res)) ||
     alertsApi(req, res);
   return {
     handle,
     close: () => {
       alerts.close();
+      listAlerts.close();
       paper.shutdown();
       stocks.hub?.close();
       indexStream.close();

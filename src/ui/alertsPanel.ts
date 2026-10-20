@@ -2,6 +2,8 @@ import { CONDITIONS, describeAlert, type Alert, type AlertEvent } from '../alert
 import { formatPrice, pricePrecision } from '../chart/format';
 import { intervalLabel } from '../data/intervals';
 import { tickerOf } from '../data/symbols';
+import { describeRule } from '../indicators/rules';
+import type { ListAlert } from '../../shared/listAlerts';
 
 export interface AlertsPanelOptions {
   onOpen(symbol: string): void;
@@ -12,6 +14,9 @@ export interface AlertsPanelOptions {
   onNotify(): void;
   onClearLog(): void;
   levelOf(alert: Alert): number;
+  onListToggle(id: string): void;
+  onListEdit(id: string): void;
+  onListDelete(id: string): void;
 }
 
 const ICONS = {
@@ -37,20 +42,52 @@ export class AlertsPanel {
     root.addEventListener('click', (e) => {
       const target = e.target as HTMLElement;
       const act = target.closest<HTMLElement>('[data-act]')?.dataset.act;
-      const item = target.closest<HTMLElement>('[data-id]');
+      const item = target.closest<HTMLElement>('[data-id], [data-list-alert]');
       const id = item?.dataset.id;
-      if (act === 'new-alert') opts.onNew();
-      else if (act === 'notify') opts.onNotify();
-      else if (act === 'clear-log') opts.onClearLog();
-      else if (act === 'toggle' && id) opts.onToggle(id);
-      else if (act === 'edit' && id) opts.onEdit(id);
-      else if (act === 'delete' && id) opts.onDelete(id);
-      else if (item?.dataset.symbol) opts.onOpen(item.dataset.symbol);
+      const list = item?.dataset.listAlert;
+      if (list) {
+        if (act === 'toggle') {
+          opts.onListToggle(list);
+        } else if (act === 'edit') {
+          opts.onListEdit(list);
+        } else if (act === 'delete') {
+          opts.onListDelete(list);
+        }
+      } else if (act === 'new-alert') {
+        opts.onNew();
+      } else if (act === 'notify') {
+        opts.onNotify();
+      } else if (act === 'clear-log') {
+        opts.onClearLog();
+      } else if (act === 'toggle' && id) {
+        opts.onToggle(id);
+      } else if (act === 'edit' && id) {
+        opts.onEdit(id);
+      } else if (act === 'delete' && id) {
+        opts.onDelete(id);
+      } else if (item?.dataset.symbol) {
+        opts.onOpen(item.dataset.symbol);
+      }
     });
   }
 
-  render(alerts: Alert[], events: AlertEvent[]) {
+  render(alerts: Alert[], events: AlertEvent[], lists: ListAlert[] = []) {
     this.list.replaceChildren(
+      ...lists.map((a) => {
+        const li = document.createElement('li');
+        li.dataset.listAlert = a.id;
+        li.className = a.active ? 'al-watchlist' : 'al-watchlist paused';
+        li.innerHTML =
+          '<span class="al-main"><strong></strong><span class="al-cond"></span><small></small></span>' +
+          `<span class="al-state">${a.active ? 'Active' : 'Paused'}</span>` +
+          `<button class="icon-btn" data-act="toggle" title="${a.active ? 'Pause' : 'Resume'}">${icon(a.active ? 'pause' : 'play')}</button>` +
+          `<button class="icon-btn" data-act="edit" title="Edit">${icon('edit')}</button>` +
+          `<button class="icon-btn" data-act="delete" title="Delete">${icon('remove')}</button>`;
+        li.querySelector('strong')!.textContent = a.listName;
+        li.querySelector('.al-cond')!.textContent = `Any of ${a.symbols.length}: ${describeRule(a.rule)} · ${intervalLabel(a.interval)} close`;
+        li.querySelector('small')!.textContent = a.message ?? '';
+        return li;
+      }),
       ...alerts.map((a) => {
         const li = document.createElement('li');
         li.dataset.id = a.id;
@@ -69,7 +106,7 @@ export class AlertsPanel {
         return li;
       }),
     );
-    this.list.classList.toggle('empty', alerts.length === 0);
+    this.list.classList.toggle('empty', alerts.length + lists.length === 0);
     this.log.replaceChildren(
       ...events.map((ev) => {
         const li = document.createElement('li');
@@ -92,7 +129,9 @@ export class AlertsPanel {
       const now = !Number.isFinite(value) ? '' : a.study.script ? ` · ${value >= 0.5 ? 'on' : 'off'} now` : ` · now ${price(value)}`;
       return `${text[0].toUpperCase()}${text.slice(1)} · ${when}${now}`;
     }
-    if (!a.line) return `${CONDITIONS[a.condition]} ${price(a.price)}`;
+    if (!a.line) {
+      return `${CONDITIONS[a.condition]} ${price(a.price)}`;
+    }
     const level = this.opts.levelOf(a);
     const verb = a.line.offset !== undefined ? `${CONDITIONS[a.condition]} channel` : `${CONDITIONS[a.condition]} ${a.line.label}`;
     return Number.isFinite(level) ? `${verb} · now ${price(level)}` : `${verb} · line has ended`;

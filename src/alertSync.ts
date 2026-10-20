@@ -166,7 +166,7 @@ export class AlertSync {
       this.handlers.onValues();
     });
     serverStream.on('fired', (event: AlertEvent) => {
-      this.apply(this.alerts, [event, ...this.log.filter((l) => l.time !== event.time || l.alertId !== event.alertId)]);
+      this.apply(this.alerts, [event, ...this.log.filter((l) => l.time !== event.time || l.alertId !== event.alertId || l.symbol !== event.symbol)]);
       this.handlers.onFire(event);
     });
   }

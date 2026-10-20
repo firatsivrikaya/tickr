@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Candle } from '../data/types';
-import { barsFor, describeRule, evaluateRule, readRule, ruleFor, ruleIndicators, shownLabel } from './screenerRules';
+import { barsFor, describeRule, evaluateRule, readRule, ruleFor, ruleIndicators, shownLabel } from './rules';
 
 const bars = (closes: number[]): Candle[] => closes.map((close, i) => ({ time: i, open: close, high: close, low: close, close, volume: 1 }));
 const rising = bars(Array.from({ length: 60 }, (_, i) => 100 + i));

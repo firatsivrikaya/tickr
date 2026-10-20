@@ -1,4 +1,4 @@
-import type { Candle } from '../data/types';
+import type { Candle } from '../data/types.ts';
 import {
   defaultParams,
   INDICATORS,
@@ -7,7 +7,7 @@ import {
   type ComputeContext,
   type IndicatorDef,
   type Params,
-} from '../indicators/registry';
+} from './registry.ts';
 
 export type RuleOp = 'above' | 'below' | 'crosses-above' | 'crosses-below';
 export type Operand = { kind: 'price' } | { kind: 'plot'; plot: number } | { kind: 'value'; value: number };

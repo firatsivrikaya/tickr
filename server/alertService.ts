@@ -127,7 +127,15 @@ export class AlertService {
     return new Set(this.alerts.flatMap((a) => (a.study?.script ? [a.study.script] : [])));
   }
 
-  clearLog() {
+  // An event from elsewhere (a watchlist alert) joins the log and goes out like any fired alert.
+  record(event: AlertEvent) {
+    this.log = [event, ...this.log].slice(0, ALERT_LOG_LIMIT);
+    void this.logFile.write(this.log);
+    this.broadcast('fired', event);
+    void this.notify?.(event);
+  }
+
+    clearLog() {
     this.log = [];
     void this.logFile.write(this.log);
     this.broadcast('log', this.log);

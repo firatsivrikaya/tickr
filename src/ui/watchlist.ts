@@ -21,6 +21,8 @@ export interface WatchlistOptions {
   pickSymbol(onPick: (symbol: string) => void): void;
   prompt(title: string, initial?: string): Promise<string | null>;
   undo(title: string, restore: () => void): void;
+  // An alert for whenever any of the list's symbols meets a rule.
+  alertOnList(list: WatchlistData): void;
 }
 
 interface Row {
@@ -292,6 +294,7 @@ export class Watchlist {
     const at = this.lists.indexOf(list);
     showContextMenu(r.left, r.bottom + 4, [
       { label: 'Add symbol…', action: () => this.opts.pickSymbol((s) => this.addTo(list.id, s)) },
+      { label: 'Alert on this list…', disabled: list.symbols.length === 0, action: () => this.opts.alertOnList(list) },
       { label: 'Rename…', action: () => void this.renameList(list) },
       { label: 'Move up', disabled: at === 0, action: () => this.moveList(list, -1) },
       { label: 'Move down', disabled: at === this.lists.length - 1, action: () => this.moveList(list, 1) },

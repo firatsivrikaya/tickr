@@ -20,7 +20,7 @@ import {
   shownLabel,
   type RuleResult,
   type ScreenRule,
-} from './screenerRules';
+} from '../indicators/rules';
 import { indicatorById } from '../indicators/registry';
 import { SYMBOL_DRAG_TYPE } from './watchlist';
 
