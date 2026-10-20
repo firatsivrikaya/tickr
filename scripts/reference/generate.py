@@ -226,19 +226,20 @@ def vwap_session(t, h, l, c, v):
     return out
 
 
-# Bought minus sold by takers each bar (volume - 2 * the bought part is what was sold), summed through each UTC day.
-# A bar without the split shows nothing and leaves the sum as it was.
+# Bought minus sold by takers each bar (volume - 2 * the bought part is what was sold), summed through each UTC day;
+# with each bar's open, the sum before it. A bar without the split shows nothing and leaves the sum as it was.
 def cvd_session(t, v, bv):
-    out = np.full(len(v), nan)
+    close, open_ = np.full(len(v), nan), np.full(len(v), nan)
     session, total = None, 0.0
     for i in range(len(v)):
         s = math.floor(t[i] / DAY)
         if s != session:
             session, total = s, 0.0
         if math.isfinite(bv[i]):
+            open_[i] = total
             total += 2 * bv[i] - v[i]
-            out[i] = total
-    return out
+            close[i] = total
+    return close, open_
 
 
 def floor_pivots(t, h, l, c, key):
@@ -467,7 +468,7 @@ def references(name, interval_ms, t, o, h, l, c, v, bv):
         'keltner': ('Python Keltner (TA-Lib EMA)', [talib.EMA(c, 20) + 2 * rma(tr, 10), talib.EMA(c, 20), talib.EMA(c, 20) - 2 * rma(tr, 10)]),
         'donchian': ('TA-Lib MAX/MIN', [talib.MAX(h, 20), (talib.MAX(h, 20) + talib.MIN(l, 20)) / 2, talib.MIN(l, 20)]),
         'vwap': ('Python session VWAP', [vwap_session(t, h, l, c, v)]),
-        'cvd': ('Python session cumulative volume delta from taker buy volume', [cvd_session(t, v, bv)]),
+        'cvd': ('Python session cumulative volume delta from taker buy volume', list(cvd_session(t, v, bv))),
         'rsi': ('TA-Lib RSI', [talib.RSI(c, 14)]),
         'macd': ('TA-Lib MACD', [hist, macd, signal]),
         'stoch': ('TA-Lib STOCH', [slowk, slowd]),

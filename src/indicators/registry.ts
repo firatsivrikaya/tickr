@@ -51,7 +51,9 @@ export interface Input {
 export interface SeriesStyle {
   label: string;
   color: string;
-  style?: 'line' | 'histogram' | 'dots' | 'area';
+  style?: 'line' | 'histogram' | 'dots' | 'area' | 'candles';
+  // For candles: the (hidden) series holding each bar's open; this one holds its close.
+  open?: number;
   // Where histograms and areas start from (Pine's histbase); 0 when not set.
   base?: number;
   stepped?: boolean;
@@ -1207,10 +1209,20 @@ const VOLUME: IndicatorDef[] = [
     name: 'Cumulative Volume Delta',
     group: 'Volume',
     overlay: false,
-    inputs: [{ key: 'reset', label: 'Reset', value: 0, options: ['Each session', 'Never'] }],
+    inputs: [
+      { key: 'reset', label: 'Reset', value: 0, options: ['Each session', 'Never'] },
+      { key: 'style', label: 'Style', value: 0, options: ['Candles', 'Line'] },
+    ],
     label: () => 'CVD',
     about: 'Volume bought at the ask minus volume sold at the bid, added up bar by bar. It needs each bar’s buy and sell split, which crypto pairs have; other markets show nothing.',
-    series: [{ label: 'CVD', color: '#00bcd4' }],
+    // As candles, each bar runs from the total before it to the total after it.
+    series: (p) =>
+      p.style
+        ? [{ label: 'CVD', color: '#00bcd4' }]
+        : [
+            { label: 'CVD', color: '#00bcd4', style: 'candles', open: 1 },
+            { label: 'CVD open', color: '#00bcd4', hidden: true },
+          ],
     create: (p, ctx) => {
       let session = NaN;
       let total = 0;
@@ -1222,7 +1234,8 @@ const VOLUME: IndicatorDef[] = [
           if (commit) {
             [session, total] = [s, next];
           }
-          return { values: [c.buyVolume === undefined ? NaN : next] };
+          const known = c.buyVolume !== undefined;
+          return { values: p.style ? [known ? next : NaN] : [known ? next : NaN, known ? base : NaN] };
         },
       };
     },

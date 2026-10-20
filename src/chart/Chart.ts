@@ -2238,6 +2238,8 @@ export class Chart {
       } else if (s.style === 'area') {
         this.drawArea(s, scale, style.color);
         this.drawLine(s, scale, style.color, style.width);
+      } else if (s.style === 'candles' && s.open !== undefined && series[s.open]) {
+        this.drawSeriesCandles(s, series[s.open], scale);
       } else {
         this.drawLine(s, scale, style.color, style.width);
       }
@@ -2535,6 +2537,27 @@ export class Chart {
       const y = scale.y(v);
       ctx.fillStyle = override ?? s.colors?.[i] ?? s.color;
       ctx.fillRect(Math.round(time.x(i + off) - w / 2), Math.min(y, y0), w, Math.max(1, Math.abs(y - y0)));
+    }
+  }
+
+  // Bodies from each bar's open to its close, up colour then down colour.
+  private drawSeriesCandles(close: RunnerSeries, open: RunnerSeries, scale: PriceScale) {
+    const { ctx, time, theme } = this;
+    const off = close.offset ?? 0;
+    const [from, to] = this.seriesRange(off);
+    const w = this.bodyWidth();
+    for (const up of [true, false]) {
+      ctx.fillStyle = up ? theme.up : theme.down;
+      for (let i = from; i <= to; i++) {
+        const c = close.values[i];
+        const o = open.values[i];
+        if (!Number.isFinite(c) || !Number.isFinite(o) || c >= o !== up) {
+          continue;
+        }
+        const yo = Math.round(scale.y(o));
+        const yc = Math.round(scale.y(c));
+        ctx.fillRect(Math.round(time.x(i + off)) - (w - 1) / 2, Math.min(yo, yc), w, Math.max(1, Math.abs(yc - yo)));
+      }
     }
   }
 
