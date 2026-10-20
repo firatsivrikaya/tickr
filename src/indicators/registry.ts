@@ -776,7 +776,7 @@ const MOMENTUM: IndicatorDef[] = [
     'Relative Strength Index (RSI)',
     [len(14)],
     (p) => `RSI ${p.length}`,
-    [{ label: 'RSI', color: '#a78bfa' }],
+    [{ label: 'RSI', color: '#7e57c2' }],
     (p) => closeStudy(new K.Rsi(p.length)),
     { priceSource: 0, smoothing: true, range: [0, 100], levels: [30, 70], midline: 50, zone: { band: PURPLE_BAND, gradient: true } },
   ),
@@ -821,8 +821,8 @@ const MOMENTUM: IndicatorDef[] = [
     [len(14, '%K length'), num('smoothK', '%K smoothing', 3), num('smoothD', '%D smoothing', 3)],
     (p) => `Stoch ${p.length} ${p.smoothK} ${p.smoothD}`,
     [
-      { label: '%K', color: '#5b8def' },
-      { label: '%D', color: '#f0883e' },
+      { label: '%K', color: '#2962ff' },
+      { label: '%D', color: '#ff6d00' },
     ],
     (p) => {
       const st = new K.Stoch(p.length);
@@ -843,8 +843,8 @@ const MOMENTUM: IndicatorDef[] = [
     [num('rsi', 'RSI length', 14), num('stoch', 'Stochastic length', 14), num('smoothK', 'K', 3), num('smoothD', 'D', 3)],
     (p) => `Stoch RSI ${p.rsi} ${p.stoch} ${p.smoothK} ${p.smoothD}`,
     [
-      { label: 'K', color: '#5b8def' },
-      { label: 'D', color: '#f0883e' },
+      { label: 'K', color: '#2962ff' },
+      { label: 'D', color: '#ff6d00' },
     ],
     (p) => {
       const rsi = new K.Rsi(p.rsi);
