@@ -26,14 +26,23 @@ export interface MiniTicker {
   q: string;
 }
 
-export function screenerRow(pair: string, price: number, open: number, high: number, low: number, quoteVolume: number): ScreenerRow | null {
+// `ticker` names the pair's symbol on its venue: the pair itself on spot, BTCUSDT.P for a perpetual.
+export function screenerRow(
+  pair: string,
+  price: number,
+  open: number,
+  high: number,
+  low: number,
+  quoteVolume: number,
+  ticker = pair,
+): ScreenerRow | null {
   if (!(price > 0)) {
     return null;
   }
   const { base, quote } = splitPair(pair, SCREENER_QUOTES);
   return {
-    id: symbolId(CRYPTO_EXCHANGE, pair),
-    ticker: pair,
+    id: symbolId(CRYPTO_EXCHANGE, ticker),
+    ticker,
     base,
     quote,
     price,
@@ -47,8 +56,9 @@ export function screenerRow(pair: string, price: number, open: number, high: num
   };
 }
 
-export const fromRest = (t: RestTicker) => screenerRow(t.symbol, +t.lastPrice, +t.openPrice, +t.highPrice, +t.lowPrice, +t.quoteVolume);
-export const fromMini = (m: MiniTicker) => screenerRow(m.s, +m.c, +m.o, +m.h, +m.l, +m.q);
+export const fromRest = (t: RestTicker, ticker = t.symbol) =>
+  screenerRow(t.symbol, +t.lastPrice, +t.openPrice, +t.highPrice, +t.lowPrice, +t.quoteVolume, ticker);
+export const fromMini = (m: MiniTicker, ticker = m.s) => screenerRow(m.s, +m.c, +m.o, +m.h, +m.l, +m.q, ticker);
 
 // Values each quote currency in dollars from the market itself: dollar stablecoins at 1, others through their
 // USDT pair, or its inverse for fiat listed the other way round (USDTTRY).
@@ -73,6 +83,11 @@ export interface BinanceScreenerDeps {
   fetch: (url: string) => Promise<Response>;
   stream: (name: string, onMessage: (msg: MiniTicker[]) => void, onState?: (s: ConnectionState) => void) => () => void;
   rest: string;
+  // The symbol a pair trades as on this venue; the pair itself when left out.
+  ticker?: (pair: string) => string;
+  // The pairs this venue still trades, each marked when it is a stock, commodity or index rather than a coin; every
+  // pair in the tickers when left out.
+  contracts?: () => Promise<Map<string, { tradfi: boolean }>>;
   setTimeout?: (fn: () => void, ms: number) => unknown;
   clearTimeout?: (id: unknown) => void;
 }
@@ -93,9 +108,21 @@ export function startBinanceScreener(deps: BinanceScreenerDeps, onRows: Screener
   let delay = RETRY_MIN_MS;
   let streamState: ConnectionState = 'connecting';
 
+  const tickerOf = deps.ticker ?? ((pair: string) => pair);
+  let contracts: Map<string, { tradfi: boolean }> | null = null;
+  const keep = (row: ScreenerRow | null, pair: string) => {
+    if (!row || (contracts && !contracts.has(pair))) {
+      return null;
+    }
+    if (contracts?.get(pair)?.tradfi) {
+      row.tradfi = true;
+    }
+    return row;
+  };
+
   const apply = (batch: MiniTicker[], changed: Set<string> | null) => {
     for (const m of batch) {
-      const row = fromMini(m);
+      const row = keep(fromMini(m, tickerOf(m.s)), m.s);
       if (!row) {
         continue;
       }
@@ -111,7 +138,7 @@ export function startBinanceScreener(deps: BinanceScreenerDeps, onRows: Screener
 
   const snapshot = async () => {
     try {
-      const res = await deps.fetch(`${deps.rest}/ticker/24hr`);
+      const [res, known] = await Promise.all([deps.fetch(`${deps.rest}/ticker/24hr`), deps.contracts?.()]);
       if (!res.ok) {
         throw new Error(`HTTP ${res.status}`);
       }
@@ -119,8 +146,9 @@ export function startBinanceScreener(deps: BinanceScreenerDeps, onRows: Screener
       if (closed) {
         return;
       }
+      contracts = known ?? null;
       for (const t of list) {
-        const row = fromRest(t);
+        const row = keep(fromRest(t, tickerOf(t.symbol)), t.symbol);
         if (row) {
           rows.set(row.id, row);
         }

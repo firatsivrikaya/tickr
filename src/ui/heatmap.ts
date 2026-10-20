@@ -1,6 +1,5 @@
 import { formatPrice, pricePrecision } from '../chart/format';
-import type { ScreenerInfo, ScreenerListener, ScreenerRow } from '../data/screener';
-import type { Market } from '../data/symbols';
+import type { ScreenerInfo, ScreenerListener, ScreenerMarket, ScreenerRow } from '../data/screener';
 import type { ConnectionState } from '../data/types';
 import { escapeHtml } from './html';
 
@@ -17,7 +16,7 @@ export interface Rect {
   h: number;
 }
 
-export type HeatmapMarket = Extract<Market, 'crypto' | 'us'>;
+export type HeatmapMarket = ScreenerMarket;
 
 export interface HeatmapOptions {
   start(market: HeatmapMarket, onRows: ScreenerListener, onState: (s: ConnectionState) => void): (() => void) | null;
@@ -29,8 +28,8 @@ const isStable = (base: string) => base.includes('USD') || STABLES.has(base);
 // ending in B are real coins (BNB, ARB) apart from Micron's.
 const isStockToken = (base: string) => base === 'MUB' || (base.length >= 4 && base.endsWith('B') && base !== 'SHIB');
 
-// The biggest symbols to tile: crypto by dollar volume against USDT without stablecoins or tokenized stocks, US
-// stocks from the most active list.
+// The biggest symbols to tile: crypto by dollar volume against USDT without stablecoins, tokenized stocks or (among
+// perpetuals) contracts on stocks and commodities; US stocks from the most active list.
 export function heatmapRows(rows: ScreenerRow[], market: HeatmapMarket): ScreenerRow[] {
   const picked = rows.filter((r) => {
     if (!(r.volumeUsd > 0)) {
@@ -38,6 +37,9 @@ export function heatmapRows(rows: ScreenerRow[], market: HeatmapMarket): Screene
     }
     if (market === 'us') {
       return r.lists?.includes('active') ?? false;
+    }
+    if (market === 'perps') {
+      return r.quote === 'USDT' && !isStable(r.base) && !r.tradfi;
     }
     return r.quote === 'USDT' && !isStable(r.base) && !isStockToken(r.base);
   });
@@ -128,7 +130,7 @@ export class HeatmapDialog {
       '<h3 class="is-title" id="heatmap-title">Market heatmap</h3>' +
       '<div class="hm-map" role="group" aria-label="Heatmap tiles"></div>' +
       '<footer class="is-footer"><select class="hm-market" aria-label="Market">' +
-      '<option value="crypto">Crypto</option><option value="us">US stocks</option></select>' +
+      '<option value="crypto">Crypto</option><option value="perps">Crypto perps</option><option value="us">US stocks</option></select>' +
       '<span class="hm-note"></span><span class="spacer"></span><button class="btn" data-act="close">Close</button></footer>';
     document.body.append(this.dialog);
     this.map = this.dialog.querySelector('.hm-map')!;
@@ -216,7 +218,7 @@ export class HeatmapDialog {
     const what =
       this.market.value === 'us'
         ? 'Most active stocks, sized by today’s dollar volume; colour is the change from the last close.'
-        : `Top ${this.shown.length} coins, sized by 24h volume; colour is the 24h change.`;
+        : `Top ${this.shown.length} coin${this.market.value === 'perps' ? ' perpetuals' : 's'}, sized by 24h volume; colour is the 24h change.`;
     this.setNote(what + delay);
   }
 

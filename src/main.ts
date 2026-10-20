@@ -24,13 +24,14 @@ import { setFontFamily, SYSTEM_FONTS } from './chart/fonts';
 import type { ZonePreference } from './chart/timeZone';
 import { CandleCache } from './data/candleCache';
 import { createFeeds } from './data/feeds';
+import type { ScreenerMarket } from './data/screener';
 import { INDICES, indexEtf, indexInfo, indexSymbol } from './data/indices';
 import { ScriptLibrary, scriptIndicatorId, type UserScript } from './scripts';
 import { hashScript } from '../shared/scripts';
 import type { Ticker } from './data/types';
 import { extendedQuote, marketState } from './data/marketHours';
 import { intervalLabel, intervalMs, intervalName, parseInterval, type Interval } from './data/intervals';
-import { INDEX_EXCHANGE, parseSymbol, qualify, symbolId, type Market } from './data/symbols';
+import { INDEX_EXCHANGE, isPerpetual, parseSymbol, qualify, symbolId } from './data/symbols';
 import {
   INDICATORS,
   defaultParams,
@@ -1923,8 +1924,14 @@ const heatmap = lazy(
   loadFailed,
 );
 
-function openHeatmap(market: Market) {
-  void heatmap.use((d) => d.open(market === 'us' ? 'us' : 'crypto'));
+function openHeatmap(market: ScreenerMarket) {
+  void heatmap.use((d) => d.open(market));
+}
+
+// The heatmap of the chart's own market: stocks, perpetuals or crypto spot.
+function marketOf(symbol: string): ScreenerMarket {
+  const { market, ticker } = parseSymbol(symbol);
+  return market === 'us' ? 'us' : market === 'crypto' && isPerpetual(ticker) ? 'perps' : 'crypto';
 }
 
 const DRAWING_NAMES: Partial<Record<Tool, string>> = { long: 'Long position', short: 'Short position' };
@@ -2545,7 +2552,7 @@ function paletteCommands(query: string): Command[] {
   tab('Watchlist', 'watch');
   tab('Alerts', 'alerts');
   tab('Screener', 'screen');
-  add('Show', 'Market heatmap', () => openHeatmap(parseSymbol(pane.symbol).market), undefined, 'crypto stocks treemap');
+  add('Show', 'Market heatmap', () => openHeatmap(marketOf(pane.symbol)), undefined, 'crypto stocks perps treemap');
   tab('Objects on the chart', 'objects');
   tab('Data window', 'data');
   tab('Paper trading', 'trade');

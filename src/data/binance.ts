@@ -1,5 +1,5 @@
 import { BinanceStreams } from './binanceStreams.ts';
-import { startLoaded, type ScreenerListener } from './screener.ts';
+import { startLoaded, type ScreenerListener, type ScreenerMarket } from './screener.ts';
 import {
   CRYPTO_EXCHANGE,
   isPerpetual,
@@ -7,7 +7,6 @@ import {
   perpetualTicker,
   symbolId,
   tickerOf,
-  type Market,
   type SymbolInfo,
 } from './symbols.ts';
 import {
@@ -39,9 +38,50 @@ interface MiniTickerEvent {
 
 type Stream = <T>(name: string, onMessage: (data: T) => void, onState?: (s: ConnectionState) => void) => () => void;
 
+const MINUTE = 60_000;
+
+// Request weight spent this minute, which Binance limits per IP. Its own count is in a header browsers aren't allowed
+// to read, so it's tallied here. Background requests (the screener's) stop at the budget, leaving the rest of the
+// limit to charts; after a 429 or 418 everything waits, since asking on regardless gets the IP banned.
+export class WeightMeter {
+  private minute = 0;
+  private used = 0;
+  private pausedUntil = 0;
+  private readonly budget: number;
+  private readonly now: () => number;
+
+  constructor(budget: number, now = Date.now) {
+    this.budget = budget;
+    this.now = now;
+  }
+
+  take(weight: number, background: boolean) {
+    const now = this.now();
+    if (now < this.pausedUntil) {
+      throw new FeedError('busy', 'Binance asked for a pause. Retrying shortly.');
+    }
+    const minute = Math.floor(now / MINUTE);
+    if (minute !== this.minute) {
+      [this.minute, this.used] = [minute, 0];
+    }
+    if (background && this.used + weight > this.budget) {
+      throw new FeedError('busy', 'Skipped while Binance requests are busy.');
+    }
+    this.used += weight;
+  }
+
+  pause(retryAfterSeconds: number) {
+    const now = this.now();
+    this.pausedUntil = Math.max(now + retryAfterSeconds * 1000, (Math.floor(now / MINUTE) + 1) * MINUTE);
+  }
+}
+
 interface Venue {
   rest: string;
   stream: Stream;
+  meter: WeightMeter;
+  // Weight of a klines request for `limit` bars.
+  klinesWeight: (limit: number) => number;
   // Ticker of a pair on this venue: the pair itself on spot, with the perpetual suffix on futures.
   ticker: (pair: string) => string;
   // Pages of trades a footprint may fetch going back: futures charge five times spot's weight per page against a
@@ -54,9 +94,12 @@ function streamsAt(url: string): Stream {
   return (name, onMessage, onState) => (streams ? streams.subscribe(name, onMessage, onState) : () => {});
 }
 
+// Spot allows 6,000 weight a minute, futures 2,400.
 const SPOT: Venue = {
   rest: 'https://api.binance.com/api/v3',
   stream: streamsAt('wss://stream.binance.com:9443/stream'),
+  meter: new WeightMeter(3000),
+  klinesWeight: () => 2,
   ticker: (pair) => pair,
   footprintPages: 150,
 };
@@ -65,6 +108,8 @@ const SPOT: Venue = {
 const FUTURES: Venue = {
   rest: 'https://fapi.binance.com/fapi/v1',
   stream: streamsAt('wss://fstream.binance.com/market/stream'),
+  meter: new WeightMeter(1200),
+  klinesWeight: (limit) => (limit < 100 ? 1 : limit < 500 ? 2 : limit <= 1000 ? 5 : 10),
   ticker: perpetualTicker,
   footprintPages: 40,
 };
@@ -79,6 +124,25 @@ const ticker = (id: string, price: number, open: number): Ticker => ({
   changePct: open ? ((price - open) / open) * 100 : 0,
 });
 
+interface FuturesContract {
+  symbol: string;
+  status: string;
+  contractType: string;
+}
+
+// The perpetuals still trading, each marked when it follows a stock, commodity or index (TRADIFI_PERPETUAL) rather
+// than a coin. Delisted ones keep a ticker for a while, and dated futures share the exchange.
+async function perpetualContracts() {
+  const { symbols } = await getJson<{ symbols: FuturesContract[] }>(`${FUTURES.rest}/exchangeInfo`);
+  const out = new Map<string, { tradfi: boolean }>();
+  for (const c of symbols) {
+    if (c.status === 'TRADING' && (c.contractType === 'PERPETUAL' || c.contractType === 'TRADIFI_PERPETUAL')) {
+      out.set(c.symbol, { tradfi: c.contractType === 'TRADIFI_PERPETUAL' });
+    }
+  }
+  return out;
+}
+
 async function getJson<T>(url: string) {
   const res = await fetch(url);
   if (!res.ok) {
@@ -90,12 +154,19 @@ async function getJson<T>(url: string) {
 export class BinanceFeed implements DataFeed {
   private tickers: Promise<string[]> | null = null;
 
-  async fetchCandles(symbol: string, interval: Interval, opts: { endTime?: number; limit?: number } = {}) {
-    const params = new URLSearchParams({ symbol: pairFor(symbol), interval, limit: String(opts.limit ?? 1000) });
+  async fetchCandles(symbol: string, interval: Interval, opts: { endTime?: number; limit?: number; background?: boolean } = {}) {
+    const venue = venueOf(symbol);
+    const limit = opts.limit ?? 1000;
+    venue.meter.take(venue.klinesWeight(limit), !!opts.background);
+    const params = new URLSearchParams({ symbol: pairFor(symbol), interval, limit: String(limit) });
     if (opts.endTime !== undefined) {
       params.set('endTime', String(opts.endTime));
     }
-    const res = await fetch(`${venueOf(symbol).rest}/klines?${params}`);
+    const res = await fetch(`${venue.rest}/klines?${params}`);
+    if (res.status === 429 || res.status === 418) {
+      venue.meter.pause(Number(res.headers.get('retry-after')) || 0);
+      throw new FeedError('busy', 'Binance asked for a pause. Retrying shortly.');
+    }
     if (!res.ok) {
       const body = (await res.json().catch(() => null)) as { msg?: string } | null;
       throw new FeedError(res.status === 400 ? 'not-found' : 'unavailable', `Binance: ${body?.msg ?? `HTTP ${res.status}`}`);
@@ -156,14 +227,19 @@ export class BinanceFeed implements DataFeed {
     };
   }
 
-  screen(market: Market, onRows: ScreenerListener, onState?: (s: ConnectionState) => void) {
-    if (market !== 'crypto') {
+  screen(market: ScreenerMarket, onRows: ScreenerListener, onState?: (s: ConnectionState) => void) {
+    if (market === 'us') {
       return null;
     }
-    const load = () =>
-      import('./binanceScreener.ts').then(({ startBinanceScreener }) =>
-        startBinanceScreener.bind(null, { fetch: (url) => fetch(url), stream: SPOT.stream, rest: SPOT.rest }),
-      );
+    const venue = market === 'perps' ? FUTURES : SPOT;
+    const deps = {
+      fetch: (url: string) => fetch(url),
+      stream: venue.stream,
+      rest: venue.rest,
+      ticker: venue.ticker,
+      ...(venue === FUTURES ? { contracts: perpetualContracts } : {}),
+    };
+    const load = () => import('./binanceScreener.ts').then(({ startBinanceScreener }) => startBinanceScreener.bind(null, deps));
     return startLoaded(load, onRows, onState);
   }
 

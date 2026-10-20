@@ -1,6 +1,6 @@
 import { baseInterval, intervalLabel, intervalMs, periodStart, type Calendar, type Interval } from './intervals.ts';
-import type { ScreenerListener } from './screener.ts';
-import type { Market, SymbolInfo } from './symbols.ts';
+import type { ScreenerListener, ScreenerMarket } from './screener.ts';
+import type { SymbolInfo } from './symbols.ts';
 import { isIntraday, regularBase, resampleRegular, sessionBucket } from './regularHours.ts';
 import {
   FeedError,
@@ -394,7 +394,7 @@ export class ResamplingFeed implements DataFeed {
     return this.inner.searchSymbols(query);
   }
 
-  screen(market: Market, onRows: ScreenerListener, onState?: (s: ConnectionState) => void) {
+  screen(market: ScreenerMarket, onRows: ScreenerListener, onState?: (s: ConnectionState) => void) {
     return this.inner.screen?.(market, onRows, onState) ?? null;
   }
 

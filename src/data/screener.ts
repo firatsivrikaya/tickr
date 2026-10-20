@@ -1,5 +1,8 @@
 import type { ConnectionState } from './types.ts';
 
+// What a screener lists: crypto spot pairs, crypto perpetuals or US stocks.
+export type ScreenerMarket = 'crypto' | 'perps' | 'us';
+
 export interface ScreenerRow {
   id: string;
   ticker: string;
@@ -18,6 +21,8 @@ export interface ScreenerRow {
   name?: string;
   // Lists the source ranks the symbol in, such as 'active', 'gainers' or 'losers'.
   lists?: string[];
+  // A perpetual on a stock, commodity or index rather than a coin.
+  tradfi?: boolean;
 }
 
 export interface ScreenerInfo {

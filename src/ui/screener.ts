@@ -1,6 +1,5 @@
 import { formatPrice, pricePrecision } from '../chart/format';
-import type { ScreenerInfo, ScreenerListener, ScreenerRow } from '../data/screener';
-import type { Market } from '../data/symbols';
+import type { ScreenerInfo, ScreenerListener, ScreenerMarket, ScreenerRow } from '../data/screener';
 import { feedErrorKind, type Candle, type ConnectionState } from '../data/types';
 import { intervalLabel, intervalMs, isInterval, type Interval } from '../data/intervals';
 import { STALE_AFTER_MS } from '../data/stocksScreener';
@@ -25,16 +24,16 @@ import { indicatorById } from '../indicators/registry';
 import { SYMBOL_DRAG_TYPE } from './watchlist';
 
 export interface ScreenerOptions {
-  start(market: Market, onRows: ScreenerListener, onState: (s: ConnectionState) => void): (() => void) | null;
+  start(market: ScreenerMarket, onRows: ScreenerListener, onState: (s: ConnectionState) => void): (() => void) | null;
   onSelect(symbol: string): void;
   watchlistMenu(symbol: string): MenuItem[];
   // Bars for checking indicator rules; a background request the source may decline when busy.
   candles(symbol: string, interval: Interval, limit: number): Promise<Candle[]>;
-  openHeatmap(market: Market): void;
+  openHeatmap(market: ScreenerMarket): void;
 }
 
 interface Prefs extends ScreenerQuery {
-  market: Market;
+  market: ScreenerMarket;
   // Indicator rules every row must pass, all checked on bars of `ruleInterval`.
   rules: ScreenRule[];
   ruleInterval: Interval;
@@ -45,7 +44,7 @@ const RULE_INTERVALS: Interval[] = ['15m', '1h', '4h', '1d', '1w'];
 const RULE_TTL_MS = 120_000;
 const RULE_RETRY_MS = 5000;
 // Requests in flight at once: Binance allows plenty; the stock server shares Alpaca's limit with the charts.
-const RULE_CONCURRENCY: Record<Market, number> = { crypto: 6, us: 2, index: 2, spread: 2 };
+const RULE_CONCURRENCY: Record<ScreenerMarket, number> = { crypto: 6, perps: 4, us: 2 };
 // US stock bars of a day or longer are fetched for many stocks at once, so they are asked for together.
 const BATCH_CONCURRENCY = 100;
 
@@ -94,7 +93,7 @@ function loadPrefs(): Prefs {
     const saved = JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') as Partial<Prefs>;
     return {
       ...DEFAULTS,
-      market: saved.market === 'us' ? 'us' : 'crypto',
+      market: saved.market === 'us' || saved.market === 'perps' ? saved.market : 'crypto',
       quote: typeof saved.quote === 'string' && QUOTES.includes(saved.quote) ? saved.quote : DEFAULTS.quote,
       list: typeof saved.list === 'string' && US_LISTS.some(([l]) => l === saved.list) ? saved.list : DEFAULTS.list,
       minVolume: typeof saved.minVolume === 'number' && saved.minVolume >= 0 ? saved.minVolume : DEFAULTS.minVolume,
@@ -168,7 +167,7 @@ export class Screener {
     const market = root.querySelector<HTMLSelectElement>('.sc-market')!;
     market.value = this.prefs.market;
     market.addEventListener('change', () => {
-      this.prefs.market = market.value as Market;
+      this.prefs.market = market.value as ScreenerMarket;
       this.persist();
       this.restart();
     });

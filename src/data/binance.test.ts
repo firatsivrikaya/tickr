@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BinanceFeed } from './binance';
+import { BinanceFeed, WeightMeter } from './binance';
+import { feedErrorKind } from './types';
 import { isPerpetual, pairOf, perpetualTicker } from './symbols';
 
 const json = (body: unknown) => new Response(JSON.stringify(body));
@@ -51,5 +52,45 @@ describe('BinanceFeed', () => {
     vi.stubGlobal('fetch', async (url: string) => (url.includes('fapi') ? new Response('', { status: 503 }) : json([{ symbol: 'BTCUSDT' }])));
     const results = await new BinanceFeed().searchSymbols('BTC');
     expect(results.map((r) => r.ticker)).toEqual(['BTCUSDT']);
+  });
+});
+
+describe('WeightMeter', () => {
+  it('declines background requests past the budget until the next minute, never chart requests', () => {
+    let now = 60_000 * 1000 + 5_000;
+    const meter = new WeightMeter(10, () => now);
+    meter.take(8, true);
+    expect(() => meter.take(5, true)).toThrow(/busy/);
+    meter.take(5, false);
+    now += 60_000;
+    meter.take(8, true);
+  });
+
+  it('holds every request after Binance asks for a pause, at least until the minute turns', () => {
+    let now = 60_000 * 1000 + 50_000;
+    const meter = new WeightMeter(10, () => now);
+    meter.pause(0);
+    expect(() => meter.take(1, false)).toThrow();
+    now += 10_000;
+    meter.take(1, false);
+    meter.pause(30);
+    now += 29_000;
+    expect(() => meter.take(1, false)).toThrow();
+  });
+});
+
+describe('BinanceFeed rate limits', () => {
+  it('reports a 429 as busy and pauses that exchange', async () => {
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', async (url: string) => {
+      calls.push(url);
+      return new Response('', { status: 429, headers: { 'retry-after': '5' } });
+    });
+    const feed = new BinanceFeed();
+    const first = await feed.fetchCandles('BINANCE:LTCUSDT.P', '1m').catch((e: unknown) => e);
+    expect(feedErrorKind(first)).toBe('busy');
+    const second = await feed.fetchCandles('BINANCE:LTCUSDT.P', '1m').catch((e: unknown) => e);
+    expect(feedErrorKind(second)).toBe('busy');
+    expect(calls).toHaveLength(1);
   });
 });

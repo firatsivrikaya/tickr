@@ -2,9 +2,9 @@ import type { Fundamentals } from '../../shared/fundamentals';
 import type { StockStatus, WireActions, WireAsset, WireBar, WireQuote, WireSession, WireTrade } from '../../shared/stocks';
 import { TradeAggregator } from './aggregate';
 import { serverStream, type ServerStream } from './serverStream';
-import { startLoaded, type ScreenerListener } from './screener';
+import { startLoaded, type ScreenerListener, type ScreenerMarket } from './screener';
 import { newYorkTime } from './sessions';
-import { parseSymbol, symbolId, tickerOf, type Market, type SymbolInfo } from './symbols';
+import { parseSymbol, symbolId, tickerOf, type SymbolInfo } from './symbols';
 import {
   FeedError,
   type Candle,
@@ -57,7 +57,7 @@ export class StocksFeed implements DataFeed {
     private readonly events: ServerStream = serverStream,
   ) {}
 
-  screen(market: Market, onRows: ScreenerListener, onState?: (s: ConnectionState) => void) {
+  screen(market: ScreenerMarket, onRows: ScreenerListener, onState?: (s: ConnectionState) => void) {
     if (market !== 'us') {
       return null;
     }

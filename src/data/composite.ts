@@ -1,5 +1,5 @@
 import { parseSymbol, type Market, type SymbolInfo } from './symbols';
-import type { ScreenerListener } from './screener';
+import type { ScreenerListener, ScreenerMarket } from './screener';
 import type { Candle, CandleRequest, ConnectionState, DataFeed, DerivativeKind, Footprint, Interval, Ticker } from './types';
 
 export interface SearchOutcome {
@@ -53,8 +53,8 @@ export class CompositeFeed implements DataFeed {
     return () => subs.forEach((unsubscribe) => unsubscribe());
   }
 
-  screen(market: Market, onRows: ScreenerListener, onState?: (s: ConnectionState) => void) {
-    return this.feeds[market].screen?.(market, onRows, onState) ?? null;
+  screen(market: ScreenerMarket, onRows: ScreenerListener, onState?: (s: ConnectionState) => void) {
+    return this.feeds[market === 'perps' ? 'crypto' : market].screen?.(market, onRows, onState) ?? null;
   }
 
   // One news source covers every market it can, whichever feed the symbol's prices come from.

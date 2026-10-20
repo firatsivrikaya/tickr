@@ -75,6 +75,16 @@ describe('heatmapRows', () => {
     expect(heatmapRows(rows, 'crypto').map((r) => r.ticker)).toEqual(['BTCUSDT', 'ETHUSDT', 'ARBUSDT', 'SHIBUSDT']);
   });
 
+  it('keeps coin perpetuals and leaves out the ones on stocks and commodities', () => {
+    const rows = [
+      { ...row('BTCUSDT.P', 'BTC', 'USDT', 9) },
+      { ...row('TSLAUSDT.P', 'TSLA', 'USDT', 8), tradfi: true },
+      { ...row('USDCUSDT.P', 'USDC', 'USDT', 7) },
+      { ...row('BTCUSDC.P', 'BTC', 'USDC', 6) },
+    ];
+    expect(heatmapRows(rows, 'perps').map((r) => r.ticker)).toEqual(['BTCUSDT.P']);
+  });
+
   it('takes US stocks from the most active list', () => {
     const rows = [
       row('AAPL', 'AAPL', '', 5, ['active']),

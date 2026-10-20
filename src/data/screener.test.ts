@@ -1,5 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
-import { SCREENER_QUOTES, fillUsdVolumes, fromRest, startBinanceScreener, type MiniTicker, type RestTicker } from './binanceScreener';
+import {
+  SCREENER_QUOTES,
+  fillUsdVolumes,
+  fromRest,
+  startBinanceScreener,
+  type BinanceScreenerDeps,
+  type MiniTicker,
+  type RestTicker,
+} from './binanceScreener';
 import { rangePosition, splitPair, type ScreenerRow } from './screener';
 import type { ConnectionState } from './types';
 
@@ -70,7 +78,7 @@ describe('screener helpers', () => {
   });
 });
 
-function harness(responses: (() => Promise<Response>)[]) {
+function harness(responses: (() => Promise<Response>)[], venue: Partial<BinanceScreenerDeps> = {}) {
   let push: (batch: MiniTicker[]) => void = () => {};
   let streamState: (s: ConnectionState) => void = () => {};
   const timers: (() => void)[] = [];
@@ -88,6 +96,7 @@ function harness(responses: (() => Promise<Response>)[]) {
       rest: 'https://rest',
       setTimeout: (fn) => timers.push(fn),
       clearTimeout: () => {},
+      ...venue,
     },
     (rows, changed) => calls.push([rows, changed]),
     (s) => states.push(s),
@@ -125,6 +134,25 @@ describe('startBinanceScreener', () => {
     h.timers[0]();
     await vi.waitFor(() => expect(h.calls).toHaveLength(1));
     expect(h.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('lists only the perpetuals still trading, under their own symbols, marking ones on stocks', async () => {
+    const contracts = new Map([
+      ['BTCUSDT', { tradfi: false }],
+      ['TSLAUSDT', { tradfi: true }],
+    ]);
+    const snapshot = [rest('BTCUSDT', 100, 100, 110, 90, 1e6), rest('TSLAUSDT', 400, 400, 410, 390, 1e6), rest('GONEUSDT', 1, 1, 1, 1, 1)];
+    const h = harness([ok(snapshot)], {
+      ticker: (pair) => `${pair}.P`,
+      contracts: async () => contracts,
+    });
+    await vi.waitFor(() => expect(h.calls).toHaveLength(1));
+    expect(h.calls[0][0].map((r) => [r.id, r.base, r.quote, r.tradfi ?? false])).toEqual([
+      ['BINANCE:BTCUSDT.P', 'BTC', 'USDT', false],
+      ['BINANCE:TSLAUSDT.P', 'TSLA', 'USDT', true],
+    ]);
+    h.push([mini('GONEUSDT', 2, 1, 2, 1, 5), mini('BTCUSDT', 101, 100, 110, 90, 2e6)]);
+    expect([...h.calls[1][1]!]).toEqual(['BINANCE:BTCUSDT.P']);
   });
 
   it('passes stream state through once the snapshot is in', async () => {
