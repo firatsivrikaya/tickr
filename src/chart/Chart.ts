@@ -300,6 +300,7 @@ export class Chart {
   private readonly rangeProfiles = new Map<string, VolumeProfile | null>();
   private countdownTimer: ReturnType<typeof setInterval> | undefined;
   private countdownShown = false;
+  private symbolLabel = '';
   private awaitingKit = false;
   private readonly reportedView = { from: NaN, to: NaN };
   private reportedCrosshair: number | null = null;
@@ -620,6 +621,12 @@ export class Chart {
 
   firstCandle(): Candle | undefined {
     return (this.raw ?? this.candles)[0];
+  }
+
+  // The symbol's name, shown beside its last price as most trading platforms do.
+  setSymbolLabel(label: string) {
+    this.symbolLabel = label;
+    this.invalidate();
   }
 
   setTitle(title: string) {
@@ -2688,7 +2695,9 @@ export class Chart {
     if (last) {
       const y = this.main.y(last.close);
       if (y >= this.main.top && y <= this.main.top + this.main.height) {
-        this.axisTag(this.mainLabel(last.close), y, last.close >= last.open ? theme.up : theme.down, '#fff', left);
+        const color = last.close >= last.open ? theme.up : theme.down;
+        this.axisTag(this.mainLabel(last.close), y, color, '#fff', left);
+        if (this.symbolLabel) this.sideTag(this.symbolLabel, y, color);
       }
     }
     const ext = this.extendedPrice;
@@ -2706,17 +2715,24 @@ export class Chart {
             : yLast + below
           : at;
       this.axisTag(this.mainLabel(ext.price), ey, color, '#fff');
-      const { ctx } = this;
-      ctx.font = FONT;
-      const w = ctx.measureText(label).width + 10;
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.roundRect(this.plotW - w - 4, Math.round(ey - 8), w, 16, 3);
-      ctx.fill();
-      ctx.fillStyle = '#fff';
-      ctx.textAlign = 'center';
-      ctx.fillText(label, this.plotW - 4 - w / 2, Math.round(ey) + 0.5);
+      this.sideTag(label, ey, color);
     }
+  }
+
+  // A label on the chart's edge beside a price tag: the symbol's name by the last price, the session by the
+  // pre- or post-market price.
+  private sideTag(text: string, y: number, color: string) {
+    const { ctx } = this;
+    ctx.font = FONT;
+    const w = ctx.measureText(text).width + 10;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.roundRect(this.plotW - w - 4, Math.round(y - 8), w, 16, 3);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, this.plotW - 4 - w / 2, Math.round(y) + 0.5);
   }
 
   // Shades bars that open outside regular trading hours, one rectangle per run of consecutive bars.

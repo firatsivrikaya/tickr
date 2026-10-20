@@ -407,6 +407,7 @@ export class Pane {
     const { ticker, exchange, market } = parseSymbol(symbol);
     const label = intervalLabel(interval);
     const index = indexInfo(symbol);
+    this.chart.setSymbolLabel(index?.alias ?? ticker);
     this.chart.setTitle(
       index
         ? `${index.alias} · ${indexNote(index)} · ${label}`
