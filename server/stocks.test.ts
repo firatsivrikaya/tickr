@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { inSession, mergeDelayed, mergeRecent, previousClose, sessionPart, toSession } from './alpaca.ts';
+import { inSession, mergeDelayed, mergeRecent, plainText, previousClose, sessionPart, toSession } from './alpaca.ts';
 import { allocate, pollInterval, type Listener } from './hub.ts';
 
 const listener = (chart: string[], watch: string[]): Listener => ({ chart: new Set(chart), watch: new Set(watch), send: () => {} });
@@ -134,5 +134,42 @@ describe('overnight prices from Blue Ocean', () => {
       vi.useRealTimers();
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe('dividends and splits', () => {
+  it('reads every page of corporate actions, oldest first', async () => {
+    const { AlpacaClient } = await import('./alpaca.ts');
+    const pages = [
+      { corporate_actions: { cash_dividends: [{ ex_date: '2026-08-11', rate: 0.26, payable_date: '2026-08-14' }], forward_splits: [{ ex_date: '2020-08-31', old_rate: 1, new_rate: 4 }] }, next_page_token: 'p2' },
+      { corporate_actions: { cash_dividends: [{ ex_date: '2026-05-12', rate: 0.26, special: true }], reverse_splits: [] }, next_page_token: null },
+    ];
+    const urls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      urls.push(url);
+      return new Response(JSON.stringify(pages[urls.length - 1]));
+    }));
+    try {
+      const client = new AlpacaClient({ keyId: 'k', secret: 's', feed: 'iex', dataUrl: 'https://d.test', tradingUrl: 'https://t.test', streamUrl: '', streamLimit: 30 });
+      expect(await client.actions('AAPL')).toEqual({
+        dividends: [
+          { d: '2026-05-12', a: 0.26, pay: undefined, special: true },
+          { d: '2026-08-11', a: 0.26, pay: '2026-08-14' },
+        ],
+        splits: [{ d: '2020-08-31', from: 1, to: 4 }],
+      });
+      expect(new URL(urls[1]).searchParams.get('page_token')).toBe('p2');
+      await client.actions('AAPL');
+      expect(urls).toHaveLength(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe('news text', () => {
+  it('turns HTML fragments into plain text', () => {
+    expect(plainText('Big Short&#39;s <b>Eisman</b> &amp; co. &#x2014;\n  warns &lt;now&gt;')).toBe("Big Short's Eisman & co. — warns <now>");
+    expect(plainText('&bogus; &#0;')).toBe('&bogus; &#0;');
   });
 });

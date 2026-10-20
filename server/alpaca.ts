@@ -3,6 +3,8 @@ import {
   type ScreenerList,
   type WireAsset,
   type WireBar,
+  type WireActions,
+  type WireNews,
   type WireQuote,
   type WireScreener,
   type WireScreenerRow,
@@ -38,6 +40,9 @@ const BACKGROUND_BUDGET = 100;
 const SEARCHABLE_EXCHANGES = new Set(['NASDAQ', 'NYSE', 'ARCA', 'AMEX', 'BATS']);
 // Every browser tab shares one screener refresh: 3 list calls plus a snapshot call per 200 symbols.
 const SCREENER_TTL = 30_000;
+const ACTIONS_TTL = 24 * 60 * MINUTE;
+// Stories arrive a few an hour per symbol, so every tab watching one shares a fetch for a couple of minutes.
+const NEWS_TTL = 2 * MINUTE;
 // The delayed feeds are 15 minutes behind, so asking every few seconds as for live prices would only spend budget.
 const DELAYED_TTL = 10_000;
 // Calendar time per bar of the intervals fetched in batches, with room for weekends and holidays.
@@ -124,6 +129,21 @@ interface RawAsset {
 
 const toWire = (b: RawBar): WireBar => ({ t: Date.parse(b.t), o: b.o, h: b.h, l: b.l, c: b.c, v: b.v });
 const iso = (ms: number) => new Date(ms).toISOString();
+
+const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+
+// News text arrives as HTML fragments; the browser shows it as text, so tags go and entities become characters.
+export function plainText(html: string) {
+  return html
+    .replace(/<[^>]*>/g, '')
+    .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
+      if (e[0] !== '#') return ENTITIES[e.toLowerCase()] ?? m;
+      const code = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : Number(e.slice(1));
+      return code > 0 && code < 0x110000 ? String.fromCodePoint(code) : m;
+    })
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 
 export function mergeRecent(history: WireBar[], recent: WireBar[]): WireBar[] {
   const out = history.slice();
@@ -213,6 +233,8 @@ export class AlpacaClient {
   private calendarDays: WireSession[] = [];
   private readonly barCache = new Map<string, { until: number; bars: Promise<WireBar[]> }>();
   private screenerCache: { at: number; data: Promise<WireScreener> } | null = null;
+  private readonly newsCache = new Map<string, { at: number; data: Promise<WireNews[]> }>();
+  private readonly actionsCache = new Map<string, { at: number; data: Promise<WireActions> }>();
   private readonly delayedCache = new Map<string, { at: number; data: Promise<Record<string, RawSnapshot> | null> }>();
   private inFlight = 0;
   private readonly waiting: (() => void)[] = [];
@@ -458,6 +480,71 @@ export class AlpacaClient {
     this.delayedCache.set(key, { at: Date.now(), data });
     for (const [k, v] of this.delayedCache) if (Date.now() - v.at >= DELAYED_TTL) this.delayedCache.delete(k);
     return data;
+  }
+
+  // The latest stories about a stock or a crypto pair (BTCUSD), newest first.
+  news(symbol: string): Promise<WireNews[]> {
+    const cached = this.newsCache.get(symbol);
+    if (cached && Date.now() - cached.at < NEWS_TTL) return cached.data;
+    type Raw = { id: number; created_at: string; headline?: string; summary?: string; source?: string; url?: string; symbols?: string[] };
+    const query = new URLSearchParams({ symbols: symbol, limit: '40', sort: 'desc' });
+    const data = this.get<{ news?: Raw[] }>(`${this.config.dataUrl}/v1beta1/news?${query}`).then((body) =>
+      (body.news ?? []).flatMap((n): WireNews[] =>
+        n.headline && /^https?:\/\//.test(n.url ?? '')
+          ? [
+              {
+                id: n.id,
+                t: Date.parse(n.created_at),
+                headline: plainText(n.headline),
+                summary: plainText(n.summary ?? ''),
+                source: (n.source ?? '').replace(/^\w/, (c) => c.toUpperCase()),
+                url: n.url!,
+                symbols: n.symbols ?? [],
+              },
+            ]
+          : [],
+      ),
+    );
+    this.newsCache.set(symbol, { at: Date.now(), data });
+    data.catch(() => this.newsCache.get(symbol)?.data === data && this.newsCache.delete(symbol));
+    while (this.newsCache.size > BAR_CACHE_SIZE) this.newsCache.delete(this.newsCache.keys().next().value!);
+    return data;
+  }
+
+  // Ten years of dividends and splits, kept for a day: they're announced well ahead and seldom change.
+  actions(ticker: string): Promise<WireActions> {
+    const cached = this.actionsCache.get(ticker);
+    if (cached && Date.now() - cached.at < ACTIONS_TTL) return cached.data;
+    const data = this.loadActions(ticker);
+    this.actionsCache.set(ticker, { at: Date.now(), data });
+    data.catch(() => this.actionsCache.get(ticker)?.data === data && this.actionsCache.delete(ticker));
+    while (this.actionsCache.size > BAR_CACHE_SIZE) this.actionsCache.delete(this.actionsCache.keys().next().value!);
+    return data;
+  }
+
+  private async loadActions(ticker: string): Promise<WireActions> {
+    type Dividend = { ex_date: string; rate: number; payable_date?: string; special?: boolean };
+    type Split = { ex_date: string; old_rate: number; new_rate: number };
+    type Page = {
+      corporate_actions?: { cash_dividends?: Dividend[]; forward_splits?: Split[]; reverse_splits?: Split[] };
+      next_page_token?: string | null;
+    };
+    const start = new Date(Date.now() - 10 * 365 * DAY).toISOString().slice(0, 10);
+    const out: WireActions = { dividends: [], splits: [] };
+    let token: string | undefined;
+    for (let page = 0; page < 5; page++) {
+      const query = new URLSearchParams({ symbols: ticker, types: 'cash_dividend,forward_split,reverse_split', start, limit: '1000' });
+      if (token) query.set('page_token', token);
+      const body = await this.get<Page>(`${this.config.dataUrl}/v1/corporate-actions?${query}`, true);
+      const a = body.corporate_actions ?? {};
+      for (const d of a.cash_dividends ?? []) out.dividends.push({ d: d.ex_date, a: d.rate, pay: d.payable_date, ...(d.special ? { special: true } : {}) });
+      for (const s of [...(a.forward_splits ?? []), ...(a.reverse_splits ?? [])]) out.splits.push({ d: s.ex_date, from: s.old_rate, to: s.new_rate });
+      token = body.next_page_token ?? undefined;
+      if (!token) break;
+    }
+    out.dividends.sort((x, y) => x.d.localeCompare(y.d));
+    out.splits.sort((x, y) => x.d.localeCompare(y.d));
+    return out;
   }
 
   screener(): Promise<WireScreener> {

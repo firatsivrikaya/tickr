@@ -75,3 +75,27 @@ describe('SEC figures', () => {
     expect(await service.get('NYSE:NOPE')).toBeNull();
   });
 });
+
+describe('earnings releases', () => {
+  it('takes 8-Ks under item 2.02 and pairs each with the quarter it reports', () => {
+    const sub = {
+      cik: '1',
+      filings: {
+        recent: {
+          form: ['8-K', '8-K', '10-Q', '8-K'],
+          filingDate: ['2026-07-30', '2026-06-01', '2026-07-31', '2026-04-30'],
+          accessionNumber: ['a', 'b', 'c', 'd'],
+          primaryDocument: ['a.htm', 'b.htm', 'c.htm', 'd.htm'],
+          items: ['2.02,9.01', '5.07', '', '2.02'],
+          acceptanceDateTime: ['2026-07-30T20:30:28.000Z', '2026-06-01T20:00:00.000Z', '2026-07-31T20:00:00.000Z', '2026-04-30T20:30:00.000Z'],
+        },
+      },
+    };
+    const q2 = { start: '2025-12-28', end: '2026-03-28', val: 110, filed: '2026-05-01', form: '10-Q' };
+    const facts = { facts: { 'us-gaap': { Revenues: { units: { USD: [...revenue, q2] } } } } };
+    const { earnings } = extract('NASDAQ:X', facts, sub);
+    expect(earnings.map((e) => new Date(e.t).toISOString().slice(0, 10))).toEqual(['2026-04-30', '2026-07-30']);
+    expect(earnings.map((e) => e.quarter?.end)).toEqual(['2026-03-28', '2026-06-27']);
+    expect(earnings[1].quarter?.revenue).toBe(115);
+  });
+});

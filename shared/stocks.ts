@@ -87,3 +87,20 @@ export const TIMEFRAMES: Record<string, string> = {
 };
 
 export const TICKER_PATTERN = /^[A-Z][A-Z0-9.\-]{0,9}$/;
+
+// A stock's dividends and splits: ex-dates as YYYY-MM-DD, the cash per share, and a split's shares before and after.
+export interface WireActions {
+  dividends: { d: string; a: number; pay?: string; special?: boolean }[];
+  splits: { d: string; from: number; to: number }[];
+}
+
+// A news story about a symbol: when, from whom, the headline and its summary, and where to read it.
+export interface WireNews {
+  id: number;
+  t: number;
+  headline: string;
+  summary: string;
+  source: string;
+  url: string;
+  symbols: string[];
+}

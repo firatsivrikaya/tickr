@@ -39,6 +39,16 @@ export function createStocksApi(config: StockConfig | null, client: AlpacaClient
       if (route === 'stream') return openStream(req, res, hub, url);
       if (route === 'search') return sendJson(res, 200, await client.search((url.searchParams.get('q') ?? '').slice(0, 40)));
       if (route === 'screener') return sendJson(res, 200, await client.screener());
+      if (route === 'news') {
+        const symbol = (url.searchParams.get('symbol') ?? '').toUpperCase();
+        if (!TICKER_PATTERN.test(symbol)) throw new HttpError(400, 'Invalid symbol');
+        return sendJson(res, 200, await client.news(symbol));
+      }
+      if (route === 'actions') {
+        const [ticker] = tickers(url, 'symbol');
+        if (!ticker) throw new HttpError(400, 'Invalid symbol');
+        return sendJson(res, 200, await client.actions(ticker));
+      }
       if (route === 'calendar') {
         const year = Number(url.searchParams.get('year'));
         if (!Number.isInteger(year) || year < 2000 || year > 2100) throw new HttpError(400, 'Invalid year');

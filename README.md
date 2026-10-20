@@ -75,9 +75,11 @@ Drag a symbol from the watchlist onto a chart: drop it in the middle to switch t
 
 Press `Ctrl+K` (`Cmd+K` on a Mac) for the command palette: one search box for symbols, intervals, chart types, indicators, drawing tools, layouts and app actions. The sidebar's **Objects** tab lists every indicator and drawing on the active chart, to hide, lock, select or remove each one, and the **Data** tab shows every value under the crosshair.
 
-## Company figures
+## Company figures and news
 
 The sidebar's **Info** tab shows what the chart's symbol is and, for US stocks, the company's figures from its SEC filings: market cap and P/E at the live price, trailing-twelve-month revenue, earnings and margins, dividend yield, shares, cash, debt and equity, a quarterly revenue and net income chart, five fiscal years, and links to recent filings. tickr's server fetches them from SEC EDGAR (free, no key) and keeps them for 12 hours. SEC asks every client for a contact address: set `TICKR_SEC_CONTACT` (otherwise `TICKR_PUSH_CONTACT` is used).
+
+Stock charts mark **E** for each earnings release (from the SEC filing, with that quarter's EPS, revenue and net income on hover), **D** for each dividend's ex-date and **S** for splits (both from Alpaca); turn them off under "Earnings, dividends and splits" in the chart menu. The Info tab's **News** view lists the latest stories about the chart's stock or crypto pair, from Benzinga through Alpaca's free news feed.
 
 ## Back up
 

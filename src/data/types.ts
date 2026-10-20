@@ -73,6 +73,23 @@ export interface DerivativePoint {
   value: number;
 }
 
+// Earnings, dividends and splits, marked along the bottom of a chart; `lines` describe it on hover.
+export interface MarketEvent {
+  time: number;
+  kind: 'earnings' | 'dividend' | 'split';
+  lines: string[];
+}
+
+export interface NewsStory {
+  id: number;
+  t: number;
+  headline: string;
+  summary: string;
+  source: string;
+  url: string;
+  symbols: string[];
+}
+
 export interface DataFeed {
   fetchCandles(symbol: string, interval: Interval, opts?: CandleRequest): Promise<Candle[]>;
   supportsInterval?(symbol: string, interval: Interval): boolean;
@@ -91,6 +108,10 @@ export interface DataFeed {
   searchSymbols(query: string): Promise<SymbolInfo[]>;
   // Streams every symbol in a market for the screener; null when the source has no screener for it.
   screen?(market: Market, onRows: ScreenerListener, onState?: (s: ConnectionState) => void): (() => void) | null;
+  // The latest news about a symbol, newest first.
+  fetchNews?(symbol: string): Promise<NewsStory[]>;
+  // The company events a symbol has had, oldest first; empty for markets without them.
+  fetchEvents?(symbol: string): Promise<MarketEvent[]>;
   // Points in [from, to], oldest first; empty when the symbol has no such data.
   fetchDerivatives?(
     symbol: string,

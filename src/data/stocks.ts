@@ -1,9 +1,10 @@
-import type { StockStatus, WireAsset, WireBar, WireQuote, WireSession, WireTrade } from '../../shared/stocks';
+import type { Fundamentals } from '../../shared/fundamentals';
+import type { StockStatus, WireActions, WireAsset, WireBar, WireQuote, WireSession, WireTrade } from '../../shared/stocks';
 import { TradeAggregator } from './aggregate';
 import { serverStream, type ServerStream } from './serverStream';
 import { startLoaded, type ScreenerListener } from './screener';
 import { newYorkTime } from './sessions';
-import { symbolId, tickerOf, type Market, type SymbolInfo } from './symbols';
+import { parseSymbol, symbolId, tickerOf, type Market, type SymbolInfo } from './symbols';
 import {
   FeedError,
   type Candle,
@@ -11,6 +12,7 @@ import {
   type ConnectionState,
   type DataFeed,
   type Interval,
+  type NewsStory,
   type Ticker,
   type TradingSession,
 } from './types';
@@ -188,6 +190,31 @@ export class StocksFeed implements DataFeed {
         }
       },
     });
+  }
+
+  // Alpaca's news covers stocks by ticker and crypto by its US-dollar pair (BTCUSDT's is BTCUSD).
+  async fetchNews(symbol: string): Promise<NewsStory[]> {
+    const { market, ticker } = parseSymbol(symbol);
+    const base = market === 'crypto' ? /^(.+?)(USDT|USDC|FDUSD|USD)$/.exec(ticker)?.[1] : undefined;
+    const key = market === 'us' ? ticker : base ? `${base}USD` : null;
+    if (!key) return [];
+    return json<NewsStory[]>(await fetch(`${this.base}/news?symbol=${encodeURIComponent(key)}`));
+  }
+
+  // Earnings from SEC filings need only the server; dividends and splits need US stocks connected. Either alone is
+  // still worth showing.
+  async fetchEvents(symbol: string) {
+    const ticker = encodeURIComponent(tickerOf(symbol));
+    const get = <T>(url: string) =>
+      fetch(url)
+        .then((r) => (r.ok ? (r.json() as Promise<T>) : null))
+        .catch(() => null);
+    const [fundamentals, actions, { marketEvents }] = await Promise.all([
+      get<Fundamentals>(`/api/fundamentals?symbol=${encodeURIComponent(symbol)}`),
+      get<WireActions>(`${this.base}/actions?symbol=${ticker}`),
+      import('./events'),
+    ]);
+    return marketEvents(fundamentals, actions);
   }
 
   async searchSymbols(query: string): Promise<SymbolInfo[]> {

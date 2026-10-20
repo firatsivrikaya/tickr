@@ -1475,6 +1475,75 @@ body.resizing-sidebar {
   font-variant-numeric: tabular-nums;
 }
 
+.if-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.if-views {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--border);
+}
+
+.if-views button {
+  padding: 6px 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.if-views button.active {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+}
+
+.nw-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nw-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.nw-list a {
+  color: var(--text);
+  font-weight: 600;
+  line-height: 1.35;
+  text-decoration: none;
+}
+
+.nw-list a:hover {
+  color: var(--accent);
+}
+
+.nw-list p {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.nw-meta {
+  color: var(--muted);
+  font-size: 11px;
+}
+
 .if-head {
   display: flex;
   align-items: baseline;

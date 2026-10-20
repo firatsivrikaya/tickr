@@ -57,6 +57,15 @@ export class CompositeFeed implements DataFeed {
     return this.feeds[market].screen?.(market, onRows, onState) ?? null;
   }
 
+  // One news source covers every market it can, whichever feed the symbol's prices come from.
+  fetchNews(symbol: string) {
+    return this.feeds.us.fetchNews?.(symbol) ?? Promise.resolve([]);
+  }
+
+  fetchEvents(symbol: string) {
+    return this.feedFor(symbol).fetchEvents?.(symbol) ?? Promise.resolve([]);
+  }
+
   fetchDerivatives(symbol: string, kind: DerivativeKind, interval: Interval, from: number, to: number) {
     return this.feedFor(symbol).fetchDerivatives?.(symbol, kind, interval, from, to) ?? Promise.resolve([]);
   }

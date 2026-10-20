@@ -94,6 +94,8 @@ export class Pane {
   readonly replay: Replay;
   status: PaneStatus = 'connecting';
   sessions: TradingSession[] | null = null;
+  private showEvents = false;
+  private eventsSymbol = '';
   canUndo = false;
   canRedo = false;
   private readonly errorEl: HTMLElement;
@@ -187,6 +189,23 @@ export class Pane {
 
   get symbol() {
     return this.settings.symbol;
+  }
+
+  // Earnings, dividends and splits, fetched once per symbol.
+  setEventsShown(on: boolean) {
+    this.showEvents = on;
+    this.eventsSymbol = '';
+    if (on) void this.loadEvents();
+    else this.chart.setEvents([]);
+  }
+
+  private async loadEvents() {
+    const { symbol } = this.settings;
+    if (!this.showEvents || symbol === this.eventsSymbol) return;
+    this.eventsSymbol = symbol;
+    this.chart.setEvents([]);
+    const events = await (this.host.feed.fetchEvents?.(symbol) ?? Promise.resolve([])).catch(() => []);
+    if (symbol === this.settings.symbol && this.showEvents) this.chart.setEvents(events);
   }
 
   setCountdown(on: boolean) {
@@ -444,6 +463,7 @@ export class Pane {
     this.renderStrategy(true);
     void this.loadComparisons();
     void this.loadSessions(token);
+    void this.loadEvents();
     void this.loadDerivatives(token);
     void this.loadHigher(token);
     clearInterval(this.derivativeTimer);

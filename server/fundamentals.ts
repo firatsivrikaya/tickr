@@ -1,4 +1,4 @@
-import type { Filing, Fundamentals, Period } from '../shared/fundamentals.ts';
+import type { EarningsRelease, Filing, Fundamentals, Period } from '../shared/fundamentals.ts';
 import { parseSymbol } from '../src/data/symbols.ts';
 import { HttpError, sendError, sendJson, type Handler } from './http.ts';
 
@@ -140,7 +140,27 @@ export function extract(symbol: string, facts: { facts?: { 'us-gaap'?: Facts; de
     quarters: quarterEnds.map((end) => period(end, qRevenue, qIncome, qEps)),
     years: yearEnds.map((end) => period(end, yRevenue, yIncome, yEps)),
     filings: filingsOf(sub),
+    earnings: earningsOf(sub, (end) => period(end, qRevenue, qIncome, qEps), [...new Set([...qRevenue.keys(), ...qEps.keys()])]),
   };
+}
+
+// Releases are filed a few weeks after the quarter they report; the latest quarter ended 2 to 100 days before counts.
+function earningsOf(sub: Submissions, period: (end: string) => Period, ends: string[]): EarningsRelease[] {
+  const r = sub.filings?.recent;
+  if (!r?.items || !r.acceptanceDateTime) return [];
+  const sorted = [...ends].sort();
+  const out: EarningsRelease[] = [];
+  for (let i = 0; i < r.form.length; i++) {
+    if (r.form[i] !== '8-K' || !r.items[i]?.split(',').includes('2.02')) continue;
+    const t = Date.parse(r.acceptanceDateTime[i]);
+    if (!Number.isFinite(t)) continue;
+    const end = sorted.findLast((e) => {
+      const gap = (t - Date.parse(`${e}T00:00:00Z`)) / DAY;
+      return gap >= 2 && gap <= 100;
+    });
+    out.push({ t, quarter: end ? period(end) : null });
+  }
+  return out.sort((a, b) => a.t - b.t);
 }
 
 export interface Submissions {
@@ -149,7 +169,16 @@ export interface Submissions {
   sicDescription?: string;
   category?: string;
   fiscalYearEnd?: string;
-  filings?: { recent?: { form: string[]; filingDate: string[]; accessionNumber: string[]; primaryDocument: string[] } };
+  filings?: {
+    recent?: {
+      form: string[];
+      filingDate: string[];
+      accessionNumber: string[];
+      primaryDocument: string[];
+      items?: string[];
+      acceptanceDateTime?: string[];
+    };
+  };
 }
 
 const FORMS = new Set(['10-K', '10-Q', '8-K', '20-F', '6-K', '40-F', 'DEF 14A', 'S-1', '10-K/A', '10-Q/A']);

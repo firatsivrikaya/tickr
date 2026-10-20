@@ -343,6 +343,14 @@ export class ResamplingFeed implements DataFeed {
     return this.inner.screen?.(market, onRows, onState) ?? null;
   }
 
+  fetchNews(symbol: string) {
+    return this.inner.fetchNews?.(symbol) ?? Promise.resolve([]);
+  }
+
+  fetchEvents(symbol: string) {
+    return this.inner.fetchEvents?.(symbol) ?? Promise.resolve([]);
+  }
+
   fetchDerivatives(symbol: string, kind: DerivativeKind, interval: Interval, from: number, to: number) {
     return this.inner.fetchDerivatives?.(symbol, kind, interval, from, to) ?? Promise.resolve([]);
   }

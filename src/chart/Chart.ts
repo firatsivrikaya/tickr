@@ -1,4 +1,4 @@
-import type { Candle, TradingSession } from '../data/types';
+import type { Candle, MarketEvent, TradingSession } from '../data/types';
 import { utcDay } from '../data/sessions';
 import {
   defaultParams,
@@ -294,6 +294,9 @@ export class Chart {
   private tradeLines: TradeLine[] = [];
   private extendedPrice: { price: number; phase: ExtendedPhase; delayed: boolean } | null = null;
   private barClose: ((time: number) => number | null) | null = null;
+  private events: MarketEvent[] = [];
+  // Where each event marker was last drawn, for hovering.
+  private eventSpots: { x: number; y: number; event: MarketEvent }[] = [];
   private countdownTimer: ReturnType<typeof setInterval> | undefined;
   private countdownShown = false;
   private awaitingKit = false;
@@ -949,6 +952,44 @@ export class Chart {
     return null;
   }
 
+  setEvents(events: MarketEvent[]) {
+    this.events = events;
+    this.invalidate();
+  }
+
+  // Earnings, dividends and splits as lettered circles along the bottom, stacked when several fall on one bar.
+  private drawEvents(from: number, to: number) {
+    this.eventSpots = [];
+    if (!this.events.length || BUILT.has(this.chartType)) return;
+    const { ctx } = this;
+    const last = this.candles.length - 1;
+    const bottom = this.main.top + this.main.height - 10;
+    let stackAt = NaN;
+    let stack = 0;
+    ctx.font = `600 10px ${FONT_FAMILY}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const event of this.events) {
+      const i = Math.floor(this.timeToIndex(event.time) + 1e-9);
+      if (i < from || i > to || i < 0 || i > last) continue;
+      stack = i === stackAt ? stack + 1 : 0;
+      stackAt = i;
+      const x = this.time.x(i);
+      const y = bottom - stack * 16;
+      ctx.fillStyle = EVENT_STYLES[event.kind][1];
+      ctx.beginPath();
+      ctx.arc(x, y, 7, 0, 2 * Math.PI);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.fillText(EVENT_STYLES[event.kind][0], x, y + 0.5);
+      this.eventSpots.push({ x, y, event });
+    }
+  }
+
+  private hitEvent(x: number, y: number) {
+    return this.eventSpots.find((s) => Math.hypot(x - s.x, y - s.y) <= 8)?.event ?? null;
+  }
+
   // When a bar closes, for the countdown under the latest price; null turns the countdown off.
   setBarClose(barClose: ((time: number) => number | null) | null) {
     this.barClose = barClose;
@@ -1423,6 +1464,7 @@ export class Chart {
       this.drawLastPriceLine();
       this.drawAlertLines();
       this.drawTradeLines();
+      this.drawEvents(from, to);
       this.drawDrawings();
     });
 
@@ -3273,7 +3315,8 @@ export class Chart {
       if (this.draft) this.moveDraft(this.draft, x, y);
       const [alert, trade, hit] = [this.hoverAlert, this.hoverTrade, this.hoverHit];
       const bell = this.tool === 'cursor' ? this.hitBell(x, y) : null;
-      this.canvas.title = bell ? (this.bells.get(bell)?.title ?? '') : '';
+      const event = this.tool === 'cursor' && !bell ? this.hitEvent(x, y) : null;
+      this.canvas.title = bell ? (this.bells.get(bell)?.title ?? '') : event ? event.lines.join('\n') : '';
       this.hoverAlert = this.tool === 'cursor' && !bell ? (this.hitAlert(x, y)?.id ?? null) : null;
       this.hoverTrade = this.tool === 'cursor' && !bell && !this.hoverAlert ? (this.hitTrade(x, y)?.id ?? null) : null;
       this.hoverHit = this.tool === 'cursor' && !bell && !this.hoverAlert && !this.hoverTrade ? this.hitTest(x, y) : null;
@@ -3542,6 +3585,11 @@ function toHexColor(color: string) {
   return rgb ? `#${rgb.slice(1, 4).map((v) => Number(v).toString(16).padStart(2, '0')).join('')}` : '#000000';
 }
 const AXIS_TAG_H = 18;
+const EVENT_STYLES: Record<MarketEvent['kind'], [letter: string, color: string]> = {
+  earnings: ['E', '#2f80ed'],
+  dividend: ['D', '#26b67f'],
+  split: ['S', '#e8833a'],
+};
 const COUNTDOWN_H = 13;
 
 export type ExtendedPhase = 'pre' | 'post' | 'overnight';

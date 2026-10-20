@@ -1,7 +1,7 @@
 import type { Fundamentals, Period } from '../../shared/fundamentals';
 import { formatPrice, pricePrecision } from '../chart/format';
 import { parseSymbol } from '../data/symbols';
-import type { Ticker } from '../data/types';
+import type { NewsStory, Ticker } from '../data/types';
 import { escapeHtml } from './html';
 import { formatUsd } from './screenerQuery';
 
@@ -10,9 +10,31 @@ export interface InfoPanelOptions {
   // The chart's latest price, until a live one arrives.
   chartPrice(): number | undefined;
   watch(symbols: string[], onTick: (t: Ticker) => void): () => void;
+  news(symbol: string): Promise<NewsStory[]>;
 }
 
 type State = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ok'; data: Fundamentals };
+type NewsState = { at: number; status: 'loading' } | { at: number; status: 'error'; message: string } | { at: number; status: 'ok'; stories: NewsStory[] };
+type View = 'overview' | 'news';
+
+const VIEW_KEY = 'tickr:info:view';
+// A shown list is fetched again once it's this old; the server shares one fetch across tabs for about as long.
+const NEWS_FRESH_MS = 120_000;
+
+function savedView(): View {
+  try {
+    return localStorage.getItem(VIEW_KEY) === 'news' ? 'news' : 'overview';
+  } catch {
+    return 'overview';
+  }
+}
+
+function ago(t: number, now = Date.now()) {
+  const m = Math.max(0, Math.round((now - t) / 60_000));
+  if (m < 60) return `${m}m ago`;
+  if (m < 48 * 60) return `${Math.round(m / 60)}h ago`;
+  return new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
 
 const MARKETS: Record<string, string> = { crypto: 'Crypto', us: 'US stock', index: 'Index & macro', spread: 'Formula' };
 const num = (v: number | null | undefined, fmt: (v: number) => string) => (v === null || v === undefined || !Number.isFinite(v) ? '—' : fmt(v));
@@ -30,17 +52,38 @@ const monthDay = (mmdd: string) =>
 
 // What a symbol is, and for US companies, the figures from their SEC filings with market cap and P/E at the live price.
 export class InfoPanel {
-  private readonly root: HTMLElement;
+  private readonly top: HTMLElement;
+  private readonly body: HTMLElement;
+  private readonly views: HTMLElement;
   private readonly opts: InfoPanelOptions;
   private readonly cache = new Map<string, State>();
+  private readonly news = new Map<string, NewsState>();
+  private view: View = savedView();
+  private shownNews: NewsState | null = null;
   private symbol = '';
   private price: number | undefined;
   private unwatch = () => {};
   private frame = 0;
 
   constructor(root: HTMLElement, opts: InfoPanelOptions) {
-    this.root = root;
     this.opts = opts;
+    root.innerHTML =
+      '<div class="if-top"></div><div class="if-views" role="tablist">' +
+      '<button role="tab" data-view="overview">Overview</button><button role="tab" data-view="news">News</button></div>' +
+      '<div class="if-body"></div>';
+    this.top = root.querySelector('.if-top')!;
+    this.body = root.querySelector('.if-body')!;
+    this.views = root.querySelector('.if-views')!;
+    this.views.addEventListener('click', (e) => {
+      const view = (e.target as HTMLElement).closest<HTMLElement>('[data-view]')?.dataset.view as View | undefined;
+      if (!view || view === this.view) return;
+      this.view = view;
+      try {
+        localStorage.setItem(VIEW_KEY, view);
+      } catch {}
+      this.shownNews = null;
+      this.update();
+    });
   }
 
   // Follows the active chart; cheap to call on every symbol change or tick.
@@ -56,6 +99,11 @@ export class InfoPanel {
         this.schedule();
       });
       if (parseSymbol(symbol).market === 'us' && !this.cache.has(symbol)) void this.load(symbol);
+      this.shownNews = null;
+    }
+    if (this.view === 'news') {
+      const news = this.news.get(symbol);
+      if (!news || (news.status !== 'loading' && Date.now() - news.at > NEWS_FRESH_MS)) void this.loadNews(symbol);
     }
     this.schedule();
   }
@@ -79,26 +127,75 @@ export class InfoPanel {
     if (symbol === this.symbol) this.schedule();
   }
 
+  private async loadNews(symbol: string) {
+    const had = this.news.get(symbol);
+    // A refresh keeps the stories on screen until the new ones arrive.
+    if (!had || had.status !== 'ok') this.news.set(symbol, { at: Date.now(), status: 'loading' });
+    let next: NewsState;
+    try {
+      next = { at: Date.now(), status: 'ok', stories: await this.opts.news(symbol) };
+    } catch (e) {
+      next = had?.status === 'ok' ? { ...had, at: Date.now() } : { at: Date.now(), status: 'error', message: e instanceof Error ? e.message : 'News isn’t reachable right now.' };
+    }
+    this.news.set(symbol, next);
+    if (symbol === this.symbol) this.schedule();
+  }
+
   private render() {
     const { ticker, exchange, market } = parseSymbol(this.symbol);
     const price = this.price ?? this.opts.chartPrice();
-    const head =
+    this.top.innerHTML =
       `<header class="if-head"><strong>${escapeHtml(ticker)}</strong><span>${escapeHtml(exchange)} · ${MARKETS[market] ?? market}</span>` +
       (price !== undefined ? `<span class="if-price num">${formatPrice(price, pricePrecision(price))}</span>` : '') +
       '</header>';
-    if (market !== 'us') {
-      this.root.innerHTML = head + '<p class="if-note">Company figures come from SEC filings, so they are shown for US stocks.</p>';
+    for (const b of this.views.querySelectorAll<HTMLElement>('[data-view]')) {
+      const on = b.dataset.view === this.view;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-selected', String(on));
+    }
+    if (this.view === 'news') return this.renderNews(ticker);
+    this.body.innerHTML = this.overview(market);
+  }
+
+  // Only redrawn when the stories change, so ticks don't reset the reader's scroll or hover.
+  private renderNews(ticker: string) {
+    const news = this.news.get(this.symbol) ?? null;
+    if (news === this.shownNews) return;
+    this.shownNews = news;
+    if (!news || news.status === 'loading') {
+      this.body.innerHTML = '<p class="if-note">Loading news…</p>';
       return;
     }
+    if (news.status === 'error') {
+      this.body.innerHTML = `<p class="if-note">${escapeHtml(news.message)}</p>`;
+      return;
+    }
+    if (!news.stories.length) {
+      this.body.innerHTML = `<p class="if-note">No recent news for ${escapeHtml(ticker)}.</p>`;
+      return;
+    }
+    const now = Date.now();
+    this.body.innerHTML =
+      '<ul class="nw-list">' +
+      news.stories
+        .map(
+          (n) =>
+            `<li><a href="${escapeHtml(n.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(n.headline)}</a>` +
+            (n.summary ? `<p>${escapeHtml(n.summary)}</p>` : '') +
+            `<span class="nw-meta">${escapeHtml(n.source)}${n.source ? ' · ' : ''}<time datetime="${new Date(n.t).toISOString()}">${ago(n.t, now)}</time>` +
+            (n.symbols.length > 1 ? ` · ${escapeHtml(n.symbols.slice(0, 6).join(', '))}` : '') +
+            '</span></li>',
+        )
+        .join('') +
+      '</ul><p class="if-source">News from Benzinga through Alpaca.</p>';
+  }
+
+  private overview(market: string) {
+    const price = this.price ?? this.opts.chartPrice();
+    if (market !== 'us') return '<p class="if-note">Company figures come from SEC filings, so they are shown for US stocks.</p>';
     const state = this.cache.get(this.symbol);
-    if (!state || state.status === 'loading') {
-      this.root.innerHTML = head + '<p class="if-note">Loading figures from SEC EDGAR…</p>';
-      return;
-    }
-    if (state.status === 'error') {
-      this.root.innerHTML = head + `<p class="if-note">${escapeHtml(state.message)}</p>`;
-      return;
-    }
+    if (!state || state.status === 'loading') return '<p class="if-note">Loading figures from SEC EDGAR…</p>';
+    if (state.status === 'error') return `<p class="if-note">${escapeHtml(state.message)}</p>`;
     const f = state.data;
     const t = f.ttm;
     const cap = price !== undefined && f.shares ? price * f.shares : null;
@@ -118,8 +215,7 @@ export class InfoPanel {
       ['Equity', usd(f.balance.equity)],
       ['Fiscal year ends', monthDay(f.fiscalYearEnd)],
     ];
-    this.root.innerHTML =
-      head +
+    return (
       `<div class="if-company"><strong>${escapeHtml(f.name)}</strong><span>${escapeHtml(f.industry)}</span></div>` +
       `<dl class="if-stats">${stats.map(([k, v]) => `<dt>${k}</dt><dd class="num">${v}</dd>`).join('')}</dl>` +
       this.quarterChart(f.quarters) +
@@ -129,7 +225,8 @@ export class InfoPanel {
             .map((x) => `<li><a href="${escapeHtml(x.url)}" target="_blank" rel="noopener">${escapeHtml(x.form)}</a><span class="num">${escapeHtml(x.date)}</span></li>`)
             .join('')}</ul>`
         : '') +
-      `<p class="if-source">From SEC EDGAR filings${f.balance.asOf ? `, balance sheet as of ${escapeHtml(f.balance.asOf)}` : ''}. TTM is the last annual report plus the quarters filed since.</p>`;
+      `<p class="if-source">From SEC EDGAR filings${f.balance.asOf ? `, balance sheet as of ${escapeHtml(f.balance.asOf)}` : ''}. TTM is the last annual report plus the quarters filed since.</p>`
+    );
   }
 
   // Revenue and net income per quarter as paired bars on one scale, net losses below the line.

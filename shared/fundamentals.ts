@@ -14,6 +14,12 @@ export interface Filing {
   url: string;
 }
 
+// An earnings release (an 8-K under item 2.02): when it was filed, and the quarter it most likely reports.
+export interface EarningsRelease {
+  t: number;
+  quarter: Period | null;
+}
+
 export interface Fundamentals {
   symbol: string;
   cik: number;
@@ -43,4 +49,5 @@ export interface Fundamentals {
   quarters: Period[];
   years: Period[];
   filings: Filing[];
+  earnings: EarningsRelease[];
 }

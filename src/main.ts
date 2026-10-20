@@ -223,6 +223,7 @@ function applySharedOptions(pane: Pane) {
   pane.chart.setTheme(settings.theme === 'dark' ? darkTheme : lightTheme);
   pane.chart.setMagnet(settings.magnet);
   pane.setCountdown(settings.countdown);
+  pane.setEventsShown(settings.events);
   pane.chart.setDrawingDefaults(settings.drawingStyles);
   pane.chart.setDrawingsVisible(!settings.drawingsHidden);
   pane.chart.setVolumeVisible(settings.volume);
@@ -1712,6 +1713,7 @@ const infoPanel = lazy(async () => {
     symbol: () => active().symbol,
     chartPrice: () => active().chart.lastCandle()?.close,
     watch: (symbols, onTick) => feed.subscribeTickers(symbols, onTick),
+    news: (symbol) => feed.fetchNews?.(symbol) ?? Promise.resolve([]),
   });
 }, loadFailed);
 
@@ -2012,6 +2014,17 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
       for (const p of panes) p.setCountdown(settings.countdown);
     },
   });
+  if (parseSymbol(pane.symbol).market === 'us') {
+    items.push({
+      label: 'Earnings, dividends and splits',
+      checked: settings.events,
+      action: () => {
+        settings.events = !settings.events;
+        persist();
+        for (const p of panes) p.setEventsShown(settings.events);
+      },
+    });
+  }
   items.push(fontItem());
   if (panes.length > 1) items.push({ label: 'Close chart', action: () => closePane(pane) });
   items.push({ label: 'Command palette…', hint: 'Ctrl+K', action: () => void palette.use((p) => p.open()) });

@@ -72,6 +72,8 @@ export interface Settings {
   magnet: boolean;
   // Time left until the latest bar closes, under its price on the scale.
   countdown: boolean;
+  // Earnings, dividend and split markers on stock charts.
+  events: boolean;
   drawingStyles: Partial<Record<DrawingKind, DrawingStyle>>;
   drawingsHidden: boolean;
   favoriteIntervals: Interval[];
@@ -176,6 +178,7 @@ function defaults(): Settings {
     groupTools: { ...GROUP_TOOLS },
     magnet: false,
     countdown: true,
+    events: true,
     drawingStyles: {},
     drawingsHidden: false,
     favoriteIntervals: ['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w', '1M'],
