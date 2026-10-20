@@ -93,6 +93,32 @@ plot(smooth(high))
     expect(one(method, bars, V6).slice(0, 2)).toEqual([8, 9]);
   });
 
+  it('keeps maps across bars, with methods and for…in over their entries', () => {
+    const src = `var m = map.new<string, float>()
+m.put(bar_index % 2 == 0 ? "even" : "odd", close)
+map<string, float> copy = m.copy()
+copy.remove("odd")
+total = 0.0
+for [k, v] in m
+    total += k == "even" ? v : -v
+plot(m.size())
+plot(nz(m.get("odd")))
+plot(total)
+plot(copy.size() + (m.contains("even") ? 10 : 0))
+plot(m.keys().size() + m.values().size())`;
+    const [size, odd, total, copied, both] = series(V6 + src, bars);
+    expect(size.slice(0, 3)).toEqual([1, 2, 2]);
+    expect(odd.slice(0, 3)).toEqual([0, 2, 2]);
+    expect(total.slice(0, 3)).toEqual([1, -1, 1]);
+    expect(copied[2]).toBe(11);
+    expect(both[2]).toBe(4);
+  });
+
+  it('rolls a map back after previewing the forming bar', () => {
+    const def = script(`${V6}var m = map.new<int, float>()\nm.put(bar_index, close)\nplot(m.size())`).def('m');
+    expectStreamingMatches(def, closes([1, 2, 3, 4, 5, 6]));
+  });
+
   it('lets a variable be named like a qualifier', () => {
     expect(one('f(float input) =>\n    input <= 2 ? 1.0 : 0.0\nplot(f(close))', bars, V6).slice(0, 3)).toEqual([1, 1, 0]);
   });

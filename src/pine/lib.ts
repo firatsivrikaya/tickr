@@ -1,6 +1,6 @@
 import { Sum } from '../indicators/kernels.ts';
 import { fn, site, type Builtin, type BuiltinValue } from './builtins.ts';
-import { MAX_ARRAY_SIZE, MAX_WORK, PineArray, PineRuntimeError, TOO_MUCH_WORK, type Runtime } from './runtime.ts';
+import { MAX_ARRAY_SIZE, MAX_WORK, PineArray, PineMap, PineRuntimeError, TOO_MUCH_WORK, type Runtime } from './runtime.ts';
 import { BOX, CHART_POINT, LABEL, LINE, TABLE } from './drawings.ts';
 import { STRATEGY, STRATEGY_VALUES } from './strategy.ts';
 import { parseTimeframe } from './timeframes.ts';
@@ -165,6 +165,49 @@ const lowerBound = (xs: number[], v: number) => {
     }
   }
   return lo;
+};
+
+const asMap = (v: unknown): PineMap => (v instanceof PineMap ? v : fail('Map is na or not a map'));
+
+const MAP: Record<string, Builtin> = {
+  new: fn([], (_, rt) => new PineMap(rt, new Map())),
+  put: fn(['id', 'key', 'value'], (a, rt) => {
+    const m = asMap(a[0]);
+    const before = m.entries.get(a[1]);
+    if (before === undefined) {
+      room(rt, m.entries.size, 1);
+    }
+    m.mutate().set(a[1], a[2]);
+    return before ?? NA;
+  }),
+  get: fn(['id', 'key'], (a) => asMap(a[0]).entries.get(a[1]) ?? NA),
+  contains: fn(['id', 'key'], (a) => asMap(a[0]).entries.has(a[1])),
+  remove: fn(['id', 'key'], (a) => {
+    const m = asMap(a[0]);
+    const before = m.entries.get(a[1]);
+    if (before !== undefined) {
+      m.mutate().delete(a[1]);
+    }
+    return before ?? NA;
+  }),
+  size: fn(['id'], (a) => asMap(a[0]).entries.size),
+  clear: fn(['id'], (a) => {
+    asMap(a[0]).mutate().clear();
+    return NA;
+  }),
+  keys: fn(['id'], (a, rt) => new PineArray(rt, [...asMap(a[0]).entries.keys()])),
+  values: fn(['id'], (a, rt) => new PineArray(rt, [...asMap(a[0]).entries.values()])),
+  copy: fn(['id'], (a, rt) => new PineMap(rt, new Map(asMap(a[0]).entries))),
+  put_all: fn(['id', 'id2'], (a, rt) => {
+    const m = asMap(a[0]);
+    const from = asMap(a[1]);
+    room(rt, m.entries.size, from.entries.size);
+    const entries = m.mutate();
+    for (const [k, v] of from.entries) {
+      entries.set(k, v);
+    }
+    return NA;
+  }),
 };
 
 const ARRAY: Record<string, Builtin> = {
@@ -524,6 +567,7 @@ for (const [name, f] of Object.entries(DATE_PARTS)) {
 for (const [ns, table] of [
   ['math', MATH],
   ['array', ARRAY],
+  ['map', MAP],
   ['color', COLOR],
   ['str', STR],
   ['ta', TA],

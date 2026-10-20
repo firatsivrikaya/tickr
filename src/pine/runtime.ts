@@ -131,6 +131,25 @@ export class PineArray {
   }
 }
 
+// A map, shared by reference and snapshotted before its first change in a preview, as arrays are.
+export class PineMap {
+  entries: Map<unknown, unknown>;
+  private readonly rt: Runtime;
+
+  constructor(rt: Runtime, entries: Map<unknown, unknown>) {
+    this.rt = rt;
+    this.entries = entries;
+  }
+
+  mutate(): Map<unknown, unknown> {
+    if (!this.rt.commit && !this.rt.journal.has(this)) {
+      const before = new Map(this.entries);
+      this.rt.journal.set(this, () => (this.entries = before));
+    }
+    return this.entries;
+  }
+}
+
 // An object of a user-defined type. Shared by reference like arrays, so a preview of the forming bar snapshots its
 // fields before the first change, to be put back before the next run.
 export class PineObject {

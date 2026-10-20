@@ -6,7 +6,7 @@ import { FUNCTIONS, STYLE_NAMESPACES, VALUES, timeframePeriod } from './lib.ts';
 import { DEFAULT_STRATEGY, type StrategyConfig } from './broker.ts';
 import { Drawing, PineTable } from './drawings.ts';
 import { parseTimeframe, sameTimeframe, type Timeframe } from './timeframes.ts';
-import { Frame, MAX_WORK, PineArray, PineObject, PineRuntimeError, SOURCE_NAMES, TOO_MUCH_WORK, newLayout, type Layout, type Ring, type Runtime } from './runtime.ts';
+import { Frame, MAX_WORK, PineArray, PineMap, PineObject, PineRuntimeError, SOURCE_NAMES, TOO_MUCH_WORK, newLayout, type Layout, type Ring, type Runtime } from './runtime.ts';
 import { NA, PALETTE, isNa, num, parseColor, toText, truthy, withTransparency } from './values.ts';
 
 export type Fn = (f: Frame) => unknown;
@@ -195,7 +195,7 @@ const BARCOLOR_PARAMS = ['color', 'offset', 'editable', 'show_last', 'title', 'd
 const V4_BGCOLOR_PARAMS = ['color', 'transp', 'offset', 'editable', 'show_last', 'title', 'display'];
 const BGCOLOR_PARAMS = ['color', 'offset', 'editable', 'show_last', 'title', 'display', 'force_overlay'];
 
-const METHOD_NAMESPACES = ['array', 'line', 'label', 'box', 'table', 'str'];
+const METHOD_NAMESPACES = ['array', 'map', 'line', 'label', 'box', 'table', 'str'];
 const POINT_FORMS: Record<string, string> = {
   'line.new': 'line.new_from_points',
   'label.new': 'label.new_from_point',
@@ -208,6 +208,8 @@ const receiverKind = (v: unknown) =>
     ? v.type
     : v instanceof PineArray
       ? 'array'
+      : v instanceof PineMap
+        ? 'map'
       : v instanceof Drawing
         ? v.kind
         : v instanceof PineTable
@@ -904,13 +906,33 @@ class Compiler {
     const body = this.seq(e.body, inner);
     const { rt } = this;
     const pos = e.pos;
+    // `for [key, value] in m` walks a map in the order its keys went in.
+    const eachEntry = (f: Frame, m: PineMap) => {
+      let v: unknown = NA;
+      for (const [key, value] of [...m.entries]) {
+        if (index >= 0) {
+          f.vals[index] = key;
+        }
+        f.vals[item] = value;
+        v = body(f);
+        if (rt.ctl === 1) {
+          rt.ctl = 0;
+          break;
+        }
+        rt.ctl = 0;
+      }
+      return v;
+    };
     return (f) => {
       const arr = iterable(f);
       if (isNa(arr)) {
         return NA;
       }
+      if (arr instanceof PineMap) {
+        return eachEntry(f, arr);
+      }
       if (!(arr instanceof PineArray)) {
-        throw runtimeError('for…in needs an array', pos);
+        throw runtimeError('for…in needs an array or a map', pos);
       }
       let v: unknown = NA;
       for (let k = 0; k < arr.items.length; k++) {
@@ -1539,8 +1561,8 @@ class Compiler {
     if (ns === 'request' || ns === 'ticker') {
       return fail(`${name}() isn’t supported; only request.security() on this chart is`, e.pos);
     }
-    if (ns === 'matrix' || ns === 'map') {
-      return fail(`${ns}.* isn’t supported`, e.pos);
+    if (ns === 'matrix') {
+      return fail('matrix.* isn’t supported', e.pos);
     }
     if (ns === 'polyline' || ns === 'linefill' || (ns === 'chart' && !FUNCTIONS[name])) {
       this.warn(`${ns}.* isn’t drawn yet; those calls are ignored`, e.pos);
