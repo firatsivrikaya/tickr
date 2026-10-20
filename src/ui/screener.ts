@@ -20,7 +20,7 @@ import {
   type RuleResult,
   type ScreenRule,
 } from '../indicators/rules';
-import { indicatorById } from '../indicators/registry';
+import { indicatorById, loadStudies } from '../indicators/registry';
 import { SYMBOL_DRAG_TYPE } from './watchlist';
 
 export interface ScreenerOptions {
@@ -371,7 +371,7 @@ export class Screener {
   private async check(id: string, gen: number) {
     const { rules, ruleInterval } = this.prefs;
     try {
-      const candles = await this.opts.candles(id, ruleInterval, barsFor(rules));
+      const [candles] = await Promise.all([this.opts.candles(id, ruleInterval, barsFor(rules)), loadStudies()]);
       if (gen !== this.scanGen) {
         return;
       }

@@ -1,42 +1,37 @@
 import type { Calendar, Interval } from '../data/intervals.ts';
 import type { Candle, DerivativeKind, DerivativePoint, ExchangeZone } from '../data/types.ts';
 import { repeatHue } from './hue.ts';
-import { CandlePatterns, type PatternGroup } from './patterns.ts';
-import { ZigZag, type SwingPoint } from './zigzag.ts';
-import {
-  Alma,
-  Atr,
-  BarsSinceExtreme,
-  Cross,
-  Cum,
-  Dema,
-  Dmi,
-  Ema,
-  FloorPivots,
-  Highest,
-  Hma,
-  Kama,
-  Lag,
-  Linreg,
-  Lowest,
-  McGinley,
-  MeanDev,
-  Pivot,
-  Prev,
-  Psar,
-  Rma,
-  Rsi,
-  Sma,
-  Stdev,
-  Stoch,
-  Sum,
-  SuperTrend,
-  Tema,
-  TrueRange,
-  Wma,
-  Zlema,
-  type Kernel,
-} from './kernels.ts';
+import type { Kernel } from './kernels.ts';
+import type { PatternGroup } from './patterns.ts';
+import type { SwingPoint } from './zigzag.ts';
+
+type StudyLib = typeof import('./studyLib.ts');
+
+// The kernels the built-in indicators compute with. They load with the first indicator a chart shows, so a chart
+// without any starts without them; the server and tests provide them at start.
+let K: StudyLib = new Proxy({} as StudyLib, {
+  get() {
+    throw new Error('Indicator kernels are not loaded yet: await loadStudies() first.');
+  },
+});
+let loaded = false;
+let loading: Promise<void> | null = null;
+
+export const studiesLoaded = () => loaded;
+
+export function provideStudies(lib: StudyLib) {
+  K = lib;
+  loaded = true;
+  loading = Promise.resolve();
+}
+
+export function loadStudies(): Promise<void> {
+  loading ??= import('./studyLib.ts').then(provideStudies, (e: unknown) => {
+    loading = null;
+    throw e;
+  });
+  return loading;
+}
 
 export type Params = Record<string, number>;
 
@@ -381,7 +376,7 @@ function movingAverage(
 }
 
 function slopeColored(k: Kernel): Study {
-  const prev = new Prev();
+  const prev = new K.Prev();
   return {
     step(c, commit) {
       const v = k.step(c.close, commit);
@@ -415,18 +410,18 @@ function pivotSession(ctx: ComputeContext) {
 }
 
 const MOVING_AVERAGES: IndicatorDef[] = [
-  movingAverage('sma', 'Simple Moving Average', 'SMA', '#f0b429', 20, (p) => new Sma(p.length)),
-  movingAverage('ema', 'Exponential Moving Average', 'EMA', '#5b8def', 20, (p) => new Ema(p.length)),
-  movingAverage('wma', 'Weighted Moving Average', 'WMA', '#e0823d', 20, (p) => new Wma(p.length)),
-  movingAverage('hma', 'Hull Moving Average', 'HMA', UP, 9, (p) => new Hma(p.length), {
-    create: (p) => slopeColored(new Hma(p.length)),
+  movingAverage('sma', 'Simple Moving Average', 'SMA', '#f0b429', 20, (p) => new K.Sma(p.length)),
+  movingAverage('ema', 'Exponential Moving Average', 'EMA', '#5b8def', 20, (p) => new K.Ema(p.length)),
+  movingAverage('wma', 'Weighted Moving Average', 'WMA', '#e0823d', 20, (p) => new K.Wma(p.length)),
+  movingAverage('hma', 'Hull Moving Average', 'HMA', UP, 9, (p) => new K.Hma(p.length), {
+    create: (p) => slopeColored(new K.Hma(p.length)),
   }),
-  movingAverage('dema', 'Double EMA (DEMA)', 'DEMA', '#e05fa0', 20, (p) => new Dema(p.length)),
-  movingAverage('tema', 'Triple EMA (TEMA)', 'TEMA', '#a78bfa', 20, (p) => new Tema(p.length)),
-  movingAverage('rma', 'Smoothed Moving Average (RMA / SMMA)', 'RMA', '#9aa5b1', 14, (p) => new Rma(p.length)),
-  movingAverage('zlema', 'Zero-Lag EMA', 'ZLEMA', '#c56cf0', 20, (p) => new Zlema(p.length)),
-  movingAverage('lsma', 'Least Squares Moving Average (LSMA)', 'LSMA', '#6f8cff', 25, (p) => new Linreg(p.length)),
-  movingAverage('mcginley', 'McGinley Dynamic', 'McGinley', '#d4a72c', 14, (p) => new McGinley(p.length)),
+  movingAverage('dema', 'Double EMA (DEMA)', 'DEMA', '#e05fa0', 20, (p) => new K.Dema(p.length)),
+  movingAverage('tema', 'Triple EMA (TEMA)', 'TEMA', '#a78bfa', 20, (p) => new K.Tema(p.length)),
+  movingAverage('rma', 'Smoothed Moving Average (RMA / SMMA)', 'RMA', '#9aa5b1', 14, (p) => new K.Rma(p.length)),
+  movingAverage('zlema', 'Zero-Lag EMA', 'ZLEMA', '#c56cf0', 20, (p) => new K.Zlema(p.length)),
+  movingAverage('lsma', 'Least Squares Moving Average (LSMA)', 'LSMA', '#6f8cff', 25, (p) => new K.Linreg(p.length)),
+  movingAverage('mcginley', 'McGinley Dynamic', 'McGinley', '#d4a72c', 14, (p) => new K.McGinley(p.length)),
   {
     id: 'vwma',
     priceSource: 0,
@@ -437,8 +432,8 @@ const MOVING_AVERAGES: IndicatorDef[] = [
     label: (p) => `VWMA ${p.length}`,
     series: [{ label: 'VWMA', color: '#3fb6c6' }],
     create: (p) => {
-      const pv = new Sum(p.length);
-      const v = new Sum(p.length);
+      const pv = new K.Sum(p.length);
+      const v = new K.Sum(p.length);
       return { step: (c, commit) => ({ values: [pv.step(c.close * c.volume, commit) / v.step(c.volume, commit)] }) };
     },
   },
@@ -451,7 +446,7 @@ const MOVING_AVERAGES: IndicatorDef[] = [
     inputs: [len(10, 'Efficiency length'), num('fast', 'Fast length', 2), num('slow', 'Slow length', 30)],
     label: (p) => `KAMA ${p.length} ${p.fast} ${p.slow}`,
     series: [{ label: 'KAMA', color: '#ff8f3f' }],
-    create: (p) => closeStudy(new Kama(p.length, p.fast, p.slow)),
+    create: (p) => closeStudy(new K.Kama(p.length, p.fast, p.slow)),
   },
   {
     id: 'alma',
@@ -462,7 +457,7 @@ const MOVING_AVERAGES: IndicatorDef[] = [
     inputs: [len(9), num('offset', 'Offset', 0.85, 0.01, 0), num('sigma', 'Sigma', 6, 0.1)],
     label: (p) => `ALMA ${p.length} ${p.offset} ${p.sigma}`,
     series: [{ label: 'ALMA', color: '#33c48d' }],
-    create: (p) => closeStudy(new Alma(p.length, p.offset, p.sigma)),
+    create: (p) => closeStudy(new K.Alma(p.length, p.offset, p.sigma)),
   },
   {
     id: 'macross',
@@ -477,9 +472,9 @@ const MOVING_AVERAGES: IndicatorDef[] = [
       { label: 'Slow', color: '#c56cf0' },
     ],
     create: (p) => {
-      const fast = new Sma(p.fast);
-      const slow = new Sma(p.slow);
-      const cross = new Cross();
+      const fast = new K.Sma(p.fast);
+      const slow = new K.Sma(p.slow);
+      const cross = new K.Cross();
       return {
         step(c, commit) {
           const f = fast.step(c.close, commit);
@@ -509,7 +504,7 @@ const MOVING_AVERAGES: IndicatorDef[] = [
       color: ['#8be3d6', '#5ccdc9', '#3fb0c6', '#3d91cf', '#4c73d6', '#6559d2'][k],
     })),
     create: () => {
-      const emas = [8, 13, 21, 34, 55, 89].map((n) => new Ema(n));
+      const emas = [8, 13, 21, 34, 55, 89].map((n) => new K.Ema(n));
       return { step: (c, commit) => ({ values: emas.map((e) => e.step(c.close, commit)) }) };
     },
   },
@@ -528,8 +523,8 @@ const TREND_AND_BANDS: IndicatorDef[] = [
       { label: 'Down', color: DOWN },
     ],
     create: (p) => {
-      const st = new SuperTrend(p.atr, p.mult);
-      const prevDir = new Prev();
+      const st = new K.SuperTrend(p.atr, p.mult);
+      const prevDir = new K.Prev();
       return {
         step(c, commit) {
           const { line, dir } = st.step(c, commit);
@@ -551,7 +546,7 @@ const TREND_AND_BANDS: IndicatorDef[] = [
     label: (p) => `SAR ${p.start} ${p.inc} ${p.max}`,
     series: [{ label: 'SAR', color: '#5b8def', style: 'dots' }],
     create: (p) => {
-      const sar = new Psar(p.start, p.inc, p.max);
+      const sar = new K.Psar(p.start, p.inc, p.max);
       return {
         step(c, commit) {
           const value = sar.step(c, commit);
@@ -584,8 +579,8 @@ const TREND_AND_BANDS: IndicatorDef[] = [
     fills: [{ a: 3, b: 4, color: 'rgba(67, 160, 71, 0.12)', colorBelow: 'rgba(229, 57, 53, 0.12)' }],
     create: (p) => {
       const mid = (n: number) => {
-        const hh = new Highest(n);
-        const ll = new Lowest(n);
+        const hh = new K.Highest(n);
+        const ll = new K.Lowest(n);
         return (c: Candle, commit: boolean) => (hh.step(c.high, commit) + ll.step(c.low, commit)) / 2;
       };
       const conversion = mid(p.conversion);
@@ -612,9 +607,9 @@ const TREND_AND_BANDS: IndicatorDef[] = [
       { label: 'Short stop', color: DOWN },
     ],
     create: (p) => {
-      const atr = new Atr(p.length);
-      const hh = new Highest(p.length);
-      const ll = new Lowest(p.length);
+      const atr = new K.Atr(p.length);
+      const hh = new K.Highest(p.length);
+      const ll = new K.Lowest(p.length);
       let longStop = NaN;
       let shortStop = NaN;
       let dir = 1;
@@ -656,7 +651,7 @@ const TREND_AND_BANDS: IndicatorDef[] = [
     fills: [{ a: 0, b: 2, color: 'rgba(63, 182, 198, 0.07)' }],
     create: (p) => {
       const mid = averageOf([1, 3, 4, 5, 6][p.basis] ?? 1, p.length);
-      const sd = new Stdev(p.length);
+      const sd = new K.Stdev(p.length);
       return {
         step(c, commit) {
           const m = mid(c.close, c.volume, commit);
@@ -680,8 +675,8 @@ const TREND_AND_BANDS: IndicatorDef[] = [
     ],
     fills: [{ a: 0, b: 2, color: 'rgba(140, 122, 230, 0.06)' }],
     create: (p) => {
-      const mid = new Ema(p.length);
-      const atr = new Atr(p.atr);
+      const mid = new K.Ema(p.length);
+      const atr = new K.Atr(p.atr);
       return {
         step(c, commit) {
           const m = mid.step(c.close, commit);
@@ -705,8 +700,8 @@ const TREND_AND_BANDS: IndicatorDef[] = [
     ],
     fills: [{ a: 0, b: 2, color: 'rgba(47, 164, 169, 0.06)' }],
     create: (p) => {
-      const hh = new Highest(p.length);
-      const ll = new Lowest(p.length);
+      const hh = new K.Highest(p.length);
+      const ll = new K.Lowest(p.length);
       return {
         step(c, commit) {
           const u = hh.step(c.high, commit);
@@ -763,7 +758,7 @@ const MOMENTUM: IndicatorDef[] = [
     [len(14)],
     (p) => `RSI ${p.length}`,
     [{ label: 'RSI', color: '#a78bfa' }],
-    (p) => closeStudy(new Rsi(p.length)),
+    (p) => closeStudy(new K.Rsi(p.length)),
     { priceSource: 0, smoothing: true, range: [0, 100], levels: [30, 70] },
   ),
   oscillator(
@@ -783,10 +778,10 @@ const MOMENTUM: IndicatorDef[] = [
       { label: 'Signal', color: '#f0883e' },
     ],
     (p) => {
-      const fast = p.oscType ? new Sma(p.fast) : new Ema(p.fast);
-      const slow = p.oscType ? new Sma(p.slow) : new Ema(p.slow);
-      const signal = p.signalType ? new Sma(p.signal) : new Ema(p.signal);
-      const prevHist = new Prev();
+      const fast = p.oscType ? new K.Sma(p.fast) : new K.Ema(p.fast);
+      const slow = p.oscType ? new K.Sma(p.slow) : new K.Ema(p.slow);
+      const signal = p.signalType ? new K.Sma(p.signal) : new K.Ema(p.signal);
+      const prevHist = new K.Prev();
       return {
         step(c, commit) {
           const line = fast.step(c.close, commit) - slow.step(c.close, commit);
@@ -811,9 +806,9 @@ const MOMENTUM: IndicatorDef[] = [
       { label: '%D', color: '#f0883e' },
     ],
     (p) => {
-      const st = new Stoch(p.length);
-      const k = new Sma(p.smoothK);
-      const d = new Sma(p.smoothD);
+      const st = new K.Stoch(p.length);
+      const k = new K.Sma(p.smoothK);
+      const d = new K.Sma(p.smoothD);
       return {
         step(c, commit) {
           const kv = k.step(st.stepBar(c.close, c.high, c.low, commit), commit);
@@ -833,10 +828,10 @@ const MOMENTUM: IndicatorDef[] = [
       { label: 'D', color: '#f0883e' },
     ],
     (p) => {
-      const rsi = new Rsi(p.rsi);
-      const st = new Stoch(p.stoch);
-      const k = new Sma(p.smoothK);
-      const d = new Sma(p.smoothD);
+      const rsi = new K.Rsi(p.rsi);
+      const st = new K.Stoch(p.stoch);
+      const k = new K.Sma(p.smoothK);
+      const d = new K.Sma(p.smoothD);
       return {
         step(c, commit) {
           const kv = k.step(st.step(rsi.step(c.close, commit), commit), commit);
@@ -853,8 +848,8 @@ const MOMENTUM: IndicatorDef[] = [
     (p) => `CCI ${p.length}`,
     [{ label: 'CCI', color: '#2fa4a9' }],
     (p) => {
-      const mean = new Sma(p.length);
-      const dev = new MeanDev(p.length);
+      const mean = new K.Sma(p.length);
+      const dev = new K.MeanDev(p.length);
       return {
         step(c, commit) {
           const tp = c.close;
@@ -873,7 +868,7 @@ const MOMENTUM: IndicatorDef[] = [
     (p) => `%R ${p.length}`,
     [{ label: '%R', color: '#a78bfa' }],
     (p) => {
-      const st = new Stoch(p.length);
+      const st = new K.Stoch(p.length);
       return { step: (c, commit) => ({ values: [st.stepBar(c.close, c.high, c.low, commit) - 100] }) };
     },
     { range: [-100, 0], levels: [-80, -20] },
@@ -885,9 +880,9 @@ const MOMENTUM: IndicatorDef[] = [
     () => 'AO',
     [{ label: 'AO', color: UP, style: 'histogram' }],
     () => {
-      const fast = new Sma(5);
-      const slow = new Sma(34);
-      const prev = new Prev();
+      const fast = new K.Sma(5);
+      const slow = new K.Sma(34);
+      const prev = new K.Prev();
       return {
         step(c, commit) {
           const v = fast.step(hl2(c), commit) - slow.step(hl2(c), commit);
@@ -904,7 +899,7 @@ const MOMENTUM: IndicatorDef[] = [
     (p) => `Mom ${p.length}`,
     [{ label: 'Mom', color: '#5b8def' }],
     (p) => {
-      const lag = new Lag(p.length);
+      const lag = new K.Lag(p.length);
       return { step: (c, commit) => ({ values: [c.close - lag.step(c.close, commit)] }) };
     },
     { priceSource: 0, smoothing: true, levels: [0] },
@@ -916,7 +911,7 @@ const MOMENTUM: IndicatorDef[] = [
     (p) => `ROC ${p.length}`,
     [{ label: 'ROC', color: '#5b8def' }],
     (p) => {
-      const lag = new Lag(p.length);
+      const lag = new K.Lag(p.length);
       return {
         step(c, commit) {
           const before = lag.step(c.close, commit);
@@ -933,8 +928,8 @@ const MOMENTUM: IndicatorDef[] = [
     (p) => `TRIX ${p.length}`,
     [{ label: 'TRIX', color: '#e05fa0' }],
     (p) => {
-      const [e1, e2, e3] = [1, 2, 3].map(() => new Ema(p.length));
-      const prev = new Prev();
+      const [e1, e2, e3] = [1, 2, 3].map(() => new K.Ema(p.length));
+      const prev = new K.Prev();
       return {
         step(c, commit) {
           const v = e3.step(e2.step(e1.step(Math.log(c.close), commit), commit), commit);
@@ -951,9 +946,9 @@ const MOMENTUM: IndicatorDef[] = [
     (p) => `CMO ${p.length}`,
     [{ label: 'CMO', color: '#2fa4a9' }],
     (p) => {
-      const prev = new Prev();
-      const ups = new Sum(p.length);
-      const downs = new Sum(p.length);
+      const prev = new K.Prev();
+      const ups = new K.Sum(p.length);
+      const downs = new K.Sum(p.length);
       return {
         step(c, commit) {
           const d = c.close - prev.step(c.close, commit);
@@ -972,8 +967,8 @@ const MOMENTUM: IndicatorDef[] = [
     (p) => `UO ${p.fast} ${p.mid} ${p.slow}`,
     [{ label: 'UO', color: '#f0883e' }],
     (p) => {
-      const prev = new Prev();
-      const [bp1, bp2, bp3, tr1, tr2, tr3] = [p.fast, p.mid, p.slow, p.fast, p.mid, p.slow].map((n) => new Sum(n));
+      const prev = new K.Prev();
+      const [bp1, bp2, bp3, tr1, tr2, tr3] = [p.fast, p.mid, p.slow, p.fast, p.mid, p.slow].map((n) => new K.Sum(n));
       return {
         step(c, commit) {
           const pc = prev.step(c.close, commit);
@@ -999,8 +994,8 @@ const MOMENTUM: IndicatorDef[] = [
       { label: 'Trigger', color: '#f0883e' },
     ],
     (p) => {
-      const hh = new Highest(p.length);
-      const ll = new Lowest(p.length);
+      const hh = new K.Highest(p.length);
+      const ll = new K.Lowest(p.length);
       let value = 0;
       let fish = NaN;
       return {
@@ -1034,16 +1029,16 @@ const MOMENTUM: IndicatorDef[] = [
       { label: 'Squeeze', color: '#6b7383', style: 'dots' },
     ],
     (p) => {
-      const bbMid = new Sma(p.bb);
-      const bbDev = new Stdev(p.bb);
-      const kcMid = new Sma(p.kc);
-      const kcRange = new Sma(p.kc);
-      const tr = new TrueRange();
-      const hh = new Highest(p.kc);
-      const ll = new Lowest(p.kc);
-      const mid = new Sma(p.kc);
-      const reg = new Linreg(p.kc);
-      const prev = new Prev();
+      const bbMid = new K.Sma(p.bb);
+      const bbDev = new K.Stdev(p.bb);
+      const kcMid = new K.Sma(p.kc);
+      const kcRange = new K.Sma(p.kc);
+      const tr = new K.TrueRange();
+      const hh = new K.Highest(p.kc);
+      const ll = new K.Lowest(p.kc);
+      const mid = new K.Sma(p.kc);
+      const reg = new K.Linreg(p.kc);
+      const prev = new K.Prev();
       return {
         step(c, commit) {
           const bm = bbMid.step(c.close, commit);
@@ -1074,10 +1069,10 @@ const MOMENTUM: IndicatorDef[] = [
       { label: 'WT2', color: DOWN },
     ],
     (p) => {
-      const esa = new Ema(p.channel);
-      const dev = new Ema(p.channel);
-      const tci = new Ema(p.average);
-      const signal = new Sma(4);
+      const esa = new K.Ema(p.channel);
+      const dev = new K.Ema(p.channel);
+      const tci = new K.Ema(p.average);
+      const signal = new K.Sma(4);
       return {
         step(c, commit) {
           const ap = hlc3(c);
@@ -1102,7 +1097,7 @@ const MOMENTUM: IndicatorDef[] = [
       { label: '−DI', color: DOWN },
     ],
     (p) => {
-      const dmi = new Dmi(p.length);
+      const dmi = new K.Dmi(p.length);
       return {
         step(c, commit) {
           const r = dmi.step(c, commit);
@@ -1122,8 +1117,8 @@ const MOMENTUM: IndicatorDef[] = [
       { label: 'Down', color: '#2f80ed' },
     ],
     (p) => {
-      const sinceHigh = new BarsSinceExtreme(p.length + 1, 1);
-      const sinceLow = new BarsSinceExtreme(p.length + 1, -1);
+      const sinceHigh = new K.BarsSinceExtreme(p.length + 1, 1);
+      const sinceLow = new K.BarsSinceExtreme(p.length + 1, -1);
       return {
         step(c, commit) {
           const up = (100 * (p.length - sinceHigh.step(c.high, commit))) / p.length;
@@ -1144,12 +1139,12 @@ const MOMENTUM: IndicatorDef[] = [
       { label: 'VI−', color: DOWN },
     ],
     (p) => {
-      const prevHigh = new Prev();
-      const prevLow = new Prev();
-      const tr = new TrueRange('nan');
-      const plus = new Sum(p.length);
-      const minus = new Sum(p.length);
-      const range = new Sum(p.length);
+      const prevHigh = new K.Prev();
+      const prevLow = new K.Prev();
+      const tr = new K.TrueRange('nan');
+      const plus = new K.Sum(p.length);
+      const minus = new K.Sum(p.length);
+      const range = new K.Sum(p.length);
       return {
         step(c, commit) {
           const ph = prevHigh.step(c.high, commit);
@@ -1170,9 +1165,9 @@ const MOMENTUM: IndicatorDef[] = [
     (p) => `Coppock ${p.wma} ${p.longRoc} ${p.shortRoc}`,
     [{ label: 'Coppock', color: '#2fa4a9' }],
     (p) => {
-      const long = new Lag(p.longRoc);
-      const short = new Lag(p.shortRoc);
-      const wma = new Wma(p.wma);
+      const long = new K.Lag(p.longRoc);
+      const short = new K.Lag(p.shortRoc);
+      const wma = new K.Wma(p.wma);
       return {
         step(c, commit) {
           const l = long.step(c.close, commit);
@@ -1196,8 +1191,8 @@ const VOLUME: IndicatorDef[] = [
     label: () => 'OBV',
     series: [{ label: 'OBV', color: '#2f80ed' }],
     create: () => {
-      const prev = new Prev();
-      const cum = new Cum();
+      const prev = new K.Prev();
+      const cum = new K.Cum();
       return {
         step(c, commit) {
           const pc = prev.step(c.close, commit);
@@ -1244,9 +1239,9 @@ const VOLUME: IndicatorDef[] = [
     range: [0, 100],
     levels: [20, 80],
     create: (p) => {
-      const prev = new Prev();
-      const pos = new Sum(p.length);
-      const neg = new Sum(p.length);
+      const prev = new K.Prev();
+      const pos = new K.Sum(p.length);
+      const neg = new K.Sum(p.length);
       return {
         step(c, commit) {
           const tp = hlc3(c);
@@ -1269,8 +1264,8 @@ const VOLUME: IndicatorDef[] = [
     series: [{ label: 'CMF', color: '#2fa4a9' }],
     levels: [0],
     create: (p) => {
-      const mfv = new Sum(p.length);
-      const vol = new Sum(p.length);
+      const mfv = new K.Sum(p.length);
+      const vol = new K.Sum(p.length);
       return {
         step(c, commit) {
           const mfm = c.high === c.low ? 0 : (c.close - c.low - (c.high - c.close)) / (c.high - c.low);
@@ -1288,7 +1283,7 @@ const VOLUME: IndicatorDef[] = [
     label: () => 'A/D',
     series: [{ label: 'A/D', color: '#e8833a' }],
     create: () => {
-      const cum = new Cum();
+      const cum = new K.Cum();
       return {
         step(c, commit) {
           const mfm = c.high === c.low ? 0 : (c.close - c.low - (c.high - c.close)) / (c.high - c.low);
@@ -1324,7 +1319,7 @@ const VOLATILITY: IndicatorDef[] = [
     label: (p) => `ATR ${p.length}`,
     series: [{ label: 'ATR', color: '#e8833a' }],
     create: (p) => {
-      const atr = new Atr(p.length);
+      const atr = new K.Atr(p.length);
       return { step: (c, commit) => ({ values: [atr.step(c, commit)] }) };
     },
   },
@@ -1339,8 +1334,8 @@ const VOLATILITY: IndicatorDef[] = [
     series: [{ label: '%B', color: '#3fb6c6' }],
     levels: [0, 0.5, 1],
     create: (p) => {
-      const mid = new Sma(p.length);
-      const sd = new Stdev(p.length);
+      const mid = new K.Sma(p.length);
+      const sd = new K.Stdev(p.length);
       return {
         step(c, commit) {
           const m = mid.step(c.close, commit);
@@ -1360,8 +1355,8 @@ const VOLATILITY: IndicatorDef[] = [
     label: (p) => `BBW ${p.length} ${p.mult}`,
     series: [{ label: 'BBW', color: '#3fb6c6' }],
     create: (p) => {
-      const mid = new Sma(p.length);
-      const sd = new Stdev(p.length);
+      const mid = new K.Sma(p.length);
+      const sd = new K.Stdev(p.length);
       return {
         step(c, commit) {
           const m = mid.step(c.close, commit);
@@ -1380,8 +1375,8 @@ const VOLATILITY: IndicatorDef[] = [
     label: (p) => `HV ${p.length}`,
     series: [{ label: 'HV', color: '#e05fa0' }],
     create: (p, ctx) => {
-      const prev = new Prev();
-      const sd = new Stdev(p.length);
+      const prev = new K.Prev();
+      const sd = new K.Stdev(p.length);
       const scale = 100 * Math.sqrt(YEAR_MS / ctx.intervalMs);
       return { step: (c, commit) => ({ values: [scale * sd.step(Math.log(c.close / prev.step(c.close, commit)), commit)] }) };
     },
@@ -1399,8 +1394,8 @@ const LEVELS: IndicatorDef[] = [
     series: [],
     autoscale: false,
     create: (p) => {
-      const highs = new Pivot(p.left, p.right, 'high');
-      const lows = new Pivot(p.left, p.right, 'low');
+      const highs = new K.Pivot(p.left, p.right, 'high');
+      const lows = new K.Pivot(p.left, p.right, 'low');
       const resistance: Ray[] = [];
       const support: Ray[] = [];
       let index = 0;
@@ -1443,7 +1438,7 @@ const LEVELS: IndicatorDef[] = [
     series: [],
     autoscale: false,
     create: (p) => {
-      const patterns = new CandlePatterns(PATTERN_GROUPS.flatMap(([key]) => (p[key] ? [key] : [])));
+      const patterns = new K.CandlePatterns(PATTERN_GROUPS.flatMap(([key]) => (p[key] ? [key] : [])));
       return {
         step(c, commit) {
           const hits = patterns.step(c, commit);
@@ -1480,7 +1475,7 @@ const LEVELS: IndicatorDef[] = [
     series: [],
     autoscale: false,
     create: (p) => {
-      const zz = new ZigZag(p.deviation / 100);
+      const zz = new K.ZigZag(p.deviation / 100);
       return {
         step(c, commit) {
           zz.step(c, commit);
@@ -1515,7 +1510,7 @@ const LEVELS: IndicatorDef[] = [
     series: [],
     autoscale: false,
     create: (p) => {
-      const zz = new ZigZag(p.deviation / 100);
+      const zz = new K.ZigZag(p.deviation / 100);
       return {
         step(c, commit) {
           zz.step(c, commit);
@@ -1553,7 +1548,7 @@ const LEVELS: IndicatorDef[] = [
     })),
     autoscale: false,
     create: (_p, ctx) => {
-      const pivots = new FloorPivots(pivotSession(ctx));
+      const pivots = new K.FloorPivots(pivotSession(ctx));
       return {
         step(c, commit) {
           if (!pivots.step(c, commit)) {
@@ -1646,11 +1641,11 @@ const SMOOTHING = '#f0b429';
 
 function averageOf(type: number, length: number): (x: number, volume: number, commit: boolean) => number {
   if (type === 6) {
-    const pv = new Sum(length);
-    const v = new Sum(length);
+    const pv = new K.Sum(length);
+    const v = new K.Sum(length);
     return (x, volume, commit) => pv.step(x * volume, commit) / v.step(volume, commit);
   }
-  const k = type === 3 ? new Ema(length) : type === 4 ? new Rma(length) : type === 5 ? new Wma(length) : new Sma(length);
+  const k = type === 3 ? new K.Ema(length) : type === 4 ? new K.Rma(length) : type === 5 ? new K.Wma(length) : new K.Sma(length);
   return (x, _volume, commit) => k.step(x, commit);
 }
 
@@ -1693,7 +1688,7 @@ function withCommonInputs(def: IndicatorDef): IndicatorDef {
       const inner = def.create(p, ctx);
       const pick = def.priceSource !== undefined && p.source !== 0 ? SOURCES[p.source]?.[1] : undefined;
       const average = def.smoothing && p.maType ? averageOf(p.maType, p.maLength) : null;
-      const deviation = def.smoothing && p.maType === 2 ? new Stdev(p.maLength) : null;
+      const deviation = def.smoothing && p.maType === 2 ? new K.Stdev(p.maLength) : null;
       if (!pick && !average) {
         return inner;
       }

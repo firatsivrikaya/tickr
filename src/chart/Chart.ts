@@ -3,6 +3,8 @@ import { utcDay } from '../data/sessions';
 import {
   defaultParams,
   indicatorById,
+  loadStudies,
+  studiesLoaded,
   type ComputeContext,
   type Fill,
   type IndicatorDef,
@@ -102,6 +104,7 @@ let footprintKit: typeof import('./footprint') | null = null;
 const MAX_SPACING = 80;
 const FOOTPRINT_MAX_SPACING = 240;
 const FOOTPRINT_SPACING = 90;
+const STUDIES_RETRY_MS = 5000;
 
 export interface ChartContextInfo {
   clientX: number;
@@ -461,6 +464,7 @@ export class Chart {
   }
 
   destroy() {
+    this.instances = [];
     for (const a of this.indicators()) {
       clearTimeout(a.tipTimer);
       if (a.runner instanceof WorkerRunner) {
@@ -711,6 +715,16 @@ export class Chart {
 
   setIndicators(instances: IndicatorInstance[]) {
     this.instances = instances;
+    // Built-in indicators compute with kernels that load with the first one; the candles don't wait for them.
+    if (!studiesLoaded() && instances.some((i) => !indicatorById(i.id)?.source)) {
+      const again = () => {
+        if (this.instances === instances) {
+          this.setIndicators(instances);
+        }
+      };
+      loadStudies().then(again, () => setTimeout(again, STUDIES_RETRY_MS));
+      return;
+    }
     const existing = new Map<string, ActiveIndicator>(this.indicators().map((a) => [a.key, a]));
     const scales = new Map(this.subs.map((s) => [s.ind.key, s.scale]));
     const overlays: ActiveIndicator[] = [];

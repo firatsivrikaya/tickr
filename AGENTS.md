@@ -73,6 +73,7 @@ public/sw.js    Service worker that shows push notifications for fired alerts
 - **Indicators** are streaming. Every kernel in `kernels.ts` has `step(x, commit)`.
   - `commit = true` advances the state by one closed bar.
   - `commit = false` previews the forming bar *without mutating any state*. A live tick re-runs only that preview.
+  - In `registry.ts`, kernels are reached through `K` (`new K.Ema(n)`): they load with the first indicator a chart shows (`loadStudies()`), so a chart without indicators starts without them. Never import a kernel there directly; the server and tests hand them over at start with `provideStudies`.
   - Build new indicators from the existing kernels (`Sma`, `Ema`, `Rma`, `Wma`, `Stdev`, `TrueRange`/`Atr`, `Highest`/`Lowest`, `Lag`, `Sum`, `Pivot`, `Cross`…) rather than re-implementing them. Use `NaN` during warm-up.
   - Follow Pine Script semantics where they exist (for example, `Rma` = Wilder smoothing seeded with an SMA). Implement from published formulas, or port open-source script logic under hard rule 2.
   - Every new kernel gets a test with hand-computed values (via the batch wrappers in `math.ts`).
