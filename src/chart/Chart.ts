@@ -2267,7 +2267,7 @@ export class Chart {
       if (s.style === 'histogram') {
         this.drawHistogram(s, scale, style.color);
       } else if (s.style === 'dots') {
-        this.drawDots(s, scale, style.color);
+        this.drawDots(s, scale, style.color, style.width);
       } else if (s.style === 'area') {
         this.drawArea(s, scale, style.color);
         this.drawLine(s, scale, style.color, style.width);
@@ -2684,11 +2684,12 @@ export class Chart {
     }
   }
 
-  private drawDots(s: RunnerSeries, scale: PriceScale, override: string | undefined) {
+  private drawDots(s: RunnerSeries, scale: PriceScale, override: string | undefined, width = 1) {
     const { ctx, time } = this;
     const off = s.offset ?? 0;
     const [from, to] = this.seriesRange(off);
-    const r = Math.max(1.2, Math.min(2.5, time.barSpacing * 0.2));
+    // A wider line draws a bigger dot, so a script can ring one dot with another, as Pine does.
+    const r = width >= 2 ? width + 0.5 : Math.max(1.2, Math.min(2.5, time.barSpacing * 0.2));
     let color = '';
     for (let i = from; i <= to; i++) {
       const v = s.values[i];
