@@ -26,7 +26,9 @@ export class ServerIndexFeed implements DataFeed {
   async fetchCandles(symbol: string, interval: Interval, opts: CandleRequest = {}) {
     const params = new URLSearchParams({ symbol: tickerOf(symbol), interval, limit: String(opts.limit ?? 1000) });
     if (opts.endTime !== undefined) params.set('end', String(opts.endTime));
+    if (opts.background) params.set('background', '1');
     const res = await fetch(`${this.base}/bars?${params}`);
+    if (res.status === 204) throw new FeedError('busy', 'Skipped while index data is busy.');
     if (!res.ok) {
       const body = (await res.json().catch(() => null)) as { error?: string } | null;
       const kind = res.status === 400 || res.status === 404 ? 'not-found' : 'unavailable';

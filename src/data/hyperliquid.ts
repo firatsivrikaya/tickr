@@ -229,15 +229,15 @@ export class HyperliquidStream {
 // Index perps straight from Hyperliquid: on the server, and in the browser when there is no tickr server.
 export class HyperliquidFeed implements DataFeed {
   private readonly stream: HyperliquidStream;
-  private readonly fetchFn?: typeof fetch;
+  private readonly history: (ticker: string, interval: Interval, opts?: CandleRequest) => Promise<Candle[]>;
 
-  constructor(stream = new HyperliquidStream(), fetchFn?: typeof fetch) {
+  constructor(stream = new HyperliquidStream(), history = (t: string, i: Interval, o?: CandleRequest) => perpCandles(t, i, o)) {
     this.stream = stream;
-    this.fetchFn = fetchFn;
+    this.history = history;
   }
 
   fetchCandles(symbol: string, interval: Interval, opts?: CandleRequest) {
-    return perpCandles(tickerOf(symbol), interval, opts, this.fetchFn);
+    return this.history(tickerOf(symbol), interval, opts);
   }
 
   subscribeCandles(

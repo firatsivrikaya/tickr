@@ -17,6 +17,7 @@ import { parseSymbol } from '../src/data/symbols.ts';
 import { createIndexApi, FredRates, indexInterests, IndexPrices, streamIndex } from './indices.ts';
 import type { SessionLoader } from './alertService.ts';
 import { calendarSessions, serverBarFeed } from './barFeeds.ts';
+import { PerpHistory } from './perpHistory.ts';
 
 export interface AppOptions {
   stocks: StockConfig | null;
@@ -48,7 +49,8 @@ export function createApp(options: AppOptions) {
   const usPrices = (hub: StockHub | null) => (hub ? (onPrice: PriceListener) => new HubPrices(hub, onPrice) : null);
   const indexStream = new HyperliquidStream();
   const rates = new FredRates();
-  const indexApi = createIndexApi(undefined, rates);
+  const perps = new PerpHistory();
+  const indexApi = createIndexApi(undefined, rates, perps);
   const indexPrices = (hub: StockHub | null) => (onPrice: PriceListener) =>
     new IndexPrices(indexStream, hub, onPrice, rates);
   const push = new PushService(options.dataDir, options.pushContact);
@@ -63,7 +65,7 @@ export function createApp(options: AppOptions) {
     },
     notify: (event) => Promise.all([push.notify(), notifiers.notify(event)]),
     sessions: sessionsFrom(stocks.client),
-    bars: serverBarFeed(stocks, indexStream, rates),
+    bars: serverBarFeed(stocks, indexStream, rates, perps),
   });
   const paper = new PaperService(options.dataDir, {
     crypto: (onPrice) => new BinancePrices(onPrice),
@@ -83,7 +85,7 @@ export function createApp(options: AppOptions) {
       paper.setSource('us', usPrices(stocks.hub));
       paper.setSource('index', indexPrices(stocks.hub));
       alerts.setSessions(sessionsFrom(stocks.client));
-      alerts.setBars(serverBarFeed(stocks, indexStream, rates));
+      alerts.setBars(serverBarFeed(stocks, indexStream, rates, perps));
     },
   );
   const alertsApi = createAlertsApi(alerts, push);

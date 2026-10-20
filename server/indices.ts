@@ -1,6 +1,6 @@
 import type { IndexStatus, WireIndexCandle } from '../shared/indices.ts';
 import type { WireBar, WireQuote } from '../shared/stocks.ts';
-import { isPerpIndex, perpCandles, PERP_PROFILE, type HyperliquidStream } from '../src/data/hyperliquid.ts';
+import { isPerpIndex, PERP_PROFILE, type HyperliquidStream } from '../src/data/hyperliquid.ts';
 import { INDICES, indexEtf, indexFred } from '../src/data/indices.ts';
 import { tickerOf } from '../src/data/symbols.ts';
 import {
@@ -14,6 +14,7 @@ import {
 import { HttpError, sendError, sendJson, type Handler } from './http.ts';
 import type { StockHub } from './hub.ts';
 import { HubPrices, type PriceListener, type PriceSource } from './prices.ts';
+import { PerpHistory } from './perpHistory.ts';
 
 const FLUSH_MS = 100;
 const FRED_URL = 'https://fred.stlouisfed.org/graph/fredgraph.csv?id=';
@@ -182,7 +183,7 @@ export class FredBars implements DataFeed {
   }
 }
 
-export function createIndexApi(fetchFn?: typeof fetch, rates = new FredRates(fetchFn)): Handler {
+export function createIndexApi(fetchFn?: typeof fetch, rates = new FredRates(fetchFn), history = new PerpHistory(fetchFn)): Handler {
   return async function handle(req, res) {
     const url = new URL(req.url ?? '/', 'http://localhost');
     if (!url.pathname.startsWith('/api/index/')) return false;
@@ -207,7 +208,12 @@ export function createIndexApi(fetchFn?: typeof fetch, rates = new FredRates(fet
         const end = url.searchParams.has('end') ? Number(url.searchParams.get('end')) : undefined;
         if (end !== undefined && !Number.isFinite(end)) throw new HttpError(400, 'Invalid end');
         const limit = Math.max(1, Math.min(5000, Number(url.searchParams.get('limit')) || 1000));
-        const bars = await perpCandles(ticker, interval, { endTime: end, limit }, fetchFn);
+        const request = history.candles(ticker, interval, { endTime: end, limit, background: url.searchParams.get('background') === '1' });
+        if (!request) {
+          res.writeHead(204).end();
+          return true;
+        }
+        const bars = await request;
         return sendJson(
           res,
           200,

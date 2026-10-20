@@ -17,7 +17,7 @@ To use tickr like a desktop or phone app, install it from the browser's address 
 
 - **Crypto:** every Binance spot pair, live.
 - **US stocks and ETFs:** through Alpaca (see [US stocks](#us-stocks)).
-- **Indices and macro:** the symbol search's **Indices & macro** tab. Indices (Nasdaq 100, S&P 500, Dow, Russell 2000, Nikkei 225, KOSPI 200), commodities (Brent, WTI, heating oil, natural gas, gold, silver, platinum, palladium, copper), forex (EUR/USD, GBP/USD, USD/JPY) and US 2-, 10- and 30-year yields stream live from Hyperliquid perpetuals, with years of daily history from FRED in front of them. Crypto market indices (TOTAL2, BTC.D, OTHERS) are built from Binance.
+- **Indices and macro:** the symbol search's **Indices & macro** tab. Indices (Nasdaq 100, S&P 500, Dow, Russell 2000, Nikkei 225, KOSPI 200), commodities (Brent, WTI, heating oil, natural gas, gold, silver, platinum, palladium, copper), forex (EUR/USD, GBP/USD, USD/JPY) and US 2-, 10- and 30-year yields stream live from Hyperliquid perpetuals, with years of daily history from FRED in front of them. With the tickr server running, their history goes through it: charts, tabs and alerts opening together share one request, and requests are paced to stay inside Hyperliquid's rate limit. Crypto market indices (TOTAL2, BTC.D, OTHERS) are built from Binance.
 - **US economic data:** CPI, unemployment, the Fed funds rate, M2, the 10Y–2Y spread, VIX and the broad dollar index, from FRED.
 - **Futures data for crypto:** the **Funding rate**, **Open interest** and **Long/short ratio** indicators show Binance futures data under any pair's chart.
 
