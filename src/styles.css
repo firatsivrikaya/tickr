@@ -3811,3 +3811,99 @@ body.resizing-sidebar {
     display: none;
   }
 }
+
+.seasonals-dialog {
+  width: min(980px, calc(100% - 32px));
+}
+
+.ss-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 150px;
+  gap: 12px;
+  padding: 8px 16px;
+}
+
+.ss-chart {
+  width: 100%;
+  height: auto;
+  touch-action: none;
+}
+
+.ss-chart text {
+  fill: var(--muted);
+  stroke: none;
+  font-size: 11px;
+}
+
+.ss-grid {
+  stroke: var(--border);
+}
+
+.ss-zero {
+  stroke: var(--muted);
+  stroke-dasharray: 3 3;
+}
+
+.ss-cursor {
+  stroke: var(--muted);
+}
+
+.ss-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ss-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.ss-legend li:hover {
+  background: var(--hover);
+}
+
+.ss-legend li.off {
+  opacity: 0.4;
+}
+
+.ss-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.ss-value {
+  margin-left: auto;
+}
+
+.ss-value.up {
+  color: var(--up);
+}
+
+.ss-value.down {
+  color: var(--down);
+}
+
+.ss-note {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+@media (max-width: 640px) {
+  .ss-body {
+    grid-template-columns: 1fr;
+  }
+  .ss-legend {
+    flex-flow: row wrap;
+  }
+}

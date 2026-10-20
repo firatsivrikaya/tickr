@@ -1840,6 +1840,11 @@ shortcutsEl.addEventListener('click', (e) => {
 });
 promptEl.querySelector('[data-cancel]')!.addEventListener('click', () => promptEl.close());
 
+const seasonals = lazy(async () => new (await import('./ui/seasonals')).SeasonalsDialog(feed), loadFailed);
+const openSeasonals = (pane: Pane) => {
+  void seasonals.use((d) => d.open(pane.symbol, indexInfo(pane.symbol)?.alias ?? parseSymbol(pane.symbol).ticker));
+};
+
 const listAlerts = new ListAlerts(() => renderAlerts());
 const ruleEditor = lazy(async () => new (await import('./ui/ruleEditor')).RuleEditor(), loadFailed);
 
@@ -2412,6 +2417,7 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
     items.push({ label: `Copy price ${text}`, action: () => copyText(text.replace(/,/g, '')) }, 'separator');
   }
   items.push({ label: 'Indicators…', hint: '/', action: () => openIndicators() });
+  items.push({ label: 'Seasonals…', action: () => openSeasonals(pane) });
   items.push(timeZoneRow(pane));
   if (pane.extendedHoursApplies) {
     const on = pane.settings.showExtendedHours;
@@ -2533,6 +2539,7 @@ function paletteCommands(query: string): Command[] {
   add('Alerts', 'Send alerts to Telegram, Discord, ntfy…', () => void notifiersDialog.use((d) => d.open()));
   add('Chart', 'Indicators…', () => openIndicators(), '/');
   add('Chart', 'Compare symbol…', () => search.open((id) => pane.addComparison(id)));
+  add('Chart', 'Seasonals', () => openSeasonals(pane), undefined, 'yearly seasonality');
   add('Chart', pane.replay.active ? 'Stop bar replay' : 'Bar replay', () => pane.toggleReplay());
   add('Chart', 'Reset chart view', () => pane.chart.resetView(), 'Alt+R');
   add('Chart', settings.drawingsHidden ? 'Show all drawings' : 'Hide all drawings', () => setDrawingsVisible(settings.drawingsHidden));
