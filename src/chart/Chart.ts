@@ -1,4 +1,4 @@
-import type { Candle, Footprint, MarketEvent, TradingSession } from '../data/types';
+import type { Candle, Footprint, Funding, MarketEvent, TradingSession } from '../data/types';
 import { utcDay } from '../data/sessions';
 import {
   defaultParams,
@@ -266,6 +266,7 @@ export class Chart {
   private kagiThick: boolean[] = [];
   private footprint: Footprint | null = null;
   private liquidations: Liquidations | null = null;
+  private funding: Funding | null = null;
   private footprintNote = '';
   private kagiSwitch: number[] = [];
   private readonly corner: HTMLDivElement;
@@ -891,6 +892,12 @@ export class Chart {
     if (this.chartType === 'footprint') {
       this.invalidate();
     }
+  }
+
+  // A perpetual's live funding rate and time to the next settlement, in the legend; null for none.
+  setFunding(funding: Funding | null) {
+    this.funding = funding;
+    this.invalidate();
   }
 
   // Dollars liquidated per bar, drawn as bubbles; null to draw none.
@@ -3170,6 +3177,20 @@ export class Chart {
     return { time: formatCrosshairTime(c.time, this.context.intervalMs, this.zone), bar, sections };
   }
 
+  private fundingText(): LegendText[] {
+    const f = this.funding;
+    if (!f || !Number.isFinite(f.rate)) {
+      return [];
+    }
+    const { theme } = this;
+    const left = f.next - Date.now();
+    return [
+      { text: 'Funding', color: theme.textMuted },
+      { text: `${(f.rate * 100).toFixed(4)}%`, color: f.rate >= 0 ? theme.up : theme.down },
+      ...(left > 0 ? [{ text: formatDuration(left), color: theme.textMuted }] : []),
+    ];
+  }
+
   private liquidationText(time: number): LegendText[] {
     const bar = BUILT.has(this.chartType) ? undefined : this.liquidations?.get(time);
     if (!bar) {
@@ -3206,6 +3227,7 @@ export class Chart {
             value(change),
             ...(c.volume ? [muted('Vol'), { text: formatVolume(c.volume), color: theme.text }] : []),
             ...this.liquidationText(c.time),
+            ...this.fundingText(),
           ];
 
     const profileValue = (a: ActiveIndicator) => {

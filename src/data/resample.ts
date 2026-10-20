@@ -12,6 +12,7 @@ import {
   addBuyVolume,
   type ExchangeZone,
   type Footprint,
+  type Funding,
   type Liquidation,
   type Ticker,
   type TradingSession,
@@ -413,6 +414,10 @@ export class ResamplingFeed implements DataFeed {
 
   liquidations(symbol: string, onLiquidation: (l: Liquidation) => void) {
     return this.inner.liquidations?.(symbol, onLiquidation) ?? null;
+  }
+
+  funding(symbol: string, onFunding: (f: Funding) => void) {
+    return this.inner.funding?.(symbol, onFunding) ?? null;
   }
 
   fetchDerivatives(symbol: string, kind: DerivativeKind, interval: Interval, from: number, to: number) {

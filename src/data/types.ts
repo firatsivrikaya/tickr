@@ -113,6 +113,12 @@ export interface Liquidation {
   long: boolean;
 }
 
+// A perpetual's funding rate as it stands now, a fraction per settlement, and when the next settlement is.
+export interface Funding {
+  rate: number;
+  next: number;
+}
+
 export interface DataFeed {
   fetchCandles(symbol: string, interval: Interval, opts?: CandleRequest): Promise<Candle[]>;
   supportsInterval?(symbol: string, interval: Interval): boolean;
@@ -142,6 +148,8 @@ export interface DataFeed {
   ): (() => void) | null;
   // Liquidations as they happen, from now on; null when the symbol has none to report.
   liquidations?(symbol: string, onLiquidation: (l: Liquidation) => void): (() => void) | null;
+  // The live funding rate of a perpetual; null for anything else.
+  funding?(symbol: string, onFunding: (f: Funding) => void): (() => void) | null;
   // The latest news about a symbol, newest first.
   fetchNews?(symbol: string): Promise<NewsStory[]>;
   // The company events a symbol has had, oldest first; empty for markets without them.

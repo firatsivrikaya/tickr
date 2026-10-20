@@ -16,6 +16,7 @@ import {
   type DataFeed,
   type DerivativeKind,
   type Footprint,
+  type Funding,
   type Interval,
   type Liquidation,
   type Ticker,
@@ -294,6 +295,15 @@ export class BinanceFeed implements DataFeed {
     // Binance reports at most one liquidation per symbol a second, the latest, so busy moves are undercounted.
     return FUTURES.stream<{ o: ForceOrder }>(`${pairFor(symbol).toLowerCase()}@forceOrder`, ({ o }) =>
       onLiquidation({ time: o.T, price: Number(o.ap), quantity: Number(o.z), long: o.S === 'SELL' }),
+    );
+  }
+
+  funding(symbol: string, onFunding: (f: Funding) => void) {
+    if (!isPerpetual(tickerOf(symbol))) {
+      return null;
+    }
+    return FUTURES.stream<{ r: string; T: number }>(`${pairFor(symbol).toLowerCase()}@markPrice`, (m) =>
+      onFunding({ rate: Number(m.r), next: m.T }),
     );
   }
 

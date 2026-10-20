@@ -118,6 +118,8 @@ export class Pane {
   private liquidationList: Liquidation[] = [];
   private liquidationBars: Liquidations | null = null;
   private stopLiquidations = () => {};
+  private stopFunding = () => {};
+  private fundingSymbol = '';
   private shown: string | null = null;
   private unsubscribeComparisons: (() => void)[] = [];
   private historyBusy = false;
@@ -230,6 +232,17 @@ export class Pane {
     }
     this.liquidationBars = bucketLiquidations(this.liquidationList, interval);
     this.chart.setLiquidations(this.liquidationBars);
+  }
+
+  private watchFunding() {
+    const { symbol } = this.settings;
+    if (symbol === this.fundingSymbol) {
+      return;
+    }
+    this.stopFunding();
+    this.fundingSymbol = symbol;
+    this.chart.setFunding(null);
+    this.stopFunding = this.host.feed.funding?.(symbol, (f) => this.chart.setFunding(f)) ?? (() => {});
   }
 
   private onLiquidation(l: Liquidation) {
@@ -424,6 +437,7 @@ export class Pane {
     this.unwatchExtended();
     this.stopFootprint();
     this.stopLiquidations();
+    this.stopFunding();
     this.unsubscribeComparisons.forEach((u) => u());
     clearInterval(this.derivativeTimer);
     this.replay.reset();
@@ -592,6 +606,7 @@ export class Pane {
     this.renderStrategy(true);
     this.watchFootprint();
     this.watchLiquidations();
+    this.watchFunding();
     void this.loadComparisons();
     void this.loadSessions(token);
     void this.loadEvents();
