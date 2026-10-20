@@ -105,6 +105,7 @@ const MAX_SPACING = 80;
 const FOOTPRINT_MAX_SPACING = 240;
 const FOOTPRINT_SPACING = 90;
 const STUDIES_RETRY_MS = 5000;
+const COLLAPSED_SUB_H = 24;
 
 export interface ChartContextInfo {
   clientX: number;
@@ -1611,16 +1612,23 @@ export class Chart {
     this.plotH = Math.max(0, this.height - TIME_AXIS_H);
     this.time.width = this.plotW;
 
-    const n = this.subs.length;
-    // However many indicator panes there are, price keeps at least half the height.
-    const subH = n ? Math.min(160, Math.floor(this.plotH * 0.2), Math.floor((this.plotH * 0.5) / n)) : 0;
-    const mainH = this.plotH - subH * n;
+    let shown = 0;
+    for (const s of this.subs) {
+      if (!s.ind.inst.hidden) {
+        shown++;
+      }
+    }
+    // A hidden indicator's pane folds down to its legend row; however many panes are shown, price keeps half the rest.
+    const room = Math.max(0, this.plotH - (this.subs.length - shown) * COLLAPSED_SUB_H);
+    const subH = shown ? Math.min(160, Math.floor(room * 0.2), Math.floor((room * 0.5) / shown)) : 0;
+    let top = room - subH * shown;
     this.main.top = 0;
-    this.main.height = mainH;
-    this.subs.forEach((s, k) => {
-      s.scale.top = mainH + k * subH;
-      s.scale.height = subH;
-    });
+    this.main.height = top;
+    for (const s of this.subs) {
+      s.scale.top = top;
+      s.scale.height = s.ind.inst.hidden ? COLLAPSED_SUB_H : subH;
+      top += s.scale.height;
+    }
   }
 
   private autoscale(from: number, to: number) {
@@ -1744,6 +1752,9 @@ export class Chart {
     });
 
     const subTicks = this.subs.map((s) => {
+      if (s.ind.inst.hidden) {
+        return { ticks: [], step: 1 };
+      }
       const t = priceTicks(s.scale.min, s.scale.max, s.scale.height);
       this.horizontalGrid(s.scale, t.ticks);
       this.clip(s.scale, () => {
@@ -3339,9 +3350,9 @@ export class Chart {
   }
 
   private paneAt(y: number): PriceScale {
-    for (const s of this.subs) {
-      if (y >= s.scale.top) {
-        return s.scale;
+    for (let k = this.subs.length - 1; k >= 0; k--) {
+      if (y >= this.subs[k].scale.top) {
+        return this.subs[k].scale;
       }
     }
     return this.main;
