@@ -35,8 +35,7 @@ function fakeFeed(history: Candle[]) {
 
 describe('resample', () => {
   it('adds up the bought volume, unknown once any part lacks it', () => {
-    const base = [0, 1, 2, 3, 4, 5].map((i) => ({ ...bar(i, 100, 10), buyVolume: i }));
-    delete base[4].buyVolume;
+    const base = [0, 1, 2, 3, 4, 5].map((i): Candle => (i === 4 ? bar(i, 100, 10) : { ...bar(i, 100, 10), buyVolume: i }));
     expect(resample(base, '3m', UTC_CALENDAR).map((c) => c.buyVolume)).toEqual([3, undefined]);
   });
 
