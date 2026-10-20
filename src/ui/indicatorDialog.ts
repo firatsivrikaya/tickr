@@ -178,6 +178,7 @@ export class IndicatorDialog {
       ];
     });
     this.activeEl.innerHTML =
+      '<h4>On chart</h4>' +
       `<label class="ind-row ind-volume"><input type="checkbox" data-volume ${this.opts.volume.get() ? 'checked' : ''} /> Volume bars</label>` +
       (rows.length ? rows.join('') : '<p class="ind-empty">No indicators yet. Pick one below.</p>');
     this.activeEl.append(this.templatesRow(rows.length > 0));
@@ -234,6 +235,8 @@ export class IndicatorDialog {
 
   private renderCatalog() {
     const q = this.input.value.trim().toLowerCase();
+    // While searching, the indicators already on the chart step aside so the results start at the top.
+    this.activeEl.hidden = q !== '';
     // Bundled community scripts sit in their group with the built-ins; the user's own are listed under My scripts.
     const catalog = [...INDICATORS, ...registeredIndicators().filter((d) => d.group !== 'Scripts')];
     const matches = catalog.filter(
