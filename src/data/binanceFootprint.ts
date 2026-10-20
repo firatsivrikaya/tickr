@@ -17,12 +17,16 @@ export interface FootprintDeps {
   rest: string;
   // Pages of trades to fetch going back from now; the venue's request budget sets it.
   pages?: number;
+  maxBars?: number;
   setTimeout?: (fn: () => void, ms: number) => unknown;
   clearTimeout?: (id: unknown) => void;
 }
 
 const PAGE = 1000;
 const MAX_PAGES = 150;
+// Every level of a bar costs memory, so a chart left open for days keeps only the newest bars; older ones draw as
+// candles. Far more than a footprint shows at once, since its cells need wide bars.
+const MAX_BARS = 5000;
 const PARALLEL = 3;
 // A longer gap in the live stream, after a long disconnect, starts the footprint over instead.
 const MAX_GAP_PAGES = 20;
@@ -77,6 +81,7 @@ export function startFootprint(
   let emitTimer: unknown = null;
   let retryTimer: unknown = null;
   let generation = 0;
+  const maxBars = deps.maxBars ?? MAX_BARS;
 
   const get = async (params: Record<string, number>) => {
     const query = new URLSearchParams({ symbol: pair });
@@ -96,6 +101,9 @@ export function startFootprint(
     if (!levels) {
       levels = new Map();
       fp.bars.set(bar, levels);
+      if (fp.bars.size > maxBars * 1.1) {
+        prune();
+      }
     }
     const level = Math.round(+t.p / fp.step);
     let cell = levels.get(level);
@@ -104,6 +112,15 @@ export function startFootprint(
       levels.set(level, cell);
     }
     cell[t.m ? 1 : 0] += +t.q;
+  };
+
+  const prune = () => {
+    const times = [...fp.bars.keys()].sort((a, b) => a - b);
+    const dropped = times.slice(0, times.length - maxBars);
+    for (const time of dropped) {
+      fp.bars.delete(time);
+    }
+    fp.from = Math.max(fp.from, dropped[dropped.length - 1]);
   };
 
   const emit = () => {
@@ -164,7 +181,7 @@ export function startFootprint(
   const budget = deps.pages ?? MAX_PAGES;
   const backfill = async (gen: number) => {
     let pages = 0;
-    while (oldest > 0 && pages < budget && oldestTime >= since) {
+    while (oldest > 0 && pages < budget && oldestTime >= since && fp.bars.size < maxBars) {
       const requests: Promise<AggTrade[]>[] = [];
       let hi = oldest;
       for (let k = 0; k < PARALLEL && pages < budget && hi > 0; k++, pages++) {

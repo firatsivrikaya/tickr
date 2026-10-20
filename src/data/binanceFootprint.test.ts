@@ -135,4 +135,21 @@ describe('startFootprint', () => {
     expect(buy + sell).toBe(11);
     stop();
   });
+
+  it('keeps only the newest bars on a chart left open', async () => {
+    const ex = exchange(10);
+    let fp: Footprint | null = null;
+    const stop = startFootprint({ ...ex.deps, maxBars: 3 }, 'TESTUSDT', '1m', T0, (f) => (fp = f));
+    await settle();
+    for (let a = 10; a < 6000; a++) {
+      ex.push(trade(a));
+    }
+    await settle();
+    expect(fp!.bars.size).toBeLessThanOrEqual(4);
+    const kept = [...fp!.bars.keys()].sort((a, b) => a - b);
+    expect(kept[kept.length - 1]).toBe(T0 + 9 * MINUTE);
+    expect(fp!.from).toBeLessThan(kept[0]);
+    expect(fp!.from).toBeGreaterThanOrEqual(T0);
+    stop();
+  });
 });
