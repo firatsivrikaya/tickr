@@ -35,7 +35,7 @@ describe('settings shared by built-in indicators', () => {
   });
 
   it('adds a smoothing line, with Bollinger Bands around it when asked', () => {
-    const base = column(run('rsi', {}).out, 0);
+    const base = column(run('rsi', { maType: 0 }).out, 0);
     const smoothed = run('rsi', { maType: 3, maLength: 9 });
     expect(smoothed.series.map((s) => s.label)).toEqual(['RSI', 'Smoothing']);
     near(column(smoothed.out, 1), ema(base, 9));
@@ -45,7 +45,8 @@ describe('settings shared by built-in indicators', () => {
     near(column(banded.out, 1), mid);
     const width = column(banded.out, 2).map((u, i) => u - mid[i]);
     near(column(banded.out, 3), mid.map((m, i) => m - width[i]));
-    expect(run('rsi', {}).series).toHaveLength(1);
+    expect(run('rsi', {}).series.map((s) => s.label)).toEqual(['RSI', 'Smoothing']);
+    expect(run('rsi', { maType: 0 }).series).toHaveLength(1);
   });
 
   it('shifts every line by the offset', () => {

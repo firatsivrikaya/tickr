@@ -389,7 +389,7 @@ def references(name, interval_ms, t, o, h, l, c, v, bv):
     hl2, hlc3 = (h + l) / 2, (h + l + c) / 3
     up, mid, lo = talib.BBANDS(c, 20, 2, 2)
     macd, signal, hist = talib.MACD(c, 12, 26, 9)
-    slowk, slowd = talib.STOCH(h, l, c, 14, 3, 0, 3, 0)
+    slowk, slowd = talib.STOCH(h, l, c, 14, 1, 0, 3, 0)
     fastk, fastd = talib.STOCHRSI(c, 14, 14, 3, 0)
     aroon_down, aroon_up = talib.AROON(h, l, 14)
     st_line, st_dir = supertrend(h, l, c, 10, 3)
@@ -441,13 +441,13 @@ def references(name, interval_ms, t, o, h, l, c, v, bv):
         return lag(x, n)
 
     refs = {
-        'sma': ('TA-Lib SMA', [talib.SMA(c, 20)]),
-        'ema': ('TA-Lib EMA', [talib.EMA(c, 20)]),
-        'wma': ('TA-Lib WMA', [talib.WMA(c, 20)]),
+        'sma': ('TA-Lib SMA', [talib.SMA(c, 9)]),
+        'ema': ('TA-Lib EMA', [talib.EMA(c, 9)]),
+        'wma': ('TA-Lib WMA', [talib.WMA(c, 9)]),
         'hma': ('Python HMA (WMA via TA-Lib)', [talib.WMA(2 * talib.WMA(c, 4) - talib.WMA(c, 9), 3)]),
-        'dema': ('TA-Lib DEMA', [talib.DEMA(c, 20)]),
-        'tema': ('TA-Lib TEMA', [talib.TEMA(c, 20)]),
-        'rma': ('Python Wilder RMA', [rma(c, 14)]),
+        'dema': ('TA-Lib DEMA', [talib.DEMA(c, 9)]),
+        'tema': ('TA-Lib TEMA', [talib.TEMA(c, 9)]),
+        'rma': ('Python Wilder RMA', [rma(c, 7)]),
         'zlema': ('Python ZLEMA', [ema(2 * c - lag(c, 9), 20)]),
         'lsma': ('TA-Lib LINEARREG', [talib.LINEARREG(c, 25)]),
         'mcginley': ('Python McGinley', [mcginley(c, 14)]),

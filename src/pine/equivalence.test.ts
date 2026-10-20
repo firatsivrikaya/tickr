@@ -4,28 +4,31 @@ import { utcDay } from '../data/sessions';
 import { intervalMs } from '../data/intervals';
 import btc from '../indicators/fixtures/btcusdt-1h.json';
 import doge from '../indicators/fixtures/dogeusdt-1d.json';
-import { defaultParams, indicatorById, type IndicatorDef } from '../indicators/registry.ts';
+import { defaultParams, guidesOf, indicatorById, type IndicatorDef } from '../indicators/registry.ts';
 import { StudyRunner } from '../indicators/runner.ts';
 import { expectStreamingMatches, script } from './testkit.ts';
 import { fixtureCandles } from '../indicators/fixtures/candles';
 
 const SMA = `//@version=5
 indicator("SMA", overlay=true)
-length = input.int(20, "Length", minval=1)
+length = input.int(9, "Length", minval=1)
 plot(ta.sma(close, length), "SMA", color=color.yellow)
 `;
 
 const EMA = `//@version=5
 indicator("EMA", overlay=true)
-length = input.int(20, "Length", minval=1)
+length = input.int(9, "Length", minval=1)
 plot(ta.ema(close, length), "EMA", color=color.blue)
 `;
 
 const RSI = `//@version=5
 indicator("RSI")
 length = input.int(14, "Length")
-plot(ta.rsi(close, length), "RSI", color=color.purple)
+rsi = ta.rsi(close, length)
+plot(rsi, "RSI", color=color.purple)
+plot(ta.sma(rsi, 14), "RSI-based MA", color=color.yellow)
 hline(70, "Overbought")
+hline(50, "Middle Band")
 hline(30, "Oversold")
 `;
 
@@ -36,7 +39,7 @@ slow = input.int(26, "Slow length")
 signal = input.int(9, "Signal length")
 [macdLine, signalLine, hist] = ta.macd(close, fast, slow, signal)
 rising = hist >= hist[1]
-histColor = hist >= 0 ? (rising ? #26b67f : #9fdcc5) : (rising ? #f5a6ad : #ef4f5f)
+histColor = hist >= 0 ? (rising ? #26a69a : #b2dfdb) : (rising ? #ffcdd2 : #ff5252)
 plot(hist, "Hist", color=histColor, style=plot.style_histogram)
 plot(macdLine, "MACD", color=color.blue)
 plot(signalLine, "Signal", color=color.orange)
@@ -150,7 +153,8 @@ describe.each(datasets)('Pine scripts match the built-in indicators on $name', (
         expect(actual.series[k].colors).toEqual(s.colors);
       }
     });
-    expect([...(ours.levels ?? [])].sort()).toEqual([...(builtin.levels ?? [])].sort());
+    const guides = (def: IndicatorDef) => guidesOf(def).map((g) => g.value).sort();
+    expect(guides(ours)).toEqual(guides(builtin));
 
     const markers = (r: StudyRunner) => [...r.markers, ...r.tipMarkers];
     expect(markers(actual).length).toBe(markers(expected).length);

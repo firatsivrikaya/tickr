@@ -304,8 +304,15 @@ export interface IndicatorDef {
   priceSource?: number;
   // Offers a moving average of its first line, as TradingView's oscillators do.
   smoothing?: boolean;
+  // The smoothing type shown at first (an index into the moving average types); none unless TradingView shows one.
+  smoothingDefault?: number;
   create(p: Params, ctx: ComputeContext): Study;
 }
+
+// Pine's color.green and color.red, and TradingView's light blue fill inside bands and channels.
+const PINE_GREEN = '#4caf50';
+const PINE_RED = '#f23645';
+const LIGHT_BLUE_FILL = 'rgba(33, 150, 243, 0.05)';
 
 // TradingView's band fills between overbought and oversold.
 const PURPLE_BAND = 'rgba(126, 87, 194, 0.1)';
@@ -313,8 +320,6 @@ const BLUE_BAND = 'rgba(33, 150, 243, 0.1)';
 
 const UP = '#26b67f';
 const DOWN = '#ef4f5f';
-const UP_SOFT = '#9fdcc5';
-const DOWN_SOFT = '#f5a6ad';
 const DAY_MS = 86_400_000;
 const NEUTRAL = '#8b93a7';
 // Zig Zag keeps its latest swings on the chart, as scripts keep their latest lines.
@@ -429,18 +434,18 @@ function pivotSession(ctx: ComputeContext) {
 }
 
 const MOVING_AVERAGES: IndicatorDef[] = [
-  movingAverage('sma', 'Simple Moving Average', 'SMA', '#f0b429', 20, (p) => new K.Sma(p.length)),
-  movingAverage('ema', 'Exponential Moving Average', 'EMA', '#5b8def', 20, (p) => new K.Ema(p.length)),
-  movingAverage('wma', 'Weighted Moving Average', 'WMA', '#e0823d', 20, (p) => new K.Wma(p.length)),
+  movingAverage('sma', 'Simple Moving Average', 'SMA', '#2196f3', 9, (p) => new K.Sma(p.length)),
+  movingAverage('ema', 'Exponential Moving Average', 'EMA', '#2196f3', 9, (p) => new K.Ema(p.length)),
+  movingAverage('wma', 'Weighted Moving Average', 'WMA', '#2196f3', 9, (p) => new K.Wma(p.length)),
   movingAverage('hma', 'Hull Moving Average', 'HMA', UP, 9, (p) => new K.Hma(p.length), {
     create: (p) => slopeColored(new K.Hma(p.length)),
   }),
-  movingAverage('dema', 'Double EMA (DEMA)', 'DEMA', '#e05fa0', 20, (p) => new K.Dema(p.length)),
-  movingAverage('tema', 'Triple EMA (TEMA)', 'TEMA', '#a78bfa', 20, (p) => new K.Tema(p.length)),
-  movingAverage('rma', 'Smoothed Moving Average (RMA / SMMA)', 'RMA', '#9aa5b1', 14, (p) => new K.Rma(p.length)),
+  movingAverage('dema', 'Double EMA (DEMA)', 'DEMA', '#43a047', 9, (p) => new K.Dema(p.length)),
+  movingAverage('tema', 'Triple EMA (TEMA)', 'TEMA', '#2962ff', 9, (p) => new K.Tema(p.length)),
+  movingAverage('rma', 'Smoothed Moving Average (RMA / SMMA)', 'RMA', '#673ab7', 7, (p) => new K.Rma(p.length)),
   movingAverage('zlema', 'Zero-Lag EMA', 'ZLEMA', '#c56cf0', 20, (p) => new K.Zlema(p.length)),
-  movingAverage('lsma', 'Least Squares Moving Average (LSMA)', 'LSMA', '#6f8cff', 25, (p) => new K.Linreg(p.length)),
-  movingAverage('mcginley', 'McGinley Dynamic', 'McGinley', '#d4a72c', 14, (p) => new K.McGinley(p.length)),
+  movingAverage('lsma', 'Least Squares Moving Average (LSMA)', 'LSMA', '#2962ff', 25, (p) => new K.Linreg(p.length)),
+  movingAverage('mcginley', 'McGinley Dynamic', 'McGinley', '#2962ff', 14, (p) => new K.McGinley(p.length)),
   {
     id: 'vwma',
     priceSource: 0,
@@ -449,7 +454,7 @@ const MOVING_AVERAGES: IndicatorDef[] = [
     overlay: true,
     inputs: [len(20)],
     label: (p) => `VWMA ${p.length}`,
-    series: [{ label: 'VWMA', color: '#3fb6c6' }],
+    series: [{ label: 'VWMA', color: '#2962ff' }],
     create: (p) => {
       const pv = new K.Sum(p.length);
       const v = new K.Sum(p.length);
@@ -464,7 +469,7 @@ const MOVING_AVERAGES: IndicatorDef[] = [
     overlay: true,
     inputs: [len(10, 'Efficiency length'), num('fast', 'Fast length', 2), num('slow', 'Slow length', 30)],
     label: (p) => `KAMA ${p.length} ${p.fast} ${p.slow}`,
-    series: [{ label: 'KAMA', color: '#ff8f3f' }],
+    series: [{ label: 'KAMA', color: '#2962ff' }],
     create: (p) => closeStudy(new K.Kama(p.length, p.fast, p.slow)),
   },
   {
@@ -475,7 +480,7 @@ const MOVING_AVERAGES: IndicatorDef[] = [
     overlay: true,
     inputs: [len(9), num('offset', 'Offset', 0.85, 0.01, 0), num('sigma', 'Sigma', 6, 0.1)],
     label: (p) => `ALMA ${p.length} ${p.offset} ${p.sigma}`,
-    series: [{ label: 'ALMA', color: '#33c48d' }],
+    series: [{ label: 'ALMA', color: '#2962ff' }],
     create: (p) => closeStudy(new K.Alma(p.length, p.offset, p.sigma)),
   },
   {
@@ -487,8 +492,8 @@ const MOVING_AVERAGES: IndicatorDef[] = [
     inputs: [num('fast', 'Fast SMA', 50), num('slow', 'Slow SMA', 200)],
     label: (p) => `SMA ${p.fast}/${p.slow} cross`,
     series: [
-      { label: 'Fast', color: '#f0b429' },
-      { label: 'Slow', color: '#c56cf0' },
+      { label: 'Fast', color: '#ff6d00' },
+      { label: 'Slow', color: '#43a047' },
     ],
     create: (p) => {
       const fast = new K.Sma(p.fast);
@@ -538,8 +543,8 @@ const TREND_AND_BANDS: IndicatorDef[] = [
     inputs: [num('atr', 'ATR length', 10), num('mult', 'Multiplier', 3, 0.1)],
     label: (p) => `SuperTrend ${p.atr} ${p.mult}`,
     series: [
-      { label: 'Up', color: UP },
-      { label: 'Down', color: DOWN },
+      { label: 'Up', color: PINE_GREEN },
+      { label: 'Down', color: PINE_RED },
     ],
     create: (p) => {
       const st = new K.SuperTrend(p.atr, p.mult);
@@ -563,7 +568,7 @@ const TREND_AND_BANDS: IndicatorDef[] = [
     overlay: true,
     inputs: [num('start', 'Start', 0.02, 0.01), num('inc', 'Increment', 0.02, 0.01), num('max', 'Maximum', 0.2, 0.01)],
     label: (p) => `SAR ${p.start} ${p.inc} ${p.max}`,
-    series: [{ label: 'SAR', color: '#5b8def', style: 'dots' }],
+    series: [{ label: 'SAR', color: '#2962ff', style: 'dots' }],
     create: (p) => {
       const sar = new K.Psar(p.start, p.inc, p.max);
       return {
@@ -589,13 +594,13 @@ const TREND_AND_BANDS: IndicatorDef[] = [
     label: (p) => `Ichimoku ${p.conversion} ${p.base} ${p.spanB} ${p.shift}`,
     // With the lines off only the cloud shows, as Tunç Şatıroğlu reads it.
     series: (p) => [
-      { label: 'Conversion', color: '#2f80ed', hidden: !p.lines },
-      { label: 'Base', color: '#b33a3a', hidden: !p.lines },
+      { label: 'Conversion', color: '#2962ff', hidden: !p.lines },
+      { label: 'Base', color: '#b71c1c', hidden: !p.lines },
       { label: 'Lagging', color: '#43a047', offset: -(p.shift - 1), hidden: !p.lines },
-      { label: 'Span A', color: '#43a047', offset: p.shift - 1 },
-      { label: 'Span B', color: '#e53935', offset: p.shift - 1 },
+      { label: 'Span A', color: '#a5d6a7', offset: p.shift - 1 },
+      { label: 'Span B', color: '#ef9a9a', offset: p.shift - 1 },
     ],
-    fills: [{ a: 3, b: 4, color: 'rgba(67, 160, 71, 0.12)', colorBelow: 'rgba(229, 57, 53, 0.12)' }],
+    fills: [{ a: 3, b: 4, color: 'rgba(67, 160, 71, 0.1)', colorBelow: 'rgba(244, 67, 54, 0.1)' }],
     create: (p) => {
       const mid = (n: number) => {
         const hh = new K.Highest(n);
@@ -622,8 +627,8 @@ const TREND_AND_BANDS: IndicatorDef[] = [
     inputs: [len(22, 'ATR period'), num('mult', 'ATR multiplier', 3, 0.1)],
     label: (p) => `Chandelier ${p.length} ${p.mult}`,
     series: [
-      { label: 'Long stop', color: UP },
-      { label: 'Short stop', color: DOWN },
+      { label: 'Long stop', color: '#2962ff' },
+      { label: 'Short stop', color: '#ff6d00' },
     ],
     create: (p) => {
       const atr = new K.Atr(p.length);
@@ -663,11 +668,11 @@ const TREND_AND_BANDS: IndicatorDef[] = [
     inputs: [len(20), num('mult', 'StdDev', 2, 0.1), { key: 'basis', label: 'Basis MA type', value: 0, options: ['SMA', 'EMA', 'SMMA (RMA)', 'WMA', 'VWMA'] }],
     label: (p) => `BB ${p.length} ${p.mult}`,
     series: [
-      { label: 'Upper', color: '#3fb6c6' },
-      { label: 'Basis', color: '#e8833a' },
-      { label: 'Lower', color: '#3fb6c6' },
+      { label: 'Upper', color: '#f23645' },
+      { label: 'Basis', color: '#2962ff' },
+      { label: 'Lower', color: '#089981' },
     ],
-    fills: [{ a: 0, b: 2, color: 'rgba(63, 182, 198, 0.07)' }],
+    fills: [{ a: 0, b: 2, color: LIGHT_BLUE_FILL }],
     create: (p) => {
       const mid = averageOf([1, 3, 4, 5, 6][p.basis] ?? 1, p.length);
       const sd = new K.Stdev(p.length);
@@ -688,11 +693,11 @@ const TREND_AND_BANDS: IndicatorDef[] = [
     inputs: [len(20), num('atr', 'ATR length', 10), num('mult', 'Multiplier', 2, 0.1)],
     label: (p) => `KC ${p.length} ${p.atr} ${p.mult}`,
     series: [
-      { label: 'Upper', color: '#8c7ae6' },
-      { label: 'Basis', color: '#8c7ae6' },
-      { label: 'Lower', color: '#8c7ae6' },
+      { label: 'Upper', color: '#2962ff' },
+      { label: 'Basis', color: '#2962ff' },
+      { label: 'Lower', color: '#2962ff' },
     ],
-    fills: [{ a: 0, b: 2, color: 'rgba(140, 122, 230, 0.06)' }],
+    fills: [{ a: 0, b: 2, color: LIGHT_BLUE_FILL }],
     create: (p) => {
       const mid = new K.Ema(p.length);
       const atr = new K.Atr(p.atr);
@@ -713,11 +718,11 @@ const TREND_AND_BANDS: IndicatorDef[] = [
     inputs: [len(20)],
     label: (p) => `DC ${p.length}`,
     series: [
-      { label: 'Upper', color: '#2fa4a9' },
-      { label: 'Basis', color: '#e8833a' },
-      { label: 'Lower', color: '#2fa4a9' },
+      { label: 'Upper', color: '#2962ff' },
+      { label: 'Basis', color: '#ff6d00' },
+      { label: 'Lower', color: '#2962ff' },
     ],
-    fills: [{ a: 0, b: 2, color: 'rgba(47, 164, 169, 0.06)' }],
+    fills: [{ a: 0, b: 2, color: LIGHT_BLUE_FILL }],
     create: (p) => {
       const hh = new K.Highest(p.length);
       const ll = new K.Lowest(p.length);
@@ -737,7 +742,7 @@ const TREND_AND_BANDS: IndicatorDef[] = [
     overlay: true,
     inputs: [],
     label: () => 'VWAP',
-    series: [{ label: 'VWAP', color: '#e05fa0' }],
+    series: [{ label: 'VWAP', color: '#2962ff' }],
     create: (_p, ctx) => {
       let session = NaN;
       let pv = 0;
@@ -778,7 +783,7 @@ const MOMENTUM: IndicatorDef[] = [
     (p) => `RSI ${p.length}`,
     [{ label: 'RSI', color: '#7e57c2' }],
     (p) => closeStudy(new K.Rsi(p.length)),
-    { priceSource: 0, smoothing: true, range: [0, 100], levels: [30, 70], midline: 50, zone: { band: PURPLE_BAND, gradient: true } },
+    { priceSource: 0, smoothing: true, smoothingDefault: 1, range: [0, 100], levels: [30, 70], midline: 50, zone: { band: PURPLE_BAND, gradient: true } },
   ),
   oscillator(
     'macd',
@@ -793,8 +798,8 @@ const MOMENTUM: IndicatorDef[] = [
     (p) => `MACD ${p.fast} ${p.slow} ${p.signal}`,
     [
       { label: 'Hist', color: '#888', style: 'histogram' },
-      { label: 'MACD', color: '#5b8def' },
-      { label: 'Signal', color: '#f0883e' },
+      { label: 'MACD', color: '#2962ff' },
+      { label: 'Signal', color: '#ff6d00' },
     ],
     (p) => {
       const fast = p.oscType ? new K.Sma(p.fast) : new K.Ema(p.fast);
@@ -808,17 +813,17 @@ const MOMENTUM: IndicatorDef[] = [
           const hist = line - sig;
           const before = prevHist.step(hist, commit);
           const rising = hist >= before;
-          const color = hist >= 0 ? (rising ? UP : UP_SOFT) : rising ? DOWN_SOFT : DOWN;
+          const color = hist >= 0 ? (rising ? '#26a69a' : '#b2dfdb') : rising ? '#ffcdd2' : '#ff5252';
           return { values: [hist, line, sig], colors: [color] };
         },
       };
     },
-    { priceSource: 0, levels: [0] },
+    { priceSource: 0, levels: [], midline: 0 },
   ),
   oscillator(
     'stoch',
     'Stochastic',
-    [len(14, '%K length'), num('smoothK', '%K smoothing', 3), num('smoothD', '%D smoothing', 3)],
+    [len(14, '%K length'), num('smoothK', '%K smoothing', 1), num('smoothD', '%D smoothing', 3)],
     (p) => `Stoch ${p.length} ${p.smoothK} ${p.smoothD}`,
     [
       { label: '%K', color: '#2962ff' },
@@ -865,7 +870,7 @@ const MOMENTUM: IndicatorDef[] = [
     'Commodity Channel Index (CCI)',
     [len(20)],
     (p) => `CCI ${p.length}`,
-    [{ label: 'CCI', color: '#2fa4a9' }],
+    [{ label: 'CCI', color: '#2962ff' }],
     (p) => {
       const mean = new K.Sma(p.length);
       const dev = new K.MeanDev(p.length);
@@ -878,14 +883,14 @@ const MOMENTUM: IndicatorDef[] = [
         },
       };
     },
-    { priceSource: 5, smoothing: true, levels: [-100, 0, 100] },
+    { priceSource: 5, smoothing: true, smoothingDefault: 1, levels: [-100, 100], midline: 0, zone: { band: BLUE_BAND } },
   ),
   oscillator(
     'willr',
     'Williams %R',
     [len(14)],
     (p) => `%R ${p.length}`,
-    [{ label: '%R', color: '#a78bfa' }],
+    [{ label: '%R', color: '#7e57c2' }],
     (p) => {
       const st = new K.Stoch(p.length);
       return { step: (c, commit) => ({ values: [st.stepBar(c.close, c.high, c.low, commit) - 100] }) };
@@ -897,7 +902,7 @@ const MOMENTUM: IndicatorDef[] = [
     'Awesome Oscillator',
     [],
     () => 'AO',
-    [{ label: 'AO', color: UP, style: 'histogram' }],
+    [{ label: 'AO', color: '#009688', style: 'histogram' }],
     () => {
       const fast = new K.Sma(5);
       const slow = new K.Sma(34);
@@ -905,7 +910,7 @@ const MOMENTUM: IndicatorDef[] = [
       return {
         step(c, commit) {
           const v = fast.step(hl2(c), commit) - slow.step(hl2(c), commit);
-          return { values: [v], colors: [v >= prev.step(v, commit) ? UP : DOWN] };
+          return { values: [v], colors: [v >= prev.step(v, commit) ? '#009688' : '#f44336'] };
         },
       };
     },
@@ -916,19 +921,19 @@ const MOMENTUM: IndicatorDef[] = [
     'Momentum',
     [len(10)],
     (p) => `Mom ${p.length}`,
-    [{ label: 'Mom', color: '#5b8def' }],
+    [{ label: 'Mom', color: '#2962ff' }],
     (p) => {
       const lag = new K.Lag(p.length);
       return { step: (c, commit) => ({ values: [c.close - lag.step(c.close, commit)] }) };
     },
-    { priceSource: 0, smoothing: true, levels: [0] },
+    { priceSource: 0, smoothing: true },
   ),
   oscillator(
     'roc',
     'Rate of Change',
     [len(9)],
     (p) => `ROC ${p.length}`,
-    [{ label: 'ROC', color: '#5b8def' }],
+    [{ label: 'ROC', color: '#2962ff' }],
     (p) => {
       const lag = new K.Lag(p.length);
       return {
@@ -945,7 +950,7 @@ const MOMENTUM: IndicatorDef[] = [
     'TRIX',
     [len(18)],
     (p) => `TRIX ${p.length}`,
-    [{ label: 'TRIX', color: '#e05fa0' }],
+    [{ label: 'TRIX', color: '#f44336' }],
     (p) => {
       const [e1, e2, e3] = [1, 2, 3].map(() => new K.Ema(p.length));
       const prev = new K.Prev();
@@ -963,7 +968,7 @@ const MOMENTUM: IndicatorDef[] = [
     'Chande Momentum Oscillator',
     [len(9)],
     (p) => `CMO ${p.length}`,
-    [{ label: 'CMO', color: '#2fa4a9' }],
+    [{ label: 'CMO', color: '#2962ff' }],
     (p) => {
       const prev = new K.Prev();
       const ups = new K.Sum(p.length);
@@ -977,14 +982,14 @@ const MOMENTUM: IndicatorDef[] = [
         },
       };
     },
-    { priceSource: 0, smoothing: true, range: [-100, 100], levels: [-50, 0, 50] },
+    { priceSource: 0, smoothing: true, range: [-100, 100], levels: [0] },
   ),
   oscillator(
     'uo',
     'Ultimate Oscillator',
     [num('fast', 'Fast', 7), num('mid', 'Middle', 14), num('slow', 'Slow', 28)],
     (p) => `UO ${p.fast} ${p.mid} ${p.slow}`,
-    [{ label: 'UO', color: '#f0883e' }],
+    [{ label: 'UO', color: '#f44336' }],
     (p) => {
       const prev = new K.Prev();
       const [bp1, bp2, bp3, tr1, tr2, tr3] = [p.fast, p.mid, p.slow, p.fast, p.mid, p.slow].map((n) => new K.Sum(n));
@@ -1001,7 +1006,7 @@ const MOMENTUM: IndicatorDef[] = [
         },
       };
     },
-    { range: [0, 100], levels: [30, 70] },
+    { range: [0, 100] },
   ),
   oscillator(
     'fisher',
@@ -1009,8 +1014,8 @@ const MOMENTUM: IndicatorDef[] = [
     [len(9)],
     (p) => `Fisher ${p.length}`,
     [
-      { label: 'Fisher', color: '#2f80ed' },
-      { label: 'Trigger', color: '#f0883e' },
+      { label: 'Fisher', color: '#2962ff' },
+      { label: 'Trigger', color: '#ff6d00' },
     ],
     (p) => {
       const hh = new K.Highest(p.length);
@@ -1036,7 +1041,7 @@ const MOMENTUM: IndicatorDef[] = [
         },
       };
     },
-    { levels: [-1.5, 0, 1.5] },
+    { levels: [-1.5, -0.75, 0, 0.75, 1.5] },
   ),
   oscillator(
     'squeeze',
@@ -1111,9 +1116,9 @@ const MOMENTUM: IndicatorDef[] = [
     [len(14)],
     (p) => `DMI ${p.length}`,
     [
-      { label: 'ADX', color: '#e05fa0' },
-      { label: '+DI', color: UP },
-      { label: '−DI', color: DOWN },
+      { label: 'ADX', color: '#f50057' },
+      { label: '+DI', color: '#2962ff' },
+      { label: '−DI', color: '#ff6d00' },
     ],
     (p) => {
       const dmi = new K.Dmi(p.length);
@@ -1124,7 +1129,7 @@ const MOMENTUM: IndicatorDef[] = [
         },
       };
     },
-    { levels: [25] },
+    {},
   ),
   oscillator(
     'aroon',
@@ -1132,8 +1137,8 @@ const MOMENTUM: IndicatorDef[] = [
     [len(14)],
     (p) => `Aroon ${p.length}`,
     [
-      { label: 'Up', color: '#f0883e' },
-      { label: 'Down', color: '#2f80ed' },
+      { label: 'Up', color: '#fb8c00' },
+      { label: 'Down', color: '#2962ff' },
     ],
     (p) => {
       const sinceHigh = new K.BarsSinceExtreme(p.length + 1, 1);
@@ -1146,7 +1151,7 @@ const MOMENTUM: IndicatorDef[] = [
         },
       };
     },
-    { range: [0, 100], levels: [30, 70] },
+    { range: [0, 100] },
   ),
   oscillator(
     'vortex',
@@ -1154,8 +1159,8 @@ const MOMENTUM: IndicatorDef[] = [
     [len(14)],
     (p) => `VI ${p.length}`,
     [
-      { label: 'VI+', color: UP },
-      { label: 'VI−', color: DOWN },
+      { label: 'VI+', color: '#2962ff' },
+      { label: 'VI−', color: '#e91e63' },
     ],
     (p) => {
       const prevHigh = new K.Prev();
@@ -1175,14 +1180,14 @@ const MOMENTUM: IndicatorDef[] = [
         },
       };
     },
-    { levels: [1] },
+    {},
   ),
   oscillator(
     'coppock',
     'Coppock Curve',
     [num('wma', 'WMA length', 10), num('longRoc', 'Long ROC', 14), num('shortRoc', 'Short ROC', 11)],
     (p) => `Coppock ${p.wma} ${p.longRoc} ${p.shortRoc}`,
-    [{ label: 'Coppock', color: '#2fa4a9' }],
+    [{ label: 'Coppock', color: '#2962ff' }],
     (p) => {
       const long = new K.Lag(p.longRoc);
       const short = new K.Lag(p.shortRoc);
@@ -1195,7 +1200,7 @@ const MOMENTUM: IndicatorDef[] = [
         },
       };
     },
-    { priceSource: 0, levels: [0] },
+    { priceSource: 0 },
   ),
 ];
 
@@ -1208,7 +1213,7 @@ const VOLUME: IndicatorDef[] = [
     overlay: false,
     inputs: [],
     label: () => 'OBV',
-    series: [{ label: 'OBV', color: '#2f80ed' }],
+    series: [{ label: 'OBV', color: '#2962ff' }],
     create: () => {
       const prev = new K.Prev();
       const cum = new K.Cum();
@@ -1265,7 +1270,7 @@ const VOLUME: IndicatorDef[] = [
     overlay: false,
     inputs: [len(14)],
     label: (p) => `MFI ${p.length}`,
-    series: [{ label: 'MFI', color: '#a78bfa' }],
+    series: [{ label: 'MFI', color: '#7e57c2' }],
     range: [0, 100],
     levels: [20, 80],
     midline: 50,
@@ -1293,7 +1298,7 @@ const VOLUME: IndicatorDef[] = [
     overlay: false,
     inputs: [len(20)],
     label: (p) => `CMF ${p.length}`,
-    series: [{ label: 'CMF', color: '#2fa4a9' }],
+    series: [{ label: 'CMF', color: '#43a047' }],
     levels: [0],
     create: (p) => {
       const mfv = new K.Sum(p.length);
@@ -1313,7 +1318,7 @@ const VOLUME: IndicatorDef[] = [
     overlay: false,
     inputs: [],
     label: () => 'A/D',
-    series: [{ label: 'A/D', color: '#e8833a' }],
+    series: [{ label: 'A/D', color: '#999915' }],
     create: () => {
       const cum = new K.Cum();
       return {
@@ -1363,7 +1368,7 @@ const VOLATILITY: IndicatorDef[] = [
     overlay: false,
     inputs: [len(14)],
     label: (p) => `ATR ${p.length}`,
-    series: [{ label: 'ATR', color: '#e8833a' }],
+    series: [{ label: 'ATR', color: '#b71c1c' }],
     create: (p) => {
       const atr = new K.Atr(p.length);
       return { step: (c, commit) => ({ values: [atr.step(c, commit)] }) };
@@ -1377,8 +1382,10 @@ const VOLATILITY: IndicatorDef[] = [
     overlay: false,
     inputs: [len(20), num('mult', 'StdDev', 2, 0.1)],
     label: (p) => `%B ${p.length} ${p.mult}`,
-    series: [{ label: '%B', color: '#3fb6c6' }],
-    levels: [0, 0.5, 1],
+    series: [{ label: '%B', color: '#2962ff' }],
+    levels: [0, 1],
+    midline: 0.5,
+    zone: { band: BLUE_BAND },
     create: (p) => {
       const mid = new K.Sma(p.length);
       const sd = new K.Stdev(p.length);
@@ -1399,7 +1406,7 @@ const VOLATILITY: IndicatorDef[] = [
     overlay: false,
     inputs: [len(20), num('mult', 'StdDev', 2, 0.1)],
     label: (p) => `BBW ${p.length} ${p.mult}`,
-    series: [{ label: 'BBW', color: '#3fb6c6' }],
+    series: [{ label: 'BBW', color: '#2962ff' }],
     create: (p) => {
       const mid = new K.Sma(p.length);
       const sd = new K.Stdev(p.length);
@@ -1419,7 +1426,7 @@ const VOLATILITY: IndicatorDef[] = [
     overlay: false,
     inputs: [len(10)],
     label: (p) => `HV ${p.length}`,
-    series: [{ label: 'HV', color: '#e05fa0' }],
+    series: [{ label: 'HV', color: '#2962ff' }],
     create: (p, ctx) => {
       const prev = new K.Prev();
       const sd = new K.Stdev(p.length);
@@ -1683,7 +1690,9 @@ export const SOURCES: [label: string, pick: (c: Candle) => number][] = [
   ['HLCC4', (c) => (c.high + c.low + 2 * c.close) / 4],
 ];
 const MA_TYPES = ['None', 'SMA', 'SMA + Bollinger Bands', 'EMA', 'SMMA (RMA)', 'WMA', 'VWMA'];
-const SMOOTHING = '#f0b429';
+// TradingView's colours for an oscillator's moving average and the Bollinger Bands around it.
+const SMOOTHING = '#fdd835';
+const SMOOTHING_BANDS = '#4caf50';
 
 function averageOf(type: number, length: number): (x: number, volume: number, commit: boolean) => number {
   if (type === 6) {
@@ -1708,7 +1717,7 @@ function withCommonInputs(def: IndicatorDef): IndicatorDef {
   }
   if (def.smoothing) {
     inputs.push(
-      { key: 'maType', label: 'Smoothing', value: 0, options: MA_TYPES },
+      { key: 'maType', label: 'Smoothing', value: def.smoothingDefault ?? 0, options: MA_TYPES },
       { ...len(14, 'Smoothing length'), key: 'maLength' },
       num('maMult', 'Smoothing BB StdDev', 2, 0.1),
     );
@@ -1725,7 +1734,7 @@ function withCommonInputs(def: IndicatorDef): IndicatorDef {
       if (def.smoothing && p.maType) {
         out = [...out, { label: 'Smoothing', color: SMOOTHING }];
         if (p.maType === 2) {
-          out.push({ label: 'Upper band', color: '#7d8796' }, { label: 'Lower band', color: '#7d8796' });
+          out.push({ label: 'Upper band', color: SMOOTHING_BANDS }, { label: 'Lower band', color: SMOOTHING_BANDS });
         }
       }
       return p.shift ? out.map((s) => ({ ...s, offset: (s.offset ?? 0) + p.shift })) : out;
