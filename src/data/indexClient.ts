@@ -1,6 +1,7 @@
 import type { IndexStatus, WireIndexCandle } from '../../shared/indices';
 import type { WireBar, WireQuote } from '../../shared/stocks';
 import { HyperliquidFeed, quoteTicker } from './hyperliquid';
+import { DeferredFeed } from './deferredFeed';
 import { serverStream, type ServerStream } from './serverStream';
 import { tickerOf } from './symbols';
 import {
@@ -94,60 +95,6 @@ export class ServerIndexFeed implements DataFeed {
       off();
       offState();
     };
-  }
-}
-
-// Waits for the choice between the server and the exchange, which only a request can make.
-class DeferredFeed implements DataFeed {
-  private feed: DataFeed | null = null;
-  private choice: Promise<DataFeed> | null = null;
-  private readonly choose: () => Promise<DataFeed>;
-
-  constructor(choose: () => Promise<DataFeed>) {
-    this.choose = choose;
-  }
-
-  private ready() {
-    this.choice ??= this.choose().then((feed) => (this.feed = feed));
-    return this.choice;
-  }
-
-  private later(start: (feed: DataFeed) => () => void) {
-    if (this.feed) {
-      return start(this.feed);
-    }
-    let stop: (() => void) | null = null;
-    let closed = false;
-    void this.ready().then((feed) => {
-      if (!closed) {
-        stop = start(feed);
-      }
-    });
-    return () => {
-      closed = true;
-      stop?.();
-    };
-  }
-
-  async fetchCandles(symbol: string, interval: Interval, opts?: CandleRequest) {
-    return (await this.ready()).fetchCandles(symbol, interval, opts);
-  }
-
-  subscribeCandles(
-    symbol: string,
-    interval: Interval,
-    onCandle: (c: Candle) => void,
-    onState?: (s: ConnectionState) => void,
-  ) {
-    return this.later((feed) => feed.subscribeCandles(symbol, interval, onCandle, onState));
-  }
-
-  subscribeTickers(symbols: string[], onTick: (t: Ticker) => void) {
-    return this.later((feed) => feed.subscribeTickers(symbols, onTick));
-  }
-
-  async searchSymbols() {
-    return [];
   }
 }
 
