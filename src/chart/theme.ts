@@ -21,6 +21,7 @@ export interface Theme {
   alert: string;
   preMarket: string;
   postMarket: string;
+  overnight: string;
 }
 
 export const darkTheme: Theme = {
@@ -46,6 +47,7 @@ export const darkTheme: Theme = {
   alert: '#f29b2e',
   preMarket: '#e8833a',
   postMarket: '#a78bfa',
+  overnight: '#60a5fa',
 };
 
 export const lightTheme: Theme = {
@@ -71,4 +73,5 @@ export const lightTheme: Theme = {
   alert: '#d97706',
   preMarket: '#c2410c',
   postMarket: '#7c3aed',
+  overnight: '#2563eb',
 };

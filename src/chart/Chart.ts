@@ -302,7 +302,7 @@ export class Chart {
   private selectedId: string | null = null;
   private reportedSelection: string | null = null;
   private tradeLines: TradeLine[] = [];
-  private extendedPrice: { price: number; phase: 'pre' | 'post'; delayed: boolean } | null = null;
+  private extendedPrice: { price: number; phase: ExtendedPhase; delayed: boolean } | null = null;
   private readonly reportedView = { from: NaN, to: NaN };
   private reportedCrosshair: number | null = null;
   private hoverHit: { drawing: Drawing; handle: Handle } | null = null;
@@ -1155,7 +1155,7 @@ export class Chart {
   }
 
   // The latest pre-market or after-hours price, shown on the price scale while those bars are not on the chart.
-  setExtendedPrice(quote: { price: number; phase: 'pre' | 'post'; delayed: boolean } | null) {
+  setExtendedPrice(quote: { price: number; phase: ExtendedPhase; delayed: boolean } | null) {
     const was = this.extendedPrice;
     if (was === quote || (was && quote && was.price === quote.price && was.phase === quote.phase && was.delayed === quote.delayed)) return;
     this.extendedPrice = quote;
@@ -2422,7 +2422,7 @@ export class Chart {
     const ext = this.extendedPrice;
     if (ext) {
       const ey = crisp(this.main.y(ext.price));
-      ctx.strokeStyle = ext.phase === 'pre' ? this.theme.preMarket : this.theme.postMarket;
+      ctx.strokeStyle = phaseColor(this.theme, ext.phase);
       ctx.beginPath();
       ctx.moveTo(0, ey);
       ctx.lineTo(this.plotW, ey);
@@ -2578,8 +2578,8 @@ export class Chart {
     const ext = this.extendedPrice;
     const at = ext ? this.main.y(ext.price) : NaN;
     if (ext && at >= this.main.top && at <= this.main.top + this.main.height) {
-      const color = ext.phase === 'pre' ? theme.preMarket : theme.postMarket;
-      const label = `${ext.phase === 'pre' ? 'Pre' : 'Post'}${ext.delayed ? ' · 15m' : ''}`;
+      const color = phaseColor(theme, ext.phase);
+      const label = `${PHASE_LABELS[ext.phase]}${ext.delayed ? ' · 15m' : ''}`;
       // Close to the last price, its tag would hide that one's, so it steps aside to the side its price lies on.
       const yLast = last ? this.main.y(last.close) : NaN;
       const ey = Math.abs(at - yLast) < AXIS_TAG_H ? yLast + (at < yLast || (at === yLast && ext.price >= last!.close) ? -AXIS_TAG_H : AXIS_TAG_H) : at;
@@ -3476,6 +3476,11 @@ function toHexColor(color: string) {
   return rgb ? `#${rgb.slice(1, 4).map((v) => Number(v).toString(16).padStart(2, '0')).join('')}` : '#000000';
 }
 const AXIS_TAG_H = 18;
+
+export type ExtendedPhase = 'pre' | 'post' | 'overnight';
+const PHASE_LABELS: Record<ExtendedPhase, string> = { pre: 'Pre', post: 'Post', overnight: 'Night' };
+const phaseColor = (theme: Theme, phase: ExtendedPhase) =>
+  phase === 'pre' ? theme.preMarket : phase === 'post' ? theme.postMarket : theme.overnight;
 const sameStart = (a: Candle, b: Candle) => a.time === b.time && a.open === b.open;
 const sameBar = (a: Candle, b: Candle) =>
   sameStart(a, b) && a.close === b.close && a.high === b.high && a.low === b.low && a.volume === b.volume;

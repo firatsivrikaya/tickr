@@ -2,7 +2,7 @@ import { formatPrice, pricePrecision } from '../chart/format';
 import type { ScreenerInfo, ScreenerListener, ScreenerRow } from '../data/screener';
 import type { Market } from '../data/symbols';
 import { feedErrorKind, type Candle, type ConnectionState } from '../data/types';
-import { intervalLabel, isInterval, type Interval } from '../data/intervals';
+import { intervalLabel, intervalMs, isInterval, type Interval } from '../data/intervals';
 import { STALE_AFTER_MS } from '../data/stocksScreener';
 import { showContextMenu, type MenuItem } from './contextMenu';
 import { applyQuery, formatUsd, type ScreenerQuery, type ScreenerSortKey } from './screenerQuery';
@@ -31,6 +31,8 @@ const RULE_TTL_MS = 120_000;
 const RULE_RETRY_MS = 5000;
 // Requests in flight at once: Binance allows plenty; the stock server shares Alpaca's limit with the charts.
 const RULE_CONCURRENCY: Record<Market, number> = { crypto: 6, us: 2, index: 2 };
+// US stock bars of a day or longer are fetched for many stocks at once, so they are asked for together.
+const BATCH_CONCURRENCY = 100;
 
 interface Slot {
   el: HTMLDivElement;
@@ -309,7 +311,9 @@ export class Screener {
   }
 
   private pump() {
-    while (this.inflight < RULE_CONCURRENCY[this.prefs.market] && this.queue.length) {
+    const { market, ruleInterval } = this.prefs;
+    const limit = market === 'us' && intervalMs(ruleInterval) >= intervalMs('1d') ? BATCH_CONCURRENCY : RULE_CONCURRENCY[market];
+    while (this.inflight < limit && this.queue.length) {
       const id = this.queue.shift()!;
       this.inflight++;
       void this.check(id, this.scanGen).finally(() => {

@@ -38,6 +38,14 @@ const BACKGROUND_BUDGET = 100;
 const SEARCHABLE_EXCHANGES = new Set(['NASDAQ', 'NYSE', 'ARCA', 'AMEX', 'BATS']);
 // Every browser tab shares one screener refresh: 3 list calls plus a snapshot call per 200 symbols.
 const SCREENER_TTL = 30_000;
+// The delayed feeds are 15 minutes behind, so asking every few seconds as for live prices would only spend budget.
+const DELAYED_TTL = 10_000;
+// Calendar time per bar of the intervals fetched in batches, with room for weekends and holidays.
+const BATCHED: Record<string, number> = { '1d': 1.5 * DAY, '1w': 7.2 * DAY, '1M': 31 * DAY };
+// Bars asked for per batched request, a few 10,000-bar pages; MAX_BATCH_PAGES only guards against a runaway.
+const BATCH_BARS = 30_000;
+const MAX_BATCH_PAGES = 10;
+export const MAX_BATCH_SYMBOLS = 100;
 
 interface RawBar {
   t: string;
@@ -205,6 +213,7 @@ export class AlpacaClient {
   private calendarDays: WireSession[] = [];
   private readonly barCache = new Map<string, { until: number; bars: Promise<WireBar[]> }>();
   private screenerCache: { at: number; data: Promise<WireScreener> } | null = null;
+  private readonly delayedCache = new Map<string, { at: number; data: Promise<Record<string, RawSnapshot> | null> }>();
   private inFlight = 0;
   private readonly waiting: (() => void)[] = [];
   private readonly waitingBackground: (() => void)[] = [];
@@ -296,6 +305,54 @@ export class AlpacaClient {
     return this.bars(ticker, interval, end, limit, true);
   }
 
+  // Daily and longer bars for many stocks in one request: Alpaca fills each 10,000-bar page across all the symbols,
+  // so a screener checking 50 stocks costs two calls instead of a hundred. Intraday pages span a fixed stretch of
+  // time instead, so batching them would cost more calls than it saves.
+  backgroundBarsMany(tickers: string[], interval: string, limit: number): Promise<Record<string, WireBar[]>> | null {
+    if (!BATCHED[interval]) throw new HttpError(400, `Unsupported interval ${interval}`);
+    if (this.waiting.length > 0 || this.callsLastMinute() >= BACKGROUND_BUDGET) return null;
+    return this.loadBarsMany(tickers, interval, limit);
+  }
+
+  private async loadBarsMany(tickers: string[], interval: string, limit: number) {
+    const timeframe = TIMEFRAMES[interval];
+    const now = Date.now();
+    const delayed = this.config.feed === 'iex';
+    const historyEnd = delayed ? now - 16 * MINUTE : now;
+    const start = historyEnd - Math.ceil(limit * BATCHED[interval] + 10 * DAY);
+    const out: Record<string, WireBar[]> = {};
+    const size = Math.max(1, Math.floor(BATCH_BARS / limit));
+    for (let i = 0; i < tickers.length; i += size) {
+      const group = tickers.slice(i, i + size);
+      const [history, recent] = await Promise.all([
+        this.barsAcross(group, timeframe, { start: iso(start), end: iso(historyEnd), feed: 'sip' }),
+        delayed ? this.barsAcross(group, timeframe, { start: iso(historyEnd - DAY), feed: 'iex' }) : null,
+      ]);
+      for (const t of group) {
+        const bars = recent?.[t] ? mergeRecent(history[t] ?? [], recent[t]) : (history[t] ?? []);
+        out[t] = bars.slice(-limit);
+      }
+    }
+    return out;
+  }
+
+  private async barsAcross(tickers: string[], timeframe: string, params: Record<string, string>) {
+    const out: Record<string, WireBar[]> = {};
+    let token: string | undefined;
+    for (let page = 0; page < MAX_BATCH_PAGES; page++) {
+      const query = new URLSearchParams({ symbols: tickers.join(','), timeframe, adjustment: 'split', limit: '10000', sort: 'asc', ...params });
+      if (token) query.set('page_token', token);
+      const body = await this.get<{ bars: Record<string, RawBar[]> | null; next_page_token?: string | null }>(
+        `${this.config.dataUrl}/v2/stocks/bars?${query}`,
+        true,
+      );
+      for (const [s, bars] of Object.entries(body.bars ?? {})) (out[s] ??= []).push(...bars.map(toWire));
+      token = body.next_page_token ?? undefined;
+      if (!token) break;
+    }
+    return out;
+  }
+
   private async loadBars(
     ticker: string,
     interval: string,
@@ -366,21 +423,41 @@ export class AlpacaClient {
     // Before the open and after the close almost no single stock trades on IEX (big ETFs do), so its last trade is
     // the 4 pm close while the stock trades on elsewhere. The full market, 15 minutes late, fills that in.
     const extended = feed === 'iex' && this.extendedPart(now) !== undefined;
+    // From 8 pm to 4 am stocks trade on Blue Ocean's overnight venue, which the free plan sees 15 minutes late.
+    const overnight = feed === 'delayed_sip' && this.config.feed === 'iex';
     for (let i = 0; i < tickers.length; i += SNAPSHOT_BATCH) {
       const symbols = tickers.slice(i, i + SNAPSHOT_BATCH).join(',');
-      const fetch = (f: string) =>
-        this.get<Record<string, RawSnapshot>>(`${this.config.dataUrl}/v2/stocks/snapshots?${new URLSearchParams({ symbols, feed: f })}`);
-      const [snapshots, delayed] = await Promise.all([fetch(feed), extended ? fetch('delayed_sip').catch(() => null) : null]);
+      const [snapshots, delayed, night] = await Promise.all([
+        this.snapshots(symbols, feed),
+        extended ? this.delayedSnapshots(symbols, 'delayed_sip') : null,
+        overnight ? this.delayedSnapshots(symbols, 'overnight') : null,
+      ]);
       for (const [s, snap] of Object.entries(snapshots)) {
         const late = mergeDelayed(snap, delayed?.[s]);
-        const p = late?.p ?? snap.latestTrade?.p ?? snap.dailyBar?.c;
-        const t = late?.t ?? (snap.latestTrade ? Date.parse(snap.latestTrade.t) : undefined);
+        const nightTrade = !late ? mergeDelayed(snap, night?.[s]) : null;
+        const p = late?.p ?? nightTrade?.p ?? snap.latestTrade?.p ?? snap.dailyBar?.c;
+        const t = late?.t ?? nightTrade?.t ?? (snap.latestTrade ? Date.parse(snap.latestTrade.t) : undefined);
         if (p === undefined) continue;
         const rc = late ? (delayed?.[s]?.dailyBar?.c ?? snap.dailyBar?.c) : snap.dailyBar?.c;
-        out.push({ s, p, pc: previousClose(snap, now), rc, t, x: this.extendedPart(t), ...(late ? { dl: 1 as const } : {}) });
+        const x = nightTrade && sessionPart(this.calendarDays, nightTrade.t) === null ? 'overnight' : this.extendedPart(t);
+        out.push({ s, p, pc: previousClose(snap, now), rc, t, x, ...(late || nightTrade ? { dl: 1 as const } : {}) });
       }
     }
     return out;
+  }
+
+  private snapshots(symbols: string, feed: string) {
+    return this.get<Record<string, RawSnapshot>>(`${this.config.dataUrl}/v2/stocks/snapshots?${new URLSearchParams({ symbols, feed })}`);
+  }
+
+  private delayedSnapshots(symbols: string, feed: string) {
+    const key = `${feed}|${symbols}`;
+    const cached = this.delayedCache.get(key);
+    if (cached && Date.now() - cached.at < DELAYED_TTL) return cached.data;
+    const data = this.snapshots(symbols, feed).catch(() => null);
+    this.delayedCache.set(key, { at: Date.now(), data });
+    for (const [k, v] of this.delayedCache) if (Date.now() - v.at >= DELAYED_TTL) this.delayedCache.delete(k);
+    return data;
   }
 
   screener(): Promise<WireScreener> {

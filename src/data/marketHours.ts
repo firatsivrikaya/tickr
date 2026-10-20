@@ -21,7 +21,7 @@ export function marketState(sessions: TradingSession[], now: number): MarketStat
 }
 
 export interface ExtendedQuote {
-  label: 'Pre-market' | 'After hours';
+  label: 'Pre-market' | 'After hours' | 'Overnight';
   price: number;
   change: number;
   changePct: number;
@@ -34,12 +34,17 @@ export interface ExtendedQuote {
 export function extendedQuote(sessions: TradingSession[], ticker: Ticker, now: number): ExtendedQuote | null {
   if (marketState(sessions, now).phase === 'open') return null;
   const at = ticker.time ?? now;
+  if (ticker.extended === 'overnight') return sinceClose('Overnight', ticker);
   const session = sessions.find((s) => s.preOpen <= at && at < s.postClose);
   if (!session) return null;
   if (at < session.open) {
     return { label: 'Pre-market', price: ticker.price, change: ticker.change, changePct: ticker.changePct, delayed: ticker.delayed };
   }
-  if (at < session.close || ticker.regularClose === undefined || ticker.regularClose <= 0) return null;
+  return at < session.close ? null : sinceClose('After hours', ticker);
+}
+
+function sinceClose(label: ExtendedQuote['label'], ticker: Ticker): ExtendedQuote | null {
+  if (ticker.regularClose === undefined || ticker.regularClose <= 0) return null;
   const change = ticker.price - ticker.regularClose;
-  return { label: 'After hours', price: ticker.price, change, changePct: (change / ticker.regularClose) * 100, delayed: ticker.delayed };
+  return { label, price: ticker.price, change, changePct: (change / ticker.regularClose) * 100, delayed: ticker.delayed };
 }

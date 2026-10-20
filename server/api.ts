@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { TICKER_PATTERN, type StockStatus } from '../shared/stocks.ts';
-import type { AlpacaClient } from './alpaca.ts';
+import { MAX_BATCH_SYMBOLS, type AlpacaClient } from './alpaca.ts';
 import type { StockConfig } from './config.ts';
 import { HttpError, openEventStream, sendError, sendJson, type Handler } from './http.ts';
 import type { Listener, StockHub } from './hub.ts';
@@ -43,6 +43,17 @@ export function createStocksApi(config: StockConfig | null, client: AlpacaClient
         const year = Number(url.searchParams.get('year'));
         if (!Number.isInteger(year) || year < 2000 || year > 2100) throw new HttpError(400, 'Invalid year');
         return sendJson(res, 200, await client.calendar(year));
+      }
+      if (route === 'bars/many') {
+        const symbols = tickers(url, 'symbols').slice(0, MAX_BATCH_SYMBOLS);
+        if (!symbols.length) throw new HttpError(400, 'Invalid symbols');
+        const limit = Math.max(1, Math.min(1000, Number(url.searchParams.get('limit')) || 250));
+        const bars = client.backgroundBarsMany(symbols, url.searchParams.get('interval') ?? '1d', limit);
+        if (!bars) {
+          res.writeHead(204).end();
+          return true;
+        }
+        return sendJson(res, 200, await bars);
       }
       if (route === 'bars') {
         const [ticker] = tickers(url, 'symbol');

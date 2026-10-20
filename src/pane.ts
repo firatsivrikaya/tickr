@@ -1,4 +1,4 @@
-import { Chart, type AlertBell, type AlertLine, type ChartContextInfo, type ChartType } from './chart/Chart';
+import { Chart, type AlertBell, type AlertLine, type ChartContextInfo, type ChartType, type ExtendedPhase } from './chart/Chart';
 import type { Drawing, Tool } from './chart/drawings';
 import { formatCrosshairTime } from './chart/format';
 import { LOCAL_ZONE, UTC_ZONE, zoneById, type TimeZone, type ZonePreference } from './chart/timeZone';
@@ -10,7 +10,7 @@ import type { StocksFeed } from './data/stocks';
 import { parseSymbol } from './data/symbols';
 import { intervalLabel, intervalMs, intervalUnit, NEW_YORK_CALENDAR, UTC_CALENDAR } from './data/intervals';
 import { isIntraday } from './data/regularHours';
-import { extendedQuote } from './data/marketHours';
+import { extendedQuote, type ExtendedQuote } from './data/marketHours';
 import {
   FeedError,
   feedErrorKind,
@@ -29,6 +29,8 @@ import { canvasBlob, copyImage, download, fileStem, toCsv } from './export';
 import { Replay } from './ui/replay';
 import { escapeHtml } from './ui/html';
 import { summary } from './ui/strategySummary';
+
+const PHASES: Record<ExtendedQuote['label'], ExtendedPhase> = { 'Pre-market': 'pre', 'After hours': 'post', Overnight: 'overnight' };
 
 const PAGE_SIZE = 1000;
 // Enough bars of a longer interval to settle slow indicators on it, like a 200-bar EMA.
@@ -618,7 +620,7 @@ export class Pane {
       if (t.symbol !== symbol) return;
       const quote = extendedQuote(sessions, t, Date.now());
       this.chart.setExtendedPrice(
-        quote && { price: quote.price, phase: quote.label === 'Pre-market' ? 'pre' : 'post', delayed: !!quote.delayed },
+        quote && { price: quote.price, phase: PHASES[quote.label], delayed: !!quote.delayed },
       );
     });
   }

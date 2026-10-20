@@ -22,8 +22,8 @@ export interface WireQuote {
   // price from the regular one.
   rc?: number;
   t?: number;
-  // Set when the latest trade was pre-market or after hours.
-  x?: 'pre' | 'post';
+  // Set when the latest trade was pre-market, after hours or overnight (8 pm to 4 am New York time).
+  x?: 'pre' | 'post' | 'overnight';
   // Set when the price comes from the full market 15 minutes late rather than IEX live.
   dl?: 1;
 }

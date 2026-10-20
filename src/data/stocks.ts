@@ -23,6 +23,21 @@ async function json<T>(res: Response): Promise<T> {
   throw new FeedError(kind, body?.error ?? `US stocks request failed (${res.status})`);
 }
 
+// Daily and longer background requests that arrive together go to the server as one batch.
+const BATCHED = new Set<Interval>(['1d', '1w', '1M']);
+const BATCH_WAIT_MS = 30;
+const BATCH_SIZE = 100;
+
+type Waiter = { resolve: (bars: Candle[]) => void; reject: (e: unknown) => void };
+interface Batch {
+  interval: Interval;
+  limit: number;
+  waiters: Map<string, Waiter[]>;
+  timer: ReturnType<typeof setTimeout>;
+}
+
+const toCandle = (b: WireBar): Candle => ({ time: b.t, open: b.o, high: b.h, low: b.l, close: b.c, volume: b.v });
+
 export interface StockProblem {
   message: string;
   connect: boolean;
@@ -32,6 +47,7 @@ export class StocksFeed implements DataFeed {
   private statusRequest: Promise<StockStatus> | null = null;
 
   private readonly calendars = new Map<number, Promise<TradingSession[]>>();
+  private readonly batches = new Map<string, Batch>();
 
   constructor(
     private readonly base = '/api/us',
@@ -95,13 +111,50 @@ export class StocksFeed implements DataFeed {
   }
 
   async fetchCandles(symbol: string, interval: Interval, opts: Pick<CandleRequest, 'endTime' | 'limit' | 'background'> = {}) {
+    if (opts.background && opts.endTime === undefined && BATCHED.has(interval)) return this.batched(tickerOf(symbol), interval, opts.limit ?? 1000);
     const params = new URLSearchParams({ symbol: tickerOf(symbol), interval, limit: String(opts.limit ?? 1000) });
     if (opts.endTime !== undefined) params.set('end', String(opts.endTime));
     if (opts.background) params.set('background', '1');
     const res = await fetch(`${this.base}/bars?${params}`);
     if (res.status === 204) throw new FeedError('busy', 'Skipped while US stock data is busy.');
-    const bars = await json<WireBar[]>(res);
-    return bars.map((b): Candle => ({ time: b.t, open: b.o, high: b.h, low: b.l, close: b.c, volume: b.v }));
+    return (await json<WireBar[]>(res)).map(toCandle);
+  }
+
+  private batched(ticker: string, interval: Interval, limit: number) {
+    return new Promise<Candle[]>((resolve, reject) => {
+      const key = `${interval}|${limit}`;
+      let batch = this.batches.get(key);
+      if (!batch) {
+        batch = { interval, limit, waiters: new Map(), timer: setTimeout(() => void this.sendBatch(key), BATCH_WAIT_MS) };
+        this.batches.set(key, batch);
+      }
+      const list = batch.waiters.get(ticker);
+      if (list) list.push({ resolve, reject });
+      else batch.waiters.set(ticker, [{ resolve, reject }]);
+      if (batch.waiters.size >= BATCH_SIZE) {
+        clearTimeout(batch.timer);
+        void this.sendBatch(key);
+      }
+    });
+  }
+
+  private async sendBatch(key: string) {
+    const batch = this.batches.get(key);
+    if (!batch) return;
+    this.batches.delete(key);
+    const { interval, limit, waiters } = batch;
+    const params = new URLSearchParams({ symbols: [...waiters.keys()].join(','), interval, limit: String(limit), background: '1' });
+    try {
+      const res = await fetch(`${this.base}/bars/many?${params}`);
+      if (res.status === 204) throw new FeedError('busy', 'Skipped while US stock data is busy.');
+      const bars = await json<Record<string, WireBar[]>>(res);
+      for (const [ticker, list] of waiters) {
+        const candles = (bars[ticker] ?? []).map(toCandle);
+        for (const w of list) w.resolve(candles);
+      }
+    } catch (e) {
+      for (const list of waiters.values()) for (const w of list) w.reject(e);
+    }
   }
 
   subscribeCandles(

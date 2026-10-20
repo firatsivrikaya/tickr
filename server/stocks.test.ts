@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { inSession, mergeDelayed, mergeRecent, previousClose, sessionPart, toSession } from './alpaca.ts';
 import { allocate, pollInterval, type Listener } from './hub.ts';
 
@@ -108,5 +108,31 @@ describe('after-hours prices from the delayed full market', () => {
   it('keeps the IEX trade when it is the newer one, or nothing came back', () => {
     expect(mergeDelayed(live, { latestTrade: { p: 262.4, t: '2026-10-19T19:50:00Z' } })).toBeNull();
     expect(mergeDelayed(live, undefined)).toBeNull();
+  });
+});
+
+describe('overnight prices from Blue Ocean', () => {
+  it('labels a newer overnight trade, 15 minutes late, outside every session', async () => {
+    const { AlpacaClient } = await import('./alpaca.ts');
+    const now = Date.parse('2026-10-20T06:00:00Z');
+    const calendar = [{ date: '2026-10-19', open: '09:30', close: '16:00', session_open: '0400', session_close: '2000' }];
+    const snaps: Record<string, unknown> = {
+      delayed_sip: { AAPL: { latestTrade: { p: 250, t: '2026-10-19T23:59:00Z' }, dailyBar: { c: 249, t: '2026-10-19T04:00:00Z' } } },
+      overnight: { AAPL: { latestTrade: { p: 251, t: '2026-10-20T05:40:00Z' } } },
+    };
+    vi.useFakeTimers({ now, toFake: ['Date'] });
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const u = new URL(url);
+      return new Response(JSON.stringify(u.pathname === '/v2/calendar' ? calendar : snaps[u.searchParams.get('feed')!]));
+    }));
+    try {
+      const client = new AlpacaClient({ keyId: 'k', secret: 's', feed: 'iex', dataUrl: 'https://d.test', tradingUrl: 'https://t.test', streamUrl: '', streamLimit: 30 });
+      await client.calendar(2026);
+      const [q] = await client.quotes(['AAPL']);
+      expect(q).toMatchObject({ p: 251, rc: 249, x: 'overnight', dl: 1 });
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
   });
 });

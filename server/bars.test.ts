@@ -138,3 +138,50 @@ describe('stock bars', () => {
     expect(calls).toHaveLength(made);
   });
 });
+
+describe('daily bars for many stocks', () => {
+  const DAY = 24 * HOUR;
+  const days = Array.from({ length: 400 }, (_, i) => NOW - 16 * 60_000 - (400 - i) * DAY);
+  const tickers = Array.from({ length: 60 }, (_, i) => `S${i}`);
+
+  // Pages of up to 10,000 bars filled symbol by symbol, as Alpaca does.
+  function fakeMany(url: string) {
+    const u = new URL(url);
+    calls.push(u);
+    const q = u.searchParams;
+    const start = Date.parse(q.get('start')!);
+    const end = q.has('end') ? Date.parse(q.get('end')!) : NOW;
+    const iex = q.get('feed') === 'iex';
+    const rows = q
+      .get('symbols')!
+      .split(',')
+      .flatMap((s) => (iex ? [NOW - HOUR] : days.filter((t) => t >= start && t <= end)).map((t) => ({ s, t })));
+    const offset = Number(q.get('page_token') ?? 0);
+    const bars: Record<string, unknown[]> = {};
+    for (const r of rows.slice(offset, offset + 10_000)) {
+      (bars[r.s] ??= []).push({ t: new Date(r.t).toISOString(), o: 1, h: 2, l: 0.5, c: iex ? 9 : 1, v: 10 });
+    }
+    return new Response(JSON.stringify({ bars, next_page_token: offset + 10_000 < rows.length ? String(offset + 10_000) : null }));
+  }
+
+  it('fetches every stock in a few calls, with today from the live feed', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => fakeMany(url)));
+    const out = await new AlpacaClient(config).backgroundBarsMany(tickers, '1d', 250)!;
+    expect(Object.keys(out)).toHaveLength(60);
+    for (const t of tickers) {
+      expect(out[t]).toHaveLength(250);
+      expect(out[t].at(-1)!.c).toBe(9);
+    }
+    expect(calls.length).toBeLessThanOrEqual(4);
+  });
+
+  it('splits long lookbacks so no stock is cut off by the page limit', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => fakeMany(url)));
+    const out = await new AlpacaClient(config).backgroundBarsMany(tickers, '1d', 1000)!;
+    for (const t of tickers) expect(out[t].length).toBeGreaterThan(390);
+  });
+
+  it('refuses intraday intervals', () => {
+    expect(() => new AlpacaClient(config).backgroundBarsMany(tickers, '1h', 100)).toThrow();
+  });
+});

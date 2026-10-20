@@ -85,3 +85,10 @@ describe('extendedQuote', () => {
     expect(extendedQuote(sessions, tick(101, at('2026-11-25', '15:59')), at('2026-11-25', '18:00'))).toBeNull();
   });
 });
+
+describe('overnight prices', () => {
+  it('shows overnight trades against the regular close', () => {
+    const t = { symbol: 'NASDAQ:X', price: 101, change: 0, changePct: 0, regularClose: 100, time: at('2026-11-25', '22:00'), extended: 'overnight' as const, delayed: true };
+    expect(extendedQuote(sessions, t, at('2026-11-25', '22:20'))).toEqual({ label: 'Overnight', price: 101, change: 1, changePct: 1, delayed: true });
+  });
+});

@@ -1,0 +1,27 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { StocksFeed } from './stocks';
+
+afterEach(() => vi.unstubAllGlobals());
+
+const bar = (c: number) => ({ t: 1, o: 1, h: 1, l: 1, c, v: 1 });
+
+describe('background daily bars', () => {
+  it('asks for stocks requested together in one call', async () => {
+    const fetch = vi.fn(async (_url: string) => new Response(JSON.stringify({ AAPL: [bar(1)], MSFT: [bar(2)] })));
+    vi.stubGlobal('fetch', fetch);
+    const feed = new StocksFeed('/api/us', { subscribe: () => () => {} } as never);
+    const [a, m, n] = await Promise.all(
+      ['NASDAQ:AAPL', 'NASDAQ:MSFT', 'NYSE:NONE'].map((s) => feed.fetchCandles(s, '1d', { limit: 200, background: true })),
+    );
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(String(fetch.mock.calls[0][0])).toContain('/api/us/bars/many?symbols=AAPL%2CMSFT%2CNONE');
+    expect([a[0].close, m[0].close, n]).toEqual([1, 2, []]);
+  });
+
+  it('reports a busy server to every stock in the batch', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 204 })));
+    const feed = new StocksFeed('/api/us', { subscribe: () => () => {} } as never);
+    const results = await Promise.allSettled(['NASDAQ:AAPL', 'NASDAQ:MSFT'].map((s) => feed.fetchCandles(s, '1d', { background: true })));
+    expect(results.map((r) => r.status)).toEqual(['rejected', 'rejected']);
+  });
+});

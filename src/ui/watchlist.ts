@@ -55,6 +55,11 @@ const OFFICIAL: Record<IndexInfo['kind'], string> = {
   economy: 'figure',
 };
 
+const EXTENDED_TAGS: Record<NonNullable<Ticker['extended']>, [string, string]> = {
+  pre: ['PM', 'Pre-market'],
+  post: ['AH', 'After-hours'],
+  overnight: ['ON', 'Overnight'],
+};
 const FLASH_UP = 'rgba(38, 182, 127, 0.28)';
 const FLASH_DOWN = 'rgba(239, 79, 95, 0.28)';
 
@@ -576,9 +581,10 @@ export class Watchlist {
     const dir = t.change >= 0 ? 'up' : 'down';
     const value = formatPrice(t.price, prec);
     if (t.extended) {
-      const tag = Object.assign(document.createElement('small'), { className: 'ext-tag', textContent: t.extended === 'pre' ? 'PM' : 'AH' });
+      const [short, long] = EXTENDED_TAGS[t.extended];
+      const tag = Object.assign(document.createElement('small'), { className: `ext-tag ${t.extended}`, textContent: short });
       row.price.replaceChildren(tag, value);
-      row.price.title = `${t.extended === 'pre' ? 'Pre-market' : 'After-hours'} price${t.delayed ? ', 15 minutes delayed' : ''}`;
+      row.price.title = `${long} price${t.delayed ? ', 15 minutes delayed' : ''}`;
     } else {
       row.price.textContent = value;
       row.price.removeAttribute('title');
