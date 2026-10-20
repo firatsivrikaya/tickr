@@ -27,7 +27,8 @@ const MAX_PAGES = 150;
 // Every level of a bar costs memory, so a chart left open for days keeps only the newest bars; older ones draw as
 // candles. Far more than a footprint shows at once, since its cells need wide bars.
 const MAX_BARS = 5000;
-const PARALLEL = 3;
+// Pages fetched at once while going back; a full backfill still spends a fraction of the venue's weight budget.
+const PARALLEL = 8;
 // A longer gap in the live stream, after a long disconnect, starts the footprint over instead.
 const MAX_GAP_PAGES = 20;
 const EMIT_MS = 250;

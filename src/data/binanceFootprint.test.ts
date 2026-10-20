@@ -94,18 +94,18 @@ describe('startFootprint', () => {
     stop();
   });
 
-  it('stops paging once the first bar wanted is covered and marks where complete bars start', async () => {
-    const ex = exchange(5000);
+  it('stops paging once the first bar wanted is covered and marks where its trades start', async () => {
+    const ex = exchange(15000);
     let fp: Footprint | null = null;
-    const stop = startFootprint(ex.deps, 'TESTUSDT', '1m', T0 + 6 * MINUTE, (f) => (fp = f));
+    const stop = startFootprint(ex.deps, 'TESTUSDT', '1m', T0 + 20 * MINUTE, (f) => (fp = f));
     await settle();
-    // 5000 trades span 500 s. The newest page reaches back to trade 4000 (400 s in), after T0 + 6 min, so three more
-    // pages go out at once and reach trade 1000 (100 s in); the bar holding it is the partial one.
-    expect(fp!.from).toBe(T0 + MINUTE);
+    // 15000 trades span 1500 s. The newest page reaches back to trade 14000 (1400 s in), after T0 + 20 min, so eight
+    // more pages go out at once and reach trade 6000 (600 s in); the bar holding it is the partial one.
+    expect(fp!.from).toBe(T0 + 10 * MINUTE);
     expect(fp!.loading).toBe(false);
-    expect(fp!.start).toBe(T0 + 100_000);
-    expect(ex.requests).toHaveLength(4);
-    expect(totals(fp!).buy + totals(fp!).sell).toBe(4000);
+    expect(fp!.start).toBe(T0 + 600_000);
+    expect(ex.requests).toHaveLength(9);
+    expect(totals(fp!).buy + totals(fp!).sell).toBe(9000);
     stop();
   });
 

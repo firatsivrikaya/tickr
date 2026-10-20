@@ -2216,7 +2216,7 @@ export class Chart {
       return '';
     }
     if (fp.loading) {
-      return 'Loading trades…';
+      return fp.start < Infinity ? `Loading trades · back to ${formatCrosshairTime(fp.start, MINUTE_MS, this.zone)}` : 'Loading trades…';
     }
     return `Trades from ${formatCrosshairTime(fp.start, MINUTE_MS, this.zone)} · earlier bars show candles`;
   }
