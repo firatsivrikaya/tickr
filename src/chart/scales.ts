@@ -5,7 +5,7 @@ export class TimeScale {
   barSpacing = 8;
   rightIndex = 0;
   readonly minSpacing = 0.5;
-  readonly maxSpacing = 80;
+  maxSpacing = 80;
   readonly rightMargin = 6;
 
   x(i: number) {

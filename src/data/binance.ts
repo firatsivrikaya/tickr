@@ -7,6 +7,7 @@ import {
   type ConnectionState,
   type DataFeed,
   type DerivativeKind,
+  type Footprint,
   type Interval,
   type Ticker,
 } from './types.ts';
@@ -103,6 +104,28 @@ export class BinanceFeed implements DataFeed {
     const load = () =>
       import('./binanceScreener.ts').then(({ startBinanceScreener }) => startBinanceScreener.bind(null, { fetch: (url) => fetch(url), stream, rest: REST }));
     return startLoaded(load, onRows, onState);
+  }
+
+  footprint(symbol: string, interval: Interval, since: number, onChange: (f: Footprint) => void, onState?: (s: ConnectionState) => void) {
+    let stop: (() => void) | null = null;
+    let stopped = false;
+    import('./binanceFootprint.ts').then(
+      ({ startFootprint }) => {
+        if (!stopped) {
+          const deps = { fetch: (url: string) => fetch(url), stream, rest: REST };
+          stop = startFootprint(deps, tickerOf(symbol), interval, since, onChange, onState);
+        }
+      },
+      () => {
+        if (!stopped) {
+          onState?.('closed');
+        }
+      },
+    );
+    return () => {
+      stopped = true;
+      stop?.();
+    };
   }
 
   fetchDerivatives(symbol: string, kind: DerivativeKind, interval: Interval, from: number, to: number) {

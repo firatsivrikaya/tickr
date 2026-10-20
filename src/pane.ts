@@ -108,6 +108,7 @@ export class Pane {
   private zone: TimeZone = UTC_ZONE;
   private unsubscribeLive = () => {};
   private unwatchExtended = () => {};
+  private stopFootprint = () => {};
   private shown: string | null = null;
   private unsubscribeComparisons: (() => void)[] = [];
   private historyBusy = false;
@@ -268,6 +269,25 @@ export class Pane {
     this.settings.chartType = type;
     this.host.persist();
     this.chart.setChartType(type);
+    this.watchFootprint();
+  }
+
+  // Trades for the footprint chart type, from the first loaded bar (as far back as the source allows) and then live.
+  private watchFootprint() {
+    this.stopFootprint();
+    this.stopFootprint = () => {};
+    const first = this.chart.firstCandle();
+    if (this.settings.chartType !== 'footprint' || !first) {
+      this.chart.setFootprint(null);
+      return;
+    }
+    const { symbol, interval } = this.settings;
+    const stop = this.host.feed.footprint?.(symbol, interval, first.time, (fp) => this.chart.setFootprint(fp));
+    if (stop) {
+      this.stopFootprint = stop;
+    } else {
+      this.chart.setFootprint(null, 'Footprints need every trade, which only crypto pairs have here');
+    }
   }
 
   setRenkoBox(box: number | null) {
@@ -351,6 +371,7 @@ export class Pane {
     this.showWaiting(null);
     this.unsubscribeLive();
     this.unwatchExtended();
+    this.stopFootprint();
     this.unsubscribeComparisons.forEach((u) => u());
     clearInterval(this.derivativeTimer);
     this.replay.reset();
@@ -431,6 +452,9 @@ export class Pane {
     }
     this.unsubscribeLive();
     this.unwatchExtended();
+    this.stopFootprint();
+    this.stopFootprint = () => {};
+    this.chart.setFootprint(null);
     this.chart.setExtendedPrice(null);
     this.applyZone();
     this.historyBusy = false;
@@ -514,6 +538,7 @@ export class Pane {
     this.shown = this.cacheKey();
     this.host.onTitle(this, candles[candles.length - 1]);
     this.renderStrategy(true);
+    this.watchFootprint();
     void this.loadComparisons();
     void this.loadSessions(token);
     void this.loadEvents();

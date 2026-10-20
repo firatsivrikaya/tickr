@@ -90,6 +90,16 @@ export interface NewsStory {
   symbols: string[];
 }
 
+// Volume traded at each price in each bar, split by the side that took liquidity. Updated in place as trades arrive.
+export interface Footprint {
+  // Prices are grouped into levels of this size: level i holds trades at prices nearest i * step.
+  step: number;
+  // By bar open time, then by level: volume bought at the ask and sold at the bid.
+  bars: Map<number, Map<number, [buy: number, sell: number]>>;
+  // The first bar whose trades are all in; older bars are missing some or all of theirs.
+  from: number;
+}
+
 export interface DataFeed {
   fetchCandles(symbol: string, interval: Interval, opts?: CandleRequest): Promise<Candle[]>;
   supportsInterval?(symbol: string, interval: Interval): boolean;
@@ -108,6 +118,15 @@ export interface DataFeed {
   searchSymbols(query: string): Promise<SymbolInfo[]>;
   // Streams every symbol in a market for the screener; null when the source has no screener for it.
   screen?(market: Market, onRows: ScreenerListener, onState?: (s: ConnectionState) => void): (() => void) | null;
+  // Trades summed into a footprint per bar, from about `since` (as far back as the source allows) and then live; null
+  // when the source has no trades for the symbol.
+  footprint?(
+    symbol: string,
+    interval: Interval,
+    since: number,
+    onChange: (f: Footprint) => void,
+    onState?: (s: ConnectionState) => void,
+  ): (() => void) | null;
   // The latest news about a symbol, newest first.
   fetchNews?(symbol: string): Promise<NewsStory[]>;
   // The company events a symbol has had, oldest first; empty for markets without them.

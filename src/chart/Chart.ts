@@ -1,4 +1,4 @@
-import type { Candle, MarketEvent, TradingSession } from '../data/types';
+import type { Candle, Footprint, MarketEvent, TradingSession } from '../data/types';
 import { utcDay } from '../data/sessions';
 import {
   defaultParams,
@@ -84,7 +84,8 @@ export type ChartType =
   | 'linebreak'
   | 'range'
   | 'kagi'
-  | 'pnf';
+  | 'pnf'
+  | 'footprint';
 
 // Chart types whose bars are built from price movement rather than time.
 const BUILT = new Set<ChartType>(['renko', 'linebreak', 'range', 'kagi', 'pnf']);
@@ -96,6 +97,12 @@ let priceBars: typeof import('./priceBars') | null = null;
 // Drawing and hit-testing drawings, loaded with the first drawing or tool on any chart.
 let kit: typeof import('./drawingRender') | null = null;
 let kitLoad: Promise<unknown> | null = null;
+// The footprint renderer, loaded the first time a chart shows one.
+let footprintKit: typeof import('./footprint') | null = null;
+// Bars can widen further for footprints, whose rows need room for two numbers each.
+const MAX_SPACING = 80;
+const FOOTPRINT_MAX_SPACING = 240;
+const FOOTPRINT_SPACING = 90;
 
 export interface ChartContextInfo {
   clientX: number;
@@ -254,6 +261,8 @@ export class Chart {
   private renkoBox: number | null = null;
   // Kagi: per bar, whether its line starts thick, and the price where it changes thickness (NaN when it doesn't).
   private kagiThick: boolean[] = [];
+  private footprint: Footprint | null = null;
+  private footprintNote = '';
   private kagiSwitch: number[] = [];
   private readonly corner: HTMLDivElement;
   private cornerKey = '';
@@ -809,6 +818,18 @@ export class Chart {
 
   setChartType(type: ChartType) {
     this.wantedType = type;
+    if (type === 'footprint' && !footprintKit) {
+      void import('./footprint').then(
+        (m) => {
+          footprintKit = m;
+          if (this.wantedType === type) {
+            this.setChartType(type);
+          }
+        },
+        () => {},
+      );
+      return;
+    }
     if (BUILT.has(type) && !priceBars) {
       // Until the builders arrive the chart keeps its current type; a failed load leaves it there.
       void import('./priceBars').then(
@@ -824,12 +845,32 @@ export class Chart {
     }
     const source = this.raw ?? this.candles;
     const rebuild = BUILT.has(type) || BUILT.has(this.chartType);
+    if ((type === 'footprint') !== (this.chartType === 'footprint')) {
+      this.widenFor(type);
+    }
     this.chartType = type;
     if (rebuild) {
       return this.setData(source, this.context);
     }
     this.rebuildDisplay();
     this.invalidate();
+  }
+
+  private widenFor(type: ChartType) {
+    const { time } = this;
+    const anchor = time.index(time.width);
+    time.maxSpacing = type === 'footprint' ? FOOTPRINT_MAX_SPACING : MAX_SPACING;
+    time.barSpacing = type === 'footprint' ? Math.max(time.barSpacing, FOOTPRINT_SPACING) : Math.min(time.barSpacing, MAX_SPACING);
+    time.rightIndex = anchor;
+  }
+
+  // Trades by price for the footprint chart type, or null with a note saying why there are none.
+  setFootprint(footprint: Footprint | null, note = '') {
+    this.footprint = footprint;
+    this.footprintNote = note;
+    if (this.chartType === 'footprint') {
+      this.invalidate();
+    }
   }
 
   // A fixed Renko box size, or null for the ATR default.
@@ -1505,7 +1546,7 @@ export class Chart {
   }
 
   resetView() {
-    this.time.barSpacing = 8;
+    this.time.barSpacing = this.chartType === 'footprint' ? FOOTPRINT_SPACING : 8;
     this.time.scrollToEnd(this.candles.length);
     this.main.auto = true;
     for (const s of this.subs) {
@@ -1702,7 +1743,7 @@ export class Chart {
       for (const o of this.overlays) {
         this.drawBackgrounds(o, this.main, from, to);
       }
-      if (this.showVolume) {
+      if (this.showVolume && !this.footprintShown()) {
         this.drawVolume(from, to);
       }
       this.drawPriceSeries(from, to);
@@ -1951,6 +1992,8 @@ export class Chart {
       this.drawKagi(from, to);
     } else if (type === 'pnf') {
       this.drawPointFigure(from, to);
+    } else if (type === 'footprint') {
+      this.drawFootprint(from, to);
     } else {
       this.drawCandles(from, to);
     }
@@ -2108,12 +2151,37 @@ export class Chart {
     return w > 2 && w % 2 === 0 ? w - 1 : w; // odd width keeps the wick centered
   }
 
-  private drawCandles(from: number, to: number) {
+  // Whether bars are wide enough for the footprint's cells, which then replace the volume histogram.
+  private footprintShown() {
+    const fp = this.footprint;
+    return this.chartType === 'footprint' && !!footprintKit && !!fp && fp.step > 0 && this.time.barSpacing >= footprintKit.MIN_SPACING;
+  }
+
+  private drawFootprint(from: number, to: number) {
+    const fp = this.footprint;
+    const wide = this.footprintShown();
+    if (wide) {
+      footprintKit!.drawFootprints(this.ctx, fp!, this.candles, from, to, this.time, this.main, this.theme);
+    }
+    this.drawCandles(from, to, wide ? fp : null);
+    const note = this.footprintNote || (wide || !fp ? '' : 'Zoom in to see the volume at each price');
+    if (note) {
+      const { ctx } = this;
+      ctx.font = FONT;
+      ctx.fillStyle = this.theme.textMuted;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(note, 8, this.main.top + this.main.height - 6);
+    }
+  }
+
+  // `skip` leaves out the bars a footprint has already drawn.
+  private drawCandles(from: number, to: number, skip: Footprint | null = null) {
     const { ctx, theme, main, time } = this;
     const c = this.bars();
     const bodyW = this.bodyWidth();
     const tick = Math.max(1, Math.floor(time.barSpacing * 0.35));
-    const tint = this.barTint();
+    const tint = skip ? null : this.barTint();
     const draw = (i: number) => {
       const k = c[i];
       const x = Math.round(time.x(i));
@@ -2132,7 +2200,7 @@ export class Chart {
     for (const up of [true, false]) {
       ctx.fillStyle = up ? theme.up : theme.down;
       for (let i = from; i <= to; i++) {
-        if (c[i].close >= c[i].open === up && !tint?.[i]) {
+        if (c[i].close >= c[i].open === up && !tint?.[i] && !(skip && c[i].time > skip.from && skip.bars.has(c[i].time))) {
           draw(i);
         }
       }
