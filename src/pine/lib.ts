@@ -146,7 +146,7 @@ const grow = (arr: PineArray, rt: Runtime, extra: number) => {
 };
 
 const make = (a: unknown[], rt: Runtime) => {
-  const n = a[0] === undefined ? 0 : Math.max(0, Math.trunc(num(a[0])));
+  const n = a[0] === undefined ? 0 : Math.max(0, Math.trunc(num(a[0])) || 0);
   room(rt, 0, n);
   return new PineArray(rt, new Array<unknown>(n).fill(a[1] === undefined ? NA : a[1]));
 };
@@ -477,6 +477,12 @@ export const FUNCTIONS: Record<string, Builtin> = {
   float: fn(['x'], (a) => num(a[0])),
   string: fn(['x'], (a) => a[0]),
   color: fn(['x'], (a) => a[0]),
+  label: fn(['x'], (a) => a[0]),
+  line: fn(['x'], (a) => a[0]),
+  box: fn(['x'], (a) => a[0]),
+  table: fn(['x'], (a) => a[0]),
+  linefill: fn(['x'], (a) => a[0]),
+  polyline: fn(['x'], (a) => a[0]),
   timestamp: {
     params: ['year', 'month', 'day', 'hour', 'minute', 'second'],
     variadic: true,

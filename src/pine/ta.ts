@@ -139,6 +139,31 @@ class Median {
   }
 }
 
+// The value at the nearest rank to a percentage of the sorted window: rank ⌈p/100 × n⌉, the lowest for 0.
+class NearestRank {
+  private readonly win: Window;
+  private readonly sorted: Float64Array;
+  constructor(n: number) {
+    this.win = new Window(n);
+    this.sorted = new Float64Array(n);
+  }
+  step(x: number, percentage: number, commit: boolean) {
+    const w = this.win.view(x);
+    let v = NaN;
+    if (w && !Number.isNaN(percentage)) {
+      this.sorted.set(w);
+      this.sorted.sort();
+      const n = this.sorted.length;
+      const rank = Math.min(n, Math.max(1, Math.ceil((Math.min(100, Math.max(0, percentage)) / 100) * n)));
+      v = this.sorted[rank - 1];
+    }
+    if (commit) {
+      this.win.push(x);
+    }
+    return v;
+  }
+}
+
 class PercentRank {
   private readonly win: Window;
   private readonly n: number;
@@ -317,6 +342,13 @@ export const TA: Record<string, Builtin> = {
   dev: lengthKernel((n) => new MeanDev(n)),
   rsi: lengthKernel((n) => new Rsi(n)),
   median: lengthKernel((n) => new Median(n)),
+  percentile_nearest_rank: site(['source', 'length', 'percentage'], (): Keyed<NearestRank> => ({}), (a, rt, s) => {
+    const n = length(a[1]);
+    if (Number.isNaN(n)) {
+      return NA;
+    }
+    return keyed(s, String(n), () => new NearestRank(n)).step(num(a[0]), num(a[2]), rt.commit);
+  }),
   percentrank: lengthKernel((n) => new PercentRank(n)),
   vwma: site(['source', 'length'], (): Keyed<[Sum, Sum]> => ({}), (a, rt, s) => {
     const n = length(a[1]);

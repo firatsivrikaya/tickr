@@ -82,10 +82,13 @@ interface UserFunc {
   body: Fn;
 }
 
-type Binding = SlotBinding | { kind: 'func'; fn: UserFunc } | { kind: 'handle'; handle: Handle };
+type Binding = SlotBinding | { kind: 'handle'; handle: Handle };
 
 class Scope {
   readonly names = new Map<string, Binding>();
+  // Functions are named apart from variables, as in Pine: `ma = ma(src, 14)` calls one and declares the other, and a
+  // method called close() leaves `close` the price.
+  readonly funcs = new Map<string, UserFunc>();
   readonly parent: Scope | null;
   readonly layout: Layout;
   readonly inFunction: boolean;
@@ -109,6 +112,16 @@ class Scope {
       const b = s.names.get(name);
       if (b) {
         return b;
+      }
+    }
+    return undefined;
+  }
+
+  lookupFunc(name: string): UserFunc | undefined {
+    for (let s: Scope | null = this; s; s = s.parent) {
+      const f = s.funcs.get(name);
+      if (f) {
+        return f;
       }
     }
     return undefined;
@@ -631,7 +644,7 @@ class Compiler {
   private func(s: Extract<Stmt, { kind: 'func' }>, scope: Scope) {
     // Methods may share a name across receiver types; the first can also be called as a plain function.
     const overload = s.method && this.methods.has(s.name);
-    if (!overload && scope.names.has(s.name)) {
+    if (!overload && scope.funcs.has(s.name)) {
       fail(`'${s.name}' is already defined`, s.pos);
     }
     const layout = newLayout();
@@ -642,7 +655,7 @@ class Compiler {
     const defaults = s.params.map((p) => (p.fallback ? this.expr(p.fallback, scope) : null));
     const fn: UserFunc = { params: s.params.map((p) => p.name), defaults, layout, body: () => NA };
     if (!overload) {
-      scope.names.set(s.name, { kind: 'func', fn });
+      scope.funcs.set(s.name, fn);
     }
     if (s.method) {
       const declared = s.params[0]?.type ?? fail('A method needs a typed first parameter', s.pos);
@@ -996,12 +1009,9 @@ class Compiler {
         const slot = b.slot;
         return this.viaRoot(b, scope) ? (f) => f.root.vals[slot] : (f) => f.vals[slot];
       }
-      if (b.kind === 'handle') {
-        const fn = () => NA;
-        this.handles.set(fn, b.handle);
-        return fn;
-      }
-      return fail(`'${name}' is a function; call it with ()`, pos);
+      const fn = () => NA;
+      this.handles.set(fn, b.handle);
+      return fn;
     }
     const v = this.builtinValue(name, scope);
     if (v) {
@@ -1211,11 +1221,11 @@ class Compiler {
         return fail(`Unknown function '${name}'`, e.pos);
       }
     } else {
-      const b = scope.lookup(name);
-      if (b?.kind === 'func') {
-        return this.userCall(b.fn, name, e, scope);
+      const user = scope.lookupFunc(name);
+      if (user) {
+        return this.userCall(user, name, e, scope);
       }
-      if (b) {
+      if (scope.lookup(name)) {
         return fail(`'${name}' is not a function`, e.pos);
       }
     }

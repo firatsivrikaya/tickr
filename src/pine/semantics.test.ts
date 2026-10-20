@@ -87,6 +87,20 @@ plot(smooth(high))
     expect(before.slice(0, 3)).toEqual([NaN, 2, 4]);
   });
 
+  it('names functions apart from variables', () => {
+    expect(one('ma(x, n) => ta.sma(x, n)\nma = ma(close, 2)\nplot(ma)', bars, V6).slice(0, 3)).toEqual([NaN, 1.5, 2.5]);
+    const method = 'type S\n    float c\nmethod close(S s) => s.c\ns = S.new(7)\nplot(close + s.close())';
+    expect(one(method, bars, V6).slice(0, 2)).toEqual([8, 9]);
+  });
+
+  it('makes an empty array for a size of na', () => {
+    expect(one('a = array.new<float>(int(na), 0)\nplot(a.size())', bars, V6)[0]).toBe(0);
+  });
+
+  it('casts na to a drawing type', () => {
+    expect(one('var l = label(na)\nvar b = box(na)\nplot(na(l) and na(b) and na(line(na)) ? 1 : 0)', bars, V6)[0]).toBe(1);
+  });
+
   it('gives na to every name of a tuple a request has no data for', () => {
     const src = '[o, c] = request.security("NASDAQ:AAPL", "", [open, close])\nplot(na(o) and na(c) ? 1 : 0)';
     expect(one(src, bars, V6).slice(0, 2)).toEqual([1, 1]);
@@ -156,6 +170,9 @@ describe('ta functions', () => {
     expect(values('ta.wma(close, 3)')[2]).toBeCloseTo((1 + 4 + 9) / 6, 12);
     expect(values('ta.median(close, 3)')).toEqual([...NaN2, 2, 3, 4, 4, 4, 3, 2, 2]);
     expect(values('ta.percentrank(close, 3)').slice(3, 6)).toEqual([100, 100, 200 / 3]);
+    expect(values('ta.percentile_nearest_rank(close, 4, 50)').slice(2, 6)).toEqual([NaN, 2, 3, 4]);
+    expect(values('ta.percentile_nearest_rank(close, 4, 100)')[3]).toBe(4);
+    expect(values('ta.percentile_nearest_rank(close, 4, 0)')[3]).toBe(1);
     expect(values('ta.stdev(close, 2)')[1]).toBe(0.5);
     expect(values('ta.stdev(close, 2, false)')[1]).toBeCloseTo(Math.SQRT1_2, 12);
     expect(values('ta.rising(close, 2) ? 1 : 0')).toEqual([0, 0, 1, 1, 1, 0, 0, 0, 0, 0]);
