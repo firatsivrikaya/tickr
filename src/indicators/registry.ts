@@ -274,8 +274,10 @@ export interface IndicatorDef {
   series: SeriesStyle[] | ((p: Params) => SeriesStyle[]);
   range?: [number, number];
   levels?: number[];
-  // Oversold and overbought: the pane shades the band between them and the first line's swings past them.
-  zone?: [number, number];
+  // A middle level drawn fainter than the others, as TradingView draws 50 on RSI.
+  midline?: number;
+  // Shading between the outer two levels, in TradingView's colours for the indicator.
+  zone?: Zone;
   fills?: Fill[];
   // Hidden series whose per-bar colours recolour the price bars, or shade the pane behind the indicator.
   barColors?: number;
@@ -295,6 +297,10 @@ export interface IndicatorDef {
   smoothing?: boolean;
   create(p: Params, ctx: ComputeContext): Study;
 }
+
+// TradingView's band fills between overbought and oversold.
+const PURPLE_BAND = 'rgba(126, 87, 194, 0.1)';
+const BLUE_BAND = 'rgba(33, 150, 243, 0.1)';
 
 const UP = '#26b67f';
 const DOWN = '#ef4f5f';
@@ -763,7 +769,7 @@ const MOMENTUM: IndicatorDef[] = [
     (p) => `RSI ${p.length}`,
     [{ label: 'RSI', color: '#a78bfa' }],
     (p) => closeStudy(new K.Rsi(p.length)),
-    { priceSource: 0, smoothing: true, range: [0, 100], levels: [30, 70], zone: [30, 70] },
+    { priceSource: 0, smoothing: true, range: [0, 100], levels: [30, 70], midline: 50, zone: { band: PURPLE_BAND, gradient: true } },
   ),
   oscillator(
     'macd',
@@ -820,7 +826,7 @@ const MOMENTUM: IndicatorDef[] = [
         },
       };
     },
-    { range: [0, 100], levels: [20, 80], zone: [20, 80] },
+    { range: [0, 100], levels: [20, 80], midline: 50, zone: { band: BLUE_BAND } },
   ),
   oscillator(
     'stochrsi',
@@ -843,7 +849,7 @@ const MOMENTUM: IndicatorDef[] = [
         },
       };
     },
-    { priceSource: 0, range: [0, 100], levels: [20, 80], zone: [20, 80] },
+    { priceSource: 0, range: [0, 100], levels: [20, 80], midline: 50, zone: { band: BLUE_BAND } },
   ),
   oscillator(
     'cci',
@@ -875,7 +881,7 @@ const MOMENTUM: IndicatorDef[] = [
       const st = new K.Stoch(p.length);
       return { step: (c, commit) => ({ values: [st.stepBar(c.close, c.high, c.low, commit) - 100] }) };
     },
-    { range: [-100, 0], levels: [-80, -20], zone: [-80, -20] },
+    { range: [-100, 0], levels: [-80, -20], midline: -50, zone: { band: PURPLE_BAND } },
   ),
   oscillator(
     'ao',
@@ -1253,7 +1259,8 @@ const VOLUME: IndicatorDef[] = [
     series: [{ label: 'MFI', color: '#a78bfa' }],
     range: [0, 100],
     levels: [20, 80],
-    zone: [20, 80],
+    midline: 50,
+    zone: { band: PURPLE_BAND },
     create: (p) => {
       const prev = new K.Prev();
       const pos = new K.Sum(p.length);
@@ -1756,12 +1763,50 @@ export interface SeriesOverride {
   hidden?: boolean;
 }
 
+// The band between overbought and oversold, and on RSI the line's swings past them filled green and red, strongest at
+// the extremes.
+export interface Zone {
+  band: string;
+  gradient?: boolean;
+}
+
+export interface LevelOverride {
+  value?: number;
+  color?: string;
+  hidden?: boolean;
+}
+
+export interface FillOverrides {
+  band?: { color?: string; hidden?: boolean };
+  gradientHidden?: boolean;
+}
+
+export interface Guide {
+  value: number;
+  color: string | null;
+  hidden: boolean;
+  mid: boolean;
+}
+
+// An indicator's level lines as the user has them: its levels, then its midline, each with any override applied. A
+// null colour is the theme's.
+export function guidesOf(def: IndicatorDef, inst?: IndicatorInstance): Guide[] {
+  const base = [...(def.levels ?? []).map((value) => ({ value, mid: false })), ...(def.midline === undefined ? [] : [{ value: def.midline, mid: true }])];
+  return base.map((g, k) => {
+    const o = inst?.levels?.[k];
+    return { value: o?.value ?? g.value, color: o?.color ?? null, hidden: !!o?.hidden, mid: g.mid };
+  });
+}
+
 export interface IndicatorInstance {
   uid: string;
   id: string;
   params: Params;
   hidden?: boolean;
   styles?: SeriesOverride[];
+  // Overrides of the indicator's level lines, in the order guidesOf lists them.
+  levels?: LevelOverride[];
+  fills?: FillOverrides;
   // Set on a repeat copy of an indicator: its colours are turned this far around the colour wheel.
   hue?: number;
   // Computed on this longer timeframe instead of the chart's.

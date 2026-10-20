@@ -2,17 +2,20 @@ import type { Candle, Footprint, Funding, MarketEvent, TradingSession } from '..
 import { utcDay } from '../data/sessions';
 import {
   defaultParams,
+  guidesOf,
   indicatorById,
   loadStudies,
   studiesLoaded,
   type ComputeContext,
   type Fill,
+  type Guide,
   type IndicatorDef,
   type IndicatorInstance,
   type Marker,
   type Params,
   type Ray,
   type ScriptDrawings,
+  type Zone,
 } from '../indicators/registry';
 import { shiftHue } from '../indicators/hue';
 import { onTimeframe, supportsTimeframe } from '../indicators/timeframe';
@@ -107,6 +110,9 @@ const FOOTPRINT_MAX_SPACING = 240;
 const FOOTPRINT_SPACING = 90;
 const STUDIES_RETRY_MS = 5000;
 const COLLAPSED_SUB_H = 24;
+// Pine's color.green and color.red, which TradingView's RSI fills past its levels with.
+const OVERBOUGHT = '#4CAF50';
+const OVERSOLD = '#F23645';
 
 export interface ChartContextInfo {
   clientX: number;
@@ -2250,19 +2256,25 @@ export class Chart {
       }
     }
 
-    if (def.zone && series[0] && !this.styleOf(active, 0).hidden) {
-      this.drawZone(series[0], def.zone, scale);
+    const guides = def.levels || def.midline !== undefined ? guidesOf(def, active.inst) : null;
+    if (def.zone && guides) {
+      this.drawZone(active, guides, def.zone, scale);
     }
 
-    if (def.levels) {
-      ctx.strokeStyle = this.theme.levels;
+    if (guides) {
       ctx.setLineDash([4, 4]);
-      ctx.beginPath();
-      for (const l of def.levels) {
-        ctx.moveTo(0, crisp(scale.y(l)));
-        ctx.lineTo(this.plotW, crisp(scale.y(l)));
+      for (const g of guides) {
+        if (g.hidden) {
+          continue;
+        }
+        ctx.strokeStyle = g.color ?? this.theme.levels;
+        ctx.globalAlpha = g.mid ? 0.5 : 1;
+        ctx.beginPath();
+        ctx.moveTo(0, crisp(scale.y(g.value)));
+        ctx.lineTo(this.plotW, crisp(scale.y(g.value)));
+        ctx.stroke();
       }
-      ctx.stroke();
+      ctx.globalAlpha = 1;
       ctx.setLineDash([]);
     }
 
@@ -2640,16 +2652,33 @@ export class Chart {
     ctx.globalAlpha = 1;
   }
 
-  // The band between oversold and overbought, and the line's swings past either level filled, deepest at the extremes.
-  private drawZone(s: RunnerSeries, [oversold, overbought]: [number, number], scale: PriceScale) {
-    const { ctx, time, theme } = this;
-    const yLow = scale.y(oversold);
-    const yHigh = scale.y(overbought);
-    const top = scale.top;
-    const bottom = scale.top + scale.height;
-    ctx.fillStyle = theme.zone;
-    ctx.fillRect(0, yHigh, this.plotW, yLow - yHigh);
-
+  // TradingView's overbought/oversold shading: a band between the outer levels and, where the indicator has it, the
+  // first line's swings past them filled from clear at the level to solid at the end of its range.
+  private drawZone(active: ActiveIndicator, guides: Guide[], zone: Zone, scale: PriceScale) {
+    const { ctx, time } = this;
+    let low = Infinity;
+    let high = -Infinity;
+    for (const g of guides) {
+      if (!g.mid) {
+        low = Math.min(low, g.value);
+        high = Math.max(high, g.value);
+      }
+    }
+    if (!(high > low)) {
+      return;
+    }
+    const fills = active.inst.fills;
+    const yLow = scale.y(low);
+    const yHigh = scale.y(high);
+    if (!fills?.band?.hidden) {
+      ctx.fillStyle = fills?.band?.color ? withAlpha(fills.band.color, 0.1) : zone.band;
+      ctx.fillRect(0, yHigh, this.plotW, yLow - yHigh);
+    }
+    const s = active.runner.series[0];
+    if (!zone.gradient || fills?.gradientHidden || !s || this.styleOf(active, 0).hidden) {
+      return;
+    }
+    const [min, max] = active.runner.def.range ?? [scale.min, scale.max];
     const off = s.offset ?? 0;
     const [from, to] = this.seriesRange(off);
     const v = s.values;
@@ -2671,19 +2700,19 @@ export class Chart {
         below.lineTo(time.x(end + off), yLow);
       },
     );
-    for (const [path, level, edge, color] of [
-      [above, yHigh, top, theme.up],
-      [below, yLow, bottom, theme.down],
+    for (const [path, level, extreme, color] of [
+      [above, yHigh, scale.y(max), OVERBOUGHT],
+      [below, yLow, scale.y(min), OVERSOLD],
     ] as const) {
-      if (level <= top || level >= bottom) {
+      if (Math.abs(extreme - level) < 1) {
         continue;
       }
-      const gradient = ctx.createLinearGradient(0, level, 0, edge);
-      gradient.addColorStop(0, withAlpha(color, 0.2));
-      gradient.addColorStop(1, withAlpha(color, 0.7));
+      const gradient = ctx.createLinearGradient(0, level, 0, extreme);
+      gradient.addColorStop(0, withAlpha(color, 0));
+      gradient.addColorStop(1, withAlpha(color, 1));
       ctx.save();
       ctx.beginPath();
-      ctx.rect(0, Math.min(level, edge), this.plotW, Math.abs(edge - level));
+      ctx.rect(0, Math.min(level, extreme), this.plotW, Math.abs(extreme - level));
       ctx.clip();
       ctx.fillStyle = gradient;
       ctx.fill(path);

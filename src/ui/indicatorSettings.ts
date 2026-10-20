@@ -1,10 +1,26 @@
 import { shiftHue } from '../indicators/hue';
-import { defaultParams, indicatorById, seriesOf, type IndicatorInstance, type Input, type SeriesOverride } from '../indicators/registry';
+import {
+  defaultParams,
+  guidesOf,
+  indicatorById,
+  seriesOf,
+  type IndicatorDef,
+  type IndicatorInstance,
+  type Input,
+  type LevelOverride,
+  type SeriesOverride,
+} from '../indicators/registry';
 import { supportsTimeframe } from '../indicators/timeframe';
 import { intervalLabel, intervalName, type Interval } from '../data/intervals';
 import { escapeHtml } from './html';
 
 type Tab = 'inputs' | 'style';
+
+// TradingView's colour for level lines, which the chart's theme shows them in until one is picked.
+const LEVEL_COLOR = '#787b86';
+
+const check = (attrs: string, on: boolean, label: string) =>
+  `<label class="is-check"><input type="checkbox" ${attrs} ${on ? 'checked' : ''} /><span>${escapeHtml(label)}</span></label>`;
 
 export function toHex(color: string) {
   const short = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(color);
@@ -129,6 +145,29 @@ export class IndicatorSettings {
       }
       const min = el.min === '' || el.min === undefined ? -Infinity : Number(el.min);
       draft.params = { ...draft.params, [param]: Math.max(min, value) };
+    } else if (el.dataset.level !== undefined && field) {
+      if (field !== 'color' && !committed) {
+        return;
+      }
+      const k = Number(el.dataset.level);
+      const value = field === 'hidden' ? !el.checked : field === 'value' ? el.valueAsNumber : el.value;
+      if (field === 'value' && !Number.isFinite(value)) {
+        return;
+      }
+      const levels: LevelOverride[] = [...(draft.levels ?? [])];
+      levels[k] = { ...levels[k], [field]: value };
+      draft.levels = levels;
+    } else if (el.dataset.fill !== undefined) {
+      if (el.type === 'checkbox' && !committed) {
+        return;
+      }
+      const fills = { ...draft.fills };
+      if (el.dataset.fill === 'gradient') {
+        fills.gradientHidden = !el.checked;
+      } else {
+        fills.band = { ...fills.band, ...(el.type === 'checkbox' ? { hidden: !el.checked } : { color: el.value }) };
+      }
+      draft.fills = fills;
     } else if (series !== undefined && field) {
       if (field !== 'color' && !committed) {
         return;
@@ -171,7 +210,7 @@ export class IndicatorSettings {
     if (!this.draft || !def) {
       return;
     }
-    this.draft = { ...this.draft, params: defaultParams(def), styles: undefined, timeframe: undefined };
+    this.draft = { ...this.draft, params: defaultParams(def), styles: undefined, levels: undefined, fills: undefined, timeframe: undefined };
     this.apply(structuredClone(this.draft));
     this.render();
   }
@@ -207,9 +246,8 @@ export class IndicatorSettings {
     }
 
     const series = seriesOf(def, params);
-    const shown = series.some((s) => !s.hidden);
-    this.body.innerHTML = shown
-      ? series
+    const lines = series
+
           .map((s, k) => {
             if (s.hidden) {
               return '';
@@ -227,7 +265,45 @@ export class IndicatorSettings {
               '</div>'
             );
           })
-          .join('')
-      : '<p class="ind-empty">This indicator has no adjustable lines.</p>';
+          .join('');
+    const extras = this.levelFields(def, draft);
+    this.body.innerHTML = lines || extras ? lines + extras : '<p class="ind-empty">This indicator has no adjustable lines.</p>';
+  }
+
+  // Level lines and the shading between them, as TradingView's style settings list them.
+  private levelFields(def: IndicatorDef, draft: IndicatorInstance) {
+    const guides = guidesOf(def, draft);
+    const outer = guides.filter((g) => !g.mid).map((g) => g.value);
+    const name = (value: number, mid: boolean) => {
+      if (!def.zone) {
+        return 'Level';
+      }
+      return mid ? 'Middle band' : value === Math.max(...outer) ? 'Upper band' : value === Math.min(...outer) ? 'Lower band' : 'Level';
+    };
+    const levels = guides
+      .map((g, k) => ({ g, k }))
+      .sort((a, b) => b.g.value - a.g.value)
+      .map(
+        ({ g, k }) =>
+          '<div class="is-field is-style">' +
+          check(`data-level="${k}" data-field="hidden"`, !g.hidden, name(g.value, g.mid)) +
+          `<input type="color" data-level="${k}" data-field="color" value="${toHex(g.color ?? LEVEL_COLOR)}" />` +
+          `<input type="number" data-level="${k}" data-field="value" value="${g.value}" step="any" />` +
+          '</div>',
+      )
+      .join('');
+    if (!def.zone) {
+      return levels;
+    }
+    const band = draft.fills?.band;
+    return (
+      levels +
+      '<div class="is-field is-style">' +
+      check('data-fill="band"', !band?.hidden, 'Background') +
+      `<input type="color" data-fill="band" value="${toHex(band?.color ?? def.zone.band)}" /><span></span></div>` +
+      (def.zone.gradient
+        ? `<div class="is-field is-style">${check('data-fill="gradient"', !draft.fills?.gradientHidden, 'Overbought and oversold fills')}<span></span><span></span></div>`
+        : '')
+    );
   }
 }
