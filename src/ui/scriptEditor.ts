@@ -39,20 +39,26 @@ export class ScriptEditor {
       this.timer = setTimeout(() => void this.validate(), 250);
     });
     this.code.addEventListener('keydown', (e) => {
-      if (e.key !== 'Tab' || e.shiftKey) return;
+      if (e.key !== 'Tab' || e.shiftKey) {
+        return;
+      }
       e.preventDefault();
       this.code.setRangeText('    ', this.code.selectionStart, this.code.selectionEnd, 'end');
       this.code.dispatchEvent(new Event('input'));
     });
     this.status.addEventListener('click', (e) => {
       const at = (e.target as HTMLElement).closest<HTMLElement>('[data-line]');
-      if (at) this.jumpTo(Number(at.dataset.line), Number(at.dataset.column));
+      if (at) {
+        this.jumpTo(Number(at.dataset.line), Number(at.dataset.column));
+      }
     });
     dialog.addEventListener('click', (e) => {
       const act = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;
-      if (act === 'cancel') dialog.close();
-      else if (act === 'save' || act === 'add') void this.save(act === 'add');
-      else if (act === 'delete' && this.editing) {
+      if (act === 'cancel') {
+        dialog.close();
+      } else if (act === 'save' || act === 'add') {
+        void this.save(act === 'add');
+      } else if (act === 'delete' && this.editing) {
         const script = this.editing;
         dialog.close();
         this.opts.onDelete(script);
@@ -86,7 +92,9 @@ export class ScriptEditor {
       return;
     }
     const result = await this.library.compile(source);
-    if (id !== this.check) return;
+    if (id !== this.check) {
+      return;
+    }
     this.valid = result.ok;
     if (!result.ok) {
       this.licence.hidden = true;
@@ -95,7 +103,9 @@ export class ScriptEditor {
     }
     const s = result.script;
     this.title = s.title;
-    if (!this.nameTouched) this.name.value = s.title;
+    if (!this.nameTouched) {
+      this.name.value = s.title;
+    }
     const inputs = s.inputs.length ? ` · ${s.inputs.length} input${s.inputs.length === 1 ? '' : 's'}` : '';
     this.render(`Ready: ${s.title} · ${s.overlay ? 'on the price chart' : 'in its own pane'}${inputs}`, [], s.warnings);
     this.licence.hidden = false;
@@ -123,7 +133,9 @@ export class ScriptEditor {
     const list = document.createElement('ul');
     list.append(...errors.map((e) => row(e, 'error')), ...warnings.map((w) => row(w, 'warning')));
     this.status.replaceChildren(head, ...(list.childElementCount ? [list] : []));
-    for (const b of this.dialog.querySelectorAll<HTMLButtonElement>('[data-act=save], [data-act=add]')) b.disabled = !this.valid;
+    for (const b of this.dialog.querySelectorAll<HTMLButtonElement>('[data-act=save], [data-act=add]')) {
+      b.disabled = !this.valid;
+    }
   }
 
   private jumpTo(line: number, column: number) {
@@ -136,7 +148,9 @@ export class ScriptEditor {
   }
 
   private async save(addToChart: boolean) {
-    if (!this.valid) return;
+    if (!this.valid) {
+      return;
+    }
     const script = await this.library.save({
       id: this.editing?.id,
       name: this.name.value.trim() || this.title || 'Untitled script',

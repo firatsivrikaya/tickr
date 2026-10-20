@@ -11,7 +11,9 @@ export class DataWindowPanel {
 
   render(title: string, data: DataWindow | null) {
     const key = data ? `${title}|${data.time}|${JSON.stringify(data.bar)}|${JSON.stringify(data.sections)}` : title;
-    if (key === this.key) return;
+    if (key === this.key) {
+      return;
+    }
     this.key = key;
     if (!data) {
       this.body.innerHTML = '<p class="dw-empty">No data yet.</p>';

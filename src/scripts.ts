@@ -96,7 +96,9 @@ export class ScriptLibrary {
   }
 
   async restore(script: UserScript) {
-    if (this.get(script.id)) return;
+    if (this.get(script.id)) {
+      return;
+    }
     this.scripts = [...this.scripts, script];
     write(this.scripts);
     await this.register(script);
@@ -119,7 +121,9 @@ export class ScriptLibrary {
 
   private async registerBundled(script: BundledScript) {
     const result = await this.compile(script.source);
-    if (!result.ok) return;
+    if (!result.ok) {
+      return;
+    }
     const def = result.script.def(scriptIndicatorId(script.id));
     const short = result.script.shortTitle ?? result.script.title;
     const label = def.label;

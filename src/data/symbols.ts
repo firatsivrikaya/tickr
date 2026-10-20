@@ -19,7 +19,9 @@ export const SPREAD_EXCHANGE = 'SPREAD';
 export function parseSymbol(id: string) {
   const at = id.indexOf(':');
   const exchange = at < 0 ? CRYPTO_EXCHANGE : id.slice(0, at);
-  if (exchange === SPREAD_EXCHANGE) return { exchange, ticker: id.slice(at + 1).replace(/[A-Z_]+:/g, ''), market: 'spread' as Market };
+  if (exchange === SPREAD_EXCHANGE) {
+    return { exchange, ticker: id.slice(at + 1).replace(/[A-Z_]+:/g, ''), market: 'spread' as Market };
+  }
   const ticker = at < 0 ? id : id.slice(at + 1);
   const market: Market = exchange === CRYPTO_EXCHANGE ? 'crypto' : exchange === INDEX_EXCHANGE ? 'index' : 'us';
   return { exchange, ticker, market };

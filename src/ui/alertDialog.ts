@@ -30,7 +30,9 @@ export class AlertDialog {
       e.preventDefault();
       const line = this.line;
       const study = this.study ? this.studyFromForm(this.study) : undefined;
-      if (study === null) return;
+      if (study === null) {
+        return;
+      }
       const price = study
         ? (study.value ?? 0)
         : line
@@ -108,27 +110,39 @@ export class AlertDialog {
     this.dialog.querySelector<HTMLElement>('.al-condition')!.hidden = script;
     const note = this.dialog.querySelector<HTMLElement>('.al-line-note')!;
     note.hidden = !this.line && !this.study;
-    if (this.study) this.fillStudy(this.study);
-    else if (this.line) {
+    if (this.study) {
+      this.fillStudy(this.study);
+    } else if (this.line) {
       note.textContent = Number.isFinite(price)
         ? `Follows the ${this.line.label} as it moves. It is at ${formatPrice(price, pricePrecision(price))} now.`
         : `The ${this.line.label} ends before now, so this alert can't fire unless you extend it into a ray or an extended line.`;
     }
-    if (!this.line && !this.study) priceInput.value = String(existing?.price ?? Number(price.toFixed(pricePrecision(price))));
+    if (!this.line && !this.study) {
+      priceInput.value = String(existing?.price ?? Number(price.toFixed(pricePrecision(price))));
+    }
     this.field<HTMLSelectElement>('repeat').value = existing?.repeat ? 'every' : 'once';
     this.field<HTMLInputElement>('message').value = existing?.message ?? '';
     this.suggested = '';
-    if (script && !existing) this.suggestMessage();
+    if (script && !existing) {
+      this.suggestMessage();
+    }
     this.dialog.showModal();
-    if (script) this.field<HTMLSelectElement>('signal').focus();
-    else if (this.study) this.field<HTMLSelectElement>('subject').focus();
-    else if (this.line) condition.focus();
-    else priceInput.select();
+    if (script) {
+      this.field<HTMLSelectElement>('signal').focus();
+    } else if (this.study) {
+      this.field<HTMLSelectElement>('subject').focus();
+    } else if (this.line) {
+      condition.focus();
+    } else {
+      priceInput.select();
+    }
     return new Promise((resolve) => (this.resolve = resolve));
   }
 
   private fillStudy(study: AlertStudy) {
-    if (study.script) return this.fillSignals(study);
+    if (study.script) {
+      return this.fillSignals(study);
+    }
     const subject = this.field<HTMLSelectElement>('subject');
     subject.replaceChildren(
       ...study.series.map((name, i) => new Option(study.series.length > 1 ? `${study.label} ${name}` : study.label, String(i))),
@@ -147,7 +161,9 @@ export class AlertDialog {
     const signal = this.field<HTMLSelectElement>('signal');
     signal.replaceChildren(...this.signals.map((s) => new Option(s.title, String(s.seriesIndex))));
     signal.value = String(study.subject);
-    if (signal.selectedIndex < 0) signal.selectedIndex = 0;
+    if (signal.selectedIndex < 0) {
+      signal.selectedIndex = 0;
+    }
     this.field<HTMLSelectElement>('when').value = study.onClose ? 'close' : 'tick';
     const hours = study.hours === 'regular' ? ', regular hours' : study.hours === 'extended' ? ', extended hours' : '';
     this.dialog.querySelector<HTMLElement>('.al-line-note')!.textContent =
@@ -158,7 +174,9 @@ export class AlertDialog {
   private suggestMessage() {
     const message = this.field<HTMLInputElement>('message');
     const next = this.signals.find((s) => String(s.seriesIndex) === this.field<HTMLSelectElement>('signal').value)?.message ?? '';
-    if (message.value.trim() === '' || message.value === this.suggested) message.value = next;
+    if (message.value.trim() === '' || message.value === this.suggested) {
+      message.value = next;
+    }
     this.suggested = next;
   }
 
@@ -185,7 +203,9 @@ export class AlertDialog {
 
   private studyFromForm(draft: AlertStudy): AlertStudy | null {
     const onClose = this.field<HTMLSelectElement>('when').value === 'close';
-    if (draft.script) return { ...draft, subject: Number(this.field<HTMLSelectElement>('signal').value), target: -1, value: 0.5, onClose };
+    if (draft.script) {
+      return { ...draft, subject: Number(this.field<HTMLSelectElement>('signal').value), target: -1, value: 0.5, onClose };
+    }
     const subject = Number(this.field<HTMLSelectElement>('subject').value);
     const target = Number(this.field<HTMLSelectElement>('target').value);
     const input = this.field<HTMLInputElement>('value');
@@ -204,7 +224,9 @@ export class AlertDialog {
   private finish(alert: Alert | null) {
     const resolve = this.resolve;
     this.resolve = null;
-    if (this.dialog.open) this.dialog.close();
+    if (this.dialog.open) {
+      this.dialog.close();
+    }
     resolve?.(alert);
   }
 }

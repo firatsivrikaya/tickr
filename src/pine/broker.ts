@@ -65,13 +65,19 @@ function path(b: Candle) {
 // How far along the path price first reaches `level`, going up or down, and the price it fills at: the open when the
 // bar opens beyond the level, the level itself otherwise.
 function reach(p: number[], level: number, up: boolean): [number, number] | null {
-  if (!Number.isFinite(level)) return null;
-  if (up ? p[0] >= level : p[0] <= level) return [0, p[0]];
+  if (!Number.isFinite(level)) {
+    return null;
+  }
+  if (up ? p[0] >= level : p[0] <= level) {
+    return [0, p[0]];
+  }
   let travelled = 0;
   for (let k = 1; k < p.length; k++) {
     const a = p[k - 1];
     const b = p[k];
-    if (up ? a < level && b >= level : a > level && b <= level) return [travelled + Math.abs(level - a), level];
+    if (up ? a < level && b >= level : a > level && b <= level) {
+      return [travelled + Math.abs(level - a), level];
+    }
     travelled += Math.abs(b - a);
   }
   return null;
@@ -147,8 +153,11 @@ export class Broker {
 
   cancel(id: string | null) {
     this.pending = id === null ? [] : this.pending.filter((o) => o.id !== id);
-    if (id === null) this.exits = [];
-    else this.exits = this.exits.filter((x) => x.id !== id);
+    if (id === null) {
+      this.exits = [];
+    } else {
+      this.exits = this.exits.filter((x) => x.id !== id);
+    }
   }
 
   // The bar opens: fill what the previous bar left pending.
@@ -157,24 +166,32 @@ export class Broker {
     this.bar = index;
     this.time = b.time;
     this.mintick = mintick;
-    if (!Number.isFinite(this.firstClose)) this.firstClose = b.open;
+    if (!Number.isFinite(this.firstClose)) {
+      this.firstClose = b.open;
+    }
     this.marketFills(b.open);
     this.priceFills(b);
   }
 
   // The bar closes: fill market orders at the close if the strategy asks for that, and mark the position to it.
   closeBar(b: Candle) {
-    if (this.config.processOnClose) this.marketFills(b.close);
+    if (this.config.processOnClose) {
+      this.marketFills(b.close);
+    }
     this.lastClose = b.close;
     this.equityCurve.push({ time: b.time, equity: this.equity });
   }
 
   private marketFills(price: number) {
-    for (const c of this.closing) this.closeTrades(c.id, price, c.id ?? 'Close all', c.comment);
+    for (const c of this.closing) {
+      this.closeTrades(c.id, price, c.id ?? 'Close all', c.comment);
+    }
     this.closing = [];
     const market = this.pending.filter((o) => !Number.isFinite(o.limit) && !Number.isFinite(o.stop));
     this.pending = this.pending.filter((o) => !market.includes(o));
-    for (const o of market) this.fillOrder(o, price + o.direction * this.config.slippage * this.mintick);
+    for (const o of market) {
+      this.fillOrder(o, price + o.direction * this.config.slippage * this.mintick);
+    }
   }
 
   // Limit and stop entries and the exits of open trades, in the order the bar's path reaches them.
@@ -192,7 +209,9 @@ export class Broker {
           at: hit[0],
           price: hit[1],
           run: (price) => {
-            if (!this.pending.includes(o)) return;
+            if (!this.pending.includes(o)) {
+              return;
+            }
             this.pending = this.pending.filter((x) => x !== o);
             this.fillOrder(o, price);
           },
@@ -201,7 +220,9 @@ export class Broker {
     }
     for (const trade of this.open) {
       for (const x of this.exits) {
-        if (x.fromEntry && x.fromEntry !== trade.entryId) continue;
+        if (x.fromEntry && x.fromEntry !== trade.entryId) {
+          continue;
+        }
         const d = trade.direction;
         const target = Number.isFinite(x.limit) ? x.limit : trade.entryPrice + d * x.profit * this.mintick;
         const stop = Number.isFinite(x.stop) ? x.stop : trade.entryPrice - d * x.loss * this.mintick;
@@ -211,7 +232,9 @@ export class Broker {
             at: trail[0],
             price: trail[1],
             run: (price) => {
-              if (!this.open.includes(trade)) return;
+              if (!this.open.includes(trade)) {
+                return;
+              }
               this.closeTrade(trade, (trade.qty * x.qtyPercent) / 100, price, x.id, x.comment);
             },
           });
@@ -221,12 +244,16 @@ export class Broker {
           [stop, d === -1],
         ] as const) {
           const hit = reach(p, level, up);
-          if (!hit) continue;
+          if (!hit) {
+            continue;
+          }
           events.push({
             at: hit[0],
             price: hit[1],
             run: (price) => {
-              if (!this.open.includes(trade)) return;
+              if (!this.open.includes(trade)) {
+                return;
+              }
               this.closeTrade(trade, (trade.qty * x.qtyPercent) / 100, price, x.id, x.comment);
             },
           });
@@ -234,21 +261,29 @@ export class Broker {
       }
     }
     events.sort((a, b) => a.at - b.at);
-    for (const e of events) e.run(e.price);
+    for (const e of events) {
+      e.run(e.price);
+    }
   }
 
   // Walks a trailing stop along the bar's path: arming it once price reaches the activation level, raising it with the
   // best price since, and reporting where it is hit. What it learned carries over to the next bar.
   private trail(trade: StrategyTrade, x: Exit, p: number[]): [number, number] | null {
-    if (!Number.isFinite(x.trailOffset) || !(Number.isFinite(x.trailPoints) || Number.isFinite(x.trailPrice))) return null;
+    if (!Number.isFinite(x.trailOffset) || !(Number.isFinite(x.trailPoints) || Number.isFinite(x.trailPrice))) {
+      return null;
+    }
     const d = trade.direction;
     const activation = Number.isFinite(x.trailPrice) ? x.trailPrice : trade.entryPrice + d * x.trailPoints * this.mintick;
     const offset = x.trailOffset * this.mintick;
     let states = this.trails.get(trade);
-    if (!states) this.trails.set(trade, (states = new Map()));
+    if (!states) {
+      this.trails.set(trade, (states = new Map()));
+    }
     const state = states.get(x.id) ?? { armed: false, best: NaN };
     states.set(x.id, state);
-    if (state.armed && d * (p[0] - (state.best - d * offset)) <= 0) return [0, p[0]];
+    if (state.armed && d * (p[0] - (state.best - d * offset)) <= 0) {
+      return [0, p[0]];
+    }
     let travelled = 0;
     for (let k = 1; k < p.length; k++) {
       const a = p[k - 1];
@@ -257,10 +292,14 @@ export class Broker {
         if (!state.armed && d * (b - activation) >= 0) {
           state.armed = true;
           state.best = b;
-        } else if (state.armed) state.best = d > 0 ? Math.max(state.best, b) : Math.min(state.best, b);
+        } else if (state.armed) {
+          state.best = d > 0 ? Math.max(state.best, b) : Math.min(state.best, b);
+        }
       } else if (state.armed) {
         const stop = state.best - d * offset;
-        if (d * (b - stop) <= 0) return [travelled + Math.abs(a - stop), stop];
+        if (d * (b - stop) <= 0) {
+          return [travelled + Math.abs(a - stop), stop];
+        }
       }
       travelled += Math.abs(b - a);
     }
@@ -268,38 +307,55 @@ export class Broker {
   }
 
   private quantity(o: Order, price: number) {
-    if (Number.isFinite(o.qty)) return o.qty;
+    if (Number.isFinite(o.qty)) {
+      return o.qty;
+    }
     const { qtyType, qtyValue } = this.config;
-    if (qtyType === 'fixed') return qtyValue;
+    if (qtyType === 'fixed') {
+      return qtyValue;
+    }
     const cash = qtyType === 'cash' ? qtyValue : (this.equity * qtyValue) / 100;
     return price > 0 ? cash / price : 0;
   }
 
   private fee(qty: number, price: number) {
     const { commissionType, commissionValue } = this.config;
-    if (commissionType === 'percent') return (qty * price * commissionValue) / 100;
-    if (commissionType === 'cash_per_contract') return qty * commissionValue;
+    if (commissionType === 'percent') {
+      return (qty * price * commissionValue) / 100;
+    }
+    if (commissionType === 'cash_per_contract') {
+      return qty * commissionValue;
+    }
     return commissionValue;
   }
 
   private fillOrder(o: Order, price: number) {
     const qty = this.quantity(o, price);
-    if (!(qty > 0)) return;
+    if (!(qty > 0)) {
+      return;
+    }
     const opposite = this.open.filter((t) => t.direction !== o.direction);
     if (o.raw) {
       // Net against the opposite side first, oldest trades first, then open what is left.
       let left = qty;
       for (const t of opposite) {
-        if (left <= 0) break;
+        if (left <= 0) {
+          break;
+        }
         const part = Math.min(left, t.qty);
         this.closeTrade(t, part, price, o.id, o.comment);
         left -= part;
       }
-      if (left > 0) this.openTrade(o, left, price);
+      if (left > 0) {
+        this.openTrade(o, left, price);
+      }
       return;
     }
-    if (opposite.length) this.closeTrades(null, price, o.id, o.comment);
-    else if (this.open.length >= Math.max(1, this.config.pyramiding)) return;
+    if (opposite.length) {
+      this.closeTrades(null, price, o.id, o.comment);
+    } else if (this.open.length >= Math.max(1, this.config.pyramiding)) {
+      return;
+    }
     this.openTrade(o, qty, price);
   }
 
@@ -320,12 +376,16 @@ export class Broker {
   }
 
   private closeTrades(id: string | null, price: number, exitId: string, comment: string) {
-    for (const t of this.open.filter((x) => id === null || x.entryId === id)) this.closeTrade(t, t.qty, price, exitId, comment);
+    for (const t of this.open.filter((x) => id === null || x.entryId === id)) {
+      this.closeTrade(t, t.qty, price, exitId, comment);
+    }
   }
 
   private closeTrade(t: StrategyTrade, qty: number, price: number, exitId: string, comment: string) {
     const part = Math.min(qty, t.qty);
-    if (!(part > 0)) return;
+    if (!(part > 0)) {
+      return;
+    }
     const share = part / t.qty;
     const entryFee = t.commission * share;
     const exitFee = this.fee(part, price);
@@ -343,8 +403,9 @@ export class Broker {
       exitPrice: price,
       profit,
     });
-    if (part >= t.qty) this.open = this.open.filter((x) => x !== t);
-    else {
+    if (part >= t.qty) {
+      this.open = this.open.filter((x) => x !== t);
+    } else {
       t.qty -= part;
       t.commission -= entryFee;
     }

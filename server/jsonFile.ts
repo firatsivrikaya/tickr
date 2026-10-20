@@ -11,7 +11,9 @@ export class JsonFile<T> {
   }
 
   read(fallback: T): T {
-    if (!existsSync(this.path)) return fallback;
+    if (!existsSync(this.path)) {
+      return fallback;
+    }
     try {
       return JSON.parse(readFileSync(this.path, 'utf8')) as T;
     } catch (e) {

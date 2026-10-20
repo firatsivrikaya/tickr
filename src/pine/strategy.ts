@@ -7,8 +7,12 @@ import { NA, isNa, num, toText, truthy } from './values.ts';
 const acting = (rt: Runtime, when: unknown) => rt.commit && rt.broker !== null && (when === undefined || truthy(when));
 
 function direction(a: unknown, long: unknown): 1 | -1 {
-  if (a === 'short' || a === false) return -1;
-  if (a === undefined && (long === false || long === 'short')) return -1;
+  if (a === 'short' || a === false) {
+    return -1;
+  }
+  if (a === undefined && (long === false || long === 'short')) {
+    return -1;
+  }
   return 1;
 }
 
@@ -23,7 +27,9 @@ const order = (raw: boolean): Builtin =>
   fn(
     ORDER_PARAMS,
     (a, rt) => {
-      if (!acting(rt, a[8])) return NA;
+      if (!acting(rt, a[8])) {
+        return NA;
+      }
       rt.broker!.entry(toText(a[0]), direction(a[1], a[11]), price(a[2]), price(a[3]), price(a[4]), text(a[7]), raw);
       return NA;
     },
@@ -73,7 +79,9 @@ export const STRATEGY: Record<string, Builtin> = {
       'alert_loss', 'alert_trailing', 'disable_alert', 'when',
     ],
     (a, rt) => {
-      if (!acting(rt, a[21])) return NA;
+      if (!acting(rt, a[21])) {
+        return NA;
+      }
       rt.broker!.exit({
         id: toText(a[0]),
         fromEntry: text(a[1]),
@@ -94,7 +102,9 @@ export const STRATEGY: Record<string, Builtin> = {
   close: fn(
     ['id', 'comment', 'qty', 'qty_percent', 'alert_message', 'immediately', 'disable_alert', 'when'],
     (a, rt) => {
-      if (acting(rt, a[7])) rt.broker!.close(toText(a[0]), text(a[1]));
+      if (acting(rt, a[7])) {
+        rt.broker!.close(toText(a[0]), text(a[1]));
+      }
       return NA;
     },
     { required: 1 },
@@ -102,19 +112,25 @@ export const STRATEGY: Record<string, Builtin> = {
   close_all: fn(
     ['comment', 'alert_message', 'immediately', 'disable_alert', 'when'],
     (a, rt) => {
-      if (acting(rt, a[4])) rt.broker!.close(null, text(a[0]));
+      if (acting(rt, a[4])) {
+        rt.broker!.close(null, text(a[0]));
+      }
       return NA;
     },
     { required: 0 },
   ),
   cancel: fn(['id', 'when'], (a, rt) => {
-    if (acting(rt, a[1])) rt.broker!.cancel(toText(a[0]));
+    if (acting(rt, a[1])) {
+      rt.broker!.cancel(toText(a[0]));
+    }
     return NA;
   }),
   cancel_all: fn(
     ['when'],
     (a, rt) => {
-      if (acting(rt, a[0])) rt.broker!.cancel(null);
+      if (acting(rt, a[0])) {
+        rt.broker!.cancel(null);
+      }
       return NA;
     },
     { required: 0 },

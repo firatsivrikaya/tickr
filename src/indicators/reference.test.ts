@@ -40,7 +40,9 @@ describe.each(datasets)('indicators match TA-Lib and reference formulas on $name
   const computed = INDICATORS.filter((d) => !d.derivative);
   it.each([...computed, ...bundled].map((d) => [d.id, d] as const))('%s', (id, def) => {
     // A bundled script is its author's code; a reference is required for built-ins and checked for scripts that have one.
-    if (!bundled.includes(def)) expect(reference.sources[id], `no reference for ${id}; add it to scripts/reference/generate.py`).toBeDefined();
+    if (!bundled.includes(def)) {
+      expect(reference.sources[id], `no reference for ${id}; add it to scripts/reference/generate.py`).toBeDefined();
+    }
     const expectedProfile = reference.profiles[id];
     if (def.profile) {
       const p = volumeProfile(candles, 0, candles.length - 1, expectedProfile.rows, expectedProfile.valueArea)!;
@@ -56,12 +58,16 @@ describe.each(datasets)('indicators match TA-Lib and reference formulas on $name
     runner.reset(candles);
 
     (reference.series[id] ?? []).forEach((ref, k) => {
-      if (!ref) return;
+      if (!ref) {
+        return;
+      }
       const finite = ref.values.filter((v): v is number => v !== null);
       const scale = Math.max(...finite.map(Math.abs));
       ref.index.forEach((i, n) => {
         const expected = ref.values[n];
-        if (expected === null) return;
+        if (expected === null) {
+          return;
+        }
         const actual = runner.series[k].values[i];
         expect(closeEnough(actual, expected, scale), `${id} ${runner.series[k].label} at bar ${i}: ${actual} vs ${expected}`).toBe(true);
       });

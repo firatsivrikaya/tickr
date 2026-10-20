@@ -114,19 +114,25 @@ export class Watchlist {
     root.querySelector('[data-act=new-list]')!.addEventListener('click', () => void this.newList());
     this.cols.addEventListener('click', (e) => {
       const key = (e.target as HTMLElement).closest<HTMLElement>('[data-sort]')?.dataset.sort as SortKey | undefined;
-      if (key) this.toggleSort(key);
+      if (key) {
+        this.toggleSort(key);
+      }
     });
     this.container.addEventListener('click', (e) => this.onClick(e));
     this.container.addEventListener('keydown', (e) => this.onKey(e));
     this.container.addEventListener('pointerover', (e) => {
       const symbol = (e.target as HTMLElement).closest<HTMLElement>('li[data-symbol]')?.dataset.symbol;
-      if (symbol && e.pointerType !== 'touch') this.opts.prefetch(symbol);
+      if (symbol && e.pointerType !== 'touch') {
+        this.opts.prefetch(symbol);
+      }
     });
     this.container.addEventListener('contextmenu', (e) => this.onContextMenu(e));
     this.container.addEventListener('dragstart', (e) => this.onDragStart(e));
     this.container.addEventListener('dragover', (e) => this.onDragOver(e));
     this.container.addEventListener('dragleave', (e) => {
-      if (!this.container.contains(e.relatedTarget as Node | null)) this.markDrop(null);
+      if (!this.container.contains(e.relatedTarget as Node | null)) {
+        this.markDrop(null);
+      }
     });
     this.container.addEventListener('drop', (e) => this.onDrop(e));
     this.container.addEventListener('dragend', () => {
@@ -141,7 +147,9 @@ export class Watchlist {
     this.current = symbol;
     let shown = false;
     for (const section of this.sections.values()) {
-      for (const [s, row] of section.rows) row.el.classList.toggle('active', s === symbol);
+      for (const [s, row] of section.rows) {
+        row.el.classList.toggle('active', s === symbol);
+      }
       const row = section.rows.get(symbol);
       if (row && !shown && !section.list.hidden) {
         row.el.scrollIntoView({ block: 'nearest' });
@@ -184,8 +192,11 @@ export class Watchlist {
   }
 
   setFlag(symbol: string, color: number | null) {
-    if (color === null) delete this.flags[symbol];
-    else this.flags = { ...this.flags, [symbol]: (this.lastFlag = color) };
+    if (color === null) {
+      delete this.flags[symbol];
+    } else {
+      this.flags = { ...this.flags, [symbol]: (this.lastFlag = color) };
+    }
     saveFlags(this.flags);
     this.render();
   }
@@ -200,9 +211,13 @@ export class Watchlist {
   }
 
   private use(listId: string) {
-    if (listId === this.activeId || listId === FLAGGED) return;
+    if (listId === this.activeId || listId === FLAGGED) {
+      return;
+    }
     this.activeId = listId;
-    for (const [id, section] of this.sections) section.el.classList.toggle('current', id === listId);
+    for (const [id, section] of this.sections) {
+      section.el.classList.toggle('current', id === listId);
+    }
     this.save();
   }
 
@@ -210,18 +225,24 @@ export class Watchlist {
     const target = e.target as HTMLElement;
     const listId = target.closest<HTMLElement>('[data-list]')?.dataset.list;
     const list = this.listOf(listId);
-    if (!list) return;
+    if (!list) {
+      return;
+    }
     const act = target.closest<HTMLElement>('[data-act]')?.dataset.act;
     const li = target.closest<HTMLLIElement>('li[data-symbol]');
     this.use(list.id);
     if (act === 'flag' && li) {
       const symbol = li.dataset.symbol!;
       this.setFlag(symbol, this.flags[symbol] === undefined ? this.lastFlag : null);
-    } else if (act === 'toggle') this.setCollapsed(list, !list.collapsed);
-    else if (act === 'add') this.opts.pickSymbol((s) => this.addTo(list.id, s));
-    else if (act === 'menu') this.listMenu(list, target.closest<HTMLElement>('[data-act]')!);
-    else if (act === 'remove' && li) this.removeSymbol(list, li.dataset.symbol!);
-    else if (li) {
+    } else if (act === 'toggle') {
+      this.setCollapsed(list, !list.collapsed);
+    } else if (act === 'add') {
+      this.opts.pickSymbol((s) => this.addTo(list.id, s));
+    } else if (act === 'menu') {
+      this.listMenu(list, target.closest<HTMLElement>('[data-act]')!);
+    } else if (act === 'remove' && li) {
+      this.removeSymbol(list, li.dataset.symbol!);
+    } else if (li) {
       this.sections.get(list.id)?.list.focus({ preventScroll: true });
       this.opts.onSelect(li.dataset.symbol!);
     }
@@ -229,16 +250,22 @@ export class Watchlist {
 
   private onKey(e: KeyboardEvent) {
     const list = this.listOf((e.target as HTMLElement).closest<HTMLElement>('[data-list]')?.dataset.list);
-    if (!list || !(e.target as HTMLElement).matches('ul')) return;
+    if (!list || !(e.target as HTMLElement).matches('ul')) {
+      return;
+    }
     const order = this.order(list);
     const i = order.indexOf(this.current);
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       const step = e.key === 'ArrowDown' ? 1 : -1;
       const next = order[Math.max(0, Math.min(order.length - 1, i + step))];
-      if (next && next !== this.current) this.opts.onSelect(next);
+      if (next && next !== this.current) {
+        this.opts.onSelect(next);
+      }
       const after = order[order.indexOf(next) + step];
-      if (after) this.opts.prefetch(after);
+      if (after) {
+        this.opts.prefetch(after);
+      }
     } else if ((e.key === 'Delete' || e.key === 'Backspace') && i >= 0) {
       e.preventDefault();
       this.removeSymbol(list, this.current);
@@ -248,7 +275,9 @@ export class Watchlist {
   private onContextMenu(e: MouseEvent) {
     const li = (e.target as HTMLElement).closest<HTMLLIElement>('li[data-symbol]');
     const list = this.listOf(li?.closest<HTMLElement>('[data-list]')?.dataset.list);
-    if (!li || !list) return;
+    if (!li || !list) {
+      return;
+    }
     e.preventDefault();
     const symbol = li.dataset.symbol!;
     const flagged = list.id === FLAGGED;
@@ -307,7 +336,9 @@ export class Watchlist {
   private onDragStart(e: DragEvent) {
     const head = (e.target as HTMLElement).closest<HTMLElement>('.wl-sec-head');
     if (head && e.dataTransfer) {
-      if (head.closest<HTMLElement>('[data-list]')!.dataset.list === FLAGGED) return e.preventDefault();
+      if (head.closest<HTMLElement>('[data-list]')!.dataset.list === FLAGGED) {
+        return e.preventDefault();
+      }
       this.draggingList = head.closest<HTMLElement>('[data-list]')!.dataset.list!;
       e.dataTransfer.setData(LIST_DRAG_TYPE, this.draggingList);
       e.dataTransfer.effectAllowed = 'move';
@@ -315,7 +346,9 @@ export class Watchlist {
     }
     const li = (e.target as HTMLElement).closest<HTMLElement>('li[data-symbol]');
     const from = li?.closest<HTMLElement>('[data-list]')?.dataset.list;
-    if (!li || !from || !e.dataTransfer) return;
+    if (!li || !from || !e.dataTransfer) {
+      return;
+    }
     const symbol = li.dataset.symbol!;
     e.dataTransfer.setData(SYMBOL_DRAG_TYPE, symbol);
     e.dataTransfer.setData('text/plain', parseSymbol(symbol).ticker);
@@ -327,12 +360,16 @@ export class Watchlist {
     if (this.draggingList) {
       const target = this.listDropTarget(e);
       this.markDrop(target && { listId: target.id, el: target.el, before: { symbol: '', after: target.after } });
-      if (target) e.preventDefault();
+      if (target) {
+        e.preventDefault();
+      }
       return;
     }
     const target = this.dropTarget(e);
     this.markDrop(target);
-    if (!target || !e.dataTransfer) return;
+    if (!target || !e.dataTransfer) {
+      return;
+    }
     e.preventDefault();
     e.dataTransfer.dropEffect = this.copying(e, target) ? 'copy' : 'move';
   }
@@ -341,14 +378,18 @@ export class Watchlist {
     if (this.draggingList) {
       const target = this.listDropTarget(e);
       this.markDrop(null);
-      if (!target) return;
+      if (!target) {
+        return;
+      }
       e.preventDefault();
       this.placeList(this.draggingList, target.id, target.after);
       return;
     }
     const target = this.dropTarget(e);
     this.markDrop(null);
-    if (!target || !this.dragging) return;
+    if (!target || !this.dragging) {
+      return;
+    }
     e.preventDefault();
     this.transfer(this.dragging.symbol, this.dragging.from, target.listId, this.copying(e, target), target.before);
   }
@@ -356,7 +397,9 @@ export class Watchlist {
   private listDropTarget(e: DragEvent) {
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-list]');
     const id = el?.dataset.list;
-    if (!el || !id) return null;
+    if (!el || !id) {
+      return null;
+    }
     const box = el.getBoundingClientRect();
     const after = e.clientY > box.top + Math.min(box.height, 60) / 2;
     return id === this.draggingList ? null : { id, el, after };
@@ -364,10 +407,14 @@ export class Watchlist {
 
   private placeList(id: string, targetId: string, after: boolean) {
     const list = this.listOf(id);
-    if (!list || id === targetId) return;
+    if (!list || id === targetId) {
+      return;
+    }
     const rest = this.lists.filter((l) => l !== list);
     const at = rest.findIndex((l) => l.id === targetId);
-    if (at < 0) return;
+    if (at < 0) {
+      return;
+    }
     rest.splice(at + (after ? 1 : 0), 0, list);
     this.lists = rest;
     this.changed();
@@ -380,17 +427,23 @@ export class Watchlist {
   // A row takes the symbol at its position; a section header or empty space appends to that list. Positions only
   // apply while the lists aren't sorted by a column.
   private dropTarget(e: DragEvent): DropTarget | null {
-    if (!this.dragging) return null;
+    if (!this.dragging) {
+      return null;
+    }
     const el = e.target as HTMLElement;
     const section = el.closest<HTMLElement>('[data-list]');
     const listId = section?.dataset.list;
-    if (!section || !listId) return null;
+    if (!section || !listId) {
+      return null;
+    }
     const li = el.closest<HTMLElement>('li[data-symbol]');
     if (li && !this.sort) {
       const box = li.getBoundingClientRect();
       return { listId, el: li, before: { symbol: li.dataset.symbol!, after: e.clientY > box.top + box.height / 2 } };
     }
-    if (listId === this.dragging.from) return null;
+    if (listId === this.dragging.from) {
+      return null;
+    }
     return { listId, el: section };
   }
 
@@ -398,30 +451,46 @@ export class Watchlist {
     for (const el of this.container.querySelectorAll('.drop-before, .drop-after, .drop-into')) {
       el.classList.remove('drop-before', 'drop-after', 'drop-into');
     }
-    if (!target) return;
+    if (!target) {
+      return;
+    }
     target.el.classList.add(target.before ? (target.before.after ? 'drop-after' : 'drop-before') : 'drop-into');
   }
 
   private transfer(symbol: string, fromId: string, toId: string, copy: boolean, before?: DropTarget['before']) {
-    if (toId === FLAGGED) return this.setFlag(symbol, this.flags[symbol] ?? this.lastFlag);
-    if (fromId === FLAGGED) copy = true;
+    if (toId === FLAGGED) {
+      return this.setFlag(symbol, this.flags[symbol] ?? this.lastFlag);
+    }
+    if (fromId === FLAGGED) {
+      copy = true;
+    }
     const from = this.listOf(fromId);
     const to = this.listOf(toId);
-    if (!from || !to || before?.symbol === symbol) return;
-    if (fromId !== toId && !copy) from.symbols = from.symbols.filter((s) => s !== symbol);
+    if (!from || !to || before?.symbol === symbol) {
+      return;
+    }
+    if (fromId !== toId && !copy) {
+      from.symbols = from.symbols.filter((s) => s !== symbol);
+    }
     const symbols = to.symbols.filter((s) => s !== symbol);
     const at = before ? symbols.indexOf(before.symbol) + (before.after ? 1 : 0) : symbols.length;
     symbols.splice(at < 0 ? symbols.length : at, 0, symbol);
     to.symbols = symbols;
-    if (to.collapsed && fromId !== toId) to.collapsed = false;
+    if (to.collapsed && fromId !== toId) {
+      to.collapsed = false;
+    }
     this.use(to.id);
     this.changed();
   }
 
   private addTo(listId: string, symbol: string) {
-    if (listId === FLAGGED) return this.setFlag(symbol, this.lastFlag);
+    if (listId === FLAGGED) {
+      return this.setFlag(symbol, this.lastFlag);
+    }
     const list = this.listOf(listId);
-    if (!list || list.symbols.includes(symbol)) return;
+    if (!list || list.symbols.includes(symbol)) {
+      return;
+    }
     list.symbols.push(symbol);
     list.collapsed = false;
     this.changed();
@@ -430,17 +499,23 @@ export class Watchlist {
   private removeSymbol(list: WatchlistData, symbol: string) {
     if (list.id === FLAGGED) {
       const color = this.flags[symbol];
-      if (color === undefined) return;
+      if (color === undefined) {
+        return;
+      }
       this.setFlag(symbol, null);
       this.opts.undo(`Removed the flag from ${parseSymbol(symbol).ticker}`, () => this.setFlag(symbol, color));
       return;
     }
     const at = list.symbols.indexOf(symbol);
-    if (at < 0) return;
+    if (at < 0) {
+      return;
+    }
     list.symbols = list.symbols.filter((s) => s !== symbol);
     this.changed();
     this.opts.undo(`Removed ${parseSymbol(symbol).ticker} from ${list.name}`, () => {
-      if (!this.lists.includes(list) || list.symbols.includes(symbol)) return;
+      if (!this.lists.includes(list) || list.symbols.includes(symbol)) {
+        return;
+      }
       list.symbols.splice(Math.min(at, list.symbols.length), 0, symbol);
       this.changed();
     });
@@ -458,7 +533,9 @@ export class Watchlist {
   private moveList(list: WatchlistData, dir: -1 | 1) {
     const at = this.lists.indexOf(list);
     const to = at + dir;
-    if (to < 0 || to >= this.lists.length) return;
+    if (to < 0 || to >= this.lists.length) {
+      return;
+    }
     [this.lists[at], this.lists[to]] = [this.lists[to], this.lists[at]];
     this.changed();
   }
@@ -466,8 +543,12 @@ export class Watchlist {
   // `symbol` starts the new list; with `from`, it moves out of that list.
   private async newList(symbol?: string, from: WatchlistData | null = null) {
     const name = await this.opts.prompt(symbol ? `New watchlist with ${parseSymbol(symbol).ticker}` : 'New watchlist', '');
-    if (!name) return;
-    if (symbol && from) from.symbols = from.symbols.filter((s) => s !== symbol);
+    if (!name) {
+      return;
+    }
+    if (symbol && from) {
+      from.symbols = from.symbols.filter((s) => s !== symbol);
+    }
     const list: WatchlistData = { id: newId(), name, symbols: symbol ? [symbol] : [] };
     this.lists.push(list);
     this.activeId = list.id;
@@ -477,28 +558,40 @@ export class Watchlist {
 
   private async renameList(list: WatchlistData) {
     const name = await this.opts.prompt('Rename watchlist', list.name);
-    if (!name) return;
+    if (!name) {
+      return;
+    }
     list.name = name;
     this.changed();
   }
 
   private deleteList(list: WatchlistData) {
-    if (this.lists.length === 1) return;
+    if (this.lists.length === 1) {
+      return;
+    }
     const at = this.lists.indexOf(list);
     this.lists = this.lists.filter((l) => l !== list);
-    if (this.activeId === list.id) this.activeId = this.lists[Math.min(at, this.lists.length - 1)].id;
+    if (this.activeId === list.id) {
+      this.activeId = this.lists[Math.min(at, this.lists.length - 1)].id;
+    }
     this.changed();
     this.opts.undo(`Deleted watchlist ${list.name}`, () => {
-      if (this.lists.includes(list)) return;
+      if (this.lists.includes(list)) {
+        return;
+      }
       this.lists.splice(Math.min(at, this.lists.length), 0, list);
       this.changed();
     });
   }
 
   private toggleSort(key: SortKey) {
-    if (this.sort?.key !== key) this.sort = { key, dir: key === 'symbol' ? 1 : -1 };
-    else if (this.sort.dir === (key === 'symbol' ? 1 : -1)) this.sort = { key, dir: key === 'symbol' ? -1 : 1 };
-    else this.sort = null;
+    if (this.sort?.key !== key) {
+      this.sort = { key, dir: key === 'symbol' ? 1 : -1 };
+    } else if (this.sort.dir === (key === 'symbol' ? 1 : -1)) {
+      this.sort = { key, dir: key === 'symbol' ? -1 : 1 };
+    } else {
+      this.sort = null;
+    }
     const sort = this.sort;
     for (const b of this.cols.querySelectorAll<HTMLElement>('[data-sort]')) {
       const on = sort && sort.key === b.dataset.sort;
@@ -510,14 +603,22 @@ export class Watchlist {
 
   private order(list: WatchlistData): string[] {
     const symbols = [...list.symbols];
-    if (!this.sort) return symbols;
+    if (!this.sort) {
+      return symbols;
+    }
     const { key, dir } = this.sort;
     const value = (s: string) => (key === 'symbol' ? parseSymbol(s).ticker : (this.tickers.get(s)?.[key] ?? NaN));
     return symbols.sort((a, b) => {
       const [va, vb] = [value(a), value(b)];
-      if (typeof va === 'string' || typeof vb === 'string') return dir * String(va).localeCompare(String(vb));
-      if (Number.isNaN(va)) return 1;
-      if (Number.isNaN(vb)) return -1;
+      if (typeof va === 'string' || typeof vb === 'string') {
+        return dir * String(va).localeCompare(String(vb));
+      }
+      if (Number.isNaN(va)) {
+        return 1;
+      }
+      if (Number.isNaN(vb)) {
+        return -1;
+      }
       return dir * (va - vb);
     });
   }
@@ -525,10 +626,14 @@ export class Watchlist {
   private reorder() {
     for (const list of this.lists) {
       const section = this.sections.get(list.id);
-      if (!section) continue;
+      if (!section) {
+        continue;
+      }
       for (const s of this.order(list)) {
         const row = section.rows.get(s);
-        if (row) section.list.appendChild(row.el);
+        if (row) {
+          section.list.appendChild(row.el);
+        }
       }
     }
   }
@@ -547,7 +652,9 @@ export class Watchlist {
 
   private section(list: WatchlistData): Section {
     const existing = this.sections.get(list.id);
-    if (existing) return existing;
+    if (existing) {
+      return existing;
+    }
     const el = document.createElement('section');
     el.className = 'wl-section';
     el.dataset.list = list.id;
@@ -568,7 +675,9 @@ export class Watchlist {
 
   private row(section: Section, symbol: string): Row {
     const existing = section.rows.get(symbol);
-    if (existing) return existing;
+    if (existing) {
+      return existing;
+    }
     const el = document.createElement('li');
     el.draggable = true;
     el.dataset.symbol = symbol;
@@ -596,17 +705,27 @@ export class Watchlist {
     const row: Row = { el, price: el.querySelector('.price')!, change: el.querySelector('.chg')!, pct: el.querySelector('.pct')! };
     section.rows.set(symbol, row);
     const known = this.tickers.get(symbol);
-    if (known) this.paint(row, known, false);
+    if (known) {
+      this.paint(row, known, false);
+    }
     return row;
   }
 
   private render() {
-    for (const [id] of this.sections) if (!this.listOf(id)) this.sections.delete(id);
+    for (const [id] of this.sections) {
+      if (!this.listOf(id)) {
+        this.sections.delete(id);
+      }
+    }
     const flagged = this.flagged();
     const sections = [...(flagged ? [flagged] : []), ...this.lists].map((list) => {
       const section = this.section(list);
       const keep = new Set(list.symbols);
-      for (const s of [...section.rows.keys()]) if (!keep.has(s)) section.rows.delete(s);
+      for (const s of [...section.rows.keys()]) {
+        if (!keep.has(s)) {
+          section.rows.delete(s);
+        }
+      }
       section.title.textContent = `${list.name} (${list.symbols.length})`;
       section.toggle.setAttribute('aria-expanded', String(!list.collapsed));
       section.toggle.title = `${list.collapsed ? 'Expand' : 'Collapse'} ${list.name}. Drag to reorder lists.`;
@@ -618,7 +737,9 @@ export class Watchlist {
       section.list.hidden = !!list.collapsed;
       section.list.replaceChildren(...this.order(list).map((s) => this.row(section, s).el));
       section.list.classList.toggle('empty', list.symbols.length === 0);
-      for (const [symbol, row] of section.rows) this.paintFlag(row, symbol);
+      for (const [symbol, row] of section.rows) {
+        this.paintFlag(row, symbol);
+      }
       return section.el;
     });
     this.container.replaceChildren(...sections);
@@ -653,7 +774,9 @@ export class Watchlist {
     const shown = [...this.lists, this.flagged()].filter((l): l is WatchlistData => !!l && !l.collapsed);
     const symbols = [...new Set(shown.flatMap((l) => l.symbols))];
     const key = symbols.join(',');
-    if (key === this.streamed) return;
+    if (key === this.streamed) {
+      return;
+    }
     this.streamed = key;
     this.unsubscribe();
     this.unsubscribe = this.feed.subscribeTickers(symbols, (t) => {
@@ -668,11 +791,15 @@ export class Watchlist {
       this.tickers.set(t.symbol, t);
       for (const section of this.sections.values()) {
         const row = section.rows.get(t.symbol);
-        if (row) this.paint(row, t, true);
+        if (row) {
+          this.paint(row, t, true);
+        }
       }
     }
     this.pending.clear();
-    if (this.sort && this.sort.key !== 'symbol') this.reorder();
+    if (this.sort && this.sort.key !== 'symbol') {
+      this.reorder();
+    }
   }
 
   private paint(row: Row, t: Ticker, flash: boolean) {

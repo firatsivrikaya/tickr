@@ -6,7 +6,9 @@ import { appOptions } from './server/config.ts';
 export default defineConfig(({ mode }) => {
   // Created lazily: `vite build` and Vitest load this config too, and must not open sockets or touch data.
   const attach = (server: ViteDevServer | PreviewServer) => {
-    if (process.env.VITEST) return;
+    if (process.env.VITEST) {
+      return;
+    }
     const app = createApp(appOptions(loadEnv(mode, process.cwd(), ['ALPACA_', 'TICKR_'])));
     const middleware: Connect.NextHandleFunction = (req, res, next) => {
       app.handle(req, res).then((handled) => handled || next(), next);

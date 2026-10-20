@@ -177,7 +177,9 @@ export class Screener {
     });
     const volume = root.querySelector<HTMLSelectElement>('.sc-volume')!;
     volume.value = String(this.prefs.minVolume);
-    if (volume.selectedIndex < 0) volume.value = String((this.prefs.minVolume = DEFAULTS.minVolume));
+    if (volume.selectedIndex < 0) {
+      volume.value = String((this.prefs.minVolume = DEFAULTS.minVolume));
+    }
     volume.addEventListener('change', () => {
       this.prefs.minVolume = Number(volume.value);
       this.persist();
@@ -186,16 +188,21 @@ export class Screener {
     root.querySelector('.sc-rules')!.addEventListener('click', (e) => void this.onRuleClick(e));
     root.querySelector('.sc-rules')!.addEventListener('change', (e) => {
       const select = e.target as HTMLSelectElement;
-      if (!select.matches('.sc-rule-tf')) return;
+      if (!select.matches('.sc-rule-tf')) {
+        return;
+      }
       this.prefs.ruleInterval = select.value;
       this.rulesChanged();
     });
     const quotes = root.querySelector<HTMLElement>('.sc-quotes')!;
     quotes.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-quote], [data-list]');
-      if (!b) return;
-      if (b.dataset.quote !== undefined) this.prefs.quote = b.dataset.quote;
-      else {
+      if (!b) {
+        return;
+      }
+      if (b.dataset.quote !== undefined) {
+        this.prefs.quote = b.dataset.quote;
+      } else {
         const [list, , sort, dir] = US_LISTS.find(([l]) => l === b.dataset.list)!;
         Object.assign(this.prefs, { list, sort, dir });
       }
@@ -204,9 +211,14 @@ export class Screener {
     });
     root.querySelector('.sc-cols')!.addEventListener('click', (e) => {
       const key = (e.target as HTMLElement).closest<HTMLElement>('[data-sort]')?.dataset.sort as ScreenerSortKey | undefined;
-      if (!key) return;
-      if (this.prefs.sort === key) this.prefs.dir = this.prefs.dir === 1 ? -1 : 1;
-      else [this.prefs.sort, this.prefs.dir] = [key, key === 'ticker' ? 1 : -1];
+      if (!key) {
+        return;
+      }
+      if (this.prefs.sort === key) {
+        this.prefs.dir = this.prefs.dir === 1 ? -1 : 1;
+      } else {
+        [this.prefs.sort, this.prefs.dir] = [key, key === 'ticker' ? 1 : -1];
+      }
       this.persist();
       this.refilter();
     });
@@ -214,7 +226,9 @@ export class Screener {
     this.list.addEventListener('scroll', () => this.schedule());
     this.list.addEventListener('click', (e) => {
       const id = (e.target as HTMLElement).closest<HTMLElement>('[data-symbol]')?.dataset.symbol;
-      if (!id) return;
+      if (!id) {
+        return;
+      }
       this.setActive(id);
       this.opts.onSelect(id);
     });
@@ -222,7 +236,9 @@ export class Screener {
     this.list.addEventListener('contextmenu', (e) => this.onContextMenu(e));
     this.list.addEventListener('dragstart', (e) => {
       const id = (e.target as HTMLElement).closest<HTMLElement>('[data-symbol]')?.dataset.symbol;
-      if (!id || !e.dataTransfer) return;
+      if (!id || !e.dataTransfer) {
+        return;
+      }
       e.dataTransfer.setData(SYMBOL_DRAG_TYPE, id);
       e.dataTransfer.setData('text/plain', this.rows.find((r) => r.id === id)?.ticker ?? id);
       e.dataTransfer.effectAllowed = 'copy';
@@ -238,7 +254,9 @@ export class Screener {
     const visible = this.list.clientHeight > 0;
     clearTimeout(this.idleTimer);
     if (visible) {
-      if (!this.stop && this.state !== 'unsupported') this.restart();
+      if (!this.stop && this.state !== 'unsupported') {
+        this.restart();
+      }
       this.schedule();
     } else if (this.stop) {
       this.idleTimer = setTimeout(() => this.halt(), IDLE_STOP_MS);
@@ -274,7 +292,9 @@ export class Screener {
       },
     );
     this.stop = stop;
-    if (!stop) this.state = 'unsupported';
+    if (!stop) {
+      this.state = 'unsupported';
+    }
     // The first snapshot can take a while; these re-render the status so a long wait says so.
     this.startedAt = Date.now();
     this.waitTimers = [SLOW_NOTICE_MS, STALLED_NOTICE_MS].map((ms) => setTimeout(() => this.renderStatus(), ms));
@@ -290,10 +310,14 @@ export class Screener {
   private refilter() {
     const us = this.prefs.market === 'us';
     const query = us ? { ...this.prefs, quote: '' } : { ...this.prefs, list: '' };
-    if (query.sort === 'rule' && !this.prefs.rules.length) query.sort = 'volumeUsd';
+    if (query.sort === 'rule' && !this.prefs.rules.length) {
+      query.sort = 'volumeUsd';
+    }
     this.base = applyQuery(this.rows, query, (id) => this.checked.get(id)?.results[0]?.value ?? NaN);
     this.view = this.prefs.rules.length ? this.base.filter((r) => this.passes(r.id)) : this.base;
-    if (this.prefs.rules.length && this.stop) this.scan();
+    if (this.prefs.rules.length && this.stop) {
+      this.scan();
+    }
     this.spacer.style.height = `${this.view.length * ROW_H}px`;
     this.list.classList.toggle('show-quote', us || !this.prefs.quote);
     this.list.classList.toggle('us', us);
@@ -321,7 +345,9 @@ export class Screener {
     const now = Date.now();
     for (const r of this.base) {
       const entry = this.checked.get(r.id);
-      if (this.queued.has(r.id) || (entry && now - entry.at < RULE_TTL_MS)) continue;
+      if (this.queued.has(r.id) || (entry && now - entry.at < RULE_TTL_MS)) {
+        continue;
+      }
       this.queued.add(r.id);
       this.queue.push(r.id);
     }
@@ -345,16 +371,22 @@ export class Screener {
     const { rules, ruleInterval } = this.prefs;
     try {
       const candles = await this.opts.candles(id, ruleInterval, barsFor(rules));
-      if (gen !== this.scanGen) return;
+      if (gen !== this.scanGen) {
+        return;
+      }
       const outputs = lastOutputs(rules, candles, ruleContext(intervalMs(ruleInterval)));
       this.checked.set(id, { at: Date.now(), results: rules.map((r) => evaluateRule(r, candles, outputs)) });
     } catch (e) {
-      if (gen !== this.scanGen) return;
+      if (gen !== this.scanGen) {
+        return;
+      }
       const kind = feedErrorKind(e);
       if (kind === 'busy' || kind === 'network') {
         // Left queued, so it isn't asked for again before the retry.
         setTimeout(() => {
-          if (gen !== this.scanGen) return;
+          if (gen !== this.scanGen) {
+            return;
+          }
           this.queue.push(id);
           this.pump();
         }, RULE_RETRY_MS);
@@ -395,7 +427,9 @@ export class Screener {
   private async onRuleClick(e: Event) {
     const target = e.target as HTMLElement;
     const button = target.closest<HTMLElement>('button');
-    if (!button) return;
+    if (!button) {
+      return;
+    }
     const { rules } = this.prefs;
     if (button.dataset.remove !== undefined) {
       this.prefs.rules = rules.filter((_, i) => i !== Number(button.dataset.remove));
@@ -418,17 +452,23 @@ export class Screener {
       );
       return;
     }
-    if (button.dataset.rule === undefined) return;
+    if (button.dataset.rule === undefined) {
+      return;
+    }
     await this.editRule(Number(button.dataset.rule));
   }
 
   private async editRule(index: number | null) {
     this.editor ??= new (await import('./ruleEditor')).RuleEditor();
     const rule = await this.editor.edit(index === null ? null : this.prefs.rules[index]);
-    if (!rule) return;
+    if (!rule) {
+      return;
+    }
     const { rules } = this.prefs;
     if (index === null) {
-      if (!rules.some((x) => sameRule(x, rule))) this.setRules([...rules, rule]);
+      if (!rules.some((x) => sameRule(x, rule))) {
+        this.setRules([...rules, rule]);
+      }
     } else if (!sameRule(rules[index], rule)) {
       this.setRules(rules.map((x, k) => (k === index ? rule : x)));
     }
@@ -442,13 +482,21 @@ export class Screener {
   private ruleValueText(id: string) {
     const rule = this.prefs.rules[0];
     const entry = rule && this.checked.get(id);
-    if (!entry) return '';
+    if (!entry) {
+      return '';
+    }
     const v = entry.results[0]?.value;
-    if (v === undefined || !Number.isFinite(v)) return '—';
+    if (v === undefined || !Number.isFinite(v)) {
+      return '—';
+    }
     // Lines drawn on the price read like prices; oscillators and volume lines get two decimals or a short form.
-    if (indicatorById(rule.id)?.overlay) return formatPrice(v, pricePrecision(v));
+    if (indicatorById(rule.id)?.overlay) {
+      return formatPrice(v, pricePrecision(v));
+    }
     const abs = Math.abs(v);
-    if (abs >= 1e5) return formatUsd(v).slice(1);
+    if (abs >= 1e5) {
+      return formatUsd(v).slice(1);
+    }
     return v.toFixed(abs >= 100 ? 1 : 2);
   }
 
@@ -456,7 +504,9 @@ export class Screener {
     this.dirty = true;
     this.frame ||= requestAnimationFrame(() => {
       this.frame = 0;
-      if (this.dirty) this.renderWindow();
+      if (this.dirty) {
+        this.renderWindow();
+      }
     });
   }
 
@@ -530,24 +580,35 @@ export class Screener {
   private renderWindow() {
     this.dirty = false;
     const height = this.list.clientHeight;
-    if (height === 0) return;
+    if (height === 0) {
+      return;
+    }
     const first = Math.max(0, Math.floor(this.list.scrollTop / ROW_H) - OVERSCAN);
     const count = Math.ceil(height / ROW_H) + OVERSCAN * 2;
-    while (this.slots.length < count) this.slots.push(this.createSlot());
+    while (this.slots.length < count) {
+      this.slots.push(this.createSlot());
+    }
     let activeSlot: Slot | null = null;
     this.slots.forEach((slot, j) => {
       const index = first + j;
       const row = this.view[index];
       slot.el.hidden = !row || j >= count;
-      if (slot.el.hidden || !row) return;
+      if (slot.el.hidden || !row) {
+        return;
+      }
       this.paint(slot, row, index);
       const active = row.id === this.activeId;
       slot.el.classList.toggle('active', active);
       slot.el.setAttribute('aria-selected', String(active));
-      if (active) activeSlot = slot;
+      if (active) {
+        activeSlot = slot;
+      }
     });
-    if (activeSlot) this.list.setAttribute('aria-activedescendant', (activeSlot as Slot).el.id);
-    else this.list.removeAttribute('aria-activedescendant');
+    if (activeSlot) {
+      this.list.setAttribute('aria-activedescendant', (activeSlot as Slot).el.id);
+    } else {
+      this.list.removeAttribute('aria-activedescendant');
+    }
   }
 
   private createSlot(): Slot {
@@ -591,16 +652,22 @@ export class Screener {
       shown.id = row.id;
     }
     const price = formatPrice(row.price, pricePrecision(row.price));
-    if (shown.price !== price) slot.price.textContent = shown.price = price;
+    if (shown.price !== price) {
+      slot.price.textContent = shown.price = price;
+    }
     const pct = `${row.changePct >= 0 ? '+' : ''}${row.changePct.toFixed(2)}%`;
     if (shown.pct !== pct) {
       slot.pct.textContent = shown.pct = pct;
       slot.pct.className = `sc-pct ${row.changePct > 0 ? 'up' : row.changePct < 0 ? 'down' : ''}`;
     }
     const volume = formatUsd(row.volumeUsd);
-    if (shown.volume !== volume) slot.volume.textContent = shown.volume = volume;
+    if (shown.volume !== volume) {
+      slot.volume.textContent = shown.volume = volume;
+    }
     const value = this.ruleValueText(row.id);
-    if (shown.value !== value) slot.value.textContent = shown.value = value;
+    if (shown.value !== value) {
+      slot.value.textContent = shown.value = value;
+    }
     if (!Object.is(shown.range, row.range)) {
       shown.range = row.range;
       slot.range.style.setProperty('--pos', Number.isNaN(row.range) ? '0.5' : String(row.range));
@@ -615,30 +682,42 @@ export class Screener {
   }
 
   private onKey(e: KeyboardEvent) {
-    if (!this.view.length) return;
+    if (!this.view.length) {
+      return;
+    }
     const page = Math.max(1, Math.floor(this.list.clientHeight / ROW_H) - 1);
     const at = this.view.findIndex((r) => r.id === this.activeId);
     const moves: Record<string, number> = { ArrowDown: 1, ArrowUp: -1, PageDown: page, PageUp: -page };
     let next: number;
-    if (e.key in moves) next = at < 0 ? 0 : at + moves[e.key];
-    else if (e.key === 'Home') next = 0;
-    else if (e.key === 'End') next = this.view.length - 1;
-    else if (e.key === 'Enter' && at >= 0) {
+    if (e.key in moves) {
+      next = at < 0 ? 0 : at + moves[e.key];
+    } else if (e.key === 'Home') {
+      next = 0;
+    } else if (e.key === 'End') {
+      next = this.view.length - 1;
+    } else if (e.key === 'Enter' && at >= 0) {
       e.preventDefault();
       this.opts.onSelect(this.view[at].id);
       return;
-    } else return;
+    } else {
+      return;
+    }
     e.preventDefault();
     next = Math.max(0, Math.min(this.view.length - 1, next));
     this.setActive(this.view[next].id);
     const top = next * ROW_H;
-    if (top < this.list.scrollTop) this.list.scrollTop = top;
-    else if (top + ROW_H > this.list.scrollTop + this.list.clientHeight) this.list.scrollTop = top + ROW_H - this.list.clientHeight;
+    if (top < this.list.scrollTop) {
+      this.list.scrollTop = top;
+    } else if (top + ROW_H > this.list.scrollTop + this.list.clientHeight) {
+      this.list.scrollTop = top + ROW_H - this.list.clientHeight;
+    }
   }
 
   private onContextMenu(e: MouseEvent) {
     const id = (e.target as HTMLElement).closest<HTMLElement>('[data-symbol]')?.dataset.symbol;
-    if (!id) return;
+    if (!id) {
+      return;
+    }
     e.preventDefault();
     this.setActive(id);
     showContextMenu(e.clientX, e.clientY, [

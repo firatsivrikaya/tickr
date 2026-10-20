@@ -26,7 +26,9 @@ describe('realistic scripts', () => {
     const ema20 = series('//@version=5\nindicator("e")\nplot(ta.ema(close, 20))', candles)[0];
     r.series[2].values.forEach((v, i) => expect(Object.is(v, ema20[i]) || close(v, ema20[i])).toBe(true));
     const e1 = r.series[0];
-    for (let i = 10; i < 30; i++) expect(e1.colors?.[i]).toBe(e1.values[i] >= e1.values[i - 1] ? '#26b67fcc' : '#ef4f5fcc');
+    for (let i = 10; i < 30; i++) {
+      expect(e1.colors?.[i]).toBe(e1.values[i] >= e1.values[i - 1] ? '#26b67fcc' : '#ef4f5fcc');
+    }
     expect(r.markers.length).toBeGreaterThan(0);
     for (const m of r.markers) {
       const [fast, slow] = [r.series[0].values, r.series[5].values];
@@ -63,8 +65,11 @@ describe('realistic scripts', () => {
     for (const m of r.markers) {
       expect(m.price).toBe(rsi[m.index]);
       const window = rsi.slice(m.index - 5, m.index + 6);
-      if (m.text === 'Bull') expect(Math.min(...window)).toBe(m.price);
-      else expect(Math.max(...window)).toBe(m.price);
+      if (m.text === 'Bull') {
+        expect(Math.min(...window)).toBe(m.price);
+      } else {
+        expect(Math.max(...window)).toBe(m.price);
+      }
     }
   });
 
@@ -95,7 +100,9 @@ describe('realistic scripts', () => {
     for (let i = 0; i < candles.length; i++) {
       if (flips[next]?.index === i) {
         prices.push(candles[i].close);
-        if (prices.length > 5) prices.shift();
+        if (prices.length > 5) {
+          prices.shift();
+        }
         next++;
       }
       const expected = prices.length ? prices.reduce((a, b) => a + b, 0) / prices.length : NaN;

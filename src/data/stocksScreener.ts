@@ -51,9 +51,13 @@ export function startStocksScreener(deps: StocksScreenerDeps, onRows: ScreenerLi
   const poll = async () => {
     try {
       const res = await deps.fetch(deps.url);
-      if (!res.ok) throw new Error(`Screener request failed (${res.status})`);
+      if (!res.ok) {
+        throw new Error(`Screener request failed (${res.status})`);
+      }
       const data = (await res.json()) as WireScreener;
-      if (stopped) return;
+      if (stopped) {
+        return;
+      }
       retry = RETRY_MIN_MS;
       onRows(data.rows.map(usScreenerRow), null, {
         asOf: data.asOf,
@@ -64,7 +68,9 @@ export function startStocksScreener(deps: StocksScreenerDeps, onRows: ScreenerLi
       const stale = now() - data.asOf > STALE_AFTER_MS + data.delayedMinutes * 60_000;
       timer = later(() => void poll(), stale ? STALE_POLL_MS : FRESH_POLL_MS);
     } catch {
-      if (stopped) return;
+      if (stopped) {
+        return;
+      }
       onState?.('closed');
       timer = later(() => void poll(), retry);
       retry = Math.min(retry * 2, RETRY_MAX_MS);

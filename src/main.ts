@@ -72,7 +72,9 @@ import { SYMBOL_DRAG_TYPE, Watchlist } from './ui/watchlist';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => {
   const el = document.querySelector<T>(sel);
-  if (!el) throw new Error(`Missing element ${sel}`);
+  if (!el) {
+    throw new Error(`Missing element ${sel}`);
+  }
   return el;
 };
 
@@ -87,8 +89,12 @@ const persist = () => {
   const open = currentLayout();
   document.querySelector('#layout-btn')?.setAttribute('title', open ? `Chart layout: ${open.name}` : 'Chart layout');
   const name = document.querySelector('#layout-name');
-  if (name) name.textContent = open?.name ?? '';
-  if (!open) return;
+  if (name) {
+    name.textContent = open?.name ?? '';
+  }
+  if (!open) {
+    return;
+  }
   captureLayout(open);
   saveLayouts(savedLayouts);
 };
@@ -104,7 +110,9 @@ function captureLayout(target: SavedLayout) {
   target.panes = structuredClone(settings.panes);
 }
 const linkedSymbol = new URLSearchParams(location.search).get('symbol')?.trim().toUpperCase();
-if (linkedSymbol) history.replaceState(null, '', location.pathname);
+if (linkedSymbol) {
+  history.replaceState(null, '', location.pathname);
+}
 if (linkedSymbol?.includes(':')) {
   settings.panes[settings.activePane].symbol = qualify(linkedSymbol);
   persist();
@@ -113,8 +121,11 @@ if (linkedSymbol?.includes(':')) {
 async function openLinkedTicker(ticker: string) {
   const results = await feed.searchSymbols(ticker).catch(() => []);
   const match = results.find((r) => r.ticker === ticker);
-  if (match) selectSymbol(match.id);
-  else toast(`${ticker} wasn't found`, 'Check the link, or look it up in symbol search.');
+  if (match) {
+    selectSymbol(match.id);
+  } else {
+    toast(`${ticker} wasn't found`, 'Check the link, or look it up in symbol search.');
+  }
 }
 
 
@@ -136,19 +147,27 @@ const host: PaneHost = {
   persist,
   activate: (pane) => activate(pane),
   onStatus: (pane) => {
-    if (pane === active()) renderStatus();
+    if (pane === active()) {
+      renderStatus();
+    }
   },
   onSessions: (pane) => {
-    if (pane === active()) renderMarket();
+    if (pane === active()) {
+      renderMarket();
+    }
   },
   onTitle: (pane, c) => {
-    if (pane !== active()) return;
+    if (pane !== active()) {
+      return;
+    }
     document.title = `${parseSymbol(pane.symbol).ticker} ${formatPrice(c.close, pricePrecision(c.close))} · tickr`;
     scheduleDataWindow();
   },
   onLoaded: (pane) => {
     pane.chart.setTradeLines(tradeLines(pane.symbol));
-    if (pane !== active()) return;
+    if (pane !== active()) {
+      return;
+    }
     paperPanel.current?.symbolChanged();
     infoPanel.current?.update();
     renderToolbar();
@@ -157,25 +176,39 @@ const host: PaneHost = {
   onContextMenu: (pane, info) => showChartMenu(pane, info),
   onIndicatorAction: (pane, uid, action, x, y) => onIndicatorAction(pane, uid, action, x, y),
   onToolChange: (pane, tool) => {
-    if (pane === active()) renderTools(tool);
+    if (pane === active()) {
+      renderTools(tool);
+    }
   },
   onHistoryChange: (pane) => {
-    if (pane === active()) renderUndo();
+    if (pane === active()) {
+      renderUndo();
+    }
   },
   onDrawingsChange: (pane, drawings) => {
     saveDrawings(pane.symbol, drawings);
     followDrawings(pane.symbol, drawings);
-    for (const other of panes) if (other !== pane && other.symbol === pane.symbol) other.chart.setDrawings(drawings);
+    for (const other of panes) {
+      if (other !== pane && other.symbol === pane.symbol) {
+        other.chart.setDrawings(drawings);
+      }
+    }
     refreshObjects();
   },
   onObjectsChange: (pane) => {
-    if (!scripts.loaded && usesScripts(pane.settings.indicators)) void loadScripts();
-    if (pane !== activePane) return;
+    if (!scripts.loaded && usesScripts(pane.settings.indicators)) {
+      void loadScripts();
+    }
+    if (pane !== activePane) {
+      return;
+    }
     refreshObjects();
     scheduleDataWindow();
   },
   onSelectionChange: (pane, id) => {
-    if (pane === activePane) objectTree.current?.select(id);
+    if (pane === activePane) {
+      objectTree.current?.select(id);
+    }
   },
   onAlertMove: (id, price) => updateAlert(id, (a) => ({ ...a, price, active: true, fired: undefined })),
   onTradeMove: (id, price) =>
@@ -184,31 +217,53 @@ const host: PaneHost = {
       syncTradeLines();
     }),
   onViewChange: (pane, from, to) => {
-    if (settings.syncTime) for (const other of panes) if (other !== pane) other.chart.showTimeRange(from, to);
+    if (settings.syncTime) {
+      for (const other of panes) {
+        if (other !== pane) {
+          other.chart.showTimeRange(from, to);
+        }
+      }
+    }
   },
   onCrosshair: (pane, time) => {
-    if (pane === activePane) scheduleDataWindow();
-    if (!settings.syncCrosshair) return;
-    for (const other of panes) if (other !== pane) other.chart.setSyncedTime(time);
+    if (pane === activePane) {
+      scheduleDataWindow();
+    }
+    if (!settings.syncCrosshair) {
+      return;
+    }
+    for (const other of panes) {
+      if (other !== pane) {
+        other.chart.setSyncedTime(time);
+      }
+    }
   },
   onReplayChange: (pane) => {
-    if (pane === active()) press($('#replay-btn'), pane.replay.active);
+    if (pane === active()) {
+      press($('#replay-btn'), pane.replay.active);
+    }
   },
   alertLines: (symbol) =>
     alerts.filter((a) => a.symbol === symbol && !a.line).map(({ id, price, active }) => ({ id, price, active })),
   alertBells: (symbol) => alertBells(symbol),
   onAlertBell: (drawingId) => {
     const alert = alerts.find((a) => a.line?.drawingId === drawingId);
-    if (alert) void editAlert(alert.id);
+    if (alert) {
+      void editAlert(alert.id);
+    }
   },
   connectStocks: () => void connectStocks.use((d) => d.open()),
   searchSymbol: (query) => search.open(selectSymbol, query),
   closePane: (pane) => closePane(pane),
   onStrategy: (pane, open) => {
     const strategy = pane.strategyReport();
-    if (!strategy) return;
+    if (!strategy) {
+      return;
+    }
     const name = `${strategy.name} · ${parseSymbol(pane.symbol).ticker} · ${pane.settings.interval}`;
-    if (!open) return strategyReport.current?.update(name, strategy.report);
+    if (!open) {
+      return strategyReport.current?.update(name, strategy.report);
+    }
     void strategyReport.use((d) =>
       d.open(name, strategy.report, {
         price: (p) => formatPrice(p, pricePrecision(p)),
@@ -245,7 +300,9 @@ function timeZoneRow(pane: Pane): MenuItem {
     pick: (zone) => {
       settings.timeZone = zone as ZonePreference;
       persist();
-      for (const p of panes) p.setTimeZone(settings.timeZone);
+      for (const p of panes) {
+        p.setTimeZone(settings.timeZone);
+      }
     },
   };
 }
@@ -253,9 +310,13 @@ function timeZoneRow(pane: Pane): MenuItem {
 function buildPanes() {
   const count = paneCount(settings.layout);
   const template = active()?.settings ?? settings.panes[0];
-  while (settings.panes.length < count) settings.panes.push(paneSettings(structuredClone(template)));
+  while (settings.panes.length < count) {
+    settings.panes.push(paneSettings(structuredClone(template)));
+  }
   settings.panes.length = count;
-  while (panes.length > count) panes.pop()!.destroy();
+  while (panes.length > count) {
+    panes.pop()!.destroy();
+  }
   for (let i = panes.length; i < count; i++) {
     const pane = new Pane(panesEl, settings.panes[i], host);
     applySharedOptions(pane);
@@ -284,21 +345,27 @@ function scheduleWarmUp() {
     const servable = (s: string) => !stocksDown || (parseSymbol(s).market !== 'us' && !indexEtf(s));
     const queue = [...new Set(settings.watchlists.flatMap((l) => l.symbols))].filter(servable).slice(0, WARM_UP_LIMIT);
     const worker = async () => {
-      for (let symbol = queue.shift(); symbol && run === warmUpRun; symbol = queue.shift()) await pane.prefetch(symbol);
+      for (let symbol = queue.shift(); symbol && run === warmUpRun; symbol = queue.shift()) {
+        await pane.prefetch(symbol);
+      }
     };
     void Promise.all([worker(), worker()]);
   }, WARM_UP_DELAY_MS);
 }
 
 function activate(pane: Pane) {
-  if (pane === activePane) return;
+  if (pane === activePane) {
+    return;
+  }
   activePane = pane;
   settings.activePane = panes.indexOf(pane);
   persist();
   for (const p of panes) {
     p.root.classList.toggle('active', p === pane && panes.length > 1);
     p.chart.setFocused(p === pane);
-    if (p !== pane) p.chart.setTool('cursor');
+    if (p !== pane) {
+      p.chart.setTool('cursor');
+    }
   }
   renderToolbar();
   refreshObjects();
@@ -323,21 +390,31 @@ function applyWorkingSet(source: SavedLayout, layoutId: string | null) {
 }
 
 function openLayout(target: SavedLayout) {
-  if (target.id === settings.currentLayout) return;
+  if (target.id === settings.currentLayout) {
+    return;
+  }
   persist();
   const previous = currentLayout();
   const unsaved: SavedLayout | null = previous ? null : { ...target, id: '', name: '' };
-  if (unsaved) captureLayout(unsaved);
+  if (unsaved) {
+    captureLayout(unsaved);
+  }
   applyWorkingSet(target, target.id);
-  if (!unsaved) return;
+  if (!unsaved) {
+    return;
+  }
   undoToast(`Opened ${target.name}`, () => {
-    if (settings.currentLayout === target.id) applyWorkingSet(unsaved, null);
+    if (settings.currentLayout === target.id) {
+      applyWorkingSet(unsaved, null);
+    }
   });
 }
 
 async function saveLayoutAs() {
   const name = await promptDialog(promptEl, 'Save layout as', currentLayout() ? `${currentLayout()!.name} copy` : 'My layout');
-  if (!name) return;
+  if (!name) {
+    return;
+  }
   const layout: SavedLayout = { id: newId(), name, updated: 0, layout: '1', activePane: 0, syncSymbol: false, syncCrosshair: true, syncInterval: false, syncTime: false, panes: [] };
   captureLayout(layout);
   savedLayouts = [...savedLayouts, layout];
@@ -348,7 +425,9 @@ async function saveLayoutAs() {
 
 async function renameLayout(target: SavedLayout) {
   const name = await promptDialog(promptEl, 'Rename layout', target.name);
-  if (!name) return;
+  if (!name) {
+    return;
+  }
   target.name = name;
   persist();
 }
@@ -356,11 +435,15 @@ async function renameLayout(target: SavedLayout) {
 function deleteLayout(target: SavedLayout) {
   const at = savedLayouts.indexOf(target);
   savedLayouts = savedLayouts.filter((l) => l !== target);
-  if (settings.currentLayout === target.id) settings.currentLayout = null;
+  if (settings.currentLayout === target.id) {
+    settings.currentLayout = null;
+  }
   saveLayouts(savedLayouts);
   persist();
   undoToast(`Deleted layout ${target.name}`, () => {
-    if (savedLayouts.includes(target)) return;
+    if (savedLayouts.includes(target)) {
+      return;
+    }
     savedLayouts = [...savedLayouts];
     savedLayouts.splice(Math.min(at, savedLayouts.length), 0, target);
     saveLayouts(savedLayouts);
@@ -393,7 +476,9 @@ document.addEventListener('dragend', () => {
 
 function dropTarget(e: DragEvent): { index: number; zone: DropZone } | null {
   const index = panes.findIndex((p) => p.root.contains(e.target as Node));
-  if (index < 0) return null;
+  if (index < 0) {
+    return null;
+  }
   const rect = panes[index].root.getBoundingClientRect();
   const zone = zoneAt((e.clientX - rect.left) / rect.width, (e.clientY - rect.top) / rect.height);
   return { index, zone: phone.matches || panes.length >= MAX_PANES ? 'center' : zone };
@@ -415,21 +500,29 @@ function showDropPreview({ index, zone }: { index: number; zone: DropZone }) {
 }
 
 panesEl.addEventListener('dragover', (e) => {
-  if (!e.dataTransfer?.types.includes(SYMBOL_DRAG_TYPE)) return;
+  if (!e.dataTransfer?.types.includes(SYMBOL_DRAG_TYPE)) {
+    return;
+  }
   const target = dropTarget(e);
-  if (!target) return;
+  if (!target) {
+    return;
+  }
   e.preventDefault();
   e.dataTransfer.dropEffect = 'copy';
   showDropPreview(target);
 });
 panesEl.addEventListener('dragleave', (e) => {
-  if (!panesEl.contains(e.relatedTarget as Node | null)) dropPreview.hidden = true;
+  if (!panesEl.contains(e.relatedTarget as Node | null)) {
+    dropPreview.hidden = true;
+  }
 });
 panesEl.addEventListener('drop', (e) => {
   const symbol = e.dataTransfer?.getData(SYMBOL_DRAG_TYPE);
   const target = dropTarget(e);
   dropPreview.hidden = true;
-  if (!symbol || !target) return;
+  if (!symbol || !target) {
+    return;
+  }
   e.preventDefault();
   dropSymbol(symbol, target.index, target.zone);
 });
@@ -455,7 +548,9 @@ function dropSymbol(symbol: string, index: number, zone: DropZone) {
 function closePane(pane: Pane) {
   const index = panes.indexOf(pane);
   const plan = planClose(settings.layout, index);
-  if (!plan) return;
+  if (!plan) {
+    return;
+  }
   const before = { layout: settings.layout, order: [...panes] };
   const closedSettings = structuredClone(pane.settings);
   const wasActive = pane === active();
@@ -463,7 +558,9 @@ function closePane(pane: Pane) {
   rearrange(plan.layout, plan.slots.map((slot) => before.order[slot as number]), wasActive ? undefined : active());
   undoToast(`Closed ${parseSymbol(closedSettings.symbol).ticker} chart`, () => {
     const survivors = before.order.filter((p) => p !== pane);
-    if (survivors.length !== panes.length || survivors.some((p) => !panes.includes(p))) return;
+    if (survivors.length !== panes.length || survivors.some((p) => !panes.includes(p))) {
+      return;
+    }
     const restored = new Pane(panesEl, paneSettings(closedSettings), host);
     applySharedOptions(restored);
     void restored.load();
@@ -513,13 +610,17 @@ let marketTickerSymbol = '';
 let unwatchMarketTicker = () => {};
 
 function watchMarketTicker(symbol: string) {
-  if (symbol === marketTickerSymbol) return;
+  if (symbol === marketTickerSymbol) {
+    return;
+  }
   unwatchMarketTicker();
   marketTicker = null;
   marketTickerSymbol = symbol;
   unwatchMarketTicker = symbol
     ? feed.subscribeTickers([symbol], (t) => {
-        if (t.symbol !== marketTickerSymbol) return;
+        if (t.symbol !== marketTickerSymbol) {
+          return;
+        }
         marketTicker = t;
         renderMarket();
       })
@@ -532,7 +633,9 @@ function renderMarket() {
   const sessions = active()?.sessions;
   el.hidden = !sessions;
   watchMarketTicker(sessions ? active().symbol : '');
-  if (!sessions) return;
+  if (!sessions) {
+    return;
+  }
   const now = Date.now();
   const { phase, changesAt, nextOpen } = marketState(sessions, now);
   const until = (t: number | null) => (t === null ? '' : formatDuration(Math.max(0, t - now)));
@@ -547,7 +650,9 @@ function renderMarket() {
   const ext = marketTicker ? extendedQuote(sessions, marketTicker, now) : null;
   const extEl = el.querySelector<HTMLElement>('.ext')!;
   extEl.hidden = !ext;
-  if (!ext) return;
+  if (!ext) {
+    return;
+  }
   const sign = ext.change >= 0 ? '+' : '';
   extEl.firstElementChild!.textContent = `${ext.label}${ext.delayed ? ' (15 min)' : ''} ${formatPrice(ext.price, pricePrecision(ext.price))}`;
   const pct = extEl.querySelector('b')!;
@@ -576,12 +681,19 @@ function renderToolbar() {
   press($('#replay-btn'), pane.replay.active);
   watchlist.setActive(pane.symbol);
   const last = pane.chart.lastCandle();
-  if (last) host.onTitle(pane, last);
+  if (last) {
+    host.onTitle(pane, last);
+  }
 }
 
 function selectSymbol(symbol: string) {
-  if (settings.syncSymbol) for (const pane of panes) pane.setSymbol(symbol);
-  else active().setSymbol(symbol);
+  if (settings.syncSymbol) {
+    for (const pane of panes) {
+      pane.setSymbol(symbol);
+    }
+  } else {
+    active().setSymbol(symbol);
+  }
 }
 
 const INTERVAL_PRESETS: [string, Interval[]][] = [
@@ -594,7 +706,11 @@ const intervalsEl = $('#intervals');
 const byDuration = (a: Interval, b: Interval) => intervalMs(a) - intervalMs(b);
 
 function setPaneInterval(pane: Pane, interval: Interval) {
-  for (const p of settings.syncInterval ? panes : [pane]) if (p.settings.interval !== interval) p.setInterval(interval);
+  for (const p of settings.syncInterval ? panes : [pane]) {
+    if (p.settings.interval !== interval) {
+      p.setInterval(interval);
+    }
+  }
   renderIntervals();
 }
 
@@ -630,16 +746,22 @@ function favoriteItem(interval: Interval): MenuItem {
 
 intervalsEl.addEventListener('click', (e) => {
   const button = (e.target as HTMLElement).closest<HTMLElement>('[data-interval]');
-  if (button) setPaneInterval(active(), button.dataset.interval!);
+  if (button) {
+    setPaneInterval(active(), button.dataset.interval!);
+  }
 });
 intervalsEl.addEventListener('pointerover', (e) => {
   const interval = (e.target as HTMLElement).closest<HTMLElement>('[data-interval]')?.dataset.interval;
   const pane = active();
-  if (interval && e.pointerType !== 'touch') void pane.prefetch(pane.settings.symbol, interval as Interval);
+  if (interval && e.pointerType !== 'touch') {
+    void pane.prefetch(pane.settings.symbol, interval as Interval);
+  }
 });
 intervalsEl.addEventListener('contextmenu', (e) => {
   const button = (e.target as HTMLElement).closest<HTMLElement>('[data-interval]');
-  if (!button) return;
+  if (!button) {
+    return;
+  }
   e.preventDefault();
   showContextMenu(e.clientX, e.clientY, [favoriteItem(button.dataset.interval!)]);
 });
@@ -673,21 +795,33 @@ async function askInterval(initial: string) {
   const answer = promptDialog(promptEl, 'Interval, e.g. 7m, 90s, 2h, 3D', initial);
   promptEl.querySelector('input')!.setSelectionRange(initial.length, initial.length);
   const text = await answer;
-  if (!text) return;
+  if (!text) {
+    return;
+  }
   const interval = parseInterval(text);
-  if (interval) setPaneInterval(pane, interval);
-  else if (/[a-z]{2}/i.test(text)) search.open(selectSymbol, text.toUpperCase());
-  else toast(`"${text}" isn't an interval`, 'Try 5, 45m, 90s, 4h, 1D, 2W or 3M.');
+  if (interval) {
+    setPaneInterval(pane, interval);
+  } else if (/[a-z]{2}/i.test(text)) {
+    search.open(selectSymbol, text.toUpperCase());
+  } else {
+    toast(`"${text}" isn't an interval`, 'Try 5, 45m, 90s, 4h, 1D, 2W or 3M.');
+  }
 }
 
 async function askBoxSize(pane: Pane) {
   const current = pane.settings.renkoBox;
   const text = await promptDialog(promptEl, 'Box size, or ATR to size it by the 14-bar ATR', String(current ?? 'ATR'));
-  if (text === null) return;
+  if (text === null) {
+    return;
+  }
   const box = Number(text.replace(',', '.'));
-  if (text.toLowerCase() === 'atr') pane.setRenkoBox(null);
-  else if (Number.isFinite(box) && box > 0) pane.setRenkoBox(box);
-  else toast(`"${text}" isn't a box size`, 'Use a positive price step, like 50 or 0.5.');
+  if (text.toLowerCase() === 'atr') {
+    pane.setRenkoBox(null);
+  } else if (Number.isFinite(box) && box > 0) {
+    pane.setRenkoBox(box);
+  } else {
+    toast(`"${text}" isn't a box size`, 'Use a positive price step, like 50 or 0.5.');
+  }
 }
 
 const chartTypeEl = $<HTMLSelectElement>('#chart-type');
@@ -697,7 +831,9 @@ function snapshot(target: 'download' | 'clipboard') {
   active()
     .snapshot(target)
     .then(() => {
-      if (target === 'clipboard') toast('Chart image copied', 'Paste it anywhere.');
+      if (target === 'clipboard') {
+        toast('Chart image copied', 'Paste it anywhere.');
+      }
     })
     .catch((e: unknown) => toast("Couldn't take a snapshot", e instanceof Error ? e.message : String(e)));
 }
@@ -721,7 +857,9 @@ const backups = () =>
 
 async function backUp() {
   const m = await backups();
-  if (!m) return;
+  if (!m) {
+    return;
+  }
   const { backupFileName, createBackup } = m;
   try {
     const backup = createBackup(localStorage, serverAlerts(), Date.now(), paperClient.account);
@@ -735,7 +873,9 @@ function pickBackup() {
   const input = Object.assign(document.createElement('input'), { type: 'file', accept: '.json,application/json' });
   input.addEventListener('change', () => {
     const file = input.files?.[0];
-    if (!file) return;
+    if (!file) {
+      return;
+    }
     void Promise.all([file.text(), backups()])
       .then(([text, m]) => m && restore(m.parseBackup(text), true))
       .catch((e: unknown) => toast('Couldn’t restore', e instanceof Error ? e.message : String(e)));
@@ -745,7 +885,9 @@ function pickBackup() {
 
 async function restore(backup: Backup, undoable: boolean) {
   const m = await backups();
-  if (!m) return;
+  if (!m) {
+    return;
+  }
   const { applyBackup, createBackup } = m;
   try {
     applyBackup(localStorage, backup, undoable ? createBackup(localStorage, serverAlerts(), Date.now(), paperClient.account) : null);
@@ -763,20 +905,30 @@ function finishRestore() {
   } catch {
     return;
   }
-  if (!pending) return;
-  if (pending.alerts && alertSync.mode === 'server') setAlerts(pending.alerts);
+  if (!pending) {
+    return;
+  }
+  if (pending.alerts && alertSync.mode === 'server') {
+    setAlerts(pending.alerts);
+  }
   if (pending.paper && paperClient.available) {
     void paperClient.restore(pending.paper).catch((e: unknown) => toast('Couldn’t restore paper trading', e instanceof Error ? e.message : String(e)));
   }
   const when = pending.created ? new Date(pending.created).toLocaleString() : 'the backup';
   const title = `Restored from ${when}`;
-  if (!pending.undoable) return toast(title, '');
+  if (!pending.undoable) {
+    return toast(title, '');
+  }
   undoToast(title, async () => {
     const m = await backups();
-    if (!m) return;
+    if (!m) {
+      return;
+    }
     try {
       const previous = m.undoBackup(localStorage);
-      if (previous) await restore(previous, false);
+      if (previous) {
+        await restore(previous, false);
+      }
     } catch {
       toast('Couldn’t undo', 'The browser’s storage isn’t available.');
     }
@@ -817,7 +969,13 @@ $('#layout-btn').addEventListener('click', (e) => {
       action: () => {
         settings.syncSymbol = !settings.syncSymbol;
         persist();
-        if (settings.syncSymbol) for (const p of panes) if (p.symbol !== active().symbol) p.setSymbol(active().symbol);
+        if (settings.syncSymbol) {
+          for (const p of panes) {
+            if (p.symbol !== active().symbol) {
+              p.setSymbol(active().symbol);
+            }
+          }
+        }
       },
     },
     {
@@ -826,7 +984,9 @@ $('#layout-btn').addEventListener('click', (e) => {
       action: () => {
         settings.syncCrosshair = !settings.syncCrosshair;
         persist();
-        for (const p of panes) p.chart.setSyncedTime(null);
+        for (const p of panes) {
+          p.chart.setSyncedTime(null);
+        }
       },
     },
     {
@@ -835,7 +995,9 @@ $('#layout-btn').addEventListener('click', (e) => {
       action: () => {
         settings.syncInterval = !settings.syncInterval;
         persist();
-        if (settings.syncInterval) setPaneInterval(active(), active().settings.interval);
+        if (settings.syncInterval) {
+          setPaneInterval(active(), active().settings.interval);
+        }
       },
     },
     {
@@ -844,7 +1006,9 @@ $('#layout-btn').addEventListener('click', (e) => {
       action: () => {
         settings.syncTime = !settings.syncTime;
         persist();
-        if (settings.syncTime) active().chart.reportView();
+        if (settings.syncTime) {
+          active().chart.reportView();
+        }
       },
     },
   ]);
@@ -854,10 +1018,14 @@ let templates = loadTemplates();
 
 async function saveTemplate() {
   const list = active().settings.indicators;
-  if (list.length === 0) return;
+  if (list.length === 0) {
+    return;
+  }
   const suggested = list.map((i) => indicatorName(active(), i.uid)).join(' + ');
   const name = await promptDialog(promptEl, 'Save indicators as template', suggested);
-  if (!name) return;
+  if (!name) {
+    return;
+  }
   templates = [...templates, { id: newId(), name, indicators: list.map(({ uid: _, ...rest }) => structuredClone(rest)) }];
   saveTemplates(templates);
 }
@@ -867,7 +1035,9 @@ function applyTemplate(template: IndicatorTemplate) {
   const before = pane.settings.indicators;
   pane.setIndicators(template.indicators.map((i) => ({ ...structuredClone(i), uid: newId() })));
   undoToast(`Applied ${template.name}`, () => {
-    if (panes.includes(pane)) pane.setIndicators(before);
+    if (panes.includes(pane)) {
+      pane.setIndicators(before);
+    }
   });
 }
 
@@ -876,7 +1046,9 @@ function deleteTemplate(template: IndicatorTemplate) {
   templates = templates.filter((t) => t !== template);
   saveTemplates(templates);
   undoToast(`Deleted template ${template.name}`, () => {
-    if (templates.includes(template)) return;
+    if (templates.includes(template)) {
+      return;
+    }
     templates = [...templates];
     templates.splice(Math.min(at, templates.length), 0, template);
     saveTemplates(templates);
@@ -901,7 +1073,9 @@ const scriptEditor = lazy(async () => {
 
 // A saved or edited script replaces its definition, so every chart showing it is rebuilt.
 function rebuildScriptIndicators() {
-  for (const p of panes) p.setIndicators(p.settings.indicators);
+  for (const p of panes) {
+    p.setIndicators(p.settings.indicators);
+  }
 }
 
 const usesScripts = (list: IndicatorInstance[]) => list.some((i) => i.id.startsWith('script:'));
@@ -930,11 +1104,17 @@ function deleteScript(script: UserScript) {
   const id = scriptIndicatorId(script.id);
   const before = panes.map((p) => [p, p.settings.indicators] as const);
   scripts.remove(script.id);
-  for (const p of panes) p.setIndicators(p.settings.indicators.filter((i) => i.id !== id));
+  for (const p of panes) {
+    p.setIndicators(p.settings.indicators.filter((i) => i.id !== id));
+  }
   indicators.current?.refresh();
   undoToast(`Deleted script ${script.name}`, () =>
     void scripts.restore(script).then(() => {
-      for (const [p, list] of before) if (panes.includes(p)) p.setIndicators(list);
+      for (const [p, list] of before) {
+        if (panes.includes(p)) {
+          p.setIndicators(list);
+        }
+      }
       indicators.current?.refresh();
     }),
   );
@@ -957,12 +1137,16 @@ const indicators = lazy(async () => {
     create: () => void scriptEditor.use((e) => e.open()),
       edit: (id) => {
         const script = scripts.get(id);
-        if (script) void scriptEditor.use((e) => e.open(script));
+        if (script) {
+          void scriptEditor.use((e) => e.open(script));
+        }
       },
       copy: (indicatorId) => {
         const def = indicatorById(indicatorId);
         const source = scripts.sourceOf(indicatorId.slice('script:'.length));
-        if (!def || source === undefined) return;
+        if (!def || source === undefined) {
+          return;
+        }
         void scripts.save({ name: `${def.name} (my copy)`, source }).then((script) => {
           indicators.current?.refresh();
           void scriptEditor.use((e) => e.open(script));
@@ -975,7 +1159,9 @@ const indicators = lazy(async () => {
       set: (on) => {
         settings.volume = on;
         persist();
-        for (const p of panes) p.chart.setVolumeVisible(on);
+        for (const p of panes) {
+          p.chart.setVolumeVisible(on);
+        }
       },
     },
   });
@@ -1047,8 +1233,12 @@ function moveIndicator(pane: Pane, uid: string, dir: -1 | 1) {
   const list = [...pane.settings.indicators];
   const at = list.findIndex((i) => i.uid === uid);
   let to = at + dir;
-  while (to >= 0 && to < list.length && isOverlay(list[to]) !== isOverlay(list[at])) to += dir;
-  if (at < 0 || to < 0 || to >= list.length) return;
+  while (to >= 0 && to < list.length && isOverlay(list[to]) !== isOverlay(list[at])) {
+    to += dir;
+  }
+  if (at < 0 || to < 0 || to >= list.length) {
+    return;
+  }
   [list[at], list[to]] = [list[to], list[at]];
   pane.setIndicators(list);
 }
@@ -1056,11 +1246,15 @@ function moveIndicator(pane: Pane, uid: string, dir: -1 | 1) {
 function removeIndicators(pane: Pane, uids: string[]) {
   const before = pane.settings.indicators;
   const removed = before.filter((i) => uids.includes(i.uid));
-  if (removed.length === 0) return;
+  if (removed.length === 0) {
+    return;
+  }
   const title = removed.length === 1 ? `Removed ${indicatorName(pane, removed[0].uid)}` : `Removed ${removed.length} indicators`;
   pane.setIndicators(before.filter((i) => !uids.includes(i.uid)));
   undoToast(title, () => {
-    if (!panes.includes(pane)) return;
+    if (!panes.includes(pane)) {
+      return;
+    }
     const current = pane.settings.indicators;
     const kept = new Set(current.map((i) => i.uid));
     const restored = before.filter((i) => kept.has(i.uid) || uids.includes(i.uid)).map((i) => current.find((c) => c.uid === i.uid) ?? i);
@@ -1072,16 +1266,22 @@ function removeIndicators(pane: Pane, uids: string[]) {
 function removeComparison(pane: Pane, id: string) {
   pane.removeComparison(id);
   undoToast(`Removed ${parseSymbol(id).ticker} comparison`, () => {
-    if (panes.includes(pane)) pane.addComparison(id);
+    if (panes.includes(pane)) {
+      pane.addComparison(id);
+    }
   });
 }
 
 function clearDrawings(pane: Pane) {
   const count = pane.chart.drawingCount();
-  if (count === 0) return;
+  if (count === 0) {
+    return;
+  }
   pane.chart.clearDrawings();
   undoToast(`Removed ${count} drawing${count === 1 ? '' : 's'}`, () => {
-    if (panes.includes(pane) && !pane.chart.hasDrawings()) pane.chart.undo();
+    if (panes.includes(pane) && !pane.chart.hasDrawings()) {
+      pane.chart.undo();
+    }
   });
 }
 
@@ -1095,7 +1295,9 @@ function indicatorMenu(pane: Pane, uid: string): MenuItem[] {
   const list = pane.settings.indicators;
   const inst = list.find((i) => i.uid === uid);
   const def = inst && indicatorById(inst.id);
-  if (!inst || !def) return [];
+  if (!inst || !def) {
+    return [];
+  }
   const peers = list.filter((i) => isOverlay(i) === def.overlay);
   const first = peers[0]?.uid === uid;
   const last = peers[peers.length - 1]?.uid === uid;
@@ -1124,10 +1326,14 @@ function indicatorMenu(pane: Pane, uid: string): MenuItem[] {
 function studyDraft(pane: Pane, inst: IndicatorInstance): AlertStudy | null {
   const def = indicatorById(inst.id);
   // The alert service runs on the server, which has no futures data to compute these from.
-  if (!def || def.derivative) return null;
+  if (!def || def.derivative) {
+    return null;
+  }
   const params = { ...defaultParams(def), ...inst.params };
   const series = seriesOf(def, params).map((s) => s.label);
-  if (series.length === 0) return null;
+  if (series.length === 0) {
+    return null;
+  }
   const level = def.levels?.[def.levels.length - 1];
   // On a longer timeframe the alert checks that timeframe's bars, which are what the chart shows once they close.
   const timeframe = inst.timeframe && intervalMs(inst.timeframe) > intervalMs(pane.settings.interval) ? inst.timeframe : null;
@@ -1147,13 +1353,17 @@ function studyDraft(pane: Pane, inst: IndicatorInstance): AlertStudy | null {
 
 function studyAlertItems(pane: Pane, inst: IndicatorInstance): MenuItem[] {
   const draft = studyDraft(pane, inst);
-  if (!draft) return [];
+  if (!draft) {
+    return [];
+  }
   if (!inst.id.startsWith('script:')) {
     return [{ label: `Add alert on ${draft.label}…`, action: () => void createStudyAlert(pane, draft) }];
   }
   const source = scripts.sourceOf(inst.id.slice('script:'.length));
   const signals = indicatorById(inst.id)?.alerts;
-  if (!source || !signals?.length) return [];
+  if (!source || !signals?.length) {
+    return [];
+  }
   const scriptDraft: AlertStudy = {
     ...draft,
     label: studyText(draft.label, 'Script'),
@@ -1169,7 +1379,9 @@ function studyAlertItems(pane: Pane, inst: IndicatorInstance): MenuItem[] {
 
 async function createStudyAlert(pane: Pane, draft: AlertStudy, signals?: IndicatorAlert[]) {
   const alert = await alertDialog.use((d) => d.open(pane.symbol, draft.value ?? 0, undefined, undefined, draft, signals));
-  if (!alert) return;
+  if (!alert) {
+    return;
+  }
   setAlerts([...alerts, alert]);
   void ensureNotificationPermission().then(() => alertSync.enablePush());
 }
@@ -1177,9 +1389,11 @@ async function createStudyAlert(pane: Pane, draft: AlertStudy, signals?: Indicat
 function onIndicatorAction(pane: Pane, uid: string, action: LegendAction, x: number, y: number) {
   if (uid.startsWith('cmp:')) {
     const id = uid.slice(4);
-    if (action === 'remove') removeComparison(pane, id);
-    else if (action === 'toggle') pane.toggleComparison(id);
-    else {
+    if (action === 'remove') {
+      removeComparison(pane, id);
+    } else if (action === 'toggle') {
+      pane.toggleComparison(id);
+    } else {
       showContextMenu(x, y, [
         resetViewItem(pane),
         'separator',
@@ -1189,11 +1403,18 @@ function onIndicatorAction(pane: Pane, uid: string, action: LegendAction, x: num
     return;
   }
   const inst = pane.settings.indicators.find((i) => i.uid === uid);
-  if (!inst) return;
-  if (action === 'toggle') updateIndicator(pane, uid, (i) => ({ ...i, hidden: !i.hidden }));
-  else if (action === 'settings') void indicatorSettings.use((d) => d.open(inst));
-  else if (action === 'remove') removeIndicators(pane, [uid]);
-  else showContextMenu(x, y, [resetViewItem(pane), 'separator', ...indicatorMenu(pane, uid)]);
+  if (!inst) {
+    return;
+  }
+  if (action === 'toggle') {
+    updateIndicator(pane, uid, (i) => ({ ...i, hidden: !i.hidden }));
+  } else if (action === 'settings') {
+    void indicatorSettings.use((d) => d.open(inst));
+  } else if (action === 'remove') {
+    removeIndicators(pane, [uid]);
+  } else {
+    showContextMenu(x, y, [resetViewItem(pane), 'separator', ...indicatorMenu(pane, uid)]);
+  }
 }
 
 interface ToolInfo {
@@ -1252,7 +1473,9 @@ const toolInfo = (tool: Tool) => {
 };
 const toolIcon = (tool: Tool) => {
   const icon = toolInfo(tool)?.icon;
-  if (icon) return `<svg viewBox="0 0 16 16" aria-hidden="true">${icon}</svg>`;
+  if (icon) {
+    return `<svg viewBox="0 0 16 16" aria-hidden="true">${icon}</svg>`;
+  }
   return document.querySelector(`#tools [data-tool="${tool}"] svg`)?.outerHTML ?? '';
 };
 const SHORTCUTS: Record<string, Tool> = {
@@ -1275,7 +1498,9 @@ for (const b of toolsEl.querySelectorAll<HTMLButtonElement>('[data-tool]')) {
   b.addEventListener('click', () => selectTool(b.dataset.tool as Tool));
 }
 function selectTool(tool: Tool) {
-  if (tool !== 'cursor' && settings.drawingsHidden) setDrawingsVisible(true);
+  if (tool !== 'cursor' && settings.drawingsHidden) {
+    setDrawingsVisible(true);
+  }
   const group = groupOf(tool);
   if (group && settings.groupTools[group] !== tool) {
     settings.groupTools[group] = tool;
@@ -1287,7 +1512,9 @@ function renderTools(activeTool: Tool) {
   for (const b of toolsEl.querySelectorAll<HTMLButtonElement>('[data-group]')) {
     const tool = settings.groupTools[b.dataset.group as ToolGroup];
     const info = toolInfo(tool);
-    if (!info) continue;
+    if (!info) {
+      continue;
+    }
     b.dataset.tool = tool;
     b.title = info.key ? `${info.label} (${info.key})` : info.label;
     b.innerHTML = toolIcon(tool);
@@ -1338,8 +1565,9 @@ drawSheet.addEventListener('click', (e) => {
   const target = e.target as HTMLElement;
   const tool = target.closest<HTMLElement>('[data-tool]')?.dataset.tool as Tool | undefined;
   const act = target.closest<HTMLElement>('[data-act]')?.dataset.act;
-  if (target === drawSheet || act === 'close') drawSheet.close();
-  else if (tool) {
+  if (target === drawSheet || act === 'close') {
+    drawSheet.close();
+  } else if (tool) {
     drawSheet.close();
     selectTool(tool);
   } else if (act === 'alert') {
@@ -1355,14 +1583,18 @@ function openDrawSheet() {
 }
 
 $('#market').addEventListener('click', () => {
-  if (!phone.matches) return;
+  if (!phone.matches) {
+    return;
+  }
   const el = $('#market');
   toast(el.querySelector('span')!.textContent ?? 'US market', el.querySelector('.ext:not([hidden])')?.textContent?.trim() ?? el.title);
 });
 
 const magnetEl = $('#magnet');
 function applyMagnet() {
-  for (const p of panes) p.chart.setMagnet(settings.magnet);
+  for (const p of panes) {
+    p.chart.setMagnet(settings.magnet);
+  }
   press(magnetEl, settings.magnet);
 }
 magnetEl.addEventListener('click', () => {
@@ -1377,7 +1609,9 @@ $('#redo').addEventListener('click', () => active().chart.redo());
 function setDrawingsVisible(on: boolean) {
   settings.drawingsHidden = !on;
   persist();
-  for (const p of panes) p.chart.setDrawingsVisible(on);
+  for (const p of panes) {
+    p.chart.setDrawingsVisible(on);
+  }
   const toggle = $('#drawings-toggle');
   press(toggle, !on);
   toggle.title = on ? 'Hide all drawings' : 'Show all drawings';
@@ -1387,17 +1621,23 @@ $('#drawings-toggle').addEventListener('click', () => setDrawingsVisible(setting
 
 function restyle(pane: Pane, id: string, patch: DrawingStyle) {
   const current = pane.chart.getDrawing(id);
-  if (!current) return;
+  if (!current) {
+    return;
+  }
   pane.chart.updateDrawing(id, (d) => ({ ...d, style: { ...d.style, ...patch } }));
   settings.drawingStyles = { ...settings.drawingStyles, [current.kind]: { ...settings.drawingStyles[current.kind], ...patch } };
   persist();
-  for (const p of panes) p.chart.setDrawingDefaults(settings.drawingStyles);
+  for (const p of panes) {
+    p.chart.setDrawingDefaults(settings.drawingStyles);
+  }
 }
 
 function drawingMenu(pane: Pane, d: Drawing): MenuItem[] {
   const { chart } = pane;
   const items: MenuItem[] = [];
-  if (isNote(d) && !d.locked) items.push({ label: 'Edit text…', action: () => chart.editText(d.id) });
+  if (isNote(d) && !d.locked) {
+    items.push({ label: 'Edit text…', action: () => chart.editText(d.id) });
+  }
   if (isPosition(d)) {
     items.push(
       { label: 'Position size…', action: () => void sizePosition(pane, d.id) },
@@ -1440,7 +1680,9 @@ function drawingMenu(pane: Pane, d: Drawing): MenuItem[] {
     }
   }
   const targets = alertTargets(d);
-  if (targets.length) items.push('separator');
+  if (targets.length) {
+    items.push('separator');
+  }
   for (const target of targets) {
     const existing = alerts.find((a) => a.symbol === pane.symbol && a.line?.drawingId === d.id && a.line.part === target.part);
     const on = targets.length > 1 ? ` on ${target.label}` : '';
@@ -1469,7 +1711,9 @@ async function createLineAlert(pane: Pane, d: Drawing, target: AlertTarget) {
   const line = lineFrom(pane, d, target);
   const draft: Alert = { id: '', symbol: pane.symbol, condition: 'cross', price: 1, repeat: false, active: true, created: 0, line };
   const alert = await alertDialog.use((d) => d.open(pane.symbol, alertSync.levelOf(draft), undefined, line));
-  if (!alert) return;
+  if (!alert) {
+    return;
+  }
   setAlerts([...alerts, alert]);
   void ensureNotificationPermission().then(() => alertSync.enablePush());
 }
@@ -1481,23 +1725,33 @@ function followDrawings(symbol: string, drawings: Drawing[]) {
   const next = alerts.map((a) => {
     const d = a.symbol === symbol && a.line?.drawingId ? byId.get(a.line.drawingId) : undefined;
     const target = d && a.line ? targetOf(d, a.line.part) : undefined;
-    if (!target || !a.line) return a;
+    if (!target || !a.line) {
+      return a;
+    }
     const s = target.shape;
     const l = a.line;
-    if (l.t1 === s.t1 && l.p1 === s.p1 && l.t2 === s.t2 && l.p2 === s.p2 && l.offset === s.offset && l.reach === s.reach) return a;
+    if (l.t1 === s.t1 && l.p1 === s.p1 && l.t2 === s.t2 && l.p2 === s.p2 && l.offset === s.offset && l.reach === s.reach) {
+      return a;
+    }
     changed = true;
     return { ...a, line: { ...l, ...s, offset: s.offset } };
   });
-  if (changed) setAlerts(next);
+  if (changed) {
+    setAlerts(next);
+  }
 }
 
 function applyFont() {
   const inter = settings.typeface === 'inter';
   document.documentElement.dataset.font = settings.typeface;
   setFontFamily(inter ? `Inter, ${SYSTEM_FONTS}` : SYSTEM_FONTS);
-  for (const p of panes) p.chart.refreshFonts();
+  for (const p of panes) {
+    p.chart.refreshFonts();
+  }
   // Canvases draw with whatever is loaded; once Inter arrives they're drawn again with it.
-  if (inter) void document.fonts?.load('11px Inter').then(() => panes.forEach((p) => p.chart.refreshFonts()), () => {});
+  if (inter) {
+    void document.fonts?.load('11px Inter').then(() => panes.forEach((p) => p.chart.refreshFonts()), () => {});
+  }
 }
 
 const fontItem = (): MenuItem => ({
@@ -1521,7 +1775,9 @@ const fontItem = (): MenuItem => ({
 
 function applyTheme() {
   document.documentElement.dataset.theme = settings.theme;
-  for (const p of panes) p.chart.setTheme(settings.theme === 'dark' ? darkTheme : lightTheme);
+  for (const p of panes) {
+    p.chart.setTheme(settings.theme === 'dark' ? darkTheme : lightTheme);
+  }
 }
 $('#theme-btn').addEventListener('click', () => {
   settings.theme = settings.theme === 'dark' ? 'light' : 'dark';
@@ -1554,7 +1810,9 @@ const search = {
     return searchLoading || !!symbolSearch.current?.isOpen;
   },
   open(onPick: (id: string) => void, initial?: string) {
-    if (symbolSearch.current) return symbolSearch.current.open(onPick, initial);
+    if (symbolSearch.current) {
+      return symbolSearch.current.open(onPick, initial);
+    }
     searchLoading = true;
     void symbolSearch.use((s) => s.open(onPick, initial)).finally(() => (searchLoading = false));
   },
@@ -1576,7 +1834,9 @@ const connectStocks = lazy(async () => {
 const promptEl = $<HTMLDialogElement>('#prompt');
 const shortcutsEl = $<HTMLDialogElement>('#shortcuts');
 shortcutsEl.addEventListener('click', (e) => {
-  if (e.target === shortcutsEl || (e.target as HTMLElement).closest('[data-done]')) shortcutsEl.close();
+  if (e.target === shortcutsEl || (e.target as HTMLElement).closest('[data-done]')) {
+    shortcutsEl.close();
+  }
 });
 promptEl.querySelector('[data-cancel]')!.addEventListener('click', () => promptEl.close());
 
@@ -1616,7 +1876,9 @@ const watchlist = new Watchlist($('#watchlist'), feed, {
   activeId: settings.activeWatchlist,
   onSelect: (symbol) => {
     selectSymbol(symbol);
-    if (phone.matches) setSidebar(false);
+    if (phone.matches) {
+      setSidebar(false);
+    }
   },
   onChange: (lists, activeId) => {
     settings.watchlists = lists;
@@ -1637,7 +1899,9 @@ const screener = lazy(async () => {
     start: (market, onRows, onState) => feed.screen?.(market, onRows, onState) ?? null,
     onSelect: (symbol) => {
       selectSymbol(symbol);
-      if (phone.matches) setSidebar(false);
+      if (phone.matches) {
+        setSidebar(false);
+      }
     },
     watchlistMenu: (s) => [watchlist.menuFor(s), watchlist.flagMenu(s)],
     candles: (symbol, interval, limit) => feed.fetchCandles(symbol, interval, { limit, background: true, regularHours: true }),
@@ -1648,21 +1912,37 @@ const DRAWING_NAMES: Partial<Record<Tool, string>> = { long: 'Long position', sh
 
 // Where a drawing starts, so two of the same kind can be told apart.
 function drawingStart(d: Drawing): number | null {
-  if ('t1' in d) return d.t1;
-  if (isPosition(d)) return d.start;
-  if (d.kind === 'brush') return d.points[0] ?? null;
-  if (isNote(d)) return d.t;
+  if ('t1' in d) {
+    return d.t1;
+  }
+  if (isPosition(d)) {
+    return d.start;
+  }
+  if (d.kind === 'brush') {
+    return d.points[0] ?? null;
+  }
+  if (isNote(d)) {
+    return d.t;
+  }
   return 'time' in d ? d.time : null;
 }
 
 function drawingDetail(pane: Pane, d: Drawing) {
-  if (isNote(d)) return d.text.split('\n')[0];
+  if (isNote(d)) {
+    return d.text.split('\n')[0];
+  }
   const price = (p: number) => formatPrice(p, pricePrecision(p));
-  if (d.kind === 'hline') return price(d.price);
+  if (d.kind === 'hline') {
+    return price(d.price);
+  }
   const start = drawingStart(d);
   const when = start === null ? '' : pane.describeTime(start);
-  if (d.kind === 'hray') return `${price(d.price)} · ${when}`;
-  if (isPosition(d)) return `Entry ${price(d.entry)} · ${when}`;
+  if (d.kind === 'hray') {
+    return `${price(d.price)} · ${when}`;
+  }
+  if (isPosition(d)) {
+    return `Entry ${price(d.entry)} · ${when}`;
+  }
   return when;
 }
 
@@ -1672,17 +1952,28 @@ const objectTree = lazy(async () => {
     onIndicator: (uid, act) => {
       const pane = active();
       const inst = pane.settings.indicators.find((i) => i.uid === uid);
-      if (!inst) return;
-      if (act === 'toggle') updateIndicator(pane, uid, (i) => ({ ...i, hidden: !i.hidden }));
-      else if (act === 'settings') void indicatorSettings.use((d) => d.open(inst));
-      else removeIndicators(pane, [uid]);
+      if (!inst) {
+        return;
+      }
+      if (act === 'toggle') {
+        updateIndicator(pane, uid, (i) => ({ ...i, hidden: !i.hidden }));
+      } else if (act === 'settings') {
+        void indicatorSettings.use((d) => d.open(inst));
+      } else {
+        removeIndicators(pane, [uid]);
+      }
     },
     onDrawing: (id, act) => {
       const { chart } = active();
-      if (act === 'select') chart.selectDrawing(id);
-      else if (act === 'remove') chart.deleteDrawing(id);
-      else if (act === 'toggle') chart.updateDrawing(id, (d) => ({ ...d, hidden: !d.hidden || undefined }));
-      else chart.updateDrawing(id, (d) => ({ ...d, locked: !d.locked || undefined }));
+      if (act === 'select') {
+        chart.selectDrawing(id);
+      } else if (act === 'remove') {
+        chart.deleteDrawing(id);
+      } else if (act === 'toggle') {
+        chart.updateDrawing(id, (d) => ({ ...d, hidden: !d.hidden || undefined }));
+      } else {
+        chart.updateDrawing(id, (d) => ({ ...d, locked: !d.locked || undefined }));
+      }
     },
     onRemoveDrawings: () => clearDrawings(active()),
     onShowDrawings: () => setDrawingsVisible(true),
@@ -1695,18 +1986,24 @@ let dataWindowFrame = 0;
 
 // Coalesced to one update per frame: the crosshair and live ticks can both ask many times a frame.
 function scheduleDataWindow() {
-  if (dataWindowFrame || !dataWindow.current || dataWindowEl.hidden) return;
+  if (dataWindowFrame || !dataWindow.current || dataWindowEl.hidden) {
+    return;
+  }
   dataWindowFrame = requestAnimationFrame(() => {
     dataWindowFrame = 0;
     const pane = activePane;
-    if (pane) dataWindow.current?.render(parseSymbol(pane.symbol).ticker, pane.chart.dataWindow());
+    if (pane) {
+      dataWindow.current?.render(parseSymbol(pane.symbol).ticker, pane.chart.dataWindow());
+    }
   });
 }
 
 function refreshObjects() {
   const tree = objectTree.current;
   const pane = activePane;
-  if (!tree || !pane) return;
+  if (!tree || !pane) {
+    return;
+  }
   tree.render({
     indicators: pane.settings.indicators.map((i) => ({
       uid: i.uid,
@@ -1755,22 +2052,33 @@ const infoPanel = lazy(async () => {
 
 function tradeLines(symbol: string): TradeLine[] {
   const account = paperClient.account;
-  if (!account) return [];
+  if (!account) {
+    return [];
+  }
   const qty = (q: number) => String(Number(Math.abs(q).toPrecision(8)));
   const lines: TradeLine[] = [];
   for (const p of account.positions) {
-    if (p.symbol === symbol) lines.push({ price: p.avgPrice, label: `${p.qty > 0 ? 'Long' : 'Short'} ${qty(p.qty)}`, tone: p.qty > 0 ? 'up' : 'down' });
+    if (p.symbol === symbol) {
+      lines.push({ price: p.avgPrice, label: `${p.qty > 0 ? 'Long' : 'Short'} ${qty(p.qty)}`, tone: p.qty > 0 ? 'up' : 'down' });
+    }
   }
   for (const o of account.orders) {
-    if (o.symbol !== symbol || o.price === undefined) continue;
-    if (o.reduceOnly) lines.push({ id: o.id, price: o.price, label: `${o.type === 'limit' ? 'Take profit' : 'Stop loss'} ${qty(o.qty)}`, tone: o.type === 'limit' ? 'up' : 'down' });
-    else lines.push({ id: o.id, price: o.price, label: `${o.side === 'buy' ? 'Buy' : 'Sell'} ${o.type} ${qty(o.qty)}`, tone: 'order' });
+    if (o.symbol !== symbol || o.price === undefined) {
+      continue;
+    }
+    if (o.reduceOnly) {
+      lines.push({ id: o.id, price: o.price, label: `${o.type === 'limit' ? 'Take profit' : 'Stop loss'} ${qty(o.qty)}`, tone: o.type === 'limit' ? 'up' : 'down' });
+    } else {
+      lines.push({ id: o.id, price: o.price, label: `${o.side === 'buy' ? 'Buy' : 'Sell'} ${o.type} ${qty(o.qty)}`, tone: 'order' });
+    }
   }
   return lines;
 }
 
 function syncTradeLines() {
-  for (const p of panes) p.chart.setTradeLines(tradeLines(p.symbol));
+  for (const p of panes) {
+    p.chart.setTradeLines(tradeLines(p.symbol));
+  }
 }
 
 const alertSync = new AlertSync(feed, {
@@ -1841,8 +2149,12 @@ function alertBells(symbol: string) {
   const bells = new Map<string, AlertBell>();
   for (const a of alerts) {
     const id = a.symbol === symbol ? a.line?.drawingId : undefined;
-    if (!id || !a.line) continue;
-    if (bells.get(id)?.active && !a.active) continue;
+    if (!id || !a.line) {
+      continue;
+    }
+    if (bells.get(id)?.active && !a.active) {
+      continue;
+    }
     const subject = a.line.label;
     bells.set(id, {
       active: a.active,
@@ -1856,11 +2168,17 @@ function alertBells(symbol: string) {
 // Account size and risk % size a position; an account size of 0 clears the sizing.
 async function sizePosition(pane: Pane, id: string) {
   const d = pane.chart.getDrawing(id);
-  if (!d || !isPosition(d)) return;
+  if (!d || !isPosition(d)) {
+    return;
+  }
   const account = await promptDialog(promptEl, 'Account size (0 to clear)', d.account ? String(d.account) : '');
-  if (account === null) return;
+  if (account === null) {
+    return;
+  }
   const risk = await promptDialog(promptEl, 'Risk per trade (%)', String(d.risk ?? 1));
-  if (risk === null) return;
+  if (risk === null) {
+    return;
+  }
   const number = (text: string | null) => {
     const n = Number(text?.replace(/[,%\s]/g, ''));
     return Number.isFinite(n) && n > 0 ? n : undefined;
@@ -1879,39 +2197,55 @@ const updateAlert = (id: string, change: (a: Alert) => Alert) => setAlerts(alert
 const toggleAlert = (id: string) => updateAlert(id, (a) => ({ ...a, active: !a.active, fired: a.active ? a.fired : undefined }));
 function deleteAlert(id: string) {
   const removed = alerts.find((a) => a.id === id);
-  if (!removed) return;
+  if (!removed) {
+    return;
+  }
   setAlerts(alerts.filter((a) => a.id !== id));
   const price = formatPrice(removed.price, pricePrecision(removed.price));
   undoToast(`Deleted ${parseSymbol(removed.symbol).ticker} alert at ${price}`, () => {
-    if (!alerts.some((a) => a.id === id)) setAlerts([...alerts, removed]);
+    if (!alerts.some((a) => a.id === id)) {
+      setAlerts([...alerts, removed]);
+    }
   });
 }
 
 async function createAlert(price = active().chart.lastCandle()?.close) {
-  if (price === undefined) return;
+  if (price === undefined) {
+    return;
+  }
   const alert = await alertDialog.use((d) => d.open(active().symbol, price));
-  if (!alert) return;
+  if (!alert) {
+    return;
+  }
   setAlerts([...alerts, alert]);
   void ensureNotificationPermission().then(() => alertSync.enablePush());
 }
 
 async function editAlert(id: string) {
   const existing = alerts.find((a) => a.id === id);
-  if (!existing) return;
+  if (!existing) {
+    return;
+  }
   const alert = await alertDialog.use((d) => d.open(existing.symbol, existing.price, existing));
-  if (alert) updateAlert(id, () => alert);
+  if (alert) {
+    updateAlert(id, () => alert);
+  }
 }
 
 function notifyFired(event: AlertEvent) {
   const body = event.message ?? `Price ${formatPrice(event.price, pricePrecision(event.price))}`;
   const open = () => selectSymbol(event.symbol);
   toast(event.text, body, open);
-  if (!alertSync.pushActive) desktopNotify(event.text, body, open);
+  if (!alertSync.pushActive) {
+    desktopNotify(event.text, body, open);
+  }
   chime();
 }
 
 navigator.serviceWorker?.addEventListener('message', (e: MessageEvent<{ type?: string; symbol?: string }>) => {
-  if (e.data?.type === 'open-symbol' && e.data.symbol) selectSymbol(e.data.symbol);
+  if (e.data?.type === 'open-symbol' && e.data.symbol) {
+    selectSymbol(e.data.symbol);
+  }
 });
 
 for (const tab of document.querySelectorAll<HTMLElement>('.side-tabs [data-pane]')) {
@@ -1920,15 +2254,27 @@ for (const tab of document.querySelectorAll<HTMLElement>('.side-tabs [data-pane]
       t.classList.toggle('active', t === tab);
       t.setAttribute('aria-selected', String(t === tab));
     }
-    for (const pane of document.querySelectorAll<HTMLElement>('.side-pane')) pane.hidden = pane.dataset.pane !== tab.dataset.pane;
+    for (const pane of document.querySelectorAll<HTMLElement>('.side-pane')) {
+      pane.hidden = pane.dataset.pane !== tab.dataset.pane;
+    }
     if (tab.dataset.pane === 'alerts') {
       void alertsPanel.use((p) => p.render(alerts, alertLog, listAlerts.list));
     }
-    if (tab.dataset.pane === 'screen') void screener.use(() => {});
-    if (tab.dataset.pane === 'objects') void objectTree.use(() => refreshObjects());
-    if (tab.dataset.pane === 'data') void dataWindow.use(() => scheduleDataWindow());
-    if (tab.dataset.pane === 'trade') void paperPanel.use((p) => p.update());
-    if (tab.dataset.pane === 'info') void infoPanel.use((p) => p.update());
+    if (tab.dataset.pane === 'screen') {
+      void screener.use(() => {});
+    }
+    if (tab.dataset.pane === 'objects') {
+      void objectTree.use(() => refreshObjects());
+    }
+    if (tab.dataset.pane === 'data') {
+      void dataWindow.use(() => scheduleDataWindow());
+    }
+    if (tab.dataset.pane === 'trade') {
+      void paperPanel.use((p) => p.update());
+    }
+    if (tab.dataset.pane === 'info') {
+      void infoPanel.use((p) => p.update());
+    }
   });
 }
 
@@ -1940,8 +2286,9 @@ function applySidebar() {
   press($('#sidebar-btn'), open);
 }
 function setSidebar(open: boolean) {
-  if (phone.matches) sheetOpen = open;
-  else {
+  if (phone.matches) {
+    sheetOpen = open;
+  } else {
     settings.sidebar = open;
     persist();
   }
@@ -1965,11 +2312,15 @@ function applySidebarWidth() {
 function setSidebarWidth(width: number, save: boolean) {
   settings.sidebarWidth = clampSidebar(width);
   applySidebarWidth();
-  if (save) persist();
+  if (save) {
+    persist();
+  }
 }
 
 sidebarHandle.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0) return;
+  if (e.button !== 0) {
+    return;
+  }
   e.preventDefault();
   const startX = e.clientX;
   const startWidth = sidebarEl.getBoundingClientRect().width;
@@ -1989,9 +2340,13 @@ sidebarHandle.addEventListener('pointerdown', (e) => {
 sidebarHandle.addEventListener('dblclick', () => setSidebarWidth(SIDEBAR_WIDTH, true));
 sidebarHandle.addEventListener('keydown', (e) => {
   const step = e.shiftKey ? 50 : 10;
-  if (e.key === 'ArrowLeft') setSidebarWidth(settings.sidebarWidth + step, true);
-  else if (e.key === 'ArrowRight') setSidebarWidth(settings.sidebarWidth - step, true);
-  else return;
+  if (e.key === 'ArrowLeft') {
+    setSidebarWidth(settings.sidebarWidth + step, true);
+  } else if (e.key === 'ArrowRight') {
+    setSidebarWidth(settings.sidebarWidth - step, true);
+  } else {
+    return;
+  }
   e.preventDefault();
 });
 window.addEventListener('resize', applySidebarWidth);
@@ -2015,10 +2370,14 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
     );
   }
   const drawing = drawingId && chart.getDrawing(drawingId);
-  if (drawing) items.push(...drawingMenu(pane, drawing), 'separator');
+  if (drawing) {
+    items.push(...drawingMenu(pane, drawing), 'separator');
+  }
   if (indicatorUid) {
     items.push(...indicatorMenu(pane, indicatorUid));
-    if (!info.mainPane) items.push({ label: 'Auto-scale pane', action: () => chart.autoScale(indicatorUid) });
+    if (!info.mainPane) {
+      items.push({ label: 'Auto-scale pane', action: () => chart.autoScale(indicatorUid) });
+    }
     items.push('separator');
   }
   if (BOXED.has(pane.settings.chartType)) {
@@ -2064,7 +2423,9 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
     action: () => {
       settings.countdown = !settings.countdown;
       persist();
-      for (const p of panes) p.setCountdown(settings.countdown);
+      for (const p of panes) {
+        p.setCountdown(settings.countdown);
+      }
     },
   });
   if (parseSymbol(pane.symbol).market === 'us') {
@@ -2074,12 +2435,16 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
       action: () => {
         settings.events = !settings.events;
         persist();
-        for (const p of panes) p.setEventsShown(settings.events);
+        for (const p of panes) {
+          p.setEventsShown(settings.events);
+        }
       },
     });
   }
   items.push(fontItem());
-  if (panes.length > 1) items.push({ label: 'Close chart', action: () => closePane(pane) });
+  if (panes.length > 1) {
+    items.push({ label: 'Close chart', action: () => closePane(pane) });
+  }
   items.push({ label: 'Command palette…', hint: 'Ctrl+K', action: () => void palette.use((p) => p.open()) });
   items.push({ label: 'Keyboard shortcuts', hint: '?', action: () => shortcutsEl.showModal() });
   items.push(...installItems());
@@ -2115,12 +2480,16 @@ function paletteCommands(query: string): Command[] {
   const out: Command[] = [];
   const add = (group: string, label: string, run: () => void, hint?: string, keywords?: string, alias?: string) =>
     out.push({ group, label, run, hint, keywords, alias });
-  if (query) add('Symbol', `Search symbols for “${query}”`, () => search.open(selectSymbol, query.toUpperCase()));
+  if (query) {
+    add('Symbol', `Search symbols for “${query}”`, () => search.open(selectSymbol, query.toUpperCase()));
+  }
   for (const symbol of new Set(settings.watchlists.flatMap((l) => l.symbols))) {
     add('Symbol', parseSymbol(symbol).ticker, () => selectSymbol(symbol), undefined, symbol);
   }
   for (const [, list] of INTERVAL_PRESETS) {
-    for (const iv of list) add('Interval', intervalName(iv), () => setPaneInterval(pane, iv), intervalLabel(iv), iv, iv.toLowerCase());
+    for (const iv of list) {
+      add('Interval', intervalName(iv), () => setPaneInterval(pane, iv), intervalLabel(iv), iv, iv.toLowerCase());
+    }
   }
   for (const o of chartTypeEl.options) {
     add('Chart type', o.text, () => {
@@ -2134,12 +2503,20 @@ function paletteCommands(query: string): Command[] {
     add('Add indicator', def.name, addIt, undefined, `${def.group} ${def.author ?? ''}`, def.id);
   }
   for (const group of GROUPS) {
-    for (const [tool, info] of Object.entries(TOOL_GROUPS[group]) as [Tool, ToolInfo][]) add('Draw', info.label, () => selectTool(tool), info.key);
+    for (const [tool, info] of Object.entries(TOOL_GROUPS[group]) as [Tool, ToolInfo][]) {
+      add('Draw', info.label, () => selectTool(tool), info.key);
+    }
   }
   add('Draw', 'Long position', () => selectTool('long'), 'Alt+L');
   add('Draw', 'Short position', () => selectTool('short'), 'Alt+K');
-  for (const l of savedLayouts) add('Layout', `Open ${l.name}`, () => openLayout(l));
-  for (const [, list] of LAYOUT_ROWS) for (const layout of list) add('Layout', LAYOUTS[layout].label, () => setLayout(layout));
+  for (const l of savedLayouts) {
+    add('Layout', `Open ${l.name}`, () => openLayout(l));
+  }
+  for (const [, list] of LAYOUT_ROWS) {
+    for (const layout of list) {
+      add('Layout', LAYOUTS[layout].label, () => setLayout(layout));
+    }
+  }
   const tab = (name: string, pane: string) =>
     add('Show', name, () => {
       setSidebar(true);
@@ -2168,7 +2545,9 @@ function paletteCommands(query: string): Command[] {
   add('App', 'Back up everything…', () => backUp());
   add('App', 'Restore from backup…', () => pickBackup());
   add('App', 'Keyboard shortcuts', () => shortcutsEl.showModal(), '?');
-  if (installPrompt) add('App', 'Install tickr app…', installApp);
+  if (installPrompt) {
+    add('App', 'Install tickr app…', installApp);
+  }
   return out;
 }
 
@@ -2183,7 +2562,9 @@ window.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
     e.preventDefault();
     void loadScripts();
-    if (!palette.current?.isOpen) void palette.use((p) => p.open());
+    if (!palette.current?.isOpen) {
+      void palette.use((p) => p.open());
+    }
     return;
   }
   if (pane.replay.active && e.shiftKey && e.key === 'ArrowRight') {
@@ -2222,8 +2603,12 @@ window.addEventListener('keydown', (e) => {
   ) {
     return;
   }
-  if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA') return;
+  if (e.ctrlKey || e.metaKey || e.altKey) {
+    return;
+  }
+  if (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA') {
+    return;
+  }
   if (e.key === '/') {
     e.preventDefault();
     openIndicators();
@@ -2243,7 +2628,9 @@ document.documentElement.dataset.theme = settings.theme;
 applySidebar();
 applyFont();
 buildPanes();
-if (linkedSymbol && !linkedSymbol.includes(':')) void openLinkedTicker(linkedSymbol);
+if (linkedSymbol && !linkedSymbol.includes(':')) {
+  void openLinkedTicker(linkedSymbol);
+}
 applyMagnet();
 setDrawingsVisible(!settings.drawingsHidden);
 const alertsStarted = alertSync.start();
@@ -2251,7 +2638,9 @@ void listAlerts.start();
 const paperStarted = paperClient.start();
 // Registered up front, not only for push, so the browser offers to install tickr as an app.
 void navigator.serviceWorker?.register('/sw.js').catch(() => {});
-if (panes.some((p) => usesScripts(p.settings.indicators))) void loadScripts();
+if (panes.some((p) => usesScripts(p.settings.indicators))) {
+  void loadScripts();
+}
 void Promise.all([alertsStarted, paperStarted]).then(finishRestore);
 // Symbol search and drawing code are what most visits need next, so they load as soon as the browser is idle.
 const idle = window.requestIdleCallback ?? ((fn: () => void) => setTimeout(fn, 1500));

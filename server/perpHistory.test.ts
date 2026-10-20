@@ -14,9 +14,13 @@ function fake(statuses: number[] = []) {
     const req = JSON.parse(String(init.body)).req;
     calls.push(req);
     const status = statuses.shift() ?? 200;
-    if (status !== 200) return new Response('', { status });
+    if (status !== 200) {
+      return new Response('', { status });
+    }
     const rows = [];
-    for (let t = Math.ceil(req.startTime / HOUR) * HOUR; t <= req.endTime; t += HOUR) rows.push({ t, o: '1', h: '2', l: '0.5', c: '1.5', v: '3' });
+    for (let t = Math.ceil(req.startTime / HOUR) * HOUR; t <= req.endTime; t += HOUR) {
+      rows.push({ t, o: '1', h: '2', l: '0.5', c: '1.5', v: '3' });
+    }
     return new Response(JSON.stringify(rows));
   }) as unknown as typeof fetch;
   const sleep = async (ms: number) => {

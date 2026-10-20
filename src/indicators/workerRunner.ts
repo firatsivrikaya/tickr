@@ -13,7 +13,9 @@ let shared: ScriptChannel | null = null;
 
 // One worker for every script on every chart, started with the first one.
 function workerChannel(): ScriptChannel {
-  if (shared) return shared;
+  if (shared) {
+    return shared;
+  }
   const worker = new Worker(new URL('../pine/worker.ts', import.meta.url), { type: 'module' });
   const listeners = new Map<number, (out: StudyOutput) => void>();
   let next = 0;
@@ -124,10 +126,14 @@ export class WorkerRunner {
       this.tipBusy = false;
       const next = this.nextTip;
       this.nextTip = null;
-      if (next) this.tip(next);
+      if (next) {
+        this.tip(next);
+      }
     }
     // Answers to messages sent before the latest restart are about bars the chart no longer has.
-    if (!this.ready && !out.full) return;
+    if (!this.ready && !out.full) {
+      return;
+    }
     this.series.forEach((s, k) => {
       const values = out.values[k] ?? [];
       const colors = out.colors[k];
@@ -137,10 +143,14 @@ export class WorkerRunner {
         return;
       }
       s.values.length = out.length;
-      for (let i = 0; i < values.length; i++) s.values[out.from + i] = values[i];
+      for (let i = 0; i < values.length; i++) {
+        s.values[out.from + i] = values[i];
+      }
       if (colors) {
         s.colors ??= [];
-        for (let i = 0; i < colors.length; i++) s.colors[out.from + i] = colors[i];
+        for (let i = 0; i < colors.length; i++) {
+          s.colors[out.from + i] = colors[i];
+        }
       }
     });
     this.markers = out.full ? out.markers : out.markers.length ? [...this.markers, ...out.markers] : this.markers;

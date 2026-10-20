@@ -9,7 +9,9 @@ const calm = Array.from({ length: 10 }, () => candle(100, 101.5, 99, 101));
 function last(candles: Candle[]) {
   const p = new CandlePatterns(['piercing', 'stars']);
   let hits = p.step(candles[0], true);
-  for (const c of candles.slice(1)) hits = p.step(c, true);
+  for (const c of candles.slice(1)) {
+    hits = p.step(c, true);
+  }
   return hits.map((h) => `${h.name} ${h.side}`);
 }
 
@@ -21,7 +23,9 @@ describe('candlestick patterns', () => {
 
   it('previews the forming candle without counting it', () => {
     const p = new CandlePatterns(['piercing']);
-    for (const c of [...calm, candle(104, 104.5, 99.5, 100)]) p.step(c, true);
+    for (const c of [...calm, candle(104, 104.5, 99.5, 100)]) {
+      p.step(c, true);
+    }
     expect(p.step(candle(99, 103.5, 98.5, 103), false)).toHaveLength(1);
     expect(p.step(candle(99, 100, 98.5, 99.5), false)).toHaveLength(0);
   });

@@ -55,8 +55,12 @@ function merge(parts: Iterable<Candle>, time: number): Candle | null {
   let low = Infinity;
   let volume = 0;
   for (const c of parts) {
-    if (!first || c.time < first.time) first = c;
-    if (!last || c.time > last.time) last = c;
+    if (!first || c.time < first.time) {
+      first = c;
+    }
+    if (!last || c.time > last.time) {
+      last = c;
+    }
     high = Math.max(high, c.high);
     low = Math.min(low, c.low);
     volume += c.volume;
@@ -87,7 +91,9 @@ export class ResamplingFeed implements DataFeed {
 
   private baseFor(interval: Interval) {
     const base = baseInterval(interval, this.profile.natives);
-    if (!base) throw new FeedError('not-found', `${intervalLabel(interval)} bars aren't available for this market.`);
+    if (!base) {
+      throw new FeedError('not-found', `${intervalLabel(interval)} bars aren't available for this market.`);
+    }
     return base;
   }
 
@@ -98,9 +104,13 @@ export class ResamplingFeed implements DataFeed {
   private async regularBaseFor(symbol: string, interval: Interval, around: number) {
     const recent = await this.inner.sessions!(symbol, around - 14 * DAY, around + DAY);
     const session = recent?.[recent.length - 1];
-    if (!session) throw new FeedError('unavailable', 'The trading calendar is unavailable right now.');
+    if (!session) {
+      throw new FeedError('unavailable', 'The trading calendar is unavailable right now.');
+    }
     const base = regularBase(interval, this.profile.natives, session.open - this.profile.calendar.dayStart(session.open));
-    if (!base) throw new FeedError('not-found', `${intervalLabel(interval)} regular-hours bars aren't available for this market.`);
+    if (!base) {
+      throw new FeedError('not-found', `${intervalLabel(interval)} regular-hours bars aren't available for this market.`);
+    }
     return base;
   }
 
@@ -110,11 +120,15 @@ export class ResamplingFeed implements DataFeed {
     const base = await this.regularBaseFor(symbol, interval, opts.endTime ?? Date.now());
     const factor = Math.max(1, Math.round(ms / intervalMs(base)));
     const { rows, exhausted } = await this.fetchBase(symbol, base, (limit + 1) * factor, opts);
-    if (rows.length === 0) return [];
+    if (rows.length === 0) {
+      return [];
+    }
     const sessions = (await this.inner.sessions!(symbol, rows[0].time - DAY, rows[rows.length - 1].time + DAY)) ?? [];
     let bars = resampleRegular(rows, ms, sessions);
     const firstRegular = rows.find((r) => !Number.isNaN(sessionBucket(r.time, ms, sessions)));
-    if (!exhausted && bars.length && firstRegular && bars[0].time < firstRegular.time) bars = bars.slice(1);
+    if (!exhausted && bars.length && firstRegular && bars[0].time < firstRegular.time) {
+      bars = bars.slice(1);
+    }
     const forming = bars[bars.length - 1];
     if (opts.endTime === undefined && forming) {
       const parts = rows.filter((r) => sessionBucket(r.time, ms, sessions) === forming.time);
@@ -124,7 +138,9 @@ export class ResamplingFeed implements DataFeed {
   }
 
   async fetchCandles(symbol: string, interval: Interval, opts: CandleRequest = {}) {
-    if (this.regularHours(interval, opts)) return this.fetchRegular(symbol, interval, opts);
+    if (this.regularHours(interval, opts)) {
+      return this.fetchRegular(symbol, interval, opts);
+    }
     const base = this.baseFor(interval);
     if (base === interval) {
       return this.inner.fetchCandles(symbol, interval, { endTime: opts.endTime, limit: opts.limit, background: opts.background });
@@ -135,7 +151,9 @@ export class ResamplingFeed implements DataFeed {
     const { rows, exhausted } = await this.fetchBase(symbol, base, (limit + 1) * factor, opts);
     let bars = resample(rows, interval, calendar);
     // The oldest bucket is cut off at the page boundary unless it starts exactly there or nothing older exists.
-    if (!exhausted && bars.length && bars[0].time < rows[0].time) bars = bars.slice(1);
+    if (!exhausted && bars.length && bars[0].time < rows[0].time) {
+      bars = bars.slice(1);
+    }
     const forming = bars[bars.length - 1];
     if (opts.endTime === undefined && forming) {
       this.formingParts.set(`${symbol}|${interval}`, { rows: rows.filter((r) => r.time >= forming.time), base });
@@ -152,13 +170,19 @@ export class ResamplingFeed implements DataFeed {
     const wanted = Math.min(needed, MAX_ROWS);
     const pages = Math.ceil(wanted / page);
     const first = await this.inner.fetchCandles(symbol, base, { endTime, limit: pages === 1 ? wanted : page, background });
-    if (first.length === 0) return { rows: first, exhausted: true };
-    if (pages === 1) return { rows: first, exhausted: false };
+    if (first.length === 0) {
+      return { rows: first, exhausted: true };
+    }
+    if (pages === 1) {
+      return { rows: first, exhausted: false };
+    }
     if (first.length < page) {
       let rows = first;
       for (let p = 1; p < pages; p++) {
         const older = await this.inner.fetchCandles(symbol, base, { endTime: rows[0].time - 1, limit: page, background });
-        if (older.length === 0) return { rows, exhausted: true };
+        if (older.length === 0) {
+          return { rows, exhausted: true };
+        }
         rows = older.concat(rows);
       }
       return { rows, exhausted: false };
@@ -182,9 +206,13 @@ export class ResamplingFeed implements DataFeed {
     seed?: Candle,
     request?: Pick<CandleRequest, 'regularHours'>,
   ) {
-    if (this.regularHours(interval, request)) return this.subscribeRegular(symbol, interval, onCandle, onState, seed);
+    if (this.regularHours(interval, request)) {
+      return this.subscribeRegular(symbol, interval, onCandle, onState, seed);
+    }
     const base = baseInterval(interval, this.profile.natives);
-    if (!base) return () => {};
+    if (!base) {
+      return () => {};
+    }
     if (base === interval || this.profile.liveAnyInterval) {
       return this.inner.subscribeCandles(symbol, interval, onCandle, onState, seed);
     }
@@ -216,7 +244,9 @@ export class ResamplingFeed implements DataFeed {
     let closed = false;
     let unsubscribe = () => {};
     const start = (base: Interval) => {
-      if (closed) return;
+      if (closed) {
+        return;
+      }
       unsubscribe = this.followBase({
         symbol,
         base,
@@ -226,7 +256,9 @@ export class ResamplingFeed implements DataFeed {
         prepare: async () => {
           const now = Date.now();
           const fresh = await this.inner.sessions!(symbol, now - 3 * DAY, now + 30 * DAY);
-          if (fresh?.length) sessions = fresh;
+          if (fresh?.length) {
+            sessions = fresh;
+          }
         },
         cached: cached?.rows,
         onCandle,
@@ -234,8 +266,11 @@ export class ResamplingFeed implements DataFeed {
         seed,
       });
     };
-    if (cached) start(cached.base);
-    else void this.regularBaseFor(symbol, interval, Date.now()).then(start, () => {});
+    if (cached) {
+      start(cached.base);
+    } else {
+      void this.regularBaseFor(symbol, interval, Date.now()).then(start, () => {});
+    }
     return () => {
       closed = true;
       unsubscribe();
@@ -263,7 +298,9 @@ export class ResamplingFeed implements DataFeed {
 
     const add = (c: Candle) => {
       const start = o.bucketOf(c.time);
-      if (Number.isNaN(start) || start < bucket) return false;
+      if (Number.isNaN(start) || start < bucket) {
+        return false;
+      }
       if (start > bucket) {
         parts.clear();
         bucket = start;
@@ -273,7 +310,9 @@ export class ResamplingFeed implements DataFeed {
     };
     const emit = () => {
       const bar = merge(parts.values(), bucket);
-      if (bar) o.onCandle(bar);
+      if (bar) {
+        o.onCandle(bar);
+      }
     };
     // Rebuilds the forming bar from the provider's own history: on start, and after a reconnect, when base bars
     // that closed while we were offline would otherwise be missing or stale. Stream updates that arrive meanwhile
@@ -282,10 +321,14 @@ export class ResamplingFeed implements DataFeed {
       try {
         await o.prepare?.();
         const recent = await this.inner.fetchCandles(o.symbol, o.base, { limit: Math.min(PAGE, o.factor) });
-        if (closed) return;
+        if (closed) {
+          return;
+        }
         recent.forEach(add);
       } catch {
-        if (closed) return;
+        if (closed) {
+          return;
+        }
       }
       synced = true;
       pending.splice(0).forEach(add);
@@ -295,7 +338,9 @@ export class ResamplingFeed implements DataFeed {
     if (o.seed && o.cached?.length && o.bucketOf(o.cached[0].time) === o.seed.time) {
       o.cached.forEach(add);
       synced = true;
-      if (o.prepare) void o.prepare().catch(() => {});
+      if (o.prepare) {
+        void o.prepare().catch(() => {});
+      }
     } else {
       void sync();
     }
@@ -304,12 +349,17 @@ export class ResamplingFeed implements DataFeed {
       o.symbol,
       o.base,
       (c) => {
-        if (!synced) pending.push(c);
-        else if (add(c)) emit();
+        if (!synced) {
+          pending.push(c);
+        } else if (add(c)) {
+          emit();
+        }
       },
       (state) => {
         o.onState?.(state);
-        if (state !== 'open') return;
+        if (state !== 'open') {
+          return;
+        }
         if (wasOpen) {
           synced = false;
           void sync();

@@ -129,7 +129,9 @@ const plain = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 // "s&p", "sp500", "us100" and "nasdaq" all find what people mean.
 export function searchIndices(query: string): SymbolInfo[] {
   const q = plain(query);
-  if (!q) return [];
+  if (!q) {
+    return [];
+  }
   const keys = (i: IndexInfo) => [i.ticker, i.alias, i.name, ...i.name.split(' '), ...(i.keywords ?? [])].map(plain);
   return INDICES.filter((i) => keys(i).some((k) => k.startsWith(q))).map(indexSymbol);
 }

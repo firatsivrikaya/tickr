@@ -25,10 +25,16 @@ export class ServerIndexFeed implements DataFeed {
 
   async fetchCandles(symbol: string, interval: Interval, opts: CandleRequest = {}) {
     const params = new URLSearchParams({ symbol: tickerOf(symbol), interval, limit: String(opts.limit ?? 1000) });
-    if (opts.endTime !== undefined) params.set('end', String(opts.endTime));
-    if (opts.background) params.set('background', '1');
+    if (opts.endTime !== undefined) {
+      params.set('end', String(opts.endTime));
+    }
+    if (opts.background) {
+      params.set('background', '1');
+    }
     const res = await fetch(`${this.base}/bars?${params}`);
-    if (res.status === 204) throw new FeedError('busy', 'Skipped while index data is busy.');
+    if (res.status === 204) {
+      throw new FeedError('busy', 'Skipped while index data is busy.');
+    }
     if (!res.ok) {
       const body = (await res.json().catch(() => null)) as { error?: string } | null;
       const kind = res.status === 400 || res.status === 404 ? 'not-found' : 'unavailable';
@@ -47,19 +53,25 @@ export class ServerIndexFeed implements DataFeed {
     const ticker = tickerOf(symbol);
     return this.stream([`${ticker}@${interval}`], 'index-candles', onState, (list: WireIndexCandle[]) => {
       for (const b of list) {
-        if (b.s !== ticker || b.i !== interval) continue;
+        if (b.s !== ticker || b.i !== interval) {
+          continue;
+        }
         onCandle({ time: b.t, open: b.o, high: b.h, low: b.l, close: b.c, volume: b.v });
       }
     });
   }
 
   subscribeTickers(symbols: string[], onTick: (t: Ticker) => void) {
-    if (symbols.length === 0) return () => {};
+    if (symbols.length === 0) {
+      return () => {};
+    }
     const ids = new Map(symbols.map((id) => [tickerOf(id), id]));
     return this.stream([...ids.keys()], 'index-quotes', undefined, (quotes: WireQuote[]) => {
       for (const q of quotes) {
         const id = ids.get(q.s);
-        if (id) onTick(quoteTicker(id, q));
+        if (id) {
+          onTick(quoteTicker(id, q));
+        }
       }
     });
   }
@@ -101,11 +113,15 @@ class DeferredFeed implements DataFeed {
   }
 
   private later(start: (feed: DataFeed) => () => void) {
-    if (this.feed) return start(this.feed);
+    if (this.feed) {
+      return start(this.feed);
+    }
     let stop: (() => void) | null = null;
     let closed = false;
     void this.ready().then((feed) => {
-      if (!closed) stop = start(feed);
+      if (!closed) {
+        stop = start(feed);
+      }
     });
     return () => {
       closed = true;

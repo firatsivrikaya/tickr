@@ -33,12 +33,18 @@ export async function updateEnvFile(path: string, values: Record<string, string 
     .filter((line, i, all) => i < all.length - 1 || line !== '')
     .flatMap((line) => {
       const key = /^\s*([A-Z0-9_]+)\s*=/.exec(line)?.[1];
-      if (!key || !pending.has(key)) return [line];
+      if (!key || !pending.has(key)) {
+        return [line];
+      }
       const value = pending.get(key);
       pending.delete(key);
       return value === null || value === undefined ? [] : [`${key}=${value}`];
     });
-  for (const [key, value] of pending) if (value !== null) lines.push(`${key}=${value}`);
+  for (const [key, value] of pending) {
+    if (value !== null) {
+      lines.push(`${key}=${value}`);
+    }
+  }
   await writeFile(path, lines.length ? `${lines.join('\n')}\n` : '', { mode: 0o600 });
   await chmod(path, 0o600);
 }
@@ -47,7 +53,9 @@ async function tradingUrlFor(keyId: string, secret: string) {
   const headers = { 'APCA-API-KEY-ID': keyId, 'APCA-API-SECRET-KEY': secret };
   for (const base of TRADING_URLS) {
     const res = await fetch(`${base}/v2/account`, { headers }).catch(() => null);
-    if (res?.ok) return base;
+    if (res?.ok) {
+      return base;
+    }
   }
   throw new HttpError(400, 'Alpaca rejected these keys. Check that you copied both the key ID and the secret key.');
 }
@@ -58,16 +66,24 @@ export function createKeysApi(
   apply: (config: StockConfig | null) => void,
 ): Handler {
   return async (req, res) => {
-    if (new URL(req.url ?? '/', 'http://localhost').pathname !== '/api/us/keys') return false;
+    if (new URL(req.url ?? '/', 'http://localhost').pathname !== '/api/us/keys') {
+      return false;
+    }
     try {
-      if (!isLocalRequest(req)) throw new HttpError(403, 'API keys can only be changed from the computer running tickr.');
+      if (!isLocalRequest(req)) {
+        throw new HttpError(403, 'API keys can only be changed from the computer running tickr.');
+      }
       if (req.method === 'DELETE') {
         await updateEnvFile(envFile, { ALPACA_KEY_ID: null, ALPACA_SECRET_KEY: null, ALPACA_TRADING_URL: null });
         apply(null);
         return sendJson(res, 200, { configured: false });
       }
-      if (req.method !== 'POST') throw new HttpError(405, 'Method not allowed');
-      if (!(req.headers['content-type'] ?? '').startsWith('application/json')) throw new HttpError(415, 'Expected JSON');
+      if (req.method !== 'POST') {
+        throw new HttpError(405, 'Method not allowed');
+      }
+      if (!(req.headers['content-type'] ?? '').startsWith('application/json')) {
+        throw new HttpError(415, 'Expected JSON');
+      }
       const body = (await readJson(req)) as { keyId?: unknown; secret?: unknown };
       const keyId = typeof body.keyId === 'string' ? body.keyId.trim() : '';
       const secret = typeof body.secret === 'string' ? body.secret.trim() : '';

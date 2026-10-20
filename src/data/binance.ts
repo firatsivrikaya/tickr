@@ -44,7 +44,9 @@ export class BinanceFeed implements DataFeed {
 
   async fetchCandles(symbol: string, interval: Interval, opts: { endTime?: number; limit?: number } = {}) {
     const params = new URLSearchParams({ symbol: tickerOf(symbol), interval, limit: String(opts.limit ?? 1000) });
-    if (opts.endTime !== undefined) params.set('endTime', String(opts.endTime));
+    if (opts.endTime !== undefined) {
+      params.set('endTime', String(opts.endTime));
+    }
     const res = await fetch(`${REST}/klines?${params}`);
     if (!res.ok) {
       const body = (await res.json().catch(() => null)) as { msg?: string } | null;
@@ -74,11 +76,15 @@ export class BinanceFeed implements DataFeed {
 
   subscribeTickers(symbols: string[], onTick: (t: Ticker) => void) {
     const pairs = symbols.map(tickerOf);
-    if (pairs.length === 0) return () => {};
+    if (pairs.length === 0) {
+      return () => {};
+    }
     let closed = false;
     void this.snapshot(pairs)
       .then((tickers) => {
-        if (!closed) tickers.forEach(onTick);
+        if (!closed) {
+          tickers.forEach(onTick);
+        }
       })
       .catch(() => {});
     const sockets = pairs.map((pair) =>
@@ -91,7 +97,9 @@ export class BinanceFeed implements DataFeed {
   }
 
   screen(market: Market, onRows: ScreenerListener, onState?: (s: ConnectionState) => void) {
-    if (market !== 'crypto') return null;
+    if (market !== 'crypto') {
+      return null;
+    }
     const load = () =>
       import('./binanceScreener.ts').then(({ startBinanceScreener }) => startBinanceScreener.bind(null, { fetch: (url) => fetch(url), stream, rest: REST }));
     return startLoaded(load, onRows, onState);
@@ -125,14 +133,18 @@ export class BinanceFeed implements DataFeed {
 
   private async listPairs() {
     const res = await fetch(`${REST}/ticker/price`);
-    if (!res.ok) throw new Error(`Binance ${res.status}`);
+    if (!res.ok) {
+      throw new Error(`Binance ${res.status}`);
+    }
     const rows = (await res.json()) as { symbol: string }[];
     return rows.map((r) => r.symbol).sort();
   }
 
   private async snapshot(pairs: string[]) {
     const res = await fetch(`${REST}/ticker/24hr?symbols=${encodeURIComponent(JSON.stringify(pairs))}`);
-    if (!res.ok) throw new Error(`Binance ${res.status}`);
+    if (!res.ok) {
+      throw new Error(`Binance ${res.status}`);
+    }
     const rows = (await res.json()) as { symbol: string; lastPrice: string; openPrice: string }[];
     return rows.map((r) => ticker(r.symbol, +r.lastPrice, +r.openPrice));
   }

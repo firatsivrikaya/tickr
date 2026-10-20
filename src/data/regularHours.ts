@@ -17,11 +17,16 @@ export function sessionBucket(t: number, ms: number, sessions: TradingSession[])
   let hi = sessions.length;
   while (lo < hi) {
     const mid = (lo + hi) >> 1;
-    if (sessions[mid].close <= t) lo = mid + 1;
-    else hi = mid;
+    if (sessions[mid].close <= t) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
   }
   const s = sessions[lo];
-  if (!s || t < s.open) return NaN;
+  if (!s || t < s.open) {
+    return NaN;
+  }
   return s.open + Math.floor((t - s.open) / ms) * ms;
 }
 
@@ -32,7 +37,9 @@ export function resampleRegular(base: Candle[], ms: number, sessions: TradingSes
   let bar: Candle | null = null;
   for (const c of base) {
     const start = sessionBucket(c.time, ms, sessions);
-    if (Number.isNaN(start)) continue;
+    if (Number.isNaN(start)) {
+      continue;
+    }
     if (bar && bar.time === start) {
       bar.high = Math.max(bar.high, c.high);
       bar.low = Math.min(bar.low, c.low);

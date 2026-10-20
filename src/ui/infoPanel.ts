@@ -31,8 +31,12 @@ function savedView(): View {
 
 function ago(t: number, now = Date.now()) {
   const m = Math.max(0, Math.round((now - t) / 60_000));
-  if (m < 60) return `${m}m ago`;
-  if (m < 48 * 60) return `${Math.round(m / 60)}h ago`;
+  if (m < 60) {
+    return `${m}m ago`;
+  }
+  if (m < 48 * 60) {
+    return `${Math.round(m / 60)}h ago`;
+  }
   return new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 
@@ -76,7 +80,9 @@ export class InfoPanel {
     this.views = root.querySelector('.if-views')!;
     this.views.addEventListener('click', (e) => {
       const view = (e.target as HTMLElement).closest<HTMLElement>('[data-view]')?.dataset.view as View | undefined;
-      if (!view || view === this.view) return;
+      if (!view || view === this.view) {
+        return;
+      }
       this.view = view;
       try {
         localStorage.setItem(VIEW_KEY, view);
@@ -94,16 +100,22 @@ export class InfoPanel {
       this.price = undefined;
       this.unwatch();
       this.unwatch = this.opts.watch([symbol], (t) => {
-        if (t.symbol !== this.symbol) return;
+        if (t.symbol !== this.symbol) {
+          return;
+        }
         this.price = t.price;
         this.schedule();
       });
-      if (parseSymbol(symbol).market === 'us' && !this.cache.has(symbol)) void this.load(symbol);
+      if (parseSymbol(symbol).market === 'us' && !this.cache.has(symbol)) {
+        void this.load(symbol);
+      }
       this.shownNews = null;
     }
     if (this.view === 'news') {
       const news = this.news.get(symbol);
-      if (!news || (news.status !== 'loading' && Date.now() - news.at > NEWS_FRESH_MS)) void this.loadNews(symbol);
+      if (!news || (news.status !== 'loading' && Date.now() - news.at > NEWS_FRESH_MS)) {
+        void this.loadNews(symbol);
+      }
     }
     this.schedule();
   }
@@ -124,13 +136,17 @@ export class InfoPanel {
     } catch {
       this.cache.set(symbol, { status: 'error', message: 'Fundamentals need the tickr server, which isn’t reachable.' });
     }
-    if (symbol === this.symbol) this.schedule();
+    if (symbol === this.symbol) {
+      this.schedule();
+    }
   }
 
   private async loadNews(symbol: string) {
     const had = this.news.get(symbol);
     // A refresh keeps the stories on screen until the new ones arrive.
-    if (!had || had.status !== 'ok') this.news.set(symbol, { at: Date.now(), status: 'loading' });
+    if (!had || had.status !== 'ok') {
+      this.news.set(symbol, { at: Date.now(), status: 'loading' });
+    }
     let next: NewsState;
     try {
       next = { at: Date.now(), status: 'ok', stories: await this.opts.news(symbol) };
@@ -138,7 +154,9 @@ export class InfoPanel {
       next = had?.status === 'ok' ? { ...had, at: Date.now() } : { at: Date.now(), status: 'error', message: e instanceof Error ? e.message : 'News isn’t reachable right now.' };
     }
     this.news.set(symbol, next);
-    if (symbol === this.symbol) this.schedule();
+    if (symbol === this.symbol) {
+      this.schedule();
+    }
   }
 
   private render() {
@@ -153,14 +171,18 @@ export class InfoPanel {
       b.classList.toggle('active', on);
       b.setAttribute('aria-selected', String(on));
     }
-    if (this.view === 'news') return this.renderNews(ticker);
+    if (this.view === 'news') {
+      return this.renderNews(ticker);
+    }
     this.body.innerHTML = this.overview(market);
   }
 
   // Only redrawn when the stories change, so ticks don't reset the reader's scroll or hover.
   private renderNews(ticker: string) {
     const news = this.news.get(this.symbol) ?? null;
-    if (news === this.shownNews) return;
+    if (news === this.shownNews) {
+      return;
+    }
     this.shownNews = news;
     if (!news || news.status === 'loading') {
       this.body.innerHTML = '<p class="if-note">Loading news…</p>';
@@ -192,10 +214,16 @@ export class InfoPanel {
 
   private overview(market: string) {
     const price = this.price ?? this.opts.chartPrice();
-    if (market !== 'us') return '<p class="if-note">Company figures come from SEC filings, so they are shown for US stocks.</p>';
+    if (market !== 'us') {
+      return '<p class="if-note">Company figures come from SEC filings, so they are shown for US stocks.</p>';
+    }
     const state = this.cache.get(this.symbol);
-    if (!state || state.status === 'loading') return '<p class="if-note">Loading figures from SEC EDGAR…</p>';
-    if (state.status === 'error') return `<p class="if-note">${escapeHtml(state.message)}</p>`;
+    if (!state || state.status === 'loading') {
+      return '<p class="if-note">Loading figures from SEC EDGAR…</p>';
+    }
+    if (state.status === 'error') {
+      return `<p class="if-note">${escapeHtml(state.message)}</p>`;
+    }
     const f = state.data;
     const t = f.ttm;
     const cap = price !== undefined && f.shares ? price * f.shares : null;
@@ -232,7 +260,9 @@ export class InfoPanel {
   // Revenue and net income per quarter as paired bars on one scale, net losses below the line.
   private quarterChart(quarters: Period[]) {
     const shown = quarters.filter((q) => q.revenue !== null || q.netIncome !== null);
-    if (shown.length < 2) return '';
+    if (shown.length < 2) {
+      return '';
+    }
     const values = shown.flatMap((q) => [q.revenue ?? 0, q.netIncome ?? 0]);
     const max = Math.max(...values, 0);
     const min = Math.min(...values, 0);
@@ -248,7 +278,9 @@ export class InfoPanel {
       .map((q, i) => {
         const cx = step * i + step / 2;
         const rect = (v: number | null, x: number, cls: string) => {
-          if (v === null) return '';
+          if (v === null) {
+            return '';
+          }
           const [a, b] = [y(Math.max(v, 0)), y(Math.min(v, 0))];
           return `<rect class="${cls}" x="${x.toFixed(1)}" y="${a.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, b - a).toFixed(1)}" rx="1.5"><title>${quarterName(q.end)}: ${usd(v)}</title></rect>`;
         };
@@ -268,7 +300,9 @@ export class InfoPanel {
   }
 
   private yearTable(years: Period[]) {
-    if (!years.length) return '';
+    if (!years.length) {
+      return '';
+    }
     return (
       '<h4>Fiscal years</h4><table class="if-years"><thead><tr><th>Year ending</th><th>Revenue</th><th>Net income</th><th>EPS</th></tr></thead><tbody>' +
       years

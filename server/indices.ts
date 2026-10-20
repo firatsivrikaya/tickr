@@ -43,8 +43,12 @@ export function streamIndex(stream: HyperliquidStream, interests: string[], send
   let timer: ReturnType<typeof setTimeout> | undefined;
   const flush = () => {
     timer = undefined;
-    if (quotes.size) send('index-quotes', [...quotes.values()]);
-    if (candles.size) send('index-candles', [...candles.values()]);
+    if (quotes.size) {
+      send('index-quotes', [...quotes.values()]);
+    }
+    if (candles.size) {
+      send('index-candles', [...candles.values()]);
+    }
     quotes.clear();
     candles.clear();
   };
@@ -79,7 +83,9 @@ export function parseFred(csv: string): WireBar[] {
     const [date, raw] = line.trim().split(',');
     const c = Number(raw);
     const t = Date.parse(`${date}T00:00:00Z`);
-    if (!raw || raw === '.' || !Number.isFinite(c) || !Number.isFinite(t)) continue;
+    if (!raw || raw === '.' || !Number.isFinite(c) || !Number.isFinite(t)) {
+      continue;
+    }
     const o = Number.isNaN(prev) ? c : prev;
     out.push({ t, o, h: Math.max(o, c), l: Math.min(o, c), c, v: 0 });
     prev = c;
@@ -100,7 +106,9 @@ export class FredRates {
 
   async bars(series: string): Promise<WireBar[]> {
     const cached = this.cache.get(series);
-    if (cached && this.now() - cached.at < FRED_TTL) return cached.bars;
+    if (cached && this.now() - cached.at < FRED_TTL) {
+      return cached.bars;
+    }
     let request = this.pending.get(series);
     if (!request) {
       request = this.load(series).finally(() => this.pending.delete(series));
@@ -109,16 +117,22 @@ export class FredRates {
     try {
       return await request;
     } catch (e) {
-      if (cached) return cached.bars;
+      if (cached) {
+        return cached.bars;
+      }
       throw e;
     }
   }
 
   private async load(series: string) {
     const res = await this.fetchFn(FRED_URL + encodeURIComponent(series));
-    if (!res.ok) throw new HttpError(502, `FRED: ${res.status} ${res.statusText}`);
+    if (!res.ok) {
+      throw new HttpError(502, `FRED: ${res.status} ${res.statusText}`);
+    }
     const bars = parseFred(await res.text());
-    if (bars.length === 0) throw new HttpError(502, 'FRED returned no data');
+    if (bars.length === 0) {
+      throw new HttpError(502, 'FRED returned no data');
+    }
     this.cache.set(series, { at: this.now(), bars });
     return bars;
   }
@@ -136,12 +150,16 @@ export class FredBars implements DataFeed {
 
   private series(symbol: string) {
     const series = indexFred(symbol);
-    if (!series) throw new FeedError('not-found', `No daily series for ${symbol}.`);
+    if (!series) {
+      throw new FeedError('not-found', `No daily series for ${symbol}.`);
+    }
     return series;
   }
 
   async fetchCandles(symbol: string, interval: Interval, opts: CandleRequest = {}) {
-    if (interval !== '1d') throw new FeedError('not-found', 'Only daily values are published for this rate.');
+    if (interval !== '1d') {
+      throw new FeedError('not-found', 'Only daily values are published for this rate.');
+    }
     const end = opts.endTime ?? Infinity;
     const bars = (await this.rates.bars(this.series(symbol))).filter((b) => b.t <= end);
     return bars.slice(-(opts.limit ?? 1000)).map(toCandle);
@@ -158,14 +176,18 @@ export class FredBars implements DataFeed {
     onState?: (s: ConnectionState) => void,
   ) {
     onState?.('open');
-    if (interval !== '1d') return () => {};
+    if (interval !== '1d') {
+      return () => {};
+    }
     let last: WireBar | undefined;
     const poll = () =>
       void this.rates
         .bars(this.series(symbol))
         .then((bars) => {
           const bar = bars[bars.length - 1];
-          if (last && (bar.t !== last.t || bar.c !== last.c)) onCandle(toCandle(bar));
+          if (last && (bar.t !== last.t || bar.c !== last.c)) {
+            onCandle(toCandle(bar));
+          }
           last = bar;
         })
         .catch(() => {});
@@ -186,16 +208,26 @@ export class FredBars implements DataFeed {
 export function createIndexApi(fetchFn?: typeof fetch, rates = new FredRates(fetchFn), history = new PerpHistory(fetchFn)): Handler {
   return async function handle(req, res) {
     const url = new URL(req.url ?? '/', 'http://localhost');
-    if (!url.pathname.startsWith('/api/index/')) return false;
+    if (!url.pathname.startsWith('/api/index/')) {
+      return false;
+    }
     const route = url.pathname.slice('/api/index/'.length);
     try {
-      if (req.method !== 'GET') throw new HttpError(405, 'Method not allowed');
-      if (route === 'status') return sendJson(res, 200, { live: true } satisfies IndexStatus);
+      if (req.method !== 'GET') {
+        throw new HttpError(405, 'Method not allowed');
+      }
+      if (route === 'status') {
+        return sendJson(res, 200, { live: true } satisfies IndexStatus);
+      }
       if (route === 'rates') {
         const series = url.searchParams.get('series') ?? '';
-        if (!FRED_SERIES.has(series)) throw new HttpError(404, 'Unknown series');
+        if (!FRED_SERIES.has(series)) {
+          throw new HttpError(404, 'Unknown series');
+        }
         const end = url.searchParams.has('end') ? Number(url.searchParams.get('end')) : Infinity;
-        if (!Number.isFinite(end) && end !== Infinity) throw new HttpError(400, 'Invalid end');
+        if (!Number.isFinite(end) && end !== Infinity) {
+          throw new HttpError(400, 'Invalid end');
+        }
         const limit = Math.max(1, Math.min(20_000, Number(url.searchParams.get('limit')) || 1000));
         const bars = (await rates.bars(series)).filter((b) => b.t <= end);
         return sendJson(res, 200, bars.slice(-limit));
@@ -203,10 +235,16 @@ export function createIndexApi(fetchFn?: typeof fetch, rates = new FredRates(fet
       if (route === 'bars') {
         const ticker = url.searchParams.get('symbol') ?? '';
         const interval = url.searchParams.get('interval') ?? '';
-        if (!isPerpIndex(ticker)) throw new HttpError(404, 'Unknown index');
-        if (!PERP_PROFILE.natives.includes(interval)) throw new HttpError(400, 'Invalid interval');
+        if (!isPerpIndex(ticker)) {
+          throw new HttpError(404, 'Unknown index');
+        }
+        if (!PERP_PROFILE.natives.includes(interval)) {
+          throw new HttpError(400, 'Invalid interval');
+        }
         const end = url.searchParams.has('end') ? Number(url.searchParams.get('end')) : undefined;
-        if (end !== undefined && !Number.isFinite(end)) throw new HttpError(400, 'Invalid end');
+        if (end !== undefined && !Number.isFinite(end)) {
+          throw new HttpError(400, 'Invalid end');
+        }
         const limit = Math.max(1, Math.min(5000, Number(url.searchParams.get('limit')) || 1000));
         const request = history.candles(ticker, interval, { endTime: end, limit, background: url.searchParams.get('background') === '1' });
         if (!request) {
@@ -258,21 +296,29 @@ export class IndexPrices implements PriceSource {
 
   setSymbols(ids: string[]) {
     const key = [...ids].sort().join(',');
-    if (key === this.key) return;
+    if (key === this.key) {
+      return;
+    }
     this.close();
     this.key = key;
     const etfs = new Map<string, { id: string; scale: number }>();
     for (const id of ids) {
       const etf = indexEtf(id);
       const series = indexFred(id);
-      if (etf) etfs.set(etf.symbol, { id, scale: etf.scale });
-      else if (isPerpIndex(tickerOf(id))) this.stops.push(this.stream.quotes(tickerOf(id), (q) => this.onPrice(id, q.p)));
-      else if (series) this.stops.push(this.pollFred(id, series));
+      if (etf) {
+        etfs.set(etf.symbol, { id, scale: etf.scale });
+      } else if (isPerpIndex(tickerOf(id))) {
+        this.stops.push(this.stream.quotes(tickerOf(id), (q) => this.onPrice(id, q.p)));
+      } else if (series) {
+        this.stops.push(this.pollFred(id, series));
+      }
     }
     if (etfs.size && this.hub) {
       this.etfs = new HubPrices(this.hub, (etfId, price) => {
         const index = etfs.get(etfId);
-        if (index) this.onPrice(index.id, price * index.scale);
+        if (index) {
+          this.onPrice(index.id, price * index.scale);
+        }
       });
       this.etfs.setSymbols([...etfs.keys()]);
     }

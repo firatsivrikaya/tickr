@@ -62,10 +62,14 @@ export function compile(source: string): { ok: true; script: CompiledScript } | 
     runtime = new Runtime(STATIC_CTX);
     program = build(script, runtime);
   } catch (e) {
-    if (e instanceof PineSyntaxError) return { ok: false, errors: [{ line: e.line, column: e.column, message: e.message }] };
+    if (e instanceof PineSyntaxError) {
+      return { ok: false, errors: [{ line: e.line, column: e.column, message: e.message }] };
+    }
     return { ok: false, errors: [{ line: 1, column: 1, message: `Internal error: ${e instanceof Error ? e.message : String(e)}` }] };
   }
-  if (program.errors.length) return { ok: false, errors: program.errors };
+  if (program.errors.length) {
+    return { ok: false, errors: program.errors };
+  }
   const parsed = script;
   return {
     ok: true,
@@ -92,33 +96,51 @@ function numericInput(i: InputSpec): Input {
     const options = i.options.map(String);
     return { key: i.key, label: i.label, value: Math.max(0, at), min: 0, max: options.length - 1, step: 1, options };
   }
-  if (i.type === 'bool') return { key: i.key, label: i.label, value: i.default ? 1 : 0, min: 0, max: 1, step: 1, toggle: true };
+  if (i.type === 'bool') {
+    return { key: i.key, label: i.label, value: i.default ? 1 : 0, min: 0, max: 1, step: 1, toggle: true };
+  }
   if (i.type === 'source') {
     const value = Math.max(0, SOURCE_NAMES.indexOf(i.default as never));
     return { key: i.key, label: i.label, value, min: 0, max: SOURCE_NAMES.length - 1, step: 1, options: [...SOURCE_NAMES] };
   }
   const input: Input = { key: i.key, label: i.label, value: i.default as number };
-  if (i.min !== undefined) input.min = i.min;
-  if (i.max !== undefined) input.max = i.max;
+  if (i.min !== undefined) {
+    input.min = i.min;
+  }
+  if (i.max !== undefined) {
+    input.max = i.max;
+  }
   input.step = i.step ?? (i.type === 'int' ? 1 : undefined);
-  if (input.step === undefined) delete input.step;
+  if (input.step === undefined) {
+    delete input.step;
+  }
   return input;
 }
 
 function inputValue(i: InputSpec, p: Params): unknown {
   const raw = p[i.key];
-  if (!editable(i) || raw === undefined || Number.isNaN(raw)) return i.default;
+  if (!editable(i) || raw === undefined || Number.isNaN(raw)) {
+    return i.default;
+  }
   const pick = <T>(list: readonly T[]) => list[Math.min(list.length - 1, Math.max(0, Math.round(raw)))];
-  if (i.options) return pick(i.options);
-  if (i.type === 'bool') return raw !== 0;
-  if (i.type === 'source') return pick(SOURCE_NAMES);
+  if (i.options) {
+    return pick(i.options);
+  }
+  if (i.type === 'bool') {
+    return raw !== 0;
+  }
+  if (i.type === 'source') {
+    return pick(SOURCE_NAMES);
+  }
   return i.type === 'int' ? Math.round(raw) : raw;
 }
 
 // A plot offset like `offset = -rightBars` is fixed once the inputs are. It is worked out by running the script once,
 // on the compile-time runtime, with those inputs and a bar of na; an offset it can't work out counts as none.
 function seriesFor(program: Program, runtime: Runtime) {
-  if (program.offsets.size === 0) return program.series.map((s) => ({ ...s }));
+  if (program.offsets.size === 0) {
+    return program.series.map((s) => ({ ...s }));
+  }
   return (p: Params) => {
     runtime.setup(
       program.inputs.map((i) => inputValue(i, p)),
@@ -134,7 +156,9 @@ function seriesFor(program: Program, runtime: Runtime) {
     } catch {}
     return program.series.map((s, k) => {
       const offset = program.offsets.get(k);
-      if (!offset) return { ...s };
+      if (!offset) {
+        return { ...s };
+      }
       let v = NaN;
       try {
         v = Math.trunc(Number(offset(frame)));
@@ -161,11 +185,21 @@ function indicatorDef(id: string, script: ReturnType<typeof parse>, program: Pro
     series: seriesFor(program, runtime),
     create: (p, ctx) => createStudy(script, program, p, ctx),
   };
-  if (program.levels.length) def.levels = program.levels.slice();
-  if (program.fills.length) def.fills = program.fills.map((f) => ({ ...f }));
-  if (program.alerts.length) def.alerts = program.alerts.map((a) => ({ ...a }));
-  if (program.barColors !== null) def.barColors = program.barColors;
-  if (program.backgrounds.length) def.backgrounds = program.backgrounds.slice();
+  if (program.levels.length) {
+    def.levels = program.levels.slice();
+  }
+  if (program.fills.length) {
+    def.fills = program.fills.map((f) => ({ ...f }));
+  }
+  if (program.alerts.length) {
+    def.alerts = program.alerts.map((a) => ({ ...a }));
+  }
+  if (program.barColors !== null) {
+    def.barColors = program.barColors;
+  }
+  if (program.backgrounds.length) {
+    def.backgrounds = program.backgrounds.slice();
+  }
   return def;
 }
 
@@ -184,7 +218,9 @@ function instance(script: ReturnType<typeof parse>, meta: Program, p: Params, ct
     program.history,
   );
   rt.secured = new Array<unknown>(program.securities).fill(NA);
-  if (trades && program.strategy) rt.broker = new Broker(program.strategy);
+  if (trades && program.strategy) {
+    rt.broker = new Broker(program.strategy);
+  }
   const root = new Frame(program.layout);
   const broker = rt.broker;
   const markFills = (from: number) => {
@@ -255,7 +291,9 @@ function higherTimeframe(script: ReturnType<typeof parse>, meta: Program, p: Par
       const end = bucketEnd(frame, b);
       closing = end !== null && bar.time + ctx.intervalMs >= end;
     }
-    if (!lookahead && !closing) return confirmed[call];
+    if (!lookahead && !closing) {
+      return confirmed[call];
+    }
     // The developing bar is only read with lookahead or on its closing chart bar, so it is run on demand, once a step.
     if (next) {
       run.run(next, false);

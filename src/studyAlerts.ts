@@ -60,14 +60,22 @@ class Stream {
     this.alerts = alerts;
     const wanted = new Set(alerts.map((a) => studyKey(a.study!)));
     const missing = alerts.some((a) => !this.instances.has(studyKey(a.study!)));
-    for (const key of [...this.instances.keys()]) if (!wanted.has(key)) this.instances.delete(key);
-    if (missing) void this.start();
+    for (const key of [...this.instances.keys()]) {
+      if (!wanted.has(key)) {
+        this.instances.delete(key);
+      }
+    }
+    if (missing) {
+      void this.start();
+    }
   }
 
   value(alert: Alert) {
     const s = alert.study!;
     const inst = this.instances.get(studyKey(s));
-    if (!inst) return NaN;
+    if (!inst) {
+      return NaN;
+    }
     return s.subject < 0 ? this.close.tip : (inst.tip[s.subject] ?? NaN);
   }
 
@@ -94,7 +102,9 @@ class Stream {
     } catch {
       candles = [];
     }
-    if (token !== this.token || this.closed) return;
+    if (token !== this.token || this.closed) {
+      return;
+    }
     if (candles.length < 2) {
       this.timer = setTimeout(() => void this.start(), this.opts.retryMs ?? 30_000);
       return;
@@ -108,7 +118,9 @@ class Stream {
       const s = a.study!;
       const key = studyKey(s);
       const def = (this.opts.resolve ?? builtIn)(s);
-      if (!def || this.instances.has(key)) continue;
+      if (!def || this.instances.has(key)) {
+        continue;
+      }
       const inst: Instance = { study: def.create(s.params, ctx), closed: [], prevClosed: [], tip: [], prevTip: [] };
       for (let i = 0; i < candles.length - 1; i++) {
         inst.prevClosed = inst.closed;
@@ -126,12 +138,18 @@ class Stream {
       this.symbol,
       interval,
       (c) => {
-        if (token === this.token) this.onCandle(c);
+        if (token === this.token) {
+          this.onCandle(c);
+        }
       },
       (state: ConnectionState) => {
-        if (state === 'closed') dropped = true;
+        if (state === 'closed') {
+          dropped = true;
+        }
         // Bars that closed while the connection was down never reach us, so rebuild from history.
-        if (state === 'open' && dropped && token === this.token) void this.start();
+        if (state === 'open' && dropped && token === this.token) {
+          void this.start();
+        }
       },
       this.forming,
       { regularHours: this.regularHours },
@@ -140,7 +158,9 @@ class Stream {
 
   private onCandle(c: Candle) {
     const forming = this.forming;
-    if (forming && c.time < forming.time) return;
+    if (forming && c.time < forming.time) {
+      return;
+    }
     if (forming && c.time > forming.time) {
       for (const inst of this.instances.values()) {
         inst.prevClosed = inst.closed;
@@ -164,10 +184,16 @@ class Stream {
     const now = this.opts.now?.() ?? Date.now();
     for (const alert of this.alerts) {
       const s = alert.study!;
-      if (s.onClose !== barClosed || !alert.active) continue;
-      if (alert.repeat && alert.fired !== undefined && now - alert.fired < REPEAT_COOLDOWN_MS) continue;
+      if (s.onClose !== barClosed || !alert.active) {
+        continue;
+      }
+      if (alert.repeat && alert.fired !== undefined && now - alert.fired < REPEAT_COOLDOWN_MS) {
+        continue;
+      }
       const inst = this.instances.get(studyKey(s));
-      if (!inst) continue;
+      if (!inst) {
+        continue;
+      }
       const [prev, cur] = barClosed ? [inst.prevClosed, inst.closed] : [inst.prevTip, inst.tip];
       const [pricePrev, price] = barClosed ? [this.close.prev, this.close.now] : [this.close.tipPrev, this.close.tip];
       const pick = (values: number[], i: number, close: number) => (i < 0 ? close : (values[i] ?? NaN));
@@ -175,7 +201,9 @@ class Stream {
       const a1 = pick(cur, s.subject, price);
       const b0 = s.target < 0 ? (s.value ?? NaN) : pick(prev, s.target, pricePrev);
       const b1 = s.target < 0 ? (s.value ?? NaN) : pick(cur, s.target, price);
-      if (seriesTriggered(alert.condition, a0, b0, a1, b1)) this.opts.onFire(alert, price, now, a1);
+      if (seriesTriggered(alert.condition, a0, b0, a1, b1)) {
+        this.opts.onFire(alert, price, now, a1);
+      }
     }
   }
 }
@@ -201,12 +229,16 @@ export class StudyAlerts {
   setAlerts(alerts: Alert[]) {
     const groups = new Map<string, Alert[]>();
     for (const a of alerts) {
-      if (!a.study || !a.active || !(this.opts.resolve ?? builtIn)(a.study)) continue;
+      if (!a.study || !a.active || !(this.opts.resolve ?? builtIn)(a.study)) {
+        continue;
+      }
       const key = streamKey(a, a.study);
       groups.set(key, [...(groups.get(key) ?? []), a]);
     }
     for (const [key, stream] of this.streams) {
-      if (groups.has(key)) continue;
+      if (groups.has(key)) {
+        continue;
+      }
       stream.stop();
       this.streams.delete(key);
     }
@@ -222,7 +254,9 @@ export class StudyAlerts {
 
   // The latest value of what an alert watches: its series on the forming bar, or the close for price alerts.
   value(alert: Alert) {
-    if (!alert.study) return NaN;
+    if (!alert.study) {
+      return NaN;
+    }
     return this.streams.get(streamKey(alert, alert.study))?.value(alert) ?? NaN;
   }
 
@@ -230,7 +264,9 @@ export class StudyAlerts {
     const out: Record<string, number> = {};
     for (const a of alerts) {
       const v = this.value(a);
-      if (Number.isFinite(v)) out[a.id] = v;
+      if (Number.isFinite(v)) {
+        out[a.id] = v;
+      }
     }
     return out;
   }
@@ -240,7 +276,9 @@ export class StudyAlerts {
   }
 
   close() {
-    for (const stream of this.streams.values()) stream.stop();
+    for (const stream of this.streams.values()) {
+      stream.stop();
+    }
     this.streams.clear();
   }
 }

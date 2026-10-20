@@ -16,9 +16,15 @@ function earnings({ t, quarter: q }: EarningsRelease): MarketEvent {
   if (q) {
     const month = new Date(`${q.end}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
     lines.push(`Quarter ending ${month}`);
-    if (q.eps !== null) lines.push(`EPS ${q.eps < 0 ? '−' : ''}$${Math.abs(q.eps).toFixed(2)}`);
-    if (q.revenue !== null) lines.push(`Revenue ${money(q.revenue)}`);
-    if (q.netIncome !== null) lines.push(`Net income ${money(q.netIncome)}`);
+    if (q.eps !== null) {
+      lines.push(`EPS ${q.eps < 0 ? '−' : ''}$${Math.abs(q.eps).toFixed(2)}`);
+    }
+    if (q.revenue !== null) {
+      lines.push(`Revenue ${money(q.revenue)}`);
+    }
+    if (q.netIncome !== null) {
+      lines.push(`Net income ${money(q.netIncome)}`);
+    }
   }
   lines.push('From SEC filings');
   return { time: t, kind: 'earnings', lines };

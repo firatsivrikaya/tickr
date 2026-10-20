@@ -431,8 +431,11 @@ plot(request.security(syminfo.tickerid, "15", close))`,
       const k = Math.floor(i / 4);
       const shown = i % 4 === 3 ? k : k - 1;
       expect(c4[i]).toBe(shown >= 0 ? htfClose(shown) : NaN);
-      if (shown >= 1) expect(sma4[i]).toBeCloseTo((htfClose(shown) + htfClose(shown - 1)) / 2, 9);
-      else expect(sma4[i]).toBeNaN();
+      if (shown >= 1) {
+        expect(sma4[i]).toBeCloseTo((htfClose(shown) + htfClose(shown - 1)) / 2, 9);
+      } else {
+        expect(sma4[i]).toBeNaN();
+      }
       expect(prev4[i]).toBe(k >= 1 ? htfClose(k - 1) : NaN);
       const day = Math.floor(i / 24);
       expect(daily[i]).toBe(day >= 1 ? closes[24 * day - 1] : NaN);
@@ -607,7 +610,9 @@ describe('errors', () => {
   it('warn about calls that draw nothing yet', () => {
     const r = compile(`${V5}f = linefill.new(na, na, color.red)\nplotcandle(open, high, low, close)\nplot(close)`);
     expect(r.ok).toBe(true);
-    if (r.ok) expect(r.script.warnings.map((w) => w.line)).toEqual([3, 4]);
+    if (r.ok) {
+      expect(r.script.warnings.map((w) => w.line)).toEqual([3, 4]);
+    }
   });
 
   it('stop a study that fails while running and say where', () => {
@@ -621,7 +626,9 @@ describe('errors', () => {
   it('stop a script that does too much work on one bar, however its loops are nested', () => {
     const errorOn = (body: string) => {
       const study = script(V5 + body).def('w').create({}, ctx) as PineStudy;
-      for (const c of bars.slice(0, 2)) study.step(c, true);
+      for (const c of bars.slice(0, 2)) {
+        study.step(c, true);
+      }
       return study.error?.message;
     };
     expect(errorOn('s = 0\nfor i = 1 to 999\n    for j = 1 to 1000\n        s += 1\nplot(s)')).toBeUndefined();

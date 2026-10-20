@@ -96,19 +96,30 @@ export const CONTINUOUS: TradingClock = { elapsed: (from, to) => to - from };
 // trading day. Outside the calendar it falls back to wall time, so a line still has a level.
 export function sessionClock(sessions: { start: number; end: number }[], daily: boolean): TradingClock {
   const cum = [0];
-  for (const s of sessions) cum.push(cum[cum.length - 1] + (daily ? 1 : s.end - s.start));
+  for (const s of sessions) {
+    cum.push(cum[cum.length - 1] + (daily ? 1 : s.end - s.start));
+  }
   const position = (t: number) => {
-    if (sessions.length === 0) return t;
+    if (sessions.length === 0) {
+      return t;
+    }
     const first = sessions[0];
     const last = sessions[sessions.length - 1];
-    if (t < first.start) return (t - first.start) / (daily ? first.end - first.start : 1);
-    if (t >= last.end) return cum[sessions.length] + (t - last.end) / (daily ? last.end - last.start : 1);
+    if (t < first.start) {
+      return (t - first.start) / (daily ? first.end - first.start : 1);
+    }
+    if (t >= last.end) {
+      return cum[sessions.length] + (t - last.end) / (daily ? last.end - last.start : 1);
+    }
     let lo = 0;
     let hi = sessions.length - 1;
     while (lo < hi) {
       const mid = (lo + hi + 1) >> 1;
-      if (sessions[mid].start <= t) lo = mid;
-      else hi = mid - 1;
+      if (sessions[mid].start <= t) {
+        lo = mid;
+      } else {
+        hi = mid - 1;
+      }
     }
     const s = sessions[lo];
     const into = Math.min(t, s.end) - s.start;
@@ -119,12 +130,20 @@ export function sessionClock(sessions: { start: number; end: number }[], daily: 
 
 export function lineLevel(line: AlertLine, t: number, clock: TradingClock, shift = 0) {
   const span = clock.elapsed(line.t1, line.t2);
-  if (span === 0) return NaN;
+  if (span === 0) {
+    return NaN;
+  }
   const s = clock.elapsed(line.t1, t) / span;
-  if (s < 0 && line.reach !== 'extended') return NaN;
-  if (s > 1 && line.reach === 'segment') return NaN;
+  if (s < 0 && line.reach !== 'extended') {
+    return NaN;
+  }
+  if (s > 1 && line.reach === 'segment') {
+    return NaN;
+  }
   const [a, b] = [line.p1 + shift, line.p2 + shift];
-  if (!line.log) return a + s * (b - a);
+  if (!line.log) {
+    return a + s * (b - a);
+  }
   return a > 0 && b > 0 ? Math.exp(Math.log(a) + s * (Math.log(b) - Math.log(a))) : NaN;
 }
 
@@ -138,26 +157,42 @@ export const ALERT_LOG_LIMIT = 100;
 const SYMBOL_ID = /^[A-Z0-9]{1,12}:[A-Z0-9][A-Z0-9.\-]{0,19}$/;
 
 export function triggered(condition: AlertCondition, level: number, prev: number | undefined, price: number) {
-  if (condition === 'above') return price > level;
-  if (condition === 'below') return price < level;
-  if (prev === undefined) return false;
+  if (condition === 'above') {
+    return price > level;
+  }
+  if (condition === 'below') {
+    return price < level;
+  }
+  if (prev === undefined) {
+    return false;
+  }
   const up = prev < level && price >= level;
   const down = prev > level && price <= level;
-  if (condition === 'crossUp') return up;
-  if (condition === 'crossDown') return down;
+  if (condition === 'crossUp') {
+    return up;
+  }
+  if (condition === 'crossDown') {
+    return down;
+  }
   return up || down;
 }
 
 export function alertTriggered(alert: Alert, prev: number | undefined, price: number, now: number, clock: TradingClock) {
   const { line } = alert;
-  if (!line) return triggered(alert.condition, alert.price, prev, price);
+  if (!line) {
+    return triggered(alert.condition, alert.price, prev, price);
+  }
   const level = lineLevel(line, now, clock);
-  if (!Number.isFinite(level)) return false;
+  if (!Number.isFinite(level)) {
+    return false;
+  }
   if (alert.condition !== 'enterChannel' && alert.condition !== 'exitChannel') {
     return triggered(alert.condition, level, prev, price);
   }
   const other = lineLevel(line, now, clock, line.offset ?? 0);
-  if (prev === undefined || !Number.isFinite(other)) return false;
+  if (prev === undefined || !Number.isFinite(other)) {
+    return false;
+  }
   const [lo, hi] = level < other ? [level, other] : [other, level];
   const was = prev >= lo && prev <= hi;
   const is = price >= lo && price <= hi;
@@ -166,20 +201,34 @@ export function alertTriggered(alert: Alert, prev: number | undefined, price: nu
 
 // Crossing of two moving series: the gap between them changes sign. Touching counts as crossing, as for prices.
 export function seriesTriggered(condition: AlertCondition, a0: number, b0: number, a1: number, b1: number) {
-  if (!Number.isFinite(a1) || !Number.isFinite(b1)) return false;
-  if (condition === 'above') return a1 > b1;
-  if (condition === 'below') return a1 < b1;
-  if (!Number.isFinite(a0) || !Number.isFinite(b0)) return false;
+  if (!Number.isFinite(a1) || !Number.isFinite(b1)) {
+    return false;
+  }
+  if (condition === 'above') {
+    return a1 > b1;
+  }
+  if (condition === 'below') {
+    return a1 < b1;
+  }
+  if (!Number.isFinite(a0) || !Number.isFinite(b0)) {
+    return false;
+  }
   const up = a0 < b0 && a1 >= b1;
   const down = a0 > b0 && a1 <= b1;
-  if (condition === 'crossUp') return up;
-  if (condition === 'crossDown') return down;
+  if (condition === 'crossUp') {
+    return up;
+  }
+  if (condition === 'crossDown') {
+    return down;
+  }
   return condition === 'cross' && (up || down);
 }
 
 // "MACD 12 26 9" already names its MACD series, so only add a series name the label doesn't start with.
 function seriesName(study: AlertStudy, index: number) {
-  if (index < 0 || study.series.length < 2) return study.label;
+  if (index < 0 || study.series.length < 2) {
+    return study.label;
+  }
   const name = study.series[index];
   return study.label.toLowerCase().startsWith(name.toLowerCase()) ? study.label : `${study.label} ${name}`;
 }
@@ -188,20 +237,28 @@ function seriesName(study: AlertStudy, index: number) {
 export const formatLevel = (v: number) => (Number.isInteger(v) ? v.toFixed(2) : String(Number(v.toPrecision(6))));
 
 export function studyTargetText(study: AlertStudy) {
-  if (study.target < 0) return formatLevel(study.value ?? NaN);
+  if (study.target < 0) {
+    return formatLevel(study.value ?? NaN);
+  }
   return study.subject < 0 ? seriesName(study, study.target) : study.series[study.target];
 }
 
 export function describeAlert(alert: Alert, ticker: string, level: string) {
   const verb = CONDITIONS[alert.condition].toLowerCase();
   const { study } = alert;
-  if (study?.script) return `${ticker} ${study.label}: ${study.series[study.subject]}`;
+  if (study?.script) {
+    return `${ticker} ${study.label}: ${study.series[study.subject]}`;
+  }
   if (study) {
     const target = studyTargetText(study);
     return study.subject < 0 ? `${ticker} ${verb} ${target}` : `${ticker} ${seriesName(study, study.subject)} ${verb} ${target}`;
   }
-  if (!alert.line) return `${ticker} ${verb} ${level}`;
-  if (alert.condition === 'enterChannel' || alert.condition === 'exitChannel') return `${ticker} ${verb} ${alert.line.label}`;
+  if (!alert.line) {
+    return `${ticker} ${verb} ${level}`;
+  }
+  if (alert.condition === 'enterChannel' || alert.condition === 'exitChannel') {
+    return `${ticker} ${verb} ${alert.line.label}`;
+  }
   return `${ticker} ${verb} ${alert.line.label} (${level})`;
 }
 
@@ -227,7 +284,9 @@ export function fireAlert(
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
 function isAlertLine(value: unknown): value is AlertLine {
-  if (!value || typeof value !== 'object') return false;
+  if (!value || typeof value !== 'object') {
+    return false;
+  }
   const l = value as Record<string, unknown>;
   return (
     finite(l.t1) &&
@@ -261,7 +320,9 @@ const INTERVAL = /^[1-9]\d{0,5}[smhdwM]$/;
 const index = (v: unknown, max: number): v is number => Number.isInteger(v) && (v as number) >= -1 && (v as number) < max;
 
 function isAlertStudy(value: unknown): value is AlertStudy {
-  if (!value || typeof value !== 'object') return false;
+  if (!value || typeof value !== 'object') {
+    return false;
+  }
   const s = value as Record<string, unknown>;
   const series = s.series;
   if (!Array.isArray(series) || series.length === 0 || series.length > MAX_SERIES || !series.every((n) => typeof n === 'string' && STUDY_TEXT.test(n))) {
@@ -269,7 +330,9 @@ function isAlertStudy(value: unknown): value is AlertStudy {
   }
   const script = s.script === undefined ? STUDY_ID.test(String(s.id)) : SCRIPT_ID.test(String(s.id)) && SCRIPT_HASH.test(String(s.script));
   const params = s.params;
-  if (!params || typeof params !== 'object' || Array.isArray(params)) return false;
+  if (!params || typeof params !== 'object' || Array.isArray(params)) {
+    return false;
+  }
   const entries = Object.entries(params);
   return (
     typeof s.id === 'string' &&
@@ -293,12 +356,20 @@ function isAlertStudy(value: unknown): value is AlertStudy {
 }
 
 export function isAlert(value: unknown): value is Alert {
-  if (!value || typeof value !== 'object') return false;
+  if (!value || typeof value !== 'object') {
+    return false;
+  }
   const a = value as Record<string, unknown>;
   const channel = a.condition === 'enterChannel' || a.condition === 'exitChannel';
-  if (a.line !== undefined && !isAlertLine(a.line)) return false;
-  if (channel && (a.line as AlertLine | undefined)?.offset === undefined) return false;
-  if (a.study !== undefined && (!isAlertStudy(a.study) || channel || a.line !== undefined)) return false;
+  if (a.line !== undefined && !isAlertLine(a.line)) {
+    return false;
+  }
+  if (channel && (a.line as AlertLine | undefined)?.offset === undefined) {
+    return false;
+  }
+  if (a.study !== undefined && (!isAlertStudy(a.study) || channel || a.line !== undefined)) {
+    return false;
+  }
   return (
     typeof a.id === 'string' &&
     a.id.length > 0 &&
@@ -338,10 +409,16 @@ export class AlertEngine {
     const prev = this.last.get(symbol);
     this.last.set(symbol, price);
     for (const alert of alerts) {
-      if (!alert.active || alert.symbol !== symbol || alert.study) continue;
-      if (alert.repeat && alert.fired !== undefined && now - alert.fired < REPEAT_COOLDOWN_MS) continue;
+      if (!alert.active || alert.symbol !== symbol || alert.study) {
+        continue;
+      }
+      if (alert.repeat && alert.fired !== undefined && now - alert.fired < REPEAT_COOLDOWN_MS) {
+        continue;
+      }
       const clock = alert.line ? clockFor(alert) : CONTINUOUS;
-      if (clock && alertTriggered(alert, prev, price, now, clock)) this.onFire(alert, price, now, alertLevel(alert, now, clock));
+      if (clock && alertTriggered(alert, prev, price, now, clock)) {
+        this.onFire(alert, price, now, alertLevel(alert, now, clock));
+      }
     }
   }
 
@@ -374,12 +451,16 @@ export class TradingClocks {
 
   clockFor(alert: Alert, now = Date.now()): TradingClock | null {
     const line = alert.line;
-    if (!line) return CONTINUOUS;
+    if (!line) {
+      return CONTINUOUS;
+    }
     const regular = line.hours === 'regular';
     const key = `${alert.symbol}|${regular}|${!!line.daily}`;
     const need = Math.min(line.t1, line.t2);
     const entry = this.cache.get(key);
-    if (entry && entry.from <= need && entry.to >= now) return entry.clock;
+    if (entry && entry.from <= need && entry.to >= now) {
+      return entry.clock;
+    }
     if (!entry?.loading) {
       const from = need - 4 * WEEK;
       const to = now + 8 * WEEK;
@@ -398,7 +479,9 @@ export class TradingClocks {
         .catch(() => {
           setTimeout(() => {
             const failed = this.cache.get(key);
-            if (failed) failed.loading = false;
+            if (failed) {
+              failed.loading = false;
+            }
           }, 60_000);
         });
     }

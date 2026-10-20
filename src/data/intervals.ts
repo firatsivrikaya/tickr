@@ -30,9 +30,15 @@ function split(interval: Interval): { count: number; unit: Unit } {
 }
 
 const canonical = (count: number, unit: Unit): Interval => {
-  if (unit === 's' && count % 60 === 0) return canonical(count / 60, 'm');
-  if (unit === 'm' && count % 60 === 0) return canonical(count / 60, 'h');
-  if (unit === 'h' && count % 24 === 0) return canonical(count / 24, 'd');
+  if (unit === 's' && count % 60 === 0) {
+    return canonical(count / 60, 'm');
+  }
+  if (unit === 'm' && count % 60 === 0) {
+    return canonical(count / 60, 'h');
+  }
+  if (unit === 'h' && count % 24 === 0) {
+    return canonical(count / 24, 'd');
+  }
   return `${count}${unit}`;
 };
 
@@ -40,12 +46,18 @@ const canonical = (count: number, unit: Unit): Interval => {
 // minutes and uppercase "M" is months, as on most charting platforms.
 export function parseInterval(text: string): Interval | null {
   const match = /^\s*(\d*)\s*([a-z]*)\s*$/i.exec(text);
-  if (!match) return null;
+  if (!match) {
+    return null;
+  }
   const [, digits, suffix] = match;
-  if (!digits && !suffix) return null;
+  if (!digits && !suffix) {
+    return null;
+  }
   const count = digits ? Number(digits) : 1;
   const unit = unitOf(suffix);
-  if (!unit || !Number.isInteger(count) || count < 1 || count > MAX_COUNT[unit]) return null;
+  if (!unit || !Number.isInteger(count) || count < 1 || count > MAX_COUNT[unit]) {
+    return null;
+  }
   return canonical(count, unit);
 }
 
@@ -97,7 +109,9 @@ export function periodStart(t: number, interval: Interval, calendar: Calendar) {
   const { count, unit } = split(interval);
   const ms = count * UNIT_MS[unit];
   if (unit === 's' || unit === 'm' || unit === 'h') {
-    if (ms > DAY) return Math.floor(t / ms) * ms;
+    if (ms > DAY) {
+      return Math.floor(t / ms) * ms;
+    }
     const day = calendar.dayStart(t);
     return day + Math.floor((t - day) / ms) * ms;
   }
@@ -119,10 +133,14 @@ export function periodStart(t: number, interval: Interval, calendar: Calendar) {
 // one-unit native, because providers anchor multi-day natives (e.g. 3-day bars) to dates we can't rely on. Weeks and
 // months fall back to days for providers whose own weekly and monthly bars start on arbitrary dates.
 export function baseInterval(interval: Interval, natives: readonly Interval[]): Interval | null {
-  if (natives.includes(interval)) return interval;
+  if (natives.includes(interval)) {
+    return interval;
+  }
   const { unit } = split(interval);
   if (unit === 'd' || unit === 'w' || unit === 'M') {
-    if (natives.includes(`1${unit}`)) return `1${unit}`;
+    if (natives.includes(`1${unit}`)) {
+      return `1${unit}`;
+    }
     return unit !== 'd' && natives.includes('1d') ? '1d' : null;
   }
   const ms = intervalMs(interval);

@@ -30,19 +30,27 @@ export class BinancePrices implements PriceSource {
   setSymbols(ids: string[]) {
     const pairs = [...new Set(ids.map(tickerOf))].sort();
     const key = pairs.join(',');
-    if (key === this.key) return;
+    if (key === this.key) {
+      return;
+    }
     this.close();
     this.key = key;
-    for (let i = 0; i < pairs.length; i += STREAMS_PER_SOCKET) this.open(pairs.slice(i, i + STREAMS_PER_SOCKET), 0);
+    for (let i = 0; i < pairs.length; i += STREAMS_PER_SOCKET) {
+      this.open(pairs.slice(i, i + STREAMS_PER_SOCKET), 0);
+    }
   }
 
   close() {
     this.key = '';
-    for (const t of this.timers) clearTimeout(t);
+    for (const t of this.timers) {
+      clearTimeout(t);
+    }
     this.timers = [];
     const sockets = this.sockets;
     this.sockets = [];
-    for (const ws of sockets) ws.close();
+    for (const ws of sockets) {
+      ws.close();
+    }
   }
 
   private open(pairs: string[], attempt: number) {
@@ -54,10 +62,14 @@ export class BinancePrices implements PriceSource {
     ws.onmessage = (e) => {
       const msg = JSON.parse(String(e.data)) as MiniTicker;
       const price = Number(msg.data?.c);
-      if (msg.data?.s && Number.isFinite(price)) this.onPrice(symbolId(CRYPTO_EXCHANGE, msg.data.s), price);
+      if (msg.data?.s && Number.isFinite(price)) {
+        this.onPrice(symbolId(CRYPTO_EXCHANGE, msg.data.s), price);
+      }
     };
     ws.onclose = () => {
-      if (!this.sockets.includes(ws)) return;
+      if (!this.sockets.includes(ws)) {
+        return;
+      }
       this.sockets = this.sockets.filter((s) => s !== ws);
       const next = opened ? 0 : attempt + 1;
       this.timers.push(setTimeout(() => this.open(pairs, next), Math.min(60_000, 1000 * 2 ** next)));
@@ -78,19 +90,27 @@ export class HubPrices implements PriceSource {
 
   setSymbols(ids: string[]) {
     const key = [...ids].sort().join(',');
-    if (key === this.key) return;
+    if (key === this.key) {
+      return;
+    }
     this.close();
     this.key = key;
-    if (ids.length === 0) return;
+    if (ids.length === 0) {
+      return;
+    }
     const byTicker = new Map(ids.map((id) => [tickerOf(id), id]));
     const listener: Listener = {
       chart: new Set(),
       watch: new Set(byTicker.keys()),
       send: (event, data) => {
-        if (event !== 'quotes') return;
+        if (event !== 'quotes') {
+          return;
+        }
         for (const q of data as WireQuote[]) {
           const id = byTicker.get(q.s);
-          if (id) this.onPrice(id, q.p);
+          if (id) {
+            this.onPrice(id, q.p);
+          }
         }
       },
     };
@@ -99,7 +119,9 @@ export class HubPrices implements PriceSource {
   }
 
   close() {
-    if (this.listener) this.hub.remove(this.listener);
+    if (this.listener) {
+      this.hub.remove(this.listener);
+    }
     this.listener = null;
     this.key = '';
   }

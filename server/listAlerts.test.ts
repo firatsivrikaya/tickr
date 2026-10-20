@@ -63,7 +63,9 @@ describe('watchlist alerts', () => {
   it('fires "above" rules when they start to hold, not on every bar after', async () => {
     const rule = ruleFor('sma', { length: 3 }, { kind: 'price' }, 'above', { kind: 'plot', plot: 0 });
     const { events, at } = setup({ 'BINANCE:AAA': [10, 10, 10, 9, 9, 12, 13, 14, 15] }, [alert({ rule, symbols: ['BINANCE:AAA'] })]);
-    for (const h of [5, 6, 7, 8]) await at(h);
+    for (const h of [5, 6, 7, 8]) {
+      await at(h);
+    }
     expect(events.map((e) => e.price)).toEqual([12]);
   });
 

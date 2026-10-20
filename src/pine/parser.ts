@@ -48,27 +48,42 @@ class Parser {
   }
 
   private describe(t: Token) {
-    if (t.kind === 'newline') return 'end of line';
-    if (t.kind === 'eof') return 'end of script';
-    if (t.kind === 'indent') return 'indented block';
-    if (t.kind === 'dedent') return 'end of block';
+    if (t.kind === 'newline') {
+      return 'end of line';
+    }
+    if (t.kind === 'eof') {
+      return 'end of script';
+    }
+    if (t.kind === 'indent') {
+      return 'indented block';
+    }
+    if (t.kind === 'dedent') {
+      return 'end of block';
+    }
     return `'${t.text}'`;
   }
 
   private expect(text: string) {
-    if (!this.is(text)) this.fail(`Expected '${text}' but found ${this.describe(this.t)}`);
+    if (!this.is(text)) {
+      this.fail(`Expected '${text}' but found ${this.describe(this.t)}`);
+    }
     return this.next();
   }
 
   private ident() {
-    if (this.t.kind !== 'ident') this.fail(`Expected a name but found ${this.describe(this.t)}`);
+    if (this.t.kind !== 'ident') {
+      this.fail(`Expected a name but found ${this.describe(this.t)}`);
+    }
     return this.next().text;
   }
 
   private endOfStatement() {
     // Older scripts put several statements on one line, separated by commas: `a = 1, b = 2`.
-    if (this.t.kind === 'newline' || (this.t.kind === 'op' && this.t.text === ',')) this.next();
-    else if (this.t.kind !== 'eof' && this.t.kind !== 'dedent') this.fail(`Unexpected ${this.describe(this.t)}`);
+    if (this.t.kind === 'newline' || (this.t.kind === 'op' && this.t.text === ',')) {
+      this.next();
+    } else if (this.t.kind !== 'eof' && this.t.kind !== 'dedent') {
+      this.fail(`Unexpected ${this.describe(this.t)}`);
+    }
   }
 
   script(): Block {
@@ -78,16 +93,22 @@ class Parser {
         this.next();
         continue;
       }
-      if (this.t.kind === 'indent') this.fail('Unexpected indentation');
+      if (this.t.kind === 'indent') {
+        this.fail('Unexpected indentation');
+      }
       body.push(this.statement());
     }
     return body;
   }
 
   private block(): Block {
-    if (this.t.kind !== 'newline') this.fail(`Expected end of line before a block but found ${this.describe(this.t)}`);
+    if (this.t.kind !== 'newline') {
+      this.fail(`Expected end of line before a block but found ${this.describe(this.t)}`);
+    }
     this.next();
-    if (this.kind() !== 'indent') this.fail('Expected an indented block');
+    if (this.kind() !== 'indent') {
+      this.fail('Expected an indented block');
+    }
     this.next();
     const body: Block = [];
     while (this.kind() !== 'dedent' && this.kind() !== 'eof') {
@@ -97,7 +118,9 @@ class Parser {
       }
       body.push(this.statement());
     }
-    if (this.kind() === 'dedent') this.next();
+    if (this.kind() === 'dedent') {
+      this.next();
+    }
     return body;
   }
 
@@ -105,8 +128,12 @@ class Parser {
     const t = this.t;
     const pos = t.pos;
     if (t.kind === 'kw') {
-      if (t.text === 'import') this.fail('Libraries (import) are not supported');
-      if (t.text === 'type' || t.text === 'enum') return this.typeDef(t.text);
+      if (t.text === 'import') {
+        this.fail('Libraries (import) are not supported');
+      }
+      if (t.text === 'type' || t.text === 'enum') {
+        return this.typeDef(t.text);
+      }
       if (t.text === 'method') {
         this.next();
         return { ...this.functionDef(), method: true };
@@ -125,10 +152,16 @@ class Parser {
         return this.declaration(t.text, pos);
       }
     }
-    if (this.is('[') && this.isTupleDecl()) return this.tupleDecl(pos);
+    if (this.is('[') && this.isTupleDecl()) {
+      return this.tupleDecl(pos);
+    }
     if (t.kind === 'ident') {
-      if (this.is('(', 1) && this.isFunctionDef()) return this.functionDef();
-      if (QUALIFIERS.has(t.text) || this.isTypedDecl()) return this.declaration(null, pos);
+      if (this.is('(', 1) && this.isFunctionDef()) {
+        return this.functionDef();
+      }
+      if (QUALIFIERS.has(t.text) || this.isTypedDecl()) {
+        return this.declaration(null, pos);
+      }
       const op = this.peek(1);
       if (op.kind === 'op' && ASSIGN_OPS.has(op.text)) {
         const name = this.next().text;
@@ -148,7 +181,9 @@ class Parser {
       this.next();
       return { kind: 'fieldassign', pos, object: expr.object, field: expr.name, op: op.text as AssignOp, value: this.valueOrBlock() };
     }
-    if (!this.isBlockExpr(expr)) this.endOfStatement();
+    if (!this.isBlockExpr(expr)) {
+      this.endOfStatement();
+    }
     return { kind: 'expr', pos, expr };
   }
 
@@ -156,10 +191,14 @@ class Parser {
   private typeDef(kind: 'type' | 'enum'): Stmt {
     const pos = this.next().pos;
     const name = this.ident();
-    if (this.t.kind !== 'newline') this.fail(`Expected the ${kind === 'type' ? 'fields' : 'members'} of '${name}' on the next lines`);
+    if (this.t.kind !== 'newline') {
+      this.fail(`Expected the ${kind === 'type' ? 'fields' : 'members'} of '${name}' on the next lines`);
+    }
     this.next();
     const fields: FieldDef[] = [];
-    if (this.kind() !== 'indent') this.fail(`Expected the ${kind === 'type' ? 'fields' : 'members'} of '${name}' on indented lines`);
+    if (this.kind() !== 'indent') {
+      this.fail(`Expected the ${kind === 'type' ? 'fields' : 'members'} of '${name}' on indented lines`);
+    }
     this.next();
     while (this.kind() !== 'dedent' && this.kind() !== 'eof') {
       if (this.t.kind === 'newline') {
@@ -167,7 +206,9 @@ class Parser {
         continue;
       }
       const at = this.t.pos;
-      if (kind === 'type') this.skipType();
+      if (kind === 'type') {
+        this.skipType();
+      }
       const field = this.ident();
       let value: Expr | null = null;
       if (this.is('=')) {
@@ -177,14 +218,20 @@ class Parser {
       this.endOfStatement();
       fields.push({ name: field, value, pos: at });
     }
-    if (this.kind() === 'dedent') this.next();
+    if (this.kind() === 'dedent') {
+      this.next();
+    }
     return kind === 'type' ? { kind: 'type', pos, name, fields } : { kind: 'enum', pos, name, members: fields };
   }
 
   // A type in front of a name: `float`, `series int`, `array<float>`, `float[]` or a user-defined type.
   private skipType(): string | undefined {
-    while (this.t.kind === 'ident' && QUALIFIERS.has(this.t.text) && this.peek(1).kind === 'ident') this.next();
-    if (this.t.kind !== 'ident') return undefined;
+    while (this.t.kind === 'ident' && QUALIFIERS.has(this.t.text) && this.peek(1).kind === 'ident') {
+      this.next();
+    }
+    if (this.t.kind !== 'ident') {
+      return undefined;
+    }
     const name = this.t.text;
     if (this.is('<', 1)) {
       this.skipGeneric();
@@ -209,12 +256,16 @@ class Parser {
 
   private valueOrBlock(): Expr {
     const e = this.expressionOrBlock();
-    if (!this.isBlockExpr(e)) this.endOfStatement();
+    if (!this.isBlockExpr(e)) {
+      this.endOfStatement();
+    }
     return e;
   }
 
   private expressionOrBlock(): Expr {
-    if (this.t.kind === 'kw' && BLOCK_STARTS.has(this.t.text)) return this.blockExpr();
+    if (this.t.kind === 'kw' && BLOCK_STARTS.has(this.t.text)) {
+      return this.blockExpr();
+    }
     return this.expression();
   }
 
@@ -222,10 +273,16 @@ class Parser {
     let k = 1;
     while (true) {
       const t = this.peek(k);
-      if (t.kind !== 'ident') return false;
+      if (t.kind !== 'ident') {
+        return false;
+      }
       const sep = this.peek(k + 1);
-      if (sep.kind === 'op' && sep.text === ']') return this.is('=', k + 2);
-      if (!(sep.kind === 'op' && sep.text === ',')) return false;
+      if (sep.kind === 'op' && sep.text === ']') {
+        return this.is('=', k + 2);
+      }
+      if (!(sep.kind === 'op' && sep.text === ',')) {
+        return false;
+      }
       k += 2;
     }
   }
@@ -247,11 +304,17 @@ class Parser {
     let depth = 0;
     while (true) {
       const t = this.peek(k);
-      if (t.kind === 'eof' || t.kind === 'newline') return false;
-      if (t.kind === 'op' && (t.text === '(' || t.text === '[')) depth++;
+      if (t.kind === 'eof' || t.kind === 'newline') {
+        return false;
+      }
+      if (t.kind === 'op' && (t.text === '(' || t.text === '[')) {
+        depth++;
+      }
       if (t.kind === 'op' && (t.text === ')' || t.text === ']')) {
         depth--;
-        if (depth === 0) return this.is('=>', k + 1);
+        if (depth === 0) {
+          return this.is('=>', k + 1);
+        }
       }
       k++;
     }
@@ -271,11 +334,15 @@ class Parser {
         fallback = this.expression();
       }
       params.push(type ? { name: p, fallback, type } : { name: p, fallback });
-      if (!this.is(')')) this.expect(',');
+      if (!this.is(')')) {
+        this.expect(',');
+      }
     }
     this.expect(')');
     this.expect('=>');
-    if (this.t.kind === 'newline') return { kind: 'func', pos, name, params, body: this.block() };
+    if (this.t.kind === 'newline') {
+      return { kind: 'func', pos, name, params, body: this.block() };
+    }
     const exprPos = this.t.pos;
     const value = this.valueOrBlock();
     return { kind: 'func', pos, name, params, body: [{ kind: 'expr', pos: exprPos, expr: value }] };
@@ -287,41 +354,62 @@ class Parser {
     let depth = 1;
     while (depth > 0) {
       const t = this.next();
-      if (t.kind === 'eof' || t.kind === 'newline') this.fail('Unterminated type arguments', t.pos);
-      if (t.text === '<') depth++;
-      if (t.text === '>') depth--;
+      if (t.kind === 'eof' || t.kind === 'newline') {
+        this.fail('Unterminated type arguments', t.pos);
+      }
+      if (t.text === '<') {
+        depth++;
+      }
+      if (t.text === '>') {
+        depth--;
+      }
     }
   }
 
   private isTypedDecl() {
     let k = 0;
-    while (this.peek(k).kind === 'ident' && QUALIFIERS.has(this.peek(k).text)) k++;
+    while (this.peek(k).kind === 'ident' && QUALIFIERS.has(this.peek(k).text)) {
+      k++;
+    }
     const t = this.peek(k);
-    if (t.kind !== 'ident') return false;
+    if (t.kind !== 'ident') {
+      return false;
+    }
     if (this.is('<', k + 1)) {
       let depth = 0;
       let j = k + 1;
       while (true) {
         const u = this.peek(j);
-        if (u.kind === 'eof' || u.kind === 'newline') return false;
-        if (u.text === '<') depth++;
+        if (u.kind === 'eof' || u.kind === 'newline') {
+          return false;
+        }
+        if (u.text === '<') {
+          depth++;
+        }
         if (u.text === '>') {
           depth--;
-          if (depth === 0) break;
+          if (depth === 0) {
+            break;
+          }
         }
         j++;
       }
       return this.peek(j + 1).kind === 'ident' && this.is('=', j + 2);
     }
-    if (this.is('[', k + 1) && this.is(']', k + 2)) return this.peek(k + 3).kind === 'ident' && this.is('=', k + 4);
+    if (this.is('[', k + 1) && this.is(']', k + 2)) {
+      return this.peek(k + 3).kind === 'ident' && this.is('=', k + 4);
+    }
     return this.peek(k + 1).kind === 'ident' && this.is('=', k + 2);
   }
 
   private declaration(mode: 'var' | 'varip' | null, pos: Pos): Stmt {
-    while (this.t.kind === 'ident' && QUALIFIERS.has(this.t.text) && this.peek(1).kind === 'ident') this.next();
+    while (this.t.kind === 'ident' && QUALIFIERS.has(this.t.text) && this.peek(1).kind === 'ident') {
+      this.next();
+    }
     let type: string | null = null;
-    if (this.t.kind === 'ident' && this.peek(1).kind === 'ident') type = this.next().text;
-    else if (this.t.kind === 'ident' && this.is('<', 1)) {
+    if (this.t.kind === 'ident' && this.peek(1).kind === 'ident') {
+      type = this.next().text;
+    } else if (this.t.kind === 'ident' && this.is('<', 1)) {
       type = this.t.text;
       this.skipGeneric();
     } else if (this.t.kind === 'ident' && this.is('[', 1) && this.is(']', 2)) {
@@ -331,7 +419,9 @@ class Parser {
       this.next();
     }
     const name = this.ident();
-    if (!this.is('=')) this.fail(`Expected '=' after '${name}'`);
+    if (!this.is('=')) {
+      this.fail(`Expected '=' after '${name}'`);
+    }
     this.next();
     return { kind: 'decl', pos, mode, type, name, value: this.valueOrBlock() };
   }
@@ -348,7 +438,9 @@ class Parser {
         if (this.is('if')) {
           const nested = this.blockExpr();
           otherwise = [{ kind: 'expr', pos: elsePos, expr: nested }];
-        } else otherwise = this.block();
+        } else {
+          otherwise = this.block();
+        }
       }
       return { kind: 'if', pos, cond, then, else: otherwise };
     }
@@ -385,9 +477,13 @@ class Parser {
       return { kind: 'for', pos, name, from, to, by, body: this.block() };
     }
     const subject = this.t.kind === 'newline' ? null : this.expression();
-    if (this.t.kind !== 'newline') this.fail(`Expected end of line after switch but found ${this.describe(this.t)}`);
+    if (this.t.kind !== 'newline') {
+      this.fail(`Expected end of line after switch but found ${this.describe(this.t)}`);
+    }
     this.next();
-    if (this.kind() !== 'indent') this.fail('Expected switch cases');
+    if (this.kind() !== 'indent') {
+      this.fail('Expected switch cases');
+    }
     this.next();
     const cases: SwitchCase[] = [];
     let fallback: Block | null = null;
@@ -405,12 +501,16 @@ class Parser {
       this.expect('=>');
       cases.push({ match, body: this.caseBody() });
     }
-    if (this.kind() === 'dedent') this.next();
+    if (this.kind() === 'dedent') {
+      this.next();
+    }
     return { kind: 'switch', pos, subject, cases, fallback };
   }
 
   private caseBody(): Block {
-    if (this.t.kind === 'newline') return this.block();
+    if (this.t.kind === 'newline') {
+      return this.block();
+    }
     const pos = this.t.pos;
     const t = this.t;
     if (t.kind === 'ident' && this.peek(1).kind === 'op' && ASSIGN_OPS.has(this.peek(1).text)) {
@@ -429,7 +529,9 @@ class Parser {
 
   expression(): Expr {
     const cond = this.binary(0);
-    if (!this.is('?')) return cond;
+    if (!this.is('?')) {
+      return cond;
+    }
     const pos = this.next().pos;
     const then = this.expression();
     this.expect(':');
@@ -438,7 +540,9 @@ class Parser {
   }
 
   private binary(level: number): Expr {
-    if (level === BINARY.length) return this.unary();
+    if (level === BINARY.length) {
+      return this.unary();
+    }
     let left = this.binary(BINARY[level].next);
     while (BINARY[level].ops.some((op) => this.is(op))) {
       const t = this.next();
@@ -471,17 +575,23 @@ class Parser {
       } else if (this.is('.')) {
         this.next();
         const t = this.t;
-        if (t.kind !== 'ident' && t.kind !== 'kw') this.fail(`Expected a name after '.' but found ${this.describe(t)}`);
+        if (t.kind !== 'ident' && t.kind !== 'kw') {
+          this.fail(`Expected a name after '.' but found ${this.describe(t)}`);
+        }
         this.next();
         e = { kind: 'member', pos: e.pos, object: e, name: t.text };
         if (this.is('<') && this.isTypeArgs()) {
           const typeArgs = this.typeArgs();
-          if (!this.is('(')) this.fail("Expected '(' after type arguments");
+          if (!this.is('(')) {
+            this.fail("Expected '(' after type arguments");
+          }
           this.next();
           const [args, named] = this.args();
           e = { kind: 'call', pos: e.pos, callee: e, args, named, typeArgs };
         }
-      } else return e;
+      } else {
+        return e;
+      }
     }
   }
 
@@ -489,10 +599,16 @@ class Parser {
     let k = 1;
     while (true) {
       const t = this.peek(k);
-      if (t.kind !== 'ident') return false;
+      if (t.kind !== 'ident') {
+        return false;
+      }
       const sep = this.peek(k + 1);
-      if (sep.text === '>') return this.is('(', k + 2);
-      if (sep.text !== ',') return false;
+      if (sep.text === '>') {
+        return this.is('(', k + 2);
+      }
+      if (sep.text !== ',') {
+        return false;
+      }
       k += 2;
     }
   }
@@ -518,10 +634,14 @@ class Parser {
         this.next();
         named.push({ name, value: this.expression(), pos });
       } else {
-        if (named.length) this.fail('Positional arguments must come before named ones');
+        if (named.length) {
+          this.fail('Positional arguments must come before named ones');
+        }
         args.push(this.expression());
       }
-      if (!this.is(')')) this.expect(',');
+      if (!this.is(')')) {
+        this.expect(',');
+      }
     }
     this.next();
     return [args, named];
@@ -555,7 +675,9 @@ class Parser {
         this.next();
         return this.is('(') ? { kind: 'ident', pos, name: 'na' } : { kind: 'na', pos };
       }
-      if (BLOCK_STARTS.has(t.text)) return this.blockExpr();
+      if (BLOCK_STARTS.has(t.text)) {
+        return this.blockExpr();
+      }
     }
     if (this.is('(')) {
       this.next();
@@ -568,7 +690,9 @@ class Parser {
       const items: Expr[] = [];
       while (!this.is(']')) {
         items.push(this.expression());
-        if (!this.is(']')) this.expect(',');
+        if (!this.is(']')) {
+          this.expect(',');
+        }
       }
       this.next();
       return { kind: 'tuple', pos, items };

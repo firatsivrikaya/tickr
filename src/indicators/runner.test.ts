@@ -58,7 +58,9 @@ describe('incremental updates match a full recompute', () => {
       live.reset(candles.slice(0, start));
       for (let i = start; i < candles.length; i++) {
         live.commit(candles[i - 1]);
-        for (const t of ticksFor(candles[i])) live.tip(t);
+        for (const t of ticksFor(candles[i])) {
+          live.tip(t);
+        }
       }
 
       full.series.forEach((s, k) => {

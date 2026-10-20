@@ -27,7 +27,9 @@ export interface MiniTicker {
 }
 
 export function screenerRow(pair: string, price: number, open: number, high: number, low: number, quoteVolume: number): ScreenerRow | null {
-  if (!(price > 0)) return null;
+  if (!(price > 0)) {
+    return null;
+  }
   const { base, quote } = splitPair(pair, SCREENER_QUOTES);
   return {
     id: symbolId(CRYPTO_EXCHANGE, pair),
@@ -62,7 +64,9 @@ export function fillUsdVolumes(rows: Map<string, ScreenerRow>) {
     }
     return r;
   };
-  for (const row of rows.values()) row.volumeUsd = row.quote ? row.quoteVolume * rate(row.quote) : NaN;
+  for (const row of rows.values()) {
+    row.volumeUsd = row.quote ? row.quoteVolume * rate(row.quote) : NaN;
+  }
 }
 
 export interface BinanceScreenerDeps {
@@ -92,7 +96,9 @@ export function startBinanceScreener(deps: BinanceScreenerDeps, onRows: Screener
   const apply = (batch: MiniTicker[], changed: Set<string> | null) => {
     for (const m of batch) {
       const row = fromMini(m);
-      if (!row) continue;
+      if (!row) {
+        continue;
+      }
       rows.set(row.id, row);
       changed?.add(row.id);
     }
@@ -106,20 +112,30 @@ export function startBinanceScreener(deps: BinanceScreenerDeps, onRows: Screener
   const snapshot = async () => {
     try {
       const res = await deps.fetch(`${deps.rest}/ticker/24hr`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
       const list = (await res.json()) as RestTicker[];
-      if (closed) return;
+      if (closed) {
+        return;
+      }
       for (const t of list) {
         const row = fromRest(t);
-        if (row) rows.set(row.id, row);
+        if (row) {
+          rows.set(row.id, row);
+        }
       }
-      for (const batch of pending) apply(batch, null);
+      for (const batch of pending) {
+        apply(batch, null);
+      }
       pending = [];
       ready = true;
       emit(null);
       onState?.(streamState);
     } catch {
-      if (closed) return;
+      if (closed) {
+        return;
+      }
       onState?.('closed');
       retry = later(() => void snapshot(), delay);
       delay = Math.min(delay * 2, RETRY_MAX_MS);
@@ -130,18 +146,24 @@ export function startBinanceScreener(deps: BinanceScreenerDeps, onRows: Screener
   const unsubscribe = deps.stream(
     '!miniTicker@arr',
     (batch) => {
-      if (!Array.isArray(batch)) return;
+      if (!Array.isArray(batch)) {
+        return;
+      }
       if (!ready) {
         pending.push(batch);
         return;
       }
       const changed = new Set<string>();
       apply(batch, changed);
-      if (changed.size) emit(changed);
+      if (changed.size) {
+        emit(changed);
+      }
     },
     (state) => {
       streamState = state;
-      if (ready) onState?.(state);
+      if (ready) {
+        onState?.(state);
+      }
     },
   );
   void snapshot();

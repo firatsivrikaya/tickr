@@ -26,7 +26,9 @@ function latestByPeriod(facts: Fact[]) {
   for (const f of facts) {
     const key = `${f.start ?? ''}|${f.end}`;
     const had = map.get(key);
-    if (!had || (f.filed ?? '') >= (had.filed ?? '')) map.set(key, f);
+    if (!had || (f.filed ?? '') >= (had.filed ?? '')) {
+      map.set(key, f);
+    }
   }
   return [...map.values()].sort((a, b) => a.end.localeCompare(b.end));
 }
@@ -37,9 +39,13 @@ export function series(facts: Facts, names: string[], unit = 'USD'): Fact[] {
   let best: Fact[] = [];
   for (const name of names) {
     const list = facts[name]?.units?.[unit];
-    if (!list?.length) continue;
+    if (!list?.length) {
+      continue;
+    }
     const clean = latestByPeriod(list.filter((f) => Number.isFinite(f.val)));
-    if (!best.length || (clean.at(-1)?.end ?? '') > (best.at(-1)?.end ?? '')) best = clean;
+    if (!best.length || (clean.at(-1)?.end ?? '') > (best.at(-1)?.end ?? '')) {
+      best = clean;
+    }
   }
   return best;
 }
@@ -49,14 +55,18 @@ export function series(facts: Facts, names: string[], unit = 'USD'): Fact[] {
 export function trailing(list: Fact[]): number | null {
   const years = list.filter(isYear);
   const year = years.at(-1);
-  if (!year) return null;
+  if (!year) {
+    return null;
+  }
   // Year-to-date figures start the day after the fiscal year ends; a lone quarter ending the same day doesn't.
   const startsAfter = (f: Fact) => {
     const gap = (Date.parse(f.start!) - Date.parse(year.end)) / DAY;
     return gap > 0 && gap < 8;
   };
   const ytd = list.filter((f) => f.start && !isYear(f) && f.end > year.end && startsAfter(f)).at(-1);
-  if (!ytd) return year.val;
+  if (!ytd) {
+    return year.val;
+  }
   const length = days(ytd);
   const before = list.find(
     (f) => Math.abs(days(f) - length) < 8 && Math.abs(Date.parse(f.end) - (Date.parse(ytd.end) - 365 * DAY)) < 8 * DAY,
@@ -67,11 +77,19 @@ export function trailing(list: Fact[]): number | null {
 // Quarters as filed, with fourth quarters (rarely filed alone) worked out as the year less its first nine months.
 export function quarters(list: Fact[]): Map<string, number> {
   const out = new Map<string, number>();
-  for (const f of list) if (isQuarter(f)) out.set(f.end, f.val);
+  for (const f of list) {
+    if (isQuarter(f)) {
+      out.set(f.end, f.val);
+    }
+  }
   for (const year of list.filter(isYear)) {
-    if (out.has(year.end)) continue;
+    if (out.has(year.end)) {
+      continue;
+    }
     const nine = list.find((f) => f.start === year.start && days(f) >= 255 && days(f) <= 285);
-    if (nine) out.set(year.end, Number((year.val - nine.val).toPrecision(12)));
+    if (nine) {
+      out.set(year.end, Number((year.val - nine.val).toPrecision(12)));
+    }
   }
   return out;
 }
@@ -147,13 +165,19 @@ export function extract(symbol: string, facts: { facts?: { 'us-gaap'?: Facts; de
 // Releases are filed a few weeks after the quarter they report; the latest quarter ended 2 to 100 days before counts.
 function earningsOf(sub: Submissions, period: (end: string) => Period, ends: string[]): EarningsRelease[] {
   const r = sub.filings?.recent;
-  if (!r?.items || !r.acceptanceDateTime) return [];
+  if (!r?.items || !r.acceptanceDateTime) {
+    return [];
+  }
   const sorted = [...ends].sort();
   const out: EarningsRelease[] = [];
   for (let i = 0; i < r.form.length; i++) {
-    if (r.form[i] !== '8-K' || !r.items[i]?.split(',').includes('2.02')) continue;
+    if (r.form[i] !== '8-K' || !r.items[i]?.split(',').includes('2.02')) {
+      continue;
+    }
     const t = Date.parse(r.acceptanceDateTime[i]);
-    if (!Number.isFinite(t)) continue;
+    if (!Number.isFinite(t)) {
+      continue;
+    }
     const end = sorted.findLast((e) => {
       const gap = (t - Date.parse(`${e}T00:00:00Z`)) / DAY;
       return gap >= 2 && gap <= 100;
@@ -185,10 +209,14 @@ const FORMS = new Set(['10-K', '10-Q', '8-K', '20-F', '6-K', '40-F', 'DEF 14A', 
 
 function filingsOf(sub: Submissions): Filing[] {
   const r = sub.filings?.recent;
-  if (!r) return [];
+  if (!r) {
+    return [];
+  }
   const out: Filing[] = [];
   for (let i = 0; i < r.form.length && out.length < 12; i++) {
-    if (!FORMS.has(r.form[i])) continue;
+    if (!FORMS.has(r.form[i])) {
+      continue;
+    }
     const accession = r.accessionNumber[i].replace(/-/g, '');
     out.push({
       form: r.form[i],
@@ -220,15 +248,21 @@ export class FundamentalsService {
 
   private async json<T>(url: string): Promise<T | null> {
     const res = await this.send(url, { headers: { 'User-Agent': this.agent, Accept: 'application/json' }, signal: AbortSignal.timeout(20_000) });
-    if (res.status === 404) return null;
-    if (!res.ok) throw new HttpError(502, `SEC EDGAR answered ${res.status}.`);
+    if (res.status === 404) {
+      return null;
+    }
+    if (!res.ok) {
+      throw new HttpError(502, `SEC EDGAR answered ${res.status}.`);
+    }
     return (await res.json()) as T;
   }
 
   private async cikOf(ticker: string) {
     if (!this.tickers || Date.now() - this.tickers.at > TICKERS_TTL_MS) {
       const rows = await this.json<Record<string, { cik_str: number; ticker: string }>>('https://www.sec.gov/files/company_tickers.json');
-      if (!rows) throw new HttpError(502, 'SEC EDGAR has no ticker list right now.');
+      if (!rows) {
+        throw new HttpError(502, 'SEC EDGAR has no ticker list right now.');
+      }
       this.tickers = { at: Date.now(), map: new Map(Object.values(rows).map((r) => [r.ticker.toUpperCase(), r.cik_str])) };
     }
     return this.tickers.map.get(ticker.toUpperCase().replace(/\./g, '-')) ?? null;
@@ -236,7 +270,9 @@ export class FundamentalsService {
 
   get(symbol: string): Promise<Fundamentals | null> {
     const cached = this.cache.get(symbol);
-    if (cached && Date.now() - cached.at < TTL_MS) return Promise.resolve(cached.value);
+    if (cached && Date.now() - cached.at < TTL_MS) {
+      return Promise.resolve(cached.value);
+    }
     let pending = this.inflight.get(symbol);
     if (!pending) {
       pending = this.load(symbol).finally(() => this.inflight.delete(symbol));
@@ -254,9 +290,13 @@ export class FundamentalsService {
         this.json<Submissions>(`https://data.sec.gov/submissions/CIK${id}.json`),
         this.json<{ facts?: { 'us-gaap'?: Facts; dei?: Facts } }>(`https://data.sec.gov/api/xbrl/companyfacts/CIK${id}.json`),
       ]);
-      if (sub) value = extract(symbol, facts ?? {}, sub);
+      if (sub) {
+        value = extract(symbol, facts ?? {}, sub);
+      }
     }
-    if (this.cache.size >= MAX_CACHED) this.cache.delete(this.cache.keys().next().value!);
+    if (this.cache.size >= MAX_CACHED) {
+      this.cache.delete(this.cache.keys().next().value!);
+    }
     this.cache.set(symbol, { at: Date.now(), value });
     return value;
   }
@@ -265,13 +305,21 @@ export class FundamentalsService {
 export function createFundamentalsApi(service: FundamentalsService): Handler {
   return async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
-    if (url.pathname !== '/api/fundamentals') return false;
+    if (url.pathname !== '/api/fundamentals') {
+      return false;
+    }
     try {
-      if (req.method !== 'GET') throw new HttpError(405, 'Method not allowed');
+      if (req.method !== 'GET') {
+        throw new HttpError(405, 'Method not allowed');
+      }
       const symbol = url.searchParams.get('symbol') ?? '';
-      if (parseSymbol(symbol).market !== 'us') throw new HttpError(400, 'Fundamentals are for US stocks.');
+      if (parseSymbol(symbol).market !== 'us') {
+        throw new HttpError(400, 'Fundamentals are for US stocks.');
+      }
       const value = await service.get(symbol);
-      if (!value) throw new HttpError(404, 'SEC EDGAR has no filings for this symbol.');
+      if (!value) {
+        throw new HttpError(404, 'SEC EDGAR has no filings for this symbol.');
+      }
       return sendJson(res, 200, value);
     } catch (e) {
       return sendError(res, e);

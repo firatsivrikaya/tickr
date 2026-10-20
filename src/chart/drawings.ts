@@ -137,8 +137,12 @@ export function positionOutcome(bars: ArrayLike<OutcomeBar>, from: number, d: Po
   const long = d.kind === 'long';
   for (let i = Math.max(0, from); i < bars.length && bars[i].time <= d.end; i++) {
     const { high, low } = bars[i];
-    if (long ? low <= d.stop : high >= d.stop) return { hit: 'stop', index: i };
-    if (long ? high >= d.target : low <= d.target) return { hit: 'target', index: i };
+    if (long ? low <= d.stop : high >= d.stop) {
+      return { hit: 'stop', index: i };
+    }
+    if (long ? high >= d.target : low <= d.target) {
+      return { hit: 'target', index: i };
+    }
   }
   return null;
 }
@@ -146,8 +150,12 @@ export function positionOutcome(bars: ArrayLike<OutcomeBar>, from: number, d: Po
 // Keeps target and stop on their own side of the entry while dragging, so a long never turns into a short.
 export function clampPosition(d: Position) {
   const sign = d.kind === 'long' ? 1 : -1;
-  if ((d.target - d.entry) * sign < 0) d.target = d.entry;
-  if ((d.entry - d.stop) * sign < 0) d.stop = d.entry;
+  if ((d.target - d.entry) * sign < 0) {
+    d.target = d.entry;
+  }
+  if ((d.entry - d.stop) * sign < 0) {
+    d.stop = d.entry;
+  }
 }
 
 export function flipPosition(d: Position): Position {
@@ -202,48 +210,70 @@ export function textFont(d: Note) {
 }
 
 export function moveDrawing(d: Drawing, orig: Drawing, handle: Handle, t: number, p: number, shift: (t: number) => number, dp: number) {
-  if (d.kind === 'hline' && orig.kind === 'hline') d.price = orig.price + dp;
-  else if (d.kind === 'hray' && orig.kind === 'hray') {
-    if (handle === 'p1') [d.time, d.price] = [t, p];
-    else [d.time, d.price] = [shift(orig.time), orig.price + dp];
-  } else if (d.kind === 'avwap' && orig.kind === 'avwap') d.time = handle === 'p1' ? t : shift(orig.time);
-  else if (d.kind === 'brush' && orig.kind === 'brush') {
+  if (d.kind === 'hline' && orig.kind === 'hline') {
+    d.price = orig.price + dp;
+  } else if (d.kind === 'hray' && orig.kind === 'hray') {
+    if (handle === 'p1') {
+      [d.time, d.price] = [t, p];
+    } else {
+      [d.time, d.price] = [shift(orig.time), orig.price + dp];
+    }
+  } else if (d.kind === 'avwap' && orig.kind === 'avwap') {
+    d.time = handle === 'p1' ? t : shift(orig.time);
+  } else if (d.kind === 'brush' && orig.kind === 'brush') {
     d.points = orig.points.map((v, i) => (i % 2 === 0 ? shift(v) : v + dp));
   } else if (isThreePoint(d) && isThreePoint(orig)) {
-    if (handle === 'p1') [d.t1, d.p1] = [t, p];
-    else if (handle === 'p2') [d.t2, d.p2] = [t, p];
-    else if (handle === 'p3') [d.t3, d.p3] = [t, p];
-    else {
+    if (handle === 'p1') {
+      [d.t1, d.p1] = [t, p];
+    } else if (handle === 'p2') {
+      [d.t2, d.p2] = [t, p];
+    } else if (handle === 'p3') {
+      [d.t3, d.p3] = [t, p];
+    } else {
       [d.t1, d.t2, d.t3] = [shift(orig.t1), shift(orig.t2), shift(orig.t3)];
       [d.p1, d.p2, d.p3] = [orig.p1 + dp, orig.p2 + dp, orig.p3 + dp];
     }
-  }
-  else if (d.kind === 'vline' && orig.kind === 'vline') d.time = shift(orig.time);
-  else if (d.kind === 'text' && orig.kind === 'text') [d.t, d.p] = [shift(orig.t), orig.p + dp];
-  else if (d.kind === 'callout' && orig.kind === 'callout') {
-    if (handle === 'p1') [d.t, d.p] = [t, p];
-    else {
+  } else if (d.kind === 'vline' && orig.kind === 'vline') {
+    d.time = shift(orig.time);
+  } else if (d.kind === 'text' && orig.kind === 'text') {
+    [d.t, d.p] = [shift(orig.t), orig.p + dp];
+  } else if (d.kind === 'callout' && orig.kind === 'callout') {
+    if (handle === 'p1') {
+      [d.t, d.p] = [t, p];
+    } else {
       [d.bt, d.bp] = [shift(orig.bt), orig.bp + dp];
-      if (handle === 'body') [d.t, d.p] = [shift(orig.t), orig.p + dp];
+      if (handle === 'body') {
+        [d.t, d.p] = [shift(orig.t), orig.p + dp];
+      }
     }
-  }
-  else if (isPosition(d) && isPosition(orig)) {
-    if (handle === 'p1') [d.start, d.entry] = [t, p];
-    else if (handle === 'p2') d.target = p;
-    else if (handle === 'p3') d.stop = p;
-    else if (handle === 'p4') d.end = t;
-    else {
+  } else if (isPosition(d) && isPosition(orig)) {
+    if (handle === 'p1') {
+      [d.start, d.entry] = [t, p];
+    } else if (handle === 'p2') {
+      d.target = p;
+    } else if (handle === 'p3') {
+      d.stop = p;
+    } else if (handle === 'p4') {
+      d.end = t;
+    } else {
       [d.start, d.end] = [shift(orig.start), shift(orig.end)];
       [d.entry, d.stop, d.target] = [orig.entry + dp, orig.stop + dp, orig.target + dp];
     }
     clampPosition(d);
   } else if (isTwoPoint(d) && isTwoPoint(orig)) {
-    if (handle === 'p1') [d.t1, d.p1] = [t, p];
-    else if (handle === 'p2') [d.t2, d.p2] = [t, p];
-    else if (handle === 'p3' && d.kind === 'channel') d.offset = p - (orig.p1 + orig.p2) / 2;
-    else if (handle === 'p3') [d.t1, d.p2] = [t, p];
-    else if (handle === 'p4') [d.t2, d.p1] = [t, p];
-    else [d.t1, d.t2, d.p1, d.p2] = [shift(orig.t1), shift(orig.t2), orig.p1 + dp, orig.p2 + dp];
+    if (handle === 'p1') {
+      [d.t1, d.p1] = [t, p];
+    } else if (handle === 'p2') {
+      [d.t2, d.p2] = [t, p];
+    } else if (handle === 'p3' && d.kind === 'channel') {
+      d.offset = p - (orig.p1 + orig.p2) / 2;
+    } else if (handle === 'p3') {
+      [d.t1, d.p2] = [t, p];
+    } else if (handle === 'p4') {
+      [d.t2, d.p1] = [t, p];
+    } else {
+      [d.t1, d.t2, d.p1, d.p2] = [shift(orig.t1), shift(orig.t2), orig.p1 + dp, orig.p2 + dp];
+    }
   }
 }
 

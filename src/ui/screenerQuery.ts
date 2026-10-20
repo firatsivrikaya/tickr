@@ -23,18 +23,26 @@ export function applyQuery(rows: ScreenerRow[], q: ScreenerQuery, ruleValue: (id
       (q.minVolume <= 0 || r.volumeUsd >= q.minVolume),
   );
   const { sort, dir } = q;
-  if (sort === 'ticker') return out.sort((a, b) => dir * a.ticker.localeCompare(b.ticker));
+  if (sort === 'ticker') {
+    return out.sort((a, b) => dir * a.ticker.localeCompare(b.ticker));
+  }
   // Missing values (a flat range, an unknown dollar volume) go last whichever way the column is sorted.
   return out.sort((a, b) => {
     const [x, y] = sort === 'rule' ? [ruleValue(a.id), ruleValue(b.id)] : [a[sort], b[sort]];
-    if (Number.isNaN(x)) return Number.isNaN(y) ? 0 : 1;
-    if (Number.isNaN(y)) return -1;
+    if (Number.isNaN(x)) {
+      return Number.isNaN(y) ? 0 : 1;
+    }
+    if (Number.isNaN(y)) {
+      return -1;
+    }
     return dir * (x - y) || a.ticker.localeCompare(b.ticker);
   });
 }
 
 export function formatUsd(v: number) {
-  if (!Number.isFinite(v)) return '—';
+  if (!Number.isFinite(v)) {
+    return '—';
+  }
   const abs = Math.abs(v);
   const [n, unit] = abs >= 1e9 ? [v / 1e9, 'B'] : abs >= 1e6 ? [v / 1e6, 'M'] : abs >= 1e3 ? [v / 1e3, 'K'] : [v, ''];
   return `$${n.toFixed(Math.abs(n) >= 100 ? 0 : Math.abs(n) >= 10 ? 1 : 2)}${unit}`;

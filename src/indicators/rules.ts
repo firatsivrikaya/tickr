@@ -68,10 +68,16 @@ export const RULE_PRESETS: ScreenRule[] = [
 ];
 
 export function operandName(r: ScreenRule, o: Operand) {
-  if (o.kind === 'price') return 'Price';
-  if (o.kind === 'value') return String(o.value);
+  if (o.kind === 'price') {
+    return 'Price';
+  }
+  if (o.kind === 'value') {
+    return String(o.value);
+  }
   const def = indicatorById(r.id);
-  if (!def) return '?';
+  if (!def) {
+    return '?';
+  }
   const plots = plotsOf(def, r.params);
   const label = def.label(r.params);
   const series = plots.find((p) => p.index === o.plot)?.label ?? '?';
@@ -87,7 +93,9 @@ export const shownPlot = (r: ScreenRule) => (r.left.kind === 'plot' ? r.left : r
 export function shownLabel(r: ScreenRule) {
   const shown = shownPlot(r);
   const def = indicatorById(r.id);
-  if (!shown || !def) return '';
+  if (!shown || !def) {
+    return '';
+  }
   return plotsOf(def, r.params).find((p) => p.index === shown.plot)?.label ?? '';
 }
 
@@ -95,36 +103,60 @@ export const sameRule = (a: ScreenRule, b: ScreenRule) => JSON.stringify(a) === 
 
 function isOperand(o: unknown, plots: number): o is Operand {
   const x = o as { kind?: string; plot?: unknown; value?: unknown } | null;
-  if (!x) return false;
-  if (x.kind === 'price') return true;
-  if (x.kind === 'value') return typeof x.value === 'number' && Number.isFinite(x.value);
+  if (!x) {
+    return false;
+  }
+  if (x.kind === 'price') {
+    return true;
+  }
+  if (x.kind === 'value') {
+    return typeof x.value === 'number' && Number.isFinite(x.value);
+  }
   return x.kind === 'plot' && Number.isInteger(x.plot) && (x.plot as number) >= 0 && (x.plot as number) < plots;
 }
 
 // Rules saved before any indicator could be used: { kind: 'rsi' | 'ema' | 'sma' | 'macd', op, value }.
 function fromLegacy(r: { kind?: unknown; op?: unknown; value?: unknown }): ScreenRule | null {
   const op = r.op === 'above' || r.op === 'below' ? r.op : null;
-  if (!op || typeof r.value !== 'number' || !Number.isFinite(r.value)) return null;
-  if (r.kind === 'rsi') return ruleFor('rsi', {}, plot(0), op, value(r.value));
-  if (r.kind === 'ema' || r.kind === 'sma') return ruleFor(r.kind, { length: r.value }, price, op, plot(0));
-  if (r.kind === 'macd') return ruleFor('macd', {}, plot(1), op, plot(2));
+  if (!op || typeof r.value !== 'number' || !Number.isFinite(r.value)) {
+    return null;
+  }
+  if (r.kind === 'rsi') {
+    return ruleFor('rsi', {}, plot(0), op, value(r.value));
+  }
+  if (r.kind === 'ema' || r.kind === 'sma') {
+    return ruleFor(r.kind, { length: r.value }, price, op, plot(0));
+  }
+  if (r.kind === 'macd') {
+    return ruleFor('macd', {}, plot(1), op, plot(2));
+  }
   return null;
 }
 
 // A saved rule, checked and brought up to date; null when it can't be used.
 export function readRule(saved: unknown): ScreenRule | null {
   const r = saved as Partial<ScreenRule> & { kind?: unknown; value?: unknown };
-  if (!r || typeof r !== 'object') return null;
-  if (r.kind !== undefined) return fromLegacy(r);
+  if (!r || typeof r !== 'object') {
+    return null;
+  }
+  if (r.kind !== undefined) {
+    return fromLegacy(r);
+  }
   const def = typeof r.id === 'string' ? ruleIndicators().find((d) => d.id === r.id) : undefined;
-  if (!def || !r.params || typeof r.params !== 'object' || !OPS.some(([op]) => op === r.op)) return null;
+  if (!def || !r.params || typeof r.params !== 'object' || !OPS.some(([op]) => op === r.op)) {
+    return null;
+  }
   const params = { ...defaultParams(def) } as Params;
   for (const i of def.inputs) {
     const v = (r.params as Record<string, unknown>)[i.key];
-    if (typeof v === 'number' && Number.isFinite(v)) params[i.key] = Math.min(i.max ?? Infinity, Math.max(i.min ?? -Infinity, v));
+    if (typeof v === 'number' && Number.isFinite(v)) {
+      params[i.key] = Math.min(i.max ?? Infinity, Math.max(i.min ?? -Infinity, v));
+    }
   }
   const plots = seriesOf(def, params).length;
-  if (!isOperand(r.left, plots) || !isOperand(r.right, plots) || r.left.kind === 'value') return null;
+  if (!isOperand(r.left, plots) || !isOperand(r.right, plots) || r.left.kind === 'value') {
+    return null;
+  }
   return { id: def.id, params, left: r.left, op: r.op!, right: r.right };
 }
 
@@ -135,7 +167,9 @@ export function barsFor(rules: ScreenRule[]) {
   for (const r of rules) {
     const def = indicatorById(r.id);
     for (const i of def?.inputs ?? []) {
-      if (i.toggle || i.options || (i.step ?? 1) < 1) continue;
+      if (i.toggle || i.options || (i.step ?? 1) < 1) {
+        continue;
+      }
       need = Math.max(need, (r.params[i.key] ?? i.value) * 5);
     }
   }
@@ -151,7 +185,9 @@ export function lastOutputs(rules: ScreenRule[], candles: Candle[], ctx: Compute
   const last = candles.length - 1;
   for (const r of rules) {
     const key = `${r.id}|${JSON.stringify(r.params)}`;
-    if (out.has(key)) continue;
+    if (out.has(key)) {
+      continue;
+    }
     const def = indicatorById(r.id);
     if (!def || last < 1) {
       out.set(key, null);
@@ -162,7 +198,9 @@ export function lastOutputs(rules: ScreenRule[], candles: Candle[], ctx: Compute
     let cur: number[] = [];
     for (let i = 0; i <= last; i++) {
       const bar = study.step(candles[i], i < last);
-      if (i >= last - 1) [prev, cur] = [cur, [...bar.values]];
+      if (i >= last - 1) {
+        [prev, cur] = [cur, [...bar.values]];
+      }
     }
     out.set(key, { prev, cur });
   }
@@ -171,17 +209,27 @@ export function lastOutputs(rules: ScreenRule[], candles: Candle[], ctx: Compute
 
 export function evaluateRule(r: ScreenRule, candles: Candle[], outputs = lastOutputs([r], candles, ruleContext(DAY))): RuleResult | null {
   const values = outputs.get(`${r.id}|${JSON.stringify(r.params)}`);
-  if (!values) return null;
+  if (!values) {
+    return null;
+  }
   const last = candles.length - 1;
   const at = (o: Operand, bar: 'prev' | 'cur') =>
     o.kind === 'price' ? candles[bar === 'cur' ? last : last - 1].close : o.kind === 'value' ? o.value : values[bar][o.plot];
   const [a, b] = [at(r.left, 'cur'), at(r.right, 'cur')];
-  if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+  if (!Number.isFinite(a) || !Number.isFinite(b)) {
+    return null;
+  }
   const shown = shownPlot(r);
   const result = (pass: boolean): RuleResult => ({ pass, value: shown ? values.cur[shown.plot] : a });
-  if (r.op === 'above') return result(a > b);
-  if (r.op === 'below') return result(a < b);
+  if (r.op === 'above') {
+    return result(a > b);
+  }
+  if (r.op === 'below') {
+    return result(a < b);
+  }
   const [pa, pb] = [at(r.left, 'prev'), at(r.right, 'prev')];
-  if (!Number.isFinite(pa) || !Number.isFinite(pb)) return null;
+  if (!Number.isFinite(pa) || !Number.isFinite(pb)) {
+    return null;
+  }
   return result(r.op === 'crosses-above' ? pa <= pb && a > b : pa >= pb && a < b);
 }

@@ -39,7 +39,9 @@ export class PaperService {
     const stored = this.file.read(null);
     this.account = isAccount(stored) ? stored : newAccount();
     this.onTick = (symbol, price) => this.tick(symbol, price);
-    for (const [market, create] of Object.entries(sources) as [Market, SourceFactory][]) this.sources[market] = create(this.onTick);
+    for (const [market, create] of Object.entries(sources) as [Market, SourceFactory][]) {
+      this.sources[market] = create(this.onTick);
+    }
     this.resubscribe();
   }
 
@@ -54,20 +56,27 @@ export class PaperService {
 
   setSource(market: Market, create: SourceFactory | null) {
     this.sources[market]?.close();
-    if (create) this.sources[market] = create(this.onTick);
-    else delete this.sources[market];
+    if (create) {
+      this.sources[market] = create(this.onTick);
+    } else {
+      delete this.sources[market];
+    }
     this.resubscribe();
   }
 
   // `quote` is the price the browser shows, used only to check the order until the server's own price arrives.
   place(input: unknown, quote?: number) {
     const order = validateOrder(input);
-    if (parseSymbol(order.symbol).market === 'spread') throw new HttpError(400, 'Formulas of symbols can’t be traded.');
+    if (parseSymbol(order.symbol).market === 'spread') {
+      throw new HttpError(400, 'Formulas of symbols can’t be traded.');
+    }
     const prices = (s: string) => this.last.get(s) ?? (s === order.symbol && quote && quote > 0 ? quote : undefined);
     const placed = placeOrder(this.account, order, randomUUID(), Date.now(), prices);
     this.changed();
     const price = this.last.get(order.symbol);
-    if (price !== undefined) this.tick(order.symbol, price);
+    if (price !== undefined) {
+      this.tick(order.symbol, price);
+    }
     return placed;
   }
 
@@ -80,7 +89,9 @@ export class PaperService {
     const order = modifyOrder(this.account, id, price);
     this.changed();
     const last = this.last.get(order.symbol);
-    if (last !== undefined) this.tick(order.symbol, last);
+    if (last !== undefined) {
+      this.tick(order.symbol, last);
+    }
     return order;
   }
 
@@ -90,39 +101,55 @@ export class PaperService {
 
   restore(value: unknown) {
     const account = sanitizeAccount(value);
-    if (!account) throw new PaperError('That isn’t a paper trading account.');
+    if (!account) {
+      throw new PaperError('That isn’t a paper trading account.');
+    }
     this.account = account;
     this.changed();
   }
 
   reset(cash: number) {
-    if (!(cash > 0 && cash <= MAX_CASH)) throw new PaperError('Starting cash must be more than 0.');
+    if (!(cash > 0 && cash <= MAX_CASH)) {
+      throw new PaperError('Starting cash must be more than 0.');
+    }
     this.account = newAccount(cash);
     this.changed();
   }
 
   shutdown() {
-    for (const s of Object.values(this.sources)) s?.close();
+    for (const s of Object.values(this.sources)) {
+      s?.close();
+    }
   }
 
   private tick(symbol: string, price: number) {
     this.last.set(symbol, price);
-    if (!this.account.orders.some((o) => o.symbol === symbol)) return;
+    if (!this.account.orders.some((o) => o.symbol === symbol)) {
+      return;
+    }
     const fills = onPrice(this.account, symbol, price, Date.now(), randomUUID);
-    if (fills.length) this.changed();
+    if (fills.length) {
+      this.changed();
+    }
   }
 
   private changed() {
     void this.file.write(this.account);
     this.resubscribe();
-    for (const l of this.listeners) l('paper', this.account);
+    for (const l of this.listeners) {
+      l('paper', this.account);
+    }
   }
 
   // Only symbols with orders waiting need prices here; the browser values positions from its own feeds.
   private resubscribe() {
     const byMarket: Partial<Record<Market, string[]>> = {};
-    for (const symbol of symbolsWatched(this.account)) (byMarket[parseSymbol(symbol).market] ??= []).push(symbol);
-    for (const [market, source] of Object.entries(this.sources) as [Market, PriceSource][]) source.setSymbols(byMarket[market] ?? []);
+    for (const symbol of symbolsWatched(this.account)) {
+      (byMarket[parseSymbol(symbol).market] ??= []).push(symbol);
+    }
+    for (const [market, source] of Object.entries(this.sources) as [Market, PriceSource][]) {
+      source.setSymbols(byMarket[market] ?? []);
+    }
   }
 }
 
@@ -134,17 +161,23 @@ const quoteOf = (body: unknown) => {
 export function createPaperApi(paper: PaperService): Handler {
   return async (req, res) => {
     const path = new URL(req.url ?? '/', 'http://localhost').pathname;
-    if (path !== '/api/paper' && !path.startsWith('/api/paper/')) return false;
+    if (path !== '/api/paper' && !path.startsWith('/api/paper/')) {
+      return false;
+    }
     const route = `${req.method} ${path}`;
     try {
-      if (route === 'GET /api/paper') return sendJson(res, 200, paper.snapshot());
+      if (route === 'GET /api/paper') {
+        return sendJson(res, 200, paper.snapshot());
+      }
       if (route === 'POST /api/paper/orders') {
         const body = (await readJson(req, 4096)) as { order?: unknown } | null;
         return sendJson(res, 201, paper.place(body?.order, quoteOf(body)));
       }
       if (route === 'POST /api/paper/close') {
         const body = (await readJson(req, 1024)) as { symbol?: unknown } | null;
-        if (typeof body?.symbol !== 'string') throw new HttpError(400, 'Expected { symbol }.');
+        if (typeof body?.symbol !== 'string') {
+          throw new HttpError(400, 'Expected { symbol }.');
+        }
         return sendJson(res, 201, paper.close(body.symbol, quoteOf(body)));
       }
       if (route === 'POST /api/paper/restore') {

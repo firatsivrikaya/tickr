@@ -25,14 +25,20 @@ export class FredFeed implements DataFeed {
 
   private series(symbol: string) {
     const series = indexFred(symbol);
-    if (!series) throw new FeedError('not-found', `No daily series for ${symbol}.`);
+    if (!series) {
+      throw new FeedError('not-found', `No daily series for ${symbol}.`);
+    }
     return series;
   }
 
   async fetchCandles(symbol: string, interval: Interval, opts: CandleRequest = {}) {
-    if (interval !== '1d') throw new FeedError('not-found', 'Only daily values are published for this rate.');
+    if (interval !== '1d') {
+      throw new FeedError('not-found', 'Only daily values are published for this rate.');
+    }
     const params = new URLSearchParams({ series: this.series(symbol), limit: String(opts.limit ?? 1000) });
-    if (opts.endTime !== undefined) params.set('end', String(opts.endTime));
+    if (opts.endTime !== undefined) {
+      params.set('end', String(opts.endTime));
+    }
     const res = await fetch(`${this.base}/rates?${params}`);
     if (!res.ok) {
       const body = (await res.json().catch(() => null)) as { error?: string } | null;
@@ -58,14 +64,18 @@ export class FredFeed implements DataFeed {
   }
 
   subscribeTickers(symbols: string[], onTick: (t: Ticker) => void) {
-    if (symbols.length === 0) return () => {};
+    if (symbols.length === 0) {
+      return () => {};
+    }
     let stopped = false;
     const refresh = () => {
       for (const symbol of symbols) {
         this.fetchCandles(symbol, '1d', { limit: 2 })
           .then((bars) => {
             const [prev, last] = bars.length > 1 ? bars : [bars[0], bars[0]];
-            if (stopped || !last) return;
+            if (stopped || !last) {
+              return;
+            }
             const change = last.close - prev.close;
             onTick({ symbol, price: last.close, change, changePct: prev.close ? (change / prev.close) * 100 : 0 });
           })

@@ -24,14 +24,18 @@ export class StrategyReportDialog {
     this.tabs = dialog.querySelector('.sr-tabs')!;
     this.tabs.addEventListener('click', (e) => {
       const tab = (e.target as HTMLElement).closest<HTMLElement>('[data-tab]')?.dataset.tab as Tab | undefined;
-      if (!tab) return;
+      if (!tab) {
+        return;
+      }
       this.tab = tab;
       this.render();
     });
     dialog.querySelector('[data-act=close]')!.addEventListener('click', () => dialog.close());
     dialog.querySelector('[data-act=csv]')!.addEventListener('click', () => this.downloadCsv());
     dialog.addEventListener('click', (e) => {
-      if (e.target === dialog) dialog.close();
+      if (e.target === dialog) {
+        dialog.close();
+      }
     });
   }
 
@@ -41,7 +45,9 @@ export class StrategyReportDialog {
     this.format = format;
     this.dialog.querySelector('h3')!.textContent = name;
     this.render();
-    if (!this.dialog.open) this.dialog.showModal();
+    if (!this.dialog.open) {
+      this.dialog.showModal();
+    }
   }
 
   get isOpen() {
@@ -50,20 +56,27 @@ export class StrategyReportDialog {
 
   // Live bars keep the open report current.
   update(name: string, report: StrategyReport) {
-    if (!this.dialog.open || name !== this.name) return;
+    if (!this.dialog.open || name !== this.name) {
+      return;
+    }
     this.report = report;
     this.render();
   }
 
   private render() {
     const r = this.report;
-    if (!r) return;
+    if (!r) {
+      return;
+    }
     for (const t of this.tabs.querySelectorAll<HTMLElement>('[data-tab]')) {
       t.classList.toggle('active', t.dataset.tab === this.tab);
       t.setAttribute('aria-selected', String(t.dataset.tab === this.tab));
     }
-    if (this.tab === 'overview') this.renderOverview(r);
-    else this.renderTrades(r);
+    if (this.tab === 'overview') {
+      this.renderOverview(r);
+    } else {
+      this.renderTrades(r);
+    }
   }
 
   private renderOverview(r: StrategyReport) {
@@ -101,7 +114,9 @@ export class StrategyReportDialog {
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
     const ctx = canvas.getContext('2d');
-    if (!ctx || points.length < 2) return;
+    if (!ctx || points.length < 2) {
+      return;
+    }
     ctx.scale(dpr, dpr);
     const style = getComputedStyle(this.dialog);
     const up = style.getPropertyValue('--up').trim() || '#26b67f';
@@ -164,7 +179,9 @@ export class StrategyReportDialog {
 
   private downloadCsv() {
     const r = this.report;
-    if (!r) return;
+    if (!r) {
+      return;
+    }
     const iso = (t?: number) => (t === undefined ? '' : new Date(t).toISOString());
     const quote = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
     const lines = [

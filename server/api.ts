@@ -30,33 +30,55 @@ export function createStocksApi(config: StockConfig | null, client: AlpacaClient
 
   return async function handle(req, res) {
     const url = new URL(req.url ?? '/', 'http://localhost');
-    if (!url.pathname.startsWith('/api/us/')) return false;
+    if (!url.pathname.startsWith('/api/us/')) {
+      return false;
+    }
     const route = url.pathname.slice('/api/us/'.length);
     try {
-      if (req.method !== 'GET') throw new HttpError(405, 'Method not allowed');
-      if (route === 'status') return sendJson(res, 200, hub?.problem ? { ...status, error: hub.problem } : status);
-      if (!client || !hub) throw new HttpError(503, NOT_CONFIGURED);
-      if (route === 'stream') return openStream(req, res, hub, url);
-      if (route === 'search') return sendJson(res, 200, await client.search((url.searchParams.get('q') ?? '').slice(0, 40)));
-      if (route === 'screener') return sendJson(res, 200, await client.screener());
+      if (req.method !== 'GET') {
+        throw new HttpError(405, 'Method not allowed');
+      }
+      if (route === 'status') {
+        return sendJson(res, 200, hub?.problem ? { ...status, error: hub.problem } : status);
+      }
+      if (!client || !hub) {
+        throw new HttpError(503, NOT_CONFIGURED);
+      }
+      if (route === 'stream') {
+        return openStream(req, res, hub, url);
+      }
+      if (route === 'search') {
+        return sendJson(res, 200, await client.search((url.searchParams.get('q') ?? '').slice(0, 40)));
+      }
+      if (route === 'screener') {
+        return sendJson(res, 200, await client.screener());
+      }
       if (route === 'news') {
         const symbol = (url.searchParams.get('symbol') ?? '').toUpperCase();
-        if (!TICKER_PATTERN.test(symbol)) throw new HttpError(400, 'Invalid symbol');
+        if (!TICKER_PATTERN.test(symbol)) {
+          throw new HttpError(400, 'Invalid symbol');
+        }
         return sendJson(res, 200, await client.news(symbol));
       }
       if (route === 'actions') {
         const [ticker] = tickers(url, 'symbol');
-        if (!ticker) throw new HttpError(400, 'Invalid symbol');
+        if (!ticker) {
+          throw new HttpError(400, 'Invalid symbol');
+        }
         return sendJson(res, 200, await client.actions(ticker));
       }
       if (route === 'calendar') {
         const year = Number(url.searchParams.get('year'));
-        if (!Number.isInteger(year) || year < 2000 || year > 2100) throw new HttpError(400, 'Invalid year');
+        if (!Number.isInteger(year) || year < 2000 || year > 2100) {
+          throw new HttpError(400, 'Invalid year');
+        }
         return sendJson(res, 200, await client.calendar(year));
       }
       if (route === 'bars/many') {
         const symbols = tickers(url, 'symbols').slice(0, MAX_BATCH_SYMBOLS);
-        if (!symbols.length) throw new HttpError(400, 'Invalid symbols');
+        if (!symbols.length) {
+          throw new HttpError(400, 'Invalid symbols');
+        }
         const limit = Math.max(1, Math.min(1000, Number(url.searchParams.get('limit')) || 250));
         const bars = client.backgroundBarsMany(symbols, url.searchParams.get('interval') ?? '1d', limit);
         if (!bars) {
@@ -67,9 +89,13 @@ export function createStocksApi(config: StockConfig | null, client: AlpacaClient
       }
       if (route === 'bars') {
         const [ticker] = tickers(url, 'symbol');
-        if (!ticker) throw new HttpError(400, 'Invalid symbol');
+        if (!ticker) {
+          throw new HttpError(400, 'Invalid symbol');
+        }
         const end = url.searchParams.has('end') ? Number(url.searchParams.get('end')) : undefined;
-        if (end !== undefined && !Number.isFinite(end)) throw new HttpError(400, 'Invalid end');
+        if (end !== undefined && !Number.isFinite(end)) {
+          throw new HttpError(400, 'Invalid end');
+        }
         const limit = Math.max(1, Math.min(10_000, Number(url.searchParams.get('limit')) || 1000));
         const interval = url.searchParams.get('interval') ?? '1d';
         if (url.searchParams.get('background') === '1') {

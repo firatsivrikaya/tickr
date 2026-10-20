@@ -177,7 +177,11 @@ describe('supertrend', () => {
       10,
       3,
     );
-    for (let i = 11; i < 40; i++) if (st.dir[i] === 1 && st.dir[i - 1] === 1) expect(st.line[i]).toBeGreaterThanOrEqual(st.line[i - 1]);
+    for (let i = 11; i < 40; i++) {
+      if (st.dir[i] === 1 && st.dir[i - 1] === 1) {
+        expect(st.line[i]).toBeGreaterThanOrEqual(st.line[i - 1]);
+      }
+    }
   });
 });
 

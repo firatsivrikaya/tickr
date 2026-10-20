@@ -29,7 +29,9 @@ export class LazySpreadFeed implements DataFeed {
     let stopped = false;
     this.load().then(
       (feed) => {
-        if (!stopped) stop = start(feed);
+        if (!stopped) {
+          stop = start(feed);
+        }
       },
       () => !stopped && onFail?.(),
     );

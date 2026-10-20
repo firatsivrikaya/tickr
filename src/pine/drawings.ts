@@ -84,23 +84,33 @@ function add<K extends Kind>(rt: Runtime, kind: K, shape: Shape[K]): Drawing<K> 
   const items = rt.drawings[kind].mutate();
   items.push(d);
   // Like Pine, a script keeps its newest objects up to its limit (max_lines_count and so on), dropping the oldest.
-  while (items.length > rt.drawingLimits[kind]) items.shift();
+  while (items.length > rt.drawingLimits[kind]) {
+    items.shift();
+  }
   rt.work++;
   return d;
 }
 
 function of<K extends Kind>(v: unknown, kind: K): Drawing<K> | null {
-  if (isNa(v)) return null;
-  if (v instanceof Drawing && v.kind === kind) return v as Drawing<K>;
+  if (isNa(v)) {
+    return null;
+  }
+  if (v instanceof Drawing && v.kind === kind) {
+    return v as Drawing<K>;
+  }
   return fail(`Expected a ${kind}`);
 }
 
 function remove(rt: Runtime, kind: Kind, v: unknown) {
   const d = of(v, kind);
-  if (!d) return NA;
+  if (!d) {
+    return NA;
+  }
   const list = rt.drawings[kind];
   const at = list.items.indexOf(d);
-  if (at >= 0) list.mutate().splice(at, 1);
+  if (at >= 0) {
+    list.mutate().splice(at, 1);
+  }
   return NA;
 }
 
@@ -108,7 +118,9 @@ function remove(rt: Runtime, kind: Kind, v: unknown) {
 function setter<K extends Kind>(kind: K, params: string[], write: (s: Shape[K], a: unknown[]) => void): Builtin {
   return fn(['id', ...params], (a) => {
     const d = of(a[0], kind);
-    if (d) write(d.mutate(), a.slice(1));
+    if (d) {
+      write(d.mutate(), a.slice(1));
+    }
     return NA;
   });
 }
@@ -151,10 +163,14 @@ export const LINE: Record<string, Builtin> = {
   ),
   ...common('line'),
   set_first_point: setter('line', ['point'], (s, [p]) => {
-    if (isPoint(p)) [s.x1, s.y1] = [pointX(p, s.xloc), pointY(p)];
+    if (isPoint(p)) {
+      [s.x1, s.y1] = [pointX(p, s.xloc), pointY(p)];
+    }
   }),
   set_second_point: setter('line', ['point'], (s, [p]) => {
-    if (isPoint(p)) [s.x2, s.y2] = [pointX(p, s.xloc), pointY(p)];
+    if (isPoint(p)) {
+      [s.x2, s.y2] = [pointX(p, s.xloc), pointY(p)];
+    }
   }),
   set_x1: setter('line', ['x'], (s, [x]) => (s.x1 = num(x))),
   set_y1: setter('line', ['y'], (s, [y]) => (s.y1 = num(y))),
@@ -173,7 +189,9 @@ export const LINE: Record<string, Builtin> = {
   get_y2: getter('line', (s) => s.y2),
   get_price: fn(['id', 'x'], (a) => {
     const d = of(a[0], 'line');
-    if (!d) return NA;
+    if (!d) {
+      return NA;
+    }
     const { x1, y1, x2, y2 } = d.shape;
     return x1 === x2 ? y1 : y1 + ((y2 - y1) * (num(a[1]) - x1)) / (x2 - x1);
   }),
@@ -204,7 +222,9 @@ export const LABEL: Record<string, Builtin> = {
   ),
   ...common('label'),
   set_point: setter('label', ['point'], (s, [p]) => {
-    if (isPoint(p)) [s.x, s.y] = [pointX(p, s.xloc), pointY(p)];
+    if (isPoint(p)) {
+      [s.x, s.y] = [pointX(p, s.xloc), pointY(p)];
+    }
   }),
   set_x: setter('label', ['x'], (s, [x]) => (s.x = num(x))),
   set_y: setter('label', ['y'], (s, [y]) => (s.y = num(y))),
@@ -257,10 +277,14 @@ export const BOX: Record<string, Builtin> = {
   ),
   ...common('box'),
   set_top_left_point: setter('box', ['point'], (s, [p]) => {
-    if (isPoint(p)) [s.left, s.top] = [pointX(p, s.xloc), pointY(p)];
+    if (isPoint(p)) {
+      [s.left, s.top] = [pointX(p, s.xloc), pointY(p)];
+    }
   }),
   set_bottom_right_point: setter('box', ['point'], (s, [p]) => {
-    if (isPoint(p)) [s.right, s.bottom] = [pointX(p, s.xloc), pointY(p)];
+    if (isPoint(p)) {
+      [s.right, s.bottom] = [pointX(p, s.xloc), pointY(p)];
+    }
   }),
   set_left: setter('box', ['left'], (s, [v]) => (s.left = num(v))),
   set_top: setter('box', ['top'], (s, [v]) => (s.top = num(v))),
@@ -297,11 +321,17 @@ function writeCell(t: PineTable, column: unknown, row: unknown, change: Partial<
   const s = t.shape;
   const c = Math.trunc(num(column));
   const r = Math.trunc(num(row));
-  if (!(c >= 0 && c < s.columns && r >= 0 && r < s.rows)) fail(`Cell (${c}, ${r}) is outside the ${s.columns}×${s.rows} table`);
+  if (!(c >= 0 && c < s.columns && r >= 0 && r < s.rows)) {
+    fail(`Cell (${c}, ${r}) is outside the ${s.columns}×${s.rows} table`);
+  }
   const cells = t.mutate().cells;
   const before = cells[r * s.columns + c] ?? { text: '', textColor: PALETTE.black, bgColor: null, size: 'normal', halign: 'center', valign: 'center' };
   const next = { ...before };
-  for (const [k, v] of Object.entries(change)) if (v !== undefined) (next as Record<string, unknown>)[k] = v;
+  for (const [k, v] of Object.entries(change)) {
+    if (v !== undefined) {
+      (next as Record<string, unknown>)[k] = v;
+    }
+  }
   cells[r * s.columns + c] = next;
 }
 
@@ -311,14 +341,18 @@ const cellText = (v: unknown) => (isNa(v) ? '' : toText(v));
 const tableSetter = (write: (s: ScriptTable, v: unknown) => void): Builtin =>
   fn(['table_id', 'value'], (a) => {
     const t = tableOf(a[0]);
-    if (t) write(t.mutate(), a[1]);
+    if (t) {
+      write(t.mutate(), a[1]);
+    }
     return NA;
   });
 
 const cellSetter = (key: keyof ScriptCell, read: (v: unknown) => unknown): Builtin =>
   fn(['table_id', 'column', 'row', key === 'text' ? 'text' : 'value'], (a) => {
     const t = tableOf(a[0]);
-    if (t) writeCell(t, a[1], a[2], { [key]: read(a[3]) });
+    if (t) {
+      writeCell(t, a[1], a[2], { [key]: read(a[3]) });
+    }
     return NA;
   });
 
@@ -343,7 +377,9 @@ export const TABLE: Record<string, Builtin> = {
       // The newest table at a position is the one shown, so a table made on every bar doesn't pile up.
       const items = rt.drawings.table.mutate();
       const at = items.findIndex((x) => (x as PineTable).shape.position === t.shape.position);
-      if (at >= 0) items.splice(at, 1);
+      if (at >= 0) {
+        items.splice(at, 1);
+      }
       items.push(t);
       return t;
     },
@@ -356,7 +392,9 @@ export const TABLE: Record<string, Builtin> = {
     ],
     (a) => {
       const t = tableOf(a[0]);
-      if (!t) return NA;
+      if (!t) {
+        return NA;
+      }
       writeCell(t, a[1], a[2], {
         text: given(a[3], cellText) ?? '',
         textColor: given(a[6], color),
@@ -371,24 +409,36 @@ export const TABLE: Record<string, Builtin> = {
   ),
   clear: fn(['table_id', 'start_column', 'start_row', 'end_column', 'end_row'], (a) => {
     const t = tableOf(a[0]);
-    if (!t) return NA;
+    if (!t) {
+      return NA;
+    }
     const s = t.mutate();
     const c0 = Math.trunc(num(a[1]));
     const r0 = Math.trunc(num(a[2]));
     const c1 = a[3] === undefined ? c0 : Math.trunc(num(a[3]));
     const r1 = a[4] === undefined ? r0 : Math.trunc(num(a[4]));
-    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (r >= 0 && r < s.rows && c >= 0 && c < s.columns) s.cells[r * s.columns + c] = null;
+    for (let r = r0; r <= r1; r++) {
+      for (let c = c0; c <= c1; c++) {
+        if (r >= 0 && r < s.rows && c >= 0 && c < s.columns) {
+          s.cells[r * s.columns + c] = null;
+        }
+      }
+    }
     return NA;
   }),
   delete: fn(['table_id'], (a, rt) => {
     const t = tableOf(a[0]);
     const at = t ? rt.drawings.table.items.indexOf(t) : -1;
-    if (at >= 0) rt.drawings.table.mutate().splice(at, 1);
+    if (at >= 0) {
+      rt.drawings.table.mutate().splice(at, 1);
+    }
     return NA;
   }),
   merge_cells: fn(['table_id', 'start_column', 'start_row', 'end_column', 'end_row'], (a) => {
     const t = tableOf(a[0]);
-    if (t) t.mutate().merges.push({ c0: num(a[1]), r0: num(a[2]), c1: num(a[3]), r1: num(a[4]) });
+    if (t) {
+      t.mutate().merges.push({ c0: num(a[1]), r0: num(a[2]), c1: num(a[3]), r1: num(a[4]) });
+    }
     return NA;
   }),
   set_position: tableSetter((s, v) => (s.position = position(v))),
@@ -427,7 +477,9 @@ const fromPoints = (name: string, params: string[], xParams: string[]): Builtin 
       const out: unknown[] = new Array(xParams.length).fill(undefined);
       params.forEach((p, k) => {
         const at = xParams.indexOf(p);
-        if (at >= 0) out[at] = a[k];
+        if (at >= 0) {
+          out[at] = a[k];
+        }
       });
       out[0] = a[0];
       out[1] = a[1];

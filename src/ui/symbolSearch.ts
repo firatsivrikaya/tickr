@@ -21,7 +21,9 @@ export function searchView(outcome: SearchOutcome, market: Market | ''): SearchV
   const relevant = market ? outcome.markets.filter((m) => m === market) : outcome.markets;
   const failed = outcome.failed.filter((m) => relevant.includes(m));
   const results = market ? outcome.results.filter((r) => r.market === market) : outcome.results;
-  if (failed.length > 0 && failed.length === relevant.length && results.length === 0) return { kind: 'offline' };
+  if (failed.length > 0 && failed.length === relevant.length && results.length === 0) {
+    return { kind: 'offline' };
+  }
   const note = failed.length ? `${failed.map((m) => MARKET_LABELS[m]).join(' and ')} search unavailable` : null;
   return results.length ? { kind: 'results', results, note } : { kind: 'empty', note };
 }
@@ -49,7 +51,9 @@ export class SymbolSearch {
     this.status = dialog.querySelector('.search-status')!;
     this.note = dialog.querySelector('.search-note')!;
     this.status.addEventListener('click', (e) => {
-      if ((e.target as HTMLElement).closest('[data-retry]')) void this.query();
+      if ((e.target as HTMLElement).closest('[data-retry]')) {
+        void this.query();
+      }
     });
     this.tabs = dialog.querySelector('.search-tabs')!;
 
@@ -66,23 +70,31 @@ export class SymbolSearch {
       } else if (e.key === 'Enter') {
         e.preventDefault();
         const pick = this.visible()[this.active];
-        if (pick) this.pick(pick.id);
+        if (pick) {
+          this.pick(pick.id);
+        }
       }
     });
     this.list.addEventListener('click', (e) => {
       const li = (e.target as HTMLElement).closest('li');
-      if (li?.dataset.id) this.pick(li.dataset.id);
+      if (li?.dataset.id) {
+        this.pick(li.dataset.id);
+      }
     });
     this.tabs.addEventListener('click', (e) => {
       const tab = (e.target as HTMLElement).closest<HTMLElement>('[data-market]');
-      if (!tab) return;
+      if (!tab) {
+        return;
+      }
       this.market = tab.dataset.market as Market | '';
       this.active = 0;
       this.render();
       this.input.focus();
     });
     dialog.addEventListener('click', (e) => {
-      if (e.target === dialog) dialog.close();
+      if (e.target === dialog) {
+        dialog.close();
+      }
     });
   }
 
@@ -95,7 +107,9 @@ export class SymbolSearch {
     void this.opts.stocksProblem().then((problem) => {
       this.note.hidden = !problem;
       this.note.replaceChildren(problem?.message ?? '');
-      if (!problem?.connect) return;
+      if (!problem?.connect) {
+        return;
+      }
       const button = document.createElement('button');
       button.className = 'btn primary';
       button.textContent = 'Connect US stocks…';
@@ -128,7 +142,9 @@ export class SymbolSearch {
     } catch {
       outcome = { results: [], markets: ['crypto', 'us'], failed: ['crypto', 'us'] };
     }
-    if (id !== this.request) return;
+    if (id !== this.request) {
+      return;
+    }
     this.searching = false;
     this.outcome = outcome;
     this.render();
@@ -153,8 +169,11 @@ export class SymbolSearch {
     const shown = view.kind === 'results' ? view.results : [];
     this.renderStatus(view);
     this.input.setAttribute('aria-expanded', String(shown.length > 0));
-    if (shown.length === 0) this.input.removeAttribute('aria-activedescendant');
-    else this.input.setAttribute('aria-activedescendant', `symbol-option-${this.active}`);
+    if (shown.length === 0) {
+      this.input.removeAttribute('aria-activedescendant');
+    } else {
+      this.input.setAttribute('aria-activedescendant', `symbol-option-${this.active}`);
+    }
     this.list.replaceChildren(
       ...shown.map((s, i) => {
         const li = document.createElement('li');

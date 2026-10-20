@@ -59,10 +59,18 @@ describe('AlpacaClient.screener', () => {
       'fetch',
       vi.fn(async (url: string) => {
         calls.push(url);
-        if (url.includes('most-actives')) return reply({ most_actives: [{ symbol: 'AAA' }] });
-        if (url.includes('movers')) return reply({ gainers: [{ symbol: 'AAA' }], losers: [] });
-        if (url.includes('/v2/assets')) return reply([{ symbol: 'AAA', name: 'AAA Inc.', exchange: 'NASDAQ', status: 'active', tradable: true }]);
-        if (url.includes('snapshots')) return reply({ AAA: { dailyBar: bar('2026-10-16T04:00:00Z', 1, 2, 1, 2, 10) } });
+        if (url.includes('most-actives')) {
+          return reply({ most_actives: [{ symbol: 'AAA' }] });
+        }
+        if (url.includes('movers')) {
+          return reply({ gainers: [{ symbol: 'AAA' }], losers: [] });
+        }
+        if (url.includes('/v2/assets')) {
+          return reply([{ symbol: 'AAA', name: 'AAA Inc.', exchange: 'NASDAQ', status: 'active', tradable: true }]);
+        }
+        if (url.includes('snapshots')) {
+          return reply({ AAA: { dailyBar: bar('2026-10-16T04:00:00Z', 1, 2, 1, 2, 10) } });
+        }
         return new Response('{}', { status: 404 });
       }),
     );

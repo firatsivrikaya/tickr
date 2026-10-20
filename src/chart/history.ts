@@ -14,19 +14,25 @@ export class History<T> {
 
   record(snapshot: T) {
     this.past.push(snapshot);
-    if (this.past.length > this.limit) this.past.shift();
+    if (this.past.length > this.limit) {
+      this.past.shift();
+    }
     this.future = [];
   }
 
   undo(current: T): T | undefined {
     const prev = this.past.pop();
-    if (prev !== undefined) this.future.push(current);
+    if (prev !== undefined) {
+      this.future.push(current);
+    }
     return prev;
   }
 
   redo(current: T): T | undefined {
     const next = this.future.pop();
-    if (next !== undefined) this.past.push(current);
+    if (next !== undefined) {
+      this.past.push(current);
+    }
     return next;
   }
 

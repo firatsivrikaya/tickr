@@ -44,7 +44,9 @@ function httpUrl(value: string, what: string) {
   } catch {
     throw new HttpError(400, `${what} isn’t a valid URL.`);
   }
-  if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new HttpError(400, `${what} must start with https://.`);
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+    throw new HttpError(400, `${what} must start with https://.`);
+  }
   return url;
 }
 
@@ -54,8 +56,12 @@ export function parseChannel(body: unknown): Omit<Channel, 'id'> {
   if (kind === 'telegram') {
     const token = text(b.token, 200);
     const chatId = text(b.chatId, 64);
-    if (!TELEGRAM_TOKEN.test(token)) throw new HttpError(400, 'That doesn’t look like a Telegram bot token (from @BotFather).');
-    if (!CHAT_ID.test(chatId)) throw new HttpError(400, 'The chat ID is a number (or @channelname).');
+    if (!TELEGRAM_TOKEN.test(token)) {
+      throw new HttpError(400, 'That doesn’t look like a Telegram bot token (from @BotFather).');
+    }
+    if (!CHAT_ID.test(chatId)) {
+      throw new HttpError(400, 'The chat ID is a number (or @channelname).');
+    }
     return { kind, enabled: true, token, chatId };
   }
   if (kind === 'discord') {
@@ -68,11 +74,15 @@ export function parseChannel(body: unknown): Omit<Channel, 'id'> {
   if (kind === 'ntfy') {
     const url = httpUrl(text(b.url) || 'https://ntfy.sh', 'The ntfy server');
     const topic = text(b.topic, 64);
-    if (!TOPIC.test(topic)) throw new HttpError(400, 'The topic may use letters, digits, - and _ only.');
+    if (!TOPIC.test(topic)) {
+      throw new HttpError(400, 'The topic may use letters, digits, - and _ only.');
+    }
     const token = text(b.token, 200);
     return { kind, enabled: true, url: url.origin + url.pathname.replace(/\/$/, ''), topic, ...(token ? { token } : {}) };
   }
-  if (kind === 'webhook') return { kind, enabled: true, url: httpUrl(text(b.url), 'The webhook URL').href };
+  if (kind === 'webhook') {
+    return { kind, enabled: true, url: httpUrl(text(b.url), 'The webhook URL').href };
+  }
   throw new HttpError(400, 'Unknown channel kind.');
 }
 
@@ -121,8 +131,12 @@ export function delivery(c: Channel, event: AlertEvent, link: string | null): De
   }
   if (c.kind === 'ntfy') {
     const headers: Record<string, string> = { Title: event.text, Tags: 'chart_with_upwards_trend' };
-    if (link) headers.Click = link;
-    if (c.token) headers.Authorization = `Bearer ${c.token}`;
+    if (link) {
+      headers.Click = link;
+    }
+    if (c.token) {
+      headers.Authorization = `Bearer ${c.token}`;
+    }
     return { url: `${c.url}/${c.topic}`, init: { method: 'POST', headers, body } };
   }
   return { url: c.url!, init: json({ type: 'alert', ...event, ...(link ? { link } : {}) }) };
@@ -150,7 +164,9 @@ export class Notifiers {
   }
 
   async add(channel: Omit<Channel, 'id'>) {
-    if (this.channels.length >= MAX_CHANNELS) throw new HttpError(400, `Up to ${MAX_CHANNELS} channels.`);
+    if (this.channels.length >= MAX_CHANNELS) {
+      throw new HttpError(400, `Up to ${MAX_CHANNELS} channels.`);
+    }
     const added = { ...channel, id: randomUUID() };
     this.channels = [...this.channels, added];
     await this.file.write(this.channels);
@@ -159,14 +175,18 @@ export class Notifiers {
 
   async remove(id: string) {
     const next = this.channels.filter((c) => c.id !== id);
-    if (next.length === this.channels.length) throw new HttpError(404, 'No such channel.');
+    if (next.length === this.channels.length) {
+      throw new HttpError(404, 'No such channel.');
+    }
     this.channels = next;
     await this.file.write(this.channels);
   }
 
   async setEnabled(id: string, enabled: boolean) {
     const found = this.channels.find((c) => c.id === id);
-    if (!found) throw new HttpError(404, 'No such channel.');
+    if (!found) {
+      throw new HttpError(404, 'No such channel.');
+    }
     this.channels = this.channels.map((c) => (c.id === id ? { ...c, enabled } : c));
     await this.file.write(this.channels);
     return describeChannel({ ...found, enabled });
@@ -190,7 +210,9 @@ export class Notifiers {
 
   async test(id: string) {
     const c = this.channels.find((x) => x.id === id);
-    if (!c) throw new HttpError(404, 'No such channel.');
+    if (!c) {
+      throw new HttpError(404, 'No such channel.');
+    }
     const event: AlertEvent = { alertId: 'test', symbol: 'BINANCE:BTCUSDT', text: 'tickr test', price: 0, time: Date.now(), message: 'Alerts will arrive here.' };
     try {
       await this.deliver(c, event);
@@ -231,31 +253,45 @@ export function createNotifiersApi(notifiers: Notifiers): Handler {
   return async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
     const path = url.pathname;
-    if (path !== '/api/notifiers' && !path.startsWith('/api/notifiers/')) return false;
+    if (path !== '/api/notifiers' && !path.startsWith('/api/notifiers/')) {
+      return false;
+    }
     try {
       if (path === '/api/notifiers') {
-        if (req.method === 'GET') return sendJson(res, 200, { channels: notifiers.list(), canEdit: isLocalRequest(req) });
+        if (req.method === 'GET') {
+          return sendJson(res, 200, { channels: notifiers.list(), canEdit: isLocalRequest(req) });
+        }
         if (req.method === 'POST') {
-          if (!isLocalRequest(req)) throw new HttpError(403, 'Channels can only be added on the computer running tickr.');
+          if (!isLocalRequest(req)) {
+            throw new HttpError(403, 'Channels can only be added on the computer running tickr.');
+          }
           return sendJson(res, 201, await notifiers.add(parseChannel(await readJson(req, 8192))));
         }
         throw new HttpError(405, 'Method not allowed');
       }
       const match = /^\/api\/notifiers\/([0-9a-f-]{36})(\/test)?$/.exec(path);
-      if (!match) throw new HttpError(404, 'Not found');
+      if (!match) {
+        throw new HttpError(404, 'Not found');
+      }
       const [, id, test] = match;
       if (test) {
-        if (req.method !== 'POST') throw new HttpError(405, 'Method not allowed');
+        if (req.method !== 'POST') {
+          throw new HttpError(405, 'Method not allowed');
+        }
         await notifiers.test(id);
         return sendJson(res, 200, { ok: true });
       }
       if (req.method === 'PATCH') {
         const body = (await readJson(req, 1024)) as { enabled?: unknown } | null;
-        if (typeof body?.enabled !== 'boolean') throw new HttpError(400, 'Expected { enabled }.');
+        if (typeof body?.enabled !== 'boolean') {
+          throw new HttpError(400, 'Expected { enabled }.');
+        }
         return sendJson(res, 200, await notifiers.setEnabled(id, body.enabled));
       }
       if (req.method === 'DELETE') {
-        if (!isLocalRequest(req)) throw new HttpError(403, 'Channels can only be removed on the computer running tickr.');
+        if (!isLocalRequest(req)) {
+          throw new HttpError(403, 'Channels can only be removed on the computer running tickr.');
+        }
         await notifiers.remove(id);
         return sendJson(res, 200, { ok: true });
       }

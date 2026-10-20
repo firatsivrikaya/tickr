@@ -30,17 +30,25 @@ export function parseFormula(text: string): Spread | null {
     if (c === '(') {
       pos++;
       const inner = expr();
-      if (!inner || peek() !== ')') return null;
+      if (!inner || peek() !== ')') {
+        return null;
+      }
       pos++;
       return inner;
     }
     NAME.lastIndex = pos;
     const m = NAME.exec(src);
-    if (!m) return null;
+    if (!m) {
+      return null;
+    }
     pos = NAME.lastIndex;
-    if (NUMBER.test(m[0])) return { k: 'num', v: Number(m[0]) };
+    if (NUMBER.test(m[0])) {
+      return { k: 'num', v: Number(m[0]) };
+    }
     let i = legs.indexOf(m[0]);
-    if (i < 0) i = legs.push(m[0]) - 1;
+    if (i < 0) {
+      i = legs.push(m[0]) - 1;
+    }
     return { k: 'leg', i };
   };
   const binary = (level: number, next: () => Node | null): Node | null => {
@@ -48,7 +56,9 @@ export function parseFormula(text: string): Spread | null {
     while (a && PRECEDENCE[peek() as Op] === level) {
       const op = src[pos++] as Op;
       const b = next();
-      if (!b) return null;
+      if (!b) {
+        return null;
+      }
       a = { k: 'op', op, a, b };
     }
     return a;
@@ -56,15 +66,23 @@ export function parseFormula(text: string): Spread | null {
   const term = () => binary(2, factor);
   const expr = (): Node | null => binary(1, term);
   const root = expr();
-  if (!root || pos !== src.length || legs.length === 0 || legs.length > MAX_LEGS || root.k === 'leg') return null;
+  if (!root || pos !== src.length || legs.length === 0 || legs.length > MAX_LEGS || root.k === 'leg') {
+    return null;
+  }
   return { legs, root };
 }
 
 export function formatFormula({ legs, root }: Spread, name: (leg: string) => string = (l) => l) {
   const show = (n: Node, parent: number, right: boolean): string => {
-    if (n.k === 'num') return String(n.v);
-    if (n.k === 'leg') return name(legs[n.i]);
-    if (n.k === 'neg') return `-${show(n.a, 3, false)}`;
+    if (n.k === 'num') {
+      return String(n.v);
+    }
+    if (n.k === 'leg') {
+      return name(legs[n.i]);
+    }
+    if (n.k === 'neg') {
+      return `-${show(n.a, 3, false)}`;
+    }
     const p = PRECEDENCE[n.op];
     const text = `${show(n.a, p, false)}${n.op}${show(n.b, p, true)}`;
     return p < parent || (right && p === parent) ? `(${text})` : text;
@@ -73,9 +91,15 @@ export function formatFormula({ legs, root }: Spread, name: (leg: string) => str
 }
 
 export function evaluate(root: Node, values: readonly number[]): number {
-  if (root.k === 'num') return root.v;
-  if (root.k === 'leg') return values[root.i];
-  if (root.k === 'neg') return -evaluate(root.a, values);
+  if (root.k === 'num') {
+    return root.v;
+  }
+  if (root.k === 'leg') {
+    return values[root.i];
+  }
+  if (root.k === 'neg') {
+    return -evaluate(root.a, values);
+  }
   const a = evaluate(root.a, values);
   const b = evaluate(root.b, values);
   return root.op === '+' ? a + b : root.op === '-' ? a - b : root.op === '*' ? a * b : a / b;

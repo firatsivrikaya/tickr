@@ -98,16 +98,22 @@ function scanLine(text: string, line: number, depth: { n: number }, comments: st
           const e = text[j + 1];
           value += e === 'n' ? '\n' : e === 't' ? '\t' : e;
           j += 2;
-        } else value += text[j++];
+        } else {
+          value += text[j++];
+        }
       }
-      if (j >= text.length) throw new PineSyntaxError('Unterminated string', pos);
+      if (j >= text.length) {
+        throw new PineSyntaxError('Unterminated string', pos);
+      }
       out.push({ kind: 'str', text: value, pos });
       i = j + 1;
       continue;
     }
     if (ch === '#') {
       const m = /^#([0-9a-fA-F]{8}|[0-9a-fA-F]{6})\b/.exec(text.slice(i));
-      if (!m) throw new PineSyntaxError('Invalid color literal', pos);
+      if (!m) {
+        throw new PineSyntaxError('Invalid color literal', pos);
+      }
       out.push({ kind: 'color', text: `#${m[1].toLowerCase()}`, pos });
       i += m[0].length;
       continue;
@@ -119,18 +125,28 @@ function scanLine(text: string, line: number, depth: { n: number }, comments: st
       continue;
     }
     const op = OPERATORS.find((o) => text.startsWith(o, i));
-    if (!op) throw new PineSyntaxError(`Unexpected character '${ch}'`, pos);
-    if (op === '(' || op === '[') depth.n++;
-    if (op === ')' || op === ']') depth.n = Math.max(0, depth.n - 1);
+    if (!op) {
+      throw new PineSyntaxError(`Unexpected character '${ch}'`, pos);
+    }
+    if (op === '(' || op === '[') {
+      depth.n++;
+    }
+    if (op === ')' || op === ']') {
+      depth.n = Math.max(0, depth.n - 1);
+    }
     out.push({ kind: 'op', text: op, pos });
     i += op.length;
   }
   // `type`, `enum` and `method` only declare something at the start of a line, before a name (`type Point`);
   // anywhere else they are ordinary names, which older scripts use them as.
   out.forEach((t, k) => {
-    if (t.kind !== 'kw' || !CONTEXTUAL.has(t.text)) return;
+    if (t.kind !== 'kw' || !CONTEXTUAL.has(t.text)) {
+      return;
+    }
     const leads = k === 0 || (k === 1 && out[0].text === 'export');
-    if (!leads || out[k + 1]?.kind !== 'ident') t.kind = 'ident';
+    if (!leads || out[k + 1]?.kind !== 'ident') {
+      t.kind = 'ident';
+    }
   });
   return out;
 }
@@ -138,9 +154,13 @@ function scanLine(text: string, line: number, depth: { n: number }, comments: st
 const indentOf = (text: string) => {
   let width = 0;
   for (const ch of text) {
-    if (ch === ' ') width++;
-    else if (ch === '\t') width += 4;
-    else break;
+    if (ch === ' ') {
+      width++;
+    } else if (ch === '\t') {
+      width += 4;
+    } else {
+      break;
+    }
   }
   return width;
 };
@@ -153,15 +173,20 @@ export function lex(source: string): Lexed {
     const lineNo = k + 1;
     const inside = depth.n > 0;
     const tokens = scanLine(text, lineNo, depth, comments);
-    if (tokens.length === 0) return;
+    if (tokens.length === 0) {
+      return;
+    }
     const width = indentOf(text);
     const last = lines[lines.length - 1];
     const tail = last?.tokens[last.tokens.length - 1];
     const continues =
       last &&
       (inside || width % 4 !== 0 || (tail && tail.kind !== 'str' && CONTINUES.has(tail.text)) || LEADS.has(tokens[0].text));
-    if (continues) last.tokens.push(...tokens);
-    else lines.push({ level: width / 4, tokens, pos: { line: lineNo, column: width + 1 } });
+    if (continues) {
+      last.tokens.push(...tokens);
+    } else {
+      lines.push({ level: width / 4, tokens, pos: { line: lineNo, column: width + 1 } });
+    }
   });
 
   const tokens: Token[] = [];
@@ -169,7 +194,9 @@ export function lex(source: string): Lexed {
   for (const line of lines) {
     const top = stack[stack.length - 1];
     if (line.level > top) {
-      if (line.level !== top + 1) throw new PineSyntaxError('Unexpected indentation', line.pos);
+      if (line.level !== top + 1) {
+        throw new PineSyntaxError('Unexpected indentation', line.pos);
+      }
       stack.push(line.level);
       tokens.push({ kind: 'indent', text: '', pos: line.pos });
     } else {

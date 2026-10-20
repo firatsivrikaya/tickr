@@ -26,8 +26,12 @@ const TWO_POINT_LINES: Partial<Record<Drawing['kind'], string>> = {
 const fibName = (l: number) => String(Number(l.toFixed(3)));
 
 export function alertTargets(d: Drawing): AlertTarget[] {
-  if (d.kind === 'hline') return [{ label: 'horizontal line', shape: { ...level(0, d.price), reach: 'extended' } }];
-  if (d.kind === 'hray') return [{ label: 'horizontal ray', shape: level(d.time, d.price) }];
+  if (d.kind === 'hline') {
+    return [{ label: 'horizontal line', shape: { ...level(0, d.price), reach: 'extended' } }];
+  }
+  if (d.kind === 'hray') {
+    return [{ label: 'horizontal ray', shape: level(d.time, d.price) }];
+  }
   if (isPosition(d)) {
     return [
       { part: 'target', label: 'target', shape: level(d.start, d.target) },
@@ -37,13 +41,17 @@ export function alertTargets(d: Drawing): AlertTarget[] {
   }
   if (d.kind === 'pitchfork') {
     const mid = { t: (d.t2 + d.t3) / 2, p: (d.p2 + d.p3) / 2 };
-    if (mid.t === d.t1) return [];
+    if (mid.t === d.t1) {
+      return [];
+    }
     return [{ label: 'pitchfork median', shape: { t1: d.t1, p1: d.p1, t2: mid.t, p2: mid.p, reach: 'ray' } }];
   }
   if (d.kind === 'fibext') {
     return FIB_EXTENSIONS.map((l) => ({ part: `fib:${fibName(l)}`, label: `fib extension ${fibName(l)}`, shape: level(d.t3, fibExtPrice(d, l)) }));
   }
-  if (!('t1' in d) || 't3' in d) return [];
+  if (!('t1' in d) || 't3' in d) {
+    return [];
+  }
   const from = Math.min(d.t1, d.t2);
   if (d.kind === 'fib') {
     return FIB_LEVELS.map((l) => ({ part: `fib:${fibName(l)}`, label: `fib ${fibName(l)}`, shape: level(from, fibPrice(d, l)) }));
@@ -57,7 +65,9 @@ export function alertTargets(d: Drawing): AlertTarget[] {
     return [{ label: 'channel', shape: { t1: d.t1, p1: d.p1, t2: d.t2, p2: d.p2, reach: 'segment', offset: d.offset ?? 0 } }];
   }
   const label = TWO_POINT_LINES[d.kind];
-  if (!label || d.t1 === d.t2) return [];
+  if (!label || d.t1 === d.t2) {
+    return [];
+  }
   const reach = d.kind === 'ray' ? 'ray' : d.kind === 'extended' ? 'extended' : 'segment';
   return [{ label, shape: { t1: d.t1, p1: d.p1, t2: d.t2, p2: d.p2, reach } }];
 }

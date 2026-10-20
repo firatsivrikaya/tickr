@@ -63,8 +63,12 @@ describe('SEC figures', () => {
     const asked: string[] = [];
     const send = (async (url: string, init?: RequestInit) => {
       asked.push(`${url} ${(init?.headers as Record<string, string>)['User-Agent']}`);
-      if (url.endsWith('company_tickers.json')) return Response.json({ 0: { cik_str: 42, ticker: 'BRK-B' } });
-      if (url.includes('submissions')) return Response.json({ cik: '0000000042', name: 'Berkshire' });
+      if (url.endsWith('company_tickers.json')) {
+        return Response.json({ 0: { cik_str: 42, ticker: 'BRK-B' } });
+      }
+      if (url.includes('submissions')) {
+        return Response.json({ cik: '0000000042', name: 'Berkshire' });
+      }
       return Response.json({ facts: {} });
     }) as typeof fetch;
     const service = new FundamentalsService('mailto:me@example.com', send);

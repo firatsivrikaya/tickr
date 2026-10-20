@@ -22,7 +22,9 @@ export function onTimeframe(def: IndicatorDef, interval: Interval): IndicatorDef
     alerts: undefined,
     create: (params, ctx) => {
       const inner = def.create(params, { ...ctx, intervalMs: intervalMs(interval), lastBar: undefined });
-      if (intervalMs(interval) <= ctx.intervalMs) return inner;
+      if (intervalMs(interval) <= ctx.intervalMs) {
+        return inner;
+      }
       return new HigherTimeframe(inner, interval, ctx.calendar ?? UTC_CALENDAR, ctx.history?.(interval) ?? null);
     },
   };
@@ -49,7 +51,11 @@ class HigherTimeframe implements Study {
     // Fetched bars of the longer interval from before the chart's first bar warm the study up, so the chart's first
     // bars already show it; those overlapping the chart are left to be built from the chart's own bars.
     if (this.warm) {
-      for (const h of this.warm) if (h.time < start) this.closed = copy(this.inner.step(h, true));
+      for (const h of this.warm) {
+        if (h.time < start) {
+          this.closed = copy(this.inner.step(h, true));
+        }
+      }
       this.warm = null;
     }
     const bucket = this.bucket;

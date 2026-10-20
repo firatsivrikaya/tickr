@@ -69,6 +69,7 @@ public/sw.js    Service worker that shows push notifications for fired alerts
 ## Conventions
 
 - TypeScript strict mode. Match the surrounding code: 2-space indent, single quotes, semicolons, lines up to about 120 characters.
+- Every `if`, `else`, `for` and `while` body goes in braces on its own lines, even a single `return`. No `if (x) return;` or `for (…) y();` on one line.
 - **Indicators** are streaming. Every kernel in `kernels.ts` has `step(x, commit)`.
   - `commit = true` advances the state by one closed bar.
   - `commit = false` previews the forming bar *without mutating any state*. A live tick re-runs only that preview.

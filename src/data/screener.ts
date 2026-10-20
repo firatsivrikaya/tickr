@@ -40,10 +40,14 @@ export function startLoaded(load: () => Promise<ScreenerStart>, onRows: Screener
   onState?.('connecting');
   load().then(
     (start) => {
-      if (!stopped) stop = start(onRows, onState);
+      if (!stopped) {
+        stop = start(onRows, onState);
+      }
     },
     () => {
-      if (!stopped) onState?.('closed');
+      if (!stopped) {
+        onState?.('closed');
+      }
     },
   );
   return () => {
@@ -53,13 +57,19 @@ export function startLoaded(load: () => Promise<ScreenerStart>, onRows: Screener
 }
 
 export function rangePosition(price: number, low: number, high: number) {
-  if (!(high > low)) return NaN;
+  if (!(high > low)) {
+    return NaN;
+  }
   return Math.min(1, Math.max(0, (price - low) / (high - low)));
 }
 
 // Picks the longest known quote currency the pair ends with, keeping a non-empty base.
 export function splitPair(pair: string, quotes: readonly string[]) {
   let quote = '';
-  for (const q of quotes) if (q.length > quote.length && pair.length > q.length && pair.endsWith(q)) quote = q;
+  for (const q of quotes) {
+    if (q.length > quote.length && pair.length > q.length && pair.endsWith(q)) {
+      quote = q;
+    }
+  }
   return { base: quote ? pair.slice(0, -quote.length) : pair, quote };
 }

@@ -18,7 +18,9 @@ const MAX_SHOWN = 60;
 // Null when it doesn't match.
 export function matchScore(query: string, text: string): number | null {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return 0;
+  if (words.length === 0) {
+    return 0;
+  }
   const hay = text.toLowerCase();
   let score = 0;
   for (const word of words) {
@@ -32,12 +34,18 @@ export function matchScore(query: string, text: string): number | null {
     let gaps = 0;
     for (const ch of word) {
       const next = hay.indexOf(ch, pos + 1);
-      if (next < 0) return null;
-      if (pos >= 0) gaps += next - pos - 1;
+      if (next < 0) {
+        return null;
+      }
+      if (pos >= 0) {
+        gaps += next - pos - 1;
+      }
       pos = next;
     }
     // Letters strewn across the whole text match almost anything, so they have to sit fairly close together.
-    if (gaps > 3 * word.length) return null;
+    if (gaps > 3 * word.length) {
+      return null;
+    }
     score += Math.max(1, 8 - gaps);
   }
   return score - text.length / 100;
@@ -68,14 +76,20 @@ export class CommandPalette {
     });
     this.list.addEventListener('click', (e) => {
       const item = (e.target as HTMLElement).closest<HTMLElement>('[data-index]');
-      if (item) this.run(Number(item.dataset.index));
+      if (item) {
+        this.run(Number(item.dataset.index));
+      }
     });
     this.list.addEventListener('mousemove', (e) => {
       const item = (e.target as HTMLElement).closest<HTMLElement>('[data-index]');
-      if (item && Number(item.dataset.index) !== this.selected) this.select(Number(item.dataset.index), false);
+      if (item && Number(item.dataset.index) !== this.selected) {
+        this.select(Number(item.dataset.index), false);
+      }
     });
     dialog.addEventListener('click', (e) => {
-      if (e.target === dialog) dialog.close();
+      if (e.target === dialog) {
+        dialog.close();
+      }
     });
   }
 
@@ -99,7 +113,9 @@ export class CommandPalette {
         return { c, score: score !== null && c.alias === query.toLowerCase() ? score + 100 : score };
       })
       .filter((x): x is { c: Command; score: number } => x.score !== null);
-    if (query) scored.sort((a, b) => b.score - a.score);
+    if (query) {
+      scored.sort((a, b) => b.score - a.score);
+    }
     this.shown = scored.slice(0, MAX_SHOWN).map((x) => x.c);
     this.selected = 0;
     this.render();
@@ -120,19 +136,25 @@ export class CommandPalette {
   }
 
   private select(i: number, scroll = true) {
-    if (this.shown.length === 0) return;
+    if (this.shown.length === 0) {
+      return;
+    }
     this.selected = (i + this.shown.length) % this.shown.length;
     for (const li of this.list.querySelectorAll<HTMLElement>('[data-index]')) {
       const on = Number(li.dataset.index) === this.selected;
       li.classList.toggle('active', on);
       li.setAttribute('aria-selected', String(on));
-      if (on && scroll) li.scrollIntoView({ block: 'nearest' });
+      if (on && scroll) {
+        li.scrollIntoView({ block: 'nearest' });
+      }
     }
   }
 
   private run(i: number) {
     const command = this.shown[i];
-    if (!command) return;
+    if (!command) {
+      return;
+    }
     this.dialog.close();
     command.run();
   }

@@ -29,9 +29,14 @@ function syncChannel(host = new ScriptHost()): ScriptChannel & { held: StudyOutp
     key: () => ++next,
     post: (msg: Parameters<ScriptChannel['post']>[0]) => {
       const out = host.handle(structuredClone(msg));
-      if (!out) return;
-      if (channel.hold) channel.held.push(out);
-      else listeners.get(out.key)?.(structuredClone(out));
+      if (!out) {
+        return;
+      }
+      if (channel.hold) {
+        channel.held.push(out);
+      } else {
+        listeners.get(out.key)?.(structuredClone(out));
+      }
     },
     listen: (key: number, fn: (o: StudyOutput) => void) => {
       listeners.set(key, fn);
@@ -48,7 +53,9 @@ describe('scripts in a worker', () => {
     const script = BUNDLED_SCRIPTS.find((s) => s.id === id)!;
     it(`${id} matches the main-thread runner through closed bars and ticks`, { timeout: 30_000 }, () => {
       const compiled = compile(script.source);
-      if (!compiled.ok) throw new Error('compile failed');
+      if (!compiled.ok) {
+        throw new Error('compile failed');
+      }
       const def = { ...compiled.script.def(`script:${id}`), source: script.source };
       const params = defaultParams(def);
       const all = bars(300);
@@ -80,7 +87,9 @@ describe('scripts in a worker', () => {
   it('keeps only the newest tick while the worker is busy, and ignores answers from before a restart', () => {
     const script = BUNDLED_SCRIPTS.find((s) => s.id === 'supertrend')!;
     const compiled = compile(script.source);
-    if (!compiled.ok) throw new Error('compile failed');
+    if (!compiled.ok) {
+      throw new Error('compile failed');
+    }
     const def = { ...compiled.script.def('script:supertrend'), source: script.source };
     const channel = syncChannel();
     const posted: string[] = [];

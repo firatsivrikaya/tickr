@@ -13,9 +13,13 @@ export interface Timeframe {
 // A Pine timeframe string: "30S", "15", "240", "D", "3D", "W", "M", "12M". The empty string means the chart's own.
 export function parseTimeframe(tf: string): Timeframe | null {
   const m = /^(\d*)([SDWM]?)$/.exec(tf.trim().toUpperCase());
-  if (!m || (m[1] === '' && m[2] === '')) return null;
+  if (!m || (m[1] === '' && m[2] === '')) {
+    return null;
+  }
   const count = m[1] === '' ? 1 : Number(m[1]);
-  if (!(count > 0)) return null;
+  if (!(count > 0)) {
+    return null;
+  }
   const unit = (m[2] || 'm') as Timeframe['unit'];
   const size = { S: 1000, m: MINUTE, D: DAY, W: 7 * DAY, M: 30 * DAY }[unit];
   return { unit, count, ms: count * size };
@@ -26,10 +30,16 @@ export const sameTimeframe = (a: Timeframe, b: Timeframe) => a.unit === b.unit &
 // Which bar of the timeframe a moment falls in. Intraday bars are counted from the epoch in UTC; days, weeks and
 // months follow the market's trading days, weeks starting on Monday.
 export function bucketOf(tf: Timeframe, t: number, ctx: ComputeContext): number {
-  if (tf.unit === 'S' || tf.unit === 'm') return Math.floor(t / tf.ms);
+  if (tf.unit === 'S' || tf.unit === 'm') {
+    return Math.floor(t / tf.ms);
+  }
   const day = ctx.sessionOf(t);
-  if (tf.unit === 'D') return Math.floor(day / tf.count);
-  if (tf.unit === 'W') return Math.floor((day + 3) / (7 * tf.count));
+  if (tf.unit === 'D') {
+    return Math.floor(day / tf.count);
+  }
+  if (tf.unit === 'W') {
+    return Math.floor((day + 3) / (7 * tf.count));
+  }
   const d = new Date(day * DAY);
   return Math.floor((d.getUTCFullYear() * 12 + d.getUTCMonth()) / tf.count);
 }

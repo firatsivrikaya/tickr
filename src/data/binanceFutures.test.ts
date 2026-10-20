@@ -28,7 +28,9 @@ describe('Binance futures data', () => {
   it('page funding forwards and add the rate the next settlement will charge', async () => {
     const settled = Array.from({ length: 1500 }, (_, i) => ({ fundingTime: i * 8 * HOUR, fundingRate: '0.0001' }));
     const calls = serve((path, q) => {
-      if (path === '/fapi/v1/premiumIndex') return { lastFundingRate: '-0.0002', time: NOW };
+      if (path === '/fapi/v1/premiumIndex') {
+        return { lastFundingRate: '-0.0002', time: NOW };
+      }
       const [start, end] = [Number(q.get('startTime')), Number(q.get('endTime'))];
       return settled.filter((r) => r.fundingTime >= start && r.fundingTime <= end).slice(0, Number(q.get('limit')));
     });

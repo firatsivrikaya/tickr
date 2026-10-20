@@ -28,12 +28,16 @@ export class Ring {
   push(v: unknown) {
     this.items[this.head] = v;
     this.head = this.head + 1 === this.items.length ? 0 : this.head + 1;
-    if (this.count < this.items.length) this.count++;
+    if (this.count < this.items.length) {
+      this.count++;
+    }
   }
 
   // `back` 1 is the latest committed value: `x[1]` on the forming bar.
   get(back: number): unknown {
-    if (back < 1 || back > this.count) return NA;
+    if (back < 1 || back > this.count) {
+      return NA;
+    }
     const i = this.head - back;
     return this.items[i < 0 ? i + this.items.length : i];
   }
@@ -74,7 +78,9 @@ export class Frame {
   }
 
   enter(rt: Runtime) {
-    if (this.touched) return;
+    if (this.touched) {
+      return;
+    }
     this.touched = true;
     rt.touched.push(this);
     const { isVar } = this.layout;
@@ -82,7 +88,9 @@ export class Frame {
       if (isVar[i]) {
         this.work[i] = this.inited[i];
         this.vals[i] = this.inited[i] ? this.saved[i] : NA;
-      } else this.vals[i] = NA;
+      } else {
+        this.vals[i] = NA;
+      }
     }
   }
 
@@ -202,17 +210,25 @@ export class Runtime {
     this.inputs = inputs;
     this.values = new Array<number>(seriesCount).fill(NaN);
     this.colors = new Array<string | undefined>(seriesCount).fill(undefined);
-    for (const [name, depth] of history) this.barRings.set(name, new Ring(depth));
+    for (const [name, depth] of history) {
+      this.barRings.set(name, new Ring(depth));
+    }
   }
 
   begin(c: Candle, commit: boolean) {
-    for (const undo of this.journal.values()) undo();
+    for (const undo of this.journal.values()) {
+      undo();
+    }
     this.journal.clear();
-    if (Number.isNaN(this.mintick) && Number.isFinite(c.close)) this.mintick = 10 ** -pricePrecision(c.close);
+    if (Number.isNaN(this.mintick) && Number.isFinite(c.close)) {
+      this.mintick = 10 ** -pricePrecision(c.close);
+    }
     this.bar = c;
     this.commit = commit;
     this.isNewBar = commit || this.lastTip !== this.barIndex;
-    if (!commit) this.lastTip = this.barIndex;
+    if (!commit) {
+      this.lastTip = this.barIndex;
+    }
     this.ctl = 0;
     this.work = 0;
     this.seed = this.committedSeed;
@@ -223,18 +239,26 @@ export class Runtime {
   }
 
   mark(m: BarMarker) {
-    if (this.markers === NO_MARKERS) this.markers = [];
+    if (this.markers === NO_MARKERS) {
+      this.markers = [];
+    }
     this.markers.push(m);
   }
 
   end() {
     if (this.commit) {
-      for (const f of this.touched) f.commit();
-      for (const [name, ring] of this.barRings) ring.push(this.source(name));
+      for (const f of this.touched) {
+        f.commit();
+      }
+      for (const [name, ring] of this.barRings) {
+        ring.push(this.source(name));
+      }
       this.committedSeed = this.seed;
       this.barIndex++;
     } else {
-      for (const f of this.touched) f.touched = false;
+      for (const f of this.touched) {
+        f.touched = false;
+      }
     }
     this.touched.length = 0;
   }

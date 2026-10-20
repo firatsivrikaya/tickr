@@ -24,16 +24,24 @@ export class ScriptStore {
     if (typeof source !== 'string' || source.length === 0 || source.length > MAX_SCRIPT_LENGTH) {
       throw new HttpError(400, 'Invalid script');
     }
-    if (hashScript(source) !== hash) throw new HttpError(400, "The script doesn't match its hash");
+    if (hashScript(source) !== hash) {
+      throw new HttpError(400, "The script doesn't match its hash");
+    }
     const result = compile(source);
-    if (!result.ok) throw new HttpError(422, `The script doesn't compile: ${result.errors[0].message}`);
-    if (this.has(hash)) return;
+    if (!result.ok) {
+      throw new HttpError(422, `The script doesn't compile: ${result.errors[0].message}`);
+    }
+    if (this.has(hash)) {
+      return;
+    }
     this.sources = { ...this.sources, [hash]: source };
     void this.file.write(this.sources);
   }
 
   def(hash: string, id: string) {
-    if (!this.has(hash)) return undefined;
+    if (!this.has(hash)) {
+      return undefined;
+    }
     let def = this.defs.get(hash);
     if (def === undefined) {
       const result = compile(this.sources[hash]);
@@ -45,9 +53,13 @@ export class ScriptStore {
 
   keepOnly(hashes: Set<string>) {
     const unused = Object.keys(this.sources).filter((h) => !hashes.has(h));
-    if (unused.length === 0) return;
+    if (unused.length === 0) {
+      return;
+    }
     this.sources = Object.fromEntries(Object.entries(this.sources).filter(([h]) => hashes.has(h)));
-    for (const h of unused) this.defs.delete(h);
+    for (const h of unused) {
+      this.defs.delete(h);
+    }
     void this.file.write(this.sources);
   }
 

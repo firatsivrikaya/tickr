@@ -27,7 +27,9 @@ export const fail = (message: string): never => {
 const MINTICK = 1e-8;
 
 const round = (x: number, digits?: unknown) => {
-  if (digits === undefined || isNa(digits)) return Math.sign(x) * Math.round(Math.abs(x));
+  if (digits === undefined || isNa(digits)) {
+    return Math.sign(x) * Math.round(Math.abs(x));
+  }
   const f = 10 ** num(digits);
   return (Math.sign(x) * Math.round(Math.abs(x) * f)) / f;
 };
@@ -38,7 +40,11 @@ const variadic = (f: (xs: number[]) => number): Builtin => ({
   required: 1,
   pure: (a) => {
     const xs = a as number[];
-    for (let k = 0; k < xs.length; k++) if (typeof xs[k] !== 'number') xs[k] = num(xs[k]);
+    for (let k = 0; k < xs.length; k++) {
+      if (typeof xs[k] !== 'number') {
+        xs[k] = num(xs[k]);
+      }
+    }
     return f(xs);
   },
 });
@@ -76,7 +82,9 @@ const MATH: Record<string, Builtin> = {
   }),
   sum: site(['source', 'length'], () => ({ n: 0, k: null as Sum | null }), (a, rt, s) => {
     const n = Math.round(num(a[1]));
-    if (!(n >= 1)) return NA;
+    if (!(n >= 1)) {
+      return NA;
+    }
     if (s.n !== n) {
       s.n = n;
       s.k = new Sum(n);
@@ -90,8 +98,12 @@ const asArray = (v: unknown): PineArray => (v instanceof PineArray ? v : fail('A
 const at = (arr: PineArray, i: unknown) => {
   const n = arr.items.length;
   let k = Math.trunc(num(i));
-  if (k < 0) k += n;
-  if (!(k >= 0 && k < n)) fail(`Index ${num(i)} is out of bounds; array size is ${n}`);
+  if (k < 0) {
+    k += n;
+  }
+  if (!(k >= 0 && k < n)) {
+    fail(`Index ${num(i)} is out of bounds; array size is ${n}`);
+  }
   return k;
 };
 
@@ -99,14 +111,18 @@ const numbers = (arr: PineArray) => arr.items.map(num).filter((x) => !Number.isN
 
 const stats = (xs: number[], biased: boolean) => {
   const n = xs.length;
-  if (n === 0) return { mean: NA, variance: NA };
+  if (n === 0) {
+    return { mean: NA, variance: NA };
+  }
   const mean = xs.reduce((s, x) => s + x, 0) / n;
   const ss = xs.reduce((s, x) => s + (x - mean) ** 2, 0);
   return { mean, variance: biased ? ss / n : n > 1 ? ss / (n - 1) : NA };
 };
 
 const median = (xs: number[]) => {
-  if (xs.length === 0) return NA;
+  if (xs.length === 0) {
+    return NA;
+  }
   const s = xs.slice().sort((x, y) => x - y);
   const m = s.length >> 1;
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
@@ -114,9 +130,13 @@ const median = (xs: number[]) => {
 
 // Checks an array may take `extra` more elements, and counts them towards the bar's work.
 function room(rt: Runtime, size: number, extra: number) {
-  if (size + extra > MAX_ARRAY_SIZE) fail(`Arrays hold at most ${MAX_ARRAY_SIZE.toLocaleString('en-US')} elements`);
+  if (size + extra > MAX_ARRAY_SIZE) {
+    fail(`Arrays hold at most ${MAX_ARRAY_SIZE.toLocaleString('en-US')} elements`);
+  }
   rt.work += extra;
-  if (rt.work > MAX_WORK) fail(TOO_MUCH_WORK);
+  if (rt.work > MAX_WORK) {
+    fail(TOO_MUCH_WORK);
+  }
 }
 
 const grow = (arr: PineArray, rt: Runtime, extra: number) => {
@@ -137,8 +157,11 @@ const lowerBound = (xs: number[], v: number) => {
   let hi = xs.length;
   while (lo < hi) {
     const mid = (lo + hi) >> 1;
-    if (xs[mid] < v) lo = mid + 1;
-    else hi = mid;
+    if (xs[mid] < v) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
   }
   return lo;
 };
@@ -184,18 +207,24 @@ const ARRAY: Record<string, Builtin> = {
   }),
   pop: fn(['id'], (a) => {
     const arr = asArray(a[0]);
-    if (arr.items.length === 0) fail('Cannot pop from an empty array');
+    if (arr.items.length === 0) {
+      fail('Cannot pop from an empty array');
+    }
     return arr.mutate().pop();
   }),
   shift: fn(['id'], (a) => {
     const arr = asArray(a[0]);
-    if (arr.items.length === 0) fail('Cannot shift from an empty array');
+    if (arr.items.length === 0) {
+      fail('Cannot shift from an empty array');
+    }
     return arr.mutate().shift();
   }),
   insert: fn(['id', 'index', 'value'], (a, rt) => {
     const arr = asArray(a[0]);
     const k = Math.trunc(num(a[1]));
-    if (!(k >= 0 && k <= arr.items.length)) fail(`Index ${k} is out of bounds; array size is ${arr.items.length}`);
+    if (!(k >= 0 && k <= arr.items.length)) {
+      fail(`Index ${k} is out of bounds; array size is ${arr.items.length}`);
+    }
     grow(arr, rt, 1).splice(k, 0, a[2]);
     return NA;
   }),
@@ -237,9 +266,13 @@ const ARRAY: Record<string, Builtin> = {
     const xs = asArray(a[0]).items as number[];
     const v = num(a[1]);
     const at = lowerBound(xs, v);
-    if (xs[at] !== v) return at;
+    if (xs[at] !== v) {
+      return at;
+    }
     let k = at;
-    while (xs[k + 1] === v) k++;
+    while (xs[k + 1] === v) {
+      k++;
+    }
     return k;
   }),
   indexof: fn(['id', 'value'], (a) => asArray(a[0]).items.indexOf(a[1])),
@@ -317,9 +350,15 @@ const COLOR: Record<string, Builtin> = {
 function format(template: string, args: unknown[]) {
   return template.replace(/\{(\d+)(?:,\s*number,\s*([^}]*))?(?:,\s*(number|percent|integer|currency))?\}/g, (_, k, pattern, kind) => {
     const v = args[Number(k)];
-    if (pattern) return typeof v === 'number' ? formatNumber(v, pattern) : toText(v);
-    if (kind === 'integer') return typeof v === 'number' ? String(Math.round(v)) : toText(v);
-    if (kind === 'percent') return typeof v === 'number' ? `${formatNumber(v * 100, '#.##')}%` : toText(v);
+    if (pattern) {
+      return typeof v === 'number' ? formatNumber(v, pattern) : toText(v);
+    }
+    if (kind === 'integer') {
+      return typeof v === 'number' ? String(Math.round(v)) : toText(v);
+    }
+    if (kind === 'percent') {
+      return typeof v === 'number' ? `${formatNumber(v * 100, '#.##')}%` : toText(v);
+    }
     return toText(v);
   });
 }
@@ -354,7 +393,9 @@ const STR: Record<string, Builtin> = {
     let k = -1;
     for (let n = a[3] === undefined ? 0 : num(a[3]); n >= 0; n--) {
       k = s.indexOf(target, k + 1);
-      if (k < 0) return s;
+      if (k < 0) {
+        return s;
+      }
     }
     return s.slice(0, k) + String(a[2]) + s.slice(k + target.length);
   }, { required: 3 }),
@@ -386,16 +427,26 @@ const DATE_PARTS: Record<string, (d: Date) => number> = {
 
 export const timeframePeriod = (ms: number) => {
   const m = ms / 60_000;
-  if (m < 1) return `${Math.round(ms / 1000)}S`;
-  if (m < 1440) return String(Math.round(m));
-  if (m < 10_080) return `${Math.round(m / 1440)}D`;
-  if (m < 40_000) return `${Math.round(m / 10_080)}W`;
+  if (m < 1) {
+    return `${Math.round(ms / 1000)}S`;
+  }
+  if (m < 1440) {
+    return String(Math.round(m));
+  }
+  if (m < 10_080) {
+    return `${Math.round(m / 1440)}D`;
+  }
+  if (m < 40_000) {
+    return `${Math.round(m / 10_080)}W`;
+  }
   return `${Math.round(m / 43_200)}M`;
 };
 
 const fixnan = site(['source'], () => ({ last: NA as unknown }), (a, rt, s) => {
   if (!isNa(a[0])) {
-    if (rt.commit) s.last = a[0];
+    if (rt.commit) {
+      s.last = a[0];
+    }
     return a[0];
   }
   return s.last;
@@ -416,7 +467,9 @@ export const FUNCTIONS: Record<string, Builtin> = {
     required: 1,
     pure: (a) => {
       const xs = a.filter((v) => typeof v === 'number') as number[];
-      if (xs.length === 0 && typeof a[0] === 'string') return Date.parse(a[0]);
+      if (xs.length === 0 && typeof a[0] === 'string') {
+        return Date.parse(a[0]);
+      }
       const [y, mo = 1, d = 1, h = 0, mi = 0, s = 0] = xs.length > 6 ? xs.slice(-6) : xs;
       return Date.UTC(y, mo - 1, d, h, mi, s);
     },
@@ -435,12 +488,16 @@ export const FUNCTIONS: Record<string, Builtin> = {
   'timeframe.change': site(['timeframe'], () => ({ key: NaN }), (_, rt, s) => {
     const k = rt.ctx.sessionOf(rt.bar.time);
     const changed = k !== s.key;
-    if (rt.commit) s.key = k;
+    if (rt.commit) {
+      s.key = k;
+    }
     return changed;
   }),
 };
 
-for (const [name, f] of Object.entries(DATE_PARTS)) FUNCTIONS[name] = datePart(f);
+for (const [name, f] of Object.entries(DATE_PARTS)) {
+  FUNCTIONS[name] = datePart(f);
+}
 for (const [ns, table] of [
   ['math', MATH],
   ['array', ARRAY],
@@ -454,7 +511,9 @@ for (const [ns, table] of [
   ['chart.point', CHART_POINT],
   ['strategy', STRATEGY],
 ] as const) {
-  for (const [name, f] of Object.entries(table)) FUNCTIONS[`${ns}.${name}`] = f;
+  for (const [name, f] of Object.entries(table)) {
+    FUNCTIONS[`${ns}.${name}`] = f;
+  }
 }
 
 const constant = (value: unknown): BuiltinValue => ({ value });
@@ -525,10 +584,18 @@ export const VALUES: Record<string, BuiltinValue> = {
   'dayofweek.saturday': constant(7),
 };
 
-for (const [name, hex] of Object.entries(PALETTE)) VALUES[`color.${name}`] = constant(hex);
-for (const [name, f] of Object.entries(DATE_PARTS)) VALUES[name] = series((rt) => f(new Date(rt.bar.time)));
-for (const [name, v] of Object.entries(TA_VALUES)) VALUES[`ta.${name}`] = v;
-for (const [name, v] of Object.entries(STRATEGY_VALUES)) VALUES[`strategy.${name}`] = v;
+for (const [name, hex] of Object.entries(PALETTE)) {
+  VALUES[`color.${name}`] = constant(hex);
+}
+for (const [name, f] of Object.entries(DATE_PARTS)) {
+  VALUES[name] = series((rt) => f(new Date(rt.bar.time)));
+}
+for (const [name, v] of Object.entries(TA_VALUES)) {
+  VALUES[`ta.${name}`] = v;
+}
+for (const [name, v] of Object.entries(STRATEGY_VALUES)) {
+  VALUES[`strategy.${name}`] = v;
+}
 
 // Constants of namespaces that only steer styling or drawings; their exact values never affect the numbers.
 export const STYLE_NAMESPACES = new Set([

@@ -45,9 +45,13 @@ export function vapidJwt(endpoint: string, vapid: Vapid, subject: string, now = 
 }
 
 export function isSubscription(value: unknown): value is PushSubscriptionData {
-  if (!value || typeof value !== 'object') return false;
+  if (!value || typeof value !== 'object') {
+    return false;
+  }
   const endpoint = (value as { endpoint?: unknown }).endpoint;
-  if (typeof endpoint !== 'string' || endpoint.length > 2048) return false;
+  if (typeof endpoint !== 'string' || endpoint.length > 2048) {
+    return false;
+  }
   try {
     return new URL(endpoint).protocol === 'https:';
   } catch {
@@ -66,7 +70,9 @@ export class PushService {
     const keyFile = new JsonFile<Vapid | null>(join(dataDir, 'vapid.json'));
     const stored = keyFile.read(null);
     this.vapid = stored ?? generateVapid();
-    if (!stored) void keyFile.write(this.vapid);
+    if (!stored) {
+      void keyFile.write(this.vapid);
+    }
     this.subject = subject;
     this.send = send;
     this.file = new JsonFile(join(dataDir, 'push-subscriptions.json'));
@@ -106,9 +112,13 @@ export class PushService {
       this.subscriptions.map(async (sub) => {
         try {
           const res = await this.send(sub.endpoint, { method: 'POST', headers: this.headers(sub.endpoint) });
-          if (res.status === 404 || res.status === 410) await this.remove(sub.endpoint);
-          else if (res.ok) delivered++;
-          else console.warn(`[push] ${new URL(sub.endpoint).host} answered ${res.status}`);
+          if (res.status === 404 || res.status === 410) {
+            await this.remove(sub.endpoint);
+          } else if (res.ok) {
+            delivered++;
+          } else {
+            console.warn(`[push] ${new URL(sub.endpoint).host} answered ${res.status}`);
+          }
         } catch (e) {
           console.warn(`[push] delivery failed: ${e instanceof Error ? e.message : String(e)}`);
         }

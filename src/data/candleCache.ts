@@ -19,7 +19,9 @@ export class CandleCache {
 
   get(key: string, maxAge: number): CachedCandles | null {
     const entry = this.entries.get(key);
-    if (!entry || this.now() - entry.at > maxAge) return null;
+    if (!entry || this.now() - entry.at > maxAge) {
+      return null;
+    }
     this.entries.delete(key);
     this.entries.set(key, entry);
     return entry;
@@ -32,11 +34,15 @@ export class CandleCache {
 
   put(key: string, candles: Candle[]) {
     this.drop(key);
-    if (candles.length === 0) return;
+    if (candles.length === 0) {
+      return;
+    }
     this.entries.set(key, { candles, at: this.now() });
     this.bars += candles.length;
     for (const oldest of this.entries.keys()) {
-      if (this.bars <= this.maxBars || oldest === key) break;
+      if (this.bars <= this.maxBars || oldest === key) {
+        break;
+      }
       this.drop(oldest);
     }
   }
@@ -45,7 +51,9 @@ export class CandleCache {
   // held for the same chart when the page overlaps them.
   fetch(key: string, load: () => Promise<Candle[]>): Promise<Candle[]> {
     const pending = this.inflight.get(key);
-    if (pending) return pending;
+    if (pending) {
+      return pending;
+    }
     const request = load()
       .then((fresh) => {
         const held = this.entries.get(key)?.candles;
@@ -61,7 +69,9 @@ export class CandleCache {
 
   private drop(key: string) {
     const entry = this.entries.get(key);
-    if (!entry) return;
+    if (!entry) {
+      return;
+    }
     this.bars -= entry.candles.length;
     this.entries.delete(key);
   }

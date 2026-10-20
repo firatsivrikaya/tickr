@@ -14,13 +14,17 @@ function rgbOf(color: string): [number, number, number, number] | null {
 
 export function shiftHue(color: string, degrees: number) {
   const parsed = rgbOf(color);
-  if (!parsed || degrees % 360 === 0) return color;
+  if (!parsed || degrees % 360 === 0) {
+    return color;
+  }
   const [r, g, b] = parsed.slice(0, 3).map((v) => v / 255);
   const max = Math.max(r, g, b);
   const min = Math.min(r, g, b);
   const l = (max + min) / 2;
   const d = max - min;
-  if (d === 0) return color;
+  if (d === 0) {
+    return color;
+  }
   const s = d / (1 - Math.abs(2 * l - 1));
   const h = (max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60;
   const hue = (((h + degrees) % 360) + 360) % 360;
@@ -35,9 +39,13 @@ export function shiftHue(color: string, degrees: number) {
 // A hue for one more copy of an indicator already on the chart, so the copies can be told apart; the first copy
 // keeps the indicator's own colours.
 export function repeatHue(hues: (number | undefined)[]) {
-  if (hues.length === 0) return undefined;
+  if (hues.length === 0) {
+    return undefined;
+  }
   const used = new Set(hues.map((h) => h ?? 0));
   let k = 1;
-  while (used.has((k * STEP) % 360)) k++;
+  while (used.has((k * STEP) % 360)) {
+    k++;
+  }
   return (k * STEP) % 360;
 }

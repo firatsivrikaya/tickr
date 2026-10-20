@@ -22,14 +22,18 @@ let hoverTimer: ReturnType<typeof setTimeout> | undefined;
 
 function closeSub() {
   clearTimeout(hoverTimer);
-  if (!sub) return;
+  if (!sub) {
+    return;
+  }
   sub.from.setAttribute('aria-expanded', 'false');
   sub.el.remove();
   sub = null;
 }
 
 function close() {
-  if (!menu) return;
+  if (!menu) {
+    return;
+  }
   closeSub();
   menu.remove();
   menu = null;
@@ -43,11 +47,15 @@ function close() {
 
 function onOutside(e: PointerEvent) {
   const target = e.target as Node;
-  if (menu && !menu.contains(target) && !sub?.el.contains(target)) close();
+  if (menu && !menu.contains(target) && !sub?.el.contains(target)) {
+    close();
+  }
 }
 
 function onKey(e: KeyboardEvent) {
-  if (!menu) return;
+  if (!menu) {
+    return;
+  }
   const inSub = !!sub && sub.el.contains(document.activeElement);
   const container = inSub ? sub!.el : menu;
   const items = [...container.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
@@ -58,11 +66,18 @@ function onKey(e: KeyboardEvent) {
       const from = sub!.from;
       closeSub();
       from.focus();
-    } else close();
-  } else if (e.key === 'ArrowDown') items[(i + 1) % items.length]?.focus();
-  else if (e.key === 'ArrowUp') items[(i - 1 + items.length) % items.length]?.focus();
-  else if (e.key === 'ArrowRight' && !inSub && active?.dataset.submenu !== undefined) active.click();
-  else return;
+    } else {
+      close();
+    }
+  } else if (e.key === 'ArrowDown') {
+    items[(i + 1) % items.length]?.focus();
+  } else if (e.key === 'ArrowUp') {
+    items[(i - 1 + items.length) % items.length]?.focus();
+  } else if (e.key === 'ArrowRight' && !inSub && active?.dataset.submenu !== undefined) {
+    active.click();
+  } else {
+    return;
+  }
   e.preventDefault();
   e.stopPropagation();
 }
@@ -94,7 +109,9 @@ function build(items: MenuItem[], onSub: (button: HTMLButtonElement, items: () =
       button.addEventListener('click', () => onSub(button, item.submenu));
       // Hovering opens it too, after a moment, so passing over the row on the way down doesn't flash it open.
       button.addEventListener('pointerenter', (e) => {
-        if (e.pointerType !== 'mouse') return;
+        if (e.pointerType !== 'mouse') {
+          return;
+        }
         clearTimeout(hoverTimer);
         hoverTimer = setTimeout(() => sub?.from !== button && onSub(button, item.submenu), 150);
       });
@@ -102,7 +119,9 @@ function build(items: MenuItem[], onSub: (button: HTMLButtonElement, items: () =
       continue;
     }
     button.setAttribute('role', item.checked === undefined ? 'menuitem' : 'menuitemcheckbox');
-    if (item.checked !== undefined) button.setAttribute('aria-checked', String(item.checked));
+    if (item.checked !== undefined) {
+      button.setAttribute('aria-checked', String(item.checked));
+    }
     button.classList.toggle('danger', !!item.danger);
     button.querySelector('kbd')!.textContent = item.hint ?? '';
     button.addEventListener('click', () => {
@@ -173,7 +192,9 @@ function choiceRow(item: Extract<MenuItem, { choices: MenuChoice[] }>) {
     if (choice.icon) {
       button.className = 'icon-choice';
       button.innerHTML = choice.icon;
-    } else button.textContent = choice.label ?? '';
+    } else {
+      button.textContent = choice.label ?? '';
+    }
     if (choice.color) {
       button.className = 'swatch';
       button.style.background = choice.color;
@@ -182,8 +203,13 @@ function choiceRow(item: Extract<MenuItem, { choices: MenuChoice[] }>) {
     button.setAttribute('aria-checked', String(choice.value === item.selected));
     button.disabled = !!choice.disabled;
     button.addEventListener('click', () => {
-      if (item.closes) close();
-      else for (const b of row.querySelectorAll('button')) b.classList.toggle('active', b === button);
+      if (item.closes) {
+        close();
+      } else {
+        for (const b of row.querySelectorAll('button')) {
+          b.classList.toggle('active', b === button);
+        }
+      }
       item.pick(choice.value);
     });
     row.appendChild(button);

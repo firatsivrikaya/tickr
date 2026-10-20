@@ -30,20 +30,28 @@ export class Replay {
     this.time = bar.querySelector('.rp-time')!;
     bar.addEventListener('click', (e) => {
       const act = (e.target as HTMLElement).closest<HTMLElement>('[data-rp]')?.dataset.rp;
-      if (act === 'play') this.toggle();
-      else if (act === 'step') this.stepOnce();
-      else if (act === 'exit') this.stop();
+      if (act === 'play') {
+        this.toggle();
+      } else if (act === 'step') {
+        this.stepOnce();
+      } else if (act === 'exit') {
+        this.stop();
+      }
     });
     bar.querySelector<HTMLSelectElement>('[data-rp=speed]')!.addEventListener('change', (e) => {
       this.speed = Number((e.target as HTMLSelectElement).value);
-      if (this.timer) this.play();
+      if (this.timer) {
+        this.play();
+      }
     });
   }
 
   start() {
     this.reset();
     this.all = this.host.snapshot();
-    if (this.all.length < 2) return;
+    if (this.all.length < 2) {
+      return;
+    }
     this.active = true;
     this.bar.hidden = false;
     this.render();
@@ -51,7 +59,9 @@ export class Replay {
   }
 
   stop() {
-    if (!this.active) return;
+    if (!this.active) {
+      return;
+    }
     this.reset();
     this.host.exit();
   }
@@ -76,7 +86,9 @@ export class Replay {
   }
 
   private step() {
-    if (this.index < 0) return;
+    if (this.index < 0) {
+      return;
+    }
     if (this.index >= this.all.length - 1) {
       this.pause();
       return;
@@ -87,12 +99,17 @@ export class Replay {
   }
 
   private toggle() {
-    if (this.timer) this.pause();
-    else this.play();
+    if (this.timer) {
+      this.pause();
+    } else {
+      this.play();
+    }
   }
 
   private play() {
-    if (this.index < 0) return;
+    if (this.index < 0) {
+      return;
+    }
     clearInterval(this.timer);
     this.timer = setInterval(() => this.step(), 1000 / this.speed);
     this.render();

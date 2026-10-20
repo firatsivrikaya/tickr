@@ -15,7 +15,9 @@ const candle = (i: number, open: number, close: number, high = Math.max(open, cl
 const fromCloses = (closes: number[]) => closes.map((c, i) => candle(i, i ? closes[i - 1] : c, c));
 const build = (b: BarBuilder, candles: Candle[]) => {
   const out: Candle[] = [];
-  for (const c of candles) b.step(c, true, out);
+  for (const c of candles) {
+    b.step(c, true, out);
+  }
   return out;
 };
 const oc = (bars: Candle[]) => bars.map((b) => [b.open, b.close]);
@@ -55,7 +57,9 @@ describe('Kagi', () => {
     ]);
     const preview: Candle[] = [];
     const k = new Kagi(2);
-    for (const c of fromCloses([10, 11, 13, 12, 10, 9, 11.5])) k.step(c, true, []);
+    for (const c of fromCloses([10, 11, 13, 12, 10, 9, 11.5])) {
+      k.step(c, true, []);
+    }
     k.step(candle(7, 11.5, 12), false, preview);
     expect(oc(preview)).toEqual([[9, 12]]);
   });
@@ -104,6 +108,8 @@ describe('every builder', () => {
       b.step(c, true, out);
     }
     expect(out).toEqual(plain);
-    for (let i = 1; i < out.length; i++) expect(out[i].time).toBeGreaterThan(out[i - 1].time);
+    for (let i = 1; i < out.length; i++) {
+      expect(out[i].time).toBeGreaterThan(out[i - 1].time);
+    }
   });
 });

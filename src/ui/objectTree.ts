@@ -70,16 +70,28 @@ export class ObjectTree {
     root.addEventListener('click', (e) => {
       const target = e.target as HTMLElement;
       const act = target.closest<HTMLElement>('[data-act]')?.dataset.act;
-      if (act === 'clear') return opts.onRemoveDrawings();
-      if (act === 'show') return opts.onShowDrawings();
+      if (act === 'clear') {
+        return opts.onRemoveDrawings();
+      }
+      if (act === 'show') {
+        return opts.onShowDrawings();
+      }
       const row = target.closest<HTMLElement>('li[data-id]');
-      if (!row) return;
+      if (!row) {
+        return;
+      }
       const id = row.dataset.id!;
       if (row.parentElement === this.indicators) {
-        if (act === 'toggle' || act === 'settings' || act === 'remove') opts.onIndicator(id, act);
-        else opts.onIndicator(id, 'settings');
-      } else if (act === 'toggle' || act === 'lock' || act === 'remove') opts.onDrawing(id, act);
-      else opts.onDrawing(id, 'select');
+        if (act === 'toggle' || act === 'settings' || act === 'remove') {
+          opts.onIndicator(id, act);
+        } else {
+          opts.onIndicator(id, 'settings');
+        }
+      } else if (act === 'toggle' || act === 'lock' || act === 'remove') {
+        opts.onDrawing(id, act);
+      } else {
+        opts.onDrawing(id, 'select');
+      }
     });
   }
 
@@ -123,7 +135,9 @@ export class ObjectTree {
   }
 
   select(id: string | null) {
-    for (const li of this.drawings.querySelectorAll<HTMLElement>('li')) li.classList.toggle('selected', li.dataset.id === id);
+    for (const li of this.drawings.querySelectorAll<HTMLElement>('li')) {
+      li.classList.toggle('selected', li.dataset.id === id);
+    }
   }
 
   private row(id: string, hidden: boolean, selected: boolean) {

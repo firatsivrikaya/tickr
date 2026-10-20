@@ -120,11 +120,15 @@ export class ListAlertService {
 
   replace(next: ListAlert[]) {
     const ids = new Set(next.map((a) => a.id));
-    for (const key of this.seen.keys()) if (!ids.has(key.slice(0, key.indexOf('|')))) {
-      this.seen.delete(key);
+    for (const key of this.seen.keys()) {
+      if (!ids.has(key.slice(0, key.indexOf('|')))) {
+        this.seen.delete(key);
+      }
     }
-    for (const id of this.due.keys()) if (!ids.has(id)) {
-      this.due.delete(id);
+    for (const id of this.due.keys()) {
+      if (!ids.has(id)) {
+        this.due.delete(id);
+      }
     }
     this.alerts = next;
     void this.file.write(next);
@@ -167,7 +171,9 @@ export class ListAlertService {
   private async check(alert: ListAlert) {
     const queue = [...alert.symbols];
     const worker = async () => {
-      for (let symbol = queue.shift(); symbol; symbol = queue.shift()) await this.checkSymbol(alert, symbol).catch(() => {});
+      for (let symbol = queue.shift(); symbol; symbol = queue.shift()) {
+        await this.checkSymbol(alert, symbol).catch(() => {});
+      }
     };
     await Promise.all(Array.from({ length: FETCHES_AT_ONCE }, worker));
   }
@@ -176,7 +182,9 @@ export class ListAlertService {
     const ms = intervalMs(alert.interval);
     const now = this.now();
     const candles = await this.bars().fetchCandles(symbol, alert.interval, { limit: barsFor([alert.rule]) + 2, regularHours: true });
-    while (candles.length && !closed(symbol, candles[candles.length - 1], ms, now)) candles.pop();
+    while (candles.length && !closed(symbol, candles[candles.length - 1], ms, now)) {
+      candles.pop();
+    }
     const last = candles[candles.length - 1];
     if (!last || candles.length < 3) {
       return;

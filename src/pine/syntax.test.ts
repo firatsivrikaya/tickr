@@ -11,7 +11,9 @@ const syntaxError = (source: string) => {
   try {
     parse(source);
   } catch (e) {
-    if (e instanceof PineSyntaxError) return { line: e.line, column: e.column, message: e.message };
+    if (e instanceof PineSyntaxError) {
+      return { line: e.line, column: e.column, message: e.message };
+    }
     throw e;
   }
   throw new Error('expected a syntax error');
@@ -60,10 +62,14 @@ describe('parser', () => {
   it('respects operator precedence', () => {
     const [stmt] = parse('x = 1 + 2 * 3 > 4 and not y or z ? a : b').body;
     expect(stmt.kind).toBe('decl');
-    if (stmt.kind !== 'decl') return;
+    if (stmt.kind !== 'decl') {
+      return;
+    }
     const e = stmt.value;
     expect(e.kind).toBe('ternary');
-    if (e.kind !== 'ternary') return;
+    if (e.kind !== 'ternary') {
+      return;
+    }
     expect(e.cond.kind === 'binary' && e.cond.op).toBe('or');
   });
 

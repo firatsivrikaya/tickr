@@ -16,7 +16,9 @@ export class TradeAggregator {
 
   add(price: number, size: number, time: number): Candle | null {
     const bar = this.bar;
-    if (bar && time < bar.time) return null;
+    if (bar && time < bar.time) {
+      return null;
+    }
     if (!bar || this.periodStart(time) > this.periodStart(bar.time)) {
       this.bar = { time: this.periodStart(time), open: price, high: price, low: price, close: price, volume: size };
     } else {
@@ -32,7 +34,9 @@ export class TradeAggregator {
   }
 
   private periodStart(t: number) {
-    if (!'smh'.includes(intervalUnit(this.interval))) return periodStart(t, this.interval, NEW_YORK_CALENDAR);
+    if (!'smh'.includes(intervalUnit(this.interval))) {
+      return periodStart(t, this.interval, NEW_YORK_CALENDAR);
+    }
     const ms = intervalMs(this.interval);
     // Anchor to the provider's last bar so intraday buckets keep its alignment.
     const anchor = this.bar ? this.bar.time : 0;

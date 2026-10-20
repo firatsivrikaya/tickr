@@ -228,23 +228,37 @@ export function loadSettings(): Settings {
   const legacyPane = { symbol, interval, chartType, indicators, scaleMode, comparisons };
   Object.assign(s, fitPanes(s.layout, stored.panes?.length ? stored.panes : [legacyPane], s.activePane));
   s.watchlists = s.watchlists.map((w) => ({ ...w, symbols: w.symbols.map(qualify) }));
-  if (s.watchlists.length === 0) s.watchlists = base.watchlists;
-  if (!['exchange', 'local', 'utc'].includes(s.timeZone)) s.timeZone = 'exchange';
-  if (s.typeface !== 'inter') s.typeface = 'system';
+  if (s.watchlists.length === 0) {
+    s.watchlists = base.watchlists;
+  }
+  if (!['exchange', 'local', 'utc'].includes(s.timeZone)) {
+    s.timeZone = 'exchange';
+  }
+  if (s.typeface !== 'inter') {
+    s.typeface = 'system';
+  }
   delete (s as { font?: unknown }).font;
-  if (!Number.isFinite(s.sidebarWidth)) s.sidebarWidth = SIDEBAR_WIDTH;
+  if (!Number.isFinite(s.sidebarWidth)) {
+    s.sidebarWidth = SIDEBAR_WIDTH;
+  }
   const { lineTool } = stored as { lineTool?: Tool };
   s.groupTools = { ...GROUP_TOOLS, ...(lineTool ? { line: lineTool } : {}), ...stored.groupTools };
   s.favoriteIntervals = Array.isArray(s.favoriteIntervals) ? [...new Set(s.favoriteIntervals.filter(isInterval))] : base.favoriteIntervals;
-  if (!s.watchlists.some((w) => w.id === s.activeWatchlist)) s.activeWatchlist = s.watchlists[0].id;
-  if (!current || !current.panes) saveSettings(s);
+  if (!s.watchlists.some((w) => w.id === s.activeWatchlist)) {
+    s.activeWatchlist = s.watchlists[0].id;
+  }
+  if (!current || !current.panes) {
+    saveSettings(s);
+  }
   return s;
 }
 
 function fitPanes(layout: unknown, stored: Partial<PaneSettings>[], activePane: unknown) {
   const fitted: Layout = isLayout(layout) ? layout : '1';
   const panes = stored.map(paneSettings);
-  while (panes.length < paneCount(fitted)) panes.push(paneSettings(panes[0]));
+  while (panes.length < paneCount(fitted)) {
+    panes.push(paneSettings(panes[0]));
+  }
   panes.length = paneCount(fitted);
   const active = typeof activePane === 'number' ? activePane : 0;
   return { layout: fitted, panes, activePane: Math.min(Math.max(0, active), panes.length - 1) };
@@ -254,7 +268,9 @@ export const saveSettings = (s: Settings) => write(KEY, s);
 
 export function loadLayouts(): SavedLayout[] {
   const stored = read<Partial<SavedLayout>[]>('tickr:layouts:v1');
-  if (!Array.isArray(stored)) return [];
+  if (!Array.isArray(stored)) {
+    return [];
+  }
   return stored
     .filter((l) => typeof l?.id === 'string' && typeof l.name === 'string' && Array.isArray(l.panes) && l.panes.length)
     .map((l) => ({
@@ -272,7 +288,9 @@ export const saveLayouts = (layouts: SavedLayout[]) => write('tickr:layouts:v1',
 
 export function loadTemplates(): IndicatorTemplate[] {
   const stored = read<IndicatorTemplate[]>('tickr:indicator-templates:v1');
-  if (!Array.isArray(stored)) return [];
+  if (!Array.isArray(stored)) {
+    return [];
+  }
   return stored
     .filter((t) => typeof t?.id === 'string' && typeof t.name === 'string' && Array.isArray(t.indicators))
     .map((t) => ({ ...t, indicators: withCurrentIds(t.indicators) }));

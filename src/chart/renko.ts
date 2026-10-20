@@ -58,8 +58,12 @@ export class Renko {
 export function atrBox(candles: Candle[]) {
   const atr = new Atr(14);
   let v = NaN;
-  for (const c of candles) v = atr.step(c, true);
-  if (!(v > 0)) return NaN;
+  for (const c of candles) {
+    v = atr.step(c, true);
+  }
+  if (!(v > 0)) {
+    return NaN;
+  }
   const scale = 10 ** (Math.floor(Math.log10(v)) - 1);
   return Math.round(v / scale) * scale;
 }
@@ -67,6 +71,8 @@ export function atrBox(candles: Candle[]) {
 export function renkoBricks(candles: Candle[], box: number) {
   const renko = new Renko(box);
   const out: Candle[] = [];
-  for (const c of candles) renko.step(c, true, out);
+  for (const c of candles) {
+    renko.step(c, true, out);
+  }
   return out;
 }

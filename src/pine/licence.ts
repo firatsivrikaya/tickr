@@ -7,10 +7,18 @@ const ccPart = (p: string) => {
 
 export function detectLicence(comments: string[]): string | null {
   const text = comments.join('\n');
-  if (/Mozilla\s+Public\s+License|\bMPL[\s-]*2\.0\b/i.test(text)) return 'MPL-2.0';
-  if (/\bApache(?:\s+License)?(?:,?\s+Version)?[\s-]*2\.0\b/i.test(text)) return 'Apache-2.0';
-  if (/\bApache\s+License\b/i.test(text)) return 'Apache-2.0';
-  if (/\bMIT\s+License\b|\bLicensed\s+under\s+(?:the\s+)?MIT\b|\bSPDX-License-Identifier:\s*MIT\b/i.test(text)) return 'MIT';
+  if (/Mozilla\s+Public\s+License|\bMPL[\s-]*2\.0\b/i.test(text)) {
+    return 'MPL-2.0';
+  }
+  if (/\bApache(?:\s+License)?(?:,?\s+Version)?[\s-]*2\.0\b/i.test(text)) {
+    return 'Apache-2.0';
+  }
+  if (/\bApache\s+License\b/i.test(text)) {
+    return 'Apache-2.0';
+  }
+  if (/\bMIT\s+License\b|\bLicensed\s+under\s+(?:the\s+)?MIT\b|\bSPDX-License-Identifier:\s*MIT\b/i.test(text)) {
+    return 'MIT';
+  }
   const gpl = text.match(/\b(?:GNU\s+)?(Lesser\s+|Affero\s+)?General\s+Public\s+License(?:,?\s+(?:version|v)\s*(\d))?|\b(L|A)?GPL[\s-]*v?(\d)?/i);
   if (gpl && !/Mozilla/i.test(gpl[0])) {
     const prefix = (gpl[1] ?? gpl[3] ?? '').trim().toUpperCase();

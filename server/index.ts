@@ -26,7 +26,9 @@ const host = process.env.HOST || '127.0.0.1';
 
 async function serveStatic(pathname: string) {
   const file = resolve(root, `.${decodeURIComponent(pathname)}`);
-  if (file !== root && !file.startsWith(root + sep)) return null;
+  if (file !== root && !file.startsWith(root + sep)) {
+    return null;
+  }
   try {
     const info = await stat(file);
     return info.isFile() ? file : join(file, 'index.html');
@@ -36,7 +38,9 @@ async function serveStatic(pathname: string) {
 }
 
 createServer(async (req, res) => {
-  if (await api(req, res)) return;
+  if (await api(req, res)) {
+    return;
+  }
   const file = await serveStatic(new URL(req.url ?? '/', 'http://localhost').pathname);
   const body = file && (await readFile(file).catch(() => null));
   if (!file || !body) {

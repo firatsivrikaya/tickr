@@ -87,12 +87,16 @@ export class StudyRunner {
   // Computes closed bars until `deadline` (a performance.now() time); true once every bar is done and shown.
   advance(deadline: number) {
     const candles = this.source;
-    if (!candles) return true;
+    if (!candles) {
+      return true;
+    }
     this.last.index = candles.length - 1;
     this.last.time = candles[candles.length - 1]?.time ?? NaN;
     const start = this.committed;
     while (this.committed < candles.length - 1) {
-      if (this.committed !== start && (this.committed & 63) === 0 && performance.now() >= deadline) return false;
+      if (this.committed !== start && (this.committed & 63) === 0 && performance.now() >= deadline) {
+        return false;
+      }
       this.append(candles[this.committed]);
     }
     this.source = null;
@@ -102,27 +106,41 @@ export class StudyRunner {
     });
     this.out = this.series;
     this.markers = this.outMarkers;
-    if (this.study.rays) this.rays = this.study.rays();
-    if (candles.length > 0) this.tip(candles[candles.length - 1]);
+    if (this.study.rays) {
+      this.rays = this.study.rays();
+    }
+    if (candles.length > 0) {
+      this.tip(candles[candles.length - 1]);
+    }
     return true;
   }
 
   commit(c: Candle) {
-    if (this.pending) return;
+    if (this.pending) {
+      return;
+    }
     this.append(c);
     this.tipMarkers = NO_MARKERS;
-    if (this.study.rays) this.rays = this.study.rays();
+    if (this.study.rays) {
+      this.rays = this.study.rays();
+    }
   }
 
   private append(c: Candle) {
     const i = this.committed++;
     const bar = this.study.step(c, true);
     this.write(i, bar);
-    if (bar.markers) for (const m of this.place(i, bar)) this.outMarkers.push(m);
+    if (bar.markers) {
+      for (const m of this.place(i, bar)) {
+        this.outMarkers.push(m);
+      }
+    }
   }
 
   tip(c: Candle) {
-    if (this.pending) return;
+    if (this.pending) {
+      return;
+    }
     if (this.committed >= this.last.index) {
       this.last.index = this.committed;
       this.last.time = c.time;
@@ -138,12 +156,16 @@ export class StudyRunner {
       const s = this.out[k];
       s.values[i] = values[k] ?? NaN;
       const color = colors?.[k];
-      if (color !== undefined || s.colors) (s.colors ??= [])[i] = color;
+      if (color !== undefined || s.colors) {
+        (s.colors ??= [])[i] = color;
+      }
     }
   }
 
   private place(i: number, bar: StudyBar): Marker[] {
-    if (!bar.markers?.length) return NO_MARKERS;
+    if (!bar.markers?.length) {
+      return NO_MARKERS;
+    }
     return bar.markers.map(({ back = 0, ...m }) => ({ ...m, index: i - back }));
   }
 }

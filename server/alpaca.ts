@@ -107,7 +107,9 @@ export function inSession(days: WireSession[], t: number) {
 export function sessionPart(days: WireSession[], t: number): 'pre' | 'regular' | 'post' | null {
   const { date, minute } = newYorkClock(t);
   const day = days.find((d) => d.d === date);
-  if (!day || minute < minutes(day.pre) || minute >= minutes(day.post)) return null;
+  if (!day || minute < minutes(day.pre) || minute >= minutes(day.post)) {
+    return null;
+  }
   return minute < minutes(day.o) ? 'pre' : minute < minutes(day.c) ? 'regular' : 'post';
 }
 
@@ -137,7 +139,9 @@ export function plainText(html: string) {
   return html
     .replace(/<[^>]*>/g, '')
     .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
-      if (e[0] !== '#') return ENTITIES[e.toLowerCase()] ?? m;
+      if (e[0] !== '#') {
+        return ENTITIES[e.toLowerCase()] ?? m;
+      }
       const code = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : Number(e.slice(1));
       return code > 0 && code < 0x110000 ? String.fromCodePoint(code) : m;
     })
@@ -149,7 +153,9 @@ export function mergeRecent(history: WireBar[], recent: WireBar[]): WireBar[] {
   const out = history.slice();
   const last = out[out.length - 1];
   for (const bar of recent) {
-    if (last && bar.t < last.t) continue;
+    if (last && bar.t < last.t) {
+      continue;
+    }
     if (last && bar.t === last.t) {
       out[out.length - 1] = { ...last, h: Math.max(last.h, bar.h), l: Math.min(last.l, bar.l), c: bar.c };
     } else {
@@ -164,7 +170,9 @@ export function mergeRecent(history: WireBar[], recent: WireBar[]): WireBar[] {
 // The delayed full-market trade, when it is newer than the live IEX one.
 export function mergeDelayed(live: RawSnapshot, delayed: RawSnapshot | undefined) {
   const trade = delayed?.latestTrade;
-  if (!trade) return null;
+  if (!trade) {
+    return null;
+  }
   const t = Date.parse(trade.t);
   const liveT = live.latestTrade ? Date.parse(live.latestTrade.t) : -Infinity;
   return t > liveT ? { p: trade.p, t } : null;
@@ -172,7 +180,9 @@ export function mergeDelayed(live: RawSnapshot, delayed: RawSnapshot | undefined
 
 export function previousClose(snapshot: RawSnapshot, now: number) {
   const daily = snapshot.dailyBar;
-  if (!daily) return snapshot.prevDailyBar?.c ?? NaN;
+  if (!daily) {
+    return snapshot.prevDailyBar?.c ?? NaN;
+  }
   const lastTrade = snapshot.latestTrade ? Date.parse(snapshot.latestTrade.t) : now;
   const sameSession = newYorkDay(Date.parse(daily.t)) === newYorkDay(lastTrade);
   return sameSession ? (snapshot.prevDailyBar?.c ?? daily.o) : daily.c;
@@ -196,7 +206,9 @@ export function buildScreener(
   for (const name of ['active', 'gainers', 'losers'] as const) {
     for (const s of lists[name]) {
       const list = tags.get(s) ?? [];
-      if (!list.includes(name)) list.push(name);
+      if (!list.includes(name)) {
+        list.push(name);
+      }
       tags.set(s, list);
     }
   }
@@ -207,9 +219,13 @@ export function buildScreener(
     const asset = assets.get(s);
     const daily = snap?.dailyBar;
     const p = snap?.latestTrade?.p ?? daily?.c;
-    if (!asset || !daily || p === undefined) continue;
+    if (!asset || !daily || p === undefined) {
+      continue;
+    }
     const traded = snap.latestTrade ? Date.parse(snap.latestTrade.t) : Date.parse(daily.t);
-    if (traded > asOf) asOf = traded;
+    if (traded > asOf) {
+      asOf = traded;
+    }
     rows.push({
       s,
       x: asset.x,
@@ -261,7 +277,9 @@ export class AlpacaClient {
   }
 
   private callsLastMinute(now = Date.now()) {
-    while (this.calls.length && this.calls[0] <= now - MINUTE) this.calls.shift();
+    while (this.calls.length && this.calls[0] <= now - MINUTE) {
+      this.calls.shift();
+    }
     return this.calls.length;
   }
 
@@ -272,7 +290,9 @@ export class AlpacaClient {
       res = await fetch(url, {
         headers: { 'APCA-API-KEY-ID': this.config.keyId, 'APCA-API-SECRET-KEY': this.config.secret },
       });
-      if (res.status !== 429 || attempt === RATE_LIMIT_RETRIES) break;
+      if (res.status !== 429 || attempt === RATE_LIMIT_RETRIES) {
+        break;
+      }
       await res.body?.cancel();
       const after = Number(res.headers.get('retry-after'));
       await this.sleep(after > 0 ? Math.min(after, 30) * 1000 : 1000 * 2 ** attempt);
@@ -290,14 +310,18 @@ export class AlpacaClient {
     let token: string | undefined;
     for (let page = 0; page < MAX_BAR_PAGES && out.length < limit; page++) {
       const query = new URLSearchParams({ symbols: ticker, timeframe, adjustment: 'split', ...params });
-      if (token) query.set('page_token', token);
+      if (token) {
+        query.set('page_token', token);
+      }
       const body = await this.get<{ bars: Record<string, RawBar[]> | null; next_page_token?: string | null }>(
         `${this.config.dataUrl}/v2/stocks/bars?${query}`,
         background,
       );
       out.push(...(body.bars?.[ticker] ?? []).map(toWire));
       token = body.next_page_token ?? undefined;
-      if (!token) break;
+      if (!token) {
+        break;
+      }
     }
     return out.slice(0, limit);
   }
@@ -308,13 +332,17 @@ export class AlpacaClient {
     const now = Date.now();
     const key = `${ticker}|${interval}|${end ?? ''}|${limit}`;
     const cached = this.barCache.get(key);
-    if (cached && cached.until > now) return cached.bars;
+    if (cached && cached.until > now) {
+      return cached.bars;
+    }
     const bars = this.loadBars(ticker, interval, end, limit, now, background);
     const settled = end !== undefined && end < now - 60 * MINUTE;
     this.barCache.delete(key);
     this.barCache.set(key, { until: now + (settled ? 60 * MINUTE : 10_000), bars });
     bars.catch(() => this.barCache.get(key)?.bars === bars && this.barCache.delete(key));
-    while (this.barCache.size > BAR_CACHE_SIZE) this.barCache.delete(this.barCache.keys().next().value!);
+    while (this.barCache.size > BAR_CACHE_SIZE) {
+      this.barCache.delete(this.barCache.keys().next().value!);
+    }
     return bars;
   }
 
@@ -322,8 +350,12 @@ export class AlpacaClient {
   // queued; otherwise declined (null) so it never delays a chart someone is opening.
   backgroundBars(ticker: string, interval: string, end: number | undefined, limit: number): Promise<WireBar[]> | null {
     const cached = this.barCache.get(`${ticker}|${interval}|${end ?? ''}|${limit}`);
-    if (cached && cached.until > Date.now()) return cached.bars;
-    if (this.waiting.length > 0 || this.callsLastMinute() >= BACKGROUND_BUDGET) return null;
+    if (cached && cached.until > Date.now()) {
+      return cached.bars;
+    }
+    if (this.waiting.length > 0 || this.callsLastMinute() >= BACKGROUND_BUDGET) {
+      return null;
+    }
     return this.bars(ticker, interval, end, limit, true);
   }
 
@@ -331,8 +363,12 @@ export class AlpacaClient {
   // so a screener checking 50 stocks costs two calls instead of a hundred. Intraday pages span a fixed stretch of
   // time instead, so batching them would cost more calls than it saves.
   backgroundBarsMany(tickers: string[], interval: string, limit: number): Promise<Record<string, WireBar[]>> | null {
-    if (!BATCHED[interval]) throw new HttpError(400, `Unsupported interval ${interval}`);
-    if (this.waiting.length > 0 || this.callsLastMinute() >= BACKGROUND_BUDGET) return null;
+    if (!BATCHED[interval]) {
+      throw new HttpError(400, `Unsupported interval ${interval}`);
+    }
+    if (this.waiting.length > 0 || this.callsLastMinute() >= BACKGROUND_BUDGET) {
+      return null;
+    }
     return this.loadBarsMany(tickers, interval, limit);
   }
 
@@ -363,14 +399,20 @@ export class AlpacaClient {
     let token: string | undefined;
     for (let page = 0; page < MAX_BATCH_PAGES; page++) {
       const query = new URLSearchParams({ symbols: tickers.join(','), timeframe, adjustment: 'split', limit: '10000', sort: 'asc', ...params });
-      if (token) query.set('page_token', token);
+      if (token) {
+        query.set('page_token', token);
+      }
       const body = await this.get<{ bars: Record<string, RawBar[]> | null; next_page_token?: string | null }>(
         `${this.config.dataUrl}/v2/stocks/bars?${query}`,
         true,
       );
-      for (const [s, bars] of Object.entries(body.bars ?? {})) (out[s] ??= []).push(...bars.map(toWire));
+      for (const [s, bars] of Object.entries(body.bars ?? {})) {
+        (out[s] ??= []).push(...bars.map(toWire));
+      }
       token = body.next_page_token ?? undefined;
-      if (!token) break;
+      if (!token) {
+        break;
+      }
     }
     return out;
   }
@@ -384,7 +426,9 @@ export class AlpacaClient {
     background: boolean,
   ) {
     const timeframe = TIMEFRAMES[interval];
-    if (!timeframe) throw new HttpError(400, `Unsupported interval ${interval}`);
+    if (!timeframe) {
+      throw new HttpError(400, `Unsupported interval ${interval}`);
+    }
     // The free plan serves full-market (SIP) history only up to 15 minutes ago; IEX fills in the rest live.
     const delayed = this.config.feed === 'iex';
     const historyEnd = delayed ? Math.min(end ?? now, now - 16 * MINUTE) : (end ?? now);
@@ -431,7 +475,9 @@ export class AlpacaClient {
   // Outside trading hours the free plan's real-time IEX feed only knows IEX's own last trades, which can differ
   // from the consolidated close everyone else shows, so snapshots switch to the complete (delayed) feed then.
   private async snapshotFeed(now: number) {
-    if (this.config.feed === 'sip') return 'sip';
+    if (this.config.feed === 'sip') {
+      return 'sip';
+    }
     const trading = await this.calendar(new Date(now).getUTCFullYear())
       .then((days) => inSession(days, now))
       .catch(() => true);
@@ -459,7 +505,9 @@ export class AlpacaClient {
         const nightTrade = !late ? mergeDelayed(snap, night?.[s]) : null;
         const p = late?.p ?? nightTrade?.p ?? snap.latestTrade?.p ?? snap.dailyBar?.c;
         const t = late?.t ?? nightTrade?.t ?? (snap.latestTrade ? Date.parse(snap.latestTrade.t) : undefined);
-        if (p === undefined) continue;
+        if (p === undefined) {
+          continue;
+        }
         const rc = late ? (delayed?.[s]?.dailyBar?.c ?? snap.dailyBar?.c) : snap.dailyBar?.c;
         const x = nightTrade && sessionPart(this.calendarDays, nightTrade.t) === null ? 'overnight' : this.extendedPart(t);
         out.push({ s, p, pc: previousClose(snap, now), rc, t, x, ...(late || nightTrade ? { dl: 1 as const } : {}) });
@@ -475,17 +523,25 @@ export class AlpacaClient {
   private delayedSnapshots(symbols: string, feed: string) {
     const key = `${feed}|${symbols}`;
     const cached = this.delayedCache.get(key);
-    if (cached && Date.now() - cached.at < DELAYED_TTL) return cached.data;
+    if (cached && Date.now() - cached.at < DELAYED_TTL) {
+      return cached.data;
+    }
     const data = this.snapshots(symbols, feed).catch(() => null);
     this.delayedCache.set(key, { at: Date.now(), data });
-    for (const [k, v] of this.delayedCache) if (Date.now() - v.at >= DELAYED_TTL) this.delayedCache.delete(k);
+    for (const [k, v] of this.delayedCache) {
+      if (Date.now() - v.at >= DELAYED_TTL) {
+        this.delayedCache.delete(k);
+      }
+    }
     return data;
   }
 
   // The latest stories about a stock or a crypto pair (BTCUSD), newest first.
   news(symbol: string): Promise<WireNews[]> {
     const cached = this.newsCache.get(symbol);
-    if (cached && Date.now() - cached.at < NEWS_TTL) return cached.data;
+    if (cached && Date.now() - cached.at < NEWS_TTL) {
+      return cached.data;
+    }
     type Raw = { id: number; created_at: string; headline?: string; summary?: string; source?: string; url?: string; symbols?: string[] };
     const query = new URLSearchParams({ symbols: symbol, limit: '40', sort: 'desc' });
     const data = this.get<{ news?: Raw[] }>(`${this.config.dataUrl}/v1beta1/news?${query}`).then((body) =>
@@ -507,18 +563,24 @@ export class AlpacaClient {
     );
     this.newsCache.set(symbol, { at: Date.now(), data });
     data.catch(() => this.newsCache.get(symbol)?.data === data && this.newsCache.delete(symbol));
-    while (this.newsCache.size > BAR_CACHE_SIZE) this.newsCache.delete(this.newsCache.keys().next().value!);
+    while (this.newsCache.size > BAR_CACHE_SIZE) {
+      this.newsCache.delete(this.newsCache.keys().next().value!);
+    }
     return data;
   }
 
   // Ten years of dividends and splits, kept for a day: they're announced well ahead and seldom change.
   actions(ticker: string): Promise<WireActions> {
     const cached = this.actionsCache.get(ticker);
-    if (cached && Date.now() - cached.at < ACTIONS_TTL) return cached.data;
+    if (cached && Date.now() - cached.at < ACTIONS_TTL) {
+      return cached.data;
+    }
     const data = this.loadActions(ticker);
     this.actionsCache.set(ticker, { at: Date.now(), data });
     data.catch(() => this.actionsCache.get(ticker)?.data === data && this.actionsCache.delete(ticker));
-    while (this.actionsCache.size > BAR_CACHE_SIZE) this.actionsCache.delete(this.actionsCache.keys().next().value!);
+    while (this.actionsCache.size > BAR_CACHE_SIZE) {
+      this.actionsCache.delete(this.actionsCache.keys().next().value!);
+    }
     return data;
   }
 
@@ -534,13 +596,21 @@ export class AlpacaClient {
     let token: string | undefined;
     for (let page = 0; page < 5; page++) {
       const query = new URLSearchParams({ symbols: ticker, types: 'cash_dividend,forward_split,reverse_split', start, limit: '1000' });
-      if (token) query.set('page_token', token);
+      if (token) {
+        query.set('page_token', token);
+      }
       const body = await this.get<Page>(`${this.config.dataUrl}/v1/corporate-actions?${query}`, true);
       const a = body.corporate_actions ?? {};
-      for (const d of a.cash_dividends ?? []) out.dividends.push({ d: d.ex_date, a: d.rate, pay: d.payable_date, ...(d.special ? { special: true } : {}) });
-      for (const s of [...(a.forward_splits ?? []), ...(a.reverse_splits ?? [])]) out.splits.push({ d: s.ex_date, from: s.old_rate, to: s.new_rate });
+      for (const d of a.cash_dividends ?? []) {
+        out.dividends.push({ d: d.ex_date, a: d.rate, pay: d.payable_date, ...(d.special ? { special: true } : {}) });
+      }
+      for (const s of [...(a.forward_splits ?? []), ...(a.reverse_splits ?? [])]) {
+        out.splits.push({ d: s.ex_date, from: s.old_rate, to: s.new_rate });
+      }
       token = body.next_page_token ?? undefined;
-      if (!token) break;
+      if (!token) {
+        break;
+      }
     }
     out.dividends.sort((x, y) => x.d.localeCompare(y.d));
     out.splits.sort((x, y) => x.d.localeCompare(y.d));
@@ -549,11 +619,15 @@ export class AlpacaClient {
 
   screener(): Promise<WireScreener> {
     const cached = this.screenerCache;
-    if (cached && Date.now() - cached.at < SCREENER_TTL) return cached.data;
+    if (cached && Date.now() - cached.at < SCREENER_TTL) {
+      return cached.data;
+    }
     const data = this.loadScreener();
     this.screenerCache = { at: Date.now(), data };
     data.catch(() => {
-      if (this.screenerCache?.data === data) this.screenerCache = null;
+      if (this.screenerCache?.data === data) {
+        this.screenerCache = null;
+      }
     });
     return data;
   }
@@ -603,7 +677,9 @@ export class AlpacaClient {
   // A whole year per request: the calendar only changes when exchanges announce holidays, so a day-old copy is fine.
   calendar(year: number): Promise<WireSession[]> {
     const cached = this.calendars.get(year);
-    if (cached && Date.now() - cached.at < 24 * 60 * MINUTE) return cached.days;
+    if (cached && Date.now() - cached.at < 24 * 60 * MINUTE) {
+      return cached.days;
+    }
     const days = this.get<RawCalendarDay[]>(`${this.config.tradingUrl}/v2/calendar?start=${year}-01-01&end=${year}-12-31`).then(
       (raw) => raw.map(toSession),
     );
@@ -621,13 +697,17 @@ export class AlpacaClient {
 
   // Pre-market or after-hours for a trade at `t`, from the calendar loaded so far.
   extendedPart(t: number | undefined): 'pre' | 'post' | undefined {
-    if (t === undefined) return undefined;
+    if (t === undefined) {
+      return undefined;
+    }
     const part = sessionPart(this.calendarDays, t);
     return part === 'pre' || part === 'post' ? part : undefined;
   }
 
   private async assetList() {
-    if (this.assets && Date.now() - this.assets.at < ASSET_TTL) return this.assets.list;
+    if (this.assets && Date.now() - this.assets.at < ASSET_TTL) {
+      return this.assets.list;
+    }
     this.assetsRequest ??= this.get<RawAsset[]>(`${this.config.tradingUrl}/v2/assets?status=active&asset_class=us_equity`)
       .then((raw) => {
         const list = raw

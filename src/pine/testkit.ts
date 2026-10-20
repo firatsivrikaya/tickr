@@ -10,7 +10,9 @@ export const ctx: ComputeContext = { intervalMs: 3_600_000, sessionOf: utcDay };
 
 export function script(source: string): CompiledScript {
   const r = compile(source);
-  if (!r.ok) throw new Error(r.errors.map((e) => `${e.line}:${e.column} ${e.message}`).join('\n'));
+  if (!r.ok) {
+    throw new Error(r.errors.map((e) => `${e.line}:${e.column} ${e.message}`).join('\n'));
+  }
   return r.script;
 }
 
@@ -62,7 +64,9 @@ export function expectStreamingMatches(def: IndicatorDef, candles: Candle[], sta
   live.reset(candles.slice(0, start));
   for (let i = start; i < candles.length; i++) {
     live.commit(candles[i - 1]);
-    for (const t of ticksFor(candles[i])) live.tip(t);
+    for (const t of ticksFor(candles[i])) {
+      live.tip(t);
+    }
   }
   full.series.forEach((s, k) => {
     expect(live.series[k].values, s.label).toEqual(s.values);

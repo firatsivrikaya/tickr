@@ -6,9 +6,15 @@ const DAY_MS = 86_400_000;
 
 export function pricePrecision(price: number) {
   const p = Math.abs(price);
-  if (p === 0 || !Number.isFinite(p)) return 2;
-  if (p >= 10) return 2;
-  if (p >= 1) return 4;
+  if (p === 0 || !Number.isFinite(p)) {
+    return 2;
+  }
+  if (p >= 10) {
+    return 2;
+  }
+  if (p >= 1) {
+    return 4;
+  }
   return Math.min(10, Math.ceil(-Math.log10(p)) + 3);
 }
 
@@ -16,8 +22,12 @@ export function pricePrecision(price: number) {
 const priceFormats = new Map<number, Intl.NumberFormat>();
 
 export function formatPrice(price: number, precision: number) {
-  if (!Number.isFinite(price)) return '—';
-  if (Math.abs(price) < 0.5 * 10 ** -precision) price = 0;
+  if (!Number.isFinite(price)) {
+    return '—';
+  }
+  if (Math.abs(price) < 0.5 * 10 ** -precision) {
+    price = 0;
+  }
   let format = priceFormats.get(precision);
   if (!format) {
     format = new Intl.NumberFormat('en-US', { minimumFractionDigits: precision, maximumFractionDigits: precision });
@@ -32,9 +42,15 @@ export function stepPrecision(step: number) {
 
 export function formatVolume(v: number) {
   const abs = Math.abs(v);
-  if (abs >= 1e9) return (v / 1e9).toFixed(2) + 'B';
-  if (abs >= 1e6) return (v / 1e6).toFixed(2) + 'M';
-  if (abs >= 1e3) return (v / 1e3).toFixed(2) + 'K';
+  if (abs >= 1e9) {
+    return (v / 1e9).toFixed(2) + 'B';
+  }
+  if (abs >= 1e6) {
+    return (v / 1e6).toFixed(2) + 'M';
+  }
+  if (abs >= 1e3) {
+    return (v / 1e3).toFixed(2) + 'K';
+  }
   return v.toFixed(abs < 10 ? 4 : 2);
 }
 
@@ -45,7 +61,9 @@ const wall = (t: number, zone: TimeZone) => new Date(t + zone.offset(t));
 export function formatCrosshairTime(t: number, intervalMs: number, zone: TimeZone) {
   const d = wall(t, zone);
   const date = `${DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} '${String(d.getUTCFullYear()).slice(2)}`;
-  if (intervalMs >= DAY_MS) return date;
+  if (intervalMs >= DAY_MS) {
+    return date;
+  }
   const time = `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
   return intervalMs < 60_000 ? `${date}  ${time}:${pad(d.getUTCSeconds())}` : `${date}  ${time}`;
 }
@@ -93,7 +111,9 @@ export function chooseTimeStep(barSpacing: number, intervalMs: number, minPx = 9
 // Runs once per visible bar, so it reads the zone's cached offset and never allocates.
 export function timeBucket(t: number, step: Step, zone: TimeZone) {
   const local = t + zone.offset(t);
-  if ('months' in step) return Math.floor(monthIndex(Math.floor(local / DAY_MS)) / step.months);
+  if ('months' in step) {
+    return Math.floor(monthIndex(Math.floor(local / DAY_MS)) / step.months);
+  }
   // Weekly buckets: shift so they start on Monday (epoch was a Thursday).
   const shift = step.ms >= 7 * DAY_MS ? 3 * DAY_MS : 0;
   return Math.floor((local + shift) / step.ms);
@@ -102,10 +122,16 @@ export function timeBucket(t: number, step: Step, zone: TimeZone) {
 export function formatTimeTick(t: number, step: Step, zone: TimeZone, newDay = false) {
   const d = wall(t, zone);
   const isYear = d.getUTCMonth() === 0 && d.getUTCDate() === 1;
-  if ('months' in step) return d.getUTCMonth() === 0 ? String(d.getUTCFullYear()) : MONTHS[d.getUTCMonth()];
+  if ('months' in step) {
+    return d.getUTCMonth() === 0 ? String(d.getUTCFullYear()) : MONTHS[d.getUTCMonth()];
+  }
   if (step.ms >= DAY_MS) {
-    if (isYear) return String(d.getUTCFullYear());
-    if (d.getUTCDate() === 1) return MONTHS[d.getUTCMonth()];
+    if (isYear) {
+      return String(d.getUTCFullYear());
+    }
+    if (d.getUTCDate() === 1) {
+      return MONTHS[d.getUTCMonth()];
+    }
     return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
   }
   if (newDay || (d.getUTCHours() === 0 && d.getUTCMinutes() === 0)) {
@@ -116,7 +142,9 @@ export function formatTimeTick(t: number, step: Step, zone: TimeZone, newDay = f
 }
 
 export function formatDuration(ms: number) {
-  if (ms < 60_000) return `${Math.round(ms / 1000)}s`;
+  if (ms < 60_000) {
+    return `${Math.round(ms / 1000)}s`;
+  }
   const minutes = Math.round(ms / 60_000);
   const units: [string, number][] = [
     ['d', 1440],
@@ -127,7 +155,9 @@ export function formatDuration(ms: number) {
   let rest = minutes;
   for (const [name, size] of units) {
     const n = Math.floor(rest / size);
-    if (n > 0 && parts.length < 2) parts.push(`${n}${name}`);
+    if (n > 0 && parts.length < 2) {
+      parts.push(`${n}${name}`);
+    }
     rest -= n * size;
   }
   return parts.join(' ') || '0m';

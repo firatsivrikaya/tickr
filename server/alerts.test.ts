@@ -248,7 +248,9 @@ describe('alerts API', () => {
     const handle = createAlertsApi(s, push);
     server = createServer((req, res) => {
       void handle(req, res).then((handled) => {
-        if (!handled) res.writeHead(418).end();
+        if (!handled) {
+          res.writeHead(418).end();
+        }
       });
     });
     await new Promise<void>((r) => server!.listen(0, '127.0.0.1', r));
@@ -329,11 +331,15 @@ describe('alerts API', () => {
     const reader = res.body!.getReader();
     const text = async () => new TextDecoder().decode((await reader.read()).value);
     let received = '';
-    while (!received.includes('event: snapshot')) received += await text();
+    while (!received.includes('event: snapshot')) {
+      received += await text();
+    }
     expect(received).toContain('"condition":"above"');
     s.replace([alert({ condition: 'above', price: 50 })]);
     received = '';
-    while (!received.includes('event: alerts')) received += await text();
+    while (!received.includes('event: alerts')) {
+      received += await text();
+    }
     expect(received).toContain('"price":50');
     await reader.cancel();
   });

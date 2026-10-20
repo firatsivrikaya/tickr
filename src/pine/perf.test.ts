@@ -22,7 +22,9 @@ describe('performance on 20,000 bars', () => {
 
     const last = candles[candles.length - 1];
     t = performance.now();
-    for (let k = 0; k < 1000; k++) runner.tip({ ...last, close: last.close + k * 0.01 });
+    for (let k = 0; k < 1000; k++) {
+      runner.tip({ ...last, close: last.close + k * 0.01 });
+    }
     expect((performance.now() - t) / 1000).toBeLessThan(0.5);
   });
 });

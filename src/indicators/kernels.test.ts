@@ -26,7 +26,9 @@ const tail = (h: number[], n: number) => h.slice(h.length - n);
 const mean = (w: number[]) => w.reduce((a, b) => a + b, 0) / w.length;
 
 function expectNear(actual: number, expected: number, rel: number) {
-  if (Number.isNaN(expected)) return expect(actual).toBeNaN();
+  if (Number.isNaN(expected)) {
+    return expect(actual).toBeNaN();
+  }
   expect(Math.abs(actual - expected)).toBeLessThanOrEqual(rel * Math.max(1, Math.abs(expected)));
 }
 
@@ -56,7 +58,9 @@ describe('streaming kernels match naive window scans, with interleaved previews'
       window(15, (w) => {
         let at = 0;
         w.forEach((v, j) => {
-          if (dir * v >= dir * w[at]) at = j;
+          if (dir * v >= dir * w[at]) {
+            at = j;
+          }
         });
         return w.length - 1 - at;
       });
@@ -94,7 +98,9 @@ describe('streaming kernels match naive window scans, with interleaved previews'
   it('Stdev of a flat series is exactly zero', () => {
     const k = new Stdev(10);
     let v = NaN;
-    for (let i = 0; i < 30; i++) v = k.step(81_234.5, true);
+    for (let i = 0; i < 30; i++) {
+      v = k.step(81_234.5, true);
+    }
     expect(v).toBe(0);
   });
 
@@ -112,7 +118,9 @@ describe('streaming kernels match naive window scans, with interleaved previews'
       let prev = NaN;
       for (let i = 10; i < h.length; i++) {
         let noise = 0;
-        for (let j = i - 9; j <= i; j++) noise += Math.abs(h[j] - h[j - 1]);
+        for (let j = i - 9; j <= i; j++) {
+          noise += Math.abs(h[j] - h[j - 1]);
+        }
         const er = noise === 0 ? 0 : Math.abs(h[i] - h[i - 10]) / noise;
         const sc = (er * (fast - slow) + slow) ** 2;
         const base = Number.isNaN(prev) ? h[i - 1] : prev;

@@ -182,7 +182,9 @@ describe('watchlist prices', () => {
     const client = {
       quotes: vi.fn(async (symbols: string[]) => {
         asked.push(symbols);
-        if (asked.length === 1) await new Promise<void>((r) => (release = r));
+        if (asked.length === 1) {
+          await new Promise<void>((r) => (release = r));
+        }
         return symbols.map((s) => ({ s, p: 10, pc: 9 }));
       }),
       extendedPart: () => undefined,

@@ -37,7 +37,9 @@ export class TouchGestures {
       this.on.pinchStart(cx);
       return true;
     }
-    if (this.points.size > 2) return true;
+    if (this.points.size > 2) {
+      return true;
+    }
     this.press = { id, x, y, at: now, moved: false, long: false };
     this.timer = setTimeout(() => {
       if (this.press && !this.press.moved && this.points.size === 1) {
@@ -50,7 +52,9 @@ export class TouchGestures {
   }
 
   move(id: number, x: number, y: number) {
-    if (!this.points.has(id)) return false;
+    if (!this.points.has(id)) {
+      return false;
+    }
     this.points.set(id, { x, y });
     if (this.pinching && this.points.size >= 2) {
       const { dist, cx } = this.span();
@@ -81,7 +85,9 @@ export class TouchGestures {
       this.on.longPressRelease(press.x, press.y);
       return;
     }
-    if (!press || press.id !== id || press.moved || now - press.at > TAP_MS) return;
+    if (!press || press.id !== id || press.moved || now - press.at > TAP_MS) {
+      return;
+    }
     const last = this.lastTap;
     if (last && now - last.at < DOUBLE_TAP_MS && Math.hypot(x - last.x, y - last.y) < 30) {
       this.lastTap = null;

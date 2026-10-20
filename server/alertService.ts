@@ -67,12 +67,18 @@ export class AlertService {
     this.onPrice = (symbol, price) => {
       const now = Date.now();
       this.engine.check(this.alerts, symbol, price, now, (a) => this.clocks.clockFor(a));
-      if (!this.spreads.length) return;
+      if (!this.spreads.length) {
+        return;
+      }
       this.legPrices.set(symbol, price);
       for (const { id, spread } of this.spreads) {
-        if (!spread.legs.includes(symbol)) continue;
+        if (!spread.legs.includes(symbol)) {
+          continue;
+        }
         const value = evaluate(spread.root, spread.legs.map((leg) => this.legPrices.get(leg) ?? NaN));
-        if (Number.isFinite(value)) this.engine.check(this.alerts, id, value, now, (a) => this.clocks.clockFor(a));
+        if (Number.isFinite(value)) {
+          this.engine.check(this.alerts, id, value, now, (a) => this.clocks.clockFor(a));
+        }
       }
     };
     for (const [market, create] of Object.entries(options.sources) as [Market, (onPrice: PriceListener) => PriceSource][]) {
@@ -83,8 +89,11 @@ export class AlertService {
 
   setSource(market: Market, create: ((onPrice: PriceListener) => PriceSource) | null) {
     this.sources[market]?.close();
-    if (create) this.sources[market] = create(this.onPrice);
-    else delete this.sources[market];
+    if (create) {
+      this.sources[market] = create(this.onPrice);
+    } else {
+      delete this.sources[market];
+    }
     this.resubscribe();
   }
 
@@ -151,14 +160,18 @@ export class AlertService {
   }
 
   close() {
-    for (const source of Object.values(this.sources)) source.close();
+    for (const source of Object.values(this.sources)) {
+      source.close();
+    }
     this.studies.close();
     clearInterval(this.valuesTimer);
   }
 
   private fire(stale: Alert, price: number, now: number, level: number) {
     const alert = this.alerts.find((a) => a.id === stale.id && a.active);
-    if (!alert) return;
+    if (!alert) {
+      return;
+    }
     const fired = fireAlert(alert, price, now, tickerOf(alert.symbol), (p) => formatPrice(p, pricePrecision(p)), level);
     this.alerts = this.alerts.map((a) => (a.id === alert.id ? fired.alert : a));
     this.log = [fired.event, ...this.log].slice(0, ALERT_LOG_LIMIT);
@@ -182,23 +195,35 @@ export class AlertService {
   }
 
   private broadcast(event: 'alerts' | 'fired' | 'log' | 'values', data: unknown) {
-    for (const listener of this.listeners) listener(event, data);
+    for (const listener of this.listeners) {
+      listener(event, data);
+    }
   }
 
   private resubscribe() {
     this.studies.setAlerts(this.alerts);
     this.watchValues();
     const active = new Set(this.alerts.filter((a) => a.active && !a.study).map((a) => a.symbol));
-    for (const symbol of this.watched) if (!active.has(symbol)) this.engine.forget(symbol);
+    for (const symbol of this.watched) {
+      if (!active.has(symbol)) {
+        this.engine.forget(symbol);
+      }
+    }
     this.watched = active;
     this.spreads = [...active].flatMap((id) => {
       const spread = spreadOf(id);
       return spread ? [{ id, spread }] : [];
     });
     const legs = new Set(this.spreads.flatMap((s) => s.spread.legs));
-    for (const leg of this.legPrices.keys()) if (!legs.has(leg)) this.legPrices.delete(leg);
+    for (const leg of this.legPrices.keys()) {
+      if (!legs.has(leg)) {
+        this.legPrices.delete(leg);
+      }
+    }
     const byMarket: Partial<Record<Market, string[]>> = {};
-    for (const symbol of new Set([...active, ...legs])) (byMarket[parseSymbol(symbol).market] ??= []).push(symbol);
+    for (const symbol of new Set([...active, ...legs])) {
+      (byMarket[parseSymbol(symbol).market] ??= []).push(symbol);
+    }
     for (const [market, source] of Object.entries(this.sources) as [Market, PriceSource][]) {
       source.setSymbols(byMarket[market] ?? []);
     }

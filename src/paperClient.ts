@@ -6,7 +6,9 @@ const API = '/api/paper';
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API}${path}`, { ...init, headers: { 'Content-Type': 'application/json' } });
   const body = (await res.json().catch(() => ({}))) as T & { error?: string };
-  if (!res.ok) throw new Error(body.error ?? `The server answered ${res.status}.`);
+  if (!res.ok) {
+    throw new Error(body.error ?? `The server answered ${res.status}.`);
+  }
   return body;
 }
 
@@ -21,7 +23,9 @@ export class PaperClient {
 
   async start() {
     const account = await call<PaperAccount>('').catch(() => null);
-    if (!account) return;
+    if (!account) {
+      return;
+    }
     this.set(account);
     serverStream.wantPaper();
     serverStream.on('paper', (a: PaperAccount) => this.set(a));

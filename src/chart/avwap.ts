@@ -29,7 +29,9 @@ export class AnchoredVwap {
       this.values[this.done++] = this.sumV > 0 ? this.sumPV / this.sumV : tp;
       this.doneTime = c.time;
     }
-    if (last < this.start) return;
+    if (last < this.start) {
+      return;
+    }
     const c = candles[last];
     const tp = (c.high + c.low + c.close) / 3;
     const v = this.sumV + c.volume;

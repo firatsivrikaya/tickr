@@ -16,12 +16,18 @@ describe.each(BUNDLED_SCRIPTS)('bundled script $id', ({ id, source }) => {
 
   it('compiles and runs through both fixtures without a runtime error', () => {
     const result = compile(source);
-    if (!result.ok) throw new Error(`${id}: ${result.errors.map((e) => `L${e.line}: ${e.message}`).join('; ')}`);
+    if (!result.ok) {
+      throw new Error(`${id}: ${result.errors.map((e) => `L${e.line}: ${e.message}`).join('; ')}`);
+    }
     for (const fx of [btc, doge]) {
       const candles = candlesOf(fx);
       const study = result.script.def(`script:${id}`).create({}, ctx) as PineStudy;
       let finite = 0;
-      for (const c of candles.slice(0, -1)) if (study.step(c, true).values.some(Number.isFinite)) finite++;
+      for (const c of candles.slice(0, -1)) {
+        if (study.step(c, true).values.some(Number.isFinite)) {
+          finite++;
+        }
+      }
       study.step(candles[candles.length - 1], false);
       const d = study.drawings!();
       expect(study.error).toBeNull();

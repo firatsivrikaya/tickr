@@ -34,25 +34,40 @@ class Connection {
   add(stream: string, listener: Listener) {
     clearTimeout(this.idle);
     let set = this.streams.get(stream);
-    if (!set) this.streams.set(stream, (set = new Set()));
+    if (!set) {
+      this.streams.set(stream, (set = new Set()));
+    }
     set.add(listener);
     listener.onState?.(this.state);
-    if (!this.ws) this.open();
-    else this.schedule();
+    if (!this.ws) {
+      this.open();
+    } else {
+      this.schedule();
+    }
   }
 
   remove(stream: string, listener: Listener) {
     const set = this.streams.get(stream);
-    if (!set?.delete(listener) || set.size) return;
+    if (!set?.delete(listener) || set.size) {
+      return;
+    }
     this.streams.delete(stream);
     this.schedule();
-    if (this.streams.size === 0) this.idle = setTimeout(() => this.shut(), IDLE_CLOSE_MS);
+    if (this.streams.size === 0) {
+      this.idle = setTimeout(() => this.shut(), IDLE_CLOSE_MS);
+    }
   }
 
   private setState(state: ConnectionState) {
-    if (state === this.state) return;
+    if (state === this.state) {
+      return;
+    }
     this.state = state;
-    for (const set of this.streams.values()) for (const l of set) l.onState?.(state);
+    for (const set of this.streams.values()) {
+      for (const l of set) {
+        l.onState?.(state);
+      }
+    }
   }
 
   private open() {
@@ -66,16 +81,26 @@ class Connection {
     };
     ws.onmessage = (e) => {
       const msg = JSON.parse(e.data as string) as { stream?: string; data?: unknown };
-      if (!msg.stream) return;
+      if (!msg.stream) {
+        return;
+      }
       const set = this.streams.get(msg.stream);
-      if (set) for (const l of set) l.onMessage(msg.data);
+      if (set) {
+        for (const l of set) {
+          l.onMessage(msg.data);
+        }
+      }
     };
     ws.onclose = () => {
-      if (this.ws !== ws) return;
+      if (this.ws !== ws) {
+        return;
+      }
       this.ws = null;
       clearTimeout(this.timer);
       this.timer = undefined;
-      if (this.streams.size === 0) return;
+      if (this.streams.size === 0) {
+        return;
+      }
       this.setState('closed');
       this.retry = setTimeout(() => this.open(), Math.min(30_000, 1000 * 2 ** this.attempt++));
     };
@@ -83,7 +108,9 @@ class Connection {
 
   private shut() {
     const ws = this.ws;
-    if (!ws || this.streams.size) return;
+    if (!ws || this.streams.size) {
+      return;
+    }
     this.ws = null;
     clearTimeout(this.timer);
     clearTimeout(this.retry);
@@ -103,18 +130,26 @@ class Connection {
   // tick, keeping under the message rate.
   private flush() {
     const ws = this.ws;
-    if (!ws || ws.readyState !== 1) return;
+    if (!ws || ws.readyState !== 1) {
+      return;
+    }
     const add = [...this.streams.keys()].filter((s) => !this.live.has(s)).slice(0, BATCH);
     const drop = [...this.live].filter((s) => !this.streams.has(s)).slice(0, BATCH);
     if (add.length) {
       ws.send(JSON.stringify({ method: 'SUBSCRIBE', params: add, id: this.nextId++ }));
-      for (const s of add) this.live.add(s);
+      for (const s of add) {
+        this.live.add(s);
+      }
     } else if (drop.length) {
       ws.send(JSON.stringify({ method: 'UNSUBSCRIBE', params: drop, id: this.nextId++ }));
-      for (const s of drop) this.live.delete(s);
+      for (const s of drop) {
+        this.live.delete(s);
+      }
     }
     const more = [...this.streams.keys()].some((s) => !this.live.has(s)) || [...this.live].some((s) => !this.streams.has(s));
-    if (more) this.schedule();
+    if (more) {
+      this.schedule();
+    }
   }
 }
 
@@ -133,12 +168,16 @@ export class BinanceStreams {
     const listener: Listener = { onMessage: onMessage as (data: unknown) => void, onState };
     let conn = this.connections.find((c) => c.streams.has(stream));
     conn ??= this.connections.find((c) => c.streams.size < STREAMS_PER_CONNECTION);
-    if (!conn) this.connections.push((conn = new Connection(this.url, this.create)));
+    if (!conn) {
+      this.connections.push((conn = new Connection(this.url, this.create)));
+    }
     const host = conn;
     host.add(stream, listener);
     let done = false;
     return () => {
-      if (done) return;
+      if (done) {
+        return;
+      }
       done = true;
       host.remove(stream, listener);
     };

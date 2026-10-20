@@ -13,7 +13,9 @@ function combine(root: Node, parts: readonly Candle[], time: number): Candle | n
   const close = pick((c) => c.close);
   // With division or subtraction the formula's extreme needn't come from the legs' highs, so all four are tried.
   const points = [open, close, pick((c) => c.high), pick((c) => c.low)];
-  if (!points.every(Number.isFinite)) return null;
+  if (!points.every(Number.isFinite)) {
+    return null;
+  }
   return { time, open, high: Math.max(...points), low: Math.min(...points), close, volume: 0 };
 }
 
@@ -24,9 +26,13 @@ export function combineSeries(spread: Spread, series: readonly Candle[][], inter
   for (const first of series[0]) {
     const key = periodKey(first.time, interval);
     const parts = byPeriod.map((m) => m.get(key));
-    if (parts.some((p) => !p)) continue;
+    if (parts.some((p) => !p)) {
+      continue;
+    }
     const bar = combine(spread.root, parts as Candle[], first.time);
-    if (bar) out.push(bar);
+    if (bar) {
+      out.push(bar);
+    }
   }
   return out;
 }
@@ -46,7 +52,9 @@ export class SpreadFeed implements DataFeed {
 
   private spread(symbol: string) {
     const spread = spreadOf(symbol);
-    if (!spread) throw new FeedError('not-found', `${symbol} isn’t a formula tickr can chart.`);
+    if (!spread) {
+      throw new FeedError('not-found', `${symbol} isn’t a formula tickr can chart.`);
+    }
     return spread;
   }
 
@@ -93,13 +101,17 @@ export class SpreadFeed implements DataFeed {
     const states: ConnectionState[] = spread.legs.map(() => 'connecting');
     let stopped = false;
     const emit = () => {
-      if (latest.some((c) => !c)) return;
+      if (latest.some((c) => !c)) {
+        return;
+      }
       const keys = latest.map((c) => periodKey(c!.time, interval));
       const newest = keys.indexOf(Math.max(...keys));
       // A leg that hasn't traded in the newest bar yet counts at its last price.
       const parts = latest.map((c, i) => (keys[i] === keys[newest] ? c! : flat(c!, c!.time)));
       const bar = combine(spread.root, parts, latest[newest]!.time);
-      if (bar) onCandle(bar);
+      if (bar) {
+        onCandle(bar);
+      }
     };
     const stops = spread.legs.map((leg, i) =>
       feed.subscribeCandles(
@@ -122,7 +134,9 @@ export class SpreadFeed implements DataFeed {
       void feed
         .fetchCandles(leg, interval, { limit: 1, regularHours: request?.regularHours })
         .then((rows) => {
-          if (stopped || latest[i] || !rows.length) return;
+          if (stopped || latest[i] || !rows.length) {
+            return;
+          }
           latest[i] = rows[rows.length - 1];
           emit();
         })
@@ -141,17 +155,25 @@ export class SpreadFeed implements DataFeed {
     });
     const legs = [...new Set(spreads.flatMap((s) => s.spread.legs))];
     const feed = this.legsFeed();
-    if (!legs.length || !feed.subscribeTickers) return () => {};
+    if (!legs.length || !feed.subscribeTickers) {
+      return () => {};
+    }
     const last = new Map<string, Ticker>();
     return feed.subscribeTickers(legs, (t) => {
       last.set(t.symbol, t);
       for (const { id, spread } of spreads) {
-        if (!spread.legs.includes(t.symbol)) continue;
+        if (!spread.legs.includes(t.symbol)) {
+          continue;
+        }
         const ticks = spread.legs.map((leg) => last.get(leg));
-        if (ticks.some((x) => !x)) continue;
+        if (ticks.some((x) => !x)) {
+          continue;
+        }
         const price = evaluate(spread.root, ticks.map((x) => x!.price));
         const before = evaluate(spread.root, ticks.map((x) => x!.price - x!.change));
-        if (!Number.isFinite(price) || !Number.isFinite(before)) continue;
+        if (!Number.isFinite(price) || !Number.isFinite(before)) {
+          continue;
+        }
         const change = price - before;
         onTick({ symbol: id, price, change, changePct: before ? (change / Math.abs(before)) * 100 : 0 });
       }
@@ -160,18 +182,26 @@ export class SpreadFeed implements DataFeed {
 
   // A query with an operator becomes a formula; each bare ticker is resolved the way a search for it alone would be.
   async searchSymbols(query: string): Promise<SymbolInfo[]> {
-    if (!/[-+*/()]/.test(query)) return [];
+    if (!/[-+*/()]/.test(query)) {
+      return [];
+    }
     const spread = parseFormula(query);
-    if (!spread) return [];
+    if (!spread) {
+      return [];
+    }
     const resolved = await Promise.all(
       spread.legs.map(async (leg) => {
-        if (leg.includes(':')) return leg;
+        if (leg.includes(':')) {
+          return leg;
+        }
         const found = (await this.legsFeed().searchSymbols?.(leg).catch(() => [])) ?? [];
         const plain = found.filter((s) => s.market !== 'spread');
         return (plain.find((s) => s.ticker === leg || s.alias === leg) ?? plain[0])?.id ?? null;
       }),
     );
-    if (resolved.some((id) => !id)) return [];
+    if (resolved.some((id) => !id)) {
+      return [];
+    }
     const qualified: Spread = { legs: resolved as string[], root: spread.root };
     const id = spreadId(qualified);
     const { ticker } = parseSymbol(id);

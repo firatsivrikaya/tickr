@@ -36,12 +36,16 @@ export function undoToast(title: string, undo: () => void) {
 }
 
 export async function ensureNotificationPermission() {
-  if (typeof Notification === 'undefined' || Notification.permission !== 'default') return;
+  if (typeof Notification === 'undefined' || Notification.permission !== 'default') {
+    return;
+  }
   await Notification.requestPermission().catch(() => {});
 }
 
 export function desktopNotify(title: string, body: string, onClick?: () => void) {
-  if (typeof Notification === 'undefined' || Notification.permission !== 'granted' || !document.hidden) return;
+  if (typeof Notification === 'undefined' || Notification.permission !== 'granted' || !document.hidden) {
+    return;
+  }
   const n = new Notification(title, { body, tag: `${title}|${body}` });
   n.onclick = () => {
     window.focus();

@@ -5,7 +5,9 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     (async () => {
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-      if (windows.some((w) => w.visibilityState === 'visible')) return;
+      if (windows.some((w) => w.visibilityState === 'visible')) {
+        return;
+      }
       const res = await fetch('/api/alerts/latest', { cache: 'no-store' }).catch(() => null);
       const latest = res && res.ok ? await res.json().catch(() => null) : null;
       await self.registration.showNotification(latest ? latest.text : 'tickr alert', {
@@ -25,7 +27,9 @@ self.addEventListener('notificationclick', (event) => {
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       if (windows.length) {
         await windows[0].focus();
-        if (symbol) windows[0].postMessage({ type: 'open-symbol', symbol });
+        if (symbol) {
+          windows[0].postMessage({ type: 'open-symbol', symbol });
+        }
         return;
       }
       await self.clients.openWindow(symbol ? `/?symbol=${encodeURIComponent(symbol)}` : '/');

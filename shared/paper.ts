@@ -83,7 +83,9 @@ const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFi
 // Cash plus what open positions are worth at `prices`; a position without a price counts at its average.
 export function equity(acct: PaperAccount, prices: (symbol: string) => number | undefined) {
   let total = acct.cash;
-  for (const p of acct.positions) total += p.qty * (prices(p.symbol) ?? p.avgPrice);
+  for (const p of acct.positions) {
+    total += p.qty * (prices(p.symbol) ?? p.avgPrice);
+  }
   return total;
 }
 
@@ -93,15 +95,25 @@ export function openProfit(p: PaperPosition, price: number) {
 
 export function validateOrder(input: unknown): OrderInput {
   const o = (input ?? {}) as Partial<OrderInput>;
-  if (typeof o.symbol !== 'string' || !SYMBOL_ID.test(o.symbol)) throw new PaperError('Unknown symbol.');
-  if (o.side !== 'buy' && o.side !== 'sell') throw new PaperError('Choose buy or sell.');
-  if (o.type !== 'market' && o.type !== 'limit' && o.type !== 'stop') throw new PaperError('Choose market, limit or stop.');
-  if (!finite(o.qty) || o.qty <= 0) throw new PaperError('The quantity must be more than 0.');
+  if (typeof o.symbol !== 'string' || !SYMBOL_ID.test(o.symbol)) {
+    throw new PaperError('Unknown symbol.');
+  }
+  if (o.side !== 'buy' && o.side !== 'sell') {
+    throw new PaperError('Choose buy or sell.');
+  }
+  if (o.type !== 'market' && o.type !== 'limit' && o.type !== 'stop') {
+    throw new PaperError('Choose market, limit or stop.');
+  }
+  if (!finite(o.qty) || o.qty <= 0) {
+    throw new PaperError('The quantity must be more than 0.');
+  }
   if (o.type !== 'market' && (!finite(o.price) || o.price <= 0)) {
     throw new PaperError(`A ${o.type} order needs a price.`);
   }
   for (const key of ['takeProfit', 'stopLoss'] as const) {
-    if (o[key] !== undefined && (!finite(o[key]) || o[key] <= 0)) throw new PaperError('Take-profit and stop-loss must be prices.');
+    if (o[key] !== undefined && (!finite(o[key]) || o[key] <= 0)) {
+      throw new PaperError('Take-profit and stop-loss must be prices.');
+    }
   }
   return {
     symbol: o.symbol,
@@ -136,7 +148,9 @@ function addedExposure(acct: PaperAccount, o: { symbol: string; side: Side; qty:
 // Without leverage: everything held, plus what the order adds, may be worth at most the account's equity.
 export function buyingPower(acct: PaperAccount, prices: (symbol: string) => number | undefined) {
   let gross = 0;
-  for (const p of acct.positions) gross += Math.abs(p.qty) * (prices(p.symbol) ?? p.avgPrice);
+  for (const p of acct.positions) {
+    gross += Math.abs(p.qty) * (prices(p.symbol) ?? p.avgPrice);
+  }
   return Math.max(0, equity(acct, prices) - gross);
 }
 
@@ -147,14 +161,20 @@ export function placeOrder(
   now: number,
   prices: (symbol: string) => number | undefined,
 ): PaperOrder {
-  if (acct.orders.length >= MAX_OPEN_ORDERS) throw new PaperError(`Up to ${MAX_OPEN_ORDERS} open orders.`);
+  if (acct.orders.length >= MAX_OPEN_ORDERS) {
+    throw new PaperError(`Up to ${MAX_OPEN_ORDERS} open orders.`);
+  }
   const last = prices(input.symbol);
   const ref = input.type === 'market' ? last : input.price;
-  if (ref === undefined) throw new PaperError('No price for this symbol yet. Try again in a moment.');
+  if (ref === undefined) {
+    throw new PaperError('No price for this symbol yet. Try again in a moment.');
+  }
   checkBracket(input, ref);
   if (input.reduceOnly) {
     const held = positionOf(acct, input.symbol)?.qty ?? 0;
-    if (held === 0 || Math.sign(held) === sign(input.side)) throw new PaperError('There is no position for this to reduce.');
+    if (held === 0 || Math.sign(held) === sign(input.side)) {
+      throw new PaperError('There is no position for this to reduce.');
+    }
   } else if (addedExposure(acct, input, ref) > buyingPower(acct, prices) + 1e-9) {
     throw new PaperError('Not enough buying power for this order.');
   }
@@ -166,10 +186,18 @@ export function placeOrder(
 // Moves a resting order to `price`. An entry's bracket must still sit on the right sides of its new price.
 export function modifyOrder(acct: PaperAccount, id: string, price: number) {
   const o = acct.orders.find((x) => x.id === id);
-  if (!o) throw new PaperError('That order is no longer open.');
-  if (o.type === 'market') throw new PaperError('A market order has no price to move.');
-  if (!finite(price) || price <= 0) throw new PaperError('The price must be more than 0.');
-  if (!o.reduceOnly) checkBracket(o, price);
+  if (!o) {
+    throw new PaperError('That order is no longer open.');
+  }
+  if (o.type === 'market') {
+    throw new PaperError('A market order has no price to move.');
+  }
+  if (!finite(price) || price <= 0) {
+    throw new PaperError('The price must be more than 0.');
+  }
+  if (!o.reduceOnly) {
+    checkBracket(o, price);
+  }
   o.price = price;
   return o;
 }
@@ -177,19 +205,27 @@ export function modifyOrder(acct: PaperAccount, id: string, price: number) {
 export function cancelOrder(acct: PaperAccount, id: string) {
   const before = acct.orders.length;
   acct.orders = acct.orders.filter((o) => o.id !== id);
-  if (acct.orders.length === before) throw new PaperError('That order is no longer open.');
+  if (acct.orders.length === before) {
+    throw new PaperError('That order is no longer open.');
+  }
 }
 
 // The price `o` fills at when the market trades at `price`, or null while it waits. A limit fills at its price or
 // better; a stop becomes a market order once touched and fills at the market.
 export function fillPrice(o: PaperOrder, price: number): number | null {
-  if (o.type === 'market') return price;
+  if (o.type === 'market') {
+    return price;
+  }
   const limit = o.price!;
   if (o.type === 'limit') {
-    if (o.side === 'buy') return price <= limit ? price : null;
+    if (o.side === 'buy') {
+      return price <= limit ? price : null;
+    }
     return price >= limit ? price : null;
   }
-  if (o.side === 'buy') return price >= limit ? price : null;
+  if (o.side === 'buy') {
+    return price >= limit ? price : null;
+  }
   return price <= limit ? price : null;
 }
 
@@ -204,13 +240,18 @@ function applyFill(acct: PaperAccount, o: PaperOrder, qty: number, price: number
   }
   const after = round(held + dir * qty);
   acct.cash = round(acct.cash - dir * qty * price);
-  if (after === 0) acct.positions = acct.positions.filter((p) => p.symbol !== o.symbol);
-  else if (!pos) acct.positions.push({ symbol: o.symbol, qty: after, avgPrice: price });
-  else if (Math.sign(after) !== Math.sign(held)) Object.assign(pos, { qty: after, avgPrice: price });
-  else if (Math.abs(after) > Math.abs(held)) {
+  if (after === 0) {
+    acct.positions = acct.positions.filter((p) => p.symbol !== o.symbol);
+  } else if (!pos) {
+    acct.positions.push({ symbol: o.symbol, qty: after, avgPrice: price });
+  } else if (Math.sign(after) !== Math.sign(held)) {
+    Object.assign(pos, { qty: after, avgPrice: price });
+  } else if (Math.abs(after) > Math.abs(held)) {
     pos.avgPrice = round((pos.avgPrice * Math.abs(held) + price * qty) / Math.abs(after));
     pos.qty = after;
-  } else pos.qty = after;
+  } else {
+    pos.qty = after;
+  }
   const fill: PaperFill = { id, orderId: o.id, symbol: o.symbol, side: o.side, qty, price, time: now, realized };
   acct.fills = [fill, ...acct.fills].slice(0, FILL_HISTORY);
   return fill;
@@ -220,8 +261,12 @@ function applyFill(acct: PaperAccount, o: PaperOrder, qty: number, price: number
 function tidyExits(acct: PaperAccount, symbol: string) {
   const held = positionOf(acct, symbol)?.qty ?? 0;
   acct.orders = acct.orders.flatMap((o) => {
-    if (o.symbol !== symbol || !o.reduceOnly) return [o];
-    if (held === 0 || Math.sign(held) === sign(o.side)) return [];
+    if (o.symbol !== symbol || !o.reduceOnly) {
+      return [o];
+    }
+    if (held === 0 || Math.sign(held) === sign(o.side)) {
+      return [];
+    }
     return [{ ...o, qty: Math.min(o.qty, Math.abs(held)) }];
   });
 }
@@ -230,13 +275,21 @@ function tidyExits(acct: PaperAccount, symbol: string) {
 export function onPrice(acct: PaperAccount, symbol: string, price: number, now: number, newId: () => string): PaperFill[] {
   const fills: PaperFill[] = [];
   for (const o of [...acct.orders]) {
-    if (o.symbol !== symbol || !acct.orders.includes(o)) continue;
+    if (o.symbol !== symbol || !acct.orders.includes(o)) {
+      continue;
+    }
     const at = fillPrice(o, price);
-    if (at === null) continue;
+    if (at === null) {
+      continue;
+    }
     acct.orders = acct.orders.filter((x) => x !== o && x.id !== o.oco);
     let qty = o.qty;
-    if (o.reduceOnly) qty = Math.min(qty, Math.abs(positionOf(acct, symbol)?.qty ?? 0));
-    if (qty > 0) fills.push(applyFill(acct, o, qty, at, newId(), now));
+    if (o.reduceOnly) {
+      qty = Math.min(qty, Math.abs(positionOf(acct, symbol)?.qty ?? 0));
+    }
+    if (qty > 0) {
+      fills.push(applyFill(acct, o, qty, at, newId(), now));
+    }
     if (qty > 0 && (o.takeProfit !== undefined || o.stopLoss !== undefined)) {
       const exit = (type: OrderType, at: number): PaperOrder => ({
         id: newId(),
@@ -254,8 +307,12 @@ export function onPrice(acct: PaperAccount, symbol: string, price: number, now: 
         tp.oco = sl.id;
         sl.oco = tp.id;
       }
-      if (tp) acct.orders.push(tp);
-      if (sl) acct.orders.push(sl);
+      if (tp) {
+        acct.orders.push(tp);
+      }
+      if (sl) {
+        acct.orders.push(sl);
+      }
     }
     tidyExits(acct, symbol);
   }
@@ -264,7 +321,9 @@ export function onPrice(acct: PaperAccount, symbol: string, price: number, now: 
 
 export function closeOrderFor(acct: PaperAccount, symbol: string): OrderInput {
   const pos = positionOf(acct, symbol);
-  if (!pos) throw new PaperError('There is no position in this symbol.');
+  if (!pos) {
+    throw new PaperError('There is no position in this symbol.');
+  }
   return { symbol, side: pos.qty > 0 ? 'sell' : 'buy', type: 'market', qty: Math.abs(pos.qty), reduceOnly: true };
 }
 
@@ -272,7 +331,9 @@ export const symbolsWatched = (acct: PaperAccount) => [...new Set(acct.orders.ma
 
 // An account from a backup file, rebuilt from the fields that check out; null when it isn't one.
 export function sanitizeAccount(value: unknown): PaperAccount | null {
-  if (!isAccount(value)) return null;
+  if (!isAccount(value)) {
+    return null;
+  }
   const text = (v: unknown) => typeof v === 'string' && v.length > 0 && v.length <= 64;
   const positions = value.positions.filter(
     (p): p is PaperPosition => !!p && SYMBOL_ID.test(String(p.symbol)) && finite(p.qty) && p.qty !== 0 && finite(p.avgPrice),
@@ -280,7 +341,9 @@ export function sanitizeAccount(value: unknown): PaperAccount | null {
   const orders = value.orders.flatMap((o): PaperOrder[] => {
     try {
       const checked = validateOrder(o);
-      if (!text(o.id)) return [];
+      if (!text(o.id)) {
+        return [];
+      }
       return [{ ...checked, id: o.id, created: finite(o.created) ? o.created : 0, ...(text(o.oco) ? { oco: o.oco } : {}) }];
     } catch {
       return [];

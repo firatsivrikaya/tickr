@@ -8,10 +8,16 @@ type Tab = 'inputs' | 'style';
 
 export function toHex(color: string) {
   const short = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(color);
-  if (short) return `#${short[1]}${short[1]}${short[2]}${short[2]}${short[3]}${short[3]}`.toLowerCase();
-  if (/^#[0-9a-f]{6}$/i.test(color)) return color.toLowerCase();
+  if (short) {
+    return `#${short[1]}${short[1]}${short[2]}${short[2]}${short[3]}${short[3]}`.toLowerCase();
+  }
+  if (/^#[0-9a-f]{6}$/i.test(color)) {
+    return color.toLowerCase();
+  }
   const rgb = /rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/i.exec(color);
-  if (!rgb) return '#888888';
+  if (!rgb) {
+    return '#888888';
+  }
   return `#${rgb.slice(1, 4).map((v) => Number(v).toString(16).padStart(2, '0')).join('')}`;
 }
 
@@ -51,7 +57,9 @@ export class IndicatorSettings {
 
     this.tabs.addEventListener('click', (e) => {
       const tab = (e.target as HTMLElement).closest<HTMLElement>('[data-tab]')?.dataset.tab as Tab | undefined;
-      if (!tab) return;
+      if (!tab) {
+        return;
+      }
       this.tab = tab;
       this.render();
     });
@@ -65,7 +73,9 @@ export class IndicatorSettings {
       this.cancel();
     });
     dialog.addEventListener('click', (e) => {
-      if (e.target === dialog) this.cancel();
+      if (e.target === dialog) {
+        this.cancel();
+      }
     });
   }
 
@@ -75,7 +85,9 @@ export class IndicatorSettings {
 
   open(inst: IndicatorInstance, tab: Tab = 'inputs') {
     const def = indicatorById(inst.id);
-    if (!def) return;
+    if (!def) {
+      return;
+    }
     this.original = structuredClone(inst);
     this.draft = structuredClone(inst);
     this.tab = this.hasInputs(def) ? tab : 'style';
@@ -98,19 +110,29 @@ export class IndicatorSettings {
   private onEdit(el: HTMLInputElement, committed: boolean) {
     const draft = this.draft;
     const def = this.def;
-    if (!draft || !def) return;
+    if (!draft || !def) {
+      return;
+    }
     const { param, series, field } = el.dataset;
     if (el.dataset.timeframe !== undefined) {
-      if (!committed) return;
+      if (!committed) {
+        return;
+      }
       draft.timeframe = el.value || undefined;
     } else if (param !== undefined) {
-      if (!committed) return;
+      if (!committed) {
+        return;
+      }
       const value = el.type === 'checkbox' ? Number(el.checked) : el instanceof HTMLSelectElement ? Number(el.value) : el.valueAsNumber;
-      if (!Number.isFinite(value)) return;
+      if (!Number.isFinite(value)) {
+        return;
+      }
       const min = el.min === '' || el.min === undefined ? -Infinity : Number(el.min);
       draft.params = { ...draft.params, [param]: Math.max(min, value) };
     } else if (series !== undefined && field) {
-      if (field !== 'color' && !committed) return;
+      if (field !== 'color' && !committed) {
+        return;
+      }
       const k = Number(series);
       const styles: SeriesOverride[] = [...(draft.styles ?? [])];
       const value = field === 'hidden' ? !el.checked : field === 'width' ? Number(el.value) : el.value;
@@ -130,7 +152,9 @@ export class IndicatorSettings {
 
   private timeframeField(def: NonNullable<ReturnType<typeof indicatorById>>, current: Interval | undefined) {
     const choices = this.timeframeChoices(def);
-    if (choices.length === 0) return '';
+    if (choices.length === 0) {
+      return '';
+    }
     const option = (value: string, text: string) =>
       `<option value="${escapeHtml(value)}"${value === (current ?? '') ? ' selected' : ''}>${escapeHtml(text)}</option>`;
     const kept = current && !choices.includes(current) ? [current] : [];
@@ -144,14 +168,18 @@ export class IndicatorSettings {
 
   private reset() {
     const def = this.def;
-    if (!this.draft || !def) return;
+    if (!this.draft || !def) {
+      return;
+    }
     this.draft = { ...this.draft, params: defaultParams(def), styles: undefined, timeframe: undefined };
     this.apply(structuredClone(this.draft));
     this.render();
   }
 
   private cancel() {
-    if (this.original) this.apply(this.original);
+    if (this.original) {
+      this.apply(this.original);
+    }
     this.dialog.close();
   }
 
@@ -162,7 +190,9 @@ export class IndicatorSettings {
   private render() {
     const draft = this.draft;
     const def = this.def;
-    if (!draft || !def) return;
+    if (!draft || !def) {
+      return;
+    }
     const params = { ...defaultParams(def), ...draft.params };
     this.title.textContent = this.titleOf(def, draft);
     for (const t of this.tabs.querySelectorAll<HTMLElement>('[data-tab]')) {
@@ -181,7 +211,9 @@ export class IndicatorSettings {
     this.body.innerHTML = shown
       ? series
           .map((s, k) => {
-            if (s.hidden) return '';
+            if (s.hidden) {
+              return '';
+            }
             const o = draft.styles?.[k];
             const width = o?.width ?? 1.5;
             const widths = [1, 1.5, 2, 3, 4]

@@ -49,7 +49,9 @@ const unpack = (a: ArrayLike<number>, i = 0): Candle => ({
 
 // Only the shapes cross to the chart: the objects around them belong to the script's runtime.
 function plainDrawings(d: ScriptDrawings | null): ScriptDrawings | null {
-  if (!d) return null;
+  if (!d) {
+    return null;
+  }
   const shapes = <T,>(list: readonly { shape: T }[]) => list.map(({ shape }) => ({ shape }));
   return { lines: shapes(d.lines), labels: shapes(d.labels), boxes: shapes(d.boxes), tables: shapes(d.tables) };
 }
@@ -66,7 +68,9 @@ export class ScriptHost {
   handle(msg: HostRequest): StudyOutput | null {
     if (msg.type === 'create') {
       const compiled = compile(msg.source);
-      if (!compiled.ok) return null;
+      if (!compiled.ok) {
+        return null;
+      }
       const def = compiled.script.def(msg.id);
       const ctx = { intervalMs: msg.intervalMs, sessionOf: msg.zone === 'new-york' ? newYorkDay : utcDay };
       this.studies.set(msg.key, { runner: new StudyRunner(def, msg.params, ctx), markers: 0 });
@@ -77,11 +81,15 @@ export class ScriptHost {
       return null;
     }
     const hosted = this.studies.get(msg.key);
-    if (!hosted) return null;
+    if (!hosted) {
+      return null;
+    }
     const { runner } = hosted;
     if (msg.type === 'begin') {
       const bars: Candle[] = [];
-      for (let i = 0; i < msg.bars.length; i += 6) bars.push(unpack(msg.bars, i));
+      for (let i = 0; i < msg.bars.length; i += 6) {
+        bars.push(unpack(msg.bars, i));
+      }
       runner.reset(bars);
       hosted.markers = 0;
       return this.output(msg.key, hosted, 0, true, false);

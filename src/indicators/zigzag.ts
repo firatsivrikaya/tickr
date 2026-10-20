@@ -34,8 +34,12 @@ export class ZigZag {
     const s = commit ? this.state : { ...this.state };
     const i = this.count;
     let confirmed: SwingPoint | null = null;
-    if (s.dir >= 0 && c.high > s.high) [s.high, s.highAt] = [c.high, i];
-    if (s.dir <= 0 && c.low < s.low) [s.low, s.lowAt] = [c.low, i];
+    if (s.dir >= 0 && c.high > s.high) {
+      [s.high, s.highAt] = [c.high, i];
+    }
+    if (s.dir <= 0 && c.low < s.low) {
+      [s.low, s.lowAt] = [c.low, i];
+    }
     if (s.dir === 0) {
       if (s.lowAt < s.highAt && s.high >= s.low * (1 + this.deviation)) {
         confirmed = { index: s.lowAt, price: s.low, high: false };
@@ -52,7 +56,9 @@ export class ZigZag {
       [s.dir, s.high, s.highAt] = [1, c.high, i];
     }
     if (commit) {
-      if (confirmed) this.pivots.push(confirmed);
+      if (confirmed) {
+        this.pivots.push(confirmed);
+      }
       this.count++;
     }
     this.pending = commit ? null : confirmed;

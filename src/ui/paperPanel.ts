@@ -104,8 +104,12 @@ export class PaperPanel {
   private render() {
     const account = this.opts.client.account;
     this.root.querySelector<HTMLElement>('.pt-offline')!.hidden = !!account;
-    for (const el of this.root.querySelectorAll<HTMLElement>('.pt-account, .pt-ticket, section')) el.hidden = !account;
-    if (!account) return;
+    for (const el of this.root.querySelectorAll<HTMLElement>('.pt-account, .pt-ticket, section')) {
+      el.hidden = !account;
+    }
+    if (!account) {
+      return;
+    }
     this.watchPrices(account);
     this.renderAccount(account);
     this.renderTicket();
@@ -115,7 +119,9 @@ export class PaperPanel {
   private watchPrices(account: PaperAccount) {
     const symbols = [...new Set([this.opts.symbol(), ...account.positions.map((p) => p.symbol)])].sort();
     const key = symbols.join(',');
-    if (key === this.watchKey) return;
+    if (key === this.watchKey) {
+      return;
+    }
     this.watchKey = key;
     this.unwatch();
     this.unwatch = this.opts.watch(symbols, (t) => {
@@ -142,7 +148,9 @@ export class PaperPanel {
     const type = this.field('type').value as OrderType;
     const num = (name: string) => (this.field(name).value === '' ? undefined : Number(this.field(name).value));
     const qty = num('qty');
-    if (!qty) return null;
+    if (!qty) {
+      return null;
+    }
     return {
       symbol: this.opts.symbol(),
       side: this.side,
@@ -156,7 +164,9 @@ export class PaperPanel {
 
   private renderTicket() {
     const account = this.opts.client.account;
-    if (!account) return;
+    if (!account) {
+      return;
+    }
     const symbol = this.opts.symbol();
     const last = this.priceOf(symbol);
     const type = this.field('type').value as OrderType;
@@ -216,7 +226,9 @@ export class PaperPanel {
           '</li>',
       )
       .join('');
-    for (const name of ['positions', 'orders', 'fills']) list(name).classList.toggle('empty', list(name).childElementCount === 0);
+    for (const name of ['positions', 'orders', 'fills']) {
+      list(name).classList.toggle('empty', list(name).childElementCount === 0);
+    }
   }
 
   private error(message: string | null) {
@@ -238,12 +250,18 @@ export class PaperPanel {
 
   private async submit() {
     const order = this.ticketOrder();
-    if (!order || this.busy) return;
+    if (!order || this.busy) {
+      return;
+    }
     this.busy = true;
     this.renderTicket();
     const ok = await this.run(() => this.opts.client.place(order, this.priceOf(order.symbol)));
     this.busy = false;
-    if (ok) for (const name of ['tp', 'sl']) this.field(name).value = '';
+    if (ok) {
+      for (const name of ['tp', 'sl']) {
+        this.field(name).value = '';
+      }
+    }
     this.renderTicket();
   }
 
@@ -258,24 +276,36 @@ export class PaperPanel {
     const account = this.opts.client.account;
     if (share && account) {
       const at = this.field('type').value === 'market' ? this.priceOf(this.opts.symbol()) : Number(this.field('price').value);
-      if (!at) return;
+      if (!at) {
+        return;
+      }
       const qty = (buyingPower(account, (s) => this.priceOf(s)) * Number(share)) / at;
       this.field('qty').value = String(Number(qty.toPrecision(qty >= 1 ? 6 : 4)));
       return this.renderTicket();
     }
     const close = target.closest<HTMLElement>('[data-close]')?.dataset.close;
-    if (close) return void this.run(() => this.opts.client.close(close, this.priceOf(close)));
+    if (close) {
+      return void this.run(() => this.opts.client.close(close, this.priceOf(close)));
+    }
     const cancel = target.closest<HTMLElement>('[data-cancel]')?.dataset.cancel;
-    if (cancel) return void this.run(() => this.opts.client.cancel(cancel));
-    if (target.closest('[data-act=reset]')) return void this.reset();
+    if (cancel) {
+      return void this.run(() => this.opts.client.cancel(cancel));
+    }
+    if (target.closest('[data-act=reset]')) {
+      return void this.reset();
+    }
     const row = target.closest<HTMLElement>('li[data-symbol]');
-    if (row?.dataset.symbol) this.opts.onSelect(row.dataset.symbol);
+    if (row?.dataset.symbol) {
+      this.opts.onSelect(row.dataset.symbol);
+    }
   }
 
   private async reset() {
     const account = this.opts.client.account;
     const answer = await this.opts.prompt('Start over with this much cash', String(account?.initialCash ?? 100000));
-    if (answer === null) return;
+    if (answer === null) {
+      return;
+    }
     const cash = Number(answer.replace(/[$,\s]/g, ''));
     await this.run(() => this.opts.client.reset(cash));
   }

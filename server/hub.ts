@@ -27,8 +27,16 @@ const POLL_REQUESTS_PER_MINUTE = 120;
 export function allocate(listeners: Iterable<Listener>, limit: number) {
   const ordered = new Set<string>();
   const all = [...listeners];
-  for (const l of all) for (const s of l.chart) ordered.add(s);
-  for (const l of all) for (const s of l.watch) ordered.add(s);
+  for (const l of all) {
+    for (const s of l.chart) {
+      ordered.add(s);
+    }
+  }
+  for (const l of all) {
+    for (const s of l.watch) {
+      ordered.add(s);
+    }
+  }
   const wanted = [...ordered];
   return { wanted, streamed: new Set(wanted.slice(0, limit)) };
 }
@@ -68,14 +76,20 @@ export class StockHub {
   add(listener: Listener) {
     this.listeners.add(listener);
     const known = [...listener.watch].flatMap((s) => this.quotes.get(s) ?? []);
-    if (known.length) listener.send('quotes', known);
+    if (known.length) {
+      listener.send('quotes', known);
+    }
     this.sync();
-    if (listener.watch.size) void this.poll();
+    if (listener.watch.size) {
+      void this.poll();
+    }
   }
 
   close() {
     this.listeners.clear();
-    for (const timer of [this.reconnectTimer, this.idleTimer, this.pollTimer, this.flushTimer]) clearTimeout(timer);
+    for (const timer of [this.reconnectTimer, this.idleTimer, this.pollTimer, this.flushTimer]) {
+      clearTimeout(timer);
+    }
     this.reconnectTimer = undefined;
     this.problem ??= 'Stock data connection closed.';
     this.disconnect();
@@ -97,22 +111,32 @@ export class StockHub {
     clearTimeout(this.idleTimer);
     this.idleTimer = undefined;
     this.connect();
-    if (this.authenticated) this.resubscribe();
+    if (this.authenticated) {
+      this.resubscribe();
+    }
   }
 
   private connect() {
-    if (this.socket || this.reconnectTimer || this.problem) return;
+    if (this.socket || this.reconnectTimer || this.problem) {
+      return;
+    }
     const ws = new WebSocket(this.config.streamUrl);
     this.socket = ws;
     ws.onmessage = (e) => {
-      for (const m of JSON.parse(String(e.data)) as StreamMessage[]) this.onMessage(ws, m);
+      for (const m of JSON.parse(String(e.data)) as StreamMessage[]) {
+        this.onMessage(ws, m);
+      }
     };
     ws.onclose = () => {
-      if (this.socket !== ws) return;
+      if (this.socket !== ws) {
+        return;
+      }
       this.socket = null;
       this.authenticated = false;
       this.subscribed.clear();
-      if (this.listeners.size === 0) return;
+      if (this.listeners.size === 0) {
+        return;
+      }
       const delay = Math.min(60_000, 1000 * 2 ** this.attempt++);
       this.reconnectTimer = setTimeout(() => {
         this.reconnectTimer = undefined;
@@ -141,10 +165,16 @@ export class StockHub {
       this.subscribed = new Set(m.trades ?? []);
     } else if (m.T === 'error') {
       this.warn(`stream error ${m.code}: ${m.msg}`);
-      if (m.code === 402) this.problem = 'Alpaca rejected the API keys. Check ALPACA_KEY_ID and ALPACA_SECRET_KEY.';
-      if (m.code === 409) this.problem = `Your Alpaca plan does not include the "${this.config.feed}" feed. Set ALPACA_FEED=iex.`;
+      if (m.code === 402) {
+        this.problem = 'Alpaca rejected the API keys. Check ALPACA_KEY_ID and ALPACA_SECRET_KEY.';
+      }
+      if (m.code === 409) {
+        this.problem = `Your Alpaca plan does not include the "${this.config.feed}" feed. Set ALPACA_FEED=iex.`;
+      }
       // 406: another session already holds the account's only connection; retry slowly.
-      if (m.code === 406) this.attempt = Math.max(this.attempt, 5);
+      if (m.code === 406) {
+        this.attempt = Math.max(this.attempt, 5);
+      }
     } else if (m.T === 't' && m.S && m.p !== undefined && m.t) {
       this.onTrade({ s: m.S, p: m.p, v: m.s ?? 0, t: Date.parse(m.t) });
     }
@@ -152,11 +182,17 @@ export class StockHub {
 
   private resubscribe() {
     const ws = this.socket;
-    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    if (!ws || ws.readyState !== WebSocket.OPEN) {
+      return;
+    }
     const add = [...this.target].filter((s) => !this.subscribed.has(s));
     const drop = [...this.subscribed].filter((s) => !this.target.has(s));
-    if (drop.length) ws.send(JSON.stringify({ action: 'unsubscribe', trades: drop }));
-    if (add.length) ws.send(JSON.stringify({ action: 'subscribe', trades: add }));
+    if (drop.length) {
+      ws.send(JSON.stringify({ action: 'unsubscribe', trades: drop }));
+    }
+    if (add.length) {
+      ws.send(JSON.stringify({ action: 'subscribe', trades: add }));
+    }
     this.subscribed = new Set(this.target);
   }
 
@@ -181,9 +217,13 @@ export class StockHub {
     this.pendingTrades = [];
     for (const l of this.listeners) {
       const mine = trades.filter((t) => l.chart.has(t.s));
-      if (mine.length) l.send('trades', mine);
+      if (mine.length) {
+        l.send('trades', mine);
+      }
       const quotes = [...l.watch].flatMap((s) => this.pendingQuotes.get(s) ?? []);
-      if (quotes.length) l.send('quotes', quotes);
+      if (quotes.length) {
+        l.send('quotes', quotes);
+      }
     }
     this.pendingQuotes.clear();
   }
@@ -195,12 +235,16 @@ export class StockHub {
     }
     clearTimeout(this.pollTimer);
     const symbols = [...new Set([...this.listeners].flatMap((l) => [...l.watch]))];
-    if (symbols.length === 0) return;
+    if (symbols.length === 0) {
+      return;
+    }
     this.polling = true;
     try {
       for (const q of await this.client.quotes(symbols)) {
         const prev = this.quotes.get(q.s);
-        if (prev && prev.p === q.p && prev.pc === q.pc) continue;
+        if (prev && prev.p === q.p && prev.pc === q.pc) {
+          continue;
+        }
         this.quotes.set(q.s, q);
         this.pendingQuotes.set(q.s, q);
       }
@@ -211,13 +255,18 @@ export class StockHub {
       this.polling = false;
       const again = this.pollAgain;
       this.pollAgain = false;
-      if (again) void this.poll();
-      else if (this.listeners.size) this.pollTimer = setTimeout(() => void this.poll(), pollInterval(symbols.length));
+      if (again) {
+        void this.poll();
+      } else if (this.listeners.size) {
+        this.pollTimer = setTimeout(() => void this.poll(), pollInterval(symbols.length));
+      }
     }
   }
 
   private warn(message: string) {
-    if (message === this.lastError) return;
+    if (message === this.lastError) {
+      return;
+    }
     this.lastError = message;
     console.warn(`[stocks] ${message}`);
   }

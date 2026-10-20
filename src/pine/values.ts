@@ -28,9 +28,13 @@ export const PALETTE: Record<string, string> = {
 };
 
 export function parseColor(c: unknown): [number, number, number, number] | null {
-  if (typeof c !== 'string' || c[0] !== '#') return null;
+  if (typeof c !== 'string' || c[0] !== '#') {
+    return null;
+  }
   const n = c.length === 9 ? c : c.length === 7 ? `${c}ff` : null;
-  if (!n) return null;
+  if (!n) {
+    return null;
+  }
   return [0, 2, 4, 6].map((i) => parseInt(n.slice(1 + i, 3 + i), 16)) as [number, number, number, number];
 }
 
@@ -43,47 +47,73 @@ export const alphaOf = (transp: number) => (Number.isNaN(transp) ? 255 : ((100 -
 
 export function withTransparency(c: unknown, transp: number): unknown {
   const p = parseColor(c);
-  if (!p) return c;
+  if (!p) {
+    return c;
+  }
   return rgba(p[0], p[1], p[2], alphaOf(transp));
 }
 
 export function gradient(value: number, lo: number, hi: number, from: unknown, to: unknown): unknown {
   const a = parseColor(from);
   const b = parseColor(to);
-  if (!a || !b || Number.isNaN(value)) return NA;
+  if (!a || !b || Number.isNaN(value)) {
+    return NA;
+  }
   const t = hi === lo ? 0 : Math.max(0, Math.min(1, (value - lo) / (hi - lo)));
   return rgba(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t);
 }
 
 export function formatNumber(v: number, format?: string): string {
-  if (Number.isNaN(v)) return 'NaN';
-  if (format === 'percent') return `${(Math.round(v * 100) / 100).toString()}%`;
+  if (Number.isNaN(v)) {
+    return 'NaN';
+  }
+  if (format === 'percent') {
+    return `${(Math.round(v * 100) / 100).toString()}%`;
+  }
   if (format === 'volume') {
     const abs = Math.abs(v);
-    if (abs >= 1e9) return `${(v / 1e9).toFixed(3)}B`;
-    if (abs >= 1e6) return `${(v / 1e6).toFixed(3)}M`;
-    if (abs >= 1e3) return `${(v / 1e3).toFixed(3)}K`;
+    if (abs >= 1e9) {
+      return `${(v / 1e9).toFixed(3)}B`;
+    }
+    if (abs >= 1e6) {
+      return `${(v / 1e6).toFixed(3)}M`;
+    }
+    if (abs >= 1e3) {
+      return `${(v / 1e3).toFixed(3)}K`;
+    }
     return String(Math.round(v * 1000) / 1000);
   }
-  if (format === 'mintick' || format === 'price') return v.toFixed(2);
+  if (format === 'mintick' || format === 'price') {
+    return v.toFixed(2);
+  }
   if (format && (format.includes('#') || format.includes('0'))) {
     const [, decimals = ''] = format.split('.');
     const fixed = (decimals.match(/0/g) ?? []).length;
     const max = decimals.replace(/[^#0]/g, '').length;
     const rounded = v.toFixed(max);
-    if (max === fixed) return rounded;
+    if (max === fixed) {
+      return rounded;
+    }
     const trimmed = rounded.includes('.') ? rounded.replace(/0+$/, '') : rounded;
     const dot = trimmed.indexOf('.');
     const have = dot < 0 ? 0 : trimmed.length - dot - 1;
-    if (have < fixed) return v.toFixed(fixed);
+    if (have < fixed) {
+      return v.toFixed(fixed);
+    }
     return trimmed.endsWith('.') ? trimmed.slice(0, -1) : trimmed;
   }
   return String(Math.round(v * 1e10) / 1e10);
 }
 
 export function toText(v: unknown, format?: string): string {
-  if (typeof v === 'number') return formatNumber(v, format);
-  if (typeof v === 'boolean') return v ? 'true' : 'false';
-  if (typeof v === 'string') return v;
+  if (typeof v === 'number') {
+    return formatNumber(v, format);
+  }
+  if (typeof v === 'boolean') {
+    return v ? 'true' : 'false';
+  }
+  if (typeof v === 'string') {
+    return v;
+  }
   return 'NaN';
 }

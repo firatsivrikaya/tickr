@@ -100,8 +100,12 @@ export function createApp(options: AppOptions) {
   // six connections per site over HTTP/1.1, so a stream per feature starved a second tab of connections.
   const streamApi: Handler = async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
-    if (url.pathname !== '/api/stream') return false;
-    if (req.method !== 'GET') return sendError(res, new HttpError(405, 'Method not allowed'));
+    if (url.pathname !== '/api/stream') {
+      return false;
+    }
+    if (req.method !== 'GET') {
+      return sendError(res, new HttpError(405, 'Method not allowed'));
+    }
     const cleanups: (() => void)[] = [];
     const send = openEventStream(req, res, () => cleanups.forEach((stop) => stop()));
     if (url.searchParams.get('alerts') === '1') {
@@ -121,7 +125,9 @@ export function createApp(options: AppOptions) {
       cleanups.push(() => hub.remove(listener));
     }
     const index = indexInterests(url);
-    if (index.length) cleanups.push(streamIndex(indexStream, index, send));
+    if (index.length) {
+      cleanups.push(streamIndex(indexStream, index, send));
+    }
     return true;
   };
   const handle: Handler = async (req, res) =>

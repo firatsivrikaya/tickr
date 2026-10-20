@@ -79,8 +79,12 @@ export class PriceScale {
   }
 
   fit(lo: number, hi: number) {
-    if (!Number.isFinite(lo) || !Number.isFinite(hi)) return;
-    if (this.mode === 'log' && lo <= 0) lo = hi > 0 ? hi / 100 : 1;
+    if (!Number.isFinite(lo) || !Number.isFinite(hi)) {
+      return;
+    }
+    if (this.mode === 'log' && lo <= 0) {
+      lo = hi > 0 ? hi / 100 : 1;
+    }
     let [ulo, uhi] = [this.unit(lo), this.unit(hi)];
     if (uhi === ulo) {
       const pad = Math.abs(uhi) * 0.01 || 1;
@@ -120,17 +124,23 @@ export function niceStep(span: number, target: number) {
 
 export function priceTicks(min: number, max: number, heightPx: number) {
   const step = niceStep(max - min, heightPx / 56);
-  if (!(step > 0) || !Number.isFinite(step)) return { step: 1, ticks: [] as number[] };
+  if (!(step > 0) || !Number.isFinite(step)) {
+    return { step: 1, ticks: [] as number[] };
+  }
   const ticks: number[] = [];
   // Multiply rather than accumulate to avoid float drift; `+ 0` turns -0 into 0.
-  for (let k = Math.ceil(min / step); k * step <= max; k++) ticks.push(k * step + 0);
+  for (let k = Math.ceil(min / step); k * step <= max; k++) {
+    ticks.push(k * step + 0);
+  }
   return { step, ticks };
 }
 
 const LOG_MANTISSAS = [[1], [1, 2, 5], [1, 1.5, 2, 3, 5, 7], [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 7, 8, 9]];
 
 export function logTicks(min: number, max: number, heightPx: number) {
-  if (!(min > 0) || !(max > min)) return null;
+  if (!(min > 0) || !(max > min)) {
+    return null;
+  }
   const pxPerUnit = heightPx / Math.log(max / min);
   let best: number[] | null = null;
   for (const mantissas of LOG_MANTISSAS) {
@@ -138,11 +148,15 @@ export function logTicks(min: number, max: number, heightPx: number) {
     for (let e = Math.floor(Math.log10(min)); e <= Math.ceil(Math.log10(max)); e++) {
       for (const m of mantissas) {
         const v = m * 10 ** e;
-        if (v >= min && v <= max) ticks.push(v);
+        if (v >= min && v <= max) {
+          ticks.push(v);
+        }
       }
     }
     const tightest = Math.min(...ticks.slice(1).map((v, i) => Math.log(v / ticks[i]) * pxPerUnit));
-    if (ticks.length >= 2 && tightest >= 36) best = ticks;
+    if (ticks.length >= 2 && tightest >= 36) {
+      best = ticks;
+    }
   }
   return best && best.length >= 3 ? best : null;
 }

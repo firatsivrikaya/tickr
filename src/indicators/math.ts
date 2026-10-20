@@ -51,7 +51,9 @@ function pivots(values: number[], k: Pivot, right: number) {
   const out = new Array<number>(values.length).fill(NaN);
   values.forEach((v, i) => {
     const p = k.step(v, true);
-    if (!Number.isNaN(p)) out[i - right] = p;
+    if (!Number.isNaN(p)) {
+      out[i - right] = p;
+    }
   });
   return out;
 }

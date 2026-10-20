@@ -52,18 +52,24 @@ export class PerpHistory {
     if (cached && cached.until > now && cached.limit >= limit) {
       return latest && cached.limit > limit ? cached.bars.then((b) => b.slice(-limit)) : cached.bars;
     }
-    if (opts.background && this.used(now) >= BACKGROUND_WEIGHT) return null;
+    if (opts.background && this.used(now) >= BACKGROUND_WEIGHT) {
+      return null;
+    }
     const bars = perpCandles(ticker, interval, { endTime: opts.endTime, limit }, this.budgeted(candleWeight(limit)));
     const settled = !latest && opts.endTime! < now - intervalMs(interval);
     this.cache.delete(key);
     this.cache.set(key, { until: now + (settled ? SETTLED_TTL : LATEST_TTL), limit, bars });
     bars.catch(() => this.cache.get(key)?.bars === bars && this.cache.delete(key));
-    while (this.cache.size > CACHE_SIZE) this.cache.delete(this.cache.keys().next().value!);
+    while (this.cache.size > CACHE_SIZE) {
+      this.cache.delete(this.cache.keys().next().value!);
+    }
     return bars;
   }
 
   private used(now: number) {
-    while (this.spent.length && this.spent[0].at <= now - MINUTE) this.spent.shift();
+    while (this.spent.length && this.spent[0].at <= now - MINUTE) {
+      this.spent.shift();
+    }
     return this.spent.reduce((sum, s) => sum + s.weight, 0);
   }
 
@@ -73,7 +79,9 @@ export class PerpHistory {
       for (let attempt = 0; ; attempt++) {
         await this.reserve(weight);
         const res = await this.fetchFn(url, init);
-        if (res.status !== 429 || attempt === RATE_LIMIT_RETRIES) return res;
+        if (res.status !== 429 || attempt === RATE_LIMIT_RETRIES) {
+          return res;
+        }
         await res.body?.cancel();
         await this.sleep(1000 * 2 ** attempt);
       }

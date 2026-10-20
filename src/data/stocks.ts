@@ -18,7 +18,9 @@ import {
 } from './types';
 
 async function json<T>(res: Response): Promise<T> {
-  if (res.ok) return (await res.json()) as T;
+  if (res.ok) {
+    return (await res.json()) as T;
+  }
   const body = (await res.json().catch(() => null)) as { error?: string } | null;
   const kind = res.status === 400 || res.status === 404 || res.status === 422 ? 'not-found' : 'unavailable';
   throw new FeedError(kind, body?.error ?? `US stocks request failed (${res.status})`);
@@ -56,7 +58,9 @@ export class StocksFeed implements DataFeed {
   ) {}
 
   screen(market: Market, onRows: ScreenerListener, onState?: (s: ConnectionState) => void) {
-    if (market !== 'us') return null;
+    if (market !== 'us') {
+      return null;
+    }
     const deps = { fetch: (url: string) => fetch(url), url: `${this.base}/screener` };
     return startLoaded(() => import('./stocksScreener').then(({ startStocksScreener }) => startStocksScreener.bind(null, deps)), onRows, onState);
   }
@@ -88,7 +92,9 @@ export class StocksFeed implements DataFeed {
   }
 
   status(fresh = false) {
-    if (fresh) this.statusRequest = null;
+    if (fresh) {
+      this.statusRequest = null;
+    }
     this.statusRequest ??= fetch(`${this.base}/status`)
       .then((r) => json<StockStatus>(r))
       .catch(() => ({ configured: false }));
@@ -97,7 +103,9 @@ export class StocksFeed implements DataFeed {
 
   async problem(): Promise<StockProblem | null> {
     const s = await this.status(true);
-    if (!s.configured) return { message: 'US stocks are not connected yet.', connect: true };
+    if (!s.configured) {
+      return { message: 'US stocks are not connected yet.', connect: true };
+    }
     return s.error ? { message: s.error, connect: s.error.includes('keys') } : null;
   }
 
@@ -113,12 +121,20 @@ export class StocksFeed implements DataFeed {
   }
 
   async fetchCandles(symbol: string, interval: Interval, opts: Pick<CandleRequest, 'endTime' | 'limit' | 'background'> = {}) {
-    if (opts.background && opts.endTime === undefined && BATCHED.has(interval)) return this.batched(tickerOf(symbol), interval, opts.limit ?? 1000);
+    if (opts.background && opts.endTime === undefined && BATCHED.has(interval)) {
+      return this.batched(tickerOf(symbol), interval, opts.limit ?? 1000);
+    }
     const params = new URLSearchParams({ symbol: tickerOf(symbol), interval, limit: String(opts.limit ?? 1000) });
-    if (opts.endTime !== undefined) params.set('end', String(opts.endTime));
-    if (opts.background) params.set('background', '1');
+    if (opts.endTime !== undefined) {
+      params.set('end', String(opts.endTime));
+    }
+    if (opts.background) {
+      params.set('background', '1');
+    }
     const res = await fetch(`${this.base}/bars?${params}`);
-    if (res.status === 204) throw new FeedError('busy', 'Skipped while US stock data is busy.');
+    if (res.status === 204) {
+      throw new FeedError('busy', 'Skipped while US stock data is busy.');
+    }
     return (await json<WireBar[]>(res)).map(toCandle);
   }
 
@@ -131,8 +147,11 @@ export class StocksFeed implements DataFeed {
         this.batches.set(key, batch);
       }
       const list = batch.waiters.get(ticker);
-      if (list) list.push({ resolve, reject });
-      else batch.waiters.set(ticker, [{ resolve, reject }]);
+      if (list) {
+        list.push({ resolve, reject });
+      } else {
+        batch.waiters.set(ticker, [{ resolve, reject }]);
+      }
       if (batch.waiters.size >= BATCH_SIZE) {
         clearTimeout(batch.timer);
         void this.sendBatch(key);
@@ -142,20 +161,30 @@ export class StocksFeed implements DataFeed {
 
   private async sendBatch(key: string) {
     const batch = this.batches.get(key);
-    if (!batch) return;
+    if (!batch) {
+      return;
+    }
     this.batches.delete(key);
     const { interval, limit, waiters } = batch;
     const params = new URLSearchParams({ symbols: [...waiters.keys()].join(','), interval, limit: String(limit), background: '1' });
     try {
       const res = await fetch(`${this.base}/bars/many?${params}`);
-      if (res.status === 204) throw new FeedError('busy', 'Skipped while US stock data is busy.');
+      if (res.status === 204) {
+        throw new FeedError('busy', 'Skipped while US stock data is busy.');
+      }
       const bars = await json<Record<string, WireBar[]>>(res);
       for (const [ticker, list] of waiters) {
         const candles = (bars[ticker] ?? []).map(toCandle);
-        for (const w of list) w.resolve(candles);
+        for (const w of list) {
+          w.resolve(candles);
+        }
       }
     } catch (e) {
-      for (const list of waiters.values()) for (const w of list) w.reject(e);
+      for (const list of waiters.values()) {
+        for (const w of list) {
+          w.reject(e);
+        }
+      }
     }
   }
 
@@ -171,20 +200,30 @@ export class StocksFeed implements DataFeed {
     return this.stream('chart', [ticker], onState, {
       trades: (trades: WireTrade[]) => {
         let latest: Candle | null = null;
-        for (const t of trades) if (t.s === ticker) latest = aggregator.add(t.p, t.v, t.t) ?? latest;
-        if (latest) onCandle(latest);
+        for (const t of trades) {
+          if (t.s === ticker) {
+            latest = aggregator.add(t.p, t.v, t.t) ?? latest;
+          }
+        }
+        if (latest) {
+          onCandle(latest);
+        }
       },
     });
   }
 
   subscribeTickers(symbols: string[], onTick: (t: Ticker) => void) {
-    if (symbols.length === 0) return () => {};
+    if (symbols.length === 0) {
+      return () => {};
+    }
     const ids = new Map(symbols.map((id) => [tickerOf(id), id]));
     return this.stream('watch', [...ids.keys()], undefined, {
       quotes: (quotes: WireQuote[]) => {
         for (const q of quotes) {
           const id = ids.get(q.s);
-          if (!id) continue;
+          if (!id) {
+            continue;
+          }
           const changePct = q.pc ? ((q.p - q.pc) / q.pc) * 100 : 0;
           onTick({ symbol: id, price: q.p, change: q.p - q.pc, changePct, regularClose: q.rc, time: q.t, extended: q.x, delayed: q.dl === 1 });
         }
@@ -197,7 +236,9 @@ export class StocksFeed implements DataFeed {
     const { market, ticker } = parseSymbol(symbol);
     const base = market === 'crypto' ? /^(.+?)(USDT|USDC|FDUSD|USD)$/.exec(ticker)?.[1] : undefined;
     const key = market === 'us' ? ticker : base ? `${base}USD` : null;
-    if (!key) return [];
+    if (!key) {
+      return [];
+    }
     return json<NewsStory[]>(await fetch(`${this.base}/news?symbol=${encodeURIComponent(key)}`));
   }
 
@@ -218,7 +259,9 @@ export class StocksFeed implements DataFeed {
   }
 
   async searchSymbols(query: string): Promise<SymbolInfo[]> {
-    if (!(await this.status()).configured) return [];
+    if (!(await this.status()).configured) {
+      return [];
+    }
     const assets = await json<WireAsset[]>(await fetch(`${this.base}/search?q=${encodeURIComponent(query.trim())}`));
     return assets.map((a) => ({ id: symbolId(a.x, a.s), ticker: a.s, exchange: a.x, market: 'us', name: a.n }));
   }

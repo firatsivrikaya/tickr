@@ -48,24 +48,38 @@ export class IndicatorDialog {
 
     this.input.addEventListener('input', () => this.renderCatalog());
     this.input.addEventListener('keydown', (e) => {
-      if (e.key !== 'Enter') return;
+      if (e.key !== 'Enter') {
+        return;
+      }
       const first = this.catalogEl.querySelector<HTMLElement>('[data-add]');
-      if (first) this.add(first.dataset.add!);
+      if (first) {
+        this.add(first.dataset.add!);
+      }
     });
     this.catalogEl.addEventListener('click', (e) => {
       const target = e.target as HTMLElement;
       const edit = target.closest<HTMLElement>('[data-edit-script]');
-      if (edit) return this.opts.scripts.edit(edit.dataset.editScript!);
+      if (edit) {
+        return this.opts.scripts.edit(edit.dataset.editScript!);
+      }
       const copy = target.closest<HTMLElement>('[data-copy-script]');
-      if (copy) return this.opts.scripts.copy(copy.dataset.copyScript!);
-      if (target.closest('[data-new-script]')) return this.opts.scripts.create();
+      if (copy) {
+        return this.opts.scripts.copy(copy.dataset.copyScript!);
+      }
+      if (target.closest('[data-new-script]')) {
+        return this.opts.scripts.create();
+      }
       const row = target.closest<HTMLElement>('[data-add]');
-      if (row) this.add(row.dataset.add!);
+      if (row) {
+        this.add(row.dataset.add!);
+      }
     });
     this.activeEl.addEventListener('click', (e) => void this.onActiveClick(e.target as HTMLElement));
     this.activeEl.addEventListener('change', (e) => this.onParamChange(e.target as HTMLInputElement));
     dialog.addEventListener('click', (e) => {
-      if (e.target === dialog || (e.target as HTMLElement).closest('[data-done]')) dialog.close();
+      if (e.target === dialog || (e.target as HTMLElement).closest('[data-done]')) {
+        dialog.close();
+      }
     });
   }
 
@@ -82,14 +96,18 @@ export class IndicatorDialog {
   }
 
   refresh() {
-    if (!this.dialog.open) return;
+    if (!this.dialog.open) {
+      return;
+    }
     this.renderActive();
     this.renderCatalog();
   }
 
   private add(id: string) {
     const def = indicatorById(id);
-    if (!def) return;
+    if (!def) {
+      return;
+    }
     this.opts.set(withInstance(this.opts.get(), { uid: newId(), id, params: defaultParams(def) }));
     this.renderActive();
   }
@@ -100,15 +118,23 @@ export class IndicatorDialog {
     const apply = target.closest<HTMLElement>('[data-template]');
     const forget = target.closest<HTMLElement>('[data-forget-template]');
     const byId = (id?: string) => templates.list().find((t) => t.id === id);
-    if (remove) this.opts.set(this.opts.get().filter((i) => i.uid !== remove.dataset.remove));
-    else if (apply) {
+    if (remove) {
+      this.opts.set(this.opts.get().filter((i) => i.uid !== remove.dataset.remove));
+    } else if (apply) {
       const template = byId(apply.dataset.template);
-      if (template) templates.apply(template);
+      if (template) {
+        templates.apply(template);
+      }
     } else if (forget) {
       const template = byId(forget.dataset.forgetTemplate);
-      if (template) templates.remove(template);
-    } else if (target.closest('[data-save-template]')) await templates.save();
-    else return;
+      if (template) {
+        templates.remove(template);
+      }
+    } else if (target.closest('[data-save-template]')) {
+      await templates.save();
+    } else {
+      return;
+    }
     this.renderActive();
   }
 
@@ -119,7 +145,9 @@ export class IndicatorDialog {
     }
     const { uid, key } = el.dataset;
     const value = el.valueAsNumber;
-    if (!uid || !key || !Number.isFinite(value)) return;
+    if (!uid || !key || !Number.isFinite(value)) {
+      return;
+    }
     const min = Number(el.min);
     const clamped = el.min !== '' && value < min ? min : value;
     el.value = String(clamped);
@@ -130,7 +158,9 @@ export class IndicatorDialog {
   private renderActive() {
     const rows = this.opts.get().flatMap((inst) => {
       const def = indicatorById(inst.id);
-      if (!def) return [];
+      if (!def) {
+        return [];
+      }
       const params = { ...defaultParams(def), ...inst.params };
       const inputs = def.inputs
         .map(
@@ -180,7 +210,9 @@ export class IndicatorDialog {
     for (const inst of this.opts.get()) {
       const def = indicatorById(inst.id);
       const el = this.activeEl.querySelector(`[data-label="${inst.uid}"]`);
-      if (def && el) el.textContent = def.label({ ...defaultParams(def), ...inst.params });
+      if (def && el) {
+        el.textContent = def.label({ ...defaultParams(def), ...inst.params });
+      }
     }
   }
 
@@ -219,7 +251,9 @@ export class IndicatorDialog {
     if (!q) {
       sections.unshift(['Popular', POPULAR.map(indicatorById).filter((d) => d !== undefined)]);
       const community = catalog.filter((d) => d.author);
-      if (community.length) sections.unshift(['Community scripts', community]);
+      if (community.length) {
+        sections.unshift(['Community scripts', community]);
+      }
     }
     const loading = !q && !this.opts.scripts.loaded() ? '<h4>Community scripts</h4><p class="ind-empty">Loading…</p>' : '';
     const scripts = this.opts.scripts.list().filter((s) => !q || s.name.toLowerCase().includes(q));

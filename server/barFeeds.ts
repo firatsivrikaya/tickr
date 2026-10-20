@@ -60,10 +60,16 @@ export class AlpacaBars implements DataFeed {
       chart: new Set([tickerOf(symbol)]),
       watch: new Set(),
       send: (event, data) => {
-        if (event !== 'trades') return;
+        if (event !== 'trades') {
+          return;
+        }
         let latest: Candle | null = null;
-        for (const t of data as WireTrade[]) latest = aggregator.add(t.p, t.v, t.t) ?? latest;
-        if (latest) onCandle(latest);
+        for (const t of data as WireTrade[]) {
+          latest = aggregator.add(t.p, t.v, t.t) ?? latest;
+        }
+        if (latest) {
+          onCandle(latest);
+        }
       },
     };
     this.hub.add(listener);

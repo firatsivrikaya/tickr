@@ -32,7 +32,9 @@ const format = (p: number) => formatPrice(p, pricePrecision(p));
 
 async function putJson(url: string, body: unknown) {
   const res = await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? `HTTP ${res.status}`);
+  if (!res.ok) {
+    throw new Error(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? `HTTP ${res.status}`);
+  }
   return res;
 }
 
@@ -90,7 +92,9 @@ export class AlertSync {
     if (!readFlag()) {
       const known = new Set(alerts.map((a) => a.id));
       const local = this.alerts.filter((a) => !known.has(a.id));
-      if (local.length && (await this.push([...alerts, ...local]))) alerts = [...alerts, ...local];
+      if (local.length && (await this.push([...alerts, ...local]))) {
+        alerts = [...alerts, ...local];
+      }
       writeFlag();
     }
     this.apply(alerts, snapshot.log);
@@ -101,19 +105,28 @@ export class AlertSync {
   set(next: Alert[]) {
     this.alerts = next;
     this.changed();
-    if (this.mode === 'server') void this.push(next);
-    else this.watchLocally();
+    if (this.mode === 'server') {
+      void this.push(next);
+    } else {
+      this.watchLocally();
+    }
   }
 
   clearLog() {
     this.log = [];
     this.changed();
-    if (this.mode === 'server') void fetch(`${API}/log`, { method: 'DELETE' }).catch(() => {});
+    if (this.mode === 'server') {
+      void fetch(`${API}/log`, { method: 'DELETE' }).catch(() => {});
+    }
   }
 
   async enablePush() {
-    if (this.mode !== 'server' || this.pushActive) return;
-    if (!('serviceWorker' in navigator) || !('PushManager' in window) || Notification.permission !== 'granted') return;
+    if (this.mode !== 'server' || this.pushActive) {
+      return;
+    }
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || Notification.permission !== 'granted') {
+      return;
+    }
     try {
       const registration = await navigator.serviceWorker.register('/sw.js');
       await navigator.serviceWorker.ready;
@@ -184,29 +197,40 @@ export class AlertSync {
   }
 
   private watchLocally() {
-    if (this.mode !== 'local') return;
-    if (this.studies) this.studies.setAlerts(this.alerts);
-    else if (this.alerts.some((a) => a.study) && !this.studiesLoading) {
+    if (this.mode !== 'local') {
+      return;
+    }
+    if (this.studies) {
+      this.studies.setAlerts(this.alerts);
+    } else if (this.alerts.some((a) => a.study) && !this.studiesLoading) {
       this.studiesLoading = true;
       void import('./studyAlerts')
         .then(({ StudyAlerts }) => {
           this.studies = new StudyAlerts(this.feed, { onFire: (alert, price, now, value) => this.fireLocally(alert, price, now, value) });
-          if (this.mode === 'local') this.studies.setAlerts(this.alerts);
+          if (this.mode === 'local') {
+            this.studies.setAlerts(this.alerts);
+          }
         })
         .catch(() => {})
         .finally(() => (this.studiesLoading = false));
     }
     const watching = this.alerts.some((a) => a.study && a.active);
-    if (watching && !this.valuesTimer) this.valuesTimer = setInterval(() => this.handlers.onValues(), 5000);
+    if (watching && !this.valuesTimer) {
+      this.valuesTimer = setInterval(() => this.handlers.onValues(), 5000);
+    }
     if (!watching && this.valuesTimer) {
       clearInterval(this.valuesTimer);
       this.valuesTimer = undefined;
     }
     const symbols = [...new Set(this.alerts.filter((a) => a.active && !a.study).map((a) => a.symbol))].sort();
-    if (symbols.join() === this.feedKey) return;
+    if (symbols.join() === this.feedKey) {
+      return;
+    }
     this.feedKey = symbols.join();
     this.unsubscribe();
-    for (const s of symbols) this.engine.forget(s);
+    for (const s of symbols) {
+      this.engine.forget(s);
+    }
     this.unsubscribe = this.feed.subscribeTickers(symbols, (t) =>
       this.engine.check(this.alerts, t.symbol, t.price, Date.now(), (a) => this.clocks.clockFor(a)),
     );
@@ -215,7 +239,9 @@ export class AlertSync {
   // Where an alert's level is now; for line alerts that's the line's price at this moment, measured on the
   // symbol's trading clock (wall time until its calendar has loaded).
   levelOf(alert: Alert, now = Date.now()) {
-    if (alert.study) return this.mode === 'server' ? (this.values[alert.id] ?? NaN) : (this.studies?.value(alert) ?? NaN);
+    if (alert.study) {
+      return this.mode === 'server' ? (this.values[alert.id] ?? NaN) : (this.studies?.value(alert) ?? NaN);
+    }
     return alertLevel(alert, now, this.clocks.clockFor(alert, now) ?? CONTINUOUS);
   }
 

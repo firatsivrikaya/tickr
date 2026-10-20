@@ -21,10 +21,14 @@ export class Window {
   }
 
   push(x: number) {
-    if (Number.isNaN(x) && this.count === 0) return;
+    if (Number.isNaN(x) && this.count === 0) {
+      return;
+    }
     this.ring[this.head] = x;
     this.head = this.head + 1 === this.size ? 0 : this.head + 1;
-    if (this.count < this.size) this.count++;
+    if (this.count < this.size) {
+      this.count++;
+    }
   }
 
   ago(k: number) {
@@ -34,13 +38,19 @@ export class Window {
 
   total() {
     let sum = 0;
-    for (let k = 0; k < this.count; k++) sum += this.ring[k];
+    for (let k = 0; k < this.count; k++) {
+      sum += this.ring[k];
+    }
     return sum;
   }
 
   view(x: number): Float64Array | null {
-    if ((Number.isNaN(x) && this.count === 0) || this.count + 1 < this.size) return null;
-    for (let k = 0; k < this.size - 1; k++) this.scratch[k] = this.ago(this.size - 2 - k);
+    if ((Number.isNaN(x) && this.count === 0) || this.count + 1 < this.size) {
+      return null;
+    }
+    for (let k = 0; k < this.size - 1; k++) {
+      this.scratch[k] = this.ago(this.size - 2 - k);
+    }
     this.scratch[this.size - 1] = x;
     return this.scratch;
   }
@@ -56,7 +66,9 @@ abstract class Windowed implements Kernel {
   step(x: number, commit: boolean) {
     const w = this.win.view(x);
     const v = w ? this.reduce(w) : NaN;
-    if (commit) this.win.push(x);
+    if (commit) {
+      this.win.push(x);
+    }
     return v;
   }
 
@@ -78,13 +90,17 @@ export class Sum implements Kernel {
   }
 
   step(x: number, commit: boolean) {
-    if (Number.isNaN(x) && this.win.count === 0) return NaN;
+    if (Number.isNaN(x) && this.win.count === 0) {
+      return NaN;
+    }
     const dropped = this.win.count === this.period ? this.win.ago(this.period - 1) : 0;
     const v = this.win.count + 1 >= this.period ? this.total - dropped + x : NaN;
     if (commit) {
       this.total += x - dropped;
       this.win.push(x);
-      if (++this.commits % RESYNC === 0) this.total = this.win.total();
+      if (++this.commits % RESYNC === 0) {
+        this.total = this.win.total();
+      }
     }
     return v;
   }
@@ -135,9 +151,13 @@ class Extreme {
   }
 
   push(x: number) {
-    if (Number.isNaN(x) && this.count === 0) return;
+    if (Number.isNaN(x) && this.count === 0) {
+      return;
+    }
     const i = this.count++;
-    while (this.size > 0 && this.dir * this.val[this.slot(this.size - 1)] <= this.dir * x) this.size--;
+    while (this.size > 0 && this.dir * this.val[this.slot(this.size - 1)] <= this.dir * x) {
+      this.size--;
+    }
     const j = this.slot(this.size);
     this.idx[j] = i;
     this.val[j] = x;
@@ -187,8 +207,12 @@ class Moments {
   }
 
   push(x: number) {
-    if (Number.isNaN(x) && this.count === 0) return;
-    if (this.count === 0) this.shift = x;
+    if (Number.isNaN(x) && this.count === 0) {
+      return;
+    }
+    if (this.count === 0) {
+      this.shift = x;
+    }
     const d = x - this.shift;
     if (this.count < this.period) {
       this.ws += (this.count + 1) * d;
@@ -202,7 +226,9 @@ class Moments {
     }
     this.ring[this.head] = x;
     this.head = this.head + 1 === this.period ? 0 : this.head + 1;
-    if (++this.count % RESYNC === 0) this.resync();
+    if (++this.count % RESYNC === 0) {
+      this.resync();
+    }
   }
 
   // Re-centre on the latest value and recompute exactly, so rounding error can't accumulate.
@@ -233,7 +259,9 @@ abstract class MomentKernel implements Kernel {
       this.m.preview(x);
       v = this.value();
     }
-    if (commit) this.m.push(x);
+    if (commit) {
+      this.m.push(x);
+    }
     return v;
   }
 
@@ -272,7 +300,9 @@ class Smooth implements Kernel {
   }
 
   step(x: number, commit: boolean) {
-    if (Number.isNaN(x) && this.count === 0) return NaN;
+    if (Number.isNaN(x) && this.count === 0) {
+      return NaN;
+    }
     const n = this.count + 1;
     const v =
       n < this.period
@@ -282,7 +312,9 @@ class Smooth implements Kernel {
           : x * this.alpha + this.prev * (1 - this.alpha);
     if (commit) {
       this.count = n;
-      if (n <= this.period) this.seed += x;
+      if (n <= this.period) {
+        this.seed += x;
+      }
       this.prev = v;
     }
     return v;
@@ -335,7 +367,9 @@ export class MeanDev implements Kernel {
     if (!Number.isNaN(total)) {
       const mean = total / this.period;
       v = Math.abs(x - mean);
-      for (let k = 0; k < this.period - 1; k++) v += Math.abs(this.win.ago(k) - mean);
+      for (let k = 0; k < this.period - 1; k++) {
+        v += Math.abs(this.win.ago(k) - mean);
+      }
       v /= this.period;
     }
     if (commit) {
@@ -355,7 +389,9 @@ class ExtremeKernel implements Kernel {
 
   step(x: number, commit: boolean) {
     const v = this.ext.ready(x) ? this.read(x) : NaN;
-    if (commit) this.ext.push(x);
+    if (commit) {
+      this.ext.push(x);
+    }
     return v;
   }
 
@@ -394,9 +430,13 @@ export class Lag implements Kernel {
   }
 
   step(x: number, commit: boolean) {
-    if (Number.isNaN(x) && this.win.count === 0) return NaN;
+    if (Number.isNaN(x) && this.win.count === 0) {
+      return NaN;
+    }
     const v = this.bars === 0 ? x : this.win.count >= this.bars ? this.win.ago(this.bars - 1) : NaN;
-    if (commit) this.win.push(x);
+    if (commit) {
+      this.win.push(x);
+    }
     return v;
   }
 }
@@ -426,7 +466,9 @@ export class Alma extends Windowed {
 
   protected reduce(w: Float64Array) {
     let sum = 0;
-    for (let k = 0; k < w.length; k++) sum += w[k] * this.weights[k];
+    for (let k = 0; k < w.length; k++) {
+      sum += w[k] * this.weights[k];
+    }
     return sum / this.norm;
   }
 }
@@ -436,7 +478,9 @@ export class Prev implements Kernel {
 
   step(x: number, commit: boolean) {
     const v = this.last;
-    if (commit) this.last = x;
+    if (commit) {
+      this.last = x;
+    }
     return v;
   }
 }
@@ -446,7 +490,9 @@ export class Cum implements Kernel {
 
   step(x: number, commit: boolean) {
     const v = this.total + x;
-    if (commit) this.total = v;
+    if (commit) {
+      this.total = v;
+    }
     return v;
   }
 }
@@ -483,11 +529,19 @@ export class Pivot {
   }
 
   step(x: number, commit: boolean) {
-    if (!commit) return NaN;
+    if (!commit) {
+      return NaN;
+    }
     this.win.push(x);
-    if (this.win.count < this.win.size) return NaN;
+    if (this.win.count < this.win.size) {
+      return NaN;
+    }
     const center = this.dir * this.win.ago(this.right);
-    for (let k = 0; k < this.win.size; k++) if (k !== this.right && !(center > this.dir * this.win.ago(k))) return NaN;
+    for (let k = 0; k < this.win.size; k++) {
+      if (k !== this.right && !(center > this.dir * this.win.ago(k))) {
+        return NaN;
+      }
+    }
     return this.dir * center;
   }
 }
@@ -507,7 +561,9 @@ export class TrueRange {
         ? c.high - c.low
         : NaN
       : Math.max(c.high - c.low, Math.abs(c.high - this.prevClose), Math.abs(c.low - this.prevClose));
-    if (commit) this.prevClose = c.close;
+    if (commit) {
+      this.prevClose = c.close;
+    }
     return v;
   }
 }
@@ -539,9 +595,15 @@ export class Rsi implements Kernel {
     const d = x - this.prev;
     const g = this.gain.step(Number.isNaN(d) ? NaN : Math.max(d, 0), commit);
     const l = this.loss.step(Number.isNaN(d) ? NaN : Math.max(-d, 0), commit);
-    if (commit) this.prev = x;
-    if (Number.isNaN(g)) return NaN;
-    if (l === 0) return g === 0 ? 50 : 100;
+    if (commit) {
+      this.prev = x;
+    }
+    if (Number.isNaN(g)) {
+      return NaN;
+    }
+    if (l === 0) {
+      return g === 0 ? 50 : 100;
+    }
     return 100 - 100 / (1 + g / l);
   }
 }
@@ -558,7 +620,9 @@ export class Stoch implements Kernel {
   stepBar(close: number, high: number, low: number, commit: boolean) {
     const h = this.hh.step(high, commit);
     const l = this.ll.step(low, commit);
-    if (Number.isNaN(h) || Number.isNaN(l)) return NaN;
+    if (Number.isNaN(h) || Number.isNaN(l)) {
+      return NaN;
+    }
     return h === l ? 50 : (100 * (close - l)) / (h - l);
   }
 
@@ -594,8 +658,11 @@ export class SuperTrend {
       const first = Number.isNaN(upper);
       upper = first || basicUpper < upper || this.prevClose > upper ? basicUpper : upper;
       lower = first || basicLower > lower || this.prevClose < lower ? basicLower : lower;
-      if (trend === -1 && c.close > upper) trend = 1;
-      else if (trend === 1 && c.close < lower) trend = -1;
+      if (trend === -1 && c.close > upper) {
+        trend = 1;
+      } else if (trend === 1 && c.close < lower) {
+        trend = -1;
+      }
     }
     if (commit) {
       this.upper = upper;
@@ -659,8 +726,12 @@ export class Psar {
         sar = Math.min(v + af * (ep - v), l1, c.low);
       } else {
         v = sar;
-        if (long && c.high > ep) [ep, af] = [c.high, Math.min(af + this.inc, this.max)];
-        if (!long && c.low < ep) [ep, af] = [c.low, Math.min(af + this.inc, this.max)];
+        if (long && c.high > ep) {
+          [ep, af] = [c.high, Math.min(af + this.inc, this.max)];
+        }
+        if (!long && c.low < ep) {
+          [ep, af] = [c.low, Math.min(af + this.inc, this.max)];
+        }
         sar = v + af * (ep - v);
         sar = long ? Math.min(sar, l1, c.low) : Math.max(sar, h1, c.high);
       }
@@ -762,7 +833,9 @@ export class FloorPivots {
       this.prevLow = prevLow;
       this.prevClose = prevClose;
     }
-    if (Number.isNaN(prevClose)) return false;
+    if (Number.isNaN(prevClose)) {
+      return false;
+    }
     const p = (prevHigh + prevLow + prevClose) / 3;
     const l = this.levels;
     l.p = p;
@@ -802,7 +875,9 @@ export class Kama implements Kernel {
       const base = Number.isNaN(this.prev) ? before : this.prev;
       v = base + sc * (x - base);
     }
-    if (commit) this.prev = v;
+    if (commit) {
+      this.prev = v;
+    }
     return v;
   }
 }
@@ -821,7 +896,9 @@ export class McGinley implements Kernel {
   step(x: number, commit: boolean) {
     const seed = this.ema.step(x, commit);
     const v = Number.isNaN(this.prev) ? seed : this.prev + (x - this.prev) / (this.period * (x / this.prev) ** 4);
-    if (commit) this.prev = v;
+    if (commit) {
+      this.prev = v;
+    }
     return v;
   }
 }

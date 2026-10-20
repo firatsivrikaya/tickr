@@ -27,7 +27,9 @@ export const PERP_PROFILE: FeedProfile = {
 export const isPerpIndex = (ticker: string) => Object.hasOwn(COINS, ticker);
 
 function coinOf(ticker: string) {
-  if (!isPerpIndex(ticker)) throw new FeedError('not-found', `No live data for ${ticker}.`);
+  if (!isPerpIndex(ticker)) {
+    throw new FeedError('not-found', `No live data for ${ticker}.`);
+  }
   return COINS[ticker];
 }
 
@@ -82,9 +84,13 @@ export async function perpCandles(
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ type: 'candleSnapshot', req: { coin, interval, startTime, endTime } }),
   });
-  if (!res.ok) throw new FeedError('unavailable', `Index data request failed (${res.status})`);
+  if (!res.ok) {
+    throw new FeedError('unavailable', `Index data request failed (${res.status})`);
+  }
   const rows = (await res.json()) as RawCandle[];
-  if (!Array.isArray(rows)) throw new FeedError('unavailable', 'Index data came back malformed.');
+  if (!Array.isArray(rows)) {
+    throw new FeedError('unavailable', 'Index data came back malformed.');
+  }
   return rows.filter((r) => r.t <= endTime).map(parseCandle).slice(-limit);
 }
 
@@ -124,7 +130,9 @@ export class HyperliquidStream {
     // Contexts arrive every block whether or not the price moved.
     return this.join(`ctx:${coin}`, { type: 'activeAssetCtx', coin }, (d) => {
       const q = parseQuote(ticker, d as RawContext);
-      if (!q || (last && q.p === last.p && q.pc === last.pc)) return;
+      if (!q || (last && q.p === last.p && q.pc === last.pc)) {
+        return;
+      }
       last = q;
       onQuote(q);
     });
@@ -156,13 +164,19 @@ export class HyperliquidStream {
     this.connect();
     let left = false;
     return () => {
-      if (left) return;
+      if (left) {
+        return;
+      }
       left = true;
       joined.handlers.delete(handler);
-      if (joined.handlers.size > 0) return;
+      if (joined.handlers.size > 0) {
+        return;
+      }
       this.channels.delete(key);
       this.send('unsubscribe', subscription);
-      if (this.channels.size > 0) return;
+      if (this.channels.size > 0) {
+        return;
+      }
       clearTimeout(this.idle);
       this.idle = setTimeout(() => this.disconnect(), IDLE_CLOSE_MS);
     };
@@ -170,26 +184,36 @@ export class HyperliquidStream {
 
   private connect() {
     clearTimeout(this.idle);
-    if (this.ws || this.retry !== undefined) return;
+    if (this.ws || this.retry !== undefined) {
+      return;
+    }
     const ws = this.create(this.url);
     this.ws = ws;
     this.setState('connecting');
     ws.onopen = () => {
       this.attempt = 0;
-      for (const c of this.channels.values()) this.send('subscribe', c.subscription);
+      for (const c of this.channels.values()) {
+        this.send('subscribe', c.subscription);
+      }
       this.ping = setInterval(() => ws.send('{"method":"ping"}'), PING_MS);
       this.setState('open');
     };
     ws.onmessage = (e) => this.dispatch(String(e.data));
     ws.onclose = () => {
-      if (this.ws !== ws) return;
+      if (this.ws !== ws) {
+        return;
+      }
       this.ws = null;
       clearInterval(this.ping);
-      if (this.channels.size === 0) return this.setState('closed');
+      if (this.channels.size === 0) {
+        return this.setState('closed');
+      }
       this.setState('connecting');
       this.retry = setTimeout(() => {
         this.retry = undefined;
-        if (this.channels.size > 0) this.connect();
+        if (this.channels.size > 0) {
+          this.connect();
+        }
       }, Math.min(60_000, 1000 * 2 ** this.attempt++));
     };
   }
@@ -203,7 +227,9 @@ export class HyperliquidStream {
   }
 
   private send(method: 'subscribe' | 'unsubscribe', subscription: object) {
-    if (this.ws?.readyState === OPEN) this.ws.send(JSON.stringify({ method, subscription }));
+    if (this.ws?.readyState === OPEN) {
+      this.ws.send(JSON.stringify({ method, subscription }));
+    }
   }
 
   private dispatch(text: string) {
@@ -216,13 +242,19 @@ export class HyperliquidStream {
     const { channel, data } = msg;
     const key =
       channel === 'candle' ? `candle:${data?.s}:${data?.i}` : channel === 'activeAssetCtx' ? `ctx:${data?.coin}` : '';
-    for (const handler of this.channels.get(key)?.handlers ?? []) handler(data);
+    for (const handler of this.channels.get(key)?.handlers ?? []) {
+      handler(data);
+    }
   }
 
   private setState(state: ConnectionState) {
-    if (state === this.state) return;
+    if (state === this.state) {
+      return;
+    }
     this.state = state;
-    for (const listener of this.states) listener(state);
+    for (const listener of this.states) {
+      listener(state);
+    }
   }
 }
 

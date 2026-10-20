@@ -195,17 +195,24 @@ export class Pane {
   setEventsShown(on: boolean) {
     this.showEvents = on;
     this.eventsSymbol = '';
-    if (on) void this.loadEvents();
-    else this.chart.setEvents([]);
+    if (on) {
+      void this.loadEvents();
+    } else {
+      this.chart.setEvents([]);
+    }
   }
 
   private async loadEvents() {
     const { symbol } = this.settings;
-    if (!this.showEvents || symbol === this.eventsSymbol) return;
+    if (!this.showEvents || symbol === this.eventsSymbol) {
+      return;
+    }
     this.eventsSymbol = symbol;
     this.chart.setEvents([]);
     const events = await (this.host.feed.fetchEvents?.(symbol) ?? Promise.resolve([])).catch(() => []);
-    if (symbol === this.settings.symbol && this.showEvents) this.chart.setEvents(events);
+    if (symbol === this.settings.symbol && this.showEvents) {
+      this.chart.setEvents(events);
+    }
   }
 
   setCountdown(on: boolean) {
@@ -215,13 +222,19 @@ export class Pane {
   // When the bar opened at `time` closes, for the countdown on the price scale; null when that can't be told, as for
   // a stock's weekly bar or during replay.
   barClose(time: number): number | null {
-    if (this.replay.active) return null;
+    if (this.replay.active) {
+      return null;
+    }
     const { interval, showExtendedHours } = this.settings;
     const ms = intervalMs(interval);
     if (this.sessions) {
       const session = this.sessions.find((s) => s.postClose > time);
-      if (!session || session.preOpen > time + ms || ms > DAY_MS) return null;
-      if (ms === DAY_MS) return session.close;
+      if (!session || session.preOpen > time + ms || ms > DAY_MS) {
+        return null;
+      }
+      if (ms === DAY_MS) {
+        return session.close;
+      }
       return Math.min(time + ms, showExtendedHours ? session.postClose : session.close);
     }
     // Weeks and months end where the next one starts, which a few days past the bar's nominal length lands in.
@@ -277,10 +290,14 @@ export class Pane {
   renderStrategy(force = false) {
     const strategy = this.chart.strategies()[0];
     const key = strategy ? `${strategy.uid}|${this.chart.lastCandle()?.time}` : '';
-    if (!force && key === this.strategyKey) return;
+    if (!force && key === this.strategyKey) {
+      return;
+    }
     this.strategyKey = key;
     this.strategyEl.hidden = !strategy;
-    if (!strategy) return;
+    if (!strategy) {
+      return;
+    }
     this.strategyEl.querySelector('.ss-name')!.textContent = strategy.name;
     this.strategyEl.querySelector('.ss-figures')!.innerHTML = summary(strategy.report.metrics)
       .map((f) => `<span>${f.label} <b class="${f.tone}">${escapeHtml(f.value)}</b></span>`)
@@ -309,18 +326,26 @@ export class Pane {
     const { ticker } = parseSymbol(this.settings.symbol);
     const caption = `tickr · ${ticker} · ${this.settings.interval} · ${new Date().toLocaleString()}`;
     const blob = await canvasBlob(this.chart.snapshot(caption));
-    if (target === 'download') download(`${this.stem}.png`, blob);
-    else await copyImage(blob);
+    if (target === 'download') {
+      download(`${this.stem}.png`, blob);
+    } else {
+      await copyImage(blob);
+    }
   }
 
   toggleReplay() {
-    if (this.replay.active) this.replay.stop();
-    else this.replay.start();
+    if (this.replay.active) {
+      this.replay.stop();
+    } else {
+      this.replay.start();
+    }
     this.host.onReplayChange(this);
   }
 
   destroy() {
-    if (this.shown && !this.replay.active) this.host.candles.put(this.shown, this.chart.candlesSnapshot());
+    if (this.shown && !this.replay.active) {
+      this.host.candles.put(this.shown, this.chart.candlesSnapshot());
+    }
     this.loadToken++;
     clearTimeout(this.retryTimer);
     this.showWaiting(null);
@@ -334,7 +359,9 @@ export class Pane {
   }
 
   retryNow() {
-    if (this.retryTimer === undefined) return;
+    if (this.retryTimer === undefined) {
+      return;
+    }
     this.retryDelay = RETRY_MIN_MS;
     void this.load(true);
   }
@@ -358,25 +385,35 @@ export class Pane {
     try {
       return await this.fetchLatest(symbol);
     } catch (e) {
-      if (feedErrorKind(e) !== 'busy') throw e;
+      if (feedErrorKind(e) !== 'busy') {
+        throw e;
+      }
       return this.fetchLatest(symbol);
     }
   }
 
   async prefetch(symbol: string, interval = this.settings.interval) {
     const key = this.cacheKey(symbol, interval);
-    if (key === this.shown || this.host.candles.has(key, this.cacheAge(interval))) return;
-    if (!(this.host.feed.supportsInterval?.(symbol, interval) ?? true)) return;
+    if (key === this.shown || this.host.candles.has(key, this.cacheAge(interval))) {
+      return;
+    }
+    if (!(this.host.feed.supportsInterval?.(symbol, interval) ?? true)) {
+      return;
+    }
     await this.fetchLatest(symbol, interval, true).catch(() => {});
   }
 
   async load(retrying = false) {
-    if (this.shown && !this.replay.active) this.host.candles.put(this.shown, this.chart.candlesSnapshot());
+    if (this.shown && !this.replay.active) {
+      this.host.candles.put(this.shown, this.chart.candlesSnapshot());
+    }
     this.shown = null;
     const token = ++this.loadToken;
     clearTimeout(this.retryTimer);
     this.retryTimer = undefined;
-    if (!retrying) this.retryDelay = RETRY_MIN_MS;
+    if (!retrying) {
+      this.retryDelay = RETRY_MIN_MS;
+    }
     // A daily or monthly series (FRED's) opened on an interval it doesn't have moves to one it has instead of showing
     // nothing.
     const { feed } = this.host;
@@ -435,22 +472,37 @@ export class Pane {
 
     const key = this.cacheKey();
     const cached = this.host.candles.get(key, this.cacheAge());
-    if (cached) this.show(cached.candles, token);
+    if (cached) {
+      this.show(cached.candles, token);
+    }
     try {
       const recent = cached && Date.now() - cached.at < JUST_FETCHED_MS ? cached.candles : await this.fetchOpened(symbol);
-      if (token !== this.loadToken) return;
+      if (token !== this.loadToken) {
+        return;
+      }
       this.showWaiting(null);
-      if (recent.length === 0) throw new FeedError('not-found', 'No data returned for this symbol.');
-      if (!cached) this.show(recent, token);
-      else if (recent !== cached.candles) this.catchUp(recent, token);
+      if (recent.length === 0) {
+        throw new FeedError('not-found', 'No data returned for this symbol.');
+      }
+      if (!cached) {
+        this.show(recent, token);
+      } else if (recent !== cached.candles) {
+        this.catchUp(recent, token);
+      }
       this.subscribeLive();
     } catch (err) {
-      if (token !== this.loadToken) return;
+      if (token !== this.loadToken) {
+        return;
+      }
       this.showWaiting(null);
       // A cached chart stays up; the live feed's first tick after the gap fetches what is missing.
-      if (this.shown === key) return this.subscribeLive();
+      if (this.shown === key) {
+        return this.subscribeLive();
+      }
       const problem = market === 'us' || indexEtf(symbol) ? await this.host.stocks.problem() : null;
-      if (token !== this.loadToken) return;
+      if (token !== this.loadToken) {
+        return;
+      }
       this.onLoadError(err, ticker, problem);
     }
   }
@@ -470,7 +522,9 @@ export class Pane {
     clearInterval(this.derivativeTimer);
     this.derivativeTimer = setInterval(() => {
       const last = this.chart.lastCandle();
-      if (last) void this.loadDerivatives(token, last.time - intervalMs(this.settings.interval), Infinity);
+      if (last) {
+        void this.loadDerivatives(token, last.time - intervalMs(this.settings.interval), Infinity);
+      }
     }, DERIVATIVES_REFRESH_MS);
   }
 
@@ -480,40 +534,54 @@ export class Pane {
     const fetchDerivatives = this.host.feed.fetchDerivatives?.bind(this.host.feed);
     const first = this.chart.firstCandle();
     const kinds = new Set(this.settings.indicators.flatMap((i) => indicatorById(i.id)?.derivative ?? []));
-    if (!fetchDerivatives || !first || kinds.size === 0) return;
+    if (!fetchDerivatives || !first || kinds.size === 0) {
+      return;
+    }
     const { symbol, interval } = this.settings;
     const now = Date.now();
     const loaded = await Promise.all(
       [...kinds].map(async (kind) => {
         const known = this.derivatives.has(kind);
-        if (known ? from === undefined : this.derivativesLoading.has(kind)) return null;
+        if (known ? from === undefined : this.derivativesLoading.has(kind)) {
+          return null;
+        }
         const start = known && from !== undefined ? from : first.time;
         const end = known ? (to ?? Infinity) : Infinity;
         const loading = this.derivativesLoading;
-        if (!known) loading.add(kind);
+        if (!known) {
+          loading.add(kind);
+        }
         const points = await fetchDerivatives(symbol, kind, interval, start, Math.min(end, now)).catch(() => null);
         loading.delete(kind);
         return points && { kind, start, end, points };
       }),
     );
-    if (token !== this.loadToken) return;
+    if (token !== this.loadToken) {
+      return;
+    }
     let changed = false;
     for (const r of loaded) {
-      if (!r) continue;
+      if (!r) {
+        continue;
+      }
       const held = this.derivatives.get(r.kind) ?? [];
       const before = held.filter((p) => p.time < r.start);
       const after = held.filter((p) => p.time > r.end);
       this.derivatives.set(r.kind, [...before, ...r.points, ...after]);
       changed = true;
     }
-    if (changed) this.chart.refreshDerivatives();
+    if (changed) {
+      this.chart.refreshDerivatives();
+    }
   }
 
   // Indicators on a longer timeframe warm up on that timeframe's own bars from before the chart, so they show from the
   // chart's first bar instead of only once enough of them have been built from the chart's bars.
   private async loadHigher(token: number) {
     const first = this.chart.firstCandle();
-    if (!first) return;
+    if (!first) {
+      return;
+    }
     const chartMs = intervalMs(this.settings.interval);
     const wanted = new Set(
       this.settings.indicators.flatMap((i) => {
@@ -533,17 +601,29 @@ export class Pane {
           return bars && ([tf, bars.filter((c) => c.time < first.time)] as const);
         }),
     );
-    if (token !== this.loadToken) return;
+    if (token !== this.loadToken) {
+      return;
+    }
     const got = loaded.filter((x) => x !== null);
-    for (const [tf, bars] of got) this.higher.set(tf, bars);
-    if (got.length) this.chart.refreshTimeframes(got.map(([tf]) => tf));
+    for (const [tf, bars] of got) {
+      this.higher.set(tf, bars);
+    }
+    if (got.length) {
+      this.chart.refreshTimeframes(got.map(([tf]) => tf));
+    }
   }
 
   // Brings a chart shown from the cache up to date with the newest page, or replaces it when too much was missed.
   private catchUp(recent: Candle[], token: number) {
     const last = this.chart.lastCandle();
-    if (!last || recent[0].time > last.time) return this.show(recent, token);
-    for (const c of recent) if (c.time >= last.time) this.chart.update(c);
+    if (!last || recent[0].time > last.time) {
+      return this.show(recent, token);
+    }
+    for (const c of recent) {
+      if (c.time >= last.time) {
+        this.chart.update(c);
+      }
+    }
     this.host.onTitle(this, this.chart.lastCandle()!);
     this.renderStrategy();
   }
@@ -588,7 +668,9 @@ export class Pane {
   }
 
   addComparison(id: string) {
-    if (id === this.settings.symbol || this.settings.comparisons.some((c) => c.id === id)) return;
+    if (id === this.settings.symbol || this.settings.comparisons.some((c) => c.id === id)) {
+      return;
+    }
     this.settings.comparisons = [...this.settings.comparisons, { id }];
     this.host.persist();
     this.chart.setScaleMode('percent');
@@ -621,7 +703,9 @@ export class Pane {
   }
 
   setExtendedHours(on: boolean) {
-    if (on === this.settings.showExtendedHours) return;
+    if (on === this.settings.showExtendedHours) {
+      return;
+    }
     this.settings.showExtendedHours = on;
     this.host.persist();
     void this.load();
@@ -642,9 +726,13 @@ export class Pane {
   private async loadSessions(token: number) {
     const { feed } = this.host;
     const first = this.chart.firstCandle();
-    if (!feed.sessions || !first) return;
+    if (!feed.sessions || !first) {
+      return;
+    }
     const sessions = await feed.sessions(this.settings.symbol, first.time, Date.now() + 14 * 86_400_000).catch(() => null);
-    if (token !== this.loadToken || !sessions) return;
+    if (token !== this.loadToken || !sessions) {
+      return;
+    }
     this.sessions = sessions;
     this.chart.setSessions(this.settings.showExtendedHours ? sessions : null);
     this.chart.setExtendedHours(this.extendedHoursApplies ? this.settings.showExtendedHours : null);
@@ -655,10 +743,14 @@ export class Pane {
   // When pre-market and after-hours bars aren't drawn, their latest price still shows on the price scale.
   private watchExtended(sessions: TradingSession[]) {
     this.unwatchExtended();
-    if (this.extendedHoursApplies && this.settings.showExtendedHours) return;
+    if (this.extendedHoursApplies && this.settings.showExtendedHours) {
+      return;
+    }
     const { symbol } = this.settings;
     this.unwatchExtended = this.host.feed.subscribeTickers([symbol], (t) => {
-      if (t.symbol !== symbol) return;
+      if (t.symbol !== symbol) {
+        return;
+      }
       const quote = extendedQuote(sessions, t, Date.now());
       this.chart.setExtendedPrice(
         quote && { price: quote.price, phase: PHASES[quote.label], delayed: !!quote.delayed },
@@ -672,7 +764,9 @@ export class Pane {
   }
 
   private onLiveCandle(c: Candle) {
-    if (this.replay.active || this.backfilling) return;
+    if (this.replay.active || this.backfilling) {
+      return;
+    }
     const last = this.chart.lastCandle();
     const missing = last ? (c.time - last.time) / intervalMs(this.settings.interval) : 0;
     if (intervalUnit(this.settings.interval) !== 'M' && missing > 1.5) {
@@ -693,19 +787,27 @@ export class Pane {
         limit: PAGE_SIZE,
         regularHours: this.regularHours,
       });
-      if (token !== this.loadToken) return;
-      for (const c of recent) this.chart.update(c);
+      if (token !== this.loadToken) {
+        return;
+      }
+      for (const c of recent) {
+        this.chart.update(c);
+      }
       this.renderStrategy();
     } catch {
       // The next live tick still sees the gap and retries.
     } finally {
-      if (token === this.loadToken) this.backfilling = false;
+      if (token === this.loadToken) {
+        this.backfilling = false;
+      }
     }
   }
 
   private async loadHistory() {
     const first = this.chart.firstCandle();
-    if (this.replay.active || this.historyBusy || this.historyDone || !first) return;
+    if (this.replay.active || this.historyBusy || this.historyDone || !first) {
+      return;
+    }
     const token = this.loadToken;
     this.historyBusy = true;
     try {
@@ -714,17 +816,27 @@ export class Pane {
         limit: PAGE_SIZE,
         regularHours: this.regularHours,
       });
-      if (token !== this.loadToken) return;
-      if (older.length === 0) this.historyDone = true;
+      if (token !== this.loadToken) {
+        return;
+      }
+      if (older.length === 0) {
+        this.historyDone = true;
+      }
       this.chart.prependData(older);
       this.renderStrategy(true);
-      if (older.length) void this.loadDerivatives(token, older[0].time, first.time - 1);
-      if (this.sessions) void this.loadSessions(token);
+      if (older.length) {
+        void this.loadDerivatives(token, older[0].time, first.time - 1);
+      }
+      if (this.sessions) {
+        void this.loadSessions(token);
+      }
       void this.loadComparisonHistory(older[0]?.time, token);
       this.historyBusy = false;
     } catch {
       setTimeout(() => {
-        if (token === this.loadToken) this.historyBusy = false;
+        if (token === this.loadToken) {
+          this.historyBusy = false;
+        }
       }, 5000);
     }
   }
@@ -746,7 +858,9 @@ export class Pane {
         }
       }),
     );
-    if (token !== this.loadToken) return;
+    if (token !== this.loadToken) {
+      return;
+    }
     const ok = loaded.filter((c) => c !== null);
     this.chart.setComparisons(ok);
     this.unsubscribeComparisons = ok.map((c) =>
@@ -762,15 +876,21 @@ export class Pane {
   }
 
   private async loadComparisonHistory(target: number | undefined, token: number) {
-    if (target === undefined) return;
+    if (target === undefined) {
+      return;
+    }
     await Promise.all(
       this.settings.comparisons.map(async ({ id }) => {
         const start = this.chart.comparisonStart(id);
-        if (start === undefined || start <= target) return;
+        if (start === undefined || start <= target) {
+          return;
+        }
         const older = await this.host.feed
           .fetchCandles(id, this.settings.interval, { endTime: start - 1, limit: PAGE_SIZE, regularHours: this.regularHours })
           .catch(() => []);
-        if (token === this.loadToken) this.chart.prependComparison(id, older);
+        if (token === this.loadToken) {
+          this.chart.prependComparison(id, older);
+        }
       }),
     );
   }
@@ -783,7 +903,9 @@ export class Pane {
     }
     const el = this.waitingEl;
     el.hidden = !stage;
-    if (!stage) return;
+    if (!stage) {
+      return;
+    }
     el.innerHTML = '<span></span>';
     el.querySelector('span')!.textContent =
       stage === 'waiting'
@@ -797,7 +919,9 @@ export class Pane {
   private showError(title: string | null, detail = '', actions: ErrorAction[] = []) {
     const el = this.errorEl;
     el.hidden = !title;
-    if (!title) return;
+    if (!title) {
+      return;
+    }
     el.innerHTML = '<strong></strong><span></span>';
     el.querySelector('strong')!.textContent = title;
     el.querySelector('span')!.textContent = detail;

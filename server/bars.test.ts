@@ -19,7 +19,9 @@ const series = (() => {
   const out: number[] = [];
   for (let t = NOW - 200 * 24 * HOUR; t <= NOW; t += HOUR) {
     const d = new Date(t);
-    if (d.getUTCDay() % 6 !== 0 && d.getUTCHours() >= 8) out.push(Math.floor(t / HOUR) * HOUR);
+    if (d.getUTCDay() % 6 !== 0 && d.getUTCHours() >= 8) {
+      out.push(Math.floor(t / HOUR) * HOUR);
+    }
   }
   return out;
 })();
@@ -35,7 +37,9 @@ function fakeAlpaca(url: string) {
   const end = q.has('end') ? Date.parse(q.get('end')!) : NOW;
   const feed = q.get('feed');
   let times = series.filter((t) => t >= start && t <= end && (feed === 'iex' || t <= NOW - 16 * 60_000));
-  if (q.get('sort') === 'desc') times = times.reverse();
+  if (q.get('sort') === 'desc') {
+    times = times.reverse();
+  }
   const offset = Number(q.get('page_token') ?? 0);
   const size = Math.min(200, Number(q.get('limit')));
   const page = times.slice(offset, offset + size);
@@ -67,7 +71,9 @@ describe('Alpaca requests', () => {
         peak = Math.max(peak, open);
         await Promise.resolve();
         open--;
-        if (limited-- > 0) return new Response('{"message":"too many requests."}', { status: 429 });
+        if (limited-- > 0) {
+          return new Response('{"message":"too many requests."}', { status: 429 });
+        }
         return fakeAlpaca(url);
       }),
     );
@@ -101,7 +107,9 @@ describe('background bar requests', () => {
     expect(first).not.toBeNull();
     await first;
     expect(client.backgroundBars('AAPL', '1h', undefined, 1000)).not.toBeNull();
-    for (let i = 0; i < 30; i++) await client.bars('AAPL', '1d', NOW - i * 24 * HOUR, 1000 + i);
+    for (let i = 0; i < 30; i++) {
+      await client.bars('AAPL', '1d', NOW - i * 24 * HOUR, 1000 + i);
+    }
     expect(calls.length).toBeGreaterThanOrEqual(100);
     expect(client.backgroundBars('MSFT', '1h', undefined, 1000)).toBeNull();
     expect(client.backgroundBars('AAPL', '1h', undefined, 1000)).not.toBeNull();
@@ -178,7 +186,9 @@ describe('daily bars for many stocks', () => {
   it('splits long lookbacks so no stock is cut off by the page limit', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => fakeMany(url)));
     const out = await new AlpacaClient(config).backgroundBarsMany(tickers, '1d', 1000)!;
-    for (const t of tickers) expect(out[t].length).toBeGreaterThan(390);
+    for (const t of tickers) {
+      expect(out[t].length).toBeGreaterThan(390);
+    }
   });
 
   it('refuses intraday intervals', () => {

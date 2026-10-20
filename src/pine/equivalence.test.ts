@@ -141,9 +141,13 @@ describe.each(datasets)('Pine scripts match the built-in indicators on $name', (
       const defined = s.values.filter(Number.isFinite).length;
       expect(defined).toBeGreaterThan(candles.length / 4);
       for (let i = 0; i < s.values.length; i++) {
-        if (!sameValue(got[i], s.values[i])) expect.fail(`${s.label} at bar ${i}: ${got[i]} vs ${s.values[i]}`);
+        if (!sameValue(got[i], s.values[i])) {
+          expect.fail(`${s.label} at bar ${i}: ${got[i]} vs ${s.values[i]}`);
+        }
       }
-      if (id === 'macd' && k === 0) expect(actual.series[k].colors).toEqual(s.colors);
+      if (id === 'macd' && k === 0) {
+        expect(actual.series[k].colors).toEqual(s.colors);
+      }
     });
     expect([...(ours.levels ?? [])].sort()).toEqual([...(builtin.levels ?? [])].sort());
 
@@ -154,7 +158,9 @@ describe.each(datasets)('Pine scripts match the built-in indicators on $name', (
       expect({ ...got, price: 0 }).toEqual({ ...m, price: 0 });
       expect(sameValue(got.price, m.price)).toBe(true);
     });
-    if (id === 'supertrend') expect(markers(expected).length).toBeGreaterThan(4);
+    if (id === 'supertrend') {
+      expect(markers(expected).length).toBeGreaterThan(4);
+    }
   });
 });
 

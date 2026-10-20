@@ -9,7 +9,9 @@ export function editText(container: HTMLElement, x: number, y: number, initial: 
   return new Promise<string | null>((resolve) => {
     let done = false;
     const finish = (value: string | null) => {
-      if (done) return;
+      if (done) {
+        return;
+      }
       done = true;
       el.remove();
       resolve(value);
@@ -27,7 +29,9 @@ export function editText(container: HTMLElement, x: number, y: number, initial: 
     });
     // Opened from a pointerdown: the browser moves focus on the following mousedown, so focus afterwards.
     setTimeout(() => {
-      if (done) return;
+      if (done) {
+        return;
+      }
       el.focus();
       el.select();
       el.addEventListener('blur', () => finish(el.value));

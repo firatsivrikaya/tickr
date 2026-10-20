@@ -19,7 +19,9 @@ async function get<T>(path: string, params: Record<string, string | number>): Pr
   const query = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)]));
   const res = await fetch(`${FAPI}${path}?${query}`);
   // An unknown symbol: the pair has no perpetual on Binance.
-  if (res.status === 400) return null;
+  if (res.status === 400) {
+    return null;
+  }
   if (!res.ok) {
     const kind = res.status === 429 || res.status === 418 ? 'busy' : 'unavailable';
     throw new FeedError(kind, `Binance futures: HTTP ${res.status}`);
@@ -43,16 +45,24 @@ async function funding(pair: string, from: number, to: number, now: number): Pro
       endTime: to,
       limit: FUNDING_PAGE,
     });
-    if (!rows?.length) break;
-    for (const r of rows) out.push({ time: r.fundingTime, value: Number(r.fundingRate) * 100 });
-    if (rows.length < FUNDING_PAGE) break;
+    if (!rows?.length) {
+      break;
+    }
+    for (const r of rows) {
+      out.push({ time: r.fundingTime, value: Number(r.fundingRate) * 100 });
+    }
+    if (rows.length < FUNDING_PAGE) {
+      break;
+    }
     start = rows[rows.length - 1].fundingTime + 1;
   }
   // The rate the next settlement will charge, as it stands now, for the bar that is still forming.
   if (to >= now - HOUR) {
     const next = await get<{ lastFundingRate: string; time: number }>('/fapi/v1/premiumIndex', { symbol: pair });
     const settled = out[out.length - 1]?.time ?? 0;
-    if (next && next.time > settled) out.push({ time: next.time, value: Number(next.lastFundingRate) * 100 });
+    if (next && next.time > settled) {
+      out.push({ time: next.time, value: Number(next.lastFundingRate) * 100 });
+    }
   }
   return out;
 }
@@ -78,9 +88,13 @@ async function stats(
       endTime: end,
       limit: STATS_PAGE,
     });
-    if (!rows?.length) break;
+    if (!rows?.length) {
+      break;
+    }
     pages.unshift(rows.map((r) => ({ time: r.timestamp, value: Number(r[field]) })));
-    if (rows.length < STATS_PAGE) break;
+    if (rows.length < STATS_PAGE) {
+      break;
+    }
     end = rows[0].timestamp - 1;
   }
   return pages.flat();

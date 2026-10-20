@@ -53,7 +53,11 @@ function fibExtSpan(v: DrawingView, d: ThreePoint) {
 }
 
 function nearPath(x: number, y: number, xs: (i: number) => number, ys: (i: number) => number, from: number, to: number) {
-  for (let i = from; i < to; i++) if (distToSegment(x, y, xs(i), ys(i), xs(i + 1), ys(i + 1)) < 6) return true;
+  for (let i = from; i < to; i++) {
+    if (distToSegment(x, y, xs(i), ys(i), xs(i + 1), ys(i + 1)) < 6) {
+      return true;
+    }
+  }
   return false;
 }
 
@@ -74,8 +78,12 @@ function extend(x1: number, y1: number, x2: number, y2: number, back: boolean) {
 
 function segment(v: DrawingView, d: TwoPoint) {
   const { x1, y1, x2, y2 } = corners(v, d);
-  if (d.kind === 'ray') return extend(x1, y1, x2, y2, false);
-  if (d.kind === 'extended') return extend(x1, y1, x2, y2, true);
+  if (d.kind === 'ray') {
+    return extend(x1, y1, x2, y2, false);
+  }
+  if (d.kind === 'extended') {
+    return extend(x1, y1, x2, y2, true);
+  }
   return [x1, y1, x2, y2];
 }
 
@@ -108,13 +116,17 @@ function positionBox(v: DrawingView, d: Position) {
 // A fixed-range profile spans its bars' prices whatever height it was dragged to; its handles sit on its middle.
 function profileBox(v: DrawingView, d: TwoPoint) {
   const p = v.profile(d.t1, d.t2);
-  if (!p) return null;
+  if (!p) {
+    return null;
+  }
   const [x1, x2] = [v.x(d.t1), v.x(d.t2)].sort((a, b) => a - b);
   return { p, x1, x2, top: v.y(p.low + p.up.length * p.step), bottom: v.y(p.low) };
 }
 
 export function handlesOf(v: DrawingView, d: Drawing): [Handle, number, number][] {
-  if (d.kind === 'hray') return [['p1', v.x(d.time), v.y(d.price)]];
+  if (d.kind === 'hray') {
+    return [['p1', v.x(d.time), v.y(d.price)]];
+  }
   if (d.kind === 'vprofile') {
     const b = profileBox(v, d);
     const y = b ? (b.top + b.bottom) / 2 : v.y(d.p1);
@@ -123,7 +135,9 @@ export function handlesOf(v: DrawingView, d: Drawing): [Handle, number, number][
       ['p2', v.x(d.t2), y],
     ];
   }
-  if (d.kind === 'callout') return [['p1', v.x(d.t), v.y(d.p)]];
+  if (d.kind === 'callout') {
+    return [['p1', v.x(d.t), v.y(d.p)]];
+  }
   if (d.kind === 'avwap') {
     const line = v.vwap(d.time);
     return line ? [['p1', line.x(line.start), line.y(line.start)]] : [];
@@ -145,7 +159,9 @@ export function handlesOf(v: DrawingView, d: Drawing): [Handle, number, number][
       ['p4', b.right, b.yEntry],
     ];
   }
-  if (!isTwoPoint(d)) return [];
+  if (!isTwoPoint(d)) {
+    return [];
+  }
   const { x1, y1, x2, y2 } = corners(v, d);
   const ends: [Handle, number, number][] = [
     ['p1', x1, y1],
@@ -155,7 +171,9 @@ export function handlesOf(v: DrawingView, d: Drawing): [Handle, number, number][
     const q = parallel(v, d);
     return [...ends, ['p3', (q.x1 + q.x2) / 2, (q.y1 + q.y2) / 2]];
   }
-  if (!BOXES.has(d.kind)) return ends;
+  if (!BOXES.has(d.kind)) {
+    return ends;
+  }
   return [...ends, ['p3', x1, y2], ['p4', x2, y1]];
 }
 
@@ -166,34 +184,54 @@ function insideQuad(x: number, y: number, pts: [number, number][]) {
   for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
     const [xi, yi] = pts[i];
     const [xj, yj] = pts[j];
-    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) {
+      inside = !inside;
+    }
   }
   return inside;
 }
 
 export function hitDrawing(v: DrawingView, d: Drawing, x: number, y: number): Handle | null {
-  if (d.kind === 'hline') return Math.abs(y - v.y(d.price)) < 6 ? 'body' : null;
+  if (d.kind === 'hline') {
+    return Math.abs(y - v.y(d.price)) < 6 ? 'body' : null;
+  }
   if (d.kind === 'brush') {
     const pts = d.points;
     return nearPath(x, y, (i) => v.x(pts[2 * i]), (i) => v.y(pts[2 * i + 1]), 0, pts.length / 2 - 1) ? 'body' : null;
   }
-  if (d.kind === 'vline') return Math.abs(x - v.x(d.time)) < 6 ? 'body' : null;
+  if (d.kind === 'vline') {
+    return Math.abs(x - v.x(d.time)) < 6 ? 'body' : null;
+  }
   if (isNote(d)) {
     const b = textBox(v, d);
     const inBox = x >= b.left - 4 && x <= b.left + b.w + 4 && y >= b.top - 4 && y <= b.top + b.h + 4;
-    if (d.kind === 'text') return inBox ? 'body' : null;
+    if (d.kind === 'text') {
+      return inBox ? 'body' : null;
+    }
     const [tx, ty] = [v.x(d.t), v.y(d.p)];
-    if (Math.hypot(x - tx, y - ty) < 8) return 'p1';
-    if (inBox) return 'p2';
+    if (Math.hypot(x - tx, y - ty) < 8) {
+      return 'p1';
+    }
+    if (inBox) {
+      return 'p2';
+    }
     return distToSegment(x, y, tx, ty, b.left + b.w / 2, b.top + b.h / 2) < 6 ? 'body' : null;
   }
-  for (const [handle, hx, hy] of handlesOf(v, d)) if (Math.hypot(x - hx, y - hy) < 8) return handle;
-  if (d.kind === 'hray') return Math.abs(y - v.y(d.price)) < 6 && x >= v.x(d.time) - 6 ? 'body' : null;
+  for (const [handle, hx, hy] of handlesOf(v, d)) {
+    if (Math.hypot(x - hx, y - hy) < 8) {
+      return handle;
+    }
+  }
+  if (d.kind === 'hray') {
+    return Math.abs(y - v.y(d.price)) < 6 && x >= v.x(d.time) - 6 ? 'body' : null;
+  }
   if (d.kind === 'avwap') {
     const line = v.vwap(d.time);
     return line && nearPath(x, y, line.x, line.y, line.from, line.to) ? 'body' : null;
   }
-  if (isThreePoint(d)) return hitThreePoint(v, d, x, y) ? 'body' : null;
+  if (isThreePoint(d)) {
+    return hitThreePoint(v, d, x, y) ? 'body' : null;
+  }
   if (d.kind === 'vprofile') {
     const b = profileBox(v, d);
     return b && x >= b.x1 && x <= b.x2 && y >= b.top && y <= b.bottom ? 'body' : null;
@@ -204,7 +242,9 @@ export function hitDrawing(v: DrawingView, d: Drawing, x: number, y: number): Ha
     const bottom = Math.max(b.yTarget, b.yStop);
     return x >= b.left && x <= b.right && y >= top && y <= bottom ? 'body' : null;
   }
-  if (!isTwoPoint(d)) return null;
+  if (!isTwoPoint(d)) {
+    return null;
+  }
   const { x1, y1, x2, y2 } = corners(v, d);
   if (d.kind === 'ellipse') {
     const [rx, ry] = [Math.abs(x2 - x1) / 2 || 1, Math.abs(y2 - y1) / 2 || 1];
@@ -280,7 +320,9 @@ export function renderDrawing(v: DrawingView, d: Drawing, state: 'normal' | 'hov
   } else if (d.kind === 'brush') {
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
-    for (let i = 0; i < d.points.length; i += 2) ctx.lineTo(v.x(d.points[i]), v.y(d.points[i + 1]));
+    for (let i = 0; i < d.points.length; i += 2) {
+      ctx.lineTo(v.x(d.points[i]), v.y(d.points[i + 1]));
+    }
     ctx.stroke();
   } else if (isThreePoint(d)) {
     renderThreePoint(v, d, color);
@@ -322,19 +364,27 @@ export function renderDrawing(v: DrawingView, d: Drawing, state: 'normal' | 'hov
     ctx.moveTo(x1, y1);
     ctx.lineTo(x2, y2);
     ctx.stroke();
-    if (d.kind === 'arrow') renderArrowHead(ctx, x1, y1, x2, y2, color, ctx.lineWidth);
+    if (d.kind === 'arrow') {
+      renderArrowHead(ctx, x1, y1, x2, y2, color, ctx.lineWidth);
+    }
   }
   ctx.setLineDash([]);
   ctx.lineCap = 'butt';
-  if (state !== 'normal') renderHandles(v, d, color);
+  if (state !== 'normal') {
+    renderHandles(v, d, color);
+  }
   ctx.lineWidth = 1;
 }
 
 function renderVwap(v: DrawingView, time: number) {
   const { ctx } = v;
   const line = v.vwap(time);
-  if (!line) return;
-  for (let i = line.from; i <= line.to; i++) ctx.lineTo(line.x(i), line.y(i));
+  if (!line) {
+    return;
+  }
+  for (let i = line.from; i <= line.to; i++) {
+    ctx.lineTo(line.x(i), line.y(i));
+  }
   ctx.stroke();
 }
 
@@ -413,12 +463,18 @@ function renderFibExt(v: DrawingView, d: ThreePoint) {
 // as a line across the range.
 function renderProfile(v: DrawingView, d: TwoPoint) {
   const b = profileBox(v, d);
-  if (!b) return;
+  if (!b) {
+    return;
+  }
   const { ctx, theme } = v;
   const { p, x1, x2 } = b;
   let max = 0;
-  for (let r = 0; r < p.up.length; r++) max = Math.max(max, p.up[r] + p.down[r]);
-  if (!(max > 0)) return;
+  for (let r = 0; r < p.up.length; r++) {
+    max = Math.max(max, p.up[r] + p.down[r]);
+  }
+  if (!(max > 0)) {
+    return;
+  }
   ctx.fillStyle = withAlpha(theme.drawing, 0.05);
   ctx.fillRect(x1, b.top, x2 - x1, b.bottom - b.top);
   const width = Math.max(20, (x2 - x1) * 0.7);
@@ -466,15 +522,22 @@ function renderRange(v: DrawingView, d: TwoPoint, color: string) {
 function renderHandles(v: DrawingView, d: Drawing, color: string) {
   const { ctx, theme } = v;
   const points: [number, number][] = handlesOf(v, d).map(([, x, y]) => [x, y]);
-  if (d.kind === 'hline') points.push([v.width / 2, v.y(d.price)]);
-  if (d.kind === 'vline') points.push([v.x(d.time), (v.top + v.bottom) / 2]);
+  if (d.kind === 'hline') {
+    points.push([v.width / 2, v.y(d.price)]);
+  }
+  if (d.kind === 'vline') {
+    points.push([v.x(d.time), (v.top + v.bottom) / 2]);
+  }
   ctx.lineWidth = 1.5;
   ctx.fillStyle = d.locked ? theme.levels : theme.background;
   ctx.strokeStyle = d.locked ? theme.levels : color;
   for (const [hx, hy] of points) {
     ctx.beginPath();
-    if (d.locked) ctx.rect(hx - 3, hy - 3, 6, 6);
-    else ctx.arc(hx, hy, 4, 0, Math.PI * 2);
+    if (d.locked) {
+      ctx.rect(hx - 3, hy - 3, 6, 6);
+    } else {
+      ctx.arc(hx, hy, 4, 0, Math.PI * 2);
+    }
     ctx.fill();
     ctx.stroke();
   }
@@ -642,22 +705,34 @@ function renderPosition(v: DrawingView, d: Position) {
   label(v, [targetText], mid, targetAbove ? b.yTarget - 23 : b.yTarget + 2, theme.up, 'center');
   label(v, [stopText], mid, targetAbove ? b.yStop + 2 : b.yStop - 23, theme.down, 'center');
   const lines = [`${long ? 'Long' : 'Short'} · R/R ${Number.isFinite(s.ratio) ? s.ratio.toFixed(2) : '—'}${qty}`];
-  if (s.riskAmount !== null) lines.push(`Risk ${s.riskAmount.toLocaleString('en-US', { maximumFractionDigits: 2 })}`);
-  if (outcome) lines.push(outcome.hit === 'target' ? 'Target hit' : 'Stop hit');
+  if (s.riskAmount !== null) {
+    lines.push(`Risk ${s.riskAmount.toLocaleString('en-US', { maximumFractionDigits: 2 })}`);
+  }
+  if (outcome) {
+    lines.push(outcome.hit === 'target' ? 'Target hit' : 'Stop hit');
+  }
   const labelY = targetAbove ? b.yEntry + 4 : b.yEntry - 8 - lines.length * 15;
   label(v, lines, mid, labelY, theme.labelBg, 'center');
 }
 
 // Where an alert bell sits for a drawing: just past its last point, above the line.
 export function bellAnchor(v: DrawingView, d: Drawing): [number, number] | null {
-  if (isPosition(d)) return [Math.min(v.width - 10, positionBox(v, d).right + 12), v.y(d.entry) - 12];
-  if (d.kind === 'hline') return [v.width - 80, v.y(d.price) - 12];
-  if (d.kind === 'hray') return [Math.min(v.width - 10, v.x(d.time) + 12), v.y(d.price) - 12];
+  if (isPosition(d)) {
+    return [Math.min(v.width - 10, positionBox(v, d).right + 12), v.y(d.entry) - 12];
+  }
+  if (d.kind === 'hline') {
+    return [v.width - 80, v.y(d.price) - 12];
+  }
+  if (d.kind === 'hray') {
+    return [Math.min(v.width - 10, v.x(d.time) + 12), v.y(d.price) - 12];
+  }
   if (isThreePoint(d)) {
     const { x1, y1 } = points3(v, d);
     return [Math.min(v.width - 10, x1 + 12), y1 - 12];
   }
-  if (!isTwoPoint(d)) return null;
+  if (!isTwoPoint(d)) {
+    return null;
+  }
   const x1 = v.x(d.t1);
   const x2 = v.x(d.t2);
   const [x, y] = x2 >= x1 ? [x2, v.y(d.p2)] : [x1, v.y(d.p1)];
@@ -687,7 +762,9 @@ function renderFib(v: DrawingView, d: TwoPoint) {
   const { x1, y1, x2, y2 } = corners(v, d);
   const [left, right] = [Math.min(x1, x2), Math.max(x1, x2)];
   FIB_LEVELS.forEach((level, k) => {
-    if (k === 0) return;
+    if (k === 0) {
+      return;
+    }
     const a = v.y(fibPrice(d, FIB_LEVELS[k - 1]));
     const b = v.y(fibPrice(d, level));
     ctx.fillStyle = withAlpha(FIB_COLORS[k], 0.08);

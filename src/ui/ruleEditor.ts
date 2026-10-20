@@ -39,7 +39,9 @@ export class RuleEditor {
 
   constructor() {
     const groups = new Map<string, IndicatorDef[]>();
-    for (const d of ruleIndicators()) groups.set(d.group, [...(groups.get(d.group) ?? []), d]);
+    for (const d of ruleIndicators()) {
+      groups.set(d.group, [...(groups.get(d.group) ?? []), d]);
+    }
     const options = [...groups]
       .map(([g, defs]) => `<optgroup label="${escapeHtml(g)}">${defs.map((d) => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join('')}</optgroup>`)
       .join('');

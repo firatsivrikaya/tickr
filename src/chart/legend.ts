@@ -69,13 +69,17 @@ export class Legend {
     this.root.addEventListener('click', (e) => {
       const button = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-act]');
       const uid = button?.closest<HTMLElement>('[data-uid]')?.dataset.uid;
-      if (!button || !uid) return;
+      if (!button || !uid) {
+        return;
+      }
       const r = button.getBoundingClientRect();
       onAction(uid, button.dataset.act as LegendAction, r.left, r.bottom + 4);
     });
     this.root.addEventListener('contextmenu', (e) => {
       const uid = (e.target as HTMLElement).closest<HTMLElement>('[data-uid]')?.dataset.uid;
-      if (!uid) return;
+      if (!uid) {
+        return;
+      }
       e.preventDefault();
       onContextMenu(uid, e.clientX, e.clientY);
     });
@@ -83,7 +87,9 @@ export class Legend {
 
   setHeader(parts: LegendText[]) {
     const key = parts.map((p) => p.text + p.color).join('|');
-    if (key === this.headerKey) return;
+    if (key === this.headerKey) {
+      return;
+    }
     this.headerKey = key;
     this.header.replaceChildren(...parts.map(span));
   }
@@ -94,10 +100,14 @@ export class Legend {
       seen.add(row.uid);
       const els = this.rows.get(row.uid) ?? this.createRow(row.uid);
       const parent = row.top === undefined ? this.stack : this.root;
-      if (els.el.parentElement !== parent) parent.appendChild(els.el);
+      if (els.el.parentElement !== parent) {
+        parent.appendChild(els.el);
+      }
       els.el.style.top = row.top === undefined ? '' : `${row.top}px`;
       const key = `${row.label}|${row.hidden}|${row.values.map((v) => v.text + v.color).join('|')}`;
-      if (key === els.key) continue;
+      if (key === els.key) {
+        continue;
+      }
       els.key = key;
       els.label.textContent = row.label;
       els.el.setAttribute('aria-label', `${row.label}${row.hidden ? ', hidden' : ''}`);
@@ -110,15 +120,21 @@ export class Legend {
       }
     }
     for (const [uid, els] of this.rows) {
-      if (seen.has(uid)) continue;
+      if (seen.has(uid)) {
+        continue;
+      }
       els.el.remove();
       this.rows.delete(uid);
     }
     let order = this.stack.firstElementChild;
     for (const row of rows) {
-      if (row.top !== undefined) continue;
+      if (row.top !== undefined) {
+        continue;
+      }
       const el = this.rows.get(row.uid)!.el;
-      if (el !== order) this.stack.insertBefore(el, order);
+      if (el !== order) {
+        this.stack.insertBefore(el, order);
+      }
       order = el.nextElementSibling;
     }
     this.renderFold();
@@ -133,7 +149,9 @@ export class Legend {
   private renderFold() {
     const count = this.stack.childElementCount;
     const key = `${count}|${this.collapsed}`;
-    if (key === this.foldKey) return;
+    if (key === this.foldKey) {
+      return;
+    }
     this.foldKey = key;
     this.fold.hidden = count === 0;
     const label = this.collapsed ? `Show indicators (${count})` : 'Hide indicators';

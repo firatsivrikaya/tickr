@@ -10,7 +10,9 @@ const API = '/api/notifiers';
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, { ...init, headers: { 'Content-Type': 'application/json' } });
   const body = (await res.json().catch(() => ({}))) as T & { error?: string };
-  if (!res.ok) throw new Error(body.error ?? `The server answered ${res.status}.`);
+  if (!res.ok) {
+    throw new Error(body.error ?? `The server answered ${res.status}.`);
+  }
   return body;
 }
 
@@ -40,13 +42,18 @@ export class NotifiersDialog {
       const target = e.target as HTMLElement;
       const id = target.closest<HTMLElement>('li[data-id]')?.dataset.id;
       const act = target.closest<HTMLElement>('[data-act]')?.dataset.act;
-      if (id && act === 'test') void this.test(id, target.closest('li')!);
-      else if (id && act === 'remove') void this.run(() => call(`${API}/${id}`, { method: 'DELETE' }));
+      if (id && act === 'test') {
+        void this.test(id, target.closest('li')!);
+      } else if (id && act === 'remove') {
+        void this.run(() => call(`${API}/${id}`, { method: 'DELETE' }));
+      }
     });
     this.list.addEventListener('change', (e) => {
       const box = e.target as HTMLInputElement;
       const id = box.closest<HTMLElement>('li[data-id]')?.dataset.id;
-      if (id) void this.run(() => call(`${API}/${id}`, { method: 'PATCH', body: JSON.stringify({ enabled: box.checked }) }));
+      if (id) {
+        void this.run(() => call(`${API}/${id}`, { method: 'PATCH', body: JSON.stringify({ enabled: box.checked }) }));
+      }
     });
   }
 
@@ -59,7 +66,9 @@ export class NotifiersDialog {
   }
 
   private showKind() {
-    for (const el of this.add.querySelectorAll<HTMLElement>('[data-kind]')) el.hidden = el.dataset.kind !== this.kind.value;
+    for (const el of this.add.querySelectorAll<HTMLElement>('[data-kind]')) {
+      el.hidden = el.dataset.kind !== this.kind.value;
+    }
   }
 
   private fail(e: unknown) {
@@ -125,9 +134,15 @@ export class NotifiersDialog {
     const f = new FormData(this.form);
     const v = (name: string) => String(f.get(name) ?? '').trim();
     const kind = this.kind.value;
-    if (kind === 'telegram') return { kind, token: v('tgToken'), chatId: v('tgChat') };
-    if (kind === 'discord') return { kind, url: v('dcUrl') };
-    if (kind === 'ntfy') return { kind, topic: v('ntfyTopic'), url: v('ntfyUrl'), token: v('ntfyToken') };
+    if (kind === 'telegram') {
+      return { kind, token: v('tgToken'), chatId: v('tgChat') };
+    }
+    if (kind === 'discord') {
+      return { kind, url: v('dcUrl') };
+    }
+    if (kind === 'ntfy') {
+      return { kind, topic: v('ntfyTopic'), url: v('ntfyUrl'), token: v('ntfyToken') };
+    }
     return { kind, url: v('hookUrl') };
   }
 

@@ -19,7 +19,9 @@ describe('formulas', () => {
   });
 
   it('refuses what isn’t a formula', () => {
-    for (const bad of ['BTCUSDT', '2*3', 'A/', '(A+B', 'A+B)', 'A++B', 'A/B/C/D/E/F/G/H', '']) expect(parseFormula(bad)).toBeNull();
+    for (const bad of ['BTCUSDT', '2*3', 'A/', '(A+B', 'A+B)', 'A++B', 'A/B/C/D/E/F/G/H', '']) {
+      expect(parseFormula(bad)).toBeNull();
+    }
   });
 
   it('round-trips through a symbol id that shows without exchanges', () => {

@@ -392,14 +392,22 @@ function slopeColored(k: Kernel): Study {
 }
 
 function flipMarkers(prevDir: number, dir: number, price: number): BarMarker[] | undefined {
-  if (prevDir === -1 && dir === 1) return [{ price, position: 'below', color: UP, text: 'Buy' }];
-  if (prevDir === 1 && dir === -1) return [{ price, position: 'above', color: DOWN, text: 'Sell' }];
+  if (prevDir === -1 && dir === 1) {
+    return [{ price, position: 'below', color: UP, text: 'Buy' }];
+  }
+  if (prevDir === 1 && dir === -1) {
+    return [{ price, position: 'above', color: DOWN, text: 'Sell' }];
+  }
   return undefined;
 }
 
 function pivotSession(ctx: ComputeContext) {
-  if (ctx.intervalMs < DAY_MS) return ctx.sessionOf;
-  if (ctx.intervalMs < 7 * DAY_MS) return (t: number) => Math.floor((t + 3 * DAY_MS) / (7 * DAY_MS));
+  if (ctx.intervalMs < DAY_MS) {
+    return ctx.sessionOf;
+  }
+  if (ctx.intervalMs < 7 * DAY_MS) {
+    return (t: number) => Math.floor((t + 3 * DAY_MS) / (7 * DAY_MS));
+  }
   return (t: number) => {
     const d = new Date(t);
     return d.getUTCFullYear() * 12 + d.getUTCMonth();
@@ -616,11 +624,17 @@ const TREND_AND_BANDS: IndicatorDef[] = [
           const a = p.mult * atr.step(c, commit);
           let long = hh.step(c.high, commit) - a;
           let short = ll.step(c.low, commit) + a;
-          if (!Number.isNaN(longStop) && prevClose > longStop) long = Math.max(long, longStop);
-          if (!Number.isNaN(shortStop) && prevClose < shortStop) short = Math.min(short, shortStop);
+          if (!Number.isNaN(longStop) && prevClose > longStop) {
+            long = Math.max(long, longStop);
+          }
+          if (!Number.isNaN(shortStop) && prevClose < shortStop) {
+            short = Math.min(short, shortStop);
+          }
           const d = c.close > shortStop ? 1 : c.close < longStop ? -1 : dir;
           const markers = flipMarkers(dir, d, d === 1 ? long : short);
-          if (commit) [longStop, shortStop, dir, prevClose] = [long, short, d, c.close];
+          if (commit) {
+            [longStop, shortStop, dir, prevClose] = [long, short, d, c.close];
+          }
           return { values: [d === 1 ? long : NaN, d === -1 ? short : NaN], markers: Number.isNaN(a) ? undefined : markers };
         },
       };
@@ -720,7 +734,9 @@ const TREND_AND_BANDS: IndicatorDef[] = [
           const fresh = s !== session;
           const nextPv = (fresh ? 0 : pv) + hlc3(c) * c.volume;
           const nextVol = (fresh ? 0 : vol) + c.volume;
-          if (commit) [session, pv, vol] = [s, nextPv, nextVol];
+          if (commit) {
+            [session, pv, vol] = [s, nextPv, nextVol];
+          }
           return { values: [nextVol > 0 ? nextPv / nextVol : hlc3(c)] };
         },
       };
@@ -991,13 +1007,17 @@ const MOMENTUM: IndicatorDef[] = [
         step(c, commit) {
           const h = hh.step(hl2(c), commit);
           const l = ll.step(hl2(c), commit);
-          if (Number.isNaN(h)) return { values: [NaN, NaN] };
+          if (Number.isNaN(h)) {
+            return { values: [NaN, NaN] };
+          }
           const pos = h === l ? 0 : (hl2(c) - l) / (h - l) - 0.5;
           const raw = 0.66 * pos + 0.67 * value;
           const v = raw > 0.99 ? 0.999 : raw < -0.99 ? -0.999 : raw;
           const f = 0.5 * Math.log((1 + v) / (1 - v)) + 0.5 * (Number.isNaN(fish) ? 0 : fish);
           const trigger = fish;
-          if (commit) [value, fish] = [v, f];
+          if (commit) {
+            [value, fish] = [v, f];
+          }
           return { values: [f, trigger] };
         },
       };
@@ -1360,7 +1380,9 @@ const LEVELS: IndicatorDef[] = [
       let index = 0;
       return {
         step(c, commit) {
-          if (!commit) return { values: [] };
+          if (!commit) {
+            return { values: [] };
+          }
           const h = highs.step(c.high, true);
           const l = lows.step(c.low, true);
           if (Number.isNaN(h) && Number.isNaN(l)) {
@@ -1399,11 +1421,15 @@ const LEVELS: IndicatorDef[] = [
       return {
         step(c, commit) {
           const hits = patterns.step(c, commit);
-          if (!hits.length) return { values: [] };
+          if (!hits.length) {
+            return { values: [] };
+          }
           const bull = hits.filter((h) => h.side === 1).map((h) => h.name);
           const other = hits.filter((h) => h.side !== 1);
           const markers: BarMarker[] = [];
-          if (bull.length) markers.push({ price: c.low, position: 'below', color: UP, text: bull.join(' · ') });
+          if (bull.length) {
+            markers.push({ price: c.low, position: 'below', color: UP, text: bull.join(' · ') });
+          }
           if (other.length) {
             const color = other.some((h) => h.side === -1) ? DOWN : NEUTRAL;
             markers.push({ price: c.high, position: 'above', color, text: other.map((h) => h.name).join(' · ') });
@@ -1438,7 +1464,9 @@ const LEVELS: IndicatorDef[] = [
           const points = zz.points().slice(-SWINGS_DRAWN);
           const lines = points.slice(1).map((b, k) => ({ shape: swingLine(points[k], b, 'solid') }));
           const last = points[points.length - 1];
-          if (p.extend && last && zz.tip && zz.tip.index > last.index) lines.push({ shape: swingLine(last, zz.tip, 'dashed') });
+          if (p.extend && last && zz.tip && zz.tip.index > last.index) {
+            lines.push({ shape: swingLine(last, zz.tip, 'dashed') });
+          }
           const labels = p.labels
             ? points.map((b, k) => ({ shape: swingLabel(b, k > 0 ? points[k - 1] : null) }))
             : [];
@@ -1469,7 +1497,9 @@ const LEVELS: IndicatorDef[] = [
         },
         drawings: () => {
           const points = zz.points();
-          if (points.length < 2) return { lines: [], labels: [], boxes: [], tables: [] };
+          if (points.length < 2) {
+            return { lines: [], labels: [], boxes: [], tables: [] };
+          }
           const [from, to] = points.slice(-2);
           const [zero, one] = p.reverse ? [from.price, to.price] : [to.price, from.price];
           const levels = FIB_LEVELS.map(([level, color]) => ({ level, color, price: zero + (one - zero) * level }));
@@ -1500,7 +1530,9 @@ const LEVELS: IndicatorDef[] = [
       const pivots = new FloorPivots(pivotSession(ctx));
       return {
         step(c, commit) {
-          if (!pivots.step(c, commit)) return EMPTY_LEVELS;
+          if (!pivots.step(c, commit)) {
+            return EMPTY_LEVELS;
+          }
           const v = pivots.levels;
           return { values: [v.r3, v.r2, v.r1, v.p, v.s1, v.s2, v.s3] };
         },
@@ -1519,7 +1551,9 @@ function derivativeStudy(kind: DerivativeKind, ctx: ComputeContext, bar: (v: num
       const close = c.time + ctx.intervalMs;
       let i = next;
       let v = last;
-      while (i < points.length && points[i].time <= close) v = points[i++].value;
+      while (i < points.length && points[i].time <= close) {
+        v = points[i++].value;
+      }
       if (commit) {
         next = i;
         last = v;
@@ -1598,9 +1632,13 @@ function averageOf(type: number, length: number): (x: number, volume: number, co
 // oscillator's line (with Bollinger Bands around it if asked), and an offset that shifts every line by bars.
 function withCommonInputs(def: IndicatorDef): IndicatorDef {
   const plots = seriesOf(def, defaultParams(def)).length > 0 && !def.profile;
-  if (def.priceSource === undefined && !def.smoothing && !plots) return def;
+  if (def.priceSource === undefined && !def.smoothing && !plots) {
+    return def;
+  }
   const inputs: Input[] = [...def.inputs];
-  if (def.priceSource !== undefined) inputs.push({ key: 'source', label: 'Source', value: def.priceSource, options: SOURCES.map(([l]) => l) });
+  if (def.priceSource !== undefined) {
+    inputs.push({ key: 'source', label: 'Source', value: def.priceSource, options: SOURCES.map(([l]) => l) });
+  }
   if (def.smoothing) {
     inputs.push(
       { key: 'maType', label: 'Smoothing', value: 0, options: MA_TYPES },
@@ -1608,7 +1646,9 @@ function withCommonInputs(def: IndicatorDef): IndicatorDef {
       num('maMult', 'Smoothing BB StdDev', 2, 0.1),
     );
   }
-  if (plots) inputs.push({ key: 'shift', label: 'Offset', value: 0, min: -500, max: 500, step: 1 });
+  if (plots) {
+    inputs.push({ key: 'shift', label: 'Offset', value: 0, min: -500, max: 500, step: 1 });
+  }
   return {
     ...def,
     inputs,
@@ -1617,7 +1657,9 @@ function withCommonInputs(def: IndicatorDef): IndicatorDef {
       let out = seriesOf(def, p);
       if (def.smoothing && p.maType) {
         out = [...out, { label: 'Smoothing', color: SMOOTHING }];
-        if (p.maType === 2) out.push({ label: 'Upper band', color: '#7d8796' }, { label: 'Lower band', color: '#7d8796' });
+        if (p.maType === 2) {
+          out.push({ label: 'Upper band', color: '#7d8796' }, { label: 'Lower band', color: '#7d8796' });
+        }
       }
       return p.shift ? out.map((s) => ({ ...s, offset: (s.offset ?? 0) + p.shift })) : out;
     },
@@ -1626,7 +1668,9 @@ function withCommonInputs(def: IndicatorDef): IndicatorDef {
       const pick = def.priceSource !== undefined && p.source !== 0 ? SOURCES[p.source]?.[1] : undefined;
       const average = def.smoothing && p.maType ? averageOf(p.maType, p.maLength) : null;
       const deviation = def.smoothing && p.maType === 2 ? new Stdev(p.maLength) : null;
-      if (!pick && !average) return inner;
+      if (!pick && !average) {
+        return inner;
+      }
       const scratch: Candle = { time: 0, open: 0, high: 0, low: 0, close: 0, volume: 0 };
       const step = (c: Candle, commit: boolean): StudyBar => {
         if (pick) {
@@ -1634,7 +1678,9 @@ function withCommonInputs(def: IndicatorDef): IndicatorDef {
           scratch.close = pick(c);
         }
         const bar = inner.step(pick ? scratch : c, commit);
-        if (!average) return bar;
+        if (!average) {
+          return bar;
+        }
         const v = bar.values[0];
         const m = average(v, c.volume, commit);
         const d = deviation ? p.maMult * deviation.step(v, commit) : NaN;

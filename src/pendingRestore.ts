@@ -14,7 +14,9 @@ export interface PendingRestore {
 export function takePendingRestore(storage: Storage): PendingRestore | null {
   const raw = storage.getItem(PENDING_KEY);
   storage.removeItem(PENDING_KEY);
-  if (!raw) return null;
+  if (!raw) {
+    return null;
+  }
   try {
     return JSON.parse(raw) as PendingRestore;
   } catch {

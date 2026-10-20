@@ -41,7 +41,9 @@ export class ServerStream {
     this.schedule();
     let released = false;
     return () => {
-      if (released) return;
+      if (released) {
+        return;
+      }
       released = true;
       this.counts[flag]--;
       this.schedule();
@@ -50,16 +52,23 @@ export class ServerStream {
 
   want(kind: Kind, symbols: string[]) {
     const counts = this.counts[kind];
-    for (const s of symbols) counts.set(s, (counts.get(s) ?? 0) + 1);
+    for (const s of symbols) {
+      counts.set(s, (counts.get(s) ?? 0) + 1);
+    }
     this.schedule();
     let released = false;
     return () => {
-      if (released) return;
+      if (released) {
+        return;
+      }
       released = true;
       for (const s of symbols) {
         const n = (counts.get(s) ?? 1) - 1;
-        if (n > 0) counts.set(s, n);
-        else counts.delete(s);
+        if (n > 0) {
+          counts.set(s, n);
+        } else {
+          counts.delete(s);
+        }
       }
       this.schedule();
     };
@@ -84,7 +93,9 @@ export class ServerStream {
 
   private readonly dispatch = (e: Event) => {
     const data = JSON.parse((e as MessageEvent<string>).data) as never;
-    for (const handler of this.handlers.get(e.type) ?? []) handler(data);
+    for (const handler of this.handlers.get(e.type) ?? []) {
+      handler(data);
+    }
   };
 
   private schedule() {
@@ -94,23 +105,35 @@ export class ServerStream {
 
   private reconnect() {
     const params = new URLSearchParams();
-    if (this.counts.alerts > 0) params.set('alerts', '1');
-    if (this.counts.paper > 0) params.set('paper', '1');
+    if (this.counts.alerts > 0) {
+      params.set('alerts', '1');
+    }
+    if (this.counts.paper > 0) {
+      params.set('paper', '1');
+    }
     for (const kind of ['chart', 'watch', 'index'] as const) {
       const symbols = [...this.counts[kind].keys()].sort();
-      if (symbols.length) params.set(kind, symbols.join(','));
+      if (symbols.length) {
+        params.set(kind, symbols.join(','));
+      }
     }
     const query = params.toString();
-    if (query === this.query) return;
+    if (query === this.query) {
+      return;
+    }
     this.query = query;
     const previous = this.source;
     this.source = null;
     if (query) {
       const source = this.create(`${this.url}?${query}`);
-      for (const event of this.handlers.keys()) source.addEventListener(event, this.dispatch);
+      for (const event of this.handlers.keys()) {
+        source.addEventListener(event, this.dispatch);
+      }
       // A deliberate switch keeps reporting "open" until the new stream answers, so changing symbols doesn't flash
       // a connection warning; only real failures surface.
-      if (this.state !== 'open') this.setState('connecting');
+      if (this.state !== 'open') {
+        this.setState('connecting');
+      }
       source.onopen = () => this.setState('open');
       source.onerror = () => this.setState(source.readyState === 2 ? 'closed' : 'connecting');
       this.source = source;
@@ -121,9 +144,13 @@ export class ServerStream {
   }
 
   private setState(state: ConnectionState) {
-    if (state === this.state) return;
+    if (state === this.state) {
+      return;
+    }
     this.state = state;
-    for (const listener of this.states) listener(state);
+    for (const listener of this.states) {
+      listener(state);
+    }
   }
 }
 
