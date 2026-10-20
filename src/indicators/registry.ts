@@ -274,6 +274,8 @@ export interface IndicatorDef {
   series: SeriesStyle[] | ((p: Params) => SeriesStyle[]);
   range?: [number, number];
   levels?: number[];
+  // Oversold and overbought: the pane shades the band between them and the first line's swings past them.
+  zone?: [number, number];
   fills?: Fill[];
   // Hidden series whose per-bar colours recolour the price bars, or shade the pane behind the indicator.
   barColors?: number;
@@ -761,7 +763,7 @@ const MOMENTUM: IndicatorDef[] = [
     (p) => `RSI ${p.length}`,
     [{ label: 'RSI', color: '#a78bfa' }],
     (p) => closeStudy(new K.Rsi(p.length)),
-    { priceSource: 0, smoothing: true, range: [0, 100], levels: [30, 70] },
+    { priceSource: 0, smoothing: true, range: [0, 100], levels: [30, 70], zone: [30, 70] },
   ),
   oscillator(
     'macd',
@@ -818,7 +820,7 @@ const MOMENTUM: IndicatorDef[] = [
         },
       };
     },
-    { range: [0, 100], levels: [20, 80] },
+    { range: [0, 100], levels: [20, 80], zone: [20, 80] },
   ),
   oscillator(
     'stochrsi',
@@ -841,7 +843,7 @@ const MOMENTUM: IndicatorDef[] = [
         },
       };
     },
-    { priceSource: 0, range: [0, 100], levels: [20, 80] },
+    { priceSource: 0, range: [0, 100], levels: [20, 80], zone: [20, 80] },
   ),
   oscillator(
     'cci',
@@ -873,7 +875,7 @@ const MOMENTUM: IndicatorDef[] = [
       const st = new K.Stoch(p.length);
       return { step: (c, commit) => ({ values: [st.stepBar(c.close, c.high, c.low, commit) - 100] }) };
     },
-    { range: [-100, 0], levels: [-80, -20] },
+    { range: [-100, 0], levels: [-80, -20], zone: [-80, -20] },
   ),
   oscillator(
     'ao',
@@ -1251,6 +1253,7 @@ const VOLUME: IndicatorDef[] = [
     series: [{ label: 'MFI', color: '#a78bfa' }],
     range: [0, 100],
     levels: [20, 80],
+    zone: [20, 80],
     create: (p) => {
       const prev = new K.Prev();
       const pos = new K.Sum(p.length);

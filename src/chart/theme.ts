@@ -18,6 +18,7 @@ export interface Theme {
   drawing: string;
   drawingSelected: string;
   levels: string;
+  zone: string;
   alert: string;
   preMarket: string;
   postMarket: string;
@@ -44,6 +45,7 @@ export const darkTheme: Theme = {
   drawing: '#4c8dff',
   drawingSelected: '#f0b429',
   levels: 'rgba(160, 174, 192, 0.35)',
+  zone: 'rgba(126, 87, 194, 0.12)',
   alert: '#f29b2e',
   preMarket: '#ff9800',
   postMarket: '#2962ff',
@@ -70,6 +72,7 @@ export const lightTheme: Theme = {
   drawing: '#2563eb',
   drawingSelected: '#d97706',
   levels: 'rgba(42, 49, 64, 0.3)',
+  zone: 'rgba(126, 87, 194, 0.08)',
   alert: '#d97706',
   preMarket: '#ff9800',
   postMarket: '#2962ff',

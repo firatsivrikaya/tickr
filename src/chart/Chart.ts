@@ -2221,6 +2221,10 @@ export class Chart {
       }
     }
 
+    if (def.zone && series[0] && !this.styleOf(active, 0).hidden) {
+      this.drawZone(series[0], def.zone, scale);
+    }
+
     if (def.levels) {
       ctx.strokeStyle = this.theme.levels;
       ctx.setLineDash([4, 4]);
@@ -2605,6 +2609,57 @@ export class Chart {
       ctx.fill(path);
     }
     ctx.globalAlpha = 1;
+  }
+
+  // The band between oversold and overbought, and the line's swings past either level filled, deepest at the extremes.
+  private drawZone(s: RunnerSeries, [oversold, overbought]: [number, number], scale: PriceScale) {
+    const { ctx, time, theme } = this;
+    const yLow = scale.y(oversold);
+    const yHigh = scale.y(overbought);
+    const top = scale.top;
+    const bottom = scale.top + scale.height;
+    ctx.fillStyle = theme.zone;
+    ctx.fillRect(0, yHigh, this.plotW, yLow - yHigh);
+
+    const off = s.offset ?? 0;
+    const [from, to] = this.seriesRange(off);
+    const v = s.values;
+    const above = new Path2D();
+    const below = new Path2D();
+    this.eachRun(
+      from,
+      to,
+      (i) => (Number.isFinite(v[i]) && Number.isFinite(v[i + 1]) ? above : null),
+      (_, start, end) => {
+        above.moveTo(time.x(start + off), yHigh);
+        below.moveTo(time.x(start + off), yLow);
+        for (let i = start; i <= end; i++) {
+          const y = scale.y(v[i]);
+          above.lineTo(time.x(i + off), y);
+          below.lineTo(time.x(i + off), y);
+        }
+        above.lineTo(time.x(end + off), yHigh);
+        below.lineTo(time.x(end + off), yLow);
+      },
+    );
+    for (const [path, level, edge, color] of [
+      [above, yHigh, top, theme.up],
+      [below, yLow, bottom, theme.down],
+    ] as const) {
+      if (level <= top || level >= bottom) {
+        continue;
+      }
+      const gradient = ctx.createLinearGradient(0, level, 0, edge);
+      gradient.addColorStop(0, withAlpha(color, 0.2));
+      gradient.addColorStop(1, withAlpha(color, 0.7));
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, Math.min(level, edge), this.plotW, Math.abs(edge - level));
+      ctx.clip();
+      ctx.fillStyle = gradient;
+      ctx.fill(path);
+      ctx.restore();
+    }
   }
 
   private drawDots(s: RunnerSeries, scale: PriceScale, override: string | undefined) {
