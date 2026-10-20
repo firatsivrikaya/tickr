@@ -84,6 +84,18 @@ describe('scripts in a worker', () => {
     });
   }
 
+  it("reads dates on the exchange's clock in the worker too", () => {
+    const source = '//@version=6\nindicator("h")\nplot(hour(time))';
+    const compiled = compile(source);
+    if (!compiled.ok) {
+      throw new Error('compile failed');
+    }
+    const def = { ...compiled.script.def('script:h'), source };
+    const remote = new WorkerRunner(def, {}, { ...ctx, zone: 'new-york' }, () => {}, syncChannel());
+    remote.begin([{ time: Date.UTC(2026, 9, 19, 13), open: 1, high: 1, low: 1, close: 1, volume: 1 }]);
+    expect(remote.series[0].values[0]).toBe(9);
+  });
+
   it('keeps only the newest tick while the worker is busy, and ignores answers from before a restart', () => {
     const script = BUNDLED_SCRIPTS.find((s) => s.id === 'supertrend')!;
     const compiled = compile(script.source);

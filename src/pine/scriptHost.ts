@@ -72,7 +72,7 @@ export class ScriptHost {
         return null;
       }
       const def = compiled.script.def(msg.id);
-      const ctx = { intervalMs: msg.intervalMs, sessionOf: msg.zone === 'new-york' ? newYorkDay : utcDay };
+      const ctx = { intervalMs: msg.intervalMs, sessionOf: msg.zone === 'new-york' ? newYorkDay : utcDay, zone: msg.zone };
       this.studies.set(msg.key, { runner: new StudyRunner(def, msg.params, ctx), markers: 0 });
       return null;
     }
