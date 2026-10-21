@@ -13,7 +13,10 @@ Agreed next steps, in order. Tick them off here as they land.
   nothing measurable.
 - [x] **Reopen instantly:** the open charts are saved to IndexedDB and paint from there on the next visit (~85 ms, or
   ~430 ms instead of ~710 ms at 4× CPU), then catch up from the network.
-- [ ] **Startup bundle:** lazy-load more of the 100 KB. Worth ~10–30 ms on a slow laptop, so mainly headroom.
+- [x] **Startup bundle:** 95.8 → 94.8 KB. The order book heatmap and liquidation bubbles load when turned on, and
+  the anchored VWAP and text editor moved into the drawing chunk. What's left is the chart engine (22 KB), main.ts
+  (18 KB) and the indicator catalog (11 KB, in use as soon as a chart has an indicator); splitting those would be a
+  large refactor for ~10–30 ms on a slow laptop, so it waits until the budget is needed.
 - [ ] **Symbol switches:** watchlist and interval hover and a background warm-up already prefetch into memory;
   check what is still slow and whether recent symbols should be saved as well.
 - [ ] **TradingView parity:** compare chart types (Heikin Ashi, Renko…) and drawing tools.

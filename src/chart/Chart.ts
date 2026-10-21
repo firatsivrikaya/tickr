@@ -48,10 +48,8 @@ import {
   type Tool,
   type TwoPoint,
 } from './drawings';
-import { AnchoredVwap } from './avwap';
 import { History } from './history';
 import { LOCAL_ZONE, type TimeZone } from './timeZone';
-import { editText } from './textEditor';
 import { TouchGestures } from './touch';
 import { Legend, type LegendAction, type LegendRow, type LegendText } from './legend';
 import {
@@ -71,8 +69,8 @@ import { alignCloses, mergeCandle } from './compare';
 import type { BarBuilder } from './priceBars';
 import { heikinAshi } from './transforms';
 import { darkTheme, type Theme } from './theme';
-import { drawLiquidations, type Liquidations } from './liquidations';
-import { drawBookHeat, type BookHeat } from './bookHeat';
+import type { Liquidations } from './liquidations';
+import type { BookHeat } from './bookHeat';
 import { mergeIntrabar } from '../indicators/intrabars';
 import { FONT, FONT_BOLD, FONT_FAMILY } from './fonts';
 
@@ -99,13 +97,17 @@ export const BOXED = new Set<ChartType>(['renko', 'range', 'kagi', 'pnf']);
 // Loaded the first time a chart switches to one of the BUILT types, which few charts use.
 let priceBars: typeof import('./priceBars') | null = null;
 // Drawing and hit-testing drawings, loaded with the first drawing or tool on any chart.
-let kit: typeof import('./drawingRender') | null = null;
+type DrawingKit = typeof import('./drawingRender');
+let kit: DrawingKit | null = null;
 let kitLoad: Promise<unknown> | null = null;
 // Drawing the boxes, lines, labels and tables of scripts, loaded with the first indicator that has any.
 let scriptKit: typeof import('./scriptRender') | null = null;
 let scriptKitLoad: Promise<unknown> | null = null;
 // The footprint renderer, loaded the first time a chart shows one.
 let footprintKit: typeof import('./footprint') | null = null;
+// The order book heatmap's and liquidation bubbles' renderers, loaded the first time a chart shows them.
+let bookHeatKit: typeof import('./bookHeat') | null = null;
+let liquidationsKit: typeof import('./liquidations') | null = null;
 // Bars can widen further for footprints, whose rows need room for two numbers each.
 const MAX_SPACING = 80;
 const FOOTPRINT_MAX_SPACING = 240;
@@ -365,7 +367,7 @@ export class Chart {
   // A channel or three-point drawing being placed: 1 while its second point follows the pointer, 2 for the third.
   private draftStage = 0;
   // Anchored VWAPs by anchor time, so live ticks only extend them.
-  private readonly vwaps = new Map<number, AnchoredVwap>();
+  private readonly vwaps = new Map<number, InstanceType<DrawingKit['AnchoredVwap']>>();
   private lastTouch = -Infinity;
   private menuFromTouch = false;
   private readonly touch = new TouchGestures({
@@ -1002,12 +1004,24 @@ export class Chart {
   // Resting order book size by price and bar, drawn behind the candles; null to draw none.
   setBookHeat(heat: BookHeat | null) {
     this.bookHeat = heat;
+    if (heat && !bookHeatKit) {
+      void import('./bookHeat').then((m) => {
+        bookHeatKit = m;
+        this.invalidate();
+      }, () => {});
+    }
     this.invalidate();
   }
 
   // Dollars liquidated per bar, drawn as bubbles; null to draw none.
   setLiquidations(liquidations: Liquidations | null) {
     this.liquidations = liquidations;
+    if (liquidations && !liquidationsKit) {
+      void import('./liquidations').then((m) => {
+        liquidationsKit = m;
+        this.invalidate();
+      }, () => {});
+    }
     this.invalidate();
   }
 
@@ -1505,7 +1519,7 @@ export class Chart {
       return;
     }
     const b = k.textBox(this.drawingView(), d);
-    void this.editor(d, b, d.text).then((text) => {
+    void this.editor(k, d, b, d.text).then((text) => {
       if (text === null || text === d.text) {
         return;
       }
@@ -1857,8 +1871,8 @@ export class Chart {
       for (const o of this.overlays) {
         this.drawBackgrounds(o, this.main, from, to);
       }
-      if (this.bookHeat && !BUILT.has(this.chartType)) {
-        drawBookHeat(ctx, this.bookHeat, this.candles, from, to, this.time, this.main, this.plotW);
+      if (this.bookHeat && bookHeatKit && !BUILT.has(this.chartType)) {
+        bookHeatKit.drawBookHeat(ctx, this.bookHeat, this.candles, from, to, this.time, this.main, this.plotW);
       }
       if (this.showVolume && !this.footprintShown()) {
         this.drawVolume(from, to);
@@ -1872,8 +1886,8 @@ export class Chart {
       this.drawAlertLines();
       this.drawTradeLines();
       this.drawEvents(from, to);
-      if (this.liquidations && !BUILT.has(this.chartType)) {
-        drawLiquidations(ctx, this.liquidations, this.candles, from, to, this.time, this.main, theme);
+      if (this.liquidations && liquidationsKit && !BUILT.has(this.chartType)) {
+        liquidationsKit.drawLiquidations(ctx, this.liquidations, this.candles, from, to, this.time, this.main, theme);
       }
       this.drawDrawings();
     });
@@ -3050,7 +3064,7 @@ export class Chart {
   private vwapLine(time: number) {
     const candles = this.candles;
     const start = this.firstBarAt(time);
-    if (start >= candles.length) {
+    if (start >= candles.length || !kit) {
       return null;
     }
     let vwap = this.vwaps.get(time);
@@ -3058,7 +3072,7 @@ export class Chart {
       if (this.vwaps.size > this.drawings.length + 8) {
         this.vwaps.clear();
       }
-      vwap = new AnchoredVwap(start);
+      vwap = new kit.AnchoredVwap(start);
       this.vwaps.set(time, vwap);
     }
     vwap.update(candles);
@@ -3717,11 +3731,11 @@ export class Chart {
     this.finishDraft();
   }
 
-  private editor(d: Note, b: { left: number; top: number }, text: string) {
+  private editor(k: DrawingKit, d: Note, b: { left: number; top: number }, text: string) {
     const color = colorOf(this.theme, d);
     return d.kind === 'callout'
-      ? editText(this.container, b.left, b.top, text, textFont(d), inkOn(color), color)
-      : editText(this.container, b.left, b.top, text, textFont(d), color);
+      ? k.editText(this.container, b.left, b.top, text, textFont(d), inkOn(color), color)
+      : k.editText(this.container, b.left, b.top, text, textFont(d), color);
   }
 
   // A callout's bubble starts up and to the right of the point it describes.
@@ -3744,7 +3758,7 @@ export class Chart {
       return;
     }
     const b = k.textBox(this.drawingView(), note);
-    void this.editor(note, b, '').then((text) => {
+    void this.editor(k, note, b, '').then((text) => {
       if (!text?.trim()) {
         return;
       }
