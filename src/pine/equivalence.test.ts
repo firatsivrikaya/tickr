@@ -72,11 +72,13 @@ const SUPERTREND = `//@version=5
 indicator("SuperTrend", overlay=true)
 atrPeriod = input.int(10, "ATR length")
 factor = input.float(3.0, "Multiplier", step=0.1)
+labels = input.bool(false, "Buy and sell labels")
 [st, direction] = ta.supertrend(factor, atrPeriod)
 plot(direction < 0 ? st : na, "Up", color=#26b67f, style=plot.style_linebr)
 plot(direction > 0 ? st : na, "Down", color=#ef4f5f, style=plot.style_linebr)
-plotshape(direction < 0 and direction[1] > 0 ? st : na, "Buy", shape.labelup, location.absolute, #26b67f, text="Buy")
-plotshape(direction > 0 and direction[1] < 0 ? st : na, "Sell", shape.labeldown, location.absolute, #ef4f5f, text="Sell")
+plot(barstate.isfirst ? na : (open + close) / 2, "Body middle", display=display.none)
+plotshape(labels and direction < 0 and direction[1] > 0 ? st : na, "Buy", shape.labelup, location.absolute, #26b67f, text="Buy")
+plotshape(labels and direction > 0 and direction[1] < 0 ? st : na, "Sell", shape.labeldown, location.absolute, #ef4f5f, text="Sell")
 `;
 
 // Written out by hand: ATR bands that only tighten until price closes through them, and a trend that flips
@@ -85,6 +87,7 @@ const SUPERTREND_MANUAL = `//@version=5
 indicator("Manual SuperTrend", overlay=true)
 atrPeriod = input.int(10, "ATR length")
 factor = input.float(3.0, "Multiplier")
+labels = input.bool(false, "Buy and sell labels")
 atr = ta.atr(atrPeriod)
 var float upper = na
 var float lower = na
@@ -103,8 +106,9 @@ dir = na(atr) ? 0 : trend
 line = dir == 1 ? lower : upper
 plot(dir == 1 ? line : na, "Up", color=#26b67f)
 plot(dir == -1 ? line : na, "Down", color=#ef4f5f)
-plotshape(dir[1] == -1 and dir == 1 ? line : na, "Buy", shape.labelup, location.absolute, #26b67f, text="Buy")
-plotshape(dir[1] == 1 and dir == -1 ? line : na, "Sell", shape.labeldown, location.absolute, #ef4f5f, text="Sell")
+plot(barstate.isfirst ? na : (open + close) / 2, "Body middle", display=display.none)
+plotshape(labels and dir[1] == -1 and dir == 1 ? line : na, "Buy", shape.labelup, location.absolute, #26b67f, text="Buy")
+plotshape(labels and dir[1] == 1 and dir == -1 ? line : na, "Sell", shape.labeldown, location.absolute, #ef4f5f, text="Sell")
 `;
 
 const CASES: [string, string, string, number[]?][] = [
@@ -133,8 +137,10 @@ describe.each(datasets)('Pine scripts match the built-in indicators on $name', (
   it.each(CASES)('%s: %s', (id, _, source) => {
     const builtin = indicatorById(id) as IndicatorDef;
     const ours = script(source).def(`script-${id}`);
-    const expected = new StudyRunner(builtin, defaultParams(builtin), context);
-    const actual = new StudyRunner(ours, defaultParams(ours), context);
+    // SuperTrend's Buy and sell labels are off by default, as on TradingView; they're switched on to compare them.
+    const labels = id === 'supertrend';
+    const expected = new StudyRunner(builtin, { ...defaultParams(builtin), ...(labels && { labels: 1 }) }, context);
+    const actual = new StudyRunner(ours, { ...defaultParams(ours), ...(labels && { i2: 1 }) }, context);
     expected.reset(candles);
     actual.reset(candles);
 

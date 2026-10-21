@@ -90,7 +90,7 @@ describe('realistic scripts', () => {
     const def = script(TREND_SIGNALS).def('signals');
     const r = run(def, candles);
     const builtin = indicatorById('supertrend') as IndicatorDef;
-    const reference = run(builtin, candles, defaultParams(builtin));
+    const reference = run(builtin, candles, { ...defaultParams(builtin), labels: 1 });
     expect(r.series[0].values).toEqual(reference.series[0].values);
     expect(r.series[1].values).toEqual(reference.series[1].values);
 

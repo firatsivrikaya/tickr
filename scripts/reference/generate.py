@@ -212,18 +212,22 @@ def mcginley(x, n):
     return out
 
 
+# With the volume-weighted standard deviation around it, which TradingView's VWAP bands are multiples of.
 def vwap_session(t, h, l, c, v):
-    out = np.empty(len(c))
-    session, pv, vol = None, 0.0, 0.0
+    out, dev = np.empty(len(c)), np.zeros(len(c))
+    session, pv, pv2, vol = None, 0.0, 0.0, 0.0
     for i in range(len(c)):
         s = math.floor(t[i] / DAY)
         if s != session:
-            session, pv, vol = s, 0.0, 0.0
+            session, pv, pv2, vol = s, 0.0, 0.0, 0.0
         tp = (h[i] + l[i] + c[i]) / 3
         pv += tp * v[i]
+        pv2 += tp * tp * v[i]
         vol += v[i]
         out[i] = pv / vol if vol > 0 else tp
-    return out
+        if vol > 0:
+            dev[i] = math.sqrt(max(pv2 / vol - out[i] ** 2, 0))
+    return out, dev
 
 
 # Bought minus sold by takers each bar (volume - 2 * the bought part is what was sold), summed through each UTC day;
@@ -388,11 +392,13 @@ def volume_profile(o, h, l, c, v, rows, value_area):
 def references(name, interval_ms, t, o, h, l, c, v, bv):
     hl2, hlc3 = (h + l) / 2, (h + l + c) / 3
     up, mid, lo = talib.BBANDS(c, 20, 2, 2)
+    bbw = 100 * (up - lo) / mid
     macd, signal, hist = talib.MACD(c, 12, 26, 9)
     slowk, slowd = talib.STOCH(h, l, c, 14, 1, 0, 3, 0)
     fastk, fastd = talib.STOCHRSI(c, 14, 14, 3, 0)
     aroon_down, aroon_up = talib.AROON(h, l, 14)
     st_line, st_dir = supertrend(h, l, c, 10, 3)
+    vw, vw_dev = vwap_session(t, h, l, c, v)
     stk_up, stk_dn, stk_trend = trailing_supertrend(h, l, c, 10, 3)
     stk_prev = np.concatenate([[nan], stk_trend[:-1]])
     stk_buy = np.where((stk_trend == 1) & (stk_prev == -1), 1.0, 0.0)
@@ -456,7 +462,7 @@ def references(name, interval_ms, t, o, h, l, c, v, bv):
         'alma': ('Python ALMA', [alma(c, 9, 0.85, 6)]),
         'macross': ('TA-Lib SMA 50/200', [talib.SMA(c, 50), talib.SMA(c, 200)]),
         'ribbon': ('TA-Lib EMA x6', [talib.EMA(c, n) for n in [8, 13, 21, 34, 55, 89]]),
-        'supertrend': ('Python SuperTrend', [np.where(st_dir == 1, st_line, nan), np.where(st_dir == -1, st_line, nan)]),
+        'supertrend': ('Python SuperTrend', [np.where(st_dir == 1, st_line, nan), np.where(st_dir == -1, st_line, nan), np.r_[nan, ((o + c) / 2)[1:]]]),
         'script:supertrend': (
             'Python loop of KivancOzbilgic SuperTrend',
             [np.where(stk_trend == 1, stk_up, nan), np.where(stk_trend == 1, nan, stk_dn), (o + h + l + c) / 4, None, None, stk_buy, stk_sell, stk_change],
@@ -467,7 +473,7 @@ def references(name, interval_ms, t, o, h, l, c, v, bv):
         'bb': ('TA-Lib BBANDS', [up, mid, lo]),
         'keltner': ('Python Keltner (TA-Lib EMA)', [talib.EMA(c, 20) + 2 * rma(tr, 10), talib.EMA(c, 20), talib.EMA(c, 20) - 2 * rma(tr, 10)]),
         'donchian': ('TA-Lib MAX/MIN', [talib.MAX(h, 20), (talib.MAX(h, 20) + talib.MIN(l, 20)) / 2, talib.MIN(l, 20)]),
-        'vwap': ('Python session VWAP', [vwap_session(t, h, l, c, v)]),
+        'vwap': ('Python session VWAP with one-deviation bands', [vw, vw + vw_dev, vw - vw_dev]),
         'cvd': ('Python session cumulative volume delta from taker buy volume', list(cvd_session(t, v, bv))),
         'rsi': ('TA-Lib RSI', [talib.RSI(c, 14)]),
         'macd': ('TA-Lib MACD', [hist, macd, signal]),
@@ -499,7 +505,7 @@ def references(name, interval_ms, t, o, h, l, c, v, bv):
         'ad': ('TA-Lib AD', [talib.AD(h, l, c, v)]),
         'atr': ('TA-Lib ATR', [talib.ATR(h, l, c, 14)]),
         'bbpct': ('TA-Lib BBANDS %B', [(c - lo) / (up - lo)]),
-        'bbw': ('TA-Lib BBANDS width', [100 * (up - lo) / mid]),
+        'bbw': ('TA-Lib BBANDS width and its 125-bar extremes', [bbw, rolling(bbw, 125, np.max), rolling(bbw, 125, np.min)]),
         'hv': ('Python HV (numpy std)', [hv_scale * rolling(logret, 10, np.std)]),
         'floor': ('Python floor pivots', floor_pivots(t, h, l, c, session)),
     }
@@ -510,7 +516,6 @@ def references(name, interval_ms, t, o, h, l, c, v, bv):
         'swings': ('Python pivots 10/10', sorted([[i, 'above', ''] for i in pivots(h, 10, 10, lambda a, b: a > b)] + [[i, 'below', ''] for i in pivots(l, 10, 10, lambda a, b: a < b)])),
         'macross': ('Python SMA crossings', cross_markers(talib.SMA(c, 50), talib.SMA(c, 200))),
         'patterns': ('TA-Lib CDL patterns', candle_patterns(o, h, l, c)),
-        'supertrend': ('Python SuperTrend flips', [[i, 'below' if st_dir[i] == 1 else 'above', 'Buy' if st_dir[i] == 1 else 'Sell'] for i in range(1, len(c)) if st_dir[i - 1] != 0 and st_dir[i] != st_dir[i - 1]]),
     }
 
 

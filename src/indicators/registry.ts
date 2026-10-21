@@ -279,6 +279,8 @@ export interface IndicatorDef {
   series: SeriesStyle[] | ((p: Params) => SeriesStyle[]);
   range?: [number, number];
   levels?: number[];
+  // Each level's colour where TradingView gives one; the theme's otherwise.
+  levelColors?: string[];
   // A middle level drawn fainter than the others, as TradingView draws 50 on RSI.
   midline?: number;
   // Shading between the outer two levels, in TradingView's colours for the indicator.
@@ -370,6 +372,7 @@ const hlc3 = (c: Candle) => (c.high + c.low + c.close) / 3;
 
 const len = (value: number, label = 'Length'): Input => ({ key: 'length', label, value, min: 1, max: 1000, step: 1 });
 const num = (key: string, label: string, value: number, step = 1, min = step): Input => ({ key, label, value, min, step });
+const toggle = (key: string, label: string, on: boolean): Input => ({ key, label, value: on ? 1 : 0, min: 0, max: 1, step: 1, toggle: true });
 
 export const seriesOf = (def: IndicatorDef, p: Params) => (typeof def.series === 'function' ? def.series(p) : def.series);
 export const defaultParams = (def: IndicatorDef): Params => Object.fromEntries(def.inputs.map((i) => [i.key, i.value]));
@@ -534,28 +537,45 @@ const MOVING_AVERAGES: IndicatorDef[] = [
   },
 ];
 
+// TradingView's VWAP bands: the first on by default, each with its multiplier.
+const VWAP_BANDS: [number, string, string, boolean][] = [
+  [1, PINE_GREEN, 'rgba(76, 175, 80, 0.05)', true],
+  [2, '#808000', 'rgba(128, 128, 0, 0.05)', false],
+  [3, '#089981', 'rgba(8, 153, 129, 0.05)', false],
+];
+
 const TREND_AND_BANDS: IndicatorDef[] = [
   {
     id: 'supertrend',
     name: 'SuperTrend',
     group: 'Trend & bands',
     overlay: true,
-    inputs: [num('atr', 'ATR length', 10), num('mult', 'Multiplier', 3, 0.1)],
+    inputs: [num('atr', 'ATR length', 10), num('mult', 'Multiplier', 3, 0.1), toggle('labels', 'Buy and sell labels', false)],
     label: (p) => `SuperTrend ${p.atr} ${p.mult}`,
     series: [
       { label: 'Up', color: PINE_GREEN },
       { label: 'Down', color: PINE_RED },
+      { label: 'Body middle', color: PINE_GREEN, hidden: true },
+    ],
+    fills: [
+      { a: 2, b: 0, color: 'rgba(76, 175, 80, 0.1)' },
+      { a: 2, b: 1, color: 'rgba(242, 54, 69, 0.1)' },
     ],
     create: (p) => {
       const st = new K.SuperTrend(p.atr, p.mult);
       const prevDir = new K.Prev();
+      let first = true;
       return {
         step(c, commit) {
           const { line, dir } = st.step(c, commit);
           const before = prevDir.step(dir, commit);
+          const middle = first ? NaN : (c.open + c.close) / 2;
+          if (commit) {
+            first = false;
+          }
           return {
-            values: [dir === 1 ? line : NaN, dir === -1 ? line : NaN],
-            markers: flipMarkers(before, dir, line),
+            values: [dir === 1 ? line : NaN, dir === -1 ? line : NaN, middle],
+            markers: p.labels ? flipMarkers(before, dir, line) : undefined,
           };
         },
       };
@@ -740,23 +760,44 @@ const TREND_AND_BANDS: IndicatorDef[] = [
     name: 'VWAP (session)',
     group: 'Trend & bands',
     overlay: true,
-    inputs: [],
+    inputs: [
+      { key: 'mode', label: 'Bands calculation mode', value: 0, options: ['Standard deviation', 'Percentage'] },
+      ...VWAP_BANDS.flatMap(([n, , , on]) => [toggle(`band${n}`, `Bands #${n}`, on), num(`mult${n}`, `Bands multiplier #${n}`, n, 0.5, 0)]),
+    ],
     label: () => 'VWAP',
-    series: [{ label: 'VWAP', color: '#2962ff' }],
-    create: (_p, ctx) => {
+    series: (p) => [
+      { label: 'VWAP', color: '#2962ff' },
+      ...VWAP_BANDS.flatMap(([n, color]) => [
+        { label: `Upper band #${n}`, color, hidden: !p[`band${n}`] },
+        { label: `Lower band #${n}`, color, hidden: !p[`band${n}`] },
+      ]),
+    ],
+    fills: VWAP_BANDS.map(([, , color], k) => ({ a: 2 * k + 1, b: 2 * k + 2, color })),
+    create: (p, ctx) => {
       let session = NaN;
       let pv = 0;
+      let pv2 = 0;
       let vol = 0;
       return {
         step(c, commit) {
           const s = ctx.sessionOf(c.time);
           const fresh = s !== session;
-          const nextPv = (fresh ? 0 : pv) + hlc3(c) * c.volume;
+          const tp = hlc3(c);
+          const nextPv = (fresh ? 0 : pv) + tp * c.volume;
+          const nextPv2 = (fresh ? 0 : pv2) + tp * tp * c.volume;
           const nextVol = (fresh ? 0 : vol) + c.volume;
           if (commit) {
-            [session, pv, vol] = [s, nextPv, nextVol];
+            [session, pv, pv2, vol] = [s, nextPv, nextPv2, nextVol];
           }
-          return { values: [nextVol > 0 ? nextPv / nextVol : hlc3(c)] };
+          const vwap = nextVol > 0 ? nextPv / nextVol : tp;
+          const stdev = nextVol > 0 ? Math.sqrt(Math.max(nextPv2 / nextVol - vwap * vwap, 0)) : 0;
+          const basis = p.mode === 1 ? vwap * 0.01 : stdev;
+          const values = [vwap];
+          for (const [n] of VWAP_BANDS) {
+            const width = p[`band${n}`] ? p[`mult${n}`] * basis : NaN;
+            values.push(vwap + width, vwap - width);
+          }
+          return { values };
         },
       };
     },
@@ -1041,7 +1082,7 @@ const MOMENTUM: IndicatorDef[] = [
         },
       };
     },
-    { levels: [-1.5, -0.75, 0, 0.75, 1.5] },
+    { levels: [-1.5, -0.75, 0, 0.75, 1.5], levelColors: ['#e91e63', '#787b86', '#e91e63', '#787b86', '#e91e63'] },
   ),
   oscillator(
     'squeeze',
@@ -1404,16 +1445,28 @@ const VOLATILITY: IndicatorDef[] = [
     name: 'Bollinger BandWidth',
     group: 'Volatility',
     overlay: false,
-    inputs: [len(20), num('mult', 'StdDev', 2, 0.1)],
+    inputs: [
+      len(20),
+      num('mult', 'StdDev', 2, 0.1),
+      num('expansion', 'Highest expansion length', 125),
+      num('contraction', 'Lowest contraction length', 125),
+    ],
     label: (p) => `BBW ${p.length} ${p.mult}`,
-    series: [{ label: 'BBW', color: '#2962ff' }],
+    series: [
+      { label: 'BBW', color: '#2962ff' },
+      { label: 'Highest expansion', color: 'rgba(242, 54, 69, 0.5)' },
+      { label: 'Lowest contraction', color: 'rgba(8, 153, 129, 0.5)' },
+    ],
     create: (p) => {
       const mid = new K.Sma(p.length);
       const sd = new K.Stdev(p.length);
+      const highest = new K.Highest(p.expansion);
+      const lowest = new K.Lowest(p.contraction);
       return {
         step(c, commit) {
           const m = mid.step(c.close, commit);
-          return { values: [(100 * 2 * p.mult * sd.step(c.close, commit)) / m] };
+          const bbw = (100 * 2 * p.mult * sd.step(c.close, commit)) / m;
+          return { values: [bbw, highest.step(bbw, commit), lowest.step(bbw, commit)] };
         },
       };
     },
@@ -1826,7 +1879,7 @@ export function guidesOf(def: IndicatorDef, inst?: IndicatorInstance): Guide[] {
   const base = [...(def.levels ?? []).map((value) => ({ value, mid: false })), ...(def.midline === undefined ? [] : [{ value: def.midline, mid: true }])];
   return base.map((g, k) => {
     const o = inst?.levels?.[k];
-    return { value: o?.value ?? g.value, color: o?.color ?? null, hidden: !!o?.hidden, mid: g.mid };
+    return { value: o?.value ?? g.value, color: o?.color ?? def.levelColors?.[k] ?? null, hidden: !!o?.hidden, mid: g.mid };
   });
 }
 
