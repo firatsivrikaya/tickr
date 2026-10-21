@@ -155,26 +155,24 @@ def hpotter_kama(c, n):
     return out
 
 
-def chandelier(h, l, c, n, mult):
-    a = mult * rma(tr_pine(h, l, c), n)
-    hh, ll = talib.MAX(h, n), talib.MIN(l, n)
-    out_long, out_short = np.full(len(c), nan), np.full(len(c), nan)
-    long_stop = short_stop = nan
-    direction, prev_close = 1, nan
-    for i in range(len(c)):
-        long = hh[i] - a[i]
-        short = ll[i] + a[i]
-        if np.isfinite(long_stop) and prev_close > long_stop:
-            long = max(long, long_stop)
-        if np.isfinite(short_stop) and prev_close < short_stop:
-            short = min(short, short_stop)
-        d = 1 if c[i] > short_stop else -1 if c[i] < long_stop else direction
-        long_stop, short_stop, direction, prev_close = long, short, d, c[i]
-        if d == 1:
-            out_long[i] = long
-        else:
-            out_short[i] = short
-    return out_long, out_short
+# TradingView's built-in: both exits on every bar, an ATR multiple from the highest high and the lowest low.
+def chandelier(h, l, c, n, atr_n, mult):
+    a = mult * rma(tr_pine(h, l, c), atr_n)
+    return talib.MAX(h, n) - a, talib.MIN(l, n) + a
+
+
+# Kaufman's efficiency-ratio smoothing as TradingView's `ta` library computes it: the first value is the price itself.
+def kama_tv(x, n, fast, slow):
+    fast_a, slow_a = 2 / (fast + 1), 2 / (slow + 1)
+    out = np.full(len(x), nan)
+    prev = nan
+    for i in range(n, len(x)):
+        noise = np.sum(np.abs(np.diff(x[i - n:i + 1])))
+        er = 0 if noise == 0 else abs(x[i] - x[i - n]) / noise
+        alpha = (er * (fast_a - slow_a) + slow_a) ** 2
+        base = x[i] if not np.isfinite(prev) else prev
+        prev = out[i] = alpha * x[i] + (1 - alpha) * base
+    return out
 
 
 def fisher(h, l, n):
@@ -350,16 +348,6 @@ def autofib_lines(h, l):
     return [[a, pb + (pa - pb) * level, a + 1, pb + (pa - pb) * level] for level in [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1]]
 
 
-def cross_markers(fast, slow):
-    out = []
-    for i in range(1, len(fast)):
-        if fast[i - 1] <= slow[i - 1] and fast[i] > slow[i]:
-            out.append([i, 'below', 'Golden'])
-        elif fast[i - 1] >= slow[i - 1] and fast[i] < slow[i]:
-            out.append([i, 'above', 'Death'])
-    return out
-
-
 def volume_profile(o, h, l, c, v, rows, value_area):
     lo, hi = l.min(), h.max()
     step = (hi - lo) / rows
@@ -430,7 +418,8 @@ def references(name, interval_ms, t, o, h, l, c, v, bv):
     cmo_sum = rolling(ups, 9, np.sum), rolling(downs, 9, np.sum)
 
     logret = np.log(c / lag(c, 1))
-    hv_scale = 100 * math.sqrt(365 * DAY / interval_ms)
+    # TradingView counts each bar as a day on intraday and daily charts and as a week on longer ones.
+    hv_scale = 100 * math.sqrt(365 / (1 if interval_ms <= DAY else 7))
 
     week = lambda ms: math.floor((ms + 3 * DAY) / (7 * DAY))
     session = (lambda ms: math.floor(ms / DAY)) if interval_ms < DAY else week
@@ -439,7 +428,9 @@ def references(name, interval_ms, t, o, h, l, c, v, bv):
     base = (talib.MAX(h, 26) + talib.MIN(l, 26)) / 2
     span_b = (talib.MAX(h, 52) + talib.MIN(l, 52)) / 2
 
-    chand_long, chand_short = chandelier(h, l, c, 22, 3)
+    chand_long, chand_short = chandelier(h, l, c, 22, 22, 3)
+    ma_short, ma_long = talib.SMA(c, 9), talib.SMA(c, 21)
+    crossed = np.r_[False, ((ma_short[:-1] <= ma_long[:-1]) & (ma_short[1:] > ma_long[1:])) | ((ma_short[:-1] >= ma_long[:-1]) & (ma_short[1:] < ma_long[1:]))]
     fish, trig = fisher(h, l, 9)
     psar = talib.SAR(h, l, 0.02, 0.2)
 
@@ -458,10 +449,10 @@ def references(name, interval_ms, t, o, h, l, c, v, bv):
         'lsma': ('TA-Lib LINEARREG', [talib.LINEARREG(c, 25)]),
         'mcginley': ('Python McGinley', [mcginley(c, 14)]),
         'vwma': ('Python VWMA', [rolling(c * v, 20, np.sum) / rolling(v, 20, np.sum)]),
-        'kama': ('TA-Lib KAMA', [talib.KAMA(c, 10)]),
+        'kama': ('Python KAMA seeded like TradingView', [kama_tv(c, 10, 2, 30)]),
         'alma': ('Python ALMA', [alma(c, 9, 0.85, 6)]),
-        'macross': ('TA-Lib SMA 50/200', [talib.SMA(c, 50), talib.SMA(c, 200)]),
-        'ribbon': ('TA-Lib EMA x6', [talib.EMA(c, n) for n in [8, 13, 21, 34, 55, 89]]),
+        'macross': ('TA-Lib SMA 9/21 and their crossings', [ma_short, ma_long, np.where(crossed, ma_short, nan)]),
+        'ribbon': ('TA-Lib SMA x4', [talib.SMA(c, n) for n in [20, 50, 100, 200]]),
         'supertrend': ('Python SuperTrend', [np.where(st_dir == 1, st_line, nan), np.where(st_dir == -1, st_line, nan), np.r_[nan, ((o + c) / 2)[1:]]]),
         'script:supertrend': (
             'Python loop of KivancOzbilgic SuperTrend',
@@ -469,7 +460,7 @@ def references(name, interval_ms, t, o, h, l, c, v, bv):
         ),
         'psar': ('TA-Lib SAR', [psar]),
         'ichimoku': ('Python Ichimoku (TA-Lib MAX/MIN)', [conv, base, c, (conv + base) / 2, span_b]),
-        'chandelier': ('Python Chandelier Exit', [chand_long, chand_short]),
+        'chandelier': ('TA-Lib MAX/MIN and Wilder ATR', [chand_long, chand_short]),
         'bb': ('TA-Lib BBANDS', [up, mid, lo]),
         'keltner': ('Python Keltner (TA-Lib EMA)', [talib.EMA(c, 20) + 2 * rma(tr, 10), talib.EMA(c, 20), talib.EMA(c, 20) - 2 * rma(tr, 10)]),
         'donchian': ('TA-Lib MAX/MIN', [talib.MAX(h, 20), (talib.MAX(h, 20) + talib.MIN(l, 20)) / 2, talib.MIN(l, 20)]),
@@ -514,7 +505,6 @@ def references(name, interval_ms, t, o, h, l, c, v, bv):
         'autofib': ('Python Fibonacci levels of the last Zig Zag 5% swing', autofib_lines(h, l)),
     }, {
         'swings': ('Python pivots 10/10', sorted([[i, 'above', ''] for i in pivots(h, 10, 10, lambda a, b: a > b)] + [[i, 'below', ''] for i in pivots(l, 10, 10, lambda a, b: a < b)])),
-        'macross': ('Python SMA crossings', cross_markers(talib.SMA(c, 50), talib.SMA(c, 200))),
         'patterns': ('TA-Lib CDL patterns', candle_patterns(o, h, l, c)),
     }
 

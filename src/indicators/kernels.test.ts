@@ -123,7 +123,7 @@ describe('streaming kernels match naive window scans, with interleaved previews'
         }
         const er = noise === 0 ? 0 : Math.abs(h[i] - h[i - 10]) / noise;
         const sc = (er * (fast - slow) + slow) ** 2;
-        const base = Number.isNaN(prev) ? h[i - 1] : prev;
+        const base = Number.isNaN(prev) ? h[i] : prev;
         prev = base + sc * (h[i] - base);
       }
       return prev;

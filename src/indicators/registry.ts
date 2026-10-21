@@ -363,7 +363,6 @@ const PATTERN_GROUPS: [PatternGroup, string][] = [
   ['stars', 'Morning and evening star'],
   ['piercing', 'Piercing and dark cloud'],
 ];
-const YEAR_MS = 365 * DAY_MS;
 
 const EMPTY_LEVELS: StudyBar = { values: new Array<number>(7).fill(NaN) };
 
@@ -436,6 +435,16 @@ function pivotSession(ctx: ComputeContext) {
   };
 }
 
+// The moving averages TradingView's built-ins let you pick, with their place in MA_TYPES.
+const MA_KINDS = ['SMA', 'EMA', 'SMMA (RMA)', 'WMA', 'VWMA'];
+const MA_KIND_TYPES = [1, 3, 4, 5, 6];
+const RIBBON: [number, string][] = [
+  [20, '#f6c309'],
+  [50, '#fb9800'],
+  [100, '#fb6500'],
+  [200, '#f60c0c'],
+];
+
 const MOVING_AVERAGES: IndicatorDef[] = [
   movingAverage('sma', 'Simple Moving Average', 'SMA', '#2196f3', 9, (p) => new K.Sma(p.length)),
   movingAverage('ema', 'Exponential Moving Average', 'EMA', '#2196f3', 9, (p) => new K.Ema(p.length)),
@@ -489,14 +498,15 @@ const MOVING_AVERAGES: IndicatorDef[] = [
   {
     id: 'macross',
     priceSource: 0,
-    name: 'MA Cross (golden / death cross)',
+    name: 'MA Cross',
     group: 'Moving averages',
     overlay: true,
-    inputs: [num('fast', 'Fast SMA', 50), num('slow', 'Slow SMA', 200)],
-    label: (p) => `SMA ${p.fast}/${p.slow} cross`,
+    inputs: [num('fast', 'Short MA length', 9), num('slow', 'Long MA length', 21)],
+    label: (p) => `MA Cross ${p.fast} ${p.slow}`,
     series: [
-      { label: 'Fast', color: '#ff6d00' },
-      { label: 'Slow', color: '#43a047' },
+      { label: 'Short MA', color: '#ff6d00' },
+      { label: 'Long MA', color: '#43a047' },
+      { label: 'Cross', color: '#2962ff', style: 'dots', width: 4 },
     ],
     create: (p) => {
       const fast = new K.Sma(p.fast);
@@ -506,33 +516,28 @@ const MOVING_AVERAGES: IndicatorDef[] = [
         step(c, commit) {
           const f = fast.step(c.close, commit);
           const s = slow.step(c.close, commit);
-          const x = cross.step(f, s, commit);
-          const markers: BarMarker[] | undefined =
-            x === 1
-              ? [{ price: Math.min(f, s), position: 'below', color: UP, text: 'Golden' }]
-              : x === -1
-                ? [{ price: Math.max(f, s), position: 'above', color: DOWN, text: 'Death' }]
-                : undefined;
-          return { values: [f, s], markers };
+          return { values: [f, s, cross.step(f, s, commit) === 0 ? NaN : f] };
         },
       };
     },
   },
   {
     id: 'ribbon',
-    priceSource: 0,
-    name: 'EMA Ribbon (8–89)',
+    name: 'MA Ribbon',
     group: 'Moving averages',
     overlay: true,
-    inputs: [],
-    label: () => 'EMA ribbon',
-    series: [8, 13, 21, 34, 55, 89].map((n, k) => ({
-      label: String(n),
-      color: ['#8be3d6', '#5ccdc9', '#3fb0c6', '#3d91cf', '#4c73d6', '#6559d2'][k],
-    })),
-    create: () => {
-      const emas = [8, 13, 21, 34, 55, 89].map((n) => new K.Ema(n));
-      return { step: (c, commit) => ({ values: emas.map((e) => e.step(c.close, commit)) }) };
+    inputs: RIBBON.flatMap(([length], k) => [
+      toggle(`show${k + 1}`, `MA #${k + 1}`, true),
+      { key: `type${k + 1}`, label: `MA #${k + 1} type`, value: 0, options: [...MA_KINDS] },
+      num(`length${k + 1}`, `MA #${k + 1} length`, length),
+    ]),
+    label: () => 'MA Ribbon',
+    series: (p) => RIBBON.map(([, color], k) => ({ label: `MA #${k + 1}`, color, hidden: !p[`show${k + 1}`] })),
+    create: (p) => {
+      const mas = RIBBON.map((_, k) => averageOf(MA_KIND_TYPES[p[`type${k + 1}`]] ?? 1, p[`length${k + 1}`]));
+      return {
+        step: (c, commit) => ({ values: mas.map((ma, k) => (p[`show${k + 1}`] ? ma(c.close, c.volume, commit) : NaN)) }),
+      };
     },
   },
 ];
@@ -644,37 +649,20 @@ const TREND_AND_BANDS: IndicatorDef[] = [
     name: 'Chandelier Exit',
     group: 'Trend & bands',
     overlay: true,
-    inputs: [len(22, 'ATR period'), num('mult', 'ATR multiplier', 3, 0.1)],
-    label: (p) => `Chandelier ${p.length} ${p.mult}`,
+    inputs: [len(22), num('atr', 'ATR length', 22), num('mult', 'ATR multiplier', 3, 0.01)],
+    label: (p) => `Chandelier ${p.length} ${p.atr} ${p.mult}`,
     series: [
-      { label: 'Long stop', color: '#2962ff' },
-      { label: 'Short stop', color: '#ff6d00' },
+      { label: 'Long exit', color: '#2962ff' },
+      { label: 'Short exit', color: '#ff6d00' },
     ],
     create: (p) => {
-      const atr = new K.Atr(p.length);
+      const atr = new K.Atr(p.atr);
       const hh = new K.Highest(p.length);
       const ll = new K.Lowest(p.length);
-      let longStop = NaN;
-      let shortStop = NaN;
-      let dir = 1;
-      let prevClose = NaN;
       return {
         step(c, commit) {
           const a = p.mult * atr.step(c, commit);
-          let long = hh.step(c.high, commit) - a;
-          let short = ll.step(c.low, commit) + a;
-          if (!Number.isNaN(longStop) && prevClose > longStop) {
-            long = Math.max(long, longStop);
-          }
-          if (!Number.isNaN(shortStop) && prevClose < shortStop) {
-            short = Math.min(short, shortStop);
-          }
-          const d = c.close > shortStop ? 1 : c.close < longStop ? -1 : dir;
-          const markers = flipMarkers(dir, d, d === 1 ? long : short);
-          if (commit) {
-            [longStop, shortStop, dir, prevClose] = [long, short, d, c.close];
-          }
-          return { values: [d === 1 ? long : NaN, d === -1 ? short : NaN], markers: Number.isNaN(a) ? undefined : markers };
+          return { values: [hh.step(c.high, commit) - a, ll.step(c.low, commit) + a] };
         },
       };
     },
@@ -685,7 +673,7 @@ const TREND_AND_BANDS: IndicatorDef[] = [
     name: 'Bollinger Bands',
     group: 'Trend & bands',
     overlay: true,
-    inputs: [len(20), num('mult', 'StdDev', 2, 0.1), { key: 'basis', label: 'Basis MA type', value: 0, options: ['SMA', 'EMA', 'SMMA (RMA)', 'WMA', 'VWMA'] }],
+    inputs: [len(20), num('mult', 'StdDev', 2, 0.1), { key: 'basis', label: 'Basis MA type', value: 0, options: [...MA_KINDS] }],
     label: (p) => `BB ${p.length} ${p.mult}`,
     series: [
       { label: 'Upper', color: '#f23645' },
@@ -694,7 +682,7 @@ const TREND_AND_BANDS: IndicatorDef[] = [
     ],
     fills: [{ a: 0, b: 2, color: LIGHT_BLUE_FILL }],
     create: (p) => {
-      const mid = averageOf([1, 3, 4, 5, 6][p.basis] ?? 1, p.length);
+      const mid = averageOf(MA_KIND_TYPES[p.basis] ?? 1, p.length);
       const sd = new K.Stdev(p.length);
       return {
         step(c, commit) {
@@ -955,7 +943,6 @@ const MOMENTUM: IndicatorDef[] = [
         },
       };
     },
-    { levels: [0] },
   ),
   oscillator(
     'mom',
@@ -1483,7 +1470,8 @@ const VOLATILITY: IndicatorDef[] = [
     create: (p, ctx) => {
       const prev = new K.Prev();
       const sd = new K.Stdev(p.length);
-      const scale = 100 * Math.sqrt(YEAR_MS / ctx.intervalMs);
+      // As TradingView's: each bar counts as a day on intraday and daily charts, and as a week on longer ones.
+      const scale = 100 * Math.sqrt(365 / (ctx.intervalMs <= DAY_MS ? 1 : 7));
       return { step: (c, commit) => ({ values: [scale * sd.step(Math.log(c.close / prev.step(c.close, commit)), commit)] }) };
     },
   },

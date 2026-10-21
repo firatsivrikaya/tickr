@@ -872,7 +872,7 @@ export class Kama implements Kernel {
     if (!Number.isNaN(noise)) {
       const er = noise === 0 ? 0 : Math.abs(x - then) / noise;
       const sc = (er * (this.fast - this.slow) + this.slow) ** 2;
-      const base = Number.isNaN(this.prev) ? before : this.prev;
+      const base = Number.isNaN(this.prev) ? x : this.prev;
       v = base + sc * (x - base);
     }
     if (commit) {
