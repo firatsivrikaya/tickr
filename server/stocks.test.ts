@@ -146,6 +146,9 @@ describe('dividends and splits', () => {
     ];
     const urls: string[] = [];
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (new URL(url).pathname === '/v2/stocks/bars') {
+        return new Response(JSON.stringify({ bars: { AAPL: [{ t: '2016-10-24T04:00:00Z', o: 1, h: 1, l: 1, c: 1, v: 1 }] } }));
+      }
       urls.push(url);
       return new Response(JSON.stringify(pages[urls.length - 1]));
     }));
@@ -161,6 +164,23 @@ describe('dividends and splits', () => {
       expect(new URL(urls[1]).searchParams.get('page_token')).toBe('p2');
       await client.actions('AAPL');
       expect(urls).toHaveLength(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('leave out what a reused ticker\'s earlier security paid before this listing\'s first bar', async () => {
+    const { AlpacaClient } = await import('./alpaca.ts');
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const body =
+        new URL(url).pathname === '/v2/stocks/bars'
+          ? { bars: { SPCX: [{ t: '2026-06-12T04:00:00Z', o: 150, h: 176, l: 149, c: 161, v: 1 }] } }
+          : { corporate_actions: { cash_dividends: [{ ex_date: '2025-12-16', rate: 3.1 }, { ex_date: '2026-06-12', rate: 0.1 }] } };
+      return new Response(JSON.stringify(body));
+    }));
+    try {
+      const client = new AlpacaClient({ keyId: 'k', secret: 's', feed: 'iex', dataUrl: 'https://d.test', tradingUrl: 'https://t.test', streamUrl: '', streamLimit: 30 });
+      expect((await client.actions('SPCX')).dividends.map((d) => d.d)).toEqual(['2026-06-12']);
     } finally {
       vi.unstubAllGlobals();
     }

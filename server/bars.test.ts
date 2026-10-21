@@ -27,6 +27,7 @@ const series = (() => {
 })();
 
 let calls: URL[];
+const isListing = (u: URL) => u.searchParams.get('timeframe') === '1Day' && u.searchParams.get('limit') === '1';
 
 // Answers like Alpaca: bars inside [start, end], pages of at most 200 bars chained with a page token.
 function fakeAlpaca(url: string) {
@@ -119,7 +120,7 @@ describe('background bar requests', () => {
 describe('stock bars', () => {
   it('loads coarse intraday history as parallel date windows plus the live tail', async () => {
     const bars = await new AlpacaClient(config).bars('AAPL', '1h', undefined, 1000);
-    const sip = calls.filter((u) => u.searchParams.get('feed') === 'sip');
+    const sip = calls.filter((u) => u.searchParams.get('feed') === 'sip' && !isListing(u));
     // 1000 hourly bars at ~11.4 trading hours a day need 88 days: seven 14-day windows, one page each.
     expect(sip).toHaveLength(7);
     expect(sip.every((u) => !u.searchParams.has('page_token'))).toBe(true);
@@ -134,8 +135,22 @@ describe('stock bars', () => {
 
   it('pages daily bars newest-first instead of in date windows', async () => {
     await new AlpacaClient(config).bars('AAPL', '1d', undefined, 1000);
-    const sip = calls.filter((u) => u.searchParams.get('feed') === 'sip');
+    const sip = calls.filter((u) => u.searchParams.get('feed') === 'sip' && !isListing(u));
     expect(sip.every((u) => u.searchParams.get('sort') === 'desc' && u.searchParams.get('start') === '2015-01-01T00:00:00Z')).toBe(true);
+  });
+
+  it('leaves out bars from before the listing, which a reused ticker has from its earlier security', async () => {
+    const listed = Math.floor((NOW - 30 * 24 * HOUR) / HOUR) * HOUR;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        isListing(new URL(url))
+          ? new Response(JSON.stringify({ bars: { AAPL: [{ t: new Date(listed).toISOString(), o: 1, h: 1, l: 1, c: 1, v: 1 }] } }))
+          : fakeAlpaca(url),
+      ),
+    );
+    const bars = await new AlpacaClient(config).bars('AAPL', '1h', undefined, 1000);
+    expect(bars[0].t).toBe(listed);
   });
 
   it('serves a repeat request from cache', async () => {

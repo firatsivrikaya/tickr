@@ -251,6 +251,7 @@ export class AlpacaClient {
   private screenerCache: { at: number; data: Promise<WireScreener> } | null = null;
   private readonly newsCache = new Map<string, { at: number; data: Promise<WireNews[]> }>();
   private readonly actionsCache = new Map<string, { at: number; data: Promise<WireActions> }>();
+  private readonly listingCache = new Map<string, { at: number; data: Promise<number> }>();
   private readonly delayedCache = new Map<string, { at: number; data: Promise<Record<string, RawSnapshot> | null> }>();
   private inFlight = 0;
   private readonly waiting: (() => void)[] = [];
@@ -449,9 +450,10 @@ export class AlpacaClient {
           { start: '2015-01-01T00:00:00Z', end: iso(historyEnd), limit: String(Math.min(10_000, limit)), sort: 'desc', feed: 'sip' },
           background,
         ).then((page) => page.reverse());
-    // Both are awaited together: a failure in one must not leave the other's failure unhandled, which ends Node.
-    const [older, latest] = await Promise.all([history, recent]);
-    return latest ? mergeRecent(older, latest) : older;
+    // All are awaited together: a failure in one must not leave another's failure unhandled, which ends Node.
+    const [older, latest, listed] = await Promise.all([history, recent, this.listing(ticker, background)]);
+    const bars = latest ? mergeRecent(older, latest) : older;
+    return listed ? bars.filter((b) => b.t >= listed) : bars;
   }
 
   private async windowedHistory(ticker: string, timeframe: string, end: number, limit: number, background: boolean) {
@@ -584,6 +586,28 @@ export class AlpacaClient {
     return data;
   }
 
+  // When the company now trading under the ticker listed (0 if unknown). Intraday bars and corporate actions go by
+  // ticker, so a reused one (SPCX was a SPAC ETF until SpaceX listed) brings the earlier security's history with it;
+  // daily bars follow the listing, so whatever precedes the first of them isn't this company's.
+  private listing(ticker: string, background: boolean): Promise<number> {
+    const cached = this.listingCache.get(ticker);
+    if (cached && Date.now() - cached.at < ACTIONS_TTL) {
+      return cached.data;
+    }
+    const data = this.barsPage(ticker, '1Day', { start: '2015-01-01T00:00:00Z', limit: '1', sort: 'asc', feed: 'sip' }, background).then(
+      ([first]) => first?.t ?? 0,
+      () => {
+        this.listingCache.delete(ticker);
+        return 0;
+      },
+    );
+    this.listingCache.set(ticker, { at: Date.now(), data });
+    while (this.listingCache.size > BAR_CACHE_SIZE) {
+      this.listingCache.delete(this.listingCache.keys().next().value!);
+    }
+    return data;
+  }
+
   private async loadActions(ticker: string): Promise<WireActions> {
     type Dividend = { ex_date: string; rate: number; payable_date?: string; special?: boolean };
     type Split = { ex_date: string; old_rate: number; new_rate: number };
@@ -592,6 +616,7 @@ export class AlpacaClient {
       next_page_token?: string | null;
     };
     const start = new Date(Date.now() - 10 * 365 * DAY).toISOString().slice(0, 10);
+    const listing = this.listing(ticker, true);
     const out: WireActions = { dividends: [], splits: [] };
     let token: string | undefined;
     for (let page = 0; page < 5; page++) {
@@ -612,9 +637,9 @@ export class AlpacaClient {
         break;
       }
     }
-    out.dividends.sort((x, y) => x.d.localeCompare(y.d));
-    out.splits.sort((x, y) => x.d.localeCompare(y.d));
-    return out;
+    const listed = new Date(await listing).toISOString().slice(0, 10);
+    const since = <T extends { d: string }>(list: T[]) => list.filter((x) => x.d >= listed).sort((x, y) => x.d.localeCompare(y.d));
+    return { dividends: since(out.dividends), splits: since(out.splits) };
   }
 
   screener(): Promise<WireScreener> {
