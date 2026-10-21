@@ -17,8 +17,9 @@ Agreed next steps, in order. Tick them off here as they land.
   the anchored VWAP and text editor moved into the drawing chunk. What's left is the chart engine (22 KB), main.ts
   (18 KB) and the indicator catalog (11 KB, in use as soon as a chart has an indicator); splitting those would be a
   large refactor for ~10–30 ms on a slow laptop, so it waits until the budget is needed.
-- [ ] **Symbol switches:** watchlist and interval hover and a background warm-up already prefetch into memory;
-  check what is still slow and whether recent symbols should be saved as well.
+- [x] **Symbol switches:** a warmed-up watchlist symbol or a revisited chart paints in 15–60 ms. Interval switches
+  took ~300 ms (one Binance request); the warm-up now fetches the active chart's favourite intervals first, nearest
+  first, so they paint in ~20 ms too. A US stock not yet warmed up waits ~600 ms on Alpaca's first answer.
 - [ ] **TradingView parity:** compare chart types (Heikin Ashi, Renko…) and drawing tools.
 - [ ] **Missing built-ins:** Volume Oscillator, Williams Alligator, Fractals, Klinger Oscillator, KST.
 - [ ] **Holidays** on the index, commodity and forex trackers.

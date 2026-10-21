@@ -345,8 +345,9 @@ const SAVE_CHARTS_MS = 10_000;
 let warmUpTimer: ReturnType<typeof setTimeout> | undefined;
 let warmUpRun = 0;
 
-// Fetches the watchlist's charts at the active pane's interval in the background, so opening any of them paints at
-// once. Two at a time and capped, so a long list never crowds out the chart being looked at or a provider's limits.
+// Fetches the active chart on its favourite intervals, nearest first, then the watchlist's charts at its interval, in
+// the background, so switching to any of them paints at once. Two at a time and capped, so a long list never crowds
+// out the chart being looked at or a provider's limits.
 function scheduleWarmUp() {
   clearTimeout(warmUpTimer);
   const run = ++warmUpRun;
@@ -354,10 +355,14 @@ function scheduleWarmUp() {
     const pane = active();
     const stocksDown = (await stocks.problem().catch(() => null)) !== null;
     const servable = (s: string) => !stocksDown || (parseSymbol(s).market !== 'us' && !indexEtf(s));
-    const queue = [...new Set(settings.watchlists.flatMap((l) => l.symbols))].filter(servable).slice(0, WARM_UP_LIMIT);
+    const span = (iv: Interval) => Math.abs(Math.log(intervalMs(iv) / intervalMs(pane.settings.interval)));
+    const nearest = [...settings.favoriteIntervals].sort((a, b) => span(a) - span(b));
+    const intervals = servable(pane.symbol) ? nearest.map((iv) => [pane.symbol, iv] as const) : [];
+    const symbols = [...new Set(settings.watchlists.flatMap((l) => l.symbols))].filter(servable).slice(0, WARM_UP_LIMIT);
+    const queue = [...intervals, ...symbols.map((s) => [s, pane.settings.interval] as const)];
     const worker = async () => {
-      for (let symbol = queue.shift(); symbol && run === warmUpRun; symbol = queue.shift()) {
-        await pane.prefetch(symbol);
+      for (let next = queue.shift(); next && run === warmUpRun; next = queue.shift()) {
+        await pane.prefetch(...next);
       }
     };
     void Promise.all([worker(), worker()]);
