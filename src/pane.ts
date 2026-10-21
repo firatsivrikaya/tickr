@@ -64,6 +64,8 @@ interface ErrorAction {
 export interface PaneHost {
   feed: DataFeed;
   candles: CandleCache;
+  // The chart this key named when the page was last left, if it is no older than maxAge.
+  saved(key: string, maxAge: number): Promise<Candle[] | null>;
   stocks: StocksFeed;
   persist(): void;
   activate(pane: Pane): void;
@@ -668,11 +670,20 @@ export class Pane {
 
     const key = this.cacheKey();
     const cached = this.host.candles.get(key, this.cacheAge());
-    if (cached) {
-      this.show(cached.candles, token);
+    const opening = cached && Date.now() - cached.at < JUST_FETCHED_MS ? Promise.resolve(cached.candles) : this.fetchOpened(symbol);
+    let early = cached?.candles ?? null;
+    if (!early) {
+      // Storage is quick but not guaranteed to be, so the chart saved on the last visit shows only if it comes first.
+      early = await Promise.race([this.host.saved(key, this.cacheAge()), opening.then(() => null, () => null)]);
+      if (token !== this.loadToken) {
+        return;
+      }
+    }
+    if (early) {
+      this.show(early, token);
     }
     try {
-      const recent = cached && Date.now() - cached.at < JUST_FETCHED_MS ? cached.candles : await this.fetchOpened(symbol);
+      const recent = await opening;
       if (token !== this.loadToken) {
         return;
       }
@@ -680,9 +691,9 @@ export class Pane {
       if (recent.length === 0) {
         throw new FeedError('not-found', 'No data returned for this symbol.');
       }
-      if (!cached) {
+      if (!early) {
         this.show(recent, token);
-      } else if (recent !== cached.candles) {
+      } else if (recent !== early) {
         this.catchUp(recent, token);
       }
       this.subscribeLive();
@@ -701,6 +712,14 @@ export class Pane {
       }
       this.onLoadError(err, ticker, problem);
     }
+  }
+
+  // The chart as shown, for the next visit to open with.
+  openChart(): [string, Candle[]] | null {
+    if (!this.shown || this.replay.active) {
+      return null;
+    }
+    return [this.shown, this.chart.candlesSnapshot().slice(-PAGE_SIZE)];
   }
 
   private show(candles: Candle[], token: number) {

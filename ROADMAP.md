@@ -3,6 +3,25 @@
 What's parked, what's next, and what's known to be missing. Each item says why it waits, so it can be picked up
 without re-deriving the context.
 
+## To do
+
+Agreed next steps, in order. Tick them off here as they land.
+
+- [x] **Measure the cold start** (2026-10-22, production build, fresh browser). First candles paint at ~470 ms on this
+  machine and ~800 ms with a 4× slower CPU and 40 ms latency; ~390 ms of it is Binance answering (its ~280 ms server
+  time doesn't change with the number of bars). Preconnecting to Binance and starting the request earlier gained
+  nothing measurable.
+- [x] **Reopen instantly:** the open charts are saved to IndexedDB and paint from there on the next visit (~85 ms, or
+  ~430 ms instead of ~710 ms at 4× CPU), then catch up from the network.
+- [ ] **Startup bundle:** lazy-load more of the 100 KB. Worth ~10–30 ms on a slow laptop, so mainly headroom.
+- [ ] **Symbol switches:** watchlist and interval hover and a background warm-up already prefetch into memory;
+  check what is still slow and whether recent symbols should be saved as well.
+- [ ] **TradingView parity:** compare chart types (Heikin Ashi, Renko…) and drawing tools.
+- [ ] **Missing built-ins:** Volume Oscillator, Williams Alligator, Fractals, Klinger Oscillator, KST.
+- [ ] **Holidays** on the index, commodity and forex trackers.
+- [ ] **Hull MA:** confirm TradingView's rounding of a fractional length (needs one value read off TradingView).
+- [ ] **Pine:** libraries and `matrix.*`, the main reasons community scripts don't run.
+
 ## Parked
 
 Decided to do later, for the reason given.

@@ -71,7 +71,7 @@ The account lives on tickr's server (`data/paper.json`), so resting orders fill 
 
 ## Layouts and sync
 
-Drag a symbol from the watchlist onto a chart: drop it in the middle to switch that chart, or near an edge to split off a new chart on that side (up to 16 charts, with the layout chosen to match). The layout menu syncs the symbol, interval, date range and crosshair across charts. Save any chart setup (layout, symbols, intervals, indicators and sync options) from the layout menu and switch between as many as you like. The open layout saves itself as you work.
+Drag a symbol from the watchlist onto a chart: drop it in the middle to switch that chart, or near an edge to split off a new chart on that side (up to 16 charts, with the layout chosen to match). The layout menu syncs the symbol, interval, date range and crosshair across charts. Save any chart setup (layout, symbols, intervals, indicators and sync options) from the layout menu and switch between as many as you like. The open layout saves itself as you work. Reopening tickr shows your charts at once as you left them, from the browser's own storage, while their newest bars load.
 
 ## Finding things
 
