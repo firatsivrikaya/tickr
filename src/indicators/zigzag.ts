@@ -4,69 +4,121 @@ export interface SwingPoint {
   index: number;
   price: number;
   high: boolean;
+  // Volume traded from the first bar through this one.
+  volume: number;
 }
 
-interface State {
-  // 1 while rising toward a high, -1 while falling toward a low, 0 before the first swing of `deviation`.
-  dir: 1 | -1 | 0;
-  high: number;
-  highAt: number;
-  low: number;
-  lowAt: number;
-}
-
-// Turning points that are each at least `deviation` (0.05 for 5%) away from the one before, judged on highs and
-// lows: the latest high or low becomes a pivot once price has moved that far back from it.
+// TradingView's Zig Zag, after its open-source ZigZag library (MPL 2.0, tradingview.com/script/bzIRuGXC-ZigZag): a bar
+// is a swing high (low) once it's the highest high (lowest low) of `depth / 2` bars on each side. A swing the other way
+// joins the zig zag when it's at least the deviation (a percentage) past the last point; one the same way that goes
+// further moves the last point instead.
 export class ZigZag {
   readonly pivots: SwingPoint[] = [];
-  private state: State = { dir: 0, high: -Infinity, highAt: -1, low: Infinity, lowAt: -1 };
+  private readonly span: number;
+  private readonly highs: Float64Array;
+  private readonly lows: Float64Array;
+  private readonly volumes: Float64Array;
   private count = 0;
+  // The furthest price since the last point, in the direction of the next one.
+  private extreme: SwingPoint | null = null;
   private readonly deviation: number;
-  // The pivot a forming bar would confirm, and the extreme the current swing has reached, both as of the last step.
-  pending: SwingPoint | null = null;
+  // The last points as a forming bar leaves them, and the extreme it reaches, as of the last step.
+  private preview: SwingPoint[] | null = null;
   tip: SwingPoint | null = null;
 
-  constructor(deviation: number) {
+  constructor(depth: number, deviation: number) {
+    this.span = Math.max(2, Math.floor(depth / 2));
+    this.highs = new Float64Array(2 * this.span + 1);
+    this.lows = new Float64Array(2 * this.span + 1);
+    this.volumes = new Float64Array(2 * this.span + 1);
     this.deviation = deviation;
   }
 
-  step(c: Candle, commit: boolean) {
-    const s = commit ? this.state : { ...this.state };
+  // `deviation` overrides the constructor's for this bar, as Auto Fib Retracement sizes it from the ATR.
+  step(c: Candle, commit: boolean, deviation = this.deviation) {
     const i = this.count;
-    let confirmed: SwingPoint | null = null;
-    if (s.dir >= 0 && c.high > s.high) {
-      [s.high, s.highAt] = [c.high, i];
+    const size = this.highs.length;
+    const at = (values: Float64Array, current: number) => (k: number) => (k === 0 ? current : values[(i - k) % size]);
+    const high = at(this.highs, c.high);
+    const low = at(this.lows, c.low);
+    const volume = at(this.volumes, (i > 0 ? this.volumes[(i - 1) % size] : 0) + c.volume);
+    const tail = this.pivots.slice(-1);
+    const hi = this.swing(high, volume, true, i);
+    if (hi) {
+      this.join(tail, hi, deviation);
     }
-    if (s.dir <= 0 && c.low < s.low) {
-      [s.low, s.lowAt] = [c.low, i];
+    const lo = this.swing(low, volume, false, i);
+    if (lo) {
+      this.join(tail, lo, deviation);
     }
-    if (s.dir === 0) {
-      if (s.lowAt < s.highAt && s.high >= s.low * (1 + this.deviation)) {
-        confirmed = { index: s.lowAt, price: s.low, high: false };
-        s.dir = 1;
-      } else if (s.highAt < s.lowAt && s.low <= s.high * (1 - this.deviation)) {
-        confirmed = { index: s.highAt, price: s.high, high: true };
-        s.dir = -1;
+    const last = tail[tail.length - 1];
+    const changed = !!last && last !== this.pivots[this.pivots.length - 1];
+    let extreme = changed ? null : this.extreme;
+    if (last) {
+      const from = changed ? last.index + 1 : i;
+      for (let j = from; j <= i; j++) {
+        const price = last.high ? low(i - j) : high(i - j);
+        if (!extreme || (last.high ? price < extreme.price : price > extreme.price)) {
+          extreme = { index: j, price, high: !last.high, volume: volume(i - j) };
+        }
       }
-    } else if (s.dir === 1 && s.highAt !== i && c.low <= s.high * (1 - this.deviation)) {
-      confirmed = { index: s.highAt, price: s.high, high: true };
-      [s.dir, s.low, s.lowAt] = [-1, c.low, i];
-    } else if (s.dir === -1 && s.lowAt !== i && c.high >= s.low * (1 + this.deviation)) {
-      confirmed = { index: s.lowAt, price: s.low, high: false };
-      [s.dir, s.high, s.highAt] = [1, c.high, i];
     }
+    this.tip = extreme && last && Math.abs(move(last.price, extreme.price)) >= deviation ? extreme : null;
     if (commit) {
-      if (confirmed) {
-        this.pivots.push(confirmed);
-      }
+      this.highs[i % size] = c.high;
+      this.lows[i % size] = c.low;
+      this.volumes[i % size] = volume(0);
       this.count++;
+      if (tail.length) {
+        this.pivots.splice(this.pivots.length ? this.pivots.length - 1 : 0, this.pivots.length ? 1 : 0, ...tail);
+      }
+      this.extreme = extreme;
+      this.preview = null;
+    } else {
+      this.preview = tail;
     }
-    this.pending = commit ? null : confirmed;
-    this.tip = s.dir === 1 ? { index: s.highAt, price: s.high, high: true } : s.dir === -1 ? { index: s.lowAt, price: s.low, high: false } : null;
   }
 
-  // Confirmed pivots, with the one a forming bar confirms.
+  private swing(value: (k: number) => number, volume: (k: number) => number, isHigh: boolean, i: number): SwingPoint | null {
+    const n = this.span;
+    if (2 * n > i) {
+      return null;
+    }
+    const price = value(n);
+    for (let k = 0; k < n; k++) {
+      if (isHigh ? value(k) > price : value(k) < price) {
+        return null;
+      }
+    }
+    for (let k = n + 1; k <= 2 * n; k++) {
+      if (isHigh ? value(k) >= price : value(k) <= price) {
+        return null;
+      }
+    }
+    return { index: i - n, price, high: isHigh, volume: volume(n) };
+  }
+
+  // Adds the swing to the last points, or moves the last one to it.
+  private join(tail: SwingPoint[], point: SwingPoint, deviation: number) {
+    const last = tail[tail.length - 1];
+    if (!last) {
+      tail.push(point);
+    } else if (last.high === point.high) {
+      if (point.high ? point.price > last.price : point.price < last.price) {
+        tail[tail.length - 1] = point;
+      }
+    } else if (point.high ? move(last.price, point.price) >= deviation : move(last.price, point.price) <= -deviation) {
+      tail.push(point);
+    }
+  }
+
+  // The zig zag's points, with what a forming bar changes.
   points(): SwingPoint[] {
-    return this.pending ? [...this.pivots, this.pending] : this.pivots;
+    if (!this.preview) {
+      return this.pivots;
+    }
+    return [...this.pivots.slice(0, Math.max(0, this.pivots.length - 1)), ...this.preview];
   }
 }
+
+const move = (from: number, to: number) => (100 * (to - from)) / Math.abs(from);

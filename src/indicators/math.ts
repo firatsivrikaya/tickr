@@ -3,7 +3,7 @@ import {
   Cross,
   Dmi,
   Ema,
-  FloorPivots,
+  PeriodPivots,
   Highest,
   Lowest,
   Pivot,
@@ -16,7 +16,6 @@ import {
   TrueRange,
   type Bar,
   type Kernel,
-  type PivotLevels,
 } from './kernels';
 
 const run = (k: Kernel, values: number[]) => values.map((v) => k.step(v, true));
@@ -123,17 +122,17 @@ export function dmi(high: number[], low: number[], close: number[], period: numb
   return { plus: out.map((o) => o.plus), minus: out.map((o) => o.minus), adx: out.map((o) => o.adx) };
 }
 
-export function floorPivots(
+export function periodPivots(
   time: number[],
+  open: number[],
   high: number[],
   low: number[],
   close: number[],
-  sessionOf: (t: number) => number,
+  periodOf: (t: number) => number,
+  type = 0,
 ) {
-  const k = new FloorPivots(sessionOf);
-  const out = close.map((c, i) =>
-    k.step({ time: time[i], high: high[i], low: low[i], close: c }, true) ? { ...k.levels } : null,
+  const k = new PeriodPivots(periodOf, type);
+  return close.map((c, i) =>
+    k.step({ time: time[i], open: open[i], high: high[i], low: low[i], close: c }, true) ? [...k.levels] : null,
   );
-  const pick = (key: keyof PivotLevels) => out.map((o) => (o ? o[key] : NaN));
-  return { p: pick('p'), r1: pick('r1'), s1: pick('s1'), r2: pick('r2'), s2: pick('s2'), r3: pick('r3'), s3: pick('s3') };
 }

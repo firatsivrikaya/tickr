@@ -783,68 +783,98 @@ export class Dmi {
   }
 }
 
-export interface PivotLevels {
-  p: number;
-  r1: number;
-  s1: number;
-  r2: number;
-  s2: number;
-  r3: number;
-  s3: number;
+// TradingView's pivot point formulas (tradingview.com/support/solutions/43000521824). `type` is the place in its
+// list: Traditional, Fibonacci, Woodie, Classic, DM, Camarilla. Writes P, R1, S1, R2, S2 … R5, S5 from the previous
+// period's open, high, low and close and the current period's open; NaN where a type has no such level.
+export function pivotLevels(type: number, o: number, h: number, l: number, c: number, open: number, out: number[]) {
+  out.fill(NaN);
+  const r = h - l;
+  let p = (h + l + c) / 3;
+  const put = (...levels: number[]) => {
+    out[0] = p;
+    levels.forEach((v, k) => {
+      out[k + 1] = v;
+    });
+  };
+  switch (type) {
+    case 1:
+      put(p + 0.382 * r, p - 0.382 * r, p + 0.618 * r, p - 0.618 * r, p + r, p - r);
+      break;
+    case 2: {
+      p = (h + l + 2 * open) / 4;
+      const r3 = h + 2 * (p - l);
+      const s3 = l - 2 * (h - p);
+      put(2 * p - l, 2 * p - h, p + r, p - r, r3, s3, r3 + r, s3 - r);
+      break;
+    }
+    case 3:
+      put(2 * p - l, 2 * p - h, p + r, p - r, p + 2 * r, p - 2 * r, p + 3 * r, p - 3 * r);
+      break;
+    case 4: {
+      const x = o === c ? h + l + 2 * c : c > o ? 2 * h + l + c : 2 * l + h + c;
+      p = x / 4;
+      put(x / 2 - l, x / 2 - h);
+      break;
+    }
+    case 5: {
+      const r5 = (h / l) * c;
+      put(c + (1.1 * r) / 12, c - (1.1 * r) / 12, c + (1.1 * r) / 6, c - (1.1 * r) / 6, c + (1.1 * r) / 4, c - (1.1 * r) / 4,
+        c + (1.1 * r) / 2, c - (1.1 * r) / 2, r5, c - (r5 - c));
+      break;
+    }
+    default:
+      put(2 * p - l, 2 * p - h, p + r, p - r, 2 * p + (h - 2 * l), 2 * p - (2 * h - l), 3 * p + (h - 3 * l),
+        3 * p - (3 * h - l), 4 * p + (h - 4 * l), 4 * p - (4 * h - l));
+  }
 }
 
-export class FloorPivots {
+// Pivot levels for each period from the one before it. The first loaded period is usually cut off, so it can't seed
+// levels.
+export class PeriodPivots {
   private key = NaN;
   private partial = true;
+  private open = NaN;
   private high = -Infinity;
   private low = Infinity;
   private close = NaN;
-  private prevHigh = NaN;
-  private prevLow = NaN;
-  private prevClose = NaN;
-  readonly levels: PivotLevels = { p: NaN, r1: NaN, s1: NaN, r2: NaN, s2: NaN, r3: NaN, s3: NaN };
+  private prev = [NaN, NaN, NaN, NaN];
+  readonly levels = new Array<number>(11).fill(NaN);
+  // Whether the last bar stepped opened a new period.
+  opened = false;
 
-  private readonly sessionOf: (time: number) => number;
+  private readonly periodOf: (time: number) => number;
+  private readonly type: number;
 
-  constructor(sessionOf: (time: number) => number) {
-    this.sessionOf = sessionOf;
+  constructor(periodOf: (time: number) => number, type = 0) {
+    this.periodOf = periodOf;
+    this.type = type;
   }
 
-  step(c: Bar & { time: number }, commit: boolean) {
-    const k = this.sessionOf(c.time);
-    let { key, partial, high, low, prevHigh, prevLow, prevClose } = this;
+  step(c: Bar & { time: number; open: number }, commit: boolean) {
+    const k = this.periodOf(c.time);
+    let { key, partial, open, high, low, prev } = this;
+    this.opened = k !== key;
     if (Number.isNaN(key)) {
       key = k;
+      open = c.open;
     } else if (k !== key) {
-      // The first loaded session is usually cut off, so it can't seed levels.
-      [prevHigh, prevLow, prevClose] = partial ? [NaN, NaN, NaN] : [high, low, this.close];
+      prev = partial ? [NaN, NaN, NaN, NaN] : [open, high, low, this.close];
       partial = false;
       key = k;
+      open = c.open;
       high = -Infinity;
       low = Infinity;
     }
     if (commit) {
-      this.key = key;
-      this.partial = partial;
+      [this.key, this.partial, this.open, this.prev] = [key, partial, open, prev];
       this.high = Math.max(high, c.high);
       this.low = Math.min(low, c.low);
       this.close = c.close;
-      this.prevHigh = prevHigh;
-      this.prevLow = prevLow;
-      this.prevClose = prevClose;
     }
-    if (Number.isNaN(prevClose)) {
+    if (Number.isNaN(prev[3])) {
       return false;
     }
-    const p = (prevHigh + prevLow + prevClose) / 3;
-    const l = this.levels;
-    l.p = p;
-    l.r1 = 2 * p - prevLow;
-    l.s1 = 2 * p - prevHigh;
-    l.r2 = p + (prevHigh - prevLow);
-    l.s2 = p - (prevHigh - prevLow);
-    l.r3 = prevHigh + 2 * (p - prevLow);
-    l.s3 = prevLow - 2 * (prevHigh - p);
+    pivotLevels(this.type, prev[0], prev[1], prev[2], prev[3], open, this.levels);
     return true;
   }
 }

@@ -176,7 +176,7 @@ export function barsFor(rules: ScreenRule[]) {
   return Math.min(1000, Math.ceil(need));
 }
 
-export const ruleContext = (intervalMs: number): ComputeContext => ({ intervalMs, sessionOf: (t) => Math.floor(t / DAY) * DAY });
+export const ruleContext = (intervalMs: number): ComputeContext => ({ intervalMs, sessionOf: (t) => Math.floor(t / DAY) });
 
 // Each indicator's outputs on the last two bars, the one still forming included like the screener's prices; rules
 // sharing an indicator and settings compute it once.

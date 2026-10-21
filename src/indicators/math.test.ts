@@ -7,7 +7,7 @@ import {
   dmi,
   donchian,
   ema,
-  floorPivots,
+  periodPivots,
   highest,
   lowest,
   macd,
@@ -212,20 +212,34 @@ describe('dmi', () => {
   });
 });
 
-describe('floorPivots', () => {
-  it('uses the previous complete session and skips the partial first one', () => {
-    const H = 3_600_000;
-    const day = 86_400_000;
-    const time = [day - 12 * H, day, day + 12 * H, 2 * day, 2 * day + 12 * H];
-    const high = [50, 110, 120, 105, 101];
-    const low = [40, 90, 95, 99, 98];
-    const cls = [45, 100, 115, 100, 100];
-    const p = floorPivots(time, high, low, cls, (t) => Math.floor(t / day));
-    expect(p.p[1]).toBeNaN();
-    // Day 2 uses day 1: H 120, L 90, C 115 → P = 108.333
-    expect(p.p[3]).toBeCloseTo(325 / 3);
-    expect(p.r1[3]).toBeCloseTo((2 * 325) / 3 - 90);
-    expect(p.s1[4]).toBeCloseTo((2 * 325) / 3 - 120);
-    expect(p.r2[3]).toBeCloseTo(325 / 3 + 30);
+describe('periodPivots', () => {
+  const H = 3_600_000;
+  const day = 86_400_000;
+  // Day 1 opens at 100, ranges 90–120 and closes at 115; day 2 opens at 104.
+  const time = [day - 12 * H, day, day + 12 * H, 2 * day, 2 * day + 12 * H];
+  const open = [45, 100, 110, 104, 101];
+  const high = [50, 110, 120, 105, 101];
+  const low = [40, 90, 95, 99, 98];
+  const cls = [45, 100, 115, 100, 100];
+  const levels = (type: number) => periodPivots(time, open, high, low, cls, (t: number) => Math.floor(t / day), type);
+  const p = 325 / 3;
+
+  it('uses the previous complete period and skips the partial first one', () => {
+    const traditional = levels(0);
+    expect(traditional[1]).toBeNull();
+    expect(traditional[3]).toEqual(traditional[4]);
+  });
+
+  it.each([
+    ['Traditional', 0, [p, 2 * p - 90, 2 * p - 120, p + 30, p - 30, 2 * p - 60, 2 * p - 150, 3 * p - 150, 3 * p - 270, 4 * p - 240, 4 * p - 390]],
+    ['Fibonacci', 1, [p, p + 11.46, p - 11.46, p + 18.54, p - 18.54, p + 30, p - 30]],
+    ['Woodie', 2, [104.5, 119, 89, 134.5, 74.5, 149, 59, 179, 29]],
+    ['Classic', 3, [p, 2 * p - 90, 2 * p - 120, p + 30, p - 30, p + 60, p - 60, p + 90, p - 90]],
+    ['DM', 4, [111.25, 132.5, 102.5]],
+    ['Camarilla', 5, [p, 117.75, 112.25, 120.5, 109.5, 123.25, 106.75, 131.5, 98.5, (120 / 90) * 115, 115 - ((120 / 90) * 115 - 115)]],
+  ] as const)('%s', (_, type, expected) => {
+    const got = levels(type)[3]!;
+    expected.forEach((v, k) => expect(got[k]).toBeCloseTo(v, 9));
+    got.slice(expected.length).forEach((v) => expect(v).toBeNaN());
   });
 });

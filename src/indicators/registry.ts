@@ -326,34 +326,62 @@ const DAY_MS = 86_400_000;
 const NEUTRAL = '#8b93a7';
 // Zig Zag keeps its latest swings on the chart, as scripts keep their latest lines.
 const SWINGS_DRAWN = 300;
-const ZIGZAG = '#2f80ed';
-const FIB_LEVELS: [number, string][] = [
-  [0, '#8b93a7'],
-  [0.236, '#ef4f5f'],
-  [0.382, '#e8833a'],
-  [0.5, '#26b67f'],
-  [0.618, '#2f9e9e'],
-  [0.786, '#2f80ed'],
-  [1, '#8b93a7'],
+const ZIGZAG = '#2962ff';
+// TradingView's Auto Fib Retracement levels: value, colour and whether it shows by default.
+const FIB_LEVELS: [number, string, boolean][] = [
+  [-0.65, '#009688', false],
+  [-0.618, '#009688', false],
+  [-0.382, '#81c784', false],
+  [-0.236, '#f44336', false],
+  [0, '#787b86', true],
+  [0.236, '#f44336', true],
+  [0.382, '#81c784', true],
+  [0.5, '#4caf50', true],
+  [0.618, '#009688', true],
+  [0.65, '#009688', false],
+  [0.786, '#64b5f6', true],
+  [1, '#787b86', true],
+  [1.272, '#81c784', false],
+  [1.414, '#f44336', false],
+  [1.618, '#2962ff', true],
+  [1.65, '#2962ff', false],
+  [2.618, '#f44336', true],
+  [2.65, '#f44336', false],
+  [3.618, '#9c27b0', true],
+  [3.65, '#9c27b0', false],
+  [4.236, '#e91e63', true],
+  [4.618, '#81c784', false],
 ];
 const priceText = (v: number) => v.toLocaleString('en-US', { maximumSignificantDigits: 6 });
+const volumeText = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 });
 const swingLine = (a: SwingPoint, b: SwingPoint, style: ScriptLine['style']): ScriptLine => ({
   x1: a.index, y1: a.price, x2: b.index, y2: b.price, xloc: 'bar', extend: 'none', color: ZIGZAG, style, width: 2,
 });
+// As TradingView labels a swing: its price, the change from the swing before and the volume traded on the way.
 function swingLabel(b: SwingPoint, before: SwingPoint | null): ScriptLabel {
-  const move = before ? ` (${b.price >= before.price ? '+' : ''}${((b.price / before.price - 1) * 100).toFixed(2)}%)` : '';
+  const diff = before ? b.price - before.price : 0;
+  const change = before ? ` (${diff > 0 ? '+' : ''}${priceText(diff)})` : '';
+  const volume = before && b.volume > before.volume ? `\n${volumeText.format(b.volume - before.volume)}` : '';
   return {
-    x: b.index, y: b.price, xloc: 'bar', yloc: 'price', text: priceText(b.price) + move, color: ZIGZAG,
-    style: b.high ? 'label_down' : 'label_up', textColor: '#ffffff', size: 'small', align: 'center',
+    x: b.index, y: b.price, xloc: 'bar', yloc: b.high ? 'abovebar' : 'belowbar', text: priceText(b.price) + change + volume,
+    color: null, style: 'none', textColor: b.high ? PINE_GREEN : PINE_RED, size: 'normal', align: 'center',
   };
 }
-const fibLine = (from: number, price: number, color: string): ScriptLine => ({
-  x1: from, y1: price, x2: from + 1, y2: price, xloc: 'bar', extend: 'right', color, style: 'solid', width: 1,
+const fibLine = (from: number, to: number, price: number, color: string, extend: ScriptLine['extend']): ScriptLine => ({
+  x1: from, y1: price, x2: to, y2: price, xloc: 'bar', extend, color, style: 'solid', width: 1,
 });
 const fibLabel = (from: number, level: number, price: number, color: string): ScriptLabel => ({
-  x: from, y: price, xloc: 'bar', yloc: 'price', text: `${level} (${priceText(price)})`, color: null,
-  style: 'label_right', textColor: color, size: 'small', align: 'right',
+  x: from, y: price, xloc: 'bar', yloc: 'price', text: `${level}(${priceText(price)})`, color: null,
+  style: 'label_right', textColor: color, size: 'normal', align: 'right',
 });
+const fibFill = (from: number, to: number, a: number, b: number, color: string, extend: ScriptBox['extend']): ScriptBox => ({
+  left: from, right: to, top: Math.max(a, b), bottom: Math.min(a, b), xloc: 'bar', extend, borderColor: null,
+  borderWidth: 0, borderStyle: 'solid', bgColor: withAlpha(color, 0.15), text: '', textSize: 'normal', textColor: null,
+  halign: 'center', valign: 'center',
+});
+const withAlpha = (hex: string, alpha: number) =>
+  `rgba(${parseInt(hex.slice(1, 3), 16)}, ${parseInt(hex.slice(3, 5), 16)}, ${parseInt(hex.slice(5, 7), 16)}, ${alpha})`;
+const fibKey = (level: number) => `fib${String(level).replace('-', 'm').replace('.', '_')}`;
 const PATTERN_GROUPS: [PatternGroup, string][] = [
   ['doji', 'Doji'],
   ['engulfing', 'Engulfing'],
@@ -364,7 +392,7 @@ const PATTERN_GROUPS: [PatternGroup, string][] = [
   ['piercing', 'Piercing and dark cloud'],
 ];
 
-const EMPTY_LEVELS: StudyBar = { values: new Array<number>(7).fill(NaN) };
+const EMPTY_LEVELS: StudyBar = { values: new Array<number>(11).fill(NaN) };
 
 const hl2 = (c: Candle) => (c.high + c.low) / 2;
 const hlc3 = (c: Candle) => (c.high + c.low + c.close) / 3;
@@ -422,18 +450,45 @@ function flipMarkers(prevDir: number, dir: number, price: number): BarMarker[] |
   return undefined;
 }
 
-function pivotSession(ctx: ComputeContext) {
-  if (ctx.intervalMs < DAY_MS) {
-    return ctx.sessionOf;
-  }
-  if (ctx.intervalMs < 7 * DAY_MS) {
-    return (t: number) => Math.floor((t + 3 * DAY_MS) / (7 * DAY_MS));
-  }
-  return (t: number) => {
-    const d = new Date(t);
+const PIVOT_TYPES = ['Traditional', 'Fibonacci', 'Woodie', 'Classic', 'DM', 'Camarilla'];
+const PIVOT_TIMEFRAMES = ['Auto', 'Daily', 'Weekly', 'Monthly', 'Quarterly', 'Yearly', 'Biyearly', 'Triyearly', 'Quinquennially', 'Decennially'];
+
+// The period each bar's pivots come from. Auto is TradingView's: daily up to 15-minute charts, weekly on longer
+// intraday ones, monthly on daily charts and yearly above.
+function pivotPeriod(ctx: ComputeContext, choice: number): (t: number) => number {
+  const ms = ctx.intervalMs;
+  const pick = choice !== 0 ? choice : ms <= 15 * 60_000 ? 1 : ms < DAY_MS ? 2 : ms < 7 * DAY_MS ? 3 : 5;
+  const day = ctx.sessionOf;
+  const month = (t: number) => {
+    const d = new Date(day(t) * DAY_MS);
     return d.getUTCFullYear() * 12 + d.getUTCMonth();
   };
+  if (pick === 1) {
+    return day;
+  }
+  if (pick === 2) {
+    return (t) => Math.floor((day(t) + 3) / 7);
+  }
+  if (pick === 3) {
+    return month;
+  }
+  if (pick === 4) {
+    return (t) => Math.floor(month(t) / 3);
+  }
+  const years = [1, 2, 3, 5, 10][pick - 5];
+  return (t) => Math.floor(Math.floor(month(t) / 12) / years);
 }
+
+// TradingView labels the levels of the latest 15 periods.
+const PIVOT_PERIODS_LABELLED = 15;
+const pivotLabel = (x: number, y: number, text: string): ScriptLabel => ({
+  x, y, xloc: 'bar', yloc: 'price', text, color: null, style: 'label_right', textColor: '#fb8c00', size: 'normal',
+  align: 'right',
+});
+
+// The levels each pivot type has, in the order P, R1, S1 … R5, S5.
+const PIVOT_LEVELS = ['P', 'R1', 'S1', 'R2', 'S2', 'R3', 'S3', 'R4', 'S4', 'R5', 'S5'];
+const PIVOT_DEPTH = [11, 7, 9, 9, 3, 11];
 
 // The moving averages TradingView's built-ins let you pick, with their place in MA_TYPES.
 const MA_KINDS = ['SMA', 'EMA', 'SMMA (RMA)', 'WMA', 'VWMA'];
@@ -1558,18 +1613,19 @@ const LEVELS: IndicatorDef[] = [
     id: 'zigzag',
     name: 'Zig Zag',
     group: 'Levels & signals',
-    about: 'Joins swing highs and lows that are at least the deviation apart, labelling each with its price and move.',
+    about: 'Joins swing highs and lows that are at least the deviation apart, labelling each with its price, move and volume.',
     overlay: true,
     inputs: [
-      num('deviation', 'Deviation %', 5, 0.1),
-      { key: 'labels', label: 'Price and change labels', value: 1, min: 0, max: 1, step: 1, toggle: true },
-      { key: 'extend', label: 'Extend to the latest extreme', value: 1, min: 0, max: 1, step: 1, toggle: true },
+      num('deviation', 'Price deviation for reversals (%)', 5, 0.5, 0.00001),
+      num('depth', 'Pivot legs', 10, 1, 2),
+      toggle('extend', 'Calculate projected pivots', true),
+      toggle('labels', 'Reversal price, change and volume', true),
     ],
-    label: (p) => `Zig Zag ${p.deviation}%`,
+    label: (p) => `Zig Zag ${p.deviation} ${p.depth}`,
     series: [],
     autoscale: false,
     create: (p) => {
-      const zz = new K.ZigZag(p.deviation / 100);
+      const zz = new K.ZigZag(p.depth, p.deviation);
       return {
         step(c, commit) {
           zz.step(c, commit);
@@ -1577,14 +1633,11 @@ const LEVELS: IndicatorDef[] = [
         },
         drawings: () => {
           const points = zz.points().slice(-SWINGS_DRAWN);
-          const lines = points.slice(1).map((b, k) => ({ shape: swingLine(points[k], b, 'solid') }));
-          const last = points[points.length - 1];
-          if (p.extend && last && zz.tip && zz.tip.index > last.index) {
-            lines.push({ shape: swingLine(last, zz.tip, 'dashed') });
+          if (p.extend && zz.tip) {
+            points.push(zz.tip);
           }
-          const labels = p.labels
-            ? points.map((b, k) => ({ shape: swingLabel(b, k > 0 ? points[k - 1] : null) }))
-            : [];
+          const lines = points.slice(1).map((b, k) => ({ shape: swingLine(points[k], b, 'solid') }));
+          const labels = p.labels ? points.map((b, k) => ({ shape: swingLabel(b, k > 0 ? points[k - 1] : null) })) : [];
           return { lines, labels, boxes: [], tables: [] };
         },
       };
@@ -1597,17 +1650,23 @@ const LEVELS: IndicatorDef[] = [
     about: 'Fibonacci retracement of the latest Zig Zag swing, redrawn as new swings form.',
     overlay: true,
     inputs: [
-      num('deviation', 'Deviation %', 5, 0.1),
-      { key: 'reverse', label: 'Reverse (0 at the swing’s start)', value: 0, min: 0, max: 1, step: 1, toggle: true },
+      num('deviation', 'Deviation', 3, 0.1, 0),
+      num('depth', 'Depth', 10, 1, 2),
+      toggle('reverse', 'Reverse', false),
+      toggle('extendLeft', 'Extend left', false),
+      toggle('extendRight', 'Extend right', true),
+      ...FIB_LEVELS.map(([level, , on]) => toggle(fibKey(level), `Level ${level}`, on)),
     ],
-    label: (p) => `Auto Fib ${p.deviation}%`,
+    label: (p) => `Auto Fib ${p.deviation} ${p.depth}`,
     series: [],
     autoscale: false,
     create: (p) => {
-      const zz = new K.ZigZag(p.deviation / 100);
+      const zz = new K.ZigZag(p.depth, 0);
+      const atr = new K.Atr(10);
       return {
         step(c, commit) {
-          zz.step(c, commit);
+          // TradingView's threshold: the deviation times the ATR as a percentage of the close, none until the ATR exists.
+          zz.step(c, commit, (atr.step(c, commit) / c.close) * 100 * p.deviation);
           return { values: [] };
         },
         drawings: () => {
@@ -1617,11 +1676,22 @@ const LEVELS: IndicatorDef[] = [
           }
           const [from, to] = points.slice(-2);
           const [zero, one] = p.reverse ? [from.price, to.price] : [to.price, from.price];
-          const levels = FIB_LEVELS.map(([level, color]) => ({ level, color, price: zero + (one - zero) * level }));
+          const extend = p.extendLeft ? (p.extendRight ? 'both' : 'left') : p.extendRight ? 'right' : 'none';
+          const levels = FIB_LEVELS.filter(([level]) => p[fibKey(level)]).map(([level, color]) => ({
+            level,
+            color,
+            price: zero + (one - zero) * level,
+          }));
+          const swing: ScriptLine = { ...swingLine(from, to, 'dashed'), color: '#787b86', width: 1 };
           return {
-            lines: levels.map(({ price, color }) => ({ shape: fibLine(from.index, price, color) })),
+            lines: [
+              { shape: swing },
+              ...levels.map(({ price, color }) => ({ shape: fibLine(from.index, to.index, price, color, extend) })),
+            ],
             labels: levels.map(({ level, price, color }) => ({ shape: fibLabel(from.index, level, price, color) })),
-            boxes: [],
+            boxes: levels
+              .slice(1)
+              .map((l, k) => ({ shape: fibFill(from.index, to.index, levels[k].price, l.price, l.color, extend) })),
             tables: [],
           };
         },
@@ -1630,27 +1700,48 @@ const LEVELS: IndicatorDef[] = [
   },
   {
     id: 'floor',
-    name: 'Pivot Points (classic floor)',
+    name: 'Pivot Points Standard',
     group: 'Levels & signals',
     overlay: true,
-    inputs: [],
-    label: () => 'Pivots classic',
-    series: ['R3', 'R2', 'R1', 'P', 'S1', 'S2', 'S3'].map((label) => ({
-      label,
-      color: label === 'P' ? '#f0b429' : label.startsWith('R') ? DOWN : UP,
-      stepped: true,
-    })),
+    inputs: [
+      { key: 'type', label: 'Type', value: 0, options: PIVOT_TYPES },
+      { key: 'timeframe', label: 'Pivots timeframe', value: 0, options: PIVOT_TIMEFRAMES },
+    ],
+    label: (p) => `Pivots ${PIVOT_TYPES[p.type] ?? ''}`,
+    series: (p) =>
+      PIVOT_LEVELS.map((label, k) => ({ label, color: '#fb8c00', stepped: true, hidden: k >= (PIVOT_DEPTH[p.type] ?? 11) })),
     autoscale: false,
-    create: (_p, ctx) => {
-      const pivots = new K.FloorPivots(pivotSession(ctx));
+    create: (p, ctx) => {
+      const pivots = new K.PeriodPivots(pivotPeriod(ctx, p.timeframe), p.type);
+      // Where each of the latest periods starts and its levels, labelled there as TradingView does.
+      const periods: { index: number; levels: number[] }[] = [];
+      let index = 0;
       return {
         step(c, commit) {
-          if (!pivots.step(c, commit)) {
-            return EMPTY_LEVELS;
+          const ready = pivots.step(c, commit);
+          if (commit) {
+            if (ready && pivots.opened) {
+              periods.push({ index, levels: [...pivots.levels] });
+              if (periods.length > PIVOT_PERIODS_LABELLED) {
+                periods.shift();
+              }
+            }
+            index++;
           }
-          const v = pivots.levels;
-          return { values: [v.r3, v.r2, v.r1, v.p, v.s1, v.s2, v.s3] };
+          return ready ? { values: [...pivots.levels] } : EMPTY_LEVELS;
         },
+        drawings: () => ({
+          lines: [],
+          labels: periods.flatMap(({ index: x, levels }) =>
+            levels.flatMap((y, k) =>
+              Number.isNaN(y)
+                ? []
+                : [{ shape: pivotLabel(x, y, `${PIVOT_LEVELS[k]} (${priceText(y)})`) }],
+            ),
+          ),
+          boxes: [],
+          tables: [],
+        }),
       };
     },
   },

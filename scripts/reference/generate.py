@@ -1,3 +1,4 @@
+import datetime
 import json
 import math
 import sys
@@ -244,9 +245,10 @@ def cvd_session(t, v, bv):
     return close, open_
 
 
-def floor_pivots(t, h, l, c, key):
-    names = ['r3', 'r2', 'r1', 'p', 's1', 's2', 's3']
-    out = {k: np.full(len(c), nan) for k in names}
+# TradingView's Traditional pivot points (tradingview.com/support/solutions/43000521824) from each previous complete
+# period, in the order P, R1, S1 … R5, S5.
+def traditional_pivots(t, h, l, c, key):
+    out = [np.full(len(c), nan) for _ in range(11)]
     cur_key = key(t[0])
     partial = True
     cur = [-math.inf, math.inf, nan]
@@ -262,11 +264,12 @@ def floor_pivots(t, h, l, c, key):
             continue
         ph, pl, pc = prev
         p = (ph + pl + pc) / 3
-        rng = ph - pl
-        vals = {'p': p, 'r1': 2 * p - pl, 's1': 2 * p - ph, 'r2': p + rng, 's2': p - rng, 'r3': ph + 2 * (p - pl), 's3': pl - 2 * (ph - p)}
-        for name in names:
-            out[name][i] = vals[name]
-    return [out[name] for name in names]
+        levels = [p, 2 * p - pl, 2 * p - ph, p + ph - pl, p - ph + pl]
+        for n in range(2, 5):
+            levels += [n * p + (ph - n * pl), n * p - (n * ph - pl)]
+        for k2, v in enumerate(levels):
+            out[k2][i] = v
+    return out
 
 
 def pivots(x, left, right, beats):
@@ -306,46 +309,59 @@ def candle_patterns(o, h, l, c):
     return out
 
 
-def zigzag(h, l, deviation):
-    # Pivots at least `deviation` apart: the running high (or low) becomes a pivot once a later bar's low (or high)
-    # has come back that far from it. Before the first such swing both are tracked.
-    pivots, direction = [], 0
-    hi, hi_at, lo, lo_at = -math.inf, -1, math.inf, -1
-    for i in range(len(h)):
-        if direction >= 0 and h[i] > hi:
-            hi, hi_at = h[i], i
-        if direction <= 0 and l[i] < lo:
-            lo, lo_at = l[i], i
-        if direction == 0:
-            if lo_at < hi_at and hi >= lo * (1 + deviation):
-                pivots.append((lo_at, lo, False))
-                direction = 1
-            elif hi_at < lo_at and lo <= hi * (1 - deviation):
-                pivots.append((hi_at, hi, True))
-                direction = -1
-        elif direction == 1 and hi_at != i and l[i] <= hi * (1 - deviation):
-            pivots.append((hi_at, hi, True))
-            direction, lo, lo_at = -1, l[i], i
-        elif direction == -1 and lo_at != i and h[i] >= lo * (1 + deviation):
-            pivots.append((lo_at, lo, False))
-            direction, hi, hi_at = 1, h[i], i
-    tip = (hi_at, hi) if direction == 1 else (lo_at, lo) if direction == -1 else None
-    return pivots, tip
+# TradingView's ZigZag library (tradingview.com/script/bzIRuGXC-ZigZag), as a plain loop: a bar is a swing high (low)
+# when it's the highest high (lowest low) of depth // 2 bars each side; an opposite swing joins once it's at least the
+# bar's threshold (%) past the last point, a further one the same way moves the last point.
+def tv_zigzag(h, l, depth, thresholds):
+    n = max(2, depth // 2)
+    pts = []
+
+    def join(pt, thr):
+        if not pts:
+            pts.append(pt)
+        elif pts[-1][2] == pt[2]:
+            if (pt[1] > pts[-1][1]) if pt[2] else (pt[1] < pts[-1][1]):
+                pts[-1] = pt
+        else:
+            d = 100 * (pt[1] - pts[-1][1]) / abs(pts[-1][1])
+            if (d >= thr) if pt[2] else (d <= -thr):
+                pts.append(pt)
+
+    for i in range(2 * n, len(h)):
+        for src, is_high in ((h, True), (l, False)):
+            p = src[i - n]
+            newer, older = src[i - n + 1:i + 1], src[i - 2 * n:i - n]
+            if is_high:
+                ok = all(x <= p for x in newer) and all(x < p for x in older)
+            else:
+                ok = all(x >= p for x in newer) and all(x > p for x in older)
+            if ok:
+                join((i - n, p, is_high), thresholds[i])
+    tip = None
+    if pts:
+        last = pts[-1]
+        after = range(last[0] + 1, len(h))
+        if len(after):
+            src = l if last[2] else h
+            j = min(after, key=lambda k: src[k]) if last[2] else max(after, key=lambda k: src[k])
+            if abs(100 * (src[j] - last[1]) / abs(last[1])) >= thresholds[-1]:
+                tip = (j, src[j], not last[2])
+    return pts, tip
 
 
 def zigzag_lines(h, l):
-    pivots, tip = zigzag(h, l, 0.05)
-    pivots = pivots[-300:]
-    lines = [[a[0], a[1], b[0], b[1]] for a, b in zip(pivots, pivots[1:])]
-    if pivots and tip and tip[0] > pivots[-1][0]:
-        lines.append([pivots[-1][0], pivots[-1][1], tip[0], tip[1]])
-    return lines
+    pts, tip = tv_zigzag(h, l, 10, np.full(len(h), 5.0))
+    pts = pts[-300:] + ([tip] if tip else [])
+    return [[a[0], a[1], b[0], b[1]] for a, b in zip(pts, pts[1:])]
 
 
-def autofib_lines(h, l):
-    pivots, _ = zigzag(h, l, 0.05)
-    (a, pa, _), (b, pb, _) = pivots[-2], pivots[-1]
-    return [[a, pb + (pa - pb) * level, a + 1, pb + (pa - pb) * level] for level in [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1]]
+AUTOFIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618, 2.618, 3.618, 4.236]
+
+
+def autofib_lines(h, l, c, atr):
+    pts, _ = tv_zigzag(h, l, 10, atr / c * 100 * 3)
+    (a, pa, _), (b, pb, _) = pts[-2], pts[-1]
+    return [[a, pa, b, pb]] + [[a, pb + (pa - pb) * level, b, pb + (pa - pb) * level] for level in AUTOFIB_LEVELS]
 
 
 def volume_profile(o, h, l, c, v, rows, value_area):
@@ -422,7 +438,9 @@ def references(name, interval_ms, t, o, h, l, c, v, bv):
     hv_scale = 100 * math.sqrt(365 / (1 if interval_ms <= DAY else 7))
 
     week = lambda ms: math.floor((ms + 3 * DAY) / (7 * DAY))
-    session = (lambda ms: math.floor(ms / DAY)) if interval_ms < DAY else week
+    month = lambda ms: (lambda d: d.year * 12 + d.month)(datetime.datetime.fromtimestamp(ms / 1000, datetime.UTC))
+    # TradingView's Auto pivot period: daily up to 15-minute charts, weekly on longer intraday ones, monthly on daily.
+    pivot_period = (lambda ms: math.floor(ms / DAY)) if interval_ms <= 15 * 60_000 else week if interval_ms < DAY else month
 
     conv = (talib.MAX(h, 9) + talib.MIN(l, 9)) / 2
     base = (talib.MAX(h, 26) + talib.MIN(l, 26)) / 2
@@ -498,11 +516,11 @@ def references(name, interval_ms, t, o, h, l, c, v, bv):
         'bbpct': ('TA-Lib BBANDS %B', [(c - lo) / (up - lo)]),
         'bbw': ('TA-Lib BBANDS width and its 125-bar extremes', [bbw, rolling(bbw, 125, np.max), rolling(bbw, 125, np.min)]),
         'hv': ('Python HV (numpy std)', [hv_scale * rolling(logret, 10, np.std)]),
-        'floor': ('Python floor pivots', floor_pivots(t, h, l, c, session)),
+        'floor': ('Python Traditional pivot points, Auto period', traditional_pivots(t, h, l, c, pivot_period)),
     }
     return refs, {
-        'zigzag': ('Python loop Zig Zag 5%', zigzag_lines(h, l)),
-        'autofib': ('Python Fibonacci levels of the last Zig Zag 5% swing', autofib_lines(h, l)),
+        'zigzag': ('Python loop of TradingView ZigZag, 5% and depth 10', zigzag_lines(h, l)),
+        'autofib': ('Python Fibonacci levels of the last TradingView ZigZag swing, 3 ATR deep', autofib_lines(h, l, c, rma(tr_pine(h, l, c), 10))),
     }, {
         'swings': ('Python pivots 10/10', sorted([[i, 'above', ''] for i in pivots(h, 10, 10, lambda a, b: a > b)] + [[i, 'below', ''] for i in pivots(l, 10, 10, lambda a, b: a < b)])),
         'patterns': ('TA-Lib CDL patterns', candle_patterns(o, h, l, c)),
