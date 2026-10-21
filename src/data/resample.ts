@@ -1,7 +1,8 @@
-import { baseInterval, intervalLabel, intervalMs, periodStart, type Calendar, type Interval } from './intervals.ts';
+import { UTC_CALENDAR, baseInterval, intervalLabel, intervalMs, periodStart, type Calendar, type Interval } from './intervals.ts';
 import type { ScreenerListener, ScreenerMarket } from './screener.ts';
 import type { SymbolInfo } from './symbols.ts';
-import { isIntraday, regularBase, resampleRegular, sessionBucket } from './regularHours.ts';
+import { marketSessions, sessionDay, type MarketHours } from './marketSessions.ts';
+import { groupBars, isIntraday, regularBase, resampleRegular, sessionBucket } from './regularHours.ts';
 import {
   FeedError,
   type Candle,
@@ -23,6 +24,9 @@ const PAGE = 1000;
 // The most base bars one chart load asks for, however big the provider's pages are.
 const MAX_ROWS = 5000;
 const DAY = 86_400_000;
+const HOUR = 3_600_000;
+// Session days are built from hours: every market's sessions open and close on the hour.
+const SESSION_BASE: Interval = '1h';
 
 export interface FeedProfile {
   natives: readonly Interval[];
@@ -33,6 +37,8 @@ export interface FeedProfile {
   // The most base bars one request may ask for. Latency, not size, dominates a request, so a provider that serves
   // big pages loads a resampled chart in one round trip instead of several in a row.
   page?: number;
+  // The hours of the market a round-the-clock contract stands in for. Its bars then follow that market's sessions.
+  hours?: (symbol: string) => MarketHours | undefined;
 }
 
 export function resample(base: Candle[], interval: Interval, calendar: Calendar): Candle[] {
@@ -105,12 +111,50 @@ export class ResamplingFeed implements DataFeed {
     return base;
   }
 
-  private regularHours(interval: Interval, request?: { regularHours?: boolean }) {
-    return !!request?.regularHours && isIntraday(interval) && !!this.inner.sessions;
+  private regularHours(symbol: string, interval: Interval, request?: { regularHours?: boolean }) {
+    if (!request?.regularHours) {
+      return false;
+    }
+    return !!this.profile.hours?.(symbol) || (isIntraday(interval) && !!this.inner.sessions);
+  }
+
+  private sessionsOf(symbol: string, from: number, to: number): Promise<TradingSession[] | null> {
+    const hours = this.profile.hours?.(symbol);
+    if (hours) {
+      return Promise.resolve(marketSessions(hours, from, to));
+    }
+    return this.inner.sessions ? this.inner.sessions(symbol, from, to) : Promise.resolve(null);
+  }
+
+  // Bars of a day or longer, one day per session, dated by the day each session closes on.
+  private sessionDayBucket(interval: Interval, hours: MarketHours) {
+    return (t: number) => {
+      const day = sessionDay(hours, t);
+      return Number.isNaN(day) ? NaN : periodStart(day * DAY, interval, UTC_CALENDAR);
+    };
+  }
+
+  private async fetchSessionDays(symbol: string, interval: Interval, hours: MarketHours, opts: CandleRequest) {
+    const limit = opts.limit ?? PAGE;
+    const needed = (limit + 1) * Math.round(intervalMs(interval) / HOUR);
+    const { rows, exhausted } = await this.fetchBase(symbol, SESSION_BASE, needed, opts);
+    let days = groupBars(rows, this.sessionDayBucket('1d', hours));
+    if (exhausted && this.profile.natives.includes('1d')) {
+      // Past the provider's hourly history, its daily bars (UTC days) stand in for the sessions, weekends left out.
+      const before = days[0]?.time ?? opts.endTime ?? Date.now();
+      const older = await this.inner.fetchCandles(symbol, '1d', { endTime: before - 1, limit, background: opts.background });
+      days = older.filter((c) => c.time < before && !Number.isNaN(sessionDay(hours, c.time + DAY / 2))).concat(days);
+    }
+    let bars = interval === '1d' ? days : resample(days, interval, UTC_CALENDAR);
+    // The oldest bar is cut off at the page boundary.
+    if (!exhausted && bars.length) {
+      bars = bars.slice(1);
+    }
+    return bars.slice(-limit);
   }
 
   private async regularBaseFor(symbol: string, interval: Interval, around: number) {
-    const recent = await this.inner.sessions!(symbol, around - 14 * DAY, around + DAY);
+    const recent = await this.sessionsOf(symbol, around - 14 * DAY, around + DAY);
     const session = recent?.[recent.length - 1];
     if (!session) {
       throw new FeedError('unavailable', 'The trading calendar is unavailable right now.');
@@ -131,7 +175,7 @@ export class ResamplingFeed implements DataFeed {
     if (rows.length === 0) {
       return [];
     }
-    const sessions = (await this.inner.sessions!(symbol, rows[0].time - DAY, rows[rows.length - 1].time + DAY)) ?? [];
+    const sessions = (await this.sessionsOf(symbol, rows[0].time - DAY, rows[rows.length - 1].time + DAY)) ?? [];
     let bars = resampleRegular(rows, ms, sessions);
     const firstRegular = rows.find((r) => !Number.isNaN(sessionBucket(r.time, ms, sessions)));
     if (!exhausted && bars.length && firstRegular && bars[0].time < firstRegular.time) {
@@ -146,8 +190,11 @@ export class ResamplingFeed implements DataFeed {
   }
 
   async fetchCandles(symbol: string, interval: Interval, opts: CandleRequest = {}) {
-    if (this.regularHours(interval, opts)) {
-      return this.fetchRegular(symbol, interval, opts);
+    if (this.regularHours(symbol, interval, opts)) {
+      const hours = this.profile.hours?.(symbol);
+      return hours && !isIntraday(interval)
+        ? this.fetchSessionDays(symbol, interval, hours, opts)
+        : this.fetchRegular(symbol, interval, opts);
     }
     const base = this.baseFor(interval);
     if (base === interval) {
@@ -214,7 +261,19 @@ export class ResamplingFeed implements DataFeed {
     seed?: Candle,
     request?: Pick<CandleRequest, 'regularHours'>,
   ) {
-    if (this.regularHours(interval, request)) {
+    if (this.regularHours(symbol, interval, request)) {
+      const hours = this.profile.hours?.(symbol);
+      if (hours && !isIntraday(interval)) {
+        return this.followBase({
+          symbol,
+          base: SESSION_BASE,
+          factor: Math.round(intervalMs(interval) / HOUR),
+          bucketOf: this.sessionDayBucket(interval, hours),
+          onCandle,
+          onState,
+          seed,
+        });
+      }
       return this.subscribeRegular(symbol, interval, onCandle, onState, seed);
     }
     const base = baseInterval(interval, this.profile.natives);
@@ -263,7 +322,7 @@ export class ResamplingFeed implements DataFeed {
         // A month of calendar ahead keeps a long-lived chart rolling into new sessions without refetching.
         prepare: async () => {
           const now = Date.now();
-          const fresh = await this.inner.sessions!(symbol, now - 3 * DAY, now + 30 * DAY);
+          const fresh = await this.sessionsOf(symbol, now - 3 * DAY, now + 30 * DAY);
           if (fresh?.length) {
             sessions = fresh;
           }
@@ -386,7 +445,7 @@ export class ResamplingFeed implements DataFeed {
   }
 
   sessions(symbol: string, from: number, to: number) {
-    return this.inner.sessions ? this.inner.sessions(symbol, from, to) : Promise.resolve(null);
+    return this.sessionsOf(symbol, from, to);
   }
 
   subscribeTickers(symbols: string[], onTick: (t: Ticker) => void) {

@@ -1,3 +1,4 @@
+import { indexHours } from './indices.ts';
 import { UTC_CALENDAR } from './intervals.ts';
 import type { FeedProfile } from './resample.ts';
 
@@ -7,4 +8,5 @@ export const PERP_PROFILE: FeedProfile = {
   natives: ['1m', '3m', '5m', '15m', '30m', '1h', '2h', '4h', '8h', '12h', '1d'],
   calendar: UTC_CALENDAR,
   zone: 'utc',
+  hours: indexHours,
 };

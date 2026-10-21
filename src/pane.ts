@@ -4,8 +4,7 @@ import { formatCrosshairTime } from './chart/format';
 import { LOCAL_ZONE, UTC_ZONE, zoneById, type TimeZone, type ZonePreference } from './chart/timeZone';
 import type { LegendAction } from './chart/legend';
 import type { CandleCache } from './data/candleCache';
-import { indexEtf, indexInfo, indexNote, marketZone } from './data/indices';
-import { newYorkDay, utcDay } from './data/sessions';
+import { indexEtf, indexInfo, indexNote, marketDay, marketZone } from './data/indices';
 import type { StocksFeed } from './data/stocks';
 import { parseSymbol } from './data/symbols';
 import { intervalLabel, intervalMs, intervalUnit, isInterval, NEW_YORK_CALENDAR, periodStart, UTC_CALENDAR } from './data/intervals';
@@ -350,7 +349,7 @@ export class Pane {
   context(): ComputeContext {
     return {
       intervalMs: intervalMs(this.settings.interval),
-      sessionOf: marketZone(this.settings.symbol) === 'new-york' ? newYorkDay : utcDay,
+      sessionOf: marketDay(this.settings.symbol),
       calendar: marketZone(this.settings.symbol) === 'new-york' ? NEW_YORK_CALENDAR : UTC_CALENDAR,
       zone: marketZone(this.settings.symbol),
       derivatives: (kind) => this.derivatives.get(kind) ?? null,

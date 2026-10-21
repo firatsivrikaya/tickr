@@ -98,7 +98,10 @@ export class IndexFeed implements DataFeed {
 
   sessions(symbol: string, from: number, to: number) {
     const etf = indexEtf(symbol);
-    return (etf && this.stocks?.sessions?.(etf.symbol, from, to)) || Promise.resolve(null);
+    if (etf) {
+      return this.stocks?.sessions?.(etf.symbol, from, to) ?? Promise.resolve(null);
+    }
+    return this.perps.sessions?.(symbol, from, to) ?? Promise.resolve(null);
   }
 
   exchangeZone(symbol: string) {

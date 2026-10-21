@@ -32,11 +32,15 @@ export function sessionBucket(t: number, ms: number, sessions: TradingSession[])
 
 // Groups base bars into regular-hours bars and drops the rest. The last bar of a session ends at the close, so it
 // can be shorter than the interval (15:30–16:00 on a 1h chart), as on other charting platforms.
-export function resampleRegular(base: Candle[], ms: number, sessions: TradingSession[]): Candle[] {
+export const resampleRegular = (base: Candle[], ms: number, sessions: TradingSession[]) =>
+  groupBars(base, (t) => sessionBucket(t, ms, sessions));
+
+// Merges base bars into the bars `bucketOf` puts them in, dropping those it gives NaN.
+export function groupBars(base: Candle[], bucketOf: (t: number) => number): Candle[] {
   const out: Candle[] = [];
   let bar: Candle | null = null;
   for (const c of base) {
-    const start = sessionBucket(c.time, ms, sessions);
+    const start = bucketOf(c.time);
     if (Number.isNaN(start)) {
       continue;
     }

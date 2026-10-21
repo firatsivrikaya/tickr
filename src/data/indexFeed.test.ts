@@ -82,13 +82,14 @@ describe('ETF-based indices', () => {
 });
 
 describe('perp-backed indices', () => {
-  it('go to the perp feed untouched and keep UTC days', async () => {
+  it('go to the perp feed untouched, with its sessions, and keep UTC days', async () => {
     const perps = fakeFeed([bar(1, 29000, 29050, 28990, 29027)]);
     const feed = new IndexFeed(perps as DataFeed, fakeFeed() as DataFeed);
     expect(await feed.fetchCandles('INDEX:NDX', '1h')).toEqual([bar(1, 29000, 29050, 28990, 29027)]);
     expect(perps.fetchCandles).toHaveBeenCalledWith('INDEX:NDX', '1h', undefined);
     expect(feed.exchangeZone('INDEX:NDX')).toBe('utc');
-    expect(await feed.sessions('INDEX:NDX', 0, 1)).toBeNull();
+    await feed.sessions('INDEX:NDX', 0, 1);
+    expect(perps.sessions).toHaveBeenCalledWith('INDEX:NDX', 0, 1);
   });
 });
 

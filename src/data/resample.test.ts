@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { UTC_CALENDAR } from './intervals';
+import { FUTURES_HOURS } from './marketSessions';
 import { ResamplingFeed, resample } from './resample';
 import type { Candle, ConnectionState, DataFeed } from './types';
 
@@ -149,5 +150,64 @@ describe('ResamplingFeed', () => {
     history.push(bar(4, 12, 3), bar(5, 14, 2));
     state('open');
     await vi.waitFor(() => expect(seen.at(-1)).toEqual({ time: T0 + 3 * MIN, open: 9, high: 16, low: 7, close: 14, volume: 6 }));
+  });
+});
+
+describe('ResamplingFeed with market hours', () => {
+  const HOUR = 3_600_000;
+  const from = Date.UTC(2026, 9, 12);
+  const hourly = Array.from({ length: 24 * 14 }, (_, i): Candle => ({
+    time: from + i * HOUR,
+    open: i,
+    high: i + 1,
+    low: i - 1,
+    close: i + 0.5,
+    volume: 1,
+  }));
+  const inner: DataFeed = {
+    fetchCandles: async (_s, interval, opts = {}) => {
+      const rows = interval === '1h' ? hourly.filter((c) => opts.endTime === undefined || c.time <= opts.endTime) : [];
+      return rows.slice(-(opts.limit ?? 1000));
+    },
+    subscribeCandles: () => () => {},
+    subscribeTickers: () => () => {},
+    searchSymbols: async () => [],
+  };
+  const feed = new ResamplingFeed(inner, {
+    natives: ['1h', '1d'],
+    calendar: UTC_CALENDAR,
+    zone: 'utc',
+    hours: (symbol) => (symbol === 'US100' ? FUTURES_HOURS : undefined),
+  });
+  const weekend = (t: number) => t >= Date.UTC(2026, 9, 16, 21) && t < Date.UTC(2026, 9, 18, 22);
+
+  it('counts intraday bars from the session open and leaves out the daily break and the weekend', async () => {
+    const bars = await feed.fetchCandles('US100', '4h', { regularHours: true });
+    expect(bars.some((b) => weekend(b.time))).toBe(false);
+    const monday = bars.filter((b) => b.time >= Date.UTC(2026, 9, 18, 22) && b.time < Date.UTC(2026, 9, 19, 21));
+    expect(monday.map((b) => new Date(b.time).getUTCHours())).toEqual([22, 2, 6, 10, 14, 18]);
+    expect(monday[5].close).toBe(hourly.find((c) => c.time === Date.UTC(2026, 9, 19, 20))!.close);
+  });
+
+  it('builds one daily bar per session, dated by the day it closes on', async () => {
+    const bars = await feed.fetchCandles('US100', '1d', { regularHours: true });
+    const days = bars.map((b) => new Date(b.time).toISOString().slice(0, 10));
+    expect(days).toEqual([
+      '2026-10-12', '2026-10-13', '2026-10-14', '2026-10-15', '2026-10-16',
+      '2026-10-19', '2026-10-20', '2026-10-21', '2026-10-22', '2026-10-23', '2026-10-26',
+    ]);
+    const tuesday = bars[6];
+    expect(tuesday.open).toBe(hourly.find((c) => c.time === Date.UTC(2026, 9, 19, 22))!.open);
+    expect(tuesday.close).toBe(hourly.find((c) => c.time === Date.UTC(2026, 9, 20, 20))!.close);
+  });
+
+  it('charts symbols without market hours around the clock', async () => {
+    const bars = await feed.fetchCandles('TOTAL2', '4h', { regularHours: true });
+    expect(bars.some((b) => weekend(b.time))).toBe(true);
+  });
+
+  it('reports the market sessions', async () => {
+    expect((await feed.sessions('US100', Date.UTC(2026, 9, 20), Date.UTC(2026, 9, 20)))?.length).toBeGreaterThan(0);
+    expect(await feed.sessions('TOTAL2', Date.UTC(2026, 9, 20), Date.UTC(2026, 9, 20))).toBeNull();
   });
 });

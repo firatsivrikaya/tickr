@@ -1,6 +1,8 @@
 import { INDEX_EXCHANGE, parseSymbol, symbolId, type SymbolInfo } from './symbols.ts';
 import type { ExchangeZone } from './types.ts';
 import { spreadOf } from './spreadFormula.ts';
+import { BRENT_HOURS, FOREX_HOURS, FUTURES_HOURS, tradingDay, type MarketHours } from './marketSessions.ts';
+import { newYorkDay, utcDay } from './sessions.ts';
 
 // Markets tickr charts without a data licence for them, so none of these is the official price. Most follow a
 // perpetual contract on Hyperliquid that tracks the market around the clock; some scale an ETF by the fraction of the
@@ -95,6 +97,31 @@ export const indexPerp = (id: string) => indexInfo(id)?.perp ?? null;
 
 export const indexMonthly = (id: string) => !!indexInfo(id)?.monthly;
 
+// The hours of the market a perp stands in for. The perp trades around the clock, but charts follow the market's own
+// sessions, as other platforms chart it, so its bars and indicators match theirs.
+const MARKET_HOURS: Record<string, MarketHours> = {
+  NDX: FUTURES_HOURS,
+  SPX: FUTURES_HOURS,
+  N225: FUTURES_HOURS,
+  BRENT: BRENT_HOURS,
+  WTI: FUTURES_HOURS,
+  HEATOIL: FUTURES_HOURS,
+  NATGAS: FUTURES_HOURS,
+  GOLD: FUTURES_HOURS,
+  SILVER: FUTURES_HOURS,
+  PLATINUM: FUTURES_HOURS,
+  PALLADIUM: FUTURES_HOURS,
+  COPPER: FUTURES_HOURS,
+  EURUSD: FOREX_HOURS,
+  GBPUSD: FOREX_HOURS,
+  USDJPY: FOREX_HOURS,
+};
+
+export const indexHours = (id: string): MarketHours | undefined => {
+  const info = indexInfo(id);
+  return info?.perp ? MARKET_HOURS[info.ticker] : undefined;
+};
+
 // How each stand-in gets its numbers, said briefly next to its name.
 export const indexNote = (i: IndexInfo) =>
   i.perp ? 'Perp proxy' : i.etf ? 'ETF-based' : i.monthly ? 'Monthly, FRED' : 'Daily, FRED';
@@ -107,6 +134,15 @@ export function marketZone(id: string): ExchangeZone {
     return zones.size === 1 ? [...zones][0] : 'utc';
   }
   return market === 'us' || (market === 'index' && indexEtf(id)) ? 'new-york' : 'utc';
+}
+
+// The trading day a moment belongs to, which indicators that restart each session (VWAP) count by.
+export function marketDay(id: string): (t: number) => number {
+  const hours = indexHours(id);
+  if (hours) {
+    return (t) => tradingDay(hours, t);
+  }
+  return marketZone(id) === 'new-york' ? newYorkDay : utcDay;
 }
 
 export function indexSymbol(i: IndexInfo): SymbolInfo {
