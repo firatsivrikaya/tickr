@@ -151,5 +151,9 @@ describe('indicator alert text and validation', () => {
     expect(isAlert(alert({}, { label: '<b>' }))).toBe(false);
     expect(isAlert(alert({ condition: 'exitChannel' }))).toBe(false);
     expect(isAlert(alert({ price: 0, study: undefined }))).toBe(false);
+    const many = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, k) => [`Setting_${k}`, k]));
+    expect(isAlert(alert({}, { params: many(67) }))).toBe(true);
+    expect(isAlert(alert({}, { params: many(257) }))).toBe(false);
+    expect(isAlert(alert({}, { params: { 'Two words': 1 } }))).toBe(false);
   });
 });

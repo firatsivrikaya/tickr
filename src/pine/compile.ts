@@ -20,7 +20,10 @@ export interface Diagnostic {
 export type InputType = 'int' | 'float' | 'bool' | 'source' | 'string' | 'color';
 
 export interface InputSpec {
+  // Named after the input's title, so saved settings follow an input when a script's update adds or reorders some.
   key: string;
+  // The key settings were saved under before, by position.
+  legacyKey: string;
   label: string;
   type: InputType;
   default: number | boolean | string;
@@ -301,6 +304,13 @@ const INPUT_PARAMS: Record<InputType, string[]> = {
   color: ['defval', 'title', 'tooltip', 'inline', 'group', 'confirm', 'display', 'active'],
 };
 
+// A key for saved settings from an input's title: word characters only and at most 24 of them, which alerts accept.
+const inputKey = (text: string) =>
+  text
+    .replace(/\W+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 24);
+
 // The timeframes a timeframe input offers, as TradingView's menu does; '' is the chart's own.
 const TIMEFRAMES = ['', '1', '3', '5', '15', '30', '45', '60', '120', '180', '240', 'D', 'W', 'M'];
 
@@ -382,6 +392,7 @@ class Compiler {
   private readonly consts = new Map<Fn, unknown>();
   // The defaults of inputs read through a menu, for what a script likely asks for before it runs.
   private readonly inputDefaults = new Map<Fn, unknown>();
+  private readonly inputNames = new Map<string, number>();
   private readonly handles = new Map<Fn, Handle>();
   private readonly reassigned = new Set<string>();
   private declaring: { expr: Expr; name: string } | null = null;
@@ -2269,10 +2280,16 @@ class Compiler {
     }
 
     const k = this.program.inputs.length;
+    const variable = this.declaring?.expr === e ? this.declaring.name : '';
+    const title = this.constString(at('title'), '');
+    const base = inputKey(title) || inputKey(variable) || 'input';
+    const seen = (this.inputNames.get(base) ?? 0) + 1;
+    this.inputNames.set(base, seen);
     const spec: InputSpec = {
-      key: `i${k}`,
+      key: seen > 1 ? `${base.slice(0, 21)}_${seen}` : base,
+      legacyKey: `i${k}`,
       // Like TradingView, an input without a title is named after the variable it is assigned to.
-      label: this.constString(at('title'), this.declaring?.expr === e ? this.declaring.name : `Input ${k + 1}`),
+      label: this.constString(at('title'), variable || `Input ${k + 1}`),
       type,
       default: fallback,
     };

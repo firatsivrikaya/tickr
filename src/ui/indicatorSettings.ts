@@ -1,6 +1,7 @@
 import { shiftHue } from '../indicators/hue';
 import {
   defaultParams,
+  paramsOf,
   guidesOf,
   indicatorById,
   seriesOf,
@@ -185,7 +186,7 @@ export class IndicatorSettings {
   }
 
   private titleOf(def: NonNullable<ReturnType<typeof indicatorById>>, draft: IndicatorInstance) {
-    const label = def.label({ ...defaultParams(def), ...draft.params });
+    const label = def.label(paramsOf(def, draft.params));
     return draft.timeframe ? `${label} · ${intervalLabel(draft.timeframe)}` : label;
   }
 
@@ -232,7 +233,7 @@ export class IndicatorSettings {
     if (!draft || !def) {
       return;
     }
-    const params = { ...defaultParams(def), ...draft.params };
+    const params = paramsOf(def, draft.params);
     this.title.textContent = this.titleOf(def, draft);
     for (const t of this.tabs.querySelectorAll<HTMLElement>('[data-tab]')) {
       t.classList.toggle('active', t.dataset.tab === this.tab);

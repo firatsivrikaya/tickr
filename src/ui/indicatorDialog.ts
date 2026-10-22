@@ -3,6 +3,7 @@ import {
   INDICATORS,
   POPULAR,
   defaultParams,
+  paramsOf,
   indicatorById,
   registeredIndicators,
   withInstance,
@@ -173,7 +174,7 @@ export class IndicatorDialog {
       if (!def) {
         return [];
       }
-      const params = { ...defaultParams(def), ...inst.params };
+      const params = paramsOf(def, inst.params);
       const inputs = def.inputs
         .map(
           (input) =>
@@ -232,7 +233,7 @@ export class IndicatorDialog {
       const def = indicatorById(inst.id);
       const el = this.activeEl.querySelector(`[data-label="${inst.uid}"]`);
       if (def && el) {
-        el.textContent = def.label({ ...defaultParams(def), ...inst.params });
+        el.textContent = def.label(paramsOf(def, inst.params));
       }
     }
   }

@@ -1,8 +1,8 @@
 import type { Candle, Footprint, Funding, MarketEvent, TradingSession } from '../data/types';
 import { utcDay } from '../data/sessions';
 import {
-  defaultParams,
   indicatorById,
+  paramsOf,
   type ComputeContext,
   type IndicatorDef,
   type IndicatorInstance,
@@ -757,7 +757,7 @@ export class Chart {
       }
       const tf = inst.timeframe && supportsTimeframe(base) && intervalMs(inst.timeframe) > this.context.intervalMs ? inst.timeframe : '';
       const def = tf ? onTimeframe(base, tf) : base;
-      const params = { ...defaultParams(def), ...inst.params };
+      const params = paramsOf(def, inst.params);
       const key = `${inst.uid}:${def.revision ?? 0}:${tf}:${JSON.stringify(params)}`;
       let active = existing.get(key);
       existing.delete(key);

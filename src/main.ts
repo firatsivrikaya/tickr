@@ -36,6 +36,7 @@ import { INDEX_EXCHANGE, isPerpetual, parseSymbol, qualify, symbolId } from './d
 import {
   INDICATORS,
   defaultParams,
+  paramsOf,
   indicatorById,
   registeredIndicators,
   seriesOf,
@@ -1140,7 +1141,7 @@ function clearDrawings(pane: Pane) {
 function indicatorName(pane: Pane, uid: string) {
   const inst = pane.settings.indicators.find((i) => i.uid === uid);
   const def = inst && indicatorById(inst.id);
-  return inst && def ? def.label({ ...defaultParams(def), ...inst.params }) : 'indicator';
+  return inst && def ? def.label(paramsOf(def, inst.params)) : 'indicator';
 }
 
 function indicatorMenu(pane: Pane, uid: string): MenuItem[] {
@@ -1193,7 +1194,7 @@ function studyDraft(pane: Pane, inst: IndicatorInstance): AlertStudy | null {
   if (!def || def.derivative) {
     return null;
   }
-  const params = { ...defaultParams(def), ...inst.params };
+  const params = paramsOf(def, inst.params);
   const series = seriesOf(def, params).map((s) => s.label);
   if (series.length === 0) {
     return null;

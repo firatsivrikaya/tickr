@@ -20,6 +20,8 @@ export interface Input {
   toggle?: boolean;
   // Labels of a choice, stored as the index of the one picked.
   options?: string[];
+  // A script input's earlier key, under which older settings were saved.
+  legacyKey?: string;
 }
 
 export interface SeriesStyle {
@@ -379,6 +381,18 @@ const toggle = (key: string, label: string, on: boolean): Input => ({ key, label
 
 export const seriesOf = (def: IndicatorDef, p: Params) => (typeof def.series === 'function' ? def.series(p) : def.series);
 export const defaultParams = (def: IndicatorDef): Params => Object.fromEntries(def.inputs.map((i) => [i.key, i.value]));
+
+// The params an instance runs with: the defaults, overridden by its saved settings, including any saved under an
+// input's earlier key.
+export function paramsOf(def: IndicatorDef, saved: Params): Params {
+  const p = { ...defaultParams(def), ...saved };
+  for (const i of def.inputs) {
+    if (i.legacyKey !== undefined && saved[i.key] === undefined && saved[i.legacyKey] !== undefined) {
+      p[i.key] = saved[i.legacyKey];
+    }
+  }
+  return p;
+}
 
 const closeStudy = (k: Kernel): Study => ({ step: (c, commit) => ({ values: [k.step(c.close, commit)] }) });
 

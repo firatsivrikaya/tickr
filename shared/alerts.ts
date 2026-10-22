@@ -308,6 +308,8 @@ function isAlertLine(value: unknown): value is AlertLine {
 const STUDY_ID = /^[a-z0-9]{1,24}$/;
 const SCRIPT_ID = /^script:[a-z0-9]{1,24}$/;
 const MAX_SERIES = 64;
+// Scripts can have many settings: VuManChu Cipher B has 66.
+const MAX_PARAMS = 256;
 const STUDY_TEXT = /^[\w %.,()+\-\u2212/]{1,40}$/;
 
 // Fits a name from a user script into what an alert may carry, dropping characters outside STUDY_TEXT.
@@ -338,7 +340,7 @@ function isAlertStudy(value: unknown): value is AlertStudy {
     typeof s.id === 'string' &&
     script &&
     (s.script === undefined || (Number(s.subject) >= 0 && s.target === -1)) &&
-    entries.length <= MAX_SERIES &&
+    entries.length <= MAX_PARAMS &&
     entries.every(([k, v]) => /^\w{1,24}$/.test(k) && finite(v)) &&
     typeof s.label === 'string' &&
     STUDY_TEXT.test(s.label) &&

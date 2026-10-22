@@ -140,7 +140,7 @@ describe.each(datasets)('Pine scripts match the built-in indicators on $name', (
     // SuperTrend's Buy and sell labels are off by default, as on TradingView; they're switched on to compare them.
     const labels = id === 'supertrend';
     const expected = new StudyRunner(builtin, { ...defaultParams(builtin), ...(labels && { labels: 1 }) }, context);
-    const actual = new StudyRunner(ours, { ...defaultParams(ours), ...(labels && { i2: 1 }) }, context);
+    const actual = new StudyRunner(ours, { ...defaultParams(ours), ...(labels && { Buy_and_sell_labels: 1 }) }, context);
     expected.reset(candles);
     actual.reset(candles);
 

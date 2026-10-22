@@ -97,6 +97,10 @@ const LEGEND_VALUES = 4;
 const editable = (i: InputSpec) => i.options !== undefined || (i.type !== 'color' && i.type !== 'string');
 
 function numericInput(i: InputSpec): Input {
+  return { ...inputFor(i), legacyKey: i.legacyKey };
+}
+
+function inputFor(i: InputSpec): Input {
   if (i.options) {
     const at = i.options.indexOf(i.default as string | number);
     const options = i.labels ?? i.options.map(String);
@@ -124,7 +128,7 @@ function numericInput(i: InputSpec): Input {
 }
 
 function inputValue(i: InputSpec, p: Params): unknown {
-  const raw = p[i.key];
+  const raw = p[i.key] ?? p[i.legacyKey];
   if (!editable(i) || raw === undefined || Number.isNaN(raw)) {
     return i.default;
   }

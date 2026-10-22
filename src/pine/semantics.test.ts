@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { detectLicence } from './licence.ts';
-import { defaultParams, seriesOf } from '../indicators/registry.ts';
+import { defaultParams, paramsOf, seriesOf } from '../indicators/registry.ts';
 import { compile, type PineStudy } from './index.ts';
 import { SOURCE_NAMES } from './runtime.ts';
 import { closes, ctx, errorsOf, expectStreamingMatches, randomCandles, run, script, series } from './testkit.ts';
@@ -261,21 +261,32 @@ plot(mode == "sum" ? math.sum(x, len) : ta.highest(x, len), color=tint)
   it('expose numeric params with documented encodings', () => {
     const s = script(src);
     expect(s.inputs.map((i) => [i.key, i.type, i.default])).toEqual([
-      ['i0', 'int', 3],
-      ['i1', 'bool', false],
-      ['i2', 'source', 'close'],
-      ['i3', 'string', 'sum'],
-      ['i4', 'color', '#f23645'],
+      ['Length', 'int', 3],
+      ['Use_high', 'bool', false],
+      ['Source', 'source', 'close'],
+      ['Mode', 'string', 'sum'],
+      ['Colour', 'color', '#f23645'],
     ]);
     const def = s.def('inputs');
     expect(def.inputs).toEqual([
-      { key: 'i0', label: 'Length', value: 3, min: 1, max: 50, step: 1 },
-      { key: 'i1', label: 'Use high', value: 0, min: 0, max: 1, step: 1, toggle: true },
-      { key: 'i2', label: 'Source', value: 0, min: 0, max: 7, step: 1, options: [...SOURCE_NAMES] },
-      { key: 'i3', label: 'Mode', value: 0, min: 0, max: 1, step: 1, options: ['sum', 'max'] },
+      { key: 'Length', legacyKey: 'i0', label: 'Length', value: 3, min: 1, max: 50, step: 1 },
+      { key: 'Use_high', legacyKey: 'i1', label: 'Use high', value: 0, min: 0, max: 1, step: 1, toggle: true },
+      { key: 'Source', legacyKey: 'i2', label: 'Source', value: 0, min: 0, max: 7, step: 1, options: [...SOURCE_NAMES] },
+      { key: 'Mode', legacyKey: 'i3', label: 'Mode', value: 0, min: 0, max: 1, step: 1, options: ['sum', 'max'] },
     ]);
     expect(seriesOf(def, {})[0]).toMatchObject({ color: '#f23645' });
-    expect(def.label({ i0: 3, i1: 0, i2: 0, i3: 0 })).toBe('Inputs 3');
+    expect(def.label({ Length: 3, Use_high: 0, Source: 0, Mode: 0 })).toBe('Inputs 3');
+  });
+
+  it('keep saved settings on their inputs when an update adds or reorders some, and read older ones by position', () => {
+    const before = script(`${V5}a = input.int(2, "Fast")\nb = input.int(5, "Slow")\nplot(a * 10 + b)`).def('u');
+    const after = script(`${V5}m = input.int(1, "Mult")\nb = input.int(5, "Slow")\na = input.int(2, "Fast")\nplot((a * 10 + b) * m)`).def('u');
+    const saved = { Fast: 3, Slow: 7 };
+    expect(run(before, bars, saved).series[0].values[0]).toBe(37);
+    expect(run(after, bars, paramsOf(after, saved)).series[0].values[0]).toBe(37);
+    expect(run(before, bars, paramsOf(before, { i0: 4, i1: 1 })).series[0].values[0]).toBe(41);
+    const twice = script(`${V5}x = input.bool(true, "On")\ny = input.bool(true, "On")\nz = input.int(1, "Volatility-adjusted bands (σ)")\nplot(close)`).def('t');
+    expect(twice.inputs.map((i) => i.key)).toEqual(['On', 'On_2', 'Volatility_adjusted_band']);
   });
 
   it('name an untitled input after its variable, as TradingView does', () => {
@@ -286,7 +297,7 @@ plot(mode == "sum" ? math.sum(x, len) : ta.highest(x, len), color=tint)
   it('work out plot offsets that depend on inputs for the chosen settings', () => {
     const def = script(`${V5}right = input.int(3)\nplot(close, offset = -right)\nplot(close, offset = -(right + 1))\nplot(close)`).def('o');
     expect(seriesOf(def, defaultParams(def)).map((x) => x.offset)).toEqual([-3, -4, undefined]);
-    expect(seriesOf(def, { i0: 5 }).map((x) => x.offset)).toEqual([-5, -6, undefined]);
+    expect(seriesOf(def, { right: 5 }).map((x) => x.offset)).toEqual([-5, -6, undefined]);
   });
 
   it('show at most four input values in the legend', () => {
@@ -296,12 +307,12 @@ plot(mode == "sum" ? math.sum(x, len) : ta.highest(x, len), color=tint)
 
   it('apply param values', () => {
     const def = script(src).def('inputs');
-    const out = (p: Record<string, number>) => run(def, bars, { i0: 3, i1: 0, i2: 0, i3: 0, ...p }).series[0].values[4];
+    const out = (p: Record<string, number>) => run(def, bars, { Length: 3, Use_high: 0, Source: 0, Mode: 0, ...p }).series[0].values[4];
     expect(out({})).toBe(12);
-    expect(out({ i0: 2 })).toBe(9);
-    expect(out({ i1: 1 })).toBe(15);
-    expect(out({ i2: 2 })).toBe(15);
-    expect(out({ i3: 1 })).toBe(5);
+    expect(out({ Length: 2 })).toBe(9);
+    expect(out({ Use_high: 1 })).toBe(15);
+    expect(out({ Source: 2 })).toBe(15);
+    expect(out({ Mode: 1 })).toBe(5);
   });
 });
 
@@ -318,8 +329,8 @@ plot(security(tickerid, period, close) * line)`;
     expect(s.version).toBe(1);
     const def = s.def('old');
     expect(def.inputs.map((i) => [i.key, !!i.toggle])).toEqual([
-      ['i0', false],
-      ['i1', true],
+      ['len', false],
+      ['useTr', true],
     ]);
     expect(seriesOf(def, {})[0]).toMatchObject({ style: 'histogram' });
     const r = run(def, bars);
