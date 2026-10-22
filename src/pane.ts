@@ -138,6 +138,8 @@ export class Pane {
   private unsubscribeComparisons: (() => void)[] = [];
   private historyBusy = false;
   private historyDone = false;
+  // A chart from the last visit's storage isn't the source's word, so it mustn't pass as just fetched.
+  private fromStorage = false;
   private backfilling = false;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private retryDelay = RETRY_MIN_MS;
@@ -552,7 +554,7 @@ export class Pane {
   }
 
   destroy() {
-    if (this.shown && !this.replay.active) {
+    if (this.shown && !this.replay.active && !this.fromStorage) {
       this.host.candles.put(this.shown, this.chart.candlesSnapshot());
     }
     this.loadToken++;
@@ -618,7 +620,7 @@ export class Pane {
   }
 
   async load(retrying = false) {
-    if (this.shown && !this.replay.active) {
+    if (this.shown && !this.replay.active && !this.fromStorage) {
       this.host.candles.put(this.shown, this.chart.candlesSnapshot());
     }
     this.shown = null;
@@ -695,12 +697,14 @@ export class Pane {
     const cached = this.host.candles.get(key, this.cacheAge());
     const opening = cached && Date.now() - cached.at < JUST_FETCHED_MS ? Promise.resolve(cached.candles) : this.fetchOpened(symbol);
     let early = cached?.candles ?? null;
+    this.fromStorage = false;
     if (!early) {
       // Storage is quick but not guaranteed to be, so the chart saved on the last visit shows only if it comes first.
       early = await Promise.race([this.host.saved(key, this.cacheAge()), opening.then(() => null, () => null)]);
       if (token !== this.loadToken) {
         return;
       }
+      this.fromStorage = early !== null;
     }
     if (early) {
       this.show(early, token);
@@ -710,6 +714,7 @@ export class Pane {
       if (token !== this.loadToken) {
         return;
       }
+      this.fromStorage = false;
       this.showWaiting(null);
       if (recent.length === 0) {
         throw new FeedError('not-found', 'No data returned for this symbol.');

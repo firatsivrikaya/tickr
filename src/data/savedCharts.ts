@@ -15,8 +15,14 @@ let db: Promise<IDBDatabase> | null = null;
 
 function database() {
   db ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const req = indexedDB.open(DB, 1);
-    req.onupgradeneeded = () => req.result.createObjectStore(STORE);
+    // Version 2 drops the charts saved while a reused stock ticker still came with its previous holder's bars.
+    const req = indexedDB.open(DB, 2);
+    req.onupgradeneeded = () => {
+      if (req.result.objectStoreNames.contains(STORE)) {
+        req.result.deleteObjectStore(STORE);
+      }
+      req.result.createObjectStore(STORE);
+    };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
