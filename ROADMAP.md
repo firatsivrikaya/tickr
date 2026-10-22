@@ -20,7 +20,7 @@ Agreed next steps, in order. Tick them off here as they land.
 - [x] **Symbol switches:** a warmed-up watchlist symbol or a revisited chart paints in 15–60 ms. Interval switches
   took ~300 ms (one Binance request); the warm-up now fetches the active chart's favourite intervals first, nearest
   first, so they paint in ~20 ms too. A US stock not yet warmed up waits ~600 ms on Alpaca's first answer.
-- [ ] **Simplify** (audit, 2026-10-22), one step at a time:
+- [x] **Simplify** (audit, 2026-10-22), one step at a time:
   - [x] Server caches: one `PromiseCache` for the ones in `alpaca.ts` and `fundamentals.ts`. Perp history (limit-aware)
     and FRED (serves the last copy when FRED is down) keep their own.
   - [x] Lazy loading: only the UI panels (through `lazy()`), the Pine engine and the bundled scripts load later; the
