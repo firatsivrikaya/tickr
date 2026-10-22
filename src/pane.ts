@@ -16,7 +16,7 @@ import {
   feedErrorKind,
   type Candle,
   type ConnectionState,
-  type DataFeed,
+  type AppFeed,
   type DerivativeKind,
   type DerivativePoint,
   type Interval,
@@ -62,7 +62,7 @@ interface ErrorAction {
 }
 
 export interface PaneHost {
-  feed: DataFeed;
+  feed: AppFeed;
   candles: CandleCache;
   // The chart this key named when the page was last left, if it is no older than maxAge.
   saved(key: string, maxAge: number): Promise<Candle[] | null>;
@@ -240,7 +240,7 @@ export class Pane {
     }
     if (!this.liquidationsSymbol) {
       this.liquidationsSymbol = symbol;
-      const stop = this.host.feed.liquidations?.(symbol, (l) => this.onLiquidation(l));
+      const stop = this.host.feed.liquidations(symbol, (l) => this.onLiquidation(l));
       if (!stop) {
         return;
       }
@@ -271,7 +271,7 @@ export class Pane {
       return;
     }
     const heat = newBookHeat();
-    const stop = this.host.feed.orderBook?.(symbol, (book) => {
+    const stop = this.host.feed.orderBook(symbol, (book) => {
       addBookSample(heat, book, interval);
       this.chart.setBookHeat(heat);
     });
@@ -286,7 +286,7 @@ export class Pane {
     this.stopFunding();
     this.fundingSymbol = symbol;
     this.chart.setFunding(null);
-    this.stopFunding = this.host.feed.funding?.(symbol, (f) => this.chart.setFunding(f)) ?? (() => {});
+    this.stopFunding = this.host.feed.funding(symbol, (f) => this.chart.setFunding(f)) ?? (() => {});
   }
 
   private onLiquidation(l: Liquidation) {
@@ -318,7 +318,7 @@ export class Pane {
     }
     this.eventsSymbol = symbol;
     this.chart.setEvents([]);
-    const events = await (this.host.feed.fetchEvents?.(symbol) ?? Promise.resolve([])).catch(() => []);
+    const events = await this.host.feed.fetchEvents(symbol).catch(() => []);
     if (symbol === this.settings.symbol && this.showEvents) {
       this.chart.setEvents(events);
     }
@@ -390,7 +390,7 @@ export class Pane {
       return;
     }
     const { symbol, interval } = this.settings;
-    const stop = this.host.feed.footprint?.(symbol, interval, first.time, (fp) => this.chart.setFootprint(fp));
+    const stop = this.host.feed.footprint(symbol, interval, first.time, (fp) => this.chart.setFootprint(fp));
     if (stop) {
       this.stopFootprint = stop;
     } else {
@@ -756,10 +756,9 @@ export class Pane {
   // Futures data for the derivative indicators on the chart: a kind seen for the first time is fetched for every
   // loaded bar, otherwise [from, to] is fetched again and replaces what was held there.
   private async loadDerivatives(token: number, from?: number, to?: number) {
-    const fetchDerivatives = this.host.feed.fetchDerivatives?.bind(this.host.feed);
     const first = this.chart.firstCandle();
     const kinds = new Set(this.settings.indicators.flatMap((i) => indicatorById(i.id)?.derivative ?? []));
-    if (!fetchDerivatives || !first || kinds.size === 0) {
+    if (!first || kinds.size === 0) {
       return;
     }
     const { symbol, interval } = this.settings;
@@ -776,7 +775,7 @@ export class Pane {
         if (!known) {
           loading.add(kind);
         }
-        const points = await fetchDerivatives(symbol, kind, interval, start, Math.min(end, now)).catch(() => null);
+        const points = await this.host.feed.fetchDerivatives(symbol, kind, interval, start, Math.min(end, now)).catch(() => null);
         loading.delete(kind);
         return points && { kind, start, end, points };
       }),

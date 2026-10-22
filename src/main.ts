@@ -1916,7 +1916,7 @@ const watchlist = new Watchlist($('#watchlist'), feed, {
 const screener = lazy(async () => {
   const { Screener } = await import('./ui/screener');
   return new Screener($('#screener'), {
-    start: (market, onRows, onState) => feed.screen?.(market, onRows, onState) ?? null,
+    start: (market, onRows, onState) => feed.screen(market, onRows, onState),
     onSelect: (symbol) => {
       selectSymbol(symbol);
       if (phone.matches) {
@@ -1932,7 +1932,7 @@ const screener = lazy(async () => {
 const heatmap = lazy(
   async () =>
     new (await import('./ui/heatmap')).HeatmapDialog({
-      start: (market, onRows, onState) => feed.screen?.(market, onRows, onState) ?? null,
+      start: (market, onRows, onState) => feed.screen(market, onRows, onState),
       onSelect: selectSymbol,
     }),
   loadFailed,
@@ -2086,7 +2086,7 @@ const infoPanel = lazy(async () => {
     symbol: () => active().symbol,
     chartPrice: () => active().chart.lastCandle()?.close,
     watch: (symbols, onTick) => feed.subscribeTickers(symbols, onTick),
-    news: (symbol) => feed.fetchNews?.(symbol) ?? Promise.resolve([]),
+    news: (symbol) => feed.fetchNews(symbol),
   });
 }, loadFailed);
 

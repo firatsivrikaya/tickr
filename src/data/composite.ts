@@ -1,6 +1,20 @@
 import { parseSymbol, type Market, type SymbolInfo } from './symbols';
 import type { ScreenerListener, ScreenerMarket } from './screener';
-import type { Candle, CandleRequest, ConnectionState, DataFeed, DerivativeKind, Footprint, Funding, Interval, Liquidation, OrderBook, Ticker } from './types';
+import type {
+  AppFeed,
+  Candle,
+  CandleRequest,
+  ConnectionState,
+  DataFeed,
+  DerivativeKind,
+  Footprint,
+  Funding,
+  Interval,
+  Liquidation,
+  MarketExtras,
+  OrderBook,
+  Ticker,
+} from './types';
 
 export interface SearchOutcome {
   results: SymbolInfo[];
@@ -8,11 +22,18 @@ export interface SearchOutcome {
   failed: Market[];
 }
 
-export class CompositeFeed implements DataFeed {
-  constructor(private readonly feeds: Record<Market, DataFeed>) {}
+export class CompositeFeed implements AppFeed {
+  constructor(
+    private readonly feeds: Record<Market, DataFeed>,
+    private readonly extras: Partial<Record<Market, MarketExtras>> = {},
+  ) {}
 
   private feedFor(symbol: string) {
     return this.feeds[parseSymbol(symbol).market];
+  }
+
+  private extrasFor(symbol: string): MarketExtras {
+    return this.extras[parseSymbol(symbol).market] ?? {};
   }
 
   fetchCandles(symbol: string, interval: Interval, opts?: CandleRequest) {
@@ -54,36 +75,36 @@ export class CompositeFeed implements DataFeed {
   }
 
   screen(market: ScreenerMarket, onRows: ScreenerListener, onState?: (s: ConnectionState) => void) {
-    return this.feeds[market === 'perps' ? 'crypto' : market].screen?.(market, onRows, onState) ?? null;
+    return this.extras[market === 'perps' ? 'crypto' : market]?.screen?.(market, onRows, onState) ?? null;
   }
 
   // One news source covers every market it can, whichever feed the symbol's prices come from.
   fetchNews(symbol: string) {
-    return this.feeds.us.fetchNews?.(symbol) ?? Promise.resolve([]);
+    return this.extras.us?.fetchNews?.(symbol) ?? Promise.resolve([]);
   }
 
   fetchEvents(symbol: string) {
-    return this.feedFor(symbol).fetchEvents?.(symbol) ?? Promise.resolve([]);
+    return this.extrasFor(symbol).fetchEvents?.(symbol) ?? Promise.resolve([]);
   }
 
   footprint(symbol: string, interval: Interval, since: number, onChange: (f: Footprint) => void, onState?: (s: ConnectionState) => void) {
-    return this.feedFor(symbol).footprint?.(symbol, interval, since, onChange, onState) ?? null;
+    return this.extrasFor(symbol).footprint?.(symbol, interval, since, onChange, onState) ?? null;
   }
 
   liquidations(symbol: string, onLiquidation: (l: Liquidation) => void) {
-    return this.feedFor(symbol).liquidations?.(symbol, onLiquidation) ?? null;
+    return this.extrasFor(symbol).liquidations?.(symbol, onLiquidation) ?? null;
   }
 
   funding(symbol: string, onFunding: (f: Funding) => void) {
-    return this.feedFor(symbol).funding?.(symbol, onFunding) ?? null;
+    return this.extrasFor(symbol).funding?.(symbol, onFunding) ?? null;
   }
 
   orderBook(symbol: string, onBook: (book: OrderBook) => void) {
-    return this.feedFor(symbol).orderBook?.(symbol, onBook) ?? null;
+    return this.extrasFor(symbol).orderBook?.(symbol, onBook) ?? null;
   }
 
   fetchDerivatives(symbol: string, kind: DerivativeKind, interval: Interval, from: number, to: number) {
-    return this.feedFor(symbol).fetchDerivatives?.(symbol, kind, interval, from, to) ?? Promise.resolve([]);
+    return this.extrasFor(symbol).fetchDerivatives?.(symbol, kind, interval, from, to) ?? Promise.resolve([]);
   }
 
   async searchSymbols(query: string): Promise<SymbolInfo[]> {

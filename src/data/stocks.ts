@@ -13,6 +13,7 @@ import {
   type CandleRequest,
   type ConnectionState,
   type DataFeed,
+  type MarketExtras,
   type Interval,
   type NewsStory,
   type Ticker,
@@ -48,7 +49,7 @@ export interface StockProblem {
   connect: boolean;
 }
 
-export class StocksFeed implements DataFeed {
+export class StocksFeed implements DataFeed, MarketExtras {
   private statusRequest: Promise<StockStatus> | null = null;
 
   private readonly calendars = new Map<number, Promise<TradingSession[]>>();

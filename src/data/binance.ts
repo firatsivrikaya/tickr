@@ -18,6 +18,7 @@ import {
   type Candle,
   type ConnectionState,
   type DataFeed,
+  type MarketExtras,
   type DerivativeKind,
   type Footprint,
   type Funding,
@@ -182,7 +183,7 @@ async function getJson<T>(url: string) {
   return (await res.json()) as T;
 }
 
-export class BinanceFeed implements DataFeed {
+export class BinanceFeed implements DataFeed, MarketExtras {
   private tickers: Promise<string[]> | null = null;
 
   async fetchCandles(symbol: string, interval: Interval, opts: { endTime?: number; limit?: number; background?: boolean } = {}) {

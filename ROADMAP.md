@@ -26,7 +26,8 @@ Agreed next steps, in order. Tick them off here as they land.
   - [x] Lazy loading: only the UI panels (through `lazy()`), the Pine engine and the bundled scripts load later; the
     chart renderers, kernels, feeds and the rest are in the startup bundle (95 → 115 KB). Same time to first request
     (328 ms at 4× CPU), reopen with 10 indicators 522 → 496 ms.
-  - [ ] `DataFeed`: the crypto-only extras in their own interface, so wrappers stop re-forwarding (and drifting).
+  - [x] `DataFeed`: the extras (screener, footprint, book, liquidations, funding, news, events, derivatives) are
+    `MarketExtras`, which `CompositeFeed` asks Binance and the stocks feed for directly; wrappers no longer forward them.
   - [ ] Chart data path: memory, storage, freshness and fetching in one tested module instead of eight layers.
   - [ ] `pane.ts`: one keyed-subscription helper for its ten overlay streams.
   - [ ] Pane events instead of relaying Chart's callbacks through `PaneHost` by hand.

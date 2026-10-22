@@ -146,6 +146,11 @@ export interface DataFeed {
   ): () => void;
   subscribeTickers(symbols: string[], onTick: (t: Ticker) => void): () => void;
   searchSymbols(query: string): Promise<SymbolInfo[]>;
+}
+
+// What a market's own source has beyond candles and prices. CompositeFeed asks the source directly, so feeds that wrap
+// one (resampling, deferred) don't pass these along.
+export interface MarketExtras {
   // Streams every symbol in a market for the screener; null when the source has no screener for it.
   screen?(market: ScreenerMarket, onRows: ScreenerListener, onState?: (s: ConnectionState) => void): (() => void) | null;
   // Trades summed into a footprint per bar, from about `since` (as far back as the source allows) and then live; null
@@ -176,3 +181,6 @@ export interface DataFeed {
     to: number,
   ): Promise<DerivativePoint[]>;
 }
+
+// The app's feed: every market, with each extra answered (null or empty where a market has none).
+export type AppFeed = DataFeed & Required<MarketExtras>;

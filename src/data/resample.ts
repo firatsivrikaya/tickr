@@ -1,5 +1,4 @@
 import { UTC_CALENDAR, baseInterval, intervalLabel, intervalMs, periodStart, type Calendar, type Interval } from './intervals.ts';
-import type { ScreenerListener, ScreenerMarket } from './screener.ts';
 import type { SymbolInfo } from './symbols.ts';
 import { marketSessions, sessionDay, type MarketHours } from './marketSessions.ts';
 import { groupBars, isIntraday, regularBase, resampleRegular, sessionBucket } from './regularHours.ts';
@@ -9,13 +8,8 @@ import {
   type CandleRequest,
   type ConnectionState,
   type DataFeed,
-  type DerivativeKind,
   addBuyVolume,
   type ExchangeZone,
-  type Footprint,
-  type Funding,
-  type Liquidation,
-  type OrderBook,
   type Ticker,
   type TradingSession,
 } from './types.ts';
@@ -454,37 +448,5 @@ export class ResamplingFeed implements DataFeed {
 
   searchSymbols(query: string): Promise<SymbolInfo[]> {
     return this.inner.searchSymbols(query);
-  }
-
-  screen(market: ScreenerMarket, onRows: ScreenerListener, onState?: (s: ConnectionState) => void) {
-    return this.inner.screen?.(market, onRows, onState) ?? null;
-  }
-
-  fetchNews(symbol: string) {
-    return this.inner.fetchNews?.(symbol) ?? Promise.resolve([]);
-  }
-
-  fetchEvents(symbol: string) {
-    return this.inner.fetchEvents?.(symbol) ?? Promise.resolve([]);
-  }
-
-  footprint(symbol: string, interval: Interval, since: number, onChange: (f: Footprint) => void, onState?: (s: ConnectionState) => void) {
-    return this.inner.footprint?.(symbol, interval, since, onChange, onState) ?? null;
-  }
-
-  liquidations(symbol: string, onLiquidation: (l: Liquidation) => void) {
-    return this.inner.liquidations?.(symbol, onLiquidation) ?? null;
-  }
-
-  funding(symbol: string, onFunding: (f: Funding) => void) {
-    return this.inner.funding?.(symbol, onFunding) ?? null;
-  }
-
-  orderBook(symbol: string, onBook: (book: OrderBook) => void) {
-    return this.inner.orderBook?.(symbol, onBook) ?? null;
-  }
-
-  fetchDerivatives(symbol: string, kind: DerivativeKind, interval: Interval, from: number, to: number) {
-    return this.inner.fetchDerivatives?.(symbol, kind, interval, from, to) ?? Promise.resolve([]);
   }
 }
