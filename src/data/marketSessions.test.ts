@@ -32,3 +32,32 @@ describe('sessionDay', () => {
     expect(sessionDay(FOREX_HOURS, newYorkTime('2026-10-20', '17:00'))).toBe(day('2026-10-21'));
   });
 });
+
+describe('holidays', () => {
+  const closeOn = (hours: typeof FUTURES_HOURS, date: string) =>
+    marketSessions(hours, newYorkTime(date, '12:00'), newYorkTime(date, '12:00')).find((s) => s.close > newYorkTime(date, '00:00') && s.close <= newYorkTime(date, '23:59'))?.close;
+
+  it('closes futures early on federal holidays and the day after Thanksgiving', () => {
+    expect(closeOn(FUTURES_HOURS, '2026-11-26')).toBe(newYorkTime('2026-11-26', '13:00'));
+    expect(closeOn(FUTURES_HOURS, '2026-11-27')).toBe(newYorkTime('2026-11-27', '13:15'));
+    expect(closeOn(FUTURES_HOURS, '2026-01-19')).toBe(newYorkTime('2026-01-19', '13:00'));
+    expect(closeOn(FUTURES_HOURS, '2026-07-03')).toBe(newYorkTime('2026-07-03', '13:00'));
+    expect(closeOn(FUTURES_HOURS, '2026-12-24')).toBe(newYorkTime('2026-12-24', '13:15'));
+    expect(closeOn(FUTURES_HOURS, '2026-11-25')).toBe(newYorkTime('2026-11-25', '17:00'));
+  });
+
+  it('has no futures session on New Year’s Day, Good Friday or Christmas', () => {
+    for (const date of ['2026-01-01', '2026-04-03', '2026-12-25', '2027-03-26', '2022-12-26']) {
+      expect(closeOn(FUTURES_HOURS, date), date).toBeUndefined();
+    }
+    expect(sessionDay(FUTURES_HOURS, newYorkTime('2026-12-25', '10:00'))).toBeNaN();
+    expect(sessionDay(FUTURES_HOURS, newYorkTime('2026-11-26', '14:00'))).toBeNaN();
+    expect(sessionDay(FUTURES_HOURS, newYorkTime('2026-11-26', '12:59'))).toBe(day('2026-11-26'));
+  });
+
+  it('stops forex for Christmas and New Year’s Day only', () => {
+    expect(closeOn(FOREX_HOURS, '2026-12-25')).toBeUndefined();
+    expect(closeOn(FOREX_HOURS, '2027-01-01')).toBeUndefined();
+    expect(closeOn(FOREX_HOURS, '2026-11-26')).toBe(newYorkTime('2026-11-26', '17:00'));
+  });
+});

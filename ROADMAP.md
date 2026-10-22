@@ -54,7 +54,7 @@ Agreed next steps, in order. Tick them off here as they land.
   - [-] Inside pitchfork: TradingView's help gives it the modified Schiff's origin, so it would be a duplicate.
   - [-] X posts: would load posts from X at runtime, a third-party service.
 - [x] **Missing built-ins:** Percentage Volume Oscillator (TradingView's current Volume Oscillator), Williams Alligator, Williams Fractals, Klinger Oscillator, Know Sure Thing.
-- [ ] **Holidays** on the index, commodity and forex trackers.
+- [x] **Holidays** on the index, commodity and forex trackers: futures close on New Year’s Day, Good Friday and Christmas and early (13:00, or 13:15 after Thanksgiving and on Christmas Eve) on the other US holidays, worked out from the date rules; forex closes on Christmas and New Year’s Day. CME settles exact early-close times per product a few weeks ahead, so these are its usual pattern.
 - [ ] **Hull MA:** confirm TradingView's rounding of a fractional length (needs one value read off TradingView).
 - [ ] **Pine:** libraries and `matrix.*`, the main reasons community scripts don't run.
 
