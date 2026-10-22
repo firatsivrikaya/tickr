@@ -6,6 +6,7 @@ import {
   offsetDrawing,
   type Drawing,
   type DrawingView,
+  type Shape,
   type TextNote,
   type ThreePoint,
   type TwoPoint,
@@ -129,6 +130,28 @@ describe('single-point and freehand tools', () => {
     const ellipse: TwoPoint = { id: 'e', kind: 'ellipse', t1: 0, p1: 0, t2: 200, p2: 100 };
     expect(hitDrawing(view, ellipse, 100, 450)).toBe('body');
     expect(hitDrawing(view, ellipse, 10, 410)).toBeNull();
+  });
+});
+
+describe('point-list shapes', () => {
+  it('move as a whole or by any of their points', () => {
+    const shape: Shape = { id: 's', kind: 'flattop', points: [0, 100, 200, 200, 100, 300] };
+    const moved = structuredClone(shape);
+    moveDrawing(moved, shape, 'p3', 120, 280, (t) => t, 0);
+    expect(moved.points).toEqual([0, 100, 200, 200, 120, 280]);
+    moveDrawing(moved, shape, 'body', 0, 0, (t) => t + 10, -5);
+    expect(moved.points).toEqual([10, 95, 210, 195, 110, 295]);
+  });
+
+  it('are hit on their lines, inside their fills and on their points', () => {
+    const flat: Shape = { id: 'f', kind: 'flattop', points: [0, 100, 200, 200, 100, 300] };
+    expect(hitDrawing(view, flat, 200, 300)).toBe('p2');
+    expect(hitDrawing(view, flat, 100, 250)).toBe('body');
+    expect(hitDrawing(view, flat, 300, 250)).toBeNull();
+    const cross: Shape = { id: 'c', kind: 'crossline', points: [300, 100] };
+    expect(hitDrawing(view, cross, 900, 400)).toBe('body');
+    expect(hitDrawing(view, cross, 300, 20)).toBe('body');
+    expect(hitDrawing(view, cross, 600, 200)).toBeNull();
   });
 });
 

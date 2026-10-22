@@ -45,8 +45,37 @@ export type ThreePoint = Common & {
   p3: number;
 };
 
-// A freehand stroke, as time, price pairs.
-export type Brush = Common & { kind: 'brush'; points: number[] };
+// A freehand stroke, as time, price pairs; a highlighter's is wide and translucent.
+export type Brush = Common & { kind: 'brush' | 'highlighter'; points: number[] };
+
+// Tools drawn through a list of points (time, price pairs), each taking a fixed number of clicks; 0 takes as many as
+// are clicked, and a double click ends it.
+export const SHAPE_POINTS = {
+  infoline: 2,
+  trendangle: 2,
+  crossline: 1,
+  flattop: 3,
+  disjoint: 3,
+  schiff: 3,
+  modschiff: 3,
+  circle: 2,
+  rotrect: 3,
+  arc: 3,
+  curve: 3,
+  doublecurve: 4,
+  path: 0,
+  polyline: 0,
+  arrowmarker: 2,
+  arrowup: 1,
+  arrowdown: 1,
+  datepricerange: 2,
+  pricelabel: 1,
+  flag: 1,
+} as const;
+
+export type ShapeKind = keyof typeof SHAPE_POINTS;
+
+export type Shape = Common & { kind: ShapeKind; points: number[] };
 
 export type TextNote = Common & { kind: 'text'; t: number; p: number; text: string };
 
@@ -76,12 +105,13 @@ export type Drawing =
   | TwoPoint
   | ThreePoint
   | Brush
+  | Shape
   | Note
   | Position;
 
 export type DrawingKind = Drawing['kind'];
 export type Tool = 'cursor' | DrawingKind;
-export type Handle = 'body' | 'p1' | 'p2' | 'p3' | 'p4';
+export type Handle = 'body' | `p${number}`;
 
 export const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
 export const FIB_EXTENSIONS = [0, 0.618, 1, 1.618, 2.618, 3.618, 4.236];
@@ -96,6 +126,9 @@ export const threePointKind = (kind: string): kind is ThreePointKind =>
   kind === 'triangle' || kind === 'fibext' || kind === 'pitchfork';
 export const isPosition = (d: Drawing): d is Position => d.kind === 'long' || d.kind === 'short';
 export const isNote = (d: Drawing): d is Note => d.kind === 'text' || d.kind === 'callout';
+export const isBrush = (d: Drawing): d is Brush => d.kind === 'brush' || d.kind === 'highlighter';
+export const isShapeKind = (kind: string): kind is ShapeKind => Object.hasOwn(SHAPE_POINTS, kind);
+export const isShape = (d: Drawing): d is Shape => isShapeKind(d.kind);
 
 export const styleable = (kind: DrawingKind) => kind !== 'measure' && kind !== 'long' && kind !== 'short' && kind !== 'vprofile';
 
@@ -220,8 +253,11 @@ export function moveDrawing(d: Drawing, orig: Drawing, handle: Handle, t: number
     }
   } else if (d.kind === 'avwap' && orig.kind === 'avwap') {
     d.time = handle === 'p1' ? t : shift(orig.time);
-  } else if (d.kind === 'brush' && orig.kind === 'brush') {
+  } else if ((isBrush(d) && isBrush(orig)) || (isShape(d) && isShape(orig) && handle === 'body')) {
     d.points = orig.points.map((v, i) => (i % 2 === 0 ? shift(v) : v + dp));
+  } else if (isShape(d)) {
+    const i = (Number(handle.slice(1)) - 1) * 2;
+    [d.points[i], d.points[i + 1]] = [t, p];
   } else if (isThreePoint(d) && isThreePoint(orig)) {
     if (handle === 'p1') {
       [d.t1, d.p1] = [t, p];

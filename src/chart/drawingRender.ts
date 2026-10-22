@@ -9,7 +9,9 @@ import {
   fibPrice,
   inkOn,
   isNote,
+  isBrush,
   isPosition,
+  isShape,
   isThreePoint,
   isTwoPoint,
   positionStats,
@@ -27,6 +29,7 @@ import {
   type ThreePoint,
   type TwoPoint,
 } from './drawings';
+import { arrowHead, extend, hitShape, label, renderShape, shapeHandles } from './shapes';
 
 
 const FIB_COLORS = ['#8a93a3', '#e0524f', '#e5953a', '#3fae6a', '#2fa3a8', '#4a7fd8', '#8a93a3'];
@@ -69,12 +72,6 @@ function corners(v: DrawingView, d: TwoPoint) {
 function parallel(v: DrawingView, d: TwoPoint) {
   const off = d.offset ?? 0;
   return { x1: v.x(d.t1), y1: v.y(d.p1 + off), x2: v.x(d.t2), y2: v.y(d.p2 + off) };
-}
-
-function extend(x1: number, y1: number, x2: number, y2: number, back: boolean) {
-  const far = 1e5 / Math.max(1e-9, Math.hypot(x2 - x1, y2 - y1));
-  const [dx, dy] = [(x2 - x1) * far, (y2 - y1) * far];
-  return back ? [x1 - dx, y1 - dy, x2 + dx, y2 + dy] : [x1, y1, x2 + dx, y2 + dy];
 }
 
 function segment(v: DrawingView, d: TwoPoint) {
@@ -143,6 +140,9 @@ export function handlesOf(v: DrawingView, d: Drawing): [Handle, number, number][
     const line = v.vwap(d.time);
     return line ? [['p1', line.x(line.start), line.y(line.start)]] : [];
   }
+  if (isShape(d)) {
+    return shapeHandles(v, d).map(([x, y], i) => [`p${i + 1}`, x, y]);
+  }
   if (isThreePoint(d)) {
     const { x1, y1, x2, y2, x3, y3 } = points3(v, d);
     return [
@@ -196,7 +196,7 @@ export function hitDrawing(v: DrawingView, d: Drawing, x: number, y: number): Ha
   if (d.kind === 'hline') {
     return Math.abs(y - v.y(d.price)) < 6 ? 'body' : null;
   }
-  if (d.kind === 'brush') {
+  if (isBrush(d)) {
     const pts = d.points;
     return nearPath(x, y, (i) => v.x(pts[2 * i]), (i) => v.y(pts[2 * i + 1]), 0, pts.length / 2 - 1) ? 'body' : null;
   }
@@ -232,6 +232,9 @@ export function hitDrawing(v: DrawingView, d: Drawing, x: number, y: number): Ha
   }
   if (isThreePoint(d)) {
     return hitThreePoint(v, d, x, y) ? 'body' : null;
+  }
+  if (isShape(d)) {
+    return hitShape(v, d, x, y) ? 'body' : null;
   }
   if (d.kind === 'vprofile') {
     const b = profileBox(v, d);
@@ -318,13 +321,19 @@ export function renderDrawing(v: DrawingView, d: Drawing, state: 'normal' | 'hov
     ctx.stroke();
   } else if (d.kind === 'avwap') {
     renderVwap(v, d.time);
-  } else if (d.kind === 'brush') {
+  } else if (isBrush(d)) {
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
+    if (d.kind === 'highlighter') {
+      ctx.strokeStyle = withAlpha(color, 0.35);
+      ctx.lineWidth = 6 + 4 * (d.style?.width ?? 1);
+    }
     for (let i = 0; i < d.points.length; i += 2) {
       ctx.lineTo(v.x(d.points[i]), v.y(d.points[i + 1]));
     }
     ctx.stroke();
+  } else if (isShape(d)) {
+    renderShape(v, d, color);
   } else if (isThreePoint(d)) {
     renderThreePoint(v, d, color);
   } else if (d.kind === 'vline') {
@@ -366,7 +375,7 @@ export function renderDrawing(v: DrawingView, d: Drawing, state: 'normal' | 'hov
     ctx.lineTo(x2, y2);
     ctx.stroke();
     if (d.kind === 'arrow') {
-      renderArrowHead(ctx, x1, y1, x2, y2, color, ctx.lineWidth);
+      arrowHead(ctx, x1, y1, x2, y2, color, ctx.lineWidth);
     }
   }
   ctx.setLineDash([]);
@@ -513,7 +522,7 @@ function renderRange(v: DrawingView, d: TwoPoint, color: string) {
   ctx.moveTo(ax1, ay1);
   ctx.lineTo(ax2, ay2);
   ctx.stroke();
-  renderArrowHead(ctx, ax1, ay1, ax2, ay2, color, 1);
+  arrowHead(ctx, ax1, ay1, ax2, ay2, color, 1);
   const change = d.p2 - d.p1;
   const pct = d.p1 ? (change / d.p1) * 100 : 0;
   const text = price ? `${change >= 0 ? '+' : ''}${v.price(change)} (${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%)` : v.span(d.t1, d.t2);
@@ -542,19 +551,6 @@ function renderHandles(v: DrawingView, d: Drawing, color: string) {
     ctx.fill();
     ctx.stroke();
   }
-}
-
-function renderArrowHead(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number, color: string, width: number) {
-  const angle = Math.atan2(y2 - y1, x2 - x1);
-  const len = 9 + width * 2;
-  ctx.setLineDash([]);
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.moveTo(x2, y2);
-  ctx.lineTo(x2 - len * Math.cos(angle - 0.42), y2 - len * Math.sin(angle - 0.42));
-  ctx.lineTo(x2 - len * Math.cos(angle + 0.42), y2 - len * Math.sin(angle + 0.42));
-  ctx.closePath();
-  ctx.fill();
 }
 
 function renderText(v: DrawingView, d: TextNote, color: string, state: 'normal' | 'hover' | 'active') {
@@ -646,22 +642,6 @@ function renderChannel(v: DrawingView, d: TwoPoint, color: string) {
   ctx.restore();
 }
 
-function label(v: DrawingView, text: string[], x: number, y: number, bg: string, align: 'left' | 'center') {
-  const { ctx } = v;
-  ctx.font = `11px ${FONT_FAMILY}`;
-  const w = Math.max(...text.map((t) => ctx.measureText(t).width)) + 12;
-  const h = text.length * 15 + 6;
-  const left = align === 'center' ? x - w / 2 : x;
-  ctx.fillStyle = bg;
-  ctx.beginPath();
-  ctx.roundRect(left, y, w, h, 4);
-  ctx.fill();
-  ctx.fillStyle = '#fff';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'top';
-  text.forEach((t, i) => ctx.fillText(t, left + w / 2, y + 4 + i * 15));
-}
-
 function renderPosition(v: DrawingView, d: Position) {
   const { ctx, theme } = v;
   const b = positionBox(v, d);
@@ -730,6 +710,10 @@ export function bellAnchor(v: DrawingView, d: Drawing): [number, number] | null 
   if (isThreePoint(d)) {
     const { x1, y1 } = points3(v, d);
     return [Math.min(v.width - 10, x1 + 12), y1 - 12];
+  }
+  if (isShape(d) && d.points.length >= 4) {
+    const [x, y] = shapeHandles(v, d)[1];
+    return [Math.min(v.width - 10, x + 12), y - 12];
   }
   if (!isTwoPoint(d)) {
     return null;

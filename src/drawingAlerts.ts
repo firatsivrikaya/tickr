@@ -49,6 +49,13 @@ export function alertTargets(d: Drawing): AlertTarget[] {
   if (d.kind === 'fibext') {
     return FIB_EXTENSIONS.map((l) => ({ part: `fib:${fibName(l)}`, label: `fib extension ${fibName(l)}`, shape: level(d.t3, fibExtPrice(d, l)) }));
   }
+  if ((d.kind === 'infoline' || d.kind === 'trendangle') && d.points[0] !== d.points[2]) {
+    const [t1, p1, t2, p2] = d.points;
+    return [{ label: d.kind === 'infoline' ? 'info line' : 'trend angle', shape: { t1, p1, t2, p2, reach: 'segment' } }];
+  }
+  if (d.kind === 'crossline') {
+    return [{ label: 'cross line', shape: { ...level(0, d.points[1]), reach: 'extended' } }];
+  }
   if (!('t1' in d) || 't3' in d) {
     return [];
   }

@@ -9,7 +9,8 @@ export interface MenuChoice {
 }
 
 export type MenuItem =
-  | { label: string; hint?: string; action: () => void; disabled?: boolean; danger?: boolean; checked?: boolean }
+  | { label: string; hint?: string; action: () => void; disabled?: boolean; danger?: boolean; checked?: boolean; icon?: string }
+  | { heading: string }
   | { caption: string; choices: MenuChoice[]; selected?: string; pick: (value: string) => void; closes?: boolean }
   // Opens a second menu beside this one, built when it opens.
   | { label: string; submenu: () => MenuItem[]; disabled?: boolean }
@@ -96,6 +97,13 @@ function build(items: MenuItem[], onSub: (button: HTMLButtonElement, items: () =
       el.appendChild(choiceRow(item));
       continue;
     }
+    if ('heading' in item) {
+      const heading = document.createElement('div');
+      heading.className = 'ctx-heading';
+      heading.textContent = item.heading;
+      el.appendChild(heading);
+      continue;
+    }
     const button = document.createElement('button');
     button.disabled = !!item.disabled;
     button.innerHTML = '<span></span><kbd></kbd>';
@@ -124,6 +132,10 @@ function build(items: MenuItem[], onSub: (button: HTMLButtonElement, items: () =
     }
     button.classList.toggle('danger', !!item.danger);
     button.querySelector('kbd')!.textContent = item.hint ?? '';
+    if (item.icon) {
+      button.querySelector('span')!.insertAdjacentHTML('afterbegin', item.icon);
+      button.classList.add('with-icon');
+    }
     button.addEventListener('click', () => {
       close();
       item.action();

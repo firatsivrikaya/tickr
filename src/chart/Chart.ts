@@ -17,6 +17,11 @@ import {
   inkOn,
   isNote,
   isThreePoint,
+  isBrush,
+  isShape,
+  isShapeKind,
+  SHAPE_POINTS,
+  type Shape,
   threePointKind,
   colorOf,
   moveDrawing,
@@ -295,7 +300,7 @@ export class Chart {
 
   private drawings: Drawing[] = [];
   private tool: Tool = 'cursor';
-  private draft: TwoPoint | ThreePoint | Brush | null = null;
+  private draft: TwoPoint | ThreePoint | Brush | Shape | null = null;
   private draftOrigin: { x: number; y: number } | null = null;
   private draftTransient = false;
   private transient: Drawing | null = null;
@@ -3171,6 +3176,26 @@ export class Chart {
   }
 
   private advanceDraft() {
+    const draft = this.draft;
+    if (draft && isShape(draft)) {
+      const pts = draft.points;
+      const n = pts.length / 2;
+      const count = SHAPE_POINTS[draft.kind];
+      const [lx, ly] = [this.time.x(this.timeToIndex(pts[n * 2 - 2])), this.main.y(pts[n * 2 - 1])];
+      const [px, py] = [this.time.x(this.timeToIndex(pts[n * 2 - 4])), this.main.y(pts[n * 2 - 3])];
+      // An open path ends with a second click on its last point (a double click).
+      if (count === 0 && n > 2 && Math.hypot(lx - px, ly - py) < 4) {
+        pts.length -= 2;
+        this.finishDraft();
+        return;
+      }
+      if (count === 0 || n < count) {
+        pts.push(pts[n * 2 - 2], pts[n * 2 - 1]);
+        this.draftOrigin = null;
+        this.invalidate();
+        return;
+      }
+    }
     if (this.draft && (this.draft.kind === 'channel' || isThreePoint(this.draft)) && this.draftStage === 1) {
       this.draftStage = 2;
       this.draftOrigin = null;
@@ -3233,8 +3258,19 @@ export class Chart {
         ),
       );
       this.setTool('cursor');
-    } else if (this.tool === 'brush') {
-      this.draft = this.styled<Brush>({ id: newId(), kind: 'brush', points: [t, p] });
+    } else if (isShapeKind(this.tool)) {
+      const single = SHAPE_POINTS[this.tool] === 1;
+      const shape = this.styled<Shape>({ id: newId(), kind: this.tool, points: single ? [t, p] : [t, p, t, p] });
+      if (single) {
+        this.commitDrawing(shape);
+        this.setTool('cursor');
+      } else {
+        this.draft = shape;
+        this.draftOrigin = { x, y };
+        this.draftTransient = false;
+      }
+    } else if (this.tool === 'brush' || this.tool === 'highlighter') {
+      this.draft = this.styled<Brush>({ id: newId(), kind: this.tool, points: [t, p] });
       this.draftOrigin = { x, y };
       this.draftTransient = false;
     } else if (threePointKind(this.tool)) {
@@ -3429,9 +3465,12 @@ export class Chart {
     this.invalidate();
   };
 
-  private moveDraft(draft: TwoPoint | ThreePoint | Brush, x: number, y: number) {
+  private moveDraft(draft: TwoPoint | ThreePoint | Brush | Shape, x: number, y: number) {
     const { t, p } = this.snap(x, y);
-    if (draft.kind === 'brush') {
+    if (isShape(draft)) {
+      draft.points[draft.points.length - 2] = t;
+      draft.points[draft.points.length - 1] = p;
+    } else if (isBrush(draft)) {
       const pts = draft.points;
       const [lx, ly] = [this.time.x(this.timeToIndex(pts[pts.length - 2])), this.main.y(pts[pts.length - 1])];
       // The brush follows the raw pointer (no magnet), keeping a point every few pixels.
@@ -3513,7 +3552,7 @@ export class Chart {
 
     // A trend line drawn with press-drag-release finishes on release;
     // a click without movement waits for the second click instead.
-    if (this.draft?.kind === 'brush') {
+    if (this.draft && isBrush(this.draft)) {
       if (this.draft.points.length >= 4) {
         this.finishDraft();
       } else {
@@ -3648,6 +3687,12 @@ export class Chart {
     }
     if (this.navigate(e)) {
       e.preventDefault();
+      return;
+    }
+    if (e.key === 'Enter' && this.draft && isShape(this.draft) && SHAPE_POINTS[this.draft.kind] === 0 && this.draft.points.length >= 6) {
+      this.draft.points.length -= 2;
+      this.finishDraft();
+      this.invalidate();
       return;
     }
     if (e.key === 'Escape') {

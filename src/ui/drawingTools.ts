@@ -1,34 +1,55 @@
 import type { Tool } from '../chart/drawings';
 import type { ToolGroup } from '../store';
-import { showContextMenu } from './contextMenu';
+import { showContextMenu, type MenuItem } from './contextMenu';
 import { $, press } from './dom';
 
 interface ToolInfo {
   label: string;
   key: string;
   icon: string;
+  section?: string;
 }
 
+// The first tool of each section of a group's menu names it, as TradingView groups its tools.
 const TOOL_GROUPS: Record<ToolGroup, Partial<Record<Tool, ToolInfo>>> = {
   line: {
-    trend: { label: 'Trend line', key: 'Alt+T', icon: '<path d="M2.5 13.5 13.5 2.5" /><circle cx="2.5" cy="13.5" r="1.5" /><circle cx="13.5" cy="2.5" r="1.5" />' },
+    trend: { section: 'Lines', label: 'Trend line', key: 'Alt+T', icon: '<path d="M2.5 13.5 13.5 2.5" /><circle cx="2.5" cy="13.5" r="1.5" /><circle cx="13.5" cy="2.5" r="1.5" />' },
     ray: { label: 'Ray', key: '', icon: '<path d="M3 13 14 2" /><circle cx="3" cy="13" r="1.5" /><path d="M10.5 2H14v3.5" />' },
+    infoline: { label: 'Info line', key: '', icon: '<path d="M2 14 9 7" /><circle cx="2" cy="14" r="1.3" /><circle cx="9" cy="7" r="1.3" /><rect x="9.5" y="1.5" width="5" height="4" rx="0.8" />' },
     extended: { label: 'Extended line', key: '', icon: '<path d="M1 15 15 1" /><circle cx="5.5" cy="10.5" r="1.4" /><circle cx="10.5" cy="5.5" r="1.4" />' },
+    trendangle: { label: 'Trend angle', key: '', icon: '<path d="M2 13 13 4M2 13h12" /><path d="M8 13a6 6 0 0 0-1.2-3.6" />' },
     arrow: { label: 'Arrow', key: 'Alt+W', icon: '<path d="M2.5 13.5 13 3" /><path d="M7.5 3H13v5.5" />' },
-    channel: { label: 'Parallel channel', key: 'Alt+P', icon: '<path d="M1.5 11 11 3.5M5 14.5l9.5-7.5" /><circle cx="1.5" cy="11" r="1.2" /><circle cx="11" cy="3.5" r="1.2" />' },
-    pitchfork: { label: 'Pitchfork', key: '', icon: '<circle cx="2.2" cy="9" r="1.3" /><path d="M3.5 9H6M6 4v10M6 4h8M6 9h8M6 14h8" />' },
     hline: { label: 'Horizontal line', key: 'Alt+H', icon: '<path d="M1 8h14" /><circle cx="8" cy="8" r="1.5" />' },
     hray: { label: 'Horizontal ray', key: 'Alt+J', icon: '<path d="M4.5 8H15" /><circle cx="3" cy="8" r="1.5" />' },
     vline: { label: 'Vertical line', key: 'Alt+V', icon: '<path d="M8 1v14" /><circle cx="8" cy="8" r="1.5" />' },
+    crossline: { label: 'Cross line', key: '', icon: '<path d="M8 1v14M1 8h14" /><circle cx="8" cy="8" r="1.5" />' },
+    channel: { section: 'Channels', label: 'Parallel channel', key: 'Alt+P', icon: '<path d="M1.5 11 11 3.5M5 14.5l9.5-7.5" /><circle cx="1.5" cy="11" r="1.2" /><circle cx="11" cy="3.5" r="1.2" />' },
+    flattop: { label: 'Flat top/bottom', key: '', icon: '<path d="M1.5 4h13M1.5 13 14.5 7" /><circle cx="1.5" cy="13" r="1.2" /><circle cx="14.5" cy="7" r="1.2" />' },
+    disjoint: { label: 'Disjoint channel', key: '', icon: '<path d="M1.5 9 14.5 3M1.5 11l13 3" /><circle cx="1.5" cy="9" r="1.2" /><circle cx="14.5" cy="3" r="1.2" />' },
+    pitchfork: { section: 'Pitchforks', label: 'Pitchfork', key: '', icon: '<circle cx="2.2" cy="9" r="1.3" /><path d="M3.5 9H6M6 4v10M6 4h8M6 9h8M6 14h8" />' },
+    schiff: { label: 'Schiff pitchfork', key: '', icon: '<circle cx="2.2" cy="11" r="1.3" /><path d="M3.5 10.3 6 9M6 4v10M6 4h8M6 9h8M6 14h8" />' },
+    modschiff: { label: 'Modified Schiff pitchfork', key: '', icon: '<circle cx="3.5" cy="11.5" r="1.3" /><path d="M4.5 10.6 6 9M6 4v10M6 4h8M6 9h8M6 14h8" />' },
   },
   shape: {
-    rect: { label: 'Rectangle', key: 'Alt+B', icon: '<rect x="2.5" y="4" width="11" height="8" rx="1" />' },
+    rect: { section: 'Shapes', label: 'Rectangle', key: 'Alt+B', icon: '<rect x="2.5" y="4" width="11" height="8" rx="1" />' },
+    rotrect: { label: 'Rotated rectangle', key: '', icon: '<path d="M2 9.5 9.5 2l4.5 4.5L6.5 14z" />' },
+    circle: { label: 'Circle', key: '', icon: '<circle cx="8" cy="8" r="5.8" />' },
     ellipse: { label: 'Ellipse', key: '', icon: '<ellipse cx="8" cy="8" rx="6" ry="4.2" />' },
     triangle: { label: 'Triangle', key: '', icon: '<path d="M8 3 14 13H2z" />' },
-    brush: { label: 'Brush', key: '', icon: '<path d="M2 12.5c2-4 3.5 1.5 6-2s3.5-5.5 6-6.5" />' },
+    path: { label: 'Path', key: '', icon: '<path d="M2 13 6 6l4 5 4-8" /><path d="M11.5 3.5 14 3l.3 2.6" />' },
+    polyline: { label: 'Polyline', key: '', icon: '<path d="M2 12 5 4l5 6 4-7" /><circle cx="2" cy="12" r="1.2" /><circle cx="14" cy="3" r="1.2" />' },
+    arc: { label: 'Arc', key: '', icon: '<path d="M2 12a6.5 6.5 0 0 1 12 0" />' },
+    curve: { label: 'Curve', key: '', icon: '<path d="M2 13Q8 0 14 13" />' },
+    doublecurve: { label: 'Double curve', key: '', icon: '<path d="M1.5 13C5 0 11 16 14.5 3" />' },
+    brush: { section: 'Brushes and arrows', label: 'Brush', key: '', icon: '<path d="M2 12.5c2-4 3.5 1.5 6-2s3.5-5.5 6-6.5" />' },
+    highlighter: { label: 'Highlighter', key: '', icon: '<path d="M2 11c3-3 5 1 8-2s3-4 4-5" stroke-width="3.2" stroke-opacity="0.45" />' },
+    arrowmarker: { label: 'Arrow marker', key: '', icon: '<path d="M2 12.5 9 5.5 7 4h6.5v6.5L12 8.5 5 15.5z" class="fill" />' },
+    arrowup: { label: 'Arrow mark up', key: '', icon: '<path d="M8 2 13 8H10v6H6V8H3z" class="fill" />' },
+    arrowdown: { label: 'Arrow mark down', key: '', icon: '<path d="M8 14 3 8h3V2h4v6h3z" class="fill" />' },
   },
   fib: {
     fib: {
+      section: 'Fibonacci',
       label: 'Fibonacci retracement',
       key: 'Alt+F',
       icon: '<path d="M2 3h12M2 6.5h12M2 9.5h12M2 13h12" /><path d="M3 13 13 3" stroke-dasharray="1.5 1.5" />',
@@ -40,15 +61,18 @@ const TOOL_GROUPS: Record<ToolGroup, Partial<Record<Tool, ToolInfo>>> = {
     },
   },
   measure: {
-    measure: { label: 'Measure (or Shift+drag)', key: 'Alt+M', icon: '<path d="M8 2v12M5 5l3-3 3 3M5 11l3 3 3-3" />' },
+    measure: { section: 'Measurers', label: 'Measure (or Shift+drag)', key: 'Alt+M', icon: '<path d="M8 2v12M5 5l3-3 3 3M5 11l3 3 3-3" />' },
     pricerange: { label: 'Price range', key: '', icon: '<path d="M8 4v10M5.5 6.5 8 4l2.5 2.5M3 2h10M3 14h10" />' },
     daterange: { label: 'Date range', key: '', icon: '<path d="M4 8h10M11.5 5.5 14 8l-2.5 2.5M2 3v10M14 3v10" />' },
-    vprofile: { label: 'Fixed range volume profile', key: '', icon: '<path d="M2 2v12M2 4h5M2 6.5h9M2 9h12M2 11.5h7" />' },
+    datepricerange: { label: 'Date and price range', key: '', icon: '<rect x="2" y="2" width="12" height="12" rx="1" /><path d="M8 4.5v7M4.5 8h7" />' },
+    vprofile: { section: 'Volume', label: 'Fixed range volume profile', key: '', icon: '<path d="M2 2v12M2 4h5M2 6.5h9M2 9h12M2 11.5h7" />' },
     avwap: { label: 'Anchored VWAP', key: '', icon: '<path d="M3 12c3-1 4-6.5 7-6.5s3 2 4 1.5" /><circle cx="2.4" cy="12.4" r="1.4" />' },
   },
   note: {
     text: { label: 'Text note', key: 'Alt+N', icon: '<path d="M3 3.5h10M8 3.5V13M6 13h4" />' },
     callout: { label: 'Callout', key: '', icon: '<path d="M2.5 3h11v7H7l-3.5 3.5V10h-1z" /><path d="M5 5.5h6M5 7.7h4" />' },
+    pricelabel: { label: 'Price label', key: '', icon: '<path d="M3 4h10v6H7l-2.5 3.5V10H3z" /><path d="M5.5 7h5" />' },
+    flag: { label: 'Flag mark', key: '', icon: '<path d="M4 14.5V2" /><path d="M4 2.5h9l-2 3 2 3H4" class="fill" />' },
   },
 };
 const GROUPS = Object.keys(TOOL_GROUPS) as ToolGroup[];
@@ -115,11 +139,11 @@ export class DrawingTools {
         showContextMenu(
           r.right + 6,
           r.top - 22,
-          (Object.keys(tools) as Tool[]).map((tool) => ({
-            label: tools[tool]!.label,
-            hint: tools[tool]!.key,
-            action: () => opts.select(tool),
-          })),
+          (Object.keys(tools) as Tool[]).flatMap((tool): MenuItem[] => {
+            const { label, key, section } = tools[tool]!;
+            const item = { label, hint: key, icon: toolIcon(tool), action: () => opts.select(tool) };
+            return section ? [{ heading: section }, item] : [item];
+          }),
         );
       });
     }

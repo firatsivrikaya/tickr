@@ -1,0 +1,410 @@
+// The tools drawn through a list of points. Each gives its geometry in pixels, the lines to stroke and the areas to
+// fill, which both paints it and decides what a click hits; labels and arrowheads go on top.
+import { FONT_FAMILY } from './fonts';
+import { distToSegment, withAlpha, type DrawingView, type Shape, type ShapeKind } from './drawings';
+
+// Flat x, y pairs.
+type Poly = number[];
+
+export interface Geometry {
+  lines: Poly[];
+  fills?: Poly[];
+  // Fill opacity; solid markers use 1.
+  alpha?: number;
+}
+
+interface Pts {
+  v: DrawingView;
+  d: Shape;
+  x: number[];
+  y: number[];
+  color: string;
+}
+
+interface ShapeDef {
+  geometry(p: Pts): Geometry;
+  decorate?(p: Pts): void;
+}
+
+const CURVE_STEPS = 48;
+
+export function extend(x1: number, y1: number, x2: number, y2: number, back: boolean) {
+  const far = 1e5 / Math.max(1e-9, Math.hypot(x2 - x1, y2 - y1));
+  const [dx, dy] = [(x2 - x1) * far, (y2 - y1) * far];
+  return back ? [x1 - dx, y1 - dy, x2 + dx, y2 + dy] : [x1, y1, x2 + dx, y2 + dy];
+}
+
+export function label(v: DrawingView, text: string[], x: number, y: number, bg: string, align: 'left' | 'center') {
+  const { ctx } = v;
+  ctx.font = `11px ${FONT_FAMILY}`;
+  const w = Math.max(...text.map((t) => ctx.measureText(t).width)) + 12;
+  const h = text.length * 15 + 6;
+  const left = align === 'center' ? x - w / 2 : x;
+  ctx.fillStyle = bg;
+  ctx.beginPath();
+  ctx.roundRect(left, y, w, h, 4);
+  ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  text.forEach((t, i) => ctx.fillText(t, left + w / 2, y + 4 + i * 15));
+  return { left, top: y, w, h };
+}
+
+export function arrowHead(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number, color: string, width: number) {
+  const angle = Math.atan2(y2 - y1, x2 - x1);
+  const len = 9 + width * 2;
+  ctx.setLineDash([]);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x2, y2);
+  ctx.lineTo(x2 - len * Math.cos(angle - 0.42), y2 - len * Math.sin(angle - 0.42));
+  ctx.lineTo(x2 - len * Math.cos(angle + 0.42), y2 - len * Math.sin(angle + 0.42));
+  ctx.closePath();
+  ctx.fill();
+}
+
+const signed = (v: DrawingView, from: number, to: number) => {
+  const change = to - from;
+  const pct = from ? (change / from) * 100 : 0;
+  return `${change >= 0 ? '+' : ''}${v.price(change)} (${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%)`;
+};
+
+const degrees = (x1: number, y1: number, x2: number, y2: number) => (Math.atan2(y1 - y2, x2 - x1) * 180) / Math.PI;
+
+function polyline({ x, y }: Pts, from = 0, to = x.length - 1): Poly {
+  const out: Poly = [];
+  for (let i = from; i <= to; i++) {
+    out.push(x[i], y[i]);
+  }
+  return out;
+}
+
+function sample(n: number, at: (t: number) => [number, number]): Poly {
+  const out: Poly = [];
+  for (let i = 0; i <= n; i++) {
+    out.push(...at(i / n));
+  }
+  return out;
+}
+
+function circle(cx: number, cy: number, r: number): Poly {
+  return sample(64, (t) => [cx + r * Math.cos(t * 2 * Math.PI), cy + r * Math.sin(t * 2 * Math.PI)]);
+}
+
+// Andrews' pitchfork with its median starting elsewhere: Schiff from halfway up the first swing, modified Schiff from
+// the middle of it.
+function pitchfork(p: Pts, ox: number, oy: number): Geometry {
+  const { x, y } = p;
+  const [mx, my] = [(x[1] + x[2]) / 2, (y[1] + y[2]) / 2];
+  const [, , ex, ey] = extend(ox, oy, mx, my, false);
+  const [dx, dy] = [ex - ox, ey - oy];
+  return {
+    lines: [
+      [ox, oy, ex, ey],
+      [x[1], y[1], x[1] + dx, y[1] + dy],
+      [x[2], y[2], x[2] + dx, y[2] + dy],
+      [x[1], y[1], x[2], y[2]],
+      [x[0], y[0], ox, oy],
+    ],
+    fills: [[x[1], y[1], x[1] + dx, y[1] + dy, x[2] + dx, y[2] + dy, x[2], y[2]]],
+    alpha: 0.08,
+  };
+}
+
+// The circle through three points, or null when they're in a line.
+function circumcircle(ax: number, ay: number, bx: number, by: number, cx: number, cy: number) {
+  const d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
+  if (Math.abs(d) < 1e-6) {
+    return null;
+  }
+  const a2 = ax * ax + ay * ay;
+  const b2 = bx * bx + by * by;
+  const c2 = cx * cx + cy * cy;
+  const ux = (a2 * (by - cy) + b2 * (cy - ay) + c2 * (ay - by)) / d;
+  const uy = (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / d;
+  return { ux, uy, r: Math.hypot(ax - ux, ay - uy) };
+}
+
+// A solid arrow from (x1, y1) to (x2, y2): a shaft a third of the head's width.
+function fatArrow(x1: number, y1: number, x2: number, y2: number, head: number): Poly {
+  const len = Math.hypot(x2 - x1, y2 - y1) || 1;
+  const [ux, uy] = [(x2 - x1) / len, (y2 - y1) / len];
+  const [nx, ny] = [-uy, ux];
+  const h = Math.min(head, len);
+  const [bx, by] = [x2 - ux * h, y2 - uy * h];
+  const [w, s] = [head * 0.55, head * 0.18];
+  return [
+    x1 + nx * s, y1 + ny * s,
+    bx + nx * s, by + ny * s,
+    bx + nx * w, by + ny * w,
+    x2, y2,
+    bx - nx * w, by - ny * w,
+    bx - nx * s, by - ny * s,
+    x1 - nx * s, y1 - ny * s,
+  ];
+}
+
+const SHAPES: Record<ShapeKind, ShapeDef> = {
+  infoline: {
+    geometry: (p) => ({ lines: [polyline(p)] }),
+    decorate: ({ v, d, x, y, color }) => {
+      const [t1, p1, t2, p2] = d.points;
+      const text = [signed(v, p1, p2), v.span(t1, t2), `${degrees(x[0], y[0], x[1], y[1]).toFixed(1)}°`];
+      label(v, text, x[1] + 8, y[1] - (y[1] < y[0] ? 54 : -8), withAlpha(color, 0.85), 'left');
+    },
+  },
+  trendangle: {
+    geometry: (p) => ({ lines: [polyline(p)] }),
+    decorate: ({ v, x, y, color }) => {
+      const { ctx } = v;
+      const angle = degrees(x[0], y[0], x[1], y[1]);
+      const r = Math.min(40, Math.hypot(x[1] - x[0], y[1] - y[0]));
+      ctx.setLineDash([3, 3]);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x[0], y[0]);
+      ctx.lineTo(x[0] + Math.max(r + 20, Math.abs(x[1] - x[0])), y[0]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(x[0], y[0], r, 0, (-angle * Math.PI) / 180, angle > 0);
+      ctx.stroke();
+      ctx.font = `11px ${FONT_FAMILY}`;
+      ctx.fillStyle = color;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`${angle.toFixed(1)}°`, x[0] + r + 6, y[0] + (angle > 0 ? -8 : 8));
+    },
+  },
+  crossline: {
+    geometry: ({ v, x, y }) => ({
+      lines: [
+        [0, y[0], v.width, y[0]],
+        [x[0], v.top, x[0], v.bottom],
+      ],
+    }),
+  },
+  flattop: {
+    geometry: ({ x, y }) => ({
+      lines: [
+        [x[0], y[0], x[1], y[1]],
+        [x[0], y[2], x[1], y[2]],
+      ],
+      fills: [[x[0], y[0], x[1], y[1], x[1], y[2], x[0], y[2]]],
+      alpha: 0.08,
+    }),
+  },
+  disjoint: {
+    geometry: ({ x, y }) => {
+      const end = y[2] - (y[1] - y[0]);
+      return {
+        lines: [
+          [x[0], y[0], x[1], y[1]],
+          [x[0], y[2], x[1], end],
+        ],
+        fills: [[x[0], y[0], x[1], y[1], x[1], end, x[0], y[2]]],
+        alpha: 0.08,
+      };
+    },
+  },
+  schiff: { geometry: (p) => pitchfork(p, p.x[0], (p.y[0] + p.y[1]) / 2) },
+  modschiff: { geometry: (p) => pitchfork(p, (p.x[0] + p.x[1]) / 2, (p.y[0] + p.y[1]) / 2) },
+  circle: {
+    geometry: ({ x, y }) => {
+      const ring = circle(x[0], y[0], Math.hypot(x[1] - x[0], y[1] - y[0]));
+      return { lines: [ring], fills: [ring] };
+    },
+  },
+  rotrect: {
+    geometry: ({ x, y }) => {
+      const len = Math.hypot(x[1] - x[0], y[1] - y[0]) || 1;
+      const [nx, ny] = [-(y[1] - y[0]) / len, (x[1] - x[0]) / len];
+      const w = (x[2] - x[0]) * nx + (y[2] - y[0]) * ny;
+      const box = [x[0], y[0], x[1], y[1], x[1] + nx * w, y[1] + ny * w, x[0] + nx * w, y[0] + ny * w, x[0], y[0]];
+      return { lines: [box], fills: [box] };
+    },
+  },
+  arc: {
+    geometry: (p) => {
+      const { x, y } = p;
+      const c = circumcircle(x[0], y[0], x[2], y[2], x[1], y[1]);
+      if (!c) {
+        return { lines: [[x[0], y[0], x[1], y[1]]] };
+      }
+      const a0 = Math.atan2(y[0] - c.uy, x[0] - c.ux);
+      const a1 = Math.atan2(y[1] - c.uy, x[1] - c.ux);
+      const am = Math.atan2(y[2] - c.uy, x[2] - c.ux);
+      const norm = (a: number) => (((a - a0) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+      // Sweep the way that passes the third point.
+      const sweep = norm(am) <= norm(a1) ? norm(a1) : norm(a1) - 2 * Math.PI;
+      const line = sample(CURVE_STEPS, (t) => [c.ux + c.r * Math.cos(a0 + sweep * t), c.uy + c.r * Math.sin(a0 + sweep * t)]);
+      return { lines: [line], fills: [line] };
+    },
+  },
+  curve: {
+    geometry: ({ x, y }) => ({
+      lines: [
+        sample(CURVE_STEPS, (t) => {
+          const u = 1 - t;
+          return [u * u * x[0] + 2 * u * t * x[2] + t * t * x[1], u * u * y[0] + 2 * u * t * y[2] + t * t * y[1]];
+        }),
+      ],
+    }),
+  },
+  doublecurve: {
+    geometry: ({ x, y }) => ({
+      lines: [
+        sample(CURVE_STEPS, (t) => {
+          const u = 1 - t;
+          const [a, b, c, e] = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t];
+          return [a * x[0] + b * x[2] + c * x[3] + e * x[1], a * y[0] + b * y[2] + c * y[3] + e * y[1]];
+        }),
+      ],
+    }),
+  },
+  path: {
+    geometry: (p) => ({ lines: [polyline(p)] }),
+    decorate: ({ v, x, y, color }) => {
+      const n = x.length - 1;
+      if (n > 0) {
+        arrowHead(v.ctx, x[n - 1], y[n - 1], x[n], y[n], color, v.ctx.lineWidth);
+      }
+    },
+  },
+  polyline: {
+    geometry: (p) => ({ lines: [polyline(p)] }),
+  },
+  arrowmarker: {
+    geometry: ({ x, y }) => {
+      const arrow = fatArrow(x[0], y[0], x[1], y[1], 22);
+      return { lines: [], fills: [arrow], alpha: 1 };
+    },
+  },
+  arrowup: { geometry: ({ x, y }) => ({ lines: [], fills: [fatArrow(x[0], y[0] + 26, x[0], y[0] + 2, 14)], alpha: 1 }) },
+  arrowdown: { geometry: ({ x, y }) => ({ lines: [], fills: [fatArrow(x[0], y[0] - 26, x[0], y[0] - 2, 14)], alpha: 1 }) },
+  datepricerange: {
+    geometry: ({ x, y }) => {
+      const box = [x[0], y[0], x[1], y[0], x[1], y[1], x[0], y[1]];
+      const [mx, my] = [(x[0] + x[1]) / 2, (y[0] + y[1]) / 2];
+      return {
+        lines: [
+          [mx, y[0], mx, y[1]],
+          [x[0], my, x[1], my],
+        ],
+        fills: [box],
+      };
+    },
+    decorate: ({ v, d, x, y, color }) => {
+      const [mx, my] = [(x[0] + x[1]) / 2, (y[0] + y[1]) / 2];
+      arrowHead(v.ctx, mx, y[0], mx, y[1], color, 1);
+      arrowHead(v.ctx, x[0], my, x[1], my, color, 1);
+      const [t1, p1, t2, p2] = d.points;
+      const below = p2 < p1;
+      const text = [signed(v, p1, p2), v.span(t1, t2)];
+      label(v, text, mx, below ? Math.max(y[0], y[1]) + 6 : Math.min(y[0], y[1]) - 42, color, 'center');
+    },
+  },
+  pricelabel: {
+    geometry: ({ v, d, x, y }) => {
+      const b = priceLabelBox(v, d, x[0], y[0]);
+      return { lines: [], fills: [[b.left, b.top, b.left + b.w, b.top, b.left + b.w, b.top + b.h, b.left, b.top + b.h]], alpha: 0 };
+    },
+    decorate: ({ v, d, x, y, color }) => {
+      const { ctx } = v;
+      const b = priceLabelBox(v, d, x[0], y[0]);
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(x[0], y[0]);
+      ctx.lineTo(b.left + 6, b.top + b.h);
+      ctx.lineTo(b.left + 16, b.top + b.h);
+      ctx.closePath();
+      ctx.fill();
+      label(v, [v.price(d.points[1])], b.left, b.top, color, 'left');
+    },
+  },
+  flag: {
+    geometry: ({ x, y }) => ({
+      lines: [[x[0], y[0], x[0], y[0] - 26]],
+      fills: [[x[0], y[0] - 26, x[0] + 16, y[0] - 21, x[0], y[0] - 16]],
+      alpha: 1,
+    }),
+  },
+};
+
+function priceLabelBox(v: DrawingView, d: Shape, x: number, y: number) {
+  v.ctx.font = `11px ${FONT_FAMILY}`;
+  const w = v.ctx.measureText(v.price(d.points[1])).width + 12;
+  return { left: x + 4, top: y - 30, w, h: 21 };
+}
+
+function points(v: DrawingView, d: Shape, color: string): Pts {
+  const x: number[] = [];
+  const y: number[] = [];
+  for (let i = 0; i < d.points.length; i += 2) {
+    x.push(v.x(d.points[i]));
+    y.push(v.y(d.points[i + 1]));
+  }
+  return { v, d, x, y, color };
+}
+
+export function shapeHandles(v: DrawingView, d: Shape): [number, number][] {
+  const { x, y } = points(v, d, '');
+  return x.map((px, i) => [px, y[i]]);
+}
+
+function trace(ctx: CanvasRenderingContext2D, poly: Poly) {
+  ctx.moveTo(poly[0], poly[1]);
+  for (let i = 2; i < poly.length; i += 2) {
+    ctx.lineTo(poly[i], poly[i + 1]);
+  }
+}
+
+export function renderShape(v: DrawingView, d: Shape, color: string) {
+  const { ctx } = v;
+  const p = points(v, d, color);
+  const def = SHAPES[d.kind];
+  const g = def.geometry(p);
+  const alpha = g.alpha ?? 0.12;
+  if (g.fills && alpha > 0) {
+    ctx.save();
+    ctx.fillStyle = alpha >= 1 ? color : withAlpha(color, alpha);
+    ctx.beginPath();
+    for (const f of g.fills) {
+      trace(ctx, f);
+      ctx.closePath();
+    }
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  for (const line of g.lines) {
+    trace(ctx, line);
+  }
+  ctx.stroke();
+  def.decorate?.(p);
+}
+
+function inside(x: number, y: number, poly: Poly) {
+  let hit = false;
+  for (let i = 0, j = poly.length - 2; i < poly.length; j = i, i += 2) {
+    const [xi, yi, xj, yj] = [poly[i], poly[i + 1], poly[j], poly[j + 1]];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) {
+      hit = !hit;
+    }
+  }
+  return hit;
+}
+
+export function hitShape(v: DrawingView, d: Shape, x: number, y: number) {
+  const g = SHAPES[d.kind].geometry(points(v, d, ''));
+  for (const line of g.lines) {
+    for (let i = 0; i + 3 < line.length; i += 2) {
+      if (distToSegment(x, y, line[i], line[i + 1], line[i + 2], line[i + 3]) < 6) {
+        return true;
+      }
+    }
+  }
+  return g.fills?.some((f) => inside(x, y, f)) ?? false;
+}

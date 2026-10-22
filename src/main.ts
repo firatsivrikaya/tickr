@@ -1550,7 +1550,7 @@ function drawingStart(d: Drawing): number | null {
   if (isPosition(d)) {
     return d.start;
   }
-  if (d.kind === 'brush') {
+  if ('points' in d) {
     return d.points[0] ?? null;
   }
   if (isNote(d)) {
