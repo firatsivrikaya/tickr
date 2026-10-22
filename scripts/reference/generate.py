@@ -192,6 +192,40 @@ def zeiierman_kalman(c, n=20, r1=500.0, r2=5000.0):
     return est, smooth + spread, smooth - spread
 
 
+# KivancOzbilgic's Trend Magic (tradingview.com/script/kRIjThLZ), bundled as src/pine/bundled/trend-magic.pine, as
+# a plain loop with Pine's na rules: true range is na on the first bar, a comparison with na is false, and nz() reads a
+# missing previous value as 0, so the line sits at 0 until CCI has 20 bars.
+def trend_magic(h, l, c, period=20, coeff=1, atr_n=5):
+    tr = np.r_[nan, np.maximum(h[1:] - l[1:], np.maximum(abs(h[1:] - c[:-1]), abs(l[1:] - c[:-1])))]
+    atr = rolling(tr, atr_n, np.mean)
+    mean = rolling(c, period, np.mean)
+    dev = rolling(c, period, lambda w: np.mean(np.abs(w - w.mean())))
+    cci = (c - mean) / (0.015 * dev)
+    out, prev = np.full(len(c), nan), nan
+    for i in range(len(c)):
+        last = 0.0 if math.isnan(prev) else prev
+        if cci[i] >= 0:
+            up = l[i] - atr[i] * coeff
+            prev = last if up < last else up
+        else:
+            down = h[i] + atr[i] * coeff
+            prev = last if down > last else down
+        out[i] = prev
+    return out
+
+
+# KivancOzbilgic's MavilimW (tradingview.com/script/IAssyObN): six weighted moving averages in a row, each length the
+# sum of the two before it.
+def mavilimw(c, first=3, second=5):
+    lengths = [first, second]
+    while len(lengths) < 6:
+        lengths.append(lengths[-1] + lengths[-2])
+    out = c
+    for n in lengths:
+        out = wma(out, n)
+    return out
+
+
 # Kaufman's efficiency-ratio smoothing as TradingView's `ta` library computes it: the first value is the price itself.
 def kama_tv(x, n, fast, slow):
     fast_a, slow_a = 2 / (fast + 1), 2 / (slow + 1)
@@ -556,6 +590,9 @@ def references(name, interval_ms, t, o, h, l, c, v, bv):
             [np.zeros(len(c)), np.full(len(c), 60.0), np.full(len(c), -60.0), np.full(len(c), 53.0), np.full(len(c), -53.0), wt1, wt2, wt1 - wt2, wt_dots, wt_dots],
         ),
         'script:kama': ('Python loop of HPotter KAMA', [hpotter_kama(c, 21)]),
+        'script:trendmagic': ('Python loop of KivancOzbilgic Trend Magic', [trend_magic(h, l, c)]),
+        'script:mavilimw': ('Python chain of WMAs (MavilimW)', [mavilimw(c), None]),
+        'script:cmultimatema': ('Python SMA 20 (CM Ultimate MA defaults)', [sma(c, 20), None, None]),
         'script:kalmantrend': ('Python loop of Zeiierman Adaptive Kalman Trend Filter', list(zeiierman_kalman(c))),
         'dmi': ('TA-Lib ADX/+DI/-DI', [talib.ADX(h, l, c, 14), talib.PLUS_DI(h, l, c, 14), talib.MINUS_DI(h, l, c, 14)]),
         'aroon': ('TA-Lib AROON', [aroon_up, aroon_down]),

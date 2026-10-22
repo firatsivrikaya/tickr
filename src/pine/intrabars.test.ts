@@ -73,6 +73,16 @@ plot(v.sum())`;
     expect(runner.intrabars).toEqual(['15']);
   });
 
+  it('returns a tuple as arrays when a user function gives the tuple', () => {
+    const fromFunction = `${V6}get_data() => [high, volume]
+[h, v] = request.security_lower_tf(syminfo.tickerid, "15", get_data())
+plot(h.max())
+plot(v.sum())`;
+    const [high, sum] = run(script(fromFunction).def('tf'), hours, {}, ctx(quarters)).series.map((s) => s.values);
+    expect(high).toEqual(hours.map((h) => h.high));
+    expect(sum).toEqual(hours.map((h) => h.volume));
+  });
+
   it("evaluates the expression on the intrabars even when the script picks its timeframe from the chart's", () => {
     const src = `${V6}tf = timeframe.multiplier == 15 ? "5" : "15"
 v = request.security_lower_tf(syminfo.tickerid, tf, volume)

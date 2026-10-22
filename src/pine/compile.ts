@@ -84,6 +84,8 @@ interface UserFunc {
   defaults: (Fn | null)[];
   layout: Layout;
   body: Fn;
+  // How many values it returns as a tuple, or 0.
+  tuple: number;
 }
 
 type Binding = SlotBinding | { kind: 'handle'; handle: Handle };
@@ -670,7 +672,9 @@ class Compiler {
       this.declareName(inner, p.name, false, s.pos);
     }
     const defaults = s.params.map((p) => (p.fallback ? this.expr(p.fallback, scope) : null));
-    const fn: UserFunc = { params: s.params.map((p) => p.name), defaults, layout, body: () => NA };
+    const last = s.body[s.body.length - 1];
+    const tuple = last?.kind === 'expr' && last.expr.kind === 'tuple' ? last.expr.items.length : 0;
+    const fn: UserFunc = { params: s.params.map((p) => p.name), defaults, layout, body: () => NA, tuple };
     if (!overload) {
       scope.funcs.set(s.name, fn);
     }
@@ -2055,7 +2059,7 @@ class Compiler {
     if (typeof fixed === 'string' && parseTimeframe(fixed)) {
       this.program.intrabars.add(fixed);
     }
-    const tuple = exprs[2]?.kind === 'tuple' ? exprs[2].items.length : 0;
+    const tuple = this.tupleLength(exprs[2], scope);
     const call = this.program.securities++;
     const { rt } = this;
     const empty = () => (tuple ? Array.from({ length: tuple }, () => new PineArray(rt, [])) : new PineArray(rt, []));
@@ -2077,6 +2081,15 @@ class Compiler {
       // A tuple of values per intrabar comes back as a tuple of arrays, one per element.
       return tuple ? Array.from({ length: tuple }, (_, k) => new PineArray(rt, values.map((v) => (v as unknown[])[k]))) : new PineArray(rt, values);
     };
+  }
+
+  // How many values an expression gives as a tuple: a literal one, or a call to a function that returns one.
+  private tupleLength(e: Expr | null | undefined, scope: Scope) {
+    if (e?.kind === 'tuple') {
+      return e.items.length;
+    }
+    const name = e?.kind === 'call' ? dotted(e.callee) : null;
+    return name === null ? 0 : (scope.lookupFunc(name)?.tuple ?? 0);
   }
 
   private ownTimeframe(f: Frame, sym: unknown, price: string | null, site: number, expression: Fn): unknown {
