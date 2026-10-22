@@ -1,10 +1,10 @@
 import './styles.css';
-import { CONDITIONS, studyText, type Alert, type AlertEvent, type AlertLine, type AlertStudy } from './alerts';
-import { AlertSync } from './alertSync';
+import { studyText, type AlertLine, type AlertStudy } from './alerts';
+import { AlertCenter } from './alertCenter';
 import { download } from './export';
 import { applyBackup, backupFileName, createBackup, parseBackup, undoBackup, type Backup } from './backup';
 import { takePendingRestore } from './pendingRestore';
-import { BOXED, type AlertBell, type ChartContextInfo, type ChartType, type TradeLine } from './chart/Chart';
+import { BOXED, type ChartContextInfo, type ChartType, type TradeLine } from './chart/Chart';
 import {
   DRAWING_COLORS,
   flipPosition,
@@ -39,7 +39,6 @@ import {
   registeredIndicators,
   seriesOf,
   withInstance,
-  type IndicatorAlert,
   type IndicatorInstance,
 } from './indicators/registry';
 import { LAYOUTS, layoutIcon } from './layouts';
@@ -60,12 +59,10 @@ import {
 import { copyText, showContextMenu, type MenuItem } from './ui/contextMenu';
 import { lazy } from './ui/lazy';
 import { PaperClient } from './paperClient';
-import { alertTargets, targetOf, type AlertTarget } from './drawingAlerts';
+import { alertTargets, type AlertTarget } from './drawingAlerts';
 import type { Command } from './ui/commandPalette';
-import { ListAlerts } from './listAlerts';
-import type { ListAlert } from '../shared/listAlerts';
 import { timeframesFor } from './indicators/timeframe';
-import { chime, desktopNotify, ensureNotificationPermission, toast, undoToast } from './ui/notify';
+import { toast, undoToast } from './ui/notify';
 import { promptDialog } from './ui/prompt';
 import { $, press } from './ui/dom';
 import { Sidebar } from './ui/sidebar';
@@ -182,7 +179,7 @@ const host: PaneHost = {
   },
   onDrawingsChange: (pane, drawings) => {
     saveDrawings(pane.symbol, drawings);
-    followDrawings(pane.symbol, drawings);
+    alerts.followDrawings(pane.symbol, drawings);
     for (const other of grid.panes) {
       if (other !== pane && other.symbol === pane.symbol) {
         other.chart.setDrawings(drawings);
@@ -205,7 +202,7 @@ const host: PaneHost = {
       objectTree.current?.select(id);
     }
   },
-  onAlertMove: (id, price) => updateAlert(id, (a) => ({ ...a, price, active: true, fired: undefined })),
+  onAlertMove: (id, price) => alerts.move(id, price),
   onTradeMove: (id, price) =>
     void paperClient.move(id, Number(price.toFixed(pricePrecision(price)))).catch((e: unknown) => {
       toast('Couldn’t move the order', e instanceof Error ? e.message : String(e));
@@ -238,15 +235,9 @@ const host: PaneHost = {
       press($('#replay-btn'), pane.replay.active);
     }
   },
-  alertLines: (symbol) =>
-    alerts.filter((a) => a.symbol === symbol && !a.line).map(({ id, price, active }) => ({ id, price, active })),
-  alertBells: (symbol) => alertBells(symbol),
-  onAlertBell: (drawingId) => {
-    const alert = alerts.find((a) => a.line?.drawingId === drawingId);
-    if (alert) {
-      void editAlert(alert.id);
-    }
-  },
+  alertLines: (symbol) => alerts.lines(symbol),
+  alertBells: (symbol) => alerts.bells(symbol),
+  onAlertBell: (drawingId) => alerts.editBell(drawingId),
   connectStocks: () => void connectStocks.use((d) => d.open()),
   searchSymbol: (query) => search.open(selectSymbol, query),
   closePane: (pane) => grid.close(pane),
@@ -709,11 +700,9 @@ const exportItems = (): MenuItem[] => [
   { label: 'Restore from backup…', action: () => pickBackup() },
 ];
 
-const serverAlerts = () => (alertSync.mode === 'server' ? alerts : undefined);
-
 function backUp() {
   try {
-    const backup = createBackup(localStorage, serverAlerts(), Date.now(), paperClient.account);
+    const backup = createBackup(localStorage, alerts.serverAlerts, Date.now(), paperClient.account);
     download(backupFileName(), new Blob([JSON.stringify(backup)], { type: 'application/json' }));
   } catch {
     toast('Couldn’t back up', 'The browser’s storage isn’t available.');
@@ -737,7 +726,7 @@ function pickBackup() {
 
 function restore(backup: Backup, undoable: boolean) {
   try {
-    applyBackup(localStorage, backup, undoable ? createBackup(localStorage, serverAlerts(), Date.now(), paperClient.account) : null);
+    applyBackup(localStorage, backup, undoable ? createBackup(localStorage, alerts.serverAlerts, Date.now(), paperClient.account) : null);
   } catch {
     toast('Couldn’t restore', 'The browser’s storage isn’t available or is full.');
     return;
@@ -755,8 +744,8 @@ function finishRestore() {
   if (!pending) {
     return;
   }
-  if (pending.alerts && alertSync.mode === 'server') {
-    setAlerts(pending.alerts);
+  if (pending.alerts) {
+    alerts.restore(pending.alerts);
   }
   if (pending.paper && paperClient.available) {
     void paperClient.restore(pending.paper).catch((e: unknown) => toast('Couldn’t restore paper trading', e instanceof Error ? e.message : String(e)));
@@ -1202,7 +1191,7 @@ function studyAlertItems(pane: Pane, inst: IndicatorInstance): MenuItem[] {
     return [];
   }
   if (!inst.id.startsWith('script:')) {
-    return [{ label: `Add alert on ${draft.label}…`, action: () => void createStudyAlert(pane, draft) }];
+    return [{ label: `Add alert on ${draft.label}…`, action: () => void alerts.createStudy(pane.symbol, draft) }];
   }
   const source = scripts.sourceOf(inst.id.slice('script:'.length));
   const signals = indicatorById(inst.id)?.alerts;
@@ -1219,16 +1208,7 @@ function studyAlertItems(pane: Pane, inst: IndicatorInstance): MenuItem[] {
     script: hashScript(source),
   };
   const named = signals.map((s) => ({ ...s, title: studyText(s.title) }));
-  return [{ label: `Add alert on ${draft.label}…`, action: () => void createStudyAlert(pane, scriptDraft, named) }];
-}
-
-async function createStudyAlert(pane: Pane, draft: AlertStudy, signals?: IndicatorAlert[]) {
-  const alert = await alertDialog.use((d) => d.open(pane.symbol, draft.value ?? 0, undefined, undefined, draft, signals));
-  if (!alert) {
-    return;
-  }
-  setAlerts([...alerts, alert]);
-  void ensureNotificationPermission().then(() => alertSync.enablePush());
+  return [{ label: `Add alert on ${draft.label}…`, action: () => void alerts.createStudy(pane.symbol, scriptDraft, named) }];
 }
 
 function onIndicatorAction(pane: Pane, uid: string, action: LegendAction, x: number, y: number) {
@@ -1376,11 +1356,11 @@ function drawingMenu(pane: Pane, d: Drawing): MenuItem[] {
     items.push('separator');
   }
   for (const target of targets) {
-    const existing = alerts.find((a) => a.symbol === pane.symbol && a.line?.drawingId === d.id && a.line.part === target.part);
+    const existing = alerts.alerts.find((a) => a.symbol === pane.symbol && a.line?.drawingId === d.id && a.line.part === target.part);
     const on = targets.length > 1 ? ` on ${target.label}` : '';
     items.push({
       label: existing ? `Edit alert${on}…` : `Add alert${on}…`,
-      action: () => (existing ? void editAlert(existing.id) : void createLineAlert(pane, d, target)),
+      action: () => (existing ? void alerts.edit(existing.id) : void alerts.createLine(pane.symbol, lineFrom(pane, d, target))),
     });
   }
   items.push('separator', { label: 'Delete drawing', hint: 'Del', danger: true, action: () => chart.deleteDrawing(d.id) });
@@ -1397,40 +1377,6 @@ function lineFrom(pane: Pane, d: Drawing, target: AlertTarget): AlertLine {
     part: target.part,
     label: target.label,
   };
-}
-
-async function createLineAlert(pane: Pane, d: Drawing, target: AlertTarget) {
-  const line = lineFrom(pane, d, target);
-  const draft: Alert = { id: '', symbol: pane.symbol, condition: 'cross', price: 1, repeat: false, active: true, created: 0, line };
-  const alert = await alertDialog.use((d) => d.open(pane.symbol, alertSync.levelOf(draft), undefined, line));
-  if (!alert) {
-    return;
-  }
-  setAlerts([...alerts, alert]);
-  void ensureNotificationPermission().then(() => alertSync.enablePush());
-}
-
-// Line alerts follow their drawing: moving or reshaping it moves the alert's line with it.
-function followDrawings(symbol: string, drawings: Drawing[]) {
-  const byId = new Map(drawings.map((d) => [d.id, d]));
-  let changed = false;
-  const next = alerts.map((a) => {
-    const d = a.symbol === symbol && a.line?.drawingId ? byId.get(a.line.drawingId) : undefined;
-    const target = d && a.line ? targetOf(d, a.line.part) : undefined;
-    if (!target || !a.line) {
-      return a;
-    }
-    const s = target.shape;
-    const l = a.line;
-    if (l.t1 === s.t1 && l.p1 === s.p1 && l.t2 === s.t2 && l.p2 === s.p2 && l.offset === s.offset && l.reach === s.reach) {
-      return a;
-    }
-    changed = true;
-    return { ...a, line: { ...l, ...s, offset: s.offset } };
-  });
-  if (changed) {
-    setAlerts(next);
-  }
 }
 
 function applyFont() {
@@ -1537,37 +1483,6 @@ const openSeasonals = (pane: Pane) => {
   void seasonals.use((d) => d.open(pane.symbol, indexInfo(pane.symbol)?.alias ?? parseSymbol(pane.symbol).ticker));
 };
 
-const listAlerts = new ListAlerts(() => renderAlerts());
-const ruleEditor = lazy(async () => new (await import('./ui/ruleEditor')).RuleEditor(), loadFailed);
-
-async function changeListAlerts(next: ListAlert[]) {
-  await listAlerts.set(next).catch((e: unknown) => toast('Couldn’t save the alert', e instanceof Error ? e.message : String(e)));
-}
-
-// New or edited alert on a watchlist, built in the screener's rule editor with a timeframe.
-async function editListAlert(listId: string, existing?: ListAlert) {
-  const list = settings.watchlists.find((l) => l.id === listId);
-  if (!listAlerts.available) {
-    toast('Watchlist alerts need the tickr server', 'They are checked there, so they fire with the browser closed.');
-    return;
-  }
-  const result = await ruleEditor.use((e) => e.editAlert(existing?.rule ?? null, existing?.interval ?? '1d', list?.name ?? existing?.listName ?? 'list'));
-  if (!result) {
-    return;
-  }
-  const alert: ListAlert = {
-    id: existing?.id ?? newId(),
-    listId,
-    listName: (list?.name ?? existing?.listName ?? 'List').slice(0, 60),
-    symbols: list ? [...list.symbols] : (existing?.symbols ?? []),
-    rule: result.rule,
-    interval: result.interval,
-    active: true,
-    created: existing?.created ?? Date.now(),
-  };
-  await changeListAlerts(existing ? listAlerts.list.map((a) => (a.id === alert.id ? alert : a)) : [...listAlerts.list, alert]);
-}
-
 const watchlist = new Watchlist($('#watchlist'), feed, {
   lists: settings.watchlists,
   activeId: settings.activeWatchlist,
@@ -1581,9 +1496,9 @@ const watchlist = new Watchlist($('#watchlist'), feed, {
     settings.watchlists = lists;
     settings.activeWatchlist = activeId;
     persist();
-    listAlerts.follow(lists);
+    alerts.followLists(lists);
   },
-  alertOnList: (list) => void editListAlert(list.id),
+  alertOnList: (list) => void alerts.editList(list.id),
   prefetch: (symbol) => active().prefetch(symbol),
   pickSymbol: (onPick) => search.open(onPick),
   prompt: (title, initial) => promptDialog(promptEl, title, initial),
@@ -1798,88 +1713,25 @@ function syncTradeLines() {
   }
 }
 
-const alertSync = new AlertSync(feed, {
-  onChange: (list, log) => {
-    alerts = list;
-    alertLog = log;
-    renderAlerts();
-    syncAlertLines();
-  },
-  onFire: (event) => notifyFired(event),
-  onError: (message) => toast('Alerts', message),
-  onValues: () => renderAlerts(),
+const alerts = new AlertCenter(feed, {
   scriptSource: (hash) => scripts.sourceByHash(hash),
+  watchlists: () => settings.watchlists,
+  openSymbol: (symbol) => selectSymbol(symbol),
+  onLines: () => syncAlertLines(),
+  loadFailed,
 });
-let alerts: Alert[] = alertSync.alerts;
-let alertLog: AlertEvent[] = alertSync.log;
-const alertDialog = lazy(
-  async () => new (await import('./ui/alertDialog')).AlertDialog($<HTMLDialogElement>('#alert-dialog')),
-  loadFailed,
-);
-const notifiersDialog = lazy(
-  async () => new (await import('./ui/notifiersDialog')).NotifiersDialog($<HTMLDialogElement>('#notifiers')),
-  loadFailed,
-);
+
 const strategyReport = lazy(
   async () =>
     new (await import('./ui/strategyReport')).StrategyReportDialog($<HTMLDialogElement>('#strategy-report')),
   loadFailed,
 );
-const alertsPanel = lazy(
-  async () =>
-    new (await import('./ui/alertsPanel')).AlertsPanel($('.side-pane[data-pane=alerts]'), {
-      levelOf: (a) => alertSync.levelOf(a),
-      onOpen: selectSymbol,
-      onToggle: (id) => toggleAlert(id),
-      onEdit: (id) => void editAlert(id),
-      onDelete: (id) => deleteAlert(id),
-      onNew: () => void createAlert(),
-      onNotify: () => void notifiersDialog.use((d) => d.open()),
-      onClearLog: () => alertSync.clearLog(),
-      onListToggle: (id) => void changeListAlerts(listAlerts.list.map((a) => (a.id === id ? { ...a, active: !a.active } : a))),
-      onListEdit: (id) => {
-        const a = listAlerts.list.find((x) => x.id === id);
-        if (a) {
-          void editListAlert(a.listId, a);
-        }
-      },
-      onListDelete: (id) => {
-        const removed = listAlerts.list.find((a) => a.id === id);
-        if (!removed) {
-          return;
-        }
-        void changeListAlerts(listAlerts.list.filter((a) => a.id !== id));
-        undoToast(`Deleted the alert on ${removed.listName}`, () => void changeListAlerts([...listAlerts.list, removed]));
-      },
-    }),
-  loadFailed,
-);
 
 function syncAlertLines() {
   for (const p of grid.panes) {
-    p.chart.setAlertLines(host.alertLines(p.symbol));
-    p.chart.setAlertBells(alertBells(p.symbol));
+    p.chart.setAlertLines(alerts.lines(p.symbol));
+    p.chart.setAlertBells(alerts.bells(p.symbol));
   }
-}
-
-function alertBells(symbol: string) {
-  const bells = new Map<string, AlertBell>();
-  for (const a of alerts) {
-    const id = a.symbol === symbol ? a.line?.drawingId : undefined;
-    if (!id || !a.line) {
-      continue;
-    }
-    if (bells.get(id)?.active && !a.active) {
-      continue;
-    }
-    const subject = a.line.label;
-    bells.set(id, {
-      active: a.active,
-      title: `Alert: ${CONDITIONS[a.condition]} ${subject}${a.active ? '' : ' (paused)'}. Click to edit.`,
-      price: a.line.part && a.line.p1 === a.line.p2 ? a.line.p1 : undefined,
-    });
-  }
-  return bells;
 }
 
 // Account size and risk % size a position; an account size of 0 clears the sizing.
@@ -1903,68 +1755,6 @@ async function sizePosition(pane: Pane, id: string) {
   pane.chart.updateDrawing(id, (x) => (isPosition(x) ? { ...x, account: number(account), risk: number(risk) } : x));
 }
 
-function renderAlerts() {
-  alertsPanel.current?.render(alerts, alertLog, listAlerts.list);
-  const count = alerts.filter((a) => a.active).length + listAlerts.list.filter((a) => a.active).length;
-  $('.al-count').textContent = count ? String(count) : '';
-}
-
-const setAlerts = (next: Alert[]) => alertSync.set(next);
-const updateAlert = (id: string, change: (a: Alert) => Alert) => setAlerts(alerts.map((a) => (a.id === id ? change(a) : a)));
-const toggleAlert = (id: string) => updateAlert(id, (a) => ({ ...a, active: !a.active, fired: a.active ? a.fired : undefined }));
-function deleteAlert(id: string) {
-  const removed = alerts.find((a) => a.id === id);
-  if (!removed) {
-    return;
-  }
-  setAlerts(alerts.filter((a) => a.id !== id));
-  const price = formatPrice(removed.price, pricePrecision(removed.price));
-  undoToast(`Deleted ${parseSymbol(removed.symbol).ticker} alert at ${price}`, () => {
-    if (!alerts.some((a) => a.id === id)) {
-      setAlerts([...alerts, removed]);
-    }
-  });
-}
-
-async function createAlert(price = active().chart.lastCandle()?.close) {
-  if (price === undefined) {
-    return;
-  }
-  const alert = await alertDialog.use((d) => d.open(active().symbol, price));
-  if (!alert) {
-    return;
-  }
-  setAlerts([...alerts, alert]);
-  void ensureNotificationPermission().then(() => alertSync.enablePush());
-}
-
-async function editAlert(id: string) {
-  const existing = alerts.find((a) => a.id === id);
-  if (!existing) {
-    return;
-  }
-  const alert = await alertDialog.use((d) => d.open(existing.symbol, existing.price, existing));
-  if (alert) {
-    updateAlert(id, () => alert);
-  }
-}
-
-function notifyFired(event: AlertEvent) {
-  const body = event.message ?? `Price ${formatPrice(event.price, pricePrecision(event.price))}`;
-  const open = () => selectSymbol(event.symbol);
-  toast(event.text, body, open);
-  if (!alertSync.pushActive) {
-    desktopNotify(event.text, body, open);
-  }
-  chime();
-}
-
-navigator.serviceWorker?.addEventListener('message', (e: MessageEvent<{ type?: string; symbol?: string }>) => {
-  if (e.data?.type === 'open-symbol' && e.data.symbol) {
-    selectSymbol(e.data.symbol);
-  }
-});
-
 for (const tab of document.querySelectorAll<HTMLElement>('.side-tabs [data-pane]')) {
   tab.addEventListener('click', () => {
     for (const t of document.querySelectorAll<HTMLElement>('.side-tabs [data-pane]')) {
@@ -1975,7 +1765,7 @@ for (const tab of document.querySelectorAll<HTMLElement>('.side-tabs [data-pane]
       pane.hidden = pane.dataset.pane !== tab.dataset.pane;
     }
     if (tab.dataset.pane === 'alerts') {
-      void alertsPanel.use((p) => p.render(alerts, alertLog, listAlerts.list));
+      alerts.showPanel();
     }
     if (tab.dataset.pane === 'screen') {
       void screener.use(() => {});
@@ -1997,6 +1787,8 @@ for (const tab of document.querySelectorAll<HTMLElement>('.side-tabs [data-pane]
 
 const sidebar = new Sidebar(settings, persist, phone);
 
+const createAlert = (price = active().chart.lastCandle()?.close) => alerts.create(active().symbol, price);
+
 const saveOpenCharts = () => void chartData.save(grid.panes.map((p) => p.openChart()).filter((c) => c !== null));
 // Storage writes started while a page unloads are dropped, so a reload or closed tab finds what was saved while the
 // page was still open: every little while, and when it goes into the background.
@@ -2013,12 +1805,12 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
   const { chart } = pane;
   const items: MenuItem[] = [resetViewItem(pane), 'separator'];
   const { drawingId, indicatorUid, price, alertId } = info;
-  const alert = alertId && alerts.find((a) => a.id === alertId);
+  const alert = alertId && alerts.alerts.find((a) => a.id === alertId);
   if (alert) {
     items.push(
-      { label: 'Edit alert…', action: () => void editAlert(alert.id) },
-      { label: alert.active ? 'Pause alert' : 'Resume alert', action: () => toggleAlert(alert.id) },
-      { label: 'Delete alert', danger: true, action: () => deleteAlert(alert.id) },
+      { label: 'Edit alert…', action: () => void alerts.edit(alert.id) },
+      { label: alert.active ? 'Pause alert' : 'Resume alert', action: () => alerts.toggle(alert.id) },
+      { label: 'Delete alert', danger: true, action: () => alerts.remove(alert.id) },
       'separator',
     );
   }
@@ -2209,7 +2001,7 @@ function paletteCommands(query: string): Command[] {
   tab('Paper trading', 'trade');
   tab('Symbol info and fundamentals', 'info');
   add('Alerts', 'New alert', () => void createAlert(), 'Alt+A');
-  add('Alerts', 'Send alerts to Telegram, Discord, ntfy…', () => void notifiersDialog.use((d) => d.open()));
+  add('Alerts', 'Send alerts to Telegram, Discord, ntfy…', () => alerts.openNotifiers());
   add('Chart', 'Indicators…', () => openIndicators(), '/');
   add('Chart', 'Compare symbol…', () => search.open((id) => pane.addComparison(id)));
   add('Chart', 'Seasonals', () => openSeasonals(pane), undefined, 'yearly seasonality');
@@ -2262,7 +2054,7 @@ window.addEventListener('keydown', (e) => {
     snapshot('download');
     return;
   }
-  if (e.altKey && e.code === 'KeyA' && !alertDialog.current?.isOpen) {
+  if (e.altKey && e.code === 'KeyA' && !alerts.dialogOpen) {
     e.preventDefault();
     void createAlert();
     return;
@@ -2276,7 +2068,7 @@ window.addEventListener('keydown', (e) => {
     search.isOpen ||
     indicators.current?.isOpen ||
     indicatorSettings.current?.isOpen ||
-    alertDialog.current?.isOpen ||
+    alerts.dialogOpen ||
     palette.current?.isOpen ||
     promptEl.open ||
     shortcutsEl.open
@@ -2313,8 +2105,7 @@ if (linkedSymbol && !linkedSymbol.includes(':')) {
 }
 applyMagnet();
 setDrawingsVisible(!settings.drawingsHidden);
-const alertsStarted = alertSync.start();
-void listAlerts.start();
+const alertsStarted = alerts.start();
 const paperStarted = paperClient.start();
 // Registered up front, not only for push, so the browser offers to install tickr as an app.
 void navigator.serviceWorker?.register('/sw.js').catch(() => {});
