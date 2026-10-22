@@ -36,8 +36,8 @@ Agreed next steps, in order. Tick them off here as they land.
   - [-] Pane events instead of the callback relay: dropped. The relay is ~20 explicit, typed lines.
   - [ ] Split `main.ts` (2.7k lines) by feature and `Chart.ts` (4.3k) into model, interaction and rendering.
     `main.ts` is at 2.1k: the drawing rail (`ui/drawingTools.ts`), sidebar (`ui/sidebar.ts`), chart grid
-    (`paneGrid.ts`) and alerts (`alertCenter.ts`) are out. Next: the context menus, then the drawing editor out of
-    `Chart.ts`.
+    (`paneGrid.ts`) and alerts (`alertCenter.ts`) are out. The context menus stay: they tie ~25 features together,
+    so moving them would only pass those in. Next: the drawing editor out of `Chart.ts`.
   - [ ] Small: code the server imports from `src/` moves to `shared/`; `localStorage` only through `store.ts`;
     exports used only in their own file.
 - [ ] **TradingView parity:** compare chart types (Heikin Ashi, Renko…) and drawing tools.

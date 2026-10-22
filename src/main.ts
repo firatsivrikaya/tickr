@@ -1801,6 +1801,20 @@ document.addEventListener('visibilitychange', () => {
 
 const resetViewItem = (pane: Pane): MenuItem => ({ label: 'Reset chart view', hint: 'Alt+R', action: () => pane.chart.resetView() });
 
+function settingItem(label: string, key: 'countdown' | 'orderBook' | 'liquidations' | 'events', apply: (p: Pane, on: boolean) => void): MenuItem {
+  return {
+    label,
+    checked: settings[key],
+    action: () => {
+      settings[key] = !settings[key];
+      persist();
+      for (const p of grid.panes) {
+        apply(p, settings[key]);
+      }
+    },
+  };
+}
+
 function showChartMenu(pane: Pane, info: ChartContextInfo) {
   const { chart } = pane;
   const items: MenuItem[] = [resetViewItem(pane), 'separator'];
@@ -1863,55 +1877,15 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
     const on = pane.settings.showExtendedHours;
     items.push({ label: 'Extended hours', checked: on, action: () => pane.setExtendedHours(!on) });
   }
-  items.push({
-    label: 'Countdown to bar close',
-    checked: settings.countdown,
-    action: () => {
-      settings.countdown = !settings.countdown;
-      persist();
-      for (const p of grid.panes) {
-        p.setCountdown(settings.countdown);
-      }
-    },
-  });
+  items.push(settingItem('Countdown to bar close', 'countdown', (p, on) => p.setCountdown(on)));
   if (parseSymbol(pane.symbol).market === 'crypto') {
-    items.push({
-      label: 'Order book heatmap',
-      checked: settings.orderBook,
-      action: () => {
-        settings.orderBook = !settings.orderBook;
-        persist();
-        for (const p of grid.panes) {
-          p.setOrderBookShown(settings.orderBook);
-        }
-      },
-    });
+    items.push(settingItem('Order book heatmap', 'orderBook', (p, on) => p.setOrderBookShown(on)));
   }
   if (isPerpetual(parseSymbol(pane.symbol).ticker)) {
-    items.push({
-      label: 'Liquidations',
-      checked: settings.liquidations,
-      action: () => {
-        settings.liquidations = !settings.liquidations;
-        persist();
-        for (const p of grid.panes) {
-          p.setLiquidationsShown(settings.liquidations);
-        }
-      },
-    });
+    items.push(settingItem('Liquidations', 'liquidations', (p, on) => p.setLiquidationsShown(on)));
   }
   if (parseSymbol(pane.symbol).market === 'us') {
-    items.push({
-      label: 'Earnings, dividends and splits',
-      checked: settings.events,
-      action: () => {
-        settings.events = !settings.events;
-        persist();
-        for (const p of grid.panes) {
-          p.setEventsShown(settings.events);
-        }
-      },
-    });
+    items.push(settingItem('Earnings, dividends and splits', 'events', (p, on) => p.setEventsShown(on)));
   }
   items.push(fontItem());
   if (grid.panes.length > 1) {
