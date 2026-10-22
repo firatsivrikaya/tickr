@@ -28,6 +28,8 @@ export interface InputSpec {
   max?: number;
   step?: number;
   options?: (string | number)[];
+  // What the settings show for each option, where that differs from its value.
+  labels?: string[];
 }
 
 export interface AlertSpec {
@@ -77,6 +79,8 @@ interface SlotBinding {
   value?: { v: unknown };
   intConst?: boolean;
   expr?: Expr;
+  // The default of the menu input the variable holds.
+  inputDefault?: unknown;
 }
 
 interface UserFunc {
@@ -297,6 +301,29 @@ const INPUT_PARAMS: Record<InputType, string[]> = {
   color: ['defval', 'title', 'tooltip', 'inline', 'group', 'confirm', 'display', 'active'],
 };
 
+// The timeframes a timeframe input offers, as TradingView's menu does; '' is the chart's own.
+const TIMEFRAMES = ['', '1', '3', '5', '15', '30', '45', '60', '120', '180', '240', 'D', 'W', 'M'];
+
+const timeframeMs = (tf: string) => (tf === '' ? 0 : (parseTimeframe(tf)?.ms ?? Infinity));
+
+// The menu with the script's default in it, in place of an entry that means the same.
+function timeframeChoices(fallback: string) {
+  const ms = timeframeMs(fallback);
+  const list = TIMEFRAMES.filter((tf) => timeframeMs(tf) !== ms);
+  return [...list, fallback].sort((a, b) => timeframeMs(a) - timeframeMs(b));
+}
+
+function timeframeLabel(tf: string) {
+  const t = parseTimeframe(tf);
+  if (!t) {
+    return tf === '' ? 'Chart' : tf;
+  }
+  if (t.unit === 'm') {
+    return t.count % 60 === 0 ? `${t.count / 60}h` : `${t.count}m`;
+  }
+  return `${t.count}${t.unit === 'S' ? 's' : t.unit}`;
+}
+
 const OPTIONS_PARAMS = ['defval', 'title', 'options', 'tooltip', 'inline', 'group', 'confirm', 'display', 'active'];
 const V4_INPUT_PARAMS = ['defval', 'title', 'type', 'minval', 'maxval', 'confirm', 'step', 'options', 'tooltip', 'inline', 'group'];
 const V5_INPUT_PARAMS = ['defval', 'title', 'tooltip', 'inline', 'group', 'display', 'active'];
@@ -353,6 +380,8 @@ class Compiler {
   private readonly version: number;
   private readonly root = newLayout();
   private readonly consts = new Map<Fn, unknown>();
+  // The defaults of inputs read through a menu, for what a script likely asks for before it runs.
+  private readonly inputDefaults = new Map<Fn, unknown>();
   private readonly handles = new Map<Fn, Handle>();
   private readonly reassigned = new Set<string>();
   private declaring: { expr: Expr; name: string } | null = null;
@@ -653,6 +682,7 @@ class Compiler {
       }
       b.intConst = this.isIntConst(s.value, scope);
       b.expr = s.value;
+      b.inputDefault = this.inputDefaults.get(value);
     }
     if (s.mode !== null) {
       return (f) => {
@@ -2082,7 +2112,8 @@ class Compiler {
     if (!symbol || !timeframe || !expression) {
       return fail('request.security_lower_tf() needs a symbol, a timeframe and an expression', e.pos);
     }
-    const fixed = this.constArg(timeframe);
+    const held = exprs[1]?.kind === 'ident' ? scope.lookup(exprs[1].name) : undefined;
+    const fixed = this.constArg(timeframe) ?? this.inputDefaults.get(timeframe) ?? (held?.kind === 'slot' ? held.inputDefault : undefined);
     if (typeof fixed === 'string' && parseTimeframe(fixed)) {
       this.program.intrabars.add(fixed);
     }
@@ -2194,10 +2225,11 @@ class Compiler {
     const defExpr = exprs[0] ?? fail(`Missing argument 'defval' for ${name}()`, e.pos);
     const sourceName = (defExpr.kind === 'ident' && SOURCE_NAMES.includes(defExpr.name as never) && defExpr.name) || null;
 
+    const declared = type ? undefined : this.constArg(at('type'));
     if (!type) {
-      const declared = this.constArg(at('type'));
       type = typeof declared === 'string' && V4_INPUT_TYPES[declared] ? V4_INPUT_TYPES[declared] : this.inferInput(defExpr, fns[0], sourceName);
     }
+    const timeframe = name === 'input.timeframe' || declared === 'input.resolution';
 
     let fallback: number | boolean | string;
     if (type === 'source') {
@@ -2232,6 +2264,8 @@ class Compiler {
         }
         return v;
       });
+    } else if (timeframe && typeof fallback === 'string' && (fallback === '' || parseTimeframe(fallback))) {
+      options = timeframeChoices(fallback);
     }
 
     const k = this.program.inputs.length;
@@ -2256,6 +2290,9 @@ class Compiler {
     }
     if (options) {
       spec.options = options;
+      if (timeframe) {
+        spec.labels = options.map((o) => timeframeLabel(String(o)));
+      }
     }
     this.program.inputs.push(spec);
 
@@ -2266,7 +2303,9 @@ class Compiler {
     if ((type === 'color' || type === 'string') && !options) {
       return this.konst(fallback);
     }
-    return () => rt.inputs[k];
+    const read: Fn = () => rt.inputs[k];
+    this.inputDefaults.set(read, fallback);
+    return read;
   }
 
   private inferInput(e: Expr, fn: Fn | null, sourceName: string | null): InputType {

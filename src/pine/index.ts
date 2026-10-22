@@ -99,7 +99,7 @@ const editable = (i: InputSpec) => i.options !== undefined || (i.type !== 'color
 function numericInput(i: InputSpec): Input {
   if (i.options) {
     const at = i.options.indexOf(i.default as string | number);
-    const options = i.options.map(String);
+    const options = i.labels ?? i.options.map(String);
     return { key: i.key, label: i.label, value: Math.max(0, at), min: 0, max: options.length - 1, step: 1, options };
   }
   if (i.type === 'bool') {

@@ -248,6 +248,16 @@ x = useHigh ? high : src
 plot(mode == "sum" ? math.sum(x, len) : ta.highest(x, len), color=tint)
 `;
 
+  it('offer a timeframe as a menu of timeframes, with the default in it', () => {
+    const def = script(`${V5}tf = input.timeframe("1D", "Limit")\nplot(timeframe.in_seconds(tf))`).def('tf');
+    const input = def.inputs[0];
+    expect(input.options).toEqual(['Chart', '1m', '3m', '5m', '15m', '30m', '45m', '1h', '2h', '3h', '4h', '1D', '1W', '1M']);
+    expect(input.value).toBe(11);
+    expect(run(def, bars).series[0].values[0]).toBe(86_400);
+    expect(run(def, bars, { [input.key]: 7 }).series[0].values[0]).toBe(3_600);
+    expect(run(def, bars, { [input.key]: 0 }).series[0].values[0]).toBe(3_600);
+  });
+
   it('expose numeric params with documented encodings', () => {
     const s = script(src);
     expect(s.inputs.map((i) => [i.key, i.type, i.default])).toEqual([
