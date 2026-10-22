@@ -46,6 +46,7 @@ npm test           # unit tests (vitest)
 npm run typecheck  # tsc for the app, then for server/
 npm run build      # typecheck + production build
 npm run size       # startup JS size, with a 150 KB gzip backstop (after a build)
+npm run check-scripts  # which bundled Pine scripts have newer versions on TradingView (development only)
 npm start          # production server: serves dist/ and the stocks API
 ```
 

@@ -6,5 +6,5 @@
     "allowImportingTsExtensions": true,
     "erasableSyntaxOnly": true
   },
-  "include": [".", "../shared", "../vite.config.ts"]
+  "include": [".", "../shared", "../vite.config.ts", "../scripts/*.ts"]
 }

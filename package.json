@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p server",
     "test": "vitest run",
     "size": "node scripts/startup-size.ts",
+    "check-scripts": "node scripts/check-scripts.ts",
     "prepare": "git config core.hooksPath .githooks || true"
   },
   "devDependencies": {
