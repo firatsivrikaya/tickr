@@ -67,7 +67,17 @@ Agreed next steps, in order. Tick them off here as they land.
     on a backing and stop short of the price scale. On touch, tapping a row opens its menu instead of revealing buttons
     that widened it over the chart (to 427 px on a 390 px screen). With EMA, BB and VWAP the rows are ~55 px wide,
     from 117–236 px.
-  - [ ] Touch: check pinch zoom, two-finger pan, long-press crosshair and drawing by finger before changing them.
+  - [x] Indicators dialog: choices (Source, MA types) are menus and switches checkboxes, where every input was a
+    number box showing "0" (on every screen size). On phones the "On chart" list is one 44 px row per indicator, so the
+    catalog is in reach; settings are a tap away on the legend row.
+  - [x] Touch checked (iPhone emulation, 2026-10-22): pinch zoom, one-finger pan, long-press crosshair, double-tap
+    reset and drawing by finger all work.
+  - [ ] Menus as bottom sheets: "…" (33 items, 20 chart types inline) and the long-press menu (29) are desktop
+    length; chart types under one "Chart type" row, ~5 contextual actions plus More… on long-press.
+  - [ ] Touch modes: a chip with Cancel while a drawing tool is armed, a short-lived Undo after a drawing, the
+    crosshair staying after lift-off, and the drawing point offset above the finger.
+  - [ ] iOS details: `viewport-fit=cover` with safe-area insets, inputs at 16 px (iOS zooms the page on smaller
+    ones), `overscroll-behavior` against rubber-banding, the 17–28 px auto/log/% targets.
   - [ ] Bottom tabs for chart, watchlist and alerts, as phone apps do, in place of the side panel.
 
 ## Parked

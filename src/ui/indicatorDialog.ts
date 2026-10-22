@@ -82,7 +82,7 @@ export class IndicatorDialog {
       }
     });
     this.activeEl.addEventListener('click', (e) => void this.onActiveClick(e.target as HTMLElement));
-    this.activeEl.addEventListener('change', (e) => this.onParamChange(e.target as HTMLInputElement));
+    this.activeEl.addEventListener('change', (e) => this.onParamChange(e.target as HTMLInputElement | HTMLSelectElement));
     dialog.addEventListener('click', (e) => {
       if (e.target === dialog || (e.target as HTMLElement).closest('[data-done]')) {
         dialog.close();
@@ -151,19 +151,22 @@ export class IndicatorDialog {
     this.renderActive();
   }
 
-  private onParamChange(el: HTMLInputElement) {
-    if (el.dataset.volume !== undefined) {
+  private onParamChange(el: HTMLInputElement | HTMLSelectElement) {
+    if (el instanceof HTMLInputElement && el.dataset.volume !== undefined) {
       this.opts.volume.set(el.checked);
       return;
     }
     const { uid, key } = el.dataset;
-    const value = el.valueAsNumber;
+    // A choice is stored as the index of the option picked, a switch as 1 or 0.
+    const value = el instanceof HTMLSelectElement ? Number(el.value) : el.type === 'checkbox' ? Number(el.checked) : el.valueAsNumber;
     if (!uid || !key || !Number.isFinite(value)) {
       return;
     }
-    const min = Number(el.min);
-    const clamped = el.min !== '' && value < min ? min : value;
-    el.value = String(clamped);
+    const min = el instanceof HTMLInputElement && el.type === 'number' && el.min !== '' ? Number(el.min) : -Infinity;
+    const clamped = Math.max(min, value);
+    if (el instanceof HTMLInputElement && el.type === 'number') {
+      el.value = String(clamped);
+    }
     this.opts.set(this.opts.get().map((i) => (i.uid === uid ? { ...i, params: { ...i.params, [key]: clamped } } : i)));
     this.renderActiveLabels();
   }
@@ -176,11 +179,22 @@ export class IndicatorDialog {
       }
       const params = paramsOf(def, inst.params);
       const inputs = def.inputs
-        .map(
-          (input) =>
-            `<label>${escapeHtml(input.label)}<input type="number" data-uid="${inst.uid}" data-key="${escapeHtml(input.key)}" ` +
-            `value="${params[input.key]}" step="${input.step ?? 1}" min="${input.min ?? ''}" max="${input.max ?? ''}" /></label>`,
-        )
+        .map((input) => {
+          const value = params[input.key];
+          const attrs = `data-uid="${inst.uid}" data-key="${escapeHtml(input.key)}"`;
+          const label = escapeHtml(input.label);
+          if (input.toggle) {
+            return `<label>${label}<input type="checkbox" ${attrs}${value ? ' checked' : ''} /></label>`;
+          }
+          if (input.options) {
+            const options = input.options.map((o, k) => `<option value="${k}"${k === value ? ' selected' : ''}>${escapeHtml(o)}</option>`);
+            return `<label>${label}<select ${attrs}>${options.join('')}</select></label>`;
+          }
+          return (
+            `<label>${label}<input type="number" ${attrs} value="${value}" step="${input.step ?? 1}" ` +
+            `min="${input.min ?? ''}" max="${input.max ?? ''}" /></label>`
+          );
+        })
         .join('');
       return [
         `<div class="ind-row" data-uid="${inst.uid}">` +
