@@ -25,6 +25,7 @@ export type DrawingAct = 'select' | 'toggle' | 'lock' | 'remove';
 
 export interface ObjectTreeOptions {
   onIndicator(uid: string, act: IndicatorAct): void;
+  onReorderIndicators(uids: string[]): void;
   onDrawing(id: string, act: DrawingAct): void;
   onRemoveDrawings(): void;
   onShowDrawings(): void;
@@ -93,6 +94,52 @@ export class ObjectTree {
         opts.onDrawing(id, 'select');
       }
     });
+    this.dragToReorder(opts);
+  }
+
+  // Indicator rows move under the pointer as they're dragged, so the list shows the order a drop gives; Escape puts
+  // them back.
+  private dragToReorder(opts: ObjectTreeOptions) {
+    const list = this.indicators;
+    let dragged: HTMLElement | null = null;
+    let before: Element[] = [];
+    let dropped = false;
+    list.addEventListener('dragstart', (e) => {
+      dragged = (e.target as HTMLElement).closest('li');
+      before = [...list.children];
+      dropped = false;
+      e.dataTransfer?.setData('text/plain', '');
+      dragged?.classList.add('dragging');
+    });
+    list.addEventListener('dragover', (e) => {
+      if (!dragged) {
+        return;
+      }
+      e.preventDefault();
+      const row = (e.target as HTMLElement).closest('li');
+      if (!row || row === dragged) {
+        return;
+      }
+      const box = row.getBoundingClientRect();
+      if (e.clientY > box.top + box.height / 2) {
+        row.after(dragged);
+      } else {
+        row.before(dragged);
+      }
+    });
+    list.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropped = true;
+    });
+    list.addEventListener('dragend', () => {
+      dragged?.classList.remove('dragging');
+      dragged = null;
+      if (!dropped) {
+        list.replaceChildren(...before);
+        return;
+      }
+      opts.onReorderIndicators([...list.children].map((li) => (li as HTMLElement).dataset.id!));
+    });
   }
 
   render(state: ObjectTreeState) {
@@ -100,6 +147,7 @@ export class ObjectTree {
     this.indicators.replaceChildren(
       ...state.indicators.map((ind) => {
         const li = this.row(ind.uid, ind.hidden, false);
+        li.draggable = true;
         li.innerHTML =
           '<span class="ot-name"></span>' +
           button('toggle', ind.hidden ? 'Show' : 'Hide', ind.hidden ? 'hidden' : 'eye', ind.hidden) +

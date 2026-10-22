@@ -77,7 +77,7 @@ Drag a symbol from the watchlist onto a chart: drop it in the middle to switch t
 
 ## Finding things
 
-Press `Ctrl+K` (`Cmd+K` on a Mac) for the command palette: one search box for symbols, intervals, chart types, indicators, drawing tools, layouts and app actions. The sidebar's **Objects** tab lists every indicator and drawing on the active chart, to hide, lock, select or remove each one, and the **Data** tab shows every value under the crosshair.
+Press `Ctrl+K` (`Cmd+K` on a Mac) for the command palette: one search box for symbols, intervals, chart types, indicators, drawing tools, layouts and app actions. The sidebar's **Objects** tab lists every indicator and drawing on the active chart, to hide, lock, select or remove each one; drag indicators there to reorder them (overlays stack in that order, panes line up in it), or use **Visual order** and **Move pane up/down** in an indicator's menu. The **Data** tab shows every value under the crosshair.
 
 ## Company figures and news
 

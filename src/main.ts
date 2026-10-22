@@ -1064,18 +1064,35 @@ function updateIndicator(pane: Pane, uid: string, change: (inst: IndicatorInstan
   pane.setIndicators(pane.settings.indicators.map((i) => (i.uid === uid ? change(i) : i)));
 }
 
-function moveIndicator(pane: Pane, uid: string, dir: -1 | 1) {
-  const list = [...pane.settings.indicators];
-  const at = list.findIndex((i) => i.uid === uid);
-  let to = at + dir;
-  while (to >= 0 && to < list.length && isOverlay(list[to]) !== isOverlay(list[at])) {
-    to += dir;
-  }
-  if (at < 0 || to < 0 || to >= list.length) {
+// Overlays stack and panes line up in list order, each kind among its own: moves one by `by` places among its kind,
+// clamped to either end.
+function moveIndicator(pane: Pane, uid: string, by: number) {
+  const list = pane.settings.indicators;
+  const inst = list.find((i) => i.uid === uid);
+  if (!inst) {
     return;
   }
-  [list[at], list[to]] = [list[to], list[at]];
-  pane.setIndicators(list);
+  const kind = isOverlay(inst);
+  const peers = list.filter((i) => isOverlay(i) === kind);
+  const at = peers.indexOf(inst);
+  const to = Math.max(0, Math.min(peers.length - 1, at + by));
+  if (to === at) {
+    return;
+  }
+  peers.splice(at, 1);
+  peers.splice(to, 0, inst);
+  let next = 0;
+  pane.setIndicators(list.map((i) => (isOverlay(i) === kind ? peers[next++] : i)));
+}
+
+function reorderIndicators(pane: Pane, uids: string[]) {
+  const list = pane.settings.indicators;
+  const byUid = new Map(list.map((i) => [i.uid, i]));
+  const order = uids.flatMap((uid) => byUid.get(uid) ?? []);
+  if (order.length !== list.length || order.every((i, k) => i === list[k])) {
+    return;
+  }
+  pane.setIndicators(order);
 }
 
 function removeIndicators(pane: Pane, uids: string[]) {
@@ -1140,12 +1157,23 @@ function indicatorMenu(pane: Pane, uid: string): MenuItem[] {
     { label: 'Settings…', action: () => void indicatorSettings.use((d) => d.open(inst)) },
     { label: inst.hidden ? 'Show' : 'Hide', action: () => updateIndicator(pane, uid, (i) => ({ ...i, hidden: !i.hidden })) },
     { label: 'Duplicate', action: () => pane.setIndicators(withInstance(list, { ...structuredClone(inst), uid: newId() })) },
-    def.overlay
-      ? { label: 'Bring to front', disabled: last, action: () => moveIndicator(pane, uid, 1) }
-      : { label: 'Move pane up', disabled: first, action: () => moveIndicator(pane, uid, -1) },
-    def.overlay
-      ? { label: 'Send to back', disabled: first, action: () => moveIndicator(pane, uid, -1) }
-      : { label: 'Move pane down', disabled: last, action: () => moveIndicator(pane, uid, 1) },
+    ...(def.overlay
+      ? [
+          {
+            label: 'Visual order',
+            disabled: first && last,
+            submenu: (): MenuItem[] => [
+              { label: 'Bring to front', disabled: last, action: () => moveIndicator(pane, uid, Infinity) },
+              { label: 'Bring forward', disabled: last, action: () => moveIndicator(pane, uid, 1) },
+              { label: 'Send backward', disabled: first, action: () => moveIndicator(pane, uid, -1) },
+              { label: 'Send to back', disabled: first, action: () => moveIndicator(pane, uid, -Infinity) },
+            ],
+          },
+        ]
+      : [
+          { label: 'Move pane up', disabled: first, action: () => moveIndicator(pane, uid, -1) },
+          { label: 'Move pane down', disabled: last, action: () => moveIndicator(pane, uid, 1) },
+        ]),
     {
       label: 'Reset to defaults',
       action: () =>
@@ -1610,6 +1638,7 @@ const objectTree = lazy(async () => {
         chart.updateDrawing(id, (d) => ({ ...d, locked: !d.locked || undefined }));
       }
     },
+    onReorderIndicators: (uids) => reorderIndicators(active(), uids),
     onRemoveDrawings: () => clearDrawings(active()),
     onShowDrawings: () => setDrawingsVisible(true),
   });
