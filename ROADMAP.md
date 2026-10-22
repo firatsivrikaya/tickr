@@ -63,7 +63,10 @@ Agreed next steps, in order. Tick them off here as they land.
   - [x] Thinner indicator panes below 600 px wide (13% of the height each, at most 110 px, from 20% and 160 px):
     two oscillators take ~26% of an iPhone's chart instead of ~40%. The price scale's padding is 12 px there.
   - [ ] Resize panes by dragging the border between them (desktop too).
-  - [ ] Compact legend: one line per indicator, collapsible.
+  - [x] Compact legend on phones: an overlay's row is its name, with its values while the crosshair is out; rows sit
+    on a backing and stop short of the price scale. On touch, tapping a row opens its menu instead of revealing buttons
+    that widened it over the chart (to 427 px on a 390 px screen). With EMA, BB and VWAP the rows are ~55 px wide,
+    from 117–236 px.
   - [ ] Touch: check pinch zoom, two-finger pan, long-press crosshair and drawing by finger before changing them.
   - [ ] Bottom tabs for chart, watchlist and alerts, as phone apps do, in place of the side panel.
 

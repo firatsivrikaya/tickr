@@ -4085,3 +4085,50 @@ body.resizing-sidebar {
   height: 28px;
   font-size: 12px;
 }
+
+/* Touch has no hover, so a legend row's buttons would only appear on focus, widening the row over the chart. On touch
+   they stay hidden and tapping the row opens its menu instead. */
+@media (hover: none) {
+  .legend .lg-row .lg-actions {
+    display: none;
+  }
+  .legend .lg-row:hover {
+    border-color: transparent;
+  }
+}
+
+/* On a phone the candles come first. An overlay's row shows just its name, and its values while the crosshair is out;
+   rows in an indicator's own pane keep theirs. Every row sits on a backing, so lines don't run through the text, and
+   stays clear of the price scale. */
+@media (hover: none) and (max-width: 600px) {
+  .lg-stack .lg-values {
+    display: none;
+  }
+  .legend.inspecting .lg-stack .lg-values {
+    display: inline-flex;
+  }
+  .lg-stack {
+    gap: 2px;
+  }
+  .lg-row,
+  .legend .lg-row:hover {
+    height: 22px;
+    min-height: 0;
+    gap: 8px;
+    max-width: calc(100% - 84px);
+    overflow: hidden;
+    background: color-mix(in srgb, var(--bg) 72%, transparent);
+  }
+  .lg-fold {
+    position: relative;
+    height: 22px;
+    margin-top: 2px;
+    padding: 0 8px;
+  }
+  /* A 44pt target without a 44pt row. */
+  .lg-fold::after {
+    position: absolute;
+    inset: -11px -6px;
+    content: '';
+  }
+}

@@ -2978,6 +2978,7 @@ export class Chart {
     const { header, rows } = this.legendData();
     this.legend.setHeader(header);
     this.legend.setRows(rows);
+    this.legend.setInspecting(this.touch.crosshair);
   }
 
   private hoverIndex() {

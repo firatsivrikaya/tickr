@@ -24,6 +24,8 @@ const ICONS: Record<LegendAction | 'hidden', string> = {
 
 const TITLES: Record<LegendAction, string> = { toggle: 'Hide', settings: 'Settings', remove: 'Remove', more: 'More' };
 
+const TOUCH = matchMedia('(hover: none)');
+
 const icon = (name: LegendAction | 'hidden') => `<svg viewBox="0 0 16 16" aria-hidden="true">${ICONS[name]}</svg>`;
 
 interface RowElements {
@@ -43,6 +45,7 @@ export class Legend {
   private headerKey = '';
   private focused: string | null = null;
   private foldKey = '';
+  private inspecting = false;
   collapsed = false;
 
   constructor(
@@ -68,13 +71,21 @@ export class Legend {
       onCollapse(this.collapsed);
     });
     this.root.addEventListener('click', (e) => {
-      const button = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-act]');
-      const uid = button?.closest<HTMLElement>('[data-uid]')?.dataset.uid;
-      if (!button || !uid) {
+      const target = e.target as HTMLElement;
+      const button = target.closest<HTMLButtonElement>('button[data-act]');
+      const row = target.closest<HTMLElement>('.lg-row');
+      const uid = row?.dataset.uid;
+      if (!uid) {
         return;
       }
-      const r = button.getBoundingClientRect();
-      onAction(uid, button.dataset.act as LegendAction, r.left, r.bottom + 4);
+      if (button) {
+        const r = button.getBoundingClientRect();
+        onAction(uid, button.dataset.act as LegendAction, r.left, r.bottom + 4);
+      } else if (TOUCH.matches) {
+        // Touch has no hover to reveal a row's buttons, so tapping the row opens its menu.
+        const r = row.getBoundingClientRect();
+        onContextMenu(uid, r.left, r.bottom + 4);
+      }
     });
     this.root.addEventListener('contextmenu', (e) => {
       const uid = (e.target as HTMLElement).closest<HTMLElement>('[data-uid]')?.dataset.uid;
@@ -93,6 +104,14 @@ export class Legend {
     }
     this.headerKey = key;
     this.header.replaceChildren(...parts.map(span));
+  }
+
+  // While the crosshair is out, a phone's legend shows overlays' values; otherwise just their names.
+  setInspecting(on: boolean) {
+    if (on !== this.inspecting) {
+      this.inspecting = on;
+      this.root.classList.toggle('inspecting', on);
+    }
   }
 
   // The indicator whose pane the pointer is over shows its buttons, as hovering its row would.
