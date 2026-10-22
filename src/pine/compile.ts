@@ -621,6 +621,12 @@ class Compiler {
   }
 
   private decl(s: Extract<Stmt, { kind: 'decl' }>, scope: Scope): Fn {
+    // Up to v2 a declaration can read its own past, as in `i1 = c1*src + c2*nz(i1[1])`.
+    if (this.version < 3 && s.mode === null && !scope.names.has(s.name) && mentions(s.value, s.name)) {
+      const { slot } = this.declareName(scope, s.name, false, s.pos);
+      const value = this.expr(s.value, scope);
+      return (f) => (f.vals[slot] = value(f));
+    }
     let value: Fn;
     this.declaring = { expr: s.value, name: s.name };
     try {
@@ -1196,6 +1202,15 @@ class Compiler {
       }
     }
 
+    // `b.h[1]` is a field of the object the variable held on that bar, whether or not this line ran then.
+    let root: Expr = target;
+    while (root.kind === 'member') {
+      root = root.object;
+    }
+    if (root !== target && root.kind === 'ident' && scope.lookup(root.name)?.kind === 'slot') {
+      return this.expr(withRoot(target, { ...e, object: root }), scope);
+    }
+
     const name = namesBuiltin(target, scope) ? dotted(target) : null;
     const source = name ? this.valueOf(name)?.source : undefined;
     if (source) {
@@ -1347,6 +1362,18 @@ class Compiler {
     }
     const fallback = calls.values().next().value;
     const { rt } = this;
+    // With one candidate every receiver ends up calling it, so its kind needn't be worked out on each call.
+    if (calls.size === 1 && method !== 'copy') {
+      const only = fallback!;
+      return (f) => {
+        const value = receiver(f);
+        if (isNa(value)) {
+          return NA;
+        }
+        current = value;
+        return only(f);
+      };
+    }
     return (f) => {
       const value = receiver(f);
       if (isNa(value)) {
@@ -2258,6 +2285,24 @@ class Compiler {
     }
     return 'float';
   }
+}
+
+// A member chain like `a.b.c` with `a` replaced.
+const withRoot = (e: Expr, root: Expr): Expr => (e.kind === 'member' ? { ...e, object: withRoot(e.object, root) } : root);
+
+// Whether an expression reads a variable of this name anywhere inside it.
+function mentions(node: unknown, name: string): boolean {
+  if (Array.isArray(node)) {
+    return node.some((n) => mentions(n, name));
+  }
+  if (!node || typeof node !== 'object') {
+    return false;
+  }
+  const n = node as Record<string, unknown>;
+  if (n.kind === 'ident' && n.name === name) {
+    return true;
+  }
+  return Object.entries(n).some(([key, value]) => key !== 'pos' && mentions(value, name));
 }
 
 const namesBuiltin = (e: Expr, scope: Scope) => {

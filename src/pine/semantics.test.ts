@@ -316,9 +316,34 @@ plot(security(tickerid, period, close) * line)`;
     expect(r.series[1].values).toEqual(bars.map((b) => b.close * 2));
     expect(errorsOf(`${V5}plot(close, color=lime)`)[0].message).toBe("Undeclared identifier 'lime'");
   });
+
+  it('let a declaration read its own past, up to v2', () => {
+    const src = `study("old")
+f(x) =>
+    m = na(m[1]) ? x : m[1] + x
+    m
+s = nz(s[1]) + close
+plot(s)
+plot(f(close))`;
+    const [sum, inner] = series(src, bars);
+    expect(sum.slice(0, 4)).toEqual([1, 3, 6, 10]);
+    expect(inner.slice(0, 4)).toEqual([1, 3, 6, 10]);
+    expect(errorsOf(`${V5}s = nz(s[1]) + close\nplot(s)`)[0].message).toBe("Undeclared identifier 's'");
+  });
 });
 
 describe('user-defined types', () => {
+  it("reads a field's history through its variable, even on a line that didn't run on that bar", () => {
+    const src = `type bar
+    float h = high
+bar b = bar.new()
+float x = na
+if close > 3
+    x := b.h[1]
+plot(x)`;
+    expect(one(src)).toEqual([NaN, NaN, NaN, 4, 5, 6, NaN, NaN, NaN, NaN]);
+  });
+
   it('build objects from positional and named arguments, with defaults evaluated when made', () => {
     const src = `${V5}type pivot
     float level

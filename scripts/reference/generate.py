@@ -226,6 +226,37 @@ def mavilimw(c, first=3, second=5):
     return out
 
 
+# LazyBear's Impulse MACD (tradingview.com/script/qt6xLfLi), bundled as src/pine/bundled/impulse-macd.pine: a
+# zero-lag EMA of hlc3 against Wilder averages of the high and low, zero while inside them (or while they warm up).
+def impulse_macd(h, l, c, n=34, signal=9):
+    hi, lo = rma(h, n), rma(l, n)
+    e1 = ema((h + l + c) / 3, n)
+    mi = 2 * e1 - ema(e1, n)
+    md = np.where(mi > hi, mi - hi, np.where(mi < lo, mi - lo, 0.0))
+    sb = sma(md, signal)
+    return np.zeros(len(c)), md, md - sb, sb
+
+
+# LazyBear's Coral Trend (tradingview.com/script/qyUwc2Al): six exponential passes, each seeded at 0, blended with
+# Constant D.
+def coral_trend(c, sm=21, cd=0.4):
+    di = (sm - 1) / 2 + 1
+    c1 = 2 / (di + 1)
+    c2 = 1 - c1
+    c3 = 3 * (cd * cd + cd ** 3)
+    c4 = -3 * (2 * cd * cd + cd + cd ** 3)
+    c5 = 3 * cd + 1 + cd ** 3 + 3 * cd * cd
+    stages = [0.0] * 6
+    out = np.empty(len(c))
+    for t in range(len(c)):
+        x = c[t]
+        for k in range(6):
+            stages[k] = c1 * x + c2 * stages[k]
+            x = stages[k]
+        out[t] = -cd ** 3 * stages[5] + c3 * stages[4] + c4 * stages[3] + c5 * stages[2]
+    return out
+
+
 # Kaufman's efficiency-ratio smoothing as TradingView's `ta` library computes it: the first value is the price itself.
 def kama_tv(x, n, fast, slow):
     fast_a, slow_a = 2 / (fast + 1), 2 / (slow + 1)
@@ -593,6 +624,8 @@ def references(name, interval_ms, t, o, h, l, c, v, bv):
         'script:trendmagic': ('Python loop of KivancOzbilgic Trend Magic', [trend_magic(h, l, c)]),
         'script:mavilimw': ('Python chain of WMAs (MavilimW)', [mavilimw(c), None]),
         'script:cmultimatema': ('Python SMA 20 (CM Ultimate MA defaults)', [sma(c, 20), None, None]),
+        'script:impulsemacd': ('Python Impulse MACD (Wilder RMA, Pine EMA)', list(impulse_macd(h, l, c))),
+        'script:coraltrend': ('Python loop of LazyBear Coral Trend', [coral_trend(c)]),
         'script:kalmantrend': ('Python loop of Zeiierman Adaptive Kalman Trend Filter', list(zeiierman_kalman(c))),
         'dmi': ('TA-Lib ADX/+DI/-DI', [talib.ADX(h, l, c, 14), talib.PLUS_DI(h, l, c, 14), talib.MINUS_DI(h, l, c, 14)]),
         'aroon': ('TA-Lib AROON', [aroon_up, aroon_down]),

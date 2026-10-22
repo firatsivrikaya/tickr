@@ -130,6 +130,45 @@ const median = (xs: number[]) => {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 };
 
+// TradingView's percentiles, as measured against it: na elements sort after every number but count toward the length,
+// a rank that falls on one gives na, and so does any interpolation once the array holds one.
+const percentileParts = (arr: PineArray, percentage: number) => {
+  if (percentage < 0 || percentage > 100) {
+    fail('The percentage must be between 0 and 100');
+  }
+  const sorted = numbers(arr).sort((x, y) => x - y);
+  return { sorted, n: arr.items.length, at: (i: number) => sorted[i] ?? NA };
+};
+
+const linearPercentile = (arr: PineArray, percentage: number) => {
+  if (Number.isNaN(percentage) || arr.items.length === 0) {
+    return NA;
+  }
+  const { sorted, n, at } = percentileParts(arr, percentage);
+  const k = (percentage * n) / 100 - 0.5;
+  if (k <= 0) {
+    return at(0);
+  }
+  if (k >= n - 1) {
+    return at(n - 1);
+  }
+  const i = Math.floor(k);
+  const f = k - i;
+  if (f === 0) {
+    return at(i);
+  }
+  return sorted.length < n ? NA : sorted[i] * (1 - f) + sorted[i + 1] * f;
+};
+
+const nearestRankPercentile = (arr: PineArray, percentage: number) => {
+  if (arr.items.length === 0) {
+    return NA;
+  }
+  const p = Number.isNaN(percentage) ? 0 : percentage;
+  const { n, at } = percentileParts(arr, p);
+  return at(Math.max(1, Math.ceil((p / 100) * n)) - 1);
+};
+
 const grow = (arr: PineArray, rt: Runtime, extra: number) => {
   room(rt, arr.items.length, extra);
   return arr.mutate();
@@ -357,6 +396,8 @@ const ARRAY: Record<string, Builtin> = {
     return xs.length ? Math.max(...xs) - Math.min(...xs) : NA;
   }),
   median: fn(['id'], (a) => median(numbers(asArray(a[0])))),
+  percentile_linear_interpolation: fn(['id', 'percentage'], (a) => linearPercentile(asArray(a[0]), num(a[1]))),
+  percentile_nearest_rank: fn(['id', 'percentage'], (a) => nearestRankPercentile(asArray(a[0]), num(a[1]))),
   variance: fn(['id', 'biased'], (a) => stats(numbers(asArray(a[0])), a[1] !== false).variance, { required: 1 }),
   stdev: fn(['id', 'biased'], (a) => Math.sqrt(stats(numbers(asArray(a[0])), a[1] !== false).variance), { required: 1 }),
   abs: fn(['id'], (a, rt) => new PineArray(rt, asArray(a[0]).items.map((v) => Math.abs(num(v))))),
@@ -401,9 +442,15 @@ const str1 = (f: (s: string) => unknown) =>
   fn(['source'], (a) => (typeof a[0] === 'string' ? f(a[0]) : NA));
 
 const STR: Record<string, Builtin> = {
-  tostring: fn(['value', 'format'], (a) => toText(a[0], typeof a[1] === 'string' ? a[1].replace(/^format\./, '') : undefined), {
-    required: 1,
-  }),
+  tostring: fn(
+    ['value', 'format'],
+    (a) => {
+      const format = typeof a[1] === 'string' ? a[1].replace(/^format\./, '') : undefined;
+      // An array prints as TradingView shows one: its elements in brackets.
+      return a[0] instanceof PineArray ? `[${a[0].items.map((v) => toText(v, format)).join(', ')}]` : toText(a[0], format);
+    },
+    { required: 1 },
+  ),
   format: { params: ['formatString', 'arg0'], variadic: true, required: 1, pure: (a) => format(String(a[0]), a.slice(1)) },
   format_time: fn(
     ['time', 'format', 'timezone'],
@@ -452,16 +499,23 @@ const local = (rt: Runtime, t: unknown, zone: unknown) => wallClock(t === undefi
 const datePart = (f: (d: Date) => number) =>
   fn(['time', 'timezone'], (a, rt) => (isNa(a[0]) && a[0] !== undefined ? NA : f(local(rt, a[0], a[1]))), { required: 0 });
 
-// The bar's time, or na when a session is given and the bar opens outside it; the timeframe and bars back are ignored.
+// The bar's time, or na when a session is given and the bar opens outside it, or before the first bar. Bars back count
+// in chart bars of equal length, which is exact around the clock and, at a market's overnight gap, still lands outside
+// the session as the real previous bar does. The timeframe is ignored.
 const sessionTime = (shift: (rt: Runtime) => number) =>
   fn(
     ['timeframe', 'session', 'timezone', 'bars_back', 'timeframe_bars_back'],
     (a, rt) => {
-      const session = a[1];
-      if (typeof session === 'string' && session !== '' && !inSession(rt.bar.time, session, zoneArg(rt, a[2]))) {
+      const back = a[3] === undefined || isNa(a[3]) ? 0 : Math.trunc(num(a[3]));
+      if (back > rt.barIndex) {
         return NA;
       }
-      return rt.bar.time + shift(rt);
+      const time = rt.bar.time - back * rt.ctx.intervalMs;
+      const session = a[1];
+      if (typeof session === 'string' && session !== '' && !inSession(time, session, zoneArg(rt, a[2]))) {
+        return NA;
+      }
+      return time + shift(rt);
     },
     { required: 0 },
   );

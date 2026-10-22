@@ -54,6 +54,8 @@ describe('Pine dates', () => {
   it('gives na outside a session and the bar time inside it', () => {
     const def = script(`${V6}plot(na(time(timeframe.period, "0930-1600", "America/New_York")) ? 0 : 1)`).def('s');
     expect(run(def, hours('2026-10-19T12:00:00Z', 6)).series[0].values).toEqual([0, 0, 1, 1, 1, 1]);
+    const prev = script(`${V6}plot(na(time(timeframe.period, "0930-1600", "America/New_York", bars_back = 1)) ? 0 : 1)`).def('p');
+    expect(run(prev, hours('2026-10-19T12:00:00Z', 6)).series[0].values).toEqual([0, 0, 0, 1, 1, 1]);
   });
 
   it("reads dates on the exchange's clock unless told another zone", () => {

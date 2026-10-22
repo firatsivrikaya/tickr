@@ -3,18 +3,25 @@ import alphatrend from './bundled/alphatrend.pine?raw';
 import chandelier from './bundled/chandelier.pine?raw';
 import cipherB from './bundled/cipher-b.pine?raw';
 import cmUltimateMa from './bundled/cm-ultimate-ma.pine?raw';
+import coralTrend from './bundled/coral-trend.pine?raw';
 import divergences from './bundled/divergences.pine?raw';
 import fairValueGap from './bundled/fair-value-gap.pine?raw';
 import halftrend from './bundled/halftrend.pine?raw';
 import hullSuite from './bundled/hull-suite.pine?raw';
+import ictKillzones from './bundled/ict-killzones.pine?raw';
+import impulseMacd from './bundled/impulse-macd.pine?raw';
 import kalmanTrend from './bundled/kalman-trend.pine?raw';
 import hpotterKama from './bundled/kama-hpotter.pine?raw';
+import liquidityLevels from './bundled/liquidity-levels.pine?raw';
 import liquiditySwings from './bundled/liquidity-swings.pine?raw';
+import mamaFama from './bundled/mama-fama.pine?raw';
 import mavilimw from './bundled/mavilimw.pine?raw';
 import nadarayaWatson from './bundled/nadaraya-watson.pine?raw';
+import orderBreakerBlocks from './bundled/order-breaker-blocks.pine?raw';
 import ott from './bundled/ott.pine?raw';
 import pivotSupertrend from './bundled/pivot-supertrend.pine?raw';
 import pmax from './bundled/pmax.pine?raw';
+import predictiveRanges from './bundled/predictive-ranges.pine?raw';
 import qqeMod from './bundled/qqe-mod.pine?raw';
 import rangeFilter from './bundled/range-filter.pine?raw';
 import rankedSr from './bundled/ranked-sr.pine?raw';
@@ -24,6 +31,7 @@ import srBreaks from './bundled/sr-breaks.pine?raw';
 import srDynamic from './bundled/sr-dynamic.pine?raw';
 import sslChannel from './bundled/ssl-channel.pine?raw';
 import sslHybrid from './bundled/ssl-hybrid.pine?raw';
+import supertrendAi from './bundled/supertrend-ai.pine?raw';
 import supertrendStrategy from './bundled/supertrend-strategy.pine?raw';
 import supertrend from './bundled/supertrend.pine?raw';
 import trendLines from './bundled/trend-lines.pine?raw';
@@ -310,6 +318,74 @@ export const BUNDLED_SCRIPTS: BundledScript[] = [
     about: 'Three-bar gaps, bullish and bearish, kept until filled, with how many fill and how fast.',
     group: 'Levels & signals',
     source: fairValueGap,
+  },
+  {
+    id: 'mamafama',
+    name: 'MESA Adaptive Moving Averages (MAMA & FAMA)',
+    legend: 'MAMA & FAMA',
+    author: 'everget',
+    about: 'Ehlers’ adaptive averages: the phase rate of a Hilbert transform sets how fast MAMA and its follower FAMA move.',
+    group: 'Moving averages',
+    source: mamaFama,
+  },
+  {
+    id: 'coraltrend',
+    name: 'Coral Trend Indicator',
+    legend: 'Coral Trend',
+    author: 'LazyBear',
+    about: 'Six-pass exponential smoother blended into one line, coloured by its direction.',
+    group: 'Trend & bands',
+    source: coralTrend,
+  },
+  {
+    id: 'supertrendai',
+    name: 'SuperTrend AI (Clustering)',
+    legend: 'SuperTrend AI',
+    author: 'LuxAlgo',
+    about: 'SuperTrend whose factor is chosen by k-means clustering of how a range of factors performed.',
+    group: 'Trend & bands',
+    source: supertrendAi,
+  },
+  {
+    id: 'predictiveranges',
+    name: 'Predictive Ranges',
+    author: 'LuxAlgo',
+    about: 'An average with two ATR-based ranges above and below that reset only when price leaves them.',
+    group: 'Trend & bands',
+    source: predictiveRanges,
+  },
+  {
+    id: 'impulsemacd',
+    name: 'Impulse MACD',
+    author: 'LazyBear',
+    about: 'MACD of a zero-lag EMA against a smoothed high/low band, zero inside the band to cut whipsaws.',
+    group: 'Momentum',
+    source: impulseMacd,
+  },
+  {
+    id: 'ictkillzones',
+    name: 'ICT Killzones & Pivots',
+    legend: 'ICT Killzones',
+    author: 'tradeforopp',
+    about: 'Asia, London and New York killzone boxes with their highs and lows kept until traded through; shown below 30m.',
+    group: 'Levels & signals',
+    source: ictKillzones,
+  },
+  {
+    id: 'orderbreakerblocks',
+    name: 'Order Blocks & Breaker Blocks',
+    author: 'LuxAlgo',
+    about: 'Order blocks from swings that turn into breaker blocks once price trades through them.',
+    group: 'Levels & signals',
+    source: orderBreakerBlocks,
+  },
+  {
+    id: 'liquiditylevels',
+    name: 'Buyside & Sellside Liquidity',
+    author: 'LuxAlgo',
+    about: 'Clusters of equal highs and lows where stops sit, with the zones and voids left when they are swept.',
+    group: 'Levels & signals',
+    source: liquidityLevels,
   },
   {
     id: 'supertrendstrategy',

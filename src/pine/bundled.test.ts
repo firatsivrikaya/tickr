@@ -6,6 +6,11 @@ import { compile, type PineStudy } from './index';
 import { ctx } from './testkit';
 import { fixtureCandles } from '../indicators/fixtures/candles';
 
+// Scripts that draw only on short timeframes (ICT Killzones hides at 30m and above) run on the fixtures' bars spaced
+// 15 minutes apart.
+const INTRADAY = new Set(['ictkillzones']);
+const QUARTER = 15 * 60_000;
+
 describe.each(BUNDLED_SCRIPTS)('bundled script $id', ({ id, source }) => {
   it('credits its author and links the original', () => {
     const [byLine, link] = source.split('\n');
@@ -19,8 +24,10 @@ describe.each(BUNDLED_SCRIPTS)('bundled script $id', ({ id, source }) => {
       throw new Error(`${id}: ${result.errors.map((e) => `L${e.line}: ${e.message}`).join('; ')}`);
     }
     for (const fx of [btc, doge]) {
-      const candles = fixtureCandles(fx);
-      const study = result.script.def(`script:${id}`).create({}, ctx) as PineStudy;
+      const intraday = INTRADAY.has(id);
+      const loaded = fixtureCandles(fx);
+      const candles = intraday ? loaded.map((c, i) => ({ ...c, time: loaded[0].time + i * QUARTER })) : loaded;
+      const study = result.script.def(`script:${id}`).create({}, intraday ? { ...ctx, intervalMs: QUARTER } : ctx) as PineStudy;
       let finite = 0;
       for (const c of candles.slice(0, -1)) {
         if (study.step(c, true).values.some(Number.isFinite)) {
