@@ -70,6 +70,7 @@ import type { BarBuilder } from './priceBars';
 import * as drawingRender from './drawingRender';
 import { AnchoredVwap } from './avwap';
 import { pickImage } from './pickImage';
+import * as tpo from './tpo';
 import { editText } from './textEditor';
 import * as studyRender from './studyRender';
 import * as footprintRender from './footprint';
@@ -99,7 +100,8 @@ export type ChartType =
   | 'range'
   | 'kagi'
   | 'pnf'
-  | 'footprint';
+  | 'footprint'
+  | 'tpo';
 
 // Chart types whose bars are built from price movement rather than time.
 const BUILT = new Set<ChartType>(['renko', 'linebreak', 'range', 'kagi', 'pnf']);
@@ -318,6 +320,7 @@ export class Chart {
   private comparisons: Comparison[] = [];
   private readonly profiles = new Map<string, { key: string; profile: VolumeProfile | null }>();
   private readonly sessionProfiles = new Map<string, VolumeProfile | null>();
+  private readonly tpoProfiles = new Map<string, tpo.Tpo | null>();
   private readonly sessionCache: { candles: Candle[] | null; sessionOf: ((t: number) => number) | null; days: number[] } = {
     candles: null,
     sessionOf: null,
@@ -2084,6 +2087,8 @@ export class Chart {
       }
     } else if (type === 'footprint') {
       this.drawFootprint(from, to);
+    } else if (type === 'tpo') {
+      this.drawTpo(from, to);
     } else {
       this.drawCandles(from, to);
     }
@@ -2196,6 +2201,59 @@ export class Chart {
       ctx.textBaseline = 'bottom';
       ctx.fillText(note, 8, this.main.top + this.main.height - 6);
     }
+  }
+
+  // Each session on screen as a market profile from its first bar. Daily bars and longer have one bar a session, so
+  // they stay candles.
+  private drawTpo(from: number, to: number) {
+    const { ctx, theme, main, time } = this;
+    const c = this.candles;
+    const interval = this.context.intervalMs;
+    if (interval >= DAY_MS) {
+      this.drawCandles(from, to);
+      ctx.font = FONT;
+      ctx.fillStyle = theme.textMuted;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText('TPO needs an intraday interval', 8, main.top + main.height - 6);
+      return;
+    }
+    const days = this.sessionDays();
+    const block = Math.max(tpo.TPO_BLOCK_MS, interval);
+    const step = tpo.tpoRowSize(c, to, 10 ** -this.precision);
+    const cellW = (time.barSpacing * block) / interval;
+    let start = from;
+    while (start > 0 && days[start - 1] === days[from]) {
+      start--;
+    }
+    while (start <= to) {
+      let end = start;
+      while (end + 1 < c.length && days[end + 1] === days[start]) {
+        end++;
+      }
+      const p = this.tpoSession(start, end, step, block);
+      if (p) {
+        tpo.drawTpo(ctx, theme, main, p, step, time.x(start) - time.barSpacing / 2, cellW);
+      }
+      start = end + 1;
+    }
+  }
+
+  // Kept like session profiles: only the forming session's is redone on a tick.
+  private tpoSession(start: number, end: number, step: number, block: number) {
+    const c = this.candles;
+    const last = c[end];
+    const key = `tpo|${c[start].time}|${end - start}|${step}|${block}${end === c.length - 1 ? `|${last.high}|${last.low}` : ''}`;
+    const cached = this.tpoProfiles.get(key);
+    if (cached !== undefined) {
+      return cached;
+    }
+    if (this.tpoProfiles.size > 512) {
+      this.tpoProfiles.clear();
+    }
+    const profile = tpo.tpoProfile(c, start, end, step, block);
+    this.tpoProfiles.set(key, profile);
+    return profile;
   }
 
   // Why bars on screen are plain candles, or a footprint is partial: trades still loading, or older than were fetched.

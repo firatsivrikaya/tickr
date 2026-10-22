@@ -44,9 +44,10 @@ Agreed next steps, in order. Tick them off here as they land.
     alert code on purpose, and its typecheck (no DOM types) keeps that code DOM-free.
   - [x] Exports used only in their own file: values made private, and two unused helpers removed. Option and shape
     types of exported classes stay exported, as part of their module's interface.
-- [ ] **TradingView parity** (compared with TradingView's help center lists, 2026-10-22):
-  - [x] Chart types: volume candles, high-low, line with markers, step line, HLC area and columns added. Missing:
-    TPO (a chart of its own) and session volume profile as a chart type (the SVP indicator covers it).
+- [x] **TradingView parity** (compared with TradingView's help center lists, 2026-10-22):
+  - [x] Chart types: volume candles, high-low, line with markers, step line, HLC area, columns and TPO (30-minute
+    blocks, automatic row size, 70% value area and initial balance, as TradingView's help describes them).
+  - [-] Session volume profile as a chart type: the SVP indicator draws the same profiles over any chart type.
   - [x] Drawing tools on one point-list engine (`src/chart/shapes.ts`): 63 more, from the info line to Elliott
     waves, bars pattern, ghost feed, comments, tables, images and emoji icons, with TradingView's sections in the rail
     menus; the dot, arrow and demonstration cursors, the zoom tool and an eraser.
