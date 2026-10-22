@@ -503,7 +503,177 @@ const SHAPES: Record<ShapeKind, ShapeDef> = {
       };
     },
   },
+  xabcd: harmonic(false),
+  cypher: harmonic(true),
+  abcd: {
+    geometry: (p) => {
+      const { d, x } = p;
+      const levels: Level[] = [];
+      if (x.length > 2) {
+        levels.push(ratioLine(p, 0, 2, leg(d, 1, 2) / leg(d, 0, 1)));
+      }
+      if (x.length > 3) {
+        levels.push(ratioLine(p, 1, 3, leg(d, 2, 3) / leg(d, 1, 2)));
+      }
+      return { lines: [polyline(p)], levels };
+    },
+    decorate: (p) => pointLabels(p, ['A', 'B', 'C', 'D']),
+  },
+  headshoulders: {
+    // The neckline runs through the two troughs either side of the head, across the whole pattern.
+    geometry: (p) => {
+      const { x, y } = p;
+      const n = x.length;
+      if (n < 5) {
+        return { lines: [polyline(p)] };
+      }
+      const slope = x[4] === x[2] ? 0 : (y[4] - y[2]) / (x[4] - x[2]);
+      const at = (px: number) => y[2] + slope * (px - x[2]);
+      const [left, right] = [x[0], x[n - 1]];
+      const shape = [...polyline(p), right, at(right), left, at(left)];
+      return { lines: [polyline(p), [left, at(left), right, at(right)]], fills: [shape] };
+    },
+    decorate: (p) => pointLabels(p, ['', 'Left shoulder', '', 'Head', '', 'Right shoulder']),
+  },
+  trianglepattern: {
+    geometry: (p) => {
+      const { x, y } = p;
+      if (x.length < 4) {
+        return { lines: [polyline(p)] };
+      }
+      const [, , ax, ay] = extend(x[0], y[0], x[2], y[2], false);
+      const [, , bx, by] = extend(x[1], y[1], x[3], y[3], false);
+      return {
+        lines: [polyline(p)],
+        levels: [
+          { line: [x[0], y[0], ax, ay], color: withAlpha(p.color, 0.6) },
+          { line: [x[1], y[1], bx, by], color: withAlpha(p.color, 0.6) },
+        ],
+        fills: [[x[0], y[0], x[2], y[2], x[3], y[3], x[1], y[1]]],
+      };
+    },
+    decorate: (p) => pointLabels(p, ['A', 'B', 'C', 'D']),
+  },
+  threedrives: {
+    geometry: (p) => {
+      const { d, x } = p;
+      const levels: Level[] = [];
+      for (const i of [2, 4]) {
+        if (x.length > i + 1) {
+          levels.push(ratioLine(p, i - 1, i + 1, leg(d, i, i + 1) / leg(d, i - 1, i)));
+        }
+      }
+      return { lines: [polyline(p)], levels };
+    },
+    decorate: (p) => pointLabels(p, ['', 'Drive 1', '', 'Drive 2', '', 'Drive 3']),
+  },
+  elliottimpulse: waves(['(0)', '(1)', '(2)', '(3)', '(4)', '(5)']),
+  elliottcorrection: waves(['(0)', '(A)', '(B)', '(C)']),
+  elliotttriangle: waves(['(0)', '(A)', '(B)', '(C)', '(D)', '(E)']),
+  elliottdouble: waves(['(0)', '(W)', '(X)', '(Y)']),
+  elliotttriple: waves(['(0)', '(W)', '(X)', '(Y)', '(X)', '(Z)']),
+  cyclic: {
+    geometry: ({ v, x }) => {
+      const step = Math.abs(x[1] - x[0]);
+      const lines: Poly[] = [];
+      for (let k = 0, cx = Math.min(x[0], x[1]); step >= 2 && cx <= v.width && k < 2000; k++, cx += step) {
+        lines.push([cx, v.top, cx, v.bottom]);
+      }
+      return { lines };
+    },
+  },
+  timecycles: {
+    // Half circles one cycle wide, side by side from the first point.
+    geometry: ({ v, x, y }) => {
+      const step = Math.abs(x[1] - x[0]);
+      const up = y[1] <= y[0];
+      const lines: Poly[] = [[0, y[0], v.width, y[0]]];
+      for (let k = 0, cx = Math.min(x[0], x[1]); step >= 4 && cx <= v.width && k < 500; k++, cx += step) {
+        lines.push(arcAround(cx + step / 2, y[0], step / 2, Math.PI, up ? Math.PI : -Math.PI));
+      }
+      return { lines };
+    },
+  },
+  sineline: {
+    // From a crest or trough at the first point to the opposite one at the second, repeated across the chart.
+    geometry: ({ v, x, y }) => {
+      const half = x[1] - x[0] || 1;
+      const steps = Math.ceil(v.width / 2);
+      const wave = sample(steps, (t) => {
+        const px = t * v.width;
+        return [px, y[0] + ((y[1] - y[0]) * (1 - Math.cos((Math.PI * (px - x[0])) / half))) / 2];
+      });
+      return { lines: [wave] };
+    },
+  },
 };
+
+// Names each point of a pattern: above it where it's a swing high, below where it's a low.
+function pointLabels({ v, x, y, color }: Pts, names: string[]) {
+  const { ctx } = v;
+  ctx.font = `600 12px ${FONT_FAMILY}`;
+  ctx.textAlign = 'center';
+  ctx.fillStyle = color;
+  names.forEach((name, i) => {
+    if (!name || i >= x.length) {
+      return;
+    }
+    const neighbour = y[i - 1] ?? y[i + 1] ?? y[i];
+    const high = y[i] <= neighbour && y[i] <= (y[i + 1] ?? neighbour);
+    ctx.textBaseline = high ? 'bottom' : 'top';
+    ctx.fillText(name, x[i], y[i] + (high ? -6 : 6));
+  });
+}
+
+// A dashed line between two points of a pattern, with the ratio of two of its legs in the middle.
+function ratioLine(p: Pts, a: number, b: number, ratio: number): Level {
+  const { x, y, color } = p;
+  return {
+    line: [x[a], y[a], x[b], y[b]],
+    color: withAlpha(color, 0.6),
+    text: Number.isFinite(ratio) ? ratio.toFixed(3) : '',
+    at: [(x[a] + x[b]) / 2, (y[a] + y[b]) / 2 - 3, 'center', 'bottom'],
+  };
+}
+
+const leg = (d: Shape, a: number, b: number) => Math.abs(d.points[b * 2 + 1] - d.points[a * 2 + 1]);
+
+// X, A, B, C and D: the legs, the XAB and BCD triangles shaded, and each retracement's ratio. A Cypher measures C
+// against the whole X to A move and D against X to C.
+function harmonic(cypher: boolean): ShapeDef {
+  return {
+    geometry: (p) => {
+      const { d, x } = p;
+      const n = x.length;
+      if (n < 3) {
+        return { lines: [polyline(p)] };
+      }
+      const levels = [ratioLine(p, 0, 2, leg(d, 1, 2) / leg(d, 0, 1))];
+      if (n > 3) {
+        levels.push(cypher ? ratioLine(p, 0, 3, leg(d, 0, 3) / leg(d, 0, 1)) : ratioLine(p, 1, 3, leg(d, 2, 3) / leg(d, 1, 2)));
+      }
+      if (n > 4) {
+        levels.push(cypher ? ratioLine(p, 0, 4, leg(d, 3, 4) / leg(d, 0, 3)) : ratioLine(p, 2, 4, leg(d, 3, 4) / leg(d, 2, 3)));
+        if (!cypher) {
+          levels.push(ratioLine(p, 0, 4, leg(d, 1, 4) / leg(d, 0, 1)));
+        }
+      }
+      const fills = [polyline(p, 0, 2)];
+      if (n > 4) {
+        fills.push(polyline(p, 2, 4));
+      }
+      return { lines: [polyline(p)], fills, levels };
+    },
+    decorate: (p) => pointLabels(p, ['X', 'A', 'B', 'C', 'D']),
+  };
+}
+
+function waves(names: string[]): ShapeDef {
+  return {
+    geometry: (p) => ({ lines: [polyline(p)] }),
+    decorate: (p) => pointLabels(p, names),
+  };
+}
 
 function priceLabelBox(v: DrawingView, d: Shape, x: number, y: number) {
   v.ctx.font = `11px ${FONT_FAMILY}`;

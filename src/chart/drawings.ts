@@ -83,6 +83,20 @@ export const SHAPE_POINTS = {
   gannbox: 2,
   gannsquare: 2,
   gannfan: 2,
+  xabcd: 5,
+  cypher: 5,
+  abcd: 4,
+  headshoulders: 7,
+  trianglepattern: 4,
+  threedrives: 7,
+  elliottimpulse: 6,
+  elliottcorrection: 4,
+  elliotttriangle: 6,
+  elliottdouble: 4,
+  elliotttriple: 6,
+  cyclic: 2,
+  timecycles: 2,
+  sineline: 2,
 } as const;
 
 export type ShapeKind = keyof typeof SHAPE_POINTS;
