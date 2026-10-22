@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import { extname, join, resolve, sep } from 'node:path';
 import { createApp } from './app.ts';
 import { appOptions, loadEnvFiles } from './config.ts';
+import { flushAll } from './jsonFile.ts';
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -19,7 +20,8 @@ const TYPES: Record<string, string> = {
 loadEnvFiles();
 const options = appOptions(process.env, resolve(import.meta.dirname, '..'));
 const config = options.stocks;
-const api = createApp(options).handle;
+const app = createApp(options);
+const api = app.handle;
 const root = resolve(import.meta.dirname, '..', 'dist');
 const port = Number(process.env.PORT) || 8787;
 const host = process.env.HOST || '127.0.0.1';
@@ -37,7 +39,7 @@ async function serveStatic(pathname: string) {
   }
 }
 
-createServer(async (req, res) => {
+const server = createServer(async (req, res) => {
   if (await api(req, res)) {
     return;
   }
@@ -55,3 +57,20 @@ createServer(async (req, res) => {
 }).listen(port, host, () => {
   console.log(`tickr on http://${host}:${port} (US stocks: ${config ? `Alpaca ${config.feed}` : 'not configured'})`);
 });
+
+// Stops evaluating and waits for state already written to reach the disk. Open event streams would hold
+// `server.close()` forever, so it isn't awaited; a second signal, or a stuck disk, exits at once.
+let stopping = false;
+const stop = async () => {
+  if (stopping) {
+    process.exit(1);
+  }
+  stopping = true;
+  server.close();
+  app.close();
+  setTimeout(() => process.exit(1), 5000).unref();
+  await flushAll();
+  process.exit(0);
+};
+process.on('SIGTERM', () => void stop());
+process.on('SIGINT', () => void stop());

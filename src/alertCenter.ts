@@ -43,6 +43,7 @@ export class AlertCenter {
       onFire: (event) => this.notify(event),
       onError: (message) => toast('Alerts', message),
       onValues: () => this.render(),
+      onServer: () => void this.lists.start(),
       scriptSource: options.scriptSource,
     });
     this.lists = new ListAlerts(() => this.render());
@@ -103,7 +104,6 @@ export class AlertCenter {
   }
 
   start() {
-    void this.lists.start();
     return this.sync.start();
   }
 

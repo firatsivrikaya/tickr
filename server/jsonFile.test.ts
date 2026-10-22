@@ -1,0 +1,48 @@
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { flushAll, JsonFile } from './jsonFile.ts';
+
+let dir: string;
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'tickr-json-'));
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+});
+
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true });
+  vi.restoreAllMocks();
+});
+
+describe('JsonFile', () => {
+  it('writes in order and leaves no temporary files', async () => {
+    const file = new JsonFile<number[]>(join(dir, 'a.json'));
+    void file.write([1]);
+    void file.write([1, 2]);
+    await flushAll();
+    expect(JSON.parse(readFileSync(join(dir, 'a.json'), 'utf8'))).toEqual([1, 2]);
+    expect(readdirSync(dir)).toEqual(['a.json']);
+  });
+
+  it('moves an unreadable file aside instead of letting the next write replace it', async () => {
+    const path = join(dir, 'alerts.json');
+    writeFileSync(path, '[{"id":"a"');
+    const file = new JsonFile<unknown[]>(path);
+    expect(file.read([])).toEqual([]);
+    await file.write([]);
+    const aside = readdirSync(dir).find((f) => f.startsWith('alerts.json.corrupt-'));
+    expect(aside).toBeDefined();
+    expect(readFileSync(join(dir, aside!), 'utf8')).toBe('[{"id":"a"');
+    expect(readFileSync(path, 'utf8')).toBe('[]');
+  });
+
+  it('flushAll waits for writes issued while it waits', async () => {
+    const a = new JsonFile<number>(join(dir, 'a.json'));
+    const b = new JsonFile<number>(join(dir, 'b.json'));
+    void a.write(1).then(() => b.write(2));
+    await flushAll();
+    expect(readFileSync(join(dir, 'b.json'), 'utf8')).toBe('2');
+  });
+});

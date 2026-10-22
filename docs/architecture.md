@@ -111,24 +111,29 @@ interval changes, and the server can evaluate alerts against them.
   one preview is in flight; ticks arriving meanwhile collapse to the newest (latest-wins, no queue growth).
 - **Stale async results** are discarded by monotonically increasing tokens (`loadToken` in `pane.ts`), not by
   cancellation, so every request path is safe to race.
-- **Server:** one event loop, no threads. State is in memory and authoritative; disk is a write-behind snapshot.
+- **Server:** one event loop, no threads. State is in memory and authoritative; every change is written through to disk at once.
   A runaway script is bounded by a per-bar work limit (1,000,000 loop steps or array elements) rather than by
   isolation.
 
 ## Consistency and failure model
 
-**Alert ownership.** Each tab decides once, at startup, who evaluates: if `GET /api/alerts` answers, the server is
-the single evaluator and the tab only mirrors its state over SSE; otherwise the tab evaluates locally for its
-lifetime. That gives exactly-one evaluation in the two steady states (server deploy, static deploy).
+**Alert ownership.** If `GET /api/alerts` answers, the server is the single evaluator and the tab only mirrors its
+state over SSE. A 404, or a page in place of JSON, means a static deploy: the tab evaluates for its lifetime. No answer
+or a 5xx means the server is away: the tab evaluates and retries every 5 s; when the server answers, the tab stops
+evaluating and pushes the alerts it created, changed, fired or deleted meanwhile, overriding the server's copies of
+those and keeping the rest (`useServer` in `alertSync.ts`). Double evaluation is limited to the retry interval
+after the server comes back.
 
 **Alert writes** are whole-set replacement (`PUT /api/alerts`, validated, capped at 10,000), last writer wins. Every
 change is broadcast to all tabs, so concurrent edits from two tabs converge to the last one; there is no merge. That
 fits the single-user model.
 
 **Persistence** (`server/jsonFile.ts`): each file is rewritten in full, via temp file + `rename` (atomic on POSIX),
-with writes serialised per file. Writes are issued on every change but not awaited by the request, and there's no
-`fsync` or shutdown flush, so a crash can lose the last few milliseconds of changes. An unreadable file is logged and
-treated as empty.
+with writes serialised per file. The temp file is fsynced before the rename and the directory after it (~2 ms a write
+on an SSD, off the event loop). Writes are issued on every change but not awaited by the request, so a power loss can
+lose the change in flight. `SIGTERM` and `SIGINT` stop evaluation and wait for pending writes (`flushAll`, 5 s cap). An
+unreadable file is moved aside as `name.json.corrupt-<time>` and the service starts empty, so the next write can't
+destroy it.
 
 **Upstream failures.**
 - **Alpaca stream:** exponential backoff, capped at 60 s. Symbols past the plan's stream limit are polled.
@@ -239,10 +244,8 @@ Enforced by measurement; a change that breaks one isn't done.
 ## Known limitations and risks
 
 - **No authentication.** Safe only on loopback or behind an authenticating proxy (see above).
-- **Alert mode is fixed at tab startup.** A tab opened while the server was unreachable evaluates locally until
-  reloaded, even once the server is back, and can then notify alongside the server.
-- **Durability:** no `fsync` and no flush on `SIGTERM`; changes in the last moments before a crash can be lost, and
-  a corrupt state file is replaced by an empty one on the next write.
+- **Alert handover window:** for up to 5 s after the server returns, a tab that evaluated alone and the server can
+  both fire. Firings the tab logged while alone stay in that tab's log only.
 - **Single process:** no horizontal scaling or failover. In-memory state and upstream connections are per process.
 - **Data limits:** US data on the free plan is IEX only, and live-streamed for 30 symbols (the rest polled every 2 s).
   Index, commodity and forex trackers are perpetual-futures proxies, not the cash instruments.

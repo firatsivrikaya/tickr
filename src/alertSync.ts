@@ -22,12 +22,21 @@ export interface AlertSyncHandlers {
   onError(message: string): void;
   // Indicator alerts' latest values changed; only the alerts list needs redrawing.
   onValues(): void;
+  // The server answered and evaluates alerts from now on.
+  onServer(): void;
   // The source of a user script by the hash an alert names, if this browser still has that version.
   scriptSource(hash: string): Promise<string | undefined>;
 }
 
 const MIGRATED_KEY = 'tickr:alerts:migrated';
 const API = '/api/alerts';
+const RETRY_MS = 5000;
+
+interface Snapshot {
+  alerts: Alert[];
+  log: AlertEvent[];
+  values?: Record<string, number>;
+}
 
 const format = (p: number) => formatPrice(p, pricePrecision(p));
 
@@ -44,7 +53,6 @@ function base64UrlToBytes(value: string) {
   return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 }
 
-
 export class AlertSync {
   alerts: Alert[] = loadAlerts();
   log: AlertEvent[] = loadAlertLog();
@@ -58,38 +66,88 @@ export class AlertSync {
   private valuesTimer: ReturnType<typeof setInterval> | undefined;
   private feedKey = '';
   private unsubscribe = () => {};
+  // Alerts this tab created, changed, fired or deleted while evaluating alone.
+  private readonly touched = new Set<string>();
+  private retryTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
     private readonly feed: DataFeed,
     private readonly handlers: AlertSyncHandlers,
   ) {}
 
-  async start() {
+  start() {
     this.changed();
-    const snapshot = await fetch(API, { cache: 'no-store' })
-      .then((r) => (r.ok ? (r.json() as Promise<{ alerts: Alert[]; log: AlertEvent[]; values?: Record<string, number> }>) : null))
-      .catch(() => null);
-    if (!snapshot || !Array.isArray(snapshot.alerts)) {
-      this.watchLocally();
+    return this.connect();
+  }
+
+  private async connect() {
+    this.retryTimer = undefined;
+    const res = await fetch(API, { cache: 'no-store' }).catch(() => null);
+    const snapshot = res?.ok ? ((await res.json().catch(() => null)) as Snapshot | null) : null;
+    if (snapshot && Array.isArray(snapshot.alerts)) {
+      await this.useServer(snapshot);
       return;
     }
-    this.mode = 'server';
-    this.values = snapshot.values ?? {};
-    let alerts = snapshot.alerts;
-    if (!read(MIGRATED_KEY)) {
-      const known = new Set(alerts.map((a) => a.id));
-      const local = this.alerts.filter((a) => !known.has(a.id));
-      if (local.length && (await this.push([...alerts, ...local]))) {
-        alerts = [...alerts, ...local];
-      }
-      write(MIGRATED_KEY, 1);
+    this.watchLocally();
+    // No answer, or a proxy's 5xx, means the server is away for now; a 404 or a page in place of JSON means there is
+    // none (a static deploy).
+    if (!res || res.status >= 500) {
+      this.retryTimer = setTimeout(() => void this.connect(), RETRY_MS);
     }
+  }
+
+  // Hands evaluation to the server, carrying over what this tab changed while it evaluated alone, so an alert is
+  // never checked in both places.
+  private async useServer(snapshot: Snapshot) {
+    this.mode = 'server';
+    this.stopLocal();
+    this.values = snapshot.values ?? {};
+    const server = new Set(snapshot.alerts.map((a) => a.id));
+    const carry = new Set(this.touched);
+    if (!read(MIGRATED_KEY)) {
+      this.alerts.filter((a) => !server.has(a.id)).forEach((a) => carry.add(a.id));
+    }
+    this.touched.clear();
+    let alerts = snapshot.alerts;
+    if (carry.size) {
+      const mine = new Map(this.alerts.map((a) => [a.id, a]));
+      const merged = [
+        ...snapshot.alerts.flatMap((a) => (carry.has(a.id) ? (mine.get(a.id) ?? []) : a)),
+        ...this.alerts.filter((a) => carry.has(a.id) && !server.has(a.id)),
+      ];
+      if (await this.push(merged)) {
+        alerts = merged;
+      }
+    }
+    write(MIGRATED_KEY, 1);
     this.apply(alerts, snapshot.log);
     this.listen();
+    this.handlers.onServer();
     void this.enablePush();
   }
 
+  private stopLocal() {
+    clearTimeout(this.retryTimer);
+    this.unsubscribe();
+    this.unsubscribe = () => {};
+    this.feedKey = '';
+    this.studies?.close();
+    this.studies = null;
+    clearInterval(this.valuesTimer);
+    this.valuesTimer = undefined;
+  }
+
   set(next: Alert[]) {
+    if (this.mode === 'local') {
+      const before = new Map(this.alerts.map((a) => [a.id, a]));
+      for (const a of next) {
+        if (before.get(a.id) !== a) {
+          this.touched.add(a.id);
+        }
+        before.delete(a.id);
+      }
+      before.forEach((_, id) => this.touched.add(id));
+    }
     this.alerts = next;
     this.changed();
     if (this.mode === 'server') {
