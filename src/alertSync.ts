@@ -12,7 +12,8 @@ import { formatPrice, pricePrecision } from './chart/format';
 import { serverStream } from './data/serverStream';
 import { tickerOf } from './data/symbols';
 import type { DataFeed } from './data/types';
-import { loadAlertLog, loadAlerts, read, saveAlertLog, saveAlerts, write } from './store';
+import { read, write } from './storage';
+import { loadAlertLog, loadAlerts, saveAlertLog, saveAlerts } from './store';
 import { StudyAlerts } from './studyAlerts';
 
 export interface AlertSyncHandlers {

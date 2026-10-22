@@ -3,7 +3,7 @@ import { hashScript } from '../shared/scripts';
 import { registerIndicator, unregisterIndicator } from './indicators/registry';
 import type { BundledScript } from './pine/bundled.ts';
 import type { PineError } from './pine/index.ts';
-import { read, write } from './store';
+import { read, write } from './storage';
 
 export interface UserScript {
   id: string;

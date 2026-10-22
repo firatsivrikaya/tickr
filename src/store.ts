@@ -7,6 +7,7 @@ import { isInterval, type Interval } from './data/intervals';
 import { isLayout, paneCount, type Layout } from './layouts';
 import type { Alert, AlertEvent } from './alerts';
 import type { IndicatorInstance } from './indicators/registry';
+import { read, write } from './storage';
 
 export interface WatchlistData {
   id: string;
@@ -191,21 +192,6 @@ function defaults(): Settings {
     currentLayout: null,
     timeZone: 'exchange',
   };
-}
-
-export function read<T>(key: string): T | null {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : null;
-  } catch {
-    return null;
-  }
-}
-
-export function write(key: string, value: unknown) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {}
 }
 
 function migrateLegacy(old: LegacySettings): StoredSettings {

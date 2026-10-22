@@ -4,7 +4,7 @@ import { parseSymbol } from '../data/symbols';
 import type { NewsStory, Ticker } from '../data/types';
 import { escapeHtml } from './html';
 import { formatUsd } from './screenerQuery';
-import { read, write } from '../store';
+import { read, write } from '../storage';
 
 export interface InfoPanelOptions {
   symbol(): string;

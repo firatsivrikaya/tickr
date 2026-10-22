@@ -39,7 +39,7 @@ Agreed next steps, in order. Tick them off here as they land.
     out. `Chart.ts` is at 3.7k: indicator plots (`studyRender.ts`) are out, same pixels and frame time. What stays is
     wiring: the context menus tie ~25 features together, and the drawing list and undo are reached through a dozen
     public chart methods, so moving either would add indirection rather than remove code.
-  - [x] `localStorage` only through `store.ts`'s `read`/`write`.
+  - [x] `localStorage` only through `read`/`write` (`storage.ts`).
   - [-] Server imports from `src/` into `shared/`: dropped. The server runs the browser's data, indicator, Pine and
     alert code on purpose, and its typecheck (no DOM types) keeps that code DOM-free.
   - [ ] Exports used only in their own file.

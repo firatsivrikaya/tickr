@@ -7,7 +7,7 @@ import { showContextMenu, type MenuItem } from './contextMenu';
 import { applyQuery, formatUsd, type ScreenerQuery, type ScreenerSortKey } from './screenerQuery';
 import { escapeHtml } from './html';
 import { RuleEditor } from './ruleEditor';
-import { read, write } from '../store';
+import { read, write } from '../storage';
 import {
   barsFor,
   describeRule,

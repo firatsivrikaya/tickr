@@ -9,7 +9,8 @@ import {
   type IndicatorDef,
   type IndicatorInstance,
 } from '../indicators/registry';
-import { read, write, type IndicatorTemplate } from '../store';
+import type { IndicatorTemplate } from '../store';
+import { read, write } from '../storage';
 import { escapeHtml } from './html';
 
 export interface IndicatorDialogOptions {
