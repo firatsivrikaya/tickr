@@ -127,3 +127,12 @@ Run either this or `npm run dev`, not both: each runs the alert service on the s
 To open tickr on your phone, share it with your own devices through [Tailscale](https://tailscale.com): run
 `tailscale serve --bg 8787` once, and tickr is at the `https://….ts.net` address it prints, reachable only from your
 tailnet. Add that page to the home screen to get alert notifications on iOS.
+
+tickr has no login of its own, so who can reach it is who can use it:
+
+- `tailscale serve status` should say **tailnet only**. Knowing the address or your IPs doesn't let anyone else in;
+  the `….ts.net` name even appears in public certificate logs, and that's fine.
+- What to guard is your Tailscale login (turn on two-factor sign-in) and your devices. Remove a lost one under
+  Machines in Tailscale's admin page.
+- Don't use `tailscale funnel` (it publishes to the whole internet), share the machine or invite others to your
+  tailnet, or start tickr with `HOST=0.0.0.0` (that opens it to everyone on your Wi-Fi).

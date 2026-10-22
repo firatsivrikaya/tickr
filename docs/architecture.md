@@ -150,8 +150,12 @@ visit are persisted as current, so a stale cache never overwrites fresher data.
 tickr is a **single-user, single-tenant** app. The API has **no authentication**; the deployment is the boundary.
 
 - **Bind:** the server binds `127.0.0.1` by default. Exposing it (`HOST=0.0.0.0`, a tunnel, a reverse proxy) exposes
-  read/write access to alerts, the paper account and saved scripts to whoever can reach it. Put authentication in front
-  (reverse proxy with auth, Tailscale or similar) before doing so.
+  read/write access to alerts, settings, the paper account and saved scripts to whoever can reach it. Put
+  authentication in front (reverse proxy with auth, Tailscale or similar) before doing so.
+- **Recommended remote access:** `tailscale serve --bg 8787`, which keeps the bind on loopback and proxies HTTPS from
+  the owner's tailnet only (`tailscale serve status`: "tailnet only"). The tailnet's membership is then the access
+  control, so the Tailscale account and its devices are what to protect; `tailscale funnel` would make tickr public.
+  Requests through it carry the `….ts.net` Host, so key and webhook changes stay limited to the machine itself.
 - **Server-side request targets** are local-only: changing Alpaca keys (`/api/us/keys`) and adding or removing webhook
   channels need a loopback socket, a `localhost` `Host` header and a local or absent `Origin` (`isLocalRequest` in
   `keysApi.ts`). That blocks a remote caller from turning the server into an SSRF relay, and blocks DNS rebinding and
@@ -243,7 +247,8 @@ Enforced by measurement; a change that breaks one isn't done.
 
 ## Known limitations and risks
 
-- **No authentication.** Safe only on loopback or behind an authenticating proxy (see above).
+- **No authentication.** Safe only on loopback, a tailnet, or behind an authenticating proxy (see above). An optional
+  password (`TICKR_PASSWORD`, a session cookie per browser) was designed but not built while access is tailnet-only.
 - **Alert handover window:** for up to 5 s after the server returns, a tab that evaluated alone and the server can
   both fire. Firings the tab logged while alone stay in that tab's log only.
 - **Single process:** no horizontal scaling or failover. In-memory state and upstream connections are per process.

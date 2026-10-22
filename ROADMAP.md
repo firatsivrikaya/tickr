@@ -58,6 +58,14 @@ Agreed next steps, in order. Tick them off here as they land.
 - [x] **Hull MA:** TradingView truncates the fractional lengths (`int()`, not `round()`, matches its built-in exactly, per [72s' Adaptive HMA](https://www.tradingview.com/script/ls42zPSE-72s-Adaptive-Hull-Moving-Average/)), as tickr's `Hma` does.
 - [x] **Pine:** `matrix.*` (eigen for symmetric matrices only), and libraries: a saved `library()` script is what `import` resolves to by name, and is carried in the importing script's source to the worker and the server. tickr never fetches a library.
 
+- [ ] **Mobile** (an iPhone-sized screen, 2026-10-22: the price scale takes ~40% of the width, two oscillator panes
+  as much height as price, desktop font sizes, ~2 days of hourly bars in view):
+  - [ ] Narrow price scale on phones: smaller labels, compact numbers where they fit.
+  - [ ] Thin indicator panes by default on phones, price keeping most of the height; resizable, collapsible.
+  - [ ] Compact legend: one line per indicator, collapsible.
+  - [ ] Touch: check pinch zoom, two-finger pan, long-press crosshair and drawing by finger before changing them.
+  - [ ] Bottom tabs for chart, watchlist and alerts, as phone apps do, in place of the side panel.
+
 ## Parked
 
 Decided to do later, for the reason given.
@@ -80,9 +88,20 @@ Not started and not yet prioritised.
   quotes and bars history all reject `feed=overnight`), so the chart can't draw bars for 8 pm to 4 am. Bars sampled
   from that price every few seconds would miss highs, lows and volume, so this waits for a source with real history.
 
+- **Pine `request.security()` on other symbols:** the largest gap in script support (relative strength against SPY or
+  BTC, ratios, dominance). The feeds can serve any symbol; the engine would fetch and align their bars.
+- **Text, session and other string inputs editable:** they're fixed at the script's default (ICT Killzones' hours).
+  Settings hold numbers only, alerts included, so this means text params end to end. Timeframe inputs are menus.
+- **Optional server password** (`TICKR_PASSWORD`, a session cookie per browser): designed, not built, while remote
+  access is tailnet-only.
+
 ## Known gaps
 
 Small follow-ups found along the way.
+
+- **Ranked S/R (Zeiierman)** takes ~2 s for 20,000 bars in the script worker; it was asked for, so it stays.
+- **Alert handover window:** for up to 5 s after the server returns, a tab that evaluated alone and the server can
+  both fire.
 
 - **Idle Binance connection:** the shared connection closes after a minute with no streams, which can still make
   Chrome log "Ping received after close" once. It only happens with no chart or watchlist on crypto.
