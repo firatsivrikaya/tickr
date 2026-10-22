@@ -56,7 +56,6 @@ import {
   SIDEBAR_WIDTH,
   type Layout,
   type IndicatorTemplate,
-  type ToolGroup,
   type SavedLayout,
 } from './store';
 import { copyText, showContextMenu, type MenuItem } from './ui/contextMenu';
@@ -69,15 +68,9 @@ import type { ListAlert } from '../shared/listAlerts';
 import { timeframesFor } from './indicators/timeframe';
 import { chime, desktopNotify, ensureNotificationPermission, toast, undoToast } from './ui/notify';
 import { promptDialog } from './ui/prompt';
+import { $, press } from './ui/dom';
+import { DrawingTools, groupOf, SHORTCUTS, toolIcon, toolInfo, TOOLS } from './ui/drawingTools';
 import { SYMBOL_DRAG_TYPE, Watchlist } from './ui/watchlist';
-
-const $ = <T extends HTMLElement = HTMLElement>(sel: string) => {
-  const el = document.querySelector<T>(sel);
-  if (!el) {
-    throw new Error(`Missing element ${sel}`);
-  }
-  return el;
-};
 
 const { feed, stocks } = createFeeds();
 const chartData = new ChartData(feed);
@@ -132,15 +125,17 @@ async function openLinkedTicker(ticker: string) {
 
 
 const panesEl = $('#panes');
-const press = (el: Element, on: boolean) => {
-  el.classList.toggle('active', on);
-  el.setAttribute('aria-pressed', String(on));
-};
 // On a phone the watchlist is a sheet over the chart, so its open state is per visit and never persisted.
 const phone = matchMedia('(max-width: 820px)');
 let panes: Pane[] = [];
 let activePane: Pane | null = null;
 const active = () => activePane ?? panes[0];
+const drawingTools = new DrawingTools({
+  groupTools: () => settings.groupTools,
+  select: (tool) => selectTool(tool),
+  alert: () => void createAlert(),
+  clear: () => clearDrawings(active()),
+});
 
 const host: PaneHost = {
   feed,
@@ -180,7 +175,7 @@ const host: PaneHost = {
   onIndicatorAction: (pane, uid, action, x, y) => onIndicatorAction(pane, uid, action, x, y),
   onToolChange: (pane, tool) => {
     if (pane === active()) {
-      renderTools(tool);
+      drawingTools.render(tool);
     }
   },
   onHistoryChange: (pane) => {
@@ -704,7 +699,7 @@ function renderToolbar() {
   renderStatus();
   renderMarket();
   renderUndo();
-  renderTools('cursor');
+  drawingTools.render('cursor');
   press($('#replay-btn'), pane.replay.active);
   watchlist.setActive(pane.symbol);
   const last = pane.chart.lastCandle();
@@ -1201,7 +1196,7 @@ $('#more-btn').addEventListener('click', (e) => {
   const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
   const pane = active();
   showContextMenu(r.right, r.bottom + 4, [
-    { label: 'Draw…', action: () => openDrawSheet() },
+    { label: 'Draw…', action: () => drawingTools.openSheet() },
     'separator',
     ...[...chartTypeEl.options].map((o) => ({
       label: o.text,
@@ -1427,86 +1422,6 @@ function onIndicatorAction(pane: Pane, uid: string, action: LegendAction, x: num
   }
 }
 
-interface ToolInfo {
-  label: string;
-  key: string;
-  icon: string;
-}
-
-const TOOL_GROUPS: Record<ToolGroup, Partial<Record<Tool, ToolInfo>>> = {
-  line: {
-    trend: { label: 'Trend line', key: 'Alt+T', icon: '<path d="M2.5 13.5 13.5 2.5" /><circle cx="2.5" cy="13.5" r="1.5" /><circle cx="13.5" cy="2.5" r="1.5" />' },
-    ray: { label: 'Ray', key: '', icon: '<path d="M3 13 14 2" /><circle cx="3" cy="13" r="1.5" /><path d="M10.5 2H14v3.5" />' },
-    extended: { label: 'Extended line', key: '', icon: '<path d="M1 15 15 1" /><circle cx="5.5" cy="10.5" r="1.4" /><circle cx="10.5" cy="5.5" r="1.4" />' },
-    arrow: { label: 'Arrow', key: 'Alt+W', icon: '<path d="M2.5 13.5 13 3" /><path d="M7.5 3H13v5.5" />' },
-    channel: { label: 'Parallel channel', key: 'Alt+P', icon: '<path d="M1.5 11 11 3.5M5 14.5l9.5-7.5" /><circle cx="1.5" cy="11" r="1.2" /><circle cx="11" cy="3.5" r="1.2" />' },
-    pitchfork: { label: 'Pitchfork', key: '', icon: '<circle cx="2.2" cy="9" r="1.3" /><path d="M3.5 9H6M6 4v10M6 4h8M6 9h8M6 14h8" />' },
-    hline: { label: 'Horizontal line', key: 'Alt+H', icon: '<path d="M1 8h14" /><circle cx="8" cy="8" r="1.5" />' },
-    hray: { label: 'Horizontal ray', key: 'Alt+J', icon: '<path d="M4.5 8H15" /><circle cx="3" cy="8" r="1.5" />' },
-    vline: { label: 'Vertical line', key: 'Alt+V', icon: '<path d="M8 1v14" /><circle cx="8" cy="8" r="1.5" />' },
-  },
-  shape: {
-    rect: { label: 'Rectangle', key: 'Alt+B', icon: '<rect x="2.5" y="4" width="11" height="8" rx="1" />' },
-    ellipse: { label: 'Ellipse', key: '', icon: '<ellipse cx="8" cy="8" rx="6" ry="4.2" />' },
-    triangle: { label: 'Triangle', key: '', icon: '<path d="M8 3 14 13H2z" />' },
-    brush: { label: 'Brush', key: '', icon: '<path d="M2 12.5c2-4 3.5 1.5 6-2s3.5-5.5 6-6.5" />' },
-  },
-  fib: {
-    fib: {
-      label: 'Fibonacci retracement',
-      key: 'Alt+F',
-      icon: '<path d="M2 3h12M2 6.5h12M2 9.5h12M2 13h12" /><path d="M3 13 13 3" stroke-dasharray="1.5 1.5" />',
-    },
-    fibext: {
-      label: 'Trend-based Fibonacci extension',
-      key: '',
-      icon: '<path d="M6 2.5h8M6 5.5h8M6 8.5h8" /><path d="M1.5 14 4.5 9l3 4" stroke-dasharray="1.5 1.5" />',
-    },
-  },
-  measure: {
-    measure: { label: 'Measure (or Shift+drag)', key: 'Alt+M', icon: '<path d="M8 2v12M5 5l3-3 3 3M5 11l3 3 3-3" />' },
-    pricerange: { label: 'Price range', key: '', icon: '<path d="M8 4v10M5.5 6.5 8 4l2.5 2.5M3 2h10M3 14h10" />' },
-    daterange: { label: 'Date range', key: '', icon: '<path d="M4 8h10M11.5 5.5 14 8l-2.5 2.5M2 3v10M14 3v10" />' },
-    vprofile: { label: 'Fixed range volume profile', key: '', icon: '<path d="M2 2v12M2 4h5M2 6.5h9M2 9h12M2 11.5h7" />' },
-    avwap: { label: 'Anchored VWAP', key: '', icon: '<path d="M3 12c3-1 4-6.5 7-6.5s3 2 4 1.5" /><circle cx="2.4" cy="12.4" r="1.4" />' },
-  },
-  note: {
-    text: { label: 'Text note', key: 'Alt+N', icon: '<path d="M3 3.5h10M8 3.5V13M6 13h4" />' },
-    callout: { label: 'Callout', key: '', icon: '<path d="M2.5 3h11v7H7l-3.5 3.5V10h-1z" /><path d="M5 5.5h6M5 7.7h4" />' },
-  },
-};
-const GROUPS = Object.keys(TOOL_GROUPS) as ToolGroup[];
-const groupOf = (tool: Tool) => GROUPS.find((g) => tool in TOOL_GROUPS[g]);
-const toolInfo = (tool: Tool) => {
-  const group = groupOf(tool);
-  return group ? TOOL_GROUPS[group][tool] : undefined;
-};
-const toolIcon = (tool: Tool) => {
-  const icon = toolInfo(tool)?.icon;
-  if (icon) {
-    return `<svg viewBox="0 0 16 16" aria-hidden="true">${icon}</svg>`;
-  }
-  return document.querySelector(`#tools [data-tool="${tool}"] svg`)?.outerHTML ?? '';
-};
-const SHORTCUTS: Record<string, Tool> = {
-  KeyT: 'trend',
-  KeyH: 'hline',
-  KeyJ: 'hray',
-  KeyV: 'vline',
-  KeyF: 'fib',
-  KeyB: 'rect',
-  KeyM: 'measure',
-  KeyN: 'text',
-  KeyW: 'arrow',
-  KeyP: 'channel',
-  KeyL: 'long',
-  KeyK: 'short',
-};
-
-const toolsEl = $('#tools');
-for (const b of toolsEl.querySelectorAll<HTMLButtonElement>('[data-tool]')) {
-  b.addEventListener('click', () => selectTool(b.dataset.tool as Tool));
-}
 function selectTool(tool: Tool) {
   if (tool !== 'cursor' && settings.drawingsHidden) {
     setDrawingsVisible(true);
@@ -1517,79 +1432,6 @@ function selectTool(tool: Tool) {
     persist();
   }
   active().chart.setTool(tool);
-}
-function renderTools(activeTool: Tool) {
-  for (const b of toolsEl.querySelectorAll<HTMLButtonElement>('[data-group]')) {
-    const tool = settings.groupTools[b.dataset.group as ToolGroup];
-    const info = toolInfo(tool);
-    if (!info) {
-      continue;
-    }
-    b.dataset.tool = tool;
-    b.title = info.key ? `${info.label} (${info.key})` : info.label;
-    b.innerHTML = toolIcon(tool);
-  }
-  for (const b of toolsEl.querySelectorAll<HTMLButtonElement>('[data-tool]')) {
-    press(b, b.dataset.tool === activeTool);
-  }
-}
-for (const pick of toolsEl.querySelectorAll<HTMLButtonElement>('[data-pick]')) {
-  pick.addEventListener('click', () => {
-    const r = pick.getBoundingClientRect();
-    const tools = TOOL_GROUPS[pick.dataset.pick as ToolGroup];
-    showContextMenu(
-      r.right + 6,
-      r.top - 22,
-      (Object.keys(tools) as Tool[]).map((tool) => ({
-        label: tools[tool]!.label,
-        hint: tools[tool]!.key,
-        action: () => selectTool(tool),
-      })),
-    );
-  });
-}
-// Phone drawing: the rail is hidden on small screens, so its essentials live in a bottom sheet.
-const DRAW_SHEET_TOOLS: [Tool, string][] = [
-  ['hline', 'Horizontal line'],
-  ['trend', 'Trend line'],
-  ['ray', 'Ray'],
-  ['hray', 'Horizontal ray'],
-  ['fib', 'Fib retracement'],
-  ['long', 'Long position'],
-  ['short', 'Short position'],
-  ['text', 'Text'],
-  ['callout', 'Callout'],
-];
-const drawSheet = $<HTMLDialogElement>('#draw-sheet');
-drawSheet.querySelector('.draw-tools')!.replaceChildren(
-  ...DRAW_SHEET_TOOLS.map(([tool, label]) => {
-    const button = document.createElement('button');
-    button.className = 'draw-tool';
-    button.dataset.tool = tool;
-    button.innerHTML = `${toolIcon(tool)}<span></span>`;
-    button.querySelector('span')!.textContent = label;
-    return button;
-  }),
-);
-drawSheet.addEventListener('click', (e) => {
-  const target = e.target as HTMLElement;
-  const tool = target.closest<HTMLElement>('[data-tool]')?.dataset.tool as Tool | undefined;
-  const act = target.closest<HTMLElement>('[data-act]')?.dataset.act;
-  if (target === drawSheet || act === 'close') {
-    drawSheet.close();
-  } else if (tool) {
-    drawSheet.close();
-    selectTool(tool);
-  } else if (act === 'alert') {
-    drawSheet.close();
-    void createAlert();
-  } else if (act === 'clear') {
-    drawSheet.close();
-    clearDrawings(active());
-  }
-});
-function openDrawSheet() {
-  drawSheet.showModal();
 }
 
 $('#market').addEventListener('click', () => {
@@ -2573,10 +2415,8 @@ function paletteCommands(query: string): Command[] {
     const addIt = () => pane.setIndicators(withInstance(pane.settings.indicators, { uid: newId(), id: def.id, params: defaultParams(def) }));
     add('Add indicator', def.name, addIt, undefined, `${def.group} ${def.author ?? ''}`, def.id);
   }
-  for (const group of GROUPS) {
-    for (const [tool, info] of Object.entries(TOOL_GROUPS[group]) as [Tool, ToolInfo][]) {
-      add('Draw', info.label, () => selectTool(tool), info.key);
-    }
+  for (const [tool, info] of TOOLS) {
+    add('Draw', info.label, () => selectTool(tool), info.key);
   }
   add('Draw', 'Long position', () => selectTool('long'), 'Alt+L');
   add('Draw', 'Short position', () => selectTool('short'), 'Alt+K');

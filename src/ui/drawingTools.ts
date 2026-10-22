@@ -1,0 +1,177 @@
+import type { Tool } from '../chart/drawings';
+import type { ToolGroup } from '../store';
+import { showContextMenu } from './contextMenu';
+import { $, press } from './dom';
+
+interface ToolInfo {
+  label: string;
+  key: string;
+  icon: string;
+}
+
+const TOOL_GROUPS: Record<ToolGroup, Partial<Record<Tool, ToolInfo>>> = {
+  line: {
+    trend: { label: 'Trend line', key: 'Alt+T', icon: '<path d="M2.5 13.5 13.5 2.5" /><circle cx="2.5" cy="13.5" r="1.5" /><circle cx="13.5" cy="2.5" r="1.5" />' },
+    ray: { label: 'Ray', key: '', icon: '<path d="M3 13 14 2" /><circle cx="3" cy="13" r="1.5" /><path d="M10.5 2H14v3.5" />' },
+    extended: { label: 'Extended line', key: '', icon: '<path d="M1 15 15 1" /><circle cx="5.5" cy="10.5" r="1.4" /><circle cx="10.5" cy="5.5" r="1.4" />' },
+    arrow: { label: 'Arrow', key: 'Alt+W', icon: '<path d="M2.5 13.5 13 3" /><path d="M7.5 3H13v5.5" />' },
+    channel: { label: 'Parallel channel', key: 'Alt+P', icon: '<path d="M1.5 11 11 3.5M5 14.5l9.5-7.5" /><circle cx="1.5" cy="11" r="1.2" /><circle cx="11" cy="3.5" r="1.2" />' },
+    pitchfork: { label: 'Pitchfork', key: '', icon: '<circle cx="2.2" cy="9" r="1.3" /><path d="M3.5 9H6M6 4v10M6 4h8M6 9h8M6 14h8" />' },
+    hline: { label: 'Horizontal line', key: 'Alt+H', icon: '<path d="M1 8h14" /><circle cx="8" cy="8" r="1.5" />' },
+    hray: { label: 'Horizontal ray', key: 'Alt+J', icon: '<path d="M4.5 8H15" /><circle cx="3" cy="8" r="1.5" />' },
+    vline: { label: 'Vertical line', key: 'Alt+V', icon: '<path d="M8 1v14" /><circle cx="8" cy="8" r="1.5" />' },
+  },
+  shape: {
+    rect: { label: 'Rectangle', key: 'Alt+B', icon: '<rect x="2.5" y="4" width="11" height="8" rx="1" />' },
+    ellipse: { label: 'Ellipse', key: '', icon: '<ellipse cx="8" cy="8" rx="6" ry="4.2" />' },
+    triangle: { label: 'Triangle', key: '', icon: '<path d="M8 3 14 13H2z" />' },
+    brush: { label: 'Brush', key: '', icon: '<path d="M2 12.5c2-4 3.5 1.5 6-2s3.5-5.5 6-6.5" />' },
+  },
+  fib: {
+    fib: {
+      label: 'Fibonacci retracement',
+      key: 'Alt+F',
+      icon: '<path d="M2 3h12M2 6.5h12M2 9.5h12M2 13h12" /><path d="M3 13 13 3" stroke-dasharray="1.5 1.5" />',
+    },
+    fibext: {
+      label: 'Trend-based Fibonacci extension',
+      key: '',
+      icon: '<path d="M6 2.5h8M6 5.5h8M6 8.5h8" /><path d="M1.5 14 4.5 9l3 4" stroke-dasharray="1.5 1.5" />',
+    },
+  },
+  measure: {
+    measure: { label: 'Measure (or Shift+drag)', key: 'Alt+M', icon: '<path d="M8 2v12M5 5l3-3 3 3M5 11l3 3 3-3" />' },
+    pricerange: { label: 'Price range', key: '', icon: '<path d="M8 4v10M5.5 6.5 8 4l2.5 2.5M3 2h10M3 14h10" />' },
+    daterange: { label: 'Date range', key: '', icon: '<path d="M4 8h10M11.5 5.5 14 8l-2.5 2.5M2 3v10M14 3v10" />' },
+    vprofile: { label: 'Fixed range volume profile', key: '', icon: '<path d="M2 2v12M2 4h5M2 6.5h9M2 9h12M2 11.5h7" />' },
+    avwap: { label: 'Anchored VWAP', key: '', icon: '<path d="M3 12c3-1 4-6.5 7-6.5s3 2 4 1.5" /><circle cx="2.4" cy="12.4" r="1.4" />' },
+  },
+  note: {
+    text: { label: 'Text note', key: 'Alt+N', icon: '<path d="M3 3.5h10M8 3.5V13M6 13h4" />' },
+    callout: { label: 'Callout', key: '', icon: '<path d="M2.5 3h11v7H7l-3.5 3.5V10h-1z" /><path d="M5 5.5h6M5 7.7h4" />' },
+  },
+};
+const GROUPS = Object.keys(TOOL_GROUPS) as ToolGroup[];
+export const groupOf = (tool: Tool) => GROUPS.find((g) => tool in TOOL_GROUPS[g]);
+export const toolInfo = (tool: Tool) => {
+  const group = groupOf(tool);
+  return group ? TOOL_GROUPS[group][tool] : undefined;
+};
+export const TOOLS = GROUPS.flatMap((g) => Object.entries(TOOL_GROUPS[g]) as [Tool, ToolInfo][]);
+export const toolIcon = (tool: Tool) => {
+  const icon = toolInfo(tool)?.icon;
+  if (icon) {
+    return `<svg viewBox="0 0 16 16" aria-hidden="true">${icon}</svg>`;
+  }
+  return document.querySelector(`#tools [data-tool="${tool}"] svg`)?.outerHTML ?? '';
+};
+export const SHORTCUTS: Record<string, Tool> = {
+  KeyT: 'trend',
+  KeyH: 'hline',
+  KeyJ: 'hray',
+  KeyV: 'vline',
+  KeyF: 'fib',
+  KeyB: 'rect',
+  KeyM: 'measure',
+  KeyN: 'text',
+  KeyW: 'arrow',
+  KeyP: 'channel',
+  KeyL: 'long',
+  KeyK: 'short',
+};
+// Phone drawing: the rail is hidden on small screens, so its essentials live in a bottom sheet.
+const DRAW_SHEET_TOOLS: [Tool, string][] = [
+  ['hline', 'Horizontal line'],
+  ['trend', 'Trend line'],
+  ['ray', 'Ray'],
+  ['hray', 'Horizontal ray'],
+  ['fib', 'Fib retracement'],
+  ['long', 'Long position'],
+  ['short', 'Short position'],
+  ['text', 'Text'],
+  ['callout', 'Callout'],
+];
+
+export interface DrawingToolsOptions {
+  groupTools: () => Record<ToolGroup, Tool>;
+  select: (tool: Tool) => void;
+  alert: () => void;
+  clear: () => void;
+}
+
+// The drawing rail, with a tool per group that its menu changes, and the phone's drawing sheet.
+export class DrawingTools {
+  private readonly rail = $('#tools');
+  private readonly sheet = $<HTMLDialogElement>('#draw-sheet');
+
+  constructor(private readonly opts: DrawingToolsOptions) {
+    for (const b of this.rail.querySelectorAll<HTMLButtonElement>('[data-tool]')) {
+      b.addEventListener('click', () => opts.select(b.dataset.tool as Tool));
+    }
+    for (const pick of this.rail.querySelectorAll<HTMLButtonElement>('[data-pick]')) {
+      pick.addEventListener('click', () => {
+        const r = pick.getBoundingClientRect();
+        const tools = TOOL_GROUPS[pick.dataset.pick as ToolGroup];
+        showContextMenu(
+          r.right + 6,
+          r.top - 22,
+          (Object.keys(tools) as Tool[]).map((tool) => ({
+            label: tools[tool]!.label,
+            hint: tools[tool]!.key,
+            action: () => opts.select(tool),
+          })),
+        );
+      });
+    }
+    this.sheet.querySelector('.draw-tools')!.replaceChildren(
+      ...DRAW_SHEET_TOOLS.map(([tool, label]) => {
+        const button = document.createElement('button');
+        button.className = 'draw-tool';
+        button.dataset.tool = tool;
+        button.innerHTML = `${toolIcon(tool)}<span></span>`;
+        button.querySelector('span')!.textContent = label;
+        return button;
+      }),
+    );
+    this.sheet.addEventListener('click', (e) => this.onSheetClick(e));
+  }
+
+  render(activeTool: Tool) {
+    const groupTools = this.opts.groupTools();
+    for (const b of this.rail.querySelectorAll<HTMLButtonElement>('[data-group]')) {
+      const tool = groupTools[b.dataset.group as ToolGroup];
+      const info = toolInfo(tool);
+      if (!info) {
+        continue;
+      }
+      b.dataset.tool = tool;
+      b.title = info.key ? `${info.label} (${info.key})` : info.label;
+      b.innerHTML = toolIcon(tool);
+    }
+    for (const b of this.rail.querySelectorAll<HTMLButtonElement>('[data-tool]')) {
+      press(b, b.dataset.tool === activeTool);
+    }
+  }
+
+  openSheet() {
+    this.sheet.showModal();
+  }
+
+  private onSheetClick(e: MouseEvent) {
+    const target = e.target as HTMLElement;
+    const tool = target.closest<HTMLElement>('[data-tool]')?.dataset.tool as Tool | undefined;
+    const act = target.closest<HTMLElement>('[data-act]')?.dataset.act;
+    if (target === this.sheet || act === 'close') {
+      this.sheet.close();
+    } else if (tool) {
+      this.sheet.close();
+      this.opts.select(tool);
+    } else if (act === 'alert') {
+      this.sheet.close();
+      this.opts.alert();
+    } else if (act === 'clear') {
+      this.sheet.close();
+      this.opts.clear();
+    }
+  }
+}
