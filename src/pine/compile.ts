@@ -6,7 +6,7 @@ import { FUNCTIONS, STYLE_NAMESPACES, VALUES, timeframePeriod } from './lib.ts';
 import { DEFAULT_STRATEGY, type StrategyConfig } from './broker.ts';
 import { Drawing, PineTable } from './drawings.ts';
 import { parseTimeframe, sameTimeframe, type Timeframe } from './timeframes.ts';
-import { Frame, MAX_WORK, PineArray, PineMap, PineObject, PineRuntimeError, SOURCE_NAMES, TOO_MUCH_WORK, newLayout, type Layout, type Ring, type Runtime } from './runtime.ts';
+import { Frame, MAX_WORK, PineArray, PineMap, PineMatrix, PineObject, PineRuntimeError, SOURCE_NAMES, TOO_MUCH_WORK, newLayout, type Layout, type Ring, type Runtime } from './runtime.ts';
 import { NA, PALETTE, isNa, num, parseColor, toText, truthy, withTransparency } from './values.ts';
 
 export type Fn = (f: Frame) => unknown;
@@ -38,6 +38,7 @@ export interface AlertSpec {
 
 export interface Program {
   title: string;
+  library: boolean;
   shortTitle?: string;
   overlay: boolean;
   version: number;
@@ -198,7 +199,7 @@ const BARCOLOR_PARAMS = ['color', 'offset', 'editable', 'show_last', 'title', 'd
 const V4_BGCOLOR_PARAMS = ['color', 'transp', 'offset', 'editable', 'show_last', 'title', 'display'];
 const BGCOLOR_PARAMS = ['color', 'offset', 'editable', 'show_last', 'title', 'display', 'force_overlay'];
 
-const METHOD_NAMESPACES = ['array', 'map', 'line', 'label', 'box', 'table', 'str'];
+const METHOD_NAMESPACES = ['array', 'map', 'matrix', 'line', 'label', 'box', 'table', 'str'];
 const POINT_FORMS: Record<string, string> = {
   'line.new': 'line.new_from_points',
   'label.new': 'label.new_from_point',
@@ -213,6 +214,8 @@ const receiverKind = (v: unknown) =>
       ? 'array'
       : v instanceof PineMap
         ? 'map'
+      : v instanceof PineMatrix
+        ? 'matrix'
       : v instanceof Drawing
         ? v.kind
         : v instanceof PineTable
@@ -222,6 +225,9 @@ const receiverKind = (v: unknown) =>
             : typeof v === 'boolean'
               ? 'bool'
               : '';
+
+const matrixRows = (rt: Runtime, m: PineMatrix) =>
+  Array.from({ length: m.rows }, (_, r) => new PineArray(rt, m.data.slice(r * m.cols, (r + 1) * m.cols)));
 
 const LOWER_SECURITY_PARAMS = ['symbol', 'timeframe', 'expression', 'ignore_invalid_symbol', 'currency', 'ignore_invalid_timeframe', 'calc_bars_count'];
 const SECURITY_PARAMS = ['symbol', 'timeframe', 'expression', 'gaps', 'lookahead', 'ignore_invalid_symbol', 'currency', 'calc_bars_count'];
@@ -326,6 +332,7 @@ const STRATEGY_PARAMS = [
   'margin_short', 'explicit_plot_zorder', 'max_lines_count', 'max_labels_count', 'max_boxes_count', 'risk_free_rate',
   'use_bar_magnifier', 'fill_orders_on_standard_ohlc', 'max_polylines_count', 'dynamic_requests', 'behind_chart',
 ];
+const LIBRARY_PARAMS = ['title', 'overlay', 'dynamic_requests'];
 const STUDY_PARAMS = [
   'title', 'shorttitle', 'overlay', 'format', 'precision', 'scale', 'max_bars_back', 'resolution', 'resolution_gaps',
   'max_lines_count', 'max_labels_count', 'max_boxes_count',
@@ -363,6 +370,7 @@ class Compiler {
     this.version = script.version;
     this.program = {
       title: 'Script',
+      library: false,
       overlay: false,
       version: script.version,
       inputs: [],
@@ -589,6 +597,8 @@ class Compiler {
       }
       case 'fieldassign':
         return this.fieldAssign(s, scope);
+      case 'import':
+        return fail('Libraries can only be imported at the top of a script', s.pos);
       case 'break':
         if (scope.loops === 0) {
           fail('break can only be used inside a loop', s.pos);
@@ -936,15 +946,17 @@ class Compiler {
       if (arr instanceof PineMap) {
         return eachEntry(f, arr);
       }
-      if (!(arr instanceof PineArray)) {
-        throw runtimeError('for…in needs an array or a map', pos);
+      // A matrix is walked row by row, each row an array.
+      const items = arr instanceof PineMatrix ? matrixRows(rt, arr) : arr instanceof PineArray ? arr.items : null;
+      if (!items) {
+        throw runtimeError('for…in needs an array, a map or a matrix', pos);
       }
       let v: unknown = NA;
-      for (let k = 0; k < arr.items.length; k++) {
+      for (let k = 0; k < items.length; k++) {
         if (index >= 0) {
           f.vals[index] = k;
         }
-        f.vals[item] = arr.items[k];
+        f.vals[item] = items[k];
         v = body(f);
         if (rt.ctl === 1) {
           rt.ctl = 0;
@@ -1510,7 +1522,7 @@ class Compiler {
       case 'strategy':
         return this.declaration(name, e, scope);
       case 'library':
-        return fail('Libraries aren’t supported; only indicators', e.pos);
+        return this.declaration(name, e, scope);
       case 'security':
       case 'request.security':
         return this.security(e, scope);
@@ -1565,9 +1577,6 @@ class Compiler {
     if (ns === 'request' || ns === 'ticker') {
       return fail(`${name}() isn’t supported; only request.security() on this chart is`, e.pos);
     }
-    if (ns === 'matrix') {
-      return fail('matrix.* isn’t supported', e.pos);
-    }
     if (ns === 'polyline' || ns === 'linefill' || (ns === 'chart' && !FUNCTIONS[name])) {
       this.warn(`${ns}.* isn’t drawn yet; those calls are ignored`, e.pos);
       return () => NA;
@@ -1584,6 +1593,13 @@ class Compiler {
       fail('The script declares itself more than once', e.pos);
     }
     this.declared = true;
+    if (name === 'library') {
+      const { fns } = this.bind(name, LIBRARY_PARAMS, e, scope);
+      const title = this.constArg(fns[0]);
+      this.program.title = typeof title === 'string' ? title : fail('library() needs a constant title', e.pos);
+      this.program.library = true;
+      return () => NA;
+    }
     const params = name === 'study' ? STUDY_PARAMS : name === 'strategy' ? STRATEGY_PARAMS : INDICATOR_PARAMS;
     const { fns } = this.bind(name, params, e, scope);
     const arg = (key: string) => this.constArg(fns[params.indexOf(key)] ?? null);

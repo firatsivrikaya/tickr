@@ -129,7 +129,7 @@ class Parser {
     const pos = t.pos;
     if (t.kind === 'kw') {
       if (t.text === 'import') {
-        this.fail('Libraries (import) are not supported');
+        return this.importLibrary();
       }
       if (t.text === 'type' || t.text === 'enum') {
         return this.typeDef(t.text);
@@ -186,6 +186,26 @@ class Parser {
       this.endOfStatement();
     }
     return { kind: 'expr', pos, expr };
+  }
+
+  // `import Author/Name/1 as alias`; the alias defaults to the library's name.
+  private importLibrary(): Stmt {
+    const pos = this.next().pos;
+    const path = [this.ident()];
+    while (this.t.kind === 'op' && this.t.text === '/') {
+      this.next();
+      path.push(this.next().text);
+    }
+    if (path.length < 2) {
+      this.fail('Expected a library path such as Author/Name/1');
+    }
+    let alias = path[1];
+    if (this.t.text === 'as') {
+      this.next();
+      alias = this.ident();
+    }
+    this.endOfStatement();
+    return { kind: 'import', pos, library: path[1], alias };
   }
 
   // `type Name` or `enum Name`, then an indented line per field (`float price = 0`) or member (`up = "Up"`).

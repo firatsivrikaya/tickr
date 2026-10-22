@@ -24,7 +24,7 @@ export interface IndicatorDialogOptions {
     remove(template: IndicatorTemplate): void;
   };
   scripts: {
-    list(): { id: string; indicatorId: string; name: string; broken: boolean }[];
+    list(): { id: string; indicatorId: string; name: string; broken: boolean; library: boolean }[];
     create(): void;
     edit(id: string): void;
     // Copies a bundled script into My scripts, where its source can be read and edited.
@@ -286,8 +286,8 @@ export class IndicatorDialog {
           scripts
             .map(
               (s) =>
-                `<div class="ind-script"><button class="ind-item" data-add="${escapeHtml(s.indicatorId)}" ${s.broken ? 'disabled' : ''}>` +
-                `<span>${escapeHtml(s.name)}${s.broken ? ' · needs a fix' : ''}</span></button>` +
+                `<div class="ind-script"><button class="ind-item" data-add="${escapeHtml(s.indicatorId)}" ${s.broken || s.library ? 'disabled' : ''}>` +
+                `<span>${escapeHtml(s.name)}${s.broken ? ' · needs a fix' : s.library ? ' · library' : ''}</span></button>` +
                 `<button class="icon-btn" data-edit-script="${escapeHtml(s.id)}" title="Edit script" aria-label="Edit ${escapeHtml(s.name)}">` +
                 '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 2.5l3 3-8 8H2.5v-3z" /></svg></button></div>',
             )

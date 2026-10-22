@@ -61,6 +61,7 @@ export type Stmt =
   | { kind: 'func'; pos: Pos; name: string; params: Param[]; body: Block; method?: boolean }
   | { kind: 'type'; pos: Pos; name: string; fields: FieldDef[] }
   | { kind: 'enum'; pos: Pos; name: string; members: FieldDef[] }
+  | { kind: 'import'; pos: Pos; library: string; alias: string }
   | { kind: 'fieldassign'; pos: Pos; object: Expr; field: string; op: AssignOp; value: Expr }
   | { kind: 'break'; pos: Pos }
   | { kind: 'continue'; pos: Pos };

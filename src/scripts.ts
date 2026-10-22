@@ -29,11 +29,16 @@ export class ScriptLibrary {
   scripts: UserScript[] = readScripts();
   private bundled: BundledScript[] = [];
   private readonly errors = new Map<string, PineError[]>();
+  // What each script runs as: its source with the libraries it imports appended.
+  private readonly runnable = new Map<string, string>();
+  private readonly libraries = new Set<string>();
   private engine: Promise<typeof import('./pine/index.ts')> | null = null;
 
+  // Compiles a source with the user's saved libraries it imports.
   async compile(source: string) {
-    this.engine ??= import('./pine/index.ts');
-    return (await this.engine).compile(source);
+    const engine = await (this.engine ??= import('./pine/index.ts'));
+    const runnable = engine.bundleLibraries(source, this.scripts.map((s) => s.source).filter((s) => engine.libraryName(s) !== null));
+    return { runnable, ...engine.compile(runnable) };
   }
 
   private ready: Promise<void> | null = null;
@@ -60,9 +65,18 @@ export class ScriptLibrary {
     return (this.get(id) ?? this.bundled.find((b) => b.id === id))?.source;
   }
 
+  // The source a script runs as, which alerts send to the server.
+  runnableSource(id: string) {
+    return this.runnable.get(id) ?? this.sourceOf(id);
+  }
+
   async sourceByHash(hash: string) {
     await this.ensure();
-    return [...this.scripts, ...this.bundled].find((s) => hashScript(s.source) === hash)?.source;
+    return [...this.runnable.values(), ...this.bundled.map((s) => s.source)].find((s) => hashScript(s) === hash);
+  }
+
+  isLibrary(id: string) {
+    return this.libraries.has(id);
   }
 
   errorsOf(id: string) {
@@ -74,6 +88,9 @@ export class ScriptLibrary {
     this.scripts = [...this.scripts.filter((s) => s.id !== script.id), script];
     write(KEY, this.scripts);
     await this.register(script);
+    if (this.libraries.has(script.id)) {
+      await Promise.all(this.scripts.filter((s) => s.id !== script.id).map((s) => this.register(s)));
+    }
     return script;
   }
 
@@ -82,6 +99,8 @@ export class ScriptLibrary {
     this.scripts = this.scripts.filter((s) => s.id !== id);
     write(KEY, this.scripts);
     this.errors.delete(id);
+    this.runnable.delete(id);
+    this.libraries.delete(id);
     unregisterIndicator(scriptIndicatorId(id));
     return script;
   }
@@ -97,16 +116,23 @@ export class ScriptLibrary {
 
   private async register(script: UserScript) {
     const result = await this.compile(script.source);
+    this.runnable.set(script.id, result.runnable);
     if (!result.ok) {
       this.errors.set(script.id, result.errors);
       unregisterIndicator(scriptIndicatorId(script.id));
       return;
     }
     this.errors.delete(script.id);
+    if (result.script.library) {
+      this.libraries.add(script.id);
+      unregisterIndicator(scriptIndicatorId(script.id));
+      return;
+    }
+    this.libraries.delete(script.id);
     const def = result.script.def(scriptIndicatorId(script.id));
     def.name = script.name;
-    def.revision = script.updated;
-    def.source = script.source;
+    def.revision = Date.now();
+    def.source = result.runnable;
     registerIndicator(def);
   }
 

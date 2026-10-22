@@ -655,13 +655,42 @@ plot(max(close, 3))
   });
 });
 
+describe('matrices', () => {
+  it('store values by row and column and change shape', () => {
+    const m = 'm = matrix.new<float>(2, 3, 0)\nm.set(1, 2, close)\n';
+    expect(one(`${m}plot(m.get(1, 2) + m.rows() * 10 + m.columns() * 100)`).slice(0, 2)).toEqual([321, 322]);
+    expect(one(`${m}m.add_row(1, array.from(1, 2, 3))\nplot(m.get(1, 1) + m.rows() * 10)`)[0]).toBe(32);
+    expect(one(`${m}r = m.remove_col(2)\nplot(r.get(1) + m.columns() * 10)`)[0]).toBe(21);
+    expect(one('e = matrix.new<int>()\ne.add_col(0, array.from(4, 5))\nplot(e.rows() * 10 + e.get(1, 0))')[0]).toBe(25);
+    expect(one(`${m}s = 0.0\nfor row in m\n    s += row.sum()\nplot(s)`)[0]).toBe(1);
+    expect(one(`${m}m.reshape(3, 2)\nplot(m.get(2, 1) + m.submatrix(1, 3, 0, 2).elements_count() * 10)`)[0]).toBe(41);
+  });
+
+  it('do linear algebra', () => {
+    const a = 'a = matrix.new<float>(2, 2)\na.set(0, 0, 4), a.set(0, 1, 7), a.set(1, 0, 2), a.set(1, 1, 6)\n';
+    expect(one(`${a}plot(a.det())`)[0]).toBeCloseTo(10);
+    expect(one(`${a}i = a.inv()\nplot(i.get(0, 0) * 10)`)[0]).toBeCloseTo(6);
+    expect(one(`${a}plot(a.pow(0).is_identity() and not a.is_identity() ? 1 : 0)`)[0]).toBe(1);
+    expect(one(`${a}v = a.mult(array.from(1, 1))\nplot(v.get(0) * 100 + v.get(1))`)[0]).toBe(1108);
+    expect(one(`${a}plot(a.transpose().get(0, 1) + a.trace() * 10 + a.rank() * 1000)`)[0]).toBe(2102);
+    expect(one(`${a}plot(a.pow(2).get(0, 0))`)[0]).toBe(30);
+    expect(one(`${a}plot(a.pinv().get(1, 1))`)[0]).toBeCloseTo(0.4);
+    const sym = 's = matrix.new<float>(2, 2, 1)\ns.set(0, 0, 2), s.set(1, 1, 2)\n';
+    expect(one(`${sym}e = s.eigenvalues()\nplot(e.get(0) * 10 + e.get(1))`)[0]).toBeCloseTo(31);
+    expect(one(`${sym}v = s.eigenvectors()\nplot(math.abs(v.get(0, 0)))`)[0]).toBeCloseTo(Math.SQRT1_2);
+  });
+
+  it('are restored after previewing the forming bar', () => {
+    const src = `${V5}var m = matrix.new<float>(1, 1, 0)\nm.set(0, 0, m.get(0, 0) + 1)\nplot(m.get(0, 0))`;
+    expectStreamingMatches(script(src).def('t'), randomCandles(30, 3));
+  });
+});
+
 describe('errors', () => {
   const at = (source: string) => errorsOf(source).map((e) => [e.line, e.column, e.message]);
 
   it('point at unsupported features', () => {
     expect(at(`${V5}x = request.dividends("AAPL")`)[0]).toEqual([3, 5, expect.stringContaining('request.dividends() isn’t supported')]);
-    expect(at('//@version=5\nlibrary("l")')[0]).toEqual([2, 1, expect.stringContaining('Libraries')]);
-    expect(at(`${V5}m = matrix.new<float>(2, 2)`)[0]).toEqual([3, 5, 'matrix.* isn’t supported']);
     const r = compile(`${V5}x = request.security(syminfo.tickerid, "D", close)\nplot(x)`);
     expect(r.ok && r.script.warnings.map((w) => w.message)).toEqual([
       'Only this chart’s symbol can be requested, on its own or a higher timeframe; anything else gives na',

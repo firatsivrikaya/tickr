@@ -965,6 +965,7 @@ const indicators = lazy(async () => {
           indicatorId: scriptIndicatorId(s.id),
           name: s.name,
           broken: !!scripts.errorsOf(s.id),
+          library: scripts.isLibrary(s.id),
         })),
       loaded: () => scripts.loaded,
     create: () => void scriptEditor.use((e) => e.open()),
@@ -1194,7 +1195,7 @@ function studyAlertItems(pane: Pane, inst: IndicatorInstance): MenuItem[] {
   if (!inst.id.startsWith('script:')) {
     return [{ label: `Add alert on ${draft.label}…`, action: () => void alerts.createStudy(pane.symbol, draft) }];
   }
-  const source = scripts.sourceOf(inst.id.slice('script:'.length));
+  const source = scripts.runnableSource(inst.id.slice('script:'.length));
   const signals = indicatorById(inst.id)?.alerts;
   if (!source || !signals?.length) {
     return [];

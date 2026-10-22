@@ -3,6 +3,7 @@ import type { ComputeContext, IndicatorDef, Input, Params, ScriptDrawings, Study
 import { build, type InputSpec, type Program } from './compile.ts';
 import { PineSyntaxError } from './lexer.ts';
 import { detectLicence } from './licence.ts';
+import { link, splitBundle } from './link.ts';
 import { parse } from './parser.ts';
 import { Frame, PineRuntimeError, Runtime, SOURCE_NAMES } from './runtime.ts';
 import { bucketEnd, bucketOf, parseTimeframe, type Timeframe } from './timeframes.ts';
@@ -38,6 +39,8 @@ export interface ScriptInput {
 
 export interface CompiledScript {
   title: string;
+  // A library() script, which other scripts import rather than add to a chart.
+  library: boolean;
   shortTitle?: string;
   overlay: boolean;
   version: number;
@@ -59,7 +62,8 @@ export function compile(source: string): { ok: true; script: CompiledScript } | 
   let script: ReturnType<typeof parse>;
   let runtime: Runtime;
   try {
-    script = parse(source);
+    const { main, libraries } = splitBundle(source);
+    script = link(parse(main), libraries, parse);
     runtime = new Runtime(STATIC_CTX);
     program = build(script, runtime);
   } catch (e) {
@@ -76,6 +80,7 @@ export function compile(source: string): { ok: true; script: CompiledScript } | 
     ok: true,
     script: {
       title: program.title,
+      library: program.library,
       shortTitle: program.shortTitle,
       overlay: program.overlay,
       version: program.version,
@@ -406,3 +411,5 @@ function createStudy(script: ReturnType<typeof parse>, meta: Program, p: Params,
   };
   return study;
 }
+
+export { bundleLibraries, libraryName } from './link.ts';

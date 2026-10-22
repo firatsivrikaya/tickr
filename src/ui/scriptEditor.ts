@@ -107,7 +107,11 @@ export class ScriptEditor {
       this.name.value = s.title;
     }
     const inputs = s.inputs.length ? ` · ${s.inputs.length} input${s.inputs.length === 1 ? '' : 's'}` : '';
-    this.render(`Ready: ${s.title} · ${s.overlay ? 'on the price chart' : 'in its own pane'}${inputs}`, [], s.warnings);
+    const ready = s.library
+      ? `Ready: library ${s.title}. Scripts use it with import <author>/${s.title}/<version>`
+      : `Ready: ${s.title} · ${s.overlay ? 'on the price chart' : 'in its own pane'}${inputs}`;
+    this.render(ready, [], s.warnings);
+    this.dialog.querySelector<HTMLButtonElement>('[data-act=add]')!.disabled = s.library;
     this.licence.hidden = false;
     this.licence.className = `se-licence ${s.licence ? 'ok' : 'warn'}`;
     this.licence.textContent = s.licence ?? 'No licence found';

@@ -1,6 +1,7 @@
 import { Sum } from '../indicators/kernels.ts';
 import { fn, site, type Builtin, type BuiltinValue } from './builtins.ts';
-import { MAX_ARRAY_SIZE, MAX_WORK, PineArray, PineMap, PineRuntimeError, TOO_MUCH_WORK, type Runtime } from './runtime.ts';
+import { PineArray, PineMap, PineRuntimeError, room, type Runtime } from './runtime.ts';
+import { MATRIX } from './matrix.ts';
 import { BOX, CHART_POINT, LABEL, LINE, TABLE } from './drawings.ts';
 import { STRATEGY, STRATEGY_VALUES } from './strategy.ts';
 import { parseTimeframe } from './timeframes.ts';
@@ -128,17 +129,6 @@ const median = (xs: number[]) => {
   const m = s.length >> 1;
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 };
-
-// Checks an array may take `extra` more elements, and counts them towards the bar's work.
-function room(rt: Runtime, size: number, extra: number) {
-  if (size + extra > MAX_ARRAY_SIZE) {
-    fail(`Arrays hold at most ${MAX_ARRAY_SIZE.toLocaleString('en-US')} elements`);
-  }
-  rt.work += extra;
-  if (rt.work > MAX_WORK) {
-    fail(TOO_MUCH_WORK);
-  }
-}
 
 const grow = (arr: PineArray, rt: Runtime, extra: number) => {
   room(rt, arr.items.length, extra);
@@ -575,6 +565,7 @@ for (const [ns, table] of [
   ['math', MATH],
   ['array', ARRAY],
   ['map', MAP],
+  ['matrix', MATRIX],
   ['color', COLOR],
   ['str', STR],
   ['ta', TA],

@@ -150,6 +150,32 @@ export class PineMap {
   }
 }
 
+// A matrix, row by row in one list, shared by reference and snapshotted before its first change in a preview.
+export class PineMatrix {
+  rows: number;
+  cols: number;
+  data: unknown[];
+  private readonly rt: Runtime;
+
+  constructor(rt: Runtime, rows: number, cols: number, data: unknown[]) {
+    this.rt = rt;
+    this.rows = rows;
+    this.cols = cols;
+    this.data = data;
+  }
+
+  mutate(): unknown[] {
+    if (!this.rt.commit && !this.rt.journal.has(this)) {
+      const { rows, cols, data } = this;
+      const before = data.slice();
+      this.rt.journal.set(this, () => {
+        [this.rows, this.cols, this.data] = [rows, cols, before];
+      });
+    }
+    return this.data;
+  }
+}
+
 // An object of a user-defined type. Shared by reference like arrays, so a preview of the forming bar snapshots its
 // fields before the first change, to be put back before the next run.
 export class PineObject {
@@ -177,6 +203,17 @@ export class PineObject {
 export const MAX_WORK = 1_000_000;
 export const MAX_ARRAY_SIZE = 100_000;
 export const TOO_MUCH_WORK = 'The script did too much work on one bar (over 1,000,000 loop steps or array elements)';
+
+// Checks a collection may take `extra` more elements, and counts them towards the bar's work.
+export function room(rt: Runtime, size: number, extra: number) {
+  if (size + extra > MAX_ARRAY_SIZE) {
+    throw new PineRuntimeError(`Arrays hold at most ${MAX_ARRAY_SIZE.toLocaleString('en-US')} elements`, { line: 0, column: 0 });
+  }
+  rt.work += extra;
+  if (rt.work > MAX_WORK) {
+    throw new PineRuntimeError(TOO_MUCH_WORK, { line: 0, column: 0 });
+  }
+}
 
 const NO_MARKERS: BarMarker[] = [];
 
