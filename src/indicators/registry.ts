@@ -53,6 +53,8 @@ export interface BarMarker {
   text?: string;
   // A dot centred on its price instead of an arrow pointing at it.
   dot?: boolean;
+  // A triangle pointing away from the bar, as Williams Fractals draws them.
+  away?: boolean;
 }
 
 export interface Marker extends Omit<BarMarker, 'back'> {
@@ -859,6 +861,36 @@ function oscillator(
   return { id, name, group: 'Momentum', overlay: false, inputs, label, series, create, ...extra };
 }
 
+const MACD_INPUTS: Input[] = [
+  num('fast', 'Fast length', 12),
+  num('slow', 'Slow length', 26),
+  num('signal', 'Signal length', 9),
+  { key: 'oscType', label: 'Oscillator MA type', value: 0, options: ['EMA', 'SMA'] },
+  { key: 'signalType', label: 'Signal line MA type', value: 0, options: ['EMA', 'SMA'] },
+];
+
+// MACD on any value: the gap between a fast and a slow average, as a percentage of the slow one if asked (PVO).
+function macdStudy(p: Params, value: (c: Candle) => number, percent: boolean): Study {
+  const fast = p.oscType ? new K.Sma(p.fast) : new K.Ema(p.fast);
+  const slow = p.oscType ? new K.Sma(p.slow) : new K.Ema(p.slow);
+  const signal = p.signalType ? new K.Sma(p.signal) : new K.Ema(p.signal);
+  const prevHist = new K.Prev();
+  return {
+    step(c, commit) {
+      const x = value(c);
+      const f = fast.step(x, commit);
+      const s = slow.step(x, commit);
+      const line = percent ? (100 * (f - s)) / s : f - s;
+      const sig = signal.step(line, commit);
+      const hist = line - sig;
+      const before = prevHist.step(hist, commit);
+      const rising = hist >= before;
+      const color = hist >= 0 ? (rising ? '#26a69a' : '#b2dfdb') : rising ? '#ffcdd2' : '#ff5252';
+      return { values: [hist, line, sig], colors: [color] };
+    },
+  };
+}
+
 const MOMENTUM: IndicatorDef[] = [
   oscillator(
     'rsi',
@@ -872,36 +904,14 @@ const MOMENTUM: IndicatorDef[] = [
   oscillator(
     'macd',
     'MACD',
-    [
-      num('fast', 'Fast length', 12),
-      num('slow', 'Slow length', 26),
-      num('signal', 'Signal length', 9),
-      { key: 'oscType', label: 'Oscillator MA type', value: 0, options: ['EMA', 'SMA'] },
-      { key: 'signalType', label: 'Signal line MA type', value: 0, options: ['EMA', 'SMA'] },
-    ],
+    MACD_INPUTS,
     (p) => `MACD ${p.fast} ${p.slow} ${p.signal}`,
     [
       { label: 'Hist', color: '#888', style: 'histogram' },
       { label: 'MACD', color: '#2962ff' },
       { label: 'Signal', color: '#ff6d00' },
     ],
-    (p) => {
-      const fast = p.oscType ? new K.Sma(p.fast) : new K.Ema(p.fast);
-      const slow = p.oscType ? new K.Sma(p.slow) : new K.Ema(p.slow);
-      const signal = p.signalType ? new K.Sma(p.signal) : new K.Ema(p.signal);
-      const prevHist = new K.Prev();
-      return {
-        step(c, commit) {
-          const line = fast.step(c.close, commit) - slow.step(c.close, commit);
-          const sig = signal.step(line, commit);
-          const hist = line - sig;
-          const before = prevHist.step(hist, commit);
-          const rising = hist >= before;
-          const color = hist >= 0 ? (rising ? '#26a69a' : '#b2dfdb') : rising ? '#ffcdd2' : '#ff5252';
-          return { values: [hist, line, sig], colors: [color] };
-        },
-      };
-    },
+    (p) => macdStudy(p, (c) => c.close, false),
     { priceSource: 0, levels: [], midline: 0 },
   ),
   oscillator(
@@ -1442,24 +1452,20 @@ const VOLUME: IndicatorDef[] = [
     },
   },
   {
-    id: 'volosc',
-    name: 'Volume Oscillator',
+    id: 'pvo',
+    name: 'Percentage Volume Oscillator (PVO)',
     group: 'Volume',
     overlay: false,
-    inputs: [num('short', 'Short length', 5), num('long', 'Long length', 10)],
-    label: (p) => `Volume Osc ${p.short} ${p.long}`,
-    series: [{ label: 'Volume Osc', color: '#2962ff' }],
-    levels: [0],
-    create: (p) => {
-      const short = new K.Ema(p.short);
-      const long = new K.Ema(p.long);
-      return {
-        step(c, commit) {
-          const l = long.step(c.volume, commit);
-          return { values: [(100 * (short.step(c.volume, commit) - l)) / l] };
-        },
-      };
-    },
+    inputs: MACD_INPUTS,
+    label: (p) => `PVO ${p.fast} ${p.slow} ${p.signal}`,
+    series: [
+      { label: 'Histogram', color: '#888', style: 'histogram' },
+      { label: 'PVO', color: '#2962ff' },
+      { label: 'Signal line', color: '#ff6d00' },
+    ],
+    levels: [],
+    midline: 0,
+    create: (p) => macdStudy(p, (c) => c.volume, true),
   },
   {
     id: 'klinger',
@@ -1671,10 +1677,10 @@ const LEVELS: IndicatorDef[] = [
           }
           const markers: BarMarker[] = [];
           if (!Number.isNaN(h)) {
-            markers.push({ back: p.periods, price: h, position: 'above', color: '#009688' });
+            markers.push({ back: p.periods, price: h, position: 'above', color: '#009688', away: true });
           }
           if (!Number.isNaN(l)) {
-            markers.push({ back: p.periods, price: l, position: 'below', color: '#f44336' });
+            markers.push({ back: p.periods, price: l, position: 'below', color: '#f44336', away: true });
           }
           return { values: [], markers };
         },

@@ -482,8 +482,9 @@ function drawMarkers(v: StudyView, markers: Marker[], scale: PriceScale, from: n
       ctx.fillText(m.text, x, top + h / 2 + 0.5);
       continue;
     }
-    const base = tip + dir * size * 1.6;
-    ctx.moveTo(x, tip);
+    const far = tip + dir * size * 1.6;
+    const [point, base] = m.away ? [far, tip] : [tip, far];
+    ctx.moveTo(x, point);
     ctx.lineTo(x - size, base);
     ctx.lineTo(x + size, base);
     ctx.closePath();

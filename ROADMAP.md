@@ -53,7 +53,7 @@ Agreed next steps, in order. Tick them off here as they land.
     menus; the dot, arrow and demonstration cursors, the zoom tool and an eraser.
   - [-] Inside pitchfork: TradingView's help gives it the modified Schiff's origin, so it would be a duplicate.
   - [-] X posts: would load posts from X at runtime, a third-party service.
-- [x] **Missing built-ins:** Volume Oscillator, Williams Alligator, Williams Fractals, Klinger Oscillator, Know Sure Thing.
+- [x] **Missing built-ins:** Percentage Volume Oscillator (TradingView's current Volume Oscillator), Williams Alligator, Williams Fractals, Klinger Oscillator, Know Sure Thing.
 - [ ] **Holidays** on the index, commodity and forex trackers.
 - [ ] **Hull MA:** confirm TradingView's rounding of a fractional length (needs one value read off TradingView).
 - [ ] **Pine:** libraries and `matrix.*`, the main reasons community scripts don't run.

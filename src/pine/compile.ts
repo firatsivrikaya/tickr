@@ -1751,6 +1751,7 @@ class Compiler {
     const absolute = location === 'location.absolute';
     const dot = absolute && shape === 'shape.circle';
     const below = location === 'location.belowbar' || location === 'location.bottom';
+    const away = !absolute && shape === (below ? 'shape.triangledown' : 'shape.triangleup');
     const { rt } = this;
     return (f) => {
       const v = series(f);
@@ -1768,7 +1769,7 @@ class Compiler {
       };
       const t = text?.(f);
       const b = back(f);
-      rt.mark(Object.assign(marker, b ? { back: b } : {}, dot ? { dot } : {}, typeof t === 'string' && t !== '' ? { text: t } : {}));
+      rt.mark(Object.assign(marker, b ? { back: b } : {}, dot ? { dot } : {}, away ? { away } : {}, typeof t === 'string' && t !== '' ? { text: t } : {}));
       return NA;
     };
   }

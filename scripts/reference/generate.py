@@ -468,6 +468,8 @@ def references(name, interval_ms, t, o, h, l, c, v, bv):
     fish, trig = fisher(h, l, 9)
     psar = talib.SAR(h, l, 0.02, 0.2)
 
+    pvo = 100 * (talib.EMA(v, 12) - talib.EMA(v, 26)) / talib.EMA(v, 26)
+    pvo_signal = talib.EMA(pvo, 9)
     sv = np.where(hlc3 - lag(hlc3, 1) >= 0, v, -v)
     kvo = talib.EMA(sv, 34) - talib.EMA(sv, 55)
     kst = sum((k + 1) * talib.SMA(talib.ROC(c, r), s) for k, (r, s) in enumerate([(10, 10), (15, 10), (20, 10), (30, 15)]))
@@ -530,7 +532,7 @@ def references(name, interval_ms, t, o, h, l, c, v, bv):
         'coppock': ('TA-Lib WMA of ROCs', [talib.WMA(talib.ROC(c, 14) + talib.ROC(c, 11), 10)]),
         'kst': ('TA-Lib SMAs of ROCs', [kst, talib.SMA(kst, 9)]),
         'alligator': ('Python Wilder RMA of hl2', [rma(hl2, 13), rma(hl2, 8), rma(hl2, 5)]),
-        'volosc': ('TA-Lib EMA of volume', [100 * (talib.EMA(v, 5) - talib.EMA(v, 10)) / talib.EMA(v, 10)]),
+        'pvo': ('TA-Lib EMA of volume, MACD-style', [pvo - pvo_signal, pvo, pvo_signal]),
         'klinger': ('TA-Lib EMA of signed volume', [kvo, talib.EMA(kvo, 13)]),
         'obv': ('TA-Lib OBV, shifted to start at 0 like Pine', [talib.OBV(c, v) - v[0]]),
         'mfi': ('TA-Lib MFI', [talib.MFI(h, l, c, v, 14)]),
