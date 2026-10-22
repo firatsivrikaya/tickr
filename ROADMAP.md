@@ -80,6 +80,9 @@ Agreed next steps, in order. Tick them off here as they land.
   - [x] Touch modes on phones: a chip names the drawing tool waiting for the chart, with Cancel; each new drawing
     offers Undo for a few seconds. The crosshair already stays after a long-press that moved (a still one opens the
     menu, as a right-click).
+  - [x] Phones on their side count as phones (touch and under 500 px tall): compact legend, thin indicator panes and
+    sheet menus there too.
+  - [ ] Landscape phones are wider than 820 px, so they get the desktop toolbar, which scrolls sideways.
   - [ ] Optional: draw a touch point ~40 px above the finger while placing it. Placing by drag was accurate in
     emulation; worth trying on a real phone before changing how every tool takes touch points.
   - [x] iOS details: edge to edge (`viewport-fit=cover`) with the content kept in the safe area (checked with a

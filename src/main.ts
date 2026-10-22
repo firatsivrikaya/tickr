@@ -127,7 +127,7 @@ async function openLinkedTicker(ticker: string) {
 // On a phone the watchlist is a sheet over the chart, so its open state is per visit and never persisted.
 const phone = matchMedia('(max-width: 820px)');
 // A phone held upright: menus are bottom sheets there, so they keep to the few items that matter at hand.
-const handheld = matchMedia('(hover: none) and (max-width: 600px)');
+const handheld = matchMedia('(hover: none) and (max-width: 600px), (hover: none) and (max-height: 500px)');
 
 // On a phone a drawing tool waiting for the chart looks like nothing at all, and turns the next pan into a drawing; this
 // says which tool is on, and offers the way out.

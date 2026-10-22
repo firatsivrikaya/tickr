@@ -152,7 +152,7 @@ function build(items: MenuItem[], onSub: (button: HTMLButtonElement, items: () =
 }
 
 // On a phone a menu is a sheet along the bottom edge, in reach of the thumb, and a submenu a sheet over its parent.
-const handheld = () => matchMedia('(hover: none) and (max-width: 600px)').matches;
+const handheld = () => matchMedia('(hover: none) and (max-width: 600px), (hover: none) and (max-height: 500px)').matches;
 
 // A menu that would run off the bottom opens upwards from the pointer; a submenu that would run off the right opens
 // on the left of its parent, and slides up to stay on screen.

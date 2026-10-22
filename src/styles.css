@@ -4114,7 +4114,7 @@ body.resizing-sidebar {
 /* On a phone the candles come first. An overlay's row shows just its name, and its values while the crosshair is out;
    rows in an indicator's own pane keep theirs. Every row sits on a backing, so lines don't run through the text, and
    stays clear of the price scale. */
-@media (hover: none) and (max-width: 600px) {
+@media (hover: none) and (max-width: 600px), (hover: none) and (max-height: 500px) {
   .lg-stack .lg-values {
     display: none;
   }
@@ -4149,7 +4149,7 @@ body.resizing-sidebar {
 
 /* On a phone the list of what's on the chart stays one line per indicator, so the catalog below it is in reach; an
    indicator's settings are a tap away on its legend row. */
-@media (hover: none) and (max-width: 600px) {
+@media (hover: none) and (max-width: 600px), (hover: none) and (max-height: 500px) {
   .ind-inputs {
     display: none;
   }
@@ -4163,7 +4163,7 @@ body.resizing-sidebar {
 }
 
 /* On a phone, menus are sheets along the bottom edge, where the thumb is, rather than popovers by the finger. */
-@media (hover: none) and (max-width: 600px) {
+@media (hover: none) and (max-width: 600px), (hover: none) and (max-height: 500px) {
   .ctx-menu.ctx-sheet {
     top: auto;
     right: 0;
