@@ -119,6 +119,8 @@ const DEFAULT_SPACING = 6;
 const MARGIN_OVER_VOLUME = 0.22;
 const MARGIN_BOTTOM = 0.1;
 const COLLAPSED_SUB_H = 24;
+// Below this width (a phone held upright) price needs the room more: indicator panes are thinner, the scale tighter.
+const NARROW = 600;
 
 // Whether a script reads bars of this timeframe, as compiled in or asked for while running.
 const wantsIntrabars = (a: ActiveIndicator, timeframe: string) =>
@@ -1684,7 +1686,8 @@ export class Chart {
     ctx.font = FONT;
     const last = this.lastCandle();
     const sample = formatPrice(last ? last.close * 1.5 : 1000, this.precision);
-    this.axisW = Math.ceil(Math.max(44, ctx.measureText(sample).width) + 20);
+    const narrow = this.width < NARROW;
+    this.axisW = Math.ceil(Math.max(44, ctx.measureText(sample).width) + (narrow ? 12 : 20));
     this.plotW = Math.max(0, this.width - this.axisW);
     this.plotH = Math.max(0, this.height - TIME_AXIS_H);
     this.time.width = this.plotW;
@@ -1697,7 +1700,7 @@ export class Chart {
     }
     // A hidden indicator's pane folds down to its legend row; however many panes are shown, price keeps half the rest.
     const room = Math.max(0, this.plotH - (this.subs.length - shown) * COLLAPSED_SUB_H);
-    const subH = shown ? Math.min(160, Math.floor(room * 0.2), Math.floor((room * 0.5) / shown)) : 0;
+    const subH = shown ? Math.min(narrow ? 110 : 160, Math.floor(room * (narrow ? 0.13 : 0.2)), Math.floor((room * 0.5) / shown)) : 0;
     let top = room - subH * shown;
     this.main.top = 0;
     this.main.height = top;

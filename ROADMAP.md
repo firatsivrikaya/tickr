@@ -58,10 +58,11 @@ Agreed next steps, in order. Tick them off here as they land.
 - [x] **Hull MA:** TradingView truncates the fractional lengths (`int()`, not `round()`, matches its built-in exactly, per [72s' Adaptive HMA](https://www.tradingview.com/script/ls42zPSE-72s-Adaptive-Hull-Moving-Average/)), as tickr's `Hma` does.
 - [x] **Pine:** `matrix.*` (eigen for symmetric matrices only), and libraries: a saved `library()` script is what `import` resolves to by name, and is carried in the importing script's source to the worker and the server. tickr never fetches a library.
 
-- [ ] **Mobile** (an iPhone-sized screen, 2026-10-22: the price scale takes ~40% of the width, two oscillator panes
-  as much height as price, desktop font sizes, ~2 days of hourly bars in view):
-  - [ ] Narrow price scale on phones: smaller labels, compact numbers where they fit.
-  - [ ] Thin indicator panes by default on phones, price keeping most of the height; resizable, collapsible.
+- [ ] **Mobile** (an iPhone-sized screen, 2026-10-22: the price scale takes ~20% of the width, two oscillator panes
+  ~40% of the height, desktop font sizes, ~2 days of hourly bars in view):
+  - [x] Thinner indicator panes below 600 px wide (13% of the height each, at most 110 px, from 20% and 160 px):
+    two oscillators take ~26% of an iPhone's chart instead of ~40%. The price scale's padding is 12 px there.
+  - [ ] Resize panes by dragging the border between them (desktop too).
   - [ ] Compact legend: one line per indicator, collapsible.
   - [ ] Touch: check pinch zoom, two-finger pan, long-press crosshair and drawing by finger before changing them.
   - [ ] Bottom tabs for chart, watchlist and alerts, as phone apps do, in place of the side panel.
