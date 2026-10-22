@@ -3,7 +3,7 @@ import type { Drawing, Tool } from './chart/drawings';
 import { formatCrosshairTime } from './chart/format';
 import { LOCAL_ZONE, UTC_ZONE, zoneById, type TimeZone, type ZonePreference } from './chart/timeZone';
 import type { LegendAction } from './chart/legend';
-import type { CandleCache } from './data/candleCache';
+import { chartKey, PAGE_SIZE, type ChartData, type ChartRequest } from './data/chartData';
 import { indexEtf, indexInfo, indexNote, marketDay, marketZone } from './data/indices';
 import type { StocksFeed } from './data/stocks';
 import { parseSymbol } from './data/symbols';
@@ -35,7 +35,6 @@ import { summary } from './ui/strategySummary';
 
 const PHASES: Record<ExtendedQuote['label'], ExtendedPhase> = { 'Pre-market': 'pre', 'After hours': 'post', Overnight: 'overnight' };
 
-const PAGE_SIZE = 1000;
 // Enough bars of a longer interval to settle slow indicators on it, like a 200-bar EMA.
 const HIGHER_BARS = 500;
 const RETRY_MIN_MS = 2000;
@@ -49,8 +48,6 @@ const INTRABAR_PAGES = 20;
 const MAX_LIQUIDATIONS = 50_000;
 const SLOW_NOTICE_MS = 15_000;
 const RETRY_MAX_MS = 60_000;
-// A cached chart this recent was prefetched moments ago, so it is used as it is rather than fetched again.
-const JUST_FETCHED_MS = 10_000;
 const DAY_MS = 86_400_000;
 const COMPARE_COLORS = ['#f0883e', '#a78bfa', '#2fa4a9', '#e05fa0', '#f0b429', '#5b8def', '#33c48d'];
 
@@ -63,9 +60,7 @@ interface ErrorAction {
 
 export interface PaneHost {
   feed: AppFeed;
-  candles: CandleCache;
-  // The chart this key named when the page was last left, if it is no older than maxAge.
-  saved(key: string, maxAge: number): Promise<Candle[] | null>;
+  data: ChartData;
   stocks: StocksFeed;
   persist(): void;
   activate(pane: Pane): void;
@@ -131,12 +126,10 @@ export class Pane {
   private stopIntrabars = () => {};
   private intrabarsKey = '';
   private fundingSymbol = '';
-  private shown: string | null = null;
+  private shown: ChartRequest | null = null;
   private unsubscribeComparisons: (() => void)[] = [];
   private historyBusy = false;
   private historyDone = false;
-  // A chart from the last visit's storage isn't the source's word, so it mustn't pass as just fetched.
-  private fromStorage = false;
   private backfilling = false;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private retryDelay = RETRY_MIN_MS;
@@ -531,8 +524,8 @@ export class Pane {
   }
 
   destroy() {
-    if (this.shown && !this.replay.active && !this.fromStorage) {
-      this.host.candles.put(this.shown, this.chart.candlesSnapshot());
+    if (this.shown && !this.replay.active) {
+      this.host.data.keep(this.shown, this.chart.candlesSnapshot());
     }
     this.loadToken++;
     clearTimeout(this.retryTimer);
@@ -559,46 +552,18 @@ export class Pane {
     void this.load(true);
   }
 
-  private cacheKey(symbol = this.settings.symbol, interval = this.settings.interval) {
-    return `${symbol}|${interval}|${this.regularHours ? 'regular' : 'extended'}`;
+  private request(symbol = this.settings.symbol, interval = this.settings.interval): ChartRequest {
+    return { symbol, interval, regularHours: this.regularHours };
   }
 
-  private cacheAge(interval = this.settings.interval) {
-    return Math.min(intervalMs(interval) * 100, DAY_MS);
-  }
-
-  private fetchLatest(symbol: string, interval = this.settings.interval, background = false) {
-    const request = { limit: PAGE_SIZE, regularHours: this.regularHours, background };
-    const key = this.cacheKey(symbol, interval);
-    return this.host.candles.fetch(key, () => this.host.feed.fetchCandles(symbol, interval, request));
-  }
-
-  // Opening a chart can join a prefetch already on its way; if the source declined that one, ask again for real.
-  private async fetchOpened(symbol: string) {
-    try {
-      return await this.fetchLatest(symbol);
-    } catch (e) {
-      if (feedErrorKind(e) !== 'busy') {
-        throw e;
-      }
-      return this.fetchLatest(symbol);
-    }
-  }
-
-  async prefetch(symbol: string, interval = this.settings.interval) {
-    const key = this.cacheKey(symbol, interval);
-    if (key === this.shown || this.host.candles.has(key, this.cacheAge(interval))) {
-      return;
-    }
-    if (!(this.host.feed.supportsInterval?.(symbol, interval) ?? true)) {
-      return;
-    }
-    await this.fetchLatest(symbol, interval, true).catch(() => {});
+  prefetch(symbol: string, interval = this.settings.interval) {
+    const req = this.request(symbol, interval);
+    return this.shown && chartKey(this.shown) === chartKey(req) ? Promise.resolve() : this.host.data.prefetch(req);
   }
 
   async load(retrying = false) {
-    if (this.shown && !this.replay.active && !this.fromStorage) {
-      this.host.candles.put(this.shown, this.chart.candlesSnapshot());
+    if (this.shown && !this.replay.active) {
+      this.host.data.keep(this.shown, this.chart.candlesSnapshot());
     }
     this.shown = null;
     const token = ++this.loadToken;
@@ -670,28 +635,19 @@ export class Pane {
       setTimeout(() => this.showWaiting('slow'), SLOW_NOTICE_MS),
     ];
 
-    const key = this.cacheKey();
-    const cached = this.host.candles.get(key, this.cacheAge());
-    const opening = cached && Date.now() - cached.at < JUST_FETCHED_MS ? Promise.resolve(cached.candles) : this.fetchOpened(symbol);
-    let early = cached?.candles ?? null;
-    this.fromStorage = false;
-    if (!early) {
-      // Storage is quick but not guaranteed to be, so the chart saved on the last visit shows only if it comes first.
-      early = await Promise.race([this.host.saved(key, this.cacheAge()), opening.then(() => null, () => null)]);
-      if (token !== this.loadToken) {
-        return;
-      }
-      this.fromStorage = early !== null;
+    const opening = this.host.data.open(this.request());
+    const early = await opening.early;
+    if (token !== this.loadToken) {
+      return;
     }
     if (early) {
       this.show(early, token);
     }
     try {
-      const recent = await opening;
+      const recent = await opening.latest;
       if (token !== this.loadToken) {
         return;
       }
-      this.fromStorage = false;
       this.showWaiting(null);
       if (recent.length === 0) {
         throw new FeedError('not-found', 'No data returned for this symbol.');
@@ -708,7 +664,7 @@ export class Pane {
       }
       this.showWaiting(null);
       // A cached chart stays up; the live feed's first tick after the gap fetches what is missing.
-      if (this.shown === key) {
+      if (this.shown) {
         return this.subscribeLive();
       }
       const problem = market === 'us' || indexEtf(symbol) ? await this.host.stocks.problem() : null;
@@ -720,18 +676,18 @@ export class Pane {
   }
 
   // The chart as shown, for the next visit to open with.
-  openChart(): [string, Candle[]] | null {
+  openChart(): [ChartRequest, Candle[]] | null {
     if (!this.shown || this.replay.active) {
       return null;
     }
-    return [this.shown, this.chart.candlesSnapshot().slice(-PAGE_SIZE)];
+    return [this.shown, this.chart.candlesSnapshot()];
   }
 
   private show(candles: Candle[], token: number) {
     this.showWaiting(null);
     this.historyDone = false;
     this.chart.setData(candles, this.context());
-    this.shown = this.cacheKey();
+    this.shown = this.request();
     this.host.onTitle(this, candles[candles.length - 1]);
     this.renderStrategy(true);
     this.watchFootprint();

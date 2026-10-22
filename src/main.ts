@@ -22,8 +22,7 @@ import type { LegendAction } from './chart/legend';
 import { darkTheme, lightTheme } from './chart/theme';
 import { setFontFamily, SYSTEM_FONTS } from './chart/fonts';
 import type { ZonePreference } from './chart/timeZone';
-import { CandleCache } from './data/candleCache';
-import { readCharts, saveCharts } from './data/savedCharts';
+import { ChartData } from './data/chartData';
 import { createFeeds } from './data/feeds';
 import type { ScreenerMarket } from './data/screener';
 import { INDICES, indexEtf, indexInfo, indexSymbol } from './data/indices';
@@ -81,7 +80,7 @@ const $ = <T extends HTMLElement = HTMLElement>(sel: string) => {
 };
 
 const { feed, stocks } = createFeeds();
-const savedCharts = readCharts();
+const chartData = new ChartData(feed);
 const settings = loadSettings();
 const loadFailed = () => toast('Couldn’t open this', 'Check your connection, or reload the page if tickr was just updated.');
 let savedLayouts = loadLayouts();
@@ -145,11 +144,7 @@ const active = () => activePane ?? panes[0];
 
 const host: PaneHost = {
   feed,
-  candles: new CandleCache(),
-  saved: async (key, maxAge) => {
-    const chart = (await savedCharts).get(key);
-    return chart && Date.now() - chart.at <= maxAge ? chart.candles : null;
-  },
+  data: chartData,
   stocks,
   persist,
   activate: (pane) => activate(pane),
@@ -2390,11 +2385,7 @@ sidebarHandle.addEventListener('keydown', (e) => {
   e.preventDefault();
 });
 window.addEventListener('resize', applySidebarWidth);
-const saveOpenCharts = () => {
-  const at = Date.now();
-  const charts = panes.map((p) => p.openChart()).filter((c) => c !== null);
-  void saveCharts(new Map(charts.map(([key, candles]) => [key, { candles, at }])));
-};
+const saveOpenCharts = () => void chartData.save(panes.map((p) => p.openChart()).filter((c) => c !== null));
 // Storage writes started while a page unloads are dropped, so a reload or closed tab finds what was saved while the
 // page was still open: every little while, and when it goes into the background.
 setInterval(saveOpenCharts, SAVE_CHARTS_MS);

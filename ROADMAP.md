@@ -28,7 +28,9 @@ Agreed next steps, in order. Tick them off here as they land.
     (328 ms at 4× CPU), reopen with 10 indicators 522 → 496 ms.
   - [x] `DataFeed`: the extras (screener, footprint, book, liquidations, funding, news, events, derivatives) are
     `MarketExtras`, which `CompositeFeed` asks Binance and the stocks feed for directly; wrappers no longer forward them.
-  - [ ] Chart data path: memory, storage, freshness and fetching in one tested module instead of eight layers.
+  - [x] Chart data path: `ChartData` (`src/data/chartData.ts`) owns memory, storage, freshness, retries and
+    prefetching, with tests; only bars the source confirmed are held or saved as current. Reopen with 10 indicators
+    484 ms at 4× CPU, switches 9–16 ms.
   - [ ] `pane.ts`: one keyed-subscription helper for its ten overlay streams.
   - [ ] Pane events instead of relaying Chart's callbacks through `PaneHost` by hand.
   - [ ] Split `main.ts` (2.7k lines) by feature and `Chart.ts` (4.3k) into model, interaction and rendering.

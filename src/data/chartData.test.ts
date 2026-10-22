@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest';
+import type { CachedCandles } from './candleCache';
+import { ChartData, chartKey, type ChartRequest } from './chartData';
+import { FeedError, type Candle } from './types';
+
+const HOUR = 3_600_000;
+const NOW = 1_800_000_000_000;
+const req: ChartRequest = { symbol: 'BINANCE:BTCUSDT', interval: '1h', regularHours: false };
+const bars = (from: number, n: number, close = 1): Candle[] =>
+  Array.from({ length: n }, (_, i) => ({ time: from + i * HOUR, open: close, high: close, low: close, close, volume: 1 }));
+
+function setup(stored: Map<string, CachedCandles> = new Map()) {
+  const clock = { now: NOW };
+  const calls: { background?: boolean }[] = [];
+  let answer: () => Promise<Candle[]> = async () => bars(NOW - 10 * HOUR, 10, 2);
+  const feed = {
+    fetchCandles: (_s: string, _i: string, opts?: { background?: boolean }) => {
+      calls.push({ background: opts?.background });
+      return answer();
+    },
+  };
+  const saves: Map<string, CachedCandles>[] = [];
+  const storage = { read: async () => stored, save: async (m: Map<string, CachedCandles>) => void saves.push(m) };
+  const data = new ChartData(feed, storage, () => clock.now);
+  return { data, clock, calls, saves, answer: (fn: () => Promise<Candle[]>) => (answer = fn) };
+}
+
+describe('ChartData', () => {
+  it('opens a chart saved on the last visit at once, then the newest page', async () => {
+    const saved = bars(NOW - 20 * HOUR, 10);
+    const { data, answer } = setup(new Map([[chartKey(req), { candles: saved, at: NOW - HOUR }]]));
+    answer(() => new Promise(() => {}));
+    const { early } = data.open(req);
+    expect(await early).toBe(saved);
+  });
+
+  it('skips a saved chart older than a hundred bars', async () => {
+    const { data } = setup(new Map([[chartKey(req), { candles: bars(0, 10), at: NOW - 101 * HOUR }]]));
+    const { early, latest } = data.open(req);
+    expect(await early).toBeNull();
+    expect((await latest)[0].close).toBe(2);
+  });
+
+  it('never holds bars only storage vouched for, so a fixed source wins on the next switch', async () => {
+    const { data, calls, answer } = setup(new Map([[chartKey(req), { candles: bars(0, 10), at: NOW - HOUR }]]));
+    answer(() => Promise.reject(new FeedError('network', 'offline')));
+    const first = data.open(req);
+    expect(await first.early).not.toBeNull();
+    await expect(first.latest).rejects.toThrow();
+    data.keep(req, bars(0, 10));
+    answer(async () => bars(NOW - 10 * HOUR, 10, 2));
+    const second = data.open(req);
+    expect((await second.latest)[0].close).toBe(2);
+    expect(calls).toHaveLength(2);
+  });
+
+  it('switches back to a chart at once and uses a prefetch moments old as it is', async () => {
+    const { data, calls, clock } = setup();
+    await data.prefetch(req);
+    expect(calls).toEqual([{ background: true }]);
+    clock.now += 5_000;
+    const { early, latest } = data.open(req);
+    expect(await latest).toBe(await early);
+    expect(calls).toHaveLength(1);
+    clock.now += 60_000;
+    data.keep(req, bars(NOW - 10 * HOUR, 11, 3));
+    clock.now += 60_000;
+    const back = data.open(req);
+    expect((await back.early)?.length).toBe(11);
+    await back.latest;
+    expect(calls).toHaveLength(2);
+  });
+
+  it('asks again when the source declined a prefetch the chart joined', async () => {
+    const { data, calls, answer } = setup();
+    let declined = false;
+    answer(async () => {
+      if (!declined) {
+        declined = true;
+        throw new FeedError('busy', 'busy');
+      }
+      return bars(NOW - 10 * HOUR, 10, 2);
+    });
+    expect((await data.open(req).latest)[0].close).toBe(2);
+    expect(calls).toHaveLength(2);
+  });
+
+  it('saves confirmed charts as current and keeps an unconfirmed one as it was stored', async () => {
+    const other: ChartRequest = { ...req, symbol: 'BINANCE:ETHUSDT' };
+    const old = { candles: bars(0, 5), at: NOW - 2 * HOUR };
+    const { data, saves } = setup(new Map([[chartKey(other), old]]));
+    await data.open(req).latest;
+    await data.save([
+      [req, bars(NOW - 1500 * HOUR, 1500)],
+      [other, bars(0, 7)],
+    ]);
+    expect(saves[0].get(chartKey(req))).toEqual({ candles: bars(NOW - 1000 * HOUR, 1000), at: NOW });
+    expect(saves[0].get(chartKey(other))).toBe(old);
+  });
+});
