@@ -53,6 +53,8 @@ Before calling work done, run `npm run typecheck`, `npm test`, `npm run build` a
 
 ## Layout
 
+The design and each subsystem are described in `docs/architecture.md` and `docs/technical.md`; update them when a change alters what they say.
+
 ```
 src/
   chart/        Chart engine: Chart.ts (render + input), legend, scales, format, theme, drawings
