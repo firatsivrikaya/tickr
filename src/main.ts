@@ -42,13 +42,13 @@ import {
   type IndicatorAlert,
   type IndicatorInstance,
 } from './indicators/registry';
-import { LAYOUTS, MAX_PANES, areaName, layoutIcon, paneCount, planClose, planDrop, zoneAt, type DropZone } from './layouts';
-import { Pane, type PaneHost } from './pane';
+import { LAYOUTS, layoutIcon } from './layouts';
+import type { Pane, PaneHost } from './pane';
+import { PaneGrid } from './paneGrid';
 import {
   loadLayouts,
   loadSettings,
   loadTemplates,
-  paneSettings,
   saveDrawings,
   saveLayouts,
   saveSettings,
@@ -70,7 +70,7 @@ import { promptDialog } from './ui/prompt';
 import { $, press } from './ui/dom';
 import { Sidebar } from './ui/sidebar';
 import { DrawingTools, groupOf, SHORTCUTS, toolIcon, toolInfo, TOOLS } from './ui/drawingTools';
-import { SYMBOL_DRAG_TYPE, Watchlist } from './ui/watchlist';
+import { Watchlist } from './ui/watchlist';
 
 const { feed, stocks } = createFeeds();
 const chartData = new ChartData(feed);
@@ -124,12 +124,9 @@ async function openLinkedTicker(ticker: string) {
 }
 
 
-const panesEl = $('#panes');
 // On a phone the watchlist is a sheet over the chart, so its open state is per visit and never persisted.
 const phone = matchMedia('(max-width: 820px)');
-let panes: Pane[] = [];
-let activePane: Pane | null = null;
-const active = () => activePane ?? panes[0];
+const active = () => grid.active;
 const drawingTools = new DrawingTools({
   groupTools: () => settings.groupTools,
   select: (tool) => selectTool(tool),
@@ -142,7 +139,7 @@ const host: PaneHost = {
   data: chartData,
   stocks,
   persist,
-  activate: (pane) => activate(pane),
+  activate: (pane) => grid.activate(pane),
   onStatus: (pane) => {
     if (pane === active()) {
       renderStatus();
@@ -186,7 +183,7 @@ const host: PaneHost = {
   onDrawingsChange: (pane, drawings) => {
     saveDrawings(pane.symbol, drawings);
     followDrawings(pane.symbol, drawings);
-    for (const other of panes) {
+    for (const other of grid.panes) {
       if (other !== pane && other.symbol === pane.symbol) {
         other.chart.setDrawings(drawings);
       }
@@ -197,14 +194,14 @@ const host: PaneHost = {
     if (!scripts.loaded && usesScripts(pane.settings.indicators)) {
       void loadScripts();
     }
-    if (pane !== activePane) {
+    if (pane !== grid.activePane) {
       return;
     }
     refreshObjects();
     scheduleDataWindow();
   },
   onSelectionChange: (pane, id) => {
-    if (pane === activePane) {
+    if (pane === grid.activePane) {
       objectTree.current?.select(id);
     }
   },
@@ -216,7 +213,7 @@ const host: PaneHost = {
     }),
   onViewChange: (pane, from, to) => {
     if (settings.syncTime) {
-      for (const other of panes) {
+      for (const other of grid.panes) {
         if (other !== pane) {
           other.chart.showTimeRange(from, to);
         }
@@ -224,13 +221,13 @@ const host: PaneHost = {
     }
   },
   onCrosshair: (pane, time) => {
-    if (pane === activePane) {
+    if (pane === grid.activePane) {
       scheduleDataWindow();
     }
     if (!settings.syncCrosshair) {
       return;
     }
-    for (const other of panes) {
+    for (const other of grid.panes) {
       if (other !== pane) {
         other.chart.setSyncedTime(time);
       }
@@ -252,7 +249,7 @@ const host: PaneHost = {
   },
   connectStocks: () => void connectStocks.use((d) => d.open()),
   searchSymbol: (query) => search.open(selectSymbol, query),
-  closePane: (pane) => closePane(pane),
+  closePane: (pane) => grid.close(pane),
   onStrategy: (pane, open) => {
     const strategy = pane.strategyReport();
     if (!strategy) {
@@ -272,7 +269,7 @@ const host: PaneHost = {
   toast,
 };
 
-window.addEventListener('online', () => panes.forEach((p) => p.retryNow()));
+window.addEventListener('online', () => grid.panes.forEach((p) => p.retryNow()));
 
 function applySharedOptions(pane: Pane) {
   pane.chart.setTheme(settings.theme === 'dark' ? darkTheme : lightTheme);
@@ -300,34 +297,28 @@ function timeZoneRow(pane: Pane): MenuItem {
     pick: (zone) => {
       settings.timeZone = zone as ZonePreference;
       persist();
-      for (const p of panes) {
+      for (const p of grid.panes) {
         p.setTimeZone(settings.timeZone);
       }
     },
   };
 }
 
-function buildPanes() {
-  const count = paneCount(settings.layout);
-  const template = active()?.settings ?? settings.panes[0];
-  while (settings.panes.length < count) {
-    settings.panes.push(paneSettings(structuredClone(template)));
-  }
-  settings.panes.length = count;
-  while (panes.length > count) {
-    panes.pop()!.destroy();
-  }
-  for (let i = panes.length; i < count; i++) {
-    const pane = new Pane(panesEl, settings.panes[i], host);
-    applySharedOptions(pane);
-    panes.push(pane);
-    void pane.load();
-  }
-  arrangePanes();
-  activePane = null;
-  activate(panes[Math.min(settings.activePane, count - 1)]);
-  persist();
-}
+const grid = new PaneGrid({
+  settings,
+  host,
+  phone,
+  persist,
+  prepare: applySharedOptions,
+  onActivate: () => {
+    renderToolbar();
+    refreshObjects();
+    scheduleDataWindow();
+    paperPanel.current?.symbolChanged();
+    infoPanel.current?.update();
+  },
+  selectSymbol: (symbol) => selectSymbol(symbol),
+});
 
 const WARM_UP_DELAY_MS = 1500;
 const WARM_UP_LIMIT = 30;
@@ -359,27 +350,6 @@ function scheduleWarmUp() {
   }, WARM_UP_DELAY_MS);
 }
 
-function activate(pane: Pane) {
-  if (pane === activePane) {
-    return;
-  }
-  activePane = pane;
-  settings.activePane = panes.indexOf(pane);
-  persist();
-  for (const p of panes) {
-    p.root.classList.toggle('active', p === pane && panes.length > 1);
-    p.chart.setFocused(p === pane);
-    if (p !== pane) {
-      p.chart.setTool('cursor');
-    }
-  }
-  renderToolbar();
-  refreshObjects();
-  scheduleDataWindow();
-  paperPanel.current?.symbolChanged();
-  infoPanel.current?.update();
-}
-
 function applyWorkingSet(source: SavedLayout, layoutId: string | null) {
   settings.currentLayout = layoutId;
   settings.layout = source.layout;
@@ -389,10 +359,7 @@ function applyWorkingSet(source: SavedLayout, layoutId: string | null) {
   settings.syncInterval = source.syncInterval;
   settings.syncTime = source.syncTime;
   settings.panes = structuredClone(source.panes);
-  panes.forEach((p) => p.destroy());
-  panes = [];
-  activePane = null;
-  buildPanes();
+  grid.rebuild();
 }
 
 function openLayout(target: SavedLayout) {
@@ -456,138 +423,11 @@ function deleteLayout(target: SavedLayout) {
   });
 }
 
-function arrangePanes() {
-  panesEl.dataset.layout = settings.layout;
-  panesEl.classList.toggle('multi', panes.length > 1);
-  panesEl.style.gridTemplate = LAYOUTS[settings.layout].template;
-  panes.forEach((p, i) => (p.root.style.gridArea = areaName(i)));
-}
-
 const LAYOUT_ROWS: [string, Layout[]][] = [
   ['1 to 3', ['1', '2v', '2h', '3', '3r', '3t', '3b', '3v', '3h']],
   ['4 to 9', ['4', '5', '6', '7', '8', '9']],
   ['10 to 16', ['10', '11', '12', '13', '14', '15', '16']],
 ];
-
-const dropPreview = Object.assign(document.createElement('div'), { className: 'drop-preview', hidden: true });
-panesEl.parentElement!.append(dropPreview);
-let draggedSymbol: string | null = null;
-document.addEventListener('dragstart', (e) => {
-  draggedSymbol = (e.target as HTMLElement).closest<HTMLElement>('[data-symbol]')?.dataset.symbol ?? null;
-});
-document.addEventListener('dragend', () => {
-  draggedSymbol = null;
-  dropPreview.hidden = true;
-});
-
-function dropTarget(e: DragEvent): { index: number; zone: DropZone } | null {
-  const index = panes.findIndex((p) => p.root.contains(e.target as Node));
-  if (index < 0) {
-    return null;
-  }
-  const rect = panes[index].root.getBoundingClientRect();
-  const zone = zoneAt((e.clientX - rect.left) / rect.width, (e.clientY - rect.top) / rect.height);
-  return { index, zone: phone.matches || panes.length >= MAX_PANES ? 'center' : zone };
-}
-
-function showDropPreview({ index, zone }: { index: number; zone: DropZone }) {
-  const pane = panes[index].root.getBoundingClientRect();
-  const wrap = panesEl.getBoundingClientRect();
-  const half = { left: [0, 0, 0.5, 1], right: [0.5, 0, 0.5, 1], top: [0, 0, 1, 0.5], bottom: [0, 0.5, 1, 0.5], center: [0, 0, 1, 1] }[zone];
-  Object.assign(dropPreview.style, {
-    left: `${pane.left - wrap.left + half[0] * pane.width}px`,
-    top: `${pane.top - wrap.top + half[1] * pane.height}px`,
-    width: `${half[2] * pane.width}px`,
-    height: `${half[3] * pane.height}px`,
-  });
-  const ticker = draggedSymbol ? parseSymbol(draggedSymbol).ticker : 'Symbol';
-  dropPreview.textContent = zone === 'center' ? `Show ${ticker} here` : `New ${ticker} chart`;
-  dropPreview.hidden = false;
-}
-
-panesEl.addEventListener('dragover', (e) => {
-  if (!e.dataTransfer?.types.includes(SYMBOL_DRAG_TYPE)) {
-    return;
-  }
-  const target = dropTarget(e);
-  if (!target) {
-    return;
-  }
-  e.preventDefault();
-  e.dataTransfer.dropEffect = 'copy';
-  showDropPreview(target);
-});
-panesEl.addEventListener('dragleave', (e) => {
-  if (!panesEl.contains(e.relatedTarget as Node | null)) {
-    dropPreview.hidden = true;
-  }
-});
-panesEl.addEventListener('drop', (e) => {
-  const symbol = e.dataTransfer?.getData(SYMBOL_DRAG_TYPE);
-  const target = dropTarget(e);
-  dropPreview.hidden = true;
-  if (!symbol || !target) {
-    return;
-  }
-  e.preventDefault();
-  dropSymbol(symbol, target.index, target.zone);
-});
-
-function dropSymbol(symbol: string, index: number, zone: DropZone) {
-  const source = panes[index];
-  const plan = planDrop(settings.layout, index, zone);
-  if (!plan) {
-    activate(source);
-    selectSymbol(symbol);
-    return;
-  }
-  const fresh = new Pane(panesEl, paneSettings({ ...structuredClone(source.settings), symbol, comparisons: [] }), host);
-  applySharedOptions(fresh);
-  if (settings.syncSymbol) {
-    settings.syncSymbol = false;
-    toast('Symbol sync turned off', 'Each chart now keeps its own symbol.');
-  }
-  rearrange(plan.layout, plan.slots.map((slot) => (slot === 'new' ? fresh : panes[slot])), fresh);
-  void fresh.load();
-}
-
-function closePane(pane: Pane) {
-  const index = panes.indexOf(pane);
-  const plan = planClose(settings.layout, index);
-  if (!plan) {
-    return;
-  }
-  const before = { layout: settings.layout, order: [...panes] };
-  const closedSettings = structuredClone(pane.settings);
-  const wasActive = pane === active();
-  pane.destroy();
-  rearrange(plan.layout, plan.slots.map((slot) => before.order[slot as number]), wasActive ? undefined : active());
-  undoToast(`Closed ${parseSymbol(closedSettings.symbol).ticker} chart`, () => {
-    const survivors = before.order.filter((p) => p !== pane);
-    if (survivors.length !== panes.length || survivors.some((p) => !panes.includes(p))) {
-      return;
-    }
-    const restored = new Pane(panesEl, paneSettings(closedSettings), host);
-    applySharedOptions(restored);
-    void restored.load();
-    rearrange(before.layout, before.order.map((p) => (p === pane ? restored : p)), restored);
-  });
-}
-
-function rearrange(layout: Layout, order: Pane[], focus = order[0]) {
-  panes = order;
-  settings.panes = panes.map((p) => p.settings);
-  settings.layout = layout;
-  arrangePanes();
-  activePane = null;
-  activate(focus);
-  persist();
-}
-
-function setLayout(layout: Layout) {
-  settings.layout = layout;
-  buildPanes();
-}
 
 function renderStatus() {
   const pane = active();
@@ -710,7 +550,7 @@ function renderToolbar() {
 
 function selectSymbol(symbol: string) {
   if (settings.syncSymbol) {
-    for (const pane of panes) {
+    for (const pane of grid.panes) {
       pane.setSymbol(symbol);
     }
   } else {
@@ -728,7 +568,7 @@ const intervalsEl = $('#intervals');
 const byDuration = (a: Interval, b: Interval) => intervalMs(a) - intervalMs(b);
 
 function setPaneInterval(pane: Pane, interval: Interval) {
-  for (const p of settings.syncInterval ? panes : [pane]) {
+  for (const p of settings.syncInterval ? grid.panes : [pane]) {
     if (p.settings.interval !== interval) {
       p.setInterval(interval);
     }
@@ -962,7 +802,7 @@ $('#layout-btn').addEventListener('click', (e) => {
         choices: list.map((layout) => ({ value: layout, icon: layoutIcon(layout), title: LAYOUTS[layout].label })),
         selected: settings.layout,
         closes: true,
-        pick: (layout) => setLayout(layout as Layout),
+        pick: (layout) => grid.setLayout(layout as Layout),
       }),
     ),
     'separator',
@@ -973,7 +813,7 @@ $('#layout-btn').addEventListener('click', (e) => {
         settings.syncSymbol = !settings.syncSymbol;
         persist();
         if (settings.syncSymbol) {
-          for (const p of panes) {
+          for (const p of grid.panes) {
             if (p.symbol !== active().symbol) {
               p.setSymbol(active().symbol);
             }
@@ -987,7 +827,7 @@ $('#layout-btn').addEventListener('click', (e) => {
       action: () => {
         settings.syncCrosshair = !settings.syncCrosshair;
         persist();
-        for (const p of panes) {
+        for (const p of grid.panes) {
           p.chart.setSyncedTime(null);
         }
       },
@@ -1038,7 +878,7 @@ function applyTemplate(template: IndicatorTemplate) {
   const before = pane.settings.indicators;
   pane.setIndicators(template.indicators.map((i) => ({ ...structuredClone(i), uid: newId() })));
   undoToast(`Applied ${template.name}`, () => {
-    if (panes.includes(pane)) {
+    if (grid.panes.includes(pane)) {
       pane.setIndicators(before);
     }
   });
@@ -1076,7 +916,7 @@ const scriptEditor = lazy(async () => {
 
 // A saved or edited script replaces its definition, so every chart showing it is rebuilt.
 function rebuildScriptIndicators() {
-  for (const p of panes) {
+  for (const p of grid.panes) {
     p.setIndicators(p.settings.indicators);
   }
 }
@@ -1105,16 +945,16 @@ function openIndicators() {
 
 function deleteScript(script: UserScript) {
   const id = scriptIndicatorId(script.id);
-  const before = panes.map((p) => [p, p.settings.indicators] as const);
+  const before = grid.panes.map((p) => [p, p.settings.indicators] as const);
   scripts.remove(script.id);
-  for (const p of panes) {
+  for (const p of grid.panes) {
     p.setIndicators(p.settings.indicators.filter((i) => i.id !== id));
   }
   indicators.current?.refresh();
   undoToast(`Deleted script ${script.name}`, () =>
     void scripts.restore(script).then(() => {
       for (const [p, list] of before) {
-        if (panes.includes(p)) {
+        if (grid.panes.includes(p)) {
           p.setIndicators(list);
         }
       }
@@ -1162,7 +1002,7 @@ const indicators = lazy(async () => {
       set: (on) => {
         settings.volume = on;
         persist();
-        for (const p of panes) {
+        for (const p of grid.panes) {
           p.chart.setVolumeVisible(on);
         }
       },
@@ -1256,7 +1096,7 @@ function removeIndicators(pane: Pane, uids: string[]) {
   const title = removed.length === 1 ? `Removed ${indicatorName(pane, removed[0].uid)}` : `Removed ${removed.length} indicators`;
   pane.setIndicators(before.filter((i) => !uids.includes(i.uid)));
   undoToast(title, () => {
-    if (!panes.includes(pane)) {
+    if (!grid.panes.includes(pane)) {
       return;
     }
     const current = pane.settings.indicators;
@@ -1270,7 +1110,7 @@ function removeIndicators(pane: Pane, uids: string[]) {
 function removeComparison(pane: Pane, id: string) {
   pane.removeComparison(id);
   undoToast(`Removed ${parseSymbol(id).ticker} comparison`, () => {
-    if (panes.includes(pane)) {
+    if (grid.panes.includes(pane)) {
       pane.addComparison(id);
     }
   });
@@ -1283,7 +1123,7 @@ function clearDrawings(pane: Pane) {
   }
   pane.chart.clearDrawings();
   undoToast(`Removed ${count} drawing${count === 1 ? '' : 's'}`, () => {
-    if (panes.includes(pane) && !pane.chart.hasDrawings()) {
+    if (grid.panes.includes(pane) && !pane.chart.hasDrawings()) {
       pane.chart.undo();
     }
   });
@@ -1444,7 +1284,7 @@ $('#market').addEventListener('click', () => {
 
 const magnetEl = $('#magnet');
 function applyMagnet() {
-  for (const p of panes) {
+  for (const p of grid.panes) {
     p.chart.setMagnet(settings.magnet);
   }
   press(magnetEl, settings.magnet);
@@ -1461,7 +1301,7 @@ $('#redo').addEventListener('click', () => active().chart.redo());
 function setDrawingsVisible(on: boolean) {
   settings.drawingsHidden = !on;
   persist();
-  for (const p of panes) {
+  for (const p of grid.panes) {
     p.chart.setDrawingsVisible(on);
   }
   const toggle = $('#drawings-toggle');
@@ -1479,7 +1319,7 @@ function restyle(pane: Pane, id: string, patch: DrawingStyle) {
   pane.chart.updateDrawing(id, (d) => ({ ...d, style: { ...d.style, ...patch } }));
   settings.drawingStyles = { ...settings.drawingStyles, [current.kind]: { ...settings.drawingStyles[current.kind], ...patch } };
   persist();
-  for (const p of panes) {
+  for (const p of grid.panes) {
     p.chart.setDrawingDefaults(settings.drawingStyles);
   }
 }
@@ -1597,12 +1437,12 @@ function applyFont() {
   const inter = settings.typeface === 'inter';
   document.documentElement.dataset.font = settings.typeface;
   setFontFamily(inter ? `Inter, ${SYSTEM_FONTS}` : SYSTEM_FONTS);
-  for (const p of panes) {
+  for (const p of grid.panes) {
     p.chart.refreshFonts();
   }
   // Canvases draw with whatever is loaded; once Inter arrives they're drawn again with it.
   if (inter) {
-    void document.fonts?.load('11px Inter').then(() => panes.forEach((p) => p.chart.refreshFonts()), () => {});
+    void document.fonts?.load('11px Inter').then(() => grid.panes.forEach((p) => p.chart.refreshFonts()), () => {});
   }
 }
 
@@ -1627,7 +1467,7 @@ const fontItem = (): MenuItem => ({
 
 function applyTheme() {
   document.documentElement.dataset.theme = settings.theme;
-  for (const p of panes) {
+  for (const p of grid.panes) {
     p.chart.setTheme(settings.theme === 'dark' ? darkTheme : lightTheme);
   }
 }
@@ -1868,7 +1708,7 @@ function scheduleDataWindow() {
   }
   dataWindowFrame = requestAnimationFrame(() => {
     dataWindowFrame = 0;
-    const pane = activePane;
+    const pane = grid.activePane;
     if (pane) {
       dataWindow.current?.render(parseSymbol(pane.symbol).ticker, pane.chart.dataWindow());
     }
@@ -1877,7 +1717,7 @@ function scheduleDataWindow() {
 
 function refreshObjects() {
   const tree = objectTree.current;
-  const pane = activePane;
+  const pane = grid.activePane;
   if (!tree || !pane) {
     return;
   }
@@ -1953,7 +1793,7 @@ function tradeLines(symbol: string): TradeLine[] {
 }
 
 function syncTradeLines() {
-  for (const p of panes) {
+  for (const p of grid.panes) {
     p.chart.setTradeLines(tradeLines(p.symbol));
   }
 }
@@ -2016,7 +1856,7 @@ const alertsPanel = lazy(
 );
 
 function syncAlertLines() {
-  for (const p of panes) {
+  for (const p of grid.panes) {
     p.chart.setAlertLines(host.alertLines(p.symbol));
     p.chart.setAlertBells(alertBells(p.symbol));
   }
@@ -2157,7 +1997,7 @@ for (const tab of document.querySelectorAll<HTMLElement>('.side-tabs [data-pane]
 
 const sidebar = new Sidebar(settings, persist, phone);
 
-const saveOpenCharts = () => void chartData.save(panes.map((p) => p.openChart()).filter((c) => c !== null));
+const saveOpenCharts = () => void chartData.save(grid.panes.map((p) => p.openChart()).filter((c) => c !== null));
 // Storage writes started while a page unloads are dropped, so a reload or closed tab finds what was saved while the
 // page was still open: every little while, and when it goes into the background.
 setInterval(saveOpenCharts, SAVE_CHARTS_MS);
@@ -2237,7 +2077,7 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
     action: () => {
       settings.countdown = !settings.countdown;
       persist();
-      for (const p of panes) {
+      for (const p of grid.panes) {
         p.setCountdown(settings.countdown);
       }
     },
@@ -2249,7 +2089,7 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
       action: () => {
         settings.orderBook = !settings.orderBook;
         persist();
-        for (const p of panes) {
+        for (const p of grid.panes) {
           p.setOrderBookShown(settings.orderBook);
         }
       },
@@ -2262,7 +2102,7 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
       action: () => {
         settings.liquidations = !settings.liquidations;
         persist();
-        for (const p of panes) {
+        for (const p of grid.panes) {
           p.setLiquidationsShown(settings.liquidations);
         }
       },
@@ -2275,15 +2115,15 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
       action: () => {
         settings.events = !settings.events;
         persist();
-        for (const p of panes) {
+        for (const p of grid.panes) {
           p.setEventsShown(settings.events);
         }
       },
     });
   }
   items.push(fontItem());
-  if (panes.length > 1) {
-    items.push({ label: 'Close chart', action: () => closePane(pane) });
+  if (grid.panes.length > 1) {
+    items.push({ label: 'Close chart', action: () => grid.close(pane) });
   }
   items.push({ label: 'Command palette…', hint: 'Ctrl+K', action: () => void palette.use((p) => p.open()) });
   items.push({ label: 'Keyboard shortcuts', hint: '?', action: () => shortcutsEl.showModal() });
@@ -2352,7 +2192,7 @@ function paletteCommands(query: string): Command[] {
   }
   for (const [, list] of LAYOUT_ROWS) {
     for (const layout of list) {
-      add('Layout', LAYOUTS[layout].label, () => setLayout(layout));
+      add('Layout', LAYOUTS[layout].label, () => grid.setLayout(layout));
     }
   }
   const tab = (name: string, pane: string) =>
@@ -2467,7 +2307,7 @@ window.addEventListener('keydown', (e) => {
 document.documentElement.dataset.theme = settings.theme;
 sidebar.apply();
 applyFont();
-buildPanes();
+grid.build();
 if (linkedSymbol && !linkedSymbol.includes(':')) {
   void openLinkedTicker(linkedSymbol);
 }
@@ -2478,7 +2318,7 @@ void listAlerts.start();
 const paperStarted = paperClient.start();
 // Registered up front, not only for push, so the browser offers to install tickr as an app.
 void navigator.serviceWorker?.register('/sw.js').catch(() => {});
-if (panes.some((p) => usesScripts(p.settings.indicators))) {
+if (grid.panes.some((p) => usesScripts(p.settings.indicators))) {
   void loadScripts();
 }
 void Promise.all([alertsStarted, paperStarted]).then(finishRestore);
