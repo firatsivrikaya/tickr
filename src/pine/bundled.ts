@@ -1,5 +1,4 @@
 import type { IndicatorGroup } from '../indicators/registry.ts';
-import { bundleLibraries } from './link.ts';
 import alphatrend from './bundled/alphatrend.pine?raw';
 import chandelier from './bundled/chandelier.pine?raw';
 import cipherB from './bundled/cipher-b.pine?raw';
@@ -10,11 +9,8 @@ import halftrend from './bundled/halftrend.pine?raw';
 import hullSuite from './bundled/hull-suite.pine?raw';
 import kalmanTrend from './bundled/kalman-trend.pine?raw';
 import hpotterKama from './bundled/kama-hpotter.pine?raw';
-import kernelFunctions from './bundled/kernel-functions.pine?raw';
 import liquiditySwings from './bundled/liquidity-swings.pine?raw';
-import lorentzian from './bundled/lorentzian.pine?raw';
 import mavilimw from './bundled/mavilimw.pine?raw';
-import mlExtensions from './bundled/ml-extensions.pine?raw';
 import nadarayaWatson from './bundled/nadaraya-watson.pine?raw';
 import ott from './bundled/ott.pine?raw';
 import pivotSupertrend from './bundled/pivot-supertrend.pine?raw';
@@ -298,15 +294,6 @@ export const BUNDLED_SCRIPTS: BundledScript[] = [
     about: 'NNFX toolkit: a baseline with a Keltner zone, a continuation SSL and an exit SSL, with signals.',
     group: 'Trend & bands',
     source: sslHybrid,
-  },
-  {
-    id: 'lorentzian',
-    name: 'Machine Learning: Lorentzian Classification',
-    legend: 'Lorentzian Classification',
-    author: 'jdehorty',
-    about: 'Nearest-neighbour classifier with Lorentzian distance over RSI, WaveTrend, CCI and ADX; buy and sell signals with a kernel trend line.',
-    group: 'Levels & signals',
-    source: bundleLibraries(lorentzian, [mlExtensions, kernelFunctions]),
   },
   {
     id: 'liquidityswings',
