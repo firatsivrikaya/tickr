@@ -72,8 +72,9 @@ Agreed next steps, in order. Tick them off here as they land.
     catalog is in reach; settings are a tap away on the legend row.
   - [x] Touch checked (iPhone emulation, 2026-10-22): pinch zoom, one-finger pan, long-press crosshair, double-tap
     reset and drawing by finger all work.
-  - [ ] Menus as bottom sheets: "…" (33 items, 20 chart types inline) and the long-press menu (29) are desktop
-    length; chart types under one "Chart type" row, ~5 contextual actions plus More… on long-press.
+  - [x] Menus as bottom sheets on phones, a submenu as a sheet over its parent with Back. "…" is 8 rows, from 33
+    (chart types and export under one row each); the long-press menu is what's under the finger plus "Chart
+    settings ›", 5 rows on a price, from 29. Desktop menus are unchanged.
   - [ ] Touch modes: a chip with Cancel while a drawing tool is armed, a short-lived Undo after a drawing, the
     crosshair staying after lift-off, and the drawing point offset above the finger.
   - [ ] iOS details: `viewport-fit=cover` with safe-area insets, inputs at 16 px (iOS zooms the page on smaller

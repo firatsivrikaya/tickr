@@ -126,6 +126,8 @@ async function openLinkedTicker(ticker: string) {
 
 // On a phone the watchlist is a sheet over the chart, so its open state is per visit and never persisted.
 const phone = matchMedia('(max-width: 820px)');
+// A phone held upright: menus are bottom sheets there, so they keep to the few items that matter at hand.
+const handheld = matchMedia('(hover: none) and (max-width: 600px)');
 const active = () => grid.active;
 const drawingTools = new DrawingTools({
   groupTools: () => settings.groupTools,
@@ -1042,20 +1044,22 @@ $('#more-btn').addEventListener('click', (e) => {
   const pane = active();
   showContextMenu(r.right, r.bottom + 4, [
     { label: 'Draw…', action: () => drawingTools.openSheet() },
-    'separator',
-    ...[...chartTypeEl.options].map((o) => ({
-      label: o.text,
-      checked: pane.settings.chartType === o.value,
-      action: () => {
-        pane.setChartType(o.value as ChartType);
-        chartTypeEl.value = o.value;
-      },
-    })),
+    {
+      label: `Chart type: ${chartTypeEl.selectedOptions[0]?.text ?? ''}`,
+      submenu: () =>
+        [...chartTypeEl.options].map((o) => ({
+          label: o.text,
+          checked: pane.settings.chartType === o.value,
+          action: () => {
+            pane.setChartType(o.value as ChartType);
+            chartTypeEl.value = o.value;
+          },
+        })),
+    },
     'separator',
     { label: 'Compare symbol…', action: () => $('#compare-btn').click() },
     { label: 'Bar replay', checked: pane.replay.active, action: () => pane.toggleReplay() },
-    'separator',
-    ...exportItems(),
+    { label: 'Export and backup', submenu: exportItems },
     'separator',
     { label: 'Dark theme', checked: settings.theme === 'dark', action: () => $('#theme-btn').click() },
     timeZoneRow(pane),
@@ -1916,31 +1920,35 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
     }
     items.push({ label: `Copy price ${text}`, action: () => copyText(text.replace(/,/g, '')) }, 'separator');
   }
-  items.push({ label: 'Indicators…', hint: '/', action: () => openIndicators() });
-  items.push({ label: 'Seasonals…', action: () => openSeasonals(pane) });
-  items.push(timeZoneRow(pane));
+  // The chart's general settings, after what is under the pointer; on a phone they fold into one row.
+  const general: MenuItem[] = [];
+  general.push({ label: 'Indicators…', hint: '/', action: () => openIndicators() });
+  general.push({ label: 'Seasonals…', action: () => openSeasonals(pane) });
+  general.push(timeZoneRow(pane));
   if (pane.extendedHoursApplies) {
     const on = pane.settings.showExtendedHours;
-    items.push({ label: 'Extended hours', checked: on, action: () => pane.setExtendedHours(!on) });
+    general.push({ label: 'Extended hours', checked: on, action: () => pane.setExtendedHours(!on) });
   }
-  items.push(settingItem('Countdown to bar close', 'countdown', (p, on) => p.setCountdown(on)));
+  general.push(settingItem('Countdown to bar close', 'countdown', (p, on) => p.setCountdown(on)));
   if (parseSymbol(pane.symbol).market === 'crypto') {
-    items.push(settingItem('Order book heatmap', 'orderBook', (p, on) => p.setOrderBookShown(on)));
+    general.push(settingItem('Order book heatmap', 'orderBook', (p, on) => p.setOrderBookShown(on)));
   }
   if (isPerpetual(parseSymbol(pane.symbol).ticker)) {
-    items.push(settingItem('Liquidations', 'liquidations', (p, on) => p.setLiquidationsShown(on)));
+    general.push(settingItem('Liquidations', 'liquidations', (p, on) => p.setLiquidationsShown(on)));
   }
   if (parseSymbol(pane.symbol).market === 'us') {
-    items.push(settingItem('Earnings, dividends and splits', 'events', (p, on) => p.setEventsShown(on)));
+    general.push(settingItem('Earnings, dividends and splits', 'events', (p, on) => p.setEventsShown(on)));
   }
-  items.push(fontItem());
+  general.push(fontItem());
   if (grid.panes.length > 1) {
-    items.push({ label: 'Close chart', action: () => grid.close(pane) });
+    general.push({ label: 'Close chart', action: () => grid.close(pane) });
   }
-  items.push({ label: 'Command palette…', hint: 'Ctrl+K', action: () => void palette.use((p) => p.open()) });
-  items.push({ label: 'Keyboard shortcuts', hint: '?', action: () => shortcutsEl.showModal() });
-  items.push(...installItems());
-  items.push(
+  general.push({ label: 'Command palette…', hint: 'Ctrl+K', action: () => void palette.use((p) => p.open()) });
+  if (!handheld.matches) {
+    general.push({ label: 'Keyboard shortcuts', hint: '?', action: () => shortcutsEl.showModal() });
+  }
+  general.push(...installItems());
+  general.push(
     'separator',
     watchlist.menuFor(pane.symbol),
     watchlist.flagMenu(pane.symbol),
@@ -1964,6 +1972,11 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
       action: () => removeIndicators(pane, pane.settings.indicators.map((i) => i.uid)),
     },
   );
+  if (handheld.matches) {
+    items.push({ label: 'Chart settings', submenu: () => general });
+  } else {
+    items.push(...general);
+  }
   showContextMenu(info.clientX, info.clientY, items);
 }
 

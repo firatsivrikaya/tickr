@@ -151,10 +151,17 @@ function build(items: MenuItem[], onSub: (button: HTMLButtonElement, items: () =
   return el;
 }
 
+// On a phone a menu is a sheet along the bottom edge, in reach of the thumb, and a submenu a sheet over its parent.
+const handheld = () => matchMedia('(hover: none) and (max-width: 600px)').matches;
+
 // A menu that would run off the bottom opens upwards from the pointer; a submenu that would run off the right opens
 // on the left of its parent, and slides up to stay on screen.
 function place(el: HTMLElement, x: number, y: number, flipX?: number) {
   document.body.appendChild(el);
+  if (handheld()) {
+    el.classList.add('ctx-sheet');
+    return;
+  }
   const { width, height } = el.getBoundingClientRect();
   const left = x + width > window.innerWidth - 4 && flipX !== undefined ? flipX - width : x;
   const below = y + height <= window.innerHeight - 4;
@@ -171,11 +178,19 @@ function openSub(button: HTMLButtonElement, items: () => MenuItem[]) {
   closeSub();
   const el = build(items(), () => {});
   el.classList.add('ctx-sub');
+  if (handheld() && menu) {
+    const back = Object.assign(document.createElement('button'), { className: 'ctx-back', textContent: '‹ Back' });
+    back.addEventListener('click', closeSub);
+    el.prepend(back);
+    el.style.minHeight = `${menu.getBoundingClientRect().height}px`;
+  }
   const r = button.getBoundingClientRect();
   place(el, r.right - 2, r.top - 5, r.left + 2);
   button.setAttribute('aria-expanded', 'true');
   sub = { el, from: button };
-  el.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true });
+  if (!handheld()) {
+    el.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true });
+  }
 }
 
 export function showContextMenu(x: number, y: number, items: MenuItem[]) {
@@ -183,7 +198,10 @@ export function showContextMenu(x: number, y: number, items: MenuItem[]) {
   restoreFocus = document.activeElement as HTMLElement | null;
   menu = build(items, openSub);
   place(menu, x, y);
-  menu.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true });
+  // Keyboard users start on the first item; on a touchscreen that would only look like a selection.
+  if (!handheld()) {
+    menu.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true });
+  }
 
   window.addEventListener('pointerdown', onOutside, true);
   window.addEventListener('keydown', onKey, true);

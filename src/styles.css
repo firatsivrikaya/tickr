@@ -4161,3 +4161,22 @@ body.resizing-sidebar {
     width: auto;
   }
 }
+
+/* On a phone, menus are sheets along the bottom edge, where the thumb is, rather than popovers by the finger. */
+@media (hover: none) and (max-width: 600px) {
+  .ctx-menu.ctx-sheet {
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    min-width: 0;
+    max-height: 72vh;
+    padding-bottom: calc(6px + env(safe-area-inset-bottom));
+    border-radius: 14px 14px 0 0;
+    box-shadow: 0 -8px 32px rgb(0 0 0 / 0.18);
+  }
+  .ctx-menu .ctx-back {
+    color: var(--accent);
+    font-weight: 600;
+  }
+}
