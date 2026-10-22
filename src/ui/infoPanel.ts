@@ -4,6 +4,7 @@ import { parseSymbol } from '../data/symbols';
 import type { NewsStory, Ticker } from '../data/types';
 import { escapeHtml } from './html';
 import { formatUsd } from './screenerQuery';
+import { read, write } from '../store';
 
 export interface InfoPanelOptions {
   symbol(): string;
@@ -21,13 +22,6 @@ const VIEW_KEY = 'tickr:info:view';
 // A shown list is fetched again once it's this old; the server shares one fetch across tabs for about as long.
 const NEWS_FRESH_MS = 120_000;
 
-function savedView(): View {
-  try {
-    return localStorage.getItem(VIEW_KEY) === 'news' ? 'news' : 'overview';
-  } catch {
-    return 'overview';
-  }
-}
 
 function ago(t: number, now = Date.now()) {
   const m = Math.max(0, Math.round((now - t) / 60_000));
@@ -62,7 +56,7 @@ export class InfoPanel {
   private readonly opts: InfoPanelOptions;
   private readonly cache = new Map<string, State>();
   private readonly news = new Map<string, NewsState>();
-  private view: View = savedView();
+  private view: View = read(VIEW_KEY) === 'news' ? 'news' : 'overview';
   private shownNews: NewsState | null = null;
   private symbol = '';
   private price: number | undefined;
@@ -84,9 +78,7 @@ export class InfoPanel {
         return;
       }
       this.view = view;
-      try {
-        localStorage.setItem(VIEW_KEY, view);
-      } catch {}
+      write(VIEW_KEY, view);
       this.shownNews = null;
       this.update();
     });

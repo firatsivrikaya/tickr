@@ -7,6 +7,7 @@ import { showContextMenu, type MenuItem } from './contextMenu';
 import { applyQuery, formatUsd, type ScreenerQuery, type ScreenerSortKey } from './screenerQuery';
 import { escapeHtml } from './html';
 import { RuleEditor } from './ruleEditor';
+import { read, write } from '../store';
 import {
   barsFor,
   describeRule,
@@ -89,28 +90,22 @@ const DEFAULTS: Prefs = {
 };
 
 function loadPrefs(): Prefs {
-  try {
-    const saved = JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') as Partial<Prefs>;
-    return {
-      ...DEFAULTS,
-      market: saved.market === 'us' || saved.market === 'perps' ? saved.market : 'crypto',
-      quote: typeof saved.quote === 'string' && QUOTES.includes(saved.quote) ? saved.quote : DEFAULTS.quote,
-      list: typeof saved.list === 'string' && US_LISTS.some(([l]) => l === saved.list) ? saved.list : DEFAULTS.list,
-      minVolume: typeof saved.minVolume === 'number' && saved.minVolume >= 0 ? saved.minVolume : DEFAULTS.minVolume,
-      sort: saved.sort && SORT_KEYS.includes(saved.sort) ? saved.sort : DEFAULTS.sort,
-      dir: saved.dir === 1 ? 1 : -1,
-      rules: Array.isArray(saved.rules) ? saved.rules.flatMap((r) => readRule(r) ?? []) : [],
-      ruleInterval: isInterval(saved.ruleInterval) && RULE_INTERVALS.includes(saved.ruleInterval) ? saved.ruleInterval : DEFAULTS.ruleInterval,
-    };
-  } catch {
-    return { ...DEFAULTS };
-  }
+  const saved = read<Partial<Prefs>>(PREFS_KEY) ?? {};
+  return {
+    ...DEFAULTS,
+    market: saved.market === 'us' || saved.market === 'perps' ? saved.market : 'crypto',
+    quote: typeof saved.quote === 'string' && QUOTES.includes(saved.quote) ? saved.quote : DEFAULTS.quote,
+    list: typeof saved.list === 'string' && US_LISTS.some(([l]) => l === saved.list) ? saved.list : DEFAULTS.list,
+    minVolume: typeof saved.minVolume === 'number' && saved.minVolume >= 0 ? saved.minVolume : DEFAULTS.minVolume,
+    sort: saved.sort && SORT_KEYS.includes(saved.sort) ? saved.sort : DEFAULTS.sort,
+    dir: saved.dir === 1 ? 1 : -1,
+    rules: Array.isArray(saved.rules) ? saved.rules.flatMap((r) => readRule(r) ?? []) : [],
+    ruleInterval: isInterval(saved.ruleInterval) && RULE_INTERVALS.includes(saved.ruleInterval) ? saved.ruleInterval : DEFAULTS.ruleInterval,
+  };
 }
 
 function savePrefs({ text: _, ...prefs }: Prefs) {
-  try {
-    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
-  } catch {}
+  write(PREFS_KEY, prefs);
 }
 
 const dayFormats = new Map<string, Intl.DateTimeFormat>();

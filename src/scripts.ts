@@ -3,6 +3,7 @@ import { hashScript } from '../shared/scripts';
 import { registerIndicator, unregisterIndicator } from './indicators/registry';
 import type { BundledScript } from './pine/bundled.ts';
 import type { PineError } from './pine/index.ts';
+import { read, write } from './store';
 
 export interface UserScript {
   id: string;
@@ -15,27 +16,17 @@ const KEY = 'tickr:scripts:v1';
 
 export const scriptIndicatorId = (id: string) => `script:${id}`;
 
-function read(): UserScript[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(KEY) ?? '[]') as unknown;
-    return Array.isArray(raw)
-      ? raw.filter((s): s is UserScript => typeof s?.id === 'string' && typeof s.name === 'string' && typeof s.source === 'string')
-      : [];
-  } catch {
-    return [];
-  }
-}
-
-function write(scripts: UserScript[]) {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(scripts));
-  } catch {}
+function readScripts(): UserScript[] {
+  const raw = read<unknown>(KEY);
+  return Array.isArray(raw)
+    ? raw.filter((s): s is UserScript => typeof s?.id === 'string' && typeof s.name === 'string' && typeof s.source === 'string')
+    : [];
 }
 
 // The user's Pine-compatible scripts and the community scripts bundled with tickr, each registered as an indicator
 // once compiled. The engine and the bundled sources load after startup, never delaying the first chart.
 export class ScriptLibrary {
-  scripts: UserScript[] = read();
+  scripts: UserScript[] = readScripts();
   private bundled: BundledScript[] = [];
   private readonly errors = new Map<string, PineError[]>();
   private engine: Promise<typeof import('./pine/index.ts')> | null = null;
@@ -81,7 +72,7 @@ export class ScriptLibrary {
   async save(draft: { id?: string; name: string; source: string }) {
     const script: UserScript = { id: draft.id ?? newId(), name: draft.name, source: draft.source, updated: Date.now() };
     this.scripts = [...this.scripts.filter((s) => s.id !== script.id), script];
-    write(this.scripts);
+    write(KEY, this.scripts);
     await this.register(script);
     return script;
   }
@@ -89,7 +80,7 @@ export class ScriptLibrary {
   remove(id: string) {
     const script = this.get(id);
     this.scripts = this.scripts.filter((s) => s.id !== id);
-    write(this.scripts);
+    write(KEY, this.scripts);
     this.errors.delete(id);
     unregisterIndicator(scriptIndicatorId(id));
     return script;
@@ -100,7 +91,7 @@ export class ScriptLibrary {
       return;
     }
     this.scripts = [...this.scripts, script];
-    write(this.scripts);
+    write(KEY, this.scripts);
     await this.register(script);
   }
 

@@ -62,7 +62,8 @@ src/
   pane.ts       One chart pane: data loading, live updates, history, comparisons, replay
   store.ts      localStorage persistence and settings migrations
   main.ts       App shell: layout of panes, toolbar, dialogs, watchlist and alerts acting on the active pane
-shared/         Wire types shared by the browser and the server
+shared/         Wire types shared by the browser and the server (the server also runs src/'s data, indicator, Pine and
+                alert code directly, so alerts match the chart; that code can't touch the DOM)
 server/         Stocks API (Alpaca client, streaming hub), alert service + Web Push, HTTP routes, production server
 public/sw.js    Service worker that shows push notifications for fired alerts
 ```
@@ -84,6 +85,6 @@ public/sw.js    Service worker that shows push notifications for fired alerts
 - **Server code** (`server/`) runs on Node's built-in TypeScript support with no build step, so use erasable syntax only (no parameter properties or enums) and import with explicit `.ts` extensions. API keys stay on the server and never reach the browser.
 - **Alerts:** the pure logic lives in `shared/alerts.ts` and runs in both places. When `/api/alerts` is reachable the server is the source of truth and the only evaluator; the browser evaluates locally only on a static deploy without the server, so an alert never fires twice. Server state (alerts, log, VAPID keys, push subscriptions) is JSON under `data/` (`TICKR_DATA_DIR`), which git ignores.
 - **Drawings** are stored in time/price space, never in bar indices or pixels, so they survive history loads, zoom and timeframe changes.
-- **Storage:** wrap every `localStorage` access in try/catch. The app must work when storage is unavailable.
+- **Storage:** reach `localStorage` through `read`/`write` in `store.ts`, which catch its failures. The app must work when storage is unavailable.
 - **Rendering:** request repaints through `invalidate()`. Don't call `render()` directly, except on resize, where the canvas is cleared and must be repainted synchronously.
 - Commit only when asked.

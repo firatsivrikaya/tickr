@@ -9,7 +9,7 @@ import {
   type IndicatorDef,
   type IndicatorInstance,
 } from '../indicators/registry';
-import type { IndicatorTemplate } from '../store';
+import { read, write, type IndicatorTemplate } from '../store';
 import { escapeHtml } from './html';
 
 export interface IndicatorDialogOptions {
@@ -35,20 +35,13 @@ export interface IndicatorDialogOptions {
 
 const FOLD_KEY = 'tickr:indicators:on-chart-folded';
 
-function savedFold() {
-  try {
-    return localStorage.getItem(FOLD_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
 
 export class IndicatorDialog {
   private readonly input: HTMLInputElement;
   private readonly activeEl: HTMLElement;
   private readonly catalogEl: HTMLElement;
   // The indicators on the chart, with their inputs, folded down to a heading.
-  private folded = savedFold();
+  private folded = !!read(FOLD_KEY);
 
   constructor(
     private readonly dialog: HTMLDialogElement,
@@ -127,9 +120,7 @@ export class IndicatorDialog {
   private async onActiveClick(target: HTMLElement) {
     if (target.closest('[data-fold]')) {
       this.folded = !this.folded;
-      try {
-        localStorage.setItem(FOLD_KEY, this.folded ? '1' : '0');
-      } catch {}
+      write(FOLD_KEY, this.folded);
       this.renderActive();
       return;
     }

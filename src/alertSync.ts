@@ -12,7 +12,7 @@ import { formatPrice, pricePrecision } from './chart/format';
 import { serverStream } from './data/serverStream';
 import { tickerOf } from './data/symbols';
 import type { DataFeed } from './data/types';
-import { loadAlertLog, loadAlerts, saveAlertLog, saveAlerts } from './store';
+import { loadAlertLog, loadAlerts, read, saveAlertLog, saveAlerts, write } from './store';
 import { StudyAlerts } from './studyAlerts';
 
 export interface AlertSyncHandlers {
@@ -43,19 +43,6 @@ function base64UrlToBytes(value: string) {
   return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 }
 
-function readFlag() {
-  try {
-    return localStorage.getItem(MIGRATED_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
-function writeFlag() {
-  try {
-    localStorage.setItem(MIGRATED_KEY, '1');
-  } catch {}
-}
 
 export class AlertSync {
   alerts: Alert[] = loadAlerts();
@@ -88,13 +75,13 @@ export class AlertSync {
     this.mode = 'server';
     this.values = snapshot.values ?? {};
     let alerts = snapshot.alerts;
-    if (!readFlag()) {
+    if (!read(MIGRATED_KEY)) {
       const known = new Set(alerts.map((a) => a.id));
       const local = this.alerts.filter((a) => !known.has(a.id));
       if (local.length && (await this.push([...alerts, ...local]))) {
         alerts = [...alerts, ...local];
       }
-      writeFlag();
+      write(MIGRATED_KEY, 1);
     }
     this.apply(alerts, snapshot.log);
     this.listen();
