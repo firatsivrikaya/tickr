@@ -11,6 +11,7 @@ import {
   highest,
   lowest,
   macd,
+  fractals,
   pivotHigh,
   pivotLow,
   rma,
@@ -80,6 +81,18 @@ describe('pivots', () => {
     expect(pivotHigh(v, 2, 2).map((x) => (Number.isNaN(x) ? 0 : x))).toEqual([0, 0, 5, 0, 0, 0, 0, 0]);
     expect(pivotLow(v, 2, 2)[4]).toBe(1);
     expect(pivotHigh(v, 1, 1)[5]).toBeNaN();
+  });
+});
+
+describe('fractals', () => {
+  it('lets up to four bars just before the fractal equal it, but none after it', () => {
+    expect(fractals([1, 2, 5, 3, 1], 2, 'high')[2]).toBe(5);
+    const tied = fractals([1, 2, 5, 5, 1, 0], 2, 'high');
+    expect(tied[2]).toBeNaN();
+    expect(tied[3]).toBe(5);
+    expect(fractals([1, 2, 5, 5, 5, 5, 5, 3, 1], 2, 'high')[6]).toBe(5);
+    expect(fractals([1, 2, 5, 5, 5, 5, 5, 5, 3, 1], 2, 'high')[7]).toBeNaN();
+    expect(fractals([5, 4, 1, 3, 4], 2, 'low')[2]).toBe(1);
   });
 });
 

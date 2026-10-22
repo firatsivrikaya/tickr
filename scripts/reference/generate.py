@@ -280,6 +280,22 @@ def pivots(x, left, right, beats):
     return found
 
 
+def williams_fractals(x, n, beats, ties):
+    # TradingView's Williams Fractals: beats the n bars after it and n bars before those, past up to four ties.
+    found = []
+    for i in range(n, len(x) - n):
+        if not all(beats(x[i], x[i + k]) for k in range(1, n + 1)):
+            continue
+        for equal in range(5):
+            if i - n - equal < 0:
+                break
+            before = [x[i - k] for k in range(1, n + equal + 1)]
+            if all(ties(x[i], b) for b in before[:equal]) and all(beats(x[i], b) for b in before[equal:]):
+                found.append(i)
+                break
+    return found
+
+
 def candle_patterns(o, h, l, c):
     # TA-Lib's CDL functions with their default settings; tickr labels each bar's bullish matches below it and the
     # rest above, in this order. Dojis are off by default.
@@ -452,6 +468,10 @@ def references(name, interval_ms, t, o, h, l, c, v, bv):
     fish, trig = fisher(h, l, 9)
     psar = talib.SAR(h, l, 0.02, 0.2)
 
+    sv = np.where(hlc3 - lag(hlc3, 1) >= 0, v, -v)
+    kvo = talib.EMA(sv, 34) - talib.EMA(sv, 55)
+    kst = sum((k + 1) * talib.SMA(talib.ROC(c, r), s) for k, (r, s) in enumerate([(10, 10), (15, 10), (20, 10), (30, 15)]))
+
     def lagged_series(x, n):
         return lag(x, n)
 
@@ -508,6 +528,10 @@ def references(name, interval_ms, t, o, h, l, c, v, bv):
         'aroon': ('TA-Lib AROON', [aroon_up, aroon_down]),
         'vortex': ('Python Vortex', [vi_plus, vi_minus]),
         'coppock': ('TA-Lib WMA of ROCs', [talib.WMA(talib.ROC(c, 14) + talib.ROC(c, 11), 10)]),
+        'kst': ('TA-Lib SMAs of ROCs', [kst, talib.SMA(kst, 9)]),
+        'alligator': ('Python Wilder RMA of hl2', [rma(hl2, 13), rma(hl2, 8), rma(hl2, 5)]),
+        'volosc': ('TA-Lib EMA of volume', [100 * (talib.EMA(v, 5) - talib.EMA(v, 10)) / talib.EMA(v, 10)]),
+        'klinger': ('TA-Lib EMA of signed volume', [kvo, talib.EMA(kvo, 13)]),
         'obv': ('TA-Lib OBV, shifted to start at 0 like Pine', [talib.OBV(c, v) - v[0]]),
         'mfi': ('TA-Lib MFI', [talib.MFI(h, l, c, v, 14)]),
         'cmf': ('Python CMF', [rolling(mfm * v, 20, np.sum) / rolling(v, 20, np.sum)]),
@@ -523,6 +547,9 @@ def references(name, interval_ms, t, o, h, l, c, v, bv):
         'autofib': ('Python Fibonacci levels of the last TradingView ZigZag swing, 3 ATR deep', autofib_lines(h, l, c, rma(tr_pine(h, l, c), 10))),
     }, {
         'swings': ('Python pivots 10/10', sorted([[i, 'above', ''] for i in pivots(h, 10, 10, lambda a, b: a > b)] + [[i, 'below', ''] for i in pivots(l, 10, 10, lambda a, b: a < b)])),
+        'fractals': ('Python loop of TradingView Williams Fractals, 2 periods', sorted(
+            [[i, 'above', ''] for i in williams_fractals(h, 2, lambda a, b: a > b, lambda a, b: a >= b)]
+            + [[i, 'below', ''] for i in williams_fractals(l, 2, lambda a, b: a < b, lambda a, b: a <= b)])),
         'patterns': ('TA-Lib CDL patterns', candle_patterns(o, h, l, c)),
     }
 

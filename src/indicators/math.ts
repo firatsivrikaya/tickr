@@ -3,6 +3,7 @@ import {
   Cross,
   Dmi,
   Ema,
+  Fractal,
   PeriodPivots,
   Highest,
   Lowest,
@@ -46,7 +47,9 @@ export const pivotHigh = (values: number[], left: number, right: number) =>
 export const pivotLow = (values: number[], left: number, right: number) =>
   pivots(values, new Pivot(left, right, 'low'), right);
 
-function pivots(values: number[], k: Pivot, right: number) {
+export const fractals = (values: number[], n: number, kind: 'high' | 'low') => pivots(values, new Fractal(n, kind), n);
+
+function pivots(values: number[], k: Pivot | Fractal, right: number) {
   const out = new Array<number>(values.length).fill(NaN);
   values.forEach((v, i) => {
     const p = k.step(v, true);

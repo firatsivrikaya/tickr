@@ -546,6 +546,57 @@ export class Pivot {
   }
 }
 
+// Bill Williams' fractal as TradingView's built-in finds it: a bar beyond the n bars after it and the n before those,
+// where up to four bars just before it may equal it.
+export class Fractal {
+  private readonly win: Window;
+  private readonly dir: 1 | -1;
+
+  private readonly n: number;
+
+  constructor(n: number, kind: 'high' | 'low') {
+    this.n = n;
+    this.win = new Window(2 * n + 5);
+    this.dir = kind === 'high' ? 1 : -1;
+  }
+
+  step(x: number, commit: boolean) {
+    if (commit) {
+      this.win.push(x);
+    }
+    const { n, dir, win } = this;
+    const count = win.count + (commit ? 0 : 1);
+    if (count < 2 * n + 1) {
+      return NaN;
+    }
+    const center = dir * this.at(x, n, commit);
+    for (let k = 0; k < n; k++) {
+      if (!(dir * this.at(x, k, commit) < center)) {
+        return NaN;
+      }
+    }
+    for (let equal = 0; equal <= 4 && 2 * n + equal < count; equal++) {
+      let found = true;
+      for (let k = 1; k <= n + equal && found; k++) {
+        const v = dir * this.at(x, n + k, commit);
+        found = k <= equal ? v <= center : v < center;
+      }
+      if (found) {
+        return dir * center;
+      }
+    }
+    return NaN;
+  }
+
+  // The value k bars back, counting a forming bar x that isn't in the window yet.
+  private at(x: number, k: number, committed: boolean) {
+    if (committed) {
+      return this.win.ago(k);
+    }
+    return k === 0 ? x : this.win.ago(k - 1);
+  }
+}
+
 export class TrueRange {
   private prevClose = NaN;
 

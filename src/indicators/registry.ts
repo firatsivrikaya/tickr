@@ -674,6 +674,32 @@ const TREND_AND_BANDS: IndicatorDef[] = [
     },
   },
   {
+    id: 'alligator',
+    name: 'Williams Alligator',
+    group: 'Trend & bands',
+    overlay: true,
+    inputs: [
+      num('jaw', 'Jaw length', 13),
+      num('teeth', 'Teeth length', 8),
+      num('lips', 'Lips length', 5),
+      num('jawOffset', 'Jaw offset', 8, 1, 0),
+      num('teethOffset', 'Teeth offset', 5, 1, 0),
+      num('lipsOffset', 'Lips offset', 3, 1, 0),
+    ],
+    label: (p) => `Alligator ${p.jaw} ${p.teeth} ${p.lips}`,
+    series: (p) => [
+      { label: 'Jaw', color: '#2962ff', offset: p.jawOffset },
+      { label: 'Teeth', color: '#e91e63', offset: p.teethOffset },
+      { label: 'Lips', color: '#66bb6a', offset: p.lipsOffset },
+    ],
+    create: (p) => {
+      const lines = [p.jaw, p.teeth, p.lips].map((n) => new K.Rma(n));
+      return {
+        step: (c, commit) => ({ values: [lines[0].step(hl2(c), commit), lines[1].step(hl2(c), commit), lines[2].step(hl2(c), commit)] }),
+      };
+    },
+  },
+  {
     id: 'chandelier',
     name: 'Chandelier Exit',
     group: 'Trend & bands',
@@ -1259,6 +1285,35 @@ const MOMENTUM: IndicatorDef[] = [
     },
     { priceSource: 0 },
   ),
+  oscillator(
+    'kst',
+    'Know Sure Thing',
+    [
+      ...[10, 15, 20, 30].map((n, k) => num(`roc${k + 1}`, `ROC length #${k + 1}`, n)),
+      ...[10, 10, 10, 15].map((n, k) => num(`sma${k + 1}`, `SMA length #${k + 1}`, n)),
+      num('signal', 'Signal line length', 9),
+    ],
+    (p) => `KST ${p.roc1} ${p.roc2} ${p.roc3} ${p.roc4} ${p.sma1} ${p.sma2} ${p.sma3} ${p.sma4} ${p.signal}`,
+    [
+      { label: 'KST', color: '#009688' },
+      { label: 'Signal', color: '#f44336' },
+    ],
+    (p) => {
+      const legs = [1, 2, 3, 4].map((k) => ({ lag: new K.Lag(p[`roc${k}`]), sma: new K.Sma(p[`sma${k}`]) }));
+      const signal = new K.Sma(p.signal);
+      return {
+        step(c, commit) {
+          let kst = 0;
+          for (let k = 0; k < 4; k++) {
+            const before = legs[k].lag.step(c.close, commit);
+            kst += (k + 1) * legs[k].sma.step((100 * (c.close - before)) / before, commit);
+          }
+          return { values: [kst, signal.step(kst, commit)] };
+        },
+      };
+    },
+    { priceSource: 0, levels: [0] },
+  ),
 ];
 
 const VOLUME: IndicatorDef[] = [
@@ -1382,6 +1437,52 @@ const VOLUME: IndicatorDef[] = [
         step(c, commit) {
           const mfm = c.high === c.low ? 0 : (c.close - c.low - (c.high - c.close)) / (c.high - c.low);
           return { values: [cum.step(mfm * c.volume, commit)] };
+        },
+      };
+    },
+  },
+  {
+    id: 'volosc',
+    name: 'Volume Oscillator',
+    group: 'Volume',
+    overlay: false,
+    inputs: [num('short', 'Short length', 5), num('long', 'Long length', 10)],
+    label: (p) => `Volume Osc ${p.short} ${p.long}`,
+    series: [{ label: 'Volume Osc', color: '#2962ff' }],
+    levels: [0],
+    create: (p) => {
+      const short = new K.Ema(p.short);
+      const long = new K.Ema(p.long);
+      return {
+        step(c, commit) {
+          const l = long.step(c.volume, commit);
+          return { values: [(100 * (short.step(c.volume, commit) - l)) / l] };
+        },
+      };
+    },
+  },
+  {
+    id: 'klinger',
+    name: 'Klinger Oscillator',
+    group: 'Volume',
+    overlay: false,
+    inputs: [],
+    label: () => 'Klinger',
+    series: [
+      { label: 'Klinger', color: '#2962ff' },
+      { label: 'Signal', color: '#43a047' },
+    ],
+    create: () => {
+      const prev = new K.Prev();
+      const fast = new K.Ema(34);
+      const slow = new K.Ema(55);
+      const signal = new K.Ema(13);
+      return {
+        step(c, commit) {
+          const tp = hlc3(c);
+          const sv = tp - prev.step(tp, commit) >= 0 ? c.volume : -c.volume;
+          const kvo = fast.step(sv, commit) - slow.step(sv, commit);
+          return { values: [kvo, signal.step(kvo, commit)] };
         },
       };
     },
@@ -1546,6 +1647,37 @@ const LEVELS: IndicatorDef[] = [
           return { values: [], markers };
         },
         rays: () => [...resistance.slice(-p.keep), ...support.slice(-p.keep)],
+      };
+    },
+  },
+  {
+    id: 'fractals',
+    name: 'Williams Fractals',
+    group: 'Levels & signals',
+    overlay: true,
+    inputs: [num('periods', 'Periods', 2, 1, 2)],
+    label: (p) => `Fractals ${p.periods}`,
+    series: [],
+    autoscale: false,
+    create: (p) => {
+      const highs = new K.Fractal(p.periods, 'high');
+      const lows = new K.Fractal(p.periods, 'low');
+      return {
+        step(c, commit) {
+          const h = highs.step(c.high, commit);
+          const l = lows.step(c.low, commit);
+          if (Number.isNaN(h) && Number.isNaN(l)) {
+            return { values: [] };
+          }
+          const markers: BarMarker[] = [];
+          if (!Number.isNaN(h)) {
+            markers.push({ back: p.periods, price: h, position: 'above', color: '#009688' });
+          }
+          if (!Number.isNaN(l)) {
+            markers.push({ back: p.periods, price: l, position: 'below', color: '#f44336' });
+          }
+          return { values: [], markers };
+        },
       };
     },
   },
