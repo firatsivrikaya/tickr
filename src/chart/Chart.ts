@@ -190,6 +190,8 @@ export interface AlertBell {
 export interface ChartCallbacks {
   onNeedHistory?: () => void;
   onDrawingsChange?: (drawings: Drawing[]) => void;
+  // A drawing was added, as opposed to edited, moved or loaded.
+  onDrawingAdded?: (drawing: Drawing) => void;
   onToolChange?: (tool: Tool) => void;
   onContextMenu?: (info: ChartContextInfo) => void;
   onIndicatorAction?: (uid: string, action: LegendAction, x: number, y: number) => void;
@@ -1509,6 +1511,7 @@ export class Chart {
     this.drawings.push(d);
     this.selectedId = d.id;
     this.emitDrawings();
+    this.callbacks.onDrawingAdded?.(d);
   }
 
   hasDrawings() {

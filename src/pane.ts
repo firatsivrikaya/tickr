@@ -72,6 +72,7 @@ export interface PaneHost {
   onToolChange(pane: Pane, tool: Tool): void;
   onHistoryChange(pane: Pane): void;
   onDrawingsChange(pane: Pane, drawings: Drawing[]): void;
+  onDrawingAdded(pane: Pane, drawing: Drawing): void;
   // The indicators or drawings shown changed without an edit to the drawings (a new symbol, an indicator change).
   onObjectsChange(pane: Pane): void;
   onSelectionChange(pane: Pane, drawingId: string | null): void;
@@ -157,6 +158,7 @@ export class Pane {
     this.chart = new Chart(this.root.querySelector<HTMLElement>('.chart')!, {
       onNeedHistory: () => void this.loadHistory(),
       onDrawingsChange: (d) => host.onDrawingsChange(this, d),
+      onDrawingAdded: (d) => host.onDrawingAdded(this, d),
       onSelectionChange: (id) => host.onSelectionChange(this, id),
       onViewChange: (from, to) => host.onViewChange(this, from, to),
       onToolChange: (t) => host.onToolChange(this, t),

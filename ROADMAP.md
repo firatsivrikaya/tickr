@@ -75,8 +75,11 @@ Agreed next steps, in order. Tick them off here as they land.
   - [x] Menus as bottom sheets on phones, a submenu as a sheet over its parent with Back. "…" is 8 rows, from 33
     (chart types and export under one row each); the long-press menu is what's under the finger plus "Chart
     settings ›", 5 rows on a price, from 29. Desktop menus are unchanged.
-  - [ ] Touch modes: a chip with Cancel while a drawing tool is armed, a short-lived Undo after a drawing, the
-    crosshair staying after lift-off, and the drawing point offset above the finger.
+  - [x] Touch modes on phones: a chip names the drawing tool waiting for the chart, with Cancel; each new drawing
+    offers Undo for a few seconds. The crosshair already stays after a long-press that moved (a still one opens the
+    menu, as a right-click).
+  - [ ] Optional: draw a touch point ~40 px above the finger while placing it. Placing by drag was accurate in
+    emulation; worth trying on a real phone before changing how every tool takes touch points.
   - [ ] iOS details: `viewport-fit=cover` with safe-area insets, inputs at 16 px (iOS zooms the page on smaller
     ones), `overscroll-behavior` against rubber-banding, the 17–28 px auto/log/% targets.
   - [ ] Bottom tabs for chart, watchlist and alerts, as phone apps do, in place of the side panel.

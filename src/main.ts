@@ -128,6 +128,20 @@ async function openLinkedTicker(ticker: string) {
 const phone = matchMedia('(max-width: 820px)');
 // A phone held upright: menus are bottom sheets there, so they keep to the few items that matter at hand.
 const handheld = matchMedia('(hover: none) and (max-width: 600px)');
+
+// On a phone a drawing tool waiting for the chart looks like nothing at all, and turns the next pan into a drawing; this
+// says which tool is on, and offers the way out.
+const toolChip = Object.assign(document.createElement('div'), { className: 'tool-chip', hidden: true });
+toolChip.innerHTML = '<span></span><button class="btn">Cancel</button>';
+toolChip.querySelector('button')!.addEventListener('click', () => active().chart.setTool('cursor'));
+document.body.append(toolChip);
+
+function showToolChip(tool: Tool) {
+  toolChip.hidden = !handheld.matches || isPointer(tool) || tool === 'zoom';
+  if (!toolChip.hidden) {
+    toolChip.querySelector('span')!.textContent = `${toolInfo(tool)?.label ?? 'Drawing'} · tap or drag on the chart`;
+  }
+}
 const active = () => grid.active;
 const drawingTools = new DrawingTools({
   groupTools: () => settings.groupTools,
@@ -175,6 +189,13 @@ const host: PaneHost = {
   onToolChange: (pane, tool) => {
     if (pane === active()) {
       drawingTools.render(tool);
+      showToolChip(tool);
+    }
+  },
+  // A phone has no undo button in view, so a new drawing offers one for a moment.
+  onDrawingAdded: (pane, drawing) => {
+    if (handheld.matches && pane === active()) {
+      undoToast(`Added ${toolInfo(drawing.kind)?.label ?? DRAWING_NAMES[drawing.kind] ?? 'drawing'}`, () => pane.chart.undo());
     }
   },
   onHistoryChange: (pane) => {

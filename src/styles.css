@@ -4180,3 +4180,37 @@ body.resizing-sidebar {
     font-weight: 600;
   }
 }
+
+/* Which drawing tool is waiting for the chart, on a phone, with the way out. */
+.tool-chip {
+  position: fixed;
+  top: 60px;
+  left: 50%;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100% - 32px);
+  padding: 4px 4px 4px 14px;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: var(--panel);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.16);
+  font-size: 13px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.tool-chip[hidden] {
+  display: none;
+}
+
+.tool-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tool-chip .btn {
+  min-height: 36px;
+  border-radius: 18px;
+}
