@@ -30,11 +30,11 @@ tickr is **free, unlimited, performant, production-grade, and fast**. Every chan
 
 ## Performance budgets
 
+- **200 ms per operation:** everything a person does shows its result within 200 ms on a mid-range laptop: opening the app, switching symbol, interval or layout, adding an indicator, opening a dialog or panel, picking a drawing tool. Where the network can't answer that fast, show what's already known (memory, the browser's storage) at once and catch up after.
 - **Frame time:** pan, zoom and crosshair stay at 60 fps (under 8 ms of our work per frame) with 20,000 loaded bars and 10 indicators on a mid-range laptop. Render cost scales with *visible* bars, never with loaded bars.
 - **Live ticks:** a tick is O(1) or O(period) work per indicator. Never recompute whole series on every tick.
 - **Hot paths:** `render()` and its draw helpers don't allocate arrays or objects per bar. Batch canvas state changes, for example one `fillStyle` per color pass.
-- **Bundle:** no UI frameworks. The JS bundle stays under 100 KB gzipped.
-- **Startup:** first chart paint within 1 s of the data arriving.
+- **Bundle:** no UI frameworks. Split code out of the startup bundle only where it measurably helps the 200 ms budget; `npm run size` reports the startup JS and stops a runaway past 150 KB gzipped.
 - **Network:** never block rendering on a request. Cancel or ignore stale responses (see `loadToken` in `main.ts`). Back off on failures.
 - When you touch rendering or indicator code, measure before and after (the Performance panel, or a timing harness) and report the numbers.
 
@@ -45,7 +45,7 @@ npm run dev        # dev server (the stocks API runs inside it as a Vite plugin)
 npm test           # unit tests (vitest)
 npm run typecheck  # tsc for the app, then for server/
 npm run build      # typecheck + production build
-npm run size       # startup JS against the 100 KB gzip budget (after a build)
+npm run size       # startup JS size, with a 150 KB gzip backstop (after a build)
 npm start          # production server: serves dist/ and the stocks API
 ```
 
