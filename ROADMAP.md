@@ -20,6 +20,17 @@ Agreed next steps, in order. Tick them off here as they land.
 - [x] **Symbol switches:** a warmed-up watchlist symbol or a revisited chart paints in 15–60 ms. Interval switches
   took ~300 ms (one Binance request); the warm-up now fetches the active chart's favourite intervals first, nearest
   first, so they paint in ~20 ms too. A US stock not yet warmed up waits ~600 ms on Alpaca's first answer.
+- [ ] **Simplify** (audit, 2026-10-22), one step at a time:
+  - [x] Server caches: one `PromiseCache` for the ones in `alpaca.ts` and `fundamentals.ts`. Perp history (limit-aware)
+    and FRED (serves the last copy when FRED is down) keep their own.
+  - [ ] Lazy loading: one mechanism instead of five; drop splits that save under ~2 KB.
+  - [ ] `DataFeed`: the crypto-only extras in their own interface, so wrappers stop re-forwarding (and drifting).
+  - [ ] Chart data path: memory, storage, freshness and fetching in one tested module instead of eight layers.
+  - [ ] `pane.ts`: one keyed-subscription helper for its ten overlay streams.
+  - [ ] Pane events instead of relaying Chart's callbacks through `PaneHost` by hand.
+  - [ ] Split `main.ts` (2.7k lines) by feature and `Chart.ts` (4.3k) into model, interaction and rendering.
+  - [ ] Small: code the server imports from `src/` moves to `shared/`; `localStorage` only through `store.ts`;
+    exports used only in their own file.
 - [ ] **TradingView parity:** compare chart types (Heikin Ashi, Renko…) and drawing tools.
 - [ ] **Missing built-ins:** Volume Oscillator, Williams Alligator, Fractals, Klinger Oscillator, KST.
 - [ ] **Holidays** on the index, commodity and forex trackers.

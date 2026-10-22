@@ -12,6 +12,7 @@ import {
 } from '../shared/stocks.ts';
 import { newYorkDay } from '../src/data/sessions.ts';
 import type { StockConfig } from './config.ts';
+import { PromiseCache } from './cache.ts';
 import { HttpError } from './http.ts';
 
 const MINUTE = 60_000;
@@ -243,16 +244,15 @@ export function buildScreener(
 
 export class AlpacaClient {
   private readonly config: StockConfig;
-  private assets: { at: number; list: WireAsset[] } | null = null;
-  private assetsRequest: Promise<WireAsset[]> | null = null;
-  private readonly calendars = new Map<number, { at: number; days: Promise<WireSession[]> }>();
+  private readonly assets = new PromiseCache<WireAsset[]>(1);
+  private readonly calendars = new PromiseCache<WireSession[]>(BAR_CACHE_SIZE);
   private calendarDays: WireSession[] = [];
-  private readonly barCache = new Map<string, { until: number; bars: Promise<WireBar[]> }>();
-  private screenerCache: { at: number; data: Promise<WireScreener> } | null = null;
-  private readonly newsCache = new Map<string, { at: number; data: Promise<WireNews[]> }>();
-  private readonly actionsCache = new Map<string, { at: number; data: Promise<WireActions> }>();
-  private readonly listingCache = new Map<string, { at: number; data: Promise<number> }>();
-  private readonly delayedCache = new Map<string, { at: number; data: Promise<Record<string, RawSnapshot> | null> }>();
+  private readonly barCache = new PromiseCache<WireBar[]>(BAR_CACHE_SIZE);
+  private readonly screenerCache = new PromiseCache<WireScreener>(1);
+  private readonly newsCache = new PromiseCache<WireNews[]>(BAR_CACHE_SIZE);
+  private readonly actionsCache = new PromiseCache<WireActions>(BAR_CACHE_SIZE);
+  private readonly listingCache = new PromiseCache<number>(BAR_CACHE_SIZE);
+  private readonly delayedCache = new PromiseCache<Record<string, RawSnapshot> | null>(BAR_CACHE_SIZE);
   private inFlight = 0;
   private readonly waiting: (() => void)[] = [];
   private readonly waitingBackground: (() => void)[] = [];
@@ -331,28 +331,18 @@ export class AlpacaClient {
   // chart is instant while live bars stay fresh.
   bars(ticker: string, interval: string, end: number | undefined, limit: number, background = false): Promise<WireBar[]> {
     const now = Date.now();
-    const key = `${ticker}|${interval}|${end ?? ''}|${limit}`;
-    const cached = this.barCache.get(key);
-    if (cached && cached.until > now) {
-      return cached.bars;
-    }
-    const bars = this.loadBars(ticker, interval, end, limit, now, background);
     const settled = end !== undefined && end < now - 60 * MINUTE;
-    this.barCache.delete(key);
-    this.barCache.set(key, { until: now + (settled ? 60 * MINUTE : 10_000), bars });
-    bars.catch(() => this.barCache.get(key)?.bars === bars && this.barCache.delete(key));
-    while (this.barCache.size > BAR_CACHE_SIZE) {
-      this.barCache.delete(this.barCache.keys().next().value!);
-    }
-    return bars;
+    return this.barCache.get(`${ticker}|${interval}|${end ?? ''}|${limit}`, settled ? 60 * MINUTE : 10_000, () =>
+      this.loadBars(ticker, interval, end, limit, now, background),
+    );
   }
 
   // A prefetch nobody is waiting for: served from cache, or loaded while Alpaca has spare budget and no chart is
   // queued; otherwise declined (null) so it never delays a chart someone is opening.
   backgroundBars(ticker: string, interval: string, end: number | undefined, limit: number): Promise<WireBar[]> | null {
-    const cached = this.barCache.get(`${ticker}|${interval}|${end ?? ''}|${limit}`);
-    if (cached && cached.until > Date.now()) {
-      return cached.bars;
+    const cached = this.barCache.peek(`${ticker}|${interval}|${end ?? ''}|${limit}`);
+    if (cached) {
+      return cached;
     }
     if (this.waiting.length > 0 || this.callsLastMinute() >= BACKGROUND_BUDGET) {
       return null;
@@ -523,31 +513,16 @@ export class AlpacaClient {
   }
 
   private delayedSnapshots(symbols: string, feed: string) {
-    const key = `${feed}|${symbols}`;
-    const cached = this.delayedCache.get(key);
-    if (cached && Date.now() - cached.at < DELAYED_TTL) {
-      return cached.data;
-    }
-    const data = this.snapshots(symbols, feed).catch(() => null);
-    this.delayedCache.set(key, { at: Date.now(), data });
-    for (const [k, v] of this.delayedCache) {
-      if (Date.now() - v.at >= DELAYED_TTL) {
-        this.delayedCache.delete(k);
-      }
-    }
-    return data;
+    return this.delayedCache.get(`${feed}|${symbols}`, DELAYED_TTL, () => this.snapshots(symbols, feed).catch(() => null));
   }
 
   // The latest stories about a stock or a crypto pair (BTCUSD), newest first.
   news(symbol: string): Promise<WireNews[]> {
-    const cached = this.newsCache.get(symbol);
-    if (cached && Date.now() - cached.at < NEWS_TTL) {
-      return cached.data;
-    }
     type Raw = { id: number; created_at: string; headline?: string; summary?: string; source?: string; url?: string; symbols?: string[] };
     const query = new URLSearchParams({ symbols: symbol, limit: '40', sort: 'desc' });
-    const data = this.get<{ news?: Raw[] }>(`${this.config.dataUrl}/v1beta1/news?${query}`).then((body) =>
-      (body.news ?? []).flatMap((n): WireNews[] =>
+    const load = async () => {
+      const body = await this.get<{ news?: Raw[] }>(`${this.config.dataUrl}/v1beta1/news?${query}`);
+      return (body.news ?? []).flatMap((n): WireNews[] =>
         n.headline && /^https?:\/\//.test(n.url ?? '')
           ? [
               {
@@ -561,51 +536,23 @@ export class AlpacaClient {
               },
             ]
           : [],
-      ),
-    );
-    this.newsCache.set(symbol, { at: Date.now(), data });
-    data.catch(() => this.newsCache.get(symbol)?.data === data && this.newsCache.delete(symbol));
-    while (this.newsCache.size > BAR_CACHE_SIZE) {
-      this.newsCache.delete(this.newsCache.keys().next().value!);
-    }
-    return data;
+      );
+    };
+    return this.newsCache.get(symbol, NEWS_TTL, load);
   }
 
   // Ten years of dividends and splits, kept for a day: they're announced well ahead and seldom change.
   actions(ticker: string): Promise<WireActions> {
-    const cached = this.actionsCache.get(ticker);
-    if (cached && Date.now() - cached.at < ACTIONS_TTL) {
-      return cached.data;
-    }
-    const data = this.loadActions(ticker);
-    this.actionsCache.set(ticker, { at: Date.now(), data });
-    data.catch(() => this.actionsCache.get(ticker)?.data === data && this.actionsCache.delete(ticker));
-    while (this.actionsCache.size > BAR_CACHE_SIZE) {
-      this.actionsCache.delete(this.actionsCache.keys().next().value!);
-    }
-    return data;
+    return this.actionsCache.get(ticker, ACTIONS_TTL, () => this.loadActions(ticker));
   }
 
   // When the company now trading under the ticker listed (0 if unknown). Intraday bars and corporate actions go by
   // ticker, so a reused one (SPCX was a SPAC ETF until SpaceX listed) brings the earlier security's history with it;
   // daily bars follow the listing, so whatever precedes the first of them isn't this company's.
   private listing(ticker: string, background: boolean): Promise<number> {
-    const cached = this.listingCache.get(ticker);
-    if (cached && Date.now() - cached.at < ACTIONS_TTL) {
-      return cached.data;
-    }
-    const data = this.barsPage(ticker, '1Day', { start: '2015-01-01T00:00:00Z', limit: '1', sort: 'asc', feed: 'sip' }, background).then(
-      ([first]) => first?.t ?? 0,
-      () => {
-        this.listingCache.delete(ticker);
-        return 0;
-      },
-    );
-    this.listingCache.set(ticker, { at: Date.now(), data });
-    while (this.listingCache.size > BAR_CACHE_SIZE) {
-      this.listingCache.delete(this.listingCache.keys().next().value!);
-    }
-    return data;
+    const params = { start: '2015-01-01T00:00:00Z', limit: '1', sort: 'asc', feed: 'sip' };
+    const first = async () => (await this.barsPage(ticker, '1Day', params, background))[0]?.t ?? 0;
+    return this.listingCache.get(ticker, ACTIONS_TTL, first).catch(() => 0);
   }
 
   private async loadActions(ticker: string): Promise<WireActions> {
@@ -643,18 +590,7 @@ export class AlpacaClient {
   }
 
   screener(): Promise<WireScreener> {
-    const cached = this.screenerCache;
-    if (cached && Date.now() - cached.at < SCREENER_TTL) {
-      return cached.data;
-    }
-    const data = this.loadScreener();
-    this.screenerCache = { at: Date.now(), data };
-    data.catch(() => {
-      if (this.screenerCache?.data === data) {
-        this.screenerCache = null;
-      }
-    });
-    return data;
+    return this.screenerCache.get('', SCREENER_TTL, () => this.loadScreener());
   }
 
   private async loadScreener(): Promise<WireScreener> {
@@ -701,17 +637,12 @@ export class AlpacaClient {
 
   // A whole year per request: the calendar only changes when exchanges announce holidays, so a day-old copy is fine.
   calendar(year: number): Promise<WireSession[]> {
-    const cached = this.calendars.get(year);
-    if (cached && Date.now() - cached.at < 24 * 60 * MINUTE) {
-      return cached.days;
-    }
-    const days = this.get<RawCalendarDay[]>(`${this.config.tradingUrl}/v2/calendar?start=${year}-01-01&end=${year}-12-31`).then(
-      (raw) => raw.map(toSession),
-    );
-    void days.then((list) => (this.calendarDays = [...this.calendarDays.filter((d) => !d.d.startsWith(`${year}-`)), ...list]));
-    days.catch(() => this.calendars.delete(year));
-    this.calendars.set(year, { at: Date.now(), days });
-    return days;
+    return this.calendars.get(String(year), DAY, async () => {
+      const raw = await this.get<RawCalendarDay[]>(`${this.config.tradingUrl}/v2/calendar?start=${year}-01-01&end=${year}-12-31`);
+      const days = raw.map(toSession);
+      this.calendarDays = [...this.calendarDays.filter((d) => !d.d.startsWith(`${year}-`)), ...days];
+      return days;
+    });
   }
 
   // Loads the asset list ahead of the first search, which would otherwise wait over a second for it.
@@ -729,21 +660,10 @@ export class AlpacaClient {
     return part === 'pre' || part === 'post' ? part : undefined;
   }
 
-  private async assetList() {
-    if (this.assets && Date.now() - this.assets.at < ASSET_TTL) {
-      return this.assets.list;
-    }
-    this.assetsRequest ??= this.get<RawAsset[]>(`${this.config.tradingUrl}/v2/assets?status=active&asset_class=us_equity`)
-      .then((raw) => {
-        const list = raw
-          .filter((a) => a.tradable && SEARCHABLE_EXCHANGES.has(a.exchange))
-          .map((a) => ({ s: a.symbol, n: a.name, x: a.exchange }));
-        this.assets = { at: Date.now(), list };
-        return list;
-      })
-      .finally(() => {
-        this.assetsRequest = null;
-      });
-    return this.assetsRequest;
+  private assetList() {
+    return this.assets.get('', ASSET_TTL, async () => {
+      const raw = await this.get<RawAsset[]>(`${this.config.tradingUrl}/v2/assets?status=active&asset_class=us_equity`);
+      return raw.filter((a) => a.tradable && SEARCHABLE_EXCHANGES.has(a.exchange)).map((a) => ({ s: a.symbol, n: a.name, x: a.exchange }));
+    });
   }
 }

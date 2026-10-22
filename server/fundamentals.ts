@@ -1,6 +1,7 @@
 import type { EarningsRelease, Filing, Fundamentals, Period } from '../shared/fundamentals.ts';
 import { parseSymbol } from '../src/data/symbols.ts';
 import { HttpError, sendError, sendJson, type Handler } from './http.ts';
+import { PromiseCache } from './cache.ts';
 
 // One reported value of an XBRL concept: a duration (start to end) or an instant (end only).
 export interface Fact {
@@ -234,9 +235,8 @@ const MAX_CACHED = 200;
 // Fetches from SEC EDGAR, which asks every client to name itself and give a contact in the User-Agent and allows ten
 // requests a second, and caches what it extracts.
 export class FundamentalsService {
-  private tickers: { at: number; map: Map<string, number> } | null = null;
-  private readonly cache = new Map<string, { at: number; value: Fundamentals | null }>();
-  private readonly inflight = new Map<string, Promise<Fundamentals | null>>();
+  private readonly tickers = new PromiseCache<Map<string, number>>(1);
+  private readonly cache = new PromiseCache<Fundamentals | null>(MAX_CACHED);
   private readonly agent: string;
   private readonly send: typeof fetch;
 
@@ -258,27 +258,18 @@ export class FundamentalsService {
   }
 
   private async cikOf(ticker: string) {
-    if (!this.tickers || Date.now() - this.tickers.at > TICKERS_TTL_MS) {
+    const ciks = await this.tickers.get('', TICKERS_TTL_MS, async () => {
       const rows = await this.json<Record<string, { cik_str: number; ticker: string }>>('https://www.sec.gov/files/company_tickers.json');
       if (!rows) {
         throw new HttpError(502, 'SEC EDGAR has no ticker list right now.');
       }
-      this.tickers = { at: Date.now(), map: new Map(Object.values(rows).map((r) => [r.ticker.toUpperCase(), r.cik_str])) };
-    }
-    return this.tickers.map.get(ticker.toUpperCase().replace(/\./g, '-')) ?? null;
+      return new Map(Object.values(rows).map((r) => [r.ticker.toUpperCase(), r.cik_str]));
+    });
+    return ciks.get(ticker.toUpperCase().replace(/\./g, '-')) ?? null;
   }
 
   get(symbol: string): Promise<Fundamentals | null> {
-    const cached = this.cache.get(symbol);
-    if (cached && Date.now() - cached.at < TTL_MS) {
-      return Promise.resolve(cached.value);
-    }
-    let pending = this.inflight.get(symbol);
-    if (!pending) {
-      pending = this.load(symbol).finally(() => this.inflight.delete(symbol));
-      this.inflight.set(symbol, pending);
-    }
-    return pending;
+    return this.cache.get(symbol, TTL_MS, () => this.load(symbol));
   }
 
   private async load(symbol: string) {
@@ -294,10 +285,6 @@ export class FundamentalsService {
         value = extract(symbol, facts ?? {}, sub);
       }
     }
-    if (this.cache.size >= MAX_CACHED) {
-      this.cache.delete(this.cache.keys().next().value!);
-    }
-    this.cache.set(symbol, { at: Date.now(), value });
     return value;
   }
 }
