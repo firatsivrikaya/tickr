@@ -770,6 +770,11 @@ function finishRestore() {
   });
 }
 
+async function saveToDevices() {
+  await settingsSync.save();
+  toast('Saved', 'Your other devices get these changes.');
+}
+
 $('#snapshot-btn').addEventListener('click', (e) => {
   const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
   showContextMenu(r.left, r.bottom + 4, exportItems());
@@ -785,6 +790,13 @@ $('#layout-btn').addEventListener('click', (e) => {
       ? [
           { label: `Rename ${open.name}…`, action: () => void renameLayout(open) },
           { label: `Delete ${open.name}`, danger: true, action: () => deleteLayout(open) },
+        ]
+      : []),
+    ...(settingsSync.available
+      ? [
+          'separator' as const,
+          { label: 'Auto-save', checked: settingsSync.autosave, action: () => settingsSync.setAutosave(!settingsSync.autosave) },
+          { label: 'Save', hint: 'Ctrl+S', disabled: settingsSync.autosave, action: () => void saveToDevices() },
         ]
       : []),
     'separator',
@@ -2039,6 +2051,11 @@ const palette = lazy(async () => {
 window.addEventListener('keydown', (e) => {
   const target = e.target as HTMLElement;
   const pane = active();
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 's' && settingsSync.available) {
+    e.preventDefault();
+    void saveToDevices();
+    return;
+  }
   if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
     e.preventDefault();
     void loadScripts();
@@ -2121,9 +2138,14 @@ if (grid.panes.some((p) => usesScripts(p.settings.indicators))) {
   void loadScripts();
 }
 void Promise.all([alertsStarted, paperStarted]).then(finishRestore);
-const settingsSync = new SettingsSync(localStorage, () =>
-  toast('Settings changed on another device', 'Click to reload with them.', () => void settingsSync.applyAndReload()),
-);
+const settingsSync = new SettingsSync(localStorage, {
+  pending: () => toast('Settings changed on another device', 'Click to reload with them.', () => void settingsSync.applyAndReload()),
+  unsaved: (count) => {
+    const button = $('#layout-btn');
+    button.classList.toggle('unsaved', count > 0);
+    button.title = count > 0 ? `Chart layout · unsaved changes (Ctrl+S saves them)` : 'Chart layout';
+  },
+});
 void settingsSync.start();
 // Symbol search is what most visits need next, so it loads as soon as the browser is idle.
 const idle = window.requestIdleCallback ?? ((fn: () => void) => setTimeout(fn, 1500));

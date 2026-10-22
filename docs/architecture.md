@@ -438,7 +438,9 @@ plugin (`vite.config.ts`).
   current copy, and the device merges and resends. A device's first sync takes the server's copy, so a new device
   doesn't replace a setup with its defaults. Another device's changes are applied only right before a reload, because
   the app reads its settings once at start and would otherwise write its older copy back: a hidden page reloads on its
-  own, a visible one asks. On the same entry, the last writer wins.
+  own, a visible one asks. On the same entry, the last writer wins. With auto-save off (per device, `tickr-autosave`),
+  changes wait for Save or Ctrl+S: a sync then sends nothing, takes only entries not changed here, and keeps the
+  server's fingerprint for the unsent ones so they still count as changed.
 
 ### Toolchain
 

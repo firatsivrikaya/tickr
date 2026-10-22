@@ -72,8 +72,9 @@ function device(entries: Record<string, string> = {}) {
   }
   const reload = vi.fn();
   const prompt = vi.fn();
-  const sync = new SettingsSync(storage, prompt, reload);
-  return { storage, reload, prompt, sync, get: (k: string) => storage.getItem(k) };
+  const unsaved = vi.fn();
+  const sync = new SettingsSync(storage, { pending: prompt, unsaved }, reload);
+  return { storage, reload, prompt, unsaved, sync, get: (k: string) => storage.getItem(k) };
 }
 
 describe('settings sync', () => {
@@ -91,7 +92,7 @@ describe('settings sync', () => {
     expect(store.current.entries['tickr:flags:v1']).toBe('{}');
 
     // After its reload the phone is in step and stays put.
-    const again = new SettingsSync(phone.storage, phone.prompt, phone.reload);
+    const again = new SettingsSync(phone.storage, { pending: phone.prompt }, phone.reload);
     await again.start();
     expect(phone.reload).toHaveBeenCalledOnce();
   });
@@ -106,7 +107,7 @@ describe('settings sync', () => {
     phone.storage.setItem('tickr:settings:v2', 's2');
     phone.storage.removeItem('tickr:drawings:v1:BINANCE:BTCUSDT');
     desktop.storage.setItem('tickr:layouts:v1', 'l2');
-    await new SettingsSync(phone.storage, phone.prompt, phone.reload).applyAndReload();
+    await new SettingsSync(phone.storage, { pending: phone.prompt }, phone.reload).applyAndReload();
     await desktop.sync.applyAndReload();
 
     expect(desktop.get('tickr:settings:v2')).toBe('s2');
@@ -139,6 +140,30 @@ describe('settings sync', () => {
     phoneHandler({ version: store.version });
     await vi.waitFor(() => expect(phone.reload.mock.calls.length).toBe(reloads + 1));
     expect(phone.get('tickr:settings:v2')).toBe('s3');
+  });
+
+  it("with auto-save off, keeps this device's changes until it saves, while taking what others save", async () => {
+    const desktop = device({ 'tickr:settings:v2': 's1', 'tickr:layouts:v1': 'l1' });
+    await desktop.sync.start();
+    const phone = device();
+    await phone.sync.start();
+    phone.sync.setAutosave(false);
+    expect(phone.unsaved).toHaveBeenLastCalledWith(0);
+
+    phone.storage.setItem('tickr:settings:v2', 'mine');
+    desktop.storage.setItem('tickr:layouts:v1', 'l2');
+    await desktop.sync.applyAndReload();
+    await phone.sync.applyAndReload();
+    expect(phone.get('tickr:layouts:v1')).toBe('l2');
+    expect(phone.get('tickr:settings:v2')).toBe('mine');
+    expect(store.current.entries['tickr:settings:v2']).toBe('s1');
+
+    phone.sync.setAutosave(false);
+    expect(phone.unsaved).toHaveBeenLastCalledWith(1);
+    await phone.sync.save();
+    expect(store.current.entries).toEqual({ 'tickr:settings:v2': 'mine', 'tickr:layouts:v1': 'l2' });
+    expect(phone.unsaved).toHaveBeenLastCalledWith(0);
+    expect(new SettingsSync(phone.storage, { pending: () => {} }).autosave).toBe(false);
   });
 
   it('leaves everything as it is without the server', async () => {

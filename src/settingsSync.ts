@@ -13,6 +13,8 @@ const STATE_KEY = 'tickr-sync';
 // The server owns alerts; these are the browser's copies of them.
 const LOCAL_ONLY = new Set(['tickr:alerts:v1', 'tickr:alert-log:v1', 'tickr:alerts:migrated']);
 const SEND_DELAY = 1500;
+// Outside the prefix too: whether this device saves its changes on its own is its own choice.
+const AUTOSAVE_KEY = 'tickr-autosave';
 
 interface SyncState {
   // The server's version that the fingerprints describe.
@@ -81,6 +83,13 @@ export function plan(local: Map<string, string>, state: SyncState | null, entrie
   return { set, remove, take };
 }
 
+export interface SyncHandlers {
+  // Another device's changes are waiting for a reload.
+  pending(): void;
+  // How many settings this device changed and hasn't saved yet, with auto-save off.
+  unsaved?(count: number): void;
+}
+
 export class SettingsSync {
   private running: Promise<SyncResult> = Promise.resolve({ pending: false });
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -89,9 +98,36 @@ export class SettingsSync {
 
   constructor(
     private readonly storage: Storage,
-    private readonly onPending: () => void,
+    private readonly handlers: SyncHandlers,
     private readonly reload: () => void = () => location.reload(),
   ) {}
+
+  // Whether tickr's server answered, so there is something to save to.
+  get available() {
+    return this.listening;
+  }
+
+  // On by default. Off, this device's changes wait for save(); other devices' saved changes still come in, leaving
+  // the settings changed here alone.
+  get autosave() {
+    return this.storage.getItem(AUTOSAVE_KEY) !== '0';
+  }
+
+  setAutosave(on: boolean) {
+    try {
+      this.storage.setItem(AUTOSAVE_KEY, on ? '1' : '0');
+    } catch {}
+    if (on) {
+      void this.save();
+    } else {
+      this.report();
+    }
+  }
+
+  async save() {
+    this.settle(await this.sync(false, true), false);
+    this.report();
+  }
 
   // Syncs, and reloads when another device's changes came in. Without tickr's server it does nothing until the server
   // answers on a later save or visit.
@@ -99,7 +135,7 @@ export class SettingsSync {
     onWrite((key) => {
       if (synced(key)) {
         clearTimeout(this.timer);
-        this.timer = setTimeout(() => void this.sync(false).then((r) => this.settle(r, false)), SEND_DELAY);
+        this.timer = setTimeout(() => (this.autosave ? void this.save() : this.report()), SEND_DELAY);
       }
     });
     document.addEventListener('visibilitychange', () => {
@@ -107,12 +143,13 @@ export class SettingsSync {
         void this.catchUp();
       }
     });
-    this.settle(await this.sync(true), true);
+    this.settle(await this.sync(true, this.autosave), true);
+    this.report();
   }
 
   // Takes another device's changes now and reloads, as the prompt offers.
   async applyAndReload() {
-    if ((await this.sync(true)).pending) {
+    if ((await this.sync(true, this.autosave)).pending) {
       this.reload();
     }
   }
@@ -120,7 +157,7 @@ export class SettingsSync {
   // A page that isn't being looked at reloads unnoticed; one in use asks first.
   private async catchUp() {
     const hidden = document.hidden;
-    this.settle(await this.sync(hidden), hidden);
+    this.settle(await this.sync(hidden, this.autosave), hidden);
   }
 
   private settle(result: SyncResult, applied: boolean) {
@@ -131,8 +168,29 @@ export class SettingsSync {
       this.reload();
     } else if (!this.prompted) {
       this.prompted = true;
-      this.onPending();
+      this.handlers.pending();
     }
+  }
+
+  private report() {
+    if (this.listening) {
+      this.handlers.unsaved?.(this.autosave ? 0 : this.unsaved());
+    }
+  }
+
+  private unsaved() {
+    const state = this.state();
+    const local = this.local();
+    if (!state) {
+      return local.size;
+    }
+    let n = Object.keys(state.hashes).filter((key) => !local.has(key)).length;
+    for (const [key, value] of local) {
+      if (state.hashes[key] !== fingerprint(value)) {
+        n++;
+      }
+    }
+    return n;
   }
 
   // Another device's change arrives as a new version on the shared stream.
@@ -149,12 +207,12 @@ export class SettingsSync {
     });
   }
 
-  private sync(apply: boolean): Promise<SyncResult> {
-    this.running = this.running.then(() => this.round(apply, 3)).catch(() => ({ pending: false }));
+  private sync(apply: boolean, send: boolean): Promise<SyncResult> {
+    this.running = this.running.then(() => this.round(apply, send, 3)).catch(() => ({ pending: false }));
     return this.running;
   }
 
-  private async round(apply: boolean, tries: number): Promise<SyncResult> {
+  private async round(apply: boolean, send: boolean, tries: number): Promise<SyncResult> {
     const state = this.state();
     const res = await fetch(`${API}?since=${state?.version ?? -1}`, { cache: 'no-store' }).catch(() => null);
     const server = res?.ok ? ((await res.json().catch(() => null)) as ServerCopy | null) : null;
@@ -164,15 +222,16 @@ export class SettingsSync {
     this.listen();
     const local = this.local();
     const { set, remove, take } = plan(local, state, server.entries);
+    const changed = Object.keys(set).length + remove.length > 0;
     let version = server.version;
-    if (Object.keys(set).length || remove.length) {
+    if (send && changed) {
       const put = await fetch(API, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ base: server.version, set, remove }),
       });
       if (put.status === 409 && tries > 1) {
-        return this.round(apply, tries - 1);
+        return this.round(apply, send, tries - 1);
       }
       if (!put.ok) {
         return { pending: false };
@@ -192,8 +251,22 @@ export class SettingsSync {
       }
     }
     // Changes left for later keep the version they came after, so the next sync fetches them again.
-    const hashes = Object.fromEntries([...local].map(([key, value]) => [key, fingerprint(value)]));
-    this.save({ version: taking && !apply ? (state?.version ?? -1) : version, hashes });
+    const deferred = taking && !apply;
+    const next = deferred ? (state?.version ?? -1) : version;
+    const hashes: Record<string, string> = Object.fromEntries([...local].map(([key, value]) => [key, fingerprint(value)]));
+    // Settings not sent keep the fingerprint of what the server holds, so they still count as changed here.
+    if (!send) {
+      const held = !deferred && server.entries;
+      for (const key of [...Object.keys(set), ...remove]) {
+        const before = held ? (key in held ? fingerprint(held[key]) : undefined) : state?.hashes[key];
+        if (before === undefined) {
+          delete hashes[key];
+        } else {
+          hashes[key] = before;
+        }
+      }
+    }
+    this.saveState({ version: next, hashes });
     return { pending: taking };
   }
 
@@ -217,7 +290,7 @@ export class SettingsSync {
     }
   }
 
-  private save(state: SyncState) {
+  private saveState(state: SyncState) {
     try {
       this.storage.setItem(STATE_KEY, JSON.stringify(state));
     } catch {}

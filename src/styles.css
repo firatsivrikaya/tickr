@@ -122,6 +122,22 @@ svg .fill {
   flex: none;
 }
 
+/* Settings changed here and not saved yet, with auto-save off. */
+#layout-btn.unsaved {
+  position: relative;
+}
+
+#layout-btn.unsaved::after {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  content: '';
+}
+
 .brand {
   font-weight: 700;
   letter-spacing: 0.02em;
