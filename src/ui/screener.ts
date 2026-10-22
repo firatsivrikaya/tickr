@@ -6,7 +6,7 @@ import { STALE_AFTER_MS } from '../data/stocksScreener';
 import { showContextMenu, type MenuItem } from './contextMenu';
 import { applyQuery, formatUsd, type ScreenerQuery, type ScreenerSortKey } from './screenerQuery';
 import { escapeHtml } from './html';
-import type { RuleEditor } from './ruleEditor';
+import { RuleEditor } from './ruleEditor';
 import {
   barsFor,
   describeRule,
@@ -20,7 +20,7 @@ import {
   type RuleResult,
   type ScreenRule,
 } from '../indicators/rules';
-import { indicatorById, loadStudies } from '../indicators/registry';
+import { indicatorById } from '../indicators/registry';
 import { SYMBOL_DRAG_TYPE } from './watchlist';
 
 export interface ScreenerOptions {
@@ -371,7 +371,7 @@ export class Screener {
   private async check(id: string, gen: number) {
     const { rules, ruleInterval } = this.prefs;
     try {
-      const [candles] = await Promise.all([this.opts.candles(id, ruleInterval, barsFor(rules)), loadStudies()]);
+      const candles = await this.opts.candles(id, ruleInterval, barsFor(rules));
       if (gen !== this.scanGen) {
         return;
       }
@@ -460,7 +460,7 @@ export class Screener {
   }
 
   private async editRule(index: number | null) {
-    this.editor ??= new (await import('./ruleEditor')).RuleEditor();
+    this.editor ??= new RuleEditor();
     const rule = await this.editor.edit(index === null ? null : this.prefs.rules[index]);
     if (!rule) {
       return;

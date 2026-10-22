@@ -19,11 +19,6 @@ import type { SessionLoader } from './alertService.ts';
 import { calendarSessions, serverBarFeed } from './barFeeds.ts';
 import { PerpHistory } from './perpHistory.ts';
 import { createListAlertsApi, ListAlertService } from './listAlerts.ts';
-import { provideStudies } from '../src/indicators/registry.ts';
-import * as studyLib from '../src/indicators/studyLib.ts';
-
-// Indicator alerts compute on the server from the start, so it holds the indicator kernels the browser loads later.
-provideStudies(studyLib);
 
 export interface AppOptions {
   stocks: StockConfig | null;

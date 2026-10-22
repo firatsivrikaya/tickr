@@ -5,33 +5,7 @@ import type { Kernel } from './kernels.ts';
 import type { PatternGroup } from './patterns.ts';
 import type { SwingPoint } from './zigzag.ts';
 
-type StudyLib = typeof import('./studyLib.ts');
-
-// The kernels the built-in indicators compute with. They load with the first indicator a chart shows, so a chart
-// without any starts without them; the server and tests provide them at start.
-let K: StudyLib = new Proxy({} as StudyLib, {
-  get() {
-    throw new Error('Indicator kernels are not loaded yet: await loadStudies() first.');
-  },
-});
-let loaded = false;
-let loading: Promise<void> | null = null;
-
-export const studiesLoaded = () => loaded;
-
-export function provideStudies(lib: StudyLib) {
-  K = lib;
-  loaded = true;
-  loading = Promise.resolve();
-}
-
-export function loadStudies(): Promise<void> {
-  loading ??= import('./studyLib.ts').then(provideStudies, (e: unknown) => {
-    loading = null;
-    throw e;
-  });
-  return loading;
-}
+import * as K from './studyLib.ts';
 
 export type Params = Record<string, number>;
 

@@ -2,7 +2,7 @@ import { REPEAT_COOLDOWN_MS, seriesTriggered, type Alert, type AlertStudy } from
 import { intervalMs } from './data/intervals.ts';
 import { marketDay } from './data/indices.ts';
 import type { Candle, ConnectionState, DataFeed } from './data/types.ts';
-import { indicatorById, loadStudies, type IndicatorDef, type Study } from './indicators/registry.ts';
+import { indicatorById, type IndicatorDef, type Study } from './indicators/registry.ts';
 
 export type BarFeed = Pick<DataFeed, 'fetchCandles' | 'subscribeCandles'>;
 
@@ -97,10 +97,7 @@ class Stream {
     const { interval } = this.study;
     let candles: Candle[];
     try {
-      [candles] = await Promise.all([
-        this.feed.fetchCandles(this.symbol, interval, { limit: SEED_BARS, regularHours: this.regularHours }),
-        loadStudies(),
-      ]);
+      candles = await this.feed.fetchCandles(this.symbol, interval, { limit: SEED_BARS, regularHours: this.regularHours });
     } catch {
       candles = [];
     }

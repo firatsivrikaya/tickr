@@ -1,5 +1,9 @@
 import { BinanceStreams } from './binanceStreams.ts';
-import { startLoaded, type ScreenerListener, type ScreenerMarket } from './screener.ts';
+import { startOrderBook } from './binanceBook.ts';
+import { startFootprint } from './binanceFootprint.ts';
+import { fetchFutures } from './binanceFutures.ts';
+import { startBinanceScreener } from './binanceScreener.ts';
+import type { ScreenerListener, ScreenerMarket } from './screener.ts';
 import {
   CRYPTO_EXCHANGE,
   isPerpetual,
@@ -135,6 +139,15 @@ interface ForceOrder {
 const venueOf = (symbol: string) => (isPerpetual(tickerOf(symbol)) ? FUTURES : SPOT);
 const pairFor = (symbol: string) => pairOf(tickerOf(symbol));
 
+const metered = (venue: Venue, weight: number, background: boolean) => async (url: string) => {
+  venue.meter.take(weight, background);
+  const res = await fetch(url);
+  if (res.status === 429 || res.status === 418) {
+    venue.meter.pause(Number(res.headers.get('retry-after')) || 0);
+  }
+  return res;
+};
+
 const ticker = (id: string, price: number, open: number): Ticker => ({
   symbol: id,
   price,
@@ -175,14 +188,12 @@ export class BinanceFeed implements DataFeed {
   async fetchCandles(symbol: string, interval: Interval, opts: { endTime?: number; limit?: number; background?: boolean } = {}) {
     const venue = venueOf(symbol);
     const limit = opts.limit ?? 1000;
-    venue.meter.take(venue.klinesWeight(limit), !!opts.background);
     const params = new URLSearchParams({ symbol: pairFor(symbol), interval, limit: String(limit) });
     if (opts.endTime !== undefined) {
       params.set('endTime', String(opts.endTime));
     }
-    const res = await fetch(`${venue.rest}/klines?${params}`);
+    const res = await metered(venue, venue.klinesWeight(limit), !!opts.background)(`${venue.rest}/klines?${params}`);
     if (res.status === 429 || res.status === 418) {
-      venue.meter.pause(Number(res.headers.get('retry-after')) || 0);
       throw new FeedError('busy', 'Binance asked for a pause. Retrying shortly.');
     }
     if (!res.ok) {
@@ -257,40 +268,15 @@ export class BinanceFeed implements DataFeed {
       ticker: venue.ticker,
       ...(venue === FUTURES ? { contracts: perpetualContracts } : {}),
     };
-    const load = () => import('./binanceScreener.ts').then(({ startBinanceScreener }) => startBinanceScreener.bind(null, deps));
-    return startLoaded(load, onRows, onState);
+    onState?.('connecting');
+    return startBinanceScreener(deps, onRows, onState);
   }
 
   footprint(symbol: string, interval: Interval, since: number, onChange: (f: Footprint) => void, onState?: (s: ConnectionState) => void) {
-    let stop: (() => void) | null = null;
-    let stopped = false;
     const venue = venueOf(symbol);
-    import('./binanceFootprint.ts').then(
-      ({ startFootprint }) => {
-        if (!stopped) {
-          // Trades only add detail to bars already drawn, so they wait behind charts for the request budget.
-          const metered = async (url: string) => {
-            venue.meter.take(venue.tradesWeight, true);
-            const res = await fetch(url);
-            if (res.status === 429 || res.status === 418) {
-              venue.meter.pause(Number(res.headers.get('retry-after')) || 0);
-            }
-            return res;
-          };
-          const deps = { fetch: metered, stream: venue.stream, rest: venue.rest, pages: venue.footprintPages };
-          stop = startFootprint(deps, pairFor(symbol), interval, since, onChange, onState);
-        }
-      },
-      () => {
-        if (!stopped) {
-          onState?.('closed');
-        }
-      },
-    );
-    return () => {
-      stopped = true;
-      stop?.();
-    };
+    // Trades only add detail to bars already drawn, so they wait behind charts for the request budget.
+    const deps = { fetch: metered(venue, venue.tradesWeight, true), stream: venue.stream, rest: venue.rest, pages: venue.footprintPages };
+    return startFootprint(deps, pairFor(symbol), interval, since, onChange, onState);
   }
 
   liquidations(symbol: string, onLiquidation: (l: Liquidation) => void) {
@@ -304,27 +290,8 @@ export class BinanceFeed implements DataFeed {
   }
 
   orderBook(symbol: string, onBook: (book: OrderBook) => void) {
-    let stop: (() => void) | null = null;
-    let stopped = false;
     const venue = venueOf(symbol);
-    // Only charts showing the order book heatmap need this, so it loads with the first of them.
-    void import('./binanceBook.ts').then(({ startOrderBook }) => {
-      if (!stopped) {
-        const metered = async (url: string) => {
-          venue.meter.take(venue.depthWeight, false);
-          const res = await fetch(url);
-          if (res.status === 429 || res.status === 418) {
-            venue.meter.pause(Number(res.headers.get('retry-after')) || 0);
-          }
-          return res;
-        };
-        stop = startOrderBook({ fetch: metered, stream: venue.stream, rest: venue.rest }, pairFor(symbol), onBook);
-      }
-    });
-    return () => {
-      stopped = true;
-      stop?.();
-    };
+    return startOrderBook({ fetch: metered(venue, venue.depthWeight, false), stream: venue.stream, rest: venue.rest }, pairFor(symbol), onBook);
   }
 
   funding(symbol: string, onFunding: (f: Funding) => void) {
@@ -337,8 +304,7 @@ export class BinanceFeed implements DataFeed {
   }
 
   fetchDerivatives(symbol: string, kind: DerivativeKind, interval: Interval, from: number, to: number) {
-    // Only futures indicators need this, so it loads with the first of them.
-    return import('./binanceFutures.ts').then(({ fetchFutures }) => fetchFutures(pairFor(symbol), kind, interval, from, to));
+    return fetchFutures(pairFor(symbol), kind, interval, from, to);
   }
 
   async searchSymbols(query: string): Promise<SymbolInfo[]> {

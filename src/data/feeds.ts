@@ -1,12 +1,13 @@
 import { TIMEFRAMES } from '../../shared/stocks';
 import { BINANCE_INTERVALS, BinanceFeed } from './binance';
 import { CompositeFeed } from './composite';
-import { DeferredFeed } from './deferredFeed';
+import { FredFeed } from './fred';
+import { perpIndexFeed } from './indexClient';
 import { PERP_PROFILE } from './perpProfile';
 import { IndexFeed } from './indexFeed';
 import { NEW_YORK_CALENDAR, UTC_CALENDAR } from './intervals';
 import { ResamplingFeed } from './resample';
-import { LazySpreadFeed } from './lazySpread';
+import { SpreadFeed } from './spread';
 import { StocksFeed } from './stocks';
 
 export function createFeeds() {
@@ -22,15 +23,15 @@ export function createFeeds() {
     crypto: new ResamplingFeed(new BinanceFeed(), { natives: BINANCE_INTERVALS, calendar: UTC_CALENDAR, zone: 'utc' }),
     us,
     index: new IndexFeed(
-      new ResamplingFeed(new DeferredFeed(() => import('./indexClient').then((m) => m.perpIndexFeed())), PERP_PROFILE),
+      new ResamplingFeed(perpIndexFeed(), PERP_PROFILE),
       us,
-      new ResamplingFeed(new DeferredFeed(() => import('./fred').then((m) => new m.FredFeed())), {
+      new ResamplingFeed(new FredFeed(), {
         natives: ['1d'],
         calendar: UTC_CALENDAR,
         zone: 'utc',
       }),
     ),
-    spread: new LazySpreadFeed(() => feed),
+    spread: new SpreadFeed(() => feed),
   });
   return { feed, stocks };
 }

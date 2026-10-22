@@ -2,7 +2,9 @@ import type { Fundamentals } from '../../shared/fundamentals';
 import type { StockStatus, WireActions, WireAsset, WireBar, WireQuote, WireSession, WireTrade } from '../../shared/stocks';
 import { TradeAggregator } from './aggregate';
 import { serverStream, type ServerStream } from './serverStream';
-import { startLoaded, type ScreenerListener, type ScreenerMarket } from './screener';
+import { marketEvents } from './events';
+import type { ScreenerListener, ScreenerMarket } from './screener';
+import { startStocksScreener } from './stocksScreener';
 import { newYorkTime } from './sessions';
 import { parseSymbol, symbolId, tickerOf, type SymbolInfo } from './symbols';
 import {
@@ -62,7 +64,8 @@ export class StocksFeed implements DataFeed {
       return null;
     }
     const deps = { fetch: (url: string) => fetch(url), url: `${this.base}/screener` };
-    return startLoaded(() => import('./stocksScreener').then(({ startStocksScreener }) => startStocksScreener.bind(null, deps)), onRows, onState);
+    onState?.('connecting');
+    return startStocksScreener(deps, onRows, onState);
   }
 
   async sessions(_symbol: string, from: number, to: number) {
@@ -250,10 +253,9 @@ export class StocksFeed implements DataFeed {
       fetch(url)
         .then((r) => (r.ok ? (r.json() as Promise<T>) : null))
         .catch(() => null);
-    const [fundamentals, actions, { marketEvents }] = await Promise.all([
+    const [fundamentals, actions] = await Promise.all([
       get<Fundamentals>(`/api/fundamentals?symbol=${encodeURIComponent(symbol)}`),
       get<WireActions>(`${this.base}/actions?symbol=${ticker}`),
-      import('./events'),
     ]);
     return marketEvents(fundamentals, actions);
   }

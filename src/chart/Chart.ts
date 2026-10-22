@@ -4,8 +4,6 @@ import {
   defaultParams,
   guidesOf,
   indicatorById,
-  loadStudies,
-  studiesLoaded,
   type ComputeContext,
   type Fill,
   type Guide,
@@ -66,11 +64,17 @@ import {
 import { PriceScale, TimeScale, clamp, logTicks, priceTicks, type ScaleMode } from './scales';
 import { volumeProfile, type VolumeProfile } from '../indicators/profile';
 import { alignCloses, mergeCandle } from './compare';
+import * as priceBars from './priceBars';
 import type { BarBuilder } from './priceBars';
+import * as drawingRender from './drawingRender';
+import { AnchoredVwap } from './avwap';
+import { editText } from './textEditor';
+import * as scriptRender from './scriptRender';
+import * as footprintRender from './footprint';
 import { heikinAshi } from './transforms';
 import { darkTheme, type Theme } from './theme';
-import type { Liquidations } from './liquidations';
-import type { BookHeat } from './bookHeat';
+import { drawLiquidations, type Liquidations } from './liquidations';
+import { drawBookHeat, type BookHeat } from './bookHeat';
 import { mergeIntrabar } from '../indicators/intrabars';
 import { FONT, FONT_BOLD, FONT_FAMILY } from './fonts';
 
@@ -94,20 +98,6 @@ const BUILT = new Set<ChartType>(['renko', 'linebreak', 'range', 'kagi', 'pnf'])
 // Those sized by a price box (all but line break, which counts lines).
 export const BOXED = new Set<ChartType>(['renko', 'range', 'kagi', 'pnf']);
 
-// Loaded the first time a chart switches to one of the BUILT types, which few charts use.
-let priceBars: typeof import('./priceBars') | null = null;
-// Drawing and hit-testing drawings, loaded with the first drawing or tool on any chart.
-type DrawingKit = typeof import('./drawingRender');
-let kit: DrawingKit | null = null;
-let kitLoad: Promise<unknown> | null = null;
-// Drawing the boxes, lines, labels and tables of scripts, loaded with the first indicator that has any.
-let scriptKit: typeof import('./scriptRender') | null = null;
-let scriptKitLoad: Promise<unknown> | null = null;
-// The footprint renderer, loaded the first time a chart shows one.
-let footprintKit: typeof import('./footprint') | null = null;
-// The order book heatmap's and liquidation bubbles' renderers, loaded the first time a chart shows them.
-let bookHeatKit: typeof import('./bookHeat') | null = null;
-let liquidationsKit: typeof import('./liquidations') | null = null;
 // Bars can widen further for footprints, whose rows need room for two numbers each.
 const MAX_SPACING = 80;
 const FOOTPRINT_MAX_SPACING = 240;
@@ -116,7 +106,6 @@ const DEFAULT_SPACING = 6;
 // Room under the candles: clear of the volume bars (the bottom 18%) when they show, as on TradingView.
 const MARGIN_OVER_VOLUME = 0.22;
 const MARGIN_BOTTOM = 0.1;
-const STUDIES_RETRY_MS = 5000;
 const COLLAPSED_SUB_H = 24;
 
 // Whether a script reads bars of this timeframe, as compiled in or asked for while running.
@@ -300,7 +289,6 @@ export class Chart {
   private title = '';
   private precision = 2;
   private chartType: ChartType = 'candles';
-  private wantedType: ChartType = 'candles';
   private theme: Theme = darkTheme;
   private showVolume = true;
 
@@ -345,7 +333,6 @@ export class Chart {
   private countdownTimer: ReturnType<typeof setInterval> | undefined;
   private countdownShown = false;
   private symbolLabel = '';
-  private awaitingKit = false;
   private readonly reportedView = { from: NaN, to: NaN };
   private reportedCrosshair: number | null = null;
   private hoverHit: { drawing: Drawing; handle: Handle } | null = null;
@@ -367,7 +354,7 @@ export class Chart {
   // A channel or three-point drawing being placed: 1 while its second point follows the pointer, 2 for the third.
   private draftStage = 0;
   // Anchored VWAPs by anchor time, so live ticks only extend them.
-  private readonly vwaps = new Map<number, InstanceType<DrawingKit['AnchoredVwap']>>();
+  private readonly vwaps = new Map<number, AnchoredVwap>();
   private lastTouch = -Infinity;
   private menuFromTouch = false;
   private readonly touch = new TouchGestures({
@@ -517,7 +504,7 @@ export class Chart {
 
   setData(candles: Candle[], context: ComputeContext) {
     this.raw = BUILT.has(this.chartType) ? candles.slice() : null;
-    this.candles = this.raw ? this.buildFrom(this.raw, this.renkoBox ?? priceBars!.atrBox(this.raw)) : candles.slice();
+    this.candles = this.raw ? this.buildFrom(this.raw, this.renkoBox ?? priceBars.atrBox(this.raw)) : candles.slice();
     this.keyIndex = null;
     this.context = context;
     const last = candles[candles.length - 1];
@@ -567,7 +554,7 @@ export class Chart {
   }
 
   private buildFrom(raw: Candle[], box: number) {
-    const builder = (this.builder = priceBars!.builderFor(this.chartType, box));
+    const builder = (this.builder = priceBars.builderFor(this.chartType, box));
     const out: Candle[] = [];
     for (let i = 0; i < raw.length - 1; i++) {
       builder.step(raw[i], true, out);
@@ -749,16 +736,6 @@ export class Chart {
 
   setIndicators(instances: IndicatorInstance[]) {
     this.instances = instances;
-    // Built-in indicators compute with kernels that load with the first one; the candles don't wait for them.
-    if (!studiesLoaded() && instances.some((i) => !indicatorById(i.id)?.source)) {
-      const again = () => {
-        if (this.instances === instances) {
-          this.setIndicators(instances);
-        }
-      };
-      loadStudies().then(again, () => setTimeout(again, STUDIES_RETRY_MS));
-      return;
-    }
     const existing = new Map<string, ActiveIndicator>(this.indicators().map((a) => [a.key, a]));
     const scales = new Map(this.subs.map((s) => [s.ind.key, s.scale]));
     const overlays: ActiveIndicator[] = [];
@@ -934,32 +911,6 @@ export class Chart {
   }
 
   setChartType(type: ChartType) {
-    this.wantedType = type;
-    if (type === 'footprint' && !footprintKit) {
-      void import('./footprint').then(
-        (m) => {
-          footprintKit = m;
-          if (this.wantedType === type) {
-            this.setChartType(type);
-          }
-        },
-        () => {},
-      );
-      return;
-    }
-    if (BUILT.has(type) && !priceBars) {
-      // Until the builders arrive the chart keeps its current type; a failed load leaves it there.
-      void import('./priceBars').then(
-        (m) => {
-          priceBars = m;
-          if (this.wantedType === type) {
-            this.setChartType(type);
-          }
-        },
-        () => {},
-      );
-      return;
-    }
     const source = this.raw ?? this.candles;
     const rebuild = BUILT.has(type) || BUILT.has(this.chartType);
     if ((type === 'footprint') !== (this.chartType === 'footprint')) {
@@ -1004,24 +955,12 @@ export class Chart {
   // Resting order book size by price and bar, drawn behind the candles; null to draw none.
   setBookHeat(heat: BookHeat | null) {
     this.bookHeat = heat;
-    if (heat && !bookHeatKit) {
-      void import('./bookHeat').then((m) => {
-        bookHeatKit = m;
-        this.invalidate();
-      }, () => {});
-    }
     this.invalidate();
   }
 
   // Dollars liquidated per bar, drawn as bubbles; null to draw none.
   setLiquidations(liquidations: Liquidations | null) {
     this.liquidations = liquidations;
-    if (liquidations && !liquidationsKit) {
-      void import('./liquidations').then((m) => {
-        liquidationsKit = m;
-        this.invalidate();
-      }, () => {});
-    }
     this.invalidate();
   }
 
@@ -1063,7 +1002,7 @@ export class Chart {
     this.kagiThick = [];
     this.kagiSwitch = [];
     if (this.chartType === 'kagi') {
-      priceBars!.kagiFrom(this.candles, this.kagiThick, this.kagiSwitch, 0);
+      priceBars.kagiFrom(this.candles, this.kagiThick, this.kagiSwitch, 0);
     }
     if (this.chartType !== 'heikin') {
       return;
@@ -1075,7 +1014,7 @@ export class Chart {
 
   private updateDisplay(appended: boolean) {
     if (this.chartType === 'kagi') {
-      priceBars!.kagiFrom(this.candles, this.kagiThick, this.kagiSwitch, Math.max(0, this.candles.length - (appended ? 2 : 1)));
+      priceBars.kagiFrom(this.candles, this.kagiThick, this.kagiSwitch, Math.max(0, this.candles.length - (appended ? 2 : 1)));
     }
     if (this.chartType !== 'heikin') {
       return;
@@ -1253,25 +1192,6 @@ export class Chart {
     this.invalidate();
   }
 
-  private drawingKit() {
-    if (kit || this.awaitingKit) {
-      return kit;
-    }
-    this.awaitingKit = true;
-    kitLoad ??= import('./drawingRender').then((m) => (kit = m));
-    kitLoad.then(
-      () => {
-        this.awaitingKit = false;
-        this.invalidate();
-      },
-      () => {
-        kitLoad = null;
-        this.awaitingKit = false;
-      },
-    );
-    return null;
-  }
-
   setEvents(events: MarketEvent[]) {
     this.events = events;
     this.invalidate();
@@ -1420,9 +1340,6 @@ export class Chart {
     this.draftOrigin = null;
     this.draftStage = 0;
     this.canvas.style.cursor = tool === 'cursor' ? 'default' : 'crosshair';
-    if (tool !== 'cursor') {
-      this.drawingKit();
-    }
     this.callbacks.onToolChange?.(tool);
     this.invalidate();
   }
@@ -1514,12 +1431,11 @@ export class Chart {
 
   editText(id: string) {
     const d = this.drawings.find((x): x is Note => x.id === id && isNote(x));
-    const k = this.drawingKit();
-    if (!d || !k) {
+    if (!d) {
       return;
     }
-    const b = k.textBox(this.drawingView(), d);
-    void this.editor(k, d, b, d.text).then((text) => {
+    const b = drawingRender.textBox(this.drawingView(), d);
+    void this.editor(d, b, d.text).then((text) => {
       if (text === null || text === d.text) {
         return;
       }
@@ -1871,8 +1787,8 @@ export class Chart {
       for (const o of this.overlays) {
         this.drawBackgrounds(o, this.main, from, to);
       }
-      if (this.bookHeat && bookHeatKit && !BUILT.has(this.chartType)) {
-        bookHeatKit.drawBookHeat(ctx, this.bookHeat, this.candles, from, to, this.time, this.main, this.plotW);
+      if (this.bookHeat && !BUILT.has(this.chartType)) {
+        drawBookHeat(ctx, this.bookHeat, this.candles, from, to, this.time, this.main, this.plotW);
       }
       if (this.showVolume && !this.footprintShown()) {
         this.drawVolume(from, to);
@@ -1886,8 +1802,8 @@ export class Chart {
       this.drawAlertLines();
       this.drawTradeLines();
       this.drawEvents(from, to);
-      if (this.liquidations && liquidationsKit && !BUILT.has(this.chartType)) {
-        liquidationsKit.drawLiquidations(ctx, this.liquidations, this.candles, from, to, this.time, this.main, theme);
+      if (this.liquidations && !BUILT.has(this.chartType)) {
+        drawLiquidations(ctx, this.liquidations, this.candles, from, to, this.time, this.main, theme);
       }
       this.drawDrawings();
     });
@@ -2126,10 +2042,10 @@ export class Chart {
     } else if (type === 'hollow') {
       this.drawHollow(from, to);
     } else if (type === 'kagi') {
-      priceBars!.drawKagi(this.ctx, this.theme, this.main, this.time, this.candles, this.kagiThick, this.kagiSwitch, from, to);
+      priceBars.drawKagi(this.ctx, this.theme, this.main, this.time, this.candles, this.kagiThick, this.kagiSwitch, from, to);
     } else if (type === 'pnf') {
       if (this.boxSize > 0) {
-        priceBars!.drawPointFigure(this.ctx, this.theme, this.main, this.time, this.candles, this.boxSize, from, to);
+        priceBars.drawPointFigure(this.ctx, this.theme, this.main, this.time, this.candles, this.boxSize, from, to);
       } else {
         this.drawCandles(from, to);
       }
@@ -2213,14 +2129,14 @@ export class Chart {
   // Whether bars are wide enough for the footprint's cells, which then replace the volume histogram.
   private footprintShown() {
     const fp = this.footprint;
-    return this.chartType === 'footprint' && !!footprintKit && !!fp && fp.step > 0 && this.time.barSpacing >= footprintKit.MIN_SPACING;
+    return this.chartType === 'footprint' && !!fp && fp.step > 0 && this.time.barSpacing >= footprintRender.MIN_SPACING;
   }
 
   private drawFootprint(from: number, to: number) {
     const fp = this.footprint;
     const wide = this.footprintShown();
     if (wide) {
-      footprintKit!.drawFootprints(this.ctx, fp!, this.candles, from, to, this.time, this.main, this.theme);
+      footprintRender.drawFootprints(this.ctx, fp!, this.candles, from, to, this.time, this.main, this.theme);
     }
     this.drawCandles(from, to, wide ? fp : null);
     const note = this.footprintNote || (fp ? (wide ? this.footprintCoverage(fp, from) : 'Zoom in to see the volume at each price') : '');
@@ -2440,20 +2356,8 @@ export class Chart {
   }
 
   private drawScript(drawings: ScriptDrawings, scale: PriceScale) {
-    if (scriptKit) {
-      const { ctx, time, theme, candles, plotW, plotH } = this;
-      scriptKit.drawScriptDrawings({ ctx, time, theme, candles, intervalMs: this.context.intervalMs, plotW, plotH }, drawings, scale);
-      return;
-    }
-    scriptKitLoad ??= import('./scriptRender').then(
-      (m) => {
-        scriptKit = m;
-      },
-      () => {
-        scriptKitLoad = null;
-      },
-    );
-    void scriptKitLoad.then(() => this.invalidate());
+    const { ctx, time, theme, candles, plotW, plotH } = this;
+    scriptRender.drawScriptDrawings({ ctx, time, theme, candles, intervalMs: this.context.intervalMs, plotW, plotH }, drawings, scale);
   }
 
     private profileFor(a: ActiveIndicator) {
@@ -3064,7 +2968,7 @@ export class Chart {
   private vwapLine(time: number) {
     const candles = this.candles;
     const start = this.firstBarAt(time);
-    if (start >= candles.length || !kit) {
+    if (start >= candles.length) {
       return null;
     }
     let vwap = this.vwaps.get(time);
@@ -3072,7 +2976,7 @@ export class Chart {
       if (this.vwaps.size > this.drawings.length + 8) {
         this.vwaps.clear();
       }
-      vwap = new kit.AnchoredVwap(start);
+      vwap = new AnchoredVwap(start);
       this.vwaps.set(time, vwap);
     }
     vwap.update(candles);
@@ -3118,7 +3022,7 @@ export class Chart {
 
   private bellAt(view: DrawingView, d: Drawing): [number, number] | null {
     const bell = this.bells.get(d.id);
-    const anchor = bell && kit ? kit.bellAnchor(view, d) : null;
+    const anchor = bell ? drawingRender.bellAnchor(view, d) : null;
     return anchor && bell?.price !== undefined ? [anchor[0], view.y(bell.price) - 12] : anchor;
   }
 
@@ -3135,13 +3039,12 @@ export class Chart {
       if (!bell || !at || at[1] < this.main.top || at[1] > this.main.top + this.main.height) {
         continue;
       }
-      kit?.renderBell(this.ctx, at[0], at[1], bell.active ? this.theme.alert : this.theme.textMuted, this.theme.background);
+      drawingRender.renderBell(this.ctx, at[0], at[1], bell.active ? this.theme.alert : this.theme.textMuted, this.theme.background);
     }
   }
 
   private drawDrawings() {
-    const k = this.drawings.length || this.transient || this.draft ? this.drawingKit() : null;
-    if (!k) {
+    if (!this.drawings.length && !this.transient && !this.draft) {
       return;
     }
     const view = this.drawingView();
@@ -3150,13 +3053,13 @@ export class Chart {
         continue;
       }
       const state = d.id === this.selectedId ? 'active' : this.hoverHit?.drawing.id === d.id ? 'hover' : 'normal';
-      k.renderDrawing(view, d, state);
+      drawingRender.renderDrawing(view, d, state);
     }
     if (this.transient) {
-      k.renderDrawing(view, this.transient, 'normal');
+      drawingRender.renderDrawing(view, this.transient, 'normal');
     }
     if (this.draft) {
-      k.renderDrawing(view, this.draft, 'active');
+      drawingRender.renderDrawing(view, this.draft, 'active');
     }
     if (this.showDrawings) {
       this.drawBells(view);
@@ -3662,7 +3565,7 @@ export class Chart {
   }
 
   private hitTest(x: number, y: number): { drawing: Drawing; handle: Handle } | null {
-    if (!kit || !this.showDrawings || y >= this.main.top + this.main.height || x >= this.plotW) {
+    if (!this.showDrawings || y >= this.main.top + this.main.height || x >= this.plotW) {
       return null;
     }
     const view = this.drawingView();
@@ -3670,7 +3573,7 @@ export class Chart {
       if (this.drawings[k].hidden) {
         continue;
       }
-      const handle = kit.hitDrawing(view, this.drawings[k], x, y);
+      const handle = drawingRender.hitDrawing(view, this.drawings[k], x, y);
       if (handle) {
         return { drawing: this.drawings[k], handle };
       }
@@ -3731,11 +3634,11 @@ export class Chart {
     this.finishDraft();
   }
 
-  private editor(k: DrawingKit, d: Note, b: { left: number; top: number }, text: string) {
+  private editor(d: Note, b: { left: number; top: number }, text: string) {
     const color = colorOf(this.theme, d);
     return d.kind === 'callout'
-      ? k.editText(this.container, b.left, b.top, text, textFont(d), inkOn(color), color)
-      : k.editText(this.container, b.left, b.top, text, textFont(d), color);
+      ? editText(this.container, b.left, b.top, text, textFont(d), inkOn(color), color)
+      : editText(this.container, b.left, b.top, text, textFont(d), color);
   }
 
   // A callout's bubble starts up and to the right of the point it describes.
@@ -3753,12 +3656,8 @@ export class Chart {
           })
         : this.styled<TextNote>({ id: newId(), kind: 'text', t, p, text: '' });
     this.setTool('cursor');
-    const k = this.drawingKit();
-    if (!k) {
-      return;
-    }
-    const b = k.textBox(this.drawingView(), note);
-    void this.editor(k, note, b, '').then((text) => {
+    const b = drawingRender.textBox(this.drawingView(), note);
+    void this.editor(note, b, '').then((text) => {
       if (!text?.trim()) {
         return;
       }
@@ -4000,9 +3899,7 @@ export class Chart {
         [draft.t2, draft.p2, draft.t3, draft.p3] = [t, p, t, p];
       }
     } else if (this.draftStage === 2) {
-      if (kit) {
-        draft.offset = kit.channelOffsetAt(this.drawingView(), draft, x, p);
-      }
+      draft.offset = drawingRender.channelOffsetAt(this.drawingView(), draft, x, p);
     } else {
       [draft.t2, draft.p2] = [t, p];
     }

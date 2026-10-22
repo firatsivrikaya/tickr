@@ -23,7 +23,8 @@ import {
   type Liquidation,
   type TradingSession,
 } from './data/types';
-import type { Liquidations } from './chart/liquidations';
+import { addLiquidation, bucketLiquidations, type Liquidations } from './chart/liquidations';
+import { addBookSample, newBookHeat } from './chart/bookHeat';
 import { indicatorById, type ComputeContext, type IndicatorInstance } from './indicators/registry';
 import { supportsTimeframe } from './indicators/timeframe';
 import { loadDrawings, type PaneSettings } from './store';
@@ -52,10 +53,6 @@ const RETRY_MAX_MS = 60_000;
 const JUST_FETCHED_MS = 10_000;
 const DAY_MS = 86_400_000;
 const COMPARE_COLORS = ['#f0883e', '#a78bfa', '#2fa4a9', '#e05fa0', '#f0b429', '#5b8def', '#33c48d'];
-
-// Building the order book heatmap and liquidation bubbles, loaded the first time a chart turns them on.
-let bookHeatKit: typeof import('./chart/bookHeat') | null = null;
-let liquidationsKit: typeof import('./chart/liquidations') | null = null;
 
 export type PaneStatus = ConnectionState | 'unavailable';
 
@@ -229,14 +226,6 @@ export class Pane {
 
   // Liquidations from when the chart opened, kept per symbol so a timeframe change regroups them.
   private watchLiquidations() {
-    const kit = liquidationsKit;
-    if (this.showLiquidations && !kit) {
-      void import('./chart/liquidations').then((m) => {
-        liquidationsKit = m;
-        this.watchLiquidations();
-      }, () => this.loadFailed());
-      return;
-    }
     const { symbol, interval } = this.settings;
     if (!this.showLiquidations || symbol !== this.liquidationsSymbol) {
       this.stopLiquidations();
@@ -246,7 +235,7 @@ export class Pane {
       this.liquidationBars = null;
       this.chart.setLiquidations(null);
     }
-    if (!this.showLiquidations || !kit) {
+    if (!this.showLiquidations) {
       return;
     }
     if (!this.liquidationsSymbol) {
@@ -257,7 +246,7 @@ export class Pane {
       }
       this.stopLiquidations = stop;
     }
-    this.liquidationBars = kit.bucketLiquidations(this.liquidationList, interval);
+    this.liquidationBars = bucketLiquidations(this.liquidationList, interval);
     this.chart.setLiquidations(this.liquidationBars);
   }
 
@@ -269,14 +258,6 @@ export class Pane {
   // The live order book as a heatmap behind the bars, from when it was turned on; a new symbol or interval starts it
   // over, since its columns are bars.
   private watchOrderBook() {
-    const kit = bookHeatKit;
-    if (this.showOrderBook && !kit) {
-      void import('./chart/bookHeat').then((m) => {
-        bookHeatKit = m;
-        this.watchOrderBook();
-      }, () => this.loadFailed());
-      return;
-    }
     const { symbol, interval } = this.settings;
     const key = this.showOrderBook ? `${symbol}|${interval}` : '';
     if (key === this.orderBookKey) {
@@ -286,12 +267,12 @@ export class Pane {
     this.stopOrderBook();
     this.stopOrderBook = () => {};
     this.chart.setBookHeat(null);
-    if (!key || !kit) {
+    if (!key) {
       return;
     }
-    const heat = kit.newBookHeat();
+    const heat = newBookHeat();
     const stop = this.host.feed.orderBook?.(symbol, (book) => {
-      kit.addBookSample(heat, book, interval);
+      addBookSample(heat, book, interval);
       this.chart.setBookHeat(heat);
     });
     this.stopOrderBook = stop ?? (() => {});
@@ -308,17 +289,13 @@ export class Pane {
     this.stopFunding = this.host.feed.funding?.(symbol, (f) => this.chart.setFunding(f)) ?? (() => {});
   }
 
-  private loadFailed() {
-    this.host.toast('Couldn’t open this', 'Check your connection, or reload the page if tickr was just updated.');
-  }
-
   private onLiquidation(l: Liquidation) {
     if (this.liquidationList.length >= MAX_LIQUIDATIONS) {
       this.liquidationList.splice(0, MAX_LIQUIDATIONS / 2);
     }
     this.liquidationList.push(l);
-    if (this.liquidationBars && liquidationsKit) {
-      liquidationsKit.addLiquidation(this.liquidationBars, l, this.settings.interval);
+    if (this.liquidationBars) {
+      addLiquidation(this.liquidationBars, l, this.settings.interval);
       this.chart.setLiquidations(this.liquidationBars);
     }
   }

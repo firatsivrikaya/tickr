@@ -23,7 +23,9 @@ Agreed next steps, in order. Tick them off here as they land.
 - [ ] **Simplify** (audit, 2026-10-22), one step at a time:
   - [x] Server caches: one `PromiseCache` for the ones in `alpaca.ts` and `fundamentals.ts`. Perp history (limit-aware)
     and FRED (serves the last copy when FRED is down) keep their own.
-  - [ ] Lazy loading: one mechanism instead of five; drop splits that save under ~2 KB.
+  - [x] Lazy loading: only the UI panels (through `lazy()`), the Pine engine and the bundled scripts load later; the
+    chart renderers, kernels, feeds and the rest are in the startup bundle (95 → 115 KB). Same time to first request
+    (328 ms at 4× CPU), reopen with 10 indicators 522 → 496 ms.
   - [ ] `DataFeed`: the crypto-only extras in their own interface, so wrappers stop re-forwarding (and drifting).
   - [ ] Chart data path: memory, storage, freshness and fetching in one tested module instead of eight layers.
   - [ ] `pane.ts`: one keyed-subscription helper for its ten overlay streams.
