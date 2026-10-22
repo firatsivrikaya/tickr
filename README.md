@@ -117,6 +117,11 @@ On a static deploy without the server, alerts still work while a tickr tab is op
 ## Production
 
 ```sh
-npm run build
-npm start            # http://127.0.0.1:8787 (PORT and HOST are configurable)
+npm run serve        # build, then serve on http://127.0.0.1:8787 (PORT and HOST are configurable); Ctrl+C stops it
 ```
+
+Run either this or `npm run dev`, not both: each runs the alert service on the same `data/`, so alerts would fire twice.
+
+To open tickr on your phone, share it with your own devices through [Tailscale](https://tailscale.com): run
+`tailscale serve --bg 8787` once, and tickr is at the `https://….ts.net` address it prints, reachable only from your
+tailnet. Add that page to the home screen to get alert notifications on iOS.

@@ -48,6 +48,7 @@ npm run build      # typecheck + production build
 npm run size       # startup JS size, with a 150 KB gzip backstop (after a build)
 npm run check-scripts  # which bundled Pine scripts have newer versions on TradingView (development only)
 npm start          # production server: serves dist/ and the stocks API
+npm run serve      # build, then npm start
 ```
 
 Before calling work done, run `npm run typecheck`, `npm test`, `npm run build` and `npm run size`. A git pre-push hook (`.githooks/pre-push`, set up by `npm install`) runs the same before every push; there is no hosted CI. For UI or rendering changes, also look at the result in a browser.
