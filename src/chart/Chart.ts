@@ -2,18 +2,11 @@ import type { Candle, Footprint, Funding, MarketEvent, TradingSession } from '..
 import { utcDay } from '../data/sessions';
 import {
   defaultParams,
-  guidesOf,
   indicatorById,
   type ComputeContext,
-  type Fill,
-  type Guide,
   type IndicatorDef,
   type IndicatorInstance,
-  type Marker,
   type Params,
-  type Ray,
-  type ScriptDrawings,
-  type Zone,
 } from '../indicators/registry';
 import { shiftHue } from '../indicators/hue';
 import { onTimeframe, supportsTimeframe } from '../indicators/timeframe';
@@ -69,7 +62,7 @@ import type { BarBuilder } from './priceBars';
 import * as drawingRender from './drawingRender';
 import { AnchoredVwap } from './avwap';
 import { editText } from './textEditor';
-import * as scriptRender from './scriptRender';
+import * as studyRender from './studyRender';
 import * as footprintRender from './footprint';
 import { heikinAshi } from './transforms';
 import { darkTheme, type Theme } from './theme';
@@ -112,8 +105,6 @@ const COLLAPSED_SUB_H = 24;
 const wantsIntrabars = (a: ActiveIndicator, timeframe: string) =>
   !!a.runner.def.intrabars?.includes(timeframe) || a.runner.intrabars.includes(timeframe);
 // Pine's color.green and color.red, which TradingView's RSI fills past its levels with.
-const OVERBOUGHT = '#4CAF50';
-const OVERSOLD = '#F23645';
 
 export interface ChartContextInfo {
   clientX: number;
@@ -230,7 +221,6 @@ const MINUTE_MS = 60_000;
 const MIN_SESSION_PROFILE_PX = 24;
 const TIME_AXIS_H = 28;
 // The alpha of a #rrggbbaa colour, 1 for anything else.
-const parseAlpha = (color: string) => (color.length === 9 && color[0] === '#' ? parseInt(color.slice(7), 16) / 255 : 1);
 
 const SLOW_TIP_MS = 8;
 const SLOW_TIP_EVERY_MS = 1000;
@@ -239,8 +229,6 @@ const STUDY_SLICE_MS = 12;
 const HISTORY_THRESHOLD = 40;
 
 const crisp = (v: number) => Math.round(v) + 0.5;
-const spans = (a: number[], b: number[], i: number) =>
-  Number.isFinite(a[i]) && Number.isFinite(a[i + 1]) && Number.isFinite(b[i]) && Number.isFinite(b[i + 1]);
 const sameCandle = (a: Candle, b: Candle) =>
   a.open === b.open && a.high === b.high && a.low === b.low && a.close === b.close && a.volume === b.volume;
 
@@ -1593,13 +1581,6 @@ export class Chart {
     return [...this.overlays, ...this.subs.map((s) => s.ind)];
   }
 
-  private seriesRange(offset: number): [number, number] {
-    const n = this.candles.length;
-    const from = Math.floor(this.time.index(0)) - offset - 1;
-    const to = Math.ceil(this.time.rightIndex) - offset + 1;
-    return [Math.max(0, from), Math.min(n - 1, to)];
-  }
-
   // The app's font changed, or finished loading: canvases only pick it up when redrawn.
   refreshFonts() {
     this.invalidate();
@@ -1709,7 +1690,7 @@ export class Chart {
           continue;
         }
         o.runner.series.forEach((s, k) => {
-          if (!this.styleOf(o, k).hidden) {
+          if (!studyRender.styleOf(o, k).hidden) {
             [lo, hi] = extend(s, from, to, lo, hi);
           }
         });
@@ -1728,7 +1709,7 @@ export class Chart {
       let lo = Infinity;
       let hi = -Infinity;
       sub.ind.runner.series.forEach((s, k) => {
-        if (this.styleOf(sub.ind, k).hidden) {
+        if (studyRender.styleOf(sub.ind, k).hidden) {
           return;
         }
         if (s.style === 'histogram') {
@@ -2121,10 +2102,6 @@ export class Chart {
     ctx.lineWidth = 1;
   }
 
-  private bodyWidth() {
-    const w = Math.max(1, Math.floor(this.time.barSpacing * 0.72));
-    return w > 2 && w % 2 === 0 ? w - 1 : w; // odd width keeps the wick centered
-  }
 
   // Whether bars are wide enough for the footprint's cells, which then replace the volume histogram.
   private footprintShown() {
@@ -2166,7 +2143,7 @@ export class Chart {
   private drawCandles(from: number, to: number, skip: Footprint | null = null) {
     const { ctx, theme, main, time } = this;
     const c = this.bars();
-    const bodyW = this.bodyWidth();
+    const bodyW = studyRender.bodyWidth(this.time);
     const tick = Math.max(1, Math.floor(time.barSpacing * 0.35));
     const tint = skip ? null : this.barTint();
     const draw = (i: number) => {
@@ -2200,7 +2177,7 @@ export class Chart {
   private drawHollow(from: number, to: number) {
     const { ctx, theme, main, time } = this;
     const c = this.candles;
-    const bodyW = this.bodyWidth();
+    const bodyW = studyRender.bodyWidth(this.time);
     const tint = this.barTint();
     const draw = (i: number) => {
       const k = c[i];
@@ -2279,88 +2256,25 @@ export class Chart {
   }
 
   private drawIndicator(active: ActiveIndicator, scale: PriceScale) {
-    const { ctx } = this;
-    const { def, series } = active.runner;
+    const { def } = active.runner;
     if (active.inst.hidden) {
       return;
     }
-    if (def.profile) {
-      if (def.sessions) {
-        this.drawSessionProfiles(active);
-      } else {
-        this.drawProfile(active);
-      }
-      return;
-    }
-
-    for (const f of def.fills ?? []) {
-      // Only series the user hid stop a fill: scripts often fill between plots they don't draw themselves.
-      if (active.inst.styles?.[f.a]?.hidden || active.inst.styles?.[f.b]?.hidden) {
-        continue;
-      }
-      if (f.colors === undefined) {
-        this.drawFill(series[f.a], series[f.b], f, scale);
-      } else {
-        this.drawColoredFill(series[f.a], series[f.b], series[f.colors]?.colors, scale);
-      }
-    }
-
-    const guides = def.levels || def.midline !== undefined ? guidesOf(def, active.inst) : null;
-    if (def.zone && guides) {
-      this.drawZone(active, guides, def.zone, scale);
-    }
-
-    if (guides) {
-      ctx.setLineDash([4, 4]);
-      for (const g of guides) {
-        if (g.hidden) {
-          continue;
-        }
-        ctx.strokeStyle = g.color ?? this.theme.levels;
-        ctx.globalAlpha = g.mid ? 0.5 : 1;
-        ctx.beginPath();
-        ctx.moveTo(0, crisp(scale.y(g.value)));
-        ctx.lineTo(this.plotW, crisp(scale.y(g.value)));
-        ctx.stroke();
-      }
-      ctx.globalAlpha = 1;
-      ctx.setLineDash([]);
-    }
-
-    series.forEach((s, k) => {
-      const style = this.styleOf(active, k);
-      if (style.hidden) {
-        return;
-      }
-      if (s.style === 'histogram') {
-        this.drawHistogram(s, scale, style.color);
-      } else if (s.style === 'dots') {
-        this.drawDots(s, scale, style.color, style.width);
-      } else if (s.style === 'area') {
-        this.drawArea(s, scale, style.color);
-        this.drawLine(s, scale, style.color, style.width);
-      } else if (s.style === 'candles' && s.open !== undefined && series[s.open]) {
-        this.drawSeriesCandles(s, series[s.open], scale);
-      } else {
-        this.drawLine(s, scale, style.color, style.width);
-      }
-    });
-    const [from, to] = this.seriesRange(0);
-    this.drawRays(active.runner.rays, scale, to);
-    this.drawMarkers(active.runner.markers, scale, from, to);
-    this.drawMarkers(active.runner.tipMarkers, scale, from, to);
-    const drawings = active.runner.drawings;
-    if (drawings) {
-      this.drawScript(drawings, scale);
+    if (def.profile && def.sessions) {
+      this.drawSessionProfiles(active);
+    } else if (def.profile) {
+      this.drawProfile(active);
+    } else {
+      studyRender.drawStudy(this.studyView(), active, scale);
     }
   }
 
-  private drawScript(drawings: ScriptDrawings, scale: PriceScale) {
+  private studyView(): studyRender.StudyView {
     const { ctx, time, theme, candles, plotW, plotH } = this;
-    scriptRender.drawScriptDrawings({ ctx, time, theme, candles, intervalMs: this.context.intervalMs, plotW, plotH }, drawings, scale);
+    return { ctx, time, theme, candles, intervalMs: this.context.intervalMs, plotW, plotH };
   }
 
-    private profileFor(a: ActiveIndicator) {
+  private profileFor(a: ActiveIndicator) {
     const n = this.candles.length;
     if (n === 0) {
       return null;
@@ -2381,43 +2295,8 @@ export class Chart {
   private drawProfile(a: ActiveIndicator) {
     const p = this.profileFor(a);
     if (p) {
-      this.drawProfileRows(p, 0, this.plotW, (this.plotW * a.runner.params.width) / 100, false);
+      studyRender.drawProfileRows(this.studyView(), this.main, p, 0, this.plotW, (this.plotW * a.runner.params.width) / 100, false);
     }
-  }
-
-  // One profile in [left, right]: its rows grow `width` px from the right edge, or from the left when `fromLeft`, and
-  // its point of control spans the whole box.
-  private drawProfileRows(p: VolumeProfile, left: number, right: number, width: number, fromLeft: boolean) {
-    const { ctx, main, theme } = this;
-    let max = 0;
-    for (let r = 0; r < p.up.length; r++) {
-      max = Math.max(max, p.up[r] + p.down[r]);
-    }
-    if (!(max > 0)) {
-      return;
-    }
-    const colors = [withAlpha(theme.up, 0.2), withAlpha(theme.down, 0.2), withAlpha(theme.up, 0.45), withAlpha(theme.down, 0.45)];
-    for (let r = 0; r < p.up.length; r++) {
-      const top = main.y(p.low + (r + 1) * p.step);
-      const height = main.y(p.low + r * p.step) - top;
-      const h = Math.max(1, height > 3 ? height - 1 : height);
-      const value = r >= p.valueLow && r <= p.valueHigh ? 2 : 0;
-      const upW = (width * p.up[r]) / max;
-      const downW = (width * p.down[r]) / max;
-      const x = fromLeft ? left : right - upW - downW;
-      ctx.fillStyle = colors[value];
-      ctx.fillRect(x, top, upW, h);
-      ctx.fillStyle = colors[value + 1];
-      ctx.fillRect(x + upW, top, downW, h);
-    }
-    const y = Math.round(main.y(p.low + (p.poc + 0.5) * p.step));
-    ctx.strokeStyle = theme.alert;
-    ctx.lineWidth = fromLeft ? 1 : 2;
-    ctx.beginPath();
-    ctx.moveTo(left, y);
-    ctx.lineTo(right, y);
-    ctx.stroke();
-    ctx.lineWidth = 1;
   }
 
   // Every trading session on screen gets its own profile, from its first bar; on daily bars and longer a session is a
@@ -2444,7 +2323,7 @@ export class Chart {
       const right = this.time.x(end) + spacing / 2;
       const p = right - left >= MIN_SESSION_PROFILE_PX ? this.sessionProfile(a, start, end) : null;
       if (p) {
-        this.drawProfileRows(p, left, right, (right - left) * share, true);
+        studyRender.drawProfileRows(this.studyView(), this.main, p, left, right, (right - left) * share, true);
       }
       start = end + 1;
     }
@@ -2499,377 +2378,6 @@ export class Chart {
     const profile = volumeProfile(c, start, end, rows, valueArea);
     this.sessionProfiles.set(key, profile);
     return profile;
-  }
-
-  private drawFill(a: RunnerSeries, b: RunnerSeries, fill: Fill, scale: PriceScale) {
-    const { ctx } = this;
-    const off = a.offset ?? 0;
-    const [from, to] = this.seriesRange(off);
-    const above = new Path2D();
-    const below = new Path2D();
-    const av = a.values;
-    const bv = b.values;
-    this.eachRun(
-      from,
-      to,
-      (i) => {
-        if (!spans(av, bv, i)) {
-          return null;
-        }
-        return fill.colorBelow && av[i] < bv[i] ? below : above;
-      },
-      (path, start, end) => this.band(path, av, bv, start, end, off, scale),
-    );
-    ctx.fillStyle = fill.color;
-    ctx.fill(above);
-    if (fill.colorBelow) {
-      ctx.fillStyle = fill.colorBelow;
-      ctx.fill(below);
-    }
-  }
-
-  // One path per colour, so a fill that changes colour bar by bar still costs one fill() call per colour.
-  private drawColoredFill(a: RunnerSeries, b: RunnerSeries, colors: (string | undefined)[] | undefined, scale: PriceScale) {
-    if (!colors) {
-      return;
-    }
-    const { ctx } = this;
-    const off = a.offset ?? 0;
-    const [from, to] = this.seriesRange(off);
-    const paths = new Map<string, Path2D>();
-    const av = a.values;
-    const bv = b.values;
-    this.eachRun(
-      from,
-      to,
-      (i) => {
-        const color = colors[i + 1];
-        if (!color || !spans(av, bv, i)) {
-          return null;
-        }
-        let path = paths.get(color);
-        if (!path) {
-          paths.set(color, (path = new Path2D()));
-        }
-        return path;
-      },
-      (path, start, end) => this.band(path, av, bv, start, end, off, scale),
-    );
-    for (const [color, path] of paths) {
-      ctx.fillStyle = color;
-      ctx.fill(path);
-    }
-  }
-
-  // Walks the segments between neighbouring bars and hands over each stretch that goes to the same path, so a fill is
-  // one polygon per stretch rather than one shape per bar; thousands of sub-pixel shapes are slow to rasterise.
-  private eachRun(
-    from: number,
-    to: number,
-    pathOf: (i: number) => Path2D | null,
-    draw: (path: Path2D, start: number, end: number) => void,
-  ) {
-    let start = from;
-    let current: Path2D | null = null;
-    for (let i = from; i <= to; i++) {
-      const path = i < to ? pathOf(i) : null;
-      if (path === current) {
-        continue;
-      }
-      if (current) {
-        draw(current, start, i);
-      }
-      current = path;
-      start = i;
-    }
-  }
-
-  private band(path: Path2D, a: number[], b: number[], start: number, end: number, off: number, scale: PriceScale) {
-    const { time } = this;
-    path.moveTo(time.x(start + off), scale.y(a[start]));
-    for (let i = start + 1; i <= end; i++) {
-      path.lineTo(time.x(i + off), scale.y(a[i]));
-    }
-    for (let i = end; i >= start; i--) {
-      path.lineTo(time.x(i + off), scale.y(b[i]));
-    }
-    path.closePath();
-  }
-
-  private drawRays(rays: Ray[], scale: PriceScale, to: number) {
-    const { ctx } = this;
-    ctx.setLineDash([6, 4]);
-    for (const r of rays) {
-      if (r.index > to) {
-        continue;
-      }
-      const y = crisp(scale.y(r.price));
-      ctx.strokeStyle = r.color;
-      ctx.beginPath();
-      ctx.moveTo(Math.max(0, this.time.x(r.index)), y);
-      ctx.lineTo(this.plotW, y);
-      ctx.stroke();
-    }
-    ctx.setLineDash([]);
-  }
-
-  private drawMarkers(markers: Marker[], scale: PriceScale, from: number, to: number) {
-    const { ctx, time } = this;
-    const size = Math.max(3, Math.min(6, time.barSpacing * 0.45));
-    const showText = time.barSpacing >= 3;
-    ctx.font = FONT;
-    ctx.textAlign = 'center';
-    for (const m of markers) {
-      if (m.index < from || m.index > to) {
-        continue;
-      }
-      const x = time.x(m.index);
-      const dir = m.position === 'above' ? -1 : 1;
-      ctx.fillStyle = m.color;
-      ctx.beginPath();
-      if (m.dot) {
-        ctx.arc(x, scale.y(m.price), size * 0.6, 0, 2 * Math.PI);
-        ctx.fill();
-        continue;
-      }
-      const tip = scale.y(m.price) + dir * 6;
-      // A marker with text is a label pointing at its price (Buy, Sell); one without, a small triangle.
-      if (m.text && showText) {
-        const w = ctx.measureText(m.text).width + 10;
-        const h = 17;
-        const top = dir > 0 ? tip + 4 : tip - 4 - h;
-        ctx.moveTo(x, tip);
-        ctx.lineTo(x + 4, tip + dir * 4);
-        ctx.lineTo(x - 4, tip + dir * 4);
-        ctx.closePath();
-        ctx.roundRect(x - w / 2, top, w, h, 3);
-        ctx.fill();
-        ctx.fillStyle = inkOn(toHexColor(m.color));
-        ctx.textBaseline = 'middle';
-        ctx.fillText(m.text, x, top + h / 2 + 0.5);
-        continue;
-      }
-      const base = tip + dir * size * 1.6;
-      ctx.moveTo(x, tip);
-      ctx.lineTo(x - size, base);
-      ctx.lineTo(x + size, base);
-      ctx.closePath();
-      ctx.fill();
-    }
-  }
-
-  private drawLine(s: RunnerSeries, scale: PriceScale, override: string | undefined, width: number) {
-    const { ctx, time } = this;
-    const off = s.offset ?? 0;
-    const [from, to] = this.seriesRange(off);
-    ctx.lineWidth = width;
-    ctx.lineJoin = 'round';
-    let color = override ?? s.colors?.[from] ?? s.color;
-    ctx.strokeStyle = color;
-    ctx.beginPath();
-    let pen = false;
-    for (let i = from; i <= to; i++) {
-      const v = s.values[i];
-      if (!Number.isFinite(v)) {
-        pen = false;
-        continue;
-      }
-      const x = time.x(i + off);
-      const y = scale.y(v);
-      const c = override ?? s.colors?.[i] ?? s.color;
-      if (pen && c !== color) {
-        ctx.lineTo(x, y);
-        ctx.stroke();
-        ctx.strokeStyle = color = c;
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        continue;
-      }
-      // Stepped series break at each change instead of drawing a connecting jump.
-      if (pen && !(s.stepped && v !== s.values[i - 1])) {
-        ctx.lineTo(x, y);
-      } else {
-        ctx.moveTo(x, y);
-      }
-      pen = true;
-    }
-    ctx.stroke();
-    ctx.lineWidth = 1;
-  }
-
-  private drawHistogram(s: RunnerSeries, scale: PriceScale, override: string | undefined) {
-    const { ctx, time } = this;
-    const off = s.offset ?? 0;
-    const [from, to] = this.seriesRange(off);
-    const w = Math.max(1, Math.floor(time.barSpacing * 0.6));
-    const y0 = scale.y(s.base ?? 0);
-    for (let i = from; i <= to; i++) {
-      const v = s.values[i];
-      if (!Number.isFinite(v)) {
-        continue;
-      }
-      const y = scale.y(v);
-      ctx.fillStyle = override ?? s.colors?.[i] ?? s.color;
-      ctx.fillRect(Math.round(time.x(i + off) - w / 2), Math.min(y, y0), w, Math.max(1, Math.abs(y - y0)));
-    }
-  }
-
-  // Bodies from each bar's open to its close, up colour then down colour.
-  private drawSeriesCandles(close: RunnerSeries, open: RunnerSeries, scale: PriceScale) {
-    const { ctx, time, theme } = this;
-    const off = close.offset ?? 0;
-    const [from, to] = this.seriesRange(off);
-    const w = this.bodyWidth();
-    for (const up of [true, false]) {
-      ctx.fillStyle = up ? theme.up : theme.down;
-      for (let i = from; i <= to; i++) {
-        const c = close.values[i];
-        const o = open.values[i];
-        if (!Number.isFinite(c) || !Number.isFinite(o) || c >= o !== up) {
-          continue;
-        }
-        const yo = Math.round(scale.y(o));
-        const yc = Math.round(scale.y(c));
-        ctx.fillRect(Math.round(time.x(i + off)) - (w - 1) / 2, Math.min(yo, yc), w, Math.max(1, Math.abs(yc - yo)));
-      }
-    }
-  }
-
-  // The area between the line and its base, one path per colour; gaps in the series end a stretch.
-  private drawArea(s: RunnerSeries, scale: PriceScale, override: string | undefined) {
-    const { ctx, time } = this;
-    const off = s.offset ?? 0;
-    const [from, to] = this.seriesRange(off);
-    const y0 = scale.y(s.base ?? 0);
-    const paths = new Map<string, Path2D>();
-    const v = s.values;
-    this.eachRun(
-      from,
-      to,
-      (i) => {
-        if (!Number.isFinite(v[i]) || !Number.isFinite(v[i + 1])) {
-          return null;
-        }
-        const color = override ?? s.colors?.[i + 1] ?? s.color;
-        let path = paths.get(color);
-        if (!path) {
-          paths.set(color, (path = new Path2D()));
-        }
-        return path;
-      },
-      (path, start, end) => {
-        path.moveTo(time.x(start + off), y0);
-        for (let i = start; i <= end; i++) {
-          path.lineTo(time.x(i + off), scale.y(v[i]));
-        }
-        path.lineTo(time.x(end + off), y0);
-        path.closePath();
-      },
-    );
-    for (const [color, path] of paths) {
-      ctx.fillStyle = color;
-      ctx.globalAlpha = parseAlpha(color) < 1 ? 1 : 0.25;
-      ctx.fill(path);
-    }
-    ctx.globalAlpha = 1;
-  }
-
-  // TradingView's overbought/oversold shading: a band between the outer levels and, where the indicator has it, the
-  // first line's swings past them filled from clear at the level to solid at the end of its range.
-  private drawZone(active: ActiveIndicator, guides: Guide[], zone: Zone, scale: PriceScale) {
-    const { ctx, time } = this;
-    let low = Infinity;
-    let high = -Infinity;
-    for (const g of guides) {
-      if (!g.mid) {
-        low = Math.min(low, g.value);
-        high = Math.max(high, g.value);
-      }
-    }
-    if (!(high > low)) {
-      return;
-    }
-    const fills = active.inst.fills;
-    const yLow = scale.y(low);
-    const yHigh = scale.y(high);
-    if (!fills?.band?.hidden) {
-      ctx.fillStyle = fills?.band?.color ? withAlpha(fills.band.color, 0.1) : zone.band;
-      ctx.fillRect(0, yHigh, this.plotW, yLow - yHigh);
-    }
-    const s = active.runner.series[0];
-    if (!zone.gradient || fills?.gradientHidden || !s || this.styleOf(active, 0).hidden) {
-      return;
-    }
-    const [min, max] = active.runner.def.range ?? [scale.min, scale.max];
-    const off = s.offset ?? 0;
-    const [from, to] = this.seriesRange(off);
-    const v = s.values;
-    const above = new Path2D();
-    const below = new Path2D();
-    this.eachRun(
-      from,
-      to,
-      (i) => (Number.isFinite(v[i]) && Number.isFinite(v[i + 1]) ? above : null),
-      (_, start, end) => {
-        above.moveTo(time.x(start + off), yHigh);
-        below.moveTo(time.x(start + off), yLow);
-        for (let i = start; i <= end; i++) {
-          const y = scale.y(v[i]);
-          above.lineTo(time.x(i + off), y);
-          below.lineTo(time.x(i + off), y);
-        }
-        above.lineTo(time.x(end + off), yHigh);
-        below.lineTo(time.x(end + off), yLow);
-      },
-    );
-    for (const [path, level, extreme, color] of [
-      [above, yHigh, scale.y(max), OVERBOUGHT],
-      [below, yLow, scale.y(min), OVERSOLD],
-    ] as const) {
-      if (Math.abs(extreme - level) < 1) {
-        continue;
-      }
-      const gradient = ctx.createLinearGradient(0, level, 0, extreme);
-      gradient.addColorStop(0, withAlpha(color, 0));
-      gradient.addColorStop(1, withAlpha(color, 1));
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(0, Math.min(level, extreme), this.plotW, Math.abs(extreme - level));
-      ctx.clip();
-      ctx.fillStyle = gradient;
-      ctx.fill(path);
-      ctx.restore();
-    }
-  }
-
-  private drawDots(s: RunnerSeries, scale: PriceScale, override: string | undefined, width = 1) {
-    const { ctx, time } = this;
-    const off = s.offset ?? 0;
-    const [from, to] = this.seriesRange(off);
-    // A wider line draws a bigger dot, so a script can ring one dot with another, as Pine does.
-    const r = width >= 2 ? width + 0.5 : Math.max(1.2, Math.min(2.5, time.barSpacing * 0.2));
-    let color = '';
-    for (let i = from; i <= to; i++) {
-      const v = s.values[i];
-      if (!Number.isFinite(v)) {
-        continue;
-      }
-      const c = override ?? s.colors?.[i] ?? s.color;
-      if (c !== color) {
-        if (color) {
-          ctx.fill();
-        }
-        ctx.fillStyle = color = c;
-        ctx.beginPath();
-      }
-      const x = time.x(i + off);
-      const y = scale.y(v);
-      ctx.moveTo(x + r, y);
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-    }
-    if (color) {
-      ctx.fill();
-    }
   }
 
   private drawLastPriceLine() {
@@ -3307,7 +2815,7 @@ export class Chart {
       label: a.runner.def.label(a.runner.params),
       hidden: !!a.inst.hidden,
       rows: a.runner.series.flatMap((s, k): DataRow[] => {
-        const style = this.styleOf(a, k);
+        const style = studyRender.styleOf(a, k);
         if (style.hidden) {
           return [];
         }
@@ -3390,7 +2898,7 @@ export class Chart {
       hidden: !!a.inst.hidden,
       top,
       values: a.runner.def.profile ? profileValue(a) : a.runner.series.flatMap((s, k) => {
-        const style = this.styleOf(a, k);
+        const style = studyRender.styleOf(a, k);
         if (style.hidden) {
           return [];
         }
@@ -3481,13 +2989,6 @@ export class Chart {
     return { header, rows };
   }
 
-  // Series an indicator declares hidden (a script's alert conditions, fill helpers) are computed but never drawn.
-  private styleOf(a: ActiveIndicator, k: number) {
-    const o = a.inst.styles?.[k];
-    const s = a.runner.series[k];
-    return { color: o?.color, width: o?.width ?? s?.width ?? 1.5, hidden: !!o?.hidden || !!s?.hidden };
-  }
-
   private hitIndicator(x: number, y: number): string | undefined {
     const idx = Math.round(this.time.index(x));
     for (let k = this.overlays.length - 1; k >= 0; k--) {
@@ -3497,7 +2998,7 @@ export class Chart {
       }
       const near = o.runner.series.some((s, j) => {
         const v = s.values[idx - (s.offset ?? 0)];
-        return !this.styleOf(o, j).hidden && Number.isFinite(v) && Math.abs(this.main.y(v) - y) < 6;
+        return !studyRender.styleOf(o, j).hidden && Number.isFinite(v) && Math.abs(this.main.y(v) - y) < 6;
       });
       if (near) {
         return o.uid;
@@ -4211,14 +3712,6 @@ function extend(s: RunnerSeries, from: number, to: number, lo: number, hi: numbe
   return [lo, hi];
 }
 
-// inkOn reads #rrggbb; marker colours can also come as rgb()/rgba() from scripts.
-function toHexColor(color: string) {
-  if (/^#[0-9a-f]{6}$/i.test(color)) {
-    return color;
-  }
-  const rgb = /rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/i.exec(color);
-  return rgb ? `#${rgb.slice(1, 4).map((v) => Number(v).toString(16).padStart(2, '0')).join('')}` : '#000000';
-}
 const AXIS_TAG_H = 18;
 const EVENT_STYLES: Record<MarketEvent['kind'], [letter: string, color: string]> = {
   earnings: ['E', '#2f80ed'],
