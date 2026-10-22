@@ -79,7 +79,7 @@ import { darkTheme, type Theme } from './theme';
 import { drawLiquidations, type Liquidations } from './liquidations';
 import { drawBookHeat, type BookHeat } from './bookHeat';
 import { mergeIntrabar } from '../indicators/intrabars';
-import { FONT, FONT_BOLD, FONT_FAMILY } from './fonts';
+import { FONT, FONT_BOLD, FONT_FAMILY, FONT_SMALL } from './fonts';
 
 export type ChartType =
   | 'candles'
@@ -273,6 +273,7 @@ export class Chart {
   private width = 0;
   private height = 0;
   private axisW = 64;
+  private narrow = false;
   private plotW = 0;
   private plotH = 0;
 
@@ -1686,11 +1687,13 @@ export class Chart {
 
   private layout() {
     const { ctx } = this;
-    ctx.font = FONT;
     const last = this.lastCandle();
-    const sample = formatPrice(last ? last.close * 1.5 : 1000, this.precision);
     const narrow = this.width < NARROW;
-    this.axisW = Math.ceil(Math.max(44, ctx.measureText(sample).width) + (narrow ? 12 : 20));
+    this.narrow = narrow;
+    ctx.font = this.axisFont;
+    // Room for the price to grow without the scale jumping; on a phone, less of it, since the width comes off the plot.
+    const sample = formatPrice(last ? last.close * (narrow ? 1.1 : 1.5) : 1000, this.precision);
+    this.axisW = Math.ceil(Math.max(44, ctx.measureText(sample).width) + (narrow ? 10 : 20));
     this.plotW = Math.max(0, this.width - this.axisW);
     this.plotH = Math.max(0, this.height - TIME_AXIS_H);
     this.time.width = this.plotW;
@@ -1991,20 +1994,22 @@ export class Chart {
 
   private priceAxisLabels(scale: PriceScale, ticks: number[], label: (p: number) => string) {
     const { ctx } = this;
-    const avoid: number[] = [];
+    // Tick labels stay clear of the tags on the scale; the last price's tag runs a line lower with the countdown.
+    const avoid: [number, number][] = [];
+    const clear = (y: number, below = 0) => avoid.push([y - 14, y + 14 + below]);
     const last = this.lastCandle();
     if (last && scale === this.main) {
-      avoid.push(this.main.y(last.close));
+      clear(this.main.y(last.close), this.countdownShown ? COUNTDOWN_H : 0);
     }
     if (this.extendedPrice && scale === this.main) {
-      avoid.push(this.main.y(this.extendedPrice.price));
+      clear(this.main.y(this.extendedPrice.price));
     }
     if (this.hover && this.hover.x < this.plotW && this.hover.y < this.plotH) {
-      avoid.push(this.hover.y);
+      clear(this.hover.y);
     }
 
     ctx.fillStyle = this.theme.text;
-    ctx.font = FONT;
+    ctx.font = this.axisFont;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     for (const p of ticks) {
@@ -2012,11 +2017,19 @@ export class Chart {
       if (y < scale.top + 8 || y > scale.top + scale.height - 8) {
         continue;
       }
-      if (avoid.some((a) => Math.abs(a - y) < 14)) {
+      if (avoid.some(([lo, hi]) => y > lo && y < hi)) {
         continue;
       }
-      ctx.fillText(label(p), this.plotW + 8, y);
+      ctx.fillText(label(p), this.plotW + this.axisPad, y);
     }
+  }
+
+  private get axisFont() {
+    return this.narrow ? FONT_SMALL : FONT;
+  }
+
+  private get axisPad() {
+    return this.narrow ? 6 : 8;
   }
 
   private timeTicks(from: number, to: number) {
@@ -2896,12 +2909,12 @@ export class Chart {
     ctx.fillStyle = bg;
     ctx.fillRect(this.plotW + 1, top, this.axisW - 1, h + (sub ? COUNTDOWN_H : 0));
     ctx.fillStyle = fg;
-    ctx.font = FONT;
+    ctx.font = this.axisFont;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(text, this.plotW + 8, top + h / 2 + 0.5);
+    ctx.fillText(text, this.plotW + this.axisPad, top + h / 2 + 0.5);
     if (sub) {
-      ctx.fillText(sub, this.plotW + 8, top + h + COUNTDOWN_H / 2 - 1.5);
+      ctx.fillText(sub, this.plotW + this.axisPad, top + h + COUNTDOWN_H / 2 - 1.5);
     }
   }
 
