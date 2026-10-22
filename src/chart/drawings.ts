@@ -71,6 +71,18 @@ export const SHAPE_POINTS = {
   datepricerange: 2,
   pricelabel: 1,
   flag: 1,
+  fibchannel: 3,
+  fibtimezone: 2,
+  fibfan: 2,
+  fibtime: 3,
+  fibcircles: 2,
+  fibspiral: 2,
+  fibarcs: 2,
+  fibwedge: 3,
+  pitchfan: 3,
+  gannbox: 2,
+  gannsquare: 2,
+  gannfan: 2,
 } as const;
 
 export type ShapeKind = keyof typeof SHAPE_POINTS;

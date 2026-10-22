@@ -6,11 +6,20 @@ import { distToSegment, withAlpha, type DrawingView, type Shape, type ShapeKind 
 // Flat x, y pairs.
 type Poly = number[];
 
+// A line in its own colour, as a Fibonacci or Gann level is, with an optional label.
+interface Level {
+  line: Poly;
+  color: string;
+  text?: string;
+  at?: [number, number, CanvasTextAlign, CanvasTextBaseline];
+}
+
 export interface Geometry {
   lines: Poly[];
   fills?: Poly[];
   // Fill opacity; solid markers use 1.
   alpha?: number;
+  levels?: Level[];
 }
 
 interface Pts {
@@ -27,6 +36,18 @@ interface ShapeDef {
 }
 
 const CURVE_STEPS = 48;
+
+export const FIB_COLORS = ['#8a93a3', '#e0524f', '#e5953a', '#3fae6a', '#2fa3a8', '#4a7fd8', '#8a93a3'];
+const levelColor = (k: number) => FIB_COLORS[k % FIB_COLORS.length];
+const FIB_RATIOS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
+const RADII = [0.236, 0.382, 0.5, 0.618, 0.786, 1];
+const SPEED = [0, 0.25, 0.382, 0.5, 0.618, 0.75, 1];
+const FIB_TIME = [0, 0.382, 0.5, 0.618, 1, 1.382, 1.618, 2, 2.382, 2.618, 3, 3.618, 4.236];
+const FIB_ZONES = [0, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89];
+const GANN = [8, 4, 3, 2, 1, 1 / 2, 1 / 3, 1 / 4, 1 / 8];
+const ratio = (r: number) => (r >= 1 ? `${r}/1` : `1/${Math.round(1 / r)}`);
+const fibText = (l: number) => String(Number(l.toFixed(3)));
+const PHI = (1 + Math.sqrt(5)) / 2;
 
 export function extend(x1: number, y1: number, x2: number, y2: number, back: boolean) {
   const far = 1e5 / Math.max(1e-9, Math.hypot(x2 - x1, y2 - y1));
@@ -89,7 +110,30 @@ function sample(n: number, at: (t: number) => [number, number]): Poly {
 }
 
 function circle(cx: number, cy: number, r: number): Poly {
-  return sample(64, (t) => [cx + r * Math.cos(t * 2 * Math.PI), cy + r * Math.sin(t * 2 * Math.PI)]);
+  return arcAround(cx, cy, r, 0, 2 * Math.PI);
+}
+
+function arcAround(cx: number, cy: number, r: number, from: number, sweep: number): Poly {
+  return sample(64, (t) => [cx + r * Math.cos(from + sweep * t), cy + r * Math.sin(from + sweep * t)]);
+}
+
+function ray(x1: number, y1: number, x2: number, y2: number): Poly {
+  return extend(x1, y1, x2, y2, false);
+}
+
+// Vertical lines at the given x positions, each labelled at the bottom.
+function verticals(v: DrawingView, xs: number[], texts: string[]): Level[] {
+  return xs.map((x, k) => ({ line: [x, v.top, x, v.bottom], color: levelColor(k), text: texts[k], at: [x + 3, v.bottom - 4, 'left', 'bottom'] }));
+}
+
+// Arcs or rings around (cx, cy) at fractions of `r`, labelled where each crosses the direction `angle`.
+function rings(cx: number, cy: number, r: number, levels: number[], from: number, sweep: number, angle: number): Level[] {
+  return levels.map((l, k) => ({
+    line: arcAround(cx, cy, r * l, from, sweep),
+    color: levelColor(k + 1),
+    text: fibText(l),
+    at: [cx + r * l * Math.cos(angle) + 3, cy + r * l * Math.sin(angle) - 2, 'left', 'bottom'],
+  }));
 }
 
 // Andrews' pitchfork with its median starting elsewhere: Schiff from halfway up the first swing, modified Schiff from
@@ -330,6 +374,135 @@ const SHAPES: Record<ShapeKind, ShapeDef> = {
       alpha: 1,
     }),
   },
+  fibchannel: {
+    geometry: ({ x, y }) => {
+      const along = x[1] === x[0] ? 0 : (x[2] - x[0]) / (x[1] - x[0]);
+      const width = y[2] - (y[0] + (y[1] - y[0]) * along);
+      const levels = FIB_RATIOS.map((l, k): Level => ({
+        line: [x[0], y[0] + width * l, x[1], y[1] + width * l],
+        color: levelColor(k),
+        text: fibText(l),
+        at: [Math.min(x[0], x[1]) - 4, (x[0] < x[1] ? y[0] : y[1]) + width * l, 'right', 'middle'],
+      }));
+      return { lines: [], levels, fills: [[x[0], y[0], x[1], y[1], x[1], y[1] + width, x[0], y[0] + width]], alpha: 0.06 };
+    },
+  },
+  fibtimezone: {
+    geometry: ({ v, x }) => {
+      const step = x[1] - x[0];
+      const zones = FIB_ZONES.filter((n) => Math.abs(x[0] + n * step) < 1e5);
+      return { lines: [], levels: verticals(v, zones.map((n) => x[0] + n * step), zones.map(String)) };
+    },
+  },
+  fibtime: {
+    geometry: ({ v, x, y }) => ({
+      lines: [],
+      levels: [
+        ...verticals(v, FIB_TIME.map((l) => x[2] + (x[1] - x[0]) * l), FIB_TIME.map(fibText)),
+        { line: [x[0], y[0], x[1], y[1], x[2], y[2]], color: withAlpha(v.theme.drawing, 0.7) },
+      ],
+    }),
+  },
+  fibfan: {
+    geometry: ({ x, y }) => {
+      const [dx, dy] = [x[1] - x[0], y[1] - y[0]];
+      const levels: Level[] = [];
+      SPEED.forEach((l, k) => {
+        if (l === 0) {
+          return;
+        }
+        levels.push(
+          { line: ray(x[0], y[0], x[1], y[0] + dy * l), color: levelColor(k), text: fibText(l), at: [x[1] + 3, y[0] + dy * l, 'left', 'middle'] },
+          { line: ray(x[0], y[0], x[0] + dx * l, y[1]), color: levelColor(k), text: fibText(l), at: [x[0] + dx * l, y[1] + (dy > 0 ? 3 : -3), 'center', dy > 0 ? 'top' : 'bottom'] },
+        );
+      });
+      return { lines: [[x[0], y[0], x[1], y[0], x[1], y[1], x[0], y[1], x[0], y[0]]], levels };
+    },
+  },
+  fibcircles: {
+    geometry: ({ x, y }) => {
+      const r = Math.hypot(x[1] - x[0], y[1] - y[0]);
+      return { lines: [[x[0], y[0], x[1], y[1]]], levels: rings(x[0], y[0], r, [...RADII, 1.618, 2.618], 0, 2 * Math.PI, -Math.PI / 4) };
+    },
+  },
+  fibarcs: {
+    geometry: ({ x, y }) => {
+      const r = Math.hypot(x[1] - x[0], y[1] - y[0]);
+      const toward = Math.atan2(y[1] - y[0], x[1] - x[0]);
+      return { lines: [[x[0], y[0], x[1], y[1]]], levels: rings(x[0], y[0], r, RADII, toward - Math.PI / 2, Math.PI, toward) };
+    },
+  },
+  fibwedge: {
+    geometry: ({ x, y }) => {
+      const r = Math.hypot(x[1] - x[0], y[1] - y[0]);
+      const a = Math.atan2(y[1] - y[0], x[1] - x[0]);
+      const b = Math.atan2(y[2] - y[0], x[2] - x[0]);
+      const sweep = ((b - a + 3 * Math.PI) % (2 * Math.PI)) - Math.PI;
+      const edge = [x[0], y[0], x[0] + r * Math.cos(b), y[0] + r * Math.sin(b)];
+      return { lines: [[x[0], y[0], x[1], y[1]], edge], levels: rings(x[0], y[0], r, RADII, a, sweep, a) };
+    },
+  },
+  fibspiral: {
+    // The golden spiral: its radius grows by φ every quarter turn, through the second point.
+    geometry: ({ x, y }) => {
+      const r = Math.hypot(x[1] - x[0], y[1] - y[0]);
+      const a = Math.atan2(y[1] - y[0], x[1] - x[0]);
+      const spiral = sample(400, (t) => {
+        const turn = -6 * Math.PI + 9 * Math.PI * t;
+        const radius = r * PHI ** ((2 * turn) / Math.PI);
+        return [x[0] + radius * Math.cos(a + turn), y[0] + radius * Math.sin(a + turn)];
+      });
+      return { lines: [spiral, [x[0], y[0], x[1], y[1]]] };
+    },
+  },
+  pitchfan: {
+    geometry: ({ x, y }) => ({
+      lines: [[x[1], y[1], x[2], y[2]]],
+      levels: SPEED.map((l, k): Level => {
+        const [tx, ty] = [x[1] + (x[2] - x[1]) * l, y[1] + (y[2] - y[1]) * l];
+        return { line: ray(x[0], y[0], tx, ty), color: levelColor(k), text: fibText(l), at: [tx + 4, ty, 'left', 'middle'] };
+      }),
+    }),
+  },
+  gannbox: {
+    geometry: ({ x, y }) => {
+      const levels: Level[] = [];
+      SPEED.forEach((l, k) => {
+        const [gx, gy] = [x[0] + (x[1] - x[0]) * l, y[0] + (y[1] - y[0]) * l];
+        levels.push(
+          { line: [gx, y[0], gx, y[1]], color: levelColor(k), text: fibText(l), at: [gx, Math.min(y[0], y[1]) - 3, 'center', 'bottom'] },
+          { line: [x[0], gy, x[1], gy], color: levelColor(k), text: fibText(l), at: [Math.min(x[0], x[1]) - 4, gy, 'right', 'middle'] },
+        );
+      });
+      return { lines: [], levels, fills: [[x[0], y[0], x[1], y[0], x[1], y[1], x[0], y[1]]], alpha: 0.05 };
+    },
+  },
+  gannsquare: {
+    geometry: ({ x, y }) => {
+      const [w, h] = [x[1] - x[0], y[1] - y[0]];
+      const levels: Level[] = [0.25, 0.5, 0.75].flatMap((l, k) => [
+        { line: [x[0] + w * l, y[0], x[0] + w * l, y[1]], color: levelColor(k + 2) },
+        { line: [x[0], y[0] + h * l, x[1], y[0] + h * l], color: levelColor(k + 2) },
+      ]);
+      for (const l of [0.25, 0.5, 0.75, 1]) {
+        levels.push({ line: sample(32, (t) => [x[0] + w * l * Math.cos((t * Math.PI) / 2), y[0] + h * l * Math.sin((t * Math.PI) / 2)]), color: levelColor(5) });
+      }
+      const box = [x[0], y[0], x[1], y[0], x[1], y[1], x[0], y[1], x[0], y[0]];
+      return { lines: [box, [x[0], y[0], x[1], y[1]], [x[1], y[0], x[0], y[1]]], levels, fills: [box], alpha: 0.05 };
+    },
+  },
+  gannfan: {
+    geometry: ({ x, y }) => {
+      const [dx, dy] = [x[1] - x[0], y[1] - y[0]];
+      return {
+        lines: [],
+        levels: GANN.map((r, k): Level => {
+          const [tx, ty] = r >= 1 ? [x[0] + dx / r, y[1]] : [x[1], y[0] + dy * r];
+          return { line: ray(x[0], y[0], tx, ty), color: levelColor(k), text: ratio(r), at: [tx + 3, ty, 'left', 'middle'] };
+        }),
+      };
+    },
+  },
 };
 
 function priceLabelBox(v: DrawingView, d: Shape, x: number, y: number) {
@@ -383,7 +556,30 @@ export function renderShape(v: DrawingView, d: Shape, color: string) {
     trace(ctx, line);
   }
   ctx.stroke();
+  if (g.levels) {
+    renderLevels(ctx, g.levels);
+  }
   def.decorate?.(p);
+}
+
+function renderLevels(ctx: CanvasRenderingContext2D, levels: Level[]) {
+  ctx.save();
+  ctx.lineWidth = 1;
+  ctx.setLineDash([]);
+  ctx.font = `11px ${FONT_FAMILY}`;
+  for (const l of levels) {
+    ctx.strokeStyle = l.color;
+    ctx.beginPath();
+    trace(ctx, l.line);
+    ctx.stroke();
+    if (l.text && l.at) {
+      ctx.fillStyle = l.color;
+      ctx.textAlign = l.at[2];
+      ctx.textBaseline = l.at[3];
+      ctx.fillText(l.text, l.at[0], l.at[1]);
+    }
+  }
+  ctx.restore();
 }
 
 function inside(x: number, y: number, poly: Poly) {
@@ -399,7 +595,7 @@ function inside(x: number, y: number, poly: Poly) {
 
 export function hitShape(v: DrawingView, d: Shape, x: number, y: number) {
   const g = SHAPES[d.kind].geometry(points(v, d, ''));
-  for (const line of g.lines) {
+  for (const line of [...g.lines, ...(g.levels?.map((l) => l.line) ?? [])]) {
     for (let i = 0; i + 3 < line.length; i += 2) {
       if (distToSegment(x, y, line[i], line[i + 1], line[i + 2], line[i + 3]) < 6) {
         return true;

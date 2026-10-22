@@ -29,10 +29,9 @@ import {
   type ThreePoint,
   type TwoPoint,
 } from './drawings';
-import { arrowHead, extend, hitShape, label, renderShape, shapeHandles } from './shapes';
+import { arrowHead, extend, FIB_COLORS, hitShape, label, renderShape, shapeHandles } from './shapes';
 
 
-const FIB_COLORS = ['#8a93a3', '#e0524f', '#e5953a', '#3fae6a', '#2fa3a8', '#4a7fd8', '#8a93a3'];
 const DASHES: Record<DashStyle, number[]> = { solid: [], dashed: [7, 4], dotted: [1, 4] };
 const DEFAULT_WIDTH = 1.5;
 
