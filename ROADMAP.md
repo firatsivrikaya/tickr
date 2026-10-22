@@ -80,8 +80,9 @@ Agreed next steps, in order. Tick them off here as they land.
     menu, as a right-click).
   - [ ] Optional: draw a touch point ~40 px above the finger while placing it. Placing by drag was accurate in
     emulation; worth trying on a real phone before changing how every tool takes touch points.
-  - [ ] iOS details: `viewport-fit=cover` with safe-area insets, inputs at 16 px (iOS zooms the page on smaller
-    ones), `overscroll-behavior` against rubber-banding, the 17–28 px auto/log/% targets.
+  - [x] iOS details: edge to edge (`viewport-fit=cover`) with the content kept in the safe area (checked with a
+    59/34 px inset override), form fields at 16 px on touch so iOS doesn't zoom the page on focus, no rubber-band
+    scrolling, auto/log/% buttons 32–35×26 px on touch (from 17–29×17; the time axis row is 28 px).
   - [ ] Bottom tabs for chart, watchlist and alerts, as phone apps do, in place of the side panel.
 
 ## Parked

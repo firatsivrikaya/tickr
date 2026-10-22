@@ -4214,3 +4214,32 @@ body.resizing-sidebar {
   min-height: 36px;
   border-radius: 18px;
 }
+
+/* iPhone details. The page runs edge to edge (viewport-fit=cover) and keeps its content inside the safe area: under the
+   status bar and notch, above the home indicator. It doesn't rubber-band, and form fields are 16px, below which iOS
+   zooms the whole page while one has focus. */
+body {
+  box-sizing: border-box;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+html,
+body {
+  overscroll-behavior: none;
+}
+
+.toasts {
+  bottom: calc(40px + env(safe-area-inset-bottom));
+}
+
+@media (hover: none) {
+  :root :is(input, select, textarea):not([type='checkbox']):not([type='radio']) {
+    font-size: 16px;
+  }
+  .scale-modes button {
+    min-width: 32px;
+    min-height: 26px;
+    padding: 0 6px;
+    font-size: 12px;
+  }
+}
