@@ -399,13 +399,15 @@ plugin (`vite.config.ts`).
 | `/api/alerts*`, `/api/scripts/*` | `alertsApi.ts`, `alertService.ts`, `scripts.ts` | Alert storage and evaluation; script sources by hash, kept while an alert uses them |
 | `/api/list-alerts` | `listAlerts.ts` | Watchlist-wide alerts, checked on closed bars |
 | `/api/push/*` | `push.ts` | VAPID keys and subscriptions; Web Push encryption with Node's crypto |
+| `/api/settings` | `settings.ts` | The browser settings every device shares, versioned |
 | `/api/notifiers*` | `notifiers.ts` | Webhook destinations (Telegram, Discord, ntfy, any URL); secrets never reach the browser; editing is local-only |
 | `/api/paper*` | `paper.ts` | The practice account, filled against live prices (`shared/paper.ts`) |
 | `/api/fundamentals` | `fundamentals.ts` | Company figures from SEC EDGAR filings |
 
 **State.**
 - **On disk:** JSON files under `TICKR_DATA_DIR` (default `data/`, git-ignored): `alerts.json`, `alert-log.json`,
-  `list-alerts.json`, `scripts.json`, `paper.json`, `notifiers.json`, `push-subscriptions.json`, `vapid.json`.
+  `list-alerts.json`, `settings.json`, `scripts.json`, `paper.json`, `notifiers.json`, `push-subscriptions.json`,
+  `vapid.json`.
 - **Writes:** go through `jsonFile.ts`.
 - **Request sharing:** `cache.ts` shares concurrent requests and briefly remembers the answers.
 
@@ -429,6 +431,14 @@ plugin (`vite.config.ts`).
   `store.ts` migrates older shapes.
 - **IndexedDB:** the bars of the charts open at the last visit (`savedCharts.ts`).
 - **Backup** (`backup.ts`): exports and restores everything under the prefix as one file.
+- **Sync** (`settingsSync.ts`, `server/settings.ts`, `shared/settings.ts`): with the server, the same entries (minus
+  the browser's copies of alerts) are kept in `data/settings.json` and shared by every device. Each device stores a
+  fingerprint of every entry as of its last sync, so it can tell its own changes, restores included, from another
+  device's. Changes go up 1.5 s after a write as a delta against the server's version; a stale version gets 409 and the
+  current copy, and the device merges and resends. A device's first sync takes the server's copy, so a new device
+  doesn't replace a setup with its defaults. Another device's changes are applied only right before a reload, because
+  the app reads its settings once at start and would otherwise write its older copy back: a hidden page reloads on its
+  own, a visible one asks. On the same entry, the last writer wins.
 
 ### Toolchain
 

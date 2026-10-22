@@ -87,6 +87,8 @@ Stock charts mark **E** for each earnings release (from the SEC filing, with tha
 
 ## Back up
 
+With tickr's server running, settings, watchlists, layouts, drawings, templates and scripts are the same on every device and browser that opens it: changes go to the server within seconds, and other devices pick them up on their next visit, or straight away when they're in the background (one in use asks before reloading). A new device takes the setup that's already there.
+
 **Back up everything…** in the snapshot menu saves settings, watchlists, layouts, drawings, templates, scripts, the server's alerts and the paper trading account to one file. **Restore from backup…** loads it on any browser, and the toast after a restore can undo it. Most of this lives in the browser's storage, so back up before clearing site data.
 
 ## US stocks

@@ -22,19 +22,13 @@ export type Flags = Record<string, number>;
 const FLAGS_KEY = 'tickr:flags:v1';
 
 export function loadFlags(): Flags {
-  try {
-    const saved = JSON.parse(localStorage.getItem(FLAGS_KEY) ?? '{}') as Record<string, unknown>;
-    return Object.fromEntries(Object.entries(saved).filter((e): e is [string, number] => Number.isInteger(e[1]) && (e[1] as number) >= 0 && (e[1] as number) < 7));
-  } catch {
-    return {};
-  }
+  const saved = read<Record<string, unknown>>(FLAGS_KEY);
+  return saved && typeof saved === 'object'
+    ? Object.fromEntries(Object.entries(saved).filter((e): e is [string, number] => Number.isInteger(e[1]) && (e[1] as number) >= 0 && (e[1] as number) < 7))
+    : {};
 }
 
-export function saveFlags(flags: Flags) {
-  try {
-    localStorage.setItem(FLAGS_KEY, JSON.stringify(flags));
-  } catch {}
-}
+export const saveFlags = (flags: Flags) => write(FLAGS_KEY, flags);
 
 export interface PaneSettings {
   symbol: string;

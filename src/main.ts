@@ -4,6 +4,7 @@ import { AlertCenter } from './alertCenter';
 import { download } from './export';
 import { applyBackup, backupFileName, createBackup, parseBackup, undoBackup, type Backup } from './backup';
 import { takePendingRestore } from './pendingRestore';
+import { SettingsSync } from './settingsSync';
 import { BOXED, type ChartContextInfo, type ChartType, type TradeLine } from './chart/Chart';
 import {
   DRAWING_COLORS,
@@ -2120,6 +2121,10 @@ if (grid.panes.some((p) => usesScripts(p.settings.indicators))) {
   void loadScripts();
 }
 void Promise.all([alertsStarted, paperStarted]).then(finishRestore);
+const settingsSync = new SettingsSync(localStorage, () =>
+  toast('Settings changed on another device', 'Click to reload with them.', () => void settingsSync.applyAndReload()),
+);
+void settingsSync.start();
 // Symbol search is what most visits need next, so it loads as soon as the browser is idle.
 const idle = window.requestIdleCallback ?? ((fn: () => void) => setTimeout(fn, 1500));
 idle(() => void symbolSearch.use(() => {}));

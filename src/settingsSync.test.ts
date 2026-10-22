@@ -1,0 +1,165 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { applySettingsChange, parseSettingsChange, settingsSince, type SettingsCopy } from '../shared/settings';
+
+let streamHandler: ((data: { version: number }) => void) | null = null;
+vi.mock('./data/serverStream', () => ({
+  serverStream: { wantSettings: () => {}, on: (_: string, h: (data: { version: number }) => void) => (streamHandler = h) },
+}));
+
+const { SettingsSync, fingerprint, plan } = await import('./settingsSync');
+
+class MemoryStorage implements Storage {
+  readonly map = new Map<string, string>();
+  get length() {
+    return this.map.size;
+  }
+  key(i: number) {
+    return [...this.map.keys()][i] ?? null;
+  }
+  getItem(k: string) {
+    return this.map.get(k) ?? null;
+  }
+  setItem(k: string, v: string) {
+    this.map.set(k, v);
+  }
+  removeItem(k: string) {
+    this.map.delete(k);
+  }
+  clear() {
+    this.map.clear();
+  }
+}
+
+// The server's settings API in memory, on the same shared logic (server/settings.test.ts covers the HTTP side).
+const store = {
+  copy: { version: 0, entries: {} } as SettingsCopy,
+  get version() {
+    return this.copy.version;
+  },
+  get current() {
+    return this.copy;
+  },
+};
+let up = true;
+
+beforeEach(() => {
+  store.copy = { version: 0, entries: {} };
+  up = true;
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (!up) {
+      throw new TypeError('offline');
+    }
+    if (init?.method === 'PUT') {
+      const change = parseSettingsChange(JSON.parse(String(init.body)));
+      const next = change && applySettingsChange(store.copy, change);
+      if (!next) {
+        return Response.json(store.copy, { status: change ? 409 : 400 });
+      }
+      store.copy = next;
+      return Response.json({ version: next.version });
+    }
+    return Response.json(settingsSince(store.copy, new URL(url, 'http://x').searchParams.get('since')));
+  });
+  vi.stubGlobal('document', { hidden: false, addEventListener: () => {} });
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+function device(entries: Record<string, string> = {}) {
+  const storage = new MemoryStorage();
+  for (const [k, v] of Object.entries(entries)) {
+    storage.setItem(k, v);
+  }
+  const reload = vi.fn();
+  const prompt = vi.fn();
+  const sync = new SettingsSync(storage, prompt, reload);
+  return { storage, reload, prompt, sync, get: (k: string) => storage.getItem(k) };
+}
+
+describe('settings sync', () => {
+  it('gives a new device the setup that is already there, rather than replacing it with its defaults', async () => {
+    const desktop = device({ 'tickr:settings:v2': 'desktop', 'tickr:layouts:v1': '[1]', 'tickr:alerts:v1': '[a]' });
+    await desktop.sync.start();
+    expect(desktop.reload).not.toHaveBeenCalled();
+    expect(store.current.entries).toEqual({ 'tickr:settings:v2': 'desktop', 'tickr:layouts:v1': '[1]' });
+
+    const phone = device({ 'tickr:settings:v2': 'phone defaults', 'tickr:flags:v1': '{}' });
+    await phone.sync.start();
+    expect(phone.reload).toHaveBeenCalledOnce();
+    expect(phone.get('tickr:settings:v2')).toBe('desktop');
+    expect(phone.get('tickr:layouts:v1')).toBe('[1]');
+    expect(store.current.entries['tickr:flags:v1']).toBe('{}');
+
+    // After its reload the phone is in step and stays put.
+    const again = new SettingsSync(phone.storage, phone.prompt, phone.reload);
+    await again.start();
+    expect(phone.reload).toHaveBeenCalledOnce();
+  });
+
+  it("carries one device's changes and removals to the other, merging edits made on both", async () => {
+    const desktop = device({ 'tickr:settings:v2': 's1', 'tickr:drawings:v1:BINANCE:BTCUSDT': 'd1', 'tickr:layouts:v1': 'l1' });
+    await desktop.sync.start();
+    const phone = device();
+    await phone.sync.start();
+    expect(phone.get('tickr:drawings:v1:BINANCE:BTCUSDT')).toBe('d1');
+
+    phone.storage.setItem('tickr:settings:v2', 's2');
+    phone.storage.removeItem('tickr:drawings:v1:BINANCE:BTCUSDT');
+    desktop.storage.setItem('tickr:layouts:v1', 'l2');
+    await new SettingsSync(phone.storage, phone.prompt, phone.reload).applyAndReload();
+    await desktop.sync.applyAndReload();
+
+    expect(desktop.get('tickr:settings:v2')).toBe('s2');
+    expect(desktop.get('tickr:drawings:v1:BINANCE:BTCUSDT')).toBeNull();
+    expect(desktop.get('tickr:layouts:v1')).toBe('l2');
+    expect(desktop.reload).toHaveBeenCalledOnce();
+    expect(store.current.entries).toEqual({ 'tickr:settings:v2': 's2', 'tickr:layouts:v1': 'l2' });
+  });
+
+  it('asks before reloading a page in use, and reloads one in the background on its own', async () => {
+    const desktop = device({ 'tickr:settings:v2': 's1' });
+    await desktop.sync.start();
+    const phone = device();
+    await phone.sync.start();
+    const phoneHandler = streamHandler!;
+
+    desktop.storage.setItem('tickr:settings:v2', 's2');
+    await desktop.sync.applyAndReload();
+    phoneHandler({ version: store.version });
+    await vi.waitFor(() => expect(phone.prompt).toHaveBeenCalledOnce());
+    expect(phone.get('tickr:settings:v2')).toBe('s1');
+
+    await phone.sync.applyAndReload();
+    expect(phone.get('tickr:settings:v2')).toBe('s2');
+
+    vi.stubGlobal('document', { hidden: true, addEventListener: () => {} });
+    desktop.storage.setItem('tickr:settings:v2', 's3');
+    await desktop.sync.applyAndReload();
+    const reloads = phone.reload.mock.calls.length;
+    phoneHandler({ version: store.version });
+    await vi.waitFor(() => expect(phone.reload.mock.calls.length).toBe(reloads + 1));
+    expect(phone.get('tickr:settings:v2')).toBe('s3');
+  });
+
+  it('leaves everything as it is without the server', async () => {
+    up = false;
+    const lonely = device({ 'tickr:settings:v2': 's' });
+    await lonely.sync.start();
+    expect(lonely.reload).not.toHaveBeenCalled();
+    expect(lonely.get('tickr:settings:v2')).toBe('s');
+    expect(lonely.get('tickr-sync')).toBeNull();
+  });
+
+  it('plans from fingerprints: what this device changed, and what changed elsewhere', () => {
+    const state = { version: 1, hashes: { 'tickr:a': fingerprint('1'), 'tickr:b': fingerprint('2'), 'tickr:c': fingerprint('3') } };
+    const local = new Map([
+      ['tickr:a', '1'],
+      ['tickr:b', 'mine'],
+    ]);
+    expect(plan(local, state, { 'tickr:a': 'theirs', 'tickr:b': 'theirs', 'tickr:c': '3', 'tickr:d': 'new' })).toEqual({
+      set: { 'tickr:b': 'mine' },
+      remove: ['tickr:c'],
+      take: { 'tickr:a': 'theirs', 'tickr:d': 'new' },
+    });
+  });
+});

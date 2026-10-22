@@ -10,6 +10,7 @@ export class ServerStream {
   private readonly counts = {
     alerts: 0,
     paper: 0,
+    settings: 0,
     chart: new Map<string, number>(),
     watch: new Map<string, number>(),
     index: new Map<string, number>(),
@@ -36,7 +37,11 @@ export class ServerStream {
     return this.wantFlag('paper');
   }
 
-  private wantFlag(flag: 'alerts' | 'paper') {
+  wantSettings() {
+    return this.wantFlag('settings');
+  }
+
+  private wantFlag(flag: 'alerts' | 'paper' | 'settings') {
     this.counts[flag]++;
     this.schedule();
     let released = false;
@@ -110,6 +115,9 @@ export class ServerStream {
     }
     if (this.counts.paper > 0) {
       params.set('paper', '1');
+    }
+    if (this.counts.settings > 0) {
+      params.set('settings', '1');
     }
     for (const kind of ['chart', 'watch', 'index'] as const) {
       const symbols = [...this.counts[kind].keys()].sort();
