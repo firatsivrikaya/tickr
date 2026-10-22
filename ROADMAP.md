@@ -31,9 +31,12 @@ Agreed next steps, in order. Tick them off here as they land.
   - [x] Chart data path: `ChartData` (`src/data/chartData.ts`) owns memory, storage, freshness, retries and
     prefetching, with tests; only bars the source confirmed are held or saved as current. Reopen with 10 indicators
     484 ms at 4× CPU, switches 9–16 ms.
-  - [ ] `pane.ts`: one keyed-subscription helper for its ten overlay streams.
-  - [ ] Pane events instead of relaying Chart's callbacks through `PaneHost` by hand.
+  - [-] `pane.ts` overlay streams: dropped. Only three share a key-and-stop pair, each clearing and restarting
+    differently, so a helper would move code rather than remove it.
+  - [-] Pane events instead of the callback relay: dropped. The relay is ~20 explicit, typed lines.
   - [ ] Split `main.ts` (2.7k lines) by feature and `Chart.ts` (4.3k) into model, interaction and rendering.
+    `main.ts` is at 2.3k: the drawing rail (`ui/drawingTools.ts`), sidebar (`ui/sidebar.ts`) and chart grid
+    (`paneGrid.ts`) are out. Next: alerts, the context menus, then the drawing editor out of `Chart.ts`.
   - [ ] Small: code the server imports from `src/` moves to `shared/`; `localStorage` only through `store.ts`;
     exports used only in their own file.
 - [ ] **TradingView parity:** compare chart types (Heikin Ashi, Renko…) and drawing tools.
