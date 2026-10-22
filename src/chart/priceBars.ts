@@ -1,5 +1,7 @@
 import type { Candle } from '../data/types';
 import type { ChartType } from './Chart';
+import { withAlpha } from './drawings';
+import { FONT } from './fonts';
 import { Renko } from './renko';
 import type { PriceScale, TimeScale } from './scales';
 import type { Theme } from './theme';
@@ -360,4 +362,105 @@ export function drawPointFigure(
     ctx.stroke();
   }
   ctx.lineWidth = 1;
+}
+
+// Lines at the highs, lows and closes, shaded green from the high down to the close and red from the close down to
+// the low.
+export function drawHlcArea(
+  ctx: CanvasRenderingContext2D,
+  theme: Theme,
+  main: PriceScale,
+  time: TimeScale,
+  c: Candle[],
+  from: number,
+  to: number,
+) {
+  const line = (field: 'high' | 'low' | 'close') => {
+    const path = new Path2D();
+    for (let i = from; i <= to; i++) {
+      path.lineTo(time.x(i), main.y(c[i][field]));
+    }
+    return path;
+  };
+  const band = (upper: 'high' | 'close', lower: 'close' | 'low') => {
+    const path = new Path2D();
+    for (let i = from; i <= to; i++) {
+      path.lineTo(time.x(i), main.y(c[i][upper]));
+    }
+    for (let i = to; i >= from; i--) {
+      path.lineTo(time.x(i), main.y(c[i][lower]));
+    }
+    path.closePath();
+    return path;
+  };
+  ctx.fillStyle = withAlpha(theme.up, 0.28);
+  ctx.fill(band('high', 'close'));
+  ctx.fillStyle = withAlpha(theme.down, 0.28);
+  ctx.fill(band('close', 'low'));
+  ctx.lineJoin = 'round';
+  for (const [field, color, width] of [
+    ['high', theme.up, 1],
+    ['low', theme.down, 1],
+    ['close', theme.textMuted, 2],
+  ] as const) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.stroke(line(field));
+  }
+  ctx.lineWidth = 1;
+}
+
+// One solid body per bar from its high to its low; zoomed in far enough, each is labelled with both prices.
+export function drawHighLow(
+  ctx: CanvasRenderingContext2D,
+  theme: Theme,
+  main: PriceScale,
+  time: TimeScale,
+  c: Candle[],
+  from: number,
+  to: number,
+  bodyW: number,
+  label: (price: number) => string,
+) {
+  ctx.fillStyle = theme.line;
+  for (let i = from; i <= to; i++) {
+    const top = Math.round(main.y(c[i].high));
+    ctx.fillRect(Math.round(time.x(i)) - (bodyW - 1) / 2, top, bodyW, Math.max(1, Math.round(main.y(c[i].low)) - top));
+  }
+  ctx.font = FONT;
+  ctx.textAlign = 'center';
+  if (ctx.measureText(label(c[to].high)).width + 6 > time.barSpacing) {
+    return;
+  }
+  for (let i = from; i <= to; i++) {
+    const x = Math.round(time.x(i));
+    ctx.textBaseline = 'bottom';
+    ctx.fillText(label(c[i].high), x, main.y(c[i].high) - 3);
+    ctx.textBaseline = 'top';
+    ctx.fillText(label(c[i].low), x, main.y(c[i].low) + 3);
+  }
+}
+
+// Columns rise from the bottom of the price pane to each close, coloured by the change from the previous close.
+export function drawColumns(
+  ctx: CanvasRenderingContext2D,
+  theme: Theme,
+  main: PriceScale,
+  time: TimeScale,
+  c: Candle[],
+  from: number,
+  to: number,
+  bodyW: number,
+) {
+  const bottom = main.top + main.height;
+  for (const up of [true, false]) {
+    ctx.fillStyle = withAlpha(up ? theme.up : theme.down, 0.5);
+    for (let i = from; i <= to; i++) {
+      if (c[i].close >= (c[i - 1]?.close ?? c[i].open) !== up) {
+        continue;
+      }
+      const top = Math.round(main.y(c[i].close));
+      ctx.fillRect(Math.round(time.x(i)) - (bodyW - 1) / 2, top, bodyW, Math.max(1, bottom - top));
+    }
+  }
 }

@@ -74,11 +74,17 @@ import { FONT, FONT_BOLD, FONT_FAMILY } from './fonts';
 export type ChartType =
   | 'candles'
   | 'hollow'
+  | 'volcandles'
   | 'heikin'
   | 'bars'
+  | 'highlow'
   | 'line'
+  | 'linemarkers'
+  | 'stepline'
   | 'area'
+  | 'hlcarea'
   | 'baseline'
+  | 'columns'
   | 'renko'
   | 'linebreak'
   | 'range'
@@ -90,6 +96,8 @@ export type ChartType =
 const BUILT = new Set<ChartType>(['renko', 'linebreak', 'range', 'kagi', 'pnf']);
 // Those sized by a price box (all but line break, which counts lines).
 export const BOXED = new Set<ChartType>(['renko', 'range', 'kagi', 'pnf']);
+const CLOSE_LINES = new Set<ChartType>(['line', 'linemarkers', 'stepline', 'area', 'baseline']);
+const CLOSE_ONLY = new Set<ChartType>([...CLOSE_LINES, 'columns']);
 
 // Bars can widen further for footprints, whose rows need room for two numbers each.
 const MAX_SPACING = 80;
@@ -1666,7 +1674,7 @@ export class Chart {
     const c = this.bars();
     this.main.setMarginBottom(this.showVolume && !this.footprintShown() ? MARGIN_OVER_VOLUME : MARGIN_BOTTOM);
     if (this.main.auto) {
-      const closeOnly = this.chartType === 'line' || this.chartType === 'area' || this.chartType === 'baseline';
+      const closeOnly = CLOSE_ONLY.has(this.chartType);
       let lo = Infinity;
       let hi = -Infinity;
       for (let i = from; i <= to; i++) {
@@ -2018,8 +2026,16 @@ export class Chart {
 
   private drawPriceSeries(from: number, to: number) {
     const type = this.chartType;
-    if (type === 'line' || type === 'area' || type === 'baseline') {
+    const c = this.bars();
+    if (CLOSE_LINES.has(type)) {
       this.drawCloseLine(from, to);
+    } else if (type === 'hlcarea') {
+      priceBars.drawHlcArea(this.ctx, this.theme, this.main, this.time, c, from, to);
+    } else if (type === 'highlow') {
+      const label = (p: number) => formatPrice(p, this.precision);
+      priceBars.drawHighLow(this.ctx, this.theme, this.main, this.time, c, from, to, studyRender.bodyWidth(this.time), label);
+    } else if (type === 'columns') {
+      priceBars.drawColumns(this.ctx, this.theme, this.main, this.time, c, from, to, studyRender.bodyWidth(this.time));
     } else if (type === 'hollow') {
       this.drawHollow(from, to);
     } else if (type === 'kagi') {
@@ -2040,11 +2056,17 @@ export class Chart {
   private closePath(from: number, to: number) {
     const path = new Path2D();
     const c = this.bars();
+    const step = this.chartType === 'stepline';
     for (let i = from; i <= to; i++) {
+      const x = this.time.x(i);
+      const y = this.main.y(c[i].close);
       if (i === from) {
-        path.moveTo(this.time.x(i), this.main.y(c[i].close));
+        path.moveTo(x, y);
+      } else if (step) {
+        path.lineTo(x, this.main.y(c[i - 1].close));
+        path.lineTo(x, y);
       } else {
-        path.lineTo(this.time.x(i), this.main.y(c[i].close));
+        path.lineTo(x, y);
       }
     }
     return path;
@@ -2100,6 +2122,19 @@ export class Chart {
     ctx.strokeStyle = theme.line;
     ctx.stroke(line);
     ctx.lineWidth = 1;
+    if (this.chartType === 'linemarkers') {
+      const r = Math.min(4, Math.max(2.5, time.barSpacing * 0.4));
+      const c = this.bars();
+      const dots = new Path2D();
+      for (let i = from; i <= to; i++) {
+        const x = time.x(i);
+        const y = main.y(c[i].close);
+        dots.moveTo(x + r, y);
+        dots.arc(x, y, r, 0, Math.PI * 2);
+      }
+      ctx.fillStyle = theme.line;
+      ctx.fill(dots);
+    }
   }
 
 
@@ -2146,6 +2181,14 @@ export class Chart {
     const bodyW = studyRender.bodyWidth(this.time);
     const tick = Math.max(1, Math.floor(time.barSpacing * 0.35));
     const tint = skip ? null : this.barTint();
+    // Volume candles: a bar with the average volume on screen keeps the usual width, from a quarter of it to twice.
+    let meanVolume = 0;
+    if (this.chartType === 'volcandles') {
+      for (let i = from; i <= to; i++) {
+        meanVolume += c[i].volume / (to - from + 1);
+      }
+    }
+    const widest = Math.max(bodyW, Math.min(time.barSpacing - 1, bodyW * 2));
     const draw = (i: number) => {
       const k = c[i];
       const x = Math.round(time.x(i));
@@ -2158,7 +2201,9 @@ export class Chart {
         ctx.fillRect(x - tick, yo, tick, 1);
         ctx.fillRect(x + 1, yc, tick, 1);
       } else {
-        ctx.fillRect(x - (bodyW - 1) / 2, Math.min(yo, yc), bodyW, Math.max(1, Math.abs(yc - yo)));
+        const share = meanVolume > 0 ? k.volume / meanVolume : 1;
+        const w = Math.max(1, Math.round(Math.min(widest, bodyW * Math.max(0.25, share))));
+        ctx.fillRect(x - (w - 1) / 2, Math.min(yo, yc), w, Math.max(1, Math.abs(yc - yo)));
       }
     };
     for (const up of [true, false]) {
