@@ -19,8 +19,11 @@ import {
   isThreePoint,
   isBrush,
   isShape,
+  isPointer,
   isShapeKind,
+  isTextKind,
   SHAPE_POINTS,
+  type Pointer,
   type Shape,
   threePointKind,
   colorOf,
@@ -66,6 +69,7 @@ import * as priceBars from './priceBars';
 import type { BarBuilder } from './priceBars';
 import * as drawingRender from './drawingRender';
 import { AnchoredVwap } from './avwap';
+import { pickImage } from './pickImage';
 import { editText } from './textEditor';
 import * as studyRender from './studyRender';
 import * as footprintRender from './footprint';
@@ -222,7 +226,8 @@ type DragState =
   | { kind: 'alert'; line: AlertLine }
   | { kind: 'trade'; line: TradeLine }
   | { kind: 'pinch'; anchor: number; spacing: number }
-  | { kind: 'crosshair' };
+  | { kind: 'crosshair' }
+  | { kind: 'zoom'; from: number; to: number };
 
 type Region = { kind: 'plot'; scale: PriceScale } | { kind: 'priceAxis'; scale: PriceScale } | { kind: 'timeAxis' };
 
@@ -300,6 +305,7 @@ export class Chart {
 
   private drawings: Drawing[] = [];
   private tool: Tool = 'cursor';
+  private pointer: Pointer = 'cursor';
   private draft: TwoPoint | ThreePoint | Brush | Shape | null = null;
   private draftOrigin: { x: number; y: number } | null = null;
   private draftTransient = false;
@@ -1335,12 +1341,23 @@ export class Chart {
     this.magnet = on;
   }
 
+  get activeTool() {
+    return this.tool;
+  }
+
+  private get pointing() {
+    return isPointer(this.tool);
+  }
+
   setTool(tool: Tool) {
     this.tool = tool;
+    if (isPointer(tool)) {
+      this.pointer = tool;
+    }
     this.draft = null;
     this.draftOrigin = null;
     this.draftStage = 0;
-    this.canvas.style.cursor = tool === 'cursor' ? 'default' : 'crosshair';
+    this.canvas.style.cursor = this.pointing ? 'default' : 'crosshair';
     this.callbacks.onToolChange?.(tool);
     this.invalidate();
   }
@@ -1578,6 +1595,19 @@ export class Chart {
     this.time.rightIndex = (i0 + i1) / 2 + this.time.width / this.time.barSpacing / 2;
     Object.assign(this.reportedView, this.viewRange());
     this.invalidate();
+  }
+
+  // Fits the bars between two x positions to the width, as the zoom tool's selection asks.
+  private zoomTo(x1: number, x2: number) {
+    const [from, to] = [this.time.index(Math.min(x1, x2)), this.time.index(Math.max(x1, x2))];
+    if (Math.abs(x2 - x1) < 4) {
+      return;
+    }
+    const t = this.time;
+    t.barSpacing = clamp(this.plotW / Math.max(1, to - from), t.minSpacing, t.maxSpacing);
+    t.rightIndex = (from + to) / 2 + this.plotW / 2 / t.barSpacing;
+    t.constrain(this.candles.length);
+    this.main.auto = true;
   }
 
   resetView() {
@@ -1858,6 +1888,7 @@ export class Chart {
       this.drawAxes();
       this.drawPickShade();
       this.drawSyncedTime();
+      this.drawZoomBox();
       this.drawCrosshair();
     } finally {
       this.ctx = this.baseCtx;
@@ -2500,6 +2531,8 @@ export class Chart {
       profile: (t1, t2) => this.rangeProfile(t1, t2),
       regression: (t1, t2) => this.regression(t1, t2),
       lastTime: this.candles[this.candles.length - 1]?.time ?? null,
+      barSpacing: this.time.barSpacing,
+      repaint: () => this.invalidate(),
     };
   }
 
@@ -2818,15 +2851,28 @@ export class Chart {
     const x = crisp(time.x(idx));
     const y = crisp(h.y);
 
-    ctx.strokeStyle = theme.crosshair;
-    ctx.setLineDash([4, 4]);
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, this.plotH);
-    ctx.moveTo(0, y);
-    ctx.lineTo(this.plotW, y);
-    ctx.stroke();
-    ctx.setLineDash([]);
+    if (this.pointer === 'cursor' || !this.pointing) {
+      ctx.strokeStyle = theme.crosshair;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, this.plotH);
+      ctx.moveTo(0, y);
+      ctx.lineTo(this.plotW, y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    } else if (this.pointer === 'dot') {
+      ctx.fillStyle = theme.text;
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, 3, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (this.pointer === 'demo') {
+      const pressed = this.drag !== null;
+      ctx.fillStyle = withAlpha(theme.drawing, pressed ? 0.35 : 0.2);
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, pressed ? 22 : 16, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     const scale = this.paneAt(h.y);
     const prec = scale === this.main ? this.precision : pricePrecision(Math.max(Math.abs(scale.min), Math.abs(scale.max)));
@@ -2841,6 +2887,15 @@ export class Chart {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(timeText, left + w / 2, this.plotH + TIME_AXIS_H / 2);
+  }
+
+  private drawZoomBox() {
+    if (this.drag?.kind !== 'zoom') {
+      return;
+    }
+    const { from, to } = this.drag;
+    this.ctx.fillStyle = withAlpha(this.theme.drawing, 0.15);
+    this.ctx.fillRect(Math.min(from, to), 0, Math.abs(to - from), this.plotH);
   }
 
   private crosshairTimeTag() {
@@ -3201,8 +3256,44 @@ export class Chart {
       this.invalidate();
       return;
     }
-    this.commitDrawing(draft);
-    this.setTool('cursor');
+    this.setTool(this.pointer);
+    if (draft.kind === 'image') {
+      void this.placeImage(draft);
+    } else if (draft.kind !== 'barspattern' || this.copyBars(draft)) {
+      this.commitDrawing(draft);
+    }
+  }
+
+  // The picture keeps its proportions: the box takes the width that was drawn and the height that goes with it.
+  private async placeImage(d: Shape) {
+    const picked = await pickImage();
+    if (!picked) {
+      this.invalidate();
+      return;
+    }
+    const [x1, x2] = [this.time.x(this.timeToIndex(d.points[0])), this.time.x(this.timeToIndex(d.points[2]))];
+    const y1 = this.main.y(d.points[1]);
+    const down = this.main.y(d.points[3]) >= y1 ? 1 : -1;
+    d.points[3] = this.main.price(y1 + down * Math.abs(x2 - x1) * picked.aspect);
+    this.commitDrawing({ ...d, src: picked.src });
+    this.invalidate();
+  }
+
+  private copyBars(d: Shape) {
+    const [t1, p1, t2] = d.points;
+    const c = this.candles;
+    const from = this.firstBarAt(Math.min(t1, t2));
+    const to = Math.min(c.length - 1, Math.floor(this.timeToIndex(Math.max(t1, t2)) + 1e-9));
+    if (from > to) {
+      return false;
+    }
+    const bars: number[] = [];
+    for (let i = from; i <= to; i++) {
+      bars.push(c[i].open - p1, c[i].high - p1, c[i].low - p1, c[i].close - p1);
+    }
+    d.points = [c[from].time, p1, c[to].time, d.points[3]];
+    d.bars = bars;
+    return true;
   }
 
   private advanceDraft() {
@@ -3237,7 +3328,7 @@ export class Chart {
 
   private editor(d: Note, b: { left: number; top: number }, text: string) {
     const color = colorOf(this.theme, d);
-    return d.kind === 'callout'
+    return d.kind === 'callout' || d.kind === 'comment'
       ? editText(this.container, b.left, b.top, text, textFont(d), inkOn(color), color)
       : editText(this.container, b.left, b.top, text, textFont(d), color);
   }
@@ -3255,10 +3346,11 @@ export class Chart {
             bp: this.main.price(Math.max(this.main.top + 20, y - 60)),
             text: '',
           })
-        : this.styled<TextNote>({ id: newId(), kind: this.tool === 'pin' || this.tool === 'signpost' ? this.tool : 'text', t, p, text: '' });
-    this.setTool('cursor');
+        : this.styled<TextNote>({ id: newId(), kind: isTextKind(this.tool) ? this.tool : 'text', t, p, text: '' });
+    this.setTool(this.pointer);
     const b = drawingRender.textBox(this.drawingView(), note);
-    void this.editor(note, b, '').then((text) => {
+    const initial = note.kind === 'table' ? 'Header | Header\nCell | Cell' : note.kind === 'icon' ? '⭐' : '';
+    void this.editor(note, b, initial).then((text) => {
       if (!text?.trim()) {
         return;
       }
@@ -3271,7 +3363,7 @@ export class Chart {
     const { t, p } = this.snap(x, y);
     if (this.draft) {
       this.advanceDraft();
-    } else if (this.tool === 'text' || this.tool === 'callout' || this.tool === 'pin' || this.tool === 'signpost') {
+    } else if (this.tool === 'callout' || isTextKind(this.tool)) {
       this.placeText(x, y, t, p);
     } else if (this.tool === 'hline' || this.tool === 'vline' || this.tool === 'hray' || this.tool === 'avwap') {
       const id = newId();
@@ -3287,13 +3379,13 @@ export class Chart {
                 : { id, kind: 'vline', time: t },
         ),
       );
-      this.setTool('cursor');
+      this.setTool(this.pointer);
     } else if (isShapeKind(this.tool)) {
       const single = SHAPE_POINTS[this.tool] === 1;
       const shape = this.styled<Shape>({ id: newId(), kind: this.tool, points: single ? [t, p] : [t, p, t, p] });
       if (single) {
         this.commitDrawing(shape);
-        this.setTool('cursor');
+        this.setTool(this.pointer);
       } else {
         this.draft = shape;
         this.draftOrigin = { x, y };
@@ -3310,9 +3402,9 @@ export class Chart {
       this.draftStage = 1;
     } else if (this.tool === 'long' || this.tool === 'short') {
       this.commitDrawing(this.newPosition(this.tool, x, t, p));
-      this.setTool('cursor');
+      this.setTool(this.pointer);
     } else {
-      const kind = transient || this.tool === 'cursor' ? 'measure' : (this.tool as TwoPoint['kind']);
+      const kind = transient || this.pointing ? 'measure' : (this.tool as TwoPoint['kind']);
       this.draft = this.styled<TwoPoint>({ id: newId(), kind, t1: t, p1: p, t2: t, p2: p, ...(kind === 'channel' ? { offset: 0 } : {}) });
       this.draftOrigin = { x, y };
       this.draftTransient = transient;
@@ -3387,6 +3479,11 @@ export class Chart {
       return;
     }
 
+    if (this.tool === 'zoom') {
+      this.drag = { kind: 'zoom', from: x, to: x };
+      return;
+    }
+
     if (this.tool === 'eraser') {
       const hit = inMain ? this.hitTest(x, y) : null;
       if (hit && !hit.drawing.locked) {
@@ -3395,27 +3492,27 @@ export class Chart {
       return;
     }
 
-    if (inMain && (this.tool !== 'cursor' || e.shiftKey || this.draft)) {
-      this.place(x, y, this.tool === 'cursor');
+    if (inMain && (!this.pointing || e.shiftKey || this.draft)) {
+      this.place(x, y, this.pointing);
       return;
     }
 
-    const bell = this.tool === 'cursor' && inMain ? this.hitBell(x, y) : null;
+    const bell = this.pointing && inMain ? this.hitBell(x, y) : null;
     if (bell) {
       this.callbacks.onAlertBell?.(bell);
       return;
     }
-    const alert = this.tool === 'cursor' && inMain ? this.hitAlert(x, y) : undefined;
+    const alert = this.pointing && inMain ? this.hitAlert(x, y) : undefined;
     if (alert) {
       this.drag = { kind: 'alert', line: alert };
       return;
     }
-    const trade = this.tool === 'cursor' && inMain ? this.hitTrade(x, y) : undefined;
+    const trade = this.pointing && inMain ? this.hitTrade(x, y) : undefined;
     if (trade) {
       this.drag = { kind: 'trade', line: trade };
       return;
     }
-    const hit = this.tool === 'cursor' ? this.hitTest(x, y) : null;
+    const hit = this.pointing ? this.hitTest(x, y) : null;
     if (hit?.drawing.locked) {
       this.selectedId = hit.drawing.id;
       this.invalidate();
@@ -3478,17 +3575,21 @@ export class Chart {
       this.moveDrawing(drag, x, y);
     } else if (drag?.kind === 'alert' || drag?.kind === 'trade') {
       drag.line.price = this.snap(x, y).p;
+    } else if (drag?.kind === 'zoom') {
+      drag.to = Math.max(0, Math.min(this.plotW, x));
+      this.invalidateOverlay();
+      return;
     } else {
       if (this.draft) {
         this.moveDraft(this.draft, x, y);
       }
       const [alert, trade, hit] = [this.hoverAlert, this.hoverTrade, this.hoverHit];
-      const bell = this.tool === 'cursor' ? this.hitBell(x, y) : null;
-      const event = this.tool === 'cursor' && !bell ? this.hitEvent(x, y) : null;
+      const bell = this.pointing ? this.hitBell(x, y) : null;
+      const event = this.pointing && !bell ? this.hitEvent(x, y) : null;
       this.canvas.title = bell ? (this.bells.get(bell)?.title ?? '') : event ? event.lines.join('\n') : '';
-      this.hoverAlert = this.tool === 'cursor' && !bell ? (this.hitAlert(x, y)?.id ?? null) : null;
-      this.hoverTrade = this.tool === 'cursor' && !bell && !this.hoverAlert ? (this.hitTrade(x, y)?.id ?? null) : null;
-      const picking = this.tool === 'cursor' || this.tool === 'eraser';
+      this.hoverAlert = this.pointing && !bell ? (this.hitAlert(x, y)?.id ?? null) : null;
+      this.hoverTrade = this.pointing && !bell && !this.hoverAlert ? (this.hitTrade(x, y)?.id ?? null) : null;
+      const picking = this.pointing || this.tool === 'eraser';
       this.hoverHit = picking && !bell && !this.hoverAlert && !this.hoverTrade ? this.hitTest(x, y) : null;
       this.canvas.style.cursor = bell ? 'pointer' : this.cursorFor(x, y);
       const highlightChanged =
@@ -3547,8 +3648,8 @@ export class Chart {
     if (this.tool === 'eraser') {
       return this.hoverHit && !this.hoverHit.drawing.locked ? 'pointer' : 'default';
     }
-    if (this.tool !== 'cursor') {
-      return 'crosshair';
+    if (!this.pointing) {
+      return this.tool === 'zoom' ? 'zoom-in' : 'crosshair';
     }
     if (this.hoverAlert || this.hoverTrade) {
       return 'ns-resize';
@@ -3556,7 +3657,7 @@ export class Chart {
     if (this.hoverHit) {
       return this.hoverHit.handle === 'body' ? 'move' : 'pointer';
     }
-    return 'crosshair';
+    return this.pointer === 'cursor' ? 'crosshair' : this.pointer === 'dot' ? 'none' : 'default';
   }
 
   private onPointerUp = (e: PointerEvent) => {
@@ -3589,6 +3690,10 @@ export class Chart {
     }
     if (this.drag?.kind === 'trade' && this.drag.line.id) {
       this.callbacks.onTradeMove?.(this.drag.line.id, this.drag.line.price);
+    }
+    if (this.drag?.kind === 'zoom') {
+      this.zoomTo(this.drag.from, this.drag.to);
+      this.setTool(this.pointer);
     }
     this.drag = null;
 
@@ -3663,7 +3768,7 @@ export class Chart {
       region.scale.auto = true;
     } else if (region.kind === 'timeAxis') {
       this.resetView();
-    } else if (this.tool === 'cursor') {
+    } else if (this.pointing) {
       const hit = this.hitTest(x, y);
       if (hit && isNote(hit.drawing) && !hit.drawing.locked) {
         this.editText(hit.drawing.id);
@@ -3745,8 +3850,8 @@ export class Chart {
       this.transient = null;
       this.draft = null;
       this.draftStage = 0;
-      if (this.tool !== 'cursor') {
-        this.setTool('cursor');
+      if (!this.pointing) {
+        this.setTool(this.pointer);
       }
       this.invalidate();
     } else if ((e.key === 'Delete' || e.key === 'Backspace') && this.selectedId) {

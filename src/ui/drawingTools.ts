@@ -13,7 +13,11 @@ interface ToolInfo {
 // The first tool of each section of a group's menu names it, as TradingView groups its tools.
 const TOOL_GROUPS: Record<ToolGroup, Partial<Record<Tool, ToolInfo>>> = {
   cursor: {
-    cursor: { label: 'Cursor', key: 'Esc', icon: '<path d="M3 2v11l3-3 2 5 2-1-2-5h4z" />' },
+    cursor: { section: 'Cursors', label: 'Cross', key: 'Esc', icon: '<path d="M8 1.5v13M1.5 8h13" />' },
+    dot: { label: 'Dot', key: '', icon: '<circle cx="8" cy="8" r="2.2" class="fill" />' },
+    arrowcursor: { label: 'Arrow', key: '', icon: '<path d="M3 2v11l3-3 2 5 2-1-2-5h4z" />' },
+    demo: { label: 'Demonstration', key: '', icon: '<circle cx="8" cy="8" r="6" stroke-opacity="0.5" /><circle cx="8" cy="8" r="2" class="fill" />' },
+    zoom: { section: 'Tools', label: 'Zoom in (drag across the bars)', key: '', icon: '<circle cx="6.5" cy="6.5" r="4.5" /><path d="M10 10l4.5 4.5M4.5 6.5h4M6.5 4.5v4" />' },
     eraser: { label: 'Eraser', key: '', icon: '<path d="M6 14h8M2.5 10.5 9 4l4 4-6 6H5.5z" /><path d="M5.5 7.5l4 4" />' },
   },
   line: {
@@ -91,10 +95,13 @@ const TOOL_GROUPS: Record<ToolGroup, Partial<Record<Tool, ToolInfo>>> = {
     pitchfan: { label: 'Pitchfan', key: '', icon: '<path d="M2 9 14 2M2 9l12 3.5M2 9l12 6.5M14 2v13.5" />' },
     gannbox: { section: 'Gann', label: 'Gann box', key: '', icon: '<rect x="2" y="2" width="12" height="12" /><path d="M5 2v12M8 2v12M11 2v12M2 5h12M2 8h12M2 11h12" stroke-width="0.8" />' },
     gannsquare: { label: 'Gann square', key: '', icon: '<rect x="2" y="2" width="12" height="12" /><path d="M2 14 14 2M2 2l12 12" />' },
+    gannfixed: { label: 'Gann square fixed', key: '', icon: '<rect x="2" y="2" width="12" height="12" /><path d="M2 14 14 2M2 14l12-6M2 14 8 2" /><path d="M2 8a6 6 0 0 1 6 6" />' },
     gannfan: { label: 'Gann fan', key: '', icon: '<path d="M2 14 14 2M2 14 14 8M2 14l12-1M2 14 8 2M2 14 3.5 2" />' },
   },
   measure: {
     forecast: { section: 'Forecasting', label: 'Position forecast', key: '', icon: '<path d="M2.5 12 13 4" /><circle cx="2.5" cy="12" r="1.5" /><circle cx="13" cy="4" r="1.5" /><path d="M9 14h5" />' },
+    barspattern: { label: 'Bars pattern', key: '', icon: '<path d="M3 5v7M6 3v6M9 6v7M12 4v6M2 7h1M6 7h1M8 9h1M12 6h1" />' },
+    ghostfeed: { label: 'Ghost feed', key: '', icon: '<path d="M3 8v5M6 5v6M9 6v5M12 2v6" stroke-dasharray="1.5 1" /><path d="M2 11 7 6l3 2 4-5" />' },
     sector: { label: 'Sector', key: '', icon: '<path d="M3 13 13 5M3 13h10a10 10 0 0 0 0-8" />' },
     measure: { section: 'Measurers', label: 'Measure (or Shift+drag)', key: 'Alt+M', icon: '<path d="M8 2v12M5 5l3-3 3 3M5 11l3 3 3-3" />' },
     pricerange: { label: 'Price range', key: '', icon: '<path d="M8 4v10M5.5 6.5 8 4l2.5 2.5M3 2h10M3 14h10" />' },
@@ -105,13 +112,17 @@ const TOOL_GROUPS: Record<ToolGroup, Partial<Record<Tool, ToolInfo>>> = {
     avwap: { label: 'Anchored VWAP', key: '', icon: '<path d="M3 12c3-1 4-6.5 7-6.5s3 2 4 1.5" /><circle cx="2.4" cy="12.4" r="1.4" />' },
   },
   note: {
-    text: { label: 'Text note', key: 'Alt+N', icon: '<path d="M3 3.5h10M8 3.5V13M6 13h4" />' },
+    text: { section: 'Text and notes', label: 'Text note', key: 'Alt+N', icon: '<path d="M3 3.5h10M8 3.5V13M6 13h4" />' },
     callout: { label: 'Callout', key: '', icon: '<path d="M2.5 3h11v7H7l-3.5 3.5V10h-1z" /><path d="M5 5.5h6M5 7.7h4" />' },
     pricenote: { label: 'Price note', key: '', icon: '<path d="M2.5 13.5 7 9" /><circle cx="2.5" cy="13.5" r="1.3" /><rect x="6" y="3" width="8.5" height="5.5" rx="1" />' },
     pin: { label: 'Pin', key: '', icon: '<path d="M8 15V9" /><circle cx="8" cy="5.5" r="3.5" class="fill" />' },
     signpost: { label: 'Signpost', key: '', icon: '<path d="M8 15V7" /><rect x="3" y="1.5" width="10" height="5.5" rx="1" />' },
     pricelabel: { label: 'Price label', key: '', icon: '<path d="M3 4h10v6H7l-2.5 3.5V10H3z" /><path d="M5.5 7h5" />' },
+    comment: { label: 'Comment', key: '', icon: '<path d="M3 2.5h10a1.5 1.5 0 0 1 1.5 1.5v5a1.5 1.5 0 0 1-1.5 1.5H6.5L3.5 14v-3.5H3A1.5 1.5 0 0 1 1.5 9V4A1.5 1.5 0 0 1 3 2.5z" />' },
+    table: { label: 'Table', key: '', icon: '<rect x="1.5" y="3" width="13" height="10" rx="1" /><path d="M1.5 6.5h13M1.5 9.8h13M6 3v10M10.5 3v10" />' },
     flag: { label: 'Flag mark', key: '', icon: '<path d="M4 14.5V2" /><path d="M4 2.5h9l-2 3 2 3H4" class="fill" />' },
+    image: { section: 'Content', label: 'Image', key: '', icon: '<rect x="1.5" y="2.5" width="13" height="11" rx="1" /><circle cx="5.5" cy="6" r="1.3" /><path d="M1.5 12 6 8.5l3 2.5 2.5-2 3 2.5" />' },
+    icon: { label: 'Icon (emoji)', key: '', icon: '<circle cx="8" cy="8" r="6.3" /><path d="M5.5 9.8a3 3 0 0 0 5 0" /><circle cx="6" cy="6.6" r=".6" class="fill" /><circle cx="10" cy="6.6" r=".6" class="fill" />' },
   },
 };
 const GROUPS = Object.keys(TOOL_GROUPS) as ToolGroup[];

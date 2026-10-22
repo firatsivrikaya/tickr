@@ -31,6 +31,8 @@ const view: DrawingView = {
   profile: () => null,
   regression: () => null,
   lastTime: null,
+  barSpacing: 6,
+  repaint: () => {},
 };
 
 const channel: TwoPoint = { id: 'c', kind: 'channel', t1: 0, p1: 100, t2: 200, p2: 200, offset: 50 };
@@ -154,6 +156,26 @@ describe('point-list shapes', () => {
     expect(hitDrawing(view, cross, 900, 400)).toBe('body');
     expect(hitDrawing(view, cross, 300, 20)).toBe('body');
     expect(hitDrawing(view, cross, 600, 200)).toBeNull();
+  });
+
+  it('a fixed Gann square stays square on screen, sized by the points’ horizontal distance', () => {
+    const square: Shape = { id: 'g', kind: 'gannfixed', points: [100, 100, 200, 300] };
+    expect(hitDrawing(view, square, 150, 350)).toBe('body');
+    expect(hitDrawing(view, square, 150, 250)).toBeNull();
+  });
+
+  it('a bars pattern is hit over the prices of the bars it copied', () => {
+    const pattern: Shape = { id: 'b', kind: 'barspattern', points: [0, 100, 30, 100], bars: [0, 20, -10, 5, 5, 8, -2, 1] };
+    expect(hitDrawing(view, pattern, 15, 390)).toBe('body');
+    expect(hitDrawing(view, pattern, 15, 350)).toBeNull();
+  });
+});
+
+describe('tables', () => {
+  it('are hit over their cells, which the lines and `|` split', () => {
+    const table: TextNote = { id: 't', kind: 'table', t: 100, p: 400, text: 'a | b\nc | d' };
+    expect(hitDrawing(view, table, 130, 140)).toBe('body');
+    expect(hitDrawing(view, table, 200, 120)).toBeNull();
   });
 });
 

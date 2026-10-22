@@ -102,14 +102,24 @@ export const SHAPE_POINTS = {
   cyclic: 2,
   timecycles: 2,
   sineline: 2,
+  gannfixed: 2,
+  ghostfeed: 0,
+  barspattern: 2,
+  image: 2,
 } as const;
 
 export type ShapeKind = keyof typeof SHAPE_POINTS;
 
-export type Shape = Common & { kind: ShapeKind; points: number[] };
+// A bars pattern carries the bars it copied, as open, high, low, close offsets from its first point's price; an image
+// its picture as a data URL.
+export type Shape = Common & { kind: ShapeKind; points: number[]; bars?: number[]; src?: string };
 
-// A pin shows its text when pointed at; a signpost holds it up on a post.
-export type TextNote = Common & { kind: 'text' | 'pin' | 'signpost'; t: number; p: number; text: string };
+// A pin shows its text when pointed at; a signpost holds it up on a post; a comment is a speech bubble above its
+// point; a table's rows are its lines, with cells split by `|`; an icon is an emoji.
+export type TextNote = Common & { kind: TextKind; t: number; p: number; text: string };
+export type TextKind = 'text' | 'pin' | 'signpost' | 'comment' | 'table' | 'icon';
+const TEXT_KINDS = new Set<string>(['text', 'pin', 'signpost', 'comment', 'table', 'icon']);
+export const isTextKind = (kind: string): kind is TextKind => TEXT_KINDS.has(kind);
 
 // A text bubble at (bt, bp) with a pointer to the point (t, p) it describes.
 export type Callout = Common & { kind: 'callout'; t: number; p: number; bt: number; bp: number; text: string };
@@ -142,7 +152,10 @@ export type Drawing =
   | Position;
 
 export type DrawingKind = Drawing['kind'];
-export type Tool = 'cursor' | 'eraser' | DrawingKind;
+// What the pointer looks like when no drawing tool is picked: a cross, a dot, the plain arrow, or a highlight that
+// follows it for showing a chart to others.
+export type Pointer = 'cursor' | 'dot' | 'arrowcursor' | 'demo';
+export type Tool = Pointer | 'eraser' | 'zoom' | DrawingKind;
 export type Handle = 'body' | `p${number}`;
 
 export const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
@@ -152,12 +165,13 @@ export const DRAWING_COLORS = ['#4c8dff', '#26b67f', '#ef4f5f', '#f0b429', '#a78
 
 export const newId = () => Math.random().toString(36).slice(2, 10);
 
+export const isPointer = (tool: Tool): tool is Pointer => tool === 'cursor' || tool === 'dot' || tool === 'arrowcursor' || tool === 'demo';
 export const isTwoPoint = (d: Drawing): d is TwoPoint => 't1' in d && !('t3' in d);
 export const isThreePoint = (d: Drawing): d is ThreePoint => 't3' in d;
 export const threePointKind = (kind: string): kind is ThreePointKind =>
   kind === 'triangle' || kind === 'fibext' || kind === 'pitchfork';
 export const isPosition = (d: Drawing): d is Position => d.kind === 'long' || d.kind === 'short';
-export const isNote = (d: Drawing): d is Note => d.kind === 'text' || d.kind === 'callout' || d.kind === 'pin' || d.kind === 'signpost';
+export const isNote = (d: Drawing): d is Note => d.kind === 'callout' || isTextKind(d.kind);
 export const isBrush = (d: Drawing): d is Brush => d.kind === 'brush' || d.kind === 'highlighter';
 export const isShapeKind = (kind: string): kind is ShapeKind => Object.hasOwn(SHAPE_POINTS, kind);
 export const isShape = (d: Drawing): d is Shape => isShapeKind(d.kind);
@@ -247,6 +261,9 @@ export interface DrawingView {
   regression(t1: number, t2: number): { t1: number; p1: number; t2: number; p2: number; deviation: number } | null;
   // The newest bar's time.
   lastTime: number | null;
+  barSpacing: number;
+  // Paints again, once an image has loaded.
+  repaint(): void;
 }
 
 export function distToSegment(px: number, py: number, x1: number, y1: number, x2: number, y2: number) {
@@ -272,11 +289,12 @@ export function withAlpha(hex: string, alpha: number) {
 }
 
 export function colorOf(theme: Theme, d: Drawing) {
-  return d.style?.color ?? (d.kind === 'text' ? theme.text : theme.drawing);
+  return d.style?.color ?? (d.kind === 'text' || d.kind === 'table' ? theme.text : theme.drawing);
 }
 
 export function textFont(d: Note) {
-  return `${10 + 3 * (d.style?.width ?? 1)}px ${FONT_FAMILY}`;
+  const width = d.style?.width ?? 1;
+  return `${d.kind === 'icon' ? 16 + 8 * width : 10 + 3 * width}px ${FONT_FAMILY}`;
 }
 
 export function moveDrawing(d: Drawing, orig: Drawing, handle: Handle, t: number, p: number, shift: (t: number) => number, dp: number) {

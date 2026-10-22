@@ -37,6 +37,20 @@ const DASHES: Record<DashStyle, number[]> = { solid: [], dashed: [7, 4], dotted:
 const DEFAULT_WIDTH = 1.5;
 const PIN_HEIGHT = 22;
 const POST_HEIGHT = 46;
+const COMMENT_TAIL = 12;
+const CELL_PAD = 6;
+
+function tableLayout(v: DrawingView, d: TextNote) {
+  const { ctx } = v;
+  ctx.font = textFont(d);
+  const cells = (d.text || ' ').split('\n').map((row) => row.split('|').map((c) => c.trim()));
+  const cols: number[] = [];
+  for (const row of cells) {
+    row.forEach((c, j) => (cols[j] = Math.max(cols[j] ?? 0, ctx.measureText(c).width + 2 * CELL_PAD)));
+  }
+  const width = cols.reduce((a, b) => a + b, 0);
+  return { cells, cols, width, rowH: parseFloat(ctx.font) * 1.25 + 8 };
+}
 
 function points3(v: DrawingView, d: ThreePoint) {
   return { x1: v.x(d.t1), y1: v.y(d.p1), x2: v.x(d.t2), y2: v.y(d.p2), x3: v.x(d.t3), y3: v.y(d.p3) };
@@ -91,10 +105,21 @@ export function textBox(v: DrawingView, d: Note) {
   const { ctx } = v;
   ctx.font = textFont(d);
   const lines = (d.text || ' ').split('\n');
-  const size = 10 + 3 * (d.style?.width ?? 1);
-  const pad = d.kind === 'callout' ? 8 : 5;
+  const size = parseFloat(ctx.font);
+  const bubble = d.kind === 'callout' || d.kind === 'comment';
+  const pad = bubble ? 8 : 5;
   const w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 2 * pad;
-  const h = lines.length * size * 1.25 + (d.kind === 'callout' ? 10 : 6);
+  const h = lines.length * size * 1.25 + (bubble ? 10 : 6);
+  if (d.kind === 'table') {
+    const t = tableLayout(v, d);
+    return { left: v.x(d.t), top: v.y(d.p), w: t.width, h: t.rowH * t.cells.length, lines, size, pad };
+  }
+  if (d.kind === 'comment') {
+    return { left: v.x(d.t), top: v.y(d.p) - COMMENT_TAIL - h, w, h, lines, size, pad };
+  }
+  if (d.kind === 'icon') {
+    return { left: v.x(d.t) - w / 2, top: v.y(d.p) - h / 2, w, h, lines, size, pad };
+  }
   if (d.kind === 'pin' || d.kind === 'signpost') {
     const rise = d.kind === 'pin' ? PIN_HEIGHT + 6 : POST_HEIGHT;
     return { left: v.x(d.t) - w / 2, top: v.y(d.p) - rise - h, w, h, lines, size, pad };
@@ -212,7 +237,7 @@ export function hitDrawing(v: DrawingView, d: Drawing, x: number, y: number): Ha
   if (isNote(d)) {
     const b = textBox(v, d);
     const inBox = x >= b.left - 4 && x <= b.left + b.w + 4 && y >= b.top - 4 && y <= b.top + b.h + 4;
-    if (d.kind === 'text') {
+    if (d.kind === 'text' || d.kind === 'comment' || d.kind === 'table' || d.kind === 'icon') {
       return inBox ? 'body' : null;
     }
     if (d.kind === 'pin') {
@@ -359,11 +384,23 @@ export function renderDrawing(v: DrawingView, d: Drawing, state: 'normal' | 'hov
     ctx.moveTo(x, v.top);
     ctx.lineTo(x, v.bottom);
     ctx.stroke();
-  } else if (d.kind === 'text' || d.kind === 'pin' || d.kind === 'signpost') {
-    if (d.kind === 'text') {
-      renderText(v, d, color, state);
-    } else {
-      renderMarkedText(v, d, color, state);
+  } else if (d.kind === 'text') {
+    renderText(v, d, color, state);
+  } else if (d.kind === 'pin' || d.kind === 'signpost') {
+    renderMarkedText(v, d, color, state);
+  } else if (d.kind === 'comment') {
+    renderComment(v, d, color, state);
+  } else if (d.kind === 'table') {
+    renderTable(v, d, color, state);
+  } else if (d.kind === 'icon') {
+    const b = textBox(v, d);
+    ctx.font = textFont(d);
+    ctx.fillStyle = color;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(d.text, b.left + b.w / 2, b.top + b.h / 2);
+    if (state !== 'normal') {
+      selectionBox(v, b, color);
     }
   } else if (d.kind === 'callout') {
     renderCallout(v, d, color, state);
@@ -629,6 +666,72 @@ function renderMarkedText(v: DrawingView, d: TextNote, color: string, state: 'no
   if (d.kind === 'signpost' || state !== 'normal') {
     renderText(v, d, color, d.kind === 'signpost' ? 'hover' : state);
   }
+}
+
+function selectionBox(v: DrawingView, b: { left: number; top: number; w: number; h: number }, color: string) {
+  const { ctx } = v;
+  ctx.strokeStyle = withAlpha(color, 0.6);
+  ctx.lineWidth = 1;
+  ctx.setLineDash([3, 3]);
+  ctx.strokeRect(b.left - 2, b.top - 2, b.w + 4, b.h + 4);
+  ctx.setLineDash([]);
+}
+
+function renderComment(v: DrawingView, d: TextNote, color: string, state: 'normal' | 'hover' | 'active') {
+  const { ctx } = v;
+  const b = textBox(v, d);
+  const [x, y] = [v.x(d.t), v.y(d.p)];
+  ctx.setLineDash([]);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.roundRect(b.left, b.top, b.w, b.h, 8);
+  ctx.moveTo(x + 4, b.top + b.h - 1);
+  ctx.lineTo(x, y);
+  ctx.lineTo(x + 16, b.top + b.h - 1);
+  ctx.fill();
+  if (state !== 'normal') {
+    selectionBox(v, b, color);
+  }
+  ctx.font = textFont(d);
+  ctx.fillStyle = inkOn(color);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  b.lines.forEach((line, i) => ctx.fillText(line, b.left + b.pad, b.top + 5 + i * b.size * 1.25));
+}
+
+// The first row is the header, on a tinted band.
+function renderTable(v: DrawingView, d: TextNote, color: string, state: 'normal' | 'hover' | 'active') {
+  const { ctx, theme } = v;
+  const t = tableLayout(v, d);
+  const [left, top] = [v.x(d.t), v.y(d.p)];
+  const h = t.rowH * t.cells.length;
+  ctx.setLineDash([]);
+  ctx.fillStyle = withAlpha(theme.background, 0.9);
+  ctx.fillRect(left, top, t.width, h);
+  ctx.fillStyle = withAlpha(color, 0.12);
+  ctx.fillRect(left, top, t.width, t.rowH);
+  ctx.strokeStyle = withAlpha(color, state === 'normal' ? 0.35 : 0.8);
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let i = 0; i <= t.cells.length; i++) {
+    ctx.moveTo(left, Math.round(top + i * t.rowH) + 0.5);
+    ctx.lineTo(left + t.width, Math.round(top + i * t.rowH) + 0.5);
+  }
+  for (let j = 0, cx = left; j <= t.cols.length; cx += t.cols[j] ?? 0, j++) {
+    ctx.moveTo(Math.round(cx) + 0.5, top);
+    ctx.lineTo(Math.round(cx) + 0.5, top + h);
+  }
+  ctx.stroke();
+  ctx.fillStyle = color;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  t.cells.forEach((row, i) => {
+    let cx = left;
+    row.forEach((c, j) => {
+      ctx.fillText(c, cx + CELL_PAD, top + (i + 0.5) * t.rowH);
+      cx += t.cols[j];
+    });
+  });
 }
 
 function renderCallout(v: DrawingView, d: Callout, color: string, state: 'normal' | 'hover' | 'active') {

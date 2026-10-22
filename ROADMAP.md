@@ -47,10 +47,11 @@ Agreed next steps, in order. Tick them off here as they land.
 - [ ] **TradingView parity** (compared with TradingView's help center lists, 2026-10-22):
   - [x] Chart types: volume candles, high-low, line with markers, step line, HLC area and columns added. Missing:
     TPO (a chart of its own) and session volume profile as a chart type (the SVP indicator covers it).
-  - [x] Drawing tools on one point-list engine (`src/chart/shapes.ts`): 54 more, from the info line to Elliott
-    waves, with TradingView's sections in the rail menus and an eraser. Missing: inside pitchfork, Gann square fixed,
-    bars pattern, ghost feed, table, comment, image, X posts, icons, the dot/arrow/demonstration cursors and the zoom
-    tool.
+  - [x] Drawing tools on one point-list engine (`src/chart/shapes.ts`): 63 more, from the info line to Elliott
+    waves, bars pattern, ghost feed, comments, tables, images and emoji icons, with TradingView's sections in the rail
+    menus; the dot, arrow and demonstration cursors, the zoom tool and an eraser.
+  - [-] Inside pitchfork: TradingView's help gives it the modified Schiff's origin, so it would be a duplicate.
+  - [-] X posts: would load posts from X at runtime, a third-party service.
 - [ ] **Missing built-ins:** Volume Oscillator, Williams Alligator, Fractals, Klinger Oscillator, KST.
 - [ ] **Holidays** on the index, commodity and forex trackers.
 - [ ] **Hull MA:** confirm TradingView's rounding of a fractional length (needs one value read off TradingView).

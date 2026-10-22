@@ -672,7 +672,139 @@ const SHAPES: Record<ShapeKind, ShapeDef> = {
       return { lines: [wave] };
     },
   },
+  gannfixed: {
+    // Square on screen whatever the price scale: as wide as the points are apart, toward the second point, with a
+    // five by five grid, fans from the corner through the grid's far edges, and arcs at each fifth.
+    geometry: ({ x, y }) => {
+      const side = Math.abs(x[1] - x[0]);
+      const [sx, sy] = [Math.sign(x[1] - x[0]) || 1, Math.sign(y[1] - y[0]) || -1];
+      const at = (i: number, j: number) => [x[0] + (sx * side * i) / 5, y[0] + (sy * side * j) / 5];
+      const levels: Level[] = [];
+      for (let k = 1; k < 5; k++) {
+        levels.push({ line: [...at(k, 0), ...at(k, 5)], color: levelColor(k) }, { line: [...at(0, k), ...at(5, k)], color: levelColor(k) });
+      }
+      for (let k = 1; k <= 5; k++) {
+        levels.push(
+          { line: [...at(0, 0), ...at(5, k)], color: levelColor(5) },
+          { line: [...at(0, 0), ...at(k, 5)], color: levelColor(5) },
+          { line: sample(32, (t) => at(k * Math.cos((t * Math.PI) / 2), k * Math.sin((t * Math.PI) / 2)) as [number, number]), color: levelColor(3) },
+        );
+      }
+      const box = [...at(0, 0), ...at(5, 0), ...at(5, 5), ...at(0, 5), ...at(0, 0)];
+      return { lines: [box], levels, fills: [box], alpha: 0.05 };
+    },
+  },
+  ghostfeed: {
+    geometry: (p) => ({ lines: [], levels: [{ line: polyline(p), color: withAlpha(p.color, 0.3) }] }),
+    decorate: ghostCandles,
+  },
+  barspattern: {
+    geometry: (p) => {
+      const b = patternBox(p);
+      return { lines: [], fills: [[b.x1, b.top, b.x2, b.top, b.x2, b.bottom, b.x1, b.bottom]], alpha: 0 };
+    },
+    decorate: patternBars,
+  },
+  image: {
+    geometry: ({ x, y }) => ({ lines: [], fills: [[x[0], y[0], x[1], y[0], x[1], y[1], x[0], y[1]]], alpha: 0 }),
+    decorate: ({ v, d, x, y, color }) => {
+      const { ctx } = v;
+      const [left, top, w, h] = [Math.min(x[0], x[1]), Math.min(y[0], y[1]), Math.abs(x[1] - x[0]), Math.abs(y[1] - y[0])];
+      const img = d.src ? loadImage(v, d.src) : null;
+      if (img?.complete && img.naturalWidth) {
+        ctx.drawImage(img, left, top, w, h);
+        return;
+      }
+      ctx.save();
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = color;
+      ctx.strokeRect(left, top, w, h);
+      ctx.restore();
+    },
+  },
 };
+
+const IMAGES = new Map<string, HTMLImageElement>();
+
+function loadImage(v: DrawingView, src: string) {
+  let img = IMAGES.get(src);
+  if (!img) {
+    img = new Image();
+    img.onload = () => v.repaint();
+    img.src = src;
+    IMAGES.set(src, img);
+  }
+  return img;
+}
+
+// The same wobble on every paint, so the candles hold still.
+const noise = (n: number) => {
+  const s = Math.sin(n * 12.9898 + 78.233) * 43758.5453;
+  return s - Math.floor(s);
+};
+
+// Made-up candles along the path, one a bar, closing a little off it and landing on each point.
+function ghostCandles({ v, x, y }: Pts) {
+  const { ctx, theme, barSpacing: step } = v;
+  const body = Math.max(1, step * 0.6);
+  let open = y[0];
+  let k = 0;
+  ctx.save();
+  for (let i = 0; i + 1 < x.length; i++) {
+    const n = Math.max(1, Math.round(Math.abs(x[i + 1] - x[i]) / step));
+    const move = (y[i + 1] - y[i]) / n;
+    const amp = Math.max(Math.abs(move), 3);
+    for (let j = 1; j <= n; j++, k++) {
+      const cx = x[i] + ((x[i + 1] - x[i]) * j) / n;
+      const close = j === n ? y[i + 1] : y[i] + move * j + (noise(k) - 0.5) * amp * 1.5;
+      const high = Math.min(open, close) - noise(k + 0.5) * amp * 0.8;
+      const low = Math.max(open, close) + noise(k + 0.25) * amp * 0.8;
+      ctx.fillStyle = withAlpha(close <= open ? theme.up : theme.down, 0.6);
+      ctx.fillRect(cx - 0.5, high, 1, low - high);
+      ctx.fillRect(cx - body / 2, Math.min(open, close), body, Math.max(1, Math.abs(close - open)));
+      open = close;
+    }
+  }
+  ctx.restore();
+}
+
+// The copied bars spread evenly from the first point to the second; dragging the second past the first mirrors them.
+function patternBox({ v, d, x }: Pts) {
+  const bars = d.bars ?? [];
+  let [hi, lo] = [d.points[1], d.points[1]];
+  for (let i = 0; i < bars.length; i += 4) {
+    hi = Math.max(hi, d.points[1] + bars[i + 1]);
+    lo = Math.min(lo, d.points[1] + bars[i + 2]);
+  }
+  return { x1: x[0], x2: x[1], top: v.y(hi), bottom: v.y(lo) };
+}
+
+function patternBars({ v, d, x, color }: Pts) {
+  const { ctx } = v;
+  const bars = d.bars ?? [];
+  const n = bars.length / 4;
+  const base = d.points[1];
+  const w = n > 1 ? (x[1] - x[0]) / (n - 1) : 0;
+  const tick = n > 1 ? Math.min(4, Math.abs(w) * 0.4) : 4;
+  ctx.save();
+  ctx.lineWidth = 1;
+  ctx.setLineDash([]);
+  ctx.strokeStyle = color;
+  ctx.beginPath();
+  for (let i = 0; i < n; i++) {
+    const cx = Math.round(x[0] + w * i) + 0.5;
+    const [o, h, l, c] = [bars[4 * i], bars[4 * i + 1], bars[4 * i + 2], bars[4 * i + 3]].map((p) => v.y(base + p));
+    ctx.moveTo(cx, h);
+    ctx.lineTo(cx, l);
+    ctx.moveTo(cx - tick, o);
+    ctx.lineTo(cx, o);
+    ctx.moveTo(cx, c);
+    ctx.lineTo(cx + tick, c);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
 
 // Names each point of a pattern: above it where it's a swing high, below where it's a low.
 function pointLabels({ v, x, y, color }: Pts, names: string[]) {

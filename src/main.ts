@@ -9,6 +9,7 @@ import {
   DRAWING_COLORS,
   flipPosition,
   isNote,
+  isPointer,
   isPosition,
   newId,
   styleable,
@@ -530,7 +531,7 @@ function renderToolbar() {
   renderStatus();
   renderMarket();
   renderUndo();
-  drawingTools.render('cursor');
+  drawingTools.render(pane.chart.activeTool);
   press($('#replay-btn'), pane.replay.active);
   watchlist.setActive(pane.symbol);
   const last = pane.chart.lastCandle();
@@ -1243,11 +1244,12 @@ function onIndicatorAction(pane: Pane, uid: string, action: LegendAction, x: num
 }
 
 function selectTool(tool: Tool) {
-  if (tool !== 'cursor' && settings.drawingsHidden) {
+  if (!isPointer(tool) && tool !== 'zoom' && settings.drawingsHidden) {
     setDrawingsVisible(true);
   }
   const group = groupOf(tool);
-  if (group && settings.groupTools[group] !== tool) {
+  // The zoom tool is used once and hands back to the pointer, so the group's button keeps showing the pointer.
+  if (group && tool !== 'zoom' && settings.groupTools[group] !== tool) {
     settings.groupTools[group] = tool;
     persist();
   }
