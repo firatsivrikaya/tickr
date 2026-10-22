@@ -2498,7 +2498,37 @@ export class Chart {
       },
       vwap: (time) => this.vwapLine(time),
       profile: (t1, t2) => this.rangeProfile(t1, t2),
+      regression: (t1, t2) => this.regression(t1, t2),
+      lastTime: this.candles[this.candles.length - 1]?.time ?? null,
     };
+  }
+
+  private regression(t1: number, t2: number) {
+    const c = this.candles;
+    const from = this.firstBarAt(Math.min(t1, t2));
+    const to = Math.min(c.length - 1, Math.floor(this.timeToIndex(Math.max(t1, t2)) + 1e-9));
+    const n = to - from + 1;
+    if (n < 2) {
+      return null;
+    }
+    let sx = 0;
+    let sy = 0;
+    let sxx = 0;
+    let sxy = 0;
+    for (let i = 0; i < n; i++) {
+      const y = c[from + i].close;
+      sx += i;
+      sy += y;
+      sxx += i * i;
+      sxy += i * y;
+    }
+    const slope = (n * sxy - sx * sy) / (n * sxx - sx * sx);
+    const base = (sy - slope * sx) / n;
+    let squares = 0;
+    for (let i = 0; i < n; i++) {
+      squares += (c[from + i].close - (base + slope * i)) ** 2;
+    }
+    return { t1: c[from].time, p1: base, t2: c[to].time, p2: base + slope * (n - 1), deviation: Math.sqrt(squares / n) };
   }
 
   // Fixed-range profiles, by range and by the bars in it, so panning reuses them and only a range reaching the
@@ -3225,7 +3255,7 @@ export class Chart {
             bp: this.main.price(Math.max(this.main.top + 20, y - 60)),
             text: '',
           })
-        : this.styled<TextNote>({ id: newId(), kind: 'text', t, p, text: '' });
+        : this.styled<TextNote>({ id: newId(), kind: this.tool === 'pin' || this.tool === 'signpost' ? this.tool : 'text', t, p, text: '' });
     this.setTool('cursor');
     const b = drawingRender.textBox(this.drawingView(), note);
     void this.editor(note, b, '').then((text) => {
@@ -3241,7 +3271,7 @@ export class Chart {
     const { t, p } = this.snap(x, y);
     if (this.draft) {
       this.advanceDraft();
-    } else if (this.tool === 'text' || this.tool === 'callout') {
+    } else if (this.tool === 'text' || this.tool === 'callout' || this.tool === 'pin' || this.tool === 'signpost') {
       this.placeText(x, y, t, p);
     } else if (this.tool === 'hline' || this.tool === 'vline' || this.tool === 'hray' || this.tool === 'avwap') {
       const id = newId();
@@ -3357,6 +3387,14 @@ export class Chart {
       return;
     }
 
+    if (this.tool === 'eraser') {
+      const hit = inMain ? this.hitTest(x, y) : null;
+      if (hit && !hit.drawing.locked) {
+        this.deleteDrawing(hit.drawing.id);
+      }
+      return;
+    }
+
     if (inMain && (this.tool !== 'cursor' || e.shiftKey || this.draft)) {
       this.place(x, y, this.tool === 'cursor');
       return;
@@ -3450,7 +3488,8 @@ export class Chart {
       this.canvas.title = bell ? (this.bells.get(bell)?.title ?? '') : event ? event.lines.join('\n') : '';
       this.hoverAlert = this.tool === 'cursor' && !bell ? (this.hitAlert(x, y)?.id ?? null) : null;
       this.hoverTrade = this.tool === 'cursor' && !bell && !this.hoverAlert ? (this.hitTrade(x, y)?.id ?? null) : null;
-      this.hoverHit = this.tool === 'cursor' && !bell && !this.hoverAlert && !this.hoverTrade ? this.hitTest(x, y) : null;
+      const picking = this.tool === 'cursor' || this.tool === 'eraser';
+      this.hoverHit = picking && !bell && !this.hoverAlert && !this.hoverTrade ? this.hitTest(x, y) : null;
       this.canvas.style.cursor = bell ? 'pointer' : this.cursorFor(x, y);
       const highlightChanged =
         alert !== this.hoverAlert ||
@@ -3504,6 +3543,9 @@ export class Chart {
     }
     if (region.kind === 'priceAxis') {
       return 'ns-resize';
+    }
+    if (this.tool === 'eraser') {
+      return this.hoverHit && !this.hoverHit.drawing.locked ? 'pointer' : 'default';
     }
     if (this.tool !== 'cursor') {
       return 'crosshair';

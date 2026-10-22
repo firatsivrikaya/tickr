@@ -12,6 +12,10 @@ interface ToolInfo {
 
 // The first tool of each section of a group's menu names it, as TradingView groups its tools.
 const TOOL_GROUPS: Record<ToolGroup, Partial<Record<Tool, ToolInfo>>> = {
+  cursor: {
+    cursor: { label: 'Cursor', key: 'Esc', icon: '<path d="M3 2v11l3-3 2 5 2-1-2-5h4z" />' },
+    eraser: { label: 'Eraser', key: '', icon: '<path d="M6 14h8M2.5 10.5 9 4l4 4-6 6H5.5z" /><path d="M5.5 7.5l4 4" />' },
+  },
   line: {
     trend: { section: 'Lines', label: 'Trend line', key: 'Alt+T', icon: '<path d="M2.5 13.5 13.5 2.5" /><circle cx="2.5" cy="13.5" r="1.5" /><circle cx="13.5" cy="2.5" r="1.5" />' },
     ray: { label: 'Ray', key: '', icon: '<path d="M3 13 14 2" /><circle cx="3" cy="13" r="1.5" /><path d="M10.5 2H14v3.5" />' },
@@ -25,6 +29,7 @@ const TOOL_GROUPS: Record<ToolGroup, Partial<Record<Tool, ToolInfo>>> = {
     crossline: { label: 'Cross line', key: '', icon: '<path d="M8 1v14M1 8h14" /><circle cx="8" cy="8" r="1.5" />' },
     channel: { section: 'Channels', label: 'Parallel channel', key: 'Alt+P', icon: '<path d="M1.5 11 11 3.5M5 14.5l9.5-7.5" /><circle cx="1.5" cy="11" r="1.2" /><circle cx="11" cy="3.5" r="1.2" />' },
     flattop: { label: 'Flat top/bottom', key: '', icon: '<path d="M1.5 4h13M1.5 13 14.5 7" /><circle cx="1.5" cy="13" r="1.2" /><circle cx="14.5" cy="7" r="1.2" />' },
+    regression: { label: 'Regression trend', key: '', icon: '<path d="M1.5 6 14.5 1.5M1.5 14.5 14.5 10" /><path d="M1.5 10.2 14.5 5.8" stroke-dasharray="1.5 1.5" />' },
     disjoint: { label: 'Disjoint channel', key: '', icon: '<path d="M1.5 9 14.5 3M1.5 11l13 3" /><circle cx="1.5" cy="9" r="1.2" /><circle cx="14.5" cy="3" r="1.2" />' },
     pitchfork: { section: 'Pitchforks', label: 'Pitchfork', key: '', icon: '<circle cx="2.2" cy="9" r="1.3" /><path d="M3.5 9H6M6 4v10M6 4h8M6 9h8M6 14h8" />' },
     schiff: { label: 'Schiff pitchfork', key: '', icon: '<circle cx="2.2" cy="11" r="1.3" /><path d="M3.5 10.3 6 9M6 4v10M6 4h8M6 9h8M6 14h8" />' },
@@ -89,16 +94,22 @@ const TOOL_GROUPS: Record<ToolGroup, Partial<Record<Tool, ToolInfo>>> = {
     gannfan: { label: 'Gann fan', key: '', icon: '<path d="M2 14 14 2M2 14 14 8M2 14l12-1M2 14 8 2M2 14 3.5 2" />' },
   },
   measure: {
+    forecast: { section: 'Forecasting', label: 'Position forecast', key: '', icon: '<path d="M2.5 12 13 4" /><circle cx="2.5" cy="12" r="1.5" /><circle cx="13" cy="4" r="1.5" /><path d="M9 14h5" />' },
+    sector: { label: 'Sector', key: '', icon: '<path d="M3 13 13 5M3 13h10a10 10 0 0 0 0-8" />' },
     measure: { section: 'Measurers', label: 'Measure (or Shift+drag)', key: 'Alt+M', icon: '<path d="M8 2v12M5 5l3-3 3 3M5 11l3 3 3-3" />' },
     pricerange: { label: 'Price range', key: '', icon: '<path d="M8 4v10M5.5 6.5 8 4l2.5 2.5M3 2h10M3 14h10" />' },
     daterange: { label: 'Date range', key: '', icon: '<path d="M4 8h10M11.5 5.5 14 8l-2.5 2.5M2 3v10M14 3v10" />' },
     datepricerange: { label: 'Date and price range', key: '', icon: '<rect x="2" y="2" width="12" height="12" rx="1" /><path d="M8 4.5v7M4.5 8h7" />' },
     vprofile: { section: 'Volume', label: 'Fixed range volume profile', key: '', icon: '<path d="M2 2v12M2 4h5M2 6.5h9M2 9h12M2 11.5h7" />' },
+    anchoredvp: { label: 'Anchored volume profile', key: '', icon: '<path d="M3 2v12M3 4h4M3 6.5h8M3 9h11M3 11.5h6" /><circle cx="3" cy="14" r="1.4" />' },
     avwap: { label: 'Anchored VWAP', key: '', icon: '<path d="M3 12c3-1 4-6.5 7-6.5s3 2 4 1.5" /><circle cx="2.4" cy="12.4" r="1.4" />' },
   },
   note: {
     text: { label: 'Text note', key: 'Alt+N', icon: '<path d="M3 3.5h10M8 3.5V13M6 13h4" />' },
     callout: { label: 'Callout', key: '', icon: '<path d="M2.5 3h11v7H7l-3.5 3.5V10h-1z" /><path d="M5 5.5h6M5 7.7h4" />' },
+    pricenote: { label: 'Price note', key: '', icon: '<path d="M2.5 13.5 7 9" /><circle cx="2.5" cy="13.5" r="1.3" /><rect x="6" y="3" width="8.5" height="5.5" rx="1" />' },
+    pin: { label: 'Pin', key: '', icon: '<path d="M8 15V9" /><circle cx="8" cy="5.5" r="3.5" class="fill" />' },
+    signpost: { label: 'Signpost', key: '', icon: '<path d="M8 15V7" /><rect x="3" y="1.5" width="10" height="5.5" rx="1" />' },
     pricelabel: { label: 'Price label', key: '', icon: '<path d="M3 4h10v6H7l-2.5 3.5V10H3z" /><path d="M5.5 7h5" />' },
     flag: { label: 'Flag mark', key: '', icon: '<path d="M4 14.5V2" /><path d="M4 2.5h9l-2 3 2 3H4" class="fill" />' },
   },

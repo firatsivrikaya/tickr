@@ -29,6 +29,8 @@ const view: DrawingView = {
   outcome: () => null,
   vwap: () => null,
   profile: () => null,
+  regression: () => null,
+  lastTime: null,
 };
 
 const channel: TwoPoint = { id: 'c', kind: 'channel', t1: 0, p1: 100, t2: 200, p2: 200, offset: 50 };

@@ -25,6 +25,7 @@ import {
   type Handle,
   type Note,
   type Position,
+  type Shape,
   type TextNote,
   type ThreePoint,
   type TwoPoint,
@@ -34,6 +35,8 @@ import { arrowHead, extend, FIB_COLORS, hitShape, label, renderShape, shapeHandl
 
 const DASHES: Record<DashStyle, number[]> = { solid: [], dashed: [7, 4], dotted: [1, 4] };
 const DEFAULT_WIDTH = 1.5;
+const PIN_HEIGHT = 22;
+const POST_HEIGHT = 46;
 
 function points3(v: DrawingView, d: ThreePoint) {
   return { x1: v.x(d.t1), y1: v.y(d.p1), x2: v.x(d.t2), y2: v.y(d.p2), x3: v.x(d.t3), y3: v.y(d.p3) };
@@ -92,6 +95,10 @@ export function textBox(v: DrawingView, d: Note) {
   const pad = d.kind === 'callout' ? 8 : 5;
   const w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 2 * pad;
   const h = lines.length * size * 1.25 + (d.kind === 'callout' ? 10 : 6);
+  if (d.kind === 'pin' || d.kind === 'signpost') {
+    const rise = d.kind === 'pin' ? PIN_HEIGHT + 6 : POST_HEIGHT;
+    return { left: v.x(d.t) - w / 2, top: v.y(d.p) - rise - h, w, h, lines, size, pad };
+  }
   const left = v.x(d.kind === 'callout' ? d.bt : d.t);
   const top = v.y(d.kind === 'callout' ? d.bp : d.p) - h / 2;
   return { left, top, w, h, lines, size, pad };
@@ -208,6 +215,12 @@ export function hitDrawing(v: DrawingView, d: Drawing, x: number, y: number): Ha
     if (d.kind === 'text') {
       return inBox ? 'body' : null;
     }
+    if (d.kind === 'pin') {
+      return Math.hypot(x - v.x(d.t), y - (v.y(d.p) - PIN_HEIGHT + 7)) < 10 ? 'body' : null;
+    }
+    if (d.kind === 'signpost') {
+      return inBox || distToSegment(x, y, v.x(d.t), v.y(d.p), v.x(d.t), v.y(d.p) - POST_HEIGHT) < 6 ? 'body' : null;
+    }
     const [tx, ty] = [v.x(d.t), v.y(d.p)];
     if (Math.hypot(x - tx, y - ty) < 8) {
       return 'p1';
@@ -231,6 +244,10 @@ export function hitDrawing(v: DrawingView, d: Drawing, x: number, y: number): Ha
   }
   if (isThreePoint(d)) {
     return hitThreePoint(v, d, x, y) ? 'body' : null;
+  }
+  if (d.kind === 'anchoredvp') {
+    const b = profileBox(v, anchoredRange(v, d));
+    return b && x >= b.x1 && x <= b.x2 && y >= b.top && y <= b.bottom ? 'body' : null;
   }
   if (isShape(d)) {
     return hitShape(v, d, x, y) ? 'body' : null;
@@ -331,6 +348,8 @@ export function renderDrawing(v: DrawingView, d: Drawing, state: 'normal' | 'hov
       ctx.lineTo(v.x(d.points[i]), v.y(d.points[i + 1]));
     }
     ctx.stroke();
+  } else if (d.kind === 'anchoredvp') {
+    renderProfile(v, anchoredRange(v, d));
   } else if (isShape(d)) {
     renderShape(v, d, color);
   } else if (isThreePoint(d)) {
@@ -340,8 +359,12 @@ export function renderDrawing(v: DrawingView, d: Drawing, state: 'normal' | 'hov
     ctx.moveTo(x, v.top);
     ctx.lineTo(x, v.bottom);
     ctx.stroke();
-  } else if (d.kind === 'text') {
-    renderText(v, d, color, state);
+  } else if (d.kind === 'text' || d.kind === 'pin' || d.kind === 'signpost') {
+    if (d.kind === 'text') {
+      renderText(v, d, color, state);
+    } else {
+      renderMarkedText(v, d, color, state);
+    }
   } else if (d.kind === 'callout') {
     renderCallout(v, d, color, state);
   } else if (d.kind === 'rect') {
@@ -368,7 +391,7 @@ export function renderDrawing(v: DrawingView, d: Drawing, state: 'normal' | 'hov
     renderChannel(v, d, color);
   } else if (isPosition(d)) {
     renderPosition(v, d);
-  } else {
+  } else if (isTwoPoint(d)) {
     const [x1, y1, x2, y2] = segment(v, d);
     ctx.moveTo(x1, y1);
     ctx.lineTo(x2, y2);
@@ -509,6 +532,12 @@ function renderProfile(v: DrawingView, d: TwoPoint) {
   ctx.stroke();
 }
 
+// An anchored profile reaches from its point to the newest bar.
+function anchoredRange(v: DrawingView, d: Shape): TwoPoint {
+  const [t, p] = d.points;
+  return { id: d.id, kind: 'vprofile', t1: t, p1: p, t2: Math.max(t, v.lastTime ?? t), p2: p };
+}
+
 function renderRange(v: DrawingView, d: TwoPoint, color: string) {
   const { ctx } = v;
   const { x1, y1, x2, y2 } = corners(v, d);
@@ -572,6 +601,34 @@ function renderText(v: DrawingView, d: TextNote, color: string, state: 'normal' 
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
   b.lines.forEach((line, i) => ctx.fillText(line, b.left + 5, b.top + 3 + i * b.size * 1.25));
+}
+
+// A pin's text shows while it's pointed at or selected; a signpost's always does, at the top of its post.
+function renderMarkedText(v: DrawingView, d: TextNote, color: string, state: 'normal' | 'hover' | 'active') {
+  const { ctx } = v;
+  const [x, y] = [v.x(d.t), v.y(d.p)];
+  ctx.setLineDash([]);
+  if (d.kind === 'signpost') {
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x, y - POST_HEIGHT);
+    ctx.stroke();
+  } else {
+    const head = y - PIN_HEIGHT + 7;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(x, head, 7, Math.PI * 0.8, Math.PI * 2.2);
+    ctx.lineTo(x, y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = v.theme.background;
+    ctx.beginPath();
+    ctx.arc(x, head, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (d.kind === 'signpost' || state !== 'normal') {
+    renderText(v, d, color, d.kind === 'signpost' ? 'hover' : state);
+  }
 }
 
 function renderCallout(v: DrawingView, d: Callout, color: string, state: 'normal' | 'hover' | 'active') {

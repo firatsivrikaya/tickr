@@ -83,6 +83,11 @@ export const SHAPE_POINTS = {
   gannbox: 2,
   gannsquare: 2,
   gannfan: 2,
+  regression: 2,
+  anchoredvp: 1,
+  forecast: 2,
+  sector: 3,
+  pricenote: 2,
   xabcd: 5,
   cypher: 5,
   abcd: 4,
@@ -103,7 +108,8 @@ export type ShapeKind = keyof typeof SHAPE_POINTS;
 
 export type Shape = Common & { kind: ShapeKind; points: number[] };
 
-export type TextNote = Common & { kind: 'text'; t: number; p: number; text: string };
+// A pin shows its text when pointed at; a signpost holds it up on a post.
+export type TextNote = Common & { kind: 'text' | 'pin' | 'signpost'; t: number; p: number; text: string };
 
 // A text bubble at (bt, bp) with a pointer to the point (t, p) it describes.
 export type Callout = Common & { kind: 'callout'; t: number; p: number; bt: number; bp: number; text: string };
@@ -136,7 +142,7 @@ export type Drawing =
   | Position;
 
 export type DrawingKind = Drawing['kind'];
-export type Tool = 'cursor' | DrawingKind;
+export type Tool = 'cursor' | 'eraser' | DrawingKind;
 export type Handle = 'body' | `p${number}`;
 
 export const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
@@ -151,7 +157,7 @@ export const isThreePoint = (d: Drawing): d is ThreePoint => 't3' in d;
 export const threePointKind = (kind: string): kind is ThreePointKind =>
   kind === 'triangle' || kind === 'fibext' || kind === 'pitchfork';
 export const isPosition = (d: Drawing): d is Position => d.kind === 'long' || d.kind === 'short';
-export const isNote = (d: Drawing): d is Note => d.kind === 'text' || d.kind === 'callout';
+export const isNote = (d: Drawing): d is Note => d.kind === 'text' || d.kind === 'callout' || d.kind === 'pin' || d.kind === 'signpost';
 export const isBrush = (d: Drawing): d is Brush => d.kind === 'brush' || d.kind === 'highlighter';
 export const isShapeKind = (kind: string): kind is ShapeKind => Object.hasOwn(SHAPE_POINTS, kind);
 export const isShape = (d: Drawing): d is Shape => isShapeKind(d.kind);
@@ -236,6 +242,11 @@ export interface DrawingView {
   vwap(time: number): { start: number; from: number; to: number; x(i: number): number; y(i: number): number } | null;
   // The volume profile of the bars between two times.
   profile(t1: number, t2: number): VolumeProfile | null;
+  // The least-squares line through the closes between two times, at its first and last bar, and the closes'
+  // standard deviation from it.
+  regression(t1: number, t2: number): { t1: number; p1: number; t2: number; p2: number; deviation: number } | null;
+  // The newest bar's time.
+  lastTime: number | null;
 }
 
 export function distToSegment(px: number, py: number, x1: number, y1: number, x2: number, y2: number) {
@@ -297,7 +308,7 @@ export function moveDrawing(d: Drawing, orig: Drawing, handle: Handle, t: number
     }
   } else if (d.kind === 'vline' && orig.kind === 'vline') {
     d.time = shift(orig.time);
-  } else if (d.kind === 'text' && orig.kind === 'text') {
+  } else if (isNote(d) && d.kind !== 'callout' && isNote(orig)) {
     [d.t, d.p] = [shift(orig.t), orig.p + dp];
   } else if (d.kind === 'callout' && orig.kind === 'callout') {
     if (handle === 'p1') {

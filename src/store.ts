@@ -105,8 +105,16 @@ export interface IndicatorTemplate {
   indicators: Omit<IndicatorInstance, 'uid'>[];
 }
 
-export type ToolGroup = 'line' | 'fib' | 'pattern' | 'shape' | 'measure' | 'note';
-const GROUP_TOOLS: Record<ToolGroup, Tool> = { line: 'trend', fib: 'fib', pattern: 'xabcd', shape: 'rect', measure: 'measure', note: 'text' };
+export type ToolGroup = 'cursor' | 'line' | 'fib' | 'pattern' | 'shape' | 'measure' | 'note';
+const GROUP_TOOLS: Record<ToolGroup, Tool> = {
+  cursor: 'cursor',
+  line: 'trend',
+  fib: 'fib',
+  pattern: 'xabcd',
+  shape: 'rect',
+  measure: 'measure',
+  note: 'text',
+};
 
 type StoredSettings = Partial<Settings> & Partial<PaneSettings>;
 

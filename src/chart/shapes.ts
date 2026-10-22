@@ -503,6 +503,72 @@ const SHAPES: Record<ShapeKind, ShapeDef> = {
       };
     },
   },
+  regression: {
+    // The least-squares line through the closes between the two points, with lines two standard deviations either
+    // side, as TradingView's regression trend has by default.
+    geometry: ({ v, d, x, y, color }) => {
+      const r = v.regression(d.points[0], d.points[2]);
+      if (!r) {
+        return { lines: [polyline({ v, d, x, y, color })] };
+      }
+      const [x1, x2] = [v.x(r.t1), v.x(r.t2)];
+      const band = (k: number) => [x1, v.y(r.p1 + k * r.deviation), x2, v.y(r.p2 + k * r.deviation)];
+      const [upper, lower] = [band(2), band(-2)];
+      return {
+        lines: [upper, lower],
+        levels: [{ line: band(0), color: withAlpha(color, 0.7) }],
+        fills: [[...upper, lower[2], lower[3], lower[0], lower[1]]],
+        alpha: 0.08,
+      };
+    },
+  },
+  anchoredvp: { geometry: () => ({ lines: [] }) },
+  forecast: {
+    geometry: (p) => ({ lines: [polyline(p)] }),
+    // Succeeds once price reaches the target by its time, fails if that time passes first.
+    decorate: ({ v, d, x, y, color }) => {
+      const { ctx, theme } = v;
+      const [t1, p1, t2, p2] = d.points;
+      const up = p2 >= p1;
+      const hit = v.outcome({ id: '', kind: up ? 'long' : 'short', start: t1, end: t2, entry: p1, target: p2, stop: up ? -Infinity : Infinity });
+      const done = hit ? 'Success' : (v.lastTime ?? 0) >= t2 ? 'Failure' : '';
+      for (let i = 0; i < 2; i++) {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(x[i], y[i], 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const bg = done === 'Success' ? theme.up : done === 'Failure' ? theme.down : color;
+      const text = [signed(v, p1, p2), v.span(t1, t2), ...(done ? [done] : [])];
+      label(v, text, x[1], up ? y[1] - 12 - text.length * 15 : y[1] + 10, bg, 'center');
+    },
+  },
+  sector: {
+    geometry: ({ x, y }) => {
+      const r = Math.hypot(x[1] - x[0], y[1] - y[0]);
+      const a = Math.atan2(y[1] - y[0], x[1] - x[0]);
+      const b = Math.atan2(y[2] - y[0], x[2] - x[0]);
+      const sweep = ((b - a + 3 * Math.PI) % (2 * Math.PI)) - Math.PI;
+      const pie = [x[0], y[0], ...arcAround(x[0], y[0], r, a, sweep), x[0], y[0]];
+      return { lines: [pie], fills: [pie] };
+    },
+  },
+  pricenote: {
+    geometry: ({ v, d, x, y }) => {
+      v.ctx.font = `11px ${FONT_FAMILY}`;
+      const w = v.ctx.measureText(v.price(d.points[1])).width + 12;
+      const box = [x[1] - w / 2, y[1] - 10.5, x[1] + w / 2, y[1] - 10.5, x[1] + w / 2, y[1] + 10.5, x[1] - w / 2, y[1] + 10.5];
+      return { lines: [[x[0], y[0], x[1], y[1]]], fills: [box], alpha: 0 };
+    },
+    decorate: ({ v, d, x, y, color }) => {
+      const { ctx } = v;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(x[0], y[0], 3.5, 0, Math.PI * 2);
+      ctx.fill();
+      label(v, [v.price(d.points[1])], x[1], y[1] - 10.5, color, 'center');
+    },
+  },
   xabcd: harmonic(false),
   cypher: harmonic(true),
   abcd: {
