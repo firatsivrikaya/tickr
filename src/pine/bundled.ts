@@ -4,6 +4,7 @@ import chandelier from './bundled/chandelier.pine?raw';
 import cipherB from './bundled/cipher-b.pine?raw';
 import divergences from './bundled/divergences.pine?raw';
 import halftrend from './bundled/halftrend.pine?raw';
+import kalmanTrend from './bundled/kalman-trend.pine?raw';
 import hpotterKama from './bundled/kama-hpotter.pine?raw';
 import hullSuite from './bundled/hull-suite.pine?raw';
 import nadarayaWatson from './bundled/nadaraya-watson.pine?raw';
@@ -12,6 +13,7 @@ import pivotSupertrend from './bundled/pivot-supertrend.pine?raw';
 import pmax from './bundled/pmax.pine?raw';
 import qqeMod from './bundled/qqe-mod.pine?raw';
 import rangeFilter from './bundled/range-filter.pine?raw';
+import rankedSr from './bundled/ranked-sr.pine?raw';
 import smartMoneyConcepts from './bundled/smart-money-concepts.pine?raw';
 import squeezeMomentum from './bundled/squeeze-momentum.pine?raw';
 import srBreaks from './bundled/sr-breaks.pine?raw';
@@ -189,6 +191,15 @@ export const BUNDLED_SCRIPTS: BundledScript[] = [
     source: nadarayaWatson,
   },
   {
+    id: 'kalmantrend',
+    name: 'Adaptive Kalman Trend Filter',
+    legend: 'Kalman Trend',
+    author: 'Zeiierman',
+    about: 'Two-stage Kalman filter trend line with innovation bands, a trend-strength meter and projected ranges.',
+    group: 'Trend & bands',
+    source: kalmanTrend,
+  },
+  {
     id: 'trendlines',
     name: 'Trend Lines',
     author: 'LuxAlgo',
@@ -227,6 +238,15 @@ export const BUNDLED_SCRIPTS: BundledScript[] = [
     about: 'Support and resistance channels where pivots cluster, strongest first.',
     group: 'Levels & signals',
     source: srDynamic,
+  },
+  {
+    id: 'rankedsr',
+    name: 'Ranked Support & Resistance Zones',
+    legend: 'Ranked S/R',
+    author: 'Zeiierman',
+    about: 'Pivot zones scored by touches, volume, trend, swing and age, showing only the strongest few.',
+    group: 'Levels & signals',
+    source: rankedSr,
   },
   {
     id: 'smc',

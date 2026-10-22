@@ -1274,6 +1274,10 @@ class Compiler {
       return special;
     }
     const resolved = this.resolve(name);
+    // `box.all.copy()`: a method on the array a built-in variable holds.
+    if (!resolved && e.callee.kind === 'member' && dotted(e.callee.object)?.endsWith('.all')) {
+      return this.method(e.callee.object, e.callee.name, e, scope);
+    }
     if (!resolved) {
       return fail(scope.lookup(name) ? `'${name}' is not a function` : `Unknown function '${name}'`, e.pos);
     }

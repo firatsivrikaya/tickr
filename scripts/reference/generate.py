@@ -162,6 +162,36 @@ def chandelier(h, l, c, n, atr_n, mult):
     return talib.MAX(h, n) - a, talib.MIN(l, n) + a
 
 
+# Zeiierman's Adaptive Kalman Trend Filter (tradingview.com/script/fFINieF9), bundled as
+# src/pine/bundled/kalman-trend.pine, as a plain loop of its standard model. Kept as published: the covariance's
+# diagonal is set back to 1 on every bar (its `matrix.set` calls follow the `var` declaration rather than sit in it);
+# the transition matrix's velocity term is never set, so the predicted velocity is 0; the second filter smooths the
+# first's estimate; the bands' WMA runs only once 20 innovations are stored, so its first value comes 19 bars later.
+def zeiierman_kalman(c, n=20, r1=500.0, r2=5000.0):
+    def run(src, q, r):
+        x0 = x1 = 0.0
+        p = np.eye(2)
+        f = np.array([[1.0, 1.0], [1.0, 0.0]])
+        est, innovations = np.empty(len(src)), []
+        for i in range(len(src)):
+            p[0, 0] = p[1, 1] = 1.0
+            pred = x0 + x1
+            pp = f @ p @ f.T + q
+            innovations.append(src[i] - pred)
+            k = pp[:, 0] / (pp[0, 0] + r)
+            x0, x1 = pred + k[0] * (src[i] - pred), k[1] * (src[i] - pred)
+            p = (np.eye(2) - np.outer(k, [1.0, 0.0])) @ pp
+            est[i] = x0
+        return est, innovations
+    first, _ = run(c, np.array([[0.01, 0.0001], [0.0001, 0.01]]), r1)
+    est, innovations = run(first, np.array([[0.0, 0.0], [0.0, 1000.0]]), r2)
+    spread = np.full(len(c), nan)
+    for i in range(n - 1, len(c)):
+        spread[i] = np.std(innovations[i - n + 1:i + 1])
+    smooth = np.r_[np.full(n - 1, nan), wma(est[n - 1:], n)]
+    return est, smooth + spread, smooth - spread
+
+
 # Kaufman's efficiency-ratio smoothing as TradingView's `ta` library computes it: the first value is the price itself.
 def kama_tv(x, n, fast, slow):
     fast_a, slow_a = 2 / (fast + 1), 2 / (slow + 1)
@@ -526,6 +556,7 @@ def references(name, interval_ms, t, o, h, l, c, v, bv):
             [np.zeros(len(c)), np.full(len(c), 60.0), np.full(len(c), -60.0), np.full(len(c), 53.0), np.full(len(c), -53.0), wt1, wt2, wt1 - wt2, wt_dots, wt_dots],
         ),
         'script:kama': ('Python loop of HPotter KAMA', [hpotter_kama(c, 21)]),
+        'script:kalmantrend': ('Python loop of Zeiierman Adaptive Kalman Trend Filter', list(zeiierman_kalman(c))),
         'dmi': ('TA-Lib ADX/+DI/-DI', [talib.ADX(h, l, c, 14), talib.PLUS_DI(h, l, c, 14), talib.MINUS_DI(h, l, c, 14)]),
         'aroon': ('TA-Lib AROON', [aroon_up, aroon_down]),
         'vortex': ('Python Vortex', [vi_plus, vi_minus]),

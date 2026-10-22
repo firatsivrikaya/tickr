@@ -376,7 +376,7 @@ Pine v4–v6 scripts compile to closures over a frame of slots. No `eval`, no Tr
 (`src/scripts.ts`) appends the sources of the libraries a script imports to that script's source. The bundled
 source is what the worker runs and what alerts send to the server. tickr never fetches a library.
 
-**Bundled scripts.** 25 open-licensed community scripts ship in `pine/bundled/`. Each keeps its author's credit and
+**Bundled scripts.** 27 open-licensed community scripts ship in `pine/bundled/`. Each keeps its author's credit and
 licence.
 
 ### Server (`server/`)
