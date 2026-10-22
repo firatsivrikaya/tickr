@@ -53,7 +53,6 @@ import {
   saveLayouts,
   saveSettings,
   saveTemplates,
-  SIDEBAR_WIDTH,
   type Layout,
   type IndicatorTemplate,
   type SavedLayout,
@@ -69,6 +68,7 @@ import { timeframesFor } from './indicators/timeframe';
 import { chime, desktopNotify, ensureNotificationPermission, toast, undoToast } from './ui/notify';
 import { promptDialog } from './ui/prompt';
 import { $, press } from './ui/dom';
+import { Sidebar } from './ui/sidebar';
 import { DrawingTools, groupOf, SHORTCUTS, toolIcon, toolInfo, TOOLS } from './ui/drawingTools';
 import { SYMBOL_DRAG_TYPE, Watchlist } from './ui/watchlist';
 
@@ -1734,7 +1734,7 @@ const watchlist = new Watchlist($('#watchlist'), feed, {
   onSelect: (symbol) => {
     selectSymbol(symbol);
     if (phone.matches) {
-      setSidebar(false);
+      sidebar.set(false);
     }
   },
   onChange: (lists, activeId) => {
@@ -1757,7 +1757,7 @@ const screener = lazy(async () => {
     onSelect: (symbol) => {
       selectSymbol(symbol);
       if (phone.matches) {
-        setSidebar(false);
+        sidebar.set(false);
       }
     },
     watchlistMenu: (s) => [watchlist.menuFor(s), watchlist.flagMenu(s)],
@@ -2155,78 +2155,8 @@ for (const tab of document.querySelectorAll<HTMLElement>('.side-tabs [data-pane]
   });
 }
 
-let sheetOpen = false;
+const sidebar = new Sidebar(settings, persist, phone);
 
-function applySidebar() {
-  const open = phone.matches ? sheetOpen : settings.sidebar;
-  document.body.classList.toggle('no-sidebar', !open);
-  press($('#sidebar-btn'), open);
-}
-function setSidebar(open: boolean) {
-  if (phone.matches) {
-    sheetOpen = open;
-  } else {
-    settings.sidebar = open;
-    persist();
-  }
-  applySidebar();
-}
-$('#sidebar-btn').addEventListener('click', () => setSidebar(document.body.classList.contains('no-sidebar')));
-
-const SIDEBAR_MIN = 280;
-// The chart keeps at least this much room however wide the watchlist is dragged.
-const CHART_MIN = 360;
-const sidebarEl = $('#watchlist');
-const sidebarHandle = $('.side-resize');
-const clampSidebar = (w: number) => Math.round(Math.max(SIDEBAR_MIN, Math.min(w, window.innerWidth - CHART_MIN)));
-
-function applySidebarWidth() {
-  const width = clampSidebar(settings.sidebarWidth);
-  sidebarEl.style.setProperty('--sidebar-width', `${width}px`);
-  sidebarHandle.setAttribute('aria-valuenow', String(width));
-}
-
-function setSidebarWidth(width: number, save: boolean) {
-  settings.sidebarWidth = clampSidebar(width);
-  applySidebarWidth();
-  if (save) {
-    persist();
-  }
-}
-
-sidebarHandle.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0) {
-    return;
-  }
-  e.preventDefault();
-  const startX = e.clientX;
-  const startWidth = sidebarEl.getBoundingClientRect().width;
-  sidebarHandle.setPointerCapture(e.pointerId);
-  sidebarHandle.classList.add('dragging');
-  document.body.classList.add('resizing-sidebar');
-  const move = (m: PointerEvent) => setSidebarWidth(startWidth + startX - m.clientX, false);
-  const end = () => {
-    sidebarHandle.removeEventListener('pointermove', move);
-    sidebarHandle.classList.remove('dragging');
-    document.body.classList.remove('resizing-sidebar');
-    persist();
-  };
-  sidebarHandle.addEventListener('pointermove', move);
-  sidebarHandle.addEventListener('lostpointercapture', end, { once: true });
-});
-sidebarHandle.addEventListener('dblclick', () => setSidebarWidth(SIDEBAR_WIDTH, true));
-sidebarHandle.addEventListener('keydown', (e) => {
-  const step = e.shiftKey ? 50 : 10;
-  if (e.key === 'ArrowLeft') {
-    setSidebarWidth(settings.sidebarWidth + step, true);
-  } else if (e.key === 'ArrowRight') {
-    setSidebarWidth(settings.sidebarWidth - step, true);
-  } else {
-    return;
-  }
-  e.preventDefault();
-});
-window.addEventListener('resize', applySidebarWidth);
 const saveOpenCharts = () => void chartData.save(panes.map((p) => p.openChart()).filter((c) => c !== null));
 // Storage writes started while a page unloads are dropped, so a reload or closed tab finds what was saved while the
 // page was still open: every little while, and when it goes into the background.
@@ -2236,9 +2166,6 @@ document.addEventListener('visibilitychange', () => {
     saveOpenCharts();
   }
 });
-applySidebarWidth();
-$('#sheet-close').addEventListener('click', () => setSidebar(false));
-phone.addEventListener('change', applySidebar);
 
 const resetViewItem = (pane: Pane): MenuItem => ({ label: 'Reset chart view', hint: 'Alt+R', action: () => pane.chart.resetView() });
 
@@ -2430,7 +2357,7 @@ function paletteCommands(query: string): Command[] {
   }
   const tab = (name: string, pane: string) =>
     add('Show', name, () => {
-      setSidebar(true);
+      sidebar.set(true);
       document.querySelector<HTMLElement>(`.side-tabs [data-pane=${pane}]`)?.click();
     });
   tab('Watchlist', 'watch');
@@ -2538,7 +2465,7 @@ window.addEventListener('keydown', (e) => {
 });
 
 document.documentElement.dataset.theme = settings.theme;
-applySidebar();
+sidebar.apply();
 applyFont();
 buildPanes();
 if (linkedSymbol && !linkedSymbol.includes(':')) {
