@@ -106,5 +106,5 @@ export function evaluate(root: Node, values: readonly number[]): number {
 }
 
 export const spreadId = (spread: Spread) => `${SPREAD_EXCHANGE}:${formatFormula(spread)}`;
-export const isSpread = (id: string) => parseSymbol(id).market === 'spread';
+const isSpread = (id: string) => parseSymbol(id).market === 'spread';
 export const spreadOf = (id: string) => (isSpread(id) ? parseFormula(id.slice(SPREAD_EXCHANGE.length + 1)) : null);

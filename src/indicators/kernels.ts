@@ -786,7 +786,7 @@ export class Dmi {
 // TradingView's pivot point formulas (tradingview.com/support/solutions/43000521824). `type` is the place in its
 // list: Traditional, Fibonacci, Woodie, Classic, DM, Camarilla. Writes P, R1, S1, R2, S2 … R5, S5 from the previous
 // period's open, high, low and close and the current period's open; NaN where a type has no such level.
-export function pivotLevels(type: number, o: number, h: number, l: number, c: number, open: number, out: number[]) {
+function pivotLevels(type: number, o: number, h: number, l: number, c: number, open: number, out: number[]) {
   out.fill(NaN);
   const r = h - l;
   let p = (h + l + c) / 3;

@@ -86,7 +86,7 @@ export function parseChannel(body: unknown): Omit<Channel, 'id'> {
   throw new HttpError(400, 'Unknown channel kind.');
 }
 
-export function describeChannel(c: Channel): ChannelInfo {
+function describeChannel(c: Channel): ChannelInfo {
   const host = (url = '') => {
     try {
       return new URL(url).host;

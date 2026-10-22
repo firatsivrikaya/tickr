@@ -234,9 +234,9 @@ function seriesName(study: AlertStudy, index: number) {
 }
 
 // Indicator levels read as entered: whole numbers with two decimals, others at up to six significant digits.
-export const formatLevel = (v: number) => (Number.isInteger(v) ? v.toFixed(2) : String(Number(v.toPrecision(6))));
+const formatLevel = (v: number) => (Number.isInteger(v) ? v.toFixed(2) : String(Number(v.toPrecision(6))));
 
-export function studyTargetText(study: AlertStudy) {
+function studyTargetText(study: AlertStudy) {
   if (study.target < 0) {
     return formatLevel(study.value ?? NaN);
   }

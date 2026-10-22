@@ -42,7 +42,8 @@ Agreed next steps, in order. Tick them off here as they land.
   - [x] `localStorage` only through `read`/`write` (`storage.ts`).
   - [-] Server imports from `src/` into `shared/`: dropped. The server runs the browser's data, indicator, Pine and
     alert code on purpose, and its typecheck (no DOM types) keeps that code DOM-free.
-  - [ ] Exports used only in their own file.
+  - [x] Exports used only in their own file: values made private, and two unused helpers removed. Option and shape
+    types of exported classes stay exported, as part of their module's interface.
 - [ ] **TradingView parity:** compare chart types (Heikin Ashi, Renko…) and drawing tools.
 - [ ] **Missing built-ins:** Volume Oscillator, Williams Alligator, Fractals, Klinger Oscillator, KST.
 - [ ] **Holidays** on the index, commodity and forex trackers.

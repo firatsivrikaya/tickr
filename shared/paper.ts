@@ -63,8 +63,8 @@ export interface OrderInput {
   reduceOnly?: boolean;
 }
 
-export const DEFAULT_CASH = 100_000;
-export const FILL_HISTORY = 500;
+const DEFAULT_CASH = 100_000;
+const FILL_HISTORY = 500;
 const MAX_OPEN_ORDERS = 500;
 const SYMBOL_ID = /^[A-Z0-9]{1,12}:[A-Z0-9][A-Z0-9.\-]{0,19}$/;
 // Quantities and prices are kept to this many significant digits, so float dust never leaves a 1e-17 position open.
@@ -212,7 +212,7 @@ export function cancelOrder(acct: PaperAccount, id: string) {
 
 // The price `o` fills at when the market trades at `price`, or null while it waits. A limit fills at its price or
 // better; a stop becomes a market order once touched and fills at the market.
-export function fillPrice(o: PaperOrder, price: number): number | null {
+function fillPrice(o: PaperOrder, price: number): number | null {
   if (o.type === 'market') {
     return price;
   }

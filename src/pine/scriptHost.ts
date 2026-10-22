@@ -35,14 +35,6 @@ export interface StudyOutput {
   tip: boolean;
 }
 
-export const packBars = (bars: readonly Candle[]) => {
-  const out = new Float64Array(bars.length * 6);
-  bars.forEach((c, i) => out.set([c.time, c.open, c.high, c.low, c.close, c.volume], i * 6));
-  return out;
-};
-
-export const packBar = (c: Candle) => [c.time, c.open, c.high, c.low, c.close, c.volume];
-
 const unpack = (a: ArrayLike<number>, i = 0): Candle => ({
   time: a[i],
   open: a[i + 1],

@@ -27,7 +27,7 @@ export interface MiniTicker {
 }
 
 // `ticker` names the pair's symbol on its venue: the pair itself on spot, BTCUSDT.P for a perpetual.
-export function screenerRow(
+function screenerRow(
   pair: string,
   price: number,
   open: number,
@@ -58,7 +58,7 @@ export function screenerRow(
 
 export const fromRest = (t: RestTicker, ticker = t.symbol) =>
   screenerRow(t.symbol, +t.lastPrice, +t.openPrice, +t.highPrice, +t.lowPrice, +t.quoteVolume, ticker);
-export const fromMini = (m: MiniTicker, ticker = m.s) => screenerRow(m.s, +m.c, +m.o, +m.h, +m.l, +m.q, ticker);
+const fromMini = (m: MiniTicker, ticker = m.s) => screenerRow(m.s, +m.c, +m.o, +m.h, +m.l, +m.q, ticker);
 
 // Values each quote currency in dollars from the market itself: dollar stablecoins at 1, others through their
 // USDT pair, or its inverse for fiat listed the other way round (USDTTRY).

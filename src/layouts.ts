@@ -113,7 +113,7 @@ export function zoneAt(fx: number, fy: number, edge = 0.25): DropZone {
   return d < edge ? zone : 'center';
 }
 
-export function splitRect(cell: Rect, zone: Exclude<DropZone, 'center'>): [kept: Rect, added: Rect] {
+function splitRect(cell: Rect, zone: Exclude<DropZone, 'center'>): [kept: Rect, added: Rect] {
   const { x, y, w, h } = cell;
   if (zone === 'left') {
     return [r(x + w / 2, y, w / 2, h), r(x, y, w / 2, h)];

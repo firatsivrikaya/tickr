@@ -25,7 +25,7 @@ const JWT_LIFETIME_S = 12 * 3600;
 
 const b64url = (data: Buffer | string) => Buffer.from(data).toString('base64url');
 
-export function rawPublicKey(jwk: Jwk) {
+function rawPublicKey(jwk: Jwk) {
   return b64url(Buffer.concat([Buffer.from([4]), Buffer.from(jwk.x ?? '', 'base64url'), Buffer.from(jwk.y ?? '', 'base64url')]));
 }
 

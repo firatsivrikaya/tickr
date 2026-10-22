@@ -15,7 +15,7 @@ import {
 } from './types';
 
 // Index perps through tickr's server, which keeps one upstream connection for every tab and for alerts.
-export class ServerIndexFeed implements DataFeed {
+class ServerIndexFeed implements DataFeed {
   private readonly base: string;
   private readonly events: ServerStream;
 

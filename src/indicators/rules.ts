@@ -67,7 +67,7 @@ export const RULE_PRESETS: ScreenRule[] = [
   ruleFor('mfi', {}, plot(0), 'below', value(20)),
 ];
 
-export function operandName(r: ScreenRule, o: Operand) {
+function operandName(r: ScreenRule, o: Operand) {
   if (o.kind === 'price') {
     return 'Price';
   }
@@ -88,7 +88,7 @@ export const describeRule = (r: ScreenRule) =>
   `${operandName(r, r.left)} ${OPS.find(([op]) => op === r.op)![1]} ${operandName(r, r.right)}`;
 
 // The output a rule is about: its first indicator operand, which the screener shows as a column.
-export const shownPlot = (r: ScreenRule) => (r.left.kind === 'plot' ? r.left : r.right.kind === 'plot' ? r.right : null);
+const shownPlot = (r: ScreenRule) => (r.left.kind === 'plot' ? r.left : r.right.kind === 'plot' ? r.right : null);
 
 export function shownLabel(r: ScreenRule) {
   const shown = shownPlot(r);

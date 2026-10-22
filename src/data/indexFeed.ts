@@ -21,7 +21,7 @@ export const scaleCandle = (c: Candle, k: number): Candle => ({
   volume: c.volume,
 });
 
-export const scaleTicker = (t: Ticker, symbol: string, k: number): Ticker => ({
+const scaleTicker = (t: Ticker, symbol: string, k: number): Ticker => ({
   ...t,
   symbol,
   price: t.price * k,

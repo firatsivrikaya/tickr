@@ -63,7 +63,7 @@ export interface Program {
   run: Fn;
 }
 
-export const MAX_HISTORY = 5000;
+const MAX_HISTORY = 5000;
 // What TradingView draws a plot in when the script gives no colour.
 const DEFAULT_COLOR = '#2962ff';
 
