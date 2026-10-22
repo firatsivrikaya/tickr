@@ -6,3 +6,4 @@ dist
 !.env.example
 .claude/worktrees/
 .impeccable/
+__pycache__/
