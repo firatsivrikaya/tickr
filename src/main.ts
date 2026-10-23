@@ -1769,6 +1769,7 @@ const portfolioPanel = lazy(async () => {
     symbol: () => active().symbol,
     chartPrice: () => active().chart.lastCandle()?.close,
     watch: (symbols, onTick) => feed.subscribeTickers(symbols, onTick),
+    pick: (onPick) => search.open(onPick),
     onSelect: (symbol) => selectSymbol(symbol),
   });
 }, loadFailed);

@@ -56,6 +56,22 @@ export function setHolding(holdings: Holding[], h: Holding): Holding[] {
 
 export const removeHolding = (holdings: Holding[], symbol: string) => holdings.filter((h) => h.symbol !== symbol);
 
+// A purchase averages into the cost; a sale lowers the quantity and leaves the average cost as it was.
+export function buy(holdings: Holding[], symbol: string, qty: number, price: number): Holding[] {
+  const h = holdings.find((x) => x.symbol === symbol);
+  const total = (h?.qty ?? 0) + qty;
+  return setHolding(holdings, { symbol, qty: total, cost: h ? (h.qty * h.cost + qty * price) / total : price });
+}
+
+export function sell(holdings: Holding[], symbol: string, qty: number): Holding[] {
+  const h = holdings.find((x) => x.symbol === symbol);
+  if (!h) {
+    return holdings;
+  }
+  const left = Number((h.qty - qty).toPrecision(12));
+  return left > 0 ? setHolding(holdings, { ...h, qty: left }) : removeHolding(holdings, symbol);
+}
+
 // Holdings without a price yet count at cost, so totals don't jump while prices arrive.
 export function valuate(holdings: Holding[], quote: (symbol: string) => Quote | undefined): Valuation {
   const rows = holdings.map((h): HoldingValue => {

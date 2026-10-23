@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { removeHolding, setHolding, valuate, type Holding } from './portfolio';
+import { buy, removeHolding, sell, setHolding, valuate, type Holding } from './portfolio';
 
 const aapl: Holding = { symbol: 'NASDAQ:AAPL', qty: 10, cost: 150 };
 const btc: Holding = { symbol: 'BINANCE:BTCUSDT', qty: 0.5, cost: 60_000 };
@@ -9,6 +9,15 @@ describe('portfolio', () => {
     const list = setHolding(setHolding([], aapl), btc);
     expect(setHolding(list, { ...aapl, qty: 12 })).toEqual([{ ...aapl, qty: 12 }, btc]);
     expect(removeHolding(list, aapl.symbol)).toEqual([btc]);
+  });
+
+  it('averages purchases into the cost and sells at the same average', () => {
+    const bought = buy(buy([], aapl.symbol, 10, 150), aapl.symbol, 30, 190);
+    expect(bought).toEqual([{ symbol: aapl.symbol, qty: 40, cost: 180 }]);
+    expect(sell(bought, aapl.symbol, 15)).toEqual([{ symbol: aapl.symbol, qty: 25, cost: 180 }]);
+    expect(sell(bought, aapl.symbol, 40)).toEqual([]);
+    expect(sell([{ ...btc, qty: 0.3 }], btc.symbol, 0.1)).toEqual([{ ...btc, qty: 0.2 }]);
+    expect(sell(bought, btc.symbol, 1)).toBe(bought);
   });
 
   it('values holdings at their latest prices', () => {

@@ -67,7 +67,7 @@ The **Screener** tab lists every crypto pair, crypto perpetual (coins and Binanc
 
 ## Portfolio
 
-The sidebar's **Trade** tab opens on **Portfolio**: what you hold at your brokers, entered by hand. Open a chart of the symbol, enter the quantity and your average cost (empty takes the current price), and **Add** it; the same form updates or removes it later. The tab shows the total value, the gain since you bought and today's change, each holding's value, gain and share of the total, all at live prices; tap a holding to chart it. The chart draws a **Holding** line at your average cost. Holdings are kept with your settings, so they sync to your other devices and go into backups. There is no broker connection, which would need accounts and keys.
+The sidebar's **Trade** tab opens on **Portfolio**: what you hold at your brokers, entered by hand. Record each trade as **Bought** or **Sold** with its quantity and price (empty takes the current price): purchases average into your cost, and sales lower the quantity at the same average. The form starts on the chart's symbol; tap its name to pick any other, or tap a holding. The tab shows the total value, the gain since you bought and today's change, each holding's value, gain and share of the total, all at live prices. The chart draws a **Holding** line at your average cost. Holdings are kept with your settings, so they sync to your other devices and go into backups. There is no broker connection, which would need accounts and keys.
 
 ## Paper trading
 

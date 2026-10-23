@@ -1506,21 +1506,49 @@ body.resizing-sidebar {
   padding: 8px 12px 0;
 }
 
-.pf-actions {
+.pf-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  margin: -4px 0 -4px -6px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.pf-pick:hover {
+  background: var(--hover);
+}
+
+.pf-pick svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+.pt-sides button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.pf-links {
   display: flex;
   gap: 6px;
 }
 
-.pf-actions .pf-save {
+.pf-links .btn {
   flex: 1;
-  height: 32px;
+  height: 30px;
 }
 
-.pf-actions .btn[data-act='remove'] {
-  height: 32px;
-}
-
-.pf-actions [hidden] {
+.pf-links [hidden] {
   display: none;
 }
 

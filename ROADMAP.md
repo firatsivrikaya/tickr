@@ -91,8 +91,8 @@ Agreed next steps, in order. Tick them off here as they land.
     59/34 px inset override), form fields at 16 px on touch so iOS doesn't zoom the page on focus, no rubber-band
     scrolling, auto/log/% buttons 32–35×26 px on touch (from 17–29×17; the time axis row is 28 px).
   - [ ] Bottom tabs for chart, watchlist and alerts, as phone apps do, in place of the side panel.
-- [x] **Portfolio** (2026-10-23): real holdings entered by hand, one per symbol as quantity and average cost, in the
-  Trade tab next to paper trading. Live value, gain, today's change and allocation, and a Holding line at the average
+- [x] **Portfolio** (2026-10-23): real holdings entered by hand as purchases and sales of any symbol, kept per symbol as
+  quantity and average cost, in the Trade tab next to paper trading. Live value, gain, today's change and allocation, and a Holding line at the average
   cost on the chart. Kept with the settings, so sync and backups carry it. No purchase dates or lots: a broker's
   average cost is what the gain needs, and lots can follow if tax views are wanted.
 
