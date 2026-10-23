@@ -1258,10 +1258,14 @@ body.resizing-sidebar {
 
 .pt-account {
   display: flex;
-  align-items: flex-end;
+  align-items: flex-start;
   gap: 14px;
   padding: 10px 12px;
   border-bottom: 1px solid var(--border);
+}
+
+.pt-account[hidden] {
+  display: none;
 }
 
 .pt-account div {
@@ -1280,6 +1284,7 @@ body.resizing-sidebar {
 }
 
 .pt-account .btn {
+  align-self: center;
   height: 24px;
   margin-left: auto;
   font-size: 11px;
@@ -1491,6 +1496,47 @@ body.resizing-sidebar {
 
 .pt-list[data-list='fills'].empty::after {
   content: 'No trades yet.';
+}
+
+.pt-list[data-list='holdings'].empty::after {
+  content: 'Nothing yet. Open a chart of something you hold and enter it above.';
+}
+
+.tr-views {
+  padding: 8px 12px 0;
+}
+
+.pf-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.pf-actions .pf-save {
+  flex: 1;
+  height: 32px;
+}
+
+.pf-actions .btn[data-act='remove'] {
+  height: 32px;
+}
+
+.pf-actions [hidden] {
+  display: none;
+}
+
+.pf-value {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-size: 12px;
+}
+
+.pf-value small {
+  font-size: 11px;
+}
+
+.pt-list li.active {
+  background: var(--active);
 }
 
 #trade .up {

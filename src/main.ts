@@ -47,6 +47,8 @@ import {
 import { LAYOUTS, layoutIcon } from './layouts';
 import type { Pane, PaneHost } from './pane';
 import { PaneGrid } from './paneGrid';
+import { loadHoldings, saveHoldings } from './portfolio';
+import { read, write } from './storage';
 import {
   loadLayouts,
   loadSettings,
@@ -180,6 +182,7 @@ const host: PaneHost = {
       return;
     }
     paperPanel.current?.symbolChanged();
+    portfolioPanel.current?.symbolChanged();
     infoPanel.current?.update();
     renderToolbar();
     scheduleWarmUp();
@@ -332,6 +335,7 @@ const grid = new PaneGrid({
     refreshObjects();
     scheduleDataWindow();
     paperPanel.current?.symbolChanged();
+    portfolioPanel.current?.symbolChanged();
     infoPanel.current?.update();
   },
   selectSymbol: (symbol) => selectSymbol(symbol),
@@ -1741,7 +1745,7 @@ const paperClient = new PaperClient(() => {
 
 const paperPanel = lazy(async () => {
   const { PaperPanel } = await import('./ui/paperPanel');
-  return new PaperPanel($('#trade'), {
+  return new PaperPanel($('#paper'), {
     client: paperClient,
     symbol: () => active().symbol,
     chartPrice: () => active().chart.lastCandle()?.close,
@@ -1750,6 +1754,45 @@ const paperPanel = lazy(async () => {
     prompt: (title, initial) => promptDialog(promptEl, title, initial),
   });
 }, loadFailed);
+
+let holdings = loadHoldings();
+
+const portfolioPanel = lazy(async () => {
+  const { PortfolioPanel } = await import('./ui/portfolioPanel');
+  return new PortfolioPanel($('#portfolio'), {
+    holdings: () => holdings,
+    save: (next) => {
+      holdings = next;
+      saveHoldings(next);
+      syncTradeLines();
+    },
+    symbol: () => active().symbol,
+    chartPrice: () => active().chart.lastCandle()?.close,
+    watch: (symbols, onTick) => feed.subscribeTickers(symbols, onTick),
+    onSelect: (symbol) => selectSymbol(symbol),
+  });
+}, loadFailed);
+
+const TRADE_VIEW_KEY = 'tickr:trade:view';
+
+function showTradeView(view = read(TRADE_VIEW_KEY) === 'paper' ? 'paper' : 'portfolio') {
+  write(TRADE_VIEW_KEY, view);
+  for (const b of document.querySelectorAll<HTMLElement>('.tr-views [data-view]')) {
+    b.classList.toggle('active', b.dataset.view === view);
+    b.setAttribute('aria-selected', String(b.dataset.view === view));
+  }
+  $('#portfolio').hidden = view !== 'portfolio';
+  $('#paper').hidden = view !== 'paper';
+  if (view === 'paper') {
+    void paperPanel.use((p) => p.update());
+  } else {
+    void portfolioPanel.use((p) => p.update());
+  }
+}
+
+for (const b of document.querySelectorAll<HTMLElement>('.tr-views [data-view]')) {
+  b.addEventListener('click', () => showTradeView(b.dataset.view));
+}
 
 const infoPanel = lazy(async () => {
   const { InfoPanel } = await import('./ui/infoPanel');
@@ -1763,11 +1806,15 @@ const infoPanel = lazy(async () => {
 
 function tradeLines(symbol: string): TradeLine[] {
   const account = paperClient.account;
-  if (!account) {
-    return [];
-  }
   const qty = (q: number) => String(Number(Math.abs(q).toPrecision(8)));
   const lines: TradeLine[] = [];
+  const held = holdings.find((h) => h.symbol === symbol);
+  if (held) {
+    lines.push({ price: held.cost, label: `Holding ${qty(held.qty)}`, tone: 'up' });
+  }
+  if (!account) {
+    return lines;
+  }
   for (const p of account.positions) {
     if (p.symbol === symbol) {
       lines.push({ price: p.avgPrice, label: `${p.qty > 0 ? 'Long' : 'Short'} ${qty(p.qty)}`, tone: p.qty > 0 ? 'up' : 'down' });
@@ -1856,7 +1903,7 @@ for (const tab of document.querySelectorAll<HTMLElement>('.side-tabs [data-pane]
       void dataWindow.use(() => scheduleDataWindow());
     }
     if (tab.dataset.pane === 'trade') {
-      void paperPanel.use((p) => p.update());
+      showTradeView();
     }
     if (tab.dataset.pane === 'info') {
       void infoPanel.use((p) => p.update());
@@ -2060,7 +2107,7 @@ function paletteCommands(query: string): Command[] {
   add('Show', 'Market heatmap', () => openHeatmap(marketOf(pane.symbol)), undefined, 'crypto stocks perps treemap');
   tab('Objects on the chart', 'objects');
   tab('Data window', 'data');
-  tab('Paper trading', 'trade');
+  tab('Portfolio and paper trading', 'trade');
   tab('Symbol info and fundamentals', 'info');
   add('Alerts', 'New alert', () => void createAlert(), 'Alt+A');
   add('Alerts', 'Send alerts to Telegram, Discord, ntfy…', () => alerts.openNotifiers());

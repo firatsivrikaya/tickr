@@ -65,9 +65,13 @@ The **Screener** tab lists every crypto pair, crypto perpetual (coins and Binanc
 
 **Heatmap** (in the toolbar, at the foot of the screener, or **Market heatmap** in the command palette) tiles the 50 biggest coins (spot or perpetuals) by 24h dollar volume, or the most active US stocks by today's, coloured by the change, and updates live. Click a tile to open its chart.
 
+## Portfolio
+
+The sidebar's **Trade** tab opens on **Portfolio**: what you hold at your brokers, entered by hand. Open a chart of the symbol, enter the quantity and your average cost (empty takes the current price), and **Add** it; the same form updates or removes it later. The tab shows the total value, the gain since you bought and today's change, each holding's value, gain and share of the total, all at live prices; tap a holding to chart it. The chart draws a **Holding** line at your average cost. Holdings are kept with your settings, so they sync to your other devices and go into backups. There is no broker connection, which would need accounts and keys.
+
 ## Paper trading
 
-The sidebar's **Trade** tab is a practice account that starts with $100,000. Buy or sell the chart's symbol with market, limit or stop orders, size them by quantity or by a share of your buying power, and add a take-profit and a stop-loss that go in once the order fills, each cancelling the other. Positions and resting orders show on the chart, where an order's line can be dragged to a new price, with live profit and loss in the tab; **Close** exits a position at the market and **Reset…** starts over with any amount. There is no leverage: everything held may be worth at most the account's equity, and shorts count against it like longs.
+**Paper trading**, the Trade tab's other view, is a practice account that starts with $100,000. Buy or sell the chart's symbol with market, limit or stop orders, size them by quantity or by a share of your buying power, and add a take-profit and a stop-loss that go in once the order fills, each cancelling the other. Positions and resting orders show on the chart, where an order's line can be dragged to a new price, with live profit and loss in the tab; **Close** exits a position at the market and **Reset…** starts over with any amount. There is no leverage: everything held may be worth at most the account's equity, and shorts count against it like longs.
 
 The account lives on tickr's server (`data/paper.json`), so resting orders fill against live prices with every browser closed, like alerts. Fills happen at the first price the server sees past the order's level: a limit at its price or better, a stop at the market once touched. There are no fees or slippage beyond that.
 

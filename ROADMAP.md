@@ -91,6 +91,10 @@ Agreed next steps, in order. Tick them off here as they land.
     59/34 px inset override), form fields at 16 px on touch so iOS doesn't zoom the page on focus, no rubber-band
     scrolling, auto/log/% buttons 32–35×26 px on touch (from 17–29×17; the time axis row is 28 px).
   - [ ] Bottom tabs for chart, watchlist and alerts, as phone apps do, in place of the side panel.
+- [x] **Portfolio** (2026-10-23): real holdings entered by hand, one per symbol as quantity and average cost, in the
+  Trade tab next to paper trading. Live value, gain, today's change and allocation, and a Holding line at the average
+  cost on the chart. Kept with the settings, so sync and backups carry it. No purchase dates or lots: a broker's
+  average cost is what the gain needs, and lots can follow if tax views are wanted.
 
 ## Parked
 
@@ -114,10 +118,6 @@ Not started and not yet prioritised.
   quotes and bars history all reject `feed=overnight`), so the chart can't draw bars for 8 pm to 4 am. Bars sampled
   from that price every few seconds would miss highs, lows and volume, so this waits for a source with real history.
 
-- **Portfolio:** track real holdings entered by hand (symbol, quantity, average price, date): live value, gain or
-  loss, today's change, totals and allocation, and the average-cost line on the chart. On the server, so it's on
-  every device. No broker connection, which would need accounts and keys. Paper trading can't stand in: its orders
-  fill at today's prices, so a real cost basis can't be recorded.
 - **Pine `request.security()` on other symbols:** the largest gap in script support (relative strength against SPY or
   BTC, ratios, dominance). The feeds can serve any symbol; the engine would fetch and align their bars.
 - **Text, session and other string inputs editable:** they're fixed at the script's default (ICT Killzones' hours).

@@ -482,6 +482,7 @@ src/
   store.ts           settings, watchlists, templates: localStorage with migrations (storage.ts guards access)
   scripts.ts         the user's scripts and the bundled community ones, compiled and registered as indicators
   alertCenter.ts     alert list, dialogs, firing; alertSync.ts keeps it in step with the server
+  portfolio.ts       holdings entered by hand and their valuation, kept with the settings so sync carries them
   chart/             engine: Chart.ts (render + input), scales, legend, drawings, shapes, chart types
   data/              DataFeed and providers, resampling, sessions and market hours, caches
   indicators/        kernels, registry (catalog), runner, worker runner, reference fixtures

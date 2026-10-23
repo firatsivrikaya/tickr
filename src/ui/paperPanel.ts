@@ -4,6 +4,7 @@ import { tickerOf } from '../data/symbols';
 import type { Ticker } from '../data/types';
 import type { PaperClient } from '../paperClient';
 import { escapeHtml } from './html';
+import { money, qtyText, signedMoney, tone } from './money';
 import { formatUsd } from './screenerQuery';
 
 export interface PaperPanelOptions {
@@ -17,13 +18,6 @@ export interface PaperPanelOptions {
 }
 
 const price = (v: number) => formatPrice(v, pricePrecision(v));
-const money = (v: number) =>
-  Number.isFinite(v) ? `${v < 0 ? '−' : ''}$${Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '—';
-// To the cent first, so float dust doesn't show as "+$0.00" or colour a flat result.
-const cents = (v: number) => Math.round(v * 100) / 100 || 0;
-const signedMoney = (v: number) => (cents(v) > 0 ? `+${money(cents(v))}` : money(cents(v)));
-const tone = (v: number) => (cents(v) > 0 ? 'up' : cents(v) < 0 ? 'down' : '');
-const qtyText = (q: number) => String(Number(Math.abs(q).toPrecision(8)));
 const time = (t: number) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 const SHARES = [0.1, 0.25, 0.5, 1];
 
