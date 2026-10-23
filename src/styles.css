@@ -4128,13 +4128,16 @@ body.resizing-sidebar {
   .lg-stack {
     gap: 2px;
   }
+  /* Rows grow with the text rather than clip it: iOS sets its system font lower in the line than other browsers.
+     Only what runs past the right edge is cut. */
   .lg-row,
   .legend .lg-row:hover {
-    height: 22px;
-    min-height: 0;
+    height: auto;
+    min-height: 22px;
     gap: 8px;
     max-width: calc(100% - 84px);
-    overflow: hidden;
+    overflow-x: clip;
+    line-height: 1.4;
     background: color-mix(in srgb, var(--bg) 72%, transparent);
   }
   .lg-fold {
