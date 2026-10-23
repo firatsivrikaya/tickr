@@ -4142,10 +4142,19 @@ body.resizing-sidebar {
     margin-top: 2px;
     padding: 0 8px;
   }
-  /* The fold opens the rows' buttons here rather than hiding the rows, so they stay listed even when a desktop
-     collapsed the legend (the setting is shared). */
-  .legend.collapsed .lg-stack {
+  /* Folded to a count until opened, whatever a desktop chose (the setting is shared); the rows show their values
+     while the crosshair is out. */
+  .legend:not(.open, .inspecting) .lg-stack {
+    display: none;
+  }
+  .legend.open .lg-stack,
+  .legend.inspecting .lg-stack {
     display: flex;
+  }
+  .legend:not(.open) .lg-fold {
+    border-color: var(--border);
+    background: color-mix(in srgb, var(--bg) 85%, transparent);
+    opacity: 1;
   }
   .legend.open .lg-row {
     height: 44px;
