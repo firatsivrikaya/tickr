@@ -159,6 +159,8 @@ export class Pane {
       onNeedHistory: () => void this.loadHistory(),
       onDrawingsChange: (d) => host.onDrawingsChange(this, d),
       onDrawingAdded: (d) => host.onDrawingAdded(this, d),
+      onPaneSizes: (sizes) =>
+        this.setIndicators(this.settings.indicators.map((i) => (i.uid in sizes ? { ...i, size: sizes[i.uid] } : i))),
       onSelectionChange: (id) => host.onSelectionChange(this, id),
       onViewChange: (from, to) => host.onViewChange(this, from, to),
       onToolChange: (t) => host.onToolChange(this, t),

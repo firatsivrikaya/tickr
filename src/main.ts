@@ -1216,7 +1216,15 @@ function indicatorMenu(pane: Pane, uid: string): MenuItem[] {
     {
       label: 'Reset to defaults',
       action: () =>
-        updateIndicator(pane, uid, (i) => ({ ...i, params: defaultParams(def), styles: undefined, levels: undefined, fills: undefined, hidden: false })),
+        updateIndicator(pane, uid, (i) => ({
+          ...i,
+          params: defaultParams(def),
+          styles: undefined,
+          levels: undefined,
+          fills: undefined,
+          hidden: false,
+          size: undefined,
+        })),
     },
     ...studyAlertItems(pane, inst),
     'separator',

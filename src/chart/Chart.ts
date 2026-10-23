@@ -121,6 +121,12 @@ const MARGIN_BOTTOM = 0.1;
 const COLLAPSED_SUB_H = 24;
 // A hidden indicator's pane on a phone: room for its legend row, opened to its buttons.
 const COLLAPSED_SUB_H_COMPACT = 32;
+// Panes dragged to a size stay at least this tall, and leave price at least this share of the height.
+const MIN_SUB_H = 40;
+const MIN_MAIN_SHARE = 0.25;
+// How near a pane border the pointer or a finger has to be to drag it.
+const BORDER_SLOP = 4;
+const BORDER_SLOP_TOUCH = 12;
 // On a phone price needs the room more. Below NARROW (held upright) the price scale is tighter, and below either
 // NARROW or SHORT (held sideways) indicator panes are thinner.
 const NARROW = 600;
@@ -194,6 +200,8 @@ export interface AlertBell {
 export interface ChartCallbacks {
   onNeedHistory?: () => void;
   onDrawingsChange?: (drawings: Drawing[]) => void;
+  // Indicator panes dragged to new heights, as shares of the chart's: uid → share.
+  onPaneSizes?: (sizes: Record<string, number>) => void;
   // A drawing was added, as opposed to edited, moved or loaded.
   onDrawingAdded?: (drawing: Drawing) => void;
   onToolChange?: (tool: Tool) => void;
@@ -237,7 +245,9 @@ type DragState =
   | { kind: 'trade'; line: TradeLine }
   | { kind: 'pinch'; anchor: number; spacing: number }
   | { kind: 'crosshair' }
-  | { kind: 'zoom'; from: number; to: number };
+  | { kind: 'zoom'; from: number; to: number }
+  // The border above the indicator pane at `index`, with the heights it divides when the drag began.
+  | { kind: 'paneBorder'; index: number; startY: number; above: number; below: number };
 
 type Region = { kind: 'plot'; scale: PriceScale } | { kind: 'priceAxis'; scale: PriceScale } | { kind: 'timeAxis' };
 
@@ -279,6 +289,9 @@ export class Chart {
   private axisW = 64;
   private narrow = false;
   private compact = false;
+  // Pane heights while a border is dragged, until the indicators come back with them.
+  private readonly paneSizes = new Map<string, number>();
+  private paneRoom = 0;
   private plotW = 0;
   private plotH = 0;
 
@@ -756,6 +769,7 @@ export class Chart {
 
   setIndicators(instances: IndicatorInstance[]) {
     this.instances = instances;
+    this.paneSizes.clear();
     const existing = new Map<string, ActiveIndicator>(this.indicators().map((a) => [a.key, a]));
     const scales = new Map(this.subs.map((s) => [s.ind.key, s.scale]));
     const overlays: ActiveIndicator[] = [];
@@ -1715,12 +1729,29 @@ export class Chart {
     const folded = compact ? COLLAPSED_SUB_H_COMPACT : COLLAPSED_SUB_H;
     const room = Math.max(0, this.plotH - (this.subs.length - shown) * folded);
     const subH = shown ? Math.min(compact ? 110 : 160, Math.floor(room * (compact ? 0.13 : 0.2)), Math.floor((room * 0.5) / shown)) : 0;
-    let top = room - subH * shown;
+    this.paneRoom = room;
+    const heights = this.subs.map((s) => {
+      const size = this.paneSizes.get(s.ind.uid) ?? s.ind.inst.size;
+      return s.ind.inst.hidden ? folded : size === undefined ? subH : Math.max(MIN_SUB_H, Math.round(size * room));
+    });
+    let panes = 0;
+    for (const [k, s] of this.subs.entries()) {
+      panes += s.ind.inst.hidden ? 0 : heights[k];
+    }
+    // Sizes from a taller chart can add up to more than this one has: they shrink together, leaving price its share.
+    const fit = Math.min(1, (room * (1 - MIN_MAIN_SHARE)) / Math.max(1, panes));
+    let top = room;
+    for (const [k, s] of this.subs.entries()) {
+      if (!s.ind.inst.hidden) {
+        heights[k] = Math.floor(heights[k] * fit);
+        top -= heights[k];
+      }
+    }
     this.main.top = 0;
     this.main.height = top;
-    for (const s of this.subs) {
+    for (const [k, s] of this.subs.entries()) {
       s.scale.top = top;
-      s.scale.height = s.ind.inst.hidden ? folded : subH;
+      s.scale.height = heights[k];
       top += s.scale.height;
     }
   }
@@ -3281,6 +3312,38 @@ export class Chart {
     return this.main;
   }
 
+  // Moves a pane border. Under price, the indicator pane takes room from price, which keeps its share; between two
+  // indicator panes, they trade it.
+  private dragBorder(drag: Extract<DragState, { kind: 'paneBorder' }>, y: number) {
+    const room = this.paneRoom;
+    const pane = this.subs[drag.index];
+    if (room <= 0 || !pane) {
+      return;
+    }
+    const dy = y - drag.startY;
+    if (drag.index === 0) {
+      const most = Math.max(MIN_SUB_H, drag.below + drag.above - room * MIN_MAIN_SHARE);
+      this.paneSizes.set(pane.ind.uid, clamp(drag.below - dy, MIN_SUB_H, most) / room);
+    } else {
+      const d = clamp(dy, MIN_SUB_H - drag.above, drag.below - MIN_SUB_H);
+      this.paneSizes.set(this.subs[drag.index - 1].ind.uid, (drag.above + d) / room);
+      this.paneSizes.set(pane.ind.uid, (drag.below - d) / room);
+    }
+    this.invalidate();
+  }
+
+  // The indicator pane whose top border is at y, give or take `slop`, if it can be dragged: the pane and the one above
+  // it are shown (a hidden pane is a fixed strip).
+  private borderAt(y: number, slop: number) {
+    for (const [k, s] of this.subs.entries()) {
+      const above = k === 0 ? null : this.subs[k - 1];
+      if (!s.ind.inst.hidden && !above?.ind.inst.hidden && Math.abs(y - s.scale.top) <= slop) {
+        return k;
+      }
+    }
+    return -1;
+  }
+
   private regionAt(x: number, y: number): Region {
     if (y >= this.plotH) {
       return { kind: 'timeAxis' };
@@ -3546,6 +3609,13 @@ export class Chart {
       }
     }
 
+    const border = y < this.plotH ? this.borderAt(y, e.pointerType === 'touch' ? BORDER_SLOP_TOUCH : BORDER_SLOP) : -1;
+    if (border >= 0) {
+      const s = this.subs[border];
+      const above = border === 0 ? this.main : this.subs[border - 1].scale;
+      this.drag = { kind: 'paneBorder', index: border, startY: y, above: above.height, below: s.scale.height };
+      return;
+    }
     if (region.kind === 'timeAxis') {
       this.drag = { kind: 'timeAxis', lastX: x };
       return;
@@ -3660,6 +3730,8 @@ export class Chart {
     } else if (drag?.kind === 'priceAxis') {
       drag.scale.scale(Math.exp((y - drag.lastY) * 0.006));
       drag.lastY = y;
+    } else if (drag?.kind === 'paneBorder') {
+      this.dragBorder(drag, y);
     } else if (drag?.kind === 'drawing') {
       this.moveDrawing(drag, x, y);
     } else if (drag?.kind === 'alert' || drag?.kind === 'trade') {
@@ -3727,6 +3799,9 @@ export class Chart {
   }
 
   private cursorFor(x: number, y: number) {
+    if (y < this.plotH && this.borderAt(y, BORDER_SLOP) >= 0) {
+      return 'row-resize';
+    }
     const region = this.regionAt(x, y);
     if (region.kind === 'timeAxis') {
       return 'ew-resize';
@@ -3779,6 +3854,9 @@ export class Chart {
     }
     if (this.drag?.kind === 'trade' && this.drag.line.id) {
       this.callbacks.onTradeMove?.(this.drag.line.id, this.drag.line.price);
+    }
+    if (this.drag?.kind === 'paneBorder' && this.paneSizes.size) {
+      this.callbacks.onPaneSizes?.(Object.fromEntries(this.paneSizes));
     }
     if (this.drag?.kind === 'zoom') {
       this.zoomTo(this.drag.from, this.drag.to);

@@ -2101,6 +2101,8 @@ export interface IndicatorInstance {
   hue?: number;
   // Computed on this longer timeframe instead of the chart's.
   timeframe?: Interval;
+  // Its pane's height as a share of the chart's, once dragged to a size.
+  size?: number;
 }
 
 export function withInstance(list: IndicatorInstance[], inst: IndicatorInstance): IndicatorInstance[] {
