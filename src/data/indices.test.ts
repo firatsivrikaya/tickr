@@ -18,7 +18,7 @@ describe('index symbols', () => {
       exchange: 'INDEX',
       market: 'index',
       alias: 'US100',
-      name: 'Nasdaq 100 · live perp',
+      name: 'Nasdaq 100 · live perp, FRED history',
       note: 'Perp proxy',
     });
     const dow = searchIndices('us30')[0];
@@ -60,6 +60,7 @@ describe('index symbols', () => {
     expect(tenYear.note).toBe('Perp proxy');
     expect(indexFred('INDEX:US10Y')).toBe('DGS10');
     expect(indexPerp('INDEX:US10Y')).toBe('para:10Y');
+    expect(indexFred('INDEX:NDX')).toBe('NASDAQ100');
     expect(indexFred('INDEX:BRENT')).toBeNull();
   });
 

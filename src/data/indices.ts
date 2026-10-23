@@ -6,8 +6,8 @@ import { newYorkDay, utcDay } from './sessions.ts';
 
 // Markets tickr charts without a data licence for them, so none of these is the official price. Most follow a
 // perpetual contract on Hyperliquid that tracks the market around the clock; some scale an ETF by the fraction of the
-// index one share is designed to hold; rates add the Federal Reserve's daily history (FRED) from before their perp
-// listed.
+// index one share is designed to hold; the main indices and rates add the Federal Reserve's daily history (FRED) from
+// before their perp listed.
 export interface IndexInfo {
   ticker: string;
   alias: string;
@@ -51,8 +51,8 @@ const economy = (ticker: string, name: string, fred: string, keywords: string[],
 });
 
 export const INDICES: readonly IndexInfo[] = [
-  perp('index', 'NDX', 'Nasdaq 100', 'xyz:XYZ100', undefined, 'US100'),
-  perp('index', 'SPX', 'S&P 500', 'xyz:SP500', ['spx500'], 'US500'),
+  { ...perp('index', 'NDX', 'Nasdaq 100', 'xyz:XYZ100', undefined, 'US100'), fred: 'NASDAQ100' },
+  { ...perp('index', 'SPX', 'S&P 500', 'xyz:SP500', ['spx500'], 'US500'), fred: 'SP500' },
   { ticker: 'DJI', alias: 'US30', name: 'Dow Jones Industrial Average', kind: 'index', etf: { symbol: 'ARCA:DIA', scale: 100 } },
   { ticker: 'RUT', alias: 'US2000', name: 'Russell 2000', kind: 'index', etf: { symbol: 'ARCA:IWM', scale: 10 } },
   perp('index', 'N225', 'Nikkei 225', 'xyz:JP225', undefined, 'JP225'),

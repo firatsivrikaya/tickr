@@ -144,7 +144,7 @@ describe('FRED daily rates', () => {
     expect((await call('/api/index/rates?series=DGS10')).body.map((b: { c: number }) => b.c)).toEqual([5.05, 5.1]);
     expect((await call(`/api/index/rates?series=DGS10&end=${day('2026-10-14')}`)).body).toHaveLength(1);
     expect((await call('/api/index/rates?series=DGS10&limit=1')).body[0].c).toBe(5.1);
-    expect((await call('/api/index/rates?series=SP500')).status).toBe(404);
+    expect((await call('/api/index/rates?series=NIKKEI225')).status).toBe(404);
   });
 
   it('price alerts on series without a perp as each value is published', async () => {
