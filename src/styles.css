@@ -4106,6 +4106,9 @@ body.resizing-sidebar {
   .legend .lg-row .lg-actions {
     display: none;
   }
+  .legend .lg-row {
+    cursor: pointer;
+  }
   .legend .lg-row:hover {
     border-color: transparent;
   }

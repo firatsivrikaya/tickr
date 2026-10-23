@@ -50,8 +50,8 @@ export class Legend {
 
   constructor(
     container: HTMLElement,
-    onAction: (uid: string, action: LegendAction, x: number, y: number) => void,
-    onContextMenu: (uid: string, x: number, y: number) => void,
+    private readonly onAction: (uid: string, action: LegendAction, x: number, y: number) => void,
+    private readonly onContextMenu: (uid: string, x: number, y: number) => void,
     onCollapse: (collapsed: boolean) => void,
   ) {
     this.root = document.createElement('div');
@@ -69,23 +69,6 @@ export class Legend {
     this.fold.addEventListener('click', () => {
       this.setCollapsed(!this.collapsed);
       onCollapse(this.collapsed);
-    });
-    this.root.addEventListener('click', (e) => {
-      const target = e.target as HTMLElement;
-      const button = target.closest<HTMLButtonElement>('button[data-act]');
-      const row = target.closest<HTMLElement>('.lg-row');
-      const uid = row?.dataset.uid;
-      if (!uid) {
-        return;
-      }
-      if (button) {
-        const r = button.getBoundingClientRect();
-        onAction(uid, button.dataset.act as LegendAction, r.left, r.bottom + 4);
-      } else if (TOUCH.matches) {
-        // Touch has no hover to reveal a row's buttons, so tapping the row opens its menu.
-        const r = row.getBoundingClientRect();
-        onContextMenu(uid, r.left, r.bottom + 4);
-      }
     });
     this.root.addEventListener('contextmenu', (e) => {
       const uid = (e.target as HTMLElement).closest<HTMLElement>('[data-uid]')?.dataset.uid;
@@ -197,6 +180,18 @@ export class Legend {
       (this.collapsed ? `<span>${count}</span>` : '');
   }
 
+  private onRowClick(row: HTMLElement, uid: string, e: MouseEvent) {
+    const button = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-act]');
+    if (button) {
+      const r = button.getBoundingClientRect();
+      this.onAction(uid, button.dataset.act as LegendAction, r.left, r.bottom + 4);
+    } else if (TOUCH.matches) {
+      // Touch has no hover to reveal a row's buttons, so tapping the row opens its menu.
+      const r = row.getBoundingClientRect();
+      this.onContextMenu(uid, r.left, r.bottom + 4);
+    }
+  }
+
   private createRow(uid: string): RowElements {
     const el = document.createElement('div');
     el.className = 'lg-row';
@@ -209,6 +204,9 @@ export class Legend {
         .map((a) => `<button data-act="${a}" title="${TITLES[a]}" aria-label="${TITLES[a]}">${icon(a)}</button>`)
         .join('') +
       '</span>';
+    // On the row itself rather than delegated from the legend: iOS Safari only sends a tap's click to an element that
+    // listens for it (or looks clickable).
+    el.addEventListener('click', (e) => this.onRowClick(el, uid, e));
     const els: RowElements = {
       el,
       label: el.querySelector('.lg-label')!,
