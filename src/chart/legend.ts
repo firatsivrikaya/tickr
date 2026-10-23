@@ -175,7 +175,7 @@ export class Legend {
 
   private renderFold() {
     const phone = PHONE.matches;
-    const count = phone ? this.rows.size : this.stack.childElementCount;
+    const count = this.rows.size;
     const key = `${phone}|${count}|${this.collapsed}|${this.open}`;
     if (key === this.foldKey) {
       return;
