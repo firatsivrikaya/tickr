@@ -25,6 +25,9 @@ const ICONS: Record<LegendAction | 'hidden', string> = {
 const TITLES: Record<LegendAction, string> = { toggle: 'Hide', settings: 'Settings', remove: 'Remove', more: 'More' };
 
 const TOUCH = matchMedia('(hover: none)');
+// A phone either way up. Its legend keeps to names, and the fold opens every row's buttons instead of hiding the rows,
+// as TradingView's app does.
+const PHONE = matchMedia('(hover: none) and (max-width: 600px), (hover: none) and (max-height: 500px)');
 
 const icon = (name: LegendAction | 'hidden') => `<svg viewBox="0 0 16 16" aria-hidden="true">${ICONS[name]}</svg>`;
 
@@ -46,6 +49,7 @@ export class Legend {
   private focused: string | null = null;
   private foldKey = '';
   private inspecting = false;
+  private open = false;
   collapsed = false;
 
   constructor(
@@ -67,6 +71,12 @@ export class Legend {
     container.appendChild(this.root);
 
     this.fold.addEventListener('click', () => {
+      if (PHONE.matches) {
+        this.open = !this.open;
+        this.root.classList.toggle('open', this.open);
+        this.renderFold();
+        return;
+      }
       this.setCollapsed(!this.collapsed);
       onCollapse(this.collapsed);
     });
@@ -164,20 +174,25 @@ export class Legend {
   }
 
   private renderFold() {
-    const count = this.stack.childElementCount;
-    const key = `${count}|${this.collapsed}`;
+    const phone = PHONE.matches;
+    const count = phone ? this.rows.size : this.stack.childElementCount;
+    const key = `${phone}|${count}|${this.collapsed}|${this.open}`;
     if (key === this.foldKey) {
       return;
     }
     this.foldKey = key;
     this.fold.hidden = count === 0;
-    const label = this.collapsed ? `Show indicators (${count})` : 'Hide indicators';
+    // Pointing down while there's more to show: the rows on a desktop, their buttons on a phone.
+    const closed = phone ? !this.open : this.collapsed;
+    const label = phone
+      ? this.open ? 'Hide indicator buttons' : 'Show indicator buttons'
+      : this.collapsed ? `Show indicators (${count})` : 'Hide indicators';
     this.fold.title = label;
     this.fold.setAttribute('aria-label', label);
-    this.fold.setAttribute('aria-expanded', String(!this.collapsed));
+    this.fold.setAttribute('aria-expanded', String(!closed));
     this.fold.innerHTML =
-      `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${this.collapsed ? 'M4 6l4 4 4-4' : 'M4 10l4-4 4 4'}"/></svg>` +
-      (this.collapsed ? `<span>${count}</span>` : '');
+      `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${closed ? 'M4 6l4 4 4-4' : 'M4 10l4-4 4 4'}"/></svg>` +
+      (this.collapsed && !phone ? `<span>${count}</span>` : '');
   }
 
   private onRowClick(row: HTMLElement, uid: string, e: MouseEvent) {

@@ -4142,6 +4142,24 @@ body.resizing-sidebar {
     margin-top: 2px;
     padding: 0 8px;
   }
+  /* The fold opens the rows' buttons here rather than hiding the rows, so they stay listed even when a desktop
+     collapsed the legend (the setting is shared). */
+  .legend.collapsed .lg-stack {
+    display: flex;
+  }
+  .legend.open .lg-row {
+    height: 44px;
+  }
+  .legend.open .lg-row .lg-actions {
+    display: inline-flex;
+  }
+  .legend.open .lg-actions [data-act='more'] {
+    display: none;
+  }
+  .legend.open .lg-actions button {
+    width: 40px;
+    height: 40px;
+  }
   /* A 44pt target without a 44pt row. */
   .lg-fold::after {
     position: absolute;
