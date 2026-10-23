@@ -4142,9 +4142,10 @@ body.resizing-sidebar {
     margin-top: 2px;
     padding: 0 8px;
   }
-  /* Folded to a count until opened, whatever a desktop chose (the setting is shared); the rows show their values
-     while the crosshair is out. */
-  .legend:not(.open, .inspecting) .lg-stack {
+  /* Folded to a count until opened, overlays and indicator panes alike, whatever a desktop chose (the setting is
+     shared); the rows show their values while the crosshair is out. */
+  .legend:not(.open, .inspecting) .lg-stack,
+  .legend:not(.open, .inspecting) > .lg-row {
     display: none;
   }
   .legend.open .lg-stack,
