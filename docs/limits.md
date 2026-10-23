@@ -1,0 +1,64 @@
+# Limits
+
+tickr sets no caps of its own on watchlists, indicators, panes, drawings, alerts or loaded history. The limits below
+come from the free data sources it uses, from the device, or from a deliberate engineering trade-off; each says why.
+Checked against the live sources on 2026-10-23.
+
+## How far back charts go
+
+| Market | Intervals | History starts | Why |
+|---|---|---|---|
+| Crypto (Binance spot and perps) | All | The pair's listing (BTCUSDT: August 2017) | Binance serves its full history; the chart loads 1,000 bars at a time as you scroll back. |
+| US stocks and ETFs (Alpaca) | All, including 1m | January 2016, or the listing if later | Alpaca's free plan has nothing older. A stock listed recently has only its own history: the NASA ETF started trading on 2026-03-31, so a 200-day average can't draw until early 2027 (TradingView is no different). |
+| Nasdaq 100, S&P 500, US 2/10/30-year yields | 1D and up | Nasdaq 100: 1986. S&P 500: the last 10 years. Yields: decades | The perpetual's own bars are spliced onto the Federal Reserve's (FRED) daily closes from before it listed. FRED publishes one value per day, so those older bars have no real high, low or volume. |
+| | Intraday | 1m ≈ 3.5 days, 15m ≈ 7 weeks, 1h ≈ 7 months | Hyperliquid keeps only the latest 5,000 candles per interval, and there is no free intraday source for the indices themselves. |
+| Other perp-based markets (Nikkei, KOSPI, commodities, forex) | 1D and up | The perp's listing (gold: December 2025) | No free daily history to put in front of them yet. |
+| | Intraday | As above, the latest 5,000 candles | Hyperliquid. |
+| Dow, Russell 2000 | All | January 2016 | Drawn from the DIA and IWM ETFs, scaled by 100 and 10, so they follow the ETF (fees, dividends, tracking) rather than the index to the point. |
+| US economic series (CPI, unemployment, M2…) | 1D or 1M | Decades | FRED; monthly series chart on monthly bars only. |
+| Open interest, long/short ratios (crypto) | All | The last 30 days | Binance keeps these statistics for 30 days. |
+| Footprint charts | Intraday | Up to 5,000 bars, built from up to 150 pages of trades | Each bar is rebuilt from individual trades (1,000 per request); deeper history would cost hundreds of requests. Binance only, since no free source gives US trades at that detail. |
+
+Moving averages and other long indicators need their length in bars before they draw: a 200-day SMA needs 200
+daily bars. Set an indicator's **Timeframe** to 1 day to see daily averages on an intraday chart; it warms up on up to
+500 bars of the longer timeframe.
+
+## Live prices
+
+| | Limit | Why |
+|---|---|---|
+| US stocks | 30 symbols stream live; the rest refresh every 2 seconds | The free plan allows 30 streamed symbols on one connection. The symbols on open charts get the streams first, then watchlists; the rest share snapshot polls of 200 symbols each. `ALPACA_STREAM_LIMIT` raises it on a paid plan. |
+| US stock prices and volume | IEX only during the session; the full market (SIP) 15 minutes late | Real-time consolidated data costs $99 a month. IEX trades a few percent of US volume, so volume bars are much lower than TradingView's; prices match closely. |
+| Pre-market, after-hours, overnight | IEX live, with the full market's trades 15 minutes late; overnight (8 pm–4 am) 15 minutes late | Free plan: overnight trading happens on Blue Ocean, which it sees only delayed. |
+| Crypto | No practical limit | Binance allows 1,024 streams per connection, and tickr opens more connections as needed. |
+| Indices, commodities, forex | 1,000 subscriptions | Hyperliquid's limit per IP; the server holds one upstream connection for every tab and for alerts. |
+
+## Request budgets
+
+Each source caps requests per IP. tickr paces itself below the cap and queues the rest, so bursts slow down rather
+than fail. They're the reason some things load in the background:
+
+- **Alpaca:** 200 requests a minute. Opening a chart costs one or two; a cold watchlist, the screener and indicator
+  rules over many US stocks use the most. Background work (prefetching, screener rules) stops once half the minute's
+  budget is spent, keeping the rest for charts being opened.
+- **Hyperliquid:** 1,200 weight a minute, roughly 30 to 60 candle requests depending on their size. tickr stays under 1,000, and background requests
+  stop at 500. Settled history is cached for an hour, so revisiting a chart is free.
+- **Binance:** 6,000 weight a minute (spot) and 2,400 (perps), far more than a chart needs. Binance blocks the US
+  and many cloud providers (HTTP 451), so crypto charts need a connection from elsewhere.
+- **FRED:** no key; series are cached for an hour and served stale while FRED is down.
+
+## Features
+
+- **Pine scripts:** a script can look back up to 5,000 bars (`close[5000]`) and hold arrays of up to 100,000 items.
+  `request.security()` works on the chart's own symbol at any timeframe, but not on other symbols yet. Shorter
+  timeframes (`request.security_lower_tf()`) load up to 20 pages of bars.
+- **Alerts:** no limit on how many. The log keeps the last 100 firings. Notifications with the browser closed need
+  the server running and a secure (HTTPS) address; on an iPhone, tickr must also be added to the Home Screen, as iOS
+  only allows web push for installed apps.
+- **Paper trading:** keeps the last 500 fills.
+- **Settings sync:** each stored setting syncs whole, and the last device to save one wins. Your charts, indicators
+  and panes are one setting, so two devices changing charts at once keep only the later change. A change from another
+  device reaches an open tab when you reload it (tickr offers to); until then that tab saves its own older copy over
+  it.
+- **Screens and devices:** no cap on bars or indicators; the performance budgets in `AGENTS.md` are set for 20,000
+  loaded bars and 10 indicators on a mid-range laptop, and well past that it depends on the device.

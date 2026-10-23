@@ -253,7 +253,10 @@ Enforced by measurement; a change that breaks one isn't done.
   both fire. Firings the tab logged while alone stay in that tab's log only.
 - **Single process:** no horizontal scaling or failover. In-memory state and upstream connections are per process.
 - **Data limits:** US data on the free plan is IEX only, and live-streamed for 30 symbols (the rest polled every 2 s).
-  Index, commodity and forex trackers are perpetual-futures proxies, not the cash instruments.
+  Index, commodity and forex trackers are perpetual-futures proxies, not the cash instruments. Every user-facing limit
+  (history depth per market and interval, live symbols, request budgets) and its reason is in [limits](limits.md).
+- **Settings sync is last-writer-wins per key**, and one key holds every chart. Two devices editing charts at once keep
+  only the later save; an open tab overwrites another device's change unless reloaded first.
 - **Pine coverage:** `request.security` works only on the chart's own symbol. Libraries resolve against the user's
   saved scripts; nothing is fetched.
 - **Untrusted scripts on the server** are bounded by the work limit, not sandboxed. Acceptable because the only
