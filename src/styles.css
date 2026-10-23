@@ -4164,6 +4164,23 @@ body.resizing-sidebar {
   .legend.open .lg-row {
     height: 44px;
   }
+  /* Opened, the legend is one list: indicators from the panes below join it rather than sit in their panes, where a
+     hidden one's pane is a 24 px strip too short for a row of buttons. */
+  .legend.open {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .legend.open > .lg-row {
+    position: static;
+    margin: 2px 0 0 6px;
+  }
+  .legend.open .lg-fold {
+    order: 1;
+  }
+  .legend.open .lg-stack {
+    align-self: stretch;
+  }
   .legend.open .lg-row .lg-actions {
     display: inline-flex;
   }
