@@ -19,6 +19,7 @@ export interface PortfolioPanelOptions {
 
 const price = (v: number) => formatPrice(v, pricePrecision(v));
 const percent = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}%`;
+const CONFIRM_MS = 4000;
 const CHEVRON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>';
 
 export class PortfolioPanel {
@@ -28,6 +29,8 @@ export class PortfolioPanel {
   // The symbol the form records trades in: the chart's, until another is picked or a holding tapped.
   private target: string | null = null;
   private side: Side = 'buy';
+  // Remove asks for a second tap, which must follow within CONFIRM_MS.
+  private confirming = 0;
   private unwatch = () => {};
   private watchKey = '';
   private frame = 0;
@@ -105,6 +108,7 @@ export class PortfolioPanel {
 
   private edit(symbol: string | null) {
     this.target = symbol;
+    this.cancelRemove();
     this.field('qty').value = '';
     this.field('price').value = '';
     this.update();
@@ -187,7 +191,10 @@ export class PortfolioPanel {
     submit.classList.toggle('sell', selling);
     submit.disabled = !trade || tooMany;
     this.root.querySelector<HTMLElement>('[data-act=chart]')!.hidden = symbol === this.opts.symbol();
-    this.root.querySelector<HTMLElement>('[data-act=remove]')!.hidden = !held;
+    const remove = this.root.querySelector<HTMLElement>('[data-act=remove]')!;
+    remove.hidden = !held;
+    remove.textContent = this.confirming ? `Remove ${ticker}?` : 'Remove';
+    remove.classList.toggle('danger', !!this.confirming);
   }
 
   private note(symbol: string, held: Holding | undefined, trade: { qty: number; price: number } | null, tooMany: boolean) {
@@ -218,6 +225,14 @@ export class PortfolioPanel {
     this.edit(this.target);
   }
 
+  private cancelRemove() {
+    if (this.confirming) {
+      clearTimeout(this.confirming);
+      this.confirming = 0;
+      this.update();
+    }
+  }
+
   private onClick(e: Event) {
     const target = e.target as HTMLElement;
     const side = target.closest<HTMLElement>('[data-side]')?.dataset.side as Side | undefined;
@@ -227,6 +242,12 @@ export class PortfolioPanel {
       return;
     }
     const act = target.closest<HTMLElement>('[data-act]')?.dataset.act;
+    if (act === 'remove' && !this.confirming) {
+      this.confirming = window.setTimeout(() => this.cancelRemove(), CONFIRM_MS);
+      this.renderForm();
+      return;
+    }
+    this.cancelRemove();
     if (act === 'pick') {
       this.opts.pick((symbol) => this.edit(symbol));
     } else if (act === 'chart') {
