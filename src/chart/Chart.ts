@@ -119,6 +119,8 @@ const DEFAULT_SPACING = 6;
 const MARGIN_OVER_VOLUME = 0.22;
 const MARGIN_BOTTOM = 0.1;
 const COLLAPSED_SUB_H = 24;
+// A hidden indicator's pane on a phone: room for its legend row, opened to its buttons.
+const COLLAPSED_SUB_H_COMPACT = 32;
 // On a phone price needs the room more. Below NARROW (held upright) the price scale is tighter, and below either
 // NARROW or SHORT (held sideways) indicator panes are thinner.
 const NARROW = 600;
@@ -276,6 +278,7 @@ export class Chart {
   private height = 0;
   private axisW = 64;
   private narrow = false;
+  private compact = false;
   private plotW = 0;
   private plotH = 0;
 
@@ -1707,15 +1710,17 @@ export class Chart {
       }
     }
     // A hidden indicator's pane folds down to its legend row; however many panes are shown, price keeps half the rest.
-    const room = Math.max(0, this.plotH - (this.subs.length - shown) * COLLAPSED_SUB_H);
     const compact = narrow || this.height < SHORT;
+    this.compact = compact;
+    const folded = compact ? COLLAPSED_SUB_H_COMPACT : COLLAPSED_SUB_H;
+    const room = Math.max(0, this.plotH - (this.subs.length - shown) * folded);
     const subH = shown ? Math.min(compact ? 110 : 160, Math.floor(room * (compact ? 0.13 : 0.2)), Math.floor((room * 0.5) / shown)) : 0;
     let top = room - subH * shown;
     this.main.top = 0;
     this.main.height = top;
     for (const s of this.subs) {
       s.scale.top = top;
-      s.scale.height = s.ind.inst.hidden ? COLLAPSED_SUB_H : subH;
+      s.scale.height = s.ind.inst.hidden ? folded : subH;
       top += s.scale.height;
     }
   }
@@ -3138,7 +3143,10 @@ export class Chart {
     const rows = [
       ...comparisonRows,
       ...this.overlays.map((o) => row(o, this.precision)),
-      ...this.subs.map((s) => row(s.ind, pricePrecision(Math.max(Math.abs(s.scale.min), Math.abs(s.scale.max))), s.scale.top + 4)),
+      ...this.subs.map((s) => {
+        const prec = pricePrecision(Math.max(Math.abs(s.scale.min), Math.abs(s.scale.max)));
+        return row(s.ind, prec, s.scale.top + (this.compact && s.ind.inst.hidden ? 2 : 4));
+      }),
     ];
     return { header, rows };
   }
