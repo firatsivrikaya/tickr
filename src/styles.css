@@ -4263,6 +4263,14 @@ body {
   overscroll-behavior: none;
 }
 
+/* The part of the screen actually visible: in iOS Safari a full-height page otherwise runs under the address bar while
+   it shows, hiding the bottom of the chart. */
+@supports (height: 100dvh) {
+  body {
+    height: 100dvh;
+  }
+}
+
 .toasts {
   bottom: calc(40px + env(safe-area-inset-bottom));
 }
