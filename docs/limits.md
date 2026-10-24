@@ -15,6 +15,7 @@ Checked against the live sources on 2026-10-23.
 | Other perp-based markets (KOSPI, gold, silver, platinum, palladium, copper) | 1D and up | The perp's listing (gold: December 2025) | FRED has no free daily series for them (it dropped gold in 2022; copper is monthly, per tonne). |
 | | Intraday | As above, the latest 5,000 candles | Hyperliquid. |
 | Dow, Russell 2000 | All | January 2016 | Drawn from the DIA and IWM ETFs, scaled by 100 and 10, so they follow the ETF (fees, dividends, tracking) rather than the index to the point. |
+| BIST 100, in lira and in dollars | 1D | 2016, closes only until the days tickr has seen; from then on Borsa Istanbul's own bars | Borsa Istanbul publishes only the latest day's index values for free (live and delayed feeds are licensed); İş Yatırım's public data page gives the closes and the dollar rate back to 2016. No intraday or live BIST: no free source without an account has it. |
 | US economic series (CPI, unemployment, M2…) | 1D or 1M | Decades | FRED; monthly series chart on monthly bars only. |
 | Open interest, long/short ratios (crypto) | All | The last 30 days | Binance keeps these statistics for 30 days. |
 | Footprint charts | Intraday | Up to 5,000 bars, built from up to 150 pages of trades | Each bar is rebuilt from individual trades (1,000 per request); deeper history would cost hundreds of requests. Binance only, since no free source gives US trades at that detail. |

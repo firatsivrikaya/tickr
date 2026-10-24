@@ -18,7 +18,8 @@ export interface IndexInfo {
   // The Hyperliquid perpetual that tracks it, as "dex:COIN".
   perp?: string;
   etf?: { symbol: string; scale: number };
-  // A FRED series for the history before the perp, or for everything when there is no perp.
+  // A daily series for the history before the perp, or for everything when there is no perp: FRED's, or Borsa
+  // Istanbul's ("bist:XU100").
   fred?: string;
   // FRED publishes it once a month, so it charts on monthly bars and up.
   monthly?: boolean;
@@ -53,6 +54,22 @@ const economy = (ticker: string, name: string, fred: string, keywords: string[],
 export const INDICES: readonly IndexInfo[] = [
   { ...perp('index', 'NDX', 'Nasdaq 100', 'xyz:XYZ100', undefined, 'US100'), fred: 'NASDAQ100' },
   { ...perp('index', 'SPX', 'S&P 500', 'xyz:SP500', ['spx500'], 'US500'), fred: 'SP500' },
+  {
+    ticker: 'XU100',
+    alias: 'BIST100',
+    name: 'BIST 100',
+    kind: 'index',
+    fred: 'bist:XU100',
+    keywords: ['bist', 'borsa', 'istanbul', 'turkey', 'turkiye', 'xu100'],
+  },
+  {
+    ticker: 'XU100USD',
+    alias: 'BIST100USD',
+    name: 'BIST 100 in dollars',
+    kind: 'index',
+    fred: 'bist:XU100USD',
+    keywords: ['bist', 'borsa', 'istanbul', 'turkey', 'turkiye', 'dolar', 'dollar'],
+  },
   { ticker: 'DJI', alias: 'US30', name: 'Dow Jones Industrial Average', kind: 'index', etf: { symbol: 'ARCA:DIA', scale: 100 } },
   { ticker: 'RUT', alias: 'US2000', name: 'Russell 2000', kind: 'index', etf: { symbol: 'ARCA:IWM', scale: 10 } },
   { ...perp('index', 'N225', 'Nikkei 225', 'xyz:JP225', undefined, 'JP225'), fred: 'NIKKEI225' },
@@ -123,8 +140,10 @@ export const indexHours = (id: string): MarketHours | undefined => {
 };
 
 // How each stand-in gets its numbers, said briefly next to its name.
+const dailySource = (i: IndexInfo) => (i.fred?.startsWith('bist:') ? 'Borsa Istanbul' : 'FRED');
+
 export const indexNote = (i: IndexInfo) =>
-  i.perp ? 'Perp proxy' : i.etf ? 'ETF-based' : i.monthly ? 'Monthly, FRED' : 'Daily, FRED';
+  i.perp ? 'Perp proxy' : i.etf ? 'ETF-based' : i.monthly ? 'Monthly, FRED' : `Daily, ${dailySource(i)}`;
 
 // The clock a symbol's days follow. Perps trade around the clock on UTC days; ETF-based indices follow New York.
 export function marketZone(id: string): ExchangeZone {
@@ -147,7 +166,7 @@ export function marketDay(id: string): (t: number) => number {
 
 export function indexSymbol(i: IndexInfo): SymbolInfo {
   const etf = i.etf && `≈ ${parseSymbol(i.etf.symbol).ticker} × ${i.etf.scale}`;
-  const source = i.perp ? (i.fred ? 'live perp, FRED history' : 'live perp') : i.monthly ? 'monthly, FRED' : 'daily, FRED';
+  const source = i.perp ? (i.fred ? 'live perp, FRED history' : 'live perp') : i.monthly ? 'monthly, FRED' : `daily, ${dailySource(i)}`;
   return {
     id: symbolId(INDEX_EXCHANGE, i.ticker),
     ticker: i.ticker,

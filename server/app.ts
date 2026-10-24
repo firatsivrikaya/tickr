@@ -14,6 +14,7 @@ import { createFundamentalsApi, FundamentalsService } from './fundamentals.ts';
 import { HyperliquidStream } from '../src/data/hyperliquid.ts';
 import { indexEtf } from '../src/data/indices.ts';
 import { parseSymbol } from '../src/data/symbols.ts';
+import { BistDaily } from './bist.ts';
 import { createIndexApi, FredRates, indexInterests, IndexPrices, streamIndex } from './indices.ts';
 import type { SessionLoader } from './alertService.ts';
 import { calendarSessions, serverBarFeed } from './barFeeds.ts';
@@ -50,7 +51,7 @@ export function createApp(options: AppOptions) {
   let stocks = stocksFor(options.stocks);
   const usPrices = (hub: StockHub | null) => (hub ? (onPrice: PriceListener) => new HubPrices(hub, onPrice) : null);
   const indexStream = new HyperliquidStream();
-  const rates = new FredRates();
+  const rates = new FredRates(undefined, undefined, new BistDaily(options.dataDir));
   const perps = new PerpHistory();
   const indexApi = createIndexApi(undefined, rates, perps);
   const indexPrices = (hub: StockHub | null) => (onPrice: PriceListener) =>

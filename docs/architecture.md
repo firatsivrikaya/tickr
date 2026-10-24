@@ -318,6 +318,7 @@ appends the bars it completed, and the forming one is previewed without changing
 | US stocks and ETFs | `stocks.ts` | tickr server → Alpaca (IEX on the free plan) | Server SSE: trades from the hub, 30 streamed symbols, the rest polled every 2 s |
 | Indices, commodities, forex | `indexFeed.ts`, `hyperliquid.ts`, `indexClient.ts` | Hyperliquid perpetuals through the server, with FRED daily history before them | Server SSE (one upstream connection for every tab and for alerts) |
 | Rates and macro | `fred.ts` | FRED, daily or monthly | Re-checked on FRED's publication schedule |
+| BIST 100 (lira, dollars) | `fred.ts`, `server/bist.ts` | Borsa Istanbul's daily index file and İş Yatırım's history, kept in `data/bist.json` | Daily, through the same path as FRED's series (`bist:XU100`) |
 | Formulas (`BTCUSDT/ETHUSDT`, `GOLD*2-SILVER`) | `spread.ts`, `spreadFormula.ts` | Other symbols through the composite feed | Combined from the legs' live bars |
 
 **Resampling** (`resample.ts`). A `FeedProfile` gives each provider's native intervals, calendar, time zone and page
@@ -425,7 +426,7 @@ plugin (`vite.config.ts`).
 
 **State.**
 - **On disk:** JSON files under `TICKR_DATA_DIR` (default `data/`, git-ignored): `alerts.json`, `alert-log.json`,
-  `list-alerts.json`, `settings.json`, `scripts.json`, `paper.json`, `notifiers.json`, `push-subscriptions.json`,
+  `list-alerts.json`, `settings.json`, `scripts.json`, `bist.json`, `paper.json`, `notifiers.json`, `push-subscriptions.json`,
   `vapid.json`.
 - **Writes:** go through `jsonFile.ts`.
 - **Request sharing:** `cache.ts` shares concurrent requests and briefly remembers the answers.

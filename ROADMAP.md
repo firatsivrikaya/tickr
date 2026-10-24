@@ -107,7 +107,7 @@ Decided to do later, for the reason given.
 | Order book / depth view | Crypto only; Binance depth stream is free | Side panel or a heatmap overlay |
 | More crypto exchanges | Binance covers most pairs | Coinbase, Bybit, OKX behind the existing `DataFeed` |
 | Korean and Japanese stocks | Only reachable through perps for now | Same approach as the index perps |
-| BIST indices (XU100, XU30) | No free source without an account (checked 2026-10-20) | Borsa Istanbul licenses even delayed data; the central bank's EVDS needs a registered key |
+| Live or intraday BIST | No free source without an account (checked 2026-10-24) | Borsa Istanbul licenses live and delayed feeds; Yahoo's `.IS` quotes are unofficial and rate-limited. BIST 100 is charted daily instead, in lira and in dollars |
 | Paid US data | Staying on Alpaca free (decided 2026-10-18) | IEX live prices; 30 streamed symbols, the rest poll every 2 s |
 
 ## Candidates

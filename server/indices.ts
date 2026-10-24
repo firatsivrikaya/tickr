@@ -1,4 +1,5 @@
 import type { IndexStatus, WireIndexCandle } from '../shared/indices.ts';
+import type { BistDaily } from './bist.ts';
 import type { WireBar, WireQuote } from '../shared/stocks.ts';
 import { isPerpIndex, PERP_PROFILE, type HyperliquidStream } from '../src/data/hyperliquid.ts';
 import { INDICES, indexEtf, indexFred } from '../src/data/indices.ts';
@@ -17,6 +18,7 @@ import { HubPrices, type PriceListener, type PriceSource } from './prices.ts';
 import { PerpHistory } from './perpHistory.ts';
 
 const FLUSH_MS = 100;
+const BIST_PREFIX = 'bist:';
 const FRED_URL = 'https://fred.stlouisfed.org/graph/fredgraph.csv?id=';
 // FRED publishes a series once a day; an hour old is fresh enough, and a stale copy beats none when it is down.
 const FRED_TTL = 60 * 60_000;
@@ -93,15 +95,18 @@ export function parseFred(csv: string): WireBar[] {
   return out;
 }
 
+// Daily series by name: FRED's, and Borsa Istanbul's ("bist:XU100") through BistDaily.
 export class FredRates {
   private readonly cache = new Map<string, { at: number; bars: WireBar[] }>();
   private readonly pending = new Map<string, Promise<WireBar[]>>();
   private readonly fetchFn: typeof fetch;
   private readonly now: () => number;
+  private readonly bist: Pick<BistDaily, 'bars'> | null;
 
-  constructor(fetchFn: typeof fetch = (u, i) => fetch(u, i), now = () => Date.now()) {
+  constructor(fetchFn: typeof fetch = (u, i) => fetch(u, i), now = () => Date.now(), bist: Pick<BistDaily, 'bars'> | null = null) {
     this.fetchFn = fetchFn;
     this.now = now;
+    this.bist = bist;
   }
 
   async bars(series: string): Promise<WireBar[]> {
@@ -125,6 +130,14 @@ export class FredRates {
   }
 
   private async load(series: string) {
+    if (series.startsWith(BIST_PREFIX)) {
+      if (!this.bist) {
+        throw new HttpError(404, 'Unknown series');
+      }
+      const bars = await this.bist.bars(series.slice(BIST_PREFIX.length));
+      this.cache.set(series, { at: this.now(), bars });
+      return bars;
+    }
     const res = await this.fetchFn(FRED_URL + encodeURIComponent(series));
     if (!res.ok) {
       throw new HttpError(502, `FRED: ${res.status} ${res.statusText}`);

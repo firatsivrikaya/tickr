@@ -5,7 +5,7 @@ import { CRYPTO_EXCHANGE, INDEX_EXCHANGE, symbolId } from './symbols.ts';
 // Exchanges scripts name for markets tickr charts as indices, commodities, rates, currencies or crypto market data.
 const INDEX_PREFIXES = new Set([
   'TVC', 'SP', 'SPCFD', 'CBOE', 'DJ', 'CRYPTOCAP', 'FX', 'FX_IDC', 'OANDA', 'FOREXCOM', 'PEPPERSTONE', 'CAPITALCOM',
-  'ICEUS', 'ICEEUR', 'NYMEX', 'COMEX', 'CME', 'CME_MINI', 'CBOT', 'FRED', 'ECONOMICS', 'INDEX',
+  'ICEUS', 'ICEEUR', 'NYMEX', 'COMEX', 'CME', 'CME_MINI', 'CBOT', 'FRED', 'ECONOMICS', 'INDEX', 'BIST',
 ]);
 // Other crypto exchanges' pairs are read from Binance, quoted in USDT where they're quoted in dollars.
 const CRYPTO_PREFIXES = new Set(['BINANCE', 'BINANCEUS', 'COINBASE', 'BYBIT', 'OKX', 'KRAKEN', 'BITSTAMP', 'BITFINEX', 'KUCOIN']);
