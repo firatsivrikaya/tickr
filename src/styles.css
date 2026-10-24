@@ -812,16 +812,29 @@ body.resizing-sidebar {
 
 .side-tabs {
   display: flex;
-  gap: 2px;
-  padding: 6px 8px 0;
+  gap: 0;
+  padding: 6px 6px 0;
   overflow-x: auto;
   border-bottom: 1px solid var(--border);
   scrollbar-width: none;
 }
 
+/* Tabs past the edge fade out there, so a narrow sidebar shows that the row scrolls. */
+.side-tabs.more-right {
+  mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+}
+
+.side-tabs.more-left {
+  mask-image: linear-gradient(to left, #000 calc(100% - 32px), transparent);
+}
+
+.side-tabs.more-left.more-right {
+  mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent);
+}
+
 .side-tabs button {
   flex: none;
-  padding: 6px 8px;
+  padding: 6px 7px;
   border: 0;
   border-bottom: 2px solid transparent;
   background: none;
@@ -1252,8 +1265,29 @@ body.resizing-sidebar {
 }
 
 #trade {
-  overflow-y: auto;
   font-variant-numeric: tabular-nums;
+}
+
+.side-view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.side-view[hidden] {
+  display: none;
+}
+
+#portfolio,
+#paper {
+  display: block;
+  overflow-y: auto;
+}
+
+#portfolio[hidden],
+#paper[hidden] {
+  display: none;
 }
 
 .pt-account {
@@ -1502,8 +1536,9 @@ body.resizing-sidebar {
   content: 'Nothing yet. Open a chart of something you hold and enter it above.';
 }
 
-.tr-views {
-  padding: 8px 12px 0;
+.side-views {
+  flex: none;
+  padding: 8px 12px 4px;
 }
 
 .pf-pick {

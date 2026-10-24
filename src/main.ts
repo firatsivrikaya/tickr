@@ -1699,9 +1699,26 @@ const dataWindow = lazy(async () => new (await import('./ui/dataWindow')).DataWi
 const dataWindowEl = $('#data-window');
 let dataWindowFrame = 0;
 
+const sideViews: Record<string, (view?: string) => void> = {
+  trade: viewSwitch($('#trade'), 'tickr:trade:view', (view) => {
+    if (view === 'paper') {
+      void paperPanel.use((p) => p.update());
+    } else {
+      void portfolioPanel.use((p) => p.update());
+    }
+  }),
+  chart: viewSwitch($('#chart-tab'), 'tickr:chart-tab:view', (view) => {
+    if (view === 'data') {
+      void dataWindow.use(() => scheduleDataWindow());
+    } else {
+      void objectTree.use(() => refreshObjects());
+    }
+  }),
+};
+
 // Coalesced to one update per frame: the crosshair and live ticks can both ask many times a frame.
 function scheduleDataWindow() {
-  if (dataWindowFrame || !dataWindow.current || dataWindowEl.hidden) {
+  if (dataWindowFrame || !dataWindow.current || dataWindowEl.closest('[hidden]')) {
     return;
   }
   dataWindowFrame = requestAnimationFrame(() => {
@@ -1774,25 +1791,26 @@ const portfolioPanel = lazy(async () => {
   });
 }, loadFailed);
 
-const TRADE_VIEW_KEY = 'tickr:trade:view';
-
-function showTradeView(view = read(TRADE_VIEW_KEY) === 'paper' ? 'paper' : 'portfolio') {
-  write(TRADE_VIEW_KEY, view);
-  for (const b of document.querySelectorAll<HTMLElement>('.tr-views [data-view]')) {
-    b.classList.toggle('active', b.dataset.view === view);
-    b.setAttribute('aria-selected', String(b.dataset.view === view));
+// A sidebar tab that holds two or more panels, showing the one picked last.
+function viewSwitch(root: HTMLElement, key: string, onShow: (view: string) => void) {
+  const buttons = [...root.querySelectorAll<HTMLElement>('.side-views [data-view]')];
+  const views = buttons.map((b) => b.dataset.view!);
+  const show = (view = read<string>(key) ?? views[0]) => {
+    const shown = views.includes(view) ? view : views[0];
+    write(key, shown);
+    for (const b of buttons) {
+      b.classList.toggle('active', b.dataset.view === shown);
+      b.setAttribute('aria-selected', String(b.dataset.view === shown));
+    }
+    for (const panel of root.querySelectorAll<HTMLElement>(':scope > [data-view]')) {
+      panel.hidden = panel.dataset.view !== shown;
+    }
+    onShow(shown);
+  };
+  for (const b of buttons) {
+    b.addEventListener('click', () => show(b.dataset.view));
   }
-  $('#portfolio').hidden = view !== 'portfolio';
-  $('#paper').hidden = view !== 'paper';
-  if (view === 'paper') {
-    void paperPanel.use((p) => p.update());
-  } else {
-    void portfolioPanel.use((p) => p.update());
-  }
-}
-
-for (const b of document.querySelectorAll<HTMLElement>('.tr-views [data-view]')) {
-  b.addEventListener('click', () => showTradeView(b.dataset.view));
+  return show;
 }
 
 const infoPanel = lazy(async () => {
@@ -1882,6 +1900,15 @@ async function sizePosition(pane: Pane, id: string) {
   pane.chart.updateDrawing(id, (x) => (isPosition(x) ? { ...x, account: number(account), risk: number(risk) } : x));
 }
 
+const sideTabs = $('.side-tabs');
+const markTabsOverflow = () => {
+  const { scrollLeft, scrollWidth, clientWidth } = sideTabs;
+  sideTabs.classList.toggle('more-left', scrollLeft > 1);
+  sideTabs.classList.toggle('more-right', scrollLeft + clientWidth < scrollWidth - 1);
+};
+sideTabs.addEventListener('scroll', markTabsOverflow, { passive: true });
+new ResizeObserver(markTabsOverflow).observe(sideTabs);
+
 for (const tab of document.querySelectorAll<HTMLElement>('.side-tabs [data-pane]')) {
   tab.addEventListener('click', () => {
     for (const t of document.querySelectorAll<HTMLElement>('.side-tabs [data-pane]')) {
@@ -1897,15 +1924,8 @@ for (const tab of document.querySelectorAll<HTMLElement>('.side-tabs [data-pane]
     if (tab.dataset.pane === 'screen') {
       void screener.use(() => {});
     }
-    if (tab.dataset.pane === 'objects') {
-      void objectTree.use(() => refreshObjects());
-    }
-    if (tab.dataset.pane === 'data') {
-      void dataWindow.use(() => scheduleDataWindow());
-    }
-    if (tab.dataset.pane === 'trade') {
-      showTradeView();
-    }
+    sideViews[tab.dataset.pane!]?.();
+    tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     if (tab.dataset.pane === 'info') {
       void infoPanel.use((p) => p.update());
     }
@@ -2097,18 +2117,22 @@ function paletteCommands(query: string): Command[] {
       add('Layout', LAYOUTS[layout].label, () => grid.setLayout(layout));
     }
   }
-  const tab = (name: string, pane: string) =>
+  const tab = (name: string, pane: string, view?: string) =>
     add('Show', name, () => {
       sidebar.set(true);
       document.querySelector<HTMLElement>(`.side-tabs [data-pane=${pane}]`)?.click();
+      if (view) {
+        sideViews[pane]?.(view);
+      }
     });
   tab('Watchlist', 'watch');
   tab('Alerts', 'alerts');
   tab('Screener', 'screen');
   add('Show', 'Market heatmap', () => openHeatmap(marketOf(pane.symbol)), undefined, 'crypto stocks perps treemap');
-  tab('Objects on the chart', 'objects');
-  tab('Data window', 'data');
-  tab('Portfolio and paper trading', 'trade');
+  tab('Objects on the chart', 'chart', 'objects');
+  tab('Data window', 'chart', 'data');
+  tab('Portfolio', 'trade', 'portfolio');
+  tab('Paper trading', 'trade', 'paper');
   tab('Symbol info and fundamentals', 'info');
   add('Alerts', 'New alert', () => void createAlert(), 'Alt+A');
   add('Alerts', 'Send alerts to Telegram, Discord, ntfy…', () => alerts.openNotifiers());
