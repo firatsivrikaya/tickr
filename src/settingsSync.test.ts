@@ -117,6 +117,32 @@ describe('settings sync', () => {
     expect(store.current.entries).toEqual({ 'tickr:settings:v2': 's2', 'tickr:layouts:v1': 'l2' });
   });
 
+  it("merges a setting changed on both devices, so an open page's save doesn't undo another device's change", async () => {
+    const chart = (sma50: object) =>
+      JSON.stringify({ theme: 'dark', panes: [{ indicators: [{ uid: 'a', id: 'sma', ...sma50 }, { uid: 'b', id: 'sma' }] }] });
+    const desktop = device({ 'tickr:settings:v2': chart({}) });
+    await desktop.sync.start();
+    const phone = device();
+    await phone.sync.start();
+
+    phone.storage.setItem('tickr:settings:v2', chart({ styles: [{ color: '#ff6d00' }] }));
+    await phone.sync.save();
+    // The desktop page is still open on its older copy, and hides the line.
+    desktop.storage.setItem('tickr:settings:v2', chart({ hidden: true }));
+    await desktop.sync.save();
+
+    const both = chart({ hidden: true, styles: [{ color: '#ff6d00' }] });
+    expect(store.current.entries['tickr:settings:v2']).toBe(both);
+    expect(desktop.prompt).toHaveBeenCalledOnce();
+    // Saving again before reloading still merges onto the copy the page started from.
+    desktop.storage.setItem('tickr:settings:v2', JSON.stringify({ ...JSON.parse(chart({ hidden: true })), theme: 'light' }));
+    await desktop.sync.save();
+    expect(JSON.parse(store.current.entries['tickr:settings:v2'])).toEqual({ ...JSON.parse(both), theme: 'light' });
+
+    await phone.sync.applyAndReload();
+    expect(phone.get('tickr:settings:v2')).toBe(store.current.entries['tickr:settings:v2']);
+  });
+
   it('asks before reloading a page in use, and reloads one in the background on its own', async () => {
     const desktop = device({ 'tickr:settings:v2': 's1' });
     await desktop.sync.start();

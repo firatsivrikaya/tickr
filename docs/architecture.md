@@ -255,8 +255,8 @@ Enforced by measurement; a change that breaks one isn't done.
 - **Data limits:** US data on the free plan is IEX only, and live-streamed for 30 symbols (the rest polled every 2 s).
   Index, commodity and forex trackers are perpetual-futures proxies, not the cash instruments. Every user-facing limit
   (history depth per market and interval, live symbols, request budgets) and its reason is in [limits](limits.md).
-- **Settings sync is last-writer-wins per key**, and one key holds every chart. Two devices editing charts at once keep
-  only the later save; an open tab overwrites another device's change unless reloaded first.
+- **Settings sync applies another device's changes on reload**, not live: the app reads its settings once at start.
+  Saves from a page still on the older copy merge onto it (below), so they don't undo the other device's changes.
 - **Pine coverage:** `request.security` works only on the chart's own symbol. Libraries resolve against the user's
   saved scripts; nothing is fetched.
 - **Untrusted scripts on the server** are bounded by the work limit, not sandboxed. Acceptable because the only
@@ -446,7 +446,12 @@ plugin (`vite.config.ts`).
   current copy, and the device merges and resends. A device's first sync takes the server's copy, so a new device
   doesn't replace a setup with its defaults. Another device's changes are applied only right before a reload, because
   the app reads its settings once at start and would otherwise write its older copy back: a hidden page reloads on its
-  own, a visible one asks. On the same entry, the last writer wins. With auto-save off (per device, `tickr-autosave`),
+  own, a visible one asks. Each device also keeps every entry's text as of its last sync (`tickr-sync-base`, entries up
+  to 256 KB), and an entry changed on both sides is merged three ways (`jsonMerge.ts`): objects field by field, lists
+  of items with a `uid` or `id` by item (additions from both, removals unless the other side edited the item, either
+  side's reordering), other lists by position while their lengths agree. A field changed on both sides to different
+  values takes this device's. A page that hasn't reloaded keeps its base at the version it started from, so its later
+  saves carry only what changed in it. Larger entries and ones that aren't JSON go to the last writer. With auto-save off (per device, `tickr-autosave`),
   changes wait for Save or Ctrl+S: a sync then sends nothing, takes only entries not changed here, and keeps the
   server's fingerprint for the unsent ones so they still count as changed.
 

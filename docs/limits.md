@@ -56,9 +56,10 @@ than fail. They're the reason some things load in the background:
   the server running and a secure (HTTPS) address; on an iPhone, tickr must also be added to the Home Screen, as iOS
   only allows web push for installed apps.
 - **Paper trading:** keeps the last 500 fills.
-- **Settings sync:** each stored setting syncs whole, and the last device to save one wins. Your charts, indicators
-  and panes are one setting, so two devices changing charts at once keep only the later change. A change from another
-  device reaches an open tab when you reload it (tickr offers to); until then that tab saves its own older copy over
-  it.
+- **Settings sync:** a setting changed on two devices at once merges field by field, indicators by their id, so
+  both changes are kept. Only when both changed the very same field (one line's colour to two different colours) does
+  the device saving last win. Drawings with images over 256 KB per symbol aren't merged; the last save wins there. A
+  change from another device shows in an open tab once you reload it (tickr offers to); until then the tab keeps
+  working on its older copy, and what you change there still merges in.
 - **Screens and devices:** no cap on bars or indicators; the performance budgets in `AGENTS.md` are set for 20,000
   loaded bars and 10 indicators on a mid-range laptop, and well past that it depends on the device.

@@ -1,10 +1,13 @@
 import { serverStream } from './data/serverStream';
+import { merge3 } from './jsonMerge';
 import { onWrite } from './storage';
 
 // Keeps the browser's settings (everything under tickr:, as backups hold) the same on every device through tickr's
 // server. Each device remembers a fingerprint of every setting as of its last sync, so it can tell what it changed
-// itself, including through a restore, from what another device changed. Another device's changes take effect on a
-// reload: the app reads its settings once at start, and would otherwise write its older copy back.
+// itself, including through a restore, from what another device changed. It also keeps each setting's text as of
+// that sync, so a setting changed on both sides merges field by field instead of one copy replacing the other.
+// Another device's changes take effect on a reload: the app reads its settings once at start. Until then the
+// app's own saves still merge onto that older copy, so they carry only what was changed here.
 
 const API = '/api/settings';
 const PREFIX = 'tickr:';
@@ -15,6 +18,9 @@ const LOCAL_ONLY = new Set(['tickr:alerts:v1', 'tickr:alert-log:v1', 'tickr:aler
 const SEND_DELAY = 1500;
 // Outside the prefix too: whether this device saves its changes on its own is its own choice.
 const AUTOSAVE_KEY = 'tickr-autosave';
+const BASE_KEY = 'tickr-sync-base';
+// Settings longer than this (drawings with images) aren't kept for merging; changed on both sides, this device's wins.
+const MAX_BASE = 256 * 1024;
 
 interface SyncState {
   // The server's version that the fingerprints describe.
@@ -34,6 +40,14 @@ export interface SyncResult {
 
 const synced = (key: string) => key.startsWith(PREFIX) && !LOCAL_ONLY.has(key);
 
+function mergeText(base: string, local: string, server: string): string | null {
+  try {
+    return JSON.stringify(merge3(JSON.parse(base), JSON.parse(local), JSON.parse(server)));
+  } catch {
+    return null;
+  }
+}
+
 // FNV-1a with the length: enough to notice a changed setting, and cheap on megabytes of drawings.
 export function fingerprint(text: string) {
   let h = 0x811c9dc5;
@@ -46,7 +60,12 @@ export function fingerprint(text: string) {
 // What to send and what to take, given this device's settings, its state at the last sync (none on its first), and
 // the server's entries when they changed since then. On a first sync the server's copy wins, so a new device doesn't
 // replace a setup with its defaults; afterwards each side's changes carry over, this device's winning a tie.
-export function plan(local: Map<string, string>, state: SyncState | null, entries: Record<string, string> | undefined) {
+export function plan(
+  local: Map<string, string>,
+  state: SyncState | null,
+  entries: Record<string, string> | undefined,
+  bases: Record<string, string> = {},
+) {
   const set: Record<string, string> = {};
   const remove: string[] = [];
   const take: Record<string, string | null> = {};
@@ -70,7 +89,16 @@ export function plan(local: Map<string, string>, state: SyncState | null, entrie
   }
   if (entries) {
     for (const [key, value] of Object.entries(entries)) {
-      if (!(key in set) && !remove.includes(key) && local.get(key) !== value) {
+      const base = bases[key];
+      if (key in set && base !== undefined && value !== base && value !== set[key]) {
+        const merged = mergeText(base, set[key], value);
+        if (merged !== null) {
+          set[key] = merged;
+          if (merged !== local.get(key)) {
+            take[key] = merged;
+          }
+        }
+      } else if (!(key in set) && !remove.includes(key) && local.get(key) !== value) {
         take[key] = value;
       }
     }
@@ -221,7 +249,8 @@ export class SettingsSync {
     }
     this.listen();
     const local = this.local();
-    const { set, remove, take } = plan(local, state, server.entries);
+    const bases = this.bases();
+    const { set, remove, take } = plan(local, state, server.entries, bases);
     const changed = Object.keys(set).length + remove.length > 0;
     let version = server.version;
     if (send && changed) {
@@ -267,6 +296,9 @@ export class SettingsSync {
       }
     }
     this.saveState({ version: next, hashes });
+    if (!deferred) {
+      this.saveBases(local, new Set(send ? [] : [...Object.keys(set), ...remove]), server.entries, bases);
+    }
     return { pending: taking };
   }
 
@@ -288,6 +320,34 @@ export class SettingsSync {
     } catch {
       return null;
     }
+  }
+
+  private bases(): Record<string, string> {
+    try {
+      const b = JSON.parse(this.storage.getItem(BASE_KEY) ?? '{}') as Record<string, string>;
+      return b && typeof b === 'object' ? b : {};
+    } catch {
+      return {};
+    }
+  }
+
+  // Each setting as the server now holds it; ones not sent yet keep what the server held before.
+  private saveBases(
+    local: Map<string, string>,
+    unsent: Set<string>,
+    held: Record<string, string> | undefined,
+    old: Record<string, string>,
+  ) {
+    const out: Record<string, string> = {};
+    for (const [key, value] of local) {
+      const base = unsent.has(key) ? (held?.[key] ?? old[key]) : value;
+      if (base !== undefined && base.length <= MAX_BASE) {
+        out[key] = base;
+      }
+    }
+    try {
+      this.storage.setItem(BASE_KEY, JSON.stringify(out));
+    } catch {}
   }
 
   private saveState(state: SyncState) {
