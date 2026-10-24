@@ -9,6 +9,7 @@ import { Frame, PineRuntimeError, Runtime, SOURCE_NAMES } from './runtime.ts';
 import { bucketEnd, bucketOf, parseTimeframe, type Timeframe } from './timeframes.ts';
 import { NA, PALETTE } from './values.ts';
 import { Broker } from './broker.ts';
+import { symbolSeries } from '../indicators/intrabars.ts';
 import { timeframePeriod } from './lib.ts';
 
 export interface PineError {
@@ -358,6 +359,66 @@ function lowerTimeframe(script: ReturnType<typeof parse>, meta: Program, p: Para
   };
 }
 
+const DAY = 86_400_000;
+
+// When a bar of this timeframe closes. Daily and longer bars count in UTC days, so a stock's day (stamped at New York
+// midnight) lines up with a coin's (stamped at UTC midnight).
+function barEnd(frame: Timeframe, time: number) {
+  if (frame.unit === 'M') {
+    const d = new Date(time);
+    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + frame.count, 1);
+  }
+  return frame.ms >= DAY ? Math.floor(time / DAY) * DAY + frame.ms : time + frame.ms;
+}
+
+// A run over another symbol's bars, which the chart fetched for it. As with a higher timeframe, a chart bar reads the
+// value of the other symbol's latest bar to have closed by its own close, so history doesn't repaint; with lookahead
+// it reads the bar its start falls in, and with gaps only the chart bar that bar closes on gets a value.
+function otherSymbol(script: ReturnType<typeof parse>, meta: Program, p: Params, ctx: ComputeContext, symbol: string, key: string, frame: Timeframe) {
+  const run = instance(script, meta, p, { ...ctx, intervalMs: frame.ms });
+  run.rt.symbol = symbol;
+  const chart = parseTimeframe(timeframePeriod(ctx.intervalMs))!;
+  let done = 0;
+  let confirmed: unknown[] = run.rt.secured.slice();
+  let fresh = false;
+  let open: Candle | null = null;
+  let closing = false;
+  let previewed: unknown[] | null = null;
+  let seen = -1;
+  return (call: number, lookahead: boolean, gaps: boolean, step: number, bar: Candle, commit: boolean) => {
+    if (seen !== step) {
+      seen = step;
+      const list = ctx.intrabars?.(key) ?? [];
+      const closes = barEnd(chart, bar.time);
+      fresh = false;
+      while (done < list.length) {
+        const end = barEnd(frame, list[done].time);
+        if (!(end <= bar.time || (commit && end <= closes))) {
+          break;
+        }
+        run.run(list[done], true);
+        done++;
+        fresh = true;
+      }
+      if (fresh) {
+        confirmed = run.rt.secured.slice();
+      }
+      open = done < list.length && list[done].time <= bar.time ? list[done] : null;
+      closing = !!open && barEnd(frame, open.time) <= closes;
+      previewed = null;
+    }
+    // The bar still open is only read with lookahead or on the chart bar it closes on, so it runs on demand, once a step.
+    if (open && (lookahead || closing)) {
+      if (!previewed) {
+        run.run(open, false);
+        previewed = run.rt.secured.slice();
+      }
+      return previewed[call];
+    }
+    return gaps && !fresh ? NA : confirmed[call];
+  };
+}
+
 function createStudy(script: ReturnType<typeof parse>, meta: Program, p: Params, ctx: ComputeContext): PineStudy {
   const main = instance(script, meta, p, ctx, true);
   const { rt, program } = main;
@@ -382,6 +443,18 @@ function createStudy(script: ReturnType<typeof parse>, meta: Program, p: Params,
     }
     return read ? read(call, step, rt.bar, rt.commit).slice() : [];
   };
+  const chartFrame = parseTimeframe(timeframePeriod(ctx.intervalMs));
+  const others = new Map<string, ReturnType<typeof otherSymbol> | null>();
+  rt.otherSymbol = (call, symbol, tf, lookahead, gaps) => {
+    const key = symbolSeries(symbol, tf);
+    let read = others.get(key);
+    if (read === undefined) {
+      const frame = tf === '' ? chartFrame : parseTimeframe(tf);
+      read = frame ? otherSymbol(script, meta, p, ctx, symbol, key, frame) : null;
+      others.set(key, read);
+    }
+    return read ? read(call, lookahead, gaps, step, rt.bar, rt.commit) : NA;
+  };
   const bar: StudyBar = { values: rt.values };
   const study: PineStudy = {
     error: null,
@@ -393,8 +466,9 @@ function createStudy(script: ReturnType<typeof parse>, meta: Program, p: Params,
         tables: rt.drawings.table.items,
       }) as ScriptDrawings,
     ...(rt.broker && { strategy: () => rt.broker!.report() }),
-    // The shorter timeframes the script has asked for, which the chart fetches and hands back through ctx.intrabars.
-    intrabars: () => [...lower.keys()].filter((tf) => lower.get(tf) !== null),
+    // The shorter timeframes and other symbols the script has asked for, which the chart fetches and hands back
+    // through ctx.intrabars.
+    intrabars: () => [...lower.keys(), ...others.keys()].filter((key) => (lower.get(key) ?? others.get(key)) !== null),
     step(c: Candle, commit: boolean) {
       if (study.error) {
         rt.values.fill(NaN);

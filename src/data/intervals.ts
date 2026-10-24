@@ -63,6 +63,18 @@ export function parseInterval(text: string): Interval | null {
 
 export const isInterval = (value: unknown): value is Interval => typeof value === 'string' && parseInterval(value) === value;
 
+// A Pine timeframe ("1S", "5", "60", "1D") as tickr names the interval, or null for one it doesn't have.
+export function pineInterval(tf: string): Interval | null {
+  const m = /^(\d*)([SDWM]?)$/.exec(tf.trim());
+  if (!m) {
+    return null;
+  }
+  const n = Number(m[1] || 1);
+  const unit = m[2];
+  const name = unit === 'S' ? `${n}s` : unit === 'D' ? `${n}d` : unit === 'W' ? `${n}w` : unit === 'M' ? `${n}M` : n % 60 === 0 ? `${n / 60}h` : `${n}m`;
+  return isInterval(name) ? name : null;
+}
+
 export function intervalMs(interval: Interval) {
   const { count, unit } = split(interval);
   return count * UNIT_MS[unit];

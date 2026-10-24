@@ -250,6 +250,10 @@ export class Runtime {
   // On the chart's own run: answers security() calls for higher timeframes.
   higherTimeframe: ((call: number, timeframe: string, lookahead: boolean) => unknown) | null = null;
   lowerTimeframe: ((call: number, timeframe: string) => unknown[]) | null = null;
+  // On the chart's own run: answers security() calls for another symbol, at the chart's timeframe ('') or another.
+  otherSymbol: ((call: number, symbol: string, timeframe: string, lookahead: boolean, gaps: boolean) => unknown) | null = null;
+  // The symbol a run over another symbol's bars stands for, as the script names it; its own requests read it directly.
+  symbol = '';
   // Set on a run over a shorter timeframe's bars, where every request.security_lower_tf() call reads its expression.
   intrabarRun = false;
   // A strategy's broker, on the chart's own run of a strategy() script.

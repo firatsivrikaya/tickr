@@ -118,8 +118,6 @@ Not started and not yet prioritised.
   quotes and bars history all reject `feed=overnight`), so the chart can't draw bars for 8 pm to 4 am. Bars sampled
   from that price every few seconds would miss highs, lows and volume, so this waits for a source with real history.
 
-- **Pine `request.security()` on other symbols:** the largest gap in script support (relative strength against SPY or
-  BTC, ratios, dominance). The feeds can serve any symbol; the engine would fetch and align their bars.
 - **Text, session and other string inputs editable:** they're fixed at the script's default (ICT Killzones' hours).
   Settings hold numbers only, alerts included, so this means text params end to end. Timeframe inputs are menus.
 - **Optional server password** (`TICKR_PASSWORD`, a session cookie per browser): designed, not built, while remote

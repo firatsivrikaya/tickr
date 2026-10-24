@@ -7,8 +7,9 @@ import { chartKey, PAGE_SIZE, type ChartData, type ChartRequest } from './data/c
 import { indexEtf, indexInfo, indexNote, marketDay, marketZone } from './data/indices';
 import type { StocksFeed } from './data/stocks';
 import { parseSymbol } from './data/symbols';
-import { intervalLabel, intervalMs, intervalUnit, isInterval, NEW_YORK_CALENDAR, periodStart, UTC_CALENDAR } from './data/intervals';
-import { mergeIntrabar } from './indicators/intrabars';
+import { intervalLabel, intervalMs, intervalUnit, NEW_YORK_CALENDAR, periodStart, pineInterval, UTC_CALENDAR } from './data/intervals';
+import { mergeIntrabar, parseSeries } from './indicators/intrabars';
+import { resolvePineSymbol } from './data/pineSymbol';
 import { isIntraday } from './data/regularHours';
 import { extendedQuote, type ExtendedQuote } from './data/marketHours';
 import {
@@ -412,17 +413,22 @@ export class Pane {
     void this.watchIntrabars(this.loadToken);
   }
 
-  // Bars of the shorter timeframes the chart's scripts request, back to its first bar (or INTRABAR_PAGES pages) and
-  // then live; live bars arriving while the history loads wait for it.
+  // Bars of the shorter timeframes and other symbols the chart's scripts request, back to its first bar (or
+  // INTRABAR_PAGES pages) and then live; live bars arriving while the history loads wait for it. Another symbol's
+  // come with a page from before the chart too, so what the script computes on them is warmed up.
   private async watchIntrabars(token: number) {
     const first = this.chart.firstCandle();
     const { symbol, interval } = this.settings;
-    const wanted = new Map<string, Interval>();
-    for (const tf of this.chart.wantedIntrabars()) {
-      const shorter = pineInterval(tf);
-      if (shorter && intervalMs(shorter) < intervalMs(interval) && this.host.feed.supportsInterval?.(symbol, shorter) !== false) {
-        wanted.set(tf, shorter);
+    const wanted = new Map<string, { symbol: string; interval: Interval; other: boolean }>();
+    for (const key of this.chart.wantedIntrabars()) {
+      const series = parseSeries(key);
+      const id = series.symbol === null ? symbol : resolvePineSymbol(series.symbol);
+      const iv = series.timeframe === '' ? interval : pineInterval(series.timeframe);
+      const other = series.symbol !== null;
+      if (!id || !iv || (!other && intervalMs(iv) >= intervalMs(interval)) || this.host.feed.supportsInterval?.(id, iv) === false) {
+        continue;
       }
+      wanted.set(key, { symbol: id, interval: iv, other });
     }
     const key = first && wanted.size ? `${symbol}|${interval}|${[...wanted.keys()].sort().join(',')}` : '';
     if (key === this.intrabarsKey) {
@@ -439,21 +445,22 @@ export class Pane {
     const current = () => token === this.loadToken && key === this.intrabarsKey;
     const request = { regularHours: this.regularHours };
     await Promise.all(
-      [...wanted].map(async ([tf, shorter]) => {
+      [...wanted].map(async ([key, series]) => {
         let shown: Candle[] | null = null;
         const early: Candle[] = [];
         stops.push(
-          this.host.feed.subscribeCandles(symbol, shorter, (c) => (shown ? this.chart.updateIntrabar(tf, c) : mergeIntrabar(early, c)), undefined, undefined, request),
+          this.host.feed.subscribeCandles(series.symbol, series.interval, (c) => (shown ? this.chart.updateIntrabar(key, c) : mergeIntrabar(early, c)), undefined, undefined, request),
         );
         const pages: Candle[][] = [];
+        const reach = series.other ? first.time - PAGE_SIZE * intervalMs(series.interval) : first.time;
         let endTime: number | undefined;
         for (let p = 0; p < INTRABAR_PAGES && current(); p++) {
-          const page = await this.host.feed.fetchCandles(symbol, shorter, { ...request, endTime, limit: PAGE_SIZE }).catch(() => null);
+          const page = await this.host.feed.fetchCandles(series.symbol, series.interval, { ...request, endTime, limit: PAGE_SIZE }).catch(() => null);
           if (!page?.length) {
             break;
           }
           pages.unshift(page);
-          if (page[0].time <= first.time) {
+          if (page[0].time <= reach) {
             break;
           }
           endTime = page[0].time - 1;
@@ -461,12 +468,12 @@ export class Pane {
         if (!current()) {
           return;
         }
-        const bars = pages.flat().filter((c) => c.time >= first.time);
+        const bars = pages.flat().filter((c) => c.time >= reach);
         for (const c of early) {
           mergeIntrabar(bars, c);
         }
         shown = bars;
-        this.chart.setIntrabars(tf, bars);
+        this.chart.setIntrabars(key, bars);
       }),
     );
   }
@@ -1117,16 +1124,4 @@ export class Pane {
       el.append(button);
     }
   }
-}
-
-// A Pine timeframe ("1S", "5", "60", "1D") as tickr names the interval, or null for one it doesn't have.
-function pineInterval(tf: string): Interval | null {
-  const m = /^(\d*)([SDWM]?)$/.exec(tf.trim());
-  if (!m) {
-    return null;
-  }
-  const n = Number(m[1] || 1);
-  const unit = m[2];
-  const name = unit === 'S' ? `${n}s` : unit === 'D' ? `${n}d` : unit === 'W' ? `${n}w` : unit === 'M' ? `${n}M` : n % 60 === 0 ? `${n / 60}h` : `${n}m`;
-  return isInterval(name) ? name : null;
 }

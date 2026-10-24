@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { describeAlert, isAlert, seriesTriggered, studyText, type Alert, type AlertStudy } from './alerts';
 import type { Candle, ConnectionState } from './data/types';
 import { StudyAlerts, type BarFeed } from './studyAlerts';
+import { script } from './pine/testkit';
 
 const M = 60_000;
 const T0 = Date.UTC(2026, 9, 18, 12);
@@ -106,6 +107,27 @@ describe('StudyAlerts', () => {
     engine.setAlerts([alert({ active: false })]);
     expect(engine.streamCount).toBe(0);
     expect(unsubscribe).toHaveBeenCalled();
+  });
+
+  it("runs a script that reads another symbol on that symbol's bars, loaded and kept live alongside", async () => {
+    const def = script('//@version=6\nindicator("eth")\nplot(request.security("BINANCE:ETHUSDT", "", close))').def('eth');
+    const btc = [0, 1, 2, 3, 4].map((i) => bar(i, 50));
+    const eth = [100, 101, 102, 103, 106].map((c, i) => bar(i, c));
+    const pushes = new Map<string, (c: Candle) => void>();
+    const feed: BarFeed = {
+      fetchCandles: vi.fn(async (symbol: string) => (symbol === 'BINANCE:ETHUSDT' ? eth : btc)),
+      subscribeCandles: vi.fn((symbol: string, _iv, onCandle) => {
+        pushes.set(symbol, onCandle);
+        return () => {};
+      }),
+    };
+    const fired: number[] = [];
+    const engine = new StudyAlerts(feed, { onFire: (_a, _p, _n, value) => fired.push(value), resolve: () => def, now: () => T0 });
+    engine.setAlerts([alert({}, { id: 'script:eth', value: 105 })]);
+    await vi.waitFor(() => expect(pushes.has('BINANCE:BTCUSDT')).toBe(true));
+    expect(pushes.has('BINANCE:ETHUSDT')).toBe(true);
+    pushes.get('BINANCE:BTCUSDT')!(bar(5, 50));
+    expect(fired).toEqual([106]);
   });
 
   it('shares one stream between alerts on the same symbol and interval', async () => {

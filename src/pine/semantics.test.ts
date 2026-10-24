@@ -738,9 +738,7 @@ describe('errors', () => {
   it('point at unsupported features', () => {
     expect(at(`${V5}x = request.dividends("AAPL")`)[0]).toEqual([3, 5, expect.stringContaining('request.dividends() isn’t supported')]);
     const r = compile(`${V5}x = request.security(syminfo.tickerid, "D", close)\nplot(x)`);
-    expect(r.ok && r.script.warnings.map((w) => w.message)).toEqual([
-      'Only this chart’s symbol can be requested, on its own or a higher timeframe; anything else gives na',
-    ]);
+    expect(r.ok && r.script.warnings).toEqual([]);
     expect(at(`${V5}if close > 0\n    plot(close)`)[0]).toEqual([4, 5, 'plot() can only be called in the global scope']);
   });
 

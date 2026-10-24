@@ -1,7 +1,9 @@
 import { REPEAT_COOLDOWN_MS, seriesTriggered, type Alert, type AlertStudy } from '../shared/alerts.ts';
-import { intervalMs } from './data/intervals.ts';
+import { intervalMs, pineInterval } from './data/intervals.ts';
 import { marketDay } from './data/indices.ts';
+import { resolvePineSymbol } from './data/pineSymbol.ts';
 import type { Candle, ConnectionState, DataFeed } from './data/types.ts';
+import { mergeIntrabar, parseSeries } from './indicators/intrabars.ts';
 import { indicatorById, type IndicatorDef, type Study } from './indicators/registry.ts';
 
 export type BarFeed = Pick<DataFeed, 'fetchCandles' | 'subscribeCandles'>;
@@ -42,6 +44,9 @@ class Stream {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private token = 0;
   private closed = false;
+  // Bars of the shorter timeframes and other symbols the scripts read, by their series key, kept up to date live.
+  private readonly series = new Map<string, Candle[]>();
+  private readonly stopSeries: (() => void)[] = [];
 
   readonly symbol: string;
   private readonly study: AlertStudy;
@@ -83,6 +88,35 @@ class Stream {
     this.token++;
     clearTimeout(this.timer);
     this.unsubscribe();
+    for (const stop of this.stopSeries) {
+      stop();
+    }
+  }
+
+  // Loads the series the scripts asked for while seeding that aren't loaded yet; true when any were.
+  private async loadSeries(wanted: string[]) {
+    const missing = wanted.filter((key) => !this.series.has(key));
+    for (const key of missing) {
+      this.series.set(key, []);
+    }
+    await Promise.all(
+      missing.map(async (key) => {
+        const named = parseSeries(key);
+        const symbol = named.symbol === null ? this.symbol : resolvePineSymbol(named.symbol);
+        const interval = named.timeframe === '' ? this.study.interval : pineInterval(named.timeframe);
+        if (!symbol || !interval) {
+          return;
+        }
+        const request = { regularHours: this.regularHours };
+        const bars = await this.feed.fetchCandles(symbol, interval, { ...request, limit: SEED_BARS }).catch(() => [] as Candle[]);
+        const list = this.series.get(key)!;
+        for (const c of bars) {
+          mergeIntrabar(list, c);
+        }
+        this.stopSeries.push(this.feed.subscribeCandles(symbol, interval, (c) => mergeIntrabar(list, c), undefined, undefined, request));
+      }),
+    );
+    return missing.length > 0;
   }
 
   private get regularHours() {
@@ -111,8 +145,10 @@ class Stream {
     const ctx = {
       intervalMs: intervalMs(interval),
       sessionOf: marketDay(this.symbol),
+      intrabars: (key: string) => this.series.get(key) ?? null,
     };
     this.instances.clear();
+    const wanted: string[] = [];
     for (const a of this.alerts) {
       const s = a.study!;
       const key = studyKey(s);
@@ -128,6 +164,17 @@ class Stream {
       inst.tip = inst.study.step(candles[candles.length - 1], false).values.slice();
       inst.prevTip = inst.tip;
       this.instances.set(key, inst);
+      wanted.push(...(def.intrabars ?? []), ...(inst.study.intrabars?.() ?? []));
+    }
+    // A script reading other series runs again once they're here, so its history is computed on them.
+    if (await this.loadSeries(wanted)) {
+      if (token === this.token && !this.closed) {
+        void this.start();
+      }
+      return;
+    }
+    if (token !== this.token || this.closed) {
+      return;
     }
     const n = candles.length;
     this.close = { prev: candles[n - 3]?.close ?? NaN, now: candles[n - 2].close, tipPrev: candles[n - 1].close, tip: candles[n - 1].close };

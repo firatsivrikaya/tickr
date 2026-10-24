@@ -257,7 +257,8 @@ Enforced by measurement; a change that breaks one isn't done.
   (history depth per market and interval, live symbols, request budgets) and its reason is in [limits](limits.md).
 - **Settings sync applies another device's changes on reload**, not live: the app reads its settings once at start.
   Saves from a page still on the older copy merge onto it (below), so they don't undo the other device's changes.
-- **Pine coverage:** `request.security` works only on the chart's own symbol. Libraries resolve against the user's
+- **Pine coverage:** `request.security` reads other symbols only where tickr has a market for them
+  (`data/pineSymbol.ts`), and `request.security_lower_tf` only the chart's own. Libraries resolve against the user's
   saved scripts; nothing is fetched.
 - **Untrusted scripts on the server** are bounded by the work limit, not sandboxed. Acceptable because the only
   script author is the user.
@@ -375,10 +376,20 @@ Pine v4–v6 scripts compile to closures over a frame of slots. No `eval`, no Tr
 | Lex | `lexer.ts` | Indentation into indent/dedent tokens; line continuation |
 | Parse | `parser.ts` → `ast.ts` | Statements, expressions, types, enums, methods, `import`; `export` is skipped |
 | Link | `link.ts` | Appended library sources (`//@tickr-library Name`) are parsed and merged under `alias::name`; the script's `alias.x` references are rewritten to them; locals keep shadowing |
-| Compile | `compile.ts` | Scopes and slots, history depths, user functions per call site, method dispatch by receiver kind, `request.security` on the chart's symbol, plots → `IndicatorDef` |
+| Compile | `compile.ts` | Scopes and slots, history depths, user functions per call site, method dispatch by receiver kind, `request.security` on the chart's symbol or another, plots → `IndicatorDef` |
 | Run | `runtime.ts` | `Frame` slots with `var` save and restore, history rings; arrays, maps, matrices and objects are copy-on-write during previews (a journal undoes them), with a work limit of 1,000,000 steps per bar |
 | Library | `lib.ts`, `ta.ts`, `matrix.ts`, `drawings.ts`, `strategy.ts`, `broker.ts`, `zones.ts` | `math`, `str`, `color`, `array`, `map`, `matrix`, `ta` (backed by the indicator kernels), drawings and tables, strategies with a broker that fills orders the way TradingView assumes |
 | Host | `scriptHost.ts`, `worker.ts` | Message protocol between the page and the worker |
+
+**Other series.** A `request.security` call on another symbol, or `request.security_lower_tf` on a shorter
+timeframe, runs a second instance of the script over that series' bars and reads the call's value from it. A longer
+timeframe of the chart's own symbol is built from the chart's bars. Anything else is fetched by name: the script
+reports series keys (`"5"`, `"AMEX:SPY|"`, `"BINANCE:ETHUSDT|D"`) through `Study.intrabars()`, the pane resolves
+the symbol (`data/pineSymbol.ts`), fetches its history back to the chart's first bar plus a page of warm-up, streams it
+live, and hands it back through `ComputeContext.intrabars` (into the worker as transferred buffers). A chart bar reads
+the other symbol's latest bar to have closed by its own close, so history doesn't repaint; lookahead and
+`barmerge.gaps_on` behave as on TradingView. Daily and longer bars are matched by UTC day, so a stock's day lines up with
+a coin's. The alert service does the same with the last 1,000 bars of each series.
 
 **Libraries.** A library is a script the user saved whose declaration is `library("Name")`. `ScriptLibrary`
 (`src/scripts.ts`) appends the sources of the libraries a script imports to that script's source. The bundled

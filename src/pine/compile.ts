@@ -1651,7 +1651,7 @@ class Compiler {
     }
     const ns = name.includes('.') ? name.slice(0, name.indexOf('.')) : '';
     if (ns === 'request' || ns === 'ticker') {
-      return fail(`${name}() isn’t supported; only request.security() on this chart is`, e.pos);
+      return fail(`${name}() isn’t supported; request.security() and request.security_lower_tf() are`, e.pos);
     }
     if (ns === 'polyline' || ns === 'linefill' || (ns === 'chart' && !FUNCTIONS[name])) {
       this.warn(`${ns}.* isn’t drawn yet; those calls are ignored`, e.pos);
@@ -2076,10 +2076,10 @@ class Compiler {
     if (!symbol || !timeframe || !expression) {
       return fail('security() needs a symbol, a timeframe and an expression', e.pos);
     }
-    this.warn('Only this chart’s symbol can be requested, on its own or a higher timeframe; anything else gives na', e.pos);
     const read = exprs[2];
     const price = read?.kind === 'ident' && HEIKIN_ASHI_PRICES.has(read.name) ? read.name : null;
     const lookahead = this.constString(fns[4], '') === 'barmerge.lookahead_on';
+    const gaps = this.constString(fns[3], '') === 'barmerge.gaps_on';
     const site = scope.layout.sites++;
     const call = this.program.securities++;
     const { rt } = this;
@@ -2101,10 +2101,17 @@ class Compiler {
     };
     return (f) => {
       const tf = timeframe(f);
-      const sym = symbol(f);
+      let sym = symbol(f);
+      if (rt.symbol !== '' && sym === rt.symbol) {
+        sym = '';
+      }
       const chartSymbol = isNa(sym) || sym === '' || sym === HEIKIN_ASHI;
       if (!chartSymbol) {
-        return NA;
+        const text = toText(sym);
+        if (text.startsWith(HEIKIN_ASHI) || !rt.otherSymbol) {
+          return NA;
+        }
+        return rt.otherSymbol(call, text, own(tf) ? '' : toText(tf), lookahead, gaps);
       }
       if (!own(tf)) {
         return rt.higherTimeframe ? rt.higherTimeframe(call, toText(tf), lookahead) : NA;
