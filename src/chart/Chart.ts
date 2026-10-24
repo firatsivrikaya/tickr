@@ -116,6 +116,10 @@ const FOOTPRINT_MAX_SPACING = 240;
 const FOOTPRINT_SPACING = 90;
 const DEFAULT_SPACING = 6;
 // Room under the candles: clear of the volume bars (the bottom 18%) when they show, as on TradingView.
+// An indicator pane's legend row: 4 px down, about 20 tall (28 opened on a phone). Lines stay below it rather than
+// running through its text.
+const LEGEND_ROW_ROOM = 26;
+const LEGEND_ROW_ROOM_COMPACT = 34;
 const MARGIN_OVER_VOLUME = 0.22;
 const MARGIN_BOTTOM = 0.1;
 const COLLAPSED_SUB_H = 24;
@@ -1752,6 +1756,7 @@ export class Chart {
     for (const [k, s] of this.subs.entries()) {
       s.scale.top = top;
       s.scale.height = heights[k];
+      s.scale.clearTop = compact ? LEGEND_ROW_ROOM_COMPACT : LEGEND_ROW_ROOM;
       top += s.scale.height;
     }
   }

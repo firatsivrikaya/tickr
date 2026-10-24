@@ -55,6 +55,8 @@ export class PriceScale {
   auto = true;
   mode: ScaleMode = 'linear';
   base = 1;
+  // Pixels kept clear at the top whatever the margin, where an indicator pane's legend row sits.
+  clearTop = 0;
 
   constructor(
     private marginTop = 0.08,
@@ -98,9 +100,10 @@ export class PriceScale {
       ulo -= pad;
       uhi += pad;
     }
-    const span = (uhi - ulo) / (1 - this.marginTop - this.marginBottom);
+    const top = this.height > 0 ? Math.max(this.marginTop, Math.min(0.5, this.clearTop / this.height)) : this.marginTop;
+    const span = (uhi - ulo) / (1 - top - this.marginBottom);
     this.min = this.fromUnit(ulo - span * this.marginBottom);
-    this.max = this.fromUnit(uhi + span * this.marginTop);
+    this.max = this.fromUnit(uhi + span * top);
   }
 
   scale(factor: number) {
