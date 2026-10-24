@@ -117,9 +117,11 @@ export class CompositeFeed implements AppFeed {
     const settled = await Promise.allSettled(markets.map((m) => this.feeds[m].searchSymbols(query)));
     const found = settled.flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
     const q = query.trim().toUpperCase();
-    // An index is what people mean when its name matches ("nasdaq", "s&p"), ahead of every stock or fund named after it.
+    // An index is what people mean when its name matches ("nasdaq", "s&p"), ahead of every stock or fund named after it,
+    // and when a stock shares its ticker: GOLD is the metal before Barrick Gold (NYSE:GOLD).
+    const exact = (s: SymbolInfo) => s.ticker === q || s.alias === q;
     const rank = (s: SymbolInfo) =>
-      s.ticker === q || s.alias === q ? 0 : s.market === 'index' ? 1 : s.ticker.startsWith(q) ? 2 : 3;
+      exact(s) ? (s.market === 'index' ? 0 : 1) : s.market === 'index' ? 2 : s.ticker.startsWith(q) ? 3 : 4;
     return {
       results: found.sort((a, b) => rank(a) - rank(b)),
       markets,

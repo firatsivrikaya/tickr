@@ -1,10 +1,13 @@
 import { periodStart, UTC_CALENDAR } from './intervals.ts';
-import { evaluate, parseFormula, spreadId, spreadOf, type Node, type Spread } from './spreadFormula.ts';
+import { evaluate, formatFormula, parseFormula, spreadId, spreadOf, type Node, type Spread } from './spreadFormula.ts';
 import { parseSymbol, SPREAD_EXCHANGE, type SymbolInfo } from './symbols.ts';
 import { FeedError, type Candle, type CandleRequest, type ConnectionState, type DataFeed, type Interval, type Ticker } from './types.ts';
 
 // The bar each leg's candle falls in. Markets stamp the same period differently (a stock's day starts at midnight New
 // York time, a crypto day at midnight UTC), so legs are matched by period rather than exact time.
+// Readings of an ambiguous formula listed at most.
+const MAX_READINGS = 8;
+
 const periodKey = (time: number, interval: Interval) => periodStart(time, interval, UTC_CALENDAR);
 
 function combine(root: Node, parts: readonly Candle[], time: number): Candle | null {
@@ -180,7 +183,8 @@ export class SpreadFeed implements DataFeed {
     });
   }
 
-  // A query with an operator becomes a formula; each bare ticker is resolved the way a search for it alone would be.
+  // A query with an operator becomes a formula. A bare ticker more than one market lists (GOLD: the metal, and Barrick
+  // Gold's stock) gives one result per reading, those keeping to one kind of market first, so the choice is the user's.
   async searchSymbols(query: string): Promise<SymbolInfo[]> {
     if (!/[-+*/()]/.test(query)) {
       return [];
@@ -189,22 +193,35 @@ export class SpreadFeed implements DataFeed {
     if (!spread) {
       return [];
     }
-    const resolved = await Promise.all(
-      spread.legs.map(async (leg) => {
+    const readings = await Promise.all(
+      spread.legs.map(async (leg): Promise<SymbolInfo[]> => {
         if (leg.includes(':')) {
-          return leg;
+          return [{ id: leg, ...parseSymbol(leg) }];
         }
         const found = (await this.legsFeed().searchSymbols?.(leg).catch(() => [])) ?? [];
         const plain = found.filter((s) => s.market !== 'spread');
-        return (plain.find((s) => s.ticker === leg || s.alias === leg) ?? plain[0])?.id ?? null;
+        const exact = plain.filter((s) => s.ticker === leg || s.alias === leg);
+        return exact.length ? exact : plain.slice(0, 1);
       }),
     );
-    if (resolved.some((id) => !id)) {
+    if (readings.some((r) => r.length === 0)) {
       return [];
     }
-    const qualified: Spread = { legs: resolved as string[], root: spread.root };
-    const id = spreadId(qualified);
-    const { ticker } = parseSymbol(id);
-    return [{ id, ticker, exchange: SPREAD_EXCHANGE, market: 'spread', name: 'Formula of symbols' }];
+    let combos: SymbolInfo[][] = [[]];
+    for (const options of readings) {
+      combos = combos.flatMap((c) => options.map((o) => [...c, o])).slice(0, MAX_READINGS);
+    }
+    const mixed = (c: SymbolInfo[]) => new Set(c.map((l) => l.market)).size;
+    combos.sort((a, b) => mixed(a) - mixed(b));
+    const many = combos.length > 1;
+    return combos.map((legs) => {
+      const id = spreadId({ legs: legs.map((l) => l.id), root: spread.root });
+      const describe = (leg: string) => {
+        const info = legs.find((l) => l.id === leg)!;
+        return `${info.name?.split(' · ')[0] ?? info.ticker} (${info.exchange})`;
+      };
+      const name = many ? formatFormula({ legs: legs.map((l) => l.id), root: spread.root }, describe) : 'Formula of symbols';
+      return { id, ticker: parseSymbol(id).ticker, exchange: SPREAD_EXCHANGE, market: 'spread', name };
+    });
   }
 }

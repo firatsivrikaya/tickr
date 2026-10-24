@@ -109,4 +109,19 @@ describe('the formula feed', () => {
     ]);
     expect(await feed.searchSymbols('btc')).toEqual([]);
   });
+
+  it('offers each reading of a ticker more than one market lists, one kind of market first', async () => {
+    const found: Record<string, SymbolInfo[]> = {
+      GOLD: [
+        { id: 'NYSE:GOLD', ticker: 'GOLD', exchange: 'NYSE', market: 'us', name: 'Barrick Gold' },
+        { id: 'INDEX:GOLD', ticker: 'GOLD', exchange: 'INDEX', market: 'index', name: 'Gold · live perp' },
+      ],
+      SILVER: [{ id: 'INDEX:SILVER', ticker: 'SILVER', exchange: 'INDEX', market: 'index', name: 'Silver · live perp' }],
+    };
+    const metals = new SpreadFeed(() => ({ ...legs, searchSymbols: async (q: string) => found[q] ?? [] }));
+    expect((await metals.searchSymbols('gold/silver')).map((s) => [s.id, s.name])).toEqual([
+      ['SPREAD:INDEX:GOLD/INDEX:SILVER', 'Gold (INDEX)/Silver (INDEX)'],
+      ['SPREAD:NYSE:GOLD/INDEX:SILVER', 'Barrick Gold (NYSE)/Silver (INDEX)'],
+    ]);
+  });
 });
