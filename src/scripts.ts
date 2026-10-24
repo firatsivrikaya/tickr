@@ -43,14 +43,35 @@ export class ScriptLibrary {
 
   private ready: Promise<void> | null = null;
   loaded = false;
+  // Settles once every script is registered, after ensure() has registered the ones asked for first (`early`).
+  all: Promise<void> = new Promise(() => {});
+  early: ReadonlySet<string> = new Set();
 
   // Loads the Pine engine and the bundled scripts, and registers every script as an indicator. Kept out of startup
-  // (they are bigger than the rest of the app together), so it runs only once something needs a script.
-  ensure() {
+  // (they are bigger than the rest of the app together), so it runs only once something needs a script. The scripts
+  // the charts show (`first`, by indicator id) are registered before it settles; the rest follow. Each compiles in a
+  // task of its own, since compiling all 40-odd at once froze the page for ~200 ms on a slow phone.
+  ensure(first: ReadonlySet<string> = new Set()) {
     return (this.ready ??= (async () => {
+      this.early = first;
       this.bundled = (await import('./pine/bundled.ts')).BUNDLED_SCRIPTS;
-      await Promise.all([...this.scripts.map((s) => this.register(s)), ...this.bundled.map((b) => this.registerBundled(b))]);
-      this.loaded = true;
+      const tasks = [
+        ...this.scripts.map((s) => ({ id: scriptIndicatorId(s.id), run: () => this.register(s) })),
+        ...this.bundled.map((b) => ({ id: scriptIndicatorId(b.id), run: () => this.registerBundled(b) })),
+      ];
+      const yieldThen = async (t: (typeof tasks)[number]) => {
+        await new Promise((r) => setTimeout(r));
+        await t.run();
+      };
+      for (const t of tasks.filter((t) => first.has(t.id))) {
+        await yieldThen(t);
+      }
+      this.all = (async () => {
+        for (const t of tasks.filter((t) => !first.has(t.id))) {
+          await yieldThen(t);
+        }
+        this.loaded = true;
+      })();
     })().catch((e: unknown) => {
       this.ready = null;
       throw e;
@@ -72,6 +93,7 @@ export class ScriptLibrary {
 
   async sourceByHash(hash: string) {
     await this.ensure();
+    await this.all;
     return [...this.runnable.values(), ...this.bundled.map((s) => s.source)].find((s) => hashScript(s) === hash);
   }
 

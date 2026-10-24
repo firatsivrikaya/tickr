@@ -178,6 +178,7 @@ const host: PaneHost = {
   },
   onLoaded: (pane) => {
     pane.chart.setTradeLines(tradeLines(pane.symbol));
+    scheduleSaveCharts();
     if (pane !== active()) {
       return;
     }
@@ -957,11 +958,17 @@ let scriptsLoading: Promise<void> | null = null;
 
 // Charts showing a script draw it once the engine is in; until then the script's place in the legend stays empty.
 function loadScripts() {
+  const shown = new Set(grid.panes.flatMap((p) => p.settings.indicators.map((i) => i.id)).filter((id) => id.startsWith('script:')));
   return (scriptsLoading ??= scripts
-    .ensure()
+    .ensure(shown)
     .then(() => {
       rebuildScriptIndicators();
-      indicators.current?.refresh();
+      void scripts.all.then(() => {
+        if (grid.panes.some((p) => p.settings.indicators.some((i) => i.id.startsWith('script:') && !scripts.early.has(i.id)))) {
+          rebuildScriptIndicators();
+        }
+        indicators.current?.refresh();
+      });
     })
     .catch(() => {
       scriptsLoading = null;
@@ -1938,7 +1945,12 @@ const createAlert = (price = active().chart.lastCandle()?.close) => alerts.creat
 
 const saveOpenCharts = () => void chartData.save(grid.panes.map((p) => p.openChart()).filter((c) => c !== null));
 // Storage writes started while a page unloads are dropped, so a reload or closed tab finds what was saved while the
-// page was still open: every little while, and when it goes into the background.
+// page was still open: soon after a chart loads, every little while, and when it goes into the background.
+let saveChartsTimer: ReturnType<typeof setTimeout> | undefined;
+function scheduleSaveCharts() {
+  clearTimeout(saveChartsTimer);
+  saveChartsTimer = setTimeout(saveOpenCharts, 1000);
+}
 setInterval(saveOpenCharts, SAVE_CHARTS_MS);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') {
