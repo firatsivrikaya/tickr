@@ -61,7 +61,8 @@ describe('index symbols', () => {
     expect(indexFred('INDEX:US10Y')).toBe('DGS10');
     expect(indexPerp('INDEX:US10Y')).toBe('para:10Y');
     expect(indexFred('INDEX:NDX')).toBe('NASDAQ100');
-    expect(indexFred('INDEX:BRENT')).toBeNull();
+    expect(indexFred('INDEX:BRENT')).toBe('DCOILBRENTEU');
+    expect(indexFred('INDEX:GOLD')).toBeNull();
   });
 
   it('include economic series from FRED', () => {

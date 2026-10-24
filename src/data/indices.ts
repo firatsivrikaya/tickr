@@ -6,8 +6,8 @@ import { newYorkDay, utcDay } from './sessions.ts';
 
 // Markets tickr charts without a data licence for them, so none of these is the official price. Most follow a
 // perpetual contract on Hyperliquid that tracks the market around the clock; some scale an ETF by the fraction of the
-// index one share is designed to hold; the main indices and rates add the Federal Reserve's daily history (FRED) from
-// before their perp listed.
+// index one share is designed to hold; most add the Federal Reserve's daily history (FRED) from before their perp
+// listed, in the same units as the perp.
 export interface IndexInfo {
   ticker: string;
   alias: string;
@@ -55,20 +55,20 @@ export const INDICES: readonly IndexInfo[] = [
   { ...perp('index', 'SPX', 'S&P 500', 'xyz:SP500', ['spx500'], 'US500'), fred: 'SP500' },
   { ticker: 'DJI', alias: 'US30', name: 'Dow Jones Industrial Average', kind: 'index', etf: { symbol: 'ARCA:DIA', scale: 100 } },
   { ticker: 'RUT', alias: 'US2000', name: 'Russell 2000', kind: 'index', etf: { symbol: 'ARCA:IWM', scale: 10 } },
-  perp('index', 'N225', 'Nikkei 225', 'xyz:JP225', undefined, 'JP225'),
+  { ...perp('index', 'N225', 'Nikkei 225', 'xyz:JP225', undefined, 'JP225'), fred: 'NIKKEI225' },
   perp('index', 'KS200', 'KOSPI 200', 'xyz:KR200', ['kospi', 'korea'], 'KR200'),
-  perp('commodity', 'BRENT', 'Brent crude oil', 'xyz:BRENTOIL', ['ukoil', 'oil', 'petrol', 'crude']),
-  perp('commodity', 'WTI', 'WTI crude oil', 'xyz:CL', ['usoil', 'oil', 'petrol', 'crude']),
-  perp('commodity', 'HEATOIL', 'Heating oil', 'xyz:HO', ['diesel', 'ulsd']),
-  perp('commodity', 'NATGAS', 'Natural gas', 'xyz:NATGAS', ['gas', 'ngas']),
+  { ...perp('commodity', 'BRENT', 'Brent crude oil', 'xyz:BRENTOIL', ['ukoil', 'oil', 'petrol', 'crude']), fred: 'DCOILBRENTEU' },
+  { ...perp('commodity', 'WTI', 'WTI crude oil', 'xyz:CL', ['usoil', 'oil', 'petrol', 'crude']), fred: 'DCOILWTICO' },
+  { ...perp('commodity', 'HEATOIL', 'Heating oil', 'xyz:HO', ['diesel', 'ulsd']), fred: 'DHOILNYH' },
+  { ...perp('commodity', 'NATGAS', 'Natural gas', 'xyz:NATGAS', ['gas', 'ngas']), fred: 'DHHNGSP' },
   perp('commodity', 'GOLD', 'Gold', 'xyz:GOLD', ['xauusd', 'xau', 'altin']),
   perp('commodity', 'SILVER', 'Silver', 'xyz:SILVER', ['xagusd', 'xag', 'gumus']),
   perp('commodity', 'PLATINUM', 'Platinum', 'xyz:PLATINUM', ['xptusd', 'xpt', 'platin']),
   perp('commodity', 'PALLADIUM', 'Palladium', 'xyz:PALLADIUM', ['xpdusd', 'xpd']),
   perp('commodity', 'COPPER', 'Copper', 'xyz:COPPER', ['bakir']),
-  perp('forex', 'EURUSD', 'Euro / US dollar', 'xyz:EUR', ['eur', 'euro', 'fx', 'forex']),
-  perp('forex', 'GBPUSD', 'British pound / US dollar', 'xyz:GBP', ['gbp', 'cable', 'sterling', 'fx', 'forex']),
-  perp('forex', 'USDJPY', 'US dollar / Japanese yen', 'xyz:JPY', ['jpy', 'yen', 'fx', 'forex']),
+  { ...perp('forex', 'EURUSD', 'Euro / US dollar', 'xyz:EUR', ['eur', 'euro', 'fx', 'forex']), fred: 'DEXUSEU' },
+  { ...perp('forex', 'GBPUSD', 'British pound / US dollar', 'xyz:GBP', ['gbp', 'cable', 'sterling', 'fx', 'forex']), fred: 'DEXUSUK' },
+  { ...perp('forex', 'USDJPY', 'US dollar / Japanese yen', 'xyz:JPY', ['jpy', 'yen', 'fx', 'forex']), fred: 'DEXJPUS' },
   rate(2, 'US02Y', 'para:2Y', 'DGS2'),
   rate(10, 'US10Y', 'para:10Y', 'DGS10', ['tnx']),
   rate(30, 'US30Y', 'para:30Y', 'DGS30'),

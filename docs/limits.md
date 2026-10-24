@@ -10,9 +10,9 @@ Checked against the live sources on 2026-10-23.
 |---|---|---|---|
 | Crypto (Binance spot and perps) | All | The pair's listing (BTCUSDT: August 2017) | Binance serves its full history; the chart loads 1,000 bars at a time as you scroll back. |
 | US stocks and ETFs (Alpaca) | All, including 1m | January 2016, or the listing if later | Alpaca's free plan has nothing older. A stock listed recently has only its own history: the NASA ETF started trading on 2026-03-31, so a 200-day average can't draw until early 2027 (TradingView is no different). |
-| Nasdaq 100, S&P 500, US 2/10/30-year yields | 1D and up | Nasdaq 100: 1986. S&P 500: the last 10 years. Yields: decades | The perpetual's own bars are spliced onto the Federal Reserve's (FRED) daily closes from before it listed. FRED publishes one value per day, so those older bars have no real high, low or volume. |
+| Nasdaq 100, S&P 500, Nikkei 225, oil, heating oil, natural gas, EUR/USD, GBP/USD, USD/JPY, US 2/10/30-year yields | 1D and up | Decades (Nikkei 1949, oil 1986, euro 1999), except the S&P 500: the last 10 years | The perpetual's own bars are spliced onto the Federal Reserve's (FRED) daily closes from before it listed. FRED publishes one value per day, so those older bars have no real high, low or volume. |
 | | Intraday | 1m ≈ 3.5 days, 15m ≈ 7 weeks, 1h ≈ 7 months | Hyperliquid keeps only the latest 5,000 candles per interval, and there is no free intraday source for the indices themselves. |
-| Other perp-based markets (Nikkei, KOSPI, commodities, forex) | 1D and up | The perp's listing (gold: December 2025) | No free daily history to put in front of them yet. |
+| Other perp-based markets (KOSPI, gold, silver, platinum, palladium, copper) | 1D and up | The perp's listing (gold: December 2025) | FRED has no free daily series for them (it dropped gold in 2022; copper is monthly, per tonne). |
 | | Intraday | As above, the latest 5,000 candles | Hyperliquid. |
 | Dow, Russell 2000 | All | January 2016 | Drawn from the DIA and IWM ETFs, scaled by 100 and 10, so they follow the ETF (fees, dividends, tracking) rather than the index to the point. |
 | US economic series (CPI, unemployment, M2…) | 1D or 1M | Decades | FRED; monthly series chart on monthly bars only. |
