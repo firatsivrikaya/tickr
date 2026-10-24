@@ -71,4 +71,20 @@ describe('request.security on another symbol', () => {
     }
     expect(live.series[0].values).toEqual(full.series[0].values);
   });
+
+  it('reads a shorter timeframe of another symbol, and its one bar per chart bar at the same timeframe', () => {
+    const quarters = Array.from({ length: 48 * 4 }, (_, q) => bar(q * HOUR / 4, 1000 + q));
+    const def = script(`${V6}v = request.security_lower_tf("SPY", "15", close)
+w = request.security_lower_tf("SPY", "", close)
+plot(v.size())
+plot(v.size() > 0 ? v.last() : na)
+plot(w.size())`).def('o');
+    const hours = spyHours.filter((b) => b.time !== 2 * HOUR);
+    const runner = run(def, chart, {}, ctx({ 'SPY|15': quarters, 'SPY|': hours }));
+    const [size, last, same] = runner.series.map((s) => s.values);
+    expect(size.slice(0, 3)).toEqual([4, 4, 4]);
+    expect(last.slice(0, 3)).toEqual([1003, 1007, 1011]);
+    expect(same.slice(0, 4)).toEqual([1, 1, 0, 1]);
+    expect(runner.intrabars.sort()).toEqual(['SPY|', 'SPY|15']);
+  });
 });

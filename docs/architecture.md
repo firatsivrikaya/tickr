@@ -257,8 +257,8 @@ Enforced by measurement; a change that breaks one isn't done.
   (history depth per market and interval, live symbols, request budgets) and its reason is in [limits](limits.md).
 - **Settings sync applies another device's changes on reload**, not live: the app reads its settings once at start.
   Saves from a page still on the older copy merge onto it (below), so they don't undo the other device's changes.
-- **Pine coverage:** `request.security` reads other symbols only where tickr has a market for them
-  (`data/pineSymbol.ts`), and `request.security_lower_tf` only the chart's own. Libraries resolve against the user's
+- **Pine coverage:** `request.security` and `request.security_lower_tf` read other symbols and formulas only where
+  tickr has a market for them (`data/pineSymbol.ts`). Libraries resolve against the user's
   saved scripts; nothing is fetched.
 - **Untrusted scripts on the server** are bounded by the work limit, not sandboxed. Acceptable because the only
   script author is the user.

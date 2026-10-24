@@ -319,9 +319,10 @@ function higherTimeframe(script: ReturnType<typeof parse>, meta: Program, p: Par
 
 // A run on a shorter timeframe, over the bars the chart fetched for it. Each chart bar reads the values its own
 // intrabars gave, in order; closed intrabars run once, and a forming last one is previewed like the chart's tip.
-function lowerTimeframe(script: ReturnType<typeof parse>, meta: Program, p: Params, ctx: ComputeContext, tf: string, frame: Timeframe) {
+function lowerTimeframe(script: ReturnType<typeof parse>, meta: Program, p: Params, ctx: ComputeContext, key: string, symbol: string, frame: Timeframe) {
   const run = instance(script, meta, p, { ...ctx, intervalMs: frame.ms });
   run.rt.intrabarRun = true;
+  run.rt.symbol = symbol;
   const chart = parseTimeframe(timeframePeriod(ctx.intervalMs))!;
   let done = 0;
   let bucket = NaN;
@@ -335,7 +336,7 @@ function lowerTimeframe(script: ReturnType<typeof parse>, meta: Program, p: Para
   return (call: number, step: number, bar: Candle, commit: boolean) => {
     if (seen !== step) {
       seen = step;
-      const list = ctx.intrabars?.(tf) ?? [];
+      const list = ctx.intrabars?.(key) ?? [];
       const b = bucketOf(chart, bar.time, ctx);
       if (b !== bucket) {
         bucket = b;
@@ -434,12 +435,13 @@ function createStudy(script: ReturnType<typeof parse>, meta: Program, p: Params,
     return read ? read(call, lookahead, step, rt.bar, rt.commit) : NA;
   };
   const lower = new Map<string, ReturnType<typeof lowerTimeframe> | null>();
-  rt.lowerTimeframe = (call, tf) => {
-    let read = lower.get(tf);
+  rt.lowerTimeframe = (call, tf, symbol) => {
+    const key = symbol ? symbolSeries(symbol, tf) : tf;
+    let read = lower.get(key);
     if (read === undefined) {
       const frame = parseTimeframe(tf);
-      read = frame && frame.ms < ctx.intervalMs ? lowerTimeframe(script, meta, p, ctx, tf, frame) : null;
-      lower.set(tf, read);
+      read = frame && frame.ms < ctx.intervalMs ? lowerTimeframe(script, meta, p, ctx, key, symbol, frame) : null;
+      lower.set(key, read);
     }
     return read ? read(call, step, rt.bar, rt.commit).slice() : [];
   };

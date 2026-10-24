@@ -2132,28 +2132,37 @@ class Compiler {
     }
     const held = exprs[1]?.kind === 'ident' ? scope.lookup(exprs[1].name) : undefined;
     const fixed = this.constArg(timeframe) ?? this.inputDefaults.get(timeframe) ?? (held?.kind === 'slot' ? held.inputDefault : undefined);
-    if (typeof fixed === 'string' && parseTimeframe(fixed)) {
+    const named = this.constArg(symbol);
+    if (typeof fixed === 'string' && parseTimeframe(fixed) && !(typeof named === 'string' && named !== '')) {
       this.program.intrabars.add(fixed);
     }
     const tuple = this.tupleLength(exprs[2], scope);
     const call = this.program.securities++;
     const { rt } = this;
     const empty = () => (tuple ? Array.from({ length: tuple }, () => new PineArray(rt, [])) : new PineArray(rt, []));
+    const wrap = (value: unknown) =>
+      tuple ? (value as unknown[]).map((v) => new PineArray(rt, [v])) : new PineArray(rt, [value]);
     return (f) => {
-      const sym = symbol(f);
-      if (!(isNa(sym) || sym === '')) {
-        return empty();
+      let sym = symbol(f);
+      if (rt.symbol !== '' && sym === rt.symbol) {
+        sym = '';
       }
+      const other = isNa(sym) || sym === '' ? '' : toText(sym);
       // On the shorter timeframe's own run the timeframe isn't asked again: a script that picks it from the chart's
       // would pick another there.
       const tf = rt.intrabarRun ? '' : toText(timeframe(f));
       const frame = tf === '' ? null : parseTimeframe(tf);
+      if (other && (!frame || frame.ms >= rt.ctx.intervalMs)) {
+        // Another symbol at the chart's timeframe or a longer one: its one value for the chart bar, as an array.
+        const value = rt.otherSymbol ? rt.otherSymbol(call, other, '', false, true) : NA;
+        return isNa(value) ? empty() : wrap(value);
+      }
       if (!frame || frame.ms >= rt.ctx.intervalMs) {
         const value = expression(f);
         rt.secured[call] = value;
-        return tuple ? (value as unknown[]).map((v) => new PineArray(rt, [v])) : new PineArray(rt, [value]);
+        return wrap(value);
       }
-      const values = rt.lowerTimeframe ? rt.lowerTimeframe(call, tf) : [];
+      const values = rt.lowerTimeframe ? rt.lowerTimeframe(call, tf, other) : [];
       // A tuple of values per intrabar comes back as a tuple of arrays, one per element.
       return tuple ? Array.from({ length: tuple }, (_, k) => new PineArray(rt, values.map((v) => (v as unknown[])[k]))) : new PineArray(rt, values);
     };

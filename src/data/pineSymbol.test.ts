@@ -23,10 +23,16 @@ describe('resolvePineSymbol', () => {
     expect(resolvePineSymbol('US100')).toBe('INDEX:NDX');
   });
 
+  it('turns a formula into a spread of the symbols it names', () => {
+    expect(resolvePineSymbol('BINANCE:BTCUSDT/BINANCE:ETHUSDT')).toBe('SPREAD:BINANCE:BTCUSDT/BINANCE:ETHUSDT');
+    expect(resolvePineSymbol('NASDAQ:QQQ / AMEX:SPY')).toBe('SPREAD:NASDAQ:QQQ/AMEX:SPY');
+    expect(resolvePineSymbol('TVC:GOLD*2-TVC:SILVER')).toBe('SPREAD:INDEX:GOLD*2-INDEX:SILVER');
+  });
+
   it('gives null for what tickr has no data for', () => {
     expect(resolvePineSymbol('TVC:NOPE')).toBeNull();
     expect(resolvePineSymbol('LSE:VOD')).toBeNull();
-    expect(resolvePineSymbol('BINANCE:BTCUSDT/BINANCE:ETHUSDT')).toBeNull();
+    expect(resolvePineSymbol('LSE:VOD/AMEX:SPY')).toBeNull();
     expect(resolvePineSymbol('')).toBeNull();
   });
 });

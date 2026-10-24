@@ -50,9 +50,9 @@ than fail. They're the reason some things load in the background:
 ## Features
 
 - **Pine scripts:** a script can look back up to 5,000 bars (`close[5000]`) and hold arrays of up to 100,000 items.
-  `request.security()` reads other symbols when tickr has data for them (US stocks, Binance, the indices and macro
-  series); others, such as London or Tokyo stocks, give na. Shorter timeframes (`request.security_lower_tf()`) read
-  only the chart's symbol, and load up to 20 pages of bars. Alerts on a script that reads other series load the last
+  `request.security()` and `request.security_lower_tf()` read other symbols, and formulas over them, when tickr has
+  data for them (US stocks, Binance, the indices and macro series); others, such as London or Tokyo stocks, give na.
+  Shorter timeframes load up to 20 pages of bars. Alerts on a script that reads other series load the last
   1,000 bars of each.
 - **Alerts:** no limit on how many. The log keeps the last 100 firings. Notifications with the browser closed need
   the server running and a secure (HTTPS) address; on an iPhone, tickr must also be added to the Home Screen, as iOS
