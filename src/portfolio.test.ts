@@ -103,6 +103,9 @@ describe('portfolio', () => {
     expect(points.map((p) => p.value)).toEqual([1_100, 1_200, 1_200 + 1_100, 700 + 900, 700 + 900]);
     expect(points.map((p) => p.invested)).toEqual([1_000, 1_000, 2_000, 2_000 - 650, 1_350]);
     expect(points[0].t).toBe(D0);
+    expect(points[2].flows).toEqual([{ symbol: 'BINANCE:BTCUSDT', side: 'buy', amount: 1_000 }]);
+    expect(points[3].flows).toEqual([{ symbol: 'NASDAQ:AAPL', side: 'sell', amount: 650 }]);
+    expect(points[1].flows).toBeUndefined();
     expect(history([], closes)).toEqual([]);
   });
 });

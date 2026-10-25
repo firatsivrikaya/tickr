@@ -1732,20 +1732,39 @@ body.resizing-sidebar {
   border-top: 2px solid;
 }
 
+.pf-marks {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  margin-left: 8px;
+}
+
+.pf-mark {
+  width: 9px;
+  height: 9px;
+}
+
 .pf-key.dashed {
   border-top-style: dashed;
 }
 
 .pf-readout {
-  /* One fixed line, so pointing at the chart never moves it. */
-  height: 18px;
+  /* Two fixed lines, so pointing at the chart never moves it. */
+  display: flex;
+  flex-direction: column;
+  height: 36px;
   margin: 6px 0 2px;
-  overflow: hidden;
   line-height: 18px;
+}
+
+.pf-readout span {
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--muted);
-  font-size: 12px;
+}
+
+.pf-readout b {
+  font-weight: 600;
 }
 
 .pf-readout strong {

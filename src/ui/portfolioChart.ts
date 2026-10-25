@@ -1,6 +1,7 @@
 import { FONT_FAMILY } from '../chart/fonts';
 import { darkTheme, lightTheme, type Theme } from '../chart/theme';
-import type { HistoryPoint } from '../portfolio';
+import { tickerOf } from '../data/symbols';
+import type { Flow, HistoryPoint } from '../portfolio';
 import { money, signedMoney, tone } from './money';
 
 export type Range = '1M' | '3M' | 'YTD' | '1Y' | 'All' | 'Custom';
@@ -43,6 +44,9 @@ export function rangeStart(range: Range, now: number) {
 // Dollars as the axis shows them, every label in one unit, the one its largest value calls for: whole dollars below
 // ten thousand, then thousands ("$12.5K"), then millions; with as many decimals as the step needs.
 function axisMoney(v: number, step: number, largest: number) {
+  if (Math.abs(v) < step / 1e6) {
+    return '$0';
+  }
   const sign = v < 0 ? '−' : '';
   const [unit, suffix] = largest >= 1e6 ? [1e6, 'M'] : largest >= 1e4 ? [1e3, 'K'] : [1, ''];
   const decimals = Math.max(0, Math.min(2, Math.ceil(-Math.log10(step / unit) - 1e-9)));
@@ -105,6 +109,26 @@ const readoutDate = (t: number) => {
   const year = new Date(t).getUTCFullYear() !== new Date().getUTCFullYear();
   return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC', ...(year ? { year: 'numeric' } : {}) });
 };
+
+// A day's trades in words: "Sold SMH $2,423.57", or by side when there are several ("Bought 3 · $5,120.40").
+function flowsText(flows: Flow[]) {
+  const parts: string[] = [];
+  for (const side of ['buy', 'sell'] as const) {
+    const these = flows.filter((f) => f.side === side);
+    if (!these.length) {
+      continue;
+    }
+    const verb = side === 'buy' ? 'Bought' : 'Sold';
+    const total = these.reduce((n, f) => n + f.amount, 0);
+    const names = [...new Set(these.map((f) => tickerOf(f.symbol)))];
+    parts.push(`${verb} ${names.length <= 2 ? names.join(', ') : names.length} ${dollars(total)}`);
+  }
+  return parts.join(' · ');
+}
+
+// Whole dollars, for the readout's second line, which has to fit a phone: "−$3,516".
+const dollars = (v: number) => `${v < 0 ? '−' : ''}$${Math.round(Math.abs(v)).toLocaleString('en-US')}`;
+const signedDollars = (v: number) => (Math.round(v) > 0 ? `+${dollars(v)}` : dollars(v));
 
 const withAlpha = (hex: string, alpha: number) => {
   const n = parseInt(hex.slice(1, 7), 16);
@@ -287,7 +311,10 @@ export class PortfolioChart {
   private renderLegend(theme: Theme) {
     const key = (color: string, dashed: boolean) => `<span class="pf-key${dashed ? ' dashed' : ''}" style="border-color: ${color}"></span>`;
     const dashed = this.mode === 'gain' ? 'Break-even' : 'Put in';
-    this.legend.innerHTML = `${key(theme.up, false)}In profit${key(theme.down, false)}In loss${key(theme.textMuted, true)}${dashed}`;
+    const mark = (up: boolean) =>
+      `<svg class="pf-mark" viewBox="0 0 10 10" aria-hidden="true"><path d="${up ? 'M5 1.5 9 8H1z' : 'M5 8.5 9 2H1z'}" fill="${theme.text}"/></svg>`;
+    const marks = this.mode === 'value' ? `<span class="pf-marks">${mark(true)}${mark(false)}Trades</span>` : '';
+    this.legend.innerHTML = `${key(theme.up, false)}In profit${key(theme.down, false)}In loss${key(theme.textMuted, true)}${dashed}${marks}`;
   }
 
   private drawGrid(ctx: CanvasRenderingContext2D, l: Layout, theme: Theme) {
@@ -387,10 +414,39 @@ export class PortfolioChart {
       ctx.stroke();
     }
     ctx.lineCap = 'butt';
+    this.drawFlowMarks(ctx, l, theme);
     if (points.length === 1) {
       ctx.fillStyle = points[0].value >= points[0].invested ? theme.up : theme.down;
       ctx.beginPath();
       ctx.arc(this.x(0, l), this.y(points[0].value, l), 3, 0, 2 * Math.PI);
+      ctx.fill();
+    }
+  }
+
+  // Where money moved, on the put-in line at the step it made: ▲ for a day that put money in, ▼ for one that took it
+  // out. Neutral in colour, so green and red keep meaning profit and loss.
+  private drawFlowMarks(ctx: CanvasRenderingContext2D, l: Layout, theme: Theme) {
+    const size = 4.5;
+    for (const [i, p] of this.points.entries()) {
+      if (!p.flows) {
+        continue;
+      }
+      const net = p.flows.reduce((n, f) => n + (f.side === 'buy' ? f.amount : -f.amount), 0);
+      const x = this.x(i, l);
+      const y = this.y(p.invested, l);
+      const dir = net >= 0 ? -1 : 1;
+      const triangle = (r: number) => {
+        ctx.beginPath();
+        ctx.moveTo(x, y + dir * r);
+        ctx.lineTo(x - r, y - dir * r * 0.75);
+        ctx.lineTo(x + r, y - dir * r * 0.75);
+        ctx.closePath();
+      };
+      triangle(size + 1.5);
+      ctx.fillStyle = theme.background;
+      ctx.fill();
+      triangle(size);
+      ctx.fillStyle = theme.text;
       ctx.fill();
     }
   }
@@ -507,35 +563,51 @@ export class PortfolioChart {
     ctx.fillText(label, left + width / 2, l.bottom + 3 + (FONT_SIZE + 6) / 2 + 0.5);
   }
 
-  // The day under the pointer, or else where the range ends: what it's worth against the money put in, or what it
-  // earned over the range.
+  // Two lines, always both, so the chart below never moves. The first says where the portfolio stood: its value
+  // against the money put in, and the profit between them. The second says what moved it: the market, as the change
+  // in profit, apart from the money the trades put in or took out.
   private renderReadout() {
     const { points } = this;
     if (points.length === 0) {
-      this.readout.textContent = '';
+      this.readout.innerHTML = '';
       return;
     }
+    const line = (first: string, second: string) => `<span>${first}</span><span>${second}</span>`;
+    const market = (v: number) => `Market <b class="${tone(v)}">${signedDollars(v)}</b>`;
+    const profit = (p: HistoryPoint) => p.value - p.invested;
     if (this.hover >= 0) {
       const p = points[this.hover];
-      const gain = p.value - p.invested;
-      this.readout.innerHTML =
+      const before = points[this.hover - 1];
+      const moved = before ? profit(p) - profit(before) : 0;
+      const stood =
         this.mode === 'gain'
-          ? `<span>${readoutDate(p.t)}</span> <span>earned</span> <strong class="${tone(gain)}">${signedMoney(gain)}</strong>`
-          : `<span>${readoutDate(p.t)}</span> <strong>${money(p.value)}</strong> ` +
-            `<span>put in ${money(p.invested)}</span> <span class="${tone(gain)}">${signedMoney(gain)}</span>`;
+          ? `${readoutDate(p.t)} · profit <strong class="${tone(profit(p))}">${signedMoney(profit(p))}</strong>`
+          : `${readoutDate(p.t)} · <strong>${money(p.value)}</strong> · put in ${money(p.invested)} · ` +
+            `<b class="${tone(profit(p))}">${signedMoney(profit(p))}</b>`;
+      this.readout.innerHTML = line(stood, `${market(moved)} · ${p.flows ? flowsText(p.flows) : 'no trades'}`);
       return;
     }
     const b = points[points.length - 1];
-    const result = this.result();
+    let into = 0;
+    let out = 0;
+    for (const p of points.slice(1)) {
+      for (const f of p.flows ?? []) {
+        if (f.side === 'buy') {
+          into += f.amount;
+        } else {
+          out += f.amount;
+        }
+      }
+    }
     const over = this.period
       ? `${readoutDate(this.period.from)} – ${readoutDate(this.period.to)}`
       : this.range === 'All'
-        ? 'all time'
+        ? 'All time'
         : this.range;
-    this.readout.innerHTML =
-      this.mode === 'value'
-        ? `<strong>${money(b.value)}</strong> <span>put in ${money(b.invested)}</span> ` +
-          `<span class="${tone(result)}">${signedMoney(result)} ${over}</span>`
-        : `<span>Earned over ${over}</span> <strong class="${tone(result)}">${signedMoney(result)}</strong>`;
+    const stood =
+      this.mode === 'gain'
+        ? `Profit now <strong class="${tone(profit(b))}">${signedMoney(profit(b))}</strong>`
+        : `<strong>${money(b.value)}</strong> · put in ${money(b.invested)} · <b class="${tone(profit(b))}">${signedMoney(profit(b))}</b>`;
+    this.readout.innerHTML = line(stood, `${over}: ${market(this.result())} · in ${dollars(into)} · out ${dollars(out)}`);
   }
 }

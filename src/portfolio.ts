@@ -61,6 +61,14 @@ export interface HistoryPoint {
   t: number;
   value: number;
   invested: number;
+  // The day's trades as money moved: what each purchase took in, fees included, and what each sale paid out.
+  flows?: Flow[];
+}
+
+export interface Flow {
+  symbol: string;
+  side: Trade['side'];
+  amount: number;
 }
 
 const KEY = 'tickr:portfolio:trades:v1';
@@ -250,12 +258,15 @@ export function history(trades: Trade[], closes: Map<string, Candle[]>, now = Da
   const out: HistoryPoint[] = [];
   for (let day = first; day <= last; day++) {
     const end = (day + 1) * DAY;
+    const flows: Flow[] = [];
     for (; next < sorted.length && sorted[next].time < end; next++) {
       const t = sorted[next];
       const held = qty.get(t.symbol) ?? 0;
       const moved = t.side === 'buy' ? t.qty : Math.min(t.qty, held);
       qty.set(t.symbol, held + (t.side === 'buy' ? moved : -moved));
-      invested += t.side === 'buy' ? moved * t.price + (t.fee ?? 0) : -(moved * t.price - (t.fee ?? 0));
+      const amount = t.side === 'buy' ? moved * t.price + (t.fee ?? 0) : moved * t.price - (t.fee ?? 0);
+      invested += t.side === 'buy' ? amount : -amount;
+      flows.push({ symbol: t.symbol, side: t.side, amount });
       price.set(t.symbol, t.price);
     }
     let value = 0;
@@ -269,7 +280,7 @@ export function history(trades: Trade[], closes: Map<string, Candle[]>, now = Da
       at.set(symbol, i);
       value += q * (price.get(symbol) ?? 0);
     }
-    out.push({ t: day * DAY, value, invested });
+    out.push({ t: day * DAY, value, invested, ...(flows.length ? { flows } : {}) });
   }
   return out;
 }
