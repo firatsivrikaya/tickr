@@ -18,7 +18,7 @@ import {
 import { read, write } from '../storage';
 import { DatePicker, isoDate } from './datePicker';
 import { escapeHtml } from './html';
-import { money, qtyText, signedMoney, tone } from './money';
+import { money, parseDecimal, qtyText, signedMoney, tone } from './money';
 import { PortfolioChart, RANGES, type Range } from './portfolioChart';
 
 export interface PortfolioPanelOptions {
@@ -63,6 +63,7 @@ export class PortfolioPanel {
   private suggestions: SymbolInfo[] = [];
   private searchTimer = 0;
   private historyKey = '';
+  private readonly loadingCloses = new Set<string>();
   private unwatch = () => {};
   private watchKey = '';
   private frame = 0;
@@ -99,8 +100,8 @@ export class PortfolioPanel {
           <button type="button" data-side="sell" role="radio">Sold</button>
         </div>
         <div class="pt-fields">
-          <label>Quantity<input name="qty" type="number" min="0" step="any" inputmode="decimal" autocomplete="off" /></label>
-          <label>Price<input name="price" type="number" min="0" step="any" inputmode="decimal" autocomplete="off" /></label>
+          <label>Quantity<input name="qty" type="text" inputmode="decimal" autocomplete="off" /></label>
+          <label>Price<input name="price" type="text" inputmode="decimal" autocomplete="off" /></label>
           <div class="pt-field">Date<span class="pf-date"></span></div>
         </div>
         <p class="pt-cost"></p>
@@ -309,13 +310,53 @@ export class PortfolioPanel {
     return t > Date.now() ? null : t;
   }
 
-  // The trade typed in, with an empty price taken as the current one.
+  // The price an empty field stands for: the current one for a trade today, that day's close for an earlier day.
+  private defaultPrice(symbol: string): number | undefined {
+    const day = this.date.value;
+    if (!day || day === dateInput(Date.now())) {
+      return this.quote(symbol)?.price;
+    }
+    return this.closeOn(symbol, day);
+  }
+
+  // The close on a day, or the last one before it (a weekend or holiday); fetched when not yet held.
+  private closeOn(symbol: string, day: string): number | undefined {
+    const [y, m, d] = day.split('-').map(Number);
+    const target = Date.UTC(y, m - 1, d) / DAY;
+    const days = Math.min(MAX_DAYS, Math.ceil(Date.now() / DAY - target) + 7);
+    const held = this.closes.get(symbol);
+    if (!held || held.days < days) {
+      if (!this.loadingCloses.has(symbol)) {
+        this.loadingCloses.add(symbol);
+        void this.opts
+          .daily(symbol, days)
+          .then((bars) => this.closes.set(symbol, { at: Date.now(), days, bars }))
+          .catch(() => {})
+          .finally(() => {
+            this.loadingCloses.delete(symbol);
+            this.update();
+          });
+      }
+      return undefined;
+    }
+    let close: number | undefined;
+    for (const bar of held.bars) {
+      if (Math.floor(bar.time / DAY) > target) {
+        break;
+      }
+      close = bar.close;
+    }
+    return close;
+  }
+
+  // The trade typed in, with an empty price taken as the default one. A field that isn't a number gives no trade,
+  // rather than another price standing in for it.
   private entered(symbol: string): { qty: number; price: number; time: number } | null {
-    const qty = Number(this.field('qty').value);
-    const typed = this.field('price').value;
-    const at = typed === '' ? this.quote(symbol)?.price : Number(typed);
+    const qty = parseDecimal(this.field('qty').value);
+    const typed = this.field('price').value.trim();
+    const at = typed === '' ? this.defaultPrice(symbol) : parseDecimal(typed);
     const time = this.enteredTime();
-    if (!(qty > 0) || !Number.isFinite(qty) || at === undefined || !(at >= 0) || !Number.isFinite(at) || time === null) {
+    if (!(qty > 0) || at === undefined || !(at >= 0) || !Number.isFinite(at) || time === null) {
       return null;
     }
     return { qty, price: at, time };
@@ -332,7 +373,8 @@ export class PortfolioPanel {
       input.value = ticker;
     }
     this.root.querySelector('.pt-last')!.textContent = last === undefined ? '' : price(last);
-    this.field('price').placeholder = last === undefined ? '' : String(last);
+    const fallback = this.defaultPrice(symbol);
+    this.field('price').placeholder = fallback === undefined ? '' : String(fallback);
     for (const b of this.root.querySelectorAll<HTMLButtonElement>('[data-side]')) {
       const on = b.dataset.side === this.side;
       b.classList.toggle('active', on);
@@ -362,6 +404,21 @@ export class PortfolioPanel {
     const holding = held ? `You hold ${qtyText(held.qty)} @ ${price(held.cost)}.` : 'Not in your portfolio yet.';
     if (this.date.value && this.enteredTime() === null) {
       return 'The date can’t be in the future.';
+    }
+    const qtyTyped = this.field('qty').value.trim();
+    const priceText = this.field('price').value.trim();
+    if (qtyTyped && !(parseDecimal(qtyTyped) > 0)) {
+      return 'The quantity isn’t a number.';
+    }
+    if (priceText && !Number.isFinite(parseDecimal(priceText))) {
+      return 'The price isn’t a number.';
+    }
+    const past = this.date.value !== dateInput(Date.now());
+    if (!priceText && past && qtyTyped) {
+      const close = this.defaultPrice(symbol);
+      if (close === undefined) {
+        return 'Looking up that day’s close… or type the price you paid.';
+      }
     }
     if (!trade) {
       return holding;
