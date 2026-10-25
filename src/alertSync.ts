@@ -69,6 +69,9 @@ export class AlertSync {
   // Alerts this tab created, changed, fired or deleted while evaluating alone.
   private readonly touched = new Set<string>();
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
+  private connecting: Promise<void> | null = null;
+  // Alerts that triggered while the tab asks whether the server is back.
+  private readonly held = new Set<string>();
 
   constructor(
     private readonly feed: DataFeed,
@@ -80,8 +83,14 @@ export class AlertSync {
     return this.connect();
   }
 
-  private async connect() {
+  private connect() {
+    clearTimeout(this.retryTimer);
     this.retryTimer = undefined;
+    this.connecting ??= this.tryServer().finally(() => (this.connecting = null));
+    return this.connecting;
+  }
+
+  private async tryServer() {
     const res = await fetch(API, { cache: 'no-store' }).catch(() => null);
     const snapshot = res?.ok ? ((await res.json().catch(() => null)) as Snapshot | null) : null;
     if (snapshot && Array.isArray(snapshot.alerts)) {
@@ -280,7 +289,26 @@ export class AlertSync {
     return alertLevel(alert, now, this.clocks.clockFor(alert, now) ?? CONTINUOUS);
   }
 
+  // While the server is expected back, the tab asks it first: if it answers, it evaluates from then on and fires
+  // this alert itself, so the two never both fire.
   private fireLocally(alert: Alert, price: number, now: number, level: number) {
+    if (this.retryTimer === undefined && !this.connecting) {
+      return this.fireNow(alert, price, now, level);
+    }
+    if (this.held.has(alert.id)) {
+      return;
+    }
+    this.held.add(alert.id);
+    void this.connect().then(() => {
+      this.held.delete(alert.id);
+      const current = this.alerts.find((a) => a.id === alert.id && a.active);
+      if (this.mode === 'local' && current && current.fired === alert.fired) {
+        this.fireNow(current, price, now, level);
+      }
+    });
+  }
+
+  private fireNow(alert: Alert, price: number, now: number, level: number) {
     const fired = fireAlert(alert, price, now, tickerOf(alert.symbol), format, level);
     this.log = [fired.event, ...this.log].slice(0, ALERT_LOG_LIMIT);
     this.set(this.alerts.map((a) => (a.id === alert.id ? fired.alert : a)));

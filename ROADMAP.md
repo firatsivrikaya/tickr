@@ -137,8 +137,5 @@ Not started and not yet prioritised.
 Small follow-ups found along the way.
 
 - **Ranked S/R (Zeiierman)** takes ~2 s for 20,000 bars in the script worker; it was asked for, so it stays.
-- **Alert handover window:** for up to 5 s after the server returns, a tab that evaluated alone and the server can
-  both fire.
-
 - **Idle Binance connection:** the shared connection closes after a minute with no streams, which can still make
   Chrome log "Ping received after close" once. It only happens with no chart or watchlist on crypto.

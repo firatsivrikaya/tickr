@@ -77,12 +77,13 @@ function fakeBars(history: Candle[]) {
   return { bars, push: (c: Candle) => push(c) };
 }
 
-function service(dataDir = tempDir(), bars?: BarFeed) {
+function service(dataDir = tempDir(), bars?: BarFeed, handoverMs = 0) {
   const sources: Record<string, FakeSource> = {};
   let notified = 0;
   const s = new AlertService({
     bars,
     dataDir,
+    handoverMs,
     sources: {
       crypto: (onPrice) => (sources.crypto = new FakeSource(onPrice)),
       us: (onPrice) => (sources.us = new FakeSource(onPrice)),
@@ -167,6 +168,24 @@ describe('AlertService', () => {
     expect(JSON.parse(readFileSync(join(dataDir, 'alerts.json'), 'utf8'))[0].active).toBe(false);
     const reloaded = service(dataDir).s.snapshot();
     expect(reloaded.log[0].alertId).toBe('a1');
+  });
+
+  it('holds firings just after a start for a returning tab, firing those the tab did not', () => {
+    vi.useFakeTimers();
+    try {
+      const { s, sources, notified } = service(tempDir(), undefined, 10_000);
+      s.replace([alert({ id: 'a' }), alert({ id: 'b' })]);
+      sources.crypto.emit('BINANCE:BTCUSDT', 99);
+      sources.crypto.emit('BINANCE:BTCUSDT', 101);
+      expect(notified()).toBe(0);
+      // The tab fired "a" while the server was down and hands it over; "b" it never saw.
+      s.replace([alert({ id: 'a', active: false, fired: 1 }), alert({ id: 'b' })]);
+      vi.advanceTimersByTime(10_000);
+      expect(notified()).toBe(1);
+      expect(s.snapshot().log.map((e) => e.alertId)).toEqual(['b']);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('prices formula alerts from their legs in every market', () => {

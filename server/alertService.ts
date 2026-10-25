@@ -21,6 +21,9 @@ export type AlertBroadcast = (event: 'alerts' | 'fired' | 'log' | 'values', data
 
 const NO_BARS: BarFeed = { fetchCandles: () => Promise.resolve([]), subscribeCandles: () => () => {} };
 const VALUES_MS = 5000;
+// A tab that evaluated alerts while the server was down retries every 5 s and then hands over what it fired. Firings
+// in the first seconds after a start wait for that, so an alert the tab already fired doesn't fire twice.
+const HANDOVER_MS = 10_000;
 
 export interface AlertServiceOptions {
   dataDir: string;
@@ -28,6 +31,7 @@ export interface AlertServiceOptions {
   notify?: (event: AlertEvent) => Promise<unknown>;
   sessions?: SessionLoader;
   bars?: BarFeed;
+  handoverMs?: number;
 }
 
 export type { SessionLoader };
@@ -50,8 +54,12 @@ export class AlertService {
   private readonly studies: StudyAlerts;
   private readonly scripts: ScriptStore;
   private valuesTimer: ReturnType<typeof setInterval> | undefined;
+  private readonly held = new Map<string, { alert: Alert; price: number; now: number; level: number }>();
+  private handover: ReturnType<typeof setTimeout> | undefined;
 
   constructor(options: AlertServiceOptions) {
+    const handoverMs = options.handoverMs ?? HANDOVER_MS;
+    this.handover = handoverMs > 0 ? setTimeout(() => this.release(), handoverMs) : undefined;
     this.alertsFile = new JsonFile(join(options.dataDir, 'alerts.json'));
     this.logFile = new JsonFile(join(options.dataDir, 'alert-log.json'));
     this.alerts = this.alertsFile.read([]);
@@ -165,11 +173,30 @@ export class AlertService {
     }
     this.studies.close();
     clearInterval(this.valuesTimer);
+    clearTimeout(this.handover);
+  }
+
+  // Fires what triggered during the handover, unless a tab has since handed the alert over as fired or changed.
+  private release() {
+    this.handover = undefined;
+    for (const { alert, price, now, level } of this.held.values()) {
+      const current = this.alerts.find((a) => a.id === alert.id);
+      if (current?.fired === alert.fired) {
+        this.fire(alert, price, now, level);
+      }
+    }
+    this.held.clear();
   }
 
   private fire(stale: Alert, price: number, now: number, level: number) {
     const alert = this.alerts.find((a) => a.id === stale.id && a.active);
     if (!alert) {
+      return;
+    }
+    if (this.handover !== undefined) {
+      if (!this.held.has(alert.id)) {
+        this.held.set(alert.id, { alert, price, now, level });
+      }
       return;
     }
     const fired = fireAlert(alert, price, now, tickerOf(alert.symbol), (p) => formatPrice(p, pricePrecision(p)), level);

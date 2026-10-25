@@ -249,8 +249,10 @@ Enforced by measurement; a change that breaks one isn't done.
 
 - **No authentication.** Safe only on loopback, a tailnet, or behind an authenticating proxy (see above). An optional
   password (`TICKR_PASSWORD`, a session cookie per browser) was designed but not built while access is tailnet-only.
-- **Alert handover window:** for up to 5 s after the server returns, a tab that evaluated alone and the server can
-  both fire. Firings the tab logged while alone stay in that tab's log only.
+- **Alert handover:** a tab evaluating alone asks the server before it fires, and leaves the firing to it if it
+  answers; for 10 s after a start the server holds its firings, dropping any a returning tab hands over as already
+  fired. A tab in the background long enough for the browser to slow its timers can miss that window. Firings the
+  tab logged while alone stay in that tab's log only.
 - **Single process:** no horizontal scaling or failover. In-memory state and upstream connections are per process.
 - **Data limits:** US data on the free plan is IEX only, and live-streamed for 30 symbols (the rest polled every 2 s).
   Index, commodity and forex trackers are perpetual-futures proxies, not the cash instruments. Every user-facing limit

@@ -20,10 +20,13 @@ let storage: Map<string, string>;
 let server: { up: boolean; status?: number; alerts: Alert[] };
 let puts: Alert[][];
 let subscribed: string[][];
+let tick: (price: number) => void;
+let fires: number;
 
 const feed = {
-  subscribeTickers: (symbols: string[]) => {
+  subscribeTickers: (symbols: string[], onTick: (t: { symbol: string; price: number }) => void) => {
     subscribed.push(symbols);
+    tick = (price) => onTick({ symbol: 'BINANCE:BTCUSDT', price });
     return () => subscribed.push([]);
   },
 } as unknown as DataFeed;
@@ -31,7 +34,7 @@ const feed = {
 const sync = () =>
   new AlertSync(feed, {
     onChange: () => {},
-    onFire: () => {},
+    onFire: () => fires++,
     onError: () => {},
     onValues: () => {},
     onServer: () => {},
@@ -44,6 +47,7 @@ beforeEach(() => {
   server = { up: false, alerts: [] };
   puts = [];
   subscribed = [];
+  fires = 0;
   vi.stubGlobal('localStorage', {
     getItem: (k: string) => storage.get(k) ?? null,
     setItem: (k: string, v: string) => void storage.set(k, v),
@@ -99,6 +103,33 @@ describe('alert evaluation without the server', () => {
     expect(puts).toHaveLength(1);
     expect(s.alerts.map((a) => a.id)).toEqual(['a', 'c', 'd', 'e']);
     expect(s.alerts[0]).toEqual(fired);
+  });
+
+  it('asks the server before firing alone, and leaves the firing to it when it is back', async () => {
+    storage.set('tickr:alerts:v1', JSON.stringify([alert('a')]));
+    server.alerts = [alert('a')];
+    const s = sync();
+    await s.start();
+    server.up = true;
+    tick(99);
+    tick(101);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.mode).toBe('server');
+    expect(fires).toBe(0);
+    expect(puts).toEqual([]);
+  });
+
+  it('fires alone once when the server is still away', async () => {
+    storage.set('tickr:alerts:v1', JSON.stringify([alert('a')]));
+    const s = sync();
+    await s.start();
+    tick(99);
+    tick(101);
+    tick(99);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.mode).toBe('local');
+    expect(fires).toBe(1);
+    expect(s.alerts[0]).toMatchObject({ active: false, fired: expect.any(Number) });
   });
 
   it('stays local without retrying on a static deploy', async () => {
