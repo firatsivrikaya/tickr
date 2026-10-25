@@ -1254,7 +1254,7 @@ export class Chart {
     this.barClose = barClose;
     clearInterval(this.countdownTimer);
     if (barClose) {
-      this.countdownTimer = setInterval(() => this.countdownShown && this.invalidate(), 1000);
+      this.countdownTimer = setInterval(() => this.countdownShown && this.invalidateOverlay(), 1000);
     }
     this.invalidate();
   }
