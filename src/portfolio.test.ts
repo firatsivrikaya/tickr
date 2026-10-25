@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Candle } from './data/types';
-import { heldBefore, history, holdingsOf, loadTrades, lotsOf, putTrade, realisedOf, removeTrade, valuate, type Trade } from './portfolio';
+import { feesOf, heldBefore, history, holdingsOf, loadTrades, lotsOf, putTrade, realisedOf, removeTrade, valuate, type Trade } from './portfolio';
 
 const DAY = 86_400_000;
 const D0 = Date.UTC(2026, 9, 1);
@@ -48,12 +48,12 @@ describe('portfolio', () => {
     expect(holdingsOf(dust)).toEqual([]);
   });
 
-  it('counts fees in the cost, the realised gain and the money put in', () => {
-    // Bloom Energy on Midas: 3 bought at 193.80 plus a $1.50 fee, sold later at 200 less another $1.50.
+  it('keeps fees out of the cost and the realised gain, and in the money put in', () => {
     const buy = { ...trade('a', 'buy', 3, 193.8, 0, 'NYSE:BE'), fee: 1.5 };
     const sell = { ...trade('b', 'sell', 3, 200, 1, 'NYSE:BE'), fee: 1.5 };
-    expect(holdingsOf([buy])[0].cost).toBeCloseTo(194.3, 6);
-    expect(realisedOf([buy, sell]).get('b')).toBeCloseTo(3 * 200 - 1.5 - (3 * 193.8 + 1.5), 6);
+    expect(holdingsOf([buy])[0].cost).toBeCloseTo(193.8, 6);
+    expect(realisedOf([buy, sell]).get('b')).toBeCloseTo(3 * (200 - 193.8), 6);
+    expect(feesOf([buy, sell])).toBe(3);
     const [day0, day1] = history([buy, sell], new Map(), D0 + DAY + 1);
     expect(day0.invested).toBeCloseTo(582.9, 6);
     expect(day1.invested).toBeCloseTo(582.9 - 598.5, 6);

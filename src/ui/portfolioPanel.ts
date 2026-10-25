@@ -8,6 +8,7 @@ import {
   history,
   holdingsOf,
   newTradeId,
+  feesOf,
   lotsOf,
   putTrade,
   realisedOf,
@@ -314,12 +315,14 @@ export class PortfolioPanel {
     const before = v.value - v.today;
     const summary = this.root.querySelector<HTMLElement>('.pt-account')!;
     summary.hidden = trades.length === 0;
-    const figure = (label: string, title: string, amount: string, cls = '', pct = '') =>
-      `<div title="${title}"><small>${label}</small><strong class="${cls}">${amount}</strong>${pct ? `<small class="${cls}">${pct}</small>` : ''}</div>`;
+    const figure = (label: string, title: string, amount: string, cls = '', pct = '', note = '') =>
+      `<div title="${title}"><small>${label}</small><strong class="${cls}">${amount}</strong>` +
+      `${pct ? `<small class="${cls}">${pct}</small>` : note ? `<small>${note}</small>` : ''}</div>`;
+    const fees = feesOf(trades);
     summary.innerHTML =
       figure('Value', 'What your holdings are worth now', money(v.value)) +
       figure('Open gain', 'On what you still hold: its value against what you paid', signedMoney(v.gain), tone(v.gain), percent(v.gainPct)) +
-      figure('Realised', 'Gains and losses locked in by your sales', signedMoney(realised), tone(realised)) +
+      figure('Realised', 'Gains and losses locked in by your sales, before fees', signedMoney(realised), tone(realised), '', fees ? `fees ${money(fees)}` : '') +
       figure(this.sessionLabel(holdings), 'Your holdings’ change over the latest session', signedMoney(v.today), tone(v.today), before > 0 ? percent((v.today / before) * 100) : '');
     this.root.querySelector('[data-section=holdings] .pt-count')!.textContent = holdings.length ? String(holdings.length) : '';
     const list = this.root.querySelector<HTMLUListElement>('[data-list=holdings]')!;

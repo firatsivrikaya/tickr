@@ -9,7 +9,7 @@ export interface Trade {
   qty: number;
   price: number;
   time: number;
-  // Dollars; added to a purchase's cost, taken from a sale's proceeds.
+  // Dollars. Kept apart from cost and realised gain, as brokers show them.
   fee?: number;
 }
 
@@ -28,7 +28,6 @@ export interface Quote {
   time?: number;
 }
 
-// `price` includes the purchase fee per unit.
 export interface Lot {
   qty: number;
   price: number;
@@ -125,7 +124,7 @@ function replay(trades: Trade[]) {
       lots.set(t.symbol, open);
     }
     if (t.side === 'buy') {
-      open.push({ qty: t.qty, price: t.price + (t.fee ?? 0) / t.qty, time: t.time });
+      open.push({ qty: t.qty, price: t.price, time: t.time });
       continue;
     }
     let left = t.qty;
@@ -142,7 +141,7 @@ function replay(trades: Trade[]) {
         open.shift();
       }
     }
-    realised.set(t.id, sold * t.price - (t.fee ?? 0) - cost);
+    realised.set(t.id, sold * t.price - cost);
   }
   const holdings: Holding[] = [];
   for (const [symbol, open] of lots) {
@@ -161,6 +160,8 @@ export const realisedOf = (trades: Trade[]) => replay(trades).realised;
 
 // Oldest first.
 export const lotsOf = (trades: Trade[]) => replay(trades).lots;
+
+export const feesOf = (trades: Trade[]) => trades.reduce((n, t) => n + (t.fee ?? 0), 0);
 
 export const sessionStart = (q: Quote | undefined, now = Date.now()) =>
   q?.time !== undefined ? newYorkDayStart(q.time) : now - 86_400_000;
