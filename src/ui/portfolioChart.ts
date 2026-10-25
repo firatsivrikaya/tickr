@@ -3,11 +3,17 @@ import { darkTheme, lightTheme, type Theme } from '../chart/theme';
 import type { HistoryPoint } from '../portfolio';
 import { money, signedMoney, tone } from './money';
 
-export type Range = '1M' | '3M' | 'YTD' | '1Y' | 'All';
+export type Range = '1M' | '3M' | 'YTD' | '1Y' | 'All' | 'Custom';
 // Value draws what the portfolio was worth against the money put in; Gain draws only the difference, what it earned,
 // so money added or taken out doesn't move the line.
 export type ChartMode = 'value' | 'gain';
-export const RANGES: Range[] = ['1M', '3M', 'YTD', '1Y', 'All'];
+export const RANGES: Range[] = ['1M', '3M', 'YTD', '1Y', 'All', 'Custom'];
+
+// A custom range's first and last day, as UTC midnights.
+export interface Period {
+  from: number;
+  to: number;
+}
 
 const DAY = 86_400_000;
 // Room around the plot: the value axis on the right, as on the price chart, and dates below.
@@ -134,6 +140,7 @@ export class PortfolioChart {
   private hover = -1;
   private range: Range;
   private mode: ChartMode = 'value';
+  private period: Period | null = null;
   private layout: Layout | null = null;
 
   constructor(canvas: HTMLCanvasElement, readout: HTMLElement, legend: HTMLElement, range: Range) {
@@ -154,11 +161,17 @@ export class PortfolioChart {
     new MutationObserver(() => this.draw()).observe(document.documentElement, { attributeFilter: ['data-theme'] });
   }
 
-  set(points: HistoryPoint[], range: Range, mode: ChartMode) {
-    const from = rangeStart(range, Date.now());
+  set(points: HistoryPoint[], range: Range, mode: ChartMode, period: Period | null = null) {
     this.range = range;
     this.mode = mode;
-    this.points = points.filter((p) => p.t >= from - DAY);
+    this.period = range === 'Custom' ? period : null;
+    if (this.period) {
+      const { from, to } = this.period;
+      this.points = points.filter((p) => p.t >= from && p.t <= to);
+    } else {
+      const from = rangeStart(range, Date.now());
+      this.points = points.filter((p) => p.t >= from - DAY);
+    }
     this.hover = -1;
     this.draw();
   }
@@ -270,14 +283,11 @@ export class PortfolioChart {
     this.renderLegend(theme);
   }
 
-  // The lines' keys in their own colours: the value's follows the range's result.
+  // The lines' keys in their own colours.
   private renderLegend(theme: Theme) {
-    const up = this.result() >= 0;
     const key = (color: string, dashed: boolean) => `<span class="pf-key${dashed ? ' dashed' : ''}" style="border-color: ${color}"></span>`;
-    this.legend.innerHTML =
-      this.mode === 'gain'
-        ? `${key(theme.up, false)}Earned${key(theme.down, false)}Lost${key(theme.textMuted, true)}Break-even`
-        : `${key(up ? theme.up : theme.down, false)}Value${key(theme.textMuted, true)}Put in`;
+    const dashed = this.mode === 'gain' ? 'Break-even' : 'Put in';
+    this.legend.innerHTML = `${key(theme.up, false)}In profit${key(theme.down, false)}In loss${key(theme.textMuted, true)}${dashed}`;
   }
 
   private drawGrid(ctx: CanvasRenderingContext2D, l: Layout, theme: Theme) {
@@ -334,19 +344,27 @@ export class PortfolioChart {
     });
   }
 
-  // The value in the range's colour over a fade to the bottom, and the money put in dashed beneath it.
+  // The value against the money put in: each stretch green while it's above (in profit then) and red while below,
+  // the gap between the two shaded to match, and the money put in dashed.
   private drawValue(ctx: CanvasRenderingContext2D, l: Layout, theme: Theme) {
-    const color = this.result() >= 0 ? theme.up : theme.down;
-    const fade = ctx.createLinearGradient(0, l.top, 0, l.bottom);
-    fade.addColorStop(0, withAlpha(color, 0.22));
-    fade.addColorStop(1, withAlpha(color, 0));
-    ctx.beginPath();
-    this.path(ctx, l, (p) => p.value);
-    ctx.lineTo(this.x(this.points.length - 1, l), l.bottom);
-    ctx.lineTo(this.x(0, l), l.bottom);
-    ctx.closePath();
-    ctx.fillStyle = fade;
-    ctx.fill();
+    const { points } = this;
+    const ahead = (i: number) => points[i].value - points[i].invested + points[i + 1].value - points[i + 1].invested >= 0;
+    for (const up of [true, false]) {
+      ctx.beginPath();
+      for (let i = 0; i + 1 < points.length; i++) {
+        if (ahead(i) !== up) {
+          continue;
+        }
+        const [xa, xb] = [this.x(i, l), this.x(i + 1, l)];
+        ctx.moveTo(xa, this.y(points[i].value, l));
+        ctx.lineTo(xb, this.y(points[i + 1].value, l));
+        ctx.lineTo(xb, this.y(points[i + 1].invested, l));
+        ctx.lineTo(xa, this.y(points[i].invested, l));
+        ctx.closePath();
+      }
+      ctx.fillStyle = withAlpha(up ? theme.up : theme.down, 0.14);
+      ctx.fill();
+    }
     ctx.lineJoin = 'round';
     ctx.strokeStyle = theme.textMuted;
     ctx.lineWidth = 1.25;
@@ -355,11 +373,26 @@ export class PortfolioChart {
     this.path(ctx, l, (p) => p.invested);
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.strokeStyle = color;
     ctx.lineWidth = 2;
-    ctx.beginPath();
-    this.path(ctx, l, (p) => p.value);
-    ctx.stroke();
+    ctx.lineCap = 'round';
+    for (const up of [true, false]) {
+      ctx.strokeStyle = up ? theme.up : theme.down;
+      ctx.beginPath();
+      for (let i = 0; i + 1 < points.length; i++) {
+        if (ahead(i) === up) {
+          ctx.moveTo(this.x(i, l), this.y(points[i].value, l));
+          ctx.lineTo(this.x(i + 1, l), this.y(points[i + 1].value, l));
+        }
+      }
+      ctx.stroke();
+    }
+    ctx.lineCap = 'butt';
+    if (points.length === 1) {
+      ctx.fillStyle = points[0].value >= points[0].invested ? theme.up : theme.down;
+      ctx.beginPath();
+      ctx.arc(this.x(0, l), this.y(points[0].value, l), 3, 0, 2 * Math.PI);
+      ctx.fill();
+    }
   }
 
   // Gain against break-even: green and filled above it, red below, split exactly at the zero line.
@@ -415,8 +448,9 @@ export class PortfolioChart {
 
   // The latest value: a dotted line across to the axis and a tag there in the line's colour.
   private drawLastTag(ctx: CanvasRenderingContext2D, l: Layout, theme: Theme) {
-    const v = this.top(this.points[this.points.length - 1]);
-    const up = this.mode === 'gain' ? v >= 0 : this.result() >= 0;
+    const last = this.points[this.points.length - 1];
+    const v = this.top(last);
+    const up = last.value >= last.invested;
     const color = up ? theme.up : theme.down;
     const y = Math.round(this.y(v, l)) + 0.5;
     ctx.strokeStyle = withAlpha(color, 0.6);
@@ -457,10 +491,8 @@ export class PortfolioChart {
     };
     if (this.mode === 'value') {
       dot(this.y(p.invested, l), theme.textMuted, 3);
-      dot(y, this.result() >= 0 ? theme.up : theme.down, 4);
-    } else {
-      dot(y, this.top(p) >= 0 ? theme.up : theme.down, 4);
     }
+    dot(y, p.value >= p.invested ? theme.up : theme.down, 4);
     this.tag(ctx, l, y, axisMoney(this.top(p), l.step / 10, l.largest), theme.labelBg, theme.labelText);
     const label = readoutDate(p.t);
     const width = ctx.measureText(label).width + 12;
@@ -495,7 +527,11 @@ export class PortfolioChart {
     }
     const b = points[points.length - 1];
     const result = this.result();
-    const over = this.range === 'All' ? 'all time' : this.range;
+    const over = this.period
+      ? `${readoutDate(this.period.from)} – ${readoutDate(this.period.to)}`
+      : this.range === 'All'
+        ? 'all time'
+        : this.range;
     this.readout.innerHTML =
       this.mode === 'value'
         ? `<strong>${money(b.value)}</strong> <span>put in ${money(b.invested)}</span> ` +

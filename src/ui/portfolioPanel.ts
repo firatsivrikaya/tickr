@@ -41,6 +41,7 @@ const price = (v: number) => formatPrice(v, pricePrecision(v));
 const percent = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}%`;
 const CONFIRM_MS = 4000;
 const RANGE_KEY = 'tickr:portfolio:range';
+const PERIOD_KEY = 'tickr:portfolio:period';
 const MODE_KEY = 'tickr:portfolio:chart';
 const DAY = 86_400_000;
 // Daily closes are fetched again after this long, as today's bar moves.
@@ -93,6 +94,17 @@ export class PortfolioPanel {
   private unwatch = () => {};
   private watchKey = '';
   private frame = 0;
+  // The custom range's first and last day, as "YYYY-MM-DD"; the last six months until one is picked.
+  private readonly periodFrom = new DatePicker({
+    label: 'First day',
+    max: () => this.periodTo.value || dateInput(Date.now()),
+    onChange: () => this.periodChanged(),
+  });
+  private readonly periodTo = new DatePicker({
+    label: 'Last day',
+    max: () => dateInput(Date.now()),
+    onChange: () => this.periodChanged(),
+  });
   private readonly date = new DatePicker({
     label: 'Day of the trade',
     max: () => dateInput(Date.now()),
@@ -113,6 +125,7 @@ export class PortfolioPanel {
             <button type="button" class="icon-btn pf-expand" data-act="expand" aria-pressed="false" aria-label="Full screen" title="Full screen (Esc to leave)">${EXPAND}</button>
           </div>
         </div>
+        <div class="pf-period" hidden><span class="pt-field">From<span class="pf-from"></span></span><span class="pt-field">To<span class="pf-to"></span></span></div>
         <p class="pf-readout"></p>
         <canvas class="pf-canvas" aria-label="Portfolio value over time"></canvas>
         <div class="pf-legend"></div>
@@ -172,6 +185,11 @@ export class PortfolioPanel {
     });
     root.querySelector('.pf-date')!.replaceWith(this.date.el);
     this.date.value = dateInput(Date.now());
+    root.querySelector('.pf-from')!.replaceWith(this.periodFrom.el);
+    root.querySelector('.pf-to')!.replaceWith(this.periodTo.el);
+    const saved = read<{ from?: string; to?: string }>(PERIOD_KEY);
+    this.periodTo.value = saved?.to ?? dateInput(Date.now());
+    this.periodFrom.value = saved?.from ?? dateInput(Date.now() - 182 * DAY);
     this.applyCollapsed();
   }
 
@@ -190,6 +208,23 @@ export class PortfolioPanel {
     this.collapsed = { ...this.collapsed, [name]: folded };
     write(COLLAPSED_KEY, this.collapsed);
     this.applyCollapsed();
+  }
+
+  // A first day after the last is read as the two the other way round.
+  private periodChanged() {
+    if (this.periodFrom.value > this.periodTo.value) {
+      [this.periodFrom.value, this.periodTo.value] = [this.periodTo.value, this.periodFrom.value];
+    }
+    write(PERIOD_KEY, { from: this.periodFrom.value, to: this.periodTo.value });
+    this.update();
+  }
+
+  private get period() {
+    const day = (s: string) => {
+      const [y, m, d] = s.split('-').map(Number);
+      return Date.UTC(y, m - 1, d);
+    };
+    return { from: day(this.periodFrom.value), to: day(this.periodTo.value) };
   }
 
   private get full() {
@@ -363,7 +398,8 @@ export class PortfolioPanel {
     const first = Math.min(...trades.map((t) => t.time));
     const days = Math.min(MAX_DAYS, Math.ceil((now - first) / DAY) + 3);
     const symbols = [...new Set(trades.map((t) => t.symbol))];
-    const key = `${JSON.stringify(trades)}|${this.range}|${this.mode}`;
+    this.root.querySelector<HTMLElement>('.pf-period')!.hidden = this.range !== 'Custom';
+    const key = `${JSON.stringify(trades)}|${this.range}|${this.mode}|${this.periodFrom.value}|${this.periodTo.value}`;
     const stale = symbols.filter((s) => {
       const c = this.closes.get(s);
       return !c || now - c.at > CLOSES_MS || c.days < days;
@@ -384,7 +420,7 @@ export class PortfolioPanel {
       return;
     }
     const closes = new Map(symbols.map((s) => [s, this.closes.get(s)?.bars ?? []]));
-    this.chart.set(history(trades, closes, now), this.range, this.mode);
+    this.chart.set(history(trades, closes, now), this.range, this.mode, this.period);
   }
 
   // "Today" while a session's prices are today's; otherwise the day they're from ("Fri" over a weekend).

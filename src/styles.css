@@ -1690,6 +1690,30 @@ body.resizing-sidebar {
   padding: 0;
 }
 
+.pf-period {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.pf-period[hidden] {
+  display: none;
+}
+
+.pf-period .pt-field:last-child .date-popup {
+  right: 0;
+  left: auto;
+}
+
+.pf-period .pt-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
 .pf-legend {
   display: flex;
   align-items: center;
