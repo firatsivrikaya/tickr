@@ -67,6 +67,8 @@ export interface Settings {
   magnet: boolean;
   // Time left until the latest bar closes, under its price on the scale.
   countdown: boolean;
+  // On touch, drawings take their points a little above the finger, which would otherwise hide them.
+  touchOffset: boolean;
   // Earnings, dividend and split markers on stock charts.
   events: boolean;
   // Liquidation bubbles on perpetual futures charts.
@@ -185,6 +187,7 @@ function defaults(): Settings {
     groupTools: { ...GROUP_TOOLS },
     magnet: false,
     countdown: true,
+    touchOffset: false,
     events: true,
     liquidations: true,
     orderBook: false,

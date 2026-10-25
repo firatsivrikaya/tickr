@@ -131,6 +131,7 @@ async function openLinkedTicker(ticker: string) {
 const phone = matchMedia('(max-width: 820px), (hover: none) and (max-height: 500px)');
 // A phone held upright: menus are bottom sheets there, so they keep to the few items that matter at hand.
 const handheld = matchMedia('(hover: none) and (max-width: 600px), (hover: none) and (max-height: 500px)');
+const touchScreen = matchMedia('(hover: none)');
 
 // On a phone a drawing tool waiting for the chart looks like nothing at all, and turns the next pan into a drawing; this
 // says which tool is on, and offers the way out.
@@ -296,6 +297,7 @@ window.addEventListener('online', () => grid.panes.forEach((p) => p.retryNow()))
 function applySharedOptions(pane: Pane) {
   pane.chart.setTheme(settings.theme === 'dark' ? darkTheme : lightTheme);
   pane.chart.setMagnet(settings.magnet);
+  pane.chart.setTouchOffset(settings.touchOffset);
   pane.setCountdown(settings.countdown);
   pane.setEventsShown(settings.events);
   pane.setLiquidationsShown(settings.liquidations);
@@ -1964,7 +1966,11 @@ document.addEventListener('visibilitychange', () => {
 
 const resetViewItem = (pane: Pane): MenuItem => ({ label: 'Reset chart view', hint: 'Alt+R', action: () => pane.chart.resetView() });
 
-function settingItem(label: string, key: 'countdown' | 'orderBook' | 'liquidations' | 'events', apply: (p: Pane, on: boolean) => void): MenuItem {
+function settingItem(
+  label: string,
+  key: 'countdown' | 'orderBook' | 'liquidations' | 'events' | 'touchOffset',
+  apply: (p: Pane, on: boolean) => void,
+): MenuItem {
   return {
     label,
     checked: settings[key],
@@ -2043,6 +2049,9 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
     general.push({ label: 'Extended hours', checked: on, action: () => pane.setExtendedHours(!on) });
   }
   general.push(settingItem('Countdown to bar close', 'countdown', (p, on) => p.setCountdown(on)));
+  if (touchScreen.matches) {
+    general.push(settingItem('Draw above the finger', 'touchOffset', (p, on) => p.chart.setTouchOffset(on)));
+  }
   if (parseSymbol(pane.symbol).market === 'crypto') {
     general.push(settingItem('Order book heatmap', 'orderBook', (p, on) => p.setOrderBookShown(on)));
   }

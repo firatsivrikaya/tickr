@@ -121,6 +121,7 @@ const DEFAULT_SPACING = 6;
 // running through its text.
 const LEGEND_ROW_ROOM = 26;
 const LEGEND_ROW_ROOM_COMPACT = 34;
+const TOUCH_OFFSET = 48;
 const MARGIN_OVER_VOLUME = 0.22;
 const MARGIN_BOTTOM = 0.1;
 const COLLAPSED_SUB_H = 24;
@@ -341,6 +342,7 @@ export class Chart {
   private draftTransient = false;
   private transient: Drawing | null = null;
   private magnet = false;
+  private touchOffset = false;
   private alertLines: AlertLine[] = [];
   private bells = new Map<string, AlertBell>();
   private sessions: TradingSession[] | null = null;
@@ -1371,6 +1373,15 @@ export class Chart {
 
   setMagnet(on: boolean) {
     this.magnet = on;
+  }
+
+  setTouchOffset(on: boolean) {
+    this.touchOffset = on;
+  }
+
+  // Where a finger places a drawing's point: above it with the touch offset on, so the point isn't under the finger.
+  private placing(e: PointerEvent, y: number) {
+    return this.touchOffset && e.pointerType === 'touch' ? Math.max(0, y - TOUCH_OFFSET) : y;
   }
 
   get activeTool() {
@@ -3517,6 +3528,14 @@ export class Chart {
     });
   }
 
+  // A finger hides the crosshair, so with the touch offset on it is shown at the point being placed instead.
+  private showPlacing(e: PointerEvent, x: number, y: number) {
+    if (this.touchOffset && e.pointerType === 'touch') {
+      this.hover = { x, y };
+      this.invalidateOverlay();
+    }
+  }
+
   private place(x: number, y: number, transient: boolean) {
     const { t, p } = this.snap(x, y);
     if (this.draft) {
@@ -3658,7 +3677,9 @@ export class Chart {
     }
 
     if (inMain && (!this.pointing || e.shiftKey || this.draft)) {
-      this.place(x, y, this.pointing);
+      const py = this.placing(e, y);
+      this.showPlacing(e, x, py);
+      this.place(x, py, this.pointing);
       return;
     }
 
@@ -3748,7 +3769,9 @@ export class Chart {
       return;
     } else {
       if (this.draft) {
-        this.moveDraft(this.draft, x, y);
+        const py = this.placing(e, y);
+        this.showPlacing(e, x, py);
+        this.moveDraft(this.draft, x, py);
       }
       const [alert, trade, hit] = [this.hoverAlert, this.hoverTrade, this.hoverHit];
       const bell = this.pointing ? this.hitBell(x, y) : null;

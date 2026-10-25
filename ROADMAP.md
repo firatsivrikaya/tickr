@@ -86,8 +86,8 @@ Agreed next steps, in order. Tick them off here as they land.
     sheet menus there too.
   - [x] Phones on their side (touch, under 500 px tall) get the phone toolbar and panel sheet; an iPhone's 844 px used
     to get the desktop toolbar, scrolling sideways.
-  - [ ] Optional: draw a touch point ~40 px above the finger while placing it. Placing by drag was accurate in
-    emulation; worth trying on a real phone before changing how every tool takes touch points.
+  - [x] Optional "Draw above the finger" (touch screens, in the chart's settings menu): a drawing's points land 48 px
+    above the finger, with the crosshair showing where. Off by default; dragging a drawing's handle stays exact.
   - [x] iOS details: edge to edge (`viewport-fit=cover`) with the content kept in the safe area (checked with a
     59/34 px inset override), form fields at 16 px on touch so iOS doesn't zoom the page on focus, no rubber-band
     scrolling, auto/log/% buttons 32–35×26 px on touch (from 17–29×17; the time axis row is 28 px).

@@ -47,7 +47,7 @@ Supported: the core language (variables, `var`, history `x[1]`, `if`/`for`/`whil
 
 ## Drawing
 
-The left rail groups the tools; the small corner arrow on a button opens its group, and the button keeps the tool you last picked.
+The left rail groups the tools; the small corner arrow on a button opens its group, and the button keeps the tool you last picked. On a touch screen, **Draw above the finger** in the chart's settings menu places each point a little above your fingertip, with the crosshair showing where, so the finger doesn't hide it.
 
 - **Lines:** trend line, ray, extended line, arrow, parallel channel, pitchfork, horizontal line, horizontal ray, vertical line
 - **Shapes:** rectangle, ellipse, triangle, brush
