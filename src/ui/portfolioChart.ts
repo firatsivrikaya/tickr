@@ -1,3 +1,5 @@
+import { FONT_FAMILY } from '../chart/fonts';
+import { darkTheme, lightTheme, type Theme } from '../chart/theme';
 import type { HistoryPoint } from '../portfolio';
 import { money, signedMoney, tone } from './money';
 
@@ -8,21 +10,13 @@ export type ChartMode = 'value' | 'gain';
 export const RANGES: Range[] = ['1M', '3M', 'YTD', '1Y', 'All'];
 
 const DAY = 86_400_000;
-const PAD = { top: 8, right: 8, bottom: 20, left: 48 };
-
-const short = (v: number) => {
-  const a = Math.abs(v);
-  const s = a >= 1e6 ? `${(a / 1e6).toFixed(1)}M` : a >= 1e3 ? `${(a / 1e3).toFixed(a >= 1e4 ? 0 : 1)}K` : a.toFixed(0);
-  return `${v < 0 ? '−' : ''}$${s}`;
-};
-
-const axisDate = (t: number) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' });
-
-// Short enough for the readout's one line on a phone: the year only when it isn't this one.
-const date = (t: number) => {
-  const year = new Date(t).getUTCFullYear() !== new Date().getUTCFullYear();
-  return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC', ...(year ? { year: 'numeric' } : {}) });
-};
+// Room around the plot: the value axis on the right, as on the price chart, and dates below.
+const PAD = { top: 10, right: 8, bottom: 22, left: 4 };
+const AXIS_GAP = 8;
+const FONT_SIZE = 11;
+const MIN_TICK_GAP = 40;
+const MAX_TICKS = 8;
+const MIN_DATE_GAP = 64;
 
 export function rangeStart(range: Range, now: number) {
   const d = new Date(now);
@@ -40,27 +34,124 @@ export function rangeStart(range: Range, now: number) {
   }
 }
 
-// The portfolio's value and the money put in, one line each on one dollar axis, the gap between them shaded green
-// where it's up and red where it's down; or, in Gain mode, that gap alone against zero. A crosshair reads a day out
-// above the plot. Colours come from the app's theme, so dark mode follows it.
+// Dollars as the axis shows them, every label in one unit, the one its largest value calls for: whole dollars below
+// ten thousand, then thousands ("$12.5K"), then millions; with as many decimals as the step needs.
+function axisMoney(v: number, step: number, largest: number) {
+  const sign = v < 0 ? '−' : '';
+  const [unit, suffix] = largest >= 1e6 ? [1e6, 'M'] : largest >= 1e4 ? [1e3, 'K'] : [1, ''];
+  const decimals = Math.max(0, Math.min(2, Math.ceil(-Math.log10(step / unit) - 1e-9)));
+  const text = (Math.abs(v) / unit).toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+  return `${sign}$${text}${suffix}`;
+}
+
+// A round step, 1, 2 or 5 times a power of ten, giving about `count` ticks over `span`.
+export function niceStep(span: number, count: number) {
+  const raw = span / Math.max(1, count);
+  const power = 10 ** Math.floor(Math.log10(raw));
+  const unit = raw / power;
+  return (unit < 1.5 ? 1 : unit < 3 ? 2 : unit < 7 ? 5 : 10) * power;
+}
+
+interface TimeTick {
+  t: number;
+  // The start of a year (or, over weeks, of a month): labelled in bold, as the price chart marks them.
+  major: boolean;
+}
+
+// Calendar ticks between two UTC days, as many as `room` has space for: Mondays over a short span, otherwise the
+// first of every month, two, three, six or twelve.
+export function timeTicks(from: number, to: number, room: number): { ticks: TimeTick[]; weeks: boolean } {
+  const span = (to - from) / DAY;
+  const fits = Math.max(2, Math.floor(room / MIN_DATE_GAP));
+  const ticks: TimeTick[] = [];
+  if (span / 7 <= fits * 1.5) {
+    const every = Math.max(1, Math.round(span / 7 / fits));
+    const first = new Date(from);
+    const monday = Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), first.getUTCDate() + ((8 - first.getUTCDay()) % 7));
+    for (let t = monday; t <= to; t += 7 * every * DAY) {
+      ticks.push({ t, major: new Date(t).getUTCDate() <= 7 * every });
+    }
+    return { ticks, weeks: true };
+  }
+  const months = [1, 2, 3, 6, 12].find((m) => span / 30.4 / m <= fits) ?? 12;
+  const start = new Date(from);
+  for (let k = start.getUTCFullYear() * 12 + start.getUTCMonth() + 1; ; k++) {
+    const t = Date.UTC(Math.floor(k / 12), k % 12, 1);
+    if (t > to) {
+      return { ticks, weeks: false };
+    }
+    if ((k % 12) % months === 0) {
+      ticks.push({ t, major: k % 12 === 0 });
+    }
+  }
+}
+
+const tickLabel = ({ t, major }: TimeTick, weeks: boolean) => {
+  const d = new Date(t);
+  if (major && !weeks) {
+    return String(d.getUTCFullYear());
+  }
+  return d.toLocaleDateString(undefined, weeks ? { day: 'numeric', month: 'short', timeZone: 'UTC' } : { month: 'short', timeZone: 'UTC' });
+};
+
+// Short enough for the readout's one line on a phone: the year only when it isn't this one.
+const readoutDate = (t: number) => {
+  const year = new Date(t).getUTCFullYear() !== new Date().getUTCFullYear();
+  return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC', ...(year ? { year: 'numeric' } : {}) });
+};
+
+const withAlpha = (hex: string, alpha: number) => {
+  const n = parseInt(hex.slice(1, 7), 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+};
+
+// The plot's edges and its value scale, worked out once per frame.
+interface Layout {
+  w: number;
+  h: number;
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+  lo: number;
+  hi: number;
+  step: number;
+  // The largest value on the axis, which sets its unit.
+  largest: number;
+}
+
+// The portfolio over time, drawn like the price chart: a value axis on the right with round ticks, calendar dates
+// below, the latest value tagged on the axis, and a crosshair that reads any day out above the plot.
+//
+// Value draws what the holdings were worth, green when the range ends up and red when down, with the money put in
+// dashed beneath; Gain draws only their difference as a baseline chart, green above break-even and red below. Colours
+// and type follow the price chart's theme, and the chart redraws itself when the theme changes.
 export class PortfolioChart {
   private readonly canvas: HTMLCanvasElement;
   private readonly readout: HTMLElement;
+  private readonly legend: HTMLElement;
   private points: HistoryPoint[] = [];
   private hover = -1;
   private range: Range;
   private mode: ChartMode = 'value';
+  private layout: Layout | null = null;
 
-  constructor(canvas: HTMLCanvasElement, readout: HTMLElement, range: Range) {
+  constructor(canvas: HTMLCanvasElement, readout: HTMLElement, legend: HTMLElement, range: Range) {
     this.canvas = canvas;
     this.readout = readout;
+    this.legend = legend;
     this.range = range;
     canvas.addEventListener('pointermove', (e) => this.pointAt(e.offsetX));
     canvas.addEventListener('pointerdown', (e) => this.pointAt(e.offsetX));
-    canvas.addEventListener('pointerleave', () => {
-      this.hover = -1;
-      this.draw();
-    });
+    const leave = () => {
+      if (this.hover >= 0) {
+        this.hover = -1;
+        this.draw();
+      }
+    };
+    canvas.addEventListener('pointerleave', leave);
+    canvas.addEventListener('pointercancel', leave);
+    new MutationObserver(() => this.draw()).observe(document.documentElement, { attributeFilter: ['data-theme'] });
   }
 
   set(points: HistoryPoint[], range: Range, mode: ChartMode) {
@@ -72,127 +163,320 @@ export class PortfolioChart {
     this.draw();
   }
 
-  private x(i: number, w: number) {
+  private get theme(): Theme {
+    return document.documentElement.dataset.theme === 'light' ? lightTheme : darkTheme;
+  }
+
+  // What the line follows, and what it is measured against: the money put in, or break-even.
+  private top(p: HistoryPoint) {
+    return this.mode === 'gain' ? p.value - p.invested : p.value;
+  }
+
+  private base(p: HistoryPoint) {
+    return this.mode === 'gain' ? 0 : p.invested;
+  }
+
+  // The range's result: the gain at its end against the gain at its start, which leaves out money added or taken out.
+  private result() {
+    const { points } = this;
+    const [a, b] = [points[0], points[points.length - 1]];
+    return b.value - b.invested - (a.value - a.invested);
+  }
+
+  private x(i: number, l: Layout) {
     const n = this.points.length;
-    return PAD.left + (n > 1 ? (i / (n - 1)) * (w - PAD.left - PAD.right) : (w - PAD.left - PAD.right) / 2);
+    return l.left + (n > 1 ? (i / (n - 1)) * (l.right - l.left) : (l.right - l.left) / 2);
+  }
+
+  private y(v: number, l: Layout) {
+    return l.top + ((l.hi - v) / (l.hi - l.lo)) * (l.bottom - l.top);
   }
 
   private pointAt(offsetX: number) {
-    const w = this.canvas.clientWidth;
     const n = this.points.length;
-    if (n === 0) {
+    const l = this.layout;
+    if (n === 0 || !l) {
       return;
     }
-    const f = (offsetX - PAD.left) / (w - PAD.left - PAD.right);
-    this.hover = Math.max(0, Math.min(n - 1, Math.round(f * (n - 1))));
-    this.draw();
+    const f = (offsetX - l.left) / (l.right - l.left);
+    const i = Math.max(0, Math.min(n - 1, Math.round(f * (n - 1))));
+    if (i !== this.hover) {
+      this.hover = i;
+      this.draw();
+    }
+  }
+
+  // Round value ticks spanning every point with a little air, and the axis as wide as its widest label.
+  private measure(ctx: CanvasRenderingContext2D, w: number, h: number): Layout {
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (const p of this.points) {
+      lo = Math.min(lo, this.top(p), this.base(p));
+      hi = Math.max(hi, this.top(p), this.base(p));
+    }
+    if (hi - lo < 1e-9) {
+      hi += Math.max(1, Math.abs(hi) * 0.01);
+      lo -= Math.max(1, Math.abs(lo) * 0.01);
+    }
+    const step = niceStep(hi - lo, Math.max(2, Math.min(MAX_TICKS, Math.floor((h - PAD.top - PAD.bottom) / MIN_TICK_GAP))));
+    const air = (hi - lo) * 0.06;
+    lo = Math.floor((lo - air) / step) * step;
+    hi = Math.ceil((hi + air) / step) * step;
+    const largest = Math.max(Math.abs(lo), Math.abs(hi));
+    let widest = ctx.measureText(axisMoney(this.top(this.points[this.points.length - 1]), step / 10, largest)).width;
+    for (let v = lo; v <= hi + step / 2; v += step) {
+      widest = Math.max(widest, ctx.measureText(axisMoney(v, step, largest)).width);
+    }
+    const right = w - PAD.right - widest - AXIS_GAP;
+    return { w, h, left: PAD.left, right, top: PAD.top, bottom: h - PAD.bottom, lo, hi, step, largest };
   }
 
   draw() {
     const { canvas, points } = this;
+    // Its size comes from the page: a strip in the panel, the whole window when full screen.
     const w = canvas.clientWidth;
-    if (!w || !canvas.clientHeight) {
+    const h = canvas.clientHeight;
+    if (!w || !h) {
       return;
     }
     const dpr = window.devicePixelRatio || 1;
-    canvas.width = Math.round(w * dpr);
-    // Its height comes from the page: a strip in the panel, the whole window when full screen.
-    const h = canvas.clientHeight;
-    canvas.height = Math.round(h * dpr);
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
     const ctx = canvas.getContext('2d')!;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
     this.renderReadout();
     if (points.length === 0) {
+      this.layout = null;
+      this.legend.textContent = '';
       return;
     }
-    const css = getComputedStyle(canvas);
-    const color = (name: string) => css.getPropertyValue(name).trim();
-    const gainMode = this.mode === 'gain';
-    const top = (p: HistoryPoint) => (gainMode ? p.value - p.invested : p.value);
-    const base = (p: HistoryPoint) => (gainMode ? 0 : p.invested);
-    let lo = Infinity;
-    let hi = -Infinity;
-    for (const p of points) {
-      lo = Math.min(lo, top(p), base(p));
-      hi = Math.max(hi, top(p), base(p));
+    ctx.font = `${FONT_SIZE}px ${FONT_FAMILY}`;
+    const l = this.measure(ctx, w, h);
+    this.layout = l;
+    const theme = this.theme;
+    this.drawGrid(ctx, l, theme);
+    if (this.mode === 'gain') {
+      this.drawBaseline(ctx, l, theme);
+    } else {
+      this.drawValue(ctx, l, theme);
     }
-    const pad = (hi - lo || Math.abs(hi) || 1) * 0.08;
-    lo -= pad;
-    hi += pad;
-    const y = (v: number) => PAD.top + ((hi - v) / (hi - lo)) * (h - PAD.top - PAD.bottom);
-    ctx.font = '10px system-ui, sans-serif';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = color('--muted');
-    ctx.strokeStyle = color('--border');
-    ctx.lineWidth = 1;
-    for (const v of [hi - pad, (hi + lo) / 2, lo + pad]) {
-      const gy = Math.round(y(v)) + 0.5;
-      ctx.beginPath();
-      ctx.moveTo(PAD.left, gy);
-      ctx.lineTo(w - PAD.right, gy);
-      ctx.stroke();
-      ctx.fillText(short(v), 2, gy);
-    }
-    // Dates along the bottom: the first and last day and a few between, as many as the width has room for.
-    ctx.textBaseline = 'alphabetic';
-    const ticks = Math.max(2, Math.min(points.length, Math.floor((w - PAD.left - PAD.right) / 90) + 1));
-    for (let k = 0; k < ticks; k++) {
-      const i = Math.round((k / (ticks - 1)) * (points.length - 1));
-      ctx.textAlign = k === 0 ? 'left' : k === ticks - 1 ? 'right' : 'center';
-      ctx.fillText(axisDate(points[i].t), this.x(i, w), h - 4);
-    }
-    ctx.textAlign = 'left';
-    const line = (pick: (p: HistoryPoint) => number, stroke: string, width: number, dash: number[]) => {
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = width;
-      ctx.setLineDash(dash);
-      ctx.beginPath();
-      points.forEach((p, i) => (i ? ctx.lineTo(this.x(i, w), y(pick(p))) : ctx.moveTo(this.x(i, w), y(pick(p)))));
-      ctx.stroke();
-      ctx.setLineDash([]);
-    };
-    // The gap, one path per colour: each day-to-day step is green when it's up on average, red when down.
-    const shade = (up: boolean) => {
-      ctx.beginPath();
-      for (let i = 0; i + 1 < points.length; i++) {
-        const [a, b] = [points[i], points[i + 1]];
-        if (top(a) - base(a) + top(b) - base(b) >= 0 !== up) {
-          continue;
-        }
-        const [xa, xb] = [this.x(i, w), this.x(i + 1, w)];
-        ctx.moveTo(xa, y(top(a)));
-        ctx.lineTo(xb, y(top(b)));
-        ctx.lineTo(xb, y(base(b)));
-        ctx.lineTo(xa, y(base(a)));
-        ctx.closePath();
-      }
-      ctx.fillStyle = color(up ? '--up' : '--down');
-      ctx.fill();
-    };
-    ctx.globalAlpha = 0.16;
-    shade(true);
-    shade(false);
-    ctx.globalAlpha = 1;
-    line(base, color('--muted'), 1.5, [4, 3]);
-    line(top, color('--accent'), 2, []);
+    this.drawLastTag(ctx, l, theme);
     if (this.hover >= 0) {
-      const p = points[this.hover];
-      const hx = Math.round(this.x(this.hover, w)) + 0.5;
-      ctx.strokeStyle = color('--muted');
-      ctx.lineWidth = 1;
+      this.drawCrosshair(ctx, l, theme);
+    }
+    this.renderLegend(theme);
+  }
+
+  // The lines' keys in their own colours: the value's follows the range's result.
+  private renderLegend(theme: Theme) {
+    const up = this.result() >= 0;
+    const key = (color: string, dashed: boolean) => `<span class="pf-key${dashed ? ' dashed' : ''}" style="border-color: ${color}"></span>`;
+    this.legend.innerHTML =
+      this.mode === 'gain'
+        ? `${key(theme.up, false)}Earned${key(theme.down, false)}Lost${key(theme.textMuted, true)}Break-even`
+        : `${key(up ? theme.up : theme.down, false)}Value${key(theme.textMuted, true)}Put in`;
+  }
+
+  private drawGrid(ctx: CanvasRenderingContext2D, l: Layout, theme: Theme) {
+    const first = this.points[0].t;
+    const last = this.points[this.points.length - 1].t;
+    const { ticks, weeks } = timeTicks(first, last, l.right - l.left);
+    const at = (t: number) => l.left + ((t - first) / Math.max(1, last - first)) * (l.right - l.left);
+    ctx.strokeStyle = theme.grid;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let v = l.lo; v <= l.hi + l.step / 2; v += l.step) {
+      const y = Math.round(this.y(v, l)) + 0.5;
+      ctx.moveTo(l.left, y);
+      ctx.lineTo(l.right, y);
+    }
+    for (const tick of ticks) {
+      const x = Math.round(at(tick.t)) + 0.5;
+      ctx.moveTo(x, l.top);
+      ctx.lineTo(x, l.bottom);
+    }
+    ctx.stroke();
+    ctx.fillStyle = theme.textMuted;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    for (let v = l.lo; v <= l.hi + l.step / 2; v += l.step) {
+      ctx.fillText(axisMoney(v, l.step, l.largest), l.right + AXIS_GAP, this.y(v, l));
+    }
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    let lastRight = -Infinity;
+    for (const tick of ticks) {
+      const label = tickLabel(tick, weeks);
+      ctx.font = `${tick.major ? '600 ' : ''}${FONT_SIZE}px ${FONT_FAMILY}`;
+      const x = at(tick.t);
+      const half = ctx.measureText(label).width / 2;
+      if (x - half >= lastRight + 8 && x + half <= l.right) {
+        ctx.fillStyle = tick.major ? theme.text : theme.textMuted;
+        ctx.fillText(label, x, l.h - 6);
+        lastRight = x + half;
+      }
+    }
+    ctx.font = `${FONT_SIZE}px ${FONT_FAMILY}`;
+  }
+
+  private path(ctx: CanvasRenderingContext2D, l: Layout, pick: (p: HistoryPoint) => number) {
+    this.points.forEach((p, i) => {
+      const x = this.x(i, l);
+      const y = this.y(pick(p), l);
+      if (i) {
+        ctx.lineTo(x, y);
+      } else {
+        ctx.moveTo(x, y);
+      }
+    });
+  }
+
+  // The value in the range's colour over a fade to the bottom, and the money put in dashed beneath it.
+  private drawValue(ctx: CanvasRenderingContext2D, l: Layout, theme: Theme) {
+    const color = this.result() >= 0 ? theme.up : theme.down;
+    const fade = ctx.createLinearGradient(0, l.top, 0, l.bottom);
+    fade.addColorStop(0, withAlpha(color, 0.22));
+    fade.addColorStop(1, withAlpha(color, 0));
+    ctx.beginPath();
+    this.path(ctx, l, (p) => p.value);
+    ctx.lineTo(this.x(this.points.length - 1, l), l.bottom);
+    ctx.lineTo(this.x(0, l), l.bottom);
+    ctx.closePath();
+    ctx.fillStyle = fade;
+    ctx.fill();
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = theme.textMuted;
+    ctx.lineWidth = 1.25;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    this.path(ctx, l, (p) => p.invested);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    this.path(ctx, l, (p) => p.value);
+    ctx.stroke();
+  }
+
+  // Gain against break-even: green and filled above it, red below, split exactly at the zero line.
+  private drawBaseline(ctx: CanvasRenderingContext2D, l: Layout, theme: Theme) {
+    const zero = this.y(0, l);
+    ctx.strokeStyle = theme.textMuted;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(l.left, Math.round(zero) + 0.5);
+    ctx.lineTo(l.right, Math.round(zero) + 0.5);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    for (const up of [true, false]) {
+      const color = up ? theme.up : theme.down;
+      ctx.save();
       ctx.beginPath();
-      ctx.moveTo(hx, PAD.top);
-      ctx.lineTo(hx, h - PAD.bottom);
-      ctx.stroke();
-      ctx.fillStyle = color('--accent');
+      ctx.rect(l.left - 2, up ? 0 : zero, l.right - l.left + 4, up ? zero : l.h - zero);
+      ctx.clip();
+      const fade = ctx.createLinearGradient(0, up ? l.top : l.bottom, 0, zero);
+      fade.addColorStop(0, withAlpha(color, 0.24));
+      fade.addColorStop(1, withAlpha(color, 0.02));
       ctx.beginPath();
-      ctx.arc(hx, y(top(p)), 4, 0, 2 * Math.PI);
+      this.path(ctx, l, (p) => this.top(p));
+      ctx.lineTo(this.x(this.points.length - 1, l), zero);
+      ctx.lineTo(this.x(0, l), zero);
+      ctx.closePath();
+      ctx.fillStyle = fade;
       ctx.fill();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      this.path(ctx, l, (p) => this.top(p));
+      ctx.stroke();
+      ctx.restore();
     }
   }
 
-  // The day under the pointer, or else the gain over the range: value less money put in, at its end against its start.
+  // A tag on the axis on a label's background, as the price chart marks values there.
+  private tag(ctx: CanvasRenderingContext2D, l: Layout, y: number, text: string, bg: string, fg: string) {
+    const height = FONT_SIZE + 8;
+    const top = Math.max(0, Math.min(l.h - height, y - height / 2));
+    ctx.fillStyle = bg;
+    ctx.beginPath();
+    ctx.roundRect(l.right + 2, top, l.w - l.right - 2, height, 3);
+    ctx.fill();
+    ctx.fillStyle = fg;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, l.right + AXIS_GAP, top + height / 2 + 0.5);
+  }
+
+  // The latest value: a dotted line across to the axis and a tag there in the line's colour.
+  private drawLastTag(ctx: CanvasRenderingContext2D, l: Layout, theme: Theme) {
+    const v = this.top(this.points[this.points.length - 1]);
+    const up = this.mode === 'gain' ? v >= 0 : this.result() >= 0;
+    const color = up ? theme.up : theme.down;
+    const y = Math.round(this.y(v, l)) + 0.5;
+    ctx.strokeStyle = withAlpha(color, 0.6);
+    ctx.lineWidth = 1;
+    ctx.setLineDash([1, 3]);
+    ctx.beginPath();
+    ctx.moveTo(this.x(this.points.length - 1, l), y);
+    ctx.lineTo(l.right, y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    this.tag(ctx, l, y, axisMoney(v, l.step / 10, l.largest), color, '#ffffff');
+  }
+
+  private drawCrosshair(ctx: CanvasRenderingContext2D, l: Layout, theme: Theme) {
+    const p = this.points[this.hover];
+    const x = Math.round(this.x(this.hover, l)) + 0.5;
+    const y = this.y(this.top(p), l);
+    ctx.strokeStyle = theme.crosshair;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(x, l.top);
+    ctx.lineTo(x, l.bottom);
+    ctx.moveTo(l.left, Math.round(y) + 0.5);
+    ctx.lineTo(l.right, Math.round(y) + 0.5);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    // Dots ringed in the background colour, so they stand clear of the lines beneath.
+    const dot = (cy: number, color: string, r: number) => {
+      ctx.fillStyle = theme.background;
+      ctx.beginPath();
+      ctx.arc(x, cy, r + 2, 0, 2 * Math.PI);
+      ctx.fill();
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(x, cy, r, 0, 2 * Math.PI);
+      ctx.fill();
+    };
+    if (this.mode === 'value') {
+      dot(this.y(p.invested, l), theme.textMuted, 3);
+      dot(y, this.result() >= 0 ? theme.up : theme.down, 4);
+    } else {
+      dot(y, this.top(p) >= 0 ? theme.up : theme.down, 4);
+    }
+    this.tag(ctx, l, y, axisMoney(this.top(p), l.step / 10, l.largest), theme.labelBg, theme.labelText);
+    const label = readoutDate(p.t);
+    const width = ctx.measureText(label).width + 12;
+    const left = Math.max(l.left, Math.min(l.right - width, x - width / 2));
+    ctx.fillStyle = theme.labelBg;
+    ctx.beginPath();
+    ctx.roundRect(left, l.bottom + 3, width, FONT_SIZE + 6, 3);
+    ctx.fill();
+    ctx.fillStyle = theme.labelText;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, left + width / 2, l.bottom + 3 + (FONT_SIZE + 6) / 2 + 0.5);
+  }
+
+  // The day under the pointer, or else where the range ends: what it's worth against the money put in, or what it
+  // earned over the range.
   private renderReadout() {
     const { points } = this;
     if (points.length === 0) {
@@ -204,18 +488,18 @@ export class PortfolioChart {
       const gain = p.value - p.invested;
       this.readout.innerHTML =
         this.mode === 'gain'
-          ? `<span>${date(p.t)}</span> <span>earned</span> <strong class="${tone(gain)}">${signedMoney(gain)}</strong>`
-          : `<span>${date(p.t)}</span> <strong>${money(p.value)}</strong> ` +
+          ? `<span>${readoutDate(p.t)}</span> <span>earned</span> <strong class="${tone(gain)}">${signedMoney(gain)}</strong>`
+          : `<span>${readoutDate(p.t)}</span> <strong>${money(p.value)}</strong> ` +
             `<span>put in ${money(p.invested)}</span> <span class="${tone(gain)}">${signedMoney(gain)}</span>`;
       return;
     }
-    const a = points[0];
     const b = points[points.length - 1];
-    if (this.mode === 'value') {
-      this.readout.innerHTML = `<span>Now</span> <strong>${money(b.value)}</strong> <span>put in ${money(b.invested)}</span>`;
-      return;
-    }
-    const gain = b.value - b.invested - (a.value - a.invested);
-    this.readout.innerHTML = `<span>Gained over ${this.range === 'All' ? 'all time' : this.range}</span> <strong class="${tone(gain)}">${signedMoney(gain)}</strong>`;
+    const result = this.result();
+    const over = this.range === 'All' ? 'all time' : this.range;
+    this.readout.innerHTML =
+      this.mode === 'value'
+        ? `<strong>${money(b.value)}</strong> <span>put in ${money(b.invested)}</span> ` +
+          `<span class="${tone(result)}">${signedMoney(result)} ${over}</span>`
+        : `<span>Earned over ${over}</span> <strong class="${tone(result)}">${signedMoney(result)}</strong>`;
   }
 }

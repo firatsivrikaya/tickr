@@ -147,7 +147,7 @@ export class PortfolioPanel {
         </div>
       </form>`)}
       ${section('trades', 'Trades', '<ul class="pt-list" data-list="trades"></ul>', '<button type="button" class="btn pf-all" data-act="all-trades" hidden>All trades</button>')}`;
-    this.chart = new PortfolioChart(root.querySelector('.pf-canvas')!, root.querySelector('.pf-readout')!, this.range);
+    this.chart = new PortfolioChart(root.querySelector('.pf-canvas')!, root.querySelector('.pf-readout')!, root.querySelector('.pf-legend')!, this.range);
     this.form.addEventListener('submit', (e) => {
       e.preventDefault();
       this.record();
@@ -356,10 +356,6 @@ export class PortfolioPanel {
       b.classList.toggle('active', on);
       b.setAttribute('aria-pressed', String(on));
     }
-    this.root.querySelector('.pf-legend')!.innerHTML =
-      this.mode === 'gain'
-        ? '<span class="pf-key value"></span>Earned<span class="pf-key invested"></span>Break-even'
-        : '<span class="pf-key value"></span>Value<span class="pf-key invested"></span>Put in';
     if (!trades.length) {
       return;
     }

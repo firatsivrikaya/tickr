@@ -1703,13 +1703,13 @@ body.resizing-sidebar {
 
 .pf-key {
   display: inline-block;
-  width: 12px;
-  margin-left: 6px;
-  border-top: 2px solid var(--accent);
+  width: 14px;
+  margin-left: 8px;
+  border-top: 2px solid;
 }
 
-.pf-key.invested {
-  border-top: 2px dashed var(--muted);
+.pf-key.dashed {
+  border-top-style: dashed;
 }
 
 .pf-readout {
