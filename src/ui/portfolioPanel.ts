@@ -57,10 +57,10 @@ const dayHeading = (t: number) => {
   const year = d.getFullYear() !== new Date().getFullYear();
   return d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', ...(year ? { year: 'numeric' } : {}) });
 };
-const section = (name: SectionName, title: string, body: string) =>
+const section = (name: SectionName, title: string, body: string, extra = '') =>
   `<section class="pf-section" data-section="${name}">` +
   `<header class="pf-sec-head"><button type="button" class="wl-toggle" data-toggle="${name}" aria-expanded="true">` +
-  `${CHEVRON}<span class="pf-sec-title">${title}</span><span class="pt-count"></span></button></header>${body}</section>`;
+  `${CHEVRON}<span class="pf-sec-title">${title}</span><span class="pt-count"></span></button>${extra}</header>${body}</section>`;
 
 export class PortfolioPanel {
   private readonly root: HTMLElement;
@@ -80,6 +80,8 @@ export class PortfolioPanel {
   private historyKey = '';
   private readonly loadingCloses = new Set<string>();
   private lastTap: { symbol: string; timer: number } | null = null;
+  // The holding whose trades the list shows, or null for every trade.
+  private history: string | null = null;
   // Sections folded away, remembered per browser; the long trade history starts folded.
   private collapsed: Partial<Record<SectionName, boolean>> = read(COLLAPSED_KEY) ?? { trades: true };
   private unwatch = () => {};
@@ -132,7 +134,7 @@ export class PortfolioPanel {
           <button type="button" class="btn pf-warn" data-act="remove"></button>
         </div>
       </form>`)}
-      ${section('trades', 'Trades', '<ul class="pt-list" data-list="trades"></ul>')}`;
+      ${section('trades', 'Trades', '<ul class="pt-list" data-list="trades"></ul>', '<button type="button" class="btn pf-all" data-act="all-trades" hidden>All trades</button>')}`;
     this.chart = new PortfolioChart(root.querySelector('.pf-canvas')!, root.querySelector('.pf-readout')!, this.range);
     this.form.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -171,6 +173,16 @@ export class PortfolioPanel {
     this.collapsed = { ...this.collapsed, [name]: folded };
     write(COLLAPSED_KEY, this.collapsed);
     this.applyCollapsed();
+  }
+
+  // Lists one holding's trades, unfolded and in view.
+  private showHistory(symbol: string) {
+    this.history = symbol;
+    if (this.collapsed.trades) {
+      this.setCollapsed('trades', false);
+    }
+    this.render();
+    this.root.querySelector('[data-section=trades]')!.scrollIntoView({ block: 'start' });
   }
 
   // Opens the form for a holding or a trade and brings it into view.
@@ -269,9 +281,16 @@ export class PortfolioPanel {
   private renderTrades(trades: Trade[]) {
     const list = this.root.querySelector<HTMLUListElement>('[data-list=trades]')!;
     const realised = realisedOf(trades);
-    this.root.querySelector('[data-section=trades] .pt-count')!.textContent = trades.length ? String(trades.length) : '';
+    if (this.history && !trades.some((t) => t.symbol === this.history)) {
+      this.history = null;
+    }
+    const shown = this.history ? trades.filter((t) => t.symbol === this.history) : trades;
+    const head = this.root.querySelector('[data-section=trades]')!;
+    head.querySelector('.pf-sec-title')!.textContent = this.history ? `${tickerOf(this.history)} trades` : 'Trades';
+    head.querySelector('.pt-count')!.textContent = shown.length ? String(shown.length) : '';
+    head.querySelector<HTMLElement>('[data-act=all-trades]')!.hidden = !this.history;
     let day = '';
-    list.innerHTML = [...trades]
+    list.innerHTML = [...shown]
       .sort((a, b) => b.time - a.time)
       .map((t) => {
         const heading = dayHeading(t.time);
@@ -288,7 +307,7 @@ export class PortfolioPanel {
         );
       })
       .join('');
-    list.classList.toggle('empty', trades.length === 0);
+    list.classList.toggle('empty', shown.length === 0);
   }
 
   // Daily closes for every symbol traded, from the first trade on, then the value line for the chosen range.
@@ -637,7 +656,10 @@ export class PortfolioPanel {
       return;
     }
     this.cancelConfirm();
-    if (act === 'cancel') {
+    if (act === 'all-trades') {
+      this.history = null;
+      this.update();
+    } else if (act === 'cancel') {
       this.edit(this.target);
     } else if (act === 'chart') {
       this.opts.onSelect(this.symbol);
@@ -653,8 +675,8 @@ export class PortfolioPanel {
       if (!symbol) {
         return;
       }
-      // A second tap on the same holding opens its chart; touch screens send no dblclick, so taps are timed here.
-      // The form opens once the second tap can no longer come, as bringing it into view moves the list.
+      // A tap shows the holding's trades, and a second one opens its chart; touch screens send no dblclick, so taps
+      // are timed here. The trades come into view once the second tap can no longer come, as that moves the list.
       if (this.lastTap?.symbol === symbol) {
         clearTimeout(this.lastTap.timer);
         this.lastTap = null;
@@ -667,7 +689,7 @@ export class PortfolioPanel {
       this.edit(symbol);
       const timer = window.setTimeout(() => {
         this.lastTap = null;
-        this.showForm();
+        this.showHistory(symbol);
       }, DOUBLE_TAP_MS);
       this.lastTap = { symbol, timer };
     }

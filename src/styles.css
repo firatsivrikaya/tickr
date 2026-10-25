@@ -1818,6 +1818,22 @@ body.resizing-sidebar {
   background: var(--panel);
 }
 
+/* Folded sections hide their body, whatever display its own rule gives it. */
+.pf-section > [hidden] {
+  display: none;
+}
+
+.pf-sec-head .pf-all {
+  flex: none;
+  height: 26px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.pf-sec-head .pf-all[hidden] {
+  display: none;
+}
+
 .pf-section.collapsed .pf-sec-head {
   border-bottom: 0;
 }
