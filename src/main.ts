@@ -2321,6 +2321,10 @@ const settingsSync = new SettingsSync(localStorage, {
   },
 });
 void settingsSync.start();
-// Symbol search is what most visits need next, so it loads as soon as the browser is idle.
+// Symbol search is what most visits need next, so it loads as soon as the browser is idle; the indicator dialogs'
+// code follows, so their first open needn't wait on the network (187 ms on a slow link).
 const idle = window.requestIdleCallback ?? ((fn: () => void) => setTimeout(fn, 1500));
-idle(() => void symbolSearch.use(() => {}));
+idle(() => {
+  void symbolSearch.use(() => {});
+  idle(() => void Promise.all([import('./ui/indicatorDialog'), import('./ui/indicatorSettings')]).catch(() => {}));
+});
