@@ -140,5 +140,3 @@ Small follow-ups found along the way.
   boxes restyled); colours, drawing constants and setter arguments are now reused, and what remains is spread across
   the interpreter's per-call cost. Compiling scripts to JavaScript instead of interpreting them is the real fix, a
   large change.
-- **Idle Binance connection:** the shared connection closes after a minute with no streams, which can still make
-  Chrome log "Ping received after close" once. It only happens with no chart or watchlist on crypto.

@@ -66,7 +66,7 @@ describe('BinanceStreams', () => {
     expect(FakeSocket.all).toHaveLength(1);
   });
 
-  it('shares a stream between listeners until the last one leaves', () => {
+  it('shares a stream between listeners until the last one leaves, keeping the idle connection open', () => {
     const streams = make();
     const stop1 = streams.subscribe('x@miniTicker', () => {});
     const stop2 = streams.subscribe('x@miniTicker', () => {});
@@ -78,8 +78,10 @@ describe('BinanceStreams', () => {
     stop2();
     vi.advanceTimersByTime(300);
     expect(ws.sent[1]).toMatchObject({ method: 'UNSUBSCRIBE', params: ['x@miniTicker'] });
-    vi.advanceTimersByTime(60_000);
-    expect(ws.closed).toBe(true);
+    vi.advanceTimersByTime(10 * 60_000);
+    expect(ws.closed).toBe(false);
+    streams.subscribe('y@miniTicker', () => {});
+    expect(FakeSocket.all).toHaveLength(1);
   });
 
   it('reconnects with backoff and subscribes again', () => {

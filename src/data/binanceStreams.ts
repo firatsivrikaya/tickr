@@ -5,21 +5,18 @@ import type { ConnectionState } from './types.ts';
 const STREAMS_PER_CONNECTION = 1000;
 const FLUSH_MS = 250;
 const BATCH = 200;
-const IDLE_CLOSE_MS = 60_000;
 
 type Listener = { onMessage: (data: unknown) => void; onState?: (s: ConnectionState) => void };
 
 // One connection carrying many streams. Streams come and go by SUBSCRIBE and UNSUBSCRIBE messages instead of a
-// socket each: closing sockets as charts change made the browser log "Ping received after close" whenever Binance's
-// keep-alive ping crossed the close.
+// socket each, and a connection left with none stays open: closing one made the browser log "Ping received after
+// close" whenever Binance's keep-alive ping crossed the close, and an idle socket costs next to nothing.
 class Connection {
   readonly streams = new Map<string, Set<Listener>>();
   state: ConnectionState = 'connecting';
   private ws: WebSocket | null = null;
   private live = new Set<string>();
   private timer: ReturnType<typeof setTimeout> | undefined;
-  private retry: ReturnType<typeof setTimeout> | undefined;
-  private idle: ReturnType<typeof setTimeout> | undefined;
   private attempt = 0;
   private nextId = 1;
 
@@ -32,7 +29,6 @@ class Connection {
   }
 
   add(stream: string, listener: Listener) {
-    clearTimeout(this.idle);
     let set = this.streams.get(stream);
     if (!set) {
       this.streams.set(stream, (set = new Set()));
@@ -53,9 +49,6 @@ class Connection {
     }
     this.streams.delete(stream);
     this.schedule();
-    if (this.streams.size === 0) {
-      this.idle = setTimeout(() => this.shut(), IDLE_CLOSE_MS);
-    }
   }
 
   private setState(state: ConnectionState) {
@@ -102,21 +95,8 @@ class Connection {
         return;
       }
       this.setState('closed');
-      this.retry = setTimeout(() => this.open(), Math.min(30_000, 1000 * 2 ** this.attempt++));
+      setTimeout(() => this.open(), Math.min(30_000, 1000 * 2 ** this.attempt++));
     };
-  }
-
-  private shut() {
-    const ws = this.ws;
-    if (!ws || this.streams.size) {
-      return;
-    }
-    this.ws = null;
-    clearTimeout(this.timer);
-    clearTimeout(this.retry);
-    ws.onmessage = null;
-    ws.onclose = null;
-    ws.close();
   }
 
   private schedule() {
