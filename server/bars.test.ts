@@ -195,7 +195,7 @@ describe('daily bars for many stocks', () => {
       expect(out[t]).toHaveLength(250);
       expect(out[t].at(-1)!.c).toBe(9);
     }
-    expect(calls.length).toBeLessThanOrEqual(4);
+    expect(calls.length).toBeLessThanOrEqual(5);
   });
 
   it('splits long lookbacks so no stock is cut off by the page limit', async () => {

@@ -48,7 +48,7 @@ const DELAYED_TTL = 10_000;
 // Calendar time per bar of the intervals fetched in batches, with room for weekends and holidays.
 const BATCHED: Record<string, number> = { '1d': 1.5 * DAY, '1w': 7.2 * DAY, '1M': 31 * DAY };
 // Bars asked for per batched request, a few 10,000-bar pages; MAX_BATCH_PAGES only guards against a runaway.
-const BATCH_BARS = 30_000;
+const BATCH_BARS = 10_000;
 const MAX_BATCH_PAGES = 10;
 export const MAX_BATCH_SYMBOLS = 100;
 
@@ -372,17 +372,22 @@ export class AlpacaClient {
     const start = historyEnd - Math.ceil(limit * BATCHED[interval] + 10 * DAY);
     const out: Record<string, WireBar[]> = {};
     const size = Math.max(1, Math.floor(BATCH_BARS / limit));
+    const groups: string[][] = [];
     for (let i = 0; i < tickers.length; i += size) {
-      const group = tickers.slice(i, i + size);
-      const [history, recent] = await Promise.all([
-        this.barsAcross(group, timeframe, { start: iso(start), end: iso(historyEnd), feed: 'sip' }, background),
-        delayed ? this.barsAcross(group, timeframe, { start: iso(historyEnd - DAY), feed: 'iex' }, background) : null,
-      ]);
-      for (const t of group) {
-        const bars = recent?.[t] ? mergeRecent(history[t] ?? [], recent[t]) : (history[t] ?? []);
-        out[t] = bars.slice(-limit);
-      }
+      groups.push(tickers.slice(i, i + size));
     }
+    await Promise.all(
+      groups.map(async (group) => {
+        const [history, recent] = await Promise.all([
+          this.barsAcross(group, timeframe, { start: iso(start), end: iso(historyEnd), feed: 'sip' }, background),
+          delayed ? this.barsAcross(group, timeframe, { start: iso(historyEnd - DAY), feed: 'iex' }, background) : null,
+        ]);
+        for (const t of group) {
+          const bars = recent?.[t] ? mergeRecent(history[t] ?? [], recent[t]) : (history[t] ?? []);
+          out[t] = bars.slice(-limit);
+        }
+      }),
+    );
     return out;
   }
 
