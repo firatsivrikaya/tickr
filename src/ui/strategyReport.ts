@@ -10,7 +10,6 @@ export interface ReportFormat {
 
 type Tab = 'overview' | 'trades';
 
-// A strategy's backtest: its figures, equity curve and every trade.
 export class StrategyReportDialog {
   private readonly body: HTMLElement;
   private readonly tabs: HTMLElement;
@@ -54,7 +53,6 @@ export class StrategyReportDialog {
     return this.dialog.open;
   }
 
-  // Live bars keep the open report current.
   update(name: string, report: StrategyReport) {
     if (!this.dialog.open || name !== this.name) {
       return;

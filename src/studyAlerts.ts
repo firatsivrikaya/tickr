@@ -10,7 +10,6 @@ export type BarFeed = Pick<DataFeed, 'fetchCandles' | 'subscribeCandles'>;
 
 export interface StudyAlertsOptions {
   onFire(alert: Alert, price: number, now: number, value: number): void;
-  // Finds the indicator an alert runs; by default the built-in or registered one with its id.
   resolve?(study: AlertStudy): IndicatorDef | undefined;
   now?: () => number;
   retryMs?: number;
@@ -22,8 +21,7 @@ const streamKey = (a: Alert, s: AlertStudy) => `${a.symbol}|${s.interval}|${s.ho
 const studyKey = (s: AlertStudy) => `${s.id}|${s.script ?? ''}|${JSON.stringify(s.params)}|${JSON.stringify(s.texts ?? {})}`;
 const builtIn = (s: AlertStudy) => indicatorById(s.id);
 
-// One indicator instance on a stream: its streaming state plus the values of the last two closed bars and of the
-// last two looks at the forming bar, which is all a crossing needs.
+// The last two closed bars' values and the last two looks at the forming bar are all a crossing needs.
 interface Instance {
   study: Study;
   closed: number[];
@@ -32,9 +30,7 @@ interface Instance {
   prevTip: number[];
 }
 
-// Bars of one symbol and interval, kept only while an active indicator alert needs them. History seeds each
-// indicator once; live bars then step it, committing on bar close and previewing the forming bar on each tick, so
-// a tick costs one step per indicator.
+// History seeds each indicator once; live bars then step it, so a tick costs one step per indicator.
 class Stream {
   alerts: Alert[] = [];
   private readonly instances = new Map<string, Instance>();
@@ -44,7 +40,6 @@ class Stream {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private token = 0;
   private closed = false;
-  // Bars of the shorter timeframes and other symbols the scripts read, by their series key, kept up to date live.
   private readonly series = new Map<string, Candle[]>();
   private readonly stopSeries: (() => void)[] = [];
 
@@ -93,7 +88,6 @@ class Stream {
     }
   }
 
-  // Loads the series the scripts asked for while seeding that aren't loaded yet; true when any were.
   private async loadSeries(wanted: string[]) {
     const missing = wanted.filter((key) => !this.series.has(key));
     for (const key of missing) {
@@ -254,8 +248,6 @@ class Stream {
   }
 }
 
-// Evaluates indicator alerts on live bars. Streams exist only for symbols and intervals with an active indicator
-// alert and are dropped as soon as none needs them.
 export class StudyAlerts {
   private readonly streams = new Map<string, Stream>();
   private feed: BarFeed;
@@ -298,7 +290,7 @@ export class StudyAlerts {
     }
   }
 
-  // The latest value of what an alert watches: its series on the forming bar, or the close for price alerts.
+  // On the forming bar; the close when the alert's subject is price.
   value(alert: Alert) {
     if (!alert.study) {
       return NaN;

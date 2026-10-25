@@ -83,7 +83,6 @@ export interface BinanceScreenerDeps {
   fetch: (url: string) => Promise<Response>;
   stream: (name: string, onMessage: (msg: MiniTicker[]) => void, onState?: (s: ConnectionState) => void) => () => void;
   rest: string;
-  // The symbol a pair trades as on this venue; the pair itself when left out.
   ticker?: (pair: string) => string;
   // The pairs this venue still trades, each marked when it is a stock, commodity or index rather than a coin; every
   // pair in the tickers when left out.

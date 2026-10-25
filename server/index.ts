@@ -58,8 +58,8 @@ const server = createServer(async (req, res) => {
   console.log(`tickr on http://${host}:${port} (US stocks: ${config ? `Alpaca ${config.feed}` : 'not configured'})`);
 });
 
-// Stops evaluating and waits for state already written to reach the disk. Open event streams would hold
-// `server.close()` forever, so it isn't awaited; a second signal, or a stuck disk, exits at once.
+// Open event streams would hold `server.close()` forever, so it isn't awaited. A second signal exits at once, a
+// stuck disk after 5 s.
 let stopping = false;
 const stop = async () => {
   if (stopping) {

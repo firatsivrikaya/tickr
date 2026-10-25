@@ -619,7 +619,6 @@ class Parser {
     return out;
   }
 
-  // A type, which may be namespaced: `chart.point`.
   private typeName() {
     let name = this.ident();
     while (this.is('.')) {

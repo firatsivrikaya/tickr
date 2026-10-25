@@ -231,7 +231,6 @@ function isSymmetric(m: PineMatrix, sign = 1) {
   return true;
 }
 
-// Whether every element where `where(row, column)` holds is zero.
 function zeroWhere(m: PineMatrix, where: (r: number, c: number) => boolean) {
   for (let r = 0; r < m.rows; r++) {
     for (let c = 0; c < m.cols; c++) {
@@ -505,7 +504,6 @@ export const MATRIX: Record<string, Builtin> = {
   }),
   median: fn(['id'], (a) => median(finite(asMatrix(a[0])))),
   mode: fn(['id'], (a) => mode(finite(asMatrix(a[0])))),
-  // Sorts the rows by one column's values.
   sort: fn(['id', 'column', 'order'], (a) => {
     const m = asMatrix(a[0]);
     const c = a[1] === undefined ? 0 : index(a[1], m.cols, 'column');

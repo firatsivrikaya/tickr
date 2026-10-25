@@ -18,8 +18,6 @@ function parseOperand(key: string, value: number): Operand {
   return { kind: 'plot', plot: Number(key.slice(5)) };
 }
 
-// A sensible first rule for an indicator: price against the line for those drawn on the price, otherwise the first
-// line against the middle of its range, or zero.
 function starter(def: IndicatorDef): ScreenRule {
   const params = defaultParams(def);
   const first: Operand = { kind: 'plot', plot: plotsOf(def, params)[0].index };
@@ -30,7 +28,6 @@ function starter(def: IndicatorDef): ScreenRule {
   return { id: def.id, params, left: first, op: 'above', right: { kind: 'value', value: mid } };
 }
 
-// Edits a screener rule in a dialog; resolves to the new rule, or null when cancelled.
 export class RuleEditor {
   private readonly dialog: HTMLDialogElement;
   private draft: ScreenRule = starter(ruleIndicators()[0]);
@@ -93,7 +90,6 @@ export class RuleEditor {
     return new Promise((resolve) => (this.resolve = resolve));
   }
 
-  // The same rule, plus the timeframe whose closed bars a watchlist alert checks it on.
   async editAlert(rule: ScreenRule | null, interval: Interval, list: string) {
     const editing = this.edit(rule, { title: `${rule ? 'Edit alert' : 'Alert'} on ${list}`, ok: rule ? 'Save' : 'Create alert' });
     this.interval = interval;

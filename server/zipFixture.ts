@@ -1,6 +1,5 @@
 import { deflateRawSync } from 'node:zlib';
 
-// A zip archive of the given files, deflated or stored, as an archiver writes one.
 export function zipOf(files: Record<string, string>, deflate = true): Buffer {
   const locals: Buffer[] = [];
   const central: Buffer[] = [];

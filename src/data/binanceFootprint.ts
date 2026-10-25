@@ -51,7 +51,6 @@ export function tickOf(trades: AggTrade[]) {
   return 10 ** -places;
 }
 
-// About a hundred-thousandth of the price, rounded down to 1, 2 or 5 times a power of ten, and never finer than a tick.
 export function levelStep(price: number, tick: number) {
   const target = price * 1e-5;
   const power = 10 ** Math.floor(Math.log10(target));

@@ -3,7 +3,7 @@ import type { Candle, OrderBook } from '../data/types';
 import { withAlpha } from './drawings';
 import type { PriceScale, TimeScale } from './scales';
 
-// A column per bar: the size resting at each price row, summed over the book samples taken while the bar was open.
+// `sums` adds up each row's resting size over the `samples` book snapshots taken while the bar was open.
 export interface HeatColumn {
   sums: Map<number, number>;
   samples: number;
@@ -29,7 +29,6 @@ export const newBookHeat = (): BookHeat => ({ step: 0, columns: new Map(), lates
 
 const SCALE_PERCENTILE = 0.95;
 
-// About a ten-thousandth of the price, rounded to 1, 2 or 5 times a power of ten.
 export function heatStep(price: number) {
   const target = price * 1e-4;
   const power = 10 ** Math.floor(Math.log10(target));
@@ -73,8 +72,7 @@ export function addBookSample(heat: BookHeat, book: OrderBook, interval: Interva
 
 const bandPaths: Path2D[] = [];
 
-// Behind the candles: each bar's average resting size at each price, brighter for more, and the book as it stands now
-// from the newest bar to the price scale. Rows go into a few intensity bands, one fill each.
+// Rows go into a few intensity bands so each band is one path and one fill.
 export function drawBookHeat(
   ctx: CanvasRenderingContext2D,
   heat: BookHeat,

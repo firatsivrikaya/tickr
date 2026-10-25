@@ -1,6 +1,5 @@
 import type { Candle } from '../data/types.ts';
 
-// A live bar of a shorter timeframe: the forming one again, or the next.
 export function mergeIntrabar(list: Candle[], c: Candle) {
   const last = list[list.length - 1];
   if (last && last.time === c.time) {

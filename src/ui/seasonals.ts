@@ -45,8 +45,6 @@ export function seasonalYears(candles: Candle[]): SeasonalYear[] {
 
 const percent = (v: number) => `${v >= 0 ? '+' : ''}${(v * 100).toFixed(1)}%`;
 
-// Each year's line from January to December on one chart, for seeing whether a symbol tends to move the same way at
-// the same time of year.
 export class SeasonalsDialog {
   private readonly dialog: HTMLDialogElement;
   private readonly feed: Pick<DataFeed, 'fetchCandles'>;
@@ -163,7 +161,6 @@ export class SeasonalsDialog {
     svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
     const x = (day: number) => PAD.left + (day / 365) * (width - PAD.left - PAD.right);
     const y = (v: number) => PAD.top + ((hi - v) / span) * (height - PAD.top - PAD.bottom);
-    // Every other month when twelve names won't fit.
     const monthEvery = (width - PAD.left - PAD.right) / 12 < 30 ? 2 : 1;
     const step = span > 2 ? 0.5 : span > 0.8 ? 0.2 : span > 0.3 ? 0.1 : 0.05;
     let grid = '';

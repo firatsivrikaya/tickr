@@ -86,7 +86,6 @@ export class AlpacaBars implements DataFeed {
   }
 }
 
-// Bars for indicator alerts, routed by market like the browser's composite feed.
 export function serverBarFeed(
   stocks: { client: AlpacaClient | null; hub: StockHub | null },
   indexStream: HyperliquidStream,

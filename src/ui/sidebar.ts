@@ -5,8 +5,7 @@ const SIDEBAR_MIN = 280;
 // The chart keeps at least this much room however wide the watchlist is dragged.
 const CHART_MIN = 360;
 
-// The watchlist's side panel, as wide as it was dragged. On a phone it is a sheet over the chart, so whether it is
-// open holds for the visit only.
+// On a phone the panel is a sheet over the chart, so whether it is open holds for the visit only.
 export class Sidebar {
   private sheetOpen = false;
   private readonly el = $('#watchlist');

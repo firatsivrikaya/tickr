@@ -71,9 +71,7 @@ export class AlertDialog {
     return this.dialog.open;
   }
 
-  // For a line alert `price` is the line's level now (NaN when the drawn line doesn't reach the present). For an
-  // indicator alert, `study` is a draft whose subject, target and value the dialog lets the user pick; for a script,
-  // `signals` are its alertcondition()s to choose from.
+  // `price` is NaN for a line alert whose drawn line doesn't reach the present.
   open(
     symbol: string,
     price: number,
@@ -170,7 +168,6 @@ export class AlertDialog {
       `Fires when the script's signal turns on. Checked on ${intervalName(study.interval)} bars${hours}, on the server, so it fires with the browser closed.`;
   }
 
-  // Offers the script's own alert message, unless the user has written one.
   private suggestMessage() {
     const message = this.field<HTMLInputElement>('message');
     const next = this.signals.find((s) => String(s.seriesIndex) === this.field<HTMLSelectElement>('signal').value)?.message ?? '';

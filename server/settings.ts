@@ -25,7 +25,6 @@ export class SettingsStore {
     return this.copy;
   }
 
-  // The new copy, or null when the change was made against an older version.
   change(c: SettingsChange): SettingsCopy | null {
     const next = applySettingsChange(this.copy, c);
     if (!next) {

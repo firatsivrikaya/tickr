@@ -1,4 +1,3 @@
-// Drawing and hit-testing every kind of drawing; loaded once a chart has drawings or a tool is picked.
 import { FONT_FAMILY } from './fonts';
 import {
   FIB_EXTENSIONS,
@@ -527,9 +526,6 @@ function renderFibExt(v: DrawingView, d: ThreePoint) {
   ctx.setLineDash([]);
 }
 
-// A price range measures only the move between the two prices, a date range only the bars and time between them.
-// Rows grow right from the range's start, up to 70% of its width: value-area rows stronger, the busiest price (POC)
-// as a line across the range.
 function renderProfile(v: DrawingView, d: TwoPoint) {
   const b = profileBox(v, d);
   if (!b) {
@@ -569,7 +565,6 @@ function renderProfile(v: DrawingView, d: TwoPoint) {
   ctx.stroke();
 }
 
-// An anchored profile reaches from its point to the newest bar.
 function anchoredRange(v: DrawingView, d: Shape): TwoPoint {
   const [t, p] = d.points;
   return { id: d.id, kind: 'vprofile', t1: t, p1: p, t2: Math.max(t, v.lastTime ?? t), p2: p };
@@ -640,7 +635,6 @@ function renderText(v: DrawingView, d: TextNote, color: string, state: 'normal' 
   b.lines.forEach((line, i) => ctx.fillText(line, b.left + 5, b.top + 3 + i * b.size * 1.25));
 }
 
-// A pin's text shows while it's pointed at or selected; a signpost's always does, at the top of its post.
 function renderMarkedText(v: DrawingView, d: TextNote, color: string, state: 'normal' | 'hover' | 'active') {
   const { ctx } = v;
   const [x, y] = [v.x(d.t), v.y(d.p)];
@@ -699,7 +693,6 @@ function renderComment(v: DrawingView, d: TextNote, color: string, state: 'norma
   b.lines.forEach((line, i) => ctx.fillText(line, b.left + b.pad, b.top + 5 + i * b.size * 1.25));
 }
 
-// The first row is the header, on a tinted band.
 function renderTable(v: DrawingView, d: TextNote, color: string, state: 'normal' | 'hover' | 'active') {
   const { ctx, theme } = v;
   const t = tableLayout(v, d);
@@ -855,7 +848,6 @@ function renderPosition(v: DrawingView, d: Position) {
   label(v, lines, mid, labelY, theme.labelBg, 'center');
 }
 
-// Where an alert bell sits for a drawing: just past its last point, above the line.
 export function bellAnchor(v: DrawingView, d: Drawing): [number, number] | null {
   if (isPosition(d)) {
     return [Math.min(v.width - 10, positionBox(v, d).right + 12), v.y(d.entry) - 12];

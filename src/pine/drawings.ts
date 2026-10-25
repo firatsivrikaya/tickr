@@ -6,8 +6,6 @@ import { NA, PALETTE, isNa, num, toText } from './values.ts';
 type Kind = 'line' | 'label' | 'box';
 type Shape = { line: ScriptLine; label: ScriptLabel; box: ScriptBox };
 
-// A line, label or box a script has drawn. Shared by reference like arrays, so a preview of the forming bar
-// snapshots one before its first change and the runtime puts the snapshot back before the next run.
 export class Drawing<K extends Kind = Kind> {
   readonly kind: K;
   readonly shape: Shape[K];
@@ -28,8 +26,7 @@ export class Drawing<K extends Kind = Kind> {
   }
 }
 
-// A table a script pins to its pane. Shared by reference and undone after previews like lines and labels; cells are
-// replaced rather than changed, so a snapshot only copies the list of them.
+// Cells are replaced rather than changed, so a preview's snapshot only copies the list of them.
 export class PineTable {
   readonly shape: ScriptTable;
   private readonly rt: Runtime;
@@ -54,7 +51,7 @@ const fail = (message: string): never => {
 
 const color = (v: unknown) => (typeof v === 'string' && v[0] === '#' ? v : null);
 // A reader of Pine constants such as "text.align_center", giving "center", or null when the value isn't one of
-// `allowed`. Each value is looked up once and kept, as setters read the same few on every bar.
+// `allowed`. Lookups are cached, as setters read the same few values on every bar.
 function constants<T extends string>(prefix: string, allowed: readonly T[]) {
   const known = new Map<string, T | null>();
   return (v: unknown): T | null => {
@@ -95,7 +92,6 @@ const ylocOf = constants('yloc.', ['price', 'abovebar', 'belowbar'] as const);
 const yloc = (v: unknown) => ylocOf(v) ?? 'price';
 
 const isPoint = (v: unknown): v is PineObject => v instanceof PineObject && v.type === 'chart.point';
-// Where a chart.point sits on the x axis an object uses: its time with xloc.bar_time, its bar index otherwise.
 const pointX = (p: PineObject, loc: 'bar' | 'time') => num(loc === 'time' ? p.fields.time : p.fields.index);
 const pointY = (p: PineObject) => num(p.fields.price);
 

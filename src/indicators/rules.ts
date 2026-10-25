@@ -12,7 +12,7 @@ import {
 export type RuleOp = 'above' | 'below' | 'crosses-above' | 'crosses-below';
 export type Operand = { kind: 'price' } | { kind: 'plot'; plot: number } | { kind: 'value'; value: number };
 
-// One indicator's output, or the price, against a number, the price, or another of its outputs, on the latest bar.
+// Both plot operands refer to outputs of the one indicator `id`.
 export interface ScreenRule {
   id: string;
   params: Params;
@@ -44,7 +44,7 @@ export function ruleFor(id: string, params: Partial<Params>, left: Operand, op: 
   return { id, params: { ...defaultParams(def), ...params } as Params, left, op, right };
 }
 
-// Built-in indicators whose outputs are plain values on each bar: not volume profiles, futures data or markers.
+// Built-ins with plain per-bar outputs: no volume profiles, futures data, community scripts or marker-only indicators.
 export const ruleIndicators = (): IndicatorDef[] => INDICATORS.filter((d) => !d.profile && !d.derivative && !d.author && plotsOf(d, defaultParams(d)).length > 0);
 
 export const plotsOf = (def: IndicatorDef, params: Params) =>
@@ -133,7 +133,6 @@ function fromLegacy(r: { kind?: unknown; op?: unknown; value?: unknown }): Scree
   return null;
 }
 
-// A saved rule, checked and brought up to date; null when it can't be used.
 export function readRule(saved: unknown): ScreenRule | null {
   const r = saved as Partial<ScreenRule> & { kind?: unknown; value?: unknown };
   if (!r || typeof r !== 'object') {

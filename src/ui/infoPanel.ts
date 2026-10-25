@@ -19,7 +19,7 @@ type NewsState = { at: number; status: 'loading' } | { at: number; status: 'erro
 type View = 'overview' | 'news';
 
 const VIEW_KEY = 'tickr:info:view';
-// A shown list is fetched again once it's this old; the server shares one fetch across tabs for about as long.
+// About as long as the server caches news, so refetching sooner would only get the same stories.
 const NEWS_FRESH_MS = 120_000;
 
 
@@ -48,7 +48,6 @@ const quarterName = (end: string) => {
 const monthDay = (mmdd: string) =>
   mmdd.length === 4 ? new Date(Date.UTC(2001, Number(mmdd.slice(0, 2)) - 1, Number(mmdd.slice(2)))).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) : '—';
 
-// What a symbol is, and for US companies, the figures from their SEC filings with market cap and P/E at the live price.
 export class InfoPanel {
   private readonly top: HTMLElement;
   private readonly body: HTMLElement;
@@ -249,7 +248,6 @@ export class InfoPanel {
     );
   }
 
-  // Revenue and net income per quarter as paired bars on one scale, net losses below the line.
   private quarterChart(quarters: Period[]) {
     const shown = quarters.filter((q) => q.revenue !== null || q.netIncome !== null);
     if (shown.length < 2) {

@@ -28,9 +28,7 @@ export interface IndicatorDialogOptions {
     list(): { id: string; indicatorId: string; name: string; broken: boolean; library: boolean }[];
     create(): void;
     edit(id: string): void;
-    // Copies a bundled script into My scripts, where its source can be read and edited.
     copy(indicatorId: string): void;
-    // True once the community scripts are in; they load the first time the dialog opens.
     loaded(): boolean;
   };
 }
@@ -42,7 +40,7 @@ export class IndicatorDialog {
   private readonly input: HTMLInputElement;
   private readonly activeEl: HTMLElement;
   private readonly catalogEl: HTMLElement;
-  // The indicators on the chart, with their inputs, folded down to a heading.
+  // Whether the section of indicators on the chart is folded down to its heading.
   private folded = !!read(FOLD_KEY);
 
   constructor(

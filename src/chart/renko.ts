@@ -13,7 +13,6 @@ export class Renko {
     this.box = box;
   }
 
-  // Appends the bricks `c` completes; commit = false previews them for a forming bar without moving on.
   step(c: Candle, commit: boolean, out: Candle[]) {
     const { box } = this;
     let top = this.top;

@@ -13,7 +13,6 @@ export interface AlertTarget {
 
 const DAY = 86_400_000;
 
-// A level that holds from `from` onwards: a flat ray.
 const level = (from: number, price: number): LineShape => ({ t1: from, p1: price, t2: from + DAY, p2: price, reach: 'ray' });
 
 const TWO_POINT_LINES: Partial<Record<Drawing['kind'], string>> = {

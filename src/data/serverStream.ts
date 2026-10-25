@@ -8,9 +8,9 @@ type Handler = (data: never) => void;
 // price for minutes.
 const QUOTE_EVENTS: Record<string, Kind[]> = { quotes: ['watch', 'chart'], 'index-quotes': ['index'] };
 
-// One EventSource per tab to tickr's own server, carrying alerts, stock trades and quotes, and index data together.
-// Browsers allow six connections per site over HTTP/1.1, so a stream per feature starved a second tab. Interests are
-// reference-counted; when they change the stream reconnects with the new set after a short batching delay.
+// One EventSource per tab carries everything live from tickr's server. Browsers allow six connections per site over
+// HTTP/1.1, so a stream per feature starved a second tab. When interests change, the stream reconnects with the new set
+// after a short batching delay.
 export class ServerStream {
   private readonly counts = {
     alerts: 0,

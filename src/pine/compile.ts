@@ -54,9 +54,8 @@ export interface Program {
   barColors: number | null;
   backgrounds: number[];
   securities: number;
-  // The shorter timeframes request.security_lower_tf() reads.
+  // The shorter timeframes request.security_lower_tf() reads that are known at compile time.
   intrabars: Set<string>;
-  // The backtest settings of a strategy() script, null for an indicator.
   strategy: StrategyConfig | null;
   // Plot offsets that depend on inputs, by series: fixed once the inputs are, so they are worked out per settings.
   offsets: Map<number, Fn>;
@@ -403,7 +402,6 @@ class Compiler {
   private declaring: { expr: Expr; name: string } | null = null;
   private readonly extras: Fn[] = [];
   private readonly warned = new Set<string>();
-  // User-defined types with their fields' defaults, enums with their members' values, and methods by name.
   private readonly types = new Map<string, { name: string; value: Fn | null }[]>();
   private readonly enums = new Map<string, Map<string, string>>();
   private readonly methods = new Map<string, { receiver: string; fn: UserFunc }[]>();
@@ -1002,7 +1000,6 @@ class Compiler {
       if (arr instanceof PineMap) {
         return eachEntry(f, arr);
       }
-      // A matrix is walked row by row, each row an array.
       const items = arr instanceof PineMatrix ? matrixRows(rt, arr) : arr instanceof PineArray ? arr.items : null;
       if (!items) {
         throw runtimeError('for…in needs an array, a map or a matrix', pos);
@@ -1821,7 +1818,8 @@ class Compiler {
     return (f) => withTransparency(fn(f), transp);
   }
 
-  // Markers carry their own offset, so unlike plot() lines they can follow a series or input offset.
+  // Markers carry their own offset per bar, so unlike plot() lines (whose offset is fixed once the inputs are) they
+  // can follow a series offset.
   private markerBack(offset: Fn | null): (f: Frame) => number {
     if (offset === null) {
       return () => 0;
@@ -2073,8 +2071,8 @@ class Compiler {
   }
 
   // This chart's symbol on its own timeframe is read directly, with Heikin Ashi candles built bar by bar. A higher
-  // timeframe is answered by a second run of the script on that timeframe's bars, which records what this call
-  // returns there. Other symbols and lower timeframes give na, so the rest of the script still runs.
+  // timeframe or another symbol is answered by a second run of the script on those bars, which records what this call
+  // returns there. A lower timeframe gives na, so the rest of the script still runs.
   private security(e: CallExpr, scope: Scope): Fn {
     const { fns, exprs } = this.bind('security', SECURITY_PARAMS, e, scope);
     const [symbol, timeframe, expression] = fns;
@@ -2128,7 +2126,8 @@ class Compiler {
   }
 
   // An array of the expression's value on each bar of a shorter timeframe inside the chart's bar, from a run of the
-  // script on those bars. Only the chart's symbol and a timeframe fixed when the script compiles can be read.
+  // script on those bars. Only a timeframe fixed at compile time is known up front (def.intrabars); others are found
+  // while running.
   private lowerSecurity(e: CallExpr, scope: Scope): Fn {
     const { fns, exprs } = this.bind('security_lower_tf', LOWER_SECURITY_PARAMS, e, scope);
     const [symbol, timeframe, expression] = fns;
@@ -2173,7 +2172,6 @@ class Compiler {
     };
   }
 
-  // How many values an expression gives as a tuple: a literal one, or a call to a function that returns one.
   private tupleLength(e: Expr | null | undefined, scope: Scope) {
     if (e?.kind === 'tuple') {
       return e.items.length;
@@ -2368,7 +2366,6 @@ class Compiler {
 // A member chain like `a.b.c` with `a` replaced.
 const withRoot = (e: Expr, root: Expr): Expr => (e.kind === 'member' ? { ...e, object: withRoot(e.object, root) } : root);
 
-// Whether an expression reads a variable of this name anywhere inside it.
 function mentions(node: unknown, name: string): boolean {
   if (Array.isArray(node)) {
     return node.some((n) => mentions(n, name));

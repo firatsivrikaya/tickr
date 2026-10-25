@@ -25,7 +25,6 @@ export class ListAlerts {
     } catch {}
   }
 
-  // Shows the change at once and undoes it if the server refuses.
   async set(next: ListAlert[]) {
     const before = this.list;
     this.list = next;
@@ -42,7 +41,6 @@ export class ListAlerts {
     }
   }
 
-  // Each alert follows its list: symbols added or removed there are watched or dropped here too.
   follow(lists: WatchlistData[]) {
     let changed = false;
     const next = this.list.map((a) => {

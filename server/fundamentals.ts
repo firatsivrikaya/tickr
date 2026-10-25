@@ -34,8 +34,8 @@ function latestByPeriod(facts: Fact[]) {
   return [...map.values()].sort((a, b) => a.end.localeCompare(b.end));
 }
 
-// The first of `names` the company reports in `unit`, preferring whichever has the most recent figure: companies
-// switch concepts over the years (Revenues to RevenueFromContractWithCustomer…).
+// Whichever of `names` has the most recent figure (the earlier name on a tie): companies switch concepts over the
+// years (Revenues to RevenueFromContractWithCustomer…).
 export function series(facts: Facts, names: string[], unit = 'USD'): Fact[] {
   let best: Fact[] = [];
   for (const name of names) {
@@ -97,7 +97,6 @@ export function quarters(list: Fact[]): Map<string, number> {
 
 const latest = (list: Fact[]) => list.at(-1) ?? null;
 
-// The figures tickr shows, from a company's SEC facts and submissions.
 export function extract(symbol: string, facts: { facts?: { 'us-gaap'?: Facts; dei?: Facts } }, sub: Submissions): Fundamentals {
   const gaap = facts.facts?.['us-gaap'] ?? {};
   const dei = facts.facts?.dei ?? {};
@@ -232,8 +231,7 @@ const TTL_MS = 12 * 3600_000;
 const TICKERS_TTL_MS = 24 * 3600_000;
 const MAX_CACHED = 200;
 
-// Fetches from SEC EDGAR, which asks every client to name itself and give a contact in the User-Agent and allows ten
-// requests a second, and caches what it extracts.
+// SEC EDGAR asks every client to name itself and give a contact in the User-Agent.
 export class FundamentalsService {
   private readonly tickers = new PromiseCache<Map<string, number>>(1);
   private readonly cache = new PromiseCache<Fundamentals | null>(MAX_CACHED);

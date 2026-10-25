@@ -45,7 +45,6 @@ const WAIT_NOTICE_MS = 3000;
 // Pages of shorter-timeframe bars a script's request.security_lower_tf() may load, so one script can't spend a data
 // source's request budget.
 const INTRABAR_PAGES = 20;
-// Liquidations kept per chart; past it the older half goes.
 const MAX_LIQUIDATIONS = 50_000;
 const SLOW_NOTICE_MS = 15_000;
 const RETRY_MAX_MS = 60_000;
@@ -81,7 +80,6 @@ export interface PaneHost {
   onTradeMove(id: string, price: number): void;
   onAlertBell(drawingId: string): void;
   onCrosshair(pane: Pane, time: number | null): void;
-  // The time span a chart shows changed: its left and right edges.
   onViewChange(pane: Pane, from: number, to: number): void;
   onReplayChange(pane: Pane): void;
   onSessions(pane: Pane): void;
@@ -90,7 +88,7 @@ export interface PaneHost {
   connectStocks(): void;
   searchSymbol(query: string): void;
   closePane(pane: Pane): void;
-  // A strategy's figures changed, or its report was asked for.
+  // `open`: the full report was asked for.
   onStrategy(pane: Pane, open: boolean): void;
   toast(title: string, body: string): void;
 }
@@ -137,7 +135,6 @@ export class Pane {
   private retryDelay = RETRY_MIN_MS;
   private derivatives = new Map<DerivativeKind, DerivativePoint[]>();
   private derivativesLoading = new Set<DerivativeKind>();
-  // Bars of longer intervals from before the chart's first bar, for indicators computed on them.
   private higher = new Map<Interval, Candle[]>();
   private higherLoading = new Set<Interval>();
   private derivativeTimer: ReturnType<typeof setInterval> | undefined;
@@ -253,8 +250,7 @@ export class Pane {
     this.watchOrderBook();
   }
 
-  // The live order book as a heatmap behind the bars, from when it was turned on; a new symbol or interval starts it
-  // over, since its columns are bars.
+  // A new symbol or interval starts the order book heatmap over, since its columns are bars.
   private watchOrderBook() {
     const { symbol, interval } = this.settings;
     const key = this.showOrderBook ? `${symbol}|${interval}` : '';
@@ -298,7 +294,6 @@ export class Pane {
     }
   }
 
-  // Earnings, dividends and splits, fetched once per symbol.
   setEventsShown(on: boolean) {
     this.showEvents = on;
     this.eventsSymbol = '';
@@ -326,8 +321,7 @@ export class Pane {
     this.chart.setBarClose(on ? (time) => this.barClose(time) : null);
   }
 
-  // When the bar opened at `time` closes, for the countdown on the price scale; null when that can't be told, as for
-  // a stock's weekly bar or during replay.
+  // null when the close can't be told, as for a stock's weekly bar or during replay.
   barClose(time: number): number | null {
     if (this.replay.active) {
       return null;
@@ -378,7 +372,6 @@ export class Pane {
     this.watchFootprint();
   }
 
-  // Trades for the footprint chart type, from the first loaded bar (as far back as the source allows) and then live.
   private watchFootprint() {
     this.stopFootprint();
     this.stopFootprint = () => {};
@@ -478,7 +471,6 @@ export class Pane {
     );
   }
 
-  // A strategy on the chart shows its backtest in a strip, refreshed as bars close; the full report opens from it.
   renderStrategy(force = false) {
     const strategy = this.chart.strategies()[0];
     const key = strategy ? `${strategy.uid}|${this.chart.lastCandle()?.time}` : '';

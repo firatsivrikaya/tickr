@@ -2,8 +2,6 @@ import { newYorkDayStart } from './data/sessions';
 import type { Candle } from './data/types';
 import { read, write } from './storage';
 
-// A purchase or sale made at a broker, entered by hand with its date. Holdings and the value over time are worked
-// out from the list, so editing or deleting one trade corrects everything after it.
 export interface Trade {
   id: string;
   symbol: string;
@@ -11,11 +9,11 @@ export interface Trade {
   qty: number;
   price: number;
   time: number;
-  // The broker's commission, in dollars: part of a purchase's cost, and taken from a sale's proceeds.
+  // Dollars; added to a purchase's cost, taken from a sale's proceeds.
   fee?: number;
 }
 
-// A position as the trades leave it: its quantity and average cost per unit.
+// `cost` is the average cost per unit.
 export interface Holding {
   symbol: string;
   qty: number;
@@ -30,7 +28,7 @@ export interface Quote {
   time?: number;
 }
 
-// A purchase still held, in part or whole, after sales have closed older ones.
+// `price` includes the purchase fee per unit.
 export interface Lot {
   qty: number;
   price: number;
@@ -55,13 +53,11 @@ export interface Valuation {
   today: number;
 }
 
-// The portfolio on one day: what it was worth at that day's closes, and the money put in so far (purchases less
-// sales), so a deposit isn't mistaken for a gain.
+// `invested` is purchases less sale proceeds, so a deposit isn't mistaken for a gain.
 export interface HistoryPoint {
   t: number;
   value: number;
   invested: number;
-  // The day's trades as money moved: what each purchase took in, fees included, and what each sale paid out.
   flows?: Flow[];
 }
 
@@ -118,10 +114,7 @@ const byTime = (a: Trade, b: Trade) => a.time - b.time;
 // Below this, a quantity left by a sale is float dust from fractional shares rather than a holding.
 const DUST = 1e-9;
 
-// Trades replayed in date order as lots, first in, first out, as US brokers count them: a sale closes the oldest
-// shares first, so what's left keeps the cost of the newest purchases. Gives what's held, at the average cost of its
-// remaining lots with their fees, and each sale's realised gain or loss against the lots it closed, after its fee. A sale of more than is held sells
-// what is.
+// First in, first out, as US brokers count lots. A sale of more than is held sells what is.
 function replay(trades: Trade[]) {
   const lots = new Map<string, Lot[]>();
   const realised = new Map<string, number>();
@@ -164,18 +157,14 @@ function replay(trades: Trade[]) {
 
 export const holdingsOf = (trades: Trade[]): Holding[] => replay(trades).holdings;
 
-// Each sale's realised gain or loss, by trade id.
 export const realisedOf = (trades: Trade[]) => replay(trades).realised;
 
-// The purchases still held, by symbol, oldest first.
+// Oldest first.
 export const lotsOf = (trades: Trade[]) => replay(trades).lots;
 
-// When the session a quote belongs to began: the New York trading day of its latest trade, or the last 24 hours for
-// markets that never close.
 export const sessionStart = (q: Quote | undefined, now = Date.now()) =>
   q?.time !== undefined ? newYorkDayStart(q.time) : now - 86_400_000;
 
-// How much of a symbol is held just before `time`, leaving out one trade (the one being edited).
 export function heldBefore(trades: Trade[], symbol: string, time: number, except?: string) {
   const before = trades.filter((t) => t.symbol === symbol && t.time <= time && t.id !== except);
   return holdingsOf(before).find((h) => h.symbol === symbol)?.qty ?? 0;
@@ -190,8 +179,7 @@ export const removeTrade = (trades: Trade[], id: string) => trades.filter((t) =>
 
 export const removeSymbol = (trades: Trade[], symbol: string) => trades.filter((t) => t.symbol !== symbol);
 
-// The day's change on a holding: since the previous close for shares held before the session began, and since the
-// purchase for ones bought during it, as brokers count it.
+// Shares bought during the session count from their purchase price, as brokers count it.
 function dayChange(h: Holding, q: Quote | undefined, lots: Lot[] | undefined, now: number) {
   if (q?.price === undefined || q.change === undefined) {
     return 0;

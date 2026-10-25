@@ -4,7 +4,6 @@ export interface Command {
   label: string;
   group: string;
   hint?: string;
-  // Extra words it should be found by.
   keywords?: string;
   // A short name typed exactly, like an indicator's id ("rsi"), which puts it first.
   alias?: string;
@@ -13,9 +12,6 @@ export interface Command {
 
 const MAX_SHOWN = 60;
 
-// Scores `text` against a query typed as words in any order: every word must appear in order of its letters
-// somewhere in the text. Whole-word and prefix matches score higher, so "ema" finds "EMA" before "Pitchfork median".
-// Null when it doesn't match.
 export function matchScore(query: string, text: string): number | null {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (words.length === 0) {

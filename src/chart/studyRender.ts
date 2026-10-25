@@ -21,6 +21,7 @@ export interface Study {
   runner: StudyRunner | WorkerRunner;
 }
 
+// Pine's color.green and color.red, which TradingView's RSI fills past its levels with.
 const OVERBOUGHT = '#4CAF50';
 const OVERSOLD = '#F23645';
 
@@ -235,7 +236,6 @@ function drawDots(v: StudyView, s: RunnerSeries, scale: PriceScale, override: st
   }
 }
 
-// The area between the line and its base, one path per colour; gaps in the series end a stretch.
 function drawArea(v: StudyView, s: RunnerSeries, scale: PriceScale, override: string | undefined) {
   const { ctx, time } = v;
   const off = s.offset ?? 0;
@@ -274,7 +274,6 @@ function drawArea(v: StudyView, s: RunnerSeries, scale: PriceScale, override: st
   ctx.globalAlpha = 1;
 }
 
-// Bodies from each bar's open to its close, up colour then down colour.
 function drawSeriesCandles(v: StudyView, close: RunnerSeries, open: RunnerSeries, scale: PriceScale) {
   const { ctx, time, theme } = v;
   const off = close.offset ?? 0;
@@ -466,7 +465,6 @@ function drawMarkers(v: StudyView, markers: Marker[], scale: PriceScale, from: n
       continue;
     }
     const tip = scale.y(m.price) + dir * 6;
-    // A marker with text is a label pointing at its price (Buy, Sell); one without, a small triangle.
     if (m.text && showText) {
       const w = ctx.measureText(m.text).width + 10;
       const h = 17;

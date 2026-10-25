@@ -4,7 +4,6 @@ import { dirname } from 'node:path';
 
 const pending = new Set<Promise<void>>();
 
-// Settles once every write issued so far is on disk, for a clean shutdown.
 export async function flushAll() {
   while (pending.size) {
     await Promise.all(pending);

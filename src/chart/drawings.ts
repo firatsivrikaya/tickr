@@ -45,7 +45,7 @@ export type ThreePoint = Common & {
   p3: number;
 };
 
-// A freehand stroke, as time, price pairs; a highlighter's is wide and translucent.
+// `points` are flat time, price pairs.
 export type Brush = Common & { kind: 'brush' | 'highlighter'; points: number[] };
 
 // Tools drawn through a list of points (time, price pairs), each taking a fixed number of clicks; 0 takes as many as
@@ -110,24 +110,22 @@ export const SHAPE_POINTS = {
 
 export type ShapeKind = keyof typeof SHAPE_POINTS;
 
-// A bars pattern carries the bars it copied, as open, high, low, close offsets from its first point's price; an image
-// its picture as a data URL.
+// `bars`: a bars pattern's copied bars as open, high, low, close offsets from its first point's price. `src`: an
+// image's picture as a data URL.
 export type Shape = Common & { kind: ShapeKind; points: number[]; bars?: number[]; src?: string };
 
-// A pin shows its text when pointed at; a signpost holds it up on a post; a comment is a speech bubble above its
-// point; a table's rows are its lines, with cells split by `|`; an icon is an emoji.
+// A table's rows are its text's lines, with cells split by `|`.
 export type TextNote = Common & { kind: TextKind; t: number; p: number; text: string };
 export type TextKind = 'text' | 'pin' | 'signpost' | 'comment' | 'table' | 'icon';
 const TEXT_KINDS = new Set<string>(['text', 'pin', 'signpost', 'comment', 'table', 'icon']);
 export const isTextKind = (kind: string): kind is TextKind => TEXT_KINDS.has(kind);
 
-// A text bubble at (bt, bp) with a pointer to the point (t, p) it describes.
+// The bubble sits at (bt, bp) and points to (t, p).
 export type Callout = Common & { kind: 'callout'; t: number; p: number; bt: number; bp: number; text: string };
 
 export type Note = TextNote | Callout;
 
-// A planned trade: entry, protective stop and profit target over a time span. Account size and risk % are optional
-// and only used to size the position.
+// `account` and `risk` (%) are optional and only size the position.
 export type Position = Common & {
   kind: 'long' | 'short';
   start: number;
@@ -152,8 +150,7 @@ export type Drawing =
   | Position;
 
 export type DrawingKind = Drawing['kind'];
-// What the pointer looks like when no drawing tool is picked: a cross, a dot, the plain arrow, or a highlight that
-// follows it for showing a chart to others.
+// 'demo' is a highlight that follows the pointer, for showing a chart to others.
 export type Pointer = 'cursor' | 'dot' | 'arrowcursor' | 'demo';
 export type Tool = Pointer | 'eraser' | 'zoom' | DrawingKind;
 export type Handle = 'body' | `p${number}`;
@@ -252,17 +249,14 @@ export interface DrawingView {
   price(p: number): string;
   span(t1: number, t2: number): string;
   outcome(d: Position): { hit: 'target' | 'stop'; time: number } | null;
-  // The anchored VWAP from the first bar at or after `time`, over the bars [from, to] on screen.
+  // Anchored at the first bar at or after `time`; [from, to] is the part on screen.
   vwap(time: number): { start: number; from: number; to: number; x(i: number): number; y(i: number): number } | null;
-  // The volume profile of the bars between two times.
   profile(t1: number, t2: number): VolumeProfile | null;
-  // The least-squares line through the closes between two times, at its first and last bar, and the closes'
-  // standard deviation from it.
+  // The least-squares line through the closes, given at its first and last bar, and the closes' standard deviation
+  // from it.
   regression(t1: number, t2: number): { t1: number; p1: number; t2: number; p2: number; deviation: number } | null;
-  // The newest bar's time.
   lastTime: number | null;
   barSpacing: number;
-  // Paints again, once an image has loaded.
   repaint(): void;
 }
 

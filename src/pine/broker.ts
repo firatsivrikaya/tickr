@@ -42,8 +42,8 @@ export interface Exit {
   loss: number;
   limit: number;
   stop: number;
-  // A trailing stop: armed once price moves trailPoints ticks in the trade's favour (or reaches trailPrice), it then
-  // follows the best price reached, trailOffset ticks behind.
+  // A trailing stop: armed once price reaches trailPrice (or, without one, moves trailPoints ticks in the trade's
+  // favour), it then follows the best price reached, trailOffset ticks behind.
   trailPrice: number;
   trailPoints: number;
   trailOffset: number;
@@ -160,7 +160,6 @@ export class Broker {
     }
   }
 
-  // The bar opens: fill what the previous bar left pending.
   openBar(b: Candle, index: number, mintick: number) {
     this.fills.length = 0;
     this.bar = index;
@@ -173,7 +172,6 @@ export class Broker {
     this.priceFills(b);
   }
 
-  // The bar closes: fill market orders at the close if the strategy asks for that, and mark the position to it.
   closeBar(b: Candle) {
     if (this.config.processOnClose) {
       this.marketFills(b.close);
@@ -266,8 +264,7 @@ export class Broker {
     }
   }
 
-  // Walks a trailing stop along the bar's path: arming it once price reaches the activation level, raising it with the
-  // best price since, and reporting where it is hit. What it learned carries over to the next bar.
+  // Where along the bar's path the trailing stop is hit, if it is. Its armed state and best price carry over bars.
   private trail(trade: StrategyTrade, x: Exit, p: number[]): [number, number] | null {
     if (!Number.isFinite(x.trailOffset) || !(Number.isFinite(x.trailPoints) || Number.isFinite(x.trailPrice))) {
       return null;

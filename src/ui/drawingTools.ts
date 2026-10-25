@@ -10,7 +10,7 @@ interface ToolInfo {
   section?: string;
 }
 
-// The first tool of each section of a group's menu names it, as TradingView groups its tools.
+// A tool's `section` starts a new section of its group's menu, as TradingView groups its tools.
 const TOOL_GROUPS: Record<ToolGroup, Partial<Record<Tool, ToolInfo>>> = {
   cursor: {
     cursor: { section: 'Cursors', label: 'Cross', key: 'Esc', icon: '<path d="M8 1.5v13M1.5 8h13" />' },
@@ -173,7 +173,6 @@ export interface DrawingToolsOptions {
   clear: () => void;
 }
 
-// The drawing rail, with a tool per group that its menu changes, and the phone's drawing sheet.
 export class DrawingTools {
   private readonly rail = $('#tools');
   private readonly sheet = $<HTMLDialogElement>('#draw-sheet');

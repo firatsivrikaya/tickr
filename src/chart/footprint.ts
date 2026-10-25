@@ -50,7 +50,6 @@ export function shortVolume(v: number) {
   return v >= 0.01 ? v.toFixed(2) : '<.01';
 }
 
-// The fewest levels per row (1, 2 or 5 times a power of ten) that keep a row tall enough to read.
 export function rowMultiple(step: number, main: PriceScale, price: number) {
   for (let power = 1; power < 1e12; power *= 10) {
     for (const m of [1, 2, 5]) {
@@ -62,9 +61,7 @@ export function rowMultiple(step: number, main: PriceScale, price: number) {
   return 1e12;
 }
 
-// Each covered bar as a ladder of rows: volume sold at the bid on the left, bought at the ask on the right, shaded by
-// size, with imbalances coloured, the busiest row outlined and the bar's delta (bought minus sold) beneath. A slim
-// candle at the left keeps the bar's open, high, low and close.
+// Volume sold at the bid goes on the left of each bar, bought at the ask on the right.
 export function drawFootprints(
   ctx: CanvasRenderingContext2D,
   fp: Footprint,

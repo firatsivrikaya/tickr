@@ -38,7 +38,7 @@ export interface PaneSettings {
   indicators: IndicatorInstance[];
   scaleMode: ScaleMode;
   comparisons: { id: string; hidden?: boolean }[];
-  // Off by default, as on most charting platforms: stock charts show the regular session unless asked.
+  // Off by default, as on most charting platforms.
   showExtendedHours: boolean;
   legendCollapsed: boolean;
   // A fixed Renko box size; null sizes it by ATR.
@@ -57,7 +57,6 @@ export interface Settings {
   syncTime: boolean;
   volume: boolean;
   theme: 'dark' | 'light';
-  // The operating system's interface font, or Inter, bundled with tickr.
   typeface: 'system' | 'inter';
   watchlists: WatchlistData[];
   activeWatchlist: string;
@@ -66,19 +65,13 @@ export interface Settings {
   // The tool each split button on the drawing rail last had.
   groupTools: Record<ToolGroup, Tool>;
   magnet: boolean;
-  // Time left until the latest bar closes, under its price on the scale.
   countdown: boolean;
   // On touch, drawings take their points a little above the finger, which would otherwise hide them.
   touchOffset: boolean;
-  // Earnings, dividend and split markers on stock charts.
   events: boolean;
-  // A line at the average cost of what the portfolio holds, on that symbol's charts.
   holdingLine: boolean;
-  // Liquidation bubbles on perpetual futures charts.
   liquidations: boolean;
-  // The live order book drawn as a heatmap behind crypto charts.
   orderBook: boolean;
-  // Where crypto spot prices come from: Binance with OKX standing in while it is down, or always one of them.
   cryptoSource: CryptoSource;
   drawingStyles: Partial<Record<DrawingKind, DrawingStyle>>;
   drawingsHidden: boolean;

@@ -21,7 +21,6 @@ export interface WatchlistOptions {
   pickSymbol(onPick: (symbol: string) => void): void;
   prompt(title: string, initial?: string): Promise<string | null>;
   undo(title: string, restore: () => void): void;
-  // An alert for whenever any of the list's symbols meets a rule.
   alertOnList(list: WatchlistData): void;
 }
 
@@ -159,8 +158,6 @@ export class Watchlist {
     }
   }
 
-  // "Add to watchlist ›": every list, ticked where the symbol already is, so a click adds or removes it there; or a
-  // new list that starts with it.
   menuFor(symbol: string): MenuItem {
     const holding = this.lists.filter((l) => l.symbols.includes(symbol));
     const label = holding.length
@@ -179,7 +176,6 @@ export class Watchlist {
     };
   }
 
-  // "Flag ›": the colours, ticked where the symbol has one, and a way to take it off.
   flagMenu(symbol: string): MenuItem {
     const flag = this.flags[symbol];
     return {

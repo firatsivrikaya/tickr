@@ -22,7 +22,6 @@ export interface AlertSyncHandlers {
   onError(message: string): void;
   // Indicator alerts' latest values changed; only the alerts list needs redrawing.
   onValues(): void;
-  // The server answered and evaluates alerts from now on.
   onServer(): void;
   // The source of a user script by the hash an alert names, if this browser still has that version.
   scriptSource(hash: string): Promise<string | undefined>;
@@ -280,8 +279,7 @@ export class AlertSync {
     );
   }
 
-  // Where an alert's level is now; for line alerts that's the line's price at this moment, measured on the
-  // symbol's trading clock (wall time until its calendar has loaded).
+  // Line alerts are measured on the symbol's trading clock, wall time until its calendar has loaded.
   levelOf(alert: Alert, now = Date.now()) {
     if (alert.study) {
       return this.mode === 'server' ? (this.values[alert.id] ?? NaN) : (this.studies?.value(alert) ?? NaN);

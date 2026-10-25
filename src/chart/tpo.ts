@@ -1,6 +1,7 @@
 // Time Price Opportunity (market profile) chart, following TradingView's description of its TPO: each session is cut
-// into 30-minute blocks lettered A–Z then a–z, every price row a block trades through gets that block's letter, and
-// the value area grows from the row with the most letters one row at a time to 70% of them.
+// into 30-minute blocks (one bar each on longer intervals) lettered A–Z then a–z, every price row a block trades
+// through gets that block's letter, and the value area grows from the row with the most letters one row at a time to
+// 70% of them.
 import type { Candle } from '../data/types';
 import { withAlpha } from './drawings';
 import { FONT_FAMILY } from './fonts';

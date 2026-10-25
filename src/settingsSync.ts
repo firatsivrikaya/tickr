@@ -2,12 +2,9 @@ import { serverStream } from './data/serverStream';
 import { merge3 } from './jsonMerge';
 import { onWrite } from './storage';
 
-// Keeps the browser's settings (everything under tickr:, as backups hold) the same on every device through tickr's
-// server. Each device remembers a fingerprint of every setting as of its last sync, so it can tell what it changed
-// itself, including through a restore, from what another device changed. It also keeps each setting's text as of
-// that sync, so a setting changed on both sides merges field by field instead of one copy replacing the other.
-// Another device's changes take effect on a reload: the app reads its settings once at start. Until then the
-// app's own saves still merge onto that older copy, so they carry only what was changed here.
+// Each device keeps a fingerprint of every setting as of its last sync, to tell its own changes (including a restore)
+// from another device's, and the setting's text then, so a setting changed on both sides merges field by field.
+// Another device's changes take effect on a reload, since the app reads its settings once at start.
 
 const API = '/api/settings';
 const PREFIX = 'tickr:';
@@ -57,9 +54,8 @@ export function fingerprint(text: string) {
   return `${(h >>> 0).toString(36)}.${text.length}`;
 }
 
-// What to send and what to take, given this device's settings, its state at the last sync (none on its first), and
-// the server's entries when they changed since then. On a first sync the server's copy wins, so a new device doesn't
-// replace a setup with its defaults; afterwards each side's changes carry over, this device's winning a tie.
+// On a first sync the server's copy wins, so a new device doesn't replace a setup with its defaults; afterwards each
+// side's changes carry over, this device's winning a tie.
 export function plan(
   local: Map<string, string>,
   state: SyncState | null,
@@ -112,9 +108,7 @@ export function plan(
 }
 
 export interface SyncHandlers {
-  // Another device's changes are waiting for a reload.
   pending(): void;
-  // How many settings this device changed and hasn't saved yet, with auto-save off.
   unsaved?(count: number): void;
 }
 
@@ -130,13 +124,12 @@ export class SettingsSync {
     private readonly reload: () => void = () => location.reload(),
   ) {}
 
-  // Whether tickr's server answered, so there is something to save to.
+  // Whether tickr's server has answered.
   get available() {
     return this.listening;
   }
 
-  // On by default. Off, this device's changes wait for save(); other devices' saved changes still come in, leaving
-  // the settings changed here alone.
+  // Off, this device's changes wait for save(); other devices' changes still come in.
   get autosave() {
     return this.storage.getItem(AUTOSAVE_KEY) !== '0';
   }
@@ -157,8 +150,6 @@ export class SettingsSync {
     this.report();
   }
 
-  // Syncs, and reloads when another device's changes came in. Without tickr's server it does nothing until the server
-  // answers on a later save or visit.
   async start() {
     onWrite((key) => {
       if (synced(key)) {
@@ -175,7 +166,6 @@ export class SettingsSync {
     this.report();
   }
 
-  // Takes another device's changes now and reloads, as the prompt offers.
   async applyAndReload() {
     if ((await this.sync(true, this.autosave)).pending) {
       this.reload();
@@ -221,7 +211,6 @@ export class SettingsSync {
     return n;
   }
 
-  // Another device's change arrives as a new version on the shared stream.
   private listen() {
     if (this.listening) {
       return;
@@ -331,7 +320,6 @@ export class SettingsSync {
     }
   }
 
-  // Each setting as the server now holds it; ones not sent yet keep what the server held before.
   private saveBases(
     local: Map<string, string>,
     unsent: Set<string>,

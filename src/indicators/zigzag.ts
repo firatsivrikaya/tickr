@@ -22,7 +22,7 @@ export class ZigZag {
   // The furthest price since the last point, in the direction of the next one.
   private extreme: SwingPoint | null = null;
   private readonly deviation: number;
-  // The last points as a forming bar leaves them, and the extreme it reaches, as of the last step.
+  // The last points as the forming bar leaves them; null after a commit.
   private preview: SwingPoint[] | null = null;
   tip: SwingPoint | null = null;
 
@@ -98,7 +98,6 @@ export class ZigZag {
     return { index: i - n, price, high: isHigh, volume: volume(n) };
   }
 
-  // Adds the swing to the last points, or moves the last one to it.
   private join(tail: SwingPoint[], point: SwingPoint, deviation: number) {
     const last = tail[tail.length - 1];
     if (!last) {

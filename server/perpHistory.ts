@@ -23,7 +23,6 @@ interface Entry {
   bars: Promise<Candle[]>;
 }
 
-// Index perp history for every tab and for alerts, cached and paced to stay inside Hyperliquid's rate limit.
 export class PerpHistory {
   private readonly cache = new Map<string, Entry>();
   private readonly spent: { at: number; weight: number }[] = [];

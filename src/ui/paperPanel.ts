@@ -9,7 +9,6 @@ import { formatUsd } from './screenerQuery';
 
 export interface PaperPanelOptions {
   client: PaperClient;
-  // The active chart's symbol and its latest price, which the ticket trades.
   symbol(): string;
   chartPrice(): number | undefined;
   watch(symbols: string[], onTick: (t: Ticker) => void): () => void;
@@ -64,7 +63,6 @@ export class PaperPanel {
       void this.submit();
     });
     form.addEventListener('input', () => this.renderTicket());
-    // A limit or stop starts from the current price, to adjust from.
     this.field('type').addEventListener('change', () => {
       const last = this.priceOf(this.opts.symbol());
       if (this.field('type').value !== 'market' && this.field('price').value === '' && last !== undefined) {
@@ -304,7 +302,6 @@ export class PaperPanel {
     await this.run(() => this.opts.client.reset(cash));
   }
 
-  // The ticket follows the chart: a new symbol starts from its own price.
   symbolChanged() {
     this.field('price').value = '';
     this.field('qty').value = '';

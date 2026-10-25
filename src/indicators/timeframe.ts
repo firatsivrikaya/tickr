@@ -9,7 +9,6 @@ export const TIMEFRAMES: Interval[] = ['5m', '15m', '30m', '1h', '2h', '4h', '12
 export const supportsTimeframe = (def: IndicatorDef) =>
   !def.author && !def.id.startsWith('script:') && !def.profile && !def.derivative;
 
-// Longer timeframes than the chart's, to offer for an indicator on it.
 export const timeframesFor = (chartIntervalMs: number) => TIMEFRAMES.filter((tf) => intervalMs(tf) > chartIntervalMs);
 
 // Computes `def` on bars of a longer timeframe, built from the chart's own bars as they arrive, and shows on each

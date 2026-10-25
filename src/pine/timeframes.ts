@@ -10,7 +10,7 @@ export interface Timeframe {
   ms: number;
 }
 
-// A Pine timeframe string: "30S", "15", "240", "D", "3D", "W", "M", "12M". The empty string means the chart's own.
+// A Pine timeframe string: "30S", "15", "240", "D", "3D", "W", "M", "12M". The empty string (the chart's own) gives null.
 export function parseTimeframe(tf: string): Timeframe | null {
   const m = /^(\d*)([SDWM]?)$/.exec(tf.trim().toUpperCase());
   if (!m || (m[1] === '' && m[2] === '')) {

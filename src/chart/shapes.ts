@@ -6,7 +6,6 @@ import { distToSegment, withAlpha, type DrawingView, type Shape, type ShapeKind 
 // Flat x, y pairs.
 type Poly = number[];
 
-// A line in its own colour, as a Fibonacci or Gann level is, with an optional label.
 interface Level {
   line: Poly;
   color: string;
@@ -121,7 +120,6 @@ function ray(x1: number, y1: number, x2: number, y2: number): Poly {
   return extend(x1, y1, x2, y2, false);
 }
 
-// Vertical lines at the given x positions, each labelled at the bottom.
 function verticals(v: DrawingView, xs: number[], texts: string[]): Level[] {
   return xs.map((x, k) => ({ line: [x, v.top, x, v.bottom], color: levelColor(k), text: texts[k], at: [x + 3, v.bottom - 4, 'left', 'bottom'] }));
 }
@@ -156,7 +154,6 @@ function pitchfork(p: Pts, ox: number, oy: number): Geometry {
   };
 }
 
-// The circle through three points, or null when they're in a line.
 function circumcircle(ax: number, ay: number, bx: number, by: number, cx: number, cy: number) {
   const d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
   if (Math.abs(d) < 1e-6) {
@@ -170,7 +167,6 @@ function circumcircle(ax: number, ay: number, bx: number, by: number, cx: number
   return { ux, uy, r: Math.hypot(ax - ux, ay - uy) };
 }
 
-// A solid arrow from (x1, y1) to (x2, y2): a shaft a third of the head's width.
 function fatArrow(x1: number, y1: number, x2: number, y2: number, head: number): Poly {
   const len = Math.hypot(x2 - x1, y2 - y1) || 1;
   const [ux, uy] = [(x2 - x1) / len, (y2 - y1) / len];
@@ -649,7 +645,6 @@ const SHAPES: Record<ShapeKind, ShapeDef> = {
     },
   },
   timecycles: {
-    // Half circles one cycle wide, side by side from the first point.
     geometry: ({ v, x, y }) => {
       const step = Math.abs(x[1] - x[0]);
       const up = y[1] <= y[0];
@@ -673,8 +668,7 @@ const SHAPES: Record<ShapeKind, ShapeDef> = {
     },
   },
   gannfixed: {
-    // Square on screen whatever the price scale: as wide as the points are apart, toward the second point, with a
-    // five by five grid, fans from the corner through the grid's far edges, and arcs at each fifth.
+    // Square on screen whatever the price scale: as wide as the points are apart.
     geometry: ({ x, y }) => {
       const side = Math.abs(x[1] - x[0]);
       const [sx, sy] = [Math.sign(x[1] - x[0]) || 1, Math.sign(y[1] - y[0]) || -1];
@@ -744,7 +738,6 @@ const noise = (n: number) => {
   return s - Math.floor(s);
 };
 
-// Made-up candles along the path, one a bar, closing a little off it and landing on each point.
 function ghostCandles({ v, x, y }: Pts) {
   const { ctx, theme, barSpacing: step } = v;
   const body = Math.max(1, step * 0.6);
@@ -769,7 +762,6 @@ function ghostCandles({ v, x, y }: Pts) {
   ctx.restore();
 }
 
-// The copied bars spread evenly from the first point to the second; dragging the second past the first mirrors them.
 function patternBox({ v, d, x }: Pts) {
   const bars = d.bars ?? [];
   let [hi, lo] = [d.points[1], d.points[1]];
@@ -780,6 +772,7 @@ function patternBox({ v, d, x }: Pts) {
   return { x1: x[0], x2: x[1], top: v.y(hi), bottom: v.y(lo) };
 }
 
+// Dragging the second point past the first mirrors the bars.
 function patternBars({ v, d, x, color }: Pts) {
   const { ctx } = v;
   const bars = d.bars ?? [];
@@ -823,7 +816,6 @@ function pointLabels({ v, x, y, color }: Pts, names: string[]) {
   });
 }
 
-// A dashed line between two points of a pattern, with the ratio of two of its legs in the middle.
 function ratioLine(p: Pts, a: number, b: number, ratio: number): Level {
   const { x, y, color } = p;
   return {
@@ -836,8 +828,7 @@ function ratioLine(p: Pts, a: number, b: number, ratio: number): Level {
 
 const leg = (d: Shape, a: number, b: number) => Math.abs(d.points[b * 2 + 1] - d.points[a * 2 + 1]);
 
-// X, A, B, C and D: the legs, the XAB and BCD triangles shaded, and each retracement's ratio. A Cypher measures C
-// against the whole X to A move and D against X to C.
+// A Cypher measures C against the whole X to A move and D against X to C.
 function harmonic(cypher: boolean): ShapeDef {
   return {
     geometry: (p) => {

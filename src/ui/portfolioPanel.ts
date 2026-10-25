@@ -27,12 +27,10 @@ import { PortfolioChart, RANGES, type ChartMode, type Range } from './portfolioC
 export interface PortfolioPanelOptions {
   trades(): Trade[];
   save(trades: Trade[]): void;
-  // The active chart's symbol, which the form starts on, and its latest price.
   symbol(): string;
   chartPrice(): number | undefined;
   watch(symbols: string[], onTick: (t: Ticker) => void): () => void;
   search(query: string): Promise<SymbolInfo[]>;
-  // Daily bars of a symbol, the latest `limit` of them.
   daily(symbol: string, limit: number): Promise<Candle[]>;
   onSelect(symbol: string): void;
 }
@@ -57,7 +55,6 @@ const CHEVRON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4
 type SectionName = 'holdings' | 'form' | 'trades';
 
 const dateInput = (t: number) => isoDate(new Date(t));
-// A day heading in the trades list; the year only when it isn't this one.
 const dayHeading = (t: number) => {
   const d = new Date(t);
   const year = d.getFullYear() !== new Date().getFullYear();
@@ -76,25 +73,22 @@ export class PortfolioPanel {
   private readonly chart: PortfolioChart;
   private range: Range = RANGES.includes(read<Range>(RANGE_KEY) as Range) ? (read<Range>(RANGE_KEY) as Range) : '3M';
   private mode: ChartMode = read<ChartMode>(MODE_KEY) === 'gain' ? 'gain' : 'value';
-  // The symbol the form records trades in: the chart's, until another is typed or a holding tapped.
+  // null follows the chart's symbol.
   private target: string | null = null;
   private side: Trade['side'] = 'buy';
   private editing: Trade | null = null;
-  // What asks for a second tap (a holding's symbol or a trade's id), which must follow within CONFIRM_MS.
   private confirming: { what: string; timer: number } | null = null;
   private suggestions: SymbolInfo[] = [];
   private searchTimer = 0;
   private historyKey = '';
   private readonly loadingCloses = new Set<string>();
   private lastTap: { symbol: string; timer: number } | null = null;
-  // The holding whose trades the list shows, or null for every trade.
+  // null shows every trade.
   private history: string | null = null;
-  // Sections folded away, remembered per browser; the long trade history starts folded.
   private collapsed: Partial<Record<SectionName, boolean>> = read(COLLAPSED_KEY) ?? { trades: true };
   private unwatch = () => {};
   private watchKey = '';
   private frame = 0;
-  // The custom range's first and last day, as "YYYY-MM-DD"; the last six months until one is picked.
   private readonly periodFrom = new DatePicker({
     label: 'First day',
     max: () => this.periodTo.value || dateInput(Date.now()),
@@ -210,7 +204,6 @@ export class PortfolioPanel {
     this.applyCollapsed();
   }
 
-  // A first day after the last is read as the two the other way round.
   private periodChanged() {
     if (this.periodFrom.value > this.periodTo.value) {
       [this.periodFrom.value, this.periodTo.value] = [this.periodTo.value, this.periodFrom.value];
@@ -231,7 +224,6 @@ export class PortfolioPanel {
     return this.root.querySelector('.pf-chart')!.classList.contains('full');
   }
 
-  // The chart over the whole window, with its range, view and readout, for a closer look.
   private setFull(on: boolean) {
     this.root.querySelector('.pf-chart')!.classList.toggle('full', on);
     const button = this.root.querySelector<HTMLElement>('[data-act=expand]')!;
@@ -241,7 +233,6 @@ export class PortfolioPanel {
     button.innerHTML = on ? SHRINK : EXPAND;
   }
 
-  // Lists one holding's trades, unfolded and in view.
   private showHistory(symbol: string) {
     this.history = symbol;
     if (this.collapsed.trades) {
@@ -251,7 +242,6 @@ export class PortfolioPanel {
     this.root.querySelector('[data-section=trades]')!.scrollIntoView({ block: 'start' });
   }
 
-  // Opens the form for a holding or a trade and brings it into view.
   private showForm() {
     if (this.collapsed.form) {
       this.setCollapsed('form', false);
@@ -349,7 +339,6 @@ export class PortfolioPanel {
     void this.renderHistory(trades);
   }
 
-  // Newest first, under a heading per day.
   private renderTrades(trades: Trade[]) {
     const list = this.root.querySelector<HTMLUListElement>('[data-list=trades]')!;
     const realised = realisedOf(trades);
@@ -382,7 +371,6 @@ export class PortfolioPanel {
     list.classList.toggle('empty', shown.length === 0);
   }
 
-  // Daily closes for every symbol traded, from the first trade on, then the value line for the chosen range.
   private async renderHistory(trades: Trade[]) {
     const section = this.root.querySelector<HTMLElement>('.pf-chart')!;
     section.hidden = trades.length === 0;
@@ -423,7 +411,6 @@ export class PortfolioPanel {
     this.chart.set(history(trades, closes, now), this.range, this.mode, this.period);
   }
 
-  // "Today" while a session's prices are today's; otherwise the day they're from ("Fri" over a weekend).
   private sessionLabel(holdings: Holding[]) {
     const times = holdings.flatMap((h) => this.quote(h.symbol)?.time ?? []);
     if (!times.length) {
@@ -466,7 +453,6 @@ export class PortfolioPanel {
     return t > Date.now() ? null : t;
   }
 
-  // The price an empty field stands for: the current one for a trade today, that day's close for an earlier day.
   private defaultPrice(symbol: string): number | undefined {
     const day = this.date.value;
     if (!day || day === dateInput(Date.now())) {
@@ -475,7 +461,6 @@ export class PortfolioPanel {
     return this.closeOn(symbol, day);
   }
 
-  // The close on a day, or the last one before it (a weekend or holiday); fetched when not yet held.
   private closeOn(symbol: string, day: string): number | undefined {
     const [y, m, d] = day.split('-').map(Number);
     const target = Date.UTC(y, m - 1, d) / DAY;
@@ -505,8 +490,7 @@ export class PortfolioPanel {
     return close;
   }
 
-  // The trade typed in, with an empty price taken as the default one. A field that isn't a number gives no trade,
-  // rather than another price standing in for it.
+  // A typed price that isn't a number gives no trade rather than falling back to the default one.
   private entered(symbol: string): { qty: number; price: number; time: number; fee?: number } | null {
     const qty = parseDecimal(this.field('qty').value);
     const typed = this.field('price').value.trim();
@@ -655,7 +639,6 @@ export class PortfolioPanel {
     this.field('symbol').setAttribute('aria-expanded', String(!list.hidden));
   }
 
-  // Leaving the field without picking keeps the symbol it had.
   private closeSuggestions(restore: boolean) {
     const list = this.root.querySelector<HTMLUListElement>('.pf-suggest')!;
     list.hidden = true;

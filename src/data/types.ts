@@ -34,7 +34,6 @@ export interface Ticker {
 
 export type ConnectionState = 'connecting' | 'open' | 'closed';
 
-// The time zone a market keeps its clock in.
 export type ExchangeZone = 'utc' | 'new-york';
 
 // One trading day: extended hours run from preOpen to open and from close to postClose.
@@ -153,14 +152,13 @@ export interface DataFeed {
   searchSymbols(query: string): Promise<SymbolInfo[]>;
   // Where a symbol's prices come from while its usual source is unreachable ("via OKX"), or null.
   sourceNote?(symbol: string): string | null;
-  // Calls back whenever a symbol's source changes.
   onSourceChange?(listener: () => void): () => void;
 }
 
 // What a market's own source has beyond candles and prices. CompositeFeed asks the source directly, so feeds that wrap
 // one (resampling, deferred) don't pass these along.
 export interface MarketExtras {
-  // Streams every symbol in a market for the screener; null when the source has no screener for it.
+  // Every symbol in a market, kept up to date for the screener; null when the source has no screener for it.
   screen?(market: ScreenerMarket, onRows: ScreenerListener, onState?: (s: ConnectionState) => void): (() => void) | null;
   // Trades summed into a footprint per bar, from about `since` (as far back as the source allows) and then live; null
   // when the source has no trades for the symbol.

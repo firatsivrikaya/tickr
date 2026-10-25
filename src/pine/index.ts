@@ -18,15 +18,9 @@ export interface PineError {
   message: string;
 }
 
-/**
- * One `input.*()` of the script. tickr's indicator params are numbers, so `def()` exposes each editable input as a
- * numeric `Input` keyed by `key`:
- * - `int`/`float`: the value itself.
- * - `bool`: 0 or 1.
- * - `source`: an index into [close, open, high, low, hl2, hlc3, ohlc4, hlcc4].
- * - any input with `options`: the index of the chosen option.
- * `color` inputs and `string` inputs without options aren't editable that way and always use their default.
- */
+// How `def()` keeps each input in tickr's numeric params: int and float as is, bool as 0 or 1, source and any input
+// with options as an index (sources in SOURCE_NAMES order). A string input without options lives in the instance's
+// texts instead; a color input isn't editable and always uses its default.
 export interface ScriptInput {
   key: string;
   label: string;
@@ -40,7 +34,6 @@ export interface ScriptInput {
 
 export interface CompiledScript {
   title: string;
-  // A library() script, which other scripts import rather than add to a chart.
   library: boolean;
   shortTitle?: string;
   overlay: boolean;

@@ -17,9 +17,8 @@ import { HttpError } from './http.ts';
 
 const MINUTE = 60_000;
 const SNAPSHOT_BATCH = 200;
-// Alpaca cuts bar responses into pages that each span a fixed stretch of time, so coarse intraday timeframes
-// arrive a couple of weeks per page. A few pages per request keeps loads fast and within the free plan's rate
-// limit; the chart asks for older pages as you scroll.
+// Alpaca pages bars by a fixed stretch of time, not by count. A few pages per request keeps loads fast and within
+// the free plan's rate limit; the chart asks for older pages as you scroll.
 const MAX_BAR_PAGES = 4;
 const ASSET_TTL = 12 * 60 * MINUTE;
 const DAY = 24 * 60 * MINUTE;
@@ -28,7 +27,7 @@ const DAY = 24 * 60 * MINUTE;
 const WINDOWED: Record<string, number> = { '15Min': 15 * MINUTE, '30Min': 30 * MINUTE, '1Hour': 60 * MINUTE, '4Hour': 240 * MINUTE };
 const WINDOW = 14 * DAY;
 const MAX_WINDOWS = 16;
-// Extended sessions trade 16 hours on five days a week: about 11.4 hours per calendar day.
+// Extended hours run 4 am to 8 pm, five days a week.
 const TRADING_MS_PER_DAY = (16 * 5 * 60 * MINUTE) / 7;
 const BAR_CACHE_SIZE = 300;
 // The free plan allows 200 requests a minute. Requests beyond a few at a time queue here, and a rate-limited one
@@ -91,20 +90,18 @@ const NEW_YORK = new Intl.DateTimeFormat('en-CA', {
 
 const minutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
 
-// Whether any US session (pre-market through after-hours) is trading at `t`. The delayed full-market feed lags
-// 15 minutes, so the window stays open that much past the close for it to catch up.
 function newYorkClock(t: number) {
   const p = Object.fromEntries(NEW_YORK.formatToParts(t).map((x) => [x.type, x.value]));
   return { date: `${p.year}-${p.month}-${p.day}`, minute: Number(p.hour) * 60 + Number(p.minute) };
 }
 
+// The delayed full-market feed lags 15 minutes, so the window stays open that much past the close.
 export function inSession(days: WireSession[], t: number) {
   const { date, minute } = newYorkClock(t);
   const day = days.find((d) => d.d === date);
   return !!day && minutes(day.pre) <= minute && minute < minutes(day.post) + 15;
 }
 
-// Which part of a trading day a trade at `t` belongs to, so extended-hours prices can be labelled.
 export function sessionPart(days: WireSession[], t: number): 'pre' | 'regular' | 'post' | null {
   const { date, minute } = newYorkClock(t);
   const day = days.find((d) => d.d === date);
@@ -166,9 +163,6 @@ export function mergeRecent(history: WireBar[], recent: WireBar[]): WireBar[] {
   return out;
 }
 
-// Change is measured for the session of the latest trade, as traders expect: over a weekend Friday's move stays
-// on screen, and only a trade on a new day (pre-market included) starts measuring from the last close.
-// The delayed full-market trade, when it is newer than the live IEX one.
 export function mergeDelayed(live: RawSnapshot, delayed: RawSnapshot | undefined) {
   const trade = delayed?.latestTrade;
   if (!trade) {
@@ -179,6 +173,8 @@ export function mergeDelayed(live: RawSnapshot, delayed: RawSnapshot | undefined
   return t > liveT ? { p: trade.p, t } : null;
 }
 
+// Change is measured for the session of the latest trade, as traders expect: over a weekend Friday's move stays
+// on screen, and only a trade on a new day (pre-market included) starts measuring from the last close.
 export function previousClose(snapshot: RawSnapshot, now: number) {
   const daily = snapshot.dailyBar;
   if (!daily) {
@@ -195,8 +191,6 @@ export interface ScreenerLists {
   losers: string[];
 }
 
-// Joins Alpaca's screener lists with snapshots. Symbols outside the tradable asset list (and so not chartable here)
-// are dropped. Dollar volume uses the day's volume-weighted price when Alpaca provides it.
 export function buildScreener(
   lists: ScreenerLists,
   snapshots: Record<string, RawSnapshot>,
@@ -516,7 +510,6 @@ export class AlpacaClient {
     return this.delayedCache.get(`${feed}|${symbols}`, DELAYED_TTL, () => this.snapshots(symbols, feed).catch(() => null));
   }
 
-  // The latest stories about a stock or a crypto pair (BTCUSD), newest first.
   news(symbol: string): Promise<WireNews[]> {
     type Raw = { id: number; created_at: string; headline?: string; summary?: string; source?: string; url?: string; symbols?: string[] };
     const query = new URLSearchParams({ symbols: symbol, limit: '40', sort: 'desc' });
@@ -645,13 +638,13 @@ export class AlpacaClient {
     });
   }
 
-  // Loads the asset list ahead of the first search, which would otherwise wait over a second for it.
+  // The first search would otherwise wait over a second for the asset list.
   warm() {
     void this.assetList().catch(() => {});
     void this.calendar(new Date().getUTCFullYear()).catch(() => {});
   }
 
-  // Pre-market or after-hours for a trade at `t`, from the calendar loaded so far.
+  // Only as good as the calendar loaded so far.
   extendedPart(t: number | undefined): 'pre' | 'post' | undefined {
     if (t === undefined) {
       return undefined;

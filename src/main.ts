@@ -129,14 +129,11 @@ async function openLinkedTicker(ticker: string) {
 }
 
 
-// On a phone the watchlist is a sheet over the chart, so its open state is per visit and never persisted.
 const phone = matchMedia('(max-width: 820px), (hover: none) and (max-height: 500px)');
-// A phone held upright: menus are bottom sheets there, so they keep to the few items that matter at hand.
 const handheld = matchMedia('(hover: none) and (max-width: 600px), (hover: none) and (max-height: 500px)');
 const touchScreen = matchMedia('(hover: none)');
 
-// On a phone a drawing tool waiting for the chart looks like nothing at all, and turns the next pan into a drawing; this
-// says which tool is on, and offers the way out.
+// On a phone an armed drawing tool is otherwise invisible and turns the next pan into a drawing.
 const toolChip = Object.assign(document.createElement('div'), { className: 'tool-chip', hidden: true });
 toolChip.innerHTML = '<span></span><button class="btn">Cancel</button>';
 toolChip.querySelector('button')!.addEventListener('click', () => active().chart.setTool('cursor'));
@@ -323,8 +320,6 @@ function applySharedOptions(pane: Pane) {
   pane.setTimeZone(settings.timeZone);
 }
 
-// Spot pairs from Binance with OKX standing in while it is down, or always from one of them. Perpetuals and the
-// order book, footprint and liquidations are Binance's either way.
 function cryptoSourceRow(): MenuItem {
   return {
     caption: 'Crypto data',
@@ -387,9 +382,8 @@ const SAVE_CHARTS_MS = 10_000;
 let warmUpTimer: ReturnType<typeof setTimeout> | undefined;
 let warmUpRun = 0;
 
-// Fetches the active chart on its favourite intervals, nearest first, then the watchlist's charts at its interval, in
-// the background, so switching to any of them paints at once. Two at a time and capped, so a long list never crowds
-// out the chart being looked at or a provider's limits.
+// Prefetched in the background so switching to these charts paints at once; two at a time and capped, so a long
+// watchlist never crowds out the visible chart or a provider's rate limits.
 function scheduleWarmUp() {
   clearTimeout(warmUpTimer);
   const run = ++warmUpRun;
@@ -520,11 +514,10 @@ function renderStatus() {
 
 const MARKET_LABELS = { open: 'Open', pre: 'Pre-market', post: 'After hours', closed: 'Closed' } as const;
 
-// The open chart's latest trade: the day's change for the tab title and, on stocks, the extended-hours price.
 let marketTicker: Ticker | null = null;
 let titleClose = NaN;
 
-// The symbol, its price and, as TradingView shows in its tab, an arrow and the change from the previous close.
+// The arrow and change from the previous close follow TradingView's tab title.
 function renderTitle() {
   const pane = active();
   if (!pane || !Number.isFinite(titleClose)) {
@@ -1004,7 +997,6 @@ function rebuildScriptIndicators() {
 const usesScripts = (list: IndicatorInstance[]) => list.some((i) => i.id.startsWith('script:'));
 let scriptsLoading: Promise<void> | null = null;
 
-// Charts showing a script draw it once the engine is in; until then the script's place in the legend stays empty.
 function loadScripts() {
   const shown = new Set(grid.panes.flatMap((p) => p.settings.indicators.map((i) => i.id)).filter((id) => id.startsWith('script:')));
   return (scriptsLoading ??= scripts
@@ -1162,8 +1154,6 @@ function updateIndicator(pane: Pane, uid: string, change: (inst: IndicatorInstan
   pane.setIndicators(pane.settings.indicators.map((i) => (i.uid === uid ? change(i) : i)));
 }
 
-// Overlays stack and panes line up in list order, each kind among its own: moves one by `by` places among its kind,
-// clamped to either end.
 function moveIndicator(pane: Pane, uid: string, by: number) {
   const list = pane.settings.indicators;
   const inst = list.find((i) => i.uid === uid);
@@ -1292,8 +1282,7 @@ function indicatorMenu(pane: Pane, uid: string): MenuItem[] {
   ];
 }
 
-// Indicator alerts. A draft starts from the chart the indicator is on: its interval and trading hours become the
-// alert's bars. Overlays usually mean "price crosses the line", oscillators "the line crosses a level".
+// Overlays usually mean "price crosses the line", oscillators "the line crosses a level".
 function studyDraft(pane: Pane, inst: IndicatorInstance): AlertStudy | null {
   const def = indicatorById(inst.id);
   // The alert service runs on the server, which has no futures data to compute these from.
@@ -1673,7 +1662,6 @@ function openHeatmap(market: ScreenerMarket) {
   void heatmap.use((d) => d.open(market));
 }
 
-// The heatmap of the chart's own market: stocks, perpetuals or crypto spot.
 function marketOf(symbol: string): ScreenerMarket {
   const { market, ticker } = parseSymbol(symbol);
   return market === 'us' ? 'us' : market === 'crypto' && isPerpetual(ticker) ? 'perps' : 'crypto';
@@ -1851,7 +1839,6 @@ const portfolioPanel = lazy(async () => {
   });
 }, loadFailed);
 
-// A sidebar tab that holds two or more panels, showing the one picked last.
 function viewSwitch(root: HTMLElement, key: string, onShow: (view: string) => void) {
   const buttons = [...root.querySelectorAll<HTMLElement>('.side-views [data-view]')];
   const views = buttons.map((b) => b.dataset.view!);
@@ -1939,7 +1926,6 @@ function syncAlertLines() {
   }
 }
 
-// Account size and risk % size a position; an account size of 0 clears the sizing.
 async function sizePosition(pane: Pane, id: string) {
   const d = pane.chart.getDrawing(id);
   if (!d || !isPosition(d)) {
@@ -1998,8 +1984,7 @@ const sidebar = new Sidebar(settings, persist, phone, () => phoneTabs.sync());
 const createAlert = (price = active().chart.lastCandle()?.close) => alerts.create(active().symbol, price);
 
 const saveOpenCharts = () => void chartData.save(grid.panes.map((p) => p.openChart()).filter((c) => c !== null));
-// Storage writes started while a page unloads are dropped, so a reload or closed tab finds what was saved while the
-// page was still open: soon after a chart loads, every little while, and when it goes into the background.
+// Async storage writes started while a page unloads are dropped, so open charts are saved while it is still alive.
 let saveChartsTimer: ReturnType<typeof setTimeout> | undefined;
 function scheduleSaveCharts() {
   clearTimeout(saveChartsTimer);
@@ -2087,7 +2072,6 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
     }
     items.push({ label: `Copy price ${text}`, action: () => copyText(text.replace(/,/g, '')) }, 'separator');
   }
-  // The chart's general settings, after what is under the pointer; on a phone they fold into one row.
   const general: MenuItem[] = [];
   general.push({ label: 'Indicators…', hint: '/', action: () => openIndicators() });
   general.push({ label: 'Seasonals…', action: () => openSeasonals(pane) });

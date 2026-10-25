@@ -94,7 +94,6 @@ export interface WireActions {
   splits: { d: string; from: number; to: number }[];
 }
 
-// A news story about a symbol: when, from whom, the headline and its summary, and where to read it.
 export interface WireNews {
   id: number;
   t: number;

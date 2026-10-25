@@ -44,7 +44,6 @@ const svg = (body: string) => `<svg viewBox="0 0 16 16" aria-hidden="true">${bod
 const button = (act: string, title: string, icon: keyof typeof ICONS, on = false) =>
   `<button class="icon-btn${on ? ' on' : ''}" data-act="${act}" title="${title}" aria-label="${title}">${svg(ICONS[icon])}</button>`;
 
-// Everything on the active chart: its indicators and drawings, each with show/hide, and for drawings, lock and select.
 export class ObjectTree {
   private readonly indicators: HTMLUListElement;
   private readonly drawings: HTMLUListElement;
@@ -97,8 +96,6 @@ export class ObjectTree {
     this.dragToReorder(opts);
   }
 
-  // Indicator rows move under the pointer as they're dragged, so the list shows the order a drop gives; Escape puts
-  // them back.
   private dragToReorder(opts: ObjectTreeOptions) {
     const list = this.indicators;
     let dragged: HTMLElement | null = null;

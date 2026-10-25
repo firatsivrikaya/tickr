@@ -10,8 +10,6 @@ export interface VolumeProfile {
   valueHigh: number;
 }
 
-// Each bar's volume is spread evenly over its high–low range, so it lands in every row the bar
-// trades through in proportion to the overlap.
 export function volumeProfile(candles: Candle[], from: number, to: number, rows: number, valueArea: number): VolumeProfile | null {
   let lo = Infinity;
   let hi = -Infinity;

@@ -24,12 +24,10 @@ export interface HeatmapOptions {
 }
 
 const isStable = (base: string) => base.includes('USD') || STABLES.has(base);
-// Tokenized stocks trade as the ticker with a B (TSLAB, NVDAB); they belong on the stocks map. Three-letter bases
-// ending in B are real coins (BNB, ARB) apart from Micron's.
+// Tokenized stocks trade as the ticker with a B (TSLAB, NVDAB, MUB for Micron); shorter bases ending in B (BNB, ARB)
+// and SHIB are coins.
 const isStockToken = (base: string) => base === 'MUB' || (base.length >= 4 && base.endsWith('B') && base !== 'SHIB');
 
-// The biggest symbols to tile: crypto by dollar volume against USDT without stablecoins, tokenized stocks or (among
-// perpetuals) contracts on stocks and commodities; US stocks from the most active list.
 export function heatmapRows(rows: ScreenerRow[], market: HeatmapMarket): ScreenerRow[] {
   const picked = rows.filter((r) => {
     if (!(r.volumeUsd > 0)) {
@@ -107,7 +105,6 @@ export function tileColor(changePct: number) {
 
 const percent = (v: number) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`;
 
-// Live tiles for the biggest symbols of a market, sized by 24h volume and coloured by 24h change.
 export class HeatmapDialog {
   private readonly dialog: HTMLDialogElement;
   private readonly map: HTMLElement;

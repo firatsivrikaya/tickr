@@ -890,7 +890,6 @@ export class PeriodPivots {
   private close = NaN;
   private prev = [NaN, NaN, NaN, NaN];
   readonly levels = new Array<number>(11).fill(NaN);
-  // Whether the last bar stepped opened a new period.
   opened = false;
 
   private readonly periodOf: (time: number) => number;

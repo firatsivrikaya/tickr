@@ -110,7 +110,6 @@ export interface Delivery {
   init: RequestInit;
 }
 
-// The request that delivers `event` to a channel. `link` opens the symbol's chart when tickr has a public address.
 export function delivery(c: Channel, event: AlertEvent, link: string | null): Delivery {
   const body = event.message || `Price ${formatPrice(event.price, pricePrecision(event.price))}`;
   const json = (value: unknown): RequestInit => ({

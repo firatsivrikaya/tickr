@@ -4,16 +4,15 @@ import { spreadOf } from './spreadFormula.ts';
 import { BRENT_HOURS, FOREX_HOURS, FUTURES_HOURS, tradingDay, type MarketHours } from './marketSessions.ts';
 import { newYorkDay, utcDay } from './sessions.ts';
 
-// Markets tickr charts without a data licence for them, so none of these is the official price. Most follow a
-// perpetual contract on Hyperliquid that tracks the market around the clock; some scale an ETF by the fraction of the
-// index one share is designed to hold; most add the Federal Reserve's daily history (FRED) from before their perp
-// listed, in the same units as the perp.
+// Markets tickr charts without a licence for their live data. Most follow a perpetual contract on Hyperliquid that
+// tracks the market around the clock, many reaching back into a daily FRED series from before the perp listed, in the
+// same units; some scale an ETF by the fraction of the index one share is designed to hold; the rest are daily series
+// only.
 export interface IndexInfo {
   ticker: string;
   alias: string;
   name: string;
   kind: 'index' | 'commodity' | 'forex' | 'rate' | 'crypto' | 'economy';
-  // Other words people search for it by.
   keywords?: string[];
   // The Hyperliquid perpetual that tracks it, as "dex:COIN".
   perp?: string;
@@ -156,7 +155,6 @@ export const indexHours = (id: string): MarketHours | undefined => {
   return info?.perp ? MARKET_HOURS[info.ticker] : undefined;
 };
 
-// How each stand-in gets its numbers, said briefly next to its name.
 const DAILY_SOURCES: Record<string, string> = { bist: 'Borsa Istanbul', cboe: 'Cboe', ecb: 'ECB rates' };
 const dailySource = (i: IndexInfo) => DAILY_SOURCES[i.fred?.split(':')[0] ?? ''] ?? 'FRED';
 

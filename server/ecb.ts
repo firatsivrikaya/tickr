@@ -55,7 +55,7 @@ export function parseRates(csv: string): { t: number; rates: Rates }[] {
   return out.sort((a, b) => a.t - b.t);
 }
 
-// One series from the rates, oldest first. Each day opens at the previous close, as with FRED's daily values.
+// Each day opens at the previous close, as with FRED's daily values.
 export function seriesBars(days: { t: number; rates: Rates }[], series: string): WireBar[] {
   const value = SERIES[series];
   const out: WireBar[] = [];

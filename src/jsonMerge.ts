@@ -55,8 +55,7 @@ function mergeById(key: 'uid' | 'id', base: Json[], local: Json[], server: Json[
   return out;
 }
 
-// A three-way merge of a setting changed both here and on another device since `base`: each side's changes carry
-// over, field by field and item by item, and where both changed the same field differently this device's wins.
+// Each side's changes carry over field by field and item by item; where both changed a field differently, local wins.
 export function merge3(base: Json, local: Json, server: Json): Json {
   if (jsonEqual(local, server) || jsonEqual(server, base)) {
     return local;

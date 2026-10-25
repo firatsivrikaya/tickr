@@ -1,5 +1,3 @@
-// A US company's figures from its SEC filings, as tickr's server extracts them.
-
 export interface Period {
   // The period's last day, YYYY-MM-DD.
   end: string;

@@ -38,8 +38,7 @@ export interface StocksScreenerDeps {
   clearTimeout?: (id: unknown) => void;
 }
 
-// Polls the server's screener snapshot: every 30 seconds while trades are recent, every five minutes once the
-// market has closed, backing off after failures. The free plan streams too few symbols for a live screener.
+// Polled rather than streamed: the free plan streams too few symbols for a live screener.
 export function startStocksScreener(deps: StocksScreenerDeps, onRows: ScreenerListener, onState?: (s: ConnectionState) => void) {
   const now = deps.now ?? Date.now;
   const later = deps.setTimeout ?? ((fn, ms) => setTimeout(fn, ms));

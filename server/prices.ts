@@ -10,7 +10,6 @@ export interface PriceSource {
   close(): void;
 }
 
-// Prices from a feed's tickers: crypto, from Binance or its backup while Binance is down.
 export class FeedPrices implements PriceSource {
   private readonly feed: Pick<DataFeed, 'subscribeTickers'>;
   private readonly onPrice: PriceListener;

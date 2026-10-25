@@ -35,8 +35,7 @@ export function indexInterests(url: URL) {
   return [...new Set(raw.filter(validInterest))].slice(0, MAX_INTERESTS);
 }
 
-// Joins one tab to the shared upstream stream. A busy contract ticks many times a second, so updates are coalesced
-// per symbol and sent at most every FLUSH_MS.
+// A busy contract ticks many times a second, so updates are coalesced per symbol and sent at most every FLUSH_MS.
 export function streamIndex(stream: HyperliquidStream, interests: string[], send: (event: string, data: unknown) => void) {
   const quotes = new Map<string, WireQuote>();
   const candles = new Map<string, WireIndexCandle>();
@@ -158,7 +157,6 @@ export class FredRates {
 
 const toCandle = (b: WireBar): Candle => ({ time: b.t, open: b.o, high: b.h, low: b.l, close: b.c, volume: b.v });
 
-// Daily rates for indicator alerts, straight from the shared FRED cache; a new daily value arrives as a new bar.
 export class FredBars implements DataFeed {
   private readonly rates: FredRates;
 
@@ -283,8 +281,6 @@ export function createIndexApi(fetchFn?: typeof fetch, rates = new FredRates(fet
   };
 }
 
-// Prices for index alerts: perps from the shared stream, ETF-based indices from the stock hub, scaled, and FRED
-// series as each new value is published.
 export class IndexPrices implements PriceSource {
   private readonly stream: HyperliquidStream;
   private readonly hub: StockHub | null;

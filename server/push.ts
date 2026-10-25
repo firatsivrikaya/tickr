@@ -78,7 +78,6 @@ export class PushService {
     this.subscriptions = this.file.read([]);
   }
 
-  // Resolves once the keys and subscriptions as they stand are on disk.
   async flush() {
     await Promise.all([this.keysSaved, this.file.write(this.subscriptions)]);
   }

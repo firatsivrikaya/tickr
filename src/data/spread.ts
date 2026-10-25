@@ -3,11 +3,11 @@ import { evaluate, formatFormula, parseFormula, spreadId, spreadOf, type Node, t
 import { parseSymbol, SPREAD_EXCHANGE, type SymbolInfo } from './symbols.ts';
 import { FeedError, type Candle, type CandleRequest, type ConnectionState, type DataFeed, type Interval, type Ticker } from './types.ts';
 
-// The bar each leg's candle falls in. Markets stamp the same period differently (a stock's day starts at midnight New
-// York time, a crypto day at midnight UTC), so legs are matched by period rather than exact time.
 // Readings of an ambiguous formula listed at most.
 const MAX_READINGS = 8;
 
+// Markets stamp the same period differently (a stock's day starts at midnight New York time, a crypto day at midnight
+// UTC), so legs are matched by period rather than exact time.
 const periodKey = (time: number, interval: Interval) => periodStart(time, interval, UTC_CALENDAR);
 
 function combine(root: Node, parts: readonly Candle[], time: number): Candle | null {
@@ -45,7 +45,6 @@ const flat = (c: Candle, time: number): Candle => ({ time, open: c.close, high: 
 // What a formula needs of the feed for ordinary symbols; the server's alert feed has only bars.
 type LegFeed = Pick<DataFeed, 'fetchCandles' | 'subscribeCandles'> & Partial<DataFeed>;
 
-// Charts formulas over other symbols, getting each leg from `legs`, the feed for ordinary symbols.
 export class SpreadFeed implements DataFeed {
   private readonly legsFeed: () => LegFeed;
 

@@ -29,9 +29,8 @@ const scaleTicker = (t: Ticker, symbol: string, k: number): Ticker => ({
   regularClose: t.regularClose === undefined ? undefined : t.regularClose * k,
 });
 
-// Index symbols: perp-backed ones go to the perp feed, ETF-based ones are the ETF's bars and quotes from the US
-// stocks feed, scaled up to index points, and daily rates come from FRED. A rate with both shows the perp's bars
-// and reaches back into FRED's daily history before the perp listed.
+// ETF-based indices are the ETF's bars and quotes scaled up to index points. On daily and longer bars, a symbol with
+// both a perp and a daily series shows the perp's bars and reaches back into the series before the perp listed.
 export class IndexFeed implements DataFeed {
   private readonly perps: DataFeed;
   private readonly stocks: DataFeed | null;
@@ -43,7 +42,6 @@ export class IndexFeed implements DataFeed {
     this.rates = rates;
   }
 
-  // The feed behind a symbol that isn't ETF-based: its perp, or FRED when it has none.
   private direct(symbol: string) {
     if (indexPerp(symbol) || !indexFred(symbol)) {
       return this.perps;

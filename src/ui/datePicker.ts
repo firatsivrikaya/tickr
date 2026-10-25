@@ -1,5 +1,5 @@
-// A date field with a month grid that always starts the week on Monday. The browser's own picker follows its locale
-// (Sunday first in the US), which a page can't change.
+// Always starts the week on Monday; the browser's own picker follows its locale (Sunday first in the US), which a
+// page can't change.
 const WEEKDAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
 const CHEVRON = (d: string) => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}"/></svg>`;
 
@@ -13,7 +13,6 @@ const parse = (s: string) => {
 
 export interface DatePickerOptions {
   label: string;
-  // The latest day that can be picked, as "YYYY-MM-DD"; none when omitted.
   max?: () => string;
   onChange(value: string): void;
 }
@@ -24,7 +23,7 @@ export class DatePicker {
   private readonly popup: HTMLElement;
   private readonly opts: DatePickerOptions;
   private current = '';
-  // The month on show: its first day.
+  // Always the 1st of a month: render() lays out the grid from its weekday.
   private month = new Date();
 
   constructor(opts: DatePickerOptions) {

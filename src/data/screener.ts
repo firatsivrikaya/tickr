@@ -41,7 +41,6 @@ export function rangePosition(price: number, low: number, high: number) {
   return Math.min(1, Math.max(0, (price - low) / (high - low)));
 }
 
-// Picks the longest known quote currency the pair ends with, keeping a non-empty base.
 export function splitPair(pair: string, quotes: readonly string[]) {
   let quote = '';
   for (const q of quotes) {

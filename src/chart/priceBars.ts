@@ -8,10 +8,10 @@ import type { Theme } from './theme';
 
 export { atrBox } from './renko';
 
-// Charts whose bars come from price movement rather than time: each builder turns the feed's candles into its own
-// bars. `step(c, true, out)` advances by a closed candle and appends the bars it completed; `step(c, false, out)`
-// previews a forming candle without changing state, appending what it would complete plus the bar still forming.
-// A forming bar keeps its time and open until it completes, so live ticks update it in place.
+// Turns the feed's candles into bars built from price movement. `step(c, true, out)` advances by a closed candle and
+// appends the bars it completed; `step(c, false, out)` previews a forming candle without changing state, appending what
+// it would complete plus, where the builder has one, the bar still forming. A forming bar keeps its time and open
+// until it completes, so live ticks update it in place.
 export interface BarBuilder {
   readonly box: number;
   step(c: Candle, commit: boolean, out: Candle[]): void;
@@ -78,7 +78,8 @@ interface Open {
 }
 
 // Range bars: each bar spans exactly `box` from its low to its high before the next one starts where it closed. Only
-// OHLC is known inside a candle, so its path is taken as open, then the nearer extreme, then the other, then close.
+// OHLC is known inside a candle, so its path is assumed: open, low, high, close for a rising candle; open, high, low,
+// close for a falling one.
 export class RangeBars implements BarBuilder {
   readonly box: number;
   private current: Open | null = null;
@@ -237,7 +238,8 @@ export function builderFor(type: ChartType, box: number): BarBuilder {
 }
 
 // Kagi thickness: the line turns thick (yang) when it rises past the last shoulder, the high where the previous
-// rise ended, and thin (yin) when it falls past the last waist. Recomputed from `from`, so a live tick redoes one bar.
+// rise ended, and thin (yin) when it falls past the last waist. Recomputed from `from`, so a live tick redoes only the
+// last bar or two.
 export function kagiFrom(c: Candle[], thickness: boolean[], switches: number[], from: number) {
   thickness.length = from;
   switches.length = from;
@@ -311,7 +313,6 @@ export function drawKagi(
 }
 
 
-// X boxes up, O boxes down. Boxes too small to draw as marks fill the column instead.
 export function drawPointFigure(
   ctx: CanvasRenderingContext2D,
   theme: Theme,
@@ -364,8 +365,6 @@ export function drawPointFigure(
   ctx.lineWidth = 1;
 }
 
-// Lines at the highs, lows and closes, shaded green from the high down to the close and red from the close down to
-// the low.
 export function drawHlcArea(
   ctx: CanvasRenderingContext2D,
   theme: Theme,
@@ -410,7 +409,6 @@ export function drawHlcArea(
   ctx.lineWidth = 1;
 }
 
-// One solid body per bar from its high to its low; zoomed in far enough, each is labelled with both prices.
 export function drawHighLow(
   ctx: CanvasRenderingContext2D,
   theme: Theme,
@@ -441,7 +439,6 @@ export function drawHighLow(
   }
 }
 
-// Columns rise from the bottom of the price pane to each close, coloured by the change from the previous close.
 export function drawColumns(
   ctx: CanvasRenderingContext2D,
   theme: Theme,

@@ -15,7 +15,6 @@ export type SearchView =
   | { kind: 'empty'; note: string | null }
   | { kind: 'offline' };
 
-// What the list should say for a search, within the market tab in view: matches, a real "no matches", or an outage.
 // A market that failed is named in a note rather than silently contributing nothing.
 export function searchView(outcome: SearchOutcome, market: Market | ''): SearchView {
   const relevant = market ? outcome.markets.filter((m) => m === market) : outcome.markets;

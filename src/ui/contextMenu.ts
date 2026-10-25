@@ -12,7 +12,6 @@ export type MenuItem =
   | { label: string; hint?: string; action: () => void; disabled?: boolean; danger?: boolean; checked?: boolean; icon?: string }
   | { heading: string }
   | { caption: string; choices: MenuChoice[]; selected?: string; pick: (value: string) => void; closes?: boolean }
-  // Opens a second menu beside this one, built when it opens.
   | { label: string; submenu: () => MenuItem[]; disabled?: boolean }
   | 'separator';
 
@@ -151,11 +150,8 @@ function build(items: MenuItem[], onSub: (button: HTMLButtonElement, items: () =
   return el;
 }
 
-// On a phone a menu is a sheet along the bottom edge, in reach of the thumb, and a submenu a sheet over its parent.
 const handheld = () => matchMedia('(hover: none) and (max-width: 600px), (hover: none) and (max-height: 500px)').matches;
 
-// A menu that would run off the bottom opens upwards from the pointer; a submenu that would run off the right opens
-// on the left of its parent, and slides up to stay on screen.
 function place(el: HTMLElement, x: number, y: number, flipX?: number) {
   document.body.appendChild(el);
   if (handheld()) {

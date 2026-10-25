@@ -22,7 +22,6 @@ export interface Input {
   toggle?: boolean;
   // Labels of a choice, stored as the index of the one picked.
   options?: string[];
-  // A script input's earlier key, under which older settings were saved.
   legacyKey?: string;
   // A text input's default; its value is kept in the indicator's texts, not its params.
   text?: string;
@@ -82,11 +81,8 @@ export interface StudyBar {
 export interface Study {
   step(c: Candle, commit: boolean): StudyBar;
   rays?(): Ray[];
-  // Lines, labels and boxes a script has drawn, as they stand after its latest step.
   drawings?(): ScriptDrawings;
-  // A strategy's backtest so far: its trades, equity and figures.
   strategy?(): StrategyReport;
-  // The shorter timeframes a script has requested bars of while running.
   intrabars?(): string[];
 }
 
@@ -191,7 +187,6 @@ export interface ScriptCell {
   valign: 'top' | 'center' | 'bottom';
 }
 
-// A grid of text a script pins to its pane (Pine's table), at one of nine positions.
 export interface ScriptTable {
   position: `${'top' | 'middle' | 'bottom'}_${'left' | 'center' | 'right'}`;
   columns: number;
@@ -201,7 +196,7 @@ export interface ScriptTable {
   frameWidth: number;
   borderColor: string | null;
   borderWidth: number;
-  // Row by row, columns × rows of them.
+  // Row-major: cell (c, r) is at r * columns + c.
   cells: (ScriptCell | null)[];
   merges: { c0: number; r0: number; c1: number; r1: number }[];
 }
@@ -218,9 +213,8 @@ export interface ComputeContext {
   sessionOf: (time: number) => number;
   // The chart's last bar as the runner knows it, for Pine's last_bar_index and last_bar_time on every bar.
   lastBar?: { index: number; time: number };
-  // Futures-market data the chart has loaded for its symbol, oldest first, for indicators that show it.
+  // Oldest first.
   derivatives?: (kind: DerivativeKind) => readonly DerivativePoint[] | null;
-  // The market's calendar, for indicators computed on a longer timeframe than the chart's.
   calendar?: Calendar;
   // The market's time zone, which sessionOf follows, for a script run in a worker where functions can't go.
   zone?: ExchangeZone;
@@ -252,7 +246,7 @@ export interface IndicatorDef {
   id: string;
   name: string;
   group: IndicatorGroup;
-  // Who wrote it and what it shows, for community scripts bundled with tickr; shown where indicators are picked.
+  // Set for community scripts bundled with tickr.
   author?: string;
   about?: string;
   overlay: boolean;
@@ -280,7 +274,7 @@ export interface IndicatorDef {
   revision?: number;
   // A Pine script's source, so it can run in a worker.
   source?: string;
-  // Futures-market data it shows, which the chart fetches for it; it is computed in the browser only.
+  // The server has no futures data, so these can't back a server-side alert.
   derivative?: DerivativeKind;
   // Shorter Pine timeframes a script requests bars of, which the chart fetches for it.
   intrabars?: string[];
@@ -386,8 +380,6 @@ const toggle = (key: string, label: string, on: boolean): Input => ({ key, label
 export const seriesOf = (def: IndicatorDef, p: Params) => (typeof def.series === 'function' ? def.series(p) : def.series);
 export const defaultParams = (def: IndicatorDef): Params => Object.fromEntries(def.inputs.map((i) => [i.key, i.value]));
 
-// The params an instance runs with: the defaults, overridden by its saved settings, including any saved under an
-// input's earlier key.
 export function paramsOf(def: IndicatorDef, saved: Params): Params {
   const p = { ...defaultParams(def), ...saved };
   for (const i of def.inputs) {
@@ -1966,8 +1958,7 @@ function averageOf(type: number, length: number): (x: number, volume: number, co
   return (x, _volume, commit) => k.step(x, commit);
 }
 
-// The settings TradingView's built-ins share: the price a close-only indicator reads, a moving average of an
-// oscillator's line (with Bollinger Bands around it if asked), and an offset that shifts every line by bars.
+// The settings TradingView's built-ins share: source, smoothing (with optional Bollinger Bands) and offset.
 function withCommonInputs(def: IndicatorDef): IndicatorDef {
   const plots = seriesOf(def, defaultParams(def)).length > 0 && !def.profile;
   if (def.priceSource === undefined && !def.smoothing && !plots) {
@@ -2041,7 +2032,7 @@ export const INDICATORS: IndicatorDef[] = [
   ...DERIVATIVES,
 ].map(withCommonInputs);
 
-// Definitions added at run time: the user's scripts, compiled by the Pine-compatible engine.
+// Compiled Pine scripts, the user's and the bundled ones, registered at run time.
 const registered = new Map<string, IndicatorDef>();
 export const registerIndicator = (def: IndicatorDef) => void registered.set(def.id, def);
 export const unregisterIndicator = (id: string) => void registered.delete(id);
@@ -2057,8 +2048,7 @@ export interface SeriesOverride {
   hidden?: boolean;
 }
 
-// The band between overbought and oversold, and on RSI the line's swings past them filled green and red, strongest at
-// the extremes.
+// `gradient` fills the line's swings past the band green and red, strongest at the extremes.
 export interface Zone {
   band: string;
   gradient?: boolean;
@@ -2082,8 +2072,7 @@ export interface Guide {
   mid: boolean;
 }
 
-// An indicator's level lines as the user has them: its levels, then its midline, each with any override applied. A
-// null colour is the theme's.
+// A null colour means the theme's.
 export function guidesOf(def: IndicatorDef, inst?: IndicatorInstance): Guide[] {
   const base = [...(def.levels ?? []).map((value) => ({ value, mid: false })), ...(def.midline === undefined ? [] : [{ value: def.midline, mid: true }])];
   return base.map((g, k) => {

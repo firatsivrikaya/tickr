@@ -90,7 +90,7 @@ export class WorkerRunner {
     return this.ready ? this.shownDrawings : null;
   }
 
-  // Hands the worker the shorter-timeframe bars the script requests; begin() then reruns it on them.
+  // The script sees these bars only after the next begin().
   setIntrabars(timeframe: string, bars: readonly Candle[]) {
     this.given.add(timeframe);
     const packed = new Float64Array(bars.length * 6);

@@ -23,8 +23,6 @@ function readScripts(): UserScript[] {
     : [];
 }
 
-// The user's Pine-compatible scripts and the community scripts bundled with tickr, each registered as an indicator
-// once compiled. The engine and the bundled sources load after startup, never delaying the first chart.
 export class ScriptLibrary {
   scripts: UserScript[] = readScripts();
   private bundled: BundledScript[] = [];
@@ -34,7 +32,6 @@ export class ScriptLibrary {
   private readonly libraries = new Set<string>();
   private engine: Promise<typeof import('./pine/index.ts')> | null = null;
 
-  // Compiles a source with the user's saved libraries it imports.
   async compile(source: string) {
     const engine = await (this.engine ??= import('./pine/index.ts'));
     const runnable = engine.bundleLibraries(source, this.scripts.map((s) => s.source).filter((s) => engine.libraryName(s) !== null));
@@ -47,10 +44,9 @@ export class ScriptLibrary {
   all: Promise<void> = new Promise(() => {});
   early: ReadonlySet<string> = new Set();
 
-  // Loads the Pine engine and the bundled scripts, and registers every script as an indicator. Kept out of startup
-  // (they are bigger than the rest of the app together), so it runs only once something needs a script. The scripts
-  // the charts show (`first`, by indicator id) are registered before it settles; the rest follow. Each compiles in a
-  // task of its own, since compiling all 40-odd at once froze the page for ~200 ms on a slow phone.
+  // Kept out of startup: the engine and bundled scripts are bigger than the rest of the app. The scripts the charts
+  // show (`first`) are registered before this settles. Each compiles in a task of its own, since compiling all of
+  // them at once froze the page for ~200 ms on a slow phone.
   ensure(first: ReadonlySet<string> = new Set()) {
     return (this.ready ??= (async () => {
       this.early = first;

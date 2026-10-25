@@ -131,7 +131,6 @@ export class PineArray {
   }
 }
 
-// A map, shared by reference and snapshotted before its first change in a preview, as arrays are.
 export class PineMap {
   entries: Map<unknown, unknown>;
   private readonly rt: Runtime;
@@ -150,7 +149,7 @@ export class PineMap {
   }
 }
 
-// A matrix, row by row in one list, shared by reference and snapshotted before its first change in a preview.
+// Row-major in `data`.
 export class PineMatrix {
   rows: number;
   cols: number;
@@ -176,8 +175,6 @@ export class PineMatrix {
   }
 }
 
-// An object of a user-defined type. Shared by reference like arrays, so a preview of the forming bar snapshots its
-// fields before the first change, to be put back before the next run.
 export class PineObject {
   readonly type: string;
   fields: Record<string, unknown>;
@@ -204,7 +201,6 @@ export const MAX_WORK = 1_000_000;
 export const MAX_ARRAY_SIZE = 100_000;
 export const TOO_MUCH_WORK = 'The script did too much work on one bar (over 1,000,000 loop steps or array elements)';
 
-// Checks a collection may take `extra` more elements, and counts them towards the bar's work.
 export function room(rt: Runtime, size: number, extra: number) {
   if (size + extra > MAX_ARRAY_SIZE) {
     throw new PineRuntimeError(`Arrays hold at most ${MAX_ARRAY_SIZE.toLocaleString('en-US')} elements`, { line: 0, column: 0 });
@@ -232,7 +228,7 @@ export class Runtime {
   // How to undo what the last preview changed in shared objects (arrays, drawings), by object. The undo runs at the
   // start of the next run rather than at the end of the preview, so the preview's drawings stay up until then.
   readonly journal = new Map<object, () => void>();
-  // The lines, labels and boxes currently drawn, oldest first, and how many of each a script keeps.
+  // Oldest first.
   readonly drawings = {
     line: new PineArray(this, []),
     label: new PineArray(this, []),
@@ -245,18 +241,18 @@ export class Runtime {
   values: number[] = [];
   colors: (string | undefined)[] = [];
   markers = NO_MARKERS;
-  // What this run's security() calls returned this bar, by call, for a run on a lower timeframe to read.
+  // On a run over another timeframe's or symbol's bars: each security() call's value this bar, for the chart's run.
   secured: unknown[] = [];
   // On the chart's own run: answers security() calls for higher timeframes.
   higherTimeframe: ((call: number, timeframe: string, lookahead: boolean) => unknown) | null = null;
   lowerTimeframe: ((call: number, timeframe: string, symbol: string) => unknown[]) | null = null;
   // On the chart's own run: answers security() calls for another symbol, at the chart's timeframe ('') or another.
   otherSymbol: ((call: number, symbol: string, timeframe: string, lookahead: boolean, gaps: boolean) => unknown) | null = null;
-  // The symbol a run over another symbol's bars stands for, as the script names it; its own requests read it directly.
+  // The symbol a run over another symbol's bars stands for, as the script names it; requests for it read the run's own bars.
   symbol = '';
   // Set on a run over a shorter timeframe's bars, where every request.security_lower_tf() call reads its expression.
   intrabarRun = false;
-  // A strategy's broker, on the chart's own run of a strategy() script.
+  // Only on the chart's own run of a strategy() script.
   broker: Broker | null = null;
   // The symbol's price step, judged from its first bar's price.
   mintick = NaN;

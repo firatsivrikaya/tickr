@@ -17,7 +17,7 @@ import { escapeHtml } from './html';
 
 type Tab = 'inputs' | 'style';
 
-// TradingView's colour for level lines, which the chart's theme shows them in until one is picked.
+// TradingView's level-line colour, shown in the picker until one is picked.
 const LEVEL_COLOR = '#787b86';
 
 const check = (attrs: string, on: boolean, label: string) =>
@@ -69,7 +69,6 @@ export class IndicatorSettings {
   constructor(
     private readonly dialog: HTMLDialogElement,
     private readonly apply: (inst: IndicatorInstance) => void,
-    // The longer timeframes an indicator on the chart could be computed on.
     private readonly timeframes: () => Interval[] = () => [],
   ) {
     this.title = dialog.querySelector('.is-title')!;
@@ -295,7 +294,6 @@ export class IndicatorSettings {
     this.body.innerHTML = lines || extras ? lines + extras : '<p class="ind-empty">This indicator has no adjustable lines.</p>';
   }
 
-  // Level lines and the shading between them, as TradingView's style settings list them.
   private levelFields(def: IndicatorDef, draft: IndicatorInstance) {
     const guides = guidesOf(def, draft);
     const outer = guides.filter((g) => !g.mid).map((g) => g.value);

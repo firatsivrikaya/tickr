@@ -31,7 +31,6 @@ export function parseVixHistory(csv: string): WireBar[] {
   return out;
 }
 
-// The quote's session as a bar, when it is a day the history doesn't have yet.
 export function sessionBar(quote: Quote, after: number): WireBar | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})T/.exec(quote.last_trade_time ?? '');
   const { open: o, high: h, low: l, current_price: c } = quote;

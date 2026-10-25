@@ -16,7 +16,6 @@ export interface Theme {
   labelBg: string;
   labelText: string;
   drawing: string;
-  // Your average cost on a holding: its own colour, apart from the price's green and red.
   holding: string;
   drawingSelected: string;
   levels: string;

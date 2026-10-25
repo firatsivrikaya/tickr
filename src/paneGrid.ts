@@ -11,14 +11,11 @@ export interface PaneGridOptions {
   host: PaneHost;
   phone: MediaQueryList;
   persist(): void;
-  // Applies the options every chart shares to a new one.
   prepare(pane: Pane): void;
   onActivate(pane: Pane): void;
   selectSymbol(symbol: string): void;
 }
 
-// The charts on screen in their layout: which one is active, and charts added by dropping a symbol on an edge or
-// closed, with undo.
 export class PaneGrid {
   private list: Pane[] = [];
   private current: Pane | null = null;
@@ -77,7 +74,6 @@ export class PaneGrid {
     return this.current ?? this.list[0];
   }
 
-  // Makes the chart count match the layout, keeping the charts that fit.
   build() {
     const { settings } = this.opts;
     const count = paneCount(settings.layout);
@@ -100,7 +96,6 @@ export class PaneGrid {
     this.opts.persist();
   }
 
-  // Starts over from the charts in the settings, as when another layout opens.
   rebuild() {
     this.list.forEach((p) => p.destroy());
     this.list = [];

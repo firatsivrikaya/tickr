@@ -3,7 +3,6 @@ import { $ } from './dom';
 // Panels with a tab of their own in the bar; the rest open from More, at whichever of them was used last.
 const OWN = new Set(['watch', 'alerts', 'trade']);
 
-// The bottom bar of a phone held upright: Chart closes the panel sheet, the others open it at their panel.
 export class PhoneTabs {
   private readonly bar = $('.tabbar');
   private more = 'screen';

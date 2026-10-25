@@ -104,44 +104,35 @@ export type ChartType =
   | 'footprint'
   | 'tpo';
 
-// Chart types whose bars are built from price movement rather than time.
 const BUILT = new Set<ChartType>(['renko', 'linebreak', 'range', 'kagi', 'pnf']);
-// Those sized by a price box (all but line break, which counts lines).
 export const BOXED = new Set<ChartType>(['renko', 'range', 'kagi', 'pnf']);
 const CLOSE_LINES = new Set<ChartType>(['line', 'linemarkers', 'stepline', 'area', 'baseline']);
 const CLOSE_ONLY = new Set<ChartType>([...CLOSE_LINES, 'columns']);
 
-// Bars can widen further for footprints, whose rows need room for two numbers each.
 const MAX_SPACING = 80;
 const FOOTPRINT_MAX_SPACING = 240;
 const FOOTPRINT_SPACING = 90;
 const DEFAULT_SPACING = 6;
-// Room under the candles: clear of the volume bars (the bottom 18%) when they show, as on TradingView.
-// An indicator pane's legend row: 4 px down, about 20 tall (28 opened on a phone). Lines stay below it rather than
-// running through its text.
+// Lines in an indicator pane stay below its legend row rather than running through its text.
 const LEGEND_ROW_ROOM = 26;
 const LEGEND_ROW_ROOM_COMPACT = 34;
 const TOUCH_OFFSET = 48;
+// Clears the volume bars, which take the bottom 18%.
 const MARGIN_OVER_VOLUME = 0.22;
 const MARGIN_BOTTOM = 0.1;
 const COLLAPSED_SUB_H = 24;
-// A hidden indicator's pane on a phone: room for its legend row, opened to its buttons.
 const COLLAPSED_SUB_H_COMPACT = 32;
-// Panes dragged to a size stay at least this tall, and leave price at least this share of the height.
 const MIN_SUB_H = 40;
 const MIN_MAIN_SHARE = 0.25;
-// How near a pane border the pointer or a finger has to be to drag it.
 const BORDER_SLOP = 4;
 const BORDER_SLOP_TOUCH = 12;
-// On a phone price needs the room more. Below NARROW (held upright) the price scale is tighter, and below either
-// NARROW or SHORT (held sideways) indicator panes are thinner.
+// Phone widths: below NARROW (upright) the price scale is tighter; below NARROW or SHORT (sideways) panes are thinner.
 const NARROW = 600;
 const SHORT = 500;
 
 // Whether a script reads bars of this timeframe, as compiled in or asked for while running.
 const wantsIntrabars = (a: ActiveIndicator, timeframe: string) =>
   !!a.runner.def.intrabars?.includes(timeframe) || a.runner.intrabars.includes(timeframe);
-// Pine's color.green and color.red, which TradingView's RSI fills past its levels with.
 
 export interface ChartContextInfo {
   clientX: number;
@@ -180,23 +171,21 @@ export interface DataRow {
   color: string;
 }
 
-// Every value at the crosshair (or the last bar): the bar itself, then each comparison and indicator.
 export interface DataWindow {
   time: string;
   bar: DataRow[];
   sections: { label: string; hidden: boolean; rows: DataRow[] }[];
 }
 
-// A paper-trading position or order on the chart: its price, a short label, and which way it leans.
 export interface TradeLine {
   price: number;
   label: string;
   tone: 'up' | 'down' | 'order' | 'holding';
-  // A resting order's id: its line can be dragged to a new price.
+  // Set for resting orders; only a line with an id can be dragged.
   id?: string;
 }
 
-// A drawing's alert marker. `price` puts it on the level the alert watches, for alerts on one of several lines.
+// `price` is set when the alert watches one of a drawing's several lines; the bell then sits on that line.
 export interface AlertBell {
   active: boolean;
   title: string;
@@ -206,9 +195,8 @@ export interface AlertBell {
 export interface ChartCallbacks {
   onNeedHistory?: () => void;
   onDrawingsChange?: (drawings: Drawing[]) => void;
-  // Indicator panes dragged to new heights, as shares of the chart's: uid → share.
+  // uid → height as a share of the plot height less folded hidden panes.
   onPaneSizes?: (sizes: Record<string, number>) => void;
-  // A drawing was added, as opposed to edited, moved or loaded.
   onDrawingAdded?: (drawing: Drawing) => void;
   onToolChange?: (tool: Tool) => void;
   onContextMenu?: (info: ChartContextInfo) => void;
@@ -252,7 +240,7 @@ type DragState =
   | { kind: 'pinch'; anchor: number; spacing: number }
   | { kind: 'crosshair' }
   | { kind: 'zoom'; from: number; to: number }
-  // The border above the indicator pane at `index`, with the heights it divides when the drag began.
+  // `above` and `below` are the heights on either side of the border when the drag began.
   | { kind: 'paneBorder'; index: number; startY: number; above: number; below: number };
 
 type Region = { kind: 'plot'; scale: PriceScale } | { kind: 'priceAxis'; scale: PriceScale } | { kind: 'timeAxis' };
@@ -264,7 +252,6 @@ const MINUTE_MS = 60_000;
 // A session narrower than this on screen shows no profile: its rows would be slivers.
 const MIN_SESSION_PROFILE_PX = 24;
 const TIME_AXIS_H = 28;
-// The alpha of a #rrggbbaa colour, 1 for anything else.
 
 const SLOW_TIP_MS = 8;
 const SLOW_TIP_EVERY_MS = 1000;
@@ -295,7 +282,7 @@ export class Chart {
   private axisW = 64;
   private narrow = false;
   private compact = false;
-  // Pane heights while a border is dragged, until the indicators come back with them.
+  // Pane shares while a border is dragged, until the indicator instances come back with them.
   private readonly paneSizes = new Map<string, number>();
   private paneRoom = 0;
   private plotW = 0;
@@ -303,13 +290,13 @@ export class Chart {
 
   private candles: Candle[] = [];
   private ha: Candle[] = [];
-  // On a chart built from price movement (Renko, Kagi…) the bars come from these, the feed's candles, which the
-  // chart's callers still read and write. `builtCommitted` bars come from closed candles, the rest from the forming one.
+  // On a BUILT chart type, the feed's candles, which callers still read and write; `candles` holds the built bars.
+  // The first `builtCommitted` built bars come from closed candles, the rest from the forming one.
   private raw: Candle[] | null = null;
   private builder: BarBuilder | null = null;
   private builtCommitted = 0;
   private renkoBox: number | null = null;
-  // Kagi: per bar, whether its line starts thick, and the price where it changes thickness (NaN when it doesn't).
+  // Kagi: per bar, whether its line starts thick; `kagiSwitch` has the price where it changes thickness, or NaN.
   private kagiThick: boolean[] = [];
   private footprint: Footprint | null = null;
   private liquidations: Liquidations | null = null;
@@ -367,7 +354,6 @@ export class Chart {
   private extendedPrice: { price: number; phase: ExtendedPhase; delayed: boolean } | null = null;
   private barClose: ((time: number) => number | null) | null = null;
   private events: MarketEvent[] = [];
-  // Where each event marker was last drawn, for hovering.
   private eventSpots: { x: number; y: number; event: MarketEvent }[] = [];
   private readonly rangeProfiles = new Map<string, VolumeProfile | null>();
   private countdownTimer: ReturnType<typeof setInterval> | undefined;
@@ -393,7 +379,7 @@ export class Chart {
   private defaults: Partial<Record<DrawingKind, DrawingStyle>> = {};
   // A channel or three-point drawing being placed: 1 while its second point follows the pointer, 2 for the third.
   private draftStage = 0;
-  // Anchored VWAPs by anchor time, so live ticks only extend them.
+  // Kept by anchor time so live ticks only extend them.
   private readonly vwaps = new Map<number, AnchoredVwap>();
   private lastTouch = -Infinity;
   private menuFromTouch = false;
@@ -606,8 +592,8 @@ export class Chart {
     return out;
   }
 
-  // Older candles change where the first bricks fall, so the bricks are rebuilt on the same box and the view keeps
-  // the brick it was showing.
+  // Older candles change where the first built bars fall, so all are rebuilt on the same box and the view keeps the
+  // bar it was showing.
   private prependRaw(older: Candle[]) {
     const raw = this.raw!;
     const fresh = raw.length ? older.filter((c) => c.time < raw[0].time) : older;
@@ -741,7 +727,6 @@ export class Chart {
     a.tipCost = a.tippedAt - start;
   }
 
-  // Strategies on the chart and their backtests so far.
   strategies() {
     return this.indicators().flatMap((a) => {
       const report = a.inst.hidden ? null : a.runner.strategy;
@@ -758,7 +743,6 @@ export class Chart {
     return (this.raw ?? this.candles)[0];
   }
 
-  // The symbol's name, shown beside its last price as most trading platforms do.
   setSymbolLabel(label: string) {
     this.symbolLabel = label;
     this.invalidate();
@@ -844,7 +828,6 @@ export class Chart {
     return new StudyRunner(def, params, context, texts);
   }
 
-  // Bars of a shorter timeframe for the scripts that request them, which start over on them.
   setIntrabars(timeframe: string, bars: Candle[]) {
     this.intrabars.set(timeframe, bars);
     for (const a of this.indicators()) {
@@ -893,7 +876,6 @@ export class Chart {
     return handed;
   }
 
-  // The shorter timeframes the scripts on the chart read, as compiled in or asked for while running.
   wantedIntrabars() {
     const out = new Set<string>();
     for (const a of this.indicators()) {
@@ -904,9 +886,7 @@ export class Chart {
     return [...out];
   }
 
-  // True when a study finished in this slice.
-  // Futures data for the derivative indicators arrived or changed: only those start over.
-  // Restarts indicators computed on these longer intervals, whose warm-up bars just arrived.
+  // Called when warm-up bars for these longer intervals arrive.
   refreshTimeframes(intervals: string[]) {
     for (const a of this.indicators()) {
       if (a.inst.timeframe && intervals.includes(a.inst.timeframe)) {
@@ -978,7 +958,6 @@ export class Chart {
     }
   }
 
-  // Trades by price for the footprint chart type, or null with a note saying why there are none.
   setFootprint(footprint: Footprint | null, note = '') {
     this.footprint = footprint;
     this.footprintNote = note;
@@ -987,25 +966,22 @@ export class Chart {
     }
   }
 
-  // A perpetual's live funding rate and time to the next settlement, in the legend; null for none.
   setFunding(funding: Funding | null) {
     this.funding = funding;
     this.invalidate();
   }
 
-  // Resting order book size by price and bar, drawn behind the candles; null to draw none.
   setBookHeat(heat: BookHeat | null) {
     this.bookHeat = heat;
     this.invalidate();
   }
 
-  // Dollars liquidated per bar, drawn as bubbles; null to draw none.
   setLiquidations(liquidations: Liquidations | null) {
     this.liquidations = liquidations;
     this.invalidate();
   }
 
-  // A fixed Renko box size, or null for the ATR default.
+  // For every BOXED chart type; null uses the ATR default.
   setRenkoBox(box: number | null) {
     if (box === this.renkoBox) {
       return;
@@ -1238,7 +1214,6 @@ export class Chart {
     this.invalidate();
   }
 
-  // Earnings, dividends and splits as lettered circles along the bottom, stacked when several fall on one bar.
   private drawEvents(from: number, to: number) {
     this.eventSpots = [];
     if (!this.events.length || BUILT.has(this.chartType)) {
@@ -1275,7 +1250,6 @@ export class Chart {
     return this.eventSpots.find((s) => Math.hypot(x - s.x, y - s.y) <= 8)?.event ?? null;
   }
 
-  // When a bar closes, for the countdown under the latest price; null turns the countdown off.
   setBarClose(barClose: ((time: number) => number | null) | null) {
     this.barClose = barClose;
     clearInterval(this.countdownTimer);
@@ -1308,7 +1282,6 @@ export class Chart {
     this.invalidate();
   }
 
-  // Drawings that carry an alert get a bell; `active` false draws it muted (a paused alert).
   setAlertBells(bells: Map<string, AlertBell>) {
     this.bells = bells;
     this.invalidate();
@@ -1382,7 +1355,7 @@ export class Chart {
     this.touchOffset = on;
   }
 
-  // Where a finger places a drawing's point: above it with the touch offset on, so the point isn't under the finger.
+  // With the touch offset on, a point lands above the finger so the finger doesn't hide it.
   private placing(e: PointerEvent, y: number) {
     return this.touchOffset && e.pointerType === 'touch' ? Math.max(0, y - TOUCH_OFFSET) : y;
   }
@@ -1588,7 +1561,6 @@ export class Chart {
     this.invalidate();
   }
 
-  // The latest pre-market or after-hours price, shown on the price scale while those bars are not on the chart.
   setExtendedPrice(quote: { price: number; phase: ExtendedPhase; delayed: boolean } | null) {
     const was = this.extendedPrice;
     if (was === quote || (was && quote && was.price === quote.price && was.phase === quote.phase && was.delayed === quote.delayed)) {
@@ -1598,7 +1570,7 @@ export class Chart {
     this.invalidate();
   }
 
-  // After each frame rather than on pointer moves, so a pan or zoom under a still mouse also moves the time it points at.
+  // Runs after each frame rather than on pointer moves, so a pan or zoom under a still mouse also updates the time.
   private reportCrosshair() {
     if (!this.callbacks.onCrosshair || this.candles.length === 0) {
       return;
@@ -1616,7 +1588,6 @@ export class Chart {
     return { from: this.indexToTime(this.time.index(0)), to: this.indexToTime(this.time.rightIndex) };
   }
 
-  // Tells the host the time span shown, when it changed since last told (or always, with `force`).
   reportView(force = true) {
     if (this.candles.length === 0 || this.time.width === 0) {
       return;
@@ -1629,8 +1600,8 @@ export class Chart {
     this.callbacks.onViewChange?.(from, to);
   }
 
-  // Shows the span another chart shows. The span it ends up with counts as already reported, so charts following each
-  // other don't echo it back; when bars can't get wide or narrow enough, it keeps the span's middle.
+  // The resulting span counts as already reported, so charts following each other don't echo it back. When bars
+  // can't get wide or narrow enough, the span's middle is kept.
   showTimeRange(from: number, to: number) {
     if (this.candles.length === 0 || this.time.width === 0 || !(to > from)) {
       return;
@@ -1644,7 +1615,6 @@ export class Chart {
     this.invalidate();
   }
 
-  // Fits the bars between two x positions to the width, as the zoom tool's selection asks.
   private zoomTo(x1: number, x2: number) {
     const [from, to] = [this.time.index(Math.min(x1, x2)), this.time.index(Math.max(x1, x2))];
     if (Math.abs(x2 - x1) < 4) {
@@ -1671,7 +1641,7 @@ export class Chart {
     return [...this.overlays, ...this.subs.map((s) => s.ind)];
   }
 
-  // The app's font changed, or finished loading: canvases only pick it up when redrawn.
+  // Canvases pick up a changed or newly loaded font only when redrawn.
   refreshFonts() {
     this.invalidate();
     this.invalidateOverlay();
@@ -2257,7 +2227,7 @@ export class Chart {
   }
 
 
-  // Whether bars are wide enough for the footprint's cells, which then replace the volume histogram.
+  // When shown, the footprint's cells replace the volume histogram.
   private footprintShown() {
     const fp = this.footprint;
     return this.chartType === 'footprint' && !!fp && fp.step > 0 && this.time.barSpacing >= footprintRender.MIN_SPACING;
@@ -2281,8 +2251,7 @@ export class Chart {
     }
   }
 
-  // Each session on screen as a market profile from its first bar. Daily bars and longer have one bar a session, so
-  // they stay candles.
+  // Daily bars and longer have one bar a session, so they stay candles.
   private drawTpo(from: number, to: number) {
     const { ctx, theme, main, time } = this;
     const c = this.candles;
@@ -2334,7 +2303,6 @@ export class Chart {
     return profile;
   }
 
-  // Why bars on screen are plain candles, or a footprint is partial: trades still loading, or older than were fetched.
   private footprintCoverage(fp: Footprint, from: number) {
     const first = this.candles[from];
     if (!first || first.time > fp.from || !(fp.start > -Infinity)) {
@@ -2544,8 +2512,7 @@ export class Chart {
     }
   }
 
-  // Every trading session on screen gets its own profile, from its first bar; on daily bars and longer a session is a
-  // single bar, so nothing is drawn.
+  // On daily bars and longer a session is a single bar, so nothing is drawn.
   private drawSessionProfiles(a: ActiveIndicator) {
     const n = this.candles.length;
     if (n === 0 || this.context.intervalMs >= DAY_MS) {
@@ -2591,7 +2558,6 @@ export class Chart {
     return this.sessionProfile(a, start, end);
   }
 
-  // The session each bar belongs to, kept as bars arrive and worked out again only when older bars are added.
   private sessionDays() {
     const c = this.candles;
     const cache = this.sessionCache;
@@ -2914,8 +2880,6 @@ export class Chart {
     }
   }
 
-  // A label on the chart's edge beside a price tag: the symbol's name by the last price, the session by the
-  // pre- or post-market price.
   private sideTag(text: string, y: number, color: string) {
     const { ctx } = this;
     ctx.font = FONT;
@@ -2930,7 +2894,6 @@ export class Chart {
     ctx.fillText(text, this.plotW - 4 - w / 2, Math.round(y) + 0.5);
   }
 
-  // Shades bars that open outside regular trading hours, one rectangle per run of consecutive bars.
   private drawExtendedHours(from: number, to: number) {
     const sessions = this.sessions;
     if (!sessions?.length || this.context.intervalMs >= DAY_MS) {
@@ -3360,8 +3323,8 @@ export class Chart {
     return this.main;
   }
 
-  // Moves a pane border. Under price, the indicator pane takes room from price, which keeps its share; between two
-  // indicator panes, they trade it.
+  // The border under price takes room from price, down to MIN_MAIN_SHARE; a border between two indicator panes
+  // trades room between them.
   private dragBorder(drag: Extract<DragState, { kind: 'paneBorder' }>, y: number) {
     const room = this.paneRoom;
     const pane = this.subs[drag.index];
@@ -3380,8 +3343,7 @@ export class Chart {
     this.invalidate();
   }
 
-  // The indicator pane whose top border is at y, give or take `slop`, if it can be dragged: the pane and the one above
-  // it are shown (a hidden pane is a fixed strip).
+  // A border next to a hidden pane can't be dragged: a hidden pane is a fixed strip.
   private borderAt(y: number, slop: number) {
     for (const [k, s] of this.subs.entries()) {
       const above = k === 0 ? null : this.subs[k - 1];
@@ -3924,8 +3886,8 @@ export class Chart {
     }
     this.drag = null;
 
-    // A trend line drawn with press-drag-release finishes on release;
-    // a click without movement waits for the second click instead.
+    // A draft dragged out with press-drag-release advances on release; a click without movement waits for the next
+    // click instead.
     if (this.draft && isBrush(this.draft)) {
       if (this.draft.points.length >= 4) {
         this.finishDraft();

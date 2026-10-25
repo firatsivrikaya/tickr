@@ -35,13 +35,11 @@ export interface ScreenerOptions {
 
 interface Prefs extends ScreenerQuery {
   market: ScreenerMarket;
-  // Indicator rules every row must pass, all checked on bars of `ruleInterval`.
   rules: ScreenRule[];
   ruleInterval: Interval;
 }
 
 const RULE_INTERVALS: Interval[] = ['15m', '1h', '4h', '1d', '1w'];
-// How long a row's checked rules stand before the next look refreshes them.
 const RULE_TTL_MS = 120_000;
 const RULE_RETRY_MS = 5000;
 // Requests in flight at once: Binance allows plenty; the stock server shares Alpaca's limit with the charts.
@@ -485,7 +483,7 @@ export class Screener {
     if (v === undefined || !Number.isFinite(v)) {
       return '—';
     }
-    // Lines drawn on the price read like prices; oscillators and volume lines get two decimals or a short form.
+    // Lines drawn on the price read like prices.
     if (indicatorById(rule.id)?.overlay) {
       return formatPrice(v, pricePrecision(v));
     }

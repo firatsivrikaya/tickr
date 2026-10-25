@@ -18,12 +18,10 @@ export interface AlertCenterOptions {
   scriptSource(hash: string): Promise<string | undefined>;
   watchlists(): WatchlistData[];
   openSymbol(symbol: string): void;
-  // The alerts drawn on the charts changed.
   onLines(): void;
   loadFailed(): void;
 }
 
-// Price, line, indicator and watchlist alerts: the list, its dialogs and panel, and what happens when one fires.
 export class AlertCenter {
   private readonly sync: AlertSync;
   private readonly lists: ListAlerts;
@@ -98,7 +96,7 @@ export class AlertCenter {
     return this.dialog.current?.isOpen ?? false;
   }
 
-  // The alerts a backup carries: only the server's, since without it they're already in the saved settings.
+  // Without the server, alerts are already in the saved settings a backup carries.
   get serverAlerts() {
     return this.sync.mode === 'server' ? this.alerts : undefined;
   }
@@ -200,7 +198,6 @@ export class AlertCenter {
     return bells;
   }
 
-  // Line alerts follow their drawing: moving or reshaping it moves the alert's line with it.
   followDrawings(symbol: string, drawings: Drawing[]) {
     const byId = new Map(drawings.map((d) => [d.id, d]));
     let changed = false;
@@ -227,7 +224,6 @@ export class AlertCenter {
     this.lists.follow(lists);
   }
 
-  // New or edited alert on a watchlist, built in the screener's rule editor with a timeframe.
   async editList(listId: string, existing?: ListAlert) {
     const list = this.options.watchlists().find((l) => l.id === listId);
     if (!this.lists.available) {

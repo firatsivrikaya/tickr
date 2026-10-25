@@ -89,7 +89,6 @@ export class BistDaily {
     this.now = now;
   }
 
-  // "XU100" in lira or "XU100USD" in dollars, oldest first.
   async bars(series: string): Promise<WireBar[]> {
     if (series !== 'XU100' && series !== 'XU100USD') {
       throw new HttpError(404, 'Unknown series');

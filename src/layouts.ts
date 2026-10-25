@@ -54,7 +54,6 @@ const FIXED = {
 
 const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
 
-// Four charts and up: balanced rows (2 rows up to 8, 3 up to 12, then 4), earlier rows taking any extra chart.
 function grid(count: number): LayoutDef {
   const rows = count <= 8 ? 2 : count <= 12 ? 3 : 4;
   const perRow = Array.from({ length: rows }, (_, i) => Math.floor(count / rows) + (i < count % rows ? 1 : 0));
@@ -148,8 +147,7 @@ function readingOrder(rects: Rect[]) {
     .map((p) => p.i);
 }
 
-// Splits the target pane in two along the drop edge, then picks the layout and pane arrangement whose cells come
-// closest to that picture: an exact match when one exists (one chart → two, two → three), the nearest otherwise.
+// Picks the layout and pane arrangement whose cells come closest to the target pane split in two along the drop edge.
 export function planDrop(layout: Layout, target: number, zone: DropZone): DropPlan | null {
   const cells = LAYOUTS[layout].cells;
   if (zone === 'center' || cells.length >= MAX_PANES || !cells[target]) {
@@ -177,8 +175,7 @@ export function planDrop(layout: Layout, target: number, zone: DropZone): DropPl
 
 const centreDistance = (a: Rect, b: Rect) => Math.hypot(a.x + a.w / 2 - (b.x + b.w / 2), a.y + a.h / 2 - (b.y + b.h / 2));
 
-// After closing a pane, the remaining panes keep their relative positions: pick the layout with one cell fewer and
-// the arrangement whose cell centres sit closest to where those panes were.
+// Picks the layout with one cell fewer whose cell centres sit closest to where the remaining panes were.
 export function planClose(layout: Layout, closed: number): DropPlan | null {
   const cells = LAYOUTS[layout].cells;
   if (cells.length < 2 || !cells[closed]) {

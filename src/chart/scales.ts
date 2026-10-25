@@ -55,7 +55,7 @@ export class PriceScale {
   auto = true;
   mode: ScaleMode = 'linear';
   base = 1;
-  // Pixels kept clear at the top whatever the margin, where an indicator pane's legend row sits.
+  // Pixels kept clear at the top whatever the margin, for an indicator pane's legend row.
   clearTop = 0;
 
   constructor(

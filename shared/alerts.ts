@@ -39,15 +39,13 @@ export interface Alert {
   study?: AlertStudy;
 }
 
-// An alert on an indicator: one of its plotted series (or the close price) compared with a fixed value or with
-// another of its series, evaluated on bars of the chart's interval.
 export interface AlertStudy {
   id: string;
   params: Record<string, number>;
   // A script's text inputs (sessions, symbols), by key.
   texts?: Record<string, string>;
   label: string;
-  // Labels of the indicator's series, in order, for the alert's text.
+  // Labels of the indicator's series, in order.
   series: string[];
   // The series index the condition is about, or -1 for the close price.
   subject: number;
@@ -56,7 +54,6 @@ export interface AlertStudy {
   value?: number;
   interval: string;
   hours?: 'regular' | 'extended';
-  // Fire only once a bar has closed, rather than on any tick inside the forming bar.
   onClose: boolean;
   // For a user script: the hash of its source. The subject is one of its alertcondition() series, which is 1 on
   // bars where the condition holds, and the alert fires when it turns on.
@@ -201,7 +198,7 @@ export function alertTriggered(alert: Alert, prev: number | undefined, price: nu
   return alert.condition === 'enterChannel' ? !was && is : was && !is;
 }
 
-// Crossing of two moving series: the gap between them changes sign. Touching counts as crossing, as for prices.
+// Touching counts as crossing, as for prices.
 export function seriesTriggered(condition: AlertCondition, a0: number, b0: number, a1: number, b1: number) {
   if (!Number.isFinite(a1) || !Number.isFinite(b1)) {
     return false;

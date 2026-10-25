@@ -168,7 +168,6 @@ function walk(node: unknown, r: Renamer, shadow = NONE): void {
   }
 }
 
-// Every name a block declares, at any depth: variables, tuple names and loop counters.
 function declared(node: unknown, into: Set<string>) {
   if (Array.isArray(node)) {
     for (const n of node) {

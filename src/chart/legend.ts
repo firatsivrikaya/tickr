@@ -25,8 +25,7 @@ const ICONS: Record<LegendAction | 'hidden', string> = {
 const TITLES: Record<LegendAction, string> = { toggle: 'Hide', settings: 'Settings', remove: 'Remove', more: 'More' };
 
 const TOUCH = matchMedia('(hover: none)');
-// A phone either way up. Its legend folds to a count, and opening it lists the indicators with their buttons, much as
-// TradingView's app does; it doesn't share the desktop's folded state.
+// A phone either way up. Its legend folds to a count and doesn't share the desktop's folded state.
 const PHONE = matchMedia('(hover: none) and (max-width: 600px), (hover: none) and (max-height: 500px)');
 
 const icon = (name: LegendAction | 'hidden') => `<svg viewBox="0 0 16 16" aria-hidden="true">${ICONS[name]}</svg>`;

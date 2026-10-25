@@ -46,7 +46,6 @@ export class AlertService {
   private readonly listeners = new Set<AlertBroadcast>();
   private readonly notify?: (event: AlertEvent) => Promise<unknown>;
   private watched = new Set<string>();
-  // Formulas with active alerts, priced from their legs' latest prices.
   private spreads: { id: string; spread: Spread }[] = [];
   private readonly legPrices = new Map<string, number>();
   private readonly onPrice: PriceListener;
@@ -130,7 +129,6 @@ export class AlertService {
     return this.alerts;
   }
 
-  // Scripts that alerts run but whose source the browser hasn't sent yet.
   missingScripts() {
     return [...this.scriptHashes()].filter((h) => !this.scripts.has(h));
   }
@@ -144,7 +142,6 @@ export class AlertService {
     return new Set(this.alerts.flatMap((a) => (a.study?.script ? [a.study.script] : [])));
   }
 
-  // An event from elsewhere (a watchlist alert) joins the log and goes out like any fired alert.
   record(event: AlertEvent) {
     this.log = [event, ...this.log].slice(0, ALERT_LOG_LIMIT);
     void this.logFile.write(this.log);

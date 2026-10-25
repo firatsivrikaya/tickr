@@ -16,8 +16,7 @@ export interface ScriptView {
   plotH: number;
 }
 
-// Where a script's x lands on the bar axis: a bar index as it is, a time by finding its bar, past the last bar by
-// counting intervals forward.
+// A time becomes a fractional bar index: interpolated between bars, counted in intervals beyond either end.
 function scriptX(v: ScriptView, x: number, xloc: 'bar' | 'time') {
   if (xloc === 'bar') {
     return x;
@@ -68,7 +67,6 @@ export function drawScriptDrawings(v: ScriptView, drawings: ScriptDrawings, scal
   }
 }
 
-// A table pinned to one of nine places in its pane, each column as wide as its widest text.
 function drawScriptTable(v: ScriptView, t: ScriptTable, scale: PriceScale) {
   const { ctx } = v;
   const padX = 6;
@@ -274,7 +272,6 @@ function drawScriptLabel(v: ScriptView, l: ScriptLabel, scale: PriceScale) {
   const w = textW + padX * 2;
   const h = lines.length * lineH + padY * 2 - 3;
   const pointer = bubble && style !== 'label_center' && l.color ? 5 : 0;
-  // Where the box's top-left corner sits relative to the point it labels.
   let bx = x - w / 2;
   let byTop = y - h / 2;
   if (style === 'label_down' || style === 'arrowdown' || style === 'triangledown' || style === 'flag' || style === 'xcross' || style === 'cross' || style === 'circle' || style === 'square' || style === 'diamond') {

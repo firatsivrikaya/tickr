@@ -88,13 +88,9 @@ interface Venue {
   rest: string;
   stream: Stream;
   meter: WeightMeter;
-  // Weight of a klines request for `limit` bars.
   klinesWeight: (limit: number) => number;
-  // Ticker of a pair on this venue: the pair itself on spot, with the perpetual suffix on futures.
   ticker: (pair: string) => string;
-  // Weight of a page of trades.
   tradesWeight: number;
-  // Weight of a 1,000-level order book snapshot.
   depthWeight: number;
   // Pages of trades a footprint may fetch going back: futures charge five times spot's weight per page against a
   // budget less than half the size.
