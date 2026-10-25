@@ -103,6 +103,9 @@ Agreed next steps, in order. Tick them off here as they land.
 - [x] **Binance backup on OKX** (2026-10-25): spot charts, watchlist prices, alerts and paper trading move to OKX when
   Binance refuses this client or fails for 30 s, under the same symbols and marked "Live via OKX", and back when it
   answers. Charts reload on each switch, and OKX's bars aren't cached. Perpetuals and Binance's extras wait for it.
+- [x] **Crisp candles on scaled displays** (2026-10-25): candles and hollow candles are drawn on the screen's own
+  pixels. At 150% scaling, blended (blurred) candle pixels fell from 30.5% to 1.5% (3.5% at 125%; 0% at 100% and
+  200%, as before). Same frame cost: ~0.4 ms mean, 1.0 ms p90 on crosshair moves.
 
 ## Parked
 
@@ -110,7 +113,6 @@ Decided to do later, for the reason given.
 
 | Item | Why it waits | Notes |
 |---|---|---|
-| 1 px hairlines when zoomed far out | Cosmetic; needs a measurement first | Thin candles and wicks blur when bars are under 2 px wide |
 | Economic calendar | Needs a free source that allows reuse | FRED release dates cover US data only |
 | Order book / depth view | Crypto only; Binance depth stream is free | Side panel or a heatmap overlay |
 | More crypto exchanges | Binance covers most pairs | Coinbase, Bybit, OKX behind the existing `DataFeed` |

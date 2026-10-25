@@ -2358,21 +2358,23 @@ export class Chart {
       }
     }
     const widest = Math.max(bodyW, Math.min(time.barSpacing - 1, bodyW * 2));
+    const { px, one, centered } = this.pixelGrid();
     const draw = (i: number) => {
       const k = c[i];
-      const x = Math.round(time.x(i));
-      const yh = Math.round(main.y(k.high));
-      const yl = Math.round(main.y(k.low));
-      const yo = Math.round(main.y(k.open));
-      const yc = Math.round(main.y(k.close));
-      ctx.fillRect(x, yh, 1, Math.max(1, yl - yh));
+      const x = px(time.x(i));
+      const yh = px(main.y(k.high));
+      const yl = px(main.y(k.low));
+      const yo = px(main.y(k.open));
+      const yc = px(main.y(k.close));
+      ctx.fillRect(x, yh, one, Math.max(one, yl - yh));
       if (this.chartType === 'bars') {
-        ctx.fillRect(x - tick, yo, tick, 1);
-        ctx.fillRect(x + 1, yc, tick, 1);
+        const t = px(tick);
+        ctx.fillRect(x - t, yo, t, one);
+        ctx.fillRect(x + one, yc, t, one);
       } else {
         const share = meanVolume > 0 ? k.volume / meanVolume : 1;
-        const w = Math.max(1, Math.round(Math.min(widest, bodyW * Math.max(0.25, share))));
-        ctx.fillRect(x - (w - 1) / 2, Math.min(yo, yc), w, Math.max(1, Math.abs(yc - yo)));
+        const w = centered(Math.max(1, Math.round(Math.min(widest, bodyW * Math.max(0.25, share)))));
+        ctx.fillRect(x - (w - one) / 2, Math.min(yo, yc), w, Math.max(one, Math.abs(yc - yo)));
       }
     };
     for (const up of [true, false]) {
@@ -2391,20 +2393,25 @@ export class Chart {
   private drawHollow(from: number, to: number) {
     const { ctx, theme, main, time } = this;
     const c = this.candles;
-    const bodyW = studyRender.bodyWidth(this.time);
+    const { px, one, centered } = this.pixelGrid();
+    const bodyW = centered(studyRender.bodyWidth(this.time));
     const tint = this.barTint();
     const draw = (i: number) => {
       const k = c[i];
-      const x = Math.round(time.x(i));
-      const top = Math.round(main.y(Math.max(k.open, k.close)));
-      const bottom = Math.max(top + 1, Math.round(main.y(Math.min(k.open, k.close))));
-      ctx.fillRect(x, Math.round(main.y(k.high)), 1, Math.max(0, top - Math.round(main.y(k.high))));
-      ctx.fillRect(x, bottom, 1, Math.max(0, Math.round(main.y(k.low)) - bottom));
-      const left = x - (bodyW - 1) / 2;
-      if (k.close < k.open || bodyW < 3) {
+      const x = px(time.x(i));
+      const top = px(main.y(Math.max(k.open, k.close)));
+      const bottom = Math.max(top + one, px(main.y(Math.min(k.open, k.close))));
+      const high = px(main.y(k.high));
+      ctx.fillRect(x, high, one, Math.max(0, top - high));
+      ctx.fillRect(x, bottom, one, Math.max(0, px(main.y(k.low)) - bottom));
+      const left = x - (bodyW - one) / 2;
+      if (k.close < k.open || bodyW < 3 * one) {
         ctx.fillRect(left, top, bodyW, bottom - top);
       } else {
-        ctx.strokeRect(left + 0.5, top + 0.5, bodyW - 1, Math.max(1, bottom - top - 1));
+        ctx.fillRect(left, top, bodyW, one);
+        ctx.fillRect(left, bottom - one, bodyW, one);
+        ctx.fillRect(left, top, one, bottom - top);
+        ctx.fillRect(left + bodyW - one, top, one, bottom - top);
       }
     };
     for (const up of [true, false]) {
@@ -2420,6 +2427,27 @@ export class Chart {
     if (tint) {
       this.byColor(tint, from, to, draw);
     }
+  }
+
+  // Candle geometry on the screen's own pixels: on a display scaled by a fraction (125%, 150%), whole CSS pixels fall
+  // between device pixels and thin wicks and bodies blur. `px` snaps a coordinate, `one` is the thinnest line, and
+  // `centered` widens a body to whole device pixels with the same parity as the wick, so the wick stays centred.
+  private pixelGrid() {
+    const { dpr, time } = this;
+    const one = Math.max(1, Math.round(dpr)) / dpr;
+    const wick = Math.round(one * dpr);
+    const room = time.barSpacing * dpr;
+    return {
+      one,
+      px: (v: number) => Math.round(v * dpr) / dpr,
+      centered: (width: number) => {
+        let w = Math.max(wick, Math.round(width * dpr));
+        if ((w - wick) % 2 !== 0) {
+          w += w + 1 < room ? 1 : -1;
+        }
+        return w / dpr;
+      },
+    };
   }
 
   // Colours an indicator gives the price bars (Pine's barcolor), from the last visible one that sets any.
