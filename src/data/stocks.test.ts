@@ -39,3 +39,23 @@ describe('batched daily bars', () => {
     expect([a[0].close, m[0].close]).toEqual([1, 2]);
   });
 });
+
+describe('trading calendar', () => {
+  const day = { d: '2024-07-03', pre: '04:00', o: '09:30', c: '13:00', post: '17:00' };
+
+  it('asks for a past year once, then reads it from storage', async () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => storage.get(k) ?? null,
+      setItem: (k: string, v: string) => storage.set(k, v),
+    });
+    const fetch = vi.fn(async () => new Response(JSON.stringify([day])));
+    vi.stubGlobal('fetch', fetch);
+    const span = [Date.UTC(2024, 6, 1), Date.UTC(2024, 6, 31)] as const;
+    const first = await new StocksFeed('/api/us', { subscribe: () => () => {} } as never).sessions('NASDAQ:AAPL', ...span);
+    const again = await new StocksFeed('/api/us', { subscribe: () => () => {} } as never).sessions('NASDAQ:AAPL', ...span);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(again).toEqual(first);
+    expect(first).toHaveLength(1);
+  });
+});

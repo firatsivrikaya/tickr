@@ -5,6 +5,7 @@ import { serverStream, type ServerStream } from './serverStream';
 import { marketEvents } from './events';
 import type { ScreenerListener, ScreenerMarket } from './screener';
 import { startStocksScreener } from './stocksScreener';
+import { read, write } from '../storage';
 import { newYorkTime } from './sessions';
 import { parseSymbol, symbolId, tickerOf, type SymbolInfo } from './symbols';
 import {
@@ -50,6 +51,8 @@ export interface StockProblem {
   connect: boolean;
 }
 
+const CALENDAR_KEY = 'tickr-us-calendar';
+
 export class StocksFeed implements DataFeed, MarketExtras {
   private statusRequest: Promise<StockStatus> | null = null;
 
@@ -77,19 +80,30 @@ export class StocksFeed implements DataFeed, MarketExtras {
     return years.flat().filter((s) => s.postClose >= from && s.preOpen <= to);
   }
 
+  // Kept in the browser's storage, so charts never wait on it again; the current year and later are checked on each
+  // visit for closures announced since.
   private calendar(year: number) {
     let days = this.calendars.get(year);
     if (!days) {
-      days = fetch(`${this.base}/calendar?year=${year}`)
-        .then((r) => json<WireSession[]>(r))
-        .then((list) =>
-          list.map((s) => ({
-            preOpen: newYorkTime(s.d, s.pre),
-            open: newYorkTime(s.d, s.o),
-            close: newYorkTime(s.d, s.c),
-            postClose: newYorkTime(s.d, s.post),
-          })),
-        );
+      const fetched = () =>
+        fetch(`${this.base}/calendar?year=${year}`)
+          .then((r) => json<WireSession[]>(r))
+          .then((list) => {
+            write(CALENDAR_KEY, { ...read<Record<number, WireSession[]>>(CALENDAR_KEY), [year]: list });
+            return list;
+          });
+      const saved = read<Record<number, WireSession[]>>(CALENDAR_KEY)?.[year];
+      if (saved && year >= new Date().getUTCFullYear()) {
+        void fetched().catch(() => {});
+      }
+      days = (saved ? Promise.resolve(saved) : fetched()).then((list) =>
+        list.map((s) => ({
+          preOpen: newYorkTime(s.d, s.pre),
+          open: newYorkTime(s.d, s.o),
+          close: newYorkTime(s.d, s.c),
+          postClose: newYorkTime(s.d, s.post),
+        })),
+      );
       days.catch(() => this.calendars.delete(year));
       this.calendars.set(year, days);
     }
