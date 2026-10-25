@@ -74,6 +74,15 @@ export class CompositeFeed implements AppFeed {
     return () => subs.forEach((unsubscribe) => unsubscribe());
   }
 
+  sourceNote(symbol: string) {
+    return this.feedFor(symbol).sourceNote?.(symbol) ?? null;
+  }
+
+  onSourceChange(listener: () => void) {
+    const stops = Object.values(this.feeds).map((f) => f.onSourceChange?.(listener) ?? (() => {}));
+    return () => stops.forEach((stop) => stop());
+  }
+
   screen(market: ScreenerMarket, onRows: ScreenerListener, onState?: (s: ConnectionState) => void) {
     return this.extras[market === 'perps' ? 'crypto' : market]?.screen?.(market, onRows, onState) ?? null;
   }

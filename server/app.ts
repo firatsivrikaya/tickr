@@ -6,7 +6,9 @@ import type { StockConfig } from './config.ts';
 import { HttpError, openEventStream, sendError, type Handler } from './http.ts';
 import { StockHub } from './hub.ts';
 import { createKeysApi } from './keysApi.ts';
-import { BinancePrices, HubPrices, type PriceListener } from './prices.ts';
+import { FeedPrices, HubPrices, type PriceListener } from './prices.ts';
+import { BinanceFeed } from '../src/data/binance.ts';
+import { binanceWithBackup } from '../src/data/cryptoFeed.ts';
 import { PushService } from './push.ts';
 import { createNotifiersApi, Notifiers } from './notifiers.ts';
 import { createPaperApi, PaperService } from './paper.ts';
@@ -53,6 +55,7 @@ export function createApp(options: AppOptions) {
   let stocks = stocksFor(options.stocks);
   const usPrices = (hub: StockHub | null) => (hub ? (onPrice: PriceListener) => new HubPrices(hub, onPrice) : null);
   const indexStream = new HyperliquidStream();
+  const crypto = binanceWithBackup(new BinanceFeed());
   const rates = new FredRates(undefined, undefined, {
     bist: new BistDaily(options.dataDir),
     cboe: new CboeDaily(),
@@ -68,19 +71,19 @@ export function createApp(options: AppOptions) {
   const alerts = new AlertService({
     dataDir: options.dataDir,
     sources: {
-      crypto: (onPrice) => new BinancePrices(onPrice),
+      crypto: (onPrice) => new FeedPrices(crypto, onPrice),
       ...(initialUs ? { us: initialUs } : {}),
       index: indexPrices(stocks.hub),
     },
     notify: (event) => Promise.all([push.notify(), notifiers.notify(event)]),
     sessions: sessionsFrom(stocks.client),
-    bars: serverBarFeed(stocks, indexStream, rates, perps),
+    bars: serverBarFeed(stocks, indexStream, rates, perps, crypto),
   });
-  let bars = serverBarFeed(stocks, indexStream, rates, perps);
+  let bars = serverBarFeed(stocks, indexStream, rates, perps, crypto);
   const listAlerts = new ListAlertService(options.dataDir, () => bars, (event) => alerts.record(event));
   listAlerts.start();
   const paper = new PaperService(options.dataDir, {
-    crypto: (onPrice) => new BinancePrices(onPrice),
+    crypto: (onPrice) => new FeedPrices(crypto, onPrice),
     ...(initialUs ? { us: initialUs } : {}),
     index: indexPrices(stocks.hub),
   });
@@ -97,7 +100,7 @@ export function createApp(options: AppOptions) {
       paper.setSource('us', usPrices(stocks.hub));
       paper.setSource('index', indexPrices(stocks.hub));
       alerts.setSessions(sessionsFrom(stocks.client));
-      bars = serverBarFeed(stocks, indexStream, rates, perps);
+      bars = serverBarFeed(stocks, indexStream, rates, perps, crypto);
       alerts.setBars(bars);
     },
   );

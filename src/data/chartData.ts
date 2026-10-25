@@ -26,14 +26,15 @@ const maxAge = (interval: Interval) => Math.min(intervalMs(interval) * 100, DAY_
 
 // Where a chart's bars come from: memory for charts seen or prefetched on this visit, the browser's storage for the
 // ones open on the last visit, and the source for the newest bars. Only bars the source confirmed on this visit are
-// held in memory or saved again as current, so nothing the source has since dropped outlives one more visit.
+// held in memory or saved again as current, so nothing the source has since dropped outlives one more visit. Bars
+// from a stand-in source (a backup while the usual one is down) are shown but neither held nor saved.
 export class ChartData {
   private readonly memory: CandleCache;
   private readonly confirmed = new Set<string>();
   private readonly stored: Promise<Map<string, CachedCandles>>;
 
   constructor(
-    private readonly feed: Pick<DataFeed, 'fetchCandles' | 'supportsInterval'>,
+    private readonly feed: Pick<DataFeed, 'fetchCandles' | 'supportsInterval' | 'sourceNote'>,
     private readonly storage: ChartStorage = { read: readCharts, save: saveCharts },
     private readonly now = () => Date.now(),
   ) {
@@ -57,7 +58,7 @@ export class ChartData {
   // The chart as it was left, so going back to it paints at once.
   keep(req: ChartRequest, candles: Candle[]) {
     const key = chartKey(req);
-    if (this.confirmed.has(key)) {
+    if (this.confirmed.has(key) && !this.standIn(req)) {
       this.memory.put(key, candles);
     }
   }
@@ -77,7 +78,7 @@ export class ChartData {
     const saved = new Map<string, CachedCandles>();
     for (const [req, candles] of charts) {
       const key = chartKey(req);
-      const kept = this.confirmed.has(key) ? { candles: candles.slice(-PAGE_SIZE), at } : stored.get(key);
+      const kept = this.confirmed.has(key) && !this.standIn(req) ? { candles: candles.slice(-PAGE_SIZE), at } : stored.get(key);
       if (kept) {
         saved.set(key, kept);
       }
@@ -90,9 +91,27 @@ export class ChartData {
     return chart && this.now() - chart.at <= age ? chart.candles : null;
   }
 
+  // A symbol's source changed: what is held for it came from the other one.
+  forget(symbol: string) {
+    const prefix = `${symbol}|`;
+    this.memory.forget((key) => key.startsWith(prefix));
+    for (const key of [...this.confirmed]) {
+      if (key.startsWith(prefix)) {
+        this.confirmed.delete(key);
+      }
+    }
+  }
+
+  private standIn(req: ChartRequest) {
+    return !!this.feed.sourceNote?.(req.symbol);
+  }
+
   private async fetch(req: ChartRequest, background = false) {
     const key = chartKey(req);
     const request = { limit: PAGE_SIZE, regularHours: req.regularHours, background };
+    if (this.standIn(req)) {
+      return this.feed.fetchCandles(req.symbol, req.interval, request);
+    }
     const candles = await this.memory.fetch(key, () => this.feed.fetchCandles(req.symbol, req.interval, request));
     this.confirmed.add(key);
     return candles;

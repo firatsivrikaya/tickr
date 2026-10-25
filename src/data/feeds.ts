@@ -1,6 +1,7 @@
 import { TIMEFRAMES } from '../../shared/stocks';
 import { BINANCE_INTERVALS, BinanceFeed } from './binance';
 import { CompositeFeed } from './composite';
+import { binanceWithBackup } from './cryptoFeed';
 import { FredFeed } from './fred';
 import { perpIndexFeed } from './indexClient';
 import { PERP_PROFILE } from './perpProfile';
@@ -21,7 +22,7 @@ export function createFeeds() {
     page: 5000,
   });
   const feed: CompositeFeed = new CompositeFeed({
-    crypto: new ResamplingFeed(binance, { natives: BINANCE_INTERVALS, calendar: UTC_CALENDAR, zone: 'utc' }),
+    crypto: new ResamplingFeed(binanceWithBackup(binance), { natives: BINANCE_INTERVALS, calendar: UTC_CALENDAR, zone: 'utc' }),
     us,
     index: new IndexFeed(
       new ResamplingFeed(perpIndexFeed(), PERP_PROFILE),

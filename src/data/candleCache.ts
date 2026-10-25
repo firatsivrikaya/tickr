@@ -67,6 +67,14 @@ export class CandleCache {
     return request;
   }
 
+  forget(match: (key: string) => boolean) {
+    for (const key of [...this.entries.keys()]) {
+      if (match(key)) {
+        this.drop(key);
+      }
+    }
+  }
+
   private drop(key: string) {
     const entry = this.entries.get(key);
     if (!entry) {

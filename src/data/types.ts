@@ -50,10 +50,15 @@ export type FeedErrorKind = 'not-found' | 'network' | 'unavailable' | 'busy';
 
 export class FeedError extends Error {
   readonly kind: FeedErrorKind;
+  // The source's HTTP status, when it answered with one.
+  readonly status?: number;
 
-  constructor(kind: FeedErrorKind, message: string) {
+  constructor(kind: FeedErrorKind, message: string, status?: number) {
     super(message);
     this.kind = kind;
+    if (status !== undefined) {
+      this.status = status;
+    }
   }
 }
 
@@ -146,6 +151,10 @@ export interface DataFeed {
   ): () => void;
   subscribeTickers(symbols: string[], onTick: (t: Ticker) => void): () => void;
   searchSymbols(query: string): Promise<SymbolInfo[]>;
+  // Where a symbol's prices come from while its usual source is unreachable ("via OKX"), or null.
+  sourceNote?(symbol: string): string | null;
+  // Calls back whenever a symbol's source changes.
+  onSourceChange?(listener: () => void): () => void;
 }
 
 // What a market's own source has beyond candles and prices. CompositeFeed asks the source directly, so feeds that wrap

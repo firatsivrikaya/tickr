@@ -449,4 +449,12 @@ export class ResamplingFeed implements DataFeed {
   searchSymbols(query: string): Promise<SymbolInfo[]> {
     return this.inner.searchSymbols(query);
   }
+
+  sourceNote(symbol: string) {
+    return this.inner.sourceNote?.(symbol) ?? null;
+  }
+
+  onSourceChange(listener: () => void) {
+    return this.inner.onSourceChange?.(listener) ?? (() => {});
+  }
 }

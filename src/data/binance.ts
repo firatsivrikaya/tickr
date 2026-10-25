@@ -183,6 +183,9 @@ async function getJson<T>(url: string) {
   return (await res.json()) as T;
 }
 
+// Whether Binance's spot API answers this client: up, and not refusing its location.
+export const binanceReachable = () => fetch(`${SPOT.rest}/ping`).then((r) => r.ok, () => false);
+
 export class BinanceFeed implements DataFeed, MarketExtras {
   private tickers: Promise<string[]> | null = null;
 
@@ -199,7 +202,8 @@ export class BinanceFeed implements DataFeed, MarketExtras {
     }
     if (!res.ok) {
       const body = (await res.json().catch(() => null)) as { msg?: string } | null;
-      throw new FeedError(res.status === 400 ? 'not-found' : 'unavailable', `Binance: ${body?.msg ?? `HTTP ${res.status}`}`);
+      const kind = res.status === 400 ? 'not-found' : 'unavailable';
+      throw new FeedError(kind, `Binance: ${body?.msg ?? `HTTP ${res.status}`}`, res.status);
     }
     const rows = (await res.json()) as RawKline[];
     return rows.map(

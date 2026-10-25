@@ -317,6 +317,7 @@ appends the bars it completed, and the forming one is previewed without changing
 | Market | Feed | Source | Live |
 |---|---|---|---|
 | Crypto spot and perpetuals | `binance.ts`, `binanceStreams.ts` | Binance REST, keyless | Binance WebSocket, batched subscriptions (≤1024 streams per connection, ≤5 messages/s) |
+| Crypto spot, while Binance is down | `failover.ts`, `okx.ts`, `cryptoFeed.ts` | OKX REST, keyless | OKX WebSocket. `FailoverFeed` moves to it when Binance refuses (403/451) or its stream or requests fail for 30 s, and back when Binance answers; `sourceNote` names it in the status, and `ChartData` neither holds nor saves its bars |
 | US stocks and ETFs | `stocks.ts` | tickr server → Alpaca (IEX on the free plan) | Server SSE: trades from the hub, 30 streamed symbols, the rest polled every 2 s |
 | Indices, commodities, forex | `indexFeed.ts`, `hyperliquid.ts`, `indexClient.ts` | Hyperliquid perpetuals through the server, with FRED daily history before them | Server SSE (one upstream connection for every tab and for alerts) |
 | Rates and macro | `fred.ts` | FRED, daily or monthly | Re-checked on FRED's publication schedule |

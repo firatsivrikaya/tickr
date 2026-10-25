@@ -1,6 +1,6 @@
 import { TIMEFRAMES, type WireTrade } from '../shared/stocks.ts';
 import { TradeAggregator } from '../src/data/aggregate.ts';
-import { BINANCE_INTERVALS, BinanceFeed } from '../src/data/binance.ts';
+import { BINANCE_INTERVALS } from '../src/data/binance.ts';
 import { HyperliquidFeed, PERP_PROFILE, type HyperliquidStream } from '../src/data/hyperliquid.ts';
 import { IndexFeed } from '../src/data/indexFeed.ts';
 import { NEW_YORK_CALENDAR, UTC_CALENDAR } from '../src/data/intervals.ts';
@@ -86,14 +86,13 @@ export class AlpacaBars implements DataFeed {
   }
 }
 
-const binanceBars = () => new ResamplingFeed(new BinanceFeed(), { natives: BINANCE_INTERVALS, calendar: UTC_CALENDAR, zone: 'utc' });
-
 // Bars for indicator alerts, routed by market like the browser's composite feed.
 export function serverBarFeed(
   stocks: { client: AlpacaClient | null; hub: StockHub | null },
   indexStream: HyperliquidStream,
   rates: FredRates,
   perps: PerpHistory,
+  crypto: DataFeed,
 ): BarFeed {
   const us =
     stocks.client && stocks.hub
@@ -105,7 +104,7 @@ export function serverBarFeed(
         })
       : null;
   const feeds: Record<Market, BarFeed | null> = {
-    crypto: binanceBars(),
+    crypto: new ResamplingFeed(crypto, { natives: BINANCE_INTERVALS, calendar: UTC_CALENDAR, zone: 'utc' }),
     us,
     index: new IndexFeed(
       new ResamplingFeed(

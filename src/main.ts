@@ -294,6 +294,19 @@ const host: PaneHost = {
 
 window.addEventListener('online', () => grid.panes.forEach((p) => p.retryNow()));
 
+// A source went down or came back: charts on it start over from the source now serving them, so bars from two
+// exchanges never join up on one chart.
+feed.onSourceChange(() => {
+  for (const p of grid.panes) {
+    const { market } = parseSymbol(p.symbol);
+    if (market === 'crypto' || market === 'spread') {
+      chartData.forget(p.symbol);
+      void p.load();
+    }
+  }
+  renderStatus();
+});
+
 function applySharedOptions(pane: Pane) {
   pane.chart.setTheme(settings.theme === 'dark' ? darkTheme : lightTheme);
   pane.chart.setMagnet(settings.magnet);
@@ -460,12 +473,19 @@ function renderStatus() {
   const el = $('#status');
   // A stream stays connected over a closed market, but calling it "Live" beside "Closed" reads as a contradiction.
   const idle = s === 'open' && !!pane.sessions && marketState(pane.sessions, Date.now()).phase === 'closed';
+  const note = feed.sourceNote(pane.symbol);
   el.className = `status ${s}${idle ? ' idle' : ''}`;
-  el.title = idle ? 'Connected. Prices update when trading resumes.' : 'Live data connection';
+  el.title = idle
+    ? 'Connected. Prices update when trading resumes.'
+    : note
+      ? `The usual source is unreachable, so prices come ${note}, until it answers again.`
+      : 'Live data connection';
   el.querySelector('span')!.textContent = idle
     ? 'Connected'
     : s === 'open'
-      ? 'Live'
+      ? note
+        ? `Live ${note}`
+        : 'Live'
       : s === 'connecting'
         ? 'Connecting'
         : s === 'unavailable'

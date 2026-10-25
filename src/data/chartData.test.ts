@@ -13,16 +13,18 @@ function setup(stored: Map<string, CachedCandles> = new Map()) {
   const clock = { now: NOW };
   const calls: { background?: boolean }[] = [];
   let answer: () => Promise<Candle[]> = async () => bars(NOW - 10 * HOUR, 10, 2);
+  const source = { note: null as string | null };
   const feed = {
     fetchCandles: (_s: string, _i: string, opts?: { background?: boolean }) => {
       calls.push({ background: opts?.background });
       return answer();
     },
+    sourceNote: () => source.note,
   };
   const saves: Map<string, CachedCandles>[] = [];
   const storage = { read: async () => stored, save: async (m: Map<string, CachedCandles>) => void saves.push(m) };
   const data = new ChartData(feed, storage, () => clock.now);
-  return { data, clock, calls, saves, answer: (fn: () => Promise<Candle[]>) => (answer = fn) };
+  return { data, clock, calls, saves, source, answer: (fn: () => Promise<Candle[]>) => (answer = fn) };
 }
 
 describe('ChartData', () => {
@@ -96,5 +98,20 @@ describe('ChartData', () => {
     ]);
     expect(saves[0].get(chartKey(req))).toEqual({ candles: bars(NOW - 1000 * HOUR, 1000), at: NOW });
     expect(saves[0].get(chartKey(other))).toBe(old);
+  });
+
+  it("neither holds nor saves a backup's bars, and forgets a symbol's bars when its source changes", async () => {
+    const { data, calls, saves, source } = setup();
+    await data.open(req).latest;
+    source.note = 'via OKX';
+    data.forget(req.symbol);
+    const { early, latest } = data.open(req);
+    await latest;
+    expect(await early).toBeNull();
+    data.keep(req, bars(NOW, 3));
+    await data.save([[req, bars(NOW, 3)]]);
+    expect(saves.at(-1)?.size).toBe(0);
+    await data.open(req).latest;
+    expect(calls).toHaveLength(3);
   });
 });

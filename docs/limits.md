@@ -47,7 +47,9 @@ than fail. They're the reason some things load in the background:
 - **Hyperliquid:** 1,200 weight a minute, roughly 30 to 60 candle requests depending on their size. tickr stays under 1,000, and background requests
   stop at 500. Settled history is cached for an hour, so revisiting a chart is free.
 - **Binance:** 6,000 weight a minute (spot) and 2,400 (perps), far more than a chart needs. Binance blocks the US
-  and many cloud providers (HTTP 451), so crypto charts need a connection from elsewhere.
+  and many cloud providers (HTTP 451); spot pairs then come from OKX, which blocks the US too.
+- **OKX (Binance's backup):** spot pairs only, 300 bars a request for recent history and 100 for older, so deep
+  history loads more slowly; no 8-hour or 3-day bars. Its bars are shown but not cached.
 - **FRED, Cboe, ECB:** no key; series are cached for an hour and served stale while the source is down.
 
 ## Features

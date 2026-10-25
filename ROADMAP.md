@@ -100,6 +100,9 @@ Agreed next steps, in order. Tick them off here as they land.
 - [x] **VIX, DXY and USD/KRW** (2026-10-25), daily, as Hyperliquid delisted its perps for them: VIX from Cboe's own
   bars since 1990 and its delayed quote; DXY by ICE's formula and USD/KRW from the ECB's reference rates since 1999.
   KOSPI 200 in dollars is the spread `KS200*1000/USDKRW`. No free source has KOSPI composite, KOSDAQ or TOPIX.
+- [x] **Binance backup on OKX** (2026-10-25): spot charts, watchlist prices, alerts and paper trading move to OKX when
+  Binance refuses this client or fails for 30 s, under the same symbols and marked "Live via OKX", and back when it
+  answers. Charts reload on each switch, and OKX's bars aren't cached. Perpetuals and Binance's extras wait for it.
 
 ## Parked
 
@@ -122,12 +125,6 @@ Not started and not yet prioritised.
 - **Overnight bars:** Alpaca's free overnight feed serves only the latest trade (checked 2026-10-20: its trades,
   quotes and bars history all reject `feed=overnight`), so the chart can't draw bars for 8 pm to 4 am. Bars sampled
   from that price every few seconds would miss highs, lows and volume, so this waits for a source with real history.
-
-- **Binance backup on OKX:** when Binance refuses (a region block) or its stream is down for ~30 s, spot candles,
-  watchlist prices and server alerts switch to OKX's matching USDT pair under the same `BINANCE:` symbol, tagged
-  "via OKX", and switch back once Binance answers. Its bars are never saved into the Binance cache. Order book,
-  footprint, liquidations, funding, the screener and TOTAL2/BTC.D/OTHERS stay Binance-only. OKX blocks US
-  addresses too; Coinbase or Kraken would be the US choice.
 
 - **Optional server password** (`TICKR_PASSWORD`, a session cookie per browser): designed, not built, while remote
   access is tailnet-only.
