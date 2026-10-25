@@ -444,24 +444,14 @@ export class Pane {
         stops.push(
           this.host.feed.subscribeCandles(series.symbol, series.interval, (c) => (shown ? this.chart.updateIntrabar(key, c) : mergeIntrabar(early, c)), undefined, undefined, request),
         );
-        const pages: Candle[][] = [];
         const reach = series.other ? first.time - PAGE_SIZE * intervalMs(series.interval) : first.time;
-        let endTime: number | undefined;
-        for (let p = 0; p < INTRABAR_PAGES && current(); p++) {
-          const page = await this.host.feed.fetchCandles(series.symbol, series.interval, { ...request, endTime, limit: PAGE_SIZE }).catch(() => null);
-          if (!page?.length) {
-            break;
-          }
-          pages.unshift(page);
-          if (page[0].time <= reach) {
-            break;
-          }
-          endTime = page[0].time - 1;
-        }
+        const span = Math.ceil((Date.now() - reach) / intervalMs(series.interval)) + 1;
+        const limit = Math.min(INTRABAR_PAGES * PAGE_SIZE, Math.max(PAGE_SIZE, span));
+        const history = await this.host.feed.fetchCandles(series.symbol, series.interval, { ...request, limit }).catch(() => []);
         if (!current()) {
           return;
         }
-        const bars = pages.flat().filter((c) => c.time >= reach);
+        const bars = history.filter((c) => c.time >= reach);
         for (const c of early) {
           mergeIntrabar(bars, c);
         }

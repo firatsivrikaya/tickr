@@ -80,6 +80,22 @@ describe('ResamplingFeed', () => {
     expect(inner.fetchCandles).toHaveBeenCalledTimes(5);
   });
 
+  it('pages a native interval asked for beyond one page', async () => {
+    const history = Array.from({ length: 3000 }, (_, i) => bar(i, 50 + (i % 7)));
+    const { inner } = fakeFeed(history);
+    const feed = new ResamplingFeed(inner, { natives, calendar: UTC_CALENDAR, zone: 'utc' });
+    expect(await feed.fetchCandles('X', '1m', { limit: 2500 })).toEqual(history.slice(-2500));
+    expect(inner.fetchCandles).toHaveBeenCalledTimes(3);
+  });
+
+  it('fills in what overlapping pages left short across market gaps', async () => {
+    // Closed for 1500 minutes every 1000 bars, so pages a page-span apart overlap and cover less than asked.
+    const history = Array.from({ length: 6000 }, (_, i) => bar(i + Math.floor(i / 1000) * 1500, 50 + (i % 7)));
+    const { inner } = fakeFeed(history);
+    const feed = new ResamplingFeed(inner, { natives, calendar: UTC_CALENDAR, zone: 'utc' });
+    expect(await feed.fetchCandles('X', '1m', { limit: 4000 })).toEqual(history.slice(-4000));
+  });
+
   it('asks a provider that serves big pages for everything in one request', async () => {
     const history = Array.from({ length: 4500 }, (_, i) => bar(i, 50 + (i % 7)));
     const { inner } = fakeFeed(history);

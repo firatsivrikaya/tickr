@@ -191,6 +191,10 @@ export class ResamplingFeed implements DataFeed {
         : this.fetchRegular(symbol, interval, opts);
     }
     const base = this.baseFor(interval);
+    if (base === interval && (opts.limit ?? PAGE) > this.page) {
+      const { rows } = await this.fetchBase(symbol, interval, opts.limit!, opts, opts.limit);
+      return rows.slice(-opts.limit!);
+    }
     if (base === interval) {
       return this.inner.fetchCandles(symbol, interval, { endTime: opts.endTime, limit: opts.limit, background: opts.background, batch: opts.batch });
     }
@@ -213,10 +217,11 @@ export class ResamplingFeed implements DataFeed {
   // When the provider fills whole pages, the pages after the first are requested in parallel at end times one
   // page-span apart: where the market has gaps a page reaches further back than one span, so pages can overlap but
   // never leave holes, and overlaps are dropped. Providers that return short pages (Alpaca splits responses by time)
-  // are walked one page at a time from the oldest bar received. Only an empty page proves there is no older data.
-  private async fetchBase(symbol: string, base: Interval, needed: number, { endTime, background }: CandleRequest) {
+  // are walked one page at a time from the oldest bar received, as are the pages still missing where overlaps left
+  // the parallel ones short. Only an empty page proves there is no older data.
+  private async fetchBase(symbol: string, base: Interval, needed: number, { endTime, background }: CandleRequest, max = MAX_ROWS) {
     const { page } = this;
-    const wanted = Math.min(needed, MAX_ROWS);
+    const wanted = Math.min(needed, max);
     const pages = Math.ceil(wanted / page);
     const first = await this.inner.fetchCandles(symbol, base, { endTime, limit: pages === 1 ? wanted : page, background });
     if (first.length === 0) {
@@ -243,8 +248,18 @@ export class ResamplingFeed implements DataFeed {
       ),
     );
     const all = older.reverse().flat().concat(first).sort((a, b) => a.time - b.time);
-    const rows = all.filter((c, i) => i === 0 || c.time !== all[i - 1].time);
-    return { rows, exhausted: older.some((page) => page.length === 0) };
+    let rows = all.filter((c, i) => i === 0 || c.time !== all[i - 1].time);
+    if (older.some((page) => page.length === 0)) {
+      return { rows, exhausted: true };
+    }
+    for (let p = 1; p < pages && rows.length < wanted; p++) {
+      const more = await this.inner.fetchCandles(symbol, base, { endTime: rows[0].time - 1, limit: page, background });
+      if (more.length === 0) {
+        return { rows, exhausted: true };
+      }
+      rows = more.concat(rows);
+    }
+    return { rows, exhausted: false };
   }
 
   subscribeCandles(
