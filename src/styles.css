@@ -1672,12 +1672,11 @@ body.resizing-sidebar {
   display: none;
 }
 
-.pf-chart-head {
+.pf-chart-bar {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
   justify-content: space-between;
-  gap: 2px 8px;
+  gap: 6px;
 }
 
 .pf-chart .pf-ranges {
@@ -1687,7 +1686,9 @@ body.resizing-sidebar {
 .pf-legend {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 4px;
+  margin: 2px 0 2px;
   color: var(--muted);
   font-size: 11px;
   white-space: nowrap;
@@ -1705,9 +1706,13 @@ body.resizing-sidebar {
 }
 
 .pf-readout {
-  min-height: 18px;
+  /* One fixed line, so pointing at the chart never moves it. */
+  height: 18px;
   margin: 6px 0 2px;
-  min-width: 0;
+  overflow: hidden;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--muted);
   font-size: 12px;
 }

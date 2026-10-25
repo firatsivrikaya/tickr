@@ -16,6 +16,8 @@ export interface Theme {
   labelBg: string;
   labelText: string;
   drawing: string;
+  // Your average cost on a holding: its own colour, apart from the price's green and red.
+  holding: string;
   drawingSelected: string;
   levels: string;
   alert: string;
@@ -42,6 +44,7 @@ export const darkTheme: Theme = {
   labelBg: '#384050',
   labelText: '#f2f4f7',
   drawing: '#4c8dff',
+  holding: '#f59f00',
   drawingSelected: '#f0b429',
   levels: 'rgba(160, 174, 192, 0.35)',
   alert: '#f29b2e',
@@ -68,6 +71,7 @@ export const lightTheme: Theme = {
   labelBg: '#2a3140',
   labelText: '#ffffff',
   drawing: '#2563eb',
+  holding: '#d97706',
   drawingSelected: '#d97706',
   levels: 'rgba(42, 49, 64, 0.3)',
   alert: '#d97706',

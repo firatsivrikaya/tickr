@@ -1887,9 +1887,9 @@ function tradeLines(symbol: string): TradeLine[] {
   const account = paperClient.account;
   const qty = (q: number) => String(Number(Math.abs(q).toPrecision(8)));
   const lines: TradeLine[] = [];
-  const held = holdings.find((h) => h.symbol === symbol);
+  const held = settings.holdingLine ? holdings.find((h) => h.symbol === symbol) : undefined;
   if (held) {
-    lines.push({ price: held.cost, label: `Holding ${qty(held.qty)}`, tone: 'up' });
+    lines.push({ price: held.cost, label: `Holding ${qty(held.qty)}`, tone: 'holding' });
   }
   if (!account) {
     return lines;
@@ -2016,7 +2016,7 @@ const resetViewItem = (pane: Pane): MenuItem => ({ label: 'Reset chart view', hi
 
 function settingItem(
   label: string,
-  key: 'countdown' | 'orderBook' | 'liquidations' | 'events' | 'touchOffset',
+  key: 'countdown' | 'orderBook' | 'liquidations' | 'events' | 'touchOffset' | 'holdingLine',
   apply: (p: Pane, on: boolean) => void,
 ): MenuItem {
   return {
@@ -2097,6 +2097,9 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
     general.push({ label: 'Extended hours', checked: on, action: () => pane.setExtendedHours(!on) });
   }
   general.push(settingItem('Countdown to bar close', 'countdown', (p, on) => p.setCountdown(on)));
+  if (holdings.length) {
+    general.push(settingItem('Holding average', 'holdingLine', () => syncTradeLines()));
+  }
   if (touchScreen.matches) {
     general.push(settingItem('Draw above the finger', 'touchOffset', (p, on) => p.chart.setTouchOffset(on)));
   }

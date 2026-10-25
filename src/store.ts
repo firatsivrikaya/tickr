@@ -72,6 +72,8 @@ export interface Settings {
   touchOffset: boolean;
   // Earnings, dividend and split markers on stock charts.
   events: boolean;
+  // A line at the average cost of what the portfolio holds, on that symbol's charts.
+  holdingLine: boolean;
   // Liquidation bubbles on perpetual futures charts.
   liquidations: boolean;
   // The live order book drawn as a heatmap behind crypto charts.
@@ -192,6 +194,7 @@ function defaults(): Settings {
     countdown: true,
     touchOffset: false,
     events: true,
+    holdingLine: true,
     liquidations: true,
     orderBook: false,
     cryptoSource: 'auto',

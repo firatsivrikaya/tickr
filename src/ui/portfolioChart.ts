@@ -2,6 +2,9 @@ import type { HistoryPoint } from '../portfolio';
 import { money, signedMoney, tone } from './money';
 
 export type Range = '1M' | '3M' | 'YTD' | '1Y' | 'All';
+// Value draws what the portfolio was worth against the money put in; Gain draws only the difference, what it earned,
+// so money added or taken out doesn't move the line.
+export type ChartMode = 'value' | 'gain';
 export const RANGES: Range[] = ['1M', '3M', 'YTD', '1Y', 'All'];
 
 const DAY = 86_400_000;
@@ -14,7 +17,11 @@ const short = (v: number) => {
   return `${v < 0 ? '−' : ''}$${s}`;
 };
 
-const date = (t: number) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+// Short enough for the readout's one line on a phone: the year only when it isn't this one.
+const date = (t: number) => {
+  const year = new Date(t).getUTCFullYear() !== new Date().getUTCFullYear();
+  return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC', ...(year ? { year: 'numeric' } : {}) });
+};
 
 export function rangeStart(range: Range, now: number) {
   const d = new Date(now);
@@ -32,14 +39,16 @@ export function rangeStart(range: Range, now: number) {
   }
 }
 
-// The portfolio's value and the money put in, one line each on one dollar axis, with a crosshair that reads a day
-// out above the plot. Colours come from the app's theme, so dark mode follows it.
+// The portfolio's value and the money put in, one line each on one dollar axis, the gap between them shaded green
+// where it's up and red where it's down; or, in Gain mode, that gap alone against zero. A crosshair reads a day out
+// above the plot. Colours come from the app's theme, so dark mode follows it.
 export class PortfolioChart {
   private readonly canvas: HTMLCanvasElement;
   private readonly readout: HTMLElement;
   private points: HistoryPoint[] = [];
   private hover = -1;
   private range: Range;
+  private mode: ChartMode = 'value';
 
   constructor(canvas: HTMLCanvasElement, readout: HTMLElement, range: Range) {
     this.canvas = canvas;
@@ -53,9 +62,10 @@ export class PortfolioChart {
     });
   }
 
-  set(points: HistoryPoint[], range: Range) {
+  set(points: HistoryPoint[], range: Range, mode: ChartMode) {
     const from = rangeStart(range, Date.now());
     this.range = range;
+    this.mode = mode;
     this.points = points.filter((p) => p.t >= from - DAY);
     this.hover = -1;
     this.draw();
@@ -96,11 +106,14 @@ export class PortfolioChart {
     }
     const css = getComputedStyle(canvas);
     const color = (name: string) => css.getPropertyValue(name).trim();
+    const gainMode = this.mode === 'gain';
+    const top = (p: HistoryPoint) => (gainMode ? p.value - p.invested : p.value);
+    const base = (p: HistoryPoint) => (gainMode ? 0 : p.invested);
     let lo = Infinity;
     let hi = -Infinity;
     for (const p of points) {
-      lo = Math.min(lo, p.value, p.invested);
-      hi = Math.max(hi, p.value, p.invested);
+      lo = Math.min(lo, top(p), base(p));
+      hi = Math.max(hi, top(p), base(p));
     }
     const pad = (hi - lo || Math.abs(hi) || 1) * 0.08;
     lo -= pad;
@@ -128,8 +141,30 @@ export class PortfolioChart {
       ctx.stroke();
       ctx.setLineDash([]);
     };
-    line((p) => p.invested, color('--muted'), 1.5, [4, 3]);
-    line((p) => p.value, color('--accent'), 2, []);
+    // The gap, one path per colour: each day-to-day step is green when it's up on average, red when down.
+    const shade = (up: boolean) => {
+      ctx.beginPath();
+      for (let i = 0; i + 1 < points.length; i++) {
+        const [a, b] = [points[i], points[i + 1]];
+        if (top(a) - base(a) + top(b) - base(b) >= 0 !== up) {
+          continue;
+        }
+        const [xa, xb] = [this.x(i, w), this.x(i + 1, w)];
+        ctx.moveTo(xa, y(top(a)));
+        ctx.lineTo(xb, y(top(b)));
+        ctx.lineTo(xb, y(base(b)));
+        ctx.lineTo(xa, y(base(a)));
+        ctx.closePath();
+      }
+      ctx.fillStyle = color(up ? '--up' : '--down');
+      ctx.fill();
+    };
+    ctx.globalAlpha = 0.16;
+    shade(true);
+    shade(false);
+    ctx.globalAlpha = 1;
+    line(base, color('--muted'), 1.5, [4, 3]);
+    line(top, color('--accent'), 2, []);
     if (this.hover >= 0) {
       const p = points[this.hover];
       const hx = Math.round(this.x(this.hover, w)) + 0.5;
@@ -141,7 +176,7 @@ export class PortfolioChart {
       ctx.stroke();
       ctx.fillStyle = color('--accent');
       ctx.beginPath();
-      ctx.arc(hx, y(p.value), 4, 0, 2 * Math.PI);
+      ctx.arc(hx, y(top(p)), 4, 0, 2 * Math.PI);
       ctx.fill();
     }
   }
@@ -157,8 +192,10 @@ export class PortfolioChart {
       const p = points[this.hover];
       const gain = p.value - p.invested;
       this.readout.innerHTML =
-        `<span>${date(p.t)}</span> <strong>${money(p.value)}</strong> ` +
-        `<span>put in ${money(p.invested)}</span> <span class="${tone(gain)}">${signedMoney(gain)}</span>`;
+        this.mode === 'gain'
+          ? `<span>${date(p.t)}</span> <span>earned</span> <strong class="${tone(gain)}">${signedMoney(gain)}</strong>`
+          : `<span>${date(p.t)}</span> <strong>${money(p.value)}</strong> ` +
+            `<span>put in ${money(p.invested)}</span> <span class="${tone(gain)}">${signedMoney(gain)}</span>`;
       return;
     }
     const a = points[0];

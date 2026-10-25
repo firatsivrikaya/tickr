@@ -20,7 +20,7 @@ import { read, write } from '../storage';
 import { DatePicker, isoDate } from './datePicker';
 import { escapeHtml } from './html';
 import { money, parseDecimal, qtyText, signedMoney, tone } from './money';
-import { PortfolioChart, RANGES, type Range } from './portfolioChart';
+import { PortfolioChart, RANGES, type ChartMode, type Range } from './portfolioChart';
 
 export interface PortfolioPanelOptions {
   trades(): Trade[];
@@ -39,6 +39,7 @@ const price = (v: number) => formatPrice(v, pricePrecision(v));
 const percent = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}%`;
 const CONFIRM_MS = 4000;
 const RANGE_KEY = 'tickr:portfolio:range';
+const MODE_KEY = 'tickr:portfolio:chart';
 const DAY = 86_400_000;
 // Daily closes are fetched again after this long, as today's bar moves.
 const CLOSES_MS = 30 * 60_000;
@@ -69,6 +70,7 @@ export class PortfolioPanel {
   private readonly closes = new Map<string, { at: number; days: number; bars: Candle[] }>();
   private readonly chart: PortfolioChart;
   private range: Range = RANGES.includes(read<Range>(RANGE_KEY) as Range) ? (read<Range>(RANGE_KEY) as Range) : '3M';
+  private mode: ChartMode = read<ChartMode>(MODE_KEY) === 'gain' ? 'gain' : 'value';
   // The symbol the form records trades in: the chart's, until another is typed or a holding tapped.
   private target: string | null = null;
   private side: Trade['side'] = 'buy';
@@ -99,12 +101,16 @@ export class PortfolioPanel {
     root.innerHTML = `
       <div class="pt-account"></div>
       <section class="pf-chart" hidden>
-        <div class="search-tabs pf-ranges" role="group" aria-label="Range">${RANGES.map((r) => `<button type="button" data-range="${r}">${r}</button>`).join('')}</div>
-        <div class="pf-chart-head">
-          <p class="pf-readout"></p>
-          <div class="pf-legend"><span class="pf-key value"></span>Value<span class="pf-key invested"></span>Put in</div>
+        <div class="pf-chart-bar">
+          <div class="search-tabs pf-ranges" role="group" aria-label="Range">${RANGES.map((r) => `<button type="button" data-range="${r}">${r}</button>`).join('')}</div>
+          <div class="search-tabs pf-ranges" role="group" aria-label="Show">
+            <button type="button" data-mode="value" title="What the portfolio was worth, against the money put in">Value</button>
+            <button type="button" data-mode="gain" title="Only what it earned: value less the money put in">Gain</button>
+          </div>
         </div>
+        <p class="pf-readout"></p>
         <canvas class="pf-canvas" aria-label="Portfolio value over time"></canvas>
+        <div class="pf-legend"></div>
       </section>
       ${section('holdings', 'Holdings', '<ul class="pt-list" data-list="holdings"></ul>')}
       ${section('form', 'Record a trade', `<form class="pt-ticket" novalidate>
@@ -314,10 +320,15 @@ export class PortfolioPanel {
   private async renderHistory(trades: Trade[]) {
     const section = this.root.querySelector<HTMLElement>('.pf-chart')!;
     section.hidden = trades.length === 0;
-    for (const b of this.root.querySelectorAll<HTMLElement>('[data-range]')) {
-      b.classList.toggle('active', b.dataset.range === this.range);
-      b.setAttribute('aria-pressed', String(b.dataset.range === this.range));
+    for (const b of this.root.querySelectorAll<HTMLElement>('[data-range], [data-mode]')) {
+      const on = b.dataset.range === this.range || b.dataset.mode === this.mode;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', String(on));
     }
+    this.root.querySelector('.pf-legend')!.innerHTML =
+      this.mode === 'gain'
+        ? '<span class="pf-key value"></span>Earned<span class="pf-key invested"></span>Break-even'
+        : '<span class="pf-key value"></span>Value<span class="pf-key invested"></span>Put in';
     if (!trades.length) {
       return;
     }
@@ -325,7 +336,7 @@ export class PortfolioPanel {
     const first = Math.min(...trades.map((t) => t.time));
     const days = Math.min(MAX_DAYS, Math.ceil((now - first) / DAY) + 3);
     const symbols = [...new Set(trades.map((t) => t.symbol))];
-    const key = `${JSON.stringify(trades)}|${this.range}`;
+    const key = `${JSON.stringify(trades)}|${this.range}|${this.mode}`;
     const stale = symbols.filter((s) => {
       const c = this.closes.get(s);
       return !c || now - c.at > CLOSES_MS || c.days < days;
@@ -346,7 +357,7 @@ export class PortfolioPanel {
       return;
     }
     const closes = new Map(symbols.map((s) => [s, this.closes.get(s)?.bars ?? []]));
-    this.chart.set(history(trades, closes, now), this.range);
+    this.chart.set(history(trades, closes, now), this.range, this.mode);
   }
 
   private watchPrices(holdings: Holding[]) {
@@ -614,6 +625,13 @@ export class PortfolioPanel {
     const pick = target.closest<HTMLElement>('[data-pick]')?.dataset.pick;
     if (pick) {
       this.pick(pick);
+      return;
+    }
+    const mode = target.closest<HTMLElement>('[data-mode]')?.dataset.mode as ChartMode | undefined;
+    if (mode) {
+      this.mode = mode;
+      write(MODE_KEY, mode);
+      this.update();
       return;
     }
     const range = target.closest<HTMLElement>('[data-range]')?.dataset.range as Range | undefined;

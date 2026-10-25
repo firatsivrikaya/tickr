@@ -191,7 +191,7 @@ export interface DataWindow {
 export interface TradeLine {
   price: number;
   label: string;
-  tone: 'up' | 'down' | 'order';
+  tone: 'up' | 'down' | 'order' | 'holding';
   // A resting order's id: its line can be dragged to a new price.
   id?: string;
 }
@@ -1330,6 +1330,9 @@ export class Chart {
   }
 
   private tradeColor(l: TradeLine) {
+    if (l.tone === 'holding') {
+      return this.theme.holding;
+    }
     return l.tone === 'up' ? this.theme.up : l.tone === 'down' ? this.theme.down : this.theme.drawing;
   }
 
