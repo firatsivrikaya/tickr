@@ -109,6 +109,10 @@ Agreed next steps, in order. Tick them off here as they land.
 - [x] **Crisp candles on scaled displays** (2026-10-25): candles and hollow candles are drawn on the screen's own
   pixels. At 150% scaling, blended (blurred) candle pixels fell from 30.5% to 1.5% (3.5% at 125%; 0% at 100% and
   200%, as before). Same frame cost: ~0.4 ms mean, 1.0 ms p90 on crosshair moves.
+- [x] **Speed audit** (2026-10-25), measured before and after: portfolio chart 3.7 → ~0.4 s (one batched request);
+  the watchlist warm-up in one request instead of 15; script intrabars 7.5 → 1.5 s; a strategy's tick 9.8 → 0.02 ms;
+  crosshair 0.8 → 0.4 ms; first indicator dialog open on a slow link 187 → 22–46 ms; the calendar and the watchlist's
+  last prices shown from storage; daily series answered from a copy under a day old.
 
 ## Parked
 
