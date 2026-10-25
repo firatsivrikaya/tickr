@@ -1,6 +1,18 @@
+import type { Candle } from './data/types';
 import { read, write } from './storage';
 
-// Positions held at a broker, entered by hand: one per symbol, as its quantity and average cost per unit.
+// A purchase or sale made at a broker, entered by hand with its date. Holdings and the value over time are worked
+// out from the list, so editing or deleting one trade corrects everything after it.
+export interface Trade {
+  id: string;
+  symbol: string;
+  side: 'buy' | 'sell';
+  qty: number;
+  price: number;
+  time: number;
+}
+
+// A position as the trades leave it: its quantity and average cost per unit.
 export interface Holding {
   symbol: string;
   qty: number;
@@ -30,47 +42,92 @@ export interface Valuation {
   today: number;
 }
 
-const KEY = 'tickr:portfolio:v1';
-
-const valid = (h: Partial<Holding> | null): h is Holding =>
-  !!h &&
-  typeof h.symbol === 'string' &&
-  typeof h.qty === 'number' &&
-  h.qty > 0 &&
-  Number.isFinite(h.qty) &&
-  typeof h.cost === 'number' &&
-  h.cost >= 0 &&
-  Number.isFinite(h.cost);
-
-export function loadHoldings(): Holding[] {
-  const stored = read<Partial<Holding>[]>(KEY);
-  return Array.isArray(stored) ? stored.filter(valid) : [];
+// The portfolio on one day: what it was worth at that day's closes, and the money put in so far (purchases less
+// sales), so a deposit isn't mistaken for a gain.
+export interface HistoryPoint {
+  t: number;
+  value: number;
+  invested: number;
 }
 
-export const saveHoldings = (holdings: Holding[]) => write(KEY, holdings);
+const KEY = 'tickr:portfolio:trades:v1';
+// Holdings kept before trades had dates: each becomes an opening purchase on the day they're first read.
+const LEGACY_KEY = 'tickr:portfolio:v1';
+const DAY = 86_400_000;
 
-export function setHolding(holdings: Holding[], h: Holding): Holding[] {
-  const i = holdings.findIndex((x) => x.symbol === h.symbol);
-  return i < 0 ? [...holdings, h] : holdings.map((x, j) => (j === i ? h : x));
-}
+const positive = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0;
 
-export const removeHolding = (holdings: Holding[], symbol: string) => holdings.filter((h) => h.symbol !== symbol);
+const valid = (t: Partial<Trade> | null): t is Trade =>
+  !!t &&
+  typeof t.id === 'string' &&
+  typeof t.symbol === 'string' &&
+  (t.side === 'buy' || t.side === 'sell') &&
+  positive(t.qty) &&
+  typeof t.price === 'number' &&
+  t.price >= 0 &&
+  Number.isFinite(t.price) &&
+  positive(t.time);
 
-// A purchase averages into the cost; a sale lowers the quantity and leaves the average cost as it was.
-export function buy(holdings: Holding[], symbol: string, qty: number, price: number): Holding[] {
-  const h = holdings.find((x) => x.symbol === symbol);
-  const total = (h?.qty ?? 0) + qty;
-  return setHolding(holdings, { symbol, qty: total, cost: h ? (h.qty * h.cost + qty * price) / total : price });
-}
+export const newTradeId = () => `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
-export function sell(holdings: Holding[], symbol: string, qty: number): Holding[] {
-  const h = holdings.find((x) => x.symbol === symbol);
-  if (!h) {
-    return holdings;
+// Opening trades from old holdings get ids from their symbol, so two devices migrating apart merge to one each.
+export function loadTrades(now = Date.now()): Trade[] {
+  const stored = read<Partial<Trade>[]>(KEY);
+  if (Array.isArray(stored)) {
+    return stored.filter(valid);
   }
-  const left = Number((h.qty - qty).toPrecision(12));
-  return left > 0 ? setHolding(holdings, { ...h, qty: left }) : removeHolding(holdings, symbol);
+  const legacy = read<Partial<Holding>[]>(LEGACY_KEY);
+  const day = new Date(now).setHours(12, 0, 0, 0);
+  const opened = (Array.isArray(legacy) ? legacy : []).flatMap((h): Trade[] =>
+    typeof h?.symbol === 'string' && positive(h.qty) && typeof h.cost === 'number' && h.cost >= 0
+      ? [{ id: `open-${h.symbol}`, symbol: h.symbol, side: 'buy', qty: h.qty, price: h.cost, time: day }]
+      : [],
+  );
+  if (opened.length) {
+    saveTrades(opened);
+  }
+  return opened;
 }
+
+export const saveTrades = (trades: Trade[]) => write(KEY, trades);
+
+const byTime = (a: Trade, b: Trade) => a.time - b.time;
+
+// Purchases average into the cost; a sale lowers the quantity at the same average, and selling everything closes
+// the position. A sale of more than is held sells what is.
+export function holdingsOf(trades: Trade[]): Holding[] {
+  const held = new Map<string, Holding>();
+  for (const t of [...trades].sort(byTime)) {
+    const h = held.get(t.symbol);
+    if (t.side === 'buy') {
+      const qty = (h?.qty ?? 0) + t.qty;
+      held.set(t.symbol, { symbol: t.symbol, qty, cost: h ? (h.qty * h.cost + t.qty * t.price) / qty : t.price });
+    } else if (h) {
+      const left = Number((h.qty - t.qty).toPrecision(12));
+      if (left > 0) {
+        held.set(t.symbol, { ...h, qty: left });
+      } else {
+        held.delete(t.symbol);
+      }
+    }
+  }
+  return [...held.values()];
+}
+
+// How much of a symbol is held just before `time`, leaving out one trade (the one being edited).
+export function heldBefore(trades: Trade[], symbol: string, time: number, except?: string) {
+  const before = trades.filter((t) => t.symbol === symbol && t.time <= time && t.id !== except);
+  return holdingsOf(before).find((h) => h.symbol === symbol)?.qty ?? 0;
+}
+
+export function putTrade(trades: Trade[], trade: Trade): Trade[] {
+  const i = trades.findIndex((t) => t.id === trade.id);
+  return i < 0 ? [...trades, trade] : trades.map((t, j) => (j === i ? trade : t));
+}
+
+export const removeTrade = (trades: Trade[], id: string) => trades.filter((t) => t.id !== id);
+
+export const removeSymbol = (trades: Trade[], symbol: string) => trades.filter((t) => t.symbol !== symbol);
 
 // Holdings without a price yet count at cost, so totals don't jump while prices arrive.
 export function valuate(holdings: Holding[], quote: (symbol: string) => Quote | undefined): Valuation {
@@ -103,4 +160,45 @@ export function valuate(holdings: Holding[], quote: (symbol: string) => Quote | 
     gainPct: cost > 0 ? (value / cost - 1) * 100 : 0,
     today: rows.reduce((s, r) => s + r.today, 0),
   };
+}
+
+// One point a day from the first trade to `now`. A symbol is valued at the latest daily close on or before the day
+// (markets closed at weekends keep Friday's), or at its last trade price before it has a close.
+export function history(trades: Trade[], closes: Map<string, Candle[]>, now = Date.now()): HistoryPoint[] {
+  const sorted = [...trades].sort(byTime);
+  if (!sorted.length) {
+    return [];
+  }
+  const first = Math.floor(sorted[0].time / DAY);
+  const last = Math.floor(now / DAY);
+  const qty = new Map<string, number>();
+  const price = new Map<string, number>();
+  const at = new Map<string, number>();
+  let invested = 0;
+  let next = 0;
+  const out: HistoryPoint[] = [];
+  for (let day = first; day <= last; day++) {
+    const end = (day + 1) * DAY;
+    for (; next < sorted.length && sorted[next].time < end; next++) {
+      const t = sorted[next];
+      const held = qty.get(t.symbol) ?? 0;
+      const moved = t.side === 'buy' ? t.qty : Math.min(t.qty, held);
+      qty.set(t.symbol, held + (t.side === 'buy' ? moved : -moved));
+      invested += (t.side === 'buy' ? 1 : -1) * moved * t.price;
+      price.set(t.symbol, t.price);
+    }
+    let value = 0;
+    for (const [symbol, q] of qty) {
+      const bars = closes.get(symbol) ?? [];
+      let i = at.get(symbol) ?? 0;
+      while (i < bars.length && Math.floor(bars[i].time / DAY) <= day) {
+        price.set(symbol, bars[i].close);
+        i++;
+      }
+      at.set(symbol, i);
+      value += q * (price.get(symbol) ?? 0);
+    }
+    out.push({ t: day * DAY, value, invested });
+  }
+  return out;
 }

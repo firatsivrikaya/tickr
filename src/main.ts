@@ -49,7 +49,7 @@ import {
 import { LAYOUTS, layoutIcon } from './layouts';
 import type { Pane, PaneHost } from './pane';
 import { PaneGrid } from './paneGrid';
-import { loadHoldings, saveHoldings } from './portfolio';
+import { holdingsOf, loadTrades, saveTrades } from './portfolio';
 import { read, write } from './storage';
 import {
   loadLayouts,
@@ -1857,21 +1857,24 @@ const paperPanel = lazy(async () => {
   });
 }, loadFailed);
 
-let holdings = loadHoldings();
+let trades = loadTrades();
+let holdings = holdingsOf(trades);
 
 const portfolioPanel = lazy(async () => {
   const { PortfolioPanel } = await import('./ui/portfolioPanel');
   return new PortfolioPanel($('#portfolio'), {
-    holdings: () => holdings,
+    trades: () => trades,
     save: (next) => {
-      holdings = next;
-      saveHoldings(next);
+      trades = next;
+      holdings = holdingsOf(next);
+      saveTrades(next);
       syncTradeLines();
     },
     symbol: () => active().symbol,
     chartPrice: () => active().chart.lastCandle()?.close,
     watch: (symbols, onTick) => feed.subscribeTickers(symbols, onTick),
-    pick: (onPick) => search.open(onPick),
+    search: (query) => feed.searchSymbols(query),
+    daily: (symbol, limit) => feed.fetchCandles(symbol, '1d', { limit }),
     onSelect: (symbol) => selectSymbol(symbol),
   });
 }, loadFailed);

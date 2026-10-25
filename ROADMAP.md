@@ -97,6 +97,9 @@ Agreed next steps, in order. Tick them off here as they land.
   quantity and average cost, in the Trade tab next to paper trading. Live value, gain, today's change and allocation, and a Holding line at the average
   cost on the chart. Kept with the settings, so sync and backups carry it. No purchase dates or lots: a broker's
   average cost is what the gain needs, and lots can follow if tax views are wanted.
+- [x] **Portfolio trades with dates** (2026-10-25): trades replace per-symbol holdings, each with its day, editable and
+  deletable; a value-over-time chart against the money put in (1M to All); the symbol is typed into the form with
+  suggestions under it instead of the full search dialog.
 - [x] **VIX, DXY and USD/KRW** (2026-10-25), daily, as Hyperliquid delisted its perps for them: VIX from Cboe's own
   bars since 1990 and its delayed quote; DXY by ICE's formula and USD/KRW from the ECB's reference rates since 1999.
   KOSPI 200 in dollars is the spread `KS200*1000/USDKRW`. No free source has KOSPI composite, KOSDAQ or TOPIX.

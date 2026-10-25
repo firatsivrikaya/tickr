@@ -1,0 +1,169 @@
+import type { HistoryPoint } from '../portfolio';
+import { money, signedMoney, tone } from './money';
+
+export type Range = '1M' | '3M' | 'YTD' | '1Y' | 'All';
+export const RANGES: Range[] = ['1M', '3M', 'YTD', '1Y', 'All'];
+
+const DAY = 86_400_000;
+const HEIGHT = 140;
+const PAD = { top: 8, right: 8, bottom: 6, left: 48 };
+
+const short = (v: number) => {
+  const a = Math.abs(v);
+  const s = a >= 1e6 ? `${(a / 1e6).toFixed(1)}M` : a >= 1e3 ? `${(a / 1e3).toFixed(a >= 1e4 ? 0 : 1)}K` : a.toFixed(0);
+  return `${v < 0 ? '−' : ''}$${s}`;
+};
+
+const date = (t: number) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+
+export function rangeStart(range: Range, now: number) {
+  const d = new Date(now);
+  switch (range) {
+    case '1M':
+      return now - 30 * DAY;
+    case '3M':
+      return now - 91 * DAY;
+    case 'YTD':
+      return Date.UTC(d.getUTCFullYear(), 0, 1);
+    case '1Y':
+      return now - 365 * DAY;
+    default:
+      return -Infinity;
+  }
+}
+
+// The portfolio's value and the money put in, one line each on one dollar axis, with a crosshair that reads a day
+// out above the plot. Colours come from the app's theme, so dark mode follows it.
+export class PortfolioChart {
+  private readonly canvas: HTMLCanvasElement;
+  private readonly readout: HTMLElement;
+  private points: HistoryPoint[] = [];
+  private hover = -1;
+  private range: Range;
+
+  constructor(canvas: HTMLCanvasElement, readout: HTMLElement, range: Range) {
+    this.canvas = canvas;
+    this.readout = readout;
+    this.range = range;
+    canvas.addEventListener('pointermove', (e) => this.pointAt(e.offsetX));
+    canvas.addEventListener('pointerdown', (e) => this.pointAt(e.offsetX));
+    canvas.addEventListener('pointerleave', () => {
+      this.hover = -1;
+      this.draw();
+    });
+  }
+
+  set(points: HistoryPoint[], range: Range) {
+    const from = rangeStart(range, Date.now());
+    this.range = range;
+    this.points = points.filter((p) => p.t >= from - DAY);
+    this.hover = -1;
+    this.draw();
+  }
+
+  private x(i: number, w: number) {
+    const n = this.points.length;
+    return PAD.left + (n > 1 ? (i / (n - 1)) * (w - PAD.left - PAD.right) : (w - PAD.left - PAD.right) / 2);
+  }
+
+  private pointAt(offsetX: number) {
+    const w = this.canvas.clientWidth;
+    const n = this.points.length;
+    if (n === 0) {
+      return;
+    }
+    const f = (offsetX - PAD.left) / (w - PAD.left - PAD.right);
+    this.hover = Math.max(0, Math.min(n - 1, Math.round(f * (n - 1))));
+    this.draw();
+  }
+
+  draw() {
+    const { canvas, points } = this;
+    const w = canvas.clientWidth;
+    if (!w) {
+      return;
+    }
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(HEIGHT * dpr);
+    canvas.style.height = `${HEIGHT}px`;
+    const ctx = canvas.getContext('2d')!;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, HEIGHT);
+    this.renderReadout();
+    if (points.length === 0) {
+      return;
+    }
+    const css = getComputedStyle(canvas);
+    const color = (name: string) => css.getPropertyValue(name).trim();
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (const p of points) {
+      lo = Math.min(lo, p.value, p.invested);
+      hi = Math.max(hi, p.value, p.invested);
+    }
+    const pad = (hi - lo || Math.abs(hi) || 1) * 0.08;
+    lo -= pad;
+    hi += pad;
+    const y = (v: number) => PAD.top + ((hi - v) / (hi - lo)) * (HEIGHT - PAD.top - PAD.bottom);
+    ctx.font = '10px system-ui, sans-serif';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = color('--muted');
+    ctx.strokeStyle = color('--border');
+    ctx.lineWidth = 1;
+    for (const v of [hi - pad, (hi + lo) / 2, lo + pad]) {
+      const gy = Math.round(y(v)) + 0.5;
+      ctx.beginPath();
+      ctx.moveTo(PAD.left, gy);
+      ctx.lineTo(w - PAD.right, gy);
+      ctx.stroke();
+      ctx.fillText(short(v), 2, gy);
+    }
+    const line = (pick: (p: HistoryPoint) => number, stroke: string, width: number, dash: number[]) => {
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = width;
+      ctx.setLineDash(dash);
+      ctx.beginPath();
+      points.forEach((p, i) => (i ? ctx.lineTo(this.x(i, w), y(pick(p))) : ctx.moveTo(this.x(i, w), y(pick(p)))));
+      ctx.stroke();
+      ctx.setLineDash([]);
+    };
+    line((p) => p.invested, color('--muted'), 1.5, [4, 3]);
+    line((p) => p.value, color('--accent'), 2, []);
+    if (this.hover >= 0) {
+      const p = points[this.hover];
+      const hx = Math.round(this.x(this.hover, w)) + 0.5;
+      ctx.strokeStyle = color('--muted');
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(hx, PAD.top);
+      ctx.lineTo(hx, HEIGHT - PAD.bottom);
+      ctx.stroke();
+      ctx.fillStyle = color('--accent');
+      ctx.beginPath();
+      ctx.arc(hx, y(p.value), 4, 0, 2 * Math.PI);
+      ctx.fill();
+    }
+  }
+
+  // The day under the pointer, or else the gain over the range: value less money put in, at its end against its start.
+  private renderReadout() {
+    const { points } = this;
+    if (points.length === 0) {
+      this.readout.textContent = '';
+      return;
+    }
+    if (this.hover >= 0) {
+      const p = points[this.hover];
+      const gain = p.value - p.invested;
+      this.readout.innerHTML =
+        `<span>${date(p.t)}</span> <strong>${money(p.value)}</strong> ` +
+        `<span>put in ${money(p.invested)}</span> <span class="${tone(gain)}">${signedMoney(gain)}</span>`;
+      return;
+    }
+    const a = points[0];
+    const b = points[points.length - 1];
+    const gain = b.value - b.invested - (a.value - a.invested);
+    this.readout.innerHTML = `<span>Gain over ${this.range === 'All' ? 'all time' : this.range}</span> <strong class="${tone(gain)}">${signedMoney(gain)}</strong>`;
+  }
+}

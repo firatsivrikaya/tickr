@@ -1,47 +1,72 @@
-import { describe, expect, it } from 'vitest';
-import { buy, removeHolding, sell, setHolding, valuate, type Holding } from './portfolio';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Candle } from './data/types';
+import { heldBefore, history, holdingsOf, loadTrades, putTrade, removeTrade, valuate, type Trade } from './portfolio';
 
-const aapl: Holding = { symbol: 'NASDAQ:AAPL', qty: 10, cost: 150 };
-const btc: Holding = { symbol: 'BINANCE:BTCUSDT', qty: 0.5, cost: 60_000 };
+const DAY = 86_400_000;
+const D0 = Date.UTC(2026, 9, 1);
+const trade = (id: string, side: Trade['side'], qty: number, price: number, day: number, symbol = 'NASDAQ:AAPL'): Trade => ({
+  id,
+  symbol,
+  side,
+  qty,
+  price,
+  time: D0 + day * DAY + 15 * 3_600_000,
+});
+const close = (day: number, c: number): Candle => ({ time: D0 + day * DAY, open: c, high: c, low: c, close: c, volume: 0 });
+
+let storage: Map<string, string>;
+beforeEach(() => {
+  storage = new Map();
+  vi.stubGlobal('localStorage', {
+    getItem: (k: string) => storage.get(k) ?? null,
+    setItem: (k: string, v: string) => void storage.set(k, v),
+  });
+});
+afterEach(() => vi.unstubAllGlobals());
 
 describe('portfolio', () => {
-  it('keeps one holding per symbol', () => {
-    const list = setHolding(setHolding([], aapl), btc);
-    expect(setHolding(list, { ...aapl, qty: 12 })).toEqual([{ ...aapl, qty: 12 }, btc]);
-    expect(removeHolding(list, aapl.symbol)).toEqual([btc]);
+  it('works out holdings from trades in date order, whatever order they were entered in', () => {
+    const trades = [trade('c', 'sell', 15, 200, 5), trade('a', 'buy', 10, 150, 0), trade('b', 'buy', 30, 190, 2)];
+    expect(holdingsOf(trades)).toEqual([{ symbol: 'NASDAQ:AAPL', qty: 25, cost: 180 }]);
+    expect(holdingsOf([...trades, trade('d', 'sell', 99, 210, 6)])).toEqual([]);
+    expect(holdingsOf([trade('x', 'sell', 1, 10, 0)])).toEqual([]);
+    expect(heldBefore(trades, 'NASDAQ:AAPL', D0 + 3 * DAY)).toBe(40);
+    expect(heldBefore(trades, 'NASDAQ:AAPL', D0 + 3 * DAY, 'b')).toBe(10);
   });
 
-  it('averages purchases into the cost and sells at the same average', () => {
-    const bought = buy(buy([], aapl.symbol, 10, 150), aapl.symbol, 30, 190);
-    expect(bought).toEqual([{ symbol: aapl.symbol, qty: 40, cost: 180 }]);
-    expect(sell(bought, aapl.symbol, 15)).toEqual([{ symbol: aapl.symbol, qty: 25, cost: 180 }]);
-    expect(sell(bought, aapl.symbol, 40)).toEqual([]);
-    expect(sell([{ ...btc, qty: 0.3 }], btc.symbol, 0.1)).toEqual([{ ...btc, qty: 0.2 }]);
-    expect(sell(bought, btc.symbol, 1)).toBe(bought);
+  it('edits and deletes trades by id', () => {
+    const trades = [trade('a', 'buy', 10, 150, 0)];
+    expect(putTrade(trades, { ...trades[0], qty: 12 })).toEqual([{ ...trades[0], qty: 12 }]);
+    expect(putTrade(trades, trade('b', 'buy', 1, 1, 1))).toHaveLength(2);
+    expect(removeTrade(trades, 'a')).toEqual([]);
+  });
+
+  it('turns holdings saved before trades had dates into opening purchases, once', () => {
+    storage.set('tickr:portfolio:v1', JSON.stringify([{ symbol: 'NASDAQ:AAPL', qty: 10, cost: 150 }, { symbol: 'X', qty: -1, cost: 1 }]));
+    const now = Date.UTC(2026, 9, 25, 9);
+    const trades = loadTrades(now);
+    expect(trades).toEqual([
+      { id: 'open-NASDAQ:AAPL', symbol: 'NASDAQ:AAPL', side: 'buy', qty: 10, price: 150, time: new Date(now).setHours(12, 0, 0, 0) },
+    ]);
+    storage.set('tickr:portfolio:v1', '[]');
+    expect(loadTrades(now)).toEqual(trades);
   });
 
   it('values holdings at their latest prices', () => {
-    const quotes: Record<string, { price: number; change: number }> = {
-      'NASDAQ:AAPL': { price: 200, change: 2 },
-      'BINANCE:BTCUSDT': { price: 80_000, change: -1_000 },
-    };
-    const v = valuate([aapl, btc], (s) => quotes[s]);
-    expect(v.value).toBe(2_000 + 40_000);
-    expect(v.cost).toBe(1_500 + 30_000);
-    expect(v.gain).toBe(10_500);
-    expect(v.gainPct).toBeCloseTo((42_000 / 31_500 - 1) * 100);
-    expect(v.today).toBe(20 - 500);
-    expect(v.rows.map((r) => r.symbol)).toEqual(['BINANCE:BTCUSDT', 'NASDAQ:AAPL']);
-    const apple = v.rows[1];
-    expect(apple.gain).toBe(500);
-    expect(apple.gainPct).toBeCloseTo(33.333, 3);
-    expect(apple.share).toBeCloseTo((2_000 / 42_000) * 100);
+    const v = valuate(holdingsOf([trade('a', 'buy', 10, 150, 0)]), () => ({ price: 200, change: 2 }));
+    expect(v).toMatchObject({ value: 2_000, cost: 1_500, gain: 500, today: 20 });
   });
 
-  it('counts a holding without a price yet at cost', () => {
-    const v = valuate([aapl], () => undefined);
-    expect(v.value).toBe(1_500);
-    expect(v.gain).toBe(0);
-    expect(v.today).toBe(0);
+  it('charts the value at each day’s close against the money put in', () => {
+    const trades = [trade('a', 'buy', 10, 100, 0), trade('b', 'buy', 1, 1_000, 2, 'BINANCE:BTCUSDT'), trade('c', 'sell', 5, 130, 3)];
+    const closes = new Map([
+      ['NASDAQ:AAPL', [close(0, 110), close(1, 120), close(3, 140)]],
+      ['BINANCE:BTCUSDT', [close(2, 1_100), close(3, 900)]],
+    ]);
+    const points = history(trades, closes, D0 + 4 * DAY + 1);
+    expect(points.map((p) => p.value)).toEqual([1_100, 1_200, 1_200 + 1_100, 700 + 900, 700 + 900]);
+    expect(points.map((p) => p.invested)).toEqual([1_000, 1_000, 2_000, 2_000 - 650, 1_350]);
+    expect(points[0].t).toBe(D0);
+    expect(history([], closes)).toEqual([]);
   });
 });
