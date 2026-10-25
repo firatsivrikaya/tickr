@@ -1377,7 +1377,8 @@ body.resizing-sidebar {
   gap: 6px 8px;
 }
 
-.pt-fields label {
+.pt-fields label,
+.pt-fields .pt-field {
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -1538,6 +1539,128 @@ body.resizing-sidebar {
 
 .pt-list[data-list='trades'].empty::after {
   content: 'Every purchase and sale you enter, with its date. Tap one to change it.';
+}
+
+.date-picker {
+  position: relative;
+}
+
+.date-field {
+  width: 100%;
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid var(--field-border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.date-popup {
+  position: absolute;
+  z-index: 6;
+  top: calc(100% + 4px);
+  left: 0;
+  width: 248px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 18%);
+  color: var(--text);
+}
+
+.date-popup[hidden] {
+  display: none;
+}
+
+.date-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+
+.date-head svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+.date-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+  text-align: center;
+}
+
+.date-grid span {
+  padding: 4px 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.date-grid button {
+  height: 30px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.date-grid button:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.date-grid button.other {
+  color: var(--muted);
+}
+
+.date-grid button.today {
+  border-color: var(--accent);
+}
+
+.date-grid button[aria-pressed='true'] {
+  background: var(--accent);
+  color: #fff;
+}
+
+.date-grid button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.date-today {
+  width: 100%;
+  margin-top: 6px;
+  height: 28px;
+}
+
+@media (hover: none) {
+  .date-field {
+    height: 36px;
+    font-size: 16px;
+  }
+
+  .date-popup {
+    width: min(300px, calc(100vw - 32px));
+  }
+
+  .date-grid button {
+    height: 38px;
+    font-size: 15px;
+  }
 }
 
 .pf-chart {

@@ -16,6 +16,7 @@ import {
   type Trade,
 } from '../portfolio';
 import { read, write } from '../storage';
+import { DatePicker, isoDate } from './datePicker';
 import { escapeHtml } from './html';
 import { money, qtyText, signedMoney, tone } from './money';
 import { PortfolioChart, RANGES, type Range } from './portfolioChart';
@@ -43,11 +44,7 @@ const CLOSES_MS = 30 * 60_000;
 const SUGGESTIONS = 6;
 const MAX_DAYS = 1000;
 
-const pad = (n: number) => String(n).padStart(2, '0');
-const dateInput = (t: number) => {
-  const d = new Date(t);
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-};
+const dateInput = (t: number) => isoDate(new Date(t));
 const dayText = (t: number) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 
 export class PortfolioPanel {
@@ -69,6 +66,11 @@ export class PortfolioPanel {
   private unwatch = () => {};
   private watchKey = '';
   private frame = 0;
+  private readonly date = new DatePicker({
+    label: 'Day of the trade',
+    max: () => dateInput(Date.now()),
+    onChange: () => this.renderForm(),
+  });
 
   constructor(root: HTMLElement, opts: PortfolioPanelOptions) {
     this.root = root;
@@ -99,7 +101,7 @@ export class PortfolioPanel {
         <div class="pt-fields">
           <label>Quantity<input name="qty" type="number" min="0" step="any" inputmode="decimal" autocomplete="off" /></label>
           <label>Price<input name="price" type="number" min="0" step="any" inputmode="decimal" autocomplete="off" /></label>
-          <label>Date<input name="date" type="date" /></label>
+          <div class="pt-field">Date<span class="pf-date"></span></div>
         </div>
         <p class="pt-cost"></p>
         <button class="btn primary pt-submit" type="submit"></button>
@@ -129,7 +131,8 @@ export class PortfolioPanel {
     symbol.addEventListener('blur', () => setTimeout(() => this.closeSuggestions(true), 150));
     root.addEventListener('click', (e) => this.onClick(e));
     new ResizeObserver(() => this.chart.draw()).observe(root.querySelector('.pf-canvas')!);
-    this.field('date').value = dateInput(Date.now());
+    root.querySelector('.pf-date')!.replaceWith(this.date.el);
+    this.date.value = dateInput(Date.now());
   }
 
   private get form() {
@@ -182,7 +185,7 @@ export class PortfolioPanel {
     this.side = trade?.side ?? 'buy';
     this.field('qty').value = trade ? String(trade.qty) : '';
     this.field('price').value = trade ? String(trade.price) : '';
-    this.field('date').value = dateInput(trade?.time ?? Date.now());
+    this.date.value = dateInput(trade?.time ?? Date.now());
     this.field('symbol').value = tickerOf(this.symbol);
     this.update();
   }
@@ -291,7 +294,7 @@ export class PortfolioPanel {
 
   // The day typed in: today keeps the moment it's entered, so the day's trades stay in order; another day is noon.
   private enteredTime(): number | null {
-    const value = this.field('date').value;
+    const value = this.date.value;
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
     if (!m) {
       return null;
@@ -357,7 +360,7 @@ export class PortfolioPanel {
 
   private note(symbol: string, held: Holding | undefined, trade: { qty: number; price: number; time: number } | null, tooMany: boolean, available: number) {
     const holding = held ? `You hold ${qtyText(held.qty)} @ ${price(held.cost)}.` : 'Not in your portfolio yet.';
-    if (this.field('date').value && this.enteredTime() === null) {
+    if (this.date.value && this.enteredTime() === null) {
       return 'The date can’t be in the future.';
     }
     if (!trade) {
