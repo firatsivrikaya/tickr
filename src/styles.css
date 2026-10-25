@@ -1771,7 +1771,12 @@ body.resizing-sidebar {
   display: block;
   width: 100%;
   height: 150px;
+  cursor: crosshair;
   touch-action: pan-y;
+}
+
+.pf-canvas.panning {
+  cursor: grabbing;
 }
 
 .pf-expand svg {

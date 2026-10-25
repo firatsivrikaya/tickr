@@ -120,8 +120,8 @@ export class PortfolioPanel {
         <div class="pf-chart-bar">
           <div class="search-tabs pf-ranges" role="group" aria-label="Range">${RANGES.map((r) => `<button type="button" data-range="${r}">${r}</button>`).join('')}</div>
           <div class="search-tabs pf-ranges" role="group" aria-label="Show">
-            <button type="button" data-mode="value" title="What the portfolio was worth, against the money put in">Value</button>
-            <button type="button" data-mode="gain" title="Only what it earned: value less the money put in">Gain</button>
+            <button type="button" data-mode="value" title="What your holdings were worth, against the money you invested">Value</button>
+            <button type="button" data-mode="gain" title="Only what you earned: value less the money invested">Gain</button>
             <button type="button" class="icon-btn pf-expand" data-act="expand" aria-pressed="false" aria-label="Full screen" title="Full screen (Esc to leave)">${EXPAND}</button>
           </div>
         </div>
