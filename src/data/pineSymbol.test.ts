@@ -21,6 +21,8 @@ describe('resolvePineSymbol', () => {
     expect(resolvePineSymbol('OANDA:XAUUSD')).toBe('INDEX:GOLD');
     expect(resolvePineSymbol('FX:EURUSD')).toBe('INDEX:EURUSD');
     expect(resolvePineSymbol('US100')).toBe('INDEX:NDX');
+    expect(resolvePineSymbol('KRX:KOSPI200')).toBe('INDEX:KS200');
+    expect(resolvePineSymbol('KOSPI200')).toBe('INDEX:KS200');
   });
 
   it('turns a formula into a spread of the symbols it names', () => {
@@ -31,6 +33,9 @@ describe('resolvePineSymbol', () => {
 
   it('gives null for what tickr has no data for', () => {
     expect(resolvePineSymbol('TVC:NOPE')).toBeNull();
+    expect(resolvePineSymbol('KRX:KOSPI')).toBeNull();
+    expect(resolvePineSymbol('TVC:KOSPI')).toBeNull();
+    expect(resolvePineSymbol('KOSPI')).toBeNull();
     expect(resolvePineSymbol('LSE:VOD')).toBeNull();
     expect(resolvePineSymbol('LSE:VOD/AMEX:SPY')).toBeNull();
     expect(resolvePineSymbol('')).toBeNull();

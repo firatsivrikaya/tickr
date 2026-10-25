@@ -12,6 +12,10 @@ const CRYPTO_PREFIXES = new Set(['BINANCE', 'BINANCEUS', 'COINBASE', 'BYBIT', 'O
 const US_PREFIXES = new Set(['NASDAQ', 'NYSE', 'AMEX', 'ARCA', 'NYSEARCA', 'BATS', 'OTC']);
 const QUOTES = /(USDT|USDC|FDUSD|BUSD|TUSD|BTC|ETH|BNB)(\.P)?$/;
 
+// Korea's indices by TradingView's names. KOSPI is the composite, which tickr has no data for: reading it as KOSPI
+// 200 would give a script another index's prices, and reading it as a US ticker would give it nothing real.
+const KOREA: Record<string, string | null> = { KOSPI200: 'KS200', KOSPI: null };
+
 const plain = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 function indexOf(ticker: string, broad: boolean) {
@@ -40,6 +44,10 @@ function resolveOne(name: string): string | null {
   const ticker = at < 0 ? text : text.slice(at + 1);
   if (!ticker || /[\s/*+()-]/.test(ticker)) {
     return null;
+  }
+  if (Object.hasOwn(KOREA, ticker) && (!prefix || prefix === 'KRX' || INDEX_PREFIXES.has(prefix))) {
+    const index = KOREA[ticker];
+    return index ? symbolId(INDEX_EXCHANGE, index) : null;
   }
   if (CRYPTO_PREFIXES.has(prefix)) {
     return symbolId(CRYPTO_EXCHANGE, QUOTES.test(ticker) ? ticker : ticker.replace(/USD(\.P)?$/, 'USDT$1'));
