@@ -44,6 +44,8 @@ export interface Alert {
 export interface AlertStudy {
   id: string;
   params: Record<string, number>;
+  // A script's text inputs (sessions, symbols), by key.
+  texts?: Record<string, string>;
   label: string;
   // Labels of the indicator's series, in order, for the alert's text.
   series: string[];
@@ -310,6 +312,7 @@ const SCRIPT_ID = /^script:[a-z0-9]{1,24}$/;
 const MAX_SERIES = 64;
 // Scripts can have many settings: VuManChu Cipher B has 66.
 const MAX_PARAMS = 256;
+const MAX_TEXT = 500;
 const STUDY_TEXT = /^[\w %.,()+\-\u2212/]{1,40}$/;
 
 // Fits a name from a user script into what an alert may carry, dropping characters outside STUDY_TEXT.
@@ -336,7 +339,11 @@ function isAlertStudy(value: unknown): value is AlertStudy {
     return false;
   }
   const entries = Object.entries(params);
+  const texts = s.texts === undefined ? [] : s.texts && typeof s.texts === 'object' && !Array.isArray(s.texts) ? Object.entries(s.texts) : null;
   return (
+    texts !== null &&
+    texts.length <= MAX_PARAMS &&
+    texts.every(([k, v]) => /^\w{1,24}$/.test(k) && typeof v === 'string' && v.length <= MAX_TEXT) &&
     typeof s.id === 'string' &&
     script &&
     (s.script === undefined || (Number(s.subject) >= 0 && s.target === -1)) &&

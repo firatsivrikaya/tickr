@@ -8,6 +8,8 @@ import type { SwingPoint } from './zigzag.ts';
 import * as K from './studyLib.ts';
 
 export type Params = Record<string, number>;
+// A script's text inputs (sessions, symbols, notes) by key, kept apart from the numbers every indicator computes with.
+export type Texts = Record<string, string>;
 
 export interface Input {
   key: string;
@@ -22,6 +24,8 @@ export interface Input {
   options?: string[];
   // A script input's earlier key, under which older settings were saved.
   legacyKey?: string;
+  // A text input's default; its value is kept in the indicator's texts, not its params.
+  text?: string;
 }
 
 export interface SeriesStyle {
@@ -286,7 +290,7 @@ export interface IndicatorDef {
   smoothing?: boolean;
   // The smoothing type shown at first (an index into the moving average types); none unless TradingView shows one.
   smoothingDefault?: number;
-  create(p: Params, ctx: ComputeContext): Study;
+  create(p: Params, ctx: ComputeContext, texts?: Texts): Study;
 }
 
 // Pine's color.green and color.red, and TradingView's light blue fill inside bands and channels.
@@ -1997,8 +2001,8 @@ function withCommonInputs(def: IndicatorDef): IndicatorDef {
       }
       return p.shift ? out.map((s) => ({ ...s, offset: (s.offset ?? 0) + p.shift })) : out;
     },
-    create: (p, ctx) => {
-      const inner = def.create(p, ctx);
+    create: (p, ctx, texts) => {
+      const inner = def.create(p, ctx, texts);
       const pick = def.priceSource !== undefined && p.source !== 0 ? SOURCES[p.source]?.[1] : undefined;
       const average = def.smoothing && p.maType ? averageOf(p.maType, p.maLength) : null;
       const deviation = def.smoothing && p.maType === 2 ? new K.Stdev(p.maLength) : null;
@@ -2101,6 +2105,7 @@ export interface IndicatorInstance {
   hue?: number;
   // Computed on this longer timeframe instead of the chart's.
   timeframe?: Interval;
+  texts?: Texts;
   // Its pane's height as a share of the chart's, once dragged to a size.
   size?: number;
 }

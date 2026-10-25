@@ -7,7 +7,16 @@ import { compile } from './index';
 
 // What crosses between the chart and the script worker. Bars travel as flat arrays of six numbers each.
 export type HostRequest =
-  | { type: 'create'; key: number; source: string; id: string; params: Record<string, number>; intervalMs: number; zone: ExchangeZone }
+  | {
+      type: 'create';
+      key: number;
+      source: string;
+      id: string;
+      params: Record<string, number>;
+      texts?: Record<string, string>;
+      intervalMs: number;
+      zone: ExchangeZone;
+    }
   | { type: 'begin'; key: number; bars: Float64Array }
   | { type: 'commit'; key: number; bar: number[] }
   | { type: 'tip'; key: number; bar: number[] }
@@ -77,7 +86,7 @@ export class ScriptHost {
         zone: msg.zone,
         intrabars: (tf: string) => intrabars.get(tf) ?? null,
       };
-      this.studies.set(msg.key, { runner: new StudyRunner(def, msg.params, ctx), markers: 0, intrabars });
+      this.studies.set(msg.key, { runner: new StudyRunner(def, msg.params, ctx, msg.texts), markers: 0, intrabars });
       return null;
     }
     if (msg.type === 'dispose') {

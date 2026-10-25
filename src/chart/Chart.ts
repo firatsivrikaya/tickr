@@ -7,6 +7,7 @@ import {
   type IndicatorDef,
   type IndicatorInstance,
   type Params,
+  type Texts,
 } from '../indicators/registry';
 import { shiftHue } from '../indicators/hue';
 import { onTimeframe, supportsTimeframe } from '../indicators/timeframe';
@@ -786,11 +787,11 @@ export class Chart {
       const tf = inst.timeframe && supportsTimeframe(base) && intervalMs(inst.timeframe) > this.context.intervalMs ? inst.timeframe : '';
       const def = tf ? onTimeframe(base, tf) : base;
       const params = paramsOf(def, inst.params);
-      const key = `${inst.uid}:${def.revision ?? 0}:${tf}:${JSON.stringify(params)}`;
+      const key = `${inst.uid}:${def.revision ?? 0}:${tf}:${JSON.stringify(params)}:${JSON.stringify(inst.texts ?? {})}`;
       let active = existing.get(key);
       existing.delete(key);
       if (!active) {
-        active = { key, uid: inst.uid, inst, runner: this.runnerFor(def, params) };
+        active = { key, uid: inst.uid, inst, runner: this.runnerFor(def, params, inst.texts) };
         if (inst.hue) {
           for (const s of active.runner.series) {
             s.color = shiftHue(s.color, inst.hue);
@@ -818,7 +819,7 @@ export class Chart {
   }
 
   // Pine scripts run in a worker, so a heavy one can't stall the chart; built-in indicators are cheap enough here.
-  private runnerFor(def: IndicatorDef, params: Params) {
+  private runnerFor(def: IndicatorDef, params: Params, texts?: Texts) {
     const context = { ...this.context, intrabars: this.readIntrabars };
     if (def.source && workersAvailable()) {
       const runner: WorkerRunner = new WorkerRunner(def, params, context, (full) => {
@@ -829,7 +830,7 @@ export class Chart {
         if (full) {
           this.callbacks.onStudiesReady?.();
         }
-      });
+      }, undefined, texts);
       for (const tf of def.intrabars ?? []) {
         const bars = this.intrabars.get(tf);
         if (bars) {
@@ -838,7 +839,7 @@ export class Chart {
       }
       return runner;
     }
-    return new StudyRunner(def, params, context);
+    return new StudyRunner(def, params, context, texts);
   }
 
   // Bars of a shorter timeframe for the scripts that request them, which start over on them.

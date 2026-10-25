@@ -1,6 +1,6 @@
 import type { Candle } from '../data/types';
 import type { HostRequest, StudyOutput } from '../pine/scriptHost';
-import { seriesOf, type ComputeContext, type IndicatorDef, type Marker, type Params, type Ray, type ScriptDrawings, type StrategyReport } from './registry';
+import { seriesOf, type ComputeContext, type IndicatorDef, type Marker, type Params, type Ray, type Texts, type ScriptDrawings, type StrategyReport } from './registry';
 import type { RunnerSeries } from './runner';
 
 export interface ScriptChannel {
@@ -59,7 +59,14 @@ export class WorkerRunner {
   private readonly stop: () => void;
   private readonly onUpdate: (full: boolean) => void;
 
-  constructor(def: IndicatorDef, params: Params, ctx: ComputeContext, onUpdate: (full: boolean) => void, channel = workerChannel()) {
+  constructor(
+    def: IndicatorDef,
+    params: Params,
+    ctx: ComputeContext,
+    onUpdate: (full: boolean) => void,
+    channel = workerChannel(),
+    texts?: Texts,
+  ) {
     this.def = def;
     this.params = params;
     this.onUpdate = onUpdate;
@@ -73,6 +80,7 @@ export class WorkerRunner {
       source: def.source ?? '',
       id: def.id,
       params,
+      ...(texts ? { texts } : {}),
       intervalMs: ctx.intervalMs,
       zone: ctx.zone ?? 'utc',
     });

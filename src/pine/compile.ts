@@ -242,6 +242,11 @@ const LOWER_SECURITY_PARAMS = ['symbol', 'timeframe', 'expression', 'ignore_inva
 const SECURITY_PARAMS = ['symbol', 'timeframe', 'expression', 'gaps', 'lookahead', 'ignore_invalid_symbol', 'currency', 'calc_bars_count'];
 // The chart's own symbol is the empty string (syminfo.tickerid); heikinashi() of it marks its Heikin Ashi candles.
 const HEIKIN_ASHI = 'heikinashi:';
+// "show_asia" as "Show asia", "nyam" as "Nyam".
+const variableLabel = (name: string) => {
+  const words = name.replace(/_+/g, ' ').trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
 const HEIKIN_ASHI_PRICES = new Set(['open', 'high', 'low', 'close', 'hl2', 'hlc3', 'ohlc4']);
 
 const FOLDABLE = /^(math\.(?!random|sum)|color\.|str\.|nz$|na$|int$|float$|bool$)/;
@@ -2304,8 +2309,9 @@ class Compiler {
     const spec: InputSpec = {
       key: seen > 1 ? `${base.slice(0, 21)}_${seen}` : base,
       legacyKey: `i${k}`,
-      // Like TradingView, an input without a title is named after the variable it is assigned to.
-      label: this.constString(at('title'), variable || `Input ${k + 1}`),
+      // Like TradingView, an input without a title is named after the variable it is assigned to. So is one whose title
+      // is empty, which TradingView shows beside the others on its inline row, where tickr lists each on its own.
+      label: title || (variable ? variableLabel(variable) : `Input ${k + 1}`),
       type,
       default: fallback,
     };
@@ -2333,7 +2339,7 @@ class Compiler {
     if (type === 'source') {
       return () => rt.source(rt.inputs[k] as string);
     }
-    if ((type === 'color' || type === 'string') && !options) {
+    if (type === 'color' && !options) {
       return this.konst(fallback);
     }
     const read: Fn = () => rt.inputs[k];

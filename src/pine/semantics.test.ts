@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { detectLicence } from './licence.ts';
 import { defaultParams, paramsOf, seriesOf } from '../indicators/registry.ts';
+import { StudyRunner } from '../indicators/runner.ts';
 import { compile, type PineStudy } from './index.ts';
 import { SOURCE_NAMES } from './runtime.ts';
 import { closes, ctx, errorsOf, expectStreamingMatches, randomCandles, run, script, series } from './testkit.ts';
@@ -247,6 +248,26 @@ tint = input.color(color.red, "Colour")
 x = useHigh ? high : src
 plot(mode == "sum" ? math.sum(x, len) : ta.highest(x, len), color=tint)
 `;
+
+  it('offer text inputs as text, kept apart from the numbers, on every run of the script', () => {
+    const def = script(`${V5}name = input.string("ab", "Name")
+sess = input.session("0930-1600", "Session")
+plot(str.length(name) + str.length(sess) / 100)
+plot(request.security(syminfo.tickerid, "D", str.length(name)))`).def('text');
+    expect(def.inputs).toEqual([
+      { key: 'Name', legacyKey: 'i0', label: 'Name', value: 0, text: 'ab' },
+      { key: 'Session', legacyKey: 'i1', label: 'Session', value: 0, text: '0930-1600' },
+    ]);
+    const daily = randomCandles(60).map((c, i) => ({ ...c, time: i * 3_600_000 }));
+    const values = (texts?: Record<string, string>) => {
+      const runner = new StudyRunner(def, {}, { ...ctx, intervalMs: 3_600_000 }, texts);
+      runner.reset(daily);
+      return runner.series.map((s) => s.values.at(-1));
+    };
+    expect(values()).toEqual([2.09, 2]);
+    expect(values({ Name: 'abcd', Session: '0800-1700' })).toEqual([4.09, 4]);
+    expect(values({ i0: 'abc' })).toEqual([3.09, 3]);
+  });
 
   it('offer a timeframe as a menu of timeframes, with the default in it', () => {
     const def = script(`${V5}tf = input.timeframe("1D", "Limit")\nplot(timeframe.in_seconds(tf))`).def('tf');

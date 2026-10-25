@@ -1,5 +1,5 @@
 import type { Candle } from '../data/types.ts';
-import type { ComputeContext, IndicatorDef, Input, Params, ScriptDrawings, Study, StudyBar } from '../indicators/registry.ts';
+import type { ComputeContext, IndicatorDef, Input, Params, ScriptDrawings, Study, StudyBar, Texts } from '../indicators/registry.ts';
 import { build, type InputSpec, type Program } from './compile.ts';
 import { PineSyntaxError } from './lexer.ts';
 import { detectLicence } from './licence.ts';
@@ -95,7 +95,7 @@ export function compile(source: string): { ok: true; script: CompiledScript } | 
 
 const LEGEND_VALUES = 4;
 
-const editable = (i: InputSpec) => i.options !== undefined || (i.type !== 'color' && i.type !== 'string');
+const editable = (i: InputSpec) => i.options !== undefined || i.type !== 'color';
 
 function numericInput(i: InputSpec): Input {
   return { ...inputFor(i), legacyKey: i.legacyKey };
@@ -109,6 +109,9 @@ function inputFor(i: InputSpec): Input {
   }
   if (i.type === 'bool') {
     return { key: i.key, label: i.label, value: i.default ? 1 : 0, min: 0, max: 1, step: 1, toggle: true };
+  }
+  if (i.type === 'string') {
+    return { key: i.key, label: i.label, value: 0, text: String(i.default) };
   }
   if (i.type === 'source') {
     const value = Math.max(0, SOURCE_NAMES.indexOf(i.default as never));
@@ -128,7 +131,10 @@ function inputFor(i: InputSpec): Input {
   return input;
 }
 
-function inputValue(i: InputSpec, p: Params): unknown {
+function inputValue(i: InputSpec, p: Params, texts?: Texts): unknown {
+  if (i.type === 'string' && !i.options) {
+    return texts?.[i.key] ?? texts?.[i.legacyKey] ?? i.default;
+  }
   const raw = p[i.key] ?? p[i.legacyKey];
   if (!editable(i) || raw === undefined || Number.isNaN(raw)) {
     return i.default;
@@ -194,7 +200,7 @@ function indicatorDef(id: string, script: ReturnType<typeof parse>, program: Pro
       return [short, ...values.slice(0, LEGEND_VALUES), ...(values.length > LEGEND_VALUES ? ['…'] : [])].join(' ');
     },
     series: seriesFor(program, runtime),
-    create: (p, ctx) => createStudy(script, program, p, ctx),
+    create: (p, ctx, texts) => createStudy(script, program, p, ctx, texts),
   };
   if (program.levels.length) {
     def.levels = program.levels.slice();
@@ -223,14 +229,10 @@ const asError = (e: unknown): PineError =>
     : { line: 1, column: 1, message: e instanceof Error ? e.message : String(e) };
 
 // One run of the compiled script over a series of bars. A strategy trades only on the chart's own run.
-function instance(script: ReturnType<typeof parse>, meta: Program, p: Params, ctx: ComputeContext, trades = false) {
+function instance(script: ReturnType<typeof parse>, inputs: unknown[], ctx: ComputeContext, trades = false) {
   const rt = new Runtime(ctx);
   const program = build(script, rt);
-  rt.setup(
-    meta.inputs.map((i) => inputValue(i, p)),
-    program.series.length,
-    program.history,
-  );
+  rt.setup(inputs, program.series.length, program.history);
   rt.secured = new Array<unknown>(program.securities).fill(NA);
   if (trades && program.strategy) {
     rt.broker = new Broker(program.strategy);
@@ -268,8 +270,8 @@ function instance(script: ReturnType<typeof parse>, meta: Program, p: Params, ct
 // A run on a higher timeframe, fed bars it builds from the chart's. As on TradingView's history, a value shows once
 // its bar has closed (on the chart bar that closes it, where that is known), so nothing repaints; with lookahead the
 // developing bar's value shows, which is what `expression[1]` with lookahead relies on.
-function higherTimeframe(script: ReturnType<typeof parse>, meta: Program, p: Params, ctx: ComputeContext, frame: Timeframe) {
-  const run = instance(script, meta, p, { ...ctx, intervalMs: frame.ms });
+function higherTimeframe(script: ReturnType<typeof parse>, inputs: unknown[], ctx: ComputeContext, frame: Timeframe) {
+  const run = instance(script, inputs, { ...ctx, intervalMs: frame.ms });
   let bucket = NaN;
   let forming: Candle | null = null;
   let confirmed: unknown[] = run.rt.secured.slice();
@@ -319,8 +321,15 @@ function higherTimeframe(script: ReturnType<typeof parse>, meta: Program, p: Par
 
 // A run on a shorter timeframe, over the bars the chart fetched for it. Each chart bar reads the values its own
 // intrabars gave, in order; closed intrabars run once, and a forming last one is previewed like the chart's tip.
-function lowerTimeframe(script: ReturnType<typeof parse>, meta: Program, p: Params, ctx: ComputeContext, key: string, symbol: string, frame: Timeframe) {
-  const run = instance(script, meta, p, { ...ctx, intervalMs: frame.ms });
+function lowerTimeframe(
+  script: ReturnType<typeof parse>,
+  inputs: unknown[],
+  ctx: ComputeContext,
+  key: string,
+  symbol: string,
+  frame: Timeframe,
+) {
+  const run = instance(script, inputs, { ...ctx, intervalMs: frame.ms });
   run.rt.intrabarRun = true;
   run.rt.symbol = symbol;
   const chart = parseTimeframe(timeframePeriod(ctx.intervalMs))!;
@@ -375,8 +384,15 @@ function barEnd(frame: Timeframe, time: number) {
 // A run over another symbol's bars, which the chart fetched for it. As with a higher timeframe, a chart bar reads the
 // value of the other symbol's latest bar to have closed by its own close, so history doesn't repaint; with lookahead
 // it reads the bar its start falls in, and with gaps only the chart bar that bar closes on gets a value.
-function otherSymbol(script: ReturnType<typeof parse>, meta: Program, p: Params, ctx: ComputeContext, symbol: string, key: string, frame: Timeframe) {
-  const run = instance(script, meta, p, { ...ctx, intervalMs: frame.ms });
+function otherSymbol(
+  script: ReturnType<typeof parse>,
+  inputs: unknown[],
+  ctx: ComputeContext,
+  symbol: string,
+  key: string,
+  frame: Timeframe,
+) {
+  const run = instance(script, inputs, { ...ctx, intervalMs: frame.ms });
   run.rt.symbol = symbol;
   const chart = parseTimeframe(timeframePeriod(ctx.intervalMs))!;
   let done = 0;
@@ -420,8 +436,15 @@ function otherSymbol(script: ReturnType<typeof parse>, meta: Program, p: Params,
   };
 }
 
-function createStudy(script: ReturnType<typeof parse>, meta: Program, p: Params, ctx: ComputeContext): PineStudy {
-  const main = instance(script, meta, p, ctx, true);
+function createStudy(
+  script: ReturnType<typeof parse>,
+  meta: Program,
+  p: Params,
+  ctx: ComputeContext,
+  texts?: Texts,
+): PineStudy {
+  const inputs = meta.inputs.map((i) => inputValue(i, p, texts));
+  const main = instance(script, inputs, ctx, true);
   const { rt, program } = main;
   const higher = new Map<string, ReturnType<typeof higherTimeframe> | null>();
   let step = 0;
@@ -429,7 +452,7 @@ function createStudy(script: ReturnType<typeof parse>, meta: Program, p: Params,
     let read = higher.get(tf);
     if (read === undefined) {
       const frame = parseTimeframe(tf);
-      read = frame && frame.ms > ctx.intervalMs ? higherTimeframe(script, meta, p, ctx, frame) : null;
+      read = frame && frame.ms > ctx.intervalMs ? higherTimeframe(script, inputs, ctx, frame) : null;
       higher.set(tf, read);
     }
     return read ? read(call, lookahead, step, rt.bar, rt.commit) : NA;
@@ -440,7 +463,7 @@ function createStudy(script: ReturnType<typeof parse>, meta: Program, p: Params,
     let read = lower.get(key);
     if (read === undefined) {
       const frame = parseTimeframe(tf);
-      read = frame && frame.ms < ctx.intervalMs ? lowerTimeframe(script, meta, p, ctx, key, symbol, frame) : null;
+      read = frame && frame.ms < ctx.intervalMs ? lowerTimeframe(script, inputs, ctx, key, symbol, frame) : null;
       lower.set(key, read);
     }
     return read ? read(call, step, rt.bar, rt.commit).slice() : [];
@@ -452,7 +475,7 @@ function createStudy(script: ReturnType<typeof parse>, meta: Program, p: Params,
     let read = others.get(key);
     if (read === undefined) {
       const frame = tf === '' ? chartFrame : parseTimeframe(tf);
-      read = frame ? otherSymbol(script, meta, p, ctx, symbol, key, frame) : null;
+      read = frame ? otherSymbol(script, inputs, ctx, symbol, key, frame) : null;
       others.set(key, read);
     }
     return read ? read(call, lookahead, gaps, step, rt.bar, rt.commit) : NA;

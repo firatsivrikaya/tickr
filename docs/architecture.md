@@ -403,7 +403,10 @@ writes the new source byte for byte under the header, for the usual checks and a
 
 **Script settings** are saved under keys made from each input's title (or its variable), so an update that adds or
 reorders inputs leaves saved values on the right ones. Settings saved under the earlier positional keys (`i0`, `i1`…)
-still apply through `paramsOf`. Existing alerts keep running the exact source they were created with, stored by hash on
+still apply through `paramsOf`. Text inputs (`input.string`, `input.session`, `input.symbol`, `input.text_area`) are
+kept apart from the numbers every indicator computes with, in the instance's `texts`, which reach `create` (and a study
+alert) alongside its params; the engine works the input values out once and hands them to every run of the script.
+Existing alerts keep running the exact source they were created with, stored by hash on
 the server, until they are recreated.
 
 ### Server (`server/`)

@@ -19,7 +19,7 @@ export interface StudyAlertsOptions {
 const SEED_BARS = 1000;
 
 const streamKey = (a: Alert, s: AlertStudy) => `${a.symbol}|${s.interval}|${s.hours === 'regular' ? 'rth' : 'all'}`;
-const studyKey = (s: AlertStudy) => `${s.id}|${s.script ?? ''}|${JSON.stringify(s.params)}`;
+const studyKey = (s: AlertStudy) => `${s.id}|${s.script ?? ''}|${JSON.stringify(s.params)}|${JSON.stringify(s.texts ?? {})}`;
 const builtIn = (s: AlertStudy) => indicatorById(s.id);
 
 // One indicator instance on a stream: its streaming state plus the values of the last two closed bars and of the
@@ -156,7 +156,7 @@ class Stream {
       if (!def || this.instances.has(key)) {
         continue;
       }
-      const inst: Instance = { study: def.create(s.params, ctx), closed: [], prevClosed: [], tip: [], prevTip: [] };
+      const inst: Instance = { study: def.create(s.params, ctx, s.texts), closed: [], prevClosed: [], tip: [], prevTip: [] };
       for (let i = 0; i < candles.length - 1; i++) {
         inst.prevClosed = inst.closed;
         inst.closed = inst.study.step(candles[i], true).values.slice();

@@ -120,8 +120,6 @@ Not started and not yet prioritised.
   quotes and bars history all reject `feed=overnight`), so the chart can't draw bars for 8 pm to 4 am. Bars sampled
   from that price every few seconds would miss highs, lows and volume, so this waits for a source with real history.
 
-- **Text, session and other string inputs editable:** they're fixed at the script's default (ICT Killzones' hours).
-  Settings hold numbers only, alerts included, so this means text params end to end. Timeframe inputs are menus.
 - **Optional server password** (`TICKR_PASSWORD`, a session cookie per browser): designed, not built, while remote
   access is tailnet-only.
 

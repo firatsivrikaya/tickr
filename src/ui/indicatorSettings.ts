@@ -38,9 +38,13 @@ export function toHex(color: string) {
   return `#${rgb.slice(1, 4).map((v) => Number(v).toString(16).padStart(2, '0')).join('')}`;
 }
 
-export function inputField(i: Input, value: number) {
+export function inputField(i: Input, value: number, text?: string) {
   const label = `<span>${escapeHtml(i.label)}</span>`;
   const key = escapeHtml(i.key);
+  if (i.text !== undefined) {
+    const shown = escapeHtml(text ?? i.text);
+    return `<label class="is-field">${label}<input type="text" data-text="${key}" value="${shown}" spellcheck="false" autocomplete="off" /></label>`;
+  }
   if (i.toggle) {
     return `<label class="is-field is-toggle">${label}<input type="checkbox" data-param="${key}"${value ? ' checked' : ''} /></label>`;
   }
@@ -136,6 +140,18 @@ export class IndicatorSettings {
         return;
       }
       draft.timeframe = el.value || undefined;
+    } else if (el.dataset.text !== undefined) {
+      if (!committed) {
+        return;
+      }
+      const key = el.dataset.text;
+      const texts = { ...draft.texts };
+      if (el.value === def.inputs.find((i) => i.key === key)?.text) {
+        delete texts[key];
+      } else {
+        texts[key] = el.value;
+      }
+      draft.texts = Object.keys(texts).length ? texts : undefined;
     } else if (param !== undefined) {
       if (!committed) {
         return;
@@ -211,7 +227,15 @@ export class IndicatorSettings {
     if (!this.draft || !def) {
       return;
     }
-    this.draft = { ...this.draft, params: defaultParams(def), styles: undefined, levels: undefined, fills: undefined, timeframe: undefined };
+    this.draft = {
+      ...this.draft,
+      params: defaultParams(def),
+      styles: undefined,
+      levels: undefined,
+      fills: undefined,
+      timeframe: undefined,
+      texts: undefined,
+    };
     this.apply(structuredClone(this.draft));
     this.render();
   }
@@ -242,7 +266,7 @@ export class IndicatorSettings {
     }
 
     if (this.tab === 'inputs') {
-      this.body.innerHTML = this.timeframeField(def, draft.timeframe) + def.inputs.map((i) => inputField(i, params[i.key])).join('');
+      this.body.innerHTML = this.timeframeField(def, draft.timeframe) + def.inputs.map((i) => inputField(i, params[i.key], draft.texts?.[i.key])).join('');
       return;
     }
 

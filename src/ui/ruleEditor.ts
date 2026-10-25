@@ -166,7 +166,7 @@ export class RuleEditor {
     if (all) {
       q<HTMLSelectElement>('[data-field=id]').value = d.id;
       // An offset only moves lines on a chart; a rule reads the latest bar either way.
-      q('.rule-inputs').innerHTML = def.inputs.filter((i) => i.key !== 'shift').map((i) => inputField(i, d.params[i.key])).join('');
+      q('.rule-inputs').innerHTML = def.inputs.filter((i) => i.key !== 'shift' && i.text === undefined).map((i) => inputField(i, d.params[i.key])).join('');
     }
     const plots = plotsOf(def, d.params);
     const choice = (key: string, label: string, on: string) => `<option value="${key}"${key === on ? ' selected' : ''}>${escapeHtml(label)}</option>`;

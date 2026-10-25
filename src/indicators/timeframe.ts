@@ -20,8 +20,8 @@ export function onTimeframe(def: IndicatorDef, interval: Interval): IndicatorDef
     ...def,
     label: (p) => `${def.label(p)} · ${intervalLabel(interval)}`,
     alerts: undefined,
-    create: (params, ctx) => {
-      const inner = def.create(params, { ...ctx, intervalMs: intervalMs(interval), lastBar: undefined });
+    create: (params, ctx, texts) => {
+      const inner = def.create(params, { ...ctx, intervalMs: intervalMs(interval), lastBar: undefined }, texts);
       if (intervalMs(interval) <= ctx.intervalMs) {
         return inner;
       }

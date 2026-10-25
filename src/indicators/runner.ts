@@ -5,6 +5,7 @@ import {
   type IndicatorDef,
   type Marker,
   type Params,
+  type Texts,
   type Ray,
   type SeriesStyle,
   type Study,
@@ -37,18 +38,16 @@ export class StudyRunner {
   readonly def: IndicatorDef;
   readonly params: Params;
   private readonly ctx: ComputeContext;
+  private readonly texts: Texts | undefined;
 
-  constructor(
-    def: IndicatorDef,
-    params: Params,
-    ctx: ComputeContext,
-  ) {
+  constructor(def: IndicatorDef, params: Params, ctx: ComputeContext, texts?: Texts) {
     this.def = def;
     this.params = params;
+    this.texts = texts;
     this.ctx = { ...ctx, lastBar: this.last };
     this.series = seriesOf(def, params).map((s) => ({ ...s, values: [] }));
     this.out = this.series;
-    this.study = def.create(params, this.ctx);
+    this.study = def.create(params, this.ctx, texts);
   }
 
   get pending() {
@@ -75,7 +74,7 @@ export class StudyRunner {
   // Starts over on `candles`, which may keep growing until advance() finishes; until then nothing is shown.
   begin(candles: Candle[]) {
     this.source = candles;
-    this.study = this.def.create(this.params, this.ctx);
+    this.study = this.def.create(this.params, this.ctx, this.texts);
     for (const s of this.series) {
       s.values = [];
       s.colors = undefined;

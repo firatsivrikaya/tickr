@@ -1236,6 +1236,7 @@ function indicatorMenu(pane: Pane, uid: string): MenuItem[] {
           fills: undefined,
           hidden: false,
           size: undefined,
+          texts: undefined,
         })),
     },
     ...studyAlertItems(pane, inst),
@@ -1263,6 +1264,7 @@ function studyDraft(pane: Pane, inst: IndicatorInstance): AlertStudy | null {
   return {
     id: def.id,
     params,
+    ...(inst.texts ? { texts: inst.texts } : {}),
     label: timeframe ? `${def.label(params)} · ${intervalLabel(timeframe)}` : def.label(params),
     series,
     subject: def.overlay ? -1 : 0,
