@@ -36,6 +36,7 @@ interface RowElements {
   values: HTMLSpanElement;
   toggle: HTMLButtonElement;
   key: string;
+  shown: LegendText[];
 }
 
 export class Legend {
@@ -44,7 +45,7 @@ export class Legend {
   private readonly stack: HTMLDivElement;
   private readonly fold: HTMLButtonElement;
   private readonly rows = new Map<string, RowElements>();
-  private headerKey = '';
+  private readonly headerParts: { values: HTMLElement; shown: LegendText[] };
   private focused: string | null = null;
   private foldKey = '';
   private inspecting = false;
@@ -61,6 +62,7 @@ export class Legend {
     this.root.className = 'legend';
     this.header = document.createElement('div');
     this.header.className = 'lg-header';
+    this.headerParts = { values: this.header, shown: [] };
     this.stack = document.createElement('div');
     this.stack.className = 'lg-stack';
     this.fold = document.createElement('button');
@@ -90,12 +92,7 @@ export class Legend {
   }
 
   setHeader(parts: LegendText[]) {
-    const key = parts.map((p) => p.text + p.color).join('|');
-    if (key === this.headerKey) {
-      return;
-    }
-    this.headerKey = key;
-    this.header.replaceChildren(...parts.map(span));
+    setValues(this.headerParts, parts);
   }
 
   // While the crosshair is out, a phone's legend shows overlays' values; otherwise just their names.
@@ -129,21 +126,23 @@ export class Legend {
       if (els.el.parentElement !== parent) {
         parent.appendChild(els.el);
       }
-      els.el.style.top = row.top === undefined ? '' : `${row.top}px`;
-      const key = `${row.label}|${row.hidden}|${row.values.map((v) => v.text + v.color).join('|')}`;
-      if (key === els.key) {
-        continue;
+      const top = row.top === undefined ? '' : `${row.top}px`;
+      if (els.el.style.top !== top) {
+        els.el.style.top = top;
       }
-      els.key = key;
-      els.label.textContent = row.label;
-      els.el.setAttribute('aria-label', `${row.label}${row.hidden ? ', hidden' : ''}`);
-      els.el.classList.toggle('hidden', row.hidden);
-      els.toggle.innerHTML = icon(row.hidden ? 'hidden' : 'toggle');
-      els.toggle.title = row.hidden ? 'Show' : 'Hide';
-      els.values.replaceChildren(...(row.hidden ? [] : row.values.map(span)));
-      for (const b of els.el.querySelectorAll<HTMLButtonElement>('[data-act]')) {
-        b.hidden = !!row.actions && !row.actions.includes(b.dataset.act as LegendAction);
+      const key = `${row.label}|${row.hidden}|${row.actions?.join(',')}`;
+      if (key !== els.key) {
+        els.key = key;
+        els.label.textContent = row.label;
+        els.el.setAttribute('aria-label', `${row.label}${row.hidden ? ', hidden' : ''}`);
+        els.el.classList.toggle('hidden', row.hidden);
+        els.toggle.innerHTML = icon(row.hidden ? 'hidden' : 'toggle');
+        els.toggle.title = row.hidden ? 'Show' : 'Hide';
+        for (const b of els.el.querySelectorAll<HTMLButtonElement>('[data-act]')) {
+          b.hidden = !!row.actions && !row.actions.includes(b.dataset.act as LegendAction);
+        }
       }
+      setValues(els, row.hidden ? [] : row.values);
     }
     for (const [uid, els] of this.rows) {
       if (seen.has(uid)) {
@@ -224,10 +223,29 @@ export class Legend {
       values: el.querySelector('.lg-values')!,
       toggle: el.querySelector('[data-act=toggle]')!,
       key: '',
+      shown: [],
     };
     this.rows.set(uid, els);
     return els;
   }
+}
+
+// Values change on nearly every crosshair move, so their spans are kept and only their text and colour rewritten.
+function setValues(els: { values: HTMLElement; shown: LegendText[] }, parts: LegendText[]) {
+  if (parts.length !== els.shown.length) {
+    els.values.replaceChildren(...parts.map(span));
+  } else {
+    for (let i = 0; i < parts.length; i++) {
+      const s = els.values.children[i] as HTMLElement;
+      if (parts[i].text !== els.shown[i].text) {
+        s.textContent = parts[i].text;
+      }
+      if (parts[i].color !== els.shown[i].color) {
+        s.style.color = parts[i].color;
+      }
+    }
+  }
+  els.shown = parts;
 }
 
 function span(part: LegendText) {
