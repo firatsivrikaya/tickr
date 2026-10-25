@@ -1,5 +1,4 @@
 import type { IndexStatus, WireIndexCandle } from '../shared/indices.ts';
-import type { BistDaily } from './bist.ts';
 import type { WireBar, WireQuote } from '../shared/stocks.ts';
 import { isPerpIndex, PERP_PROFILE, type HyperliquidStream } from '../src/data/hyperliquid.ts';
 import { INDICES, indexEtf, indexFred } from '../src/data/indices.ts';
@@ -18,7 +17,6 @@ import { HubPrices, type PriceListener, type PriceSource } from './prices.ts';
 import { PerpHistory } from './perpHistory.ts';
 
 const FLUSH_MS = 100;
-const BIST_PREFIX = 'bist:';
 const FRED_URL = 'https://fred.stlouisfed.org/graph/fredgraph.csv?id=';
 // FRED publishes a series once a day; an hour old is fresh enough, and a stale copy beats none when it is down.
 const FRED_TTL = 60 * 60_000;
@@ -95,18 +93,23 @@ export function parseFred(csv: string): WireBar[] {
   return out;
 }
 
-// Daily series by name: FRED's, and Borsa Istanbul's ("bist:XU100") through BistDaily.
+// A source of daily series other than FRED, named by a prefix: "bist:XU100", "cboe:VIX", "ecb:DXY".
+export interface DailySource {
+  bars(series: string): Promise<WireBar[]>;
+}
+
+// Daily series by name: FRED's, and the other sources' by their prefix.
 export class FredRates {
   private readonly cache = new Map<string, { at: number; bars: WireBar[] }>();
   private readonly pending = new Map<string, Promise<WireBar[]>>();
   private readonly fetchFn: typeof fetch;
   private readonly now: () => number;
-  private readonly bist: Pick<BistDaily, 'bars'> | null;
+  private readonly sources: Record<string, DailySource>;
 
-  constructor(fetchFn: typeof fetch = (u, i) => fetch(u, i), now = () => Date.now(), bist: Pick<BistDaily, 'bars'> | null = null) {
+  constructor(fetchFn: typeof fetch = (u, i) => fetch(u, i), now = () => Date.now(), sources: Record<string, DailySource> = {}) {
     this.fetchFn = fetchFn;
     this.now = now;
-    this.bist = bist;
+    this.sources = sources;
   }
 
   async bars(series: string): Promise<WireBar[]> {
@@ -130,11 +133,13 @@ export class FredRates {
   }
 
   private async load(series: string) {
-    if (series.startsWith(BIST_PREFIX)) {
-      if (!this.bist) {
+    const colon = series.indexOf(':');
+    if (colon >= 0) {
+      const source = Object.hasOwn(this.sources, series.slice(0, colon)) ? this.sources[series.slice(0, colon)] : null;
+      if (!source) {
         throw new HttpError(404, 'Unknown series');
       }
-      const bars = await this.bist.bars(series.slice(BIST_PREFIX.length));
+      const bars = await source.bars(series.slice(colon + 1));
       this.cache.set(series, { at: this.now(), bars });
       return bars;
     }

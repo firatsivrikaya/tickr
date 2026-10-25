@@ -319,6 +319,8 @@ appends the bars it completed, and the forming one is previewed without changing
 | Indices, commodities, forex | `indexFeed.ts`, `hyperliquid.ts`, `indexClient.ts` | Hyperliquid perpetuals through the server, with FRED daily history before them | Server SSE (one upstream connection for every tab and for alerts) |
 | Rates and macro | `fred.ts` | FRED, daily or monthly | Re-checked on FRED's publication schedule |
 | BIST 100 (lira, dollars) | `fred.ts`, `server/bist.ts` | Borsa Istanbul's daily index file and İş Yatırım's history, kept in `data/bist.json` | Daily, through the same path as FRED's series (`bist:XU100`) |
+| VIX | `fred.ts`, `server/cboe.ts` | Cboe's daily history and delayed quote | Daily, the same path (`cboe:VIX`) |
+| DXY, USD/KRW | `fred.ts`, `server/ecb.ts` | ECB reference rates (DXY by ICE's formula) | Daily, the same path (`ecb:DXY`) |
 | Formulas (`BTCUSDT/ETHUSDT`, `GOLD*2-SILVER`) | `spread.ts`, `spreadFormula.ts` | Other symbols through the composite feed | Combined from the legs' live bars |
 
 **Resampling** (`resample.ts`). A `FeedProfile` gives each provider's native intervals, calendar, time zone and page
@@ -417,7 +419,7 @@ plugin (`vite.config.ts`).
 | Route | Module | Purpose |
 |---|---|---|
 | `/api/us/*` (bars, stream, search, screener, news, actions, calendar, status, keys) | `api.ts`, `alpaca.ts`, `hub.ts`, `barFeeds.ts`, `keysApi.ts` | Alpaca proxy with paging, caching and request sharing. The hub streams up to the plan's limit and polls the rest |
-| `/api/index/*` | `indices.ts`, `perpHistory.ts` | Hyperliquid history paced to its rate limit (1,200 weight a minute); FRED series cached and served stale when FRED is down |
+| `/api/index/*` | `indices.ts`, `perpHistory.ts` | Hyperliquid history paced to its rate limit (1,200 weight a minute); FRED, Cboe and ECB series cached and served stale when the source is down |
 | `/api/stream` | `app.ts`, `http.ts` | The one SSE stream per tab |
 | `/api/alerts*`, `/api/scripts/*` | `alertsApi.ts`, `alertService.ts`, `scripts.ts` | Alert storage and evaluation; script sources by hash, kept while an alert uses them |
 | `/api/list-alerts` | `listAlerts.ts` | Watchlist-wide alerts, checked on closed bars |

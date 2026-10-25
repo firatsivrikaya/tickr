@@ -17,6 +17,8 @@ Checked against the live sources on 2026-10-23.
 | Dow, Russell 2000 | All | January 2016 | Drawn from the DIA and IWM ETFs, scaled by 100 and 10, so they follow the ETF (fees, dividends, tracking) rather than the index to the point. |
 | BIST 100, in lira and in dollars | 1D | 2016, closes only until the days tickr has seen; from then on Borsa Istanbul's own bars | Borsa Istanbul publishes only the latest day's index values for free (live and delayed feeds are licensed); İş Yatırım's public data page gives the closes and the dollar rate back to 2016. No intraday or live BIST: no free source without an account has it. |
 | US economic series (CPI, unemployment, M2…) | 1D or 1M | Decades | FRED; monthly series chart on monthly bars only. |
+| VIX | 1D | 1990 | Cboe's official daily bars, published after each session; the session under way is Cboe's 15-minute delayed quote, refreshed hourly. No intraday bars. |
+| DXY, USD/KRW | 1D | 1999 | Worked out from the ECB's reference rates, one fixing a day at 14:15 Frankfurt time, so closes only, and DXY is ICE's formula rather than ICE's own index (within ~0.1 of its close). Hyperliquid has delisted its DXY, VIX and won perps, and no free source has them live. |
 | Open interest, long/short ratios (crypto) | All | The last 30 days | Binance keeps these statistics for 30 days. |
 | Footprint charts | Intraday | Up to 5,000 bars, built from up to 150 pages of trades | Each bar is rebuilt from individual trades (1,000 per request); deeper history would cost hundreds of requests. Binance only, since no free source gives US trades at that detail. |
 
@@ -46,7 +48,7 @@ than fail. They're the reason some things load in the background:
   stop at 500. Settled history is cached for an hour, so revisiting a chart is free.
 - **Binance:** 6,000 weight a minute (spot) and 2,400 (perps), far more than a chart needs. Binance blocks the US
   and many cloud providers (HTTP 451), so crypto charts need a connection from elsewhere.
-- **FRED:** no key; series are cached for an hour and served stale while FRED is down.
+- **FRED, Cboe, ECB:** no key; series are cached for an hour and served stale while the source is down.
 
 ## Features
 

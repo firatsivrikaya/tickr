@@ -34,7 +34,8 @@ describe('index symbols', () => {
     expect(tickers('jp225')).toEqual(['N225']);
     expect(tickers('russell')).toEqual(['RUT']);
     expect(tickers('US')).toEqual([
-      ...['NDX', 'SPX', 'DJI', 'RUT', 'WTI', 'EURUSD', 'GBPUSD', 'USDJPY', 'US02Y', 'US10Y', 'US30Y'],
+      ...['NDX', 'SPX', 'DJI', 'RUT', 'DXY', 'WTI', 'EURUSD', 'GBPUSD', 'USDJPY', 'USDKRW', 'US02Y', 'US10Y'],
+      'US30Y',
       ...['USCPI', 'USUR', 'USM2', 'T10Y2Y', 'USDBROAD'],
     ]);
     expect(tickers('spx500')).toEqual(['SPX']);
@@ -51,6 +52,8 @@ describe('index symbols', () => {
     expect(tickers('eurusd')).toEqual(['EURUSD']);
     expect(tickers('yen')).toEqual(['USDJPY']);
     expect(tickers('kospi')).toEqual(['KS200']);
+    expect(tickers('won')).toEqual(['USDKRW']);
+    expect(tickers('korea')).toEqual(['KS200', 'USDKRW']);
     expect(tickers('us10y')).toEqual(['US10Y', 'T10Y2Y']);
     expect(tickers('treasury')).toEqual(['US02Y', 'US10Y', 'US30Y', 'T10Y2Y']);
     expect(tickers('btc.d')).toEqual(['BTCD']);
@@ -69,11 +72,14 @@ describe('index symbols', () => {
     expect(tickers('cpi')).toEqual(['USCPI']);
     expect(tickers('inflation')).toEqual(['USCPI']);
     expect(tickers('vix')).toEqual(['VIX']);
-    expect(tickers('dxy')).toEqual(['USDBROAD']);
+    expect(tickers('dxy')).toEqual(['DXY']);
+    expect(tickers('usdx')).toEqual(['DXY']);
     const cpi = searchIndices('cpi')[0];
     expect(cpi.name).toBe('US consumer price index (CPI-U) · monthly, FRED');
     expect(cpi.note).toBe('Monthly, FRED');
-    expect(searchIndices('vix')[0].note).toBe('Daily, FRED');
+    expect(searchIndices('fedfunds')[0].note).toBe('Daily, FRED');
+    expect(searchIndices('vix')[0].note).toBe('Daily, Cboe');
+    expect(searchIndices('dxy')[0].name).toBe('US Dollar Index · daily, ECB rates');
   });
 
   it('keep time like the market behind them', () => {

@@ -58,7 +58,7 @@ Agreed next steps, in order. Tick them off here as they land.
 - [x] **Hull MA:** TradingView truncates the fractional lengths (`int()`, not `round()`, matches its built-in exactly, per [72s' Adaptive HMA](https://www.tradingview.com/script/ls42zPSE-72s-Adaptive-Hull-Moving-Average/)), as tickr's `Hma` does.
 - [x] **Pine:** `matrix.*` (eigen for symmetric matrices only), and libraries: a saved `library()` script is what `import` resolves to by name, and is carried in the importing script's source to the worker and the server. tickr never fetches a library.
 
-- [ ] **Mobile** (an iPhone-sized screen, 2026-10-22: the price scale takes ~20% of the width, two oscillator panes
+- [x] **Mobile** (an iPhone-sized screen, 2026-10-22: the price scale takes ~20% of the width, two oscillator panes
   ~40% of the height, desktop font sizes, ~2 days of hourly bars in view):
   - [x] Thinner indicator panes below 600 px wide (13% of the height each, at most 110 px, from 20% and 160 px):
     two oscillators take ~26% of an iPhone's chart instead of ~40%. The price scale's padding is 12 px there.
@@ -97,6 +97,9 @@ Agreed next steps, in order. Tick them off here as they land.
   quantity and average cost, in the Trade tab next to paper trading. Live value, gain, today's change and allocation, and a Holding line at the average
   cost on the chart. Kept with the settings, so sync and backups carry it. No purchase dates or lots: a broker's
   average cost is what the gain needs, and lots can follow if tax views are wanted.
+- [x] **VIX, DXY and USD/KRW** (2026-10-25), daily, as Hyperliquid delisted its perps for them: VIX from Cboe's own
+  bars since 1990 and its delayed quote; DXY by ICE's formula and USD/KRW from the ECB's reference rates since 1999.
+  KOSPI 200 in dollars is the spread `KS200*1000/USDKRW`. No free source has KOSPI composite, KOSDAQ or TOPIX.
 
 ## Parked
 
@@ -119,6 +122,12 @@ Not started and not yet prioritised.
 - **Overnight bars:** Alpaca's free overnight feed serves only the latest trade (checked 2026-10-20: its trades,
   quotes and bars history all reject `feed=overnight`), so the chart can't draw bars for 8 pm to 4 am. Bars sampled
   from that price every few seconds would miss highs, lows and volume, so this waits for a source with real history.
+
+- **Binance backup on OKX:** when Binance refuses (a region block) or its stream is down for ~30 s, spot candles,
+  watchlist prices and server alerts switch to OKX's matching USDT pair under the same `BINANCE:` symbol, tagged
+  "via OKX", and switch back once Binance answers. Its bars are never saved into the Binance cache. Order book,
+  footprint, liquidations, funding, the screener and TOTAL2/BTC.D/OTHERS stay Binance-only. OKX blocks US
+  addresses too; Coinbase or Kraken would be the US choice.
 
 - **Optional server password** (`TICKR_PASSWORD`, a session cookie per browser): designed, not built, while remote
   access is tailnet-only.

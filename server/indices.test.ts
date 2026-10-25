@@ -127,6 +127,16 @@ describe('FRED daily rates', () => {
     await expect(new FredRates(fetchFn as unknown as typeof fetch).bars('DGS10')).rejects.toThrow('FRED: 503');
   });
 
+  it('hand a prefixed series to its source, and refuse a prefix no source has', async () => {
+    const bars = [{ t: 0, o: 1, h: 1, l: 1, c: 1, v: 0 }];
+    const cboe = { bars: vi.fn(async () => bars) };
+    const rates = new FredRates((async () => new Response(FRED_CSV)) as unknown as typeof fetch, () => 0, { cboe });
+    expect(await rates.bars('cboe:VIX')).toBe(bars);
+    expect(cboe.bars).toHaveBeenCalledWith('VIX');
+    await expect(rates.bars('ecb:DXY')).rejects.toThrow('Unknown series');
+    await expect(rates.bars('constructor:X')).rejects.toThrow('Unknown series');
+  });
+
   it('serve known series only, up to an end time', async () => {
     const fetchFn = async () => new Response(FRED_CSV);
     const api = createIndexApi(fetchFn as unknown as typeof fetch);

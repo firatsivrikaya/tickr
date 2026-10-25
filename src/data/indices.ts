@@ -18,8 +18,9 @@ export interface IndexInfo {
   // The Hyperliquid perpetual that tracks it, as "dex:COIN".
   perp?: string;
   etf?: { symbol: string; scale: number };
-  // A daily series for the history before the perp, or for everything when there is no perp: FRED's, or Borsa
-  // Istanbul's ("bist:XU100").
+  // A daily series for the history before the perp, or for everything when there is no perp: FRED's, or another
+  // source's by its prefix: Borsa Istanbul's ("bist:XU100"), Cboe's ("cboe:VIX"), or one from the ECB's rates
+  // ("ecb:DXY").
   fred?: string;
   // FRED publishes it once a month, so it charts on monthly bars and up.
   monthly?: boolean;
@@ -74,6 +75,15 @@ export const INDICES: readonly IndexInfo[] = [
   { ticker: 'RUT', alias: 'US2000', name: 'Russell 2000', kind: 'index', etf: { symbol: 'ARCA:IWM', scale: 10 } },
   { ...perp('index', 'N225', 'Nikkei 225', 'xyz:JP225', undefined, 'JP225'), fred: 'NIKKEI225' },
   perp('index', 'KS200', 'KOSPI 200', 'xyz:KR200', ['kospi', 'korea'], 'KR200'),
+  { ticker: 'VIX', alias: 'VIX', name: 'Cboe Volatility Index', kind: 'index', fred: 'cboe:VIX', keywords: ['volatility', 'fear'] },
+  {
+    ticker: 'DXY',
+    alias: 'DXY',
+    name: 'US Dollar Index',
+    kind: 'forex',
+    fred: 'ecb:DXY',
+    keywords: ['dollar', 'dolar', 'usdx'],
+  },
   { ...perp('commodity', 'BRENT', 'Brent crude oil', 'xyz:BRENTOIL', ['ukoil', 'oil', 'petrol', 'crude']), fred: 'DCOILBRENTEU' },
   { ...perp('commodity', 'WTI', 'WTI crude oil', 'xyz:CL', ['usoil', 'oil', 'petrol', 'crude']), fred: 'DCOILWTICO' },
   { ...perp('commodity', 'HEATOIL', 'Heating oil', 'xyz:HO', ['diesel', 'ulsd']), fred: 'DHOILNYH' },
@@ -86,6 +96,14 @@ export const INDICES: readonly IndexInfo[] = [
   { ...perp('forex', 'EURUSD', 'Euro / US dollar', 'xyz:EUR', ['eur', 'euro', 'fx', 'forex']), fred: 'DEXUSEU' },
   { ...perp('forex', 'GBPUSD', 'British pound / US dollar', 'xyz:GBP', ['gbp', 'cable', 'sterling', 'fx', 'forex']), fred: 'DEXUSUK' },
   { ...perp('forex', 'USDJPY', 'US dollar / Japanese yen', 'xyz:JPY', ['jpy', 'yen', 'fx', 'forex']), fred: 'DEXJPUS' },
+  {
+    ticker: 'USDKRW',
+    alias: 'USDKRW',
+    name: 'US dollar / South Korean won',
+    kind: 'forex',
+    fred: 'ecb:USDKRW',
+    keywords: ['krw', 'won', 'korea', 'fx', 'forex'],
+  },
   rate(2, 'US02Y', 'para:2Y', 'DGS2'),
   rate(10, 'US10Y', 'para:10Y', 'DGS10', ['tnx']),
   rate(30, 'US30Y', 'para:30Y', 'DGS30'),
@@ -97,8 +115,7 @@ export const INDICES: readonly IndexInfo[] = [
   economy('FEDFUNDS', 'Effective federal funds rate, %', 'DFF', ['fed', 'interest', 'faiz']),
   economy('USM2', 'US M2 money supply, $B', 'M2SL', ['m2', 'money', 'liquidity'], true),
   economy('T10Y2Y', 'US 10-year minus 2-year Treasury spread, %', 'T10Y2Y', ['spread', 'curve', 'inversion']),
-  economy('VIX', 'CBOE Volatility Index', 'VIXCLS', ['volatility', 'fear']),
-  economy('USDBROAD', 'US dollar index, broad trade-weighted', 'DTWEXBGS', ['dxy', 'dollar', 'usd', 'dolar']),
+  economy('USDBROAD', 'US dollar index, broad trade-weighted', 'DTWEXBGS', ['dollar', 'dolar']),
 ];
 
 export function indexInfo(id: string) {
@@ -140,7 +157,8 @@ export const indexHours = (id: string): MarketHours | undefined => {
 };
 
 // How each stand-in gets its numbers, said briefly next to its name.
-const dailySource = (i: IndexInfo) => (i.fred?.startsWith('bist:') ? 'Borsa Istanbul' : 'FRED');
+const DAILY_SOURCES: Record<string, string> = { bist: 'Borsa Istanbul', cboe: 'Cboe', ecb: 'ECB rates' };
+const dailySource = (i: IndexInfo) => DAILY_SOURCES[i.fred?.split(':')[0] ?? ''] ?? 'FRED';
 
 export const indexNote = (i: IndexInfo) =>
   i.perp ? 'Perp proxy' : i.etf ? 'ETF-based' : i.monthly ? 'Monthly, FRED' : `Daily, ${dailySource(i)}`;
