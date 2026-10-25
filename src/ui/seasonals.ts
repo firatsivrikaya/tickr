@@ -4,6 +4,7 @@ import { escapeHtml } from './html';
 const DAY = 86_400_000;
 const PAGE = 1000;
 const MAX_PAGES = 3;
+const KEEP_MS = 10 * 60_000;
 const YEARS = 8;
 // The chart's shape on a wide screen; on a narrow one it is drawn at its own width so its labels stay readable.
 const W = 760;
@@ -53,6 +54,7 @@ export class SeasonalsDialog {
   private readonly hiddenBy = new Map<string, Set<number>>();
   private hidden = new Set<number>();
   private request = 0;
+  private readonly kept = new Map<string, { at: number; candles: Promise<Candle[]> }>();
   private width = W;
 
   constructor(feed: Pick<DataFeed, 'fetchCandles'>) {
@@ -120,16 +122,14 @@ export class SeasonalsDialog {
     }
   }
 
-  private async history(symbol: string) {
-    let candles: Candle[] = [];
-    for (let page = 0; page < MAX_PAGES; page++) {
-      const endTime = candles.length ? candles[0].time - 1 : undefined;
-      const older = await this.feed.fetchCandles(symbol, '1d', { limit: PAGE, endTime });
-      candles = [...older.filter((c) => !candles.length || c.time < candles[0].time), ...candles];
-      if (older.length < PAGE) {
-        break;
-      }
+  private history(symbol: string) {
+    const kept = this.kept.get(symbol);
+    if (kept && Date.now() - kept.at < KEEP_MS) {
+      return kept.candles;
     }
+    const candles = this.feed.fetchCandles(symbol, '1d', { limit: MAX_PAGES * PAGE });
+    this.kept.set(symbol, { at: Date.now(), candles });
+    candles.catch(() => this.kept.delete(symbol));
     return candles;
   }
 
