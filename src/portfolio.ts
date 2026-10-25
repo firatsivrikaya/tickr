@@ -93,26 +93,57 @@ export const saveTrades = (trades: Trade[]) => write(KEY, trades);
 
 const byTime = (a: Trade, b: Trade) => a.time - b.time;
 
-// Purchases average into the cost; a sale lowers the quantity at the same average, and selling everything closes
-// the position. A sale of more than is held sells what is.
-export function holdingsOf(trades: Trade[]): Holding[] {
-  const held = new Map<string, Holding>();
+// Below this, a quantity left by a sale is float dust from fractional shares rather than a holding.
+const DUST = 1e-9;
+
+// Trades replayed in date order as lots, first in, first out, as US brokers count them: a sale closes the oldest
+// shares first, so what's left keeps the cost of the newest purchases. Gives what's held, at the average cost of its
+// remaining lots, and each sale's realised gain or loss against the lots it closed. A sale of more than is held sells
+// what is.
+function replay(trades: Trade[]) {
+  const lots = new Map<string, { qty: number; price: number }[]>();
+  const realised = new Map<string, number>();
   for (const t of [...trades].sort(byTime)) {
-    const h = held.get(t.symbol);
+    let open = lots.get(t.symbol);
+    if (!open) {
+      open = [];
+      lots.set(t.symbol, open);
+    }
     if (t.side === 'buy') {
-      const qty = (h?.qty ?? 0) + t.qty;
-      held.set(t.symbol, { symbol: t.symbol, qty, cost: h ? (h.qty * h.cost + t.qty * t.price) / qty : t.price });
-    } else if (h) {
-      const left = Number((h.qty - t.qty).toPrecision(12));
-      if (left > 0) {
-        held.set(t.symbol, { ...h, qty: left });
-      } else {
-        held.delete(t.symbol);
+      open.push({ qty: t.qty, price: t.price });
+      continue;
+    }
+    let left = t.qty;
+    let sold = 0;
+    let cost = 0;
+    while (left > DUST && open.length) {
+      const lot = open[0];
+      const take = Math.min(left, lot.qty);
+      sold += take;
+      cost += take * lot.price;
+      lot.qty -= take;
+      left -= take;
+      if (lot.qty <= DUST) {
+        open.shift();
       }
     }
+    realised.set(t.id, sold * t.price - cost);
   }
-  return [...held.values()];
+  const holdings: Holding[] = [];
+  for (const [symbol, open] of lots) {
+    const qty = open.reduce((n, l) => n + l.qty, 0);
+    if (qty > DUST) {
+      const cost = open.reduce((n, l) => n + l.qty * l.price, 0) / qty;
+      holdings.push({ symbol, qty: Number(qty.toPrecision(12)), cost });
+    }
+  }
+  return { holdings, realised };
 }
+
+export const holdingsOf = (trades: Trade[]): Holding[] => replay(trades).holdings;
+
+// Each sale's realised gain or loss, by trade id.
+export const realisedOf = (trades: Trade[]) => replay(trades).realised;
 
 // How much of a symbol is held just before `time`, leaving out one trade (the one being edited).
 export function heldBefore(trades: Trade[], symbol: string, time: number, except?: string) {

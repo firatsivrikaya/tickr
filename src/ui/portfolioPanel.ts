@@ -8,6 +8,7 @@ import {
   holdingsOf,
   newTradeId,
   putTrade,
+  realisedOf,
   removeSymbol,
   removeTrade,
   valuate,
@@ -267,6 +268,7 @@ export class PortfolioPanel {
   // Newest first, under a heading per day.
   private renderTrades(trades: Trade[]) {
     const list = this.root.querySelector<HTMLUListElement>('[data-list=trades]')!;
+    const realised = realisedOf(trades);
     this.root.querySelector('[data-section=trades] .pt-count')!.textContent = trades.length ? String(trades.length) : '';
     let day = '';
     list.innerHTML = [...trades]
@@ -280,7 +282,9 @@ export class PortfolioPanel {
           `<li data-trade="${escapeHtml(t.id)}"${this.editing?.id === t.id ? ' class="active"' : ''}>` +
           `<span class="pt-main"><strong>${escapeHtml(tickerOf(t.symbol))} <span class="pf-side ${t.side}">${t.side === 'buy' ? 'Bought' : 'Sold'}</span></strong>` +
           `<small>${qtyText(t.qty)} × ${price(t.price)}</small></span>` +
-          `<span class="pf-value"><span>${money(t.qty * t.price)}</span></span></li>`
+          `<span class="pf-value"><span>${money(t.qty * t.price)}</span>` +
+          (t.side === 'sell' ? `<small class="${tone(realised.get(t.id) ?? 0)}">${signedMoney(realised.get(t.id) ?? 0)}</small>` : '') +
+          `</span></li>`
         );
       })
       .join('');
@@ -483,8 +487,10 @@ export class PortfolioPanel {
       return `You held ${qtyText(available)} then, so you can’t sell more than that.`;
     }
     if (this.side === 'sell') {
-      const cost = held?.cost ?? trade.price;
-      return `Proceeds ${money(trade.qty * trade.price)} · ${signedMoney(trade.qty * (trade.price - cost))} on cost`;
+      // Against the oldest shares held then, as the sale will be booked.
+      const others = this.opts.trades().filter((t) => t.id !== this.editing?.id);
+      const gain = realisedOf([...others, { id: '', symbol, side: 'sell', ...trade }]).get('') ?? 0;
+      return `Proceeds ${money(trade.qty * trade.price)} · ${signedMoney(gain)} realised`;
     }
     const after = holdingsOf([
       ...(held ? [{ id: 'held', symbol, side: 'buy' as const, qty: held.qty, price: held.cost, time: 0 }] : []),

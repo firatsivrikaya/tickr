@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Candle } from './data/types';
-import { heldBefore, history, holdingsOf, loadTrades, putTrade, removeTrade, valuate, type Trade } from './portfolio';
+import { heldBefore, history, holdingsOf, loadTrades, putTrade, realisedOf, removeTrade, valuate, type Trade } from './portfolio';
 
 const DAY = 86_400_000;
 const D0 = Date.UTC(2026, 9, 1);
@@ -27,11 +27,25 @@ afterEach(() => vi.unstubAllGlobals());
 describe('portfolio', () => {
   it('works out holdings from trades in date order, whatever order they were entered in', () => {
     const trades = [trade('c', 'sell', 15, 200, 5), trade('a', 'buy', 10, 150, 0), trade('b', 'buy', 30, 190, 2)];
-    expect(holdingsOf(trades)).toEqual([{ symbol: 'NASDAQ:AAPL', qty: 25, cost: 180 }]);
+    // First in, first out: the sale closes all 10 bought at 150 and 5 of those at 190.
+    expect(holdingsOf(trades)).toEqual([{ symbol: 'NASDAQ:AAPL', qty: 25, cost: 190 }]);
     expect(holdingsOf([...trades, trade('d', 'sell', 99, 210, 6)])).toEqual([]);
     expect(holdingsOf([trade('x', 'sell', 1, 10, 0)])).toEqual([]);
     expect(heldBefore(trades, 'NASDAQ:AAPL', D0 + 3 * DAY)).toBe(40);
     expect(heldBefore(trades, 'NASDAQ:AAPL', D0 + 3 * DAY, 'b')).toBe(10);
+  });
+
+  it("closes the oldest shares first and books each sale's gain, as a broker does", () => {
+    // Bloom Energy as a broker recorded it: two lots on 8 Oct, one on 15 Oct, a sale that day reported at −322.87.
+    const be = (id: string, side: Trade['side'], qty: number, price: number, day: number) => trade(id, side, qty, price, day, 'NYSE:BE');
+    const trades = [be('a', 'buy', 2, 271.73, 7), be('b', 'buy', 5, 271.4, 7), be('c', 'buy', 7, 224.47, 14), be('d', 'sell', 7, 225.37, 14), be('e', 'buy', 3, 193.8, 22)];
+    const [h] = holdingsOf(trades);
+    expect(h.qty).toBe(10);
+    expect(h.cost).toBeCloseTo(215.27, 2);
+    expect(realisedOf(trades).get('d')).toBeCloseTo(-322.87, 2);
+    // Fractional leftovers a broker sweeps away close the position rather than lingering as dust.
+    const dust = [trade('x', 'buy', 127.165, 25, 0), trade('y', 'sell', 127.164999, 25, 1), trade('z', 'sell', 0.000001, 25, 2)];
+    expect(holdingsOf(dust)).toEqual([]);
   });
 
   it('edits and deletes trades by id', () => {
