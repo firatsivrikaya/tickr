@@ -90,6 +90,9 @@ export async function perpCandles(
 interface Channel {
   subscription: object;
   handlers: Set<(data: unknown) => void>;
+  // The latest message, handed to anyone joining a channel already open: Hyperliquid sends its snapshot only on
+  // subscribe, and a quiet market may not send another for minutes.
+  last?: unknown;
 }
 
 // One WebSocket to Hyperliquid shared by everyone who wants index data in this process: every tab on the server,
@@ -154,6 +157,9 @@ export class HyperliquidStream {
     }
     const joined = channel;
     joined.handlers.add(handler);
+    if (joined.last !== undefined) {
+      handler(joined.last);
+    }
     this.connect();
     let left = false;
     return () => {
@@ -235,7 +241,12 @@ export class HyperliquidStream {
     const { channel, data } = msg;
     const key =
       channel === 'candle' ? `candle:${data?.s}:${data?.i}` : channel === 'activeAssetCtx' ? `ctx:${data?.coin}` : '';
-    for (const handler of this.channels.get(key)?.handlers ?? []) {
+    const joined = this.channels.get(key);
+    if (!joined) {
+      return;
+    }
+    joined.last = data;
+    for (const handler of joined.handlers) {
       handler(data);
     }
   }

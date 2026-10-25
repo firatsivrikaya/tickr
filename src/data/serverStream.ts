@@ -3,6 +3,11 @@ import type { ConnectionState } from './types';
 type Kind = 'chart' | 'watch' | 'index';
 type Handler = (data: never) => void;
 
+// Price events, with the interests whose symbols they carry. Each symbol's latest price is kept for whoever starts
+// listening while it already streams: the stream doesn't reconnect for them, and a quiet market may not send another
+// price for minutes.
+const QUOTE_EVENTS: Record<string, Kind[]> = { quotes: ['watch', 'chart'], 'index-quotes': ['index'] };
+
 // One EventSource per tab to tickr's own server, carrying alerts, stock trades and quotes, and index data together.
 // Browsers allow six connections per site over HTTP/1.1, so a stream per feature starved a second tab. Interests are
 // reference-counted; when they change the stream reconnects with the new set after a short batching delay.
@@ -16,6 +21,7 @@ export class ServerStream {
     index: new Map<string, number>(),
   };
   private readonly handlers = new Map<string, Set<Handler>>();
+  private readonly latest = new Map<string, Map<string, { s: string }>>();
   private readonly states = new Set<(s: ConnectionState) => void>();
   private source: EventSource | null = null;
   private query = '';
@@ -87,6 +93,15 @@ export class ServerStream {
       this.source?.addEventListener(event, this.dispatch);
     }
     set.add(handler);
+    const known = this.latest.get(event);
+    if (known?.size) {
+      const quotes = [...known.values()];
+      queueMicrotask(() => {
+        if (set.has(handler)) {
+          handler(quotes as never);
+        }
+      });
+    }
     return () => set.delete(handler);
   }
 
@@ -98,10 +113,38 @@ export class ServerStream {
 
   private readonly dispatch = (e: Event) => {
     const data = JSON.parse((e as MessageEvent<string>).data) as never;
+    if (QUOTE_EVENTS[e.type] && Array.isArray(data)) {
+      this.remember(e.type, data);
+    }
     for (const handler of this.handlers.get(e.type) ?? []) {
       handler(data);
     }
   };
+
+  private remember(event: string, quotes: { s?: unknown }[]) {
+    let known = this.latest.get(event);
+    if (!known) {
+      known = new Map();
+      this.latest.set(event, known);
+    }
+    for (const q of quotes) {
+      if (typeof q?.s === 'string') {
+        known.set(q.s, q as { s: string });
+      }
+    }
+  }
+
+  // A symbol no longer streamed would go stale, so its price is forgotten with it.
+  private forget() {
+    for (const [event, known] of this.latest) {
+      const kinds = QUOTE_EVENTS[event];
+      for (const s of known.keys()) {
+        if (!kinds.some((kind) => this.counts[kind].has(s))) {
+          known.delete(s);
+        }
+      }
+    }
+  }
 
   private schedule() {
     clearTimeout(this.timer);
@@ -126,6 +169,7 @@ export class ServerStream {
       }
     }
     const query = params.toString();
+    this.forget();
     if (query === this.query) {
       return;
     }

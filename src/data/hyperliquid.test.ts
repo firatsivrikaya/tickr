@@ -99,6 +99,18 @@ describe('HyperliquidStream', () => {
     expect(ws.readyState).toBe(3);
   });
 
+  it('hands someone joining an open channel its latest price at once', () => {
+    const stream = fakeStream();
+    stream.quotes('KS200', () => {});
+    const ws = FakeSocket.all[0];
+    ws.open();
+    ws.emit('activeAssetCtx', { coin: 'xyz:KR200', ctx: { midPx: '863.6', prevDayPx: '856.75' } });
+    const late = vi.fn();
+    stream.quotes('KS200', late);
+    expect(late).toHaveBeenCalledWith({ s: 'KS200', p: 863.6, pc: 856.75 });
+    expect(subs(ws)).toHaveLength(1);
+  });
+
   it('reconnects with backoff and restores its channels', () => {
     const stream = fakeStream();
     const states: string[] = [];

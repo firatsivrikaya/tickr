@@ -71,6 +71,26 @@ describe('ServerStream', () => {
     expect(late).toHaveBeenCalledWith([{ s: 'AAPL' }]);
   });
 
+  it("gives a late listener each streamed symbol's latest price, and forgets symbols no longer streamed", async () => {
+    const chart = stream.want('index', ['KS200']);
+    stream.on('index-quotes', () => {});
+    vi.advanceTimersByTime(20);
+    open()[0].emit('index-quotes', [{ s: 'KS200', p: 863.6 }]);
+    const watch = stream.want('index', ['KS200']);
+    const late = vi.fn();
+    stream.on('index-quotes', late);
+    await Promise.resolve();
+    expect(late).toHaveBeenCalledWith([{ s: 'KS200', p: 863.6 }]);
+    expect(FakeSource.all).toHaveLength(1);
+    chart();
+    watch();
+    vi.advanceTimersByTime(20);
+    const after = vi.fn();
+    stream.on('index-quotes', after);
+    await Promise.resolve();
+    expect(after).not.toHaveBeenCalled();
+  });
+
   it('does not report "connecting" when switching symbols on an open stream', () => {
     const states: ConnectionState[] = [];
     stream.onState((s) => states.push(s));
