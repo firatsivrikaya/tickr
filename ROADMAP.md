@@ -136,6 +136,10 @@ Not started and not yet prioritised.
 
 Small follow-ups found along the way.
 
-- **Ranked S/R (Zeiierman)** takes ~2 s for 20,000 bars in the script worker; it was asked for, so it stays.
+- **Ranked S/R (Zeiierman)** takes ~1.85 s for 20,000 bars in the script worker (from 2.2 s; profiled 2026-10-25),
+  off the main thread, so the chart stays responsive. It makes ~3,000 calls a bar (60 zones, each re-scored and its
+  boxes restyled); colours, drawing constants and setter arguments are now reused, and what remains is spread across
+  the interpreter's per-call cost. Compiling scripts to JavaScript instead of interpreting them is the real fix, a
+  large change.
 - **Idle Binance connection:** the shared connection closes after a minute with no streams, which can still make
   Chrome log "Ping received after close" once. It only happens with no chart or watchlist on crypto.

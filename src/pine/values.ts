@@ -46,12 +46,29 @@ export const rgba = (r: number, g: number, b: number, a = 255) => `#${hex(r)}${h
 // Pine transparency runs 0 (opaque) to 100 (invisible).
 export const alphaOf = (transp: number) => (Number.isNaN(transp) ? 255 : ((100 - Math.max(0, Math.min(100, transp))) / 100) * 255);
 
+// Scripts set the same few colours on every bar, often thousands of times a bar, so each result is kept. A script
+// computing colours from data can make endless ones; the cache then starts over rather than grow.
+const tinted = new Map<string, string>();
+const MAX_TINTED = 4096;
+
 export function withTransparency(c: unknown, transp: number): unknown {
-  const p = parseColor(c);
-  if (!p) {
+  if (typeof c !== 'string') {
     return c;
   }
-  return rgba(p[0], p[1], p[2], alphaOf(transp));
+  const key = `${c}|${transp}`;
+  let out = tinted.get(key);
+  if (out === undefined) {
+    const p = parseColor(c);
+    if (!p) {
+      return c;
+    }
+    out = rgba(p[0], p[1], p[2], alphaOf(transp));
+    if (tinted.size >= MAX_TINTED) {
+      tinted.clear();
+    }
+    tinted.set(key, out);
+  }
+  return out;
 }
 
 export function gradient(value: number, lo: number, hi: number, from: unknown, to: unknown): unknown {

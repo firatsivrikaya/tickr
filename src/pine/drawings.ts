@@ -53,25 +53,46 @@ const fail = (message: string): never => {
 };
 
 const color = (v: unknown) => (typeof v === 'string' && v[0] === '#' ? v : null);
-const suffix = <T extends string>(v: unknown, prefix: string, allowed: readonly T[], fallback: T): T => {
-  const s = typeof v === 'string' && v.startsWith(prefix) ? v.slice(prefix.length) : '';
-  return (allowed as readonly string[]).includes(s) ? (s as T) : fallback;
-};
+// A reader of Pine constants such as "text.align_center", giving "center", or null when the value isn't one of
+// `allowed`. Each value is looked up once and kept, as setters read the same few on every bar.
+function constants<T extends string>(prefix: string, allowed: readonly T[]) {
+  const known = new Map<string, T | null>();
+  return (v: unknown): T | null => {
+    if (typeof v !== 'string') {
+      return null;
+    }
+    let out = known.get(v);
+    if (out === undefined) {
+      const s = v.startsWith(prefix) ? v.slice(prefix.length) : '';
+      out = (allowed as readonly string[]).includes(s) ? (s as T) : null;
+      if (known.size < 64) {
+        known.set(v, out);
+      }
+    }
+    return out;
+  };
+}
+
 const xloc = (v: unknown) => (v === 'xloc.bar_time' ? 'time' : 'bar');
-const extend = (v: unknown) => suffix(v, 'extend.', ['none', 'left', 'right', 'both'] as const, 'none');
-const lineStyle = (v: unknown) =>
-  suffix(v, 'line.style_', ['solid', 'dashed', 'dotted', 'arrow_left', 'arrow_right', 'arrow_both'] as const, 'solid');
-const size = (v: unknown) => suffix(v, 'size.', ['auto', 'tiny', 'small', 'normal', 'large', 'huge'] as const, 'normal');
-const align = (v: unknown, fallback: 'left' | 'center' | 'right' = 'center') =>
-  suffix(v, 'text.align_', ['left', 'center', 'right'] as const, fallback);
-const valign = (v: unknown) => suffix(v, 'text.align_', ['top', 'center', 'bottom'] as const, 'center');
+const extendOf = constants('extend.', ['none', 'left', 'right', 'both'] as const);
+const extend = (v: unknown) => extendOf(v) ?? 'none';
+const lineStyleOf = constants('line.style_', ['solid', 'dashed', 'dotted', 'arrow_left', 'arrow_right', 'arrow_both'] as const);
+const lineStyle = (v: unknown) => lineStyleOf(v) ?? 'solid';
+const sizeOf = constants('size.', ['auto', 'tiny', 'small', 'normal', 'large', 'huge'] as const);
+const size = (v: unknown) => sizeOf(v) ?? 'normal';
+const alignOf = constants('text.align_', ['left', 'center', 'right'] as const);
+const align = (v: unknown, fallback: 'left' | 'center' | 'right' = 'center') => alignOf(v) ?? fallback;
+const valignOf = constants('text.align_', ['top', 'center', 'bottom'] as const);
+const valign = (v: unknown) => valignOf(v) ?? 'center';
 const LABEL_STYLES = [
   'none', 'xcross', 'cross', 'triangleup', 'triangledown', 'flag', 'circle', 'arrowup', 'arrowdown', 'label_up',
   'label_down', 'label_left', 'label_right', 'label_lower_left', 'label_lower_right', 'label_upper_left',
   'label_upper_right', 'label_center', 'square', 'diamond', 'text_outline',
 ] as const;
-const labelStyle = (v: unknown) => suffix(v, 'label.style_', LABEL_STYLES, 'label_down');
-const yloc = (v: unknown) => suffix(v, 'yloc.', ['price', 'abovebar', 'belowbar'] as const, 'price');
+const labelStyleOf = constants('label.style_', LABEL_STYLES);
+const labelStyle = (v: unknown) => labelStyleOf(v) ?? 'label_down';
+const ylocOf = constants('yloc.', ['price', 'abovebar', 'belowbar'] as const);
+const yloc = (v: unknown) => ylocOf(v) ?? 'price';
 
 const isPoint = (v: unknown): v is PineObject => v instanceof PineObject && v.type === 'chart.point';
 // Where a chart.point sits on the x axis an object uses: its time with xloc.bar_time, its bar index otherwise.
@@ -114,12 +135,17 @@ function remove(rt: Runtime, kind: Kind, v: unknown) {
   return NA;
 }
 
-// A setter `name(id, value…)` writing the given fields of the shape.
+// A setter `name(id, value…)` writing the given fields of the shape. Scripts call setters thousands of times a bar,
+// so the values go through one reused array; no setter keeps it.
 function setter<K extends Kind>(kind: K, params: string[], write: (s: Shape[K], a: unknown[]) => void): Builtin {
+  const values = new Array<unknown>(params.length);
   return fn(['id', ...params], (a) => {
     const d = of(a[0], kind);
     if (d) {
-      write(d.mutate(), a.slice(1));
+      for (let k = 0; k < values.length; k++) {
+        values[k] = a[k + 1];
+      }
+      write(d.mutate(), values);
     }
     return NA;
   });
@@ -312,7 +338,8 @@ const POSITIONS = [
   'top_left', 'top_center', 'top_right', 'middle_left', 'middle_center', 'middle_right', 'bottom_left', 'bottom_center',
   'bottom_right',
 ] as const;
-const position = (v: unknown) => suffix(v, 'position.', POSITIONS, 'top_right');
+const positionOf = constants('position.', POSITIONS);
+const position = (v: unknown) => positionOf(v) ?? 'top_right';
 
 const tableOf = (v: unknown) => (isNa(v) ? null : v instanceof PineTable ? v : fail('Expected a table'));
 
