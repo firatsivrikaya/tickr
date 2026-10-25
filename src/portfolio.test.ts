@@ -48,6 +48,17 @@ describe('portfolio', () => {
     expect(holdingsOf(dust)).toEqual([]);
   });
 
+  it('counts fees in the cost, the realised gain and the money put in', () => {
+    // Bloom Energy on Midas: 3 bought at 193.80 plus a $1.50 fee, sold later at 200 less another $1.50.
+    const buy = { ...trade('a', 'buy', 3, 193.8, 0, 'NYSE:BE'), fee: 1.5 };
+    const sell = { ...trade('b', 'sell', 3, 200, 1, 'NYSE:BE'), fee: 1.5 };
+    expect(holdingsOf([buy])[0].cost).toBeCloseTo(194.3, 6);
+    expect(realisedOf([buy, sell]).get('b')).toBeCloseTo(3 * 200 - 1.5 - (3 * 193.8 + 1.5), 6);
+    const [day0, day1] = history([buy, sell], new Map(), D0 + DAY + 1);
+    expect(day0.invested).toBeCloseTo(582.9, 6);
+    expect(day1.invested).toBeCloseTo(582.9 - 598.5, 6);
+  });
+
   it('edits and deletes trades by id', () => {
     const trades = [trade('a', 'buy', 10, 150, 0)];
     expect(putTrade(trades, { ...trades[0], qty: 12 })).toEqual([{ ...trades[0], qty: 12 }]);

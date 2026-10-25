@@ -135,6 +135,7 @@ export class PortfolioPanel {
           <label>Quantity<input name="qty" type="text" inputmode="decimal" autocomplete="off" /></label>
           <label>Price<input name="price" type="text" inputmode="decimal" autocomplete="off" /></label>
           <div class="pt-field">Date<span class="pf-date"></span></div>
+          <label>Fee<input name="fee" type="text" inputmode="decimal" autocomplete="off" placeholder="0" /></label>
         </div>
         <p class="pt-cost"></p>
         <button class="btn primary pt-submit" type="submit"></button>
@@ -273,6 +274,7 @@ export class PortfolioPanel {
     this.side = trade?.side ?? 'buy';
     this.field('qty').value = trade ? String(trade.qty) : '';
     this.field('price').value = trade ? String(trade.price) : '';
+    this.field('fee').value = trade?.fee ? String(trade.fee) : '';
     this.date.value = dateInput(trade?.time ?? Date.now());
     this.field('symbol').value = tickerOf(this.symbol);
     this.update();
@@ -335,8 +337,8 @@ export class PortfolioPanel {
           head +
           `<li data-trade="${escapeHtml(t.id)}"${this.editing?.id === t.id ? ' class="active"' : ''}>` +
           `<span class="pt-main"><strong>${escapeHtml(tickerOf(t.symbol))} <span class="pf-side ${t.side}">${t.side === 'buy' ? 'Bought' : 'Sold'}</span></strong>` +
-          `<small>${qtyText(t.qty)} × ${price(t.price)}</small></span>` +
-          `<span class="pf-value"><span>${money(t.qty * t.price)}</span>` +
+          `<small>${qtyText(t.qty)} × ${price(t.price)}${t.fee ? ` · fee ${money(t.fee)}` : ''}</small></span>` +
+          `<span class="pf-value"><span>${money(t.qty * t.price + (t.side === 'buy' ? 1 : -1) * (t.fee ?? 0))}</span>` +
           (t.side === 'sell' ? `<small class="${tone(realised.get(t.id) ?? 0)}">${signedMoney(realised.get(t.id) ?? 0)}</small>` : '') +
           `</span></li>`
         );
@@ -473,15 +475,17 @@ export class PortfolioPanel {
 
   // The trade typed in, with an empty price taken as the default one. A field that isn't a number gives no trade,
   // rather than another price standing in for it.
-  private entered(symbol: string): { qty: number; price: number; time: number } | null {
+  private entered(symbol: string): { qty: number; price: number; time: number; fee?: number } | null {
     const qty = parseDecimal(this.field('qty').value);
     const typed = this.field('price').value.trim();
     const at = typed === '' ? this.defaultPrice(symbol) : parseDecimal(typed);
+    const feeText = this.field('fee').value.trim();
+    const fee = feeText === '' ? 0 : parseDecimal(feeText);
     const time = this.enteredTime();
-    if (!(qty > 0) || at === undefined || !(at >= 0) || !Number.isFinite(at) || time === null) {
+    if (!(qty > 0) || at === undefined || !(at >= 0) || !Number.isFinite(at) || time === null || !(fee >= 0)) {
       return null;
     }
-    return { qty, price: at, time };
+    return { qty, price: at, time, ...(fee > 0 ? { fee } : {}) };
   }
 
   private renderForm() {
@@ -531,7 +535,7 @@ export class PortfolioPanel {
     remove.classList.toggle('danger', removing);
   }
 
-  private note(symbol: string, held: Holding | undefined, trade: { qty: number; price: number; time: number } | null, tooMany: boolean, available: number) {
+  private note(symbol: string, held: Holding | undefined, trade: { qty: number; price: number; time: number; fee?: number } | null, tooMany: boolean, available: number) {
     const holding = held ? `You hold ${qtyText(held.qty)} @ ${price(held.cost)}.` : 'Not in your portfolio yet.';
     if (this.date.value && this.enteredTime() === null) {
       return 'The date can’t be in the future.';
@@ -543,6 +547,10 @@ export class PortfolioPanel {
     }
     if (priceText && !Number.isFinite(parseDecimal(priceText))) {
       return 'The price isn’t a number.';
+    }
+    const feeText = this.field('fee').value.trim();
+    if (feeText && !Number.isFinite(parseDecimal(feeText))) {
+      return 'The fee isn’t a number.';
     }
     const past = this.date.value !== dateInput(Date.now());
     if (!priceText && past && qtyTyped) {
@@ -561,13 +569,13 @@ export class PortfolioPanel {
       // Against the oldest shares held then, as the sale will be booked.
       const others = this.opts.trades().filter((t) => t.id !== this.editing?.id);
       const gain = realisedOf([...others, { id: '', symbol, side: 'sell', ...trade }]).get('') ?? 0;
-      return `Proceeds ${money(trade.qty * trade.price)} · ${signedMoney(gain)} realised`;
+      return `Proceeds ${money(trade.qty * trade.price - (trade.fee ?? 0))} · ${signedMoney(gain)} realised`;
     }
     const after = holdingsOf([
       ...(held ? [{ id: 'held', symbol, side: 'buy' as const, qty: held.qty, price: held.cost, time: 0 }] : []),
-      { id: 'new', symbol, side: 'buy', qty: trade.qty, price: trade.price, time: 1 },
+      { id: 'new', symbol, side: 'buy', qty: trade.qty, price: trade.price, time: 1, ...(trade.fee ? { fee: trade.fee } : {}) },
     ])[0];
-    return `Cost ${money(trade.qty * trade.price)} · then ${qtyText(after.qty)} @ ${price(after.cost)}`;
+    return `Cost ${money(trade.qty * trade.price + (trade.fee ?? 0))} · then ${qtyText(after.qty)} @ ${price(after.cost)}`;
   }
 
   private record() {

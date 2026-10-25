@@ -11,6 +11,8 @@ export interface Trade {
   qty: number;
   price: number;
   time: number;
+  // The broker's commission, in dollars: part of a purchase's cost, and taken from a sale's proceeds.
+  fee?: number;
 }
 
 // A position as the trades leave it: its quantity and average cost per unit.
@@ -77,7 +79,8 @@ const valid = (t: Partial<Trade> | null): t is Trade =>
   typeof t.price === 'number' &&
   t.price >= 0 &&
   Number.isFinite(t.price) &&
-  positive(t.time);
+  positive(t.time) &&
+  (t.fee === undefined || (typeof t.fee === 'number' && Number.isFinite(t.fee) && t.fee >= 0));
 
 export const newTradeId = () => `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
@@ -109,7 +112,7 @@ const DUST = 1e-9;
 
 // Trades replayed in date order as lots, first in, first out, as US brokers count them: a sale closes the oldest
 // shares first, so what's left keeps the cost of the newest purchases. Gives what's held, at the average cost of its
-// remaining lots, and each sale's realised gain or loss against the lots it closed. A sale of more than is held sells
+// remaining lots with their fees, and each sale's realised gain or loss against the lots it closed, after its fee. A sale of more than is held sells
 // what is.
 function replay(trades: Trade[]) {
   const lots = new Map<string, Lot[]>();
@@ -121,7 +124,7 @@ function replay(trades: Trade[]) {
       lots.set(t.symbol, open);
     }
     if (t.side === 'buy') {
-      open.push({ qty: t.qty, price: t.price, time: t.time });
+      open.push({ qty: t.qty, price: t.price + (t.fee ?? 0) / t.qty, time: t.time });
       continue;
     }
     let left = t.qty;
@@ -138,7 +141,7 @@ function replay(trades: Trade[]) {
         open.shift();
       }
     }
-    realised.set(t.id, sold * t.price - cost);
+    realised.set(t.id, sold * t.price - (t.fee ?? 0) - cost);
   }
   const holdings: Holding[] = [];
   for (const [symbol, open] of lots) {
@@ -252,7 +255,7 @@ export function history(trades: Trade[], closes: Map<string, Candle[]>, now = Da
       const held = qty.get(t.symbol) ?? 0;
       const moved = t.side === 'buy' ? t.qty : Math.min(t.qty, held);
       qty.set(t.symbol, held + (t.side === 'buy' ? moved : -moved));
-      invested += (t.side === 'buy' ? 1 : -1) * moved * t.price;
+      invested += t.side === 'buy' ? moved * t.price + (t.fee ?? 0) : -(moved * t.price - (t.fee ?? 0));
       price.set(t.symbol, t.price);
     }
     let value = 0;
