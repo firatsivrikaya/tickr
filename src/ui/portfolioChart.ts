@@ -110,7 +110,8 @@ const readoutDate = (t: number) => {
   return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC', ...(year ? { year: 'numeric' } : {}) });
 };
 
-// A day's trades in words: "Sold SMH $2,423.57", or by side when there are several ("Bought 3 · $5,120.40").
+// A day's trades in words: "Sold SMH $2,424", or with the first two named and a count of the rest when there are
+// many ("Sold EUV, NVDA +5 $5,909").
 function flowsText(flows: Flow[]) {
   const parts: string[] = [];
   for (const side of ['buy', 'sell'] as const) {
@@ -121,7 +122,8 @@ function flowsText(flows: Flow[]) {
     const verb = side === 'buy' ? 'Bought' : 'Sold';
     const total = these.reduce((n, f) => n + f.amount, 0);
     const names = [...new Set(these.map((f) => tickerOf(f.symbol)))];
-    parts.push(`${verb} ${names.length <= 2 ? names.join(', ') : names.length} ${dollars(total)}`);
+    const named = names.length <= 3 ? names.join(', ') : `${names.slice(0, 2).join(', ')} +${names.length - 2}`;
+    parts.push(`${verb} ${named} ${dollars(total)}`);
   }
   return parts.join(' · ');
 }
@@ -186,9 +188,12 @@ export class PortfolioChart {
   }
 
   set(points: HistoryPoint[], range: Range, mode: ChartMode, period: Period | null = null) {
+    // A refresh of the same view keeps the day being pointed at; another range or view starts afresh.
+    const window = range === 'Custom' ? period : null;
+    const sameView = range === this.range && mode === this.mode && JSON.stringify(window) === JSON.stringify(this.period);
     this.range = range;
     this.mode = mode;
-    this.period = range === 'Custom' ? period : null;
+    this.period = window;
     if (this.period) {
       const { from, to } = this.period;
       this.points = points.filter((p) => p.t >= from && p.t <= to);
@@ -196,7 +201,9 @@ export class PortfolioChart {
       const from = rangeStart(range, Date.now());
       this.points = points.filter((p) => p.t >= from - DAY);
     }
-    this.hover = -1;
+    if (!sameView || this.hover >= this.points.length) {
+      this.hover = -1;
+    }
     this.draw();
   }
 
@@ -260,7 +267,11 @@ export class PortfolioChart {
     lo = Math.floor((lo - air) / step) * step;
     hi = Math.ceil((hi + air) / step) * step;
     const largest = Math.max(Math.abs(lo), Math.abs(hi));
-    let widest = ctx.measureText(axisMoney(this.top(this.points[this.points.length - 1]), step / 10, largest)).width;
+    const last = this.points[this.points.length - 1];
+    let widest = Math.max(
+      ctx.measureText(axisMoney(this.top(last), step / 10, largest)).width,
+      ctx.measureText(axisMoney(last.invested, step / 10, largest)).width,
+    );
     for (let v = lo; v <= hi + step / 2; v += step) {
       widest = Math.max(widest, ctx.measureText(axisMoney(v, step, largest)).width);
     }
@@ -300,9 +311,11 @@ export class PortfolioChart {
     } else {
       this.drawValue(ctx, l, theme);
     }
-    this.drawLastTag(ctx, l, theme);
+    // Pointing at a day tags that day's values in place of the latest ones.
     if (this.hover >= 0) {
       this.drawCrosshair(ctx, l, theme);
+    } else {
+      this.drawLastTag(ctx, l, theme);
     }
     this.renderLegend(theme);
   }
@@ -470,14 +483,34 @@ export class PortfolioChart {
     ctx.fillText(text, l.right + AXIS_GAP, top + height / 2 + 0.5);
   }
 
-  // The latest value: a dotted line across to the axis and a tag there in the line's colour.
+  // The value's tag and, on the Value view, the money put in's, in its line's grey; pulled apart when they'd overlap,
+  // each keeping its side.
+  private tagPair(ctx: CanvasRenderingContext2D, l: Layout, p: HistoryPoint, theme: Theme) {
+    const value = { y: this.y(this.top(p), l), text: axisMoney(this.top(p), l.step / 10, l.largest) };
+    const color = p.value >= p.invested ? theme.up : theme.down;
+    if (this.mode === 'gain') {
+      this.tag(ctx, l, value.y, value.text, color, '#ffffff');
+      return;
+    }
+    const putIn = { y: this.y(p.invested, l), text: axisMoney(p.invested, l.step / 10, l.largest) };
+    const height = FONT_SIZE + 8;
+    const gap = Math.abs(value.y - putIn.y);
+    if (gap < height + 2) {
+      const middle = (value.y + putIn.y) / 2;
+      const half = (height + 2) / 2;
+      const valueAbove = value.y <= putIn.y;
+      value.y = middle + (valueAbove ? -half : half);
+      putIn.y = middle + (valueAbove ? half : -half);
+    }
+    this.tag(ctx, l, putIn.y, putIn.text, theme.textMuted, theme.background);
+    this.tag(ctx, l, value.y, value.text, color, '#ffffff');
+  }
+
+  // The latest day's values, tagged on the axis, with a dotted line across from the value's end.
   private drawLastTag(ctx: CanvasRenderingContext2D, l: Layout, theme: Theme) {
     const last = this.points[this.points.length - 1];
-    const v = this.top(last);
-    const up = last.value >= last.invested;
-    const color = up ? theme.up : theme.down;
-    const y = Math.round(this.y(v, l)) + 0.5;
-    ctx.strokeStyle = withAlpha(color, 0.6);
+    const y = Math.round(this.y(this.top(last), l)) + 0.5;
+    ctx.strokeStyle = withAlpha(last.value >= last.invested ? theme.up : theme.down, 0.6);
     ctx.lineWidth = 1;
     ctx.setLineDash([1, 3]);
     ctx.beginPath();
@@ -485,7 +518,7 @@ export class PortfolioChart {
     ctx.lineTo(l.right, y);
     ctx.stroke();
     ctx.setLineDash([]);
-    this.tag(ctx, l, y, axisMoney(v, l.step / 10, l.largest), color, '#ffffff');
+    this.tagPair(ctx, l, last, theme);
   }
 
   private drawCrosshair(ctx: CanvasRenderingContext2D, l: Layout, theme: Theme) {
@@ -514,7 +547,7 @@ export class PortfolioChart {
       ctx.fill();
     };
     dot(y, p.value >= p.invested ? theme.up : theme.down, 4);
-    this.tag(ctx, l, y, axisMoney(this.top(p), l.step / 10, l.largest), theme.labelBg, theme.labelText);
+    this.tagPair(ctx, l, p, theme);
     const label = readoutDate(p.t);
     const width = ctx.measureText(label).width + 12;
     const left = Math.max(l.left, Math.min(l.right - width, x - width / 2));
