@@ -1,5 +1,6 @@
 import { formatPrice, pricePrecision } from '../chart/format';
 import type { SymbolInfo } from '../data/symbols';
+import { newYorkDay } from '../data/sessions';
 import { tickerOf } from '../data/symbols';
 import type { Candle, Ticker } from '../data/types';
 import {
@@ -7,6 +8,7 @@ import {
   history,
   holdingsOf,
   newTradeId,
+  lotsOf,
   putTrade,
   realisedOf,
   removeSymbol,
@@ -47,6 +49,8 @@ const SUGGESTIONS = 6;
 const MAX_DAYS = 1000;
 
 const COLLAPSED_KEY = 'tickr:portfolio:collapsed';
+const EXPAND = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" /></svg>';
+const SHRINK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2.5V6H2.5M13.5 6H10V2.5M10 13.5V10h3.5M2.5 10H6v3.5" /></svg>';
 const DOUBLE_TAP_MS = 350;
 const CHEVRON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>';
 type SectionName = 'holdings' | 'form' | 'trades';
@@ -106,6 +110,7 @@ export class PortfolioPanel {
           <div class="search-tabs pf-ranges" role="group" aria-label="Show">
             <button type="button" data-mode="value" title="What the portfolio was worth, against the money put in">Value</button>
             <button type="button" data-mode="gain" title="Only what it earned: value less the money put in">Gain</button>
+            <button type="button" class="icon-btn pf-expand" data-act="expand" aria-pressed="false" aria-label="Full screen" title="Full screen (Esc to leave)">${EXPAND}</button>
           </div>
         </div>
         <p class="pf-readout"></p>
@@ -159,6 +164,11 @@ export class PortfolioPanel {
     symbol.addEventListener('blur', () => setTimeout(() => this.closeSuggestions(true), 150));
     root.addEventListener('click', (e) => this.onClick(e));
     new ResizeObserver(() => this.chart.draw()).observe(root.querySelector('.pf-canvas')!);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && this.full) {
+        this.setFull(false);
+      }
+    });
     root.querySelector('.pf-date')!.replaceWith(this.date.el);
     this.date.value = dateInput(Date.now());
     this.applyCollapsed();
@@ -179,6 +189,20 @@ export class PortfolioPanel {
     this.collapsed = { ...this.collapsed, [name]: folded };
     write(COLLAPSED_KEY, this.collapsed);
     this.applyCollapsed();
+  }
+
+  private get full() {
+    return this.root.querySelector('.pf-chart')!.classList.contains('full');
+  }
+
+  // The chart over the whole window, with its range, view and readout, for a closer look.
+  private setFull(on: boolean) {
+    this.root.querySelector('.pf-chart')!.classList.toggle('full', on);
+    const button = this.root.querySelector<HTMLElement>('[data-act=expand]')!;
+    button.setAttribute('aria-pressed', String(on));
+    button.setAttribute('aria-label', on ? 'Leave full screen' : 'Full screen');
+    button.title = on ? 'Leave full screen (Esc)' : 'Full screen (Esc to leave)';
+    button.innerHTML = on ? SHRINK : EXPAND;
   }
 
   // Lists one holding's trades, unfolded and in view.
@@ -258,13 +282,18 @@ export class PortfolioPanel {
     const trades = this.opts.trades();
     const holdings = holdingsOf(trades);
     this.watchPrices(holdings);
-    const v = valuate(holdings, (s) => this.quote(s));
+    const v = valuate(holdings, (s) => this.quote(s), lotsOf(trades));
+    const realised = [...realisedOf(trades).values()].reduce((n, g) => n + g, 0);
+    const before = v.value - v.today;
     const summary = this.root.querySelector<HTMLElement>('.pt-account')!;
-    summary.hidden = holdings.length === 0;
+    summary.hidden = trades.length === 0;
+    const figure = (label: string, title: string, amount: string, cls = '', pct = '') =>
+      `<div title="${title}"><small>${label}</small><strong class="${cls}">${amount}</strong>${pct ? `<small class="${cls}">${pct}</small>` : ''}</div>`;
     summary.innerHTML =
-      `<div><small>Value</small><strong>${money(v.value)}</strong></div>` +
-      `<div><small>Gain</small><strong class="${tone(v.gain)}">${signedMoney(v.gain)}</strong><small class="${tone(v.gain)}">${percent(v.gainPct)}</small></div>` +
-      `<div><small>Today</small><strong class="${tone(v.today)}">${signedMoney(v.today)}</strong></div>`;
+      figure('Value', 'What your holdings are worth now', money(v.value)) +
+      figure('Open gain', 'On what you still hold: its value against what you paid', signedMoney(v.gain), tone(v.gain), percent(v.gainPct)) +
+      figure('Realised', 'Gains and losses locked in by your sales', signedMoney(realised), tone(realised)) +
+      figure(this.sessionLabel(holdings), 'Your holdings’ change over the latest session', signedMoney(v.today), tone(v.today), before > 0 ? percent((v.today / before) * 100) : '');
     this.root.querySelector('[data-section=holdings] .pt-count')!.textContent = holdings.length ? String(holdings.length) : '';
     const list = this.root.querySelector<HTMLUListElement>('[data-list=holdings]')!;
     list.innerHTML = v.rows
@@ -360,6 +389,18 @@ export class PortfolioPanel {
     this.chart.set(history(trades, closes, now), this.range, this.mode);
   }
 
+  // "Today" while a session's prices are today's; otherwise the day they're from ("Fri" over a weekend).
+  private sessionLabel(holdings: Holding[]) {
+    const times = holdings.flatMap((h) => this.quote(h.symbol)?.time ?? []);
+    if (!times.length) {
+      return 'Today';
+    }
+    const latest = Math.max(...times);
+    return newYorkDay(latest) === newYorkDay(Date.now())
+      ? 'Today'
+      : new Date(latest).toLocaleDateString(undefined, { weekday: 'short', timeZone: 'America/New_York' });
+  }
+
   private watchPrices(holdings: Holding[]) {
     const symbols = [...new Set([this.opts.symbol(), this.symbol, ...holdings.map((h) => h.symbol)])].sort();
     const key = symbols.join(',');
@@ -369,7 +410,7 @@ export class PortfolioPanel {
     this.watchKey = key;
     this.unwatch();
     this.unwatch = this.opts.watch(symbols, (t) => {
-      this.quotes.set(t.symbol, { price: t.price, change: t.change });
+      this.quotes.set(t.symbol, { price: t.price, change: t.change, time: t.time });
       this.update();
     });
   }
@@ -674,7 +715,9 @@ export class PortfolioPanel {
       return;
     }
     this.cancelConfirm();
-    if (act === 'all-trades') {
+    if (act === 'expand') {
+      this.setFull(!this.full);
+    } else if (act === 'all-trades') {
       this.history = null;
       this.update();
     } else if (act === 'cancel') {

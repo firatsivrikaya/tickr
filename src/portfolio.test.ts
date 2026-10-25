@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Candle } from './data/types';
-import { heldBefore, history, holdingsOf, loadTrades, putTrade, realisedOf, removeTrade, valuate, type Trade } from './portfolio';
+import { heldBefore, history, holdingsOf, loadTrades, lotsOf, putTrade, realisedOf, removeTrade, valuate, type Trade } from './portfolio';
 
 const DAY = 86_400_000;
 const D0 = Date.UTC(2026, 9, 1);
@@ -69,6 +69,17 @@ describe('portfolio', () => {
   it('values holdings at their latest prices', () => {
     const v = valuate(holdingsOf([trade('a', 'buy', 10, 150, 0)]), () => ({ price: 200, change: 2 }));
     expect(v).toMatchObject({ value: 2_000, cost: 1_500, gain: 500, today: 20 });
+  });
+
+  it("counts the day's change from the purchase price for shares bought that session", () => {
+    // Bloom Energy: 7 held from 15 Oct, 3 more bought on Friday 23 Oct at 193.80; it closed at 193.30, down 24.47.
+    const be = (id: string, qty: number, price: number, day: number) => trade(id, 'buy', qty, price, day, 'NYSE:BE');
+    const trades = [be('a', 7, 224.47, 14), be('b', 3, 193.8, 22)];
+    const friday = Date.UTC(2026, 9, 23, 20);
+    const v = valuate(holdingsOf(trades), () => ({ price: 193.3, change: -24.47, time: friday }), lotsOf(trades), friday);
+    expect(v.today).toBeCloseTo(7 * -24.47 + 3 * (193.3 - 193.8), 6);
+    // Without the lots, every share counts as held since the previous close.
+    expect(valuate(holdingsOf(trades), () => ({ price: 193.3, change: -24.47 })).today).toBeCloseTo(10 * -24.47, 6);
   });
 
   it('charts the value at each day’s close against the money put in', () => {

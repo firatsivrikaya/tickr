@@ -8,14 +8,15 @@ export type ChartMode = 'value' | 'gain';
 export const RANGES: Range[] = ['1M', '3M', 'YTD', '1Y', 'All'];
 
 const DAY = 86_400_000;
-const HEIGHT = 140;
-const PAD = { top: 8, right: 8, bottom: 6, left: 48 };
+const PAD = { top: 8, right: 8, bottom: 20, left: 48 };
 
 const short = (v: number) => {
   const a = Math.abs(v);
   const s = a >= 1e6 ? `${(a / 1e6).toFixed(1)}M` : a >= 1e3 ? `${(a / 1e3).toFixed(a >= 1e4 ? 0 : 1)}K` : a.toFixed(0);
   return `${v < 0 ? '−' : ''}$${s}`;
 };
+
+const axisDate = (t: number) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
 // Short enough for the readout's one line on a phone: the year only when it isn't this one.
 const date = (t: number) => {
@@ -90,16 +91,17 @@ export class PortfolioChart {
   draw() {
     const { canvas, points } = this;
     const w = canvas.clientWidth;
-    if (!w) {
+    if (!w || !canvas.clientHeight) {
       return;
     }
     const dpr = window.devicePixelRatio || 1;
     canvas.width = Math.round(w * dpr);
-    canvas.height = Math.round(HEIGHT * dpr);
-    canvas.style.height = `${HEIGHT}px`;
+    // Its height comes from the page: a strip in the panel, the whole window when full screen.
+    const h = canvas.clientHeight;
+    canvas.height = Math.round(h * dpr);
     const ctx = canvas.getContext('2d')!;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, w, HEIGHT);
+    ctx.clearRect(0, 0, w, h);
     this.renderReadout();
     if (points.length === 0) {
       return;
@@ -118,7 +120,7 @@ export class PortfolioChart {
     const pad = (hi - lo || Math.abs(hi) || 1) * 0.08;
     lo -= pad;
     hi += pad;
-    const y = (v: number) => PAD.top + ((hi - v) / (hi - lo)) * (HEIGHT - PAD.top - PAD.bottom);
+    const y = (v: number) => PAD.top + ((hi - v) / (hi - lo)) * (h - PAD.top - PAD.bottom);
     ctx.font = '10px system-ui, sans-serif';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = color('--muted');
@@ -132,6 +134,15 @@ export class PortfolioChart {
       ctx.stroke();
       ctx.fillText(short(v), 2, gy);
     }
+    // Dates along the bottom: the first and last day and a few between, as many as the width has room for.
+    ctx.textBaseline = 'alphabetic';
+    const ticks = Math.max(2, Math.min(points.length, Math.floor((w - PAD.left - PAD.right) / 90) + 1));
+    for (let k = 0; k < ticks; k++) {
+      const i = Math.round((k / (ticks - 1)) * (points.length - 1));
+      ctx.textAlign = k === 0 ? 'left' : k === ticks - 1 ? 'right' : 'center';
+      ctx.fillText(axisDate(points[i].t), this.x(i, w), h - 4);
+    }
+    ctx.textAlign = 'left';
     const line = (pick: (p: HistoryPoint) => number, stroke: string, width: number, dash: number[]) => {
       ctx.strokeStyle = stroke;
       ctx.lineWidth = width;
@@ -172,7 +183,7 @@ export class PortfolioChart {
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(hx, PAD.top);
-      ctx.lineTo(hx, HEIGHT - PAD.bottom);
+      ctx.lineTo(hx, h - PAD.bottom);
       ctx.stroke();
       ctx.fillStyle = color('--accent');
       ctx.beginPath();
@@ -200,7 +211,11 @@ export class PortfolioChart {
     }
     const a = points[0];
     const b = points[points.length - 1];
+    if (this.mode === 'value') {
+      this.readout.innerHTML = `<span>Now</span> <strong>${money(b.value)}</strong> <span>put in ${money(b.invested)}</span>`;
+      return;
+    }
     const gain = b.value - b.invested - (a.value - a.invested);
-    this.readout.innerHTML = `<span>Gain over ${this.range === 'All' ? 'all time' : this.range}</span> <strong class="${tone(gain)}">${signedMoney(gain)}</strong>`;
+    this.readout.innerHTML = `<span>Gained over ${this.range === 'All' ? 'all time' : this.range}</span> <strong class="${tone(gain)}">${signedMoney(gain)}</strong>`;
   }
 }

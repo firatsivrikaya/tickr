@@ -1,3 +1,4 @@
+import { newYorkDayStart } from './data/sessions';
 import type { Candle } from './data/types';
 import { read, write } from './storage';
 
@@ -21,7 +22,17 @@ export interface Holding {
 
 export interface Quote {
   price?: number;
+  // Since the previous session's close; over the last 24 hours for markets that never close.
   change?: number;
+  // When the latest trade happened, for markets with sessions.
+  time?: number;
+}
+
+// A purchase still held, in part or whole, after sales have closed older ones.
+export interface Lot {
+  qty: number;
+  price: number;
+  time: number;
 }
 
 export interface HoldingValue extends Holding {
@@ -101,7 +112,7 @@ const DUST = 1e-9;
 // remaining lots, and each sale's realised gain or loss against the lots it closed. A sale of more than is held sells
 // what is.
 function replay(trades: Trade[]) {
-  const lots = new Map<string, { qty: number; price: number }[]>();
+  const lots = new Map<string, Lot[]>();
   const realised = new Map<string, number>();
   for (const t of [...trades].sort(byTime)) {
     let open = lots.get(t.symbol);
@@ -110,7 +121,7 @@ function replay(trades: Trade[]) {
       lots.set(t.symbol, open);
     }
     if (t.side === 'buy') {
-      open.push({ qty: t.qty, price: t.price });
+      open.push({ qty: t.qty, price: t.price, time: t.time });
       continue;
     }
     let left = t.qty;
@@ -137,13 +148,21 @@ function replay(trades: Trade[]) {
       holdings.push({ symbol, qty: Number(qty.toPrecision(12)), cost });
     }
   }
-  return { holdings, realised };
+  return { holdings, realised, lots };
 }
 
 export const holdingsOf = (trades: Trade[]): Holding[] => replay(trades).holdings;
 
 // Each sale's realised gain or loss, by trade id.
 export const realisedOf = (trades: Trade[]) => replay(trades).realised;
+
+// The purchases still held, by symbol, oldest first.
+export const lotsOf = (trades: Trade[]) => replay(trades).lots;
+
+// When the session a quote belongs to began: the New York trading day of its latest trade, or the last 24 hours for
+// markets that never close.
+export const sessionStart = (q: Quote | undefined, now = Date.now()) =>
+  q?.time !== undefined ? newYorkDayStart(q.time) : now - 86_400_000;
 
 // How much of a symbol is held just before `time`, leaving out one trade (the one being edited).
 export function heldBefore(trades: Trade[], symbol: string, time: number, except?: string) {
@@ -160,8 +179,26 @@ export const removeTrade = (trades: Trade[], id: string) => trades.filter((t) =>
 
 export const removeSymbol = (trades: Trade[], symbol: string) => trades.filter((t) => t.symbol !== symbol);
 
+// The day's change on a holding: since the previous close for shares held before the session began, and since the
+// purchase for ones bought during it, as brokers count it.
+function dayChange(h: Holding, q: Quote | undefined, lots: Lot[] | undefined, now: number) {
+  if (q?.price === undefined || q.change === undefined) {
+    return 0;
+  }
+  if (!lots) {
+    return h.qty * q.change;
+  }
+  const start = sessionStart(q, now);
+  return lots.reduce((n, l) => n + l.qty * (l.time >= start ? q.price! - l.price : q.change!), 0);
+}
+
 // Holdings without a price yet count at cost, so totals don't jump while prices arrive.
-export function valuate(holdings: Holding[], quote: (symbol: string) => Quote | undefined): Valuation {
+export function valuate(
+  holdings: Holding[],
+  quote: (symbol: string) => Quote | undefined,
+  lots?: Map<string, Lot[]>,
+  now = Date.now(),
+): Valuation {
   const rows = holdings.map((h): HoldingValue => {
     const q = quote(h.symbol);
     const price = q?.price ?? h.cost;
@@ -173,7 +210,7 @@ export function valuate(holdings: Holding[], quote: (symbol: string) => Quote | 
       value,
       gain,
       gainPct: h.cost > 0 ? (price / h.cost - 1) * 100 : 0,
-      today: q?.price !== undefined && q.change !== undefined ? h.qty * q.change : 0,
+      today: dayChange(h, q, lots?.get(h.symbol), now),
       share: 0,
     };
   });
