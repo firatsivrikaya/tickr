@@ -1732,18 +1732,6 @@ body.resizing-sidebar {
   border-top: 2px solid;
 }
 
-.pf-marks {
-  display: inline-flex;
-  align-items: center;
-  gap: 1px;
-  margin-left: 8px;
-}
-
-.pf-mark {
-  width: 9px;
-  height: 9px;
-}
-
 .pf-key.dashed {
   border-top-style: dashed;
 }

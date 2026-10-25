@@ -311,10 +311,7 @@ export class PortfolioChart {
   private renderLegend(theme: Theme) {
     const key = (color: string, dashed: boolean) => `<span class="pf-key${dashed ? ' dashed' : ''}" style="border-color: ${color}"></span>`;
     const dashed = this.mode === 'gain' ? 'Break-even' : 'Put in';
-    const mark = (up: boolean) =>
-      `<svg class="pf-mark" viewBox="0 0 10 10" aria-hidden="true"><path d="${up ? 'M5 1.5 9 8H1z' : 'M5 8.5 9 2H1z'}" fill="${theme.text}"/></svg>`;
-    const marks = this.mode === 'value' ? `<span class="pf-marks">${mark(true)}${mark(false)}Trades</span>` : '';
-    this.legend.innerHTML = `${key(theme.up, false)}In profit${key(theme.down, false)}In loss${key(theme.textMuted, true)}${dashed}${marks}`;
+    this.legend.innerHTML = `${key(theme.up, false)}In profit${key(theme.down, false)}In loss${key(theme.textMuted, true)}${dashed}`;
   }
 
   private drawGrid(ctx: CanvasRenderingContext2D, l: Layout, theme: Theme) {
@@ -414,39 +411,10 @@ export class PortfolioChart {
       ctx.stroke();
     }
     ctx.lineCap = 'butt';
-    this.drawFlowMarks(ctx, l, theme);
     if (points.length === 1) {
       ctx.fillStyle = points[0].value >= points[0].invested ? theme.up : theme.down;
       ctx.beginPath();
       ctx.arc(this.x(0, l), this.y(points[0].value, l), 3, 0, 2 * Math.PI);
-      ctx.fill();
-    }
-  }
-
-  // Where money moved, on the put-in line at the step it made: ▲ for a day that put money in, ▼ for one that took it
-  // out. Neutral in colour, so green and red keep meaning profit and loss.
-  private drawFlowMarks(ctx: CanvasRenderingContext2D, l: Layout, theme: Theme) {
-    const size = 4.5;
-    for (const [i, p] of this.points.entries()) {
-      if (!p.flows) {
-        continue;
-      }
-      const net = p.flows.reduce((n, f) => n + (f.side === 'buy' ? f.amount : -f.amount), 0);
-      const x = this.x(i, l);
-      const y = this.y(p.invested, l);
-      const dir = net >= 0 ? -1 : 1;
-      const triangle = (r: number) => {
-        ctx.beginPath();
-        ctx.moveTo(x, y + dir * r);
-        ctx.lineTo(x - r, y - dir * r * 0.75);
-        ctx.lineTo(x + r, y - dir * r * 0.75);
-        ctx.closePath();
-      };
-      triangle(size + 1.5);
-      ctx.fillStyle = theme.background;
-      ctx.fill();
-      triangle(size);
-      ctx.fillStyle = theme.text;
       ctx.fill();
     }
   }
@@ -534,7 +502,7 @@ export class PortfolioChart {
     ctx.lineTo(l.right, Math.round(y) + 0.5);
     ctx.stroke();
     ctx.setLineDash([]);
-    // Dots ringed in the background colour, so they stand clear of the lines beneath.
+    // The value's dot, ringed in the background colour so it stands clear of the lines beneath.
     const dot = (cy: number, color: string, r: number) => {
       ctx.fillStyle = theme.background;
       ctx.beginPath();
@@ -545,9 +513,6 @@ export class PortfolioChart {
       ctx.arc(x, cy, r, 0, 2 * Math.PI);
       ctx.fill();
     };
-    if (this.mode === 'value') {
-      dot(this.y(p.invested, l), theme.textMuted, 3);
-    }
     dot(y, p.value >= p.invested ? theme.up : theme.down, 4);
     this.tag(ctx, l, y, axisMoney(this.top(p), l.step / 10, l.largest), theme.labelBg, theme.labelText);
     const label = readoutDate(p.t);
