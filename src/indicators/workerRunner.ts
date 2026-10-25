@@ -180,7 +180,9 @@ export class WorkerRunner {
     this.tipMarkers = out.tipMarkers;
     this.rays = out.rays;
     this.shownDrawings = out.drawings;
-    this.shownStrategy = out.strategy;
+    if (out.strategy !== undefined) {
+      this.shownStrategy = out.strategy;
+    }
     this.intrabars = out.intrabars;
     this.ready = true;
     this.onUpdate(out.full);

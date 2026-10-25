@@ -38,7 +38,8 @@ export interface StudyOutput {
   tipMarkers: Marker[];
   rays: Ray[];
   drawings: ScriptDrawings | null;
-  strategy: StrategyReport | null;
+  // Left out of a tip on the same bar as the last report: it walks every bar, and the chart shows it once a bar.
+  strategy?: StrategyReport | null;
   intrabars: string[];
   // Answers a tip; the chart sends the next one only after this, so a slow script never builds a queue.
   tip: boolean;
@@ -66,6 +67,7 @@ interface Hosted {
   runner: StudyRunner;
   markers: number;
   intrabars: Map<string, Candle[]>;
+  reportedAt: number;
 }
 
 // Runs scripts for the chart, one StudyRunner each, in whatever thread it lives in.
@@ -86,7 +88,7 @@ export class ScriptHost {
         zone: msg.zone,
         intrabars: (tf: string) => intrabars.get(tf) ?? null,
       };
-      this.studies.set(msg.key, { runner: new StudyRunner(def, msg.params, ctx, msg.texts), markers: 0, intrabars });
+      this.studies.set(msg.key, { runner: new StudyRunner(def, msg.params, ctx, msg.texts), markers: 0, intrabars, reportedAt: -1 });
       return null;
     }
     if (msg.type === 'dispose') {
@@ -137,6 +139,10 @@ export class ScriptHost {
     const start = Math.min(from, length);
     const markers = runner.markers.slice(full ? 0 : hosted.markers);
     hosted.markers = runner.markers.length;
+    const report = !tip || hosted.reportedAt !== length;
+    if (report) {
+      hosted.reportedAt = length;
+    }
     return {
       key,
       full,
@@ -148,7 +154,7 @@ export class ScriptHost {
       tipMarkers: runner.tipMarkers,
       rays: runner.rays,
       drawings: plainDrawings(runner.drawings),
-      strategy: runner.strategy,
+      ...(report && { strategy: runner.strategy }),
       intrabars: runner.intrabars,
       tip,
     };

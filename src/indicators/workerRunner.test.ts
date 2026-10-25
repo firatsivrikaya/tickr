@@ -84,6 +84,29 @@ describe('scripts in a worker', () => {
     });
   }
 
+  it('sends a strategy report once a bar, not on every tick', () => {
+    const script = BUNDLED_SCRIPTS.find((s) => s.id === 'supertrendstrategy')!;
+    const compiled = compile(script.source);
+    if (!compiled.ok) {
+      throw new Error('compile failed');
+    }
+    const def = { ...compiled.script.def('script:st'), source: script.source };
+    const outputs: StudyOutput[] = [];
+    const channel = syncChannel();
+    const listen = channel.listen;
+    channel.listen = (key, fn) => listen(key, (o) => (outputs.push(o), fn(o)));
+    const remote = new WorkerRunner(def, defaultParams(def), ctx, () => {}, channel);
+    const all = bars(260);
+    remote.begin(all.slice(0, 250));
+    remote.tip(all[250]);
+    remote.tip({ ...all[250], close: all[250].close + 1 });
+    remote.commit(all[250]);
+    remote.tip(all[251]);
+    remote.tip({ ...all[251], close: all[251].close + 1 });
+    expect(outputs.map((o) => 'strategy' in o)).toEqual([true, false, false, true, true, false]);
+    expect(remote.strategy).toBeTruthy();
+  });
+
   it("reads dates on the exchange's clock in the worker too", () => {
     const source = '//@version=6\nindicator("h")\nplot(hour(time))';
     const compiled = compile(source);
