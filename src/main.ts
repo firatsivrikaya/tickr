@@ -62,6 +62,7 @@ import {
   type SavedLayout,
 } from './store';
 import { copyText, showContextMenu, type MenuItem } from './ui/contextMenu';
+import { PhoneTabs } from './ui/phoneTabs';
 import { lazy } from './ui/lazy';
 import { PaperClient } from './paperClient';
 import { alertTargets, type AlertTarget } from './drawingAlerts';
@@ -127,7 +128,7 @@ async function openLinkedTicker(ticker: string) {
 
 
 // On a phone the watchlist is a sheet over the chart, so its open state is per visit and never persisted.
-const phone = matchMedia('(max-width: 820px)');
+const phone = matchMedia('(max-width: 820px), (hover: none) and (max-height: 500px)');
 // A phone held upright: menus are bottom sheets there, so they keep to the few items that matter at hand.
 const handheld = matchMedia('(hover: none) and (max-width: 600px), (hover: none) and (max-height: 500px)');
 
@@ -1939,7 +1940,8 @@ for (const tab of document.querySelectorAll<HTMLElement>('.side-tabs [data-pane]
   });
 }
 
-const sidebar = new Sidebar(settings, persist, phone);
+const phoneTabs = new PhoneTabs((open) => sidebar.set(open));
+const sidebar = new Sidebar(settings, persist, phone, () => phoneTabs.sync());
 
 const createAlert = (price = active().chart.lastCandle()?.close) => alerts.create(active().symbol, price);
 

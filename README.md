@@ -13,7 +13,7 @@ npm run dev          # http://localhost:5173
 
 Crypto (Binance), indices, commodities and economic data work with no setup; US stocks need a free Alpaca account (below).
 
-To use tickr like a desktop or phone app, install it from the browser's address bar or choose **Install tickr app…** in the chart menu. It opens in its own window with its own icon.
+To use tickr like a desktop or phone app, install it from the browser's address bar or choose **Install tickr app…** in the chart menu. It opens in its own window with its own icon. On a phone held upright, a bar at the bottom switches between the chart, the watchlist, alerts, trading and the other panels (**More**).
 
 ## Markets
 

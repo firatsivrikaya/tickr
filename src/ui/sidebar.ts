@@ -16,6 +16,7 @@ export class Sidebar {
     private readonly settings: Pick<Settings, 'sidebar' | 'sidebarWidth'>,
     private readonly persist: () => void,
     private readonly phone: MediaQueryList,
+    private readonly onApply: () => void = () => {},
   ) {
     $('#sidebar-btn').addEventListener('click', () => this.set(document.body.classList.contains('no-sidebar')));
     $('#sheet-close').addEventListener('click', () => this.set(false));
@@ -51,6 +52,7 @@ export class Sidebar {
     const open = this.phone.matches ? this.sheetOpen : this.settings.sidebar;
     document.body.classList.toggle('no-sidebar', !open);
     press($('#sidebar-btn'), open);
+    this.onApply();
   }
 
   private clamp(width: number) {

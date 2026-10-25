@@ -84,13 +84,15 @@ Agreed next steps, in order. Tick them off here as they land.
     menu, as a right-click).
   - [x] Phones on their side count as phones (touch and under 500 px tall): compact legend, thin indicator panes and
     sheet menus there too.
-  - [ ] Landscape phones are wider than 820 px, so they get the desktop toolbar, which scrolls sideways.
+  - [x] Phones on their side (touch, under 500 px tall) get the phone toolbar and panel sheet; an iPhone's 844 px used
+    to get the desktop toolbar, scrolling sideways.
   - [ ] Optional: draw a touch point ~40 px above the finger while placing it. Placing by drag was accurate in
     emulation; worth trying on a real phone before changing how every tool takes touch points.
   - [x] iOS details: edge to edge (`viewport-fit=cover`) with the content kept in the safe area (checked with a
     59/34 px inset override), form fields at 16 px on touch so iOS doesn't zoom the page on focus, no rubber-band
     scrolling, auto/log/% buttons 32–35×26 px on touch (from 17–29×17; the time axis row is 28 px).
-  - [ ] Bottom tabs for chart, watchlist and alerts, as phone apps do, in place of the side panel.
+  - [x] Bottom tabs on phones held upright: Chart, Watchlist, Alerts, Trade, and More for the other panels (the one
+    used last). They replace the toolbar's panel button and the sheet's close button.
 - [x] **Portfolio** (2026-10-23): real holdings entered by hand as purchases and sales of any symbol, kept per symbol as
   quantity and average cost, in the Trade tab next to paper trading. Live value, gain, today's change and allocation, and a Holding line at the average
   cost on the chart. Kept with the settings, so sync and backups carry it. No purchase dates or lots: a broker's

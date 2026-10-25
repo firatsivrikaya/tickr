@@ -3906,7 +3906,8 @@ body.resizing-sidebar {
   }
 }
 
-@media (max-width: 820px) {
+/* Narrow windows and phones either way up: an iPhone on its side is wider than 820 px but only ~390 px tall. */
+@media (max-width: 820px), (hover: none) and (max-height: 500px) {
   .phone-only {
     display: inline-flex;
   }
@@ -4050,6 +4051,56 @@ body.resizing-sidebar {
   .panes:has(> .active) > .pane:not(.active),
   .pane.active::after {
     display: none;
+  }
+}
+
+.tabbar {
+  display: none;
+}
+
+/* A phone held upright: the panels are sections switched from a bar at the bottom, in reach of a thumb, instead of a
+   button in the toolbar. */
+@media (hover: none) and (max-width: 600px) {
+  .tabbar {
+    display: flex;
+    flex: none;
+    border-top: 1px solid var(--border);
+    background: var(--panel);
+  }
+  .tabbar button {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    height: 52px;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .tabbar svg {
+    width: 22px;
+    height: 22px;
+  }
+  .tabbar [aria-current] {
+    color: var(--accent);
+  }
+  .watchlist {
+    bottom: calc(53px + env(safe-area-inset-bottom));
+  }
+  #sidebar-btn,
+  #sheet-close {
+    display: none;
+  }
+  .side-tabs {
+    margin-right: 0;
+  }
+  .toasts {
+    bottom: calc(93px + env(safe-area-inset-bottom));
   }
 }
 
