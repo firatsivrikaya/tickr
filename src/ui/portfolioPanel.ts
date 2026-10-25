@@ -15,6 +15,7 @@ import {
   removeSymbol,
   removeTrade,
   valuate,
+  type HistoryPoint,
   type Holding,
   type Quote,
   type Trade,
@@ -40,6 +41,7 @@ const price = (v: number) => formatPrice(v, pricePrecision(v));
 const percent = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}%`;
 const CONFIRM_MS = 4000;
 const RANGE_KEY = 'tickr:portfolio:range';
+const HISTORY_KEY = 'tickr:portfolio:history';
 const PERIOD_KEY = 'tickr:portfolio:period';
 const MODE_KEY = 'tickr:portfolio:chart';
 const DAY = 86_400_000;
@@ -56,6 +58,14 @@ const CHEVRON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4
 type SectionName = 'holdings' | 'form' | 'trades';
 
 const dateInput = (t: number) => isoDate(new Date(t));
+
+const hash = (text: string) => {
+  let h = 5381;
+  for (let i = 0; i < text.length; i++) {
+    h = ((h << 5) + h + text.charCodeAt(i)) | 0;
+  }
+  return h;
+};
 const dayHeading = (t: number) => {
   const d = new Date(t);
   const year = d.getFullYear() !== new Date().getFullYear();
@@ -399,6 +409,13 @@ export class PortfolioPanel {
       return;
     }
     this.historyKey = key;
+    const signature = hash(JSON.stringify(trades));
+    if (stale.length === symbols.length) {
+      const saved = read<{ signature: number; points: HistoryPoint[] }>(HISTORY_KEY);
+      if (saved?.signature === signature && Array.isArray(saved.points)) {
+        this.chart.set(saved.points, this.range, this.mode, this.period);
+      }
+    }
     await Promise.all(
       stale.map((s) =>
         this.opts
@@ -411,7 +428,9 @@ export class PortfolioPanel {
       return;
     }
     const closes = new Map(symbols.map((s) => [s, this.closes.get(s)?.bars ?? []]));
-    this.chart.set(history(trades, closes, now), this.range, this.mode, this.period);
+    const points = history(trades, closes, now);
+    write(HISTORY_KEY, { signature, points });
+    this.chart.set(points, this.range, this.mode, this.period);
   }
 
   private sessionLabel(holdings: Holding[]) {

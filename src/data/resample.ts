@@ -192,7 +192,7 @@ export class ResamplingFeed implements DataFeed {
     }
     const base = this.baseFor(interval);
     if (base === interval) {
-      return this.inner.fetchCandles(symbol, interval, { endTime: opts.endTime, limit: opts.limit, background: opts.background });
+      return this.inner.fetchCandles(symbol, interval, { endTime: opts.endTime, limit: opts.limit, background: opts.background, batch: opts.batch });
     }
     const { calendar } = this.profile;
     const limit = opts.limit ?? PAGE;

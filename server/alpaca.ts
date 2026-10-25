@@ -354,10 +354,17 @@ export class AlpacaClient {
     if (this.waiting.length > 0 || this.callsLastMinute() >= BACKGROUND_BUDGET) {
       return null;
     }
-    return this.loadBarsMany(tickers, interval, limit);
+    return this.loadBarsMany(tickers, interval, limit, true);
   }
 
-  private async loadBarsMany(tickers: string[], interval: string, limit: number) {
+  barsMany(tickers: string[], interval: string, limit: number): Promise<Record<string, WireBar[]>> {
+    if (!BATCHED[interval]) {
+      throw new HttpError(400, `Unsupported interval ${interval}`);
+    }
+    return this.loadBarsMany(tickers, interval, limit, false);
+  }
+
+  private async loadBarsMany(tickers: string[], interval: string, limit: number, background: boolean) {
     const timeframe = TIMEFRAMES[interval];
     const now = Date.now();
     const delayed = this.config.feed === 'iex';
@@ -368,8 +375,8 @@ export class AlpacaClient {
     for (let i = 0; i < tickers.length; i += size) {
       const group = tickers.slice(i, i + size);
       const [history, recent] = await Promise.all([
-        this.barsAcross(group, timeframe, { start: iso(start), end: iso(historyEnd), feed: 'sip' }),
-        delayed ? this.barsAcross(group, timeframe, { start: iso(historyEnd - DAY), feed: 'iex' }) : null,
+        this.barsAcross(group, timeframe, { start: iso(start), end: iso(historyEnd), feed: 'sip' }, background),
+        delayed ? this.barsAcross(group, timeframe, { start: iso(historyEnd - DAY), feed: 'iex' }, background) : null,
       ]);
       for (const t of group) {
         const bars = recent?.[t] ? mergeRecent(history[t] ?? [], recent[t]) : (history[t] ?? []);
@@ -379,7 +386,7 @@ export class AlpacaClient {
     return out;
   }
 
-  private async barsAcross(tickers: string[], timeframe: string, params: Record<string, string>) {
+  private async barsAcross(tickers: string[], timeframe: string, params: Record<string, string>, background: boolean) {
     const out: Record<string, WireBar[]> = {};
     let token: string | undefined;
     for (let page = 0; page < MAX_BATCH_PAGES; page++) {
@@ -389,7 +396,7 @@ export class AlpacaClient {
       }
       const body = await this.get<{ bars: Record<string, RawBar[]> | null; next_page_token?: string | null }>(
         `${this.config.dataUrl}/v2/stocks/bars?${query}`,
-        true,
+        background,
       );
       for (const [s, bars] of Object.entries(body.bars ?? {})) {
         (out[s] ??= []).push(...bars.map(toWire));

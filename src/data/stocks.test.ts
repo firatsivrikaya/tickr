@@ -25,3 +25,17 @@ describe('background daily bars', () => {
     expect(results.map((r) => r.status)).toEqual(['rejected', 'rejected']);
   });
 });
+
+describe('batched daily bars', () => {
+  it('asks in one call without the background budget', async () => {
+    const fetch = vi.fn(async (_url: string) => new Response(JSON.stringify({ AAPL: [bar(1)], MSFT: [bar(2)] })));
+    vi.stubGlobal('fetch', fetch);
+    const feed = new StocksFeed('/api/us', { subscribe: () => () => {} } as never);
+    const [a, m] = await Promise.all(
+      ['NASDAQ:AAPL', 'NASDAQ:MSFT'].map((s) => feed.fetchCandles(s, '1d', { limit: 200, batch: true })),
+    );
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(String(fetch.mock.calls[0][0])).not.toContain('background');
+    expect([a[0].close, m[0].close]).toEqual([1, 2]);
+  });
+});

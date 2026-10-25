@@ -71,6 +71,8 @@ export interface CandleRequest {
   regularHours?: boolean;
   // A prefetch nobody is waiting for yet, which a rate-limited source may decline.
   background?: boolean;
+  // One of many requested at once, which a source may answer together.
+  batch?: boolean;
 }
 
 // Futures-market figures for a symbol whose market has a perpetual: the funding rate in % per settlement, open

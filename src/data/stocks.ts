@@ -38,6 +38,7 @@ type Waiter = { resolve: (bars: Candle[]) => void; reject: (e: unknown) => void 
 interface Batch {
   interval: Interval;
   limit: number;
+  background: boolean;
   waiters: Map<string, Waiter[]>;
   timer: ReturnType<typeof setTimeout>;
 }
@@ -124,9 +125,9 @@ export class StocksFeed implements DataFeed, MarketExtras {
     this.statusRequest = null;
   }
 
-  async fetchCandles(symbol: string, interval: Interval, opts: Pick<CandleRequest, 'endTime' | 'limit' | 'background'> = {}) {
-    if (opts.background && opts.endTime === undefined && BATCHED.has(interval)) {
-      return this.batched(tickerOf(symbol), interval, opts.limit ?? 1000);
+  async fetchCandles(symbol: string, interval: Interval, opts: Pick<CandleRequest, 'endTime' | 'limit' | 'background' | 'batch'> = {}) {
+    if ((opts.background || opts.batch) && opts.endTime === undefined && BATCHED.has(interval)) {
+      return this.batched(tickerOf(symbol), interval, opts.limit ?? 1000, !!opts.background);
     }
     const params = new URLSearchParams({ symbol: tickerOf(symbol), interval, limit: String(opts.limit ?? 1000) });
     if (opts.endTime !== undefined) {
@@ -142,12 +143,12 @@ export class StocksFeed implements DataFeed, MarketExtras {
     return (await json<WireBar[]>(res)).map(toCandle);
   }
 
-  private batched(ticker: string, interval: Interval, limit: number) {
+  private batched(ticker: string, interval: Interval, limit: number, background: boolean) {
     return new Promise<Candle[]>((resolve, reject) => {
-      const key = `${interval}|${limit}`;
+      const key = `${interval}|${limit}|${background}`;
       let batch = this.batches.get(key);
       if (!batch) {
-        batch = { interval, limit, waiters: new Map(), timer: setTimeout(() => void this.sendBatch(key), BATCH_WAIT_MS) };
+        batch = { interval, limit, background, waiters: new Map(), timer: setTimeout(() => void this.sendBatch(key), BATCH_WAIT_MS) };
         this.batches.set(key, batch);
       }
       const list = batch.waiters.get(ticker);
@@ -170,7 +171,10 @@ export class StocksFeed implements DataFeed, MarketExtras {
     }
     this.batches.delete(key);
     const { interval, limit, waiters } = batch;
-    const params = new URLSearchParams({ symbols: [...waiters.keys()].join(','), interval, limit: String(limit), background: '1' });
+    const params = new URLSearchParams({ symbols: [...waiters.keys()].join(','), interval, limit: String(limit) });
+    if (batch.background) {
+      params.set('background', '1');
+    }
     try {
       const res = await fetch(`${this.base}/bars/many?${params}`);
       if (res.status === 204) {

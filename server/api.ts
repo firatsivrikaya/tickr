@@ -80,7 +80,11 @@ export function createStocksApi(config: StockConfig | null, client: AlpacaClient
           throw new HttpError(400, 'Invalid symbols');
         }
         const limit = Math.max(1, Math.min(1000, Number(url.searchParams.get('limit')) || 250));
-        const bars = client.backgroundBarsMany(symbols, url.searchParams.get('interval') ?? '1d', limit);
+        const interval = url.searchParams.get('interval') ?? '1d';
+        if (url.searchParams.get('background') !== '1') {
+          return sendJson(res, 200, await client.barsMany(symbols, interval, limit));
+        }
+        const bars = client.backgroundBarsMany(symbols, interval, limit);
         if (!bars) {
           res.writeHead(204).end();
           return true;
