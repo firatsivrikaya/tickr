@@ -20,6 +20,9 @@ const FLUSH_MS = 100;
 const FRED_URL = 'https://fred.stlouisfed.org/graph/fredgraph.csv?id=';
 // FRED publishes a series once a day; an hour old is fresh enough, and a stale copy beats none when it is down.
 const FRED_TTL = 60 * 60_000;
+// Older than the TTL but within this, a chart's series is answered at once and refreshed behind the answer. Alerts
+// still wait, so a value published since reaches them on time.
+const FRED_STALE = 24 * 60 * 60_000;
 const FRED_SERIES = new Set(INDICES.flatMap((i) => (i.fred ? [i.fred] : [])));
 const MAX_INTERESTS = 64;
 const INTEREST = /^([A-Z0-9]{1,12})(?:@(\w{1,4}))?$/;
@@ -111,15 +114,20 @@ export class FredRates {
     this.sources = sources;
   }
 
-  async bars(series: string): Promise<WireBar[]> {
+  async bars(series: string, staleOk = false): Promise<WireBar[]> {
     const cached = this.cache.get(series);
-    if (cached && this.now() - cached.at < FRED_TTL) {
-      return cached.bars;
+    const age = cached ? this.now() - cached.at : Infinity;
+    if (age < FRED_TTL) {
+      return cached!.bars;
     }
     let request = this.pending.get(series);
     if (!request) {
       request = this.load(series).finally(() => this.pending.delete(series));
       this.pending.set(series, request);
+    }
+    if (staleOk && age < FRED_STALE) {
+      request.catch(() => {});
+      return cached!.bars;
     }
     try {
       return await request;
@@ -245,7 +253,7 @@ export function createIndexApi(fetchFn?: typeof fetch, rates = new FredRates(fet
           throw new HttpError(400, 'Invalid end');
         }
         const limit = Math.max(1, Math.min(20_000, Number(url.searchParams.get('limit')) || 1000));
-        const bars = (await rates.bars(series)).filter((b) => b.t <= end);
+        const bars = (await rates.bars(series, true)).filter((b) => b.t <= end);
         return sendJson(res, 200, bars.slice(-limit));
       }
       if (route === 'bars') {

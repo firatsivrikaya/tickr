@@ -127,6 +127,22 @@ describe('FRED daily rates', () => {
     await expect(new FredRates(fetchFn as unknown as typeof fetch).bars('DGS10')).rejects.toThrow('FRED: 503');
   });
 
+  it('answer a chart a copy under a day old at once and refresh it behind the answer', async () => {
+    let now = 0;
+    let csv = FRED_CSV;
+    const fetchFn = vi.fn(async () => new Response(csv));
+    const rates = new FredRates(fetchFn as unknown as typeof fetch, () => now);
+    const first = await rates.bars('DGS10');
+    now = 2 * 60 * 60_000;
+    csv = FRED_CSV.trimEnd().split('\n').slice(0, -1).join('\n') + '\n';
+    expect(await rates.bars('DGS10', true)).toBe(first);
+    await vi.waitFor(() => expect(rates.bars('DGS10', true)).resolves.not.toBe(first));
+    now = 3 * 24 * 60 * 60_000;
+    const waited = rates.bars('DGS10', true);
+    expect(fetchFn).toHaveBeenCalledTimes(3);
+    await waited;
+  });
+
   it('hand a prefixed series to its source, and refuse a prefix no source has', async () => {
     const bars = [{ t: 0, o: 1, h: 1, l: 1, c: 1, v: 0 }];
     const cboe = { bars: vi.fn(async () => bars) };
