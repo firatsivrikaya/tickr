@@ -177,5 +177,9 @@ describe('indicator alert text and validation', () => {
     expect(isAlert(alert({}, { params: many(67) }))).toBe(true);
     expect(isAlert(alert({}, { params: many(257) }))).toBe(false);
     expect(isAlert(alert({}, { params: { 'Two words': 1 } }))).toBe(false);
+    expect(isAlert(alert({}, { texts: { london: '0000-0600' } }))).toBe(true);
+    expect(isAlert(alert({}, { texts: { london: 600 } as never }))).toBe(false);
+    expect(isAlert(alert({}, { texts: { london: 'x'.repeat(501) } }))).toBe(false);
+    expect(isAlert(alert({}, { texts: ['0000-0600'] as never }))).toBe(false);
   });
 });
