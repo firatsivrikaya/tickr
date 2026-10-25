@@ -123,6 +123,8 @@ function flowsText(flows: Flow[]) {
 const dollars = (v: number) => `${v < 0 ? '−' : ''}$${Math.round(Math.abs(v)).toLocaleString('en-US')}`;
 const signedDollars = (v: number) => (Math.round(v) > 0 ? `+${dollars(v)}` : dollars(v));
 
+const firstTick = (l: { lo: number; step: number }) => Math.ceil(l.lo / l.step - 1e-9) * l.step;
+
 const withAlpha = (hex: string, alpha: number) => {
   const n = parseInt(hex.slice(1, 7), 16);
   return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
@@ -155,6 +157,9 @@ export class PortfolioChart {
   private readonly touches = new Map<number, number>();
   private pinch: { gap: number; start: number; end: number; anchor: number } | null = null;
   private press = 0;
+  // The value axis stretched (below 1) or squeezed (above 1) by dragging it; 1 fits every point.
+  private yScale = 1;
+  private axisDrag: { y: number; scale: number } | null = null;
   private range: Range;
   private mode: ChartMode = 'value';
   private period: Period | null = null;
@@ -176,7 +181,14 @@ export class PortfolioChart {
       }
     });
     canvas.addEventListener('wheel', (e) => this.onWheel(e), { passive: false });
-    canvas.addEventListener('dblclick', () => this.resetView());
+    canvas.addEventListener('dblclick', (e) => {
+      if (this.onAxis(e.offsetX)) {
+        this.yScale = 1;
+        this.draw();
+      } else {
+        this.resetView();
+      }
+    });
     canvas.addEventListener('contextmenu', (e) => {
       e.preventDefault();
       this.menu(e.clientX, e.clientY);
@@ -222,6 +234,7 @@ export class PortfolioChart {
   private resetView() {
     const { start, end } = this.defaultView();
     this.hover = -1;
+    this.yScale = 1;
     this.setView(start, end);
   }
 
@@ -244,6 +257,10 @@ export class PortfolioChart {
   private get moved() {
     const d = this.defaultView();
     return Math.abs(d.start - this.view.start) > 0.5 || Math.abs(d.end - this.view.end) > 0.5;
+  }
+
+  private onAxis(offsetX: number) {
+    return !!this.layout && offsetX > this.layout.right;
   }
 
   private menu(x: number, y: number) {
@@ -271,6 +288,10 @@ export class PortfolioChart {
     } catch {
       // setPointerCapture throws for a pointer the browser no longer tracks.
     }
+    if (this.onAxis(e.offsetX)) {
+      this.axisDrag = { y: e.offsetY, scale: this.yScale };
+      return;
+    }
     if (e.pointerType !== 'mouse') {
       this.touches.set(e.pointerId, e.offsetX);
     }
@@ -286,6 +307,15 @@ export class PortfolioChart {
   }
 
   private onMove(e: PointerEvent) {
+    if (this.axisDrag) {
+      clearTimeout(this.press);
+      this.yScale = Math.max(0.1, Math.min(10, this.axisDrag.scale * Math.exp((e.offsetY - this.axisDrag.y) / 120)));
+      this.draw();
+      return;
+    }
+    if (e.pointerType === 'mouse') {
+      this.canvas.style.cursor = this.onAxis(e.offsetX) ? 'ns-resize' : '';
+    }
     if (this.touches.has(e.pointerId)) {
       this.touches.set(e.pointerId, e.offsetX);
     }
@@ -318,6 +348,7 @@ export class PortfolioChart {
 
   private onUp(e: PointerEvent) {
     clearTimeout(this.press);
+    this.axisDrag = null;
     this.touches.delete(e.pointerId);
     if (this.touches.size < 2) {
       this.pinch = null;
@@ -401,17 +432,24 @@ export class PortfolioChart {
       hi += Math.max(1, Math.abs(hi) * 0.01);
       lo -= Math.max(1, Math.abs(lo) * 0.01);
     }
+    if (this.yScale !== 1) {
+      const middle = (lo + hi) / 2;
+      const half = ((hi - lo) / 2) * 1.06 * this.yScale;
+      [lo, hi] = [middle - half, middle + half];
+    }
     const step = niceStep(hi - lo, Math.max(2, Math.min(MAX_TICKS, Math.floor((h - PAD.top - PAD.bottom) / MIN_TICK_GAP))));
-    const air = (hi - lo) * 0.06;
-    lo = Math.floor((lo - air) / step) * step;
-    hi = Math.ceil((hi + air) / step) * step;
+    if (this.yScale === 1) {
+      const air = (hi - lo) * 0.06;
+      lo = Math.floor((lo - air) / step) * step;
+      hi = Math.ceil((hi + air) / step) * step;
+    }
     const largest = Math.max(Math.abs(lo), Math.abs(hi));
     const last = this.points[this.points.length - 1];
     let widest = Math.max(
       ctx.measureText(axisMoney(this.top(last), step / 10, largest)).width,
       ctx.measureText(axisMoney(last.invested, step / 10, largest)).width,
     );
-    for (let v = lo; v <= hi + step / 2; v += step) {
+    for (let v = Math.ceil(lo / step - 1e-9) * step; v <= hi + step / 2; v += step) {
       widest = Math.max(widest, ctx.measureText(axisMoney(v, step, largest)).width);
     }
     const right = w - PAD.right - widest - AXIS_GAP;
@@ -446,7 +484,7 @@ export class PortfolioChart {
     this.drawGrid(ctx, l, theme);
     ctx.save();
     ctx.beginPath();
-    ctx.rect(l.left, 0, l.right - l.left, l.h);
+    ctx.rect(l.left, l.top, l.right - l.left, l.bottom - l.top);
     ctx.clip();
     if (this.mode === 'gain') {
       this.drawBaseline(ctx, l, theme);
@@ -478,7 +516,7 @@ export class PortfolioChart {
     ctx.strokeStyle = theme.grid;
     ctx.lineWidth = 1;
     ctx.beginPath();
-    for (let v = l.lo; v <= l.hi + l.step / 2; v += l.step) {
+    for (let v = firstTick(l); v <= l.hi + l.step / 2; v += l.step) {
       const y = Math.round(this.y(v, l)) + 0.5;
       ctx.moveTo(l.left, y);
       ctx.lineTo(l.right, y);
@@ -492,7 +530,7 @@ export class PortfolioChart {
     ctx.fillStyle = theme.textMuted;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    for (let v = l.lo; v <= l.hi + l.step / 2; v += l.step) {
+    for (let v = firstTick(l); v <= l.hi + l.step / 2; v += l.step) {
       ctx.fillText(axisMoney(v, l.step, l.largest), l.right + AXIS_GAP, this.y(v, l));
     }
     ctx.textAlign = 'center';
