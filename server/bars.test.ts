@@ -118,6 +118,15 @@ describe('background bar requests', () => {
 });
 
 describe('stock bars', () => {
+  it('serves fewer of the newest bars from a longer answer still fresh', async () => {
+    const client = new AlpacaClient(config);
+    const long = await client.bars('AAPL', '30m', undefined, 5000);
+    const before = calls.length;
+    const short = await client.bars('AAPL', '30m', undefined, 1001);
+    expect(calls.length).toBe(before);
+    expect(short).toEqual(long.slice(-1001));
+  });
+
   it('loads coarse intraday history as parallel date windows plus the live tail', async () => {
     const bars = await new AlpacaClient(config).bars('AAPL', '1h', undefined, 1000);
     const sip = calls.filter((u) => u.searchParams.get('feed') === 'sip' && !isListing(u));

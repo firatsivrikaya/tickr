@@ -242,6 +242,7 @@ export class AlpacaClient {
   private readonly calendars = new PromiseCache<WireSession[]>(BAR_CACHE_SIZE);
   private calendarDays: WireSession[] = [];
   private readonly barCache = new PromiseCache<WireBar[]>(BAR_CACHE_SIZE);
+  private readonly widestLatest = new Map<string, number>();
   private readonly screenerCache = new PromiseCache<WireScreener>(1);
   private readonly newsCache = new PromiseCache<WireNews[]>(BAR_CACHE_SIZE);
   private readonly actionsCache = new PromiseCache<WireActions>(BAR_CACHE_SIZE);
@@ -325,16 +326,35 @@ export class AlpacaClient {
   // chart is instant while live bars stay fresh.
   bars(ticker: string, interval: string, end: number | undefined, limit: number, background = false): Promise<WireBar[]> {
     const now = Date.now();
+    if (end === undefined) {
+      const wider = this.latestWithin(ticker, interval, limit);
+      if (wider) {
+        return wider;
+      }
+      this.widestLatest.set(`${ticker}|${interval}`, limit);
+    }
     const settled = end !== undefined && end < now - 60 * MINUTE;
     return this.barCache.get(`${ticker}|${interval}|${end ?? ''}|${limit}`, settled ? 60 * MINUTE : 10_000, () =>
       this.loadBars(ticker, interval, end, limit, now, background),
     );
   }
 
+  // The newest bars, cut from a longer answer still fresh: a chart's 1h and 4h both build on 30m bars, and asking
+  // for them separately would cost every window again.
+  private latestWithin(ticker: string, interval: string, limit: number) {
+    const widest = this.widestLatest.get(`${ticker}|${interval}`);
+    if (widest === undefined || widest < limit) {
+      return undefined;
+    }
+    return this.barCache.peek(`${ticker}|${interval}||${widest}`)?.then((bars) => bars.slice(-limit));
+  }
+
   // A prefetch nobody is waiting for: served from cache, or loaded while Alpaca has spare budget and no chart is
   // queued; otherwise declined (null) so it never delays a chart someone is opening.
   backgroundBars(ticker: string, interval: string, end: number | undefined, limit: number): Promise<WireBar[]> | null {
-    const cached = this.barCache.peek(`${ticker}|${interval}|${end ?? ''}|${limit}`);
+    const cached =
+      (end === undefined ? this.latestWithin(ticker, interval, limit) : undefined) ??
+      this.barCache.peek(`${ticker}|${interval}|${end ?? ''}|${limit}`);
     if (cached) {
       return cached;
     }
