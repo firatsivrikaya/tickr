@@ -26,8 +26,6 @@ const MAX_TICKS = 8;
 const MIN_DATE_GAP = 64;
 // The fewest days the view zooms in to.
 const MIN_DAYS = 7;
-// The height from which the lines are named at their ends.
-const LABELLED_HEIGHT = 260;
 
 export function rangeStart(range: Range, now: number) {
   const d = new Date(now);
@@ -169,7 +167,9 @@ export class PortfolioChart {
   // Every day of the history, and the stretch of it on show: set by the range, then moved by dragging and zooming.
   private all: HistoryPoint[] = [];
   private view = { start: 0, end: -1 };
+  // The days on show, and the index in the history of the first of them.
   private points: HistoryPoint[] = [];
+  private offset = 0;
   private hover = -1;
   // A mouse drag or one-finger swipe panning the view, and a two-finger pinch zooming it.
   private drag: { x: number; start: number; end: number; moved: boolean } | null = null;
@@ -244,14 +244,18 @@ export class PortfolioChart {
     this.setView(start, end);
   }
 
-  // Shows days `start` to `end`, kept within the history and to at least a week.
+  // Shows the stretch from day `start` to day `end` (fractions allowed, as a drag moves it smoothly): at least a week
+  // and at most the whole history, free to run a third of its width past either end into empty space, as a price
+  // chart scrolls past its first and last bar.
   private setView(start: number, end: number) {
     const last = this.all.length - 1;
-    const count = Math.min(this.all.length, Math.max(MIN_DAYS, Math.round(end - start + 1)));
-    let s = Math.round(start);
-    s = Math.max(0, Math.min(last - count + 1, s));
-    this.view = { start: s, end: s + count - 1 };
-    this.points = this.all.slice(this.view.start, this.view.end + 1);
+    const span = Math.min(Math.max(last, MIN_DAYS - 1), Math.max(MIN_DAYS - 1, end - start));
+    const slack = span / 3;
+    const s = Math.max(-slack, Math.min(last + slack - span, start));
+    this.view = { start: s, end: s + span };
+    // The days just outside it too, so the line runs to the plot's edges; drawing is clipped there.
+    this.offset = Math.max(0, Math.floor(this.view.start));
+    this.points = this.all.slice(this.offset, Math.min(this.all.length, Math.ceil(this.view.end) + 1));
     if (this.hover >= this.points.length) {
       this.hover = -1;
     }
@@ -261,7 +265,7 @@ export class PortfolioChart {
   // Whether the view is the range's own, or one panned or zoomed away from it.
   private get moved() {
     const d = this.defaultView();
-    return d.start !== this.view.start || d.end !== this.view.end;
+    return Math.abs(d.start - this.view.start) > 0.5 || Math.abs(d.end - this.view.end) > 0.5;
   }
 
   private onDown(e: PointerEvent) {
@@ -280,7 +284,7 @@ export class PortfolioChart {
     if (this.touches.size === 2) {
       const [a, b] = [...this.touches.values()];
       const l = this.layout;
-      const anchor = l ? this.view.start + ((Math.min(a, b) + Math.abs(a - b) / 2 - l.left) / (l.right - l.left)) * (this.points.length - 1) : 0;
+      const anchor = l ? this.view.start + ((Math.min(a, b) + Math.abs(a - b) / 2 - l.left) / (l.right - l.left)) * (this.view.end - this.view.start) : 0;
       this.pinch = { gap: Math.max(20, Math.abs(a - b)), start: this.view.start, end: this.view.end, anchor };
       this.drag = null;
       return;
@@ -295,10 +299,9 @@ export class PortfolioChart {
     if (this.pinch && this.touches.size === 2) {
       const [a, b] = [...this.touches.values()];
       const { gap, start, end, anchor } = this.pinch;
-      const scale = gap / Math.max(20, Math.abs(a - b));
-      const count = (end - start + 1) * scale;
-      const f = (anchor - start) / Math.max(1, end - start);
-      this.setView(anchor - f * (count - 1), anchor - f * (count - 1) + count - 1);
+      const span = (end - start) * (gap / Math.max(20, Math.abs(a - b)));
+      const f = (anchor - start) / Math.max(1e-9, end - start);
+      this.setView(anchor - f * span, anchor - f * span + span);
       return;
     }
     if (this.drag) {
@@ -309,7 +312,8 @@ export class PortfolioChart {
       this.drag.moved = true;
       this.canvas.classList.add('panning');
       this.hover = -1;
-      const shift = -dx * ((this.drag.end - this.drag.start) / Math.max(1, (this.layout?.right ?? 1) - (this.layout?.left ?? 0)));
+      const width = Math.max(1, (this.layout?.right ?? 1) - (this.layout?.left ?? 0));
+      const shift = -dx * ((this.drag.end - this.drag.start) / width);
       this.setView(this.drag.start + shift, this.drag.end + shift);
       return;
     }
@@ -339,11 +343,10 @@ export class PortfolioChart {
     }
     e.preventDefault();
     const { start, end } = this.view;
-    const count = end - start + 1;
-    const next = count * (e.deltaY > 0 ? 1.15 : 1 / 1.15);
+    const next = (end - start) * (e.deltaY > 0 ? 1.15 : 1 / 1.15);
     const f = Math.max(0, Math.min(1, (e.offsetX - l.left) / (l.right - l.left)));
-    const anchor = start + f * (count - 1);
-    this.setView(anchor - f * (next - 1), anchor - f * (next - 1) + next - 1);
+    const anchor = start + f * (end - start);
+    this.setView(anchor - f * next, anchor - f * next + next);
   }
 
   private get theme(): Theme {
@@ -366,9 +369,15 @@ export class PortfolioChart {
     return b.value - b.invested - (a.value - a.invested);
   }
 
+  // Where a day on show sits: by its place in the whole history against the view's span, not among those on show, so
+  // a view that runs past the history's end leaves that stretch empty.
   private x(i: number, l: Layout) {
-    const n = this.points.length;
-    return l.left + (n > 1 ? (i / (n - 1)) * (l.right - l.left) : (l.right - l.left) / 2);
+    return this.xAt(this.offset + i, l);
+  }
+
+  private xAt(day: number, l: Layout) {
+    const { start, end } = this.view;
+    return l.left + ((day - start) / Math.max(1e-9, end - start)) * (l.right - l.left);
   }
 
   private y(v: number, l: Layout) {
@@ -381,8 +390,8 @@ export class PortfolioChart {
     if (n === 0 || !l) {
       return;
     }
-    const f = (offsetX - l.left) / (l.right - l.left);
-    const i = Math.max(0, Math.min(n - 1, Math.round(f * (n - 1))));
+    const day = this.view.start + ((offsetX - l.left) / (l.right - l.left)) * (this.view.end - this.view.start);
+    const i = Math.max(0, Math.min(n - 1, Math.round(day) - this.offset));
     if (i !== this.hover) {
       this.hover = i;
       this.draw();
@@ -445,15 +454,16 @@ export class PortfolioChart {
     this.layout = l;
     const theme = this.theme;
     this.drawGrid(ctx, l, theme);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(l.left, 0, l.right - l.left, l.h);
+    ctx.clip();
     if (this.mode === 'gain') {
       this.drawBaseline(ctx, l, theme);
     } else {
       this.drawValue(ctx, l, theme);
     }
-    // Only on a chart tall enough to need them: full screen. In the panel's strip they'd only crowd it.
-    if (l.h >= LABELLED_HEIGHT) {
-      this.drawLineLabels(ctx, l, theme);
-    }
+    ctx.restore();
     // Pointing at a day tags that day's values in place of the latest ones.
     if (this.hover >= 0) {
       this.drawCrosshair(ctx, l, theme);
@@ -471,10 +481,12 @@ export class PortfolioChart {
   }
 
   private drawGrid(ctx: CanvasRenderingContext2D, l: Layout, theme: Theme) {
-    const first = this.points[0].t;
-    const last = this.points[this.points.length - 1].t;
+    // Days are one apart, so a date's place follows from the history's first day, on show or not.
+    const origin = this.all[0].t;
+    const first = origin + this.view.start * DAY;
+    const last = origin + this.view.end * DAY;
     const { ticks, weeks } = timeTicks(first, last, l.right - l.left);
-    const at = (t: number) => l.left + ((t - first) / Math.max(1, last - first)) * (l.right - l.left);
+    const at = (t: number) => this.xAt((t - origin) / DAY, l);
     ctx.strokeStyle = theme.grid;
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -503,7 +515,7 @@ export class PortfolioChart {
       ctx.font = `${tick.major ? '600 ' : ''}${FONT_SIZE}px ${FONT_FAMILY}`;
       const x = at(tick.t);
       const half = ctx.measureText(label).width / 2;
-      if (x - half >= lastRight + 8 && x + half <= l.right) {
+      if (x - half >= Math.max(lastRight + 8, l.left) && x + half <= l.right) {
         ctx.fillStyle = tick.major ? theme.text : theme.textMuted;
         ctx.fillText(label, x, l.h - 6);
         lastRight = x + half;
@@ -610,33 +622,6 @@ export class PortfolioChart {
       ctx.stroke();
       ctx.restore();
     }
-  }
-
-  // Each line named at its right end, so the chart reads without the legend: "Value" in its colour, "Invested" in
-  // grey on the dashed line (or "Break-even" on the Gain view's zero line). The two are kept apart, the higher line's
-  // name above it and the lower's below.
-  private drawLineLabels(ctx: CanvasRenderingContext2D, l: Layout, theme: Theme) {
-    const last = this.points[this.points.length - 1];
-    const lineY = this.y(this.top(last), l);
-    const baseY = this.y(this.base(last), l);
-    const lineAbove = lineY <= baseY;
-    const named = [
-      { text: this.mode === 'gain' ? 'Profit' : 'Value', y: lineY, above: lineAbove, color: last.value >= last.invested ? theme.up : theme.down },
-      { text: this.mode === 'gain' ? 'Break-even' : 'Invested', y: baseY, above: !lineAbove, color: theme.textMuted },
-    ];
-    ctx.font = `600 ${FONT_SIZE}px ${FONT_FAMILY}`;
-    ctx.textAlign = 'right';
-    ctx.lineJoin = 'round';
-    for (const n of named) {
-      const y = Math.max(l.top + FONT_SIZE, Math.min(l.bottom - 3, n.y + (n.above ? -6 : FONT_SIZE + 4)));
-      ctx.textBaseline = 'alphabetic';
-      ctx.strokeStyle = theme.background;
-      ctx.lineWidth = 3;
-      ctx.strokeText(n.text, l.right - 6, y);
-      ctx.fillStyle = n.color;
-      ctx.fillText(n.text, l.right - 6, y);
-    }
-    ctx.font = `${FONT_SIZE}px ${FONT_FAMILY}`;
   }
 
   // A tag on the axis on a label's background, as the price chart marks values there.

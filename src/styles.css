@@ -1805,6 +1805,7 @@ body.resizing-sidebar {
   flex: 1;
   min-height: 0;
   height: auto;
+  touch-action: none;
 }
 
 .pf-chart.full .pf-readout {
