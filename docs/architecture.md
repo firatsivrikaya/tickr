@@ -242,6 +242,9 @@ Enforced by measurement; a change that breaks one isn't done.
   reopen).
 - **Pan, zoom, crosshair:** under 8 ms of our work per frame with 20,000 bars and 10 indicators. Cost follows visible
   bars, not loaded ones. Measured: ~1.1 ms per pan step with candles.
+- **Loading many symbols:** one request, with upstream pages fetched in parallel. Measured: the portfolio chart's daily
+  bars for 37 stocks went from 3.7 s (a request per stock, ~110 Alpaca calls) to ~0.4 s (one request, 5 parallel
+  calls), and reopening paints the last chart from `localStorage` at once.
 - **Startup JS:** 130 KB gzipped; `npm run size` fails past 150 KB. The Pine engine, drawing tools, heatmap and panels
   are separate chunks.
 
@@ -421,7 +424,7 @@ plugin (`vite.config.ts`).
 
 | Route | Module | Purpose |
 |---|---|---|
-| `/api/us/*` (bars, stream, search, screener, news, actions, calendar, status, keys) | `api.ts`, `alpaca.ts`, `hub.ts`, `barFeeds.ts`, `keysApi.ts` | Alpaca proxy with paging, caching and request sharing. The hub streams up to the plan's limit and polls the rest |
+| `/api/us/*` (bars, stream, search, screener, news, actions, calendar, status, keys) | `api.ts`, `alpaca.ts`, `hub.ts`, `barFeeds.ts`, `keysApi.ts` | Alpaca proxy with paging, caching and request sharing. `bars/many` answers many symbols' daily bars in one request, split into groups that each fit one Alpaca page and are fetched in parallel; with `background=1` it declines (204) when Alpaca's budget is in use. The hub streams up to the plan's limit and polls the rest |
 | `/api/index/*` | `indices.ts`, `perpHistory.ts` | Hyperliquid history paced to its rate limit (1,200 weight a minute); FRED, Cboe and ECB series cached and served stale when the source is down |
 | `/api/stream` | `app.ts`, `http.ts` | The one SSE stream per tab |
 | `/api/alerts*`, `/api/scripts/*` | `alertsApi.ts`, `alertService.ts`, `scripts.ts` | Alert storage and evaluation; script sources by hash, kept while an alert uses them |
@@ -460,7 +463,7 @@ plugin (`vite.config.ts`).
 - **IndexedDB:** the bars of the charts open at the last visit (`savedCharts.ts`).
 - **Backup** (`backup.ts`): exports and restores everything under the prefix as one file.
 - **Sync** (`settingsSync.ts`, `server/settings.ts`, `shared/settings.ts`): with the server, the same entries (minus
-  the browser's copies of alerts) are kept in `data/settings.json` and shared by every device. Each device stores a
+  the browser's copies of alerts and the portfolio chart's last history, `tickr:portfolio:history`) are kept in `data/settings.json` and shared by every device. Each device stores a
   fingerprint of every entry as of its last sync, so it can tell its own changes, restores included, from another
   device's. Changes go up 1.5 s after a write as a delta against the server's version; a stale version gets 409 and the
   current copy, and the device merges and resends. A device's first sync takes the server's copy, so a new device

@@ -12,7 +12,7 @@ tickr is **free, unlimited, performant, production-grade, and fast**. Every chan
 
 - **Free:** no accounts, paywalls, trials or upsells. Every feature works for everyone.
 - **Unlimited:** no artificial caps on indicators, panes, drawings, watchlist size, symbols or history depth. The only limits are what the data source provides and what the device can handle.
-- **Fast:** treat performance as a feature, with the budgets below. A change that breaks a budget isn't done.
+- **Fast, obsessively:** speed is the product. The budgets below are the floor, not the goal: every change is made as fast as it can be, and anything that feels slow is a bug to fix now. Measure it, find where the time goes, cut it, then measure again.
 - **Production-grade:** handle every failure path, with no blank screens, uncaught errors, or console noise. Network loss recovers on its own.
 
 ## Hard rules
@@ -36,7 +36,11 @@ tickr is **free, unlimited, performant, production-grade, and fast**. Every chan
 - **Hot paths:** `render()` and its draw helpers don't allocate arrays or objects per bar. Batch canvas state changes, for example one `fillStyle` per color pass.
 - **Bundle:** no UI frameworks. Split code out of the startup bundle only where it measurably helps those budgets; `npm run size` reports the startup JS and stops a runaway past 150 KB gzipped.
 - **Network:** never block rendering on a request. Cancel or ignore stale responses (see `loadToken` in `main.ts`). Back off on failures.
-- When you touch rendering or indicator code, measure before and after (the Performance panel, or a timing harness) and report the numbers.
+  - Ask once for many: requests for several symbols go out together (`batch` or `background` on `CandleRequest`, `/api/us/bars/many`), never one per symbol.
+  - Nothing waits on something it doesn't need: independent requests run in parallel, and paged upstream calls are split so their pages don't queue behind each other.
+  - Show the last answer at once (memory, `localStorage`, IndexedDB) and replace it when the fresh one arrives.
+  - Count upstream calls as well as milliseconds: Alpaca allows 200 a minute for everything (see `docs/architecture.md`).
+- Measure before and after every change that touches rendering, indicators, loading or the server (the Performance panel, a timing harness, or `curl -w '%{time_total}'` against the API) and report the numbers.
 
 ## Commands
 
