@@ -241,7 +241,9 @@ Enforced by measurement; a change that breaks one isn't done.
 - **Each action** shows its result within 100 ms. **Opening the app** paints within 200 ms (~85 ms from IndexedDB on
   reopen).
 - **Pan, zoom, crosshair:** under 8 ms of our work per frame with 20,000 bars and 10 indicators. Cost follows visible
-  bars, not loaded ones. Measured: ~1.1 ms per pan step with candles.
+  bars, not loaded ones. Measured with 10 indicators: ~0.9 ms per pan step, ~4.8 ms fully zoomed out, 0.4 ms per
+  crosshair move.
+- **Live ticks:** a strategy script's tick on 20,000 bars costs ~0.02 ms; its report is sent once a bar.
 - **Loading many symbols:** one request, with upstream pages fetched in parallel. Measured: the portfolio chart's daily
   bars for 37 stocks went from 3.7 s (a request per stock, ~110 Alpaca calls) to ~0.4 s (one request, 5 parallel
   calls), and reopening paints the last chart from `localStorage` at once.
@@ -461,6 +463,9 @@ plugin (`vite.config.ts`).
   settings and panes, watchlists, layouts, drawings, templates, scripts, and local alerts on a static deploy.
   `store.ts` migrates older shapes.
 - **IndexedDB:** the bars of the charts open at the last visit (`savedCharts.ts`).
+- **Device-only caches**, outside the prefix so neither sync nor backup carries them: the US trading calendar
+  (`tickr-us-calendar`) and the watchlist's last prices (`tickr-watchlist-prices`), shown dimmed until live ones
+  arrive.
 - **Backup** (`backup.ts`): exports and restores everything under the prefix as one file.
 - **Sync** (`settingsSync.ts`, `server/settings.ts`, `shared/settings.ts`): with the server, the same entries (minus
   the browser's copies of alerts and the portfolio chart's last history, `tickr:portfolio:history`) are kept in `data/settings.json` and shared by every device. Each device stores a
