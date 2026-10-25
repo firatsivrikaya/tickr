@@ -3,6 +3,7 @@ import { formatPrice, pricePrecision } from '../chart/format';
 import { indexInfo, indexNote, type IndexInfo } from '../data/indices';
 import { isPerpetual, pairOf, parseSymbol } from '../data/symbols';
 import type { DataFeed, Ticker } from '../data/types';
+import { read, write } from '../storage';
 import { loadFlags, saveFlags, type Flags, type WatchlistData } from '../store';
 import { copyText, showContextMenu, type MenuItem } from './contextMenu';
 
@@ -82,12 +83,17 @@ const PLUS = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h1
 const DOTS =
   '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.5" cy="8" r=".8" class="fill" /><circle cx="8" cy="8" r=".8" class="fill" /><circle cx="12.5" cy="8" r=".8" class="fill" /></svg>';
 
+const PRICES_KEY = 'tickr-watchlist-prices';
+const SAVE_PRICES_MS = 5000;
+
 export class Watchlist {
   private lists: WatchlistData[];
   private activeId: string;
   private readonly sections = new Map<string, Section>();
   private readonly tickers = new Map<string, Ticker>();
+  private readonly saved = new Map<string, Ticker>(Object.entries(read<Record<string, Ticker>>(PRICES_KEY) ?? {}));
   private readonly pending = new Map<string, Ticker>();
+  private saveTimer: ReturnType<typeof setTimeout> | undefined;
   private current = '';
   private sort: { key: SortKey; dir: 1 | -1 } | null = null;
   private dragging: { symbol: string; from: string } | null = null;
@@ -604,7 +610,7 @@ export class Watchlist {
       return symbols;
     }
     const { key, dir } = this.sort;
-    const value = (s: string) => (key === 'symbol' ? parseSymbol(s).ticker : (this.tickers.get(s)?.[key] ?? NaN));
+    const value = (s: string) => (key === 'symbol' ? parseSymbol(s).ticker : ((this.tickers.get(s) ?? this.saved.get(s))?.[key] ?? NaN));
     return symbols.sort((a, b) => {
       const [va, vb] = [value(a), value(b)];
       if (typeof va === 'string' || typeof vb === 'string') {
@@ -713,9 +719,11 @@ export class Watchlist {
     };
     section.rows.set(symbol, row);
     const known = this.tickers.get(symbol);
-    if (known) {
-      this.paint(row, known, false);
+    const saved = known ? undefined : this.saved.get(symbol);
+    if (known || saved) {
+      this.paint(row, (known ?? saved)!, false);
     }
+    el.classList.toggle('stale', !!saved);
     return row;
   }
 
@@ -808,11 +816,18 @@ export class Watchlist {
     if (this.sort && this.sort.key !== 'symbol') {
       this.reorder();
     }
+    this.saveTimer ??= setTimeout(() => {
+      this.saveTimer = undefined;
+      const listed = new Set(this.lists.flatMap((l) => l.symbols));
+      const prices = [...this.saved, ...this.tickers].filter(([symbol]) => listed.has(symbol));
+      write(PRICES_KEY, Object.fromEntries(prices));
+    }, SAVE_PRICES_MS);
   }
 
   private paint(row: Row, t: Ticker, flash: boolean) {
     const before = row.ticker?.price;
     row.ticker = t;
+    row.el.classList.remove('stale');
     const prec = pricePrecision(t.price);
     const dir = t.change >= 0 ? 'up' : 'down';
     const value = formatPrice(t.price, prec);

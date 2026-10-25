@@ -2948,6 +2948,10 @@ body.resizing-sidebar {
   border-radius: 3px;
 }
 
+.wl-list li.stale :is(.price, .chg, .pct) {
+  opacity: 0.55;
+}
+
 .wl-list .remove {
   width: 18px;
   height: 18px;
