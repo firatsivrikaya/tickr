@@ -44,8 +44,22 @@ const CLOSES_MS = 30 * 60_000;
 const SUGGESTIONS = 6;
 const MAX_DAYS = 1000;
 
+const COLLAPSED_KEY = 'tickr:portfolio:collapsed';
+const DOUBLE_TAP_MS = 350;
+const CHEVRON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>';
+type SectionName = 'holdings' | 'form' | 'trades';
+
 const dateInput = (t: number) => isoDate(new Date(t));
-const dayText = (t: number) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+// A day heading in the trades list; the year only when it isn't this one.
+const dayHeading = (t: number) => {
+  const d = new Date(t);
+  const year = d.getFullYear() !== new Date().getFullYear();
+  return d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', ...(year ? { year: 'numeric' } : {}) });
+};
+const section = (name: SectionName, title: string, body: string) =>
+  `<section class="pf-section" data-section="${name}">` +
+  `<header class="pf-sec-head"><button type="button" class="wl-toggle" data-toggle="${name}" aria-expanded="true">` +
+  `${CHEVRON}<span class="pf-sec-title">${title}</span><span class="pt-count"></span></button></header>${body}</section>`;
 
 export class PortfolioPanel {
   private readonly root: HTMLElement;
@@ -64,6 +78,9 @@ export class PortfolioPanel {
   private searchTimer = 0;
   private historyKey = '';
   private readonly loadingCloses = new Set<string>();
+  private lastTap: { symbol: string; timer: number } | null = null;
+  // Sections folded away, remembered per browser; the long trade history starts folded.
+  private collapsed: Partial<Record<SectionName, boolean>> = read(COLLAPSED_KEY) ?? { trades: true };
   private unwatch = () => {};
   private watchKey = '';
   private frame = 0;
@@ -86,7 +103,8 @@ export class PortfolioPanel {
         </div>
         <canvas class="pf-canvas" aria-label="Portfolio value over time"></canvas>
       </section>
-      <form class="pt-ticket" novalidate>
+      ${section('holdings', 'Holdings', '<ul class="pt-list" data-list="holdings"></ul>')}
+      ${section('form', 'Record a trade', `<form class="pt-ticket" novalidate>
         <div class="pt-head">
           <div class="pf-symbol">
             <input name="symbol" autocomplete="off" spellcheck="false" autocapitalize="characters" aria-label="Symbol"
@@ -109,11 +127,11 @@ export class PortfolioPanel {
         <div class="pf-links">
           <button type="button" class="btn" data-act="cancel">Cancel</button>
           <button type="button" class="btn" data-act="chart">Open chart</button>
-          <button type="button" class="btn" data-act="remove">Remove</button>
+          <button type="button" class="btn pf-warn" data-act="delete"></button>
+          <button type="button" class="btn pf-warn" data-act="remove"></button>
         </div>
-      </form>
-      <section><h4>Holdings <span class="pt-count"></span></h4><ul class="pt-list" data-list="holdings"></ul></section>
-      <section><h4>Trades <span class="pt-count pf-trade-count"></span></h4><ul class="pt-list" data-list="trades"></ul></section>`;
+      </form>`)}
+      ${section('trades', 'Trades', '<ul class="pt-list" data-list="trades"></ul>')}`;
     this.chart = new PortfolioChart(root.querySelector('.pf-canvas')!, root.querySelector('.pf-readout')!, this.range);
     this.form.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -134,6 +152,32 @@ export class PortfolioPanel {
     new ResizeObserver(() => this.chart.draw()).observe(root.querySelector('.pf-canvas')!);
     root.querySelector('.pf-date')!.replaceWith(this.date.el);
     this.date.value = dateInput(Date.now());
+    this.applyCollapsed();
+  }
+
+  private applyCollapsed() {
+    for (const el of this.root.querySelectorAll<HTMLElement>('.pf-section')) {
+      const folded = !!this.collapsed[el.dataset.section as SectionName];
+      el.classList.toggle('collapsed', folded);
+      el.querySelector('[data-toggle]')!.setAttribute('aria-expanded', String(!folded));
+      for (const body of el.querySelectorAll<HTMLElement>(':scope > :not(header)')) {
+        body.hidden = folded;
+      }
+    }
+  }
+
+  private setCollapsed(name: SectionName, folded: boolean) {
+    this.collapsed = { ...this.collapsed, [name]: folded };
+    write(COLLAPSED_KEY, this.collapsed);
+    this.applyCollapsed();
+  }
+
+  // Opens the form for a holding or a trade and brings it into view.
+  private showForm() {
+    if (this.collapsed.form) {
+      this.setCollapsed('form', false);
+    }
+    this.root.querySelector('[data-section=form]')!.scrollIntoView({ block: 'nearest' });
   }
 
   private get form() {
@@ -202,7 +246,7 @@ export class PortfolioPanel {
       `<div><small>Value</small><strong>${money(v.value)}</strong></div>` +
       `<div><small>Gain</small><strong class="${tone(v.gain)}">${signedMoney(v.gain)}</strong><small class="${tone(v.gain)}">${percent(v.gainPct)}</small></div>` +
       `<div><small>Today</small><strong class="${tone(v.today)}">${signedMoney(v.today)}</strong></div>`;
-    this.root.querySelector('.pt-count')!.textContent = holdings.length ? String(holdings.length) : '';
+    this.root.querySelector('[data-section=holdings] .pt-count')!.textContent = holdings.length ? String(holdings.length) : '';
     const list = this.root.querySelector<HTMLUListElement>('[data-list=holdings]')!;
     list.innerHTML = v.rows
       .map(
@@ -220,20 +264,23 @@ export class PortfolioPanel {
     void this.renderHistory(trades);
   }
 
+  // Newest first, under a heading per day.
   private renderTrades(trades: Trade[]) {
     const list = this.root.querySelector<HTMLUListElement>('[data-list=trades]')!;
-    this.root.querySelector('.pf-trade-count')!.textContent = trades.length ? String(trades.length) : '';
+    this.root.querySelector('[data-section=trades] .pt-count')!.textContent = trades.length ? String(trades.length) : '';
+    let day = '';
     list.innerHTML = [...trades]
       .sort((a, b) => b.time - a.time)
       .map((t) => {
-        const asking = this.confirming?.what === t.id;
+        const heading = dayHeading(t.time);
+        const head = heading === day ? '' : `<li class="pf-day" role="presentation">${heading}</li>`;
+        day = heading;
         return (
+          head +
           `<li data-trade="${escapeHtml(t.id)}"${this.editing?.id === t.id ? ' class="active"' : ''}>` +
           `<span class="pt-main"><strong>${escapeHtml(tickerOf(t.symbol))} <span class="pf-side ${t.side}">${t.side === 'buy' ? 'Bought' : 'Sold'}</span></strong>` +
-          `<small>${dayText(t.time)} · ${qtyText(t.qty)} @ ${price(t.price)}</small></span>` +
-          `<span class="pf-value"><span>${money(t.qty * t.price)}</span></span>` +
-          `<button type="button" class="btn pf-delete${asking ? ' danger' : ''}" data-delete="${escapeHtml(t.id)}" ` +
-          `aria-label="Delete this trade">${asking ? 'Delete?' : '×'}</button></li>`
+          `<small>${qtyText(t.qty)} × ${price(t.price)}</small></span>` +
+          `<span class="pf-value"><span>${money(t.qty * t.price)}</span></span></li>`
         );
       })
       .join('');
@@ -367,7 +414,9 @@ export class PortfolioPanel {
     const ticker = tickerOf(symbol);
     const last = this.quote(symbol)?.price;
     const trades = this.opts.trades();
-    const held = this.held(symbol, holdingsOf(trades));
+    // While editing, the holding as it stands without that trade, so the preview doesn't count it twice.
+    const others = this.editing ? trades.filter((t) => t.id !== this.editing!.id) : trades;
+    const held = this.held(symbol, holdingsOf(others));
     const input = this.field('symbol');
     if (document.activeElement !== input) {
       input.value = ticker;
@@ -391,13 +440,20 @@ export class PortfolioPanel {
       : `Record ${selling ? 'sale' : 'purchase'}${trade ? ` of ${qtyText(trade.qty)} ${ticker}` : ''}`;
     submit.classList.toggle('sell', selling);
     submit.disabled = !trade || tooMany;
+    this.root.querySelector('[data-section=form] .pf-sec-title')!.textContent = this.editing ? `Edit ${ticker} trade` : 'Record a trade';
     this.root.querySelector<HTMLElement>('[data-act=cancel]')!.hidden = !this.editing;
     this.root.querySelector<HTMLElement>('[data-act=chart]')!.hidden = !!this.editing || symbol === this.opts.symbol();
+    const del = this.root.querySelector<HTMLElement>('[data-act=delete]')!;
+    const deleting = !!this.editing && this.confirming?.what === this.editing.id;
+    del.hidden = !this.editing;
+    del.textContent = deleting ? 'Tap again to delete' : 'Delete trade';
+    del.classList.toggle('danger', deleting);
     const remove = this.root.querySelector<HTMLElement>('[data-act=remove]')!;
-    const asking = this.confirming?.what === symbol;
-    remove.hidden = !!this.editing || !trades.some((t) => t.symbol === symbol);
-    remove.textContent = asking ? `Remove every ${ticker} trade?` : 'Remove';
-    remove.classList.toggle('danger', asking);
+    const count = trades.filter((t) => t.symbol === symbol).length;
+    const removing = this.confirming?.what === symbol;
+    remove.hidden = !!this.editing || count === 0;
+    remove.textContent = removing ? 'Tap again to delete' : `Delete ${count === 1 ? 'the' : `all ${count}`} ${ticker} trade${count === 1 ? '' : 's'}`;
+    remove.classList.toggle('danger', removing);
   }
 
   private note(symbol: string, held: Holding | undefined, trade: { qty: number; price: number; time: number } | null, tooMany: boolean, available: number) {
@@ -548,20 +604,22 @@ export class PortfolioPanel {
       this.renderForm();
       return;
     }
-    const del = target.closest<HTMLElement>('[data-delete]')?.dataset.delete;
-    if (del) {
-      if (this.confirming?.what !== del) {
-        this.ask(del);
-        return;
-      }
-      this.cancelConfirm();
-      this.opts.save(removeTrade(this.opts.trades(), del));
-      if (this.editing?.id === del) {
-        this.edit(this.target);
-      }
+    const toggle = target.closest<HTMLElement>('[data-toggle]')?.dataset.toggle as SectionName | undefined;
+    if (toggle) {
+      this.setCollapsed(toggle, !this.collapsed[toggle]);
       return;
     }
     const act = target.closest<HTMLElement>('[data-act]')?.dataset.act;
+    if (act === 'delete' && this.editing) {
+      if (this.confirming?.what !== this.editing.id) {
+        this.ask(this.editing.id);
+        return;
+      }
+      this.cancelConfirm();
+      this.opts.save(removeTrade(this.opts.trades(), this.editing.id));
+      this.edit(this.target);
+      return;
+    }
     if (act === 'remove' && this.confirming?.what !== this.symbol) {
       this.ask(this.symbol);
       return;
@@ -582,14 +640,30 @@ export class PortfolioPanel {
       const trade = tradeRow && this.opts.trades().find((t) => t.id === tradeRow);
       if (trade) {
         this.edit(trade.symbol, trade);
-        this.form.scrollIntoView({ block: 'nearest' });
+        this.showForm();
         return;
       }
-      const row = target.closest<HTMLElement>('li[data-symbol]');
-      if (row?.dataset.symbol) {
-        this.edit(row.dataset.symbol);
-        this.form.scrollIntoView({ block: 'nearest' });
+      const symbol = target.closest<HTMLElement>('li[data-symbol]')?.dataset.symbol;
+      if (!symbol) {
+        return;
       }
+      // A second tap on the same holding opens its chart; touch screens send no dblclick, so taps are timed here.
+      // The form opens once the second tap can no longer come, as bringing it into view moves the list.
+      if (this.lastTap?.symbol === symbol) {
+        clearTimeout(this.lastTap.timer);
+        this.lastTap = null;
+        this.opts.onSelect(symbol);
+        return;
+      }
+      if (this.lastTap) {
+        clearTimeout(this.lastTap.timer);
+      }
+      this.edit(symbol);
+      const timer = window.setTimeout(() => {
+        this.lastTap = null;
+        this.showForm();
+      }, DOUBLE_TAP_MS);
+      this.lastTap = { symbol, timer };
     }
   }
 }

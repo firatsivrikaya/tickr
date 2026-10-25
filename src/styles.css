@@ -1680,7 +1680,7 @@ body.resizing-sidebar {
   gap: 2px 8px;
 }
 
-.pf-ranges {
+.pf-chart .pf-ranges {
   padding: 0;
 }
 
@@ -1806,17 +1806,52 @@ body.resizing-sidebar {
   color: var(--down);
 }
 
-.pt-list .btn.pf-delete {
-  min-width: 28px;
-  height: 26px;
-  margin-left: 6px;
+.pf-section .pf-sec-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  height: 34px;
   padding: 0 6px;
+  border-top: 1px solid var(--border);
+  background: var(--panel);
 }
 
-.pt-list .btn.pf-delete.danger {
-  border-color: var(--down);
-  background: var(--down);
-  color: #fff;
+.pf-section.collapsed .pf-sec-head {
+  border-bottom: 0;
+}
+
+.pf-sec-head .wl-toggle {
+  height: 30px;
+  gap: 6px;
+  color: var(--text);
+  font-size: 12px;
+  text-transform: none;
+}
+
+.pf-section.collapsed .wl-toggle svg {
+  transform: none;
+}
+
+.pf-section .pt-ticket {
+  border-bottom: 0;
+}
+
+.pf-day {
+  padding: 10px 12px 2px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: default;
+}
+
+.pt-list li.pf-day:hover {
+  background: none;
+}
+
+.pf-links .btn.pf-warn:not(.danger) {
+  color: var(--down);
 }
 
 .side-views {
