@@ -2,30 +2,29 @@ import { FONT_FAMILY } from '../chart/fonts';
 import { darkTheme, lightTheme, type Theme } from '../chart/theme';
 import { tickerOf } from '../data/symbols';
 import type { Flow, HistoryPoint } from '../portfolio';
+import { showContextMenu } from './contextMenu';
 import { money, signedMoney, tone } from './money';
 
 export type Range = '1M' | '3M' | 'YTD' | '1Y' | 'All' | 'Custom';
-// Value draws what the portfolio was worth against the money invested; Gain draws only the difference, what it earned,
-// so money added or taken out doesn't move the line.
+// Gain is value minus invested, so money added or taken out doesn't move its line.
 export type ChartMode = 'value' | 'gain';
 export const RANGES: Range[] = ['1M', '3M', 'YTD', '1Y', 'All', 'Custom'];
 
-// A custom range's first and last day, as UTC midnights.
+// UTC midnights.
 export interface Period {
   from: number;
   to: number;
 }
 
 const DAY = 86_400_000;
-// Room around the plot: the value axis on the right, as on the price chart, and dates below.
 const PAD = { top: 10, right: 8, bottom: 22, left: 4 };
 const AXIS_GAP = 8;
 const FONT_SIZE = 11;
 const MIN_TICK_GAP = 40;
 const MAX_TICKS = 8;
 const MIN_DATE_GAP = 64;
-// The fewest days the view zooms in to.
 const MIN_DAYS = 7;
+const LONG_PRESS_MS = 500;
 
 export function rangeStart(range: Range, now: number) {
   const d = new Date(now);
@@ -43,8 +42,6 @@ export function rangeStart(range: Range, now: number) {
   }
 }
 
-// Dollars as the axis shows them, every label in one unit, the one its largest value calls for: whole dollars below
-// ten thousand, then thousands ("$12.5K"), then millions; with as many decimals as the step needs.
 function axisMoney(v: number, step: number, largest: number) {
   if (Math.abs(v) < step / 1e6) {
     return '$0';
@@ -56,7 +53,6 @@ function axisMoney(v: number, step: number, largest: number) {
   return `${sign}$${text}${suffix}`;
 }
 
-// A round step, 1, 2 or 5 times a power of ten, giving about `count` ticks over `span`.
 export function niceStep(span: number, count: number) {
   const raw = span / Math.max(1, count);
   const power = 10 ** Math.floor(Math.log10(raw));
@@ -66,12 +62,9 @@ export function niceStep(span: number, count: number) {
 
 interface TimeTick {
   t: number;
-  // The start of a year (or, over weeks, of a month): labelled in bold, as the price chart marks them.
   major: boolean;
 }
 
-// Calendar ticks between two UTC days, as many as `room` has space for: Mondays over a short span, otherwise the
-// first of every month, two, three, six or twelve.
 export function timeTicks(from: number, to: number, room: number): { ticks: TimeTick[]; weeks: boolean } {
   const span = (to - from) / DAY;
   const fits = Math.max(2, Math.floor(room / MIN_DATE_GAP));
@@ -106,14 +99,11 @@ const tickLabel = ({ t, major }: TimeTick, weeks: boolean) => {
   return d.toLocaleDateString(undefined, weeks ? { day: 'numeric', month: 'short', timeZone: 'UTC' } : { month: 'short', timeZone: 'UTC' });
 };
 
-// Short enough for the readout's one line on a phone: the year only when it isn't this one.
 const readoutDate = (t: number) => {
   const year = new Date(t).getUTCFullYear() !== new Date().getUTCFullYear();
   return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC', ...(year ? { year: 'numeric' } : {}) });
 };
 
-// A day's trades in words: "Sold SMH $2,424", or with the first two named and a count of the rest when there are
-// many ("Sold EUV, NVDA +5 $5,909").
 function flowsText(flows: Flow[]) {
   const parts: string[] = [];
   for (const side of ['buy', 'sell'] as const) {
@@ -130,7 +120,6 @@ function flowsText(flows: Flow[]) {
   return parts.join(' · ');
 }
 
-// Whole dollars, for the readout's second line, which has to fit a phone: "−$3,516".
 const dollars = (v: number) => `${v < 0 ? '−' : ''}$${Math.round(Math.abs(v)).toLocaleString('en-US')}`;
 const signedDollars = (v: number) => (Math.round(v) > 0 ? `+${dollars(v)}` : dollars(v));
 
@@ -139,7 +128,6 @@ const withAlpha = (hex: string, alpha: number) => {
   return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
 };
 
-// The plot's edges and its value scale, worked out once per frame.
 interface Layout {
   w: number;
   h: number;
@@ -150,31 +138,23 @@ interface Layout {
   lo: number;
   hi: number;
   step: number;
-  // The largest value on the axis, which sets its unit.
   largest: number;
 }
 
-// The portfolio over time, drawn like the price chart: a value axis on the right with round ticks, calendar dates
-// below, the latest value tagged on the axis, and a crosshair that reads any day out above the plot.
-//
-// Value draws what the holdings were worth, green while they were above the money invested (dashed) and red while
-// below; Gain draws only their difference as a baseline chart, green above break-even and red below. Colours
-// and type follow the price chart's theme, and the chart redraws itself when the theme changes.
 export class PortfolioChart {
   private readonly canvas: HTMLCanvasElement;
   private readonly readout: HTMLElement;
   private readonly legend: HTMLElement;
-  // Every day of the history, and the stretch of it on show: set by the range, then moved by dragging and zooming.
   private all: HistoryPoint[] = [];
   private view = { start: 0, end: -1 };
-  // The days on show, and the index in the history of the first of them.
+  // Index in `all` of points[0].
   private points: HistoryPoint[] = [];
   private offset = 0;
   private hover = -1;
-  // A mouse drag or one-finger swipe panning the view, and a two-finger pinch zooming it.
   private drag: { x: number; start: number; end: number; moved: boolean } | null = null;
   private readonly touches = new Map<number, number>();
   private pinch: { gap: number; start: number; end: number; anchor: number } | null = null;
+  private press = 0;
   private range: Range;
   private mode: ChartMode = 'value';
   private period: Period | null = null;
@@ -197,11 +177,14 @@ export class PortfolioChart {
     });
     canvas.addEventListener('wheel', (e) => this.onWheel(e), { passive: false });
     canvas.addEventListener('dblclick', () => this.resetView());
+    canvas.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      this.menu(e.clientX, e.clientY);
+    });
     new MutationObserver(() => this.draw()).observe(document.documentElement, { attributeFilter: ['data-theme'] });
   }
 
   set(points: HistoryPoint[], range: Range, mode: ChartMode, period: Period | null = null) {
-    // A refresh of the same view keeps where it was panned to and the day pointed at; another range starts afresh.
     const window = range === 'Custom' ? period : null;
     const sameView = range === this.range && mode === this.mode && JSON.stringify(window) === JSON.stringify(this.period);
     const atEnd = this.view.end >= this.all.length - 1;
@@ -214,7 +197,6 @@ export class PortfolioChart {
       this.resetView();
       return;
     }
-    // New days arriving keep a view on the latest day on it.
     if (atEnd && grew > 0) {
       this.setView(this.view.start + grew, this.view.end + grew);
     } else {
@@ -222,7 +204,6 @@ export class PortfolioChart {
     }
   }
 
-  // The range's own stretch: from its first day to the latest, or a custom period's days.
   private defaultView() {
     const { all } = this;
     const last = all.length - 1;
@@ -244,9 +225,7 @@ export class PortfolioChart {
     this.setView(start, end);
   }
 
-  // Shows the stretch from day `start` to day `end` (fractions allowed, as a drag moves it smoothly): at least a week
-  // and at most the whole history, free to run a third of its width past either end into empty space, as a price
-  // chart scrolls past its first and last bar.
+  // Fractional days, so a drag moves smoothly; may run a third of the span past either end, like the price chart.
   private setView(start: number, end: number) {
     const last = this.all.length - 1;
     const span = Math.min(Math.max(last, MIN_DAYS - 1), Math.max(MIN_DAYS - 1, end - start));
@@ -262,21 +241,35 @@ export class PortfolioChart {
     this.draw();
   }
 
-  // Whether the view is the range's own, or one panned or zoomed away from it.
   private get moved() {
     const d = this.defaultView();
     return Math.abs(d.start - this.view.start) > 0.5 || Math.abs(d.end - this.view.end) > 0.5;
+  }
+
+  private menu(x: number, y: number) {
+    clearTimeout(this.press);
+    showContextMenu(x, y, [{ label: 'Reset chart', hint: 'Double-click', action: () => this.resetView() }]);
   }
 
   private onDown(e: PointerEvent) {
     if (e.pointerType === 'mouse' && e.button !== 0) {
       return;
     }
-    // Keeps the drag going when the pointer leaves the chart; a pointer the browser no longer tracks can't be captured.
+    // iOS Safari fires no contextmenu on a long press.
+    if (e.pointerType === 'touch') {
+      clearTimeout(this.press);
+      const [x, y] = [e.clientX, e.clientY];
+      this.press = window.setTimeout(() => {
+        if (!this.drag?.moved && !this.pinch) {
+          this.drag = null;
+          this.menu(x, y);
+        }
+      }, LONG_PRESS_MS);
+    }
     try {
       this.canvas.setPointerCapture(e.pointerId);
     } catch {
-      // The drag still works while the pointer stays over the chart.
+      // setPointerCapture throws for a pointer the browser no longer tracks.
     }
     if (e.pointerType !== 'mouse') {
       this.touches.set(e.pointerId, e.offsetX);
@@ -310,6 +303,7 @@ export class PortfolioChart {
         return;
       }
       this.drag.moved = true;
+      clearTimeout(this.press);
       this.canvas.classList.add('panning');
       this.hover = -1;
       const width = Math.max(1, (this.layout?.right ?? 1) - (this.layout?.left ?? 0));
@@ -322,8 +316,8 @@ export class PortfolioChart {
     }
   }
 
-  // A tap or click that didn't pan points at the day under it.
   private onUp(e: PointerEvent) {
+    clearTimeout(this.press);
     this.touches.delete(e.pointerId);
     if (this.touches.size < 2) {
       this.pinch = null;
@@ -335,7 +329,6 @@ export class PortfolioChart {
     this.canvas.classList.remove('panning');
   }
 
-  // Zooms around the day under the pointer: in on a scroll up, out on a scroll down.
   private onWheel(e: WheelEvent) {
     const l = this.layout;
     if (!l || this.all.length < 2) {
@@ -353,7 +346,6 @@ export class PortfolioChart {
     return document.documentElement.dataset.theme === 'light' ? lightTheme : darkTheme;
   }
 
-  // What the line follows, and what it is measured against: the money invested, or break-even.
   private top(p: HistoryPoint) {
     return this.mode === 'gain' ? p.value - p.invested : p.value;
   }
@@ -362,7 +354,7 @@ export class PortfolioChart {
     return this.mode === 'gain' ? 0 : p.invested;
   }
 
-  // The range's result: the gain at its end against the gain at its start, which leaves out money added or taken out.
+  // Gain at the end minus gain at the start, so money added or taken out doesn't count.
   private result() {
     const { points } = this;
     const [a, b] = [points[0], points[points.length - 1]];
@@ -398,7 +390,6 @@ export class PortfolioChart {
     }
   }
 
-  // Round value ticks spanning every point with a little air, and the axis as wide as its widest label.
   private measure(ctx: CanvasRenderingContext2D, w: number, h: number): Layout {
     let lo = Infinity;
     let hi = -Infinity;
@@ -429,7 +420,6 @@ export class PortfolioChart {
 
   draw() {
     const { canvas, points } = this;
-    // Its size comes from the page: a strip in the panel, the whole window when full screen.
     const w = canvas.clientWidth;
     const h = canvas.clientHeight;
     if (!w || !h) {
@@ -464,7 +454,6 @@ export class PortfolioChart {
       this.drawValue(ctx, l, theme);
     }
     ctx.restore();
-    // Pointing at a day tags that day's values in place of the latest ones.
     if (this.hover >= 0) {
       this.drawCrosshair(ctx, l, theme);
     } else {
@@ -473,7 +462,6 @@ export class PortfolioChart {
     this.renderLegend(theme);
   }
 
-  // The lines' keys in their own colours.
   private renderLegend(theme: Theme) {
     const key = (color: string, dashed: boolean) => `<span class="pf-key${dashed ? ' dashed' : ''}" style="border-color: ${color}"></span>`;
     const dashed = this.mode === 'gain' ? 'Break-even' : 'Invested';
@@ -481,7 +469,7 @@ export class PortfolioChart {
   }
 
   private drawGrid(ctx: CanvasRenderingContext2D, l: Layout, theme: Theme) {
-    // Days are one apart, so a date's place follows from the history's first day, on show or not.
+    // Assumes the history has exactly one point per day.
     const origin = this.all[0].t;
     const first = origin + this.view.start * DAY;
     const last = origin + this.view.end * DAY;
@@ -536,8 +524,6 @@ export class PortfolioChart {
     });
   }
 
-  // The value against the money invested: each stretch green while it's above (in profit then) and red while below,
-  // the gap between the two shaded to match, and the money invested dashed.
   private drawValue(ctx: CanvasRenderingContext2D, l: Layout, theme: Theme) {
     const { points } = this;
     const ahead = (i: number) => points[i].value - points[i].invested + points[i + 1].value - points[i + 1].invested >= 0;
@@ -587,7 +573,6 @@ export class PortfolioChart {
     }
   }
 
-  // Gain against break-even: green and filled above it, red below, split exactly at the zero line.
   private drawBaseline(ctx: CanvasRenderingContext2D, l: Layout, theme: Theme) {
     const zero = this.y(0, l);
     ctx.strokeStyle = theme.textMuted;
@@ -624,7 +609,6 @@ export class PortfolioChart {
     }
   }
 
-  // A tag on the axis on a label's background, as the price chart marks values there.
   private tag(ctx: CanvasRenderingContext2D, l: Layout, y: number, text: string, bg: string, fg: string) {
     const height = FONT_SIZE + 8;
     const top = Math.max(0, Math.min(l.h - height, y - height / 2));
@@ -638,8 +622,6 @@ export class PortfolioChart {
     ctx.fillText(text, l.right + AXIS_GAP, top + height / 2 + 0.5);
   }
 
-  // The value's tag and, on the Value view, the money invested's, in its line's grey; pulled apart when they'd overlap,
-  // each keeping its side.
   private tagPair(ctx: CanvasRenderingContext2D, l: Layout, p: HistoryPoint, theme: Theme) {
     const value = { y: this.y(this.top(p), l), text: axisMoney(this.top(p), l.step / 10, l.largest) };
     const color = p.value >= p.invested ? theme.up : theme.down;
@@ -661,7 +643,6 @@ export class PortfolioChart {
     this.tag(ctx, l, value.y, value.text, color, '#ffffff');
   }
 
-  // The latest day's values, tagged on the axis, with a dotted line across from the value's end.
   private drawLastTag(ctx: CanvasRenderingContext2D, l: Layout, theme: Theme) {
     const last = this.points[this.points.length - 1];
     const y = Math.round(this.y(this.top(last), l)) + 0.5;
@@ -690,7 +671,6 @@ export class PortfolioChart {
     ctx.lineTo(l.right, Math.round(y) + 0.5);
     ctx.stroke();
     ctx.setLineDash([]);
-    // The value's dot, ringed in the background colour so it stands clear of the lines beneath.
     const dot = (cy: number, color: string, r: number) => {
       ctx.fillStyle = theme.background;
       ctx.beginPath();
@@ -716,9 +696,7 @@ export class PortfolioChart {
     ctx.fillText(label, left + width / 2, l.bottom + 3 + (FONT_SIZE + 6) / 2 + 0.5);
   }
 
-  // Two lines, always both, so the chart below never moves. The first says where the portfolio stood: its value
-  // against the money invested, and the profit between them. The second says what moved it: the market, as the change
-  // in profit, apart from the money the trades put in or took out.
+  // Always two lines, so the chart below never moves.
   private renderReadout() {
     const { points } = this;
     if (points.length === 0) {
