@@ -109,9 +109,6 @@ Agreed next steps, in order. Tick them off here as they land.
 - [x] **Crisp candles on scaled displays** (2026-10-25): candles and hollow candles are drawn on the screen's own
   pixels. At 150% scaling, blended (blurred) candle pixels fell from 30.5% to 1.5% (3.5% at 125%; 0% at 100% and
   200%, as before). Same frame cost: ~0.4 ms mean, 1.0 ms p90 on crosshair moves.
-- [x] **Economic calendar** (2026-10-25): US releases (CPI, jobs, PCE, GDP, PPI, JOLTS…) and FOMC decisions from the
-  official BLS, BEA and Fed schedules, in the Info tab and as markers on every chart. US only; other countries'
-  central banks publish no single free schedule.
 
 ## Parked
 
@@ -119,6 +116,7 @@ Decided to do later, for the reason given.
 
 | Item | Why it waits | Notes |
 |---|---|---|
+| Economic calendar | Wanted like Investing.com's: Actual, Forecast and Previous for every country | Forecasts are analysts' consensus, sold by paid vendors. US release dates (BLS, BEA, Fed) with Actual and Previous are free; a dates-only version was built and dropped on 2026-10-25 as not useful |
 | Order book / depth view | Crypto only; Binance depth stream is free | Side panel or a heatmap overlay |
 | More crypto exchanges | Binance covers most pairs | Coinbase, Bybit, OKX behind the existing `DataFeed` |
 | Korean and Japanese stocks | Only reachable through perps for now | Same approach as the index perps |

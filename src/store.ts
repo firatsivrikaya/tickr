@@ -72,8 +72,6 @@ export interface Settings {
   touchOffset: boolean;
   // Earnings, dividend and split markers on stock charts.
   events: boolean;
-  // Major US releases and Fed decisions as markers on every chart.
-  economicEvents: boolean;
   // Liquidation bubbles on perpetual futures charts.
   liquidations: boolean;
   // The live order book drawn as a heatmap behind crypto charts.
@@ -194,7 +192,6 @@ function defaults(): Settings {
     countdown: true,
     touchOffset: false,
     events: true,
-    economicEvents: true,
     liquidations: true,
     orderBook: false,
     cryptoSource: 'auto',

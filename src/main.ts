@@ -24,7 +24,6 @@ import type { LegendAction } from './chart/legend';
 import { darkTheme, lightTheme } from './chart/theme';
 import { setFontFamily, SYSTEM_FONTS } from './chart/fonts';
 import type { ZonePreference } from './chart/timeZone';
-import { fetchCalendar } from './data/calendar';
 import { ChartData } from './data/chartData';
 import { failoverMode, type CryptoSource } from './data/cryptoFeed';
 import { createFeeds } from './data/feeds';
@@ -32,7 +31,7 @@ import type { ScreenerMarket } from './data/screener';
 import { INDICES, indexEtf, indexInfo, indexSymbol } from './data/indices';
 import { ScriptLibrary, scriptIndicatorId, type UserScript } from './scripts';
 import { hashScript } from '../shared/scripts';
-import type { MarketEvent, Ticker } from './data/types';
+import type { Ticker } from './data/types';
 import { extendedQuote, marketState } from './data/marketHours';
 import { intervalLabel, intervalMs, intervalName, parseInterval, type Interval } from './data/intervals';
 import { INDEX_EXCHANGE, isPerpetual, parseSymbol, qualify, symbolId } from './data/symbols';
@@ -81,22 +80,6 @@ const { feed, stocks, crypto } = createFeeds();
 const chartData = new ChartData(feed);
 const settings = loadSettings();
 crypto.setMode(failoverMode(settings.cryptoSource));
-
-// The major releases as chart markers, shared by every pane and fetched again hourly.
-let economicMarkers: MarketEvent[] = [];
-const markerTime = (t: number) =>
-  new Date(t).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-
-async function loadEconomicMarkers() {
-  const calendar = await fetchCalendar();
-  economicMarkers = (calendar?.events ?? [])
-    .filter((e) => e.importance === 3)
-    .map((e) => ({ time: e.t, kind: 'economic', lines: [e.title, `${markerTime(e.t)} · ${e.source}`] }));
-  for (const p of grid.panes) {
-    p.chart.setEconomicEvents(settings.economicEvents ? economicMarkers : []);
-  }
-}
-
 const loadFailed = () => toast('Couldn’t open this', 'Check your connection, or reload the page if tickr was just updated.');
 let savedLayouts = loadLayouts();
 const currentLayout = () => savedLayouts.find((l) => l.id === settings.currentLayout);
@@ -313,9 +296,6 @@ const host: PaneHost = {
 
 window.addEventListener('online', () => grid.panes.forEach((p) => p.retryNow()));
 
-void loadEconomicMarkers();
-setInterval(() => void loadEconomicMarkers(), 60 * 60_000);
-
 // A source went down or came back: charts on it start over from the source now serving them, so bars from two
 // exchanges never join up on one chart.
 feed.onSourceChange(() => {
@@ -330,7 +310,6 @@ feed.onSourceChange(() => {
 });
 
 function applySharedOptions(pane: Pane) {
-  pane.chart.setEconomicEvents(settings.economicEvents ? economicMarkers : []);
   pane.chart.setTheme(settings.theme === 'dark' ? darkTheme : lightTheme);
   pane.chart.setMagnet(settings.magnet);
   pane.chart.setTouchOffset(settings.touchOffset);
@@ -1778,13 +1757,6 @@ const dataWindowEl = $('#data-window');
 let dataWindowFrame = 0;
 
 const sideViews: Record<string, (view?: string) => void> = {
-  info: viewSwitch($('#info-tab'), 'tickr:info-tab:view', (view) => {
-    if (view === 'calendar') {
-      void calendarPanel.use((p) => p.update());
-    } else {
-      void infoPanel.use((p) => p.update());
-    }
-  }),
   trade: viewSwitch($('#trade'), 'tickr:trade:view', (view) => {
     if (view === 'paper') {
       void paperPanel.use((p) => p.update());
@@ -1901,8 +1873,6 @@ function viewSwitch(root: HTMLElement, key: string, onShow: (view: string) => vo
   return show;
 }
 
-const calendarPanel = lazy(async () => new (await import('./ui/calendarPanel')).CalendarPanel($('#calendar')), loadFailed);
-
 const infoPanel = lazy(async () => {
   const { InfoPanel } = await import('./ui/infoPanel');
   return new InfoPanel($('#info'), {
@@ -2016,6 +1986,9 @@ for (const tab of document.querySelectorAll<HTMLElement>('.side-tabs [data-pane]
     }
     sideViews[tab.dataset.pane!]?.();
     tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (tab.dataset.pane === 'info') {
+      void infoPanel.use((p) => p.update());
+    }
   });
 }
 
@@ -2043,7 +2016,7 @@ const resetViewItem = (pane: Pane): MenuItem => ({ label: 'Reset chart view', hi
 
 function settingItem(
   label: string,
-  key: 'countdown' | 'orderBook' | 'liquidations' | 'events' | 'touchOffset' | 'economicEvents',
+  key: 'countdown' | 'orderBook' | 'liquidations' | 'events' | 'touchOffset',
   apply: (p: Pane, on: boolean) => void,
 ): MenuItem {
   return {
@@ -2137,7 +2110,6 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
   if (parseSymbol(pane.symbol).market === 'us') {
     general.push(settingItem('Earnings, dividends and splits', 'events', (p, on) => p.setEventsShown(on)));
   }
-  general.push(settingItem('Economic events', 'economicEvents', (p, on) => p.chart.setEconomicEvents(on ? economicMarkers : [])));
   general.push(fontItem());
   if (grid.panes.length > 1) {
     general.push({ label: 'Close chart', action: () => grid.close(pane) });
