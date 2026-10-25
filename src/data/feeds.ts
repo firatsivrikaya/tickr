@@ -13,6 +13,7 @@ import { StocksFeed } from './stocks';
 
 export function createFeeds() {
   const binance = new BinanceFeed();
+  const crypto = binanceWithBackup(binance);
   const stocks = new StocksFeed();
   const us = new ResamplingFeed(stocks, {
     natives: Object.keys(TIMEFRAMES),
@@ -22,7 +23,7 @@ export function createFeeds() {
     page: 5000,
   });
   const feed: CompositeFeed = new CompositeFeed({
-    crypto: new ResamplingFeed(binanceWithBackup(binance), { natives: BINANCE_INTERVALS, calendar: UTC_CALENDAR, zone: 'utc' }),
+    crypto: new ResamplingFeed(crypto, { natives: BINANCE_INTERVALS, calendar: UTC_CALENDAR, zone: 'utc' }),
     us,
     index: new IndexFeed(
       new ResamplingFeed(perpIndexFeed(), PERP_PROFILE),
@@ -35,5 +36,5 @@ export function createFeeds() {
     ),
     spread: new SpreadFeed(() => feed),
   }, { crypto: binance, us: stocks });
-  return { feed, stocks };
+  return { feed, stocks, crypto };
 }

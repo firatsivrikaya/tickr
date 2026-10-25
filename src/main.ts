@@ -25,6 +25,7 @@ import { darkTheme, lightTheme } from './chart/theme';
 import { setFontFamily, SYSTEM_FONTS } from './chart/fonts';
 import type { ZonePreference } from './chart/timeZone';
 import { ChartData } from './data/chartData';
+import { failoverMode, type CryptoSource } from './data/cryptoFeed';
 import { createFeeds } from './data/feeds';
 import type { ScreenerMarket } from './data/screener';
 import { INDICES, indexEtf, indexInfo, indexSymbol } from './data/indices';
@@ -75,9 +76,10 @@ import { Sidebar } from './ui/sidebar';
 import { DrawingTools, groupOf, SHORTCUTS, toolIcon, toolInfo, TOOLS } from './ui/drawingTools';
 import { Watchlist } from './ui/watchlist';
 
-const { feed, stocks } = createFeeds();
+const { feed, stocks, crypto } = createFeeds();
 const chartData = new ChartData(feed);
 const settings = loadSettings();
+crypto.setMode(failoverMode(settings.cryptoSource));
 const loadFailed = () => toast('Couldn’t open this', 'Check your connection, or reload the page if tickr was just updated.');
 let savedLayouts = loadLayouts();
 const currentLayout = () => savedLayouts.find((l) => l.id === settings.currentLayout);
@@ -321,6 +323,27 @@ function applySharedOptions(pane: Pane) {
   pane.setTimeZone(settings.timeZone);
 }
 
+// Spot pairs from Binance with OKX standing in while it is down, or always from one of them. Perpetuals and the
+// order book, footprint and liquidations are Binance's either way.
+function cryptoSourceRow(): MenuItem {
+  return {
+    caption: 'Crypto data',
+    choices: [
+      { value: 'auto', label: 'Auto', title: 'Binance, with OKX standing in while it is down' },
+      { value: 'binance', label: 'Binance', title: 'Always Binance' },
+      { value: 'okx', label: 'OKX', title: 'Spot pairs from OKX; perpetuals stay on Binance' },
+    ],
+    selected: settings.cryptoSource,
+    closes: true,
+    pick: (source) => {
+      settings.cryptoSource = source as CryptoSource;
+      persist();
+      crypto.setMode(failoverMode(settings.cryptoSource));
+      renderStatus();
+    },
+  };
+}
+
 function timeZoneRow(pane: Pane): MenuItem {
   return {
     caption: 'Time',
@@ -478,7 +501,9 @@ function renderStatus() {
   el.title = idle
     ? 'Connected. Prices update when trading resumes.'
     : note
-      ? `The usual source is unreachable, so prices come ${note}, until it answers again.`
+      ? settings.cryptoSource === 'okx'
+        ? `Prices come ${note}, as chosen under Crypto data in the chart menu.`
+        : `The usual source is unreachable, so prices come ${note}, until it answers again.`
       : 'Live data connection';
   el.querySelector('span')!.textContent = idle
     ? 'Connected'
@@ -2074,6 +2099,7 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
   }
   if (parseSymbol(pane.symbol).market === 'crypto') {
     general.push(settingItem('Order book heatmap', 'orderBook', (p, on) => p.setOrderBookShown(on)));
+    general.push(cryptoSourceRow());
   }
   if (isPerpetual(parseSymbol(pane.symbol).ticker)) {
     general.push(settingItem('Liquidations', 'liquidations', (p, on) => p.setLiquidationsShown(on)));

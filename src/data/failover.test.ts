@@ -102,6 +102,32 @@ describe('FailoverFeed', () => {
     expect((await failover.fetchCandles('BINANCE:ETHUSDT', '1h'))[0].close).toBe(101);
   });
 
+  it('can be pinned to either source, and handed back to the failover', async () => {
+    const changes = vi.fn();
+    failover.onSourceChange(changes);
+    failover.subscribeCandles('BINANCE:ETHUSDT', '1m', () => {});
+    failover.setMode('backup');
+    expect(failover.sourceNote('BINANCE:ETHUSDT')).toBe('via OKX');
+    expect([...backup.candles]).toEqual(['BINANCE:ETHUSDT']);
+    primary.state('open');
+    reachable = true;
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(failover.usingBackup).toBe(true);
+
+    failover.setMode('primary');
+    expect(failover.usingBackup).toBe(false);
+    primary.state('closed');
+    primary.feed.fetchCandles.mockRejectedValueOnce(new FeedError('unavailable', 'restricted location', 451));
+    await expect(failover.fetchCandles('BINANCE:ETHUSDT', '1h')).rejects.toThrow('restricted');
+    vi.advanceTimersByTime(60_000);
+    expect(failover.usingBackup).toBe(false);
+
+    failover.setMode('auto');
+    vi.advanceTimersByTime(30_000);
+    expect(failover.usingBackup).toBe(true);
+    expect(changes).toHaveBeenCalledTimes(3);
+  });
+
   it('stays on the primary through a short drop', () => {
     failover.subscribeCandles('BINANCE:ETHUSDT', '1m', () => {});
     primary.state('closed');

@@ -1,5 +1,6 @@
 import type { ChartType } from './chart/Chart';
 import type { ZonePreference } from './chart/timeZone';
+import type { CryptoSource } from './data/cryptoFeed';
 import type { ScaleMode } from './chart/scales';
 import { newId, type Drawing, type DrawingKind, type DrawingStyle, type Tool } from './chart/drawings';
 import { parseSymbol, qualify } from './data/symbols';
@@ -75,6 +76,8 @@ export interface Settings {
   liquidations: boolean;
   // The live order book drawn as a heatmap behind crypto charts.
   orderBook: boolean;
+  // Where crypto spot prices come from: Binance with OKX standing in while it is down, or always one of them.
+  cryptoSource: CryptoSource;
   drawingStyles: Partial<Record<DrawingKind, DrawingStyle>>;
   drawingsHidden: boolean;
   favoriteIntervals: Interval[];
@@ -191,6 +194,7 @@ function defaults(): Settings {
     events: true,
     liquidations: true,
     orderBook: false,
+    cryptoSource: 'auto',
     drawingStyles: {},
     drawingsHidden: false,
     favoriteIntervals: ['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w', '1M'],
@@ -230,6 +234,9 @@ export function loadSettings(): Settings {
   }
   if (!['exchange', 'local', 'utc'].includes(s.timeZone)) {
     s.timeZone = 'exchange';
+  }
+  if (!['auto', 'binance', 'okx'].includes(s.cryptoSource)) {
+    s.cryptoSource = 'auto';
   }
   if (s.typeface !== 'inter') {
     s.typeface = 'system';

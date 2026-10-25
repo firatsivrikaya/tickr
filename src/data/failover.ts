@@ -1,6 +1,9 @@
 import type { SymbolInfo } from './symbols.ts';
 import { FeedError, feedErrorKind, type Candle, type CandleRequest, type ConnectionState, type DataFeed, type Interval, type Ticker } from './types.ts';
 
+// Automatic failover, or always one source: 'primary' and 'backup' as the caller names them (Binance and OKX).
+export type FailoverMode = 'auto' | 'primary' | 'backup';
+
 export interface Backup extends DataFeed {
   covers(symbol: string): boolean;
 }
@@ -30,6 +33,7 @@ interface Live {
 // reload on a source change.
 export class FailoverFeed implements DataFeed {
   private onBackup = false;
+  private mode: FailoverMode = 'auto';
   private readonly live = new Set<Live>();
   private readonly listeners = new Set<() => void>();
   private stopHeartbeat: (() => void) | null = null;
@@ -53,6 +57,24 @@ export class FailoverFeed implements DataFeed {
 
   get usingBackup() {
     return this.onBackup;
+  }
+
+  // Pins the source, or hands the choice back to the failover; live subscriptions move at once.
+  setMode(mode: FailoverMode) {
+    this.mode = mode;
+    clearTimeout(this.downTimer);
+    this.downTimer = undefined;
+    const primaryDown = this.heartbeatState !== 'open' || this.requestsFailing;
+    const backup = mode === 'backup' || (mode === 'auto' && this.onBackup && primaryDown);
+    if (backup !== this.onBackup) {
+      this.use(backup);
+    } else {
+      clearInterval(this.checkTimer);
+      this.checkTimer = backup && mode === 'auto' ? setInterval(() => void this.check(), this.checkMs) : undefined;
+    }
+    if (mode === 'auto' && !this.onBackup && primaryDown && this.stopHeartbeat) {
+      this.failing();
+    }
   }
 
   sourceNote(symbol: string) {
@@ -83,7 +105,7 @@ export class FailoverFeed implements DataFeed {
         this.requestsFailing = true;
         this.failing();
       }
-      if (!refused || !this.backup.covers(symbol)) {
+      if (!refused || this.mode !== 'auto' || !this.backup.covers(symbol)) {
         throw e;
       }
       this.use(true);
@@ -148,7 +170,7 @@ export class FailoverFeed implements DataFeed {
 
   // Something of the primary's failed: if it is still failing `downMs` from now, the backup takes over.
   private failing() {
-    if (this.onBackup || this.downTimer !== undefined) {
+    if (this.mode !== 'auto' || this.onBackup || this.downTimer !== undefined) {
       return;
     }
     this.downTimer = setTimeout(() => {
@@ -165,7 +187,7 @@ export class FailoverFeed implements DataFeed {
     }
     this.onBackup = backup;
     clearInterval(this.checkTimer);
-    this.checkTimer = backup ? setInterval(() => void this.check(), this.checkMs) : undefined;
+    this.checkTimer = backup && this.mode === 'auto' ? setInterval(() => void this.check(), this.checkMs) : undefined;
     for (const entry of this.live) {
       entry.stop();
       entry.stop = entry.start(backup);
