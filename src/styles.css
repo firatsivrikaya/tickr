@@ -1622,6 +1622,80 @@ body.resizing-sidebar {
   padding: 10px 12px 16px;
 }
 
+#calendar {
+  overflow-y: auto;
+  padding: 10px 12px 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+#calendar h4 {
+  margin: 12px 0 4px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+#calendar ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cal-filter {
+  padding: 0;
+}
+
+.cal-row {
+  display: grid;
+  grid-template-columns: auto 30px 1fr auto;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 0;
+}
+
+.cal-row.past {
+  opacity: 0.55;
+}
+
+.cal-row.next .cal-title {
+  font-weight: 600;
+}
+
+.cal-time,
+.cal-src {
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.cal-time {
+  min-width: 56px;
+}
+
+.cal-dots {
+  font-size: 8px;
+  letter-spacing: 1px;
+  color: var(--muted);
+}
+
+.cal-dots.imp3 {
+  color: var(--down);
+}
+
+.cal-soon {
+  margin-left: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.cal-note {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 #info h4 {
   margin: 8px 0 0;
   color: var(--muted);

@@ -367,6 +367,8 @@ export class Chart {
   private extendedPrice: { price: number; phase: ExtendedPhase; delayed: boolean } | null = null;
   private barClose: ((time: number) => number | null) | null = null;
   private events: MarketEvent[] = [];
+  private symbolEvents: MarketEvent[] = [];
+  private economicEvents: MarketEvent[] = [];
   // Where each event marker was last drawn, for hovering.
   private eventSpots: { x: number; y: number; event: MarketEvent }[] = [];
   private readonly rangeProfiles = new Map<string, VolumeProfile | null>();
@@ -1234,11 +1236,25 @@ export class Chart {
   }
 
   setEvents(events: MarketEvent[]) {
-    this.events = events;
+    this.symbolEvents = events;
+    this.mergeEvents();
+  }
+
+  // Economic releases, on every chart whatever its symbol; upcoming ones sit to the right of the latest bar.
+  setEconomicEvents(events: MarketEvent[]) {
+    this.economicEvents = events;
+    this.mergeEvents();
+  }
+
+  private mergeEvents() {
+    this.events = this.economicEvents.length
+      ? [...this.symbolEvents, ...this.economicEvents].sort((a, b) => a.time - b.time)
+      : this.symbolEvents;
     this.invalidate();
   }
 
-  // Earnings, dividends and splits as lettered circles along the bottom, stacked when several fall on one bar.
+  // Earnings, dividends, splits and economic releases as lettered circles along the bottom, stacked when several
+  // fall on one bar.
   private drawEvents(from: number, to: number) {
     this.eventSpots = [];
     if (!this.events.length || BUILT.has(this.chartType)) {
@@ -1254,12 +1270,16 @@ export class Chart {
     ctx.textBaseline = 'middle';
     for (const event of this.events) {
       const i = Math.floor(this.timeToIndex(event.time) + 1e-9);
-      if (i < from || i > to || i < 0 || i > last) {
+      const ahead = i > last && event.kind === 'economic';
+      if (i < from || (i > to && !ahead) || i < 0 || (i > last && !ahead)) {
+        continue;
+      }
+      const x = this.time.x(i);
+      if (ahead && x > this.plotW) {
         continue;
       }
       stack = i === stackAt ? stack + 1 : 0;
       stackAt = i;
-      const x = this.time.x(i);
       const y = bottom - stack * 16;
       ctx.fillStyle = EVENT_STYLES[event.kind][1];
       ctx.beginPath();
@@ -4178,6 +4198,7 @@ const EVENT_STYLES: Record<MarketEvent['kind'], [letter: string, color: string]>
   earnings: ['E', '#2f80ed'],
   dividend: ['D', '#26b67f'],
   split: ['S', '#e8833a'],
+  economic: ['$', '#8e5cd9'],
 };
 const COUNTDOWN_H = 13;
 

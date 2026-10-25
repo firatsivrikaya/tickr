@@ -86,7 +86,7 @@ export interface DerivativePoint {
 // Earnings, dividends and splits, marked along the bottom of a chart; `lines` describe it on hover.
 export interface MarketEvent {
   time: number;
-  kind: 'earnings' | 'dividend' | 'split';
+  kind: 'earnings' | 'dividend' | 'split' | 'economic';
   lines: string[];
 }
 

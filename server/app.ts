@@ -12,6 +12,7 @@ import { binanceWithBackup } from '../src/data/cryptoFeed.ts';
 import { PushService } from './push.ts';
 import { createNotifiersApi, Notifiers } from './notifiers.ts';
 import { createPaperApi, PaperService } from './paper.ts';
+import { createCalendarApi, EconomicCalendar } from './calendar.ts';
 import { createFundamentalsApi, FundamentalsService } from './fundamentals.ts';
 import { HyperliquidStream } from '../src/data/hyperliquid.ts';
 import { indexEtf } from '../src/data/indices.ts';
@@ -89,6 +90,7 @@ export function createApp(options: AppOptions) {
   });
   const paperApi = createPaperApi(paper);
   const fundamentalsApi = createFundamentalsApi(new FundamentalsService(options.secContact));
+  const calendarApi = createCalendarApi(new EconomicCalendar(options.dataDir, options.secContact));
   const keysApi = createKeysApi(
     options.envFile,
     () => stocks.config,
@@ -154,6 +156,7 @@ export function createApp(options: AppOptions) {
     (await notifiersApi(req, res)) ||
     (await paperApi(req, res)) ||
     (await fundamentalsApi(req, res)) ||
+    (await calendarApi(req, res)) ||
     (await listAlertsApi(req, res)) ||
     (await settingsApi(req, res)) ||
     alertsApi(req, res);

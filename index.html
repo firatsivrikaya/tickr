@@ -174,7 +174,7 @@
           <button role="tab" aria-selected="false" data-pane="alerts">Alerts <span class="al-count"></span></button>
           <button role="tab" aria-selected="false" data-pane="screen">Screener</button>
           <button role="tab" aria-selected="false" data-pane="trade" title="Your portfolio, and paper trading with a practice account">Trade</button>
-          <button role="tab" aria-selected="false" data-pane="info" title="What the symbol is, and a company’s figures from its SEC filings">Info</button>
+          <button role="tab" aria-selected="false" data-pane="info" title="What the symbol is, a company’s figures from its SEC filings, and the economic calendar">Info</button>
           <button role="tab" aria-selected="false" data-pane="chart" title="The chart's indicators and drawings, and every value under the crosshair">Chart</button>
         </div>
         <button id="sheet-close" class="icon-btn phone-only" title="Close" aria-label="Close watchlist">
@@ -224,7 +224,14 @@
           <div id="portfolio" class="side-view" data-view="portfolio" role="tabpanel"></div>
           <div id="paper" class="side-view" data-view="paper" role="tabpanel" hidden></div>
         </div>
-        <div id="info" class="side-pane" data-pane="info" hidden></div>
+        <div id="info-tab" class="side-pane" data-pane="info" hidden>
+          <div class="search-tabs side-views" role="tablist">
+            <button role="tab" data-view="symbol">Symbol</button>
+            <button role="tab" data-view="calendar">Economic calendar</button>
+          </div>
+          <div id="info" class="side-view" data-view="symbol" role="tabpanel"></div>
+          <div id="calendar" class="side-view" data-view="calendar" role="tabpanel" hidden></div>
+        </div>
         <div id="screener" class="side-pane" data-pane="screen" hidden>
           <div class="sc-controls">
             <select class="sc-market" aria-label="Market">

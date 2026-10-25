@@ -431,10 +431,11 @@ plugin (`vite.config.ts`).
 | `/api/notifiers*` | `notifiers.ts` | Webhook destinations (Telegram, Discord, ntfy, any URL); secrets never reach the browser; editing is local-only |
 | `/api/paper*` | `paper.ts` | The practice account, filled against live prices (`shared/paper.ts`) |
 | `/api/fundamentals` | `fundamentals.ts` | Company figures from SEC EDGAR filings |
+| `/api/calendar` | `calendar.ts` | US releases (BLS, BEA) and FOMC decisions, refreshed twice a day, kept in `calendar.json` |
 
 **State.**
 - **On disk:** JSON files under `TICKR_DATA_DIR` (default `data/`, git-ignored): `alerts.json`, `alert-log.json`,
-  `list-alerts.json`, `settings.json`, `scripts.json`, `bist.json`, `paper.json`, `notifiers.json`, `push-subscriptions.json`,
+  `list-alerts.json`, `settings.json`, `scripts.json`, `bist.json`, `calendar.json`, `paper.json`, `notifiers.json`, `push-subscriptions.json`,
   `vapid.json`.
 - **Writes:** go through `jsonFile.ts`.
 - **Request sharing:** `cache.ts` shares concurrent requests and briefly remembers the answers.
@@ -449,7 +450,7 @@ plugin (`vite.config.ts`).
 | `TICKR_DATA_DIR` | `data` | Where server state is kept |
 | `TICKR_PUBLIC_URL` | none | Lets alert messages link to the chart |
 | `TICKR_PUSH_CONTACT` | none | Contact for Web Push |
-| `TICKR_SEC_CONTACT` | `TICKR_PUSH_CONTACT` | Contact SEC EDGAR asks for |
+| `TICKR_SEC_CONTACT` | `TICKR_PUSH_CONTACT` | Contact SEC EDGAR and BLS ask for (BLS's calendar is skipped without one) |
 | `PORT`, `HOST` | `8787`, `127.0.0.1` | Where it listens |
 
 ### Browser state
