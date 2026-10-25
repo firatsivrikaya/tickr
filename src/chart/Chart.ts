@@ -2345,7 +2345,9 @@ export class Chart {
       } else {
         const share = meanVolume > 0 ? k.volume / meanVolume : 1;
         const w = centered(Math.max(1, Math.round(Math.min(widest, bodyW * Math.max(0.25, share)))));
-        ctx.fillRect(x - (w - one) / 2, Math.min(yo, yc), w, Math.max(one, Math.abs(yc - yo)));
+        if (w > one) {
+          ctx.fillRect(x - (w - one) / 2, Math.min(yo, yc), w, Math.max(one, Math.abs(yc - yo)));
+        }
       }
     };
     for (const up of [true, false]) {
