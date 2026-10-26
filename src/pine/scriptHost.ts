@@ -73,10 +73,26 @@ interface Hosted {
 // Runs scripts for the chart, one StudyRunner each, in whatever thread it lives in.
 export class ScriptHost {
   private readonly studies = new Map<number, Hosted>();
+  // Recent sources, so a chart setting the same script up again for another symbol or interval doesn't parse it again.
+  private readonly sources = new Map<string, ReturnType<typeof compile>>();
+
+  private compiled(source: string) {
+    let compiled = this.sources.get(source);
+    if (compiled) {
+      this.sources.delete(source);
+    } else {
+      compiled = compile(source);
+      if (this.sources.size >= 32) {
+        this.sources.delete(this.sources.keys().next().value!);
+      }
+    }
+    this.sources.set(source, compiled);
+    return compiled;
+  }
 
   handle(msg: HostRequest): StudyOutput | null {
     if (msg.type === 'create') {
-      const compiled = compile(msg.source);
+      const compiled = this.compiled(msg.source);
       if (!compiled.ok) {
         return null;
       }

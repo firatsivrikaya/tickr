@@ -107,8 +107,12 @@ interval changes, and the server can evaluate alerts against them.
 
 - **Browser main thread:** rendering, input, feeds and built-in indicators. Rendering is coalesced to one
   `requestAnimationFrame` per change via `invalidate()`. Long recomputes (20k bars) are sliced so no frame blocks.
-- **One shared worker** for every Pine script on every chart. Bars cross as flat number arrays. Per runner, at most
-  one preview is in flight; ticks arriving meanwhile collapse to the newest (latest-wins, no queue growth).
+- **Up to four shared workers** for every Pine script on every chart (one fewer than the cores), each started when a
+  script is first given to it. Scripts are dealt out in turn, so a chart's scripts run side by side, and a script
+  always goes back to the same worker, where it is compiled and optimised already. A runner sets its script up there
+  only once it has bars, so the runners a symbol or interval switch replaces before its bars arrive cost nothing. Bars
+  cross as flat number arrays. Per runner, at most one preview is in flight; ticks arriving meanwhile collapse to the
+  newest (latest-wins, no queue growth).
 - **Stale async results** are discarded by monotonically increasing tokens (`loadToken` in `pane.ts`), not by
   cancellation, so every request path is safe to race.
 - **Server:** one event loop, no threads. State is in memory and authoritative; every change is written through to disk at once.
@@ -372,7 +376,7 @@ size, and optionally the market hours of what a 24/7 perpetual stands in for. Fr
   inputs (source, smoothing, offset) are added by `withCommonInputs`.
 - **`runner.ts`:** `StudyRunner` commits closed bars and previews the forming one. Large histories are computed in
   slices, so a 20,000-bar recompute never blocks a frame.
-- **`workerRunner.ts`:** the same interface for Pine scripts, backed by one shared worker. Bars cross the boundary as
+- **`workerRunner.ts`:** the same interface for Pine scripts, backed by the shared workers. Bars cross the boundary as
   flat six-number arrays.
 - **`timeframe.ts`:** built-ins computed on a longer timeframe than the chart's.
 - **`profile.ts`, `patterns.ts`, `zigzag.ts`:** volume profiles, TA-Lib candlestick patterns, and TradingView's Zig

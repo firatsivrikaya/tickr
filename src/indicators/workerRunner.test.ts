@@ -49,6 +49,31 @@ function syncChannel(host = new ScriptHost()): ScriptChannel & { held: StudyOutp
 const ctx = { intervalMs: 3_600_000, sessionOf: utcDay, zone: 'utc' as const };
 
 describe('scripts in a worker', () => {
+  it('are set up in the worker only once they have bars', () => {
+    const script = BUNDLED_SCRIPTS.find((s) => s.id === 'supertrend')!;
+    const compiled = compile(script.source);
+    if (!compiled.ok) {
+      throw new Error('compile failed');
+    }
+    const def = { ...compiled.script.def('script:supertrend'), source: script.source };
+    const channel = syncChannel();
+    const sent: string[] = [];
+    const post = channel.post;
+    channel.post = (msg) => {
+      sent.push(msg.type);
+      post(msg);
+    };
+    const replaced = new WorkerRunner(def, defaultParams(def), ctx, () => {}, channel);
+    replaced.begin([]);
+    replaced.dispose();
+    expect(sent).toEqual([]);
+    const runner = new WorkerRunner(def, defaultParams(def), ctx, () => {}, channel);
+    runner.begin([]);
+    runner.begin(bars(50));
+    expect(sent).toEqual(['create', 'begin']);
+    expect(runner.series[0].values).toHaveLength(50);
+  });
+
   for (const id of ['supertrend', 'utbot', 'smc', 'supertrendstrategy', 'nwenvelope']) {
     const script = BUNDLED_SCRIPTS.find((s) => s.id === id)!;
     it(`${id} matches the main-thread runner through closed bars and ticks`, { timeout: 30_000 }, () => {

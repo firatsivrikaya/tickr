@@ -4,28 +4,51 @@ import { seriesOf, type ComputeContext, type IndicatorDef, type Marker, type Par
 import type { RunnerSeries } from './runner';
 
 export interface ScriptChannel {
-  key(): number;
+  // A key for one run of this script.
+  key(source: string): number;
   post(msg: HostRequest, transfer?: Transferable[]): void;
   listen(key: number, onOutput: (out: StudyOutput) => void): () => void;
 }
 
 let shared: ScriptChannel | null = null;
 
-// One worker for every script on every chart, started with the first one.
+// A few workers shared by every script on every chart, each started when a script is first given to it. Scripts are
+// dealt out in turn, so a chart's scripts run side by side instead of queueing behind each other in one, and a script
+// always goes to the same one, where it is already compiled and V8 has already optimised it.
 function workerChannel(): ScriptChannel {
   if (shared) {
     return shared;
   }
-  const worker = new Worker(new URL('../pine/worker.ts', import.meta.url), { type: 'module' });
+  const size = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
+  const workers: Worker[] = [];
   const listeners = new Map<number, (out: StudyOutput) => void>();
+  const scripts = new Map<string, number>();
+  const owner = new Map<number, number>();
+  const workerFor = (key: number) => {
+    const i = owner.get(key) ?? 0;
+    if (!workers[i]) {
+      workers[i] = new Worker(new URL('../pine/worker.ts', import.meta.url), { type: 'module' });
+      workers[i].onmessage = (e: MessageEvent<StudyOutput>) => listeners.get(e.data.key)?.(e.data);
+    }
+    return workers[i];
+  };
   let next = 0;
-  worker.onmessage = (e: MessageEvent<StudyOutput>) => listeners.get(e.data.key)?.(e.data);
   shared = {
-    key: () => ++next,
-    post: (msg, transfer = []) => worker.postMessage(msg, transfer),
+    key: (source) => {
+      let i = scripts.get(source);
+      if (i === undefined) {
+        scripts.set(source, (i = scripts.size % size));
+      }
+      owner.set(++next, i);
+      return next;
+    },
+    post: (msg, transfer = []) => workerFor(msg.key).postMessage(msg, transfer),
     listen: (key, onOutput) => {
       listeners.set(key, onOutput);
-      return () => listeners.delete(key);
+      return () => {
+        listeners.delete(key);
+        owner.delete(key);
+      };
     },
   };
   return shared;
@@ -58,6 +81,9 @@ export class WorkerRunner {
   private readonly channel: ScriptChannel;
   private readonly stop: () => void;
   private readonly onUpdate: (full: boolean) => void;
+  // The script is set up in the worker only once there are bars to run it on: a chart switching symbol or interval
+  // replaces its runners before the bars arrive, and those never cost the worker anything.
+  private create: HostRequest | null;
 
   constructor(
     def: IndicatorDef,
@@ -72,9 +98,9 @@ export class WorkerRunner {
     this.onUpdate = onUpdate;
     this.channel = channel;
     this.series = seriesOf(def, params).map((s) => ({ ...s, values: [] }));
-    this.key = channel.key();
+    this.key = channel.key(def.source ?? def.id);
     this.stop = channel.listen(this.key, (out) => this.receive(out));
-    channel.post({
+    this.create = {
       type: 'create',
       key: this.key,
       source: def.source ?? '',
@@ -83,7 +109,15 @@ export class WorkerRunner {
       ...(texts ? { texts } : {}),
       intervalMs: ctx.intervalMs,
       zone: ctx.zone ?? 'utc',
-    });
+    };
+  }
+
+  private post(msg: HostRequest, transfer?: Transferable[]) {
+    if (this.create) {
+      this.channel.post(this.create);
+      this.create = null;
+    }
+    this.channel.post(msg, transfer);
   }
 
   get drawings() {
@@ -95,11 +129,11 @@ export class WorkerRunner {
     this.given.add(timeframe);
     const packed = new Float64Array(bars.length * 6);
     bars.forEach((c, i) => packed.set(pack(c), i * 6));
-    this.channel.post({ type: 'intrabars', key: this.key, timeframe, bars: packed }, [packed.buffer]);
+    this.post({ type: 'intrabars', key: this.key, timeframe, bars: packed }, [packed.buffer]);
   }
 
   updateIntrabar(timeframe: string, bar: Candle) {
-    this.channel.post({ type: 'intrabar', key: this.key, timeframe, bar: pack(bar) });
+    this.post({ type: 'intrabar', key: this.key, timeframe, bar: pack(bar) });
   }
 
   get strategy() {
@@ -117,9 +151,12 @@ export class WorkerRunner {
     this.markers = [];
     this.tipMarkers = [];
     this.rays = [];
+    if (this.create && candles.length === 0) {
+      return;
+    }
     const bars = new Float64Array(candles.length * 6);
     candles.forEach((c, i) => bars.set(pack(c), i * 6));
-    this.channel.post({ type: 'begin', key: this.key, bars }, [bars.buffer]);
+    this.post({ type: 'begin', key: this.key, bars }, [bars.buffer]);
   }
 
   advance() {
@@ -127,7 +164,7 @@ export class WorkerRunner {
   }
 
   commit(c: Candle) {
-    this.channel.post({ type: 'commit', key: this.key, bar: pack(c) });
+    this.post({ type: 'commit', key: this.key, bar: pack(c) });
   }
 
   tip(c: Candle) {
@@ -136,12 +173,14 @@ export class WorkerRunner {
       return;
     }
     this.tipBusy = true;
-    this.channel.post({ type: 'tip', key: this.key, bar: pack(c) });
+    this.post({ type: 'tip', key: this.key, bar: pack(c) });
   }
 
   dispose() {
+    if (!this.create) {
+      this.channel.post({ type: 'dispose', key: this.key });
+    }
     this.stop();
-    this.channel.post({ type: 'dispose', key: this.key });
   }
 
   private receive(out: StudyOutput) {
