@@ -1043,7 +1043,8 @@ body.resizing-sidebar {
   background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
-.ot-list li.dragging {
+.ot-list li.dragging,
+.pt-list li.dragging {
   background: color-mix(in srgb, var(--accent) 14%, transparent);
   opacity: 0.7;
 }

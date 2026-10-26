@@ -22,6 +22,7 @@ import {
 } from '../portfolio';
 import { read, write } from '../storage';
 import { DatePicker, isoDate } from './datePicker';
+import { showContextMenu } from './contextMenu';
 import { escapeHtml } from './html';
 import { money, parseDecimal, qtyText, signedMoney, tone } from './money';
 import { PortfolioChart, RANGES, type ChartMode, type Range } from './portfolioChart';
@@ -51,6 +52,21 @@ const SUGGESTIONS = 6;
 const MAX_DAYS = 1000;
 
 const COLLAPSED_KEY = 'tickr:portfolio:collapsed';
+const SORT_KEY = 'tickr:portfolio:sort';
+type SortKey = 'value' | 'gain' | 'gainPct' | 'symbol' | 'manual';
+const ORDER_KEY = 'tickr:portfolio:order';
+const SORTS: [key: SortKey, label: string][] = [
+  ['value', 'Value'],
+  ['gain', 'Gain'],
+  ['gainPct', 'Gain %'],
+  ['symbol', 'Symbol'],
+  ['manual', 'Your order'],
+];
+
+function savedSort(): { key: SortKey; dir: 1 | -1 } {
+  const saved = read<{ key: SortKey; dir: 1 | -1 }>(SORT_KEY);
+  return saved && SORTS.some(([k]) => k === saved.key) && (saved.dir === 1 || saved.dir === -1) ? saved : { key: 'value', dir: -1 };
+}
 const EXPAND = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" /></svg>';
 const SHRINK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2.5V6H2.5M13.5 6H10V2.5M10 13.5V10h3.5M2.5 10H6v3.5" /></svg>';
 const DOUBLE_TAP_MS = 350;
@@ -97,6 +113,10 @@ export class PortfolioPanel {
   // null shows every trade.
   private history: string | null = null;
   private collapsed: Partial<Record<SectionName, boolean>> = read(COLLAPSED_KEY) ?? { trades: true };
+  private sort = savedSort();
+  // Symbols in the order holdings were last dragged into.
+  private order: string[] = read<string[]>(ORDER_KEY) ?? [];
+  private dragged: HTMLElement | null = null;
   private unwatch = () => {};
   private watchKey = '';
   private frame = 0;
@@ -135,7 +155,7 @@ export class PortfolioPanel {
         <canvas class="pf-canvas" aria-label="Portfolio value over time"></canvas>
         <div class="pf-legend"></div>
       </section>
-      ${section('holdings', 'Holdings', '<ul class="pt-list" data-list="holdings"></ul>')}
+      ${section('holdings', 'Holdings', '<ul class="pt-list" data-list="holdings"></ul>', '<button type="button" class="btn pf-all" data-act="sort" aria-haspopup="menu"></button>')}
       ${section('form', 'Record a trade', `<form class="pt-ticket" novalidate>
         <div class="pt-head">
           <div class="pf-symbol">
@@ -182,6 +202,7 @@ export class PortfolioPanel {
     symbol.addEventListener('keydown', (e) => this.onSymbolKey(e));
     symbol.addEventListener('blur', () => setTimeout(() => this.closeSuggestions(true), 150));
     root.addEventListener('click', (e) => this.onClick(e));
+    this.dragToReorder(root.querySelector<HTMLUListElement>('[data-list=holdings]')!);
     new ResizeObserver(() => this.chart.draw()).observe(root.querySelector('.pf-canvas')!);
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && this.full) {
@@ -336,20 +357,110 @@ export class PortfolioPanel {
       figure(this.sessionLabel(holdings), 'Your holdings’ change over the latest session', signedMoney(v.today), tone(v.today), before > 0 ? percent((v.today / before) * 100) : '');
     this.root.querySelector('[data-section=holdings] .pt-count')!.textContent = holdings.length ? String(holdings.length) : '';
     const list = this.root.querySelector<HTMLUListElement>('[data-list=holdings]')!;
-    list.innerHTML = v.rows
-      .map(
-        (r) =>
-          `<li data-symbol="${escapeHtml(r.symbol)}"${r.symbol === this.symbol ? ' class="active"' : ''}>` +
-          `<span class="pt-main"><strong>${escapeHtml(tickerOf(r.symbol))}</strong>` +
-          `<small>${qtyText(r.qty)} @ ${price(r.cost)} · ${r.share.toFixed(1)}%</small></span>` +
-          `<span class="pf-value"><span>${money(r.value)}</span>` +
-          `<small class="${tone(r.gain)}">${signedMoney(r.gain)} · ${percent(r.gainPct)}</small></span></li>`,
-      )
-      .join('');
+    const sortButton = this.root.querySelector<HTMLElement>('[data-act=sort]')!;
+    const sortLabel = SORTS.find(([k]) => k === this.sort.key)![1];
+    const manual = this.sort.key === 'manual';
+    sortButton.textContent = manual ? sortLabel : `${sortLabel} ${this.sort.dir === 1 ? '↑' : '↓'}`;
+    sortButton.title = manual
+      ? 'Holdings in the order you dragged them into'
+      : `Holdings ordered by ${sortLabel.toLowerCase()}, ${this.sort.dir === 1 ? 'lowest' : 'highest'} first. Drag one to order them yourself.`;
+    sortButton.hidden = holdings.length < 2;
+    if (!this.dragged) {
+      list.innerHTML = this.ordered(v.rows)
+        .map(
+          (r) =>
+            `<li data-symbol="${escapeHtml(r.symbol)}" draggable="true"${r.symbol === this.symbol ? ' class="active"' : ''}>` +
+            `<span class="pt-main"><strong>${escapeHtml(tickerOf(r.symbol))}</strong>` +
+            `<small>${qtyText(r.qty)} @ ${price(r.cost)} · ${r.share.toFixed(1)}%</small></span>` +
+            `<span class="pf-value"><span>${money(r.value)}</span>` +
+            `<small class="${tone(r.gain)}">${signedMoney(r.gain)} · ${percent(r.gainPct)}</small></span></li>`,
+        )
+        .join('');
+    }
     list.classList.toggle('empty', holdings.length === 0);
     this.renderTrades(trades);
     this.renderForm();
     void this.renderHistory(trades);
+  }
+
+  private ordered<T extends { symbol: string; value: number; gain: number; gainPct: number }>(rows: T[]) {
+    const { key, dir } = this.sort;
+    const ticker = (r: T) => tickerOf(r.symbol);
+    if (key === 'manual') {
+      // Holdings bought since the last drag follow the dragged ones, largest first.
+      const at = (r: T) => {
+        const i = this.order.indexOf(r.symbol);
+        return i < 0 ? Infinity : i;
+      };
+      return [...rows].sort((a, b) => at(a) - at(b) || b.value - a.value);
+    }
+    return [...rows].sort((a, b) => dir * (key === 'symbol' ? ticker(a).localeCompare(ticker(b)) : a[key] - b[key]) || ticker(a).localeCompare(ticker(b)));
+  }
+
+  private dragToReorder(list: HTMLUListElement) {
+    const symbols = () => [...list.querySelectorAll<HTMLElement>('li[data-symbol]')].map((li) => li.dataset.symbol!);
+    let before = '';
+    list.addEventListener('dragstart', (e) => {
+      this.dragged = (e.target as HTMLElement).closest('li');
+      if (!this.dragged || !e.dataTransfer) {
+        return;
+      }
+      before = symbols().join();
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', tickerOf(this.dragged.dataset.symbol!));
+      this.dragged.classList.add('dragging');
+    });
+    list.addEventListener('dragover', (e) => {
+      const row = (e.target as HTMLElement).closest('li');
+      if (!this.dragged) {
+        return;
+      }
+      e.preventDefault();
+      if (!row || row === this.dragged) {
+        return;
+      }
+      const box = row.getBoundingClientRect();
+      if (e.clientY > box.top + box.height / 2) {
+        row.after(this.dragged);
+      } else {
+        row.before(this.dragged);
+      }
+    });
+    list.addEventListener('drop', (e) => e.preventDefault());
+    list.addEventListener('dragend', () => {
+      if (!this.dragged) {
+        return;
+      }
+      this.dragged.classList.remove('dragging');
+      this.dragged = null;
+      const order = symbols();
+      if (order.join() !== before) {
+        this.order = order;
+        this.sort = { key: 'manual', dir: 1 };
+        write(ORDER_KEY, order);
+        write(SORT_KEY, this.sort);
+      }
+      this.render();
+    });
+  }
+
+  private openSort(button: HTMLElement) {
+    const r = button.getBoundingClientRect();
+    showContextMenu(r.left, r.bottom + 4, [
+      { heading: 'Order holdings by' },
+      ...SORTS.filter(([key]) => key !== 'manual' || this.order.length).map(([key, label]) => {
+        const on = this.sort.key === key;
+        return {
+          label: on && key !== 'manual' ? `${label} ${this.sort.dir === 1 ? '↑' : '↓'}` : label,
+          checked: on,
+          action: () => {
+            this.sort = on ? { key, dir: this.sort.dir === 1 ? -1 : 1 } : { key, dir: key === 'symbol' ? 1 : -1 };
+            write(SORT_KEY, this.sort);
+            this.render();
+          },
+        };
+      }),
+    ]);
   }
 
   private renderTrades(trades: Trade[]) {
@@ -762,6 +873,8 @@ export class PortfolioPanel {
     this.cancelConfirm();
     if (act === 'expand') {
       this.setFull(!this.full);
+    } else if (act === 'sort') {
+      this.openSort(target.closest<HTMLElement>('[data-act]')!);
     } else if (act === 'all-trades') {
       this.history = null;
       this.update();
