@@ -21,8 +21,7 @@ interface StreamMessage {
 
 const FLUSH_MS = 100;
 const IDLE_CLOSE_MS = 30_000;
-const SNAPSHOT_BATCH = 200;
-const POLL_REQUESTS_PER_MINUTE = 120;
+const POLL_REQUESTS_PER_MINUTE = 80;
 
 export function allocate(listeners: Iterable<Listener>, limit: number) {
   const ordered = new Set<string>();
@@ -41,9 +40,9 @@ export function allocate(listeners: Iterable<Listener>, limit: number) {
   return { wanted, streamed: new Set(wanted.slice(0, limit)) };
 }
 
-export function pollInterval(symbols: number) {
-  const requests = Math.ceil(symbols / SNAPSHOT_BATCH);
-  return Math.max(2_000, (requests * 60_000) / POLL_REQUESTS_PER_MINUTE);
+// Paced by the calls a poll made, which include the delayed feeds it adds outside the session.
+export function pollInterval(calls: number) {
+  return Math.max(2_000, (calls * 60_000) / POLL_REQUESTS_PER_MINUTE);
 }
 
 export class StockHub {
@@ -239,8 +238,9 @@ export class StockHub {
       return;
     }
     this.polling = true;
+    const spent = { calls: 0 };
     try {
-      for (const q of await this.client.quotes(symbols)) {
+      for (const q of await this.client.quotes(symbols, spent)) {
         const prev = this.quotes.get(q.s);
         if (prev && prev.p === q.p && prev.pc === q.pc) {
           continue;
@@ -258,7 +258,7 @@ export class StockHub {
       if (again) {
         void this.poll();
       } else if (this.listeners.size) {
-        this.pollTimer = setTimeout(() => void this.poll(), pollInterval(symbols.length));
+        this.pollTimer = setTimeout(() => void this.poll(), pollInterval(spent.calls));
       }
     }
   }

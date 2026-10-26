@@ -108,10 +108,10 @@ describe('background bar requests', () => {
     expect(first).not.toBeNull();
     await first;
     expect(client.backgroundBars('AAPL', '1h', undefined, 1000)).not.toBeNull();
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 45; i++) {
       await client.bars('AAPL', '1d', NOW - i * 24 * HOUR, 1000 + i);
     }
-    expect(calls.length).toBeGreaterThanOrEqual(100);
+    expect(calls.length).toBeGreaterThanOrEqual(140);
     expect(client.backgroundBars('MSFT', '1h', undefined, 1000)).toBeNull();
     expect(client.backgroundBars('AAPL', '1h', undefined, 1000)).not.toBeNull();
   });

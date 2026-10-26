@@ -11,10 +11,10 @@ describe('stream allocation', () => {
     expect([...streamed]).toEqual(['Z', 'A', 'B']);
   });
 
-  it('paces snapshot polling to stay inside the request budget', () => {
-    expect(pollInterval(30)).toBe(2_000);
-    expect(pollInterval(200)).toBe(2_000);
-    expect(pollInterval(1000)).toBe(2_500);
+  it('paces snapshot polling by the calls each poll made', () => {
+    expect(pollInterval(1)).toBe(2_000);
+    expect(pollInterval(2)).toBe(2_000);
+    expect(pollInterval(5)).toBe(3_750);
   });
 });
 
@@ -128,8 +128,13 @@ describe('overnight prices from Blue Ocean', () => {
     try {
       const client = new AlpacaClient({ keyId: 'k', secret: 's', feed: 'iex', dataUrl: 'https://d.test', tradingUrl: 'https://t.test', streamUrl: '', streamLimit: 30 });
       await client.calendar(2026);
-      const [q] = await client.quotes(['AAPL']);
+      const spent = { calls: 0 };
+      const [q] = await client.quotes(['AAPL'], spent);
       expect(q).toMatchObject({ p: 251, rc: 249, x: 'overnight', dl: 1 });
+      expect(spent.calls).toBe(2);
+      const again = { calls: 0 };
+      await client.quotes(['AAPL'], again);
+      expect(again.calls).toBe(1);
     } finally {
       vi.useRealTimers();
       vi.unstubAllGlobals();

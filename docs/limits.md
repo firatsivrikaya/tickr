@@ -30,7 +30,7 @@ daily bars. Set an indicator's **Timeframe** to 1 day to see daily averages on a
 
 | | Limit | Why |
 |---|---|---|
-| US stocks | 30 symbols stream live; the rest refresh every 2 seconds | The free plan allows 30 streamed symbols on one connection. The symbols on open charts get the streams first, then watchlists; the rest share snapshot polls of 200 symbols each. `ALPACA_STREAM_LIMIT` raises it on a paid plan. |
+| US stocks | 30 symbols stream live; the rest refresh every 2 seconds (slower past 400 symbols) | The free plan allows 30 streamed symbols on one connection. The symbols on open charts get the streams first, then watchlists; the rest share snapshot polls of 200 symbols each. `ALPACA_STREAM_LIMIT` raises it on a paid plan. |
 | US stock prices and volume | IEX only during the session; the full market (SIP) 15 minutes late | Real-time consolidated data costs $99 a month. IEX trades a few percent of US volume, so volume bars are much lower than TradingView's; prices match closely. |
 | Pre-market, after-hours, overnight | IEX live, with the full market's trades 15 minutes late; overnight (8 pm–4 am) 15 minutes late | Free plan: overnight trading happens on Blue Ocean, which it sees only delayed. |
 | Crypto | No practical limit | Binance allows 1,024 streams per connection, and tickr opens more connections as needed. |
@@ -42,8 +42,9 @@ Each source caps requests per IP. tickr paces itself below the cap and queues th
 than fail. They're the reason some things load in the background:
 
 - **Alpaca:** 200 requests a minute. Opening a chart costs one or two; a cold watchlist, the screener and indicator
-  rules over many US stocks use the most. Background work (prefetching, screener rules) stops once half the minute's
-  budget is spent, keeping the rest for charts being opened.
+  rules over many US stocks use the most. Price polling for symbols beyond the streamed ones stays under 80 a minute,
+  delayed feeds included. Background work (prefetching, screener rules) stops at 140, keeping 60 for charts being
+  opened.
 - **Hyperliquid:** 1,200 weight a minute, roughly 30 to 60 candle requests depending on their size. tickr stays under 1,000, and background requests
   stop at 500. Settled history is cached for an hour, so revisiting a chart is free.
 - **Binance:** 6,000 weight a minute (spot) and 2,400 (perps), far more than a chart needs. Binance blocks the US

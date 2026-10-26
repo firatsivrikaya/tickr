@@ -34,9 +34,9 @@ const BAR_CACHE_SIZE = 300;
 // waits and tries again, so a burst (a cold watchlist, several tabs) slows down instead of failing.
 const MAX_IN_FLIGHT = 6;
 const RATE_LIMIT_RETRIES = 3;
-// Background prefetches start only while fewer Alpaca calls than this went out in the last minute, leaving the rest
-// of the plan's 200 for charts people are opening.
-const BACKGROUND_BUDGET = 100;
+// Background prefetches start only while fewer Alpaca calls than this went out in the last minute, leaving 60 of the
+// plan's 200 for charts people are opening. Price polling stays under 80 (see hub.ts), so prefetches always get some.
+const BACKGROUND_BUDGET = 140;
 const SEARCHABLE_EXCHANGES = new Set(['NASDAQ', 'NYSE', 'ARCA', 'AMEX', 'BATS']);
 // Every browser tab shares one screener refresh: 3 list calls plus a snapshot call per 200 symbols.
 const SCREENER_TTL = 30_000;
@@ -502,7 +502,7 @@ export class AlpacaClient {
     return trading ? 'iex' : 'delayed_sip';
   }
 
-  async quotes(tickers: string[]): Promise<WireQuote[]> {
+  async quotes(tickers: string[], spent = { calls: 0 }): Promise<WireQuote[]> {
     const now = Date.now();
     const out: WireQuote[] = [];
     const feed = await this.snapshotFeed(now);
@@ -514,9 +514,9 @@ export class AlpacaClient {
     for (let i = 0; i < tickers.length; i += SNAPSHOT_BATCH) {
       const symbols = tickers.slice(i, i + SNAPSHOT_BATCH).join(',');
       const [snapshots, delayed, night] = await Promise.all([
-        this.snapshots(symbols, feed),
-        extended ? this.delayedSnapshots(symbols, 'delayed_sip') : null,
-        overnight ? this.delayedSnapshots(symbols, 'overnight') : null,
+        this.snapshots(symbols, feed, spent),
+        extended ? this.delayedSnapshots(symbols, 'delayed_sip', spent) : null,
+        overnight ? this.delayedSnapshots(symbols, 'overnight', spent) : null,
       ]);
       for (const [s, snap] of Object.entries(snapshots)) {
         const late = mergeDelayed(snap, delayed?.[s]);
@@ -534,12 +534,13 @@ export class AlpacaClient {
     return out;
   }
 
-  private snapshots(symbols: string, feed: string) {
+  private snapshots(symbols: string, feed: string, spent: { calls: number }) {
+    spent.calls++;
     return this.get<Record<string, RawSnapshot>>(`${this.config.dataUrl}/v2/stocks/snapshots?${new URLSearchParams({ symbols, feed })}`);
   }
 
-  private delayedSnapshots(symbols: string, feed: string) {
-    return this.delayedCache.get(`${feed}|${symbols}`, DELAYED_TTL, () => this.snapshots(symbols, feed).catch(() => null));
+  private delayedSnapshots(symbols: string, feed: string, spent: { calls: number }) {
+    return this.delayedCache.get(`${feed}|${symbols}`, DELAYED_TTL, () => this.snapshots(symbols, feed, spent).catch(() => null));
   }
 
   news(symbol: string): Promise<WireNews[]> {
