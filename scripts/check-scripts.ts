@@ -9,6 +9,33 @@ const HEADER = /^(\/\/ .+ published as an open-source (?:script|library) on Trad
 const AGENT = { 'User-Agent': 'Mozilla/5.0' };
 const update = process.argv.includes('--update');
 
+// tickr's fixes to bundled scripts, each noted in the script's header: applied to what the author publishes before it
+// is compared with ours, and when it is rewritten, so a fix neither reads as an update nor is lost in one.
+const FIXES: Record<string, [from: string, to: string][]> = {
+  'order-breaker-blocks.pine': [
+    [
+      '    if showBull > 0\n        for i = 0 to math.min(showBull-1, bullish_ob.size())',
+      '    if showBull > 0 and bullish_ob.size() > 0\n        for i = 0 to math.min(showBull, bullish_ob.size())-1',
+    ],
+    [
+      '    if showBear > 0\n        for i = 0 to math.min(showBear-1, bearish_ob.size())',
+      '    if showBear > 0 and bearish_ob.size() > 0\n        for i = 0 to math.min(showBear, bearish_ob.size())-1',
+    ],
+  ],
+};
+
+// The published source with our fixes, or null when one no longer finds what it fixes there.
+function fixed(file: string, source: string): string | null {
+  let out = source;
+  for (const [from, to] of FIXES[file] ?? []) {
+    if (!out.includes(from)) {
+      return null;
+    }
+    out = out.replace(from, to);
+  }
+  return out;
+}
+
 const titleOf = (source: string) => /^\s*(?:indicator|study|strategy|library)\(\s*(?:title\s*=\s*)?["']([^"']+)/m.exec(source)?.[1] ?? null;
 const normal = (source: string) => `${source.replace(/\r\n/g, '\n').trimEnd()}\n`;
 
@@ -55,7 +82,14 @@ for (const file of readdirSync(DIR).filter((f) => f.endsWith('.pine')).sort()) {
     failed++;
     continue;
   }
-  if (latest.source === ours) {
+  const source = fixed(file, latest.source);
+  const raw = fixed(file, latest.raw.replace(/\r\n/g, '\n'));
+  if (source === null || raw === null) {
+    console.log(`${file}: updated ${latest.date || '(no date)'}, and tickr's fix no longer applies; review it by hand`);
+    changed++;
+    continue;
+  }
+  if (source === ours) {
     console.log(`${file}: up to date`);
     continue;
   }
@@ -63,7 +97,7 @@ for (const file of readdirSync(DIR).filter((f) => f.endsWith('.pine')).sort()) {
   console.log(`${file}: updated ${latest.date || '(no date)'}${update ? ', rewritten' : ''}`);
   if (update) {
     const version = latest.date ? ` (version of ${latest.date})` : '';
-    writeFileSync(path, `${header[1]}\n// ${header[2]}${version}.\n${header[3]}\n${latest.raw}`);
+    writeFileSync(path, `${header[1]}\n// ${header[2]}${version}.\n${header[3]}\n${raw}`);
   }
 }
 console.log(`${changed} changed, ${failed} unreadable${changed && !update ? '; run with --update to rewrite them' : ''}`);

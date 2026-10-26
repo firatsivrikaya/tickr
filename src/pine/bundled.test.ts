@@ -41,4 +41,23 @@ describe.each(BUNDLED_SCRIPTS)('bundled script $id', ({ id, source }) => {
       expect(finite > fx.rows.length / 2 || d.lines.length + d.labels.length + d.boxes.length > 0).toBe(true);
     }
   });
+
+  // A new listing or a long interval has few bars, and what a script draws on the last bar may find few of anything.
+  it('runs on a short history without a runtime error', () => {
+    const result = compile(source);
+    if (!result.ok) {
+      throw new Error(id);
+    }
+    const intraday = INTRADAY.has(id);
+    const loaded = fixtureCandles(btc);
+    const candles = intraday ? loaded.map((c, i) => ({ ...c, time: loaded[0].time + i * QUARTER })) : loaded;
+    for (const n of [2, 10, 30, 100]) {
+      const study = result.script.def(`script:${id}`).create({}, intraday ? { ...ctx, intervalMs: QUARTER } : ctx) as PineStudy;
+      for (const c of candles.slice(0, n - 1)) {
+        study.step(c, true);
+      }
+      study.step(candles[n - 1], false);
+      expect(study.error?.message ?? null, `${n} bars`).toBeNull();
+    }
+  });
 });
