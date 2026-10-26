@@ -6,7 +6,11 @@ export interface SymbolSearchOptions {
   suggestions(): SymbolInfo[];
   stocksProblem(): Promise<{ message: string; connect: boolean } | null>;
   onConnect(): void;
+  prefetch(id: string): void;
 }
+
+// Enter picks the highlighted symbol, so its chart is fetched once the highlight rests there a moment.
+const PREFETCH_PAUSE_MS = 100;
 
 const MARKET_LABELS: Record<Market, string> = { crypto: 'Crypto', us: 'US stocks', index: 'Index', spread: 'Formula' };
 
@@ -39,6 +43,7 @@ export class SymbolSearch {
   private active = 0;
   private request = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private prefetchTimer: ReturnType<typeof setTimeout> | undefined;
   private onPick: (id: string) => void = () => {};
 
   constructor(
@@ -78,6 +83,12 @@ export class SymbolSearch {
       const li = (e.target as HTMLElement).closest('li');
       if (li?.dataset.id) {
         this.pick(li.dataset.id);
+      }
+    });
+    this.list.addEventListener('pointerover', (e) => {
+      const id = (e.target as HTMLElement).closest('li')?.dataset.id;
+      if (id && e.pointerType !== 'touch') {
+        this.opts.prefetch(id);
       }
     });
     this.tabs.addEventListener('click', (e) => {
@@ -155,6 +166,7 @@ export class SymbolSearch {
   }
 
   private pick(id: string) {
+    clearTimeout(this.prefetchTimer);
     this.dialog.close();
     this.onPick(id);
   }
@@ -189,6 +201,11 @@ export class SymbolSearch {
       }),
     );
     this.list.querySelector('.active')?.scrollIntoView({ block: 'nearest' });
+    clearTimeout(this.prefetchTimer);
+    const highlighted = shown[this.active]?.id;
+    if (highlighted) {
+      this.prefetchTimer = setTimeout(() => this.opts.prefetch(highlighted), PREFETCH_PAUSE_MS);
+    }
   }
 
   private renderStatus(view: SearchView) {

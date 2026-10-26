@@ -1565,6 +1565,7 @@ const symbolSearch = lazy(
       },
       stocksProblem: () => stocks.problem(),
       onConnect: () => void connectStocks.use((d) => d.open()),
+      prefetch: (id) => active().prefetch(id),
     }),
   loadFailed,
 );
@@ -1645,6 +1646,7 @@ const screener = lazy(async () => {
     watchlistMenu: (s) => [watchlist.menuFor(s), watchlist.flagMenu(s)],
     candles: (symbol, interval, limit) => feed.fetchCandles(symbol, interval, { limit, background: true, regularHours: true }),
     openHeatmap,
+    prefetch: (symbol) => active().prefetch(symbol),
   });
 }, loadFailed);
 

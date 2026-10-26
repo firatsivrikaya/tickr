@@ -31,6 +31,7 @@ export interface ScreenerOptions {
   // Bars for checking indicator rules; a background request the source may decline when busy.
   candles(symbol: string, interval: Interval, limit: number): Promise<Candle[]>;
   openHeatmap(market: ScreenerMarket): void;
+  prefetch(symbol: string): void;
 }
 
 interface Prefs extends ScreenerQuery {
@@ -227,6 +228,12 @@ export class Screener {
       this.opts.onSelect(id);
     });
     this.list.addEventListener('keydown', (e) => this.onKey(e));
+    this.list.addEventListener('pointerover', (e) => {
+      const id = (e.target as HTMLElement).closest<HTMLElement>('[data-symbol]')?.dataset.symbol;
+      if (id && e.pointerType !== 'touch') {
+        this.opts.prefetch(id);
+      }
+    });
     this.list.addEventListener('contextmenu', (e) => this.onContextMenu(e));
     this.list.addEventListener('dragstart', (e) => {
       const id = (e.target as HTMLElement).closest<HTMLElement>('[data-symbol]')?.dataset.symbol;

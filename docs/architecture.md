@@ -188,7 +188,8 @@ sequenceDiagram
   P->>F: subscribeCandles (live)
 ```
 
-Watchlist symbols and the active chart's favourite intervals are prefetched, so switching to them is a memory hit.
+Watchlist symbols and the active chart's favourite intervals are prefetched, and so is a symbol under the pointer in the watchlist or
+screener or highlighted in symbol search, so switching to them is a memory hit.
 
 ### A live tick
 
