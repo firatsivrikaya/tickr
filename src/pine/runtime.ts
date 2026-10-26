@@ -62,11 +62,12 @@ export class Frame {
   private readonly inited: Uint8Array;
   readonly work: Uint8Array;
   private readonly rings: (Ring | null)[];
-  private readonly layout: Layout;
+  // The slots that keep a history, and the `var` ones.
+  private readonly kept: number[] = [];
+  private readonly vars: number[] = [];
   touched = false;
 
   constructor(layout: Layout, root?: Frame) {
-    this.layout = layout;
     const n = layout.names.length;
     this.vals = new Array<unknown>(n).fill(NA);
     this.saved = new Array<unknown>(n).fill(NA);
@@ -75,6 +76,14 @@ export class Frame {
     this.rings = layout.depth.map((d) => (d > 0 ? new Ring(d) : null));
     this.sites = new Array<unknown>(layout.sites).fill(undefined);
     this.root = root ?? this;
+    for (let i = 0; i < n; i++) {
+      if (this.rings[i]) {
+        this.kept.push(i);
+      }
+      if (layout.isVar[i]) {
+        this.vars.push(i);
+      }
+    }
   }
 
   enter(rt: Runtime) {
@@ -83,13 +92,14 @@ export class Frame {
     }
     this.touched = true;
     rt.touched.push(this);
-    const { isVar } = this.layout;
-    for (let i = 0; i < this.vals.length; i++) {
-      if (isVar[i]) {
-        this.work[i] = this.inited[i];
-        this.vals[i] = this.inited[i] ? this.saved[i] : NA;
-      } else {
-        this.vals[i] = NA;
+    const { vals } = this;
+    for (let i = 0; i < vals.length; i++) {
+      vals[i] = NA;
+    }
+    for (const i of this.vars) {
+      this.work[i] = this.inited[i];
+      if (this.inited[i]) {
+        this.vals[i] = this.saved[i];
       }
     }
   }
@@ -100,13 +110,12 @@ export class Frame {
 
   commit() {
     this.touched = false;
-    const { isVar } = this.layout;
-    for (let i = 0; i < this.vals.length; i++) {
-      this.rings[i]?.push(this.vals[i]);
-      if (isVar[i]) {
-        this.saved[i] = this.vals[i];
-        this.inited[i] = this.work[i];
-      }
+    for (const i of this.kept) {
+      this.rings[i]!.push(this.vals[i]);
+    }
+    for (const i of this.vars) {
+      this.saved[i] = this.vals[i];
+      this.inited[i] = this.work[i];
     }
   }
 }

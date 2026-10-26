@@ -163,8 +163,13 @@ tickr is a **single-user, single-tenant** app. The API has **no authentication**
 - **Secrets** stay server-side. Alpaca keys live in `.env.local` (written mode 600); webhook secrets never reach the
   browser. VAPID keys are generated on first run and kept under `data/`.
 - **Input limits:** JSON bodies are capped at 1 MB, alert sets at 10,000 alerts, script sources at 200,000 characters.
-- **Untrusted code:** Pine scripts compile to closures over a slot frame. No `eval`, no `Function`, no host access
-  beyond the Pine library surface.
+- **Untrusted code:** Pine scripts compile to closures over a slot frame, which `codegen.ts` then writes out as
+  JavaScript through `Function`. A script's values are passed in, never written in: only numbers, and strings that are
+  a bare word (letters, digits, `_`), which can't close their quotes, appear in the source. Before any of it runs, a
+  scan checks every word outside quotes against the fixed list the emitters write and every string for that shape; on
+  anything else the closures run instead. So no script, and no emitter bug, can put anything into the code beyond that
+  vocabulary: it can only call the helpers and values handed to it, as the closures do. `codegen.test.ts` tries to
+  break out through strings and field names, and checks the scan refuses foreign words, quotes, escapes and non-ASCII.
 - **Supply chain:** no runtime packages. Four dev packages (Vite, Vitest, TypeScript, `@types/node`) touch only the
   build.
 
@@ -227,7 +232,8 @@ source to the server keyed by content hash, so the server runs byte-identical co
 | No UI framework | Startup budget; the hot UI is a canvas anyway | React, Svelte | Hand-written DOM in `ui/`; discipline instead of a component model |
 | Streaming kernels with commit/preview | O(1) tick cost | Recompute on tick; memoised batch functions | Every kernel needs a non-mutating preview path, guarded by tests |
 | Independent reference values | Correctness against published maths | Snapshot tests of our own output | A Python + TA-Lib step to regenerate fixtures |
-| Pine compiler written here | No runtime dependence on TradingView | Embedding TradingView; transpiling to JS and `eval` | A language implementation to maintain; partial coverage (same-symbol `request.*`) |
+| Pine compiler written here | No runtime dependence on TradingView | Embedding TradingView | A language implementation to maintain; partial coverage (same-symbol `request.*`) |
+| Pine closures written out as JavaScript | Heavy scripts run two to four times faster | Closures only (simpler, and no generated code to keep safe) | Each emitter must match its closure exactly (`codegen.test.ts`); a scan before `Function` admits only the emitters' words, numbers and bare-word strings |
 | Server imports `src/` code | Alerts must match the chart exactly | A separate server implementation | `data/`, `indicators/`, `pine/` must stay DOM-free |
 | Node with type stripping, no server build | Nothing to build or deploy but the source | `tsc` emit, esbuild bundle | Erasable syntax only; `.ts` import extensions |
 | JSON files for state | One user, small data, inspectable, no database to run | SQLite, a key-value store | Whole-file rewrites; no transactions; fine at this size |
@@ -381,7 +387,9 @@ size, and optionally the market hours of what a 24/7 perpetual stands in for. Fr
 
 ### Pine engine (`src/pine/`)
 
-Pine v4–v6 scripts compile to closures over a frame of slots. No `eval`, no TradingView code.
+Pine v4–v6 scripts compile to closures over a frame of slots, and the closures are then written out as JavaScript
+(`codegen.ts`) so V8 optimises a script as a few large functions instead of calling thousands of small closures it
+can't inline: two to four times faster on the heavy bundled scripts. No TradingView code.
 
 | Stage | File | Notes |
 |---|---|---|
@@ -389,6 +397,7 @@ Pine v4–v6 scripts compile to closures over a frame of slots. No `eval`, no Tr
 | Parse | `parser.ts` → `ast.ts` | Statements, expressions, types, enums, methods, `import`; `export` is skipped |
 | Link | `link.ts` | Appended library sources (`//@tickr-library Name`) are parsed and merged under `alias::name`; the script's `alias.x` references are rewritten to them; locals keep shadowing |
 | Compile | `compile.ts` | Scopes and slots, history depths, user functions per call site, method dispatch by receiver kind, `request.security` on the chart's symbol or another, plots → `IndicatorDef` |
+| Generate | `codegen.ts` | Each closure with an emitter is written in place; any other is called as is. The top level is split into functions of about 8,000 characters, which V8 optimises fully. The closures stay the definition: they fold constants, and `codegen.test.ts` runs every bundled script both ways and expects identical output |
 | Run | `runtime.ts` | `Frame` slots with `var` save and restore, history rings; arrays, maps, matrices and objects are copy-on-write during previews (a journal undoes them), with a work limit of 1,000,000 steps per bar |
 | Library | `lib.ts`, `ta.ts`, `matrix.ts`, `drawings.ts`, `strategy.ts`, `broker.ts`, `zones.ts` | `math`, `str`, `color`, `array`, `map`, `matrix`, `ta` (backed by the indicator kernels), drawings and tables, strategies with a broker that fills orders the way TradingView assumes |
 | Host | `scriptHost.ts`, `worker.ts` | Message protocol between the page and the worker |

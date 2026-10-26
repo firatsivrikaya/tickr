@@ -8,8 +8,9 @@ import { Drawing, PineTable } from './drawings.ts';
 import { parseTimeframe, sameTimeframe, type Timeframe } from './timeframes.ts';
 import { Frame, MAX_WORK, PineArray, PineMap, PineMatrix, PineObject, PineRuntimeError, SOURCE_NAMES, TOO_MUCH_WORK, newLayout, type Layout, type Ring, type Runtime } from './runtime.ts';
 import { NA, PALETTE, isNa, num, parseColor, toText, truthy, withTransparency } from './values.ts';
+import { codegen, Gen, literal, type Emitter, type Fn } from './codegen.ts';
 
-export type Fn = (f: Frame) => unknown;
+export type { Fn };
 
 export interface Diagnostic {
   line: number;
@@ -69,6 +70,7 @@ export interface Program {
 }
 
 const MAX_HISTORY = 5000;
+
 // What TradingView draws a plot in when the script gives no colour.
 const DEFAULT_COLOR = '#2962ff';
 
@@ -180,6 +182,23 @@ const ARITH: Record<string, (a: unknown, b: unknown) => unknown> = {
   '%': (a, b) => num(a) % num(b),
 };
 
+const loopEnd = (pos: string) =>
+  `if (R.ctl === 1) { R.ctl = 0; break; }\nR.ctl = 0;\nif (++R.work > MAX_WORK) { throw runtimeError(TOO_MUCH_WORK, ${pos}); }`;
+
+const emitBack = (g: Gen, backFn: Fn) => {
+  const k = g.tmp();
+  g.line(`let ${k} = Math.trunc(num(${g.value(backFn)}));\n${k} = ${k} >= 0 ? Math.min(${k}, ${MAX_HISTORY + 1}) : -1;`);
+  return k;
+};
+
+const siteState = (g: Gen, site: number, create: () => object) => {
+  const s = g.tmp();
+  g.line(`let ${s} = S[${site}];\nif (${s} === undefined) { S[${site}] = ${s} = ${g.ref(create)}(); }`);
+  return s;
+};
+
+const arith = (op: string, a: string, b: string) => (op === '+' ? `add(${a}, ${b})` : `num(${a}) ${op} num(${b})`);
+
 const V4_ALIASES: Record<string, string> = { tostring: 'str.tostring' };
 
 // Before v4 colours, plot styles, input types and chart properties were bare names.
@@ -233,6 +252,21 @@ const receiverKind = (v: unknown) =>
             : typeof v === 'boolean'
               ? 'bool'
               : '';
+
+// Code for `receiverKind(v) === kind`, without working out the kind: the value classes are disjoint.
+const KIND_TESTS: Record<string, (v: string) => string> = {
+  array: (v) => `${v} instanceof PineArray`,
+  map: (v) => `${v} instanceof PineMap`,
+  matrix: (v) => `${v} instanceof PineMatrix`,
+  table: (v) => `${v} instanceof PineTable`,
+  str: (v) => `typeof ${v} === "string"`,
+  bool: (v) => `typeof ${v} === "boolean"`,
+};
+
+const isKind = (g: Gen, v: string, kind: string) => {
+  const k = literal(kind) ?? g.ref(kind);
+  return KIND_TESTS[kind]?.(v) ?? (kind === '' ? `receiverKind(${v}) === ""` : `((${v} instanceof PineObject && ${v}.type === ${k}) || (${v} instanceof Drawing && ${v}.kind === ${k}))`);
+};
 
 const matrixRows = (rt: Runtime, m: PineMatrix) =>
   Array.from({ length: m.rows }, (_, r) => new PineArray(rt, m.data.slice(r * m.cols, (r + 1) * m.cols)));
@@ -405,6 +439,7 @@ class Compiler {
   private readonly types = new Map<string, { name: string; value: Fn | null }[]>();
   private readonly enums = new Map<string, Map<string, string>>();
   private readonly methods = new Map<string, { receiver: string; fn: UserFunc }[]>();
+  private readonly emitters = new Map<Fn, Emitter>();
   private declared = false;
 
   readonly program: Program;
@@ -459,17 +494,49 @@ class Compiler {
       this.warn('The script has no indicator() declaration', { line: 1, column: 1 });
     }
     const { extras } = this;
-    const n = stmts.length;
-    this.program.run = (f) => {
-      for (let k = 0; k < n; k++) {
-        stmts[k](f);
-      }
-      for (let k = 0; k < extras.length; k++) {
-        extras[k](f);
-      }
-      return NA;
-    };
+    const steps = [...stmts, ...extras];
+    this.program.run =
+      (!this.program.errors.length && codegen.enabled && this.gen().buildSteps(steps)) ||
+      ((f) => {
+        for (let k = 0; k < steps.length; k++) {
+          steps[k](f);
+        }
+        return NA;
+      });
     return this.program;
+  }
+
+  private emits(fn: Fn, emit: Emitter): Fn {
+    this.emitters.set(fn, emit);
+    return fn;
+  }
+
+  private generate(fn: Fn): Fn {
+    return (codegen.enabled && this.gen().build(fn)) || fn;
+  }
+
+  private gen() {
+    return new Gen(this.emitters, {
+      R: this.rt,
+      isNa,
+      truthy,
+      num,
+      add,
+      eq,
+      runtimeError,
+      locate,
+      receiverKind,
+      matrixRows,
+      MAX_WORK,
+      TOO_MUCH_WORK,
+      Frame,
+      PineArray,
+      PineMap,
+      PineMatrix,
+      PineObject,
+      PineTable,
+      Drawing,
+    });
   }
 
   private collectAssignments(block: Block) {
@@ -531,7 +598,7 @@ class Compiler {
   private konst(v: unknown): Fn {
     const fn = () => v;
     this.consts.set(fn, v);
-    return fn;
+    return this.emits(fn, (g) => literal(v) ?? g.ref(v));
   }
 
   private isConst(fn: Fn | null) {
@@ -578,7 +645,7 @@ class Compiler {
         const value = this.expr(s.value, scope);
         const slots = s.names.map((n) => (n === '_' ? -1 : this.declareName(scope, n, false, s.pos).slot));
         const pos = s.pos;
-        return (f) => {
+        const fn: Fn = (f) => {
           const v = value(f);
           // A request with no data, such as another symbol's, gives na for every name.
           const none = isNa(v);
@@ -592,6 +659,16 @@ class Compiler {
           }
           return NA;
         };
+        return this.emits(fn, (g) => {
+          const v = g.value(value);
+          g.line(`if (!isNa(${v}) && !Array.isArray(${v})) { throw runtimeError(${g.ref('Expected a tuple on the right-hand side')}, ${g.ref(pos)}); }`);
+          slots.forEach((slot, k) => {
+            if (slot >= 0) {
+              g.line(`V[${slot}] = isNa(${v}) ? NaN : (${v}[${k}] ?? NaN);`);
+            }
+          });
+          return 'NaN';
+        });
       }
       case 'assign': {
         const b = scope.lookup(s.name);
@@ -603,13 +680,29 @@ class Compiler {
         }
         const value = this.expr(s.value, scope);
         const slot = b.slot;
+        const vals = this.viaRoot(b, scope) ? 'RV' : 'V';
         if (s.op === ':=') {
-          return this.viaRoot(b, scope) ? (f) => (f.root.vals[slot] = value(f)) : (f) => (f.vals[slot] = value(f));
+          const fn: Fn = this.viaRoot(b, scope) ? (f) => (f.root.vals[slot] = value(f)) : (f) => (f.vals[slot] = value(f));
+          return this.emits(fn, (g) => {
+            const v = g.value(value);
+            g.line(`${vals}[${slot}] = ${v};`);
+            return v;
+          });
         }
-        const combine = ARITH[s.op[0]];
-        return this.viaRoot(b, scope)
+        const op = s.op[0];
+        const combine = ARITH[op];
+        const fn: Fn = this.viaRoot(b, scope)
           ? (f) => (f.root.vals[slot] = combine(f.root.vals[slot], value(f)))
           : (f) => (f.vals[slot] = combine(f.vals[slot], value(f)));
+        return this.emits(fn, (g) => {
+          const old = g.tmp();
+          g.line(`const ${old} = ${vals}[${slot}];`);
+          const v = g.value(value);
+          const out = g.tmp();
+          g.line(`const ${out} = ${arith(op, old, v)};`);
+          g.line(`${vals}[${slot}] = ${out};`);
+          return out;
+        });
       }
       case 'expr':
         return this.expr(s.expr, scope);
@@ -648,18 +741,30 @@ class Compiler {
         if (scope.loops === 0) {
           fail('break can only be used inside a loop', s.pos);
         }
-        return () => {
-          rt.ctl = 1;
-          return NA;
-        };
+        return this.emits(
+          () => {
+            rt.ctl = 1;
+            return NA;
+          },
+          (g) => {
+            g.line('R.ctl = 1;');
+            return 'NaN';
+          },
+        );
       case 'continue':
         if (scope.loops === 0) {
           fail('continue can only be used inside a loop', s.pos);
         }
-        return () => {
-          rt.ctl = 2;
-          return NA;
-        };
+        return this.emits(
+          () => {
+            rt.ctl = 2;
+            return NA;
+          },
+          (g) => {
+            g.line('R.ctl = 2;');
+            return 'NaN';
+          },
+        );
     }
   }
 
@@ -668,7 +773,7 @@ class Compiler {
     if (this.version < 3 && s.mode === null && !scope.names.has(s.name) && mentions(s.value, s.name)) {
       const { slot } = this.declareName(scope, s.name, false, s.pos);
       const value = this.expr(s.value, scope);
-      return (f) => (f.vals[slot] = value(f));
+      return this.store(slot, value);
     }
     let value: Fn;
     this.declaring = { expr: s.value, name: s.name };
@@ -699,15 +804,33 @@ class Compiler {
       b.inputDefault = this.inputDefaults.get(value);
     }
     if (s.mode !== null) {
-      return (f) => {
+      const fn: Fn = (f) => {
         if (f.work[slot] === 0) {
           f.vals[slot] = value(f);
           f.work[slot] = 1;
         }
         return f.vals[slot];
       };
+      return this.emits(fn, (g) => {
+        const first = g.block(value);
+        g.line(`if (W[${slot}] === 0) {\n${first.code}\nV[${slot}] = ${first.value};\nW[${slot}] = 1;\n}`);
+        const out = g.tmp();
+        g.line(`const ${out} = V[${slot}];`);
+        return out;
+      });
     }
-    return (f) => (f.vals[slot] = value(f));
+    return this.store(slot, value);
+  }
+
+  private store(slot: number, value: Fn): Fn {
+    return this.emits(
+      (f) => (f.vals[slot] = value(f)),
+      (g) => {
+        const v = g.value(value);
+        g.line(`V[${slot}] = ${v};`);
+        return v;
+      },
+    );
   }
 
   private func(s: Extract<Stmt, { kind: 'func' }>, scope: Scope) {
@@ -734,7 +857,7 @@ class Compiler {
       this.methods.set(s.name, [...(this.methods.get(s.name) ?? []), { receiver, fn }]);
     }
     // Compiled after registering, so a function or method can call itself.
-    fn.body = this.seq(s.body, inner);
+    fn.body = this.generate(this.seq(s.body, inner));
   }
 
   private fieldAssign(s: Extract<Stmt, { kind: 'fieldassign' }>, scope: Scope): Fn {
@@ -742,7 +865,7 @@ class Compiler {
     const value = this.expr(s.value, scope);
     const { field, pos } = s;
     const combine = s.op === ':=' ? null : ARITH[s.op[0]];
-    return (f) => {
+    const fn: Fn = (f) => {
       const o = object(f);
       if (!(o instanceof PineObject)) {
         throw runtimeError(`Cannot set '${field}' of an object that is na`, pos);
@@ -752,6 +875,16 @@ class Compiler {
       fields[field] = combine ? combine(fields[field], v) : v;
       return NA;
     };
+    return this.emits(fn, (g) => {
+      const o = g.value(object);
+      g.line(`if (!(${o} instanceof PineObject)) { throw runtimeError(${g.ref(`Cannot set '${field}' of an object that is na`)}, ${g.ref(pos)}); }`);
+      const fields = g.tmp();
+      g.line(`const ${fields} = ${o}.mutate();`);
+      const v = g.value(value);
+      const key = literal(field) ?? g.ref(field);
+      g.line(`${fields}[${key}] = ${combine ? arith(s.op[0], `${fields}[${key}]`, v) : v};`);
+      return 'NaN';
+    });
   }
 
   // `Type.new(…)` fills fields from the arguments, by position or name, and the rest from the type's defaults.
@@ -772,10 +905,16 @@ class Compiler {
   }
 
   private field(object: Fn, name: string): Fn {
-    return (f) => {
-      const o = object(f);
-      return o instanceof PineObject ? (o.fields[name] ?? NA) : NA;
-    };
+    return this.emits(
+      (f) => {
+        const o = object(f);
+        return o instanceof PineObject ? (o.fields[name] ?? NA) : NA;
+      },
+      (g) => {
+        const o = g.value(object);
+        return `(${o} instanceof PineObject ? (${o}.fields[${literal(name) ?? g.ref(name)}] ?? NaN) : NaN)`;
+      },
+    );
   }
 
   private seq(stmts: Block, scope: Scope): Fn {
@@ -794,7 +933,7 @@ class Compiler {
     }
     const { rt } = this;
     const n = fns.length;
-    return (f) => {
+    const fn: Fn = (f) => {
       let v: unknown = NA;
       for (let k = 0; k < n; k++) {
         v = fns[k](f);
@@ -804,6 +943,22 @@ class Compiler {
       }
       return v;
     };
+    // Only a loop body can break off part way.
+    const breaks = scope.loops > 0;
+    return this.emits(fn, (g) => {
+      const out = g.tmp();
+      const label = g.label();
+      g.line(`let ${out} = NaN;`);
+      g.line(`${label}: {`);
+      for (const stmt of fns) {
+        g.line(`${out} = ${g.value(stmt)};`);
+        if (breaks) {
+          g.line(`if (R.ctl !== 0) { break ${label}; }`);
+        }
+      }
+      g.line('}');
+      return out;
+    });
   }
 
   private isIntConst(e: Expr, scope: Scope): boolean {
@@ -845,6 +1000,11 @@ class Compiler {
       case 'unary': {
         const x = this.expr(e.expr, scope);
         const fn: Fn = e.op === '-' ? (f) => -num(x(f)) : e.op === '+' ? (f) => num(x(f)) : (f) => !truthy(x(f));
+        const op = e.op;
+        this.emits(fn, (g) => {
+          const v = g.value(x);
+          return op === '-' ? `-num(${v})` : op === '+' ? `num(${v})` : `!truthy(${v})`;
+        });
         return this.fold(fn, [x]);
       }
       case 'binary':
@@ -856,24 +1016,30 @@ class Compiler {
         if (this.isConst(c)) {
           return truthy(this.consts.get(c)) ? t : el;
         }
-        return (f) => (truthy(c(f)) ? t(f) : el(f));
+        return this.emits((f) => (truthy(c(f)) ? t(f) : el(f)), (g) => this.emitBranch(g, c, t, el));
       }
       case 'tuple': {
         const items = e.items.map((i) => this.expr(i, scope));
         const n = items.length;
         const buf = new Array<unknown>(n);
-        return (f) => {
+        const fn: Fn = (f) => {
           for (let k = 0; k < n; k++) {
             buf[k] = items[k](f);
           }
           return buf;
         };
+        return this.emits(fn, (g) => {
+          const b = g.ref(buf);
+          items.forEach((item, k) => g.line(`${b}[${k}] = ${g.value(item)};`));
+          return b;
+        });
       }
       case 'if': {
         const c = this.expr(e.cond, scope);
         const t = this.seq(e.then, scope.child());
         const el = e.else ? this.seq(e.else, scope.child()) : null;
-        return el ? (f) => (truthy(c(f)) ? t(f) : el(f)) : (f) => (truthy(c(f)) ? t(f) : NA);
+        const fn: Fn = el ? (f) => (truthy(c(f)) ? t(f) : el(f)) : (f) => (truthy(c(f)) ? t(f) : NA);
+        return this.emits(fn, (g) => this.emitBranch(g, c, t, el));
       }
       case 'for':
         return this.forLoop(e, scope);
@@ -885,7 +1051,7 @@ class Compiler {
         const body = this.seq(e.body, inner);
         const { rt } = this;
         const pos = e.pos;
-        return (f) => {
+        const fn: Fn = (f) => {
           let v: unknown = NA;
           while (truthy(c(f))) {
             v = body(f);
@@ -900,6 +1066,16 @@ class Compiler {
           }
           return v;
         };
+        return this.emits(fn, (g) => {
+          const out = g.tmp();
+          g.line(`let ${out} = NaN;`);
+          g.line('while (true) {');
+          g.line(`if (!truthy(${g.value(c)})) { break; }`);
+          g.line(`${out} = ${g.value(body)};`);
+          g.line(loopEnd(g.ref(pos)));
+          g.line('}');
+          return out;
+        });
       }
       case 'switch': {
         const subject = e.subject ? this.expr(e.subject, scope) : null;
@@ -907,8 +1083,25 @@ class Compiler {
         const bodies = e.cases.map((c) => this.seq(c.body, scope.child()));
         const fallback = e.fallback ? this.seq(e.fallback, scope.child()) : null;
         const n = matches.length;
+        const emit: Emitter = (g) => {
+          const x = subject ? g.value(subject) : '';
+          const out = g.tmp();
+          const label = g.label();
+          g.line(`let ${out} = NaN;`);
+          g.line(`${label}: {`);
+          matches.forEach((match, k) => {
+            const m = g.value(match);
+            const body = g.block(bodies[k]);
+            g.line(`if (${subject ? `eq(${x}, ${m})` : `truthy(${m})`}) {\n${body.code}\n${out} = ${body.value};\nbreak ${label};\n}`);
+          });
+          if (fallback) {
+            g.line(`${out} = ${g.value(fallback)};`);
+          }
+          g.line('}');
+          return out;
+        };
         if (subject) {
-          return (f) => {
+          return this.emits((f) => {
             const x = subject(f);
             for (let k = 0; k < n; k++) {
               if (eq(x, matches[k](f))) {
@@ -916,18 +1109,27 @@ class Compiler {
               }
             }
             return fallback ? fallback(f) : NA;
-          };
+          }, emit);
         }
-        return (f) => {
+        return this.emits((f) => {
           for (let k = 0; k < n; k++) {
             if (truthy(matches[k](f))) {
               return bodies[k](f);
             }
           }
           return fallback ? fallback(f) : NA;
-        };
+        }, emit);
       }
     }
+  }
+
+  private emitBranch(g: Gen, c: Fn, then: Fn, otherwise: Fn | null) {
+    const cond = g.value(c);
+    const out = g.tmp();
+    const t = g.block(then);
+    const el = otherwise ? g.block(otherwise) : { code: '', value: 'NaN' };
+    g.line(`let ${out};\nif (truthy(${cond})) {\n${t.code}\n${out} = ${t.value};\n} else {\n${el.code}\n${out} = ${el.value};\n}`);
+    return out;
   }
 
   private forLoop(e: Extract<Expr, { kind: 'for' }>, scope: Scope): Fn {
@@ -939,7 +1141,7 @@ class Compiler {
     const body = this.seq(e.body, inner);
     const { rt } = this;
     const pos = e.pos;
-    return (f) => {
+    const fn: Fn = (f) => {
       const a = num(from(f));
       const z = num(to(f));
       if (Number.isNaN(a) || Number.isNaN(z)) {
@@ -965,6 +1167,24 @@ class Compiler {
       }
       return v;
     };
+    return this.emits(fn, (g) => {
+      const [a, z, size, step, i, out] = [g.tmp(), g.tmp(), g.tmp(), g.tmp(), g.tmp(), g.tmp()];
+      const P = g.ref(pos);
+      g.line(`const ${a} = num(${g.value(from)});`);
+      g.line(`const ${z} = num(${g.value(to)});`);
+      g.line(`let ${out} = NaN;`);
+      g.line(`if (!Number.isNaN(${a}) && !Number.isNaN(${z})) {`);
+      g.line(`const ${size} = ${by ? `Math.abs(num(${g.value(by)}))` : '1'};`);
+      g.line(`if (!(${size} > 0)) { throw runtimeError(${g.ref('The for loop step must be a positive number')}, ${P}); }`);
+      g.line(`const ${step} = ${a} <= ${z} ? ${size} : -${size};`);
+      g.line(`for (let ${i} = ${a}; ${step} > 0 ? ${i} <= ${z} : ${i} >= ${z}; ${i} += ${step}) {`);
+      g.line(`V[${slot}] = ${i};`);
+      g.line(`${out} = ${g.value(body)};`);
+      g.line(loopEnd(P));
+      g.line('}');
+      g.line('}');
+      return out;
+    });
   }
 
   private forIn(e: Extract<Expr, { kind: 'forin' }>, scope: Scope): Fn {
@@ -992,7 +1212,7 @@ class Compiler {
       }
       return v;
     };
-    return (f) => {
+    const fn: Fn = (f) => {
       const arr = iterable(f);
       if (isNa(arr)) {
         return NA;
@@ -1019,6 +1239,24 @@ class Compiler {
       }
       return v;
     };
+    return this.emits(fn, (g) => {
+      const [arr, items, k, out] = [g.tmp(), g.tmp(), g.tmp(), g.tmp()];
+      g.line(`const ${arr} = ${g.value(iterable)};`);
+      g.line(`let ${out} = NaN;`);
+      g.line(`if (${arr} instanceof PineMap) {\n${out} = ${g.ref(eachEntry)}(f, ${arr});\n} else if (!isNa(${arr})) {`);
+      g.line(`const ${items} = ${arr} instanceof PineMatrix ? matrixRows(R, ${arr}) : ${arr} instanceof PineArray ? ${arr}.items : null;`);
+      g.line(`if (!${items}) { throw runtimeError(${g.ref('for…in needs an array, a map or a matrix')}, ${g.ref(pos)}); }`);
+      g.line(`for (let ${k} = 0; ${k} < ${items}.length; ${k}++) {`);
+      if (index >= 0) {
+        g.line(`V[${index}] = ${k};`);
+      }
+      g.line(`V[${item}] = ${items}[${k}];`);
+      g.line(`${out} = ${g.value(body)};`);
+      g.line('if (R.ctl === 1) { R.ctl = 0; break; }\nR.ctl = 0;');
+      g.line('}');
+      g.line('}');
+      return out;
+    });
   }
 
   private binary(e: Extract<Expr, { kind: 'binary' }>, scope: Scope): Fn {
@@ -1088,6 +1326,35 @@ class Compiler {
               };
         break;
     }
+    const { op } = e;
+    const truncates = op === '/' && this.version < 6 && this.isIntConst(e.left, scope) && this.isIntConst(e.right, scope);
+    const lazy = this.version >= 6;
+    this.emits(fn, (g) => {
+      const a = g.value(l);
+      if ((op === 'and' || op === 'or') && lazy) {
+        const out = g.tmp();
+        const right = g.block(r);
+        g.line(`let ${out} = truthy(${a});\nif (${op === 'and' ? '' : '!'}${out}) {\n${right.code}\n${out} = truthy(${right.value});\n}`);
+        return out;
+      }
+      const b = g.value(r);
+      switch (op) {
+        case '+':
+          return `add(${a}, ${b})`;
+        case '/':
+          return truncates ? `Math.trunc(num(${a}) / num(${b}))` : `num(${a}) / num(${b})`;
+        case '==':
+          return `eq(${a}, ${b})`;
+        case '!=':
+          return `(!isNa(${a}) && !isNa(${b}) && !eq(${a}, ${b}))`;
+        case 'and':
+          return `(truthy(${b}) && truthy(${a}))`;
+        case 'or':
+          return `(truthy(${b}) || truthy(${a}))`;
+        default:
+          return `num(${a}) ${op} num(${b})`;
+      }
+    });
     return this.fold(fn, [l, r]);
   }
 
@@ -1099,7 +1366,8 @@ class Compiler {
           return this.konst(b.value.v);
         }
         const slot = b.slot;
-        return this.viaRoot(b, scope) ? (f) => f.root.vals[slot] : (f) => f.vals[slot];
+        const read = `${this.viaRoot(b, scope) ? 'RV' : 'V'}[${slot}]`;
+        return this.emits(this.viaRoot(b, scope) ? (f) => f.root.vals[slot] : (f) => f.vals[slot], () => read);
       }
       const fn = () => NA;
       this.handles.set(fn, b.handle);
@@ -1135,39 +1403,35 @@ class Compiler {
     const { rt } = this;
     if (v.get) {
       const get = v.get;
-      return () => get(rt);
+      return this.emits(() => get(rt), (g) => `${g.ref(get)}(R)`);
     }
     const site = scope.layout.sites++;
     const create = v.create!;
     const call = v.call! as (rt: Runtime, s: object) => unknown;
-    return (f) => {
+    const fn: Fn = (f) => {
       let s = f.sites[site] as object | undefined;
       if (s === undefined) {
         f.sites[site] = s = create();
       }
       return call(rt, s);
     };
+    return this.emits(fn, (g) => `${g.ref(call)}(R, ${siteState(g, site, create)})`);
   }
 
   private sourceReader(name: string): Fn {
     const { rt } = this;
     switch (name) {
       case 'close':
-        return () => rt.bar.close;
       case 'open':
-        return () => rt.bar.open;
       case 'high':
-        return () => rt.bar.high;
       case 'low':
-        return () => rt.bar.low;
       case 'volume':
-        return () => rt.bar.volume;
       case 'time':
-        return () => rt.bar.time;
+        return this.emits(() => rt.bar[name], () => `R.bar.${name}`);
       case 'bar_index':
-        return () => rt.barIndex;
+        return this.emits(() => rt.barIndex, () => 'R.barIndex');
       default:
-        return () => rt.source(name);
+        return this.emits(() => rt.source(name), (g) => `R.source(${literal(name) ?? g.ref(name)})`);
     }
   }
 
@@ -1234,14 +1498,20 @@ class Compiler {
         b.layout.depth[b.slot] = Math.max(b.layout.depth[b.slot], depth);
         const slot = b.slot;
         const viaRoot = this.viaRoot(b, scope);
+        const frame = viaRoot ? 'f.root' : 'f';
         if (fixed !== null) {
           const n = fixed;
-          return viaRoot ? (f) => f.root.history(slot, n) : (f) => f.history(slot, n);
+          const fn: Fn = viaRoot ? (f) => f.root.history(slot, n) : (f) => f.history(slot, n);
+          return this.emits(fn, () => `${frame}.history(${slot}, ${n})`);
         }
-        return (f) => {
+        const fn: Fn = (f) => {
           const k = back(f);
           return k < 0 ? NA : (viaRoot ? f.root : f).history(slot, k);
         };
+        return this.emits(fn, (g) => {
+          const k = emitBack(g, backFn);
+          return `(${k} < 0 ? NaN : ${frame}.history(${slot}, ${k}))`;
+        });
       }
     }
 
@@ -1262,17 +1532,25 @@ class Compiler {
       const read = this.sourceReader(source);
       const { rt } = this;
       let ring: Ring | undefined;
+      const rings = { ring: () => (ring ??= rt.ring(source)) };
       if (fixed !== null) {
         const n = fixed;
         if (n === 0) {
           return read;
         }
-        return () => (ring ??= rt.ring(source)).get(n);
+        return this.emits(() => (ring ??= rt.ring(source)).get(n), (g) => `${g.ref(rings)}.ring().get(${n})`);
       }
-      return (f) => {
+      const fn: Fn = (f) => {
         const k = back(f);
         return k < 0 ? NA : k === 0 ? read(f) : (ring ??= rt.ring(source)).get(k);
       };
+      return this.emits(fn, (g) => {
+        const k = emitBack(g, backFn);
+        const now = g.block(read);
+        const out = g.tmp();
+        g.line(`let ${out} = NaN;\nif (${k} === 0) {\n${now.code}\n${out} = ${now.value};\n} else if (${k} > 0) {\n${out} = ${g.ref(rings)}.ring().get(${k});\n}`);
+        return out;
+      });
     }
 
     const obj = this.expr(target, scope);
@@ -1280,18 +1558,29 @@ class Compiler {
     scope.layout.depth[h] = depth;
     if (fixed !== null) {
       const n = fixed;
-      return (f) => {
+      const fn: Fn = (f) => {
         const v = obj(f);
         f.vals[h] = v;
         return n === 0 ? v : f.history(h, n);
       };
+      return this.emits(fn, (g) => {
+        const v = g.value(obj);
+        g.line(`V[${h}] = ${v};`);
+        return n === 0 ? v : `f.history(${h}, ${n})`;
+      });
     }
-    return (f) => {
+    const fn: Fn = (f) => {
       const v = obj(f);
       f.vals[h] = v;
       const k = back(f);
       return k < 0 ? NA : f.history(h, k);
     };
+    return this.emits(fn, (g) => {
+      const v = g.value(obj);
+      g.line(`V[${h}] = ${v};`);
+      const k = emitBack(g, backFn);
+      return `(${k} < 0 ? NaN : f.history(${h}, ${k}))`;
+    });
   }
 
   private call(e: CallExpr, scope: Scope): Fn {
@@ -1379,7 +1668,11 @@ class Compiler {
     }
     const receiver = this.expr(object, scope);
     let current: unknown = NA;
-    const self: Expr = { kind: 'compiled', pos: e.pos, fn: () => current };
+    const selfFn: Fn = () => current;
+    const self: Expr = { kind: 'compiled', pos: e.pos, fn: selfFn };
+    const setCurrent = (v: unknown) => {
+      current = v;
+    };
     const args = { ...e, args: [self, ...e.args] };
     const calls = new Map<string, Fn>();
     for (const m of user) {
@@ -1406,9 +1699,16 @@ class Compiler {
     const fallback = calls.values().next().value;
     const { rt } = this;
     // With one candidate every receiver ends up calling it, so its kind needn't be worked out on each call.
+    // The receiver is held in a variable the call's own code reads; closures that aren't generated read `current`.
+    const emitCall = (g: Gen, value: string, call: Fn) => {
+      g.bound.set(selfFn, value);
+      const out = g.block(call);
+      g.bound.delete(selfFn);
+      return out;
+    };
     if (calls.size === 1 && method !== 'copy') {
       const only = fallback!;
-      return (f) => {
+      const fn: Fn = (f) => {
         const value = receiver(f);
         if (isNa(value)) {
           return NA;
@@ -1416,14 +1716,17 @@ class Compiler {
         current = value;
         return only(f);
       };
+      return this.emits(fn, (g) => {
+        const value = g.value(receiver);
+        const out = g.tmp();
+        g.line(`let ${out} = NaN;\nif (!isNa(${value})) {\n${g.ref(setCurrent)}(${value});`);
+        const call = emitCall(g, value, only);
+        g.line(`${call.code}\n${out} = ${call.value};\n}`);
+        return out;
+      });
     }
-    return (f) => {
-      const value = receiver(f);
-      if (isNa(value)) {
-        return NA;
-      }
-      current = value;
-      const call = calls.get(receiverKind(value)) ?? (typeof value === 'number' ? (calls.get('int') ?? calls.get('float')) : undefined);
+    const rest = (f: Frame, value: unknown) => {
+      const call = typeof value === 'number' ? (calls.get('int') ?? calls.get('float')) : undefined;
       if (call) {
         return call(f);
       }
@@ -1435,6 +1738,26 @@ class Compiler {
       }
       return fallback(f);
     };
+    const fn: Fn = (f) => {
+      const value = receiver(f);
+      if (isNa(value)) {
+        return NA;
+      }
+      current = value;
+      const call = calls.get(receiverKind(value));
+      return call ? call(f) : rest(f, value);
+    };
+    return this.emits(fn, (g) => {
+      const value = g.value(receiver);
+      const out = g.tmp();
+      g.line(`let ${out} = NaN;\nif (!isNa(${value})) {\n${g.ref(setCurrent)}(${value});`);
+      const branches = [...calls].map(([k, call]) => {
+        const branch = emitCall(g, value, call);
+        return `if (${isKind(g, value, k)}) {\n${branch.code}\n${out} = ${branch.value};\n}`;
+      });
+      g.line(`${branches.join(' else ')} else {\n${out} = ${g.ref(rest)}(f, ${value});\n}\n}`);
+      return out;
+    });
   }
 
   private bind(name: string, params: string[], e: CallExpr, scope: Scope, variadic = false): Args {
@@ -1467,7 +1790,7 @@ class Compiler {
     const buf = new Array<unknown>(n);
     const { rt } = this;
     const { layout, body } = fn;
-    return (f) => {
+    const call: Fn = (f) => {
       for (let k = 0; k < n; k++) {
         buf[k] = args[k](f);
       }
@@ -1481,6 +1804,14 @@ class Compiler {
       }
       return body(child);
     };
+    return this.emits(call, (g) => {
+      const values = args.map((a) => g.value(a));
+      const child = g.tmp();
+      g.line(`let ${child} = S[${site}];\nif (${child} === undefined) { S[${site}] = ${child} = new Frame(${g.ref(layout)}, f.root); }`);
+      g.line(`${child}.enter(R);`);
+      values.forEach((v, k) => g.line(`${child}.vals[${k}] = ${v};`));
+      return `${g.ref(body)}(${child})`;
+    });
   }
 
   private builtinCall(name: string, b: Builtin, e: CallExpr, scope: Scope): Fn {
@@ -1502,6 +1833,12 @@ class Compiler {
         buf[k] = a === null ? defaults[k] : a(f);
       }
     };
+    const emitArgs = (g: Gen) => {
+      const B = g.ref(buf);
+      const values = fns.map((a, k) => (a === null ? (literal(defaults[k]) ?? g.ref(defaults[k])) : g.value(a)));
+      values.forEach((v, k) => g.line(`${B}[${k}] = ${v};`));
+      return B;
+    };
     if (b.pure) {
       const pure = b.pure;
       const fn: Fn = (f) => {
@@ -1512,6 +1849,12 @@ class Compiler {
           throw locate(err, pos);
         }
       };
+      this.emits(fn, (g) => {
+        const B = emitArgs(g);
+        const out = g.tmp();
+        g.line(`let ${out};\ntry {\n${out} = ${g.ref(pure)}(${B}, R);\n} catch (err) {\nthrow locate(err, ${g.ref(pos)});\n}`);
+        return out;
+      });
       // A date string is the same instant on every chart, so `timestamp("2024-01-01")` is a constant, as inputs need.
       const date = name === 'timestamp' && fns.filter((a) => a !== null).length === 1;
       if ((FOLDABLE.test(name) || date) && fns.every((a) => a === null || this.isConst(a))) {
@@ -1529,7 +1872,7 @@ class Compiler {
     const site = scope.layout.sites++;
     const create = b.create!;
     const call = b.call! as (a: unknown[], rt: Runtime, s: object) => unknown;
-    return (f) => {
+    const fn: Fn = (f) => {
       fill(f);
       let s = f.sites[site] as object | undefined;
       if (s === undefined) {
@@ -1537,6 +1880,10 @@ class Compiler {
       }
       return call(buf, rt, s);
     };
+    return this.emits(fn, (g) => {
+      const B = emitArgs(g);
+      return `${g.ref(call)}(${B}, R, ${siteState(g, site, create)})`;
+    });
   }
 
   private constArg(fn: Fn | null): unknown {
