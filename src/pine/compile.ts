@@ -297,6 +297,22 @@ const INLINE_MATH: Record<string, (...args: string[]) => string> = {
   'math.min': (a, b) => `Math.min(${a}, ${b})`,
 };
 
+// Whether a call gives a built-in no more arguments than it takes and at least as many as it needs.
+function fits(b: Builtin, e: CallExpr) {
+  if (!b.variadic && e.args.length > b.params.length) {
+    return false;
+  }
+  const given = new Set(e.args.map((_, k) => k));
+  for (const n of e.named) {
+    const k = b.params.indexOf(n.name);
+    if (k >= 0) {
+      given.add(k);
+    }
+  }
+  const firstDefault = b.defaults ? b.defaults.findIndex((d) => d !== undefined) : -1;
+  return given.size >= (b.required ?? (firstDefault >= 0 ? firstDefault : b.params.length));
+}
+
 const DRAWINGS = new Set(['line', 'label', 'box', 'table', 'polyline', 'linefill', 'chart']);
 
 const HIDDEN_DISPLAYS = new Set(['display.none', 'display.data_window', 'display.status_line', 'display.price_scale']);
@@ -511,7 +527,7 @@ class Compiler {
     const { extras } = this;
     const steps = [...stmts, ...extras];
     this.program.run =
-      (!this.program.errors.length && codegen.enabled && this.gen().buildSteps(steps, (slot) => this.keptAtRoot(slot))) ||
+      (!this.program.errors.length && codegen.enabled && this.gen().buildSteps(steps, this.root.names.map((_, slot) => this.keptAtRoot(slot)))) ||
       ((f) => {
         for (let k = 0; k < steps.length; k++) {
           steps[k](f);
@@ -543,7 +559,7 @@ class Compiler {
     return fn;
   }
 
-  private generate(fn: Fn, kept: (slot: number) => boolean): Fn {
+  private generate(fn: Fn, kept: boolean[]): Fn {
     return (codegen.enabled && this.gen().build(fn, kept)) || fn;
   }
 
@@ -894,7 +910,8 @@ class Compiler {
     }
     // Compiled after registering, so a function or method can call itself.
     // The caller writes the parameters into the frame.
-    fn.body = this.generate(this.seq(s.body, inner), (slot) => slot < s.params.length || layout.depth[slot] > 0 || layout.isVar[slot]);
+    const body = this.seq(s.body, inner);
+    fn.body = this.generate(body, layout.names.map((_, slot) => slot < s.params.length || layout.depth[slot] > 0 || layout.isVar[slot]));
   }
 
   private fieldAssign(s: Extract<Stmt, { kind: 'fieldassign' }>, scope: Scope): Fn {
@@ -1717,22 +1734,28 @@ class Compiler {
       calls.set(m.receiver, this.userCall(m.fn, method, args, scope));
     }
     // A namespace whose function doesn't take these arguments can't be the one meant: `t.clear(0, 0)` is a table's.
-    let mismatch: unknown = null;
+    // One whose argument count can't fit is passed over before its arguments are compiled.
+    let mismatch: string | null = null;
     for (const ns of kinds) {
       if (calls.has(ns)) {
         continue;
       }
+      const b = FUNCTIONS[`${ns}.${method}`];
+      if (!fits(b, args)) {
+        mismatch ??= ns;
+        continue;
+      }
       try {
-        calls.set(ns, this.builtinCall(`${ns}.${method}`, FUNCTIONS[`${ns}.${method}`], args, scope));
+        calls.set(ns, this.builtinCall(`${ns}.${method}`, b, args, scope));
       } catch (err) {
         if (!(err instanceof PineSyntaxError)) {
           throw err;
         }
-        mismatch ??= err;
+        mismatch ??= ns;
       }
     }
     if (calls.size === 0 && mismatch) {
-      throw mismatch;
+      this.builtinCall(`${mismatch}.${method}`, FUNCTIONS[`${mismatch}.${method}`], args, scope);
     }
     const fallback = calls.values().next().value;
     const { rt } = this;
@@ -1870,9 +1893,7 @@ class Compiler {
 
   private builtinCall(name: string, b: Builtin, e: CallExpr, scope: Scope): Fn {
     const { fns } = this.bind(name, b.params, e, scope, b.variadic);
-    const firstDefault = b.defaults ? b.defaults.findIndex((d) => d !== undefined) : -1;
-    const required = b.required ?? (firstDefault >= 0 ? firstDefault : b.params.length);
-    if (fns.filter((a) => a !== null).length < required) {
+    if (!fits(b, e)) {
       const missing = b.params[fns.findIndex((a) => a === null)] ?? b.params[0];
       fail(`Missing argument '${missing}' for ${name}()`, e.pos);
     }

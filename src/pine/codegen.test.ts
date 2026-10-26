@@ -116,7 +116,7 @@ plot(str.length(label) + b.x)`;
     'V[0] + "x" + "',
   ])('refuses to run generated code with anything an emitter does not write: %s', (code) => {
     const root: Fn = () => 1;
-    const emit = (code: string) => new Gen(new Map<Fn, Emitter>([[root, () => code]]), { R: null }).build(root, () => true);
+    const emit = (code: string) => new Gen(new Map<Fn, Emitter>([[root, () => code]]), { R: null }).build(root, []);
     expect(emit('V[0] + t0 + R + 1.5e-7 + "bull_2"')).toBeTypeOf('function');
     codegen.strict = false;
     expect(emit(code)).toBeNull();

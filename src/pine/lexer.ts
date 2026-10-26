@@ -51,6 +51,20 @@ const CONTEXTUAL = new Set(['type', 'enum', 'method']);
 
 const OPERATORS = [':=', '+=', '-=', '*=', '/=', '%=', '==', '!=', '<=', '>=', '=>', '+', '-', '*', '/', '%', '=', '<', '>', '?', ':', '(', ')', '[', ']', ',', '.'];
 
+// Sticky, so each matches where the scan is rather than on a copy of the rest of the line.
+const NUMBER = /(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/y;
+const NAME = /[A-Za-z_][A-Za-z0-9_]*/y;
+const COLOR = /#([0-9a-fA-F]{8}|[0-9a-fA-F]{6})\b/y;
+const OPERATOR = new RegExp(OPERATORS.map((o) => o.replace(/[.*+?()[\]]/g, '\\$&')).join('|'), 'y');
+
+const isDigit = (c: number) => c >= 48 && c <= 57;
+const isNameStart = (c: number) => (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95;
+
+const at = (re: RegExp, text: string, i: number) => {
+  re.lastIndex = i;
+  return re.exec(text);
+};
+
 // Tokens that cannot end a statement, so a line ending in one continues on the next line.
 const CONTINUES = new Set(['+', '-', '*', '/', '%', '=', ':=', '+=', '-=', '*=', '/=', '%=', '==', '!=', '<', '>', '<=', '>=', '?', ':', ',', 'and', 'or', 'not', '.']);
 // Tokens that cannot start a statement, so a line starting with one continues the previous line.
@@ -83,9 +97,9 @@ function scanLine(text: string, line: number, depth: { n: number }, comments: st
       break;
     }
     const pos = { line, column };
-    if (/[0-9]/.test(ch) || (ch === '.' && /[0-9]/.test(text[i + 1] ?? ''))) {
-      const m = /^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/.exec(text.slice(i))!;
-      const t = m[0];
+    const code = text.charCodeAt(i);
+    if (isDigit(code) || (ch === '.' && isDigit(text.charCodeAt(i + 1)))) {
+      const t = at(NUMBER, text, i)![0];
       out.push({ kind: 'num', text: t, pos, value: Number(t), isInt: !/[.eE]/.test(t) });
       i += t.length;
       continue;
@@ -110,7 +124,7 @@ function scanLine(text: string, line: number, depth: { n: number }, comments: st
       continue;
     }
     if (ch === '#') {
-      const m = /^#([0-9a-fA-F]{8}|[0-9a-fA-F]{6})\b/.exec(text.slice(i));
+      const m = at(COLOR, text, i);
       if (!m) {
         throw new PineSyntaxError('Invalid color literal', pos);
       }
@@ -118,13 +132,13 @@ function scanLine(text: string, line: number, depth: { n: number }, comments: st
       i += m[0].length;
       continue;
     }
-    if (/[A-Za-z_]/.test(ch)) {
-      const m = /^[A-Za-z_][A-Za-z0-9_]*/.exec(text.slice(i))!;
-      out.push({ kind: KEYWORDS.has(m[0]) ? 'kw' : 'ident', text: m[0], pos });
-      i += m[0].length;
+    if (isNameStart(code)) {
+      const name = at(NAME, text, i)![0];
+      out.push({ kind: KEYWORDS.has(name) ? 'kw' : 'ident', text: name, pos });
+      i += name.length;
       continue;
     }
-    const op = OPERATORS.find((o) => text.startsWith(o, i));
+    const op = at(OPERATOR, text, i)?.[0];
     if (!op) {
       throw new PineSyntaxError(`Unexpected character '${ch}'`, pos);
     }

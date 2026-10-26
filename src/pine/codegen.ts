@@ -78,16 +78,16 @@ export class Gen {
     return { code, value };
   }
 
-  // `kept` names the slots something besides this code reads or writes, which must stay in the frame; the rest
-  // become locals, which V8 keeps in registers instead of boxing every number stored in the frame's mixed array.
-  build(root: Fn, kept: (slot: number) => boolean): Fn | null {
+  // `kept` marks the slots something besides this code reads or writes, which must stay in the frame; the rest become
+  // locals, which V8 keeps in registers instead of boxing every number stored in the frame's mixed array.
+  build(root: Fn, kept: boolean[]): Fn | null {
     const { code, value } = this.block(root);
-    return this.assemble([], localize([`${code}\nreturn ${value};`], kept, false)[0]);
+    return this.assemble([`${code}\nreturn ${value};`], kept, false);
   }
 
   // Steps whose values aren't needed, such as a script's statements, written as a run of functions each small enough
   // for V8 to optimise fully, rather than one it would only partly optimise.
-  buildSteps(steps: Fn[], kept: (slot: number) => boolean): Fn | null {
+  buildSteps(steps: Fn[], kept: boolean[]): Fn | null {
     const chunks: string[] = [];
     let chunk: string[] = [];
     let size = 0;
@@ -107,12 +107,40 @@ export class Gen {
       size += code.length;
     }
     flush();
-    return this.assemble(localize(chunks, kept, true), `${chunks.map((_, i) => `c${i}(f, V, RV, W, S);`).join('\n')}\nreturn NaN;`);
+    return this.assemble(chunks, kept, true);
   }
 
-  private assemble(chunks: string[], main: string): Fn | null {
+  // The same script builds the same code each time a chart sets it up, so what it compiles to is kept and only handed
+  // this build's values.
+  private assemble(units: string[], kept: boolean[], steps: boolean): Fn | null {
+    const helpers = Object.keys(this.helpers);
+    const key = [steps, helpers, this.env.length, kept.map(Number).join(''), ...units].join('\0');
+    let built = BUILT.get(key);
+    if (built) {
+      BUILT.delete(key);
+    } else {
+      built = this.compile(units, kept, steps, helpers);
+      if (BUILT.size >= BUILT_MAX) {
+        BUILT.delete(BUILT.keys().next().value!);
+      }
+    }
+    BUILT.set(key, built);
+    if (typeof built === 'string') {
+      if (codegen.strict) {
+        throw new Error(`Generated code has ${JSON.stringify(built)}`);
+      }
+      return null;
+    }
+    return built(this.helpers, this.env);
+  }
+
+  // The function that makes `run` from the helpers and values, or the first word the vetting refused.
+  private compile(units: string[], kept: boolean[], steps: boolean, helpers: string[]): Factory | string {
+    const local = localize(units, (slot) => kept[slot] !== false, steps);
+    const chunks = steps ? local : [];
+    const main = steps ? `${local.map((_, i) => `c${i}(f, V, RV, W, S);`).join('\n')}\nreturn NaN;` : local[0];
     const body = [
-      `const { ${Object.keys(this.helpers).join(', ')} } = H;`,
+      `const { ${helpers.join(', ')} } = H;`,
       ...this.env.map((_, i) => `const E${i} = E[${i}];`),
       ...chunks.map((code, i) => `function c${i}(f, V, RV, W, S) {\n${code}\n}`),
       'return function run(f) {',
@@ -123,16 +151,14 @@ export class Gen {
       main,
       '};',
     ].join('\n');
-    const word = foreign(body, Object.keys(this.helpers));
-    if (word !== null) {
-      if (codegen.strict) {
-        throw new Error(`Generated code has ${JSON.stringify(word)}`);
-      }
-      return null;
-    }
-    return new Function('H', 'E', body)(this.helpers, this.env) as Fn;
+    return foreign(body, helpers) ?? (new Function('H', 'E', body) as Factory);
   }
 }
+
+type Factory = (helpers: Record<string, unknown>, env: unknown[]) => Fn;
+
+const BUILT = new Map<string, Factory | string>();
+const BUILT_MAX = 64;
 
 const SLOT = /\bV\[(\d+)\]/g;
 // A line handing the frame to a closure, which may read or write any slot in it.
