@@ -52,6 +52,40 @@ describe('generated code', () => {
     expect(generated).toEqual(closures);
   }, 20_000);
 
+  it('keeps variables in locals only where nothing outside the generated code reads them', () => {
+    const source = `//@version=5
+indicator("Locals")
+len = input.int(3)
+type P
+    float v = 1
+g = close * 2
+f(x) => x + g
+s = 0.
+for i = 0 to 9
+    w = math.exp(-i)
+    s += w * f(i)
+o = request.security(syminfo.tickerid, timeframe.period, s + g)
+p = P.new(s)
+plot(o + p.v, offset = len)
+plotshape(s > o, color = s > g ? color.red : color.green)`;
+    const generated = outputs(script(source).def('locals'));
+    codegen.enabled = false;
+    expect(generated).toEqual(outputs(script(source).def('locals')));
+    expect(generated.series[0].values.some((v) => Number.isFinite(v))).toBe(true);
+  });
+
+  it('hands a closure in a later part of the script the locals of an earlier one', () => {
+    const filler = Array.from({ length: 300 }, (_, k) => `a${k} = close * ${k} + open`).join('\n');
+    const source = `//@version=5
+indicator("Later")
+u = close * 3
+${filler}
+plot(request.security(syminfo.tickerid, timeframe.period, u))`;
+    const generated = outputs(script(source).def('later'));
+    codegen.enabled = false;
+    expect(generated).toEqual(outputs(script(source).def('later')));
+  });
+
   it('keeps what a script writes out of the generated code', () => {
     const source = `//@version=5
 indicator("Escape")
@@ -82,7 +116,7 @@ plot(str.length(label) + b.x)`;
     'V[0] + "x" + "',
   ])('refuses to run generated code with anything an emitter does not write: %s', (code) => {
     const root: Fn = () => 1;
-    const emit = (code: string) => new Gen(new Map<Fn, Emitter>([[root, () => code]]), { R: null }).build(root);
+    const emit = (code: string) => new Gen(new Map<Fn, Emitter>([[root, () => code]]), { R: null }).build(root, () => true);
     expect(emit('V[0] + t0 + R + 1.5e-7 + "bull_2"')).toBeTypeOf('function');
     codegen.strict = false;
     expect(emit(code)).toBeNull();

@@ -284,6 +284,19 @@ const HEIKIN_ASHI_PRICES = new Set(['open', 'high', 'low', 'close', 'hl2', 'hlc3
 
 const FOLDABLE = /^(math\.(?!random|sum)|color\.|str\.|nz$|na$|int$|float$|bool$)/;
 
+// Pure maths written as JavaScript's own, which V8 compiles to a few instructions, rather than called as built-ins.
+const INLINE_MATH: Record<string, (...args: string[]) => string> = {
+  ...Object.fromEntries(
+    ['abs', 'acos', 'asin', 'atan', 'ceil', 'floor', 'cos', 'sin', 'tan', 'exp', 'log', 'log10', 'sqrt', 'sign'].map((f) => [
+      `math.${f}`,
+      (x: string) => `Math.${f}(${x})`,
+    ]),
+  ),
+  'math.pow': (a, b) => `(${a} ** ${b})`,
+  'math.max': (a, b) => `Math.max(${a}, ${b})`,
+  'math.min': (a, b) => `Math.min(${a}, ${b})`,
+};
+
 const DRAWINGS = new Set(['line', 'label', 'box', 'table', 'polyline', 'linefill', 'chart']);
 
 const HIDDEN_DISPLAYS = new Set(['display.none', 'display.data_window', 'display.status_line', 'display.price_scale']);
@@ -440,6 +453,8 @@ class Compiler {
   private readonly enums = new Map<string, Map<string, string>>();
   private readonly methods = new Map<string, { receiver: string; fn: UserFunc }[]>();
   private readonly emitters = new Map<Fn, Emitter>();
+  // Global slots that functions read or write.
+  private readonly shared = new Set<number>();
   private declared = false;
 
   readonly program: Program;
@@ -496,7 +511,7 @@ class Compiler {
     const { extras } = this;
     const steps = [...stmts, ...extras];
     this.program.run =
-      (!this.program.errors.length && codegen.enabled && this.gen().buildSteps(steps)) ||
+      (!this.program.errors.length && codegen.enabled && this.gen().buildSteps(steps, (slot) => this.keptAtRoot(slot))) ||
       ((f) => {
         for (let k = 0; k < steps.length; k++) {
           steps[k](f);
@@ -506,13 +521,30 @@ class Compiler {
     return this.program;
   }
 
+  // Plot offsets are read from the frame after a run, and functions reach the global slots they use through it.
+  private keptAtRoot(slot: number) {
+    return this.program.offsets.size > 0 || this.root.depth[slot] > 0 || this.root.isVar[slot] || this.shared.has(slot);
+  }
+
+  // A closure that only works with its arguments' values, all worked out in order: its code works them out itself, so
+  // the frame isn't handed to a closure.
+  private applies(args: Fn[], apply: (...values: unknown[]) => unknown): Fn {
+    return this.emits(
+      (f) => apply(...args.map((a) => a(f))),
+      (g) => {
+        const values = args.map((a) => g.value(a));
+        return `${g.ref(apply)}(${values.join(', ')})`;
+      },
+    );
+  }
+
   private emits(fn: Fn, emit: Emitter): Fn {
     this.emitters.set(fn, emit);
     return fn;
   }
 
-  private generate(fn: Fn): Fn {
-    return (codegen.enabled && this.gen().build(fn)) || fn;
+  private generate(fn: Fn, kept: (slot: number) => boolean): Fn {
+    return (codegen.enabled && this.gen().build(fn, kept)) || fn;
   }
 
   private gen() {
@@ -627,7 +659,11 @@ class Compiler {
   }
 
   private viaRoot(b: SlotBinding, scope: Scope) {
-    return b.layout === this.root && scope.layout !== this.root;
+    const via = b.layout === this.root && scope.layout !== this.root;
+    if (via) {
+      this.shared.add(b.slot);
+    }
+    return via;
   }
 
   private globalOnly(name: string, scope: Scope, pos: Pos) {
@@ -857,7 +893,8 @@ class Compiler {
       this.methods.set(s.name, [...(this.methods.get(s.name) ?? []), { receiver, fn }]);
     }
     // Compiled after registering, so a function or method can call itself.
-    fn.body = this.generate(this.seq(s.body, inner));
+    // The caller writes the parameters into the frame.
+    fn.body = this.generate(this.seq(s.body, inner), (slot) => slot < s.params.length || layout.depth[slot] > 0 || layout.isVar[slot]);
   }
 
   private fieldAssign(s: Extract<Stmt, { kind: 'fieldassign' }>, scope: Scope): Fn {
@@ -892,16 +929,17 @@ class Compiler {
     const fields = this.types.get(type)!;
     const { fns } = this.bind(`${type}.new`, fields.map((fd) => fd.name), e, scope);
     const { rt } = this;
-    const n = fields.length;
-    return (f) => {
-      const values: Record<string, unknown> = {};
-      for (let k = 0; k < n; k++) {
-        const given = fns[k];
-        const fallback = fields[k].value;
-        values[fields[k].name] = given ? given(f) : fallback ? fallback(f) : NA;
-      }
-      return new PineObject(rt, type, values);
-    };
+    const names = fields.map((fd) => fd.name);
+    return this.applies(
+      fields.map((fd, k) => fns[k] ?? fd.value ?? this.konst(NA)),
+      (...given) => {
+        const values: Record<string, unknown> = {};
+        for (let k = 0; k < names.length; k++) {
+          values[names[k]] = given[k];
+        }
+        return new PineObject(rt, type, values);
+      },
+    );
   }
 
   private field(object: Fn, name: string): Fn {
@@ -1725,13 +1763,14 @@ class Compiler {
         return out;
       });
     }
+    const copyObject = (value: PineObject) => new PineObject(rt, value.type, { ...value.fields });
     const rest = (f: Frame, value: unknown) => {
       const call = typeof value === 'number' ? (calls.get('int') ?? calls.get('float')) : undefined;
       if (call) {
         return call(f);
       }
       if (method === 'copy' && value instanceof PineObject) {
-        return new PineObject(rt, value.type, { ...value.fields });
+        return copyObject(value);
       }
       if (!fallback) {
         throw runtimeError(`No method '.${method}()' for this value`, e.pos);
@@ -1755,7 +1794,22 @@ class Compiler {
         const branch = emitCall(g, value, call);
         return `if (${isKind(g, value, k)}) {\n${branch.code}\n${out} = ${branch.value};\n}`;
       });
-      g.line(`${branches.join(' else ')} else {\n${out} = ${g.ref(rest)}(f, ${value});\n}\n}`);
+      const number = calls.get('int') ?? calls.get('float');
+      const others: string[] = [];
+      if (number) {
+        const branch = emitCall(g, value, number);
+        others.push(`if (typeof ${value} === "number") {\n${branch.code}\n${out} = ${branch.value};\n}`);
+      }
+      if (method === 'copy') {
+        others.push(`if (${value} instanceof PineObject) {\n${out} = ${g.ref(copyObject)}(${value});\n}`);
+      }
+      if (fallback) {
+        const branch = emitCall(g, value, fallback);
+        others.push(`{\n${branch.code}\n${out} = ${branch.value};\n}`);
+      } else {
+        others.push(`{\nthrow runtimeError(${g.ref(`No method '.${method}()' for this value`)}, ${g.ref(e.pos)});\n}`);
+      }
+      g.line(`${[...branches, ...others].join(' else ')}\n}`);
       return out;
     });
   }
@@ -1849,7 +1903,11 @@ class Compiler {
           throw locate(err, pos);
         }
       };
+      const inline = INLINE_MATH[name];
       this.emits(fn, (g) => {
+        if (inline && fns.length === inline.length && fns.every((a) => a !== null)) {
+          return inline(...fns.map((a) => `num(${g.value(a!)})`));
+        }
         const B = emitArgs(g);
         const out = g.tmp();
         g.line(`let ${out};\ntry {\n${out} = ${g.ref(pure)}(${B}, R);\n} catch (err) {\nthrow locate(err, ${g.ref(pos)});\n}`);
@@ -2134,22 +2192,20 @@ class Compiler {
       } else {
         style.color = tint(c) as string;
       }
-      fn = (f) => {
-        rt.values[index] = num(series(f));
+      fn = this.applies([series], (v) => {
+        rt.values[index] = num(v);
         return NA;
-      };
+      });
     } else {
       style.color = (tint(this.colorHint(exprs[2], scope) ?? DEFAULT_COLOR) as string);
       this.program.dynamicColors = true;
-      fn = (f) => {
-        const v = num(series(f));
-        const c = color(f);
+      fn = this.applies([series, color], (v, c) => {
         if (typeof c === 'string') {
-          rt.values[index] = v;
+          rt.values[index] = num(v);
           rt.colors[index] = (transp === undefined ? c : withTransparency(c, transp)) as string;
         }
         return NA;
-      };
+      });
     }
     this.handles.set(fn, exprs[0]?.kind === 'ident' ? { kind: 'plot', index, source: exprs[0].name } : { kind: 'plot', index });
     return fn;
@@ -2162,19 +2218,19 @@ class Compiler {
     if (transp === undefined) {
       return fn;
     }
-    return (f) => withTransparency(fn(f), transp);
+    return this.applies([fn], (c) => withTransparency(c, transp));
   }
 
   // Markers carry their own offset per bar, so unlike plot() lines (whose offset is fixed once the inputs are) they
   // can follow a series offset.
-  private markerBack(offset: Fn | null): (f: Frame) => number {
+  private markerBack(offset: Fn | null): Fn {
     if (offset === null) {
-      return () => 0;
+      return this.konst(0);
     }
-    return (f) => {
-      const v = Math.trunc(num(offset(f)));
+    return this.applies([offset], (o) => {
+      const v = Math.trunc(num(o));
       return Number.isNaN(v) ? 0 : 0 - v;
-    };
+    });
   }
 
   private plotshape(name: 'plotshape' | 'plotchar', e: CallExpr, scope: Scope): Fn {
@@ -2195,25 +2251,38 @@ class Compiler {
     const below = location === 'location.belowbar' || location === 'location.bottom';
     const away = !absolute && shape === (below ? 'shape.triangledown' : 'shape.triangleup');
     const { rt } = this;
-    return (f) => {
-      const v = series(f);
-      if (absolute ? isNa(v) : !truthy(v)) {
-        return NA;
-      }
-      const c = color(f);
-      if (typeof c !== 'string') {
-        return NA;
-      }
+    const shown = (v: unknown) => (absolute ? !isNa(v) : truthy(v));
+    const mark = (v: unknown, c: string, t: unknown, b: unknown) => {
       const marker = {
         price: absolute ? num(v) : below ? rt.bar.low : rt.bar.high,
         position: (absolute ? up : below) ? ('below' as const) : ('above' as const),
         color: c,
       };
-      const t = text?.(f);
-      const b = back(f);
-      rt.mark(Object.assign(marker, b ? { back: b } : {}, dot ? { dot } : {}, away ? { away } : {}, typeof t === 'string' && t !== '' ? { text: t } : {}));
+      rt.mark(Object.assign(marker, b ? { back: b as number } : {}, dot ? { dot } : {}, away ? { away } : {}, typeof t === 'string' && t !== '' ? { text: t } : {}));
       return NA;
     };
+    // The colour, text and offset are worked out only for a bar that shows a marker, and the text and offset only once
+    // the colour is one.
+    return this.emits(
+      (f) => {
+        const v = series(f);
+        if (!shown(v)) {
+          return NA;
+        }
+        const c = color(f);
+        return typeof c === 'string' ? mark(v, c, text?.(f), back(f)) : NA;
+      },
+      (g) => {
+        const v = g.value(series);
+        g.line(`if (${g.ref(shown)}(${v})) {`);
+        const c = g.block(color);
+        g.line(`${c.code}\nif (typeof ${c.value} === "string") {`);
+        const t = text ? g.block(text) : { code: '', value: 'NaN' };
+        const b = g.block(back);
+        g.line(`${t.code}\n${b.code}\n${g.ref(mark)}(${v}, ${c.value}, ${t.value}, ${b.value});\n}\n}`);
+        return 'NaN';
+      },
+    );
   }
 
   private plotarrow(e: CallExpr, scope: Scope): Fn {
@@ -2238,7 +2307,7 @@ class Compiler {
         return NA;
       }
       const marker = { price: v > 0 ? rt.bar.low : rt.bar.high, position: v > 0 ? ('below' as const) : ('above' as const), color: c };
-      const b = back(f);
+      const b = back(f) as number;
       rt.mark(b ? { ...marker, back: b } : marker);
       return NA;
     };
@@ -2266,10 +2335,10 @@ class Compiler {
       hidden: hidden || undefined,
     });
     const { rt } = this;
-    const dynamic = (f: Frame) => {
-      rt.values[index] = num(price(f));
+    const dynamic = this.applies([price], (p) => {
+      rt.values[index] = num(p);
       return NA;
-    };
+    });
     this.handles.set(dynamic, { kind: 'hline', price: NaN, index });
     return dynamic;
   }
@@ -2336,13 +2405,7 @@ class Compiler {
       }
       this.program.fills.push(fill);
     }
-    const [pa, pb] = [fns[0]!, fns[1]!];
-    return (f) => {
-      pa(f);
-      pb(f);
-      paint?.(f);
-      return NA;
-    };
+    return this.applies(paint ? [fns[0]!, fns[1]!, paint] : [fns[0]!, fns[1]!], () => NA);
   }
 
   // barcolor() recolours the price bars and bgcolor() shades the pane, bar by bar, through hidden colour series.
@@ -2367,13 +2430,12 @@ class Compiler {
       this.program.backgrounds.push(index);
     }
     const { rt } = this;
-    return (f) => {
-      const c = color(f);
+    return this.applies([color], (c) => {
       if (typeof c === 'string') {
         rt.colors[index] = (transp === undefined ? c : withTransparency(c, transp)) as string;
       }
       return NA;
-    };
+    });
   }
 
   // A fill whose colour changes bar by bar keeps its colours in a hidden series the chart reads them from.
@@ -2383,13 +2445,12 @@ class Compiler {
     this.program.dynamicColors = true;
     fill.colors = index;
     const { rt } = this;
-    return (f) => {
-      const c = color(f);
+    return this.applies([color], (c) => {
       if (typeof c === 'string') {
         rt.colors[index] = (transp === undefined ? c : withTransparency(c, transp)) as string;
       }
       return NA;
-    };
+    });
   }
 
   // `fill(p1, p2, color = x > y ? up : down)` where x and y are what p1 and p2 plot is the one per-bar fill
@@ -2578,10 +2639,10 @@ class Compiler {
     this.program.series.push({ label: this.nextTitle(title), color: PALETTE.gray, hidden: true });
     this.program.alerts.push({ title, message: this.constString(fns[2], ''), seriesIndex: index });
     const { rt } = this;
-    return (f) => {
-      rt.values[index] = truthy(condition(f)) ? 1 : 0;
+    return this.applies([condition], (c) => {
+      rt.values[index] = truthy(c) ? 1 : 0;
       return NA;
-    };
+    });
   }
 
   private input(name: string, e: CallExpr, scope: Scope): Fn {

@@ -58,7 +58,8 @@ export class Gen {
       return bound;
     }
     const emit = this.emitters.get(fn);
-    const expr = emit ? emit(this) : `${this.ref(fn)}(f)`;
+    // A closure that takes no frame can't reach a slot, so it isn't handed one, and the code around it keeps its locals.
+    const expr = emit ? emit(this) : `${this.ref(fn)}(${fn.length ? 'f' : ''})`;
     if (isLiteral(expr)) {
       return expr;
     }
@@ -77,14 +78,16 @@ export class Gen {
     return { code, value };
   }
 
-  build(root: Fn): Fn | null {
+  // `kept` names the slots something besides this code reads or writes, which must stay in the frame; the rest
+  // become locals, which V8 keeps in registers instead of boxing every number stored in the frame's mixed array.
+  build(root: Fn, kept: (slot: number) => boolean): Fn | null {
     const { code, value } = this.block(root);
-    return this.assemble([], `${code}\nreturn ${value};`);
+    return this.assemble([], localize([`${code}\nreturn ${value};`], kept, false)[0]);
   }
 
   // Steps whose values aren't needed, such as a script's statements, written as a run of functions each small enough
   // for V8 to optimise fully, rather than one it would only partly optimise.
-  buildSteps(steps: Fn[]): Fn | null {
+  buildSteps(steps: Fn[], kept: (slot: number) => boolean): Fn | null {
     const chunks: string[] = [];
     let chunk: string[] = [];
     let size = 0;
@@ -104,7 +107,7 @@ export class Gen {
       size += code.length;
     }
     flush();
-    return this.assemble(chunks, `${chunks.map((_, i) => `c${i}(f, V, RV, W, S);`).join('\n')}\nreturn NaN;`);
+    return this.assemble(localize(chunks, kept, true), `${chunks.map((_, i) => `c${i}(f, V, RV, W, S);`).join('\n')}\nreturn NaN;`);
   }
 
   private assemble(chunks: string[], main: string): Fn | null {
@@ -129,6 +132,41 @@ export class Gen {
     }
     return new Function('H', 'E', body)(this.helpers, this.env) as Fn;
   }
+}
+
+const SLOT = /\bV\[(\d+)\]/g;
+// A line handing the frame to a closure, which may read or write any slot in it.
+const OPAQUE = /\(f[,)]/;
+
+// Each slot that only one of these functions names, and that isn't kept, becomes a local of that function. A slot is
+// written before it is read on every run, as declarations come before use, so a local starting at NaN on each run
+// behaves as the frame's slot reset for each bar. Around a closure handed the frame the locals are written to it and
+// read back, and when there is any such closure each function also writes its locals back as it ends, so one in a
+// later function sees them.
+function localize(units: string[], kept: (slot: number) => boolean, atEnd: boolean): string[] {
+  const owner = new Map<number, number>();
+  units.forEach((code, i) => {
+    for (const [, d] of code.matchAll(SLOT)) {
+      const slot = Number(d);
+      owner.set(slot, owner.has(slot) && owner.get(slot) !== i ? -1 : i);
+    }
+  });
+  const opaque = units.some((code) => OPAQUE.test(code));
+  return units.map((code, i) => {
+    const local = [...owner].filter(([slot, unit]) => unit === i && !kept(slot)).map(([slot]) => slot);
+    if (!local.length) {
+      return code;
+    }
+    const set = new Set(local);
+    const store = local.map((slot) => `V[${slot}] = v${slot};`).join(' ');
+    const load = local.map((slot) => `v${slot} = V[${slot}];`).join(' ');
+    const body = code
+      .replace(SLOT, (m, d) => (set.has(Number(d)) ? `v${d}` : m))
+      .split('\n')
+      .map((line) => (OPAQUE.test(line) ? `${store}\n${line}\n${load}` : line))
+      .join('\n');
+    return `let ${local.map((slot) => `v${slot} = NaN`).join(', ')};\n${body}${opaque && atEnd ? `\n${store}` : ''}`;
+  });
 }
 
 // Characters of generated code per function of a script's top level.
@@ -160,14 +198,15 @@ const WORDS = new Set(
   (
     'const let if else for while break continue return throw try catch function new typeof instanceof undefined NaN ' +
     'true false null H E f V RV W S run err Array isArray Math abs min trunc Number isNaN vals root work sites enter ' +
+    'acos asin atan ceil floor cos sin tan exp log log10 sqrt sign max ' +
     'ctl history ring get source bar barIndex open high low close volume time fields mutate type kind items length'
   ).split(' '),
 );
 
-// A name the generator makes up: t, E, L or c and a number.
+// A name the generator makes up: t, v, E, L or c and a number.
 function generated(code: string, from: number, to: number) {
   const c = code.charCodeAt(from);
-  if ((c !== 116 && c !== 69 && c !== 76 && c !== 99) || to - from < 2) {
+  if ((c !== 116 && c !== 118 && c !== 69 && c !== 76 && c !== 99) || to - from < 2) {
     return false;
   }
   for (let k = from + 1; k < to; k++) {
