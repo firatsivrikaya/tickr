@@ -1,6 +1,6 @@
 // SuperTrend AI (Clustering) by LuxAlgo, published as an open-source script on TradingView:
 // https://www.tradingview.com/script/wP7WWjLL-SuperTrend-AI-Clustering-LuxAlgo/ (version of 2023-08-14).
-// Bundled with tickr unchanged, with credit to the author; it runs on tickr's own Pine-compatible engine.
+// Bundled with tickr with credit to the author and one fix: an empty cluster no longer keeps it from seeing that the clustering settled, which made it run every iteration on early bars.
 // This work is licensed under a Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0) https://creativecommons.org/licenses/by-nc-sa/4.0/
 // © LuxAlgo
 
@@ -132,7 +132,10 @@ if last_bar_index - bar_index <= maxData
             new_centroids.push(cluster_.out.avg())
 
         //Test if centroid changed
-        if new_centroids.get(0) == centroids.get(0) and new_centroids.get(1) == centroids.get(1) and new_centroids.get(2) == centroids.get(2)
+        same = true
+        for c = 0 to 2
+            same := same and (new_centroids.get(c) == centroids.get(c) or na(new_centroids.get(c)) and na(centroids.get(c)))
+        if same
             break
 
         centroids := new_centroids

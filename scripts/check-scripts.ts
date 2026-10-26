@@ -22,6 +22,12 @@ const FIXES: Record<string, [from: string, to: string][]> = {
       '    if showBear > 0 and bearish_ob.size() > 0\n        for i = 0 to math.min(showBear, bearish_ob.size())-1',
     ],
   ],
+  'supertrend-ai.pine': [
+    [
+      '        if new_centroids.get(0) == centroids.get(0) and new_centroids.get(1) == centroids.get(1) and new_centroids.get(2) == centroids.get(2)\n',
+      '        same = true\n        for c = 0 to 2\n            same := same and (new_centroids.get(c) == centroids.get(c) or na(new_centroids.get(c)) and na(centroids.get(c)))\n        if same\n',
+    ],
+  ],
 };
 
 // The published source with our fixes, or null when one no longer finds what it fixes there.
