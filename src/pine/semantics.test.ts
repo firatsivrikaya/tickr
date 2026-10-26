@@ -188,6 +188,21 @@ plot(window.get(0))`;
     expect(first.slice(0, 5)).toEqual([1, 1, 1, 2, 3]);
     expectStreamingMatches(script(V5 + src).def('t'), randomCandles(300));
   });
+
+  it('skips na in array statistics and ranks with nth', () => {
+    const src = `xs = array.from(3.0, na, 1.0, 2.0)
+empty = array.new_float()
+plot(xs.min())
+plot(xs.max())
+plot(xs.min(1))
+plot(xs.max(2))
+plot(xs.sum())
+plot(xs.avg())
+plot(empty.min())
+plot(empty.sum())
+plot(empty.avg())`;
+    expect(series(V5 + src, bars).map((s) => s[0])).toEqual([1, 3, 2, 1, 6, 2, NaN, 0, NaN]);
+  });
 });
 
 describe('ta functions', () => {

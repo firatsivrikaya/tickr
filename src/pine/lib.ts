@@ -109,7 +109,45 @@ const at = (arr: PineArray, i: unknown) => {
   return k;
 };
 
-const numbers = (arr: PineArray) => arr.items.map(num).filter((x) => !Number.isNaN(x));
+const numbers = (arr: PineArray) => {
+  const xs: number[] = [];
+  for (const v of arr.items) {
+    const x = num(v);
+    if (!Number.isNaN(x)) {
+      xs.push(x);
+    }
+  }
+  return xs;
+};
+
+const total = (arr: PineArray) => {
+  let sum = 0;
+  let count = 0;
+  for (const v of arr.items) {
+    const x = num(v);
+    if (!Number.isNaN(x)) {
+      sum += x;
+      count++;
+    }
+  }
+  return { sum, count };
+};
+
+// The nth smallest number (or largest, with `sign` -1); the extreme itself needs no sorted copy.
+const ranked = (arr: PineArray, nth: unknown, sign: number) => {
+  const k = nth === undefined ? 0 : num(nth);
+  if (k !== 0) {
+    return numbers(arr).sort((x, y) => sign * (x - y))[k] ?? NA;
+  }
+  let best = NA;
+  for (const v of arr.items) {
+    const x = num(v);
+    if (sign * x < sign * best || (Number.isNaN(best) && !Number.isNaN(x))) {
+      best = x;
+    }
+  }
+  return best;
+};
 
 const stats = (xs: number[], biased: boolean) => {
   const n = xs.length;
@@ -381,16 +419,13 @@ const ARRAY: Record<string, Builtin> = {
   join: fn(['id', 'separator'], (a) => asArray(a[0]).items.map((v) => toText(v)).join(a[1] === undefined ? '' : String(a[1])), {
     required: 1,
   }),
-  sum: fn(['id'], (a) => numbers(asArray(a[0])).reduce((s, x) => s + x, 0)),
-  avg: fn(['id'], (a) => stats(numbers(asArray(a[0])), true).mean),
-  min: fn(['id', 'nth'], (a) => {
-    const xs = numbers(asArray(a[0])).sort((x, y) => x - y);
-    return xs[a[1] === undefined ? 0 : num(a[1])] ?? NA;
-  }, { required: 1 }),
-  max: fn(['id', 'nth'], (a) => {
-    const xs = numbers(asArray(a[0])).sort((x, y) => y - x);
-    return xs[a[1] === undefined ? 0 : num(a[1])] ?? NA;
-  }, { required: 1 }),
+  sum: fn(['id'], (a) => total(asArray(a[0])).sum),
+  avg: fn(['id'], (a) => {
+    const { sum, count } = total(asArray(a[0]));
+    return count ? sum / count : NA;
+  }),
+  min: fn(['id', 'nth'], (a) => ranked(asArray(a[0]), a[1], 1), { required: 1 }),
+  max: fn(['id', 'nth'], (a) => ranked(asArray(a[0]), a[1], -1), { required: 1 }),
   range: fn(['id'], (a) => {
     const xs = numbers(asArray(a[0]));
     return xs.length ? Math.max(...xs) - Math.min(...xs) : NA;
