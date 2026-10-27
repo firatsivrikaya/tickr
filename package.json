@@ -14,6 +14,7 @@
     "test": "vitest run",
     "size": "node scripts/startup-size.ts",
     "check-scripts": "node scripts/check-scripts.ts",
+    "release": "node scripts/release.ts",
     "prepare": "git config core.hooksPath .githooks || true"
   },
   "devDependencies": {

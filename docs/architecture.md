@@ -174,6 +174,9 @@ tickr is a **single-user, single-tenant** app. The API has **no authentication**
   anything else the closures run instead. So no script, and no emitter bug, can put anything into the code beyond that
   vocabulary: it can only call the helpers and values handed to it, as the closures do. `codegen.test.ts` tries to
   break out through strings and field names, and checks the scan refuses foreign words, quotes, escapes and non-ASCII.
+- **Updates** of downloaded copies are signed with an Ed25519 key that stays on the releasing machine
+  (`~/.config/tickr/release-key.pem`), so control of the GitHub repo alone can't push code to them; file paths in a
+  bundle are checked to stay inside its folder.
 - **Supply chain:** no runtime packages. Four dev packages (Vite, Vitest, TypeScript, `@types/node`) touch only the
   build.
 
@@ -475,6 +478,16 @@ plugin (`vite.config.ts`).
 | `TICKR_PUSH_CONTACT` | none | Contact for Web Push |
 | `TICKR_SEC_CONTACT` | `TICKR_PUSH_CONTACT` | Contact SEC EDGAR asks for |
 | `PORT`, `HOST` | `8787`, `127.0.0.1` | Where it listens |
+| `TICKR_HOME` | the repo | The folder `.env.local` and `TICKR_DATA_DIR` are relative to; set by the downloads |
+
+**Downloads** (`scripts/release.ts`, `scripts/desktop/`, `server/desktop.ts`, `server/updates.ts`). Each download is
+an official Node binary (checked against nodejs.org's checksums), the app (`server/desktop.ts` bundled by Vite into one
+file with its chunk, `dist/` and `release.json`) and `start.mjs`, which is never updated: it starts the newest
+version under the user's `TICKR_HOME/versions/`, or the one it came with if that fails to start. `desktop.ts` opens the
+browser (or only that, when tickr is already running), then checks the releases every 6 hours. An update is the app
+as one gzipped bundle signed with Ed25519; it is installed into `versions/` only if the signature matches the public
+key in the running version's `release.json` and its own `release.json` names the version announced, and starts at the
+next launch. A release needing a newer Node asks for a fresh download instead.
 
 ### Browser state
 
@@ -520,6 +533,7 @@ plugin (`vite.config.ts`).
 | `npm run size` | Startup JS gzipped, failing past 150 KB |
 | `npm run check-scripts` | Lists bundled scripts whose authors have published a newer version; `-- --update` rewrites them for review |
 | `npm start` | Production server |
+| `npm run release` | Builds the downloads in `release/`; `-- --publish` puts them on GitHub |
 
 The `.githooks/pre-push` hook runs typecheck, test, build and size before every push; there is no hosted CI.
 Indicator fixtures are regenerated with Python and TA-Lib as `scripts/reference/README.md` describes.

@@ -17,8 +17,9 @@ const TYPES: Record<string, string> = {
   '.woff2': 'font/woff2',
 };
 
-loadEnvFiles();
-const options = appOptions(process.env, resolve(import.meta.dirname, '..'));
+const home = process.env.TICKR_HOME || resolve(import.meta.dirname, '..');
+loadEnvFiles(home);
+const options = appOptions(process.env, home);
 const config = options.stocks;
 const app = createApp(options);
 const api = app.handle;
@@ -39,7 +40,7 @@ async function serveStatic(pathname: string) {
   }
 }
 
-const server = createServer(async (req, res) => {
+export const server = createServer(async (req, res) => {
   if (await api(req, res)) {
     return;
   }
@@ -56,6 +57,10 @@ const server = createServer(async (req, res) => {
   res.end(body);
 }).listen(port, host, () => {
   console.log(`tickr on http://${host}:${port} (US stocks: ${config ? `Alpaca ${config.feed}` : 'not configured'})`);
+});
+server.on('error', (err) => {
+  console.error(`tickr could not start on port ${port}: ${err.message}`);
+  process.exit(1);
 });
 
 // Open event streams would hold `server.close()` forever, so it isn't awaited. A second signal exits at once, a
@@ -74,3 +79,5 @@ const stop = async () => {
 };
 process.on('SIGTERM', () => void stop());
 process.on('SIGINT', () => void stop());
+// Closing the terminal window it runs in.
+process.on('SIGHUP', () => void stop());

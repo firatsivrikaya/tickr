@@ -142,3 +142,16 @@ tickr has no login of its own, so who can reach it is who can use it:
   Machines in Tailscale's admin page.
 - Don't use `tailscale funnel` (it publishes to the whole internet), share the machine or invite others to your
   tailnet, or start tickr with `HOST=0.0.0.0` (that opens it to everyone on your Wi-Fi).
+
+## Sharing with friends
+
+Friends can run tickr on their own computers without the repo: `npm run release -- --publish` builds downloads for
+Windows, Mac (Apple silicon and Intel) and Linux and publishes them as a release of `<your GitHub user>/tickr-releases`,
+a public repo it creates the first time. Each download carries its own Node, so there's nothing to install; the release
+page tells them how to open it and connect US stocks with their own Alpaca keys. Their data, keys and alerts are kept in
+their user folder (`%LOCALAPPDATA%\tickr`, `~/Library/Application Support/tickr`, `~/.local/share/tickr`).
+
+Installed copies check for a new release every 6 hours and start it the next time they're opened. Updates are signed
+with a key created on the first release at `~/.config/tickr/release-key.pem`: back it up. A copy only accepts updates
+signed with it, so without it your friends would have to download tickr again. `npm run release` without `--publish`
+builds the same files in `release/` to try first.
