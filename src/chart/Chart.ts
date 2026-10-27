@@ -2865,7 +2865,7 @@ export class Chart {
       const side = `${PHASE_LABELS[ext.phase]}${ext.delayed ? ' · 15m' : ''}`;
       tags.push({ text: this.mainLabel(ext.price), y: this.main.y(ext.price), bg: phaseColor(theme, ext.phase), side });
     }
-    spreadTags(tags, pinned);
+    spreadTags(tags, pinned, this.main.top, this.main.top + this.main.height);
     for (const t of tags) {
       this.axisTag(t.text, t.y, t.bg, '#fff', t.sub ?? null);
       if (t.side) {
