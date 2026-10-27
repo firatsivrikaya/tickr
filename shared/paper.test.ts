@@ -25,7 +25,7 @@ describe('paper trading', () => {
   it('fills a market order on the next price and values the position', () => {
     const a = newAccount(10_000, 0);
     placeOrder(a, order({ qty: 2 }), id(), 0, at(100));
-    expect(onPrice(a, S, 101, 1, id)).toHaveLength(1);
+    expect(onPrice(a, S, 101, 1, id).fills).toHaveLength(1);
     expect(positionOf(a, S)).toEqual({ symbol: S, qty: 2, avgPrice: 101 });
     expect(a.cash).toBe(10_000 - 202);
     expect(equity(a, at(110))).toBe(10_000 + 18);
@@ -36,18 +36,18 @@ describe('paper trading', () => {
     const a = newAccount(10_000, 0);
     placeOrder(a, order({ type: 'limit', price: 95 }), id(), 0, at(100));
     placeOrder(a, order({ type: 'stop', price: 105, side: 'buy' }), id(), 0, at(100));
-    expect(onPrice(a, S, 96, 1, id)).toEqual([]);
-    expect(onPrice(a, S, 94, 2, id)[0].price).toBe(94);
-    expect(onPrice(a, S, 106, 3, id)[0].price).toBe(106);
+    expect(onPrice(a, S, 96, 1, id).fills).toEqual([]);
+    expect(onPrice(a, S, 94, 2, id).fills[0].price).toBe(94);
+    expect(onPrice(a, S, 106, 3, id).fills[0].price).toBe(106);
     expect(positionOf(a, S)).toEqual({ symbol: S, qty: 2, avgPrice: 100 });
   });
 
   it('realises profit when a position shrinks, and flips through zero at the new price', () => {
     const a = newAccount(10_000, 0);
     placeOrder(a, order({ qty: 2 }), id(), 0, at(100));
-    onPrice(a, S, 100, 1, id);
+    onPrice(a, S, 100, 1, id).fills;
     placeOrder(a, order({ side: 'sell', qty: 3 }), id(), 2, at(110));
-    const [fill] = onPrice(a, S, 110, 3, id);
+    const [fill] = onPrice(a, S, 110, 3, id).fills;
     expect(fill.realized).toBe(20);
     expect(positionOf(a, S)).toEqual({ symbol: S, qty: -1, avgPrice: 110 });
     expect(equity(a, at(110))).toBe(10_020);
@@ -56,12 +56,12 @@ describe('paper trading', () => {
   it('places a bracket after the entry fills, and one exit cancels the other', () => {
     const a = newAccount(10_000, 0);
     placeOrder(a, order({ qty: 1, takeProfit: 120, stopLoss: 90 }), id(), 0, at(100));
-    onPrice(a, S, 100, 1, id);
+    onPrice(a, S, 100, 1, id).fills;
     expect(a.orders.map((o) => [o.type, o.side, o.price, o.reduceOnly])).toEqual([
       ['limit', 'sell', 120, true],
       ['stop', 'sell', 90, true],
     ]);
-    const [fill] = onPrice(a, S, 89, 2, id);
+    const [fill] = onPrice(a, S, 89, 2, id).fills;
     expect(fill.realized).toBe(-11);
     expect(a.orders).toEqual([]);
     expect(a.positions).toEqual([]);
@@ -70,11 +70,47 @@ describe('paper trading', () => {
   it('drops exits when the position is closed another way', () => {
     const a = newAccount(10_000, 0);
     placeOrder(a, order({ qty: 1, stopLoss: 90 }), id(), 0, at(100));
-    onPrice(a, S, 100, 1, id);
+    onPrice(a, S, 100, 1, id).fills;
     placeOrder(a, closeOrderFor(a, S), id(), 2, at(105));
-    onPrice(a, S, 105, 3, id);
+    onPrice(a, S, 105, 3, id).fills;
     expect(a.positions).toEqual([]);
     expect(a.orders).toEqual([]);
+  });
+
+  it('trails a sell stop up behind the price and fills when the price falls back by the distance', () => {
+    const a = newAccount(10_000, 0);
+    placeOrder(a, order({ qty: 1 }), id(), 0, at(100));
+    onPrice(a, S, 100, 1, id);
+    const stop = placeOrder(a, order({ side: 'sell', type: 'trailing', trail: 5, reduceOnly: true }), id(), 2, at(100));
+    expect(stop.price).toBe(95);
+    expect(onPrice(a, S, 104, 3, id)).toEqual({ fills: [], moved: true });
+    expect(a.orders[0].price).toBe(99);
+    onPrice(a, S, 110, 4, id);
+    expect(onPrice(a, S, 107, 5, id)).toEqual({ fills: [], moved: false });
+    expect(a.orders[0].price).toBe(105);
+    const [fill] = onPrice(a, S, 104.5, 6, id).fills;
+    expect(fill).toMatchObject({ side: 'sell', price: 104.5, realized: 4.5 });
+    expect(a.positions).toEqual([]);
+  });
+
+  it('trails a buy stop down behind the price', () => {
+    const a = newAccount(10_000, 0);
+    placeOrder(a, order({ type: 'trailing', trail: 5 }), id(), 0, at(100));
+    expect(a.orders[0].price).toBe(105);
+    onPrice(a, S, 96, 1, id);
+    expect(a.orders[0].price).toBe(101);
+    expect(onPrice(a, S, 101.5, 2, id).fills[0].price).toBe(101.5);
+    expect(positionOf(a, S)).toEqual({ symbol: S, qty: 1, avgPrice: 101.5 });
+  });
+
+  it('asks a trailing stop for its distance, and leaves its level to the market', () => {
+    const a = newAccount(10_000, 0);
+    expect(() => order({ type: 'trailing' })).toThrow('distance');
+    expect(() => order({ type: 'trailing', trail: -1 })).toThrow('distance');
+    expect(() => placeOrder(a, order({ side: 'sell', type: 'trailing', trail: 100 }), id(), 0, at(100))).toThrow('less than the price');
+    const o = placeOrder(a, order({ type: 'trailing', trail: 5 }), id(), 0, at(100));
+    expect(() => modifyOrder(a, o.id, 103)).toThrow('moves by itself');
+    expect(sanitizeAccount(structuredClone(a))!.orders[0]).toMatchObject({ type: 'trailing', trail: 5, price: 105 });
   });
 
   it('moves a resting order, keeping its bracket on the right sides', () => {

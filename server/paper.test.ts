@@ -3,7 +3,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PaperAccount } from '../shared/paper.ts';
 import { createPaperApi, PaperService } from './paper.ts';
 import type { PriceListener, PriceSource } from './prices.ts';
@@ -42,6 +42,28 @@ describe('PaperService', () => {
     expect(paper.snapshot().positions).toEqual([{ symbol: S, qty: 1, avgPrice: 94 }]);
     expect(source().symbols).toEqual([]);
     expect(updates.length).toBe(2);
+  });
+
+  it('shows where a trailing stop has moved to at most once a second, and at once when it fills', () => {
+    vi.useFakeTimers();
+    try {
+      const { paper, source } = service();
+      const levels: (number | undefined)[] = [];
+      paper.subscribe((_, a) => levels.push(a.orders[0]?.price));
+      paper.place({ symbol: S, side: 'sell', type: 'trailing', qty: 1, trail: 5 }, 100);
+      for (const p of [101, 104, 108, 110]) {
+        source().emit(S, p);
+      }
+      expect(levels).toEqual([95]);
+      vi.advanceTimersByTime(1000);
+      expect(levels).toEqual([95, 105]);
+      source().emit(S, 104);
+      expect(levels).toEqual([95, 105, undefined]);
+      expect(paper.snapshot().positions).toEqual([{ symbol: S, qty: -1, avgPrice: 104 }]);
+      paper.shutdown();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('fills a market order at once when it already has a price, and keeps the account on disk', async () => {

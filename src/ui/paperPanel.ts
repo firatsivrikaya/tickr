@@ -42,9 +42,10 @@ export class PaperPanel {
           <button type="button" data-side="sell" role="radio">Sell</button>
         </div>
         <div class="pt-fields">
-          <label>Type<select name="type"><option value="market">Market</option><option value="limit">Limit</option><option value="stop">Stop</option></select></label>
+          <label>Type<select name="type"><option value="market">Market</option><option value="limit">Limit</option><option value="stop">Stop</option><option value="trailing">Trailing stop</option></select></label>
           <label>Quantity<input name="qty" type="number" min="0" step="any" inputmode="decimal" autocomplete="off" /></label>
           <label class="pt-price" hidden>Price<input name="price" type="number" min="0" step="any" inputmode="decimal" autocomplete="off" /></label>
+          <label class="pt-trail" hidden>Trail by<input name="trail" type="number" min="0" step="any" inputmode="decimal" autocomplete="off" /></label>
           <label>Take profit<input name="tp" type="number" min="0" step="any" inputmode="decimal" placeholder="Optional" autocomplete="off" /></label>
           <label>Stop loss<input name="sl" type="number" min="0" step="any" inputmode="decimal" placeholder="Optional" autocomplete="off" /></label>
         </div>
@@ -65,8 +66,13 @@ export class PaperPanel {
     form.addEventListener('input', () => this.renderTicket());
     this.field('type').addEventListener('change', () => {
       const last = this.priceOf(this.opts.symbol());
-      if (this.field('type').value !== 'market' && this.field('price').value === '' && last !== undefined) {
+      const type = this.field('type').value;
+      if ((type === 'limit' || type === 'stop') && this.field('price').value === '' && last !== undefined) {
         this.field('price').value = String(last);
+      }
+      // A starting distance of 1% of the price, rounded to the price's own precision.
+      if (type === 'trailing' && this.field('trail').value === '' && last !== undefined) {
+        this.field('trail').value = String(Number((last * 0.01).toFixed(pricePrecision(last))));
       }
       this.renderTicket();
     });
@@ -148,7 +154,8 @@ export class PaperPanel {
       side: this.side,
       type,
       qty,
-      ...(type !== 'market' ? { price: num('price') } : {}),
+      ...(type === 'limit' || type === 'stop' ? { price: num('price') } : {}),
+      ...(type === 'trailing' ? { trail: num('trail') } : {}),
       ...(num('tp') !== undefined ? { takeProfit: num('tp') } : {}),
       ...(num('sl') !== undefined ? { stopLoss: num('sl') } : {}),
     };
@@ -169,9 +176,10 @@ export class PaperPanel {
       b.classList.toggle('active', on);
       b.setAttribute('aria-checked', String(on));
     }
-    this.root.querySelector<HTMLElement>('.pt-price')!.hidden = type === 'market';
+    this.root.querySelector<HTMLElement>('.pt-price')!.hidden = type !== 'limit' && type !== 'stop';
+    this.root.querySelector<HTMLElement>('.pt-trail')!.hidden = type !== 'trailing';
     const order = this.ticketOrder();
-    const at = type === 'market' ? last : order?.price;
+    const at = type === 'market' || type === 'trailing' ? last : order?.price;
     const power = buyingPower(account, (s) => this.priceOf(s));
     const cost = order && at ? order.qty * at : NaN;
     this.root.querySelector('.pt-cost')!.textContent = `${Number.isFinite(cost) ? `≈ ${formatUsd(cost)} · ` : ''}Buying power ${formatUsd(power)}`;
@@ -200,10 +208,19 @@ export class PaperPanel {
       .join('');
     list('orders').innerHTML = a.orders
       .map((o) => {
-        const kind = o.reduceOnly ? (o.type === 'limit' ? 'Take profit' : o.type === 'stop' ? 'Stop loss' : 'Close') : `${o.side === 'buy' ? 'Buy' : 'Sell'} ${o.type}`;
+        const kind = o.reduceOnly
+          ? o.type === 'limit'
+            ? 'Take profit'
+            : o.type === 'stop'
+              ? 'Stop loss'
+              : o.type === 'trailing'
+                ? 'Trailing stop'
+                : 'Close'
+          : `${o.side === 'buy' ? 'Buy' : 'Sell'} ${o.type === 'trailing' ? 'trailing stop' : o.type}`;
+        const trail = o.trail !== undefined ? ` · trails ${price(o.trail)}` : '';
         return (
           `<li data-symbol="${escapeHtml(o.symbol)}"><span class="pt-main"><strong>${escapeHtml(tickerOf(o.symbol))}</strong>` +
-          `<small class="${(o.reduceOnly ? o.type === 'limit' : o.side === 'buy') ? 'up' : 'down'}">${kind} ${qtyText(o.qty)}${o.price !== undefined ? ` @ ${price(o.price)}` : ''}</small></span>` +
+          `<small class="${(o.reduceOnly ? o.type === 'limit' : o.side === 'buy') ? 'up' : 'down'}">${kind} ${qtyText(o.qty)}${o.price !== undefined ? ` @ ${price(o.price)}` : ''}${trail}</small></span>` +
           `<button type="button" class="btn" data-cancel="${o.id}">Cancel</button></li>`
         );
       })
@@ -267,7 +284,8 @@ export class PaperPanel {
     const share = target.closest<HTMLElement>('[data-share]')?.dataset.share;
     const account = this.opts.client.account;
     if (share && account) {
-      const at = this.field('type').value === 'market' ? this.priceOf(this.opts.symbol()) : Number(this.field('price').value);
+      const type = this.field('type').value;
+      const at = type === 'market' || type === 'trailing' ? this.priceOf(this.opts.symbol()) : Number(this.field('price').value);
       if (!at) {
         return;
       }
@@ -304,6 +322,7 @@ export class PaperPanel {
 
   symbolChanged() {
     this.field('price').value = '';
+    this.field('trail').value = '';
     this.field('qty').value = '';
     this.update();
   }

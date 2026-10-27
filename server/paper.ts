@@ -23,6 +23,8 @@ export type PaperBroadcast = (event: 'paper', data: PaperAccount) => void;
 type SourceFactory = (onPrice: PriceListener) => PriceSource;
 
 const MAX_CASH = 1e12;
+// A trailing stop moves on most ticks of a trending market; its new level is saved and shown at most this often.
+const TRAIL_SAVE_MS = 1000;
 
 // The practice account, filled on the server against the same live prices as alerts, so resting orders fill with
 // every browser closed.
@@ -33,6 +35,7 @@ export class PaperService {
   private readonly last = new Map<string, number>();
   private readonly listeners = new Set<PaperBroadcast>();
   private readonly onTick: PriceListener;
+  private trailed: ReturnType<typeof setTimeout> | undefined;
 
   constructor(dataDir: string, sources: Partial<Record<Market, SourceFactory>>) {
     this.file = new JsonFile(join(dataDir, 'paper.json'));
@@ -117,6 +120,7 @@ export class PaperService {
   }
 
   shutdown() {
+    clearTimeout(this.trailed);
     for (const s of Object.values(this.sources)) {
       s?.close();
     }
@@ -127,9 +131,14 @@ export class PaperService {
     if (!this.account.orders.some((o) => o.symbol === symbol)) {
       return;
     }
-    const fills = onPrice(this.account, symbol, price, Date.now(), randomUUID);
+    const { fills, moved } = onPrice(this.account, symbol, price, Date.now(), randomUUID);
     if (fills.length) {
       this.changed();
+    } else if (moved) {
+      this.trailed ??= setTimeout(() => {
+        this.trailed = undefined;
+        this.changed();
+      }, TRAIL_SAVE_MS);
     }
   }
 
@@ -138,6 +147,8 @@ export class PaperService {
   }
 
   private changed() {
+    clearTimeout(this.trailed);
+    this.trailed = undefined;
     void this.file.write(this.account);
     this.resubscribe();
     for (const l of this.listeners) {

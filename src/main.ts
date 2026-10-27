@@ -1892,7 +1892,10 @@ function tradeLines(symbol: string): TradeLine[] {
     if (o.symbol !== symbol || o.price === undefined) {
       continue;
     }
-    if (o.reduceOnly) {
+    if (o.type === 'trailing') {
+      const label = `${o.reduceOnly ? 'Trailing stop' : `${o.side === 'buy' ? 'Buy' : 'Sell'} trailing stop`} ${qty(o.qty)}`;
+      lines.push({ price: o.price, label, tone: o.reduceOnly ? 'down' : 'order' });
+    } else if (o.reduceOnly) {
       lines.push({ id: o.id, price: o.price, label: `${o.type === 'limit' ? 'Take profit' : 'Stop loss'} ${qty(o.qty)}`, tone: o.type === 'limit' ? 'up' : 'down' });
     } else {
       lines.push({ id: o.id, price: o.price, label: `${o.side === 'buy' ? 'Buy' : 'Sell'} ${o.type} ${qty(o.qty)}`, tone: 'order' });

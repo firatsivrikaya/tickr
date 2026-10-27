@@ -2,7 +2,7 @@
 // check it; the browser only shows it.
 
 export type Side = 'buy' | 'sell';
-export type OrderType = 'market' | 'limit' | 'stop';
+export type OrderType = 'market' | 'limit' | 'stop' | 'trailing';
 
 export interface PaperOrder {
   id: string;
@@ -10,8 +10,10 @@ export interface PaperOrder {
   side: Side;
   type: OrderType;
   qty: number;
-  // The limit price, or the stop's trigger price.
+  // The limit price, or the stop's trigger price: for a trailing stop, where it has trailed to so far.
   price?: number;
+  // A trailing stop's distance behind the best price since it was placed.
+  trail?: number;
   // A bracket: after the order fills, a take-profit limit and a stop-loss go in on the other side, each cancelling the
   // other when it fills.
   takeProfit?: number;
@@ -58,6 +60,7 @@ export interface OrderInput {
   type: OrderType;
   qty: number;
   price?: number;
+  trail?: number;
   takeProfit?: number;
   stopLoss?: number;
   reduceOnly?: boolean;
@@ -101,13 +104,16 @@ export function validateOrder(input: unknown): OrderInput {
   if (o.side !== 'buy' && o.side !== 'sell') {
     throw new PaperError('Choose buy or sell.');
   }
-  if (o.type !== 'market' && o.type !== 'limit' && o.type !== 'stop') {
-    throw new PaperError('Choose market, limit or stop.');
+  if (o.type !== 'market' && o.type !== 'limit' && o.type !== 'stop' && o.type !== 'trailing') {
+    throw new PaperError('Choose market, limit, stop or trailing stop.');
   }
   if (!finite(o.qty) || o.qty <= 0) {
     throw new PaperError('The quantity must be more than 0.');
   }
-  if (o.type !== 'market' && (!finite(o.price) || o.price <= 0)) {
+  if (o.type === 'trailing' && (!finite(o.trail) || o.trail <= 0)) {
+    throw new PaperError('A trailing stop needs a distance to trail by.');
+  }
+  if ((o.type === 'limit' || o.type === 'stop') && (!finite(o.price) || o.price <= 0)) {
     throw new PaperError(`A ${o.type} order needs a price.`);
   }
   for (const key of ['takeProfit', 'stopLoss'] as const) {
@@ -120,7 +126,8 @@ export function validateOrder(input: unknown): OrderInput {
     side: o.side,
     type: o.type,
     qty: round(o.qty),
-    ...(o.type !== 'market' ? { price: o.price } : {}),
+    ...(o.type === 'limit' || o.type === 'stop' ? { price: o.price } : {}),
+    ...(o.type === 'trailing' ? { trail: o.trail } : {}),
     ...(o.takeProfit !== undefined ? { takeProfit: o.takeProfit } : {}),
     ...(o.stopLoss !== undefined ? { stopLoss: o.stopLoss } : {}),
     ...(o.reduceOnly ? { reduceOnly: true } : {}),
@@ -165,9 +172,16 @@ export function placeOrder(
     throw new PaperError(`Up to ${MAX_OPEN_ORDERS} open orders.`);
   }
   const last = prices(input.symbol);
-  const ref = input.type === 'market' ? last : input.price;
+  const ref = input.type === 'market' || input.type === 'trailing' ? last : input.price;
   if (ref === undefined) {
     throw new PaperError('No price for this symbol yet. Try again in a moment.');
+  }
+  if (input.type === 'trailing') {
+    const level = round(ref + sign(input.side) * input.trail!);
+    if (level <= 0) {
+      throw new PaperError('The distance must be less than the price.');
+    }
+    input = { ...input, price: level };
   }
   checkBracket(input, ref);
   if (input.reduceOnly) {
@@ -192,6 +206,9 @@ export function modifyOrder(acct: PaperAccount, id: string, price: number) {
   if (o.type === 'market') {
     throw new PaperError('A market order has no price to move.');
   }
+  if (o.type === 'trailing') {
+    throw new PaperError('A trailing stop moves by itself.');
+  }
   if (!finite(price) || price <= 0) {
     throw new PaperError('The price must be more than 0.');
   }
@@ -211,7 +228,7 @@ export function cancelOrder(acct: PaperAccount, id: string) {
 }
 
 // The price `o` fills at when the market trades at `price`, or null while it waits. A limit fills at its price or
-// better; a stop becomes a market order once touched and fills at the market.
+// better; a stop, trailing or not, becomes a market order once touched and fills at the market.
 function fillPrice(o: PaperOrder, price: number): number | null {
   if (o.type === 'market') {
     return price;
@@ -271,15 +288,24 @@ function tidyExits(acct: PaperAccount, symbol: string) {
   });
 }
 
-// Fills every order on `symbol` that `price` reaches. `newId` names fills and bracket exits. Returns the fills made.
-export function onPrice(acct: PaperAccount, symbol: string, price: number, now: number, newId: () => string): PaperFill[] {
+// Fills every order on `symbol` that `price` reaches, then moves trailing stops it didn't fill up behind it (down,
+// for a buy). `newId` names fills and bracket exits. Returns the fills made, and whether a trailing stop moved.
+export function onPrice(acct: PaperAccount, symbol: string, price: number, now: number, newId: () => string) {
   const fills: PaperFill[] = [];
+  let moved = false;
   for (const o of [...acct.orders]) {
     if (o.symbol !== symbol || !acct.orders.includes(o)) {
       continue;
     }
     const at = fillPrice(o, price);
     if (at === null) {
+      if (o.type === 'trailing') {
+        const level = round(price + sign(o.side) * o.trail!);
+        if ((level - o.price!) * sign(o.side) < 0) {
+          o.price = level;
+          moved = true;
+        }
+      }
       continue;
     }
     acct.orders = acct.orders.filter((x) => x !== o && x.id !== o.oco);
@@ -316,7 +342,7 @@ export function onPrice(acct: PaperAccount, symbol: string, price: number, now: 
     }
     tidyExits(acct, symbol);
   }
-  return fills;
+  return { fills, moved };
 }
 
 export function closeOrderFor(acct: PaperAccount, symbol: string): OrderInput {
@@ -344,7 +370,19 @@ export function sanitizeAccount(value: unknown): PaperAccount | null {
       if (!text(o.id)) {
         return [];
       }
-      return [{ ...checked, id: o.id, created: finite(o.created) ? o.created : 0, ...(text(o.oco) ? { oco: o.oco } : {}) }];
+      const level = checked.type === 'trailing' ? o.price : undefined;
+      if (checked.type === 'trailing' && !(finite(level) && level > 0)) {
+        return [];
+      }
+      return [
+        {
+          ...checked,
+          ...(level !== undefined ? { price: level } : {}),
+          id: o.id,
+          created: finite(o.created) ? o.created : 0,
+          ...(text(o.oco) ? { oco: o.oco } : {}),
+        },
+      ];
     } catch {
       return [];
     }
