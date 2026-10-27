@@ -126,6 +126,7 @@ async function buildDownloads(version: string, commit: string, repo: string, key
       ssr: join(root, 'server', 'desktop.ts'),
       outDir: join(app, 'server'),
       target: 'node22',
+      minify: true,
       rollupOptions: { output: { entryFileNames: '[name].mjs', chunkFileNames: '[name]-[hash].mjs' } },
     },
     ssr: { noExternal: true },
