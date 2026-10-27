@@ -3,7 +3,7 @@ import { createAlertsApi } from './alertsApi.ts';
 import { AlpacaClient } from './alpaca.ts';
 import { createStocksApi, tickers } from './api.ts';
 import type { StockConfig } from './config.ts';
-import { HttpError, openEventStream, sendError, type Handler } from './http.ts';
+import { HttpError, isTrustedRequest, openEventStream, sendError, type Handler } from './http.ts';
 import { StockHub } from './hub.ts';
 import { createKeysApi } from './keysApi.ts';
 import { FeedPrices, HubPrices, type PriceListener } from './prices.ts';
@@ -147,6 +147,7 @@ export function createApp(options: AppOptions) {
     return true;
   };
   const handle: Handler = async (req, res) =>
+    (req.url?.startsWith('/api/') && !isTrustedRequest(req) && sendError(res, new HttpError(403, 'Forbidden'))) ||
     (await streamApi(req, res)) ||
     (await keysApi(req, res)) ||
     (await stocks.api(req, res)) ||

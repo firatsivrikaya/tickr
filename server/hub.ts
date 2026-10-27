@@ -122,7 +122,16 @@ export class StockHub {
     const ws = new WebSocket(this.config.streamUrl);
     this.socket = ws;
     ws.onmessage = (e) => {
-      for (const m of JSON.parse(String(e.data)) as StreamMessage[]) {
+      let messages: StreamMessage[];
+      try {
+        messages = JSON.parse(String(e.data));
+      } catch {
+        return;
+      }
+      if (!Array.isArray(messages)) {
+        return;
+      }
+      for (const m of messages) {
         this.onMessage(ws, m);
       }
     };

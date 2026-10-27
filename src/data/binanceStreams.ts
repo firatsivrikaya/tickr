@@ -73,8 +73,13 @@ class Connection {
       this.flush();
     };
     ws.onmessage = (e) => {
-      const msg = JSON.parse(e.data as string) as { stream?: string; data?: unknown };
-      if (!msg.stream) {
+      let msg: { stream?: string; data?: unknown };
+      try {
+        msg = JSON.parse(e.data as string);
+      } catch {
+        return;
+      }
+      if (!msg?.stream) {
         return;
       }
       const set = this.streams.get(msg.stream);

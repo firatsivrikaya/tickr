@@ -164,6 +164,13 @@ tickr is a **single-user, single-tenant** app. The API has **no authentication**
   channels need a loopback socket, a `localhost` `Host` header and a local or absent `Origin` (`isLocalRequest` in
   `keysApi.ts`). That blocks a remote caller from turning the server into an SSRF relay, and blocks DNS rebinding and
   cross-site posts from a page in the user's own browser.
+- **Other sites:** every `/api/` request is refused with 403 unless its `Host`, and its `Origin` when there is one, is a
+  name only this machine or its network uses: an IP address, a name without dots, `*.localhost` or `*.ts.net`
+  (`isTrustedRequest` in `http.ts`). A page the user visits can't reset the paper account or fill the push list with
+  its own subscriptions, and a domain pointed at this machine can't read settings or alerts. A proxy that serves tickr
+  under another domain is refused too.
+- **A bad request can't stop the server:** the listener answers anything that throws with 400 and logs it, and an
+  unhandled rejection is logged instead of ending the process (`index.ts`).
 - **Secrets** stay server-side. Alpaca keys live in `.env.local` (written mode 600); webhook secrets never reach the
   browser. VAPID keys are generated on first run and kept under `data/`.
 - **Input limits:** JSON bodies are capped at 1 MB, alert sets at 10,000 alerts, script sources at 200,000 characters.
@@ -486,7 +493,9 @@ the download, in the release notes and in the app (`__TICKR_VERSION__`, shown at
 download is an official Node binary (checked against nodejs.org's checksums), the app (`server/desktop.ts` bundled by
 Vite with its chunk, `dist/` and `release.json`) and `start.mjs`, which is never updated. It runs the newest version
 under the user's `TICKR_HOME/versions/` (or the one it came with) as a child process, and the next newest whenever one
-exits before it reports that it is serving. `desktop.ts` opens the browser (or only that, when tickr is already running),
+exits before it reports that it is serving. `desktop.ts` runs the server as its own child process and starts it again
+when it stops unexpectedly after serving (1 s after the first stop, doubling to 30 s while it keeps failing), so a crash
+doesn't end the alerts until the window is closed. It opens the browser (or only that, when tickr is already running),
 then keeps the running version and the one before it and removes the rest (a newer one there failed to start, so it is
 downloaded again), and checks the releases every 6 hours. An update is the app as one gzipped bundle signed with Ed25519;
 it is installed into `versions/` only if the signature matches the public key in the running version's `release.json`

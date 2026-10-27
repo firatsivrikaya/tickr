@@ -1,20 +1,12 @@
 import { chmod, readFile, writeFile } from 'node:fs/promises';
 import type { IncomingMessage } from 'node:http';
 import { stockConfig, type StockConfig } from './config.ts';
-import { HttpError, readJson, sendError, sendJson, type Handler } from './http.ts';
+import { hostOf, HttpError, readJson, sendError, sendJson, type Handler } from './http.ts';
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 const TRADING_URLS = ['https://paper-api.alpaca.markets', 'https://api.alpaca.markets'];
 const KEY_PATTERN = /^[A-Za-z0-9]{8,80}$/;
-
-const hostOf = (value: string) => {
-  try {
-    return new URL(value.includes('://') ? value : `http://${value}`).hostname.replace(/^\[|\]$/g, '');
-  } catch {
-    return '';
-  }
-};
 
 export function isLocalRequest(req: IncomingMessage) {
   const origin = req.headers.origin;

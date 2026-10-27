@@ -1,5 +1,5 @@
 import { readFile, stat } from 'node:fs/promises';
-import { createServer } from 'node:http';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { extname, join, resolve, sep } from 'node:path';
 import { createApp } from './app.ts';
 import { appOptions, loadEnvFiles } from './config.ts';
@@ -28,7 +28,13 @@ const port = Number(process.env.PORT) || 8787;
 const host = process.env.HOST || '127.0.0.1';
 
 async function serveStatic(pathname: string) {
-  const file = resolve(root, `.${decodeURIComponent(pathname)}`);
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    return null;
+  }
+  const file = resolve(root, `.${decoded}`);
   if (file !== root && !file.startsWith(root + sep)) {
     return null;
   }
@@ -40,7 +46,7 @@ async function serveStatic(pathname: string) {
   }
 }
 
-export const server = createServer(async (req, res) => {
+async function respond(req: IncomingMessage, res: ServerResponse) {
   if (await api(req, res)) {
     return;
   }
@@ -55,6 +61,17 @@ export const server = createServer(async (req, res) => {
     'Cache-Control': file.includes(`${sep}assets${sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache',
   });
   res.end(body);
+}
+
+export const server = createServer((req, res) => {
+  respond(req, res).catch((err: Error) => {
+    console.error(`${req.method} ${req.url} failed: ${err.message}`);
+    if (res.headersSent) {
+      res.destroy();
+    } else {
+      res.writeHead(400, { 'Content-Type': 'text/plain' }).end('Bad request');
+    }
+  });
 }).listen(port, host, () => {
   console.log(`tickr on http://${host}:${port} (US stocks: ${config ? `Alpaca ${config.feed}` : 'not configured'})`);
 });
@@ -77,6 +94,8 @@ const stop = async () => {
   await flushAll();
   process.exit(0);
 };
+// Node exits on an unhandled rejection by default; one stray promise shouldn't stop every alert.
+process.on('unhandledRejection', (err) => console.error('Unhandled rejection:', err));
 process.on('SIGTERM', () => void stop());
 process.on('SIGINT', () => void stop());
 // Closing the terminal window it runs in.

@@ -11,6 +11,28 @@ export class HttpError extends Error {
 
 export type Handler = (req: IncomingMessage, res: ServerResponse) => Promise<boolean>;
 
+export const hostOf = (value: string) => {
+  try {
+    return new URL(value.includes('://') ? value : `http://${value}`).hostname.replace(/^\[|\]$/g, '');
+  } catch {
+    return '';
+  }
+};
+
+const privateName = (host: string) =>
+  !host.includes('.') || /^[\d.]+$/.test(host) || host.includes(':') || host.endsWith('.localhost') || host.endsWith('.ts.net');
+
+// Any web page can send a form or a plain-text fetch here without asking, and a site whose domain is pointed at this
+// machine can read the answers. Browsers name that page in Origin and that domain in Host, and neither is a name
+// only this machine or its tailnet uses.
+export function isTrustedRequest(req: IncomingMessage) {
+  const origin = req.headers.origin;
+  return (
+    privateName(hostOf(req.headers.host ?? '')) &&
+    (origin === undefined || (origin !== 'null' && privateName(hostOf(origin))))
+  );
+}
+
 export function sendJson(res: ServerResponse, status: number, body: unknown) {
   res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(body));

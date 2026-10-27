@@ -161,7 +161,7 @@ alerts stay in their user folder (`%LOCALAPPDATA%\tickr`, `~/Library/Application
 so for a report of `0.1.1 · 959c97a`, `git checkout v0.1.1` is the code they run.
 
 Installed copies check for a new release every 6 hours and start it the next time they're opened; one that fails to
-start falls back to the version before. Updates are signed with a key created on the first release at
+start falls back to the version before, and one that stops unexpectedly while open is started again. Updates are signed with a key created on the first release at
 `~/.config/tickr/release-key.pem`: back it up. A copy only accepts updates signed with it, and the release script
 refuses to publish without it. Releases also stay on one major version of Node: a copy can't update to a release built
 with a newer one, so the script refuses that too. `npm run release` alone builds the downloads in `release/` to try.

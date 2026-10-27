@@ -95,14 +95,34 @@ function checkForUpdates() {
   update().catch((err: Error) => console.log(`Could not check for a new tickr: ${err.message}`));
 }
 
-if (await running()) {
-  console.log(`tickr is already running at ${url}.`);
-  openBrowser();
-  process.exit(0);
+function serve() {
+  return new Promise<{ ready: boolean; code: number }>((resolve) => {
+    let ready = false;
+    const child = spawn(process.execPath, [process.argv[1]], {
+      env: { ...process.env, TICKR_SERVER: '1' },
+      stdio: ['inherit', 'inherit', 'inherit', 'ipc'],
+    });
+    const forward = () => child.kill('SIGTERM');
+    process.on('SIGTERM', forward);
+    child.on('message', (message) => {
+      ready ||= message === 'ready';
+      if (ready) {
+        started();
+      }
+    });
+    child.on('exit', (code) => {
+      process.off('SIGTERM', forward);
+      resolve({ ready, code: code ?? 1 });
+    });
+  });
 }
 
-const { server } = await import('./index.ts');
-server.once('listening', () => {
+let up = false;
+function started() {
+  if (up) {
+    return;
+  }
+  up = true;
   process.send?.('ready');
   console.log(`\ntickr ${release.version} (${release.commit.slice(0, 7)}) is running at ${url}`);
   console.log('Keep this window open while you use tickr; closing it stops tickr and its alerts.\n');
@@ -110,5 +130,30 @@ server.once('listening', () => {
   prune()
     .catch((err: Error) => console.log(`Could not remove old versions: ${err.message}`))
     .finally(() => setTimeout(checkForUpdates, 10_000));
-});
-setInterval(checkForUpdates, CHECK_EVERY);
+  setInterval(checkForUpdates, CHECK_EVERY).unref();
+}
+
+if (process.env.TICKR_SERVER === '1') {
+  const { server } = await import('./index.ts');
+  server.once('listening', () => process.send?.('ready'));
+} else {
+  if (await running()) {
+    console.log(`tickr is already running at ${url}.`);
+    openBrowser();
+    process.exit(0);
+  }
+  // The terminal sends these to the server too, which saves and stops; this process waits for it.
+  process.on('SIGINT', () => {});
+  process.on('SIGHUP', () => {});
+  let delay = 500;
+  for (;;) {
+    const since = Date.now();
+    const { ready, code } = await serve();
+    if (code === 0 || !up || !ready) {
+      process.exit(code);
+    }
+    delay = Date.now() - since > 60_000 ? 1000 : Math.min(delay * 2, 30_000);
+    console.log(`tickr stopped unexpectedly; starting it again in ${delay / 1000} s.`);
+    await new Promise((resolve) => setTimeout(resolve, delay));
+  }
+}
