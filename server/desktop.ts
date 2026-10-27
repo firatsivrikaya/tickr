@@ -102,6 +102,7 @@ function serve() {
       env: { ...process.env, TICKR_SERVER: '1' },
       stdio: ['inherit', 'inherit', 'inherit', 'ipc'],
     });
+    serving = true;
     const forward = () => child.kill('SIGTERM');
     process.on('SIGTERM', forward);
     child.on('message', (message) => {
@@ -111,12 +112,14 @@ function serve() {
       }
     });
     child.on('exit', (code) => {
+      serving = false;
       process.off('SIGTERM', forward);
       resolve({ ready, code: code ?? 1 });
     });
   });
 }
 
+let serving = false;
 let up = false;
 function started() {
   if (up) {
@@ -136,15 +139,23 @@ function started() {
 if (process.env.TICKR_SERVER === '1') {
   const { server } = await import('./index.ts');
   server.once('listening', () => process.send?.('ready'));
+  process.on('disconnect', () => process.kill(process.pid, 'SIGTERM'));
 } else {
   if (await running()) {
     console.log(`tickr is already running at ${url}.`);
     openBrowser();
     process.exit(0);
   }
-  // The terminal sends these to the server too, which saves and stops; this process waits for it.
-  process.on('SIGINT', () => {});
-  process.on('SIGHUP', () => {});
+  // The terminal sends these to the server too, which saves and stops; this process waits for it, or stops at once
+  // while it waits to start the server again.
+  const quit = () => {
+    if (!serving) {
+      process.exit(0);
+    }
+  };
+  process.on('SIGINT', quit);
+  process.on('SIGHUP', quit);
+  process.on('SIGTERM', quit);
   let delay = 500;
   for (;;) {
     const since = Date.now();

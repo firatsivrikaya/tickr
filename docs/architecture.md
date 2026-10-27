@@ -154,8 +154,9 @@ visit are persisted as current, so a stale cache never overwrites fresher data.
 tickr is a **single-user, single-tenant** app. The API has **no authentication**; the deployment is the boundary.
 
 - **Bind:** the server binds `127.0.0.1` by default. Exposing it (`HOST=0.0.0.0`, a tunnel, a reverse proxy) exposes
-  read/write access to alerts, settings, the paper account and saved scripts to whoever can reach it. Put
-  authentication in front (reverse proxy with auth, Tailscale or similar) before doing so.
+  read/write access to alerts, settings, the paper account and saved scripts to whoever can reach it, so keep it to
+  Tailscale or a trusted network. A proxy or name outside the names "Other sites" below accepts gets 403 on every API
+  call.
 - **Recommended remote access:** `tailscale serve --bg 8787`, which keeps the bind on loopback and proxies HTTPS from
   the owner's tailnet only (`tailscale serve status`: "tailnet only"). The tailnet's membership is then the access
   control, so the Tailscale account and its devices are what to protect; `tailscale funnel` would make tickr public.
@@ -273,7 +274,8 @@ Enforced by measurement; a change that breaks one isn't done.
 
 ## Known limitations and risks
 
-- **No authentication.** Safe only on loopback, a tailnet, or behind an authenticating proxy (see above). An optional
+- **No authentication.** Safe only on loopback or a tailnet (see above). A page on a public IP address or a Funnel
+  `*.ts.net` name passes the name check, so it can still send writes from the user's browser. An optional
   password (`TICKR_PASSWORD`, a session cookie per browser) was designed but not built while access is tailnet-only.
 - **Alert handover:** a tab evaluating alone asks the server before it fires, and leaves the firing to it if it
   answers; for 10 s after a start the server holds its firings, dropping any a returning tab hands over as already
@@ -494,8 +496,9 @@ download is an official Node binary (checked against nodejs.org's checksums), th
 Vite with its chunk, `dist/` and `release.json`) and `start.mjs`, which is never updated. It runs the newest version
 under the user's `TICKR_HOME/versions/` (or the one it came with) as a child process, and the next newest whenever one
 exits before it reports that it is serving. `desktop.ts` runs the server as its own child process and starts it again
-when it stops unexpectedly after serving (1 s after the first stop, doubling to 30 s while it keeps failing), so a crash
-doesn't end the alerts until the window is closed. It opens the browser (or only that, when tickr is already running),
+when it stops unexpectedly after serving (1 s after the first stop, doubling to 30 s while it keeps stopping), so a crash
+doesn't end the alerts until the window is closed. A restart that can't serve at all ends tickr, as does closing the
+window while it waits. It opens the browser (or only that, when tickr is already running),
 then keeps the running version and the one before it and removes the rest (a newer one there failed to start, so it is
 downloaded again), and checks the releases every 6 hours. An update is the app as one gzipped bundle signed with Ed25519;
 it is installed into `versions/` only if the signature matches the public key in the running version's `release.json`
