@@ -46,4 +46,15 @@ describe('spreadTags', () => {
     spreadTags(tags, null);
     expect(tags.map((t) => t.y).sort((a, b) => a - b)).toEqual([200, 200 + AXIS_TAG_H, 200 + 2 * AXIS_TAG_H]);
   });
+
+  it('keeps moved tags inside the plot, so a pile at its edge can overlap but never disappears', () => {
+    const last = tag(30, '01:00');
+    const above = [tag(20), tag(15)];
+    const below = [tag(985), tag(990)];
+    spreadTags([last, ...above, ...below], last, 0, 1000);
+    for (const t of [...above, ...below]) {
+      expect(t.y - AXIS_TAG_H / 2).toBeGreaterThanOrEqual(0);
+      expect(t.y + AXIS_TAG_H / 2).toBeLessThanOrEqual(1000);
+    }
+  });
 });
