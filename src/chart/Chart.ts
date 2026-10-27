@@ -2436,23 +2436,22 @@ export class Chart {
     return tint;
   }
 
-  // Draws every visible bar that has a colour, setting each distinct colour once rather than once per bar.
+  // One pass, setting the colour only where it changes: a pass per distinct colour was quadratic for gradients, where
+  // every bar can have its own.
   private byColor(colors: (string | undefined)[], from: number, to: number, draw: (i: number) => void) {
     const { ctx } = this;
-    const done = new Set<string>();
+    let last: string | undefined;
     for (let i = from; i <= to; i++) {
       const color = colors[i];
-      if (!color || done.has(color)) {
+      if (!color) {
         continue;
       }
-      done.add(color);
-      ctx.fillStyle = color;
-      ctx.strokeStyle = color;
-      for (let j = i; j <= to; j++) {
-        if (colors[j] === color) {
-          draw(j);
-        }
+      if (color !== last) {
+        ctx.fillStyle = color;
+        ctx.strokeStyle = color;
+        last = color;
       }
+      draw(i);
     }
   }
 
