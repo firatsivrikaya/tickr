@@ -128,8 +128,8 @@ evaluating and pushes the alerts it created, changed, fired or deleted meanwhile
 those and keeping the rest (`useServer` in `alertSync.ts`). Double evaluation is limited to the retry interval
 after the server comes back.
 
-**Alert writes** carry only what a tab changed (`PATCH /api/alerts` with `{ set, remove }`, validated, capped at
-10,000): the alerts it created or edited and the ids it deleted. The server keeps every other alert as it has it, so a
+**Alert writes** carry only what a tab changed (`PATCH /api/alerts` with `{ set, remove }`, validated, at most
+10,000 of each per change): the alerts it created or edited and the ids it deleted. The server keeps every other alert as it has it, so a
 tab that missed a firing can't turn that alert back on by saving another, nor drop one another device added. Two tabs
 editing the same alert converge to the last edit. Every change is broadcast to all tabs.
 
@@ -175,7 +175,7 @@ tickr is a **single-user, single-tenant** app. The API has **no authentication**
   unhandled rejection is logged instead of ending the process (`index.ts`).
 - **Secrets** stay server-side. Alpaca keys live in `.env.local` (written mode 600); webhook secrets never reach the
   browser. VAPID keys are generated on first run and kept under `data/`.
-- **Input limits:** JSON bodies are capped at 1 MB, alert sets at 10,000 alerts, script sources at 200,000 characters.
+- **Input limits:** JSON bodies are capped at 1 MB, alert changes at 10,000 alerts set and 10,000 removed, script sources at 200,000 characters.
 - **Untrusted code:** Pine scripts compile to closures over a slot frame, which `codegen.ts` then writes out as
   JavaScript through `Function`. A script's values are passed in, never written in: only numbers, and strings that are
   a bare word (letters, digits, `_`), which can't close their quotes, appear in the source. Before any of it runs, a
