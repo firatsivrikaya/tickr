@@ -21,3 +21,8 @@ tickr checks for new versions by itself and downloads them in the background; a 
 ## US stocks
 
 Crypto works right away. For US stocks, create a free account at [alpaca.markets](https://alpaca.markets) and generate API keys (paper-trading keys work). In tickr, open symbol search, choose **Connect US stocks…**, and paste both keys.
+
+## Reporting a problem
+
+Right-click the chart (on a phone, long-press it and open **Chart settings**): the last line shows the version, such as
+`tickr 0.1.1 · 959c97a`. Click it to copy it, and paste it into your message.

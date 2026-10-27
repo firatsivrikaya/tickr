@@ -1583,6 +1583,7 @@ const search = {
     void symbolSearch.use((s) => s.open(onPick, initial)).finally(() => (searchLoading = false));
   },
 };
+$('.brand').title = `tickr ${__TICKR_VERSION__}`;
 $('#symbol-btn').addEventListener('click', () => search.open(selectSymbol));
 
 const connectStocks = lazy(async () => {
@@ -2131,6 +2132,7 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
       action: () => removeIndicators(pane, pane.settings.indicators.map((i) => i.uid)),
     },
   );
+  general.push('separator', { label: `tickr ${__TICKR_VERSION__}`, hint: 'Copy', action: () => copyText(`tickr ${__TICKR_VERSION__}`) });
   if (handheld.matches) {
     items.push({ label: 'Chart settings', submenu: () => general });
   } else {

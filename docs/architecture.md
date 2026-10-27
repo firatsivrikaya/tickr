@@ -480,14 +480,18 @@ plugin (`vite.config.ts`).
 | `PORT`, `HOST` | `8787`, `127.0.0.1` | Where it listens |
 | `TICKR_HOME` | the repo | The folder `.env.local` and `TICKR_DATA_DIR` are relative to; set by the downloads |
 
-**Downloads** (`scripts/release.ts`, `scripts/desktop/`, `server/desktop.ts`, `server/updates.ts`). Each download is
-an official Node binary (checked against nodejs.org's checksums), the app (`server/desktop.ts` bundled by Vite into one
-file with its chunk, `dist/` and `release.json`) and `start.mjs`, which is never updated: it starts the newest
-version under the user's `TICKR_HOME/versions/`, or the one it came with if that fails to start. `desktop.ts` opens the
-browser (or only that, when tickr is already running), then checks the releases every 6 hours. An update is the app
-as one gzipped bundle signed with Ed25519; it is installed into `versions/` only if the signature matches the public
-key in the running version's `release.json` and its own `release.json` names the version announced, and starts at the
-next launch. A release needing a newer Node asks for a fresh download instead.
+**Downloads** (`scripts/release.ts`, `scripts/desktop/`, `server/desktop.ts`, `server/updates.ts`). Versions are
+semver from `package.json`; a release commits the bump and tags it `vX.Y.Z` in this repo, and records the commit in
+the download, in the release notes and in the app (`__TICKR_VERSION__`, shown at the bottom of the chart menu). Each
+download is an official Node binary (checked against nodejs.org's checksums), the app (`server/desktop.ts` bundled by
+Vite with its chunk, `dist/` and `release.json`) and `start.mjs`, which is never updated. It runs the newest version
+under the user's `TICKR_HOME/versions/` (or the one it came with) as a child process, and the next newest whenever one
+exits before it reports that it is serving. `desktop.ts` opens the browser (or only that, when tickr is already running),
+then keeps the running version and the one before it and removes the rest (a newer one there failed to start, so it is
+downloaded again), and checks the releases every 6 hours. An update is the app as one gzipped bundle signed with Ed25519;
+it is installed into `versions/` only if the signature matches the public key in the running version's `release.json`
+and its own `release.json` names the version announced, and starts at the next launch. A release needing a newer Node
+asks for a fresh download instead. Publishing goes through a draft, so a release is never seen half-uploaded.
 
 ### Browser state
 

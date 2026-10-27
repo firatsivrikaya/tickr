@@ -6,6 +6,7 @@ import { newer, unpack } from './updates.ts';
 
 interface Release {
   version: string;
+  commit: string;
   updates: string;
   publicKey: string;
   node: number;
@@ -19,6 +20,7 @@ interface Latest {
 }
 
 const CHECK_EVERY = 6 * 3_600_000;
+const VERSION = /^\d+\.\d+\.\d+$/;
 
 const app = join(import.meta.dirname, '..');
 const release = JSON.parse(await readFile(join(app, 'release.json'), 'utf8')) as Release;
@@ -51,6 +53,9 @@ async function download(path: string) {
 
 async function update() {
   const latest = JSON.parse((await download('latest/download/latest.json')).toString('utf8')) as Latest;
+  if (!VERSION.test(latest.version)) {
+    throw new Error(`The release says its version is ${latest.version}`);
+  }
   const target = join(versions, latest.version);
   if (!newer(latest.version, release.version) || existsSync(target)) {
     return;
@@ -73,12 +78,15 @@ async function update() {
   console.log(`tickr ${latest.version} is ready: it starts the next time you open tickr.`);
 }
 
+// Keeps the running version and the one before it, to fall back on. A newer one is there only if it stopped before
+// it started, so it goes too, and is downloaded again: a download cut short then mends itself.
 async function prune() {
-  for (const name of existsSync(versions) ? await readdir(versions) : []) {
-    if (name.endsWith('.partial') || !newer(name, release.version)) {
-      if (join(versions, name) !== app) {
-        await rm(join(versions, name), { recursive: true, force: true });
-      }
+  const names = existsSync(versions) ? await readdir(versions) : [];
+  const older = names.filter((name) => VERSION.test(name) && newer(release.version, name)).sort((a, b) => (newer(a, b) ? -1 : 1));
+  for (const name of names) {
+    const dir = join(versions, name);
+    if (dir !== app && name !== older[0]) {
+      await rm(dir, { recursive: true, force: true });
     }
   }
 }
@@ -95,10 +103,12 @@ if (await running()) {
 
 const { server } = await import('./index.ts');
 server.once('listening', () => {
-  console.log(`\ntickr ${release.version} is running at ${url}`);
+  process.send?.('ready');
+  console.log(`\ntickr ${release.version} (${release.commit.slice(0, 7)}) is running at ${url}`);
   console.log('Keep this window open while you use tickr; closing it stops tickr and its alerts.\n');
   openBrowser();
+  prune()
+    .catch((err: Error) => console.log(`Could not remove old versions: ${err.message}`))
+    .finally(() => setTimeout(checkForUpdates, 10_000));
 });
-await prune().catch(() => {});
-setTimeout(checkForUpdates, 10_000);
 setInterval(checkForUpdates, CHECK_EVERY);

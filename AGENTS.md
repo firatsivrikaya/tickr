@@ -51,6 +51,7 @@ npm run typecheck  # tsc for the app, then for server/
 npm run build      # typecheck + production build
 npm run size       # startup JS size, with a 150 KB gzip backstop (after a build)
 npm run check-scripts  # which bundled Pine scripts have newer versions on TradingView (development only)
+npm run release    # build the downloads in release/; `npm run release patch|minor|major` publishes the next version
 npm start          # production server: serves dist/ and the stocks API
 npm run serve      # build, then npm start
 ```
