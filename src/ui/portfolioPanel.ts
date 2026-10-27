@@ -104,6 +104,9 @@ export class PortfolioPanel {
   private readonly quotes = new Map<string, Quote>();
   private readonly closes = new Map<string, { at: number; days: number; bars: Candle[] }>();
   private readonly intraday = new Map<string, { at: number; bars: Candle[] }>();
+  // Requests on their way, by interval and symbol. The panel redraws on every live price, and asking again each time
+  // buried a server near its upstream limit in copies of requests that hadn't come back yet.
+  private readonly requests = new Map<string, Promise<void>>();
   private readonly chart: PortfolioChart;
   private range: Range = RANGES.includes(read<Range>(RANGE_KEY) as Range) ? (read<Range>(RANGE_KEY) as Range) : '3M';
   private mode: ChartMode = read<ChartMode>(MODE_KEY) === 'gain' ? 'gain' : 'value';
@@ -572,16 +575,18 @@ export class PortfolioPanel {
     }
     await Promise.all([
       ...stale.map((s) =>
-        this.opts
-          .bars(s, '1d', days)
-          .then((bars) => this.closes.set(s, { at: Date.now(), days, bars }))
-          .catch(() => {}),
+        this.request(`1d|${s}`, () =>
+          this.opts.bars(s, '1d', days).then((bars) => this.closes.set(s, { at: Date.now(), days, bars })),
+        ),
       ),
       ...staleShort.map((s) =>
-        this.opts
-          .bars(s, short!.interval, short!.limit)
-          .then((bars) => this.intraday.set(`${s}|${short!.interval}`, { at: Date.now(), bars }))
-          .catch(() => {}),
+        this.request(`${short!.interval}|${s}`, () =>
+          this.opts
+            .bars(s, short!.interval, short!.limit)
+            .then((bars) => this.intraday.set(`${s}|${short!.interval}`, { at: Date.now(), bars }))
+            // A failure is kept as no bars, so it is asked again only once the minute is up.
+            .catch(() => this.intraday.set(`${s}|${short!.interval}`, { at: Date.now(), bars: [] })),
+        ),
       ),
     ]);
     if (key !== this.historyKey) {
@@ -589,6 +594,18 @@ export class PortfolioPanel {
     }
     loading.hidden = true;
     draw();
+  }
+
+  private request(key: string, load: () => Promise<unknown>) {
+    let pending = this.requests.get(key);
+    if (!pending) {
+      pending = load()
+        .then(() => {})
+        .catch(() => {})
+        .finally(() => this.requests.delete(key));
+      this.requests.set(key, pending);
+    }
+    return pending;
   }
 
   private sessionLabel(holdings: Holding[]) {
