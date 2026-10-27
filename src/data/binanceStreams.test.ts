@@ -97,4 +97,27 @@ describe('BinanceStreams', () => {
     expect(again.sent).toEqual([{ method: 'SUBSCRIBE', params: ['x@miniTicker'], id: 2 }]);
     expect(states.at(-1)).toBe('open');
   });
+
+  it('asks a quiet connection whether it is alive, and replaces one that does not answer', () => {
+    const streams = make();
+    const states: string[] = [];
+    streams.subscribe('x@kline_1m', () => {}, (s) => states.push(s));
+    const ws = FakeSocket.all[0];
+    ws.open();
+    vi.advanceTimersByTime(250);
+    ws.emit('x@kline_1m', { k: 1 });
+    vi.advanceTimersByTime(29_000);
+    expect(ws.sent.map((m) => m.method)).toEqual(['SUBSCRIBE']);
+    vi.advanceTimersByTime(1000);
+    expect(ws.sent.at(-1)?.method).toBe('LIST_SUBSCRIPTIONS');
+    ws.onmessage?.({ data: JSON.stringify({ result: ['x@kline_1m'], id: 2 }) });
+    vi.advanceTimersByTime(30_000);
+    expect(ws.sent.filter((m) => m.method === 'LIST_SUBSCRIPTIONS')).toHaveLength(2);
+    expect(FakeSocket.all).toHaveLength(1);
+    vi.advanceTimersByTime(10_000);
+    expect(ws.closed).toBe(true);
+    expect(states.at(-1)).toBe('closed');
+    vi.advanceTimersByTime(1000);
+    expect(FakeSocket.all).toHaveLength(2);
+  });
 });
