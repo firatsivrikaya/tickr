@@ -67,8 +67,8 @@ async function main() {
   if (publish && run('git', ['status', '--porcelain'])) {
     throw new Error('Commit or stash your changes first: a release is built from a commit.');
   }
-  const stamp = run('git', ['log', '-1', '--format=%cd', '--date=format-local:%Y.%m.%d.%H%M'], root);
-  const version = stamp.split('.').map(Number).join('.');
+  const time = new Date(Number(run('git', ['log', '-1', '--format=%ct'])) * 1000);
+  const version = [time.getUTCFullYear(), time.getUTCMonth() + 1, time.getUTCDate(), time.getUTCHours() * 100 + time.getUTCMinutes()].join('.');
   const repo = process.env.TICKR_RELEASES || `${run('gh', ['api', 'user', '-q', '.login'])}/tickr-releases`;
   const key = signingKey();
 
