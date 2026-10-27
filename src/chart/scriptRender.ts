@@ -14,12 +14,14 @@ export interface ScriptView {
   intervalMs: number;
   plotW: number;
   plotH: number;
+  // Bars put in front of the chart since the drawings were made, while the script recomputes.
+  shift?: number;
 }
 
 // A time becomes a fractional bar index: interpolated between bars, counted in intervals beyond either end.
 function scriptX(v: ScriptView, x: number, xloc: 'bar' | 'time') {
   if (xloc === 'bar') {
-    return x;
+    return x + (v.shift ?? 0);
   }
   const c = v.candles;
   const n = c.length;

@@ -2,9 +2,17 @@ import { describe, expect, it } from 'vitest';
 import type { Candle } from '../data/types';
 import { utcDay } from '../data/sessions';
 import { bundledDefs } from '../pine/testkit';
-import { INDICATORS, defaultParams, indicatorById, type ComputeContext } from './registry';
+import { INDICATORS, defaultParams, indicatorById, type ComputeContext, type ScriptDrawings } from './registry';
 import { onTimeframe } from './timeframe';
 import { StudyRunner } from './runner';
+
+const shapes = (d: ScriptDrawings | null) =>
+  d && {
+    lines: d.lines.map((x) => x.shape),
+    labels: d.labels.map((x) => x.shape),
+    boxes: d.boxes.map((x) => x.shape),
+    tables: d.tables.map((x) => x.shape),
+  };
 
 function randomCandles(n: number, seed = 1): Candle[] {
   let s = seed;
@@ -121,5 +129,43 @@ describe('history computed in slices', () => {
     expect(sliced.markers).toEqual(full.markers);
     expect(sliced.tipMarkers).toEqual(full.tipMarkers);
     expect(sliced.rays).toEqual(full.rays);
+  });
+
+  it.each(cases)('%s keeps showing its results, moved along, while older bars are worked in', { timeout: 30_000 }, (_, def) => {
+    const params = defaultParams(def);
+    const older = 150;
+    const runner = new StudyRunner(def, params, ctx);
+    runner.reset(candles.slice(older));
+    const values = runner.series.map((s) => s.values);
+    const colors = runner.series.map((s) => s.colors);
+    const markers = runner.markers;
+    const rays = runner.rays;
+    const drawings = runner.drawings;
+    const strategy = runner.strategy;
+
+    runner.begin(candles, older);
+    const moved = <T>(list: T[] | undefined, gap: T) => list && [...new Array<T>(older).fill(gap), ...list];
+    runner.series.forEach((s, k) => {
+      expect(s.values, s.label).toEqual(values[k].length ? moved(values[k], NaN) : []);
+      expect(s.colors, s.label).toEqual(moved(colors[k], undefined));
+    });
+    expect(runner.markers).toEqual(markers.map((m) => ({ ...m, index: m.index + older })));
+    expect(runner.rays).toEqual(rays.map((r) => ({ ...r, index: r.index + older })));
+    expect(shapes(runner.drawings)).toEqual(shapes(drawings));
+    expect(runner.drawingShift).toBe(older);
+    expect(runner.strategy).toEqual(strategy);
+
+    while (!runner.advance(-1)) {
+      continue;
+    }
+    const full = new StudyRunner(def, params, ctx);
+    full.reset(candles);
+    full.series.forEach((s, k) => {
+      expect(runner.series[k].values, s.label).toEqual(s.values);
+      expect(runner.series[k].colors, s.label).toEqual(s.colors);
+    });
+    expect(runner.markers).toEqual(full.markers);
+    expect(shapes(runner.drawings)).toEqual(shapes(full.drawings));
+    expect(runner.drawingShift).toBe(0);
   });
 });

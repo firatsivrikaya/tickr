@@ -1,7 +1,7 @@
 import type { Candle } from '../data/types';
 import type { HostRequest, StudyOutput } from '../pine/scriptHost';
 import { seriesOf, type ComputeContext, type IndicatorDef, type Marker, type Params, type Ray, type Texts, type ScriptDrawings, type StrategyReport } from './registry';
-import type { RunnerSeries } from './runner';
+import { moveAlong, type RunnerSeries } from './runner';
 
 export interface ScriptChannel {
   // A key for one run of this script.
@@ -74,6 +74,7 @@ export class WorkerRunner {
   readonly params: Params;
   private shownDrawings: ScriptDrawings | null = null;
   private shownStrategy: StrategyReport | null = null;
+  private shift = 0;
   private ready = false;
   private tipBusy = false;
   private nextTip: Candle | null = null;
@@ -121,7 +122,11 @@ export class WorkerRunner {
   }
 
   get drawings() {
-    return this.ready ? this.shownDrawings : null;
+    return this.shownDrawings;
+  }
+
+  get drawingShift() {
+    return this.ready ? 0 : this.shift;
   }
 
   // The script sees these bars only after the next begin().
@@ -137,20 +142,29 @@ export class WorkerRunner {
   }
 
   get strategy() {
-    return this.ready ? this.shownStrategy : null;
+    return this.shownStrategy;
   }
 
-  begin(candles: Candle[]) {
+  // Starts over on `candles`. What was shown stays, moved along, when the only change is `prepended` older bars.
+  begin(candles: Candle[], prepended = 0) {
     this.ready = false;
     this.tipBusy = false;
     this.nextTip = null;
-    for (const s of this.series) {
-      s.values = [];
-      s.colors = undefined;
+    if (prepended > 0) {
+      moveAlong(this, prepended);
+      this.shift += prepended;
+    } else {
+      for (const s of this.series) {
+        s.values = [];
+        s.colors = undefined;
+      }
+      this.markers = [];
+      this.tipMarkers = [];
+      this.rays = [];
+      this.shownDrawings = null;
+      this.shownStrategy = null;
+      this.shift = 0;
     }
-    this.markers = [];
-    this.tipMarkers = [];
-    this.rays = [];
     if (this.create && candles.length === 0) {
       return;
     }
@@ -223,6 +237,7 @@ export class WorkerRunner {
       this.shownStrategy = out.strategy;
     }
     this.intrabars = out.intrabars;
+    this.shift = 0;
     this.ready = true;
     this.onUpdate(out.full);
   }

@@ -566,7 +566,7 @@ export class Chart {
     }
     this.rebuildDisplay();
     for (const a of this.indicators()) {
-      a.runner.begin(this.candles);
+      a.runner.begin(this.candles, fresh.length);
     }
     this.computeStudies(FIRST_STUDY_SLICE_MS);
     this.invalidate();

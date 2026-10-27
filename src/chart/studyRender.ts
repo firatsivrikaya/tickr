@@ -96,7 +96,8 @@ export function drawStudy(v: StudyView, active: Study, scale: PriceScale) {
   drawMarkers(v, active.runner.tipMarkers, scale, from, to);
   const drawings = active.runner.drawings;
   if (drawings) {
-    drawScriptDrawings(v, drawings, scale);
+    const shift = active.runner.drawingShift;
+    drawScriptDrawings(shift ? { ...v, shift } : v, drawings, scale);
   }
 }
 

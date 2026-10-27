@@ -391,7 +391,9 @@ size, and optionally the market hours of what a 24/7 perpetual stands in for. Fr
   volatility, levels and signals, derivatives). Defaults and colours follow TradingView's built-ins, and the shared
   inputs (source, smoothing, offset) are added by `withCommonInputs`.
 - **`runner.ts`:** `StudyRunner` commits closed bars and previews the forming one. Large histories are computed in
-  slices, so a 20,000-bar recompute never blocks a frame.
+  slices, so a 20,000-bar recompute never blocks a frame. When older history is put in front, what an indicator was
+  showing (values, colours, markers, script drawings, strategy report) moves along by the new bars and stays on
+  screen until the recompute replaces it; script drawings placed by bar number are drawn with that shift.
 - **`workerRunner.ts`:** the same interface for Pine scripts, backed by the shared workers. Bars cross the boundary as
   flat six-number arrays.
 - **`timeframe.ts`:** built-ins computed on a longer timeframe than the chart's.

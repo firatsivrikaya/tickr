@@ -4,9 +4,17 @@ import { utcDay } from '../data/sessions';
 import { BUNDLED_SCRIPTS } from '../pine/bundled';
 import { compile } from '../pine/index';
 import { ScriptHost, type StudyOutput } from '../pine/scriptHost';
-import { defaultParams } from './registry';
+import { defaultParams, type ScriptDrawings } from './registry';
 import { StudyRunner } from './runner';
 import { WorkerRunner, type ScriptChannel } from './workerRunner';
+
+const shapes = (d: ScriptDrawings | null) =>
+  d && {
+    lines: d.lines.map((x) => x.shape),
+    labels: d.labels.map((x) => x.shape),
+    boxes: d.boxes.map((x) => x.shape),
+    tables: d.tables.map((x) => x.shape),
+  };
 
 function bars(n: number): Candle[] {
   let s = 7;
@@ -205,4 +213,44 @@ describe('scripts in a worker', () => {
     local.tip(all[102]);
     local.series.forEach((s, k) => expect(remote.series[k].values, s.label).toEqual(s.values));
   });
+
+  it.each(['trendlines', 'supertrendstrategy'])(
+    '%s keeps showing its results, moved along, while the worker works older bars in',
+    { timeout: 30_000 },
+    (id) => {
+      const script = BUNDLED_SCRIPTS.find((s) => s.id === id)!;
+      const compiled = compile(script.source);
+      if (!compiled.ok) {
+        throw new Error('compile failed');
+      }
+      const def = { ...compiled.script.def(`script:${id}`), source: script.source };
+      const channel = syncChannel();
+      const all = bars(400);
+      const older = 150;
+      const remote = new WorkerRunner(def, defaultParams(def), ctx, () => {}, channel);
+      remote.begin(all.slice(older));
+      const values = remote.series.map((s) => s.values);
+      const markers = remote.markers;
+      const drawings = remote.drawings;
+      const strategy = remote.strategy;
+      expect(drawings !== null || strategy !== null).toBe(true);
+
+      channel.hold = true;
+      remote.begin(all, older);
+      remote.series.forEach((s, k) => {
+        expect(s.values, s.label).toEqual(values[k].length ? [...new Array<number>(older).fill(NaN), ...values[k]] : []);
+      });
+      expect(remote.markers).toEqual(markers.map((m) => ({ ...m, index: m.index + older })));
+      expect(shapes(remote.drawings)).toEqual(shapes(drawings));
+      expect(remote.drawingShift).toBe(older);
+      expect(remote.strategy).toEqual(strategy);
+
+      channel.release();
+      const local = new StudyRunner(def, defaultParams(def), ctx);
+      local.reset(all);
+      local.series.forEach((s, k) => expect(remote.series[k].values, s.label).toEqual(s.values));
+      expect(shapes(remote.drawings)).toEqual(shapes(local.drawings));
+      expect(remote.drawingShift).toBe(0);
+    },
+  );
 });
