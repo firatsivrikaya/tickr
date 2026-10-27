@@ -159,7 +159,10 @@ export class PortfolioPanel {
         </div>
         <div class="pf-period" hidden><span class="pt-field">From<span class="pf-from"></span></span><span class="pt-field">To<span class="pf-to"></span></span></div>
         <p class="pf-readout"></p>
-        <canvas class="pf-canvas" aria-label="Portfolio value over time"></canvas>
+        <div class="pf-plot">
+          <canvas class="pf-canvas" aria-label="Portfolio value over time"></canvas>
+          <p class="pf-loading" role="status" hidden>Loading prices…</p>
+        </div>
         <div class="pf-legend"></div>
       </section>
       ${section('holdings', 'Holdings', '<ul class="pt-list" data-list="holdings"></ul>', '<button type="button" class="btn pf-all" data-act="sort" aria-haspopup="menu"></button>')}
@@ -535,10 +538,36 @@ export class PortfolioPanel {
     }
     this.historyKey = key;
     const signature = hash(JSON.stringify(trades));
-    if (stale.length === symbols.length && !short) {
+    const intradayOf = (s: string) => (short ? this.intraday.get(`${s}|${short.interval}`)?.bars : undefined);
+    const draw = () => {
+      const daily = (s: string) => this.closes.get(s)?.bars ?? [];
+      if (short) {
+        // Daily closes before the first intraday bar value what was held when the range starts.
+        const closes = new Map(
+          symbols.map((s) => {
+            const bars = intradayOf(s) ?? [];
+            const start = bars[0]?.time ?? Infinity;
+            return [s, [...daily(s).filter((b) => b.time + DAY <= start), ...bars]];
+          }),
+        );
+        const points = history(trades, closes, now, short.step, rangeStart(this.range, now) - short.step);
+        this.chart.set(points, this.range, this.mode, this.period, short.step);
+        return;
+      }
+      const points = history(trades, new Map(symbols.map((s) => [s, daily(s)])), now);
+      write(HISTORY_KEY, { signature, points });
+      this.chart.set(points, this.range, this.mode, this.period);
+    };
+    // The range changes at once on what is already here; prices still on their way replace it when they arrive.
+    const loading = this.root.querySelector<HTMLElement>('.pf-loading')!;
+    loading.hidden = !symbols.some((s) => (short ? !intradayOf(s) : !this.closes.has(s)));
+    if (symbols.every((s) => this.closes.has(s)) || short) {
+      draw();
+    } else {
       const saved = read<{ signature: number; points: HistoryPoint[] }>(HISTORY_KEY);
       if (saved?.signature === signature && Array.isArray(saved.points)) {
         this.chart.set(saved.points, this.range, this.mode, this.period);
+        loading.hidden = true;
       }
     }
     await Promise.all([
@@ -558,23 +587,8 @@ export class PortfolioPanel {
     if (key !== this.historyKey) {
       return;
     }
-    const daily = (s: string) => this.closes.get(s)?.bars ?? [];
-    if (short) {
-      // Daily closes before the first intraday bar value what was held when the range starts.
-      const closes = new Map(
-        symbols.map((s) => {
-          const bars = this.intraday.get(`${s}|${short.interval}`)?.bars ?? [];
-          const start = bars[0]?.time ?? Infinity;
-          return [s, [...daily(s).filter((b) => b.time + DAY <= start), ...bars]];
-        }),
-      );
-      const points = history(trades, closes, now, short.step, rangeStart(this.range, now) - short.step);
-      this.chart.set(points, this.range, this.mode, this.period, short.step);
-      return;
-    }
-    const points = history(trades, new Map(symbols.map((s) => [s, daily(s)])), now);
-    write(HISTORY_KEY, { signature, points });
-    this.chart.set(points, this.range, this.mode, this.period);
+    loading.hidden = true;
+    draw();
   }
 
   private sessionLabel(holdings: Holding[]) {

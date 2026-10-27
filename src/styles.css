@@ -1769,6 +1769,26 @@ body.resizing-sidebar {
   color: var(--down);
 }
 
+.pf-plot {
+  position: relative;
+}
+
+.pf-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  background: color-mix(in srgb, var(--bg) 55%, transparent);
+  color: var(--muted);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.pf-loading[hidden] {
+  display: none;
+}
+
 .pf-canvas {
   display: block;
   width: 100%;
@@ -1801,6 +1821,13 @@ body.resizing-sidebar {
     max(16px, env(safe-area-inset-left));
   border: 0;
   background: var(--bg);
+}
+
+.pf-chart.full .pf-plot {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
 }
 
 .pf-chart.full .pf-canvas {
