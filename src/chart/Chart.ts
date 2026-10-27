@@ -1,5 +1,6 @@
 import type { Candle, Footprint, Funding, MarketEvent, TradingSession } from '../data/types';
 import { utcDay } from '../data/sessions';
+import { AXIS_TAG_H, COUNTDOWN_H, spreadTags, type AxisTag } from './axisTags';
 import {
   indicatorById,
   paramsOf,
@@ -2821,6 +2822,8 @@ export class Chart {
 
   private axisMarkers() {
     const { theme } = this;
+    const tags: AxisTag[] = [];
+    const visible = (y: number) => y >= this.main.top && y <= this.main.top + this.main.height;
     for (const d of this.showDrawings ? this.drawings : []) {
       if (d.hidden) {
         continue;
@@ -2832,53 +2835,42 @@ export class Chart {
         continue;
       }
       const y = this.main.y(d.price);
-      if (y < this.main.top || y > this.main.top + this.main.height) {
-        continue;
+      if (visible(y)) {
+        tags.push({ text: this.mainLabel(d.price), y, bg: d.id === this.selectedId ? theme.drawingSelected : theme.drawing });
       }
-      const active = d.id === this.selectedId;
-      this.axisTag(this.mainLabel(d.price), y, active ? theme.drawingSelected : theme.drawing, '#fff');
     }
     for (const a of this.alertLines) {
       const y = this.main.y(a.price);
-      if (y >= this.main.top && y <= this.main.top + this.main.height) {
-        this.axisTag(this.mainLabel(a.price), y, a.active ? theme.alert : theme.labelBg, '#fff');
+      if (visible(y)) {
+        tags.push({ text: this.mainLabel(a.price), y, bg: a.active ? theme.alert : theme.labelBg });
       }
     }
     for (const l of this.tradeLines) {
       const y = this.main.y(l.price);
-      if (y >= this.main.top && y <= this.main.top + this.main.height) {
-        this.axisTag(this.mainLabel(l.price), y, this.tradeColor(l), '#fff');
+      if (visible(y)) {
+        tags.push({ text: this.mainLabel(l.price), y, bg: this.tradeColor(l) });
       }
     }
     const last = this.lastCandle();
     const left = last ? this.countdown(last) : null;
     this.countdownShown = left !== null;
-    if (last) {
-      const y = this.main.y(last.close);
-      if (y >= this.main.top && y <= this.main.top + this.main.height) {
-        const color = last.close >= last.open ? theme.up : theme.down;
-        this.axisTag(this.mainLabel(last.close), y, color, '#fff', left);
-        if (this.symbolLabel) {
-          this.sideTag(this.symbolLabel, y, color);
-        }
-      }
+    let pinned: AxisTag | null = null;
+    if (last && visible(this.main.y(last.close))) {
+      const bg = last.close >= last.open ? theme.up : theme.down;
+      pinned = { text: this.mainLabel(last.close), y: this.main.y(last.close), bg, sub: left, side: this.symbolLabel || undefined };
+      tags.push(pinned);
     }
     const ext = this.extendedPrice;
-    const at = ext ? this.main.y(ext.price) : NaN;
-    if (ext && at >= this.main.top && at <= this.main.top + this.main.height) {
-      const color = phaseColor(theme, ext.phase);
-      const label = `${PHASE_LABELS[ext.phase]}${ext.delayed ? ' · 15m' : ''}`;
-      // Close to the last price, its tag would hide that one's, so it steps aside to the side its price lies on.
-      const yLast = last ? this.main.y(last.close) : NaN;
-      const below = left ? AXIS_TAG_H + COUNTDOWN_H : AXIS_TAG_H;
-      const ey =
-        at > yLast - AXIS_TAG_H && at < yLast + below
-          ? at < yLast || (at === yLast && ext.price >= last!.close)
-            ? yLast - AXIS_TAG_H
-            : yLast + below
-          : at;
-      this.axisTag(this.mainLabel(ext.price), ey, color, '#fff');
-      this.sideTag(label, ey, color);
+    if (ext && visible(this.main.y(ext.price))) {
+      const side = `${PHASE_LABELS[ext.phase]}${ext.delayed ? ' · 15m' : ''}`;
+      tags.push({ text: this.mainLabel(ext.price), y: this.main.y(ext.price), bg: phaseColor(theme, ext.phase), side });
+    }
+    spreadTags(tags, pinned);
+    for (const t of tags) {
+      this.axisTag(t.text, t.y, t.bg, '#fff', t.sub ?? null);
+      if (t.side) {
+        this.sideTag(t.side, t.y, t.bg);
+      }
     }
   }
 
@@ -4140,13 +4132,11 @@ function extend(s: RunnerSeries, from: number, to: number, lo: number, hi: numbe
   return [lo, hi];
 }
 
-const AXIS_TAG_H = 18;
 const EVENT_STYLES: Record<MarketEvent['kind'], [letter: string, color: string]> = {
   earnings: ['E', '#2f80ed'],
   dividend: ['D', '#26b67f'],
   split: ['S', '#e8833a'],
 };
-const COUNTDOWN_H = 13;
 
 export type ExtendedPhase = 'pre' | 'post' | 'overnight';
 const PHASE_LABELS: Record<ExtendedPhase, string> = { pre: 'Pre', post: 'Post', overnight: 'Overnight' };
