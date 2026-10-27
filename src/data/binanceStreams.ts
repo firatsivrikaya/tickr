@@ -5,6 +5,11 @@ import type { ConnectionState } from './types.ts';
 const STREAMS_PER_CONNECTION = 1000;
 const FLUSH_MS = 250;
 const BATCH = 200;
+// A socket whose network path died (a router restart, a new IP) stays open without a close for many minutes, and the
+// browser hides Binance's pings. A connection quiet this long is asked for its subscriptions; one that doesn't answer
+// is replaced.
+const QUIET_MS = 30_000;
+const ANSWER_MS = 10_000;
 
 type Listener = { onMessage: (data: unknown) => void; onState?: (s: ConnectionState) => void };
 
@@ -19,6 +24,7 @@ class Connection {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private attempt = 0;
   private nextId = 1;
+  private quiet: ReturnType<typeof setTimeout> | undefined;
 
   private readonly url: string;
   private readonly create: (url: string) => WebSocket;
@@ -70,9 +76,11 @@ class Connection {
     ws.onopen = () => {
       this.attempt = 0;
       this.setState('open');
+      this.heard(ws);
       this.flush();
     };
     ws.onmessage = (e) => {
+      this.heard(ws);
       let msg: { stream?: string; data?: unknown };
       try {
         msg = JSON.parse(e.data as string);
@@ -89,19 +97,36 @@ class Connection {
         }
       }
     };
-    ws.onclose = () => {
-      if (this.ws !== ws) {
+    ws.onclose = () => this.lost(ws);
+  }
+
+  private lost(ws: WebSocket) {
+    if (this.ws !== ws) {
+      return;
+    }
+    this.ws = null;
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    clearTimeout(this.quiet);
+    if (this.streams.size === 0) {
+      return;
+    }
+    this.setState('closed');
+    setTimeout(() => this.open(), Math.min(30_000, 1000 * 2 ** this.attempt++));
+  }
+
+  private heard(ws: WebSocket) {
+    clearTimeout(this.quiet);
+    this.quiet = setTimeout(() => {
+      if (this.ws !== ws || this.streams.size === 0) {
         return;
       }
-      this.ws = null;
-      clearTimeout(this.timer);
-      this.timer = undefined;
-      if (this.streams.size === 0) {
-        return;
-      }
-      this.setState('closed');
-      setTimeout(() => this.open(), Math.min(30_000, 1000 * 2 ** this.attempt++));
-    };
+      ws.send(JSON.stringify({ method: 'LIST_SUBSCRIPTIONS', id: this.nextId++ }));
+      this.quiet = setTimeout(() => {
+        ws.close();
+        this.lost(ws);
+      }, ANSWER_MS);
+    }, QUIET_MS);
   }
 
   private schedule() {
@@ -122,6 +147,7 @@ class Connection {
     const drop = [...this.live].filter((s) => !this.streams.has(s)).slice(0, BATCH);
     if (add.length) {
       ws.send(JSON.stringify({ method: 'SUBSCRIBE', params: add, id: this.nextId++ }));
+      this.heard(ws);
       for (const s of add) {
         this.live.add(s);
       }

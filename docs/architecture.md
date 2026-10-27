@@ -144,7 +144,9 @@ destroy it.
 - **Alpaca stream:** exponential backoff, capped at 60 s. Symbols past the plan's stream limit are polled.
 - **FRED:** cached series are served stale while FRED is down.
 - **Hyperliquid:** history requests are paced to its weight budget.
-- **Browser streams** (Binance, the server's SSE): back off and resubscribe on their own.
+- **Browser streams** (Binance, the server's SSE): back off and resubscribe on their own. A Binance connection quiet for
+  30 s is asked for its subscriptions and replaced if it doesn't answer within 10 s, since a socket whose network path
+  died stays open for many minutes without a close.
 - **Requests:** concurrent identical ones are shared, and answers briefly cached (`server/cache.ts`).
 
 **Browser data.** The cached copy paints first; the network replaces it. Only bars the source confirmed on this
