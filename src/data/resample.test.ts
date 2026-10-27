@@ -223,7 +223,9 @@ describe('ResamplingFeed with market hours', () => {
   });
 
   it('reports the market sessions', async () => {
-    expect((await feed.sessions('US100', Date.UTC(2026, 9, 20), Date.UTC(2026, 9, 20)))?.length).toBeGreaterThan(0);
+    const tuesday = await feed.sessions('US100', Date.UTC(2026, 9, 20), Date.UTC(2026, 9, 20));
+    const span = tuesday?.map((s) => [s.open, s.close]);
+    expect(span).toContainEqual([Date.UTC(2026, 9, 19, 22), Date.UTC(2026, 9, 20, 21)]);
     expect(await feed.sessions('TOTAL2', Date.UTC(2026, 9, 20), Date.UTC(2026, 9, 20))).toBeNull();
   });
 });

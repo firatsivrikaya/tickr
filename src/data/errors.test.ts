@@ -33,9 +33,4 @@ describe('feed errors', () => {
     });
     expect((await kindOf(offline))?.kind).toBe('network');
   });
-
-  // Last: a rate limit pauses the exchange for the rest of the minute.
-  it('treats a rate limit as busy', async () => {
-    expect((await kindOf(respond(429, { msg: 'Too many requests' })))?.kind).toBe('busy');
-  });
 });

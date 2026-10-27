@@ -7,9 +7,10 @@ const pem = publicKey.export({ type: 'spki', format: 'pem' }).toString();
 
 describe('updates', () => {
   it('orders versions by each number', () => {
-    expect(newer('2026.10.27.1530', '2026.10.27.930')).toBe(true);
-    expect(newer('2026.9.30.0', '2026.10.1.0')).toBe(false);
-    expect(newer('2026.10.27.1530', '2026.10.27.1530')).toBe(false);
+    expect(newer('0.1.10', '0.1.9')).toBe(true);
+    expect(newer('1.0.0', '0.9.9')).toBe(true);
+    expect(newer('0.9.9', '1.0.0')).toBe(false);
+    expect(newer('0.1.2', '0.1.2')).toBe(false);
   });
 
   it('unpacks what was packed and signed', () => {

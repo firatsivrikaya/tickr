@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HyperliquidStream } from '../src/data/hyperliquid.ts';
 import type { Listener, StockHub } from './hub.ts';
-import { createIndexApi, FredBars, FredRates, indexInterests, IndexPrices, parseFred, streamIndex } from './indices.ts';
+import { createIndexApi, FredBars, FredRates, indexInterests, IndexPrices, streamIndex } from './indices.ts';
 
 class FakeSocket {
   static all: FakeSocket[] = [];
@@ -102,8 +102,9 @@ const FRED_CSV = 'observation_date,DGS10\n2026-10-12,\n2026-10-13,5.05\n2026-10-
 const day = (d: string) => Date.parse(`${d}T00:00:00Z`);
 
 describe('FRED daily rates', () => {
-  it('parse one bar per published day from the previous close, skipping holidays', () => {
-    expect(parseFred(FRED_CSV)).toEqual([
+  it('chart one bar per published day from the previous close, skipping holidays', async () => {
+    const rates = new FredRates((async () => new Response(FRED_CSV)) as unknown as typeof fetch);
+    expect(await rates.bars('DGS10')).toEqual([
       { t: day('2026-10-13'), o: 5.05, h: 5.05, l: 5.05, c: 5.05, v: 0 },
       { t: day('2026-10-15'), o: 5.05, h: 5.1, l: 5.05, c: 5.1, v: 0 },
     ]);

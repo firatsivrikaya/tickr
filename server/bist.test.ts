@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { BistDaily, parseOfficial } from './bist.ts';
+import { BistDaily } from './bist.ts';
 import { flushAll } from './jsonFile.ts';
 import { zipOf } from './zipFixture.ts';
 
@@ -15,12 +15,12 @@ const history = {
     { HGDG_TARIH: '23-10-2026', END_DEGER: 11117, DD_DEGER: 50 },
   ],
 };
+const HEADER =
+  'KAYIT SIRA;ENDEKS KODU;ENDEKSLER;ENDEKSLERIN INGILIZCE ISIMLERI;KUR TURU;TARIH;KAPANIS;ACILIS;EN DUSUK;EN YUKSEK\r\n' +
+  'ORDER;INDEX CODE;x;x;x;DATE;CLOSING VALUE;OPEN VALUE;LOWEST VALUE;HIGHEST VALUE\r\n';
+const XU030 = '7;XU030;BIST 30;BIST 30;TRY;23/10/2026;13874.24;14034.3;13369.51;14048.16\r\n';
 const official = zipOf({
-  'FiyatEndeksleri_PriceIndices.csv':
-    'KAYIT SIRA;ENDEKS KODU;ENDEKSLER;ENDEKSLERIN INGILIZCE ISIMLERI;KUR TURU;TARIH;KAPANIS;ACILIS;EN DUSUK;EN YUKSEK\r\n' +
-    'ORDER;INDEX CODE;x;x;x;DATE;CLOSING VALUE;OPEN VALUE;LOWEST VALUE;HIGHEST VALUE\r\n' +
-    '1;XU100;BIST 100;BIST 100;TRY;23/10/2026;11116.99;11234.39;10707.18;11245.06\r\n' +
-    '7;XU030;BIST 30;BIST 30;TRY;23/10/2026;13874.24;14034.3;13369.51;14048.16\r\n',
+  'FiyatEndeksleri_PriceIndices.csv': HEADER + '1;XU100;BIST 100;BIST 100;TRY;23/10/2026;11116.99;11234.39;10707.18;11245.06\r\n' + XU030,
 });
 
 const dirs: string[] = [];
@@ -31,19 +31,18 @@ const dataDir = () => {
   return dir;
 };
 
-const sources = (up = true): typeof fetch =>
+const sources = (up = true, file = official): typeof fetch =>
   (async (url: string | URL | Request) => {
     if (!up) {
       throw new TypeError('offline');
     }
-    return String(url).includes('isyatirim') ? Response.json(history) : new Response(new Uint8Array(official));
+    return String(url).includes('isyatirim') ? Response.json(history) : new Response(new Uint8Array(file));
   }) as typeof fetch;
 
 describe('BIST 100 daily', () => {
-  it("reads BIST 100's row of the official index file", () => {
-    const csv = 'x\n1;XU100;BIST 100;BIST 100;TRY;23/10/2026;11116.99;11234.39;10707.18;11245.06\n';
-    expect(parseOfficial(csv)).toEqual({ t: day(23), o: 11234.39, h: 11245.06, l: 10707.18, c: 11116.99 });
-    expect(parseOfficial('nothing here')).toBeNull();
+  it("charts a day by its history close when the official file has no BIST 100 row", async () => {
+    const bars = await new BistDaily(dataDir(), sources(true, zipOf({ 'FiyatEndeksleri_PriceIndices.csv': HEADER + XU030 }))).bars('XU100');
+    expect(bars[2]).toMatchObject({ t: day(23), o: 11220.37, h: 11220.37, l: 11117, c: 11117 });
   });
 
   it('charts the history by its closes, and a day the exchange published by its own bar', async () => {

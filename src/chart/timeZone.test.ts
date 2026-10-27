@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { formatCrosshairTime, formatTimeTick, timeBucket } from './format';
-import { NEW_YORK_ZONE, UTC_ZONE, monthIndex } from './timeZone';
+import { NEW_YORK_ZONE, UTC_ZONE } from './timeZone';
 
 const MIN = 60_000;
 const DAY = 86_400_000;
@@ -45,12 +45,13 @@ describe('time zones', () => {
     expect(timeBucket(t, { months: 1 }, UTC_ZONE)).toBe(2026 * 12 + 6);
   });
 
-  it('computes calendar months from day counts, matching Date across centuries and leap days', () => {
+  it('buckets months to the calendar across centuries and leap days', () => {
+    const month = { months: 1 };
     for (let days = -800_000; days < 800_000; days += 977) {
       const d = new Date(days * DAY);
-      expect(monthIndex(days), String(days)).toBe(d.getUTCFullYear() * 12 + d.getUTCMonth());
+      expect(timeBucket(days * DAY, month, UTC_ZONE), String(days)).toBe(d.getUTCFullYear() * 12 + d.getUTCMonth());
     }
-    expect(monthIndex(Date.UTC(2024, 1, 29) / DAY)).toBe(2024 * 12 + 1);
-    expect(monthIndex(Date.UTC(2024, 2, 1) / DAY)).toBe(2024 * 12 + 2);
+    expect(timeBucket(Date.UTC(2024, 1, 29, 23, 59), month, UTC_ZONE)).toBe(2024 * 12 + 1);
+    expect(timeBucket(Date.UTC(2024, 2, 1), month, UTC_ZONE)).toBe(2024 * 12 + 2);
   });
 });

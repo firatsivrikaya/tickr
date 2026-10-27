@@ -6,7 +6,7 @@ vi.mock('./data/serverStream', () => ({
   serverStream: { wantSettings: () => {}, on: (_: string, h: (data: { version: number }) => void) => (streamHandler = h) },
 }));
 
-const { SettingsSync, fingerprint, plan } = await import('./settingsSync');
+const { SettingsSync } = await import('./settingsSync');
 
 class MemoryStorage implements Storage {
   readonly map = new Map<string, string>();
@@ -199,18 +199,5 @@ describe('settings sync', () => {
     expect(lonely.reload).not.toHaveBeenCalled();
     expect(lonely.get('tickr:settings:v2')).toBe('s');
     expect(lonely.get('tickr-sync')).toBeNull();
-  });
-
-  it('plans from fingerprints: what this device changed, and what changed elsewhere', () => {
-    const state = { version: 1, hashes: { 'tickr:a': fingerprint('1'), 'tickr:b': fingerprint('2'), 'tickr:c': fingerprint('3') } };
-    const local = new Map([
-      ['tickr:a', '1'],
-      ['tickr:b', 'mine'],
-    ]);
-    expect(plan(local, state, { 'tickr:a': 'theirs', 'tickr:b': 'theirs', 'tickr:c': '3', 'tickr:d': 'new' })).toEqual({
-      set: { 'tickr:b': 'mine' },
-      remove: ['tickr:c'],
-      take: { 'tickr:a': 'theirs', 'tickr:d': 'new' },
-    });
   });
 });

@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { levelStep, startFootprint, tickOf, type AggTrade } from './binanceFootprint';
+import { describe, expect, it, vi } from 'vitest';
+import { startFootprint, type AggTrade } from './binanceFootprint';
 import type { Footprint } from './types';
 
 const T0 = Date.UTC(2026, 9, 20, 12, 0);
@@ -8,8 +8,8 @@ const MINUTE = 60_000;
 // Trade i every 100 ms from T0, alternating buyer and seller, over three prices a cent apart.
 const trade = (a: number): AggTrade => ({ a, p: (100 + (a % 3) / 100).toFixed(2), q: '1', T: T0 + a * 100, m: a % 2 === 1 });
 
-function exchange(count: number) {
-  const trades = Array.from({ length: count }, (_, i) => trade(i));
+function exchange(count: number, make = trade) {
+  const trades = Array.from({ length: count }, (_, i) => make(i));
   const requests: string[] = [];
   let listener: ((t: AggTrade) => void) | null = null;
   const fetch = async (url: string) => {
@@ -63,17 +63,19 @@ function totals(fp: Footprint) {
   return { buy, sell };
 }
 
-describe('footprint levels', () => {
-  it('reads the tick size from the prices traded', () => {
-    expect(tickOf([trade(0), trade(1)])).toBeCloseTo(0.01);
-    expect(tickOf([{ ...trade(0), p: '81508.80000000' }])).toBeCloseTo(0.1);
-    expect(tickOf([{ ...trade(0), p: '3' }])).toBe(1);
-  });
-
-  it('groups prices about a hundred-thousandth apart, never finer than a tick', () => {
-    expect(levelStep(81_500, 0.01)).toBe(0.5);
-    expect(levelStep(2384, 0.01)).toBe(0.02);
-    expect(levelStep(0.19, 0.0001)).toBe(0.0001);
+describe('footprint levels, about a hundred-thousandth of the price apart but never finer than a tick', () => {
+  it.each([
+    [['81508.80000000', '81508.90000000'], 0.5],
+    [['2384.01', '2384.02'], 0.02],
+    [['0.1900', '0.1901'], 0.0001],
+    [['3', '4'], 1],
+  ])('group trades at %j into levels %s apart', async (prices, step) => {
+    const ex = exchange(prices.length, (a) => ({ ...trade(a), p: prices[a] }));
+    let fp: Footprint | null = null;
+    const stop = startFootprint(ex.deps, 'TESTUSDT', '1m', T0, (f) => (fp = f));
+    await vi.waitFor(() => expect(fp).not.toBeNull(), { interval: 1 });
+    expect(fp!.step).toBeCloseTo(step, 12);
+    stop();
   });
 });
 
@@ -147,9 +149,9 @@ describe('startFootprint', () => {
       ex.push(trade(a));
     }
     await settle();
-    expect(fp!.bars.size).toBeLessThanOrEqual(4);
     const kept = [...fp!.bars.keys()].sort((a, b) => a - b);
-    expect(kept[kept.length - 1]).toBe(T0 + 9 * MINUTE);
+    expect(kept.length).toBeLessThanOrEqual(4);
+    expect(kept.slice(-3)).toEqual([T0 + 7 * MINUTE, T0 + 8 * MINUTE, T0 + 9 * MINUTE]);
     expect(fp!.from).toBeLessThan(kept[0]);
     expect(fp!.from).toBeGreaterThanOrEqual(T0);
     stop();

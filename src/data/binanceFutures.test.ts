@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fetchFutures, statsPeriod } from './binanceFutures';
+import { fetchFutures } from './binanceFutures';
 
 const HOUR = 3_600_000;
 const NOW = 1_800_000_000_000;
@@ -18,11 +18,15 @@ function serve(handler: (path: string, q: URLSearchParams) => unknown) {
 describe('Binance futures data', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('pick the coarsest statistics period that fits in a bar', () => {
-    expect(statsPeriod('1m')).toBe('5m');
-    expect(statsPeriod('15m')).toBe('15m');
-    expect(statsPeriod('3h')).toBe('2h');
-    expect(statsPeriod('1w')).toBe('1d');
+  it.each([
+    ['1m', '5m'],
+    ['15m', '15m'],
+    ['3h', '2h'],
+    ['1w', '1d'],
+  ])('ask for %s statistics in the coarsest period that fits in a bar: %s', async (interval, period) => {
+    const calls = serve(() => []);
+    await fetchFutures('BTCUSDT', 'openInterest', interval, NOW - HOUR, NOW, NOW);
+    expect(new URLSearchParams(calls[0].split('?')[1]).get('period')).toBe(period);
   });
 
   it('page funding forwards and add the rate the next settlement will charge', async () => {

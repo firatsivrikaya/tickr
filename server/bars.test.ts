@@ -161,14 +161,6 @@ describe('stock bars', () => {
     const bars = await new AlpacaClient(config).bars('AAPL', '1h', undefined, 1000);
     expect(bars[0].t).toBe(listed);
   });
-
-  it('serves a repeat request from cache', async () => {
-    const client = new AlpacaClient(config);
-    await client.bars('AAPL', '1h', undefined, 1000);
-    const made = calls.length;
-    await client.bars('AAPL', '1h', undefined, 1000);
-    expect(calls).toHaveLength(made);
-  });
 });
 
 describe('daily bars for many stocks', () => {

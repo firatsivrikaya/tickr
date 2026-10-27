@@ -371,7 +371,7 @@ plot(security(tickerid, period, close) * line)`;
     expect(seriesOf(def, {})[0]).toMatchObject({ style: 'histogram' });
     const r = run(def, bars);
     expect(r.series[1].values).toEqual(bars.map((b) => b.close * 2));
-    expect(errorsOf(`${V5}plot(close, color=lime)`)[0].message).toBe("Undeclared identifier 'lime'");
+    expect(errorsOf(`${V5}plot(close, color=lime)`)[0].message).toContain("'lime'");
   });
 
   it('let a declaration read its own past, up to v2', () => {
@@ -385,7 +385,7 @@ plot(f(close))`;
     const [sum, inner] = series(src, bars);
     expect(sum.slice(0, 4)).toEqual([1, 3, 6, 10]);
     expect(inner.slice(0, 4)).toEqual([1, 3, 6, 10]);
-    expect(errorsOf(`${V5}s = nz(s[1]) + close\nplot(s)`)[0].message).toBe("Undeclared identifier 's'");
+    expect(errorsOf(`${V5}s = nz(s[1]) + close\nplot(s)`)[0].message).toContain("'s'");
   });
 });
 

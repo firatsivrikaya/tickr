@@ -1,14 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-  SCREENER_QUOTES,
-  fillUsdVolumes,
-  fromRest,
-  startBinanceScreener,
-  type BinanceScreenerDeps,
-  type MiniTicker,
-  type RestTicker,
-} from './binanceScreener';
-import { rangePosition, splitPair, type ScreenerRow } from './screener';
+import { startBinanceScreener, type BinanceScreenerDeps, type MiniTicker, type RestTicker } from './binanceScreener';
+import { rangePosition, type ScreenerRow } from './screener';
 import type { ConnectionState } from './types';
 
 const rest = (symbol: string, last: number, open: number, high: number, low: number, quoteVolume: number): RestTicker => ({
@@ -34,47 +26,6 @@ describe('screener helpers', () => {
     expect(rangePosition(10, 10, 20)).toBe(0);
     expect(rangePosition(25, 10, 20)).toBe(1);
     expect(rangePosition(5, 5, 5)).toBeNaN();
-  });
-
-  it('splits pairs on the longest known quote', () => {
-    expect(splitPair('BTCUSDT', SCREENER_QUOTES)).toEqual({ base: 'BTC', quote: 'USDT' });
-    expect(splitPair('ETHFDUSD', SCREENER_QUOTES)).toEqual({ base: 'ETH', quote: 'FDUSD' });
-    expect(splitPair('ETHBTC', SCREENER_QUOTES)).toEqual({ base: 'ETH', quote: 'BTC' });
-    expect(splitPair('USDTTRY', SCREENER_QUOTES)).toEqual({ base: 'USDT', quote: 'TRY' });
-    expect(splitPair('USDT', SCREENER_QUOTES)).toEqual({ base: 'USDT', quote: '' });
-  });
-
-  it('builds rows from the REST ticker and skips halted pairs', () => {
-    // Up 10 from 100: +10%, at 110 in a 90–130 range sits halfway.
-    expect(fromRest(rest('SOLUSDT', 110, 100, 130, 90, 5e6))).toMatchObject({
-      id: 'BINANCE:SOLUSDT',
-      base: 'SOL',
-      quote: 'USDT',
-      change: 10,
-      changePct: 10,
-      range: 0.5,
-    });
-    expect(fromRest(rest('OLDUSDT', 0, 0, 0, 0, 0))).toBeNull();
-  });
-
-  it('converts quote volume to dollars through the market itself', () => {
-    const rows = new Map<string, ScreenerRow>();
-    for (const t of [
-      rest('BTCUSDT', 50_000, 50_000, 50_000, 50_000, 1e9),
-      rest('ETHBTC', 0.05, 0.05, 0.05, 0.05, 20),
-      rest('USDTTRY', 40, 40, 40, 40, 4e8),
-      rest('BTCTRY', 2e6, 2e6, 2e6, 2e6, 8e7),
-      rest('XYZABC', 1, 1, 1, 1, 100),
-    ]) {
-      const row = fromRest(t)!;
-      rows.set(row.id, row);
-    }
-    fillUsdVolumes(rows);
-    // 20 BTC at $50,000; 80M TRY at 40 TRY per dollar.
-    expect(rows.get('BINANCE:ETHBTC')!.volumeUsd).toBe(1_000_000);
-    expect(rows.get('BINANCE:BTCTRY')!.volumeUsd).toBe(2_000_000);
-    expect(rows.get('BINANCE:BTCUSDT')!.volumeUsd).toBe(1e9);
-    expect(rows.get('BINANCE:XYZABC')!.volumeUsd).toBeNaN();
   });
 });
 
@@ -115,6 +66,45 @@ describe('startBinanceScreener', () => {
     h.push([mini('ETHUSDT', 11, 10, 11, 9, 2e5)]);
     expect([...h.calls[1][1]!]).toEqual(['BINANCE:ETHUSDT']);
     expect(h.calls[1][0].find((r) => r.ticker === 'ETHUSDT')).toMatchObject({ price: 11, changePct: 10, range: 1, volumeUsd: 2e5 });
+  });
+
+  it('names each pair by the longest quote it ends in, prices it against the open and skips halted pairs', async () => {
+    const h = harness([
+      ok([
+        rest('SOLUSDT', 110, 100, 130, 90, 5e6),
+        rest('ETHFDUSD', 1, 1, 1, 1, 1),
+        rest('ETHBTC', 1, 1, 1, 1, 1),
+        rest('USDTTRY', 1, 1, 1, 1, 1),
+        rest('OLDUSDT', 0, 0, 0, 0, 0),
+      ]),
+    ]);
+    await vi.waitFor(() => expect(h.calls).toHaveLength(1));
+    const rows = h.calls[0][0];
+    expect(rows.map((r) => [r.id, r.base, r.quote])).toEqual([
+      ['BINANCE:SOLUSDT', 'SOL', 'USDT'],
+      ['BINANCE:ETHFDUSD', 'ETH', 'FDUSD'],
+      ['BINANCE:ETHBTC', 'ETH', 'BTC'],
+      ['BINANCE:USDTTRY', 'USDT', 'TRY'],
+    ]);
+    expect(rows[0]).toMatchObject({ change: 10, changePct: 10, range: 0.5 });
+  });
+
+  it('converts quote volume to dollars through the market itself', async () => {
+    const h = harness([
+      ok([
+        rest('BTCUSDT', 50_000, 50_000, 50_000, 50_000, 1e9),
+        rest('ETHBTC', 0.05, 0.05, 0.05, 0.05, 20),
+        rest('USDTTRY', 40, 40, 40, 40, 4e8),
+        rest('BTCTRY', 2e6, 2e6, 2e6, 2e6, 8e7),
+        rest('XYZABC', 1, 1, 1, 1, 100),
+      ]),
+    ]);
+    await vi.waitFor(() => expect(h.calls).toHaveLength(1));
+    const usd = new Map(h.calls[0][0].map((r) => [r.id, r.volumeUsd]));
+    expect(usd.get('BINANCE:ETHBTC')).toBe(1_000_000);
+    expect(usd.get('BINANCE:BTCTRY')).toBe(2_000_000);
+    expect(usd.get('BINANCE:BTCUSDT')).toBe(1e9);
+    expect(usd.get('BINANCE:XYZABC')).toBeNaN();
   });
 
   it('applies stream messages that beat the snapshot on top of it', async () => {

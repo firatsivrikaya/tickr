@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HyperliquidStream, parseCandle, parseQuote, perpCandles, quoteTicker } from './hyperliquid';
+import { HyperliquidStream, perpCandles, quoteTicker } from './hyperliquid';
 
 const raw = { t: 1792343460000, T: 1792343519999, s: 'xyz:XYZ100', i: '1m', o: '29027.0', c: '29022.0', h: '29027.5', l: '29021.0', v: '1.198', n: 22 };
 
@@ -35,15 +35,7 @@ class FakeSocket {
 const fakeStream = () => new HyperliquidStream('wss://test', (u) => new FakeSocket(u) as unknown as WebSocket);
 
 describe('Hyperliquid payloads', () => {
-  it('parse candles from their string fields', () => {
-    expect(parseCandle(raw)).toEqual({ time: 1792343460000, open: 29027, high: 29027.5, low: 29021, close: 29022, volume: 1.198 });
-  });
-
-  it('price quotes at the mid, or the mark when the book is empty, against the price a day ago', () => {
-    const ctx = { prevDayPx: '29112.0', markPx: '29024.0', midPx: '29025.0' };
-    expect(parseQuote('NDX', { ctx })).toEqual({ s: 'NDX', p: 29025, pc: 29112 });
-    expect(parseQuote('NDX', { ctx: { ...ctx, midPx: null } })).toEqual({ s: 'NDX', p: 29024, pc: 29112 });
-    expect(parseQuote('NDX', { ctx: { markPx: 'x' } })).toBeNull();
+  it('measure a quote against the price a day ago', () => {
     const t = quoteTicker('INDEX:NDX', { s: 'NDX', p: 29025, pc: 29112 });
     expect(t.change).toBe(-87);
     expect(t.changePct).toBeCloseTo((-87 / 29112) * 100, 12);
@@ -52,7 +44,7 @@ describe('Hyperliquid payloads', () => {
   it('asks for the window that holds the bars wanted and drops any newer than the end', async () => {
     const fetchFn = vi.fn(async () => new Response(JSON.stringify([raw, { ...raw, t: raw.t + 60_000 }])));
     const rows = await perpCandles('NDX', '1m', { endTime: raw.t + 30_000, limit: 3 }, fetchFn as unknown as typeof fetch);
-    expect(rows.map((r) => r.time)).toEqual([raw.t]);
+    expect(rows).toEqual([{ time: raw.t, open: 29027, high: 29027.5, low: 29021, close: 29022, volume: 1.198 }]);
     const body = JSON.parse((fetchFn.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
     expect(body).toEqual({
       type: 'candleSnapshot',
@@ -109,6 +101,19 @@ describe('HyperliquidStream', () => {
     stream.quotes('KS200', late);
     expect(late).toHaveBeenCalledWith({ s: 'KS200', p: 863.6, pc: 856.75 });
     expect(subs(ws)).toHaveLength(1);
+  });
+
+  it('prices quotes at the mid, or the mark when the book is empty, and skips ones without a price', () => {
+    const stream = fakeStream();
+    const quote = vi.fn();
+    stream.quotes('NDX', quote);
+    const ws = FakeSocket.all[0];
+    ws.open();
+    const ctx = { prevDayPx: '29112.0', markPx: '29024.0', midPx: '29025.0' };
+    ws.emit('activeAssetCtx', { coin: 'xyz:XYZ100', ctx });
+    ws.emit('activeAssetCtx', { coin: 'xyz:XYZ100', ctx: { ...ctx, midPx: null } });
+    ws.emit('activeAssetCtx', { coin: 'xyz:XYZ100', ctx: { markPx: 'x' } });
+    expect(quote.mock.calls).toEqual([[{ s: 'NDX', p: 29025, pc: 29112 }], [{ s: 'NDX', p: 29024, pc: 29112 }]]);
   });
 
   it('reconnects with backoff and restores its channels', () => {

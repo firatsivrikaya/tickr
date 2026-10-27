@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { inSession, mergeDelayed, mergeRecent, plainText, previousClose, sessionPart, toSession } from './alpaca.ts';
+import { AlpacaClient, inSession, mergeDelayed, mergeRecent, plainText, previousClose, sessionPart } from './alpaca.ts';
 import { allocate, pollInterval, type Listener } from './hub.ts';
 
+const alpaca = () =>
+  new AlpacaClient({ keyId: 'k', secret: 's', feed: 'iex', dataUrl: 'https://d.test', tradingUrl: 'https://t.test', streamUrl: '', streamLimit: 30 });
 const listener = (chart: string[], watch: string[]): Listener => ({ chart: new Set(chart), watch: new Set(watch), send: () => {} });
 
 describe('stream allocation', () => {
@@ -55,14 +57,15 @@ describe('previous close', () => {
 });
 
 describe('trading calendar', () => {
-  it('normalises Alpaca calendar days, including early closes', () => {
-    expect(toSession({ date: '2026-11-27', open: '09:30', close: '13:00', session_open: '0400', session_close: '1700' })).toEqual({
-      d: '2026-11-27',
-      pre: '04:00',
-      o: '09:30',
-      c: '13:00',
-      post: '17:00',
-    });
+  it('serves Alpaca calendar days, including early closes', async () => {
+    const day = { date: '2026-11-27', open: '09:30', close: '13:00', session_open: '0400', session_close: '1700' };
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify([day]))));
+    try {
+      const client = alpaca();
+      expect(await client.calendar(2026)).toEqual([{ d: '2026-11-27', pre: '04:00', o: '09:30', c: '13:00', post: '17:00' }]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 
@@ -113,7 +116,6 @@ describe('after-hours prices from the delayed full market', () => {
 
 describe('overnight prices from Blue Ocean', () => {
   it('labels a newer overnight trade, 15 minutes late, outside every session', async () => {
-    const { AlpacaClient } = await import('./alpaca.ts');
     const now = Date.parse('2026-10-20T06:00:00Z');
     const calendar = [{ date: '2026-10-19', open: '09:30', close: '16:00', session_open: '0400', session_close: '2000' }];
     const snaps: Record<string, unknown> = {
@@ -126,7 +128,7 @@ describe('overnight prices from Blue Ocean', () => {
       return new Response(JSON.stringify(u.pathname === '/v2/calendar' ? calendar : snaps[u.searchParams.get('feed')!]));
     }));
     try {
-      const client = new AlpacaClient({ keyId: 'k', secret: 's', feed: 'iex', dataUrl: 'https://d.test', tradingUrl: 'https://t.test', streamUrl: '', streamLimit: 30 });
+      const client = alpaca();
       await client.calendar(2026);
       const spent = { calls: 0 };
       const [q] = await client.quotes(['AAPL'], spent);
@@ -144,7 +146,6 @@ describe('overnight prices from Blue Ocean', () => {
 
 describe('dividends and splits', () => {
   it('reads every page of corporate actions, oldest first', async () => {
-    const { AlpacaClient } = await import('./alpaca.ts');
     const pages = [
       { corporate_actions: { cash_dividends: [{ ex_date: '2026-08-11', rate: 0.26, payable_date: '2026-08-14' }], forward_splits: [{ ex_date: '2020-08-31', old_rate: 1, new_rate: 4 }] }, next_page_token: 'p2' },
       { corporate_actions: { cash_dividends: [{ ex_date: '2026-05-12', rate: 0.26, special: true }], reverse_splits: [] }, next_page_token: null },
@@ -158,7 +159,7 @@ describe('dividends and splits', () => {
       return new Response(JSON.stringify(pages[urls.length - 1]));
     }));
     try {
-      const client = new AlpacaClient({ keyId: 'k', secret: 's', feed: 'iex', dataUrl: 'https://d.test', tradingUrl: 'https://t.test', streamUrl: '', streamLimit: 30 });
+      const client = alpaca();
       expect(await client.actions('AAPL')).toEqual({
         dividends: [
           { d: '2026-05-12', a: 0.26, pay: undefined, special: true },
@@ -175,7 +176,6 @@ describe('dividends and splits', () => {
   });
 
   it('leave out what a reused ticker\'s earlier security paid before this listing\'s first bar', async () => {
-    const { AlpacaClient } = await import('./alpaca.ts');
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       const body =
         new URL(url).pathname === '/v2/stocks/bars'
@@ -184,7 +184,7 @@ describe('dividends and splits', () => {
       return new Response(JSON.stringify(body));
     }));
     try {
-      const client = new AlpacaClient({ keyId: 'k', secret: 's', feed: 'iex', dataUrl: 'https://d.test', tradingUrl: 'https://t.test', streamUrl: '', streamLimit: 30 });
+      const client = alpaca();
       expect((await client.actions('SPCX')).dividends.map((d) => d.d)).toEqual(['2026-06-12']);
     } finally {
       vi.unstubAllGlobals();

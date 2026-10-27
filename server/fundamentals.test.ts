@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extract, quarters, series, trailing, type Fact, FundamentalsService } from './fundamentals.ts';
+import { extract, type Fact, FundamentalsService } from './fundamentals.ts';
 
 // A company with a fiscal year ending in late September, like Apple's.
 const revenue: Fact[] = [
@@ -11,17 +11,19 @@ const revenue: Fact[] = [
   { start: '2025-09-28', end: '2026-06-27', val: 345, filed: '2026-07-31', form: '10-Q' },
   { start: '2026-03-29', end: '2026-06-27', val: 115, filed: '2026-07-31', form: '10-Q' },
 ];
+const fromGaap = (gaap: Record<string, { units: Record<string, Fact[]> }>) =>
+  extract('NASDAQ:TEST', { facts: { 'us-gaap': gaap } }, { cik: '1' });
 
 describe('SEC figures', () => {
   it('adds the year-to-date since the annual report, less the same stretch a year earlier', () => {
-    expect(trailing(revenue)).toBe(400 + 345 - 300);
-    expect(trailing(revenue.slice(0, 1))).toBe(400);
+    expect(fromGaap({ Revenues: { units: { USD: revenue } } }).ttm.revenue).toBe(400 + 345 - 300);
+    expect(fromGaap({ Revenues: { units: { USD: revenue.slice(0, 1) } } }).ttm.revenue).toBe(400);
   });
 
   it('works out the fourth quarter from the year and its first nine months', () => {
-    const q = quarters(revenue);
-    expect(q.get('2025-09-27')).toBe(100);
-    expect(q.get('2026-06-27')).toBe(115);
+    const q = fromGaap({ Revenues: { units: { USD: revenue } } }).quarters;
+    expect(q.find((p) => p.end === '2025-09-27')?.revenue).toBe(100);
+    expect(q.find((p) => p.end === '2026-06-27')?.revenue).toBe(115);
   });
 
   it('keeps the latest filing of each period and the concept with the newest figures', () => {
@@ -36,7 +38,7 @@ describe('SEC figures', () => {
         },
       },
     };
-    expect(series(facts, ['RevenueFromContractWithCustomerExcludingAssessedTax', 'Revenues']).map((f) => f.val)).toEqual([400]);
+    expect(fromGaap(facts).years.map((y) => y.revenue)).toEqual([400]);
   });
 
   it('extracts what the panel shows, summing share classes', () => {

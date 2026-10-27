@@ -60,6 +60,7 @@ describe('index perp history', () => {
 
   it('declines background requests while the budget is busy', async () => {
     const { history } = fake();
+    expect(await history.candles(PERPS[11], '1h', { limit: 100, background: true })).toHaveLength(100);
     await Promise.all(Array.from({ length: 6 }, (_, i) => history.candles(PERPS[i], '1h', { limit: 5000 })));
     expect(history.candles(PERPS[10], '1h', { limit: 100, background: true })).toBeNull();
   });

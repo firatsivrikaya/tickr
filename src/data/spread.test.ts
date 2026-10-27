@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { combineSeries, SpreadFeed } from './spread';
+import { SpreadFeed } from './spread';
 import { evaluate, formatFormula, parseFormula, spreadId, spreadOf } from './spreadFormula';
 import { parseSymbol, type SymbolInfo } from './symbols';
 import type { Candle, DataFeed, Ticker } from './types';
@@ -34,26 +34,31 @@ describe('formulas', () => {
 });
 
 describe('formula bars', () => {
-  const ratio = parseFormula('A/B')!;
+  const history = (a: Candle[], b: Candle[]) =>
+    new SpreadFeed(() => ({
+      fetchCandles: async (s: string) => (s === 'NASDAQ:A' ? a : b),
+      subscribeCandles: () => () => {},
+    }));
+  const ratio = 'SPREAD:NASDAQ:A/BINANCE:BUSDT';
 
-  it('combines bars of the same period, skipping ones a leg lacks', () => {
+  it('combines bars of the same period, skipping ones a leg lacks', async () => {
     const a = [bar(0, 10, 12, 9, 11), bar(HOUR, 11, 11, 11, 11), bar(2 * HOUR, 11, 13, 10, 12)];
     const b = [bar(0, 5, 6, 4, 5), bar(2 * HOUR, 6, 6, 4, 4)];
-    expect(combineSeries(ratio, [a, b], '1h')).toEqual([
+    expect(await history(a, b).fetchCandles(ratio, '1h')).toEqual([
       { time: 0, open: 2, high: 9 / 4, low: 2, close: 11 / 5, volume: 0 },
       { time: 2 * HOUR, open: 11 / 6, high: 3, low: 11 / 6, close: 3, volume: 0 },
     ]);
   });
 
-  it('matches days stamped in different time zones', () => {
+  it('matches days stamped in different time zones', async () => {
     const day = Date.UTC(2026, 9, 19);
     const stock = [bar(day + 4 * HOUR, 100, 100, 100, 100)];
     const crypto = [bar(day, 50, 50, 50, 50)];
-    expect(combineSeries(ratio, [stock, crypto], '1d').map((c) => c.close)).toEqual([2]);
+    expect((await history(stock, crypto).fetchCandles(ratio, '1d')).map((c) => c.close)).toEqual([2]);
   });
 
-  it('drops bars the formula has no value for', () => {
-    expect(combineSeries(ratio, [[bar(0, 1, 1, 1, 1)], [bar(0, 0, 0, 0, 0)]], '1h')).toEqual([]);
+  it('drops bars the formula has no value for', async () => {
+    expect(await history([bar(0, 1, 1, 1, 1)], [bar(0, 0, 0, 0, 0)]).fetchCandles(ratio, '1h')).toEqual([]);
   });
 });
 
@@ -78,10 +83,6 @@ describe('the formula feed', () => {
   };
   const feed = new SpreadFeed(() => legs);
   const id = 'SPREAD:BINANCE:BTCUSDT/BINANCE:ETHUSDT';
-
-  it('fetches history from every leg', async () => {
-    expect((await feed.fetchCandles(id, '1h')).map((c) => c.close)).toEqual([10, 10]);
-  });
 
   it('streams a new bar when one leg trades in it, at the other leg’s last price', async () => {
     const out: Candle[] = [];

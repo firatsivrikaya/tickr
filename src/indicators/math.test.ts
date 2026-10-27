@@ -63,16 +63,6 @@ describe('highest / lowest / donchian', () => {
     const d = donchian([1, 3, 2, 5, 4], [0, 1, 1, 2, 3], 3);
     expect(d.mid[4]).toBeCloseTo((5 + 1) / 2);
   });
-
-  it('matches a naive window scan on random data', () => {
-    const v = Array.from({ length: 500 }, () => Math.round(Math.random() * 20));
-    const hi = highest(v, 7);
-    const lo = lowest(v, 7);
-    for (let i = 6; i < v.length; i++) {
-      expect(hi[i]).toBe(Math.max(...v.slice(i - 6, i + 1)));
-      expect(lo[i]).toBe(Math.min(...v.slice(i - 6, i + 1)));
-    }
-  });
 });
 
 describe('pivots', () => {

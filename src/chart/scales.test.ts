@@ -68,10 +68,10 @@ describe('ticks and precision', () => {
     expect(niceStep(0.05, 10)).toBeCloseTo(0.005);
   });
 
-  it('generates ticks inside the range', () => {
-    const { ticks } = priceTicks(101.3, 109.9, 500);
-    expect(ticks[0]).toBeGreaterThanOrEqual(101.3);
-    expect(ticks[ticks.length - 1]).toBeLessThanOrEqual(109.9);
+  it('labels about every 32 px on round steps inside the range', () => {
+    const { step, ticks } = priceTicks(101.3, 109.9, 500);
+    expect(step).toBe(0.5);
+    expect(ticks).toEqual(Array.from({ length: 17 }, (_, i) => 101.5 + i * 0.5));
   });
 
   it('sizes decimals by magnitude', () => {

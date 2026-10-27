@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { IndexFeed, scaleCandle } from './indexFeed';
+import { IndexFeed } from './indexFeed';
 import type { Candle, DataFeed, Ticker } from './types';
 
 const bar = (time: number, o: number, h: number, l: number, c: number, v = 1000): Candle => ({
@@ -32,20 +32,13 @@ function fakeFeed(candles: Candle[] = []) {
 }
 
 describe('ETF-based indices', () => {
-  it('scale prices by the design ratio and leave volume as traded', () => {
-    expect(scaleCandle(bar(1, 428.17, 429.5, 427.01, 429.12, 5_300_000), 100)).toEqual(
-      bar(1, 42817, 42950, 42701, 42912, 5_300_000),
-    );
-    expect(scaleCandle(bar(1, 245.6, 246.25, 244.9, 245.95), 10)).toEqual(bar(1, 2456, 2462.5, 2449, 2459.5));
-  });
-
-  it('load the ETF from the stocks feed and report in index points', async () => {
-    const stocks = fakeFeed([bar(1, 428.17, 429.5, 427.01, 429.12)]);
+  it('load the ETF from the stocks feed and report prices in index points, volume as traded', async () => {
+    const stocks = fakeFeed([bar(1, 428.17, 429.5, 427.01, 429.12, 5_300_000)]);
     const perps = fakeFeed();
     const feed = new IndexFeed(perps as DataFeed, stocks as DataFeed);
     const rows = await feed.fetchCandles('INDEX:DJI', '1d', { limit: 10, regularHours: true });
     expect(stocks.fetchCandles).toHaveBeenCalledWith('ARCA:DIA', '1d', { limit: 10, regularHours: true });
-    expect(rows[0].close).toBeCloseTo(42912, 6);
+    expect(rows).toEqual([bar(1, 42817, 42950, 42701, 42912, 5_300_000)]);
     expect(perps.fetchCandles).not.toHaveBeenCalled();
     expect(feed.exchangeZone('INDEX:DJI')).toBe('new-york');
     await feed.sessions('INDEX:DJI', 0, 1);
@@ -86,7 +79,6 @@ describe('perp-backed indices', () => {
     const perps = fakeFeed([bar(1, 29000, 29050, 28990, 29027)]);
     const feed = new IndexFeed(perps as DataFeed, fakeFeed() as DataFeed);
     expect(await feed.fetchCandles('INDEX:NDX', '1h')).toEqual([bar(1, 29000, 29050, 28990, 29027)]);
-    expect(perps.fetchCandles).toHaveBeenCalledWith('INDEX:NDX', '1h', undefined);
     expect(feed.exchangeZone('INDEX:NDX')).toBe('utc');
     await feed.sessions('INDEX:NDX', 0, 1);
     expect(perps.sessions).toHaveBeenCalledWith('INDEX:NDX', 0, 1);

@@ -100,13 +100,14 @@ describe('StudyAlerts', () => {
 
   it('drops streams no alert needs and rebuilds after a reconnect', async () => {
     const { feed, state, unsubscribe, engine } = await setup([alert()], [bar(0, 8), bar(1, 8), bar(2, 8)]);
-    expect(engine.streamCount).toBe(1);
+    const live = () => vi.mocked(feed.subscribeCandles).mock.calls.length - unsubscribe.mock.calls.length;
     state('closed');
     state('open');
-    await vi.waitFor(() => expect(feed.fetchCandles).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(feed.subscribeCandles).toHaveBeenCalledTimes(2));
+    expect(feed.fetchCandles).toHaveBeenCalledTimes(2);
+    expect(live()).toBe(1);
     engine.setAlerts([alert({ active: false })]);
-    expect(engine.streamCount).toBe(0);
-    expect(unsubscribe).toHaveBeenCalled();
+    expect(live()).toBe(0);
   });
 
   it("runs a script that reads another symbol on that symbol's bars, loaded and kept live alongside", async () => {
@@ -131,9 +132,9 @@ describe('StudyAlerts', () => {
   });
 
   it('shares one stream between alerts on the same symbol and interval', async () => {
-    const { feed, engine } = await setup([alert(), alert({ id: 'b' }, { params: { length: 3 }, label: 'SMA 3' })], [bar(0, 8), bar(1, 8), bar(2, 8)]);
-    expect(engine.streamCount).toBe(1);
+    const { feed } = await setup([alert(), alert({ id: 'b' }, { params: { length: 3 }, label: 'SMA 3' })], [bar(0, 8), bar(1, 8), bar(2, 8)]);
     expect(feed.fetchCandles).toHaveBeenCalledTimes(1);
+    expect(feed.subscribeCandles).toHaveBeenCalledTimes(1);
   });
 });
 

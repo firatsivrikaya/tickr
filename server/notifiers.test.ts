@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { AlertEvent } from '../shared/alerts.ts';
-import { createNotifiersApi, delivery, Notifiers, parseChannel, type Channel } from './notifiers.ts';
+import { createNotifiersApi, Notifiers, parseChannel, type Channel } from './notifiers.ts';
 
 const tempDir = () => mkdtempSync(join(tmpdir(), 'tickr-notify-'));
 const event: AlertEvent = { alertId: 'a1', symbol: 'NASDAQ:AAPL', text: 'AAPL crossing 200', price: 200.5, time: 1 };
@@ -27,18 +27,29 @@ describe('channels', () => {
     expect(() => parseChannel({ kind: 'pager' })).toThrow('Unknown');
   });
 
-  it('builds each service’s request, linking to the chart when tickr is public', () => {
-    const tg = delivery({ id: '1', kind: 'telegram', enabled: true, token: TOKEN, chatId: '42' }, event, 'https://t.example/?symbol=NASDAQ%3AAAPL');
-    expect(tg.url).toBe(`https://api.telegram.org/bot${TOKEN}/sendMessage`);
-    expect(JSON.parse(tg.init.body as string)).toMatchObject({ chat_id: '42', text: 'AAPL crossing 200\nPrice 200.50\nhttps://t.example/?symbol=NASDAQ%3AAAPL' });
+  it('sends each service its request, linking to the chart when tickr is public', async () => {
+    const sent = new Map<string, RequestInit>();
+    const send = (async (url: string, init: RequestInit) => {
+      sent.set(url, init);
+      return new Response('', { status: 200 });
+    }) as typeof fetch;
+    const linked = new Notifiers(tempDir(), 'https://t.example/', send, []);
+    await linked.add({ kind: 'telegram', enabled: true, token: TOKEN, chatId: '42' });
+    await linked.notify(event);
+    const tg = sent.get(`https://api.telegram.org/bot${TOKEN}/sendMessage`)!;
+    expect(JSON.parse(tg.body as string)).toMatchObject({
+      chat_id: '42',
+      text: 'AAPL crossing 200\nPrice 200.50\nhttps://t.example/?symbol=NASDAQ%3AAAPL',
+    });
 
-    const ntfy = delivery({ id: '2', kind: 'ntfy', enabled: true, url: 'https://ntfy.sh', topic: 't', token: 'tk' }, { ...event, message: 'Breakout' }, null);
-    expect(ntfy.url).toBe('https://ntfy.sh/t');
-    expect(ntfy.init.body).toBe('Breakout');
-    expect(ntfy.init.headers).toMatchObject({ Title: 'AAPL crossing 200', Authorization: 'Bearer tk' });
-
-    const hook = delivery({ id: '3', kind: 'webhook', enabled: true, url: 'https://h.example/x' }, event, null);
-    expect(JSON.parse(hook.init.body as string)).toEqual({ type: 'alert', ...event });
+    const plain = new Notifiers(tempDir(), null, send, []);
+    await plain.add({ kind: 'ntfy', enabled: true, url: 'https://ntfy.sh', topic: 't', token: 'tk' });
+    await plain.add({ kind: 'webhook', enabled: true, url: 'https://h.example/x' });
+    await plain.notify({ ...event, message: 'Breakout' });
+    const ntfy = sent.get('https://ntfy.sh/t')!;
+    expect(ntfy.body).toBe('Breakout');
+    expect(ntfy.headers).toMatchObject({ Title: 'AAPL crossing 200', Authorization: 'Bearer tk' });
+    expect(JSON.parse(sent.get('https://h.example/x')!.body as string)).toEqual({ type: 'alert', ...event, message: 'Breakout' });
   });
 });
 

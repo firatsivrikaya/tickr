@@ -1,14 +1,14 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NEW_YORK_CALENDAR } from './intervals';
 import { ResamplingFeed } from './resample';
 import { newYorkTime } from './sessions';
 import type { Candle, DataFeed, TradingSession } from './types';
 
 const MIN = 60_000;
-const day = (d: string): TradingSession => ({
+const day = (d: string, close = '16:00'): TradingSession => ({
   preOpen: newYorkTime(d, '04:00'),
   open: newYorkTime(d, '09:30'),
-  close: newYorkTime(d, '16:00'),
+  close: newYorkTime(d, close),
   postClose: newYorkTime(d, '20:00'),
 });
 const SESSIONS = [day('2026-10-15'), day('2026-10-16')];
@@ -21,13 +21,13 @@ const HISTORY: Candle[] = SESSIONS.flatMap((s) =>
   }),
 );
 
-function fakeStocks() {
+function fakeStocks(sessions = SESSIONS, history = HISTORY) {
   let push: (c: Candle) => void = () => {};
   const inner: DataFeed = {
     fetchCandles: vi.fn(async (_s, _iv, opts: { endTime?: number; limit?: number } = {}) =>
-      HISTORY.filter((c) => opts.endTime === undefined || c.time <= opts.endTime).slice(-(opts.limit ?? 1000)),
+      history.filter((c) => opts.endTime === undefined || c.time <= opts.endTime).slice(-(opts.limit ?? 1000)),
     ),
-    sessions: async (_s, from, to) => SESSIONS.filter((s) => s.postClose >= from && s.preOpen <= to),
+    sessions: async (_s, from, to) => sessions.filter((s) => s.postClose >= from && s.preOpen <= to),
     subscribeCandles: vi.fn((_s, _iv, onCandle) => {
       push = onCandle;
       return () => {};
@@ -45,6 +45,13 @@ function fakeStocks() {
 }
 
 describe('regular-hours bars', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: newYorkTime('2026-10-16', '15:45') });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('builds 1h bars from 09:30 out of 30m bars, ending each session with a short bar', async () => {
     const { feed, inner } = fakeStocks();
     const bars = await feed.fetchCandles('NASDAQ:X', '1h', { regularHours: true });
@@ -59,10 +66,45 @@ describe('regular-hours bars', () => {
     expect(bars[0].volume).toBe(2);
   });
 
+  it.each([
+    ['2h', '30m'],
+    ['45m', '15m'],
+    ['7m', '1m'],
+  ])('builds %s bars from %s bars, the largest that tile from the 09:30 open', async (interval, base) => {
+    const { feed, inner } = fakeStocks();
+    await feed.fetchCandles('NASDAQ:X', interval, { regularHours: true });
+    expect(new Set(vi.mocked(inner.fetchCandles).mock.calls.map((c) => c[1]))).toEqual(new Set([base]));
+  });
+
+  it('rejects regular-hours bars nothing tiles from the open', async () => {
+    const { feed } = fakeStocks();
+    await expect(feed.fetchCandles('NASDAQ:X', '30s', { regularHours: true })).rejects.toMatchObject({
+      kind: 'not-found',
+    });
+  });
+
+  it('ends an early-close session at the early close', async () => {
+    vi.setSystemTime(newYorkTime('2026-11-27', '13:30'));
+    const base = ['12:00', '12:30', '13:00'].map((t, i) => ({
+      time: newYorkTime('2026-11-27', t),
+      open: i,
+      high: i,
+      low: i,
+      close: i,
+      volume: 1,
+    }));
+    const { feed } = fakeStocks([day('2026-11-25'), day('2026-11-27', '13:00')], base);
+    const bars = await feed.fetchCandles('NASDAQ:X', '1h', { regularHours: true });
+    expect(bars).toEqual([
+      { time: newYorkTime('2026-11-27', '11:30'), open: 0, high: 0, low: 0, close: 0, volume: 1 },
+      { time: newYorkTime('2026-11-27', '12:30'), open: 1, high: 1, low: 1, close: 1, volume: 1 },
+    ]);
+  });
+
   it('leaves extended-hours bars in place when regular hours are not asked for', async () => {
     const { feed, inner } = fakeStocks();
-    await feed.fetchCandles('NASDAQ:X', '1h');
-    expect(inner.fetchCandles).toHaveBeenCalledWith('NASDAQ:X', '1h', { endTime: undefined, limit: undefined });
+    expect(await feed.fetchCandles('NASDAQ:X', '1h')).toEqual(HISTORY);
+    expect(inner.fetchCandles).toHaveBeenCalledWith('NASDAQ:X', '1h', expect.anything());
   });
 
   it('folds live base bars into the session bar and ignores after-hours trading', async () => {

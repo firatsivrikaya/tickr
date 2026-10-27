@@ -1,131 +1,71 @@
 import { describe, expect, it } from 'vitest';
-import { lex, PineSyntaxError } from './lexer.ts';
-import { parse } from './parser.ts';
+import { seriesOf } from '../indicators/registry.ts';
+import { closes, errorsOf, script, series } from './testkit.ts';
 
-const kinds = (source: string) =>
-  lex(source)
-    .tokens.filter((t) => t.kind !== 'eof')
-    .map((t) => (t.kind === 'newline' || t.kind === 'indent' || t.kind === 'dedent' ? t.kind : t.text));
+const V5 = '//@version=5\nindicator("t")\n';
+const bars = closes([1, 2, 3]);
+const first = (body: string) => series(V5 + body, bars).map((s) => s[0]);
+const position = (source: string) => errorsOf(source).map((e) => [e.line, e.column]);
 
-const syntaxError = (source: string) => {
-  try {
-    parse(source);
-  } catch (e) {
-    if (e instanceof PineSyntaxError) {
-      return { line: e.line, column: e.column, message: e.message };
-    }
-    throw e;
-  }
-  throw new Error('expected a syntax error');
-};
-
-describe('lexer', () => {
-  it('reads numbers, strings, colours, operators and comments', () => {
-    const { tokens, comments } = lex('x = 1.5e2 + .5 // note\ny := "a\\"b" + \'c\'\nc = #FF00aa80');
-    expect(tokens.filter((t) => t.kind === 'num').map((t) => [t.value, t.isInt])).toEqual([
-      [150, false],
-      [0.5, false],
-    ]);
-    expect(tokens.filter((t) => t.kind === 'str').map((t) => t.text)).toEqual(['a"b', 'c']);
-    expect(tokens.find((t) => t.kind === 'color')?.text).toBe('#ff00aa80');
-    expect(tokens.find((t) => t.text === ':=')?.kind).toBe('op');
-    expect(comments).toEqual([' note']);
+describe('reading source', () => {
+  it('reads numbers, strings with escapes, colours and trailing comments', () => {
+    expect(first('plot(1.5e2 + .5) // note')).toEqual([150.5]);
+    expect(first('plot(str.length("a\\"b" + \'c\'))')).toEqual([4]);
+    expect(seriesOf(script(V5 + 'plot(close, color = #FF00aa80)').def('c'), {})[0].color).toBe('#ff00aa80');
   });
 
   it('reads a triple-quoted string over several lines as one, keeping later line numbers', () => {
-    const { tokens } = lex("t = '''one,\n     two\\nthree'''\nx = 1");
-    expect(tokens.find((t) => t.kind === 'str')?.text).toBe('one,two\nthree');
-    expect(tokens.find((t) => t.text === 'x')?.pos.line).toBe(3);
-  });
-
-  it('takes the version from the annotation and, like TradingView, defaults to 1', () => {
-    expect(lex('//@version=6\nx = 1').version).toBe(6);
-    expect(lex('x = 1').version).toBe(1);
-  });
-
-  it('turns indentation into blocks', () => {
-    expect(kinds('if a\n    b\nc')).toEqual(['if', 'a', 'newline', 'indent', 'b', 'newline', 'dedent', 'c', 'newline']);
+    expect(first("t = '''one,\n     two\\nthree'''\nplot(str.length(t))")).toEqual(['one,two\nthree'.length]);
+    expect(position(`${V5}t = '''one,\n     two'''\nx = foo`)).toEqual([[5, 5]]);
   });
 
   it('joins wrapped lines', () => {
-    expect(kinds('x = a +\n  b')).toEqual(['x', '=', 'a', '+', 'b', 'newline']);
-    expect(kinds('x = f(a,\n b)')).toEqual(['x', '=', 'f', '(', 'a', ',', 'b', ')', 'newline']);
-    expect(kinds('x = a\n     and b')).toEqual(['x', '=', 'a', 'and', 'b', 'newline']);
-    expect(kinds('x = cond\n  ? 1\n  : 2')).toEqual(['x', '=', 'cond', '?', '1', ':', '2', 'newline']);
+    expect(first('x = close +\n  10\nplot(x)')).toEqual([11]);
+    expect(first('x = math.max(close,\n 10)\nplot(x)')).toEqual([10]);
+    expect(first('x = close > 0\n     and close < 0\nplot(x ? 1 : 0)')).toEqual([0]);
+    expect(first('x = close > 0\n  ? 1\n  : 2\nplot(x)')).toEqual([1]);
   });
 
-  it('reports positions of bad characters', () => {
-    expect(() => lex('x = 1\ny = @')).toThrowError(PineSyntaxError);
-    try {
-      lex('x = 1\ny = @');
-    } catch (e) {
-      expect([(e as PineSyntaxError).line, (e as PineSyntaxError).column]).toEqual([2, 5]);
-    }
+  it('respects operator precedence', () => {
+    expect(first('plot(2 + 3 * 4)')).toEqual([14]);
+    expect(first('plot(10 - 4 - 3)')).toEqual([3]);
+    expect(first('plot(true or false and false ? 1 : 0)')).toEqual([1]);
+    expect(first('plot(not false and false ? 1 : 0)')).toEqual([0]);
+    expect(first('plot(1 + 2 > 2 ? 1 : 0)')).toEqual([1]);
+    expect(first('plot(close > 0 ? 1 : 2 + 10)')).toEqual([1]);
+  });
+
+  it('runs typed arrays, default parameters and stepped loops', () => {
+    const [total, avg] = series(
+      `${V5}var float total = 0.0
+float[] xs = array.new<float>()
+xs.push(close)
+add(x, y = 1) => x + y
+avg(src, n) =>
+    acc = 0.0
+    for i = 0 to n - 1 by 1
+        acc += src[i]
+    acc / n
+total += add(close) + add(xs.size(), 0)
+plot(total)
+plot(avg(close, 2))`,
+      bars,
+    );
+    expect(total).toEqual([3, 7, 12]);
+    expect(avg).toEqual([NaN, 1.5, 2.5]);
   });
 });
 
-describe('parser', () => {
-  it('respects operator precedence', () => {
-    const [stmt] = parse('x = 1 + 2 * 3 > 4 and not y or z ? a : b').body;
-    expect(stmt.kind).toBe('decl');
-    if (stmt.kind !== 'decl') {
-      return;
-    }
-    const e = stmt.value;
-    expect(e.kind).toBe('ternary');
-    if (e.kind !== 'ternary') {
-      return;
-    }
-    expect(e.cond.kind === 'binary' && e.cond.op).toBe('or');
+describe('syntax errors', () => {
+  it('report the line and column of bad characters and malformed code', () => {
+    expect(position('x = 1\ny = @')).toEqual([[2, 5]]);
+    expect(position(`${V5}x = (1 + 2\ny = 3`)[0][0]).toBe(4);
+    expect(position(`${V5}x = 1\ny = * 2`)).toEqual([[4, 5]]);
+    expect(position(`${V5}x = 1\n        y = 2`)[0][0]).toBe(4);
   });
 
-  it('parses declarations, functions and control flow', () => {
-    const { body } = parse(`//@version=5
-var float total = 0.0
-float[] xs = array.new<float>()
-[a, b] = f(1, len=2)
-total += a
-add(x, y = 1) => x + y
-avg(src, n) =>
-    s = 0.0
-    for i = 0 to n - 1 by 1
-        s += src[i]
-    s / n
-label = switch mode
-    "a" => 1
-    "b" => 2
-    => 3
-for [i, v] in xs
-    if v > 0
-        continue
-    else if v < -5
-        break
-while total > 10
-    total -= 1
-`);
-    expect(body.map((s) => s.kind)).toEqual(['decl', 'decl', 'tupledecl', 'assign', 'func', 'func', 'decl', 'expr', 'expr']);
-    const first = body[0];
-    expect(first.kind === 'decl' && [first.mode, first.type]).toEqual(['var', 'float']);
-    const fn = body[4];
-    expect(fn.kind === 'func' && fn.params.map((p) => [p.name, p.fallback?.kind ?? null])).toEqual([
-      ['x', null],
-      ['y', 'num'],
-    ]);
-  });
-
-  it('parses if as an expression', () => {
-    const [stmt] = parse('x = if a\n    1\nelse\n    2').body;
-    expect(stmt.kind === 'decl' && stmt.value.kind).toBe('if');
-  });
-
-  it('reports syntax errors with line and column', () => {
-    expect(syntaxError('x = (1 + 2\ny = 3')).toMatchObject({ line: 2 });
-    expect(syntaxError('x = 1\ny = * 2')).toMatchObject({ line: 2, column: 5 });
-    expect(syntaxError('x = 1\n        y = 2')).toMatchObject({ line: 2 });
-  });
-
-  it('rejects malformed declarations', () => {
-    expect(syntaxError('//@version=5\nimport lib as x')).toMatchObject({ line: 2, column: 12 });
-    expect(syntaxError('//@version=5\ntype Point\nfloat x = 1')).toMatchObject({ line: 3, column: 1 });
+  it('reject malformed declarations', () => {
+    expect(position('//@version=5\nimport lib as x')).toEqual([[2, 12]]);
+    expect(position('//@version=5\ntype Point\nfloat x = 1')).toEqual([[3, 1]]);
   });
 });

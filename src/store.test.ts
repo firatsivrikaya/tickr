@@ -42,8 +42,9 @@ describe('saved layouts', () => {
 
   it('survives a save and reload', () => {
     storage.set('tickr:layouts:v1', JSON.stringify([{ id: 'c', name: 'C', layout: '4', panes: [{}] }]));
-    saveLayouts(loadLayouts());
-    expect(loadLayouts()[0].panes).toHaveLength(4);
+    const edited = { ...loadLayouts()[0], name: 'Renamed', activePane: 2, syncSymbol: true };
+    saveLayouts([edited]);
+    expect(loadLayouts()).toEqual([edited]);
   });
 
   it('returns nothing when storage is unreadable', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { dxy, EcbRates, parseRates, seriesBars } from './ecb.ts';
+import { EcbRates } from './ecb.ts';
 import { zipOf } from './zipFixture.ts';
 
 const day = (d: string) => Date.parse(`${d}T00:00:00Z`);
@@ -10,16 +10,18 @@ const CSV =
   '2024-01-02,1.0956,155.68,1.9558,0.86645,11.1545,0.9305,1.4565,1438.78,\n' +
   '1999-01-04,1.1789,133.73,N/A,0.7111,9.4696,1.6168,1.8004,N/A,\n';
 
+const rates = () => new EcbRates((async () => new Response(new Uint8Array(zipOf({ 'eurofxref-hist.csv': CSV })))) as unknown as typeof fetch);
+
 describe('ECB rates', () => {
-  it("builds the dollar index with ICE's formula", () => {
-    const [, jan2] = parseRates(CSV);
-    expect(dxy(jan2.rates)).toBeCloseTo(102.1, 1);
+  it("builds the dollar index with ICE's formula", async () => {
+    const bars = await rates().bars('DXY');
+    expect(bars.find((b) => b.t === day('2024-01-02'))!.c).toBeCloseTo(102.1, 1);
   });
 
-  it('gives each series oldest first, skipping days a currency was missing', () => {
-    const days = parseRates(CSV);
-    expect(days.map((d) => d.t)).toEqual([day('1999-01-04'), day('2024-01-02'), day('2024-01-03')]);
-    const won = seriesBars(days, 'USDKRW');
+  it('gives each series oldest first, skipping days a currency was missing', async () => {
+    const ecb = rates();
+    expect((await ecb.bars('DXY')).map((b) => b.t)).toEqual([day('1999-01-04'), day('2024-01-02'), day('2024-01-03')]);
+    const won = await ecb.bars('USDKRW');
     expect(won.map((b) => b.t)).toEqual([day('2024-01-02'), day('2024-01-03')]);
     expect(won[0].c).toBeCloseTo(1438.78 / 1.0956);
     expect(won[1]).toMatchObject({ o: won[0].c, c: 1432.28 / 1.0919 });

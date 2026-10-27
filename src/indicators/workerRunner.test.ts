@@ -20,12 +20,18 @@ function bars(n: number): Candle[] {
 }
 
 // The worker, run in this thread: every message is answered at once, after a structured clone like postMessage.
-function syncChannel(host = new ScriptHost()): ScriptChannel & { held: StudyOutput[]; hold: boolean } {
+function syncChannel(host = new ScriptHost()): ScriptChannel & { hold: boolean; release(): void } {
   const listeners = new Map<number, (o: StudyOutput) => void>();
+  const held: StudyOutput[] = [];
   let next = 0;
   const channel = {
-    held: [] as StudyOutput[],
     hold: false,
+    release: () => {
+      for (let out = held.shift(); out; out = held.shift()) {
+        listeners.get(out.key)?.(structuredClone(out));
+      }
+      channel.hold = false;
+    },
     key: () => ++next,
     post: (msg: Parameters<ScriptChannel['post']>[0]) => {
       const out = host.handle(structuredClone(msg));
@@ -33,7 +39,7 @@ function syncChannel(host = new ScriptHost()): ScriptChannel & { held: StudyOutp
         return;
       }
       if (channel.hold) {
-        channel.held.push(out);
+        held.push(out);
       } else {
         listeners.get(out.key)?.(structuredClone(out));
       }
@@ -168,7 +174,7 @@ describe('scripts in a worker', () => {
     expect(local.series[1].values.slice(-2)).toEqual([4, 3]);
   });
 
-  it('keeps only the newest tick while the worker is busy, and ignores answers from before a restart', () => {
+  it('keeps only the newest tick while the worker is busy', () => {
     const script = BUNDLED_SCRIPTS.find((s) => s.id === 'supertrend')!;
     const compiled = compile(script.source);
     if (!compiled.ok) {
@@ -176,25 +182,27 @@ describe('scripts in a worker', () => {
     }
     const def = { ...compiled.script.def('script:supertrend'), source: script.source };
     const channel = syncChannel();
-    const posted: string[] = [];
+    const tips: number[] = [];
     const post = channel.post;
     channel.post = (msg) => {
-      posted.push(msg.type);
+      if (msg.type === 'tip') {
+        tips.push(msg.bar[0]);
+      }
       post(msg);
     };
     const all = bars(120);
-    let updates = 0;
-    const remote = new WorkerRunner(def, defaultParams(def), ctx, () => updates++, channel);
+    const remote = new WorkerRunner(def, defaultParams(def), ctx, () => {}, channel);
     remote.begin(all.slice(0, 100));
     channel.hold = true;
     remote.tip(all[100]);
     remote.tip(all[101]);
     remote.tip(all[102]);
-    expect(posted.filter((t) => t === 'tip')).toHaveLength(1);
-    channel.hold = false;
-    const [answer] = channel.held.splice(0);
-    (remote as unknown as { receive(o: StudyOutput): void }).receive(answer);
-    expect(posted.filter((t) => t === 'tip')).toHaveLength(2);
-    expect(updates).toBeGreaterThan(1);
+    expect(tips).toEqual([all[100].time]);
+    channel.release();
+    expect(tips).toEqual([all[100].time, all[102].time]);
+    const local = new StudyRunner(def, defaultParams(def), ctx);
+    local.reset(all.slice(0, 100));
+    local.tip(all[102]);
+    local.series.forEach((s, k) => expect(remote.series[k].values, s.label).toEqual(s.values));
   });
 });
