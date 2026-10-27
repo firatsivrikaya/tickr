@@ -1,10 +1,18 @@
-import { isAlert, type Alert } from '../shared/alerts.ts';
+import { isAlert, type Alert, type AlertChange } from '../shared/alerts.ts';
 import { MAX_SCRIPT_LENGTH } from '../shared/scripts.ts';
 import type { AlertService } from './alertService.ts';
 import { HttpError, openEventStream, readJson, sendError, sendJson, type Handler } from './http.ts';
 import { isSubscription, type PushService } from './push.ts';
 
 const MAX_ALERTS = 10_000;
+
+function parseChange(body: unknown): AlertChange {
+  const { set, remove } = (body ?? {}) as Partial<AlertChange>;
+  if (!Array.isArray(remove) || remove.length > MAX_ALERTS || !remove.every((id) => typeof id === 'string')) {
+    throw new HttpError(400, 'Invalid alerts');
+  }
+  return { set: parseAlerts(set), remove };
+}
 
 function parseAlerts(body: unknown): Alert[] {
   if (!Array.isArray(body) || body.length > MAX_ALERTS || !body.every(isAlert)) {
@@ -66,8 +74,8 @@ export function createAlertsApi(service: AlertService, push: PushService): Handl
       switch (route) {
         case 'GET /api/alerts':
           return sendJson(res, 200, service.snapshot());
-        case 'PUT /api/alerts': {
-          const alerts = service.replace(parseAlerts(await readJson(req)));
+        case 'PATCH /api/alerts': {
+          const alerts = service.change(parseChange(await readJson(req)));
           return sendJson(res, 200, { alerts, missingScripts: service.missingScripts() });
         }
         case 'DELETE /api/alerts/log':

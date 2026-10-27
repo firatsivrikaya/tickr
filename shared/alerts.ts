@@ -39,6 +39,13 @@ export interface Alert {
   study?: AlertStudy;
 }
 
+// What a tab changed: the alerts it created or edited, and the ids it deleted. The server keeps every other alert as
+// it has it, so a tab that missed a firing can't turn that alert back on by saving another one.
+export interface AlertChange {
+  set: Alert[];
+  remove: string[];
+}
+
 export interface AlertStudy {
   id: string;
   params: Record<string, number>;

@@ -5,6 +5,7 @@ import {
   TradingClocks,
   fireAlert,
   type Alert,
+  type AlertChange,
   type AlertEvent,
   type SessionLoader,
 } from '../shared/alerts.ts';
@@ -118,6 +119,14 @@ export class AlertService {
 
   latest() {
     return this.log[0] ?? null;
+  }
+
+  change({ set, remove }: AlertChange) {
+    const edited = new Map(set.map((a) => [a.id, a]));
+    const gone = new Set(remove);
+    const kept = this.alerts.filter((a) => !gone.has(a.id)).map((a) => edited.get(a.id) ?? a);
+    const known = new Set(this.alerts.map((a) => a.id));
+    return this.replace([...kept, ...set.filter((a) => !known.has(a.id))]);
   }
 
   replace(next: Alert[]) {

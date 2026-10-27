@@ -6,6 +6,7 @@ import {
   alertLevel,
   fireAlert,
   type Alert,
+  type AlertChange,
   type AlertEvent,
 } from './alerts';
 import { formatPrice, pricePrecision } from './chart/format';
@@ -39,12 +40,18 @@ interface Snapshot {
 
 const format = (p: number) => formatPrice(p, pricePrecision(p));
 
-async function putJson(url: string, body: unknown) {
-  const res = await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+async function sendJson(method: string, url: string, body: unknown) {
+  const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   if (!res.ok) {
     throw new Error(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? `HTTP ${res.status}`);
   }
   return res;
+}
+
+function changeOf(before: Alert[], next: Alert[]): AlertChange {
+  const old = new Map(before.map((a) => [a.id, a]));
+  const kept = new Set(next.map((a) => a.id));
+  return { set: next.filter((a) => old.get(a.id) !== a), remove: before.filter((a) => !kept.has(a.id)).map((a) => a.id) };
 }
 
 function base64UrlToBytes(value: string) {
@@ -123,7 +130,11 @@ export class AlertSync {
         ...snapshot.alerts.flatMap((a) => (carry.has(a.id) ? (mine.get(a.id) ?? []) : a)),
         ...this.alerts.filter((a) => carry.has(a.id) && !server.has(a.id)),
       ];
-      if (await this.push(merged)) {
+      const change = {
+        set: this.alerts.filter((a) => carry.has(a.id)),
+        remove: [...carry].filter((id) => !mine.has(id) && server.has(id)),
+      };
+      if (await this.push(change)) {
         alerts = merged;
       }
     }
@@ -146,20 +157,15 @@ export class AlertSync {
   }
 
   set(next: Alert[]) {
+    const change = changeOf(this.alerts, next);
     if (this.mode === 'local') {
-      const before = new Map(this.alerts.map((a) => [a.id, a]));
-      for (const a of next) {
-        if (before.get(a.id) !== a) {
-          this.touched.add(a.id);
-        }
-        before.delete(a.id);
-      }
-      before.forEach((_, id) => this.touched.add(id));
+      change.set.forEach((a) => this.touched.add(a.id));
+      change.remove.forEach((id) => this.touched.add(id));
     }
     this.alerts = next;
     this.changed();
     if (this.mode === 'server') {
-      void this.push(next);
+      void this.push(change);
     } else {
       this.watchLocally();
     }
@@ -198,9 +204,9 @@ export class AlertSync {
     }
   }
 
-  private async push(alerts: Alert[]) {
+  private async push(change: AlertChange) {
     try {
-      const res = await putJson(API, alerts);
+      const res = await sendJson('PATCH', API, change);
       const { missingScripts = [] } = (await res.json()) as { missingScripts?: string[] };
       await this.uploadScripts(missingScripts);
       return true;
@@ -218,7 +224,7 @@ export class AlertSync {
         this.handlers.onError("A script alert can't run: that version of its script is no longer in this browser. Recreate the alert.");
         continue;
       }
-      await putJson(`/api/scripts/${hash}`, { source });
+      await sendJson('PUT', `/api/scripts/${hash}`, { source });
     }
   }
 

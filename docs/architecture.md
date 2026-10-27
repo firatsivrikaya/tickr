@@ -128,9 +128,10 @@ evaluating and pushes the alerts it created, changed, fired or deleted meanwhile
 those and keeping the rest (`useServer` in `alertSync.ts`). Double evaluation is limited to the retry interval
 after the server comes back.
 
-**Alert writes** are whole-set replacement (`PUT /api/alerts`, validated, capped at 10,000), last writer wins. Every
-change is broadcast to all tabs, so concurrent edits from two tabs converge to the last one; there is no merge. That
-fits the single-user model.
+**Alert writes** carry only what a tab changed (`PATCH /api/alerts` with `{ set, remove }`, validated, capped at
+10,000): the alerts it created or edited and the ids it deleted. The server keeps every other alert as it has it, so a
+tab that missed a firing can't turn that alert back on by saving another, nor drop one another device added. Two tabs
+editing the same alert converge to the last edit. Every change is broadcast to all tabs.
 
 **Persistence** (`server/jsonFile.ts`): each file is rewritten in full, via temp file + `rename` (atomic on POSIX),
 with writes serialised per file. The temp file is fsynced before the rename and the directory after it (~2 ms a write
@@ -233,7 +234,7 @@ source to the server keyed by content hash, so the server runs byte-identical co
 
 ### An alert
 
-1. The tab saves the set to `/api/alerts`; the server is now the only evaluator.
+1. The tab saves its changes to `/api/alerts`; the server is now the only evaluator.
 2. The server subscribes to the alerted symbols (stock hub, Binance, Hyperliquid).
 3. It evaluates `shared/alerts.ts` rules: price, drawn lines, indicators, scripts, watchlist rules.
 4. It records the firing, sends Web Push and webhooks, and broadcasts over SSE to open tabs.
