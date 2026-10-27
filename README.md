@@ -110,7 +110,7 @@ On Alpaca's free plan, the 30 most important symbols stream tick-by-tick: the ch
 
 ## Alerts
 
-Alerts run on tickr's server, so they keep firing with the browser closed. Allow notifications when you create your first alert: the browser then receives a push notification for every fired alert, and clicking it opens that symbol's chart. The server must stay running (`npm run dev` or `npm start`). Alerts, the triggered log and push keys are stored in `data/` (set `TICKR_DATA_DIR` to move it). Some push services want a real contact address in `TICKR_PUSH_CONTACT` (e.g. `mailto:you@example.com`).
+Alerts run on tickr's server, so they keep firing with the browser closed. Allow notifications when you create your first alert: the browser then receives a push notification for every fired alert, and clicking it opens that symbol's chart. The server must stay running (`npm run dev` or `npm start`). Alerts, the triggered log and push keys are stored in `data/` (set `TICKR_DATA_DIR` to move it). Some push services want a real contact address in `TICKR_PUSH_CONTACT` (e.g. `mailto:you@example.com`). An alert can be given an **Expires** time: from then on it no longer fires and shows as **Expired**; resuming it runs it again without one.
 
 **Watchlist alerts** watch a whole list: pick **Alert on this list…** in a watchlist's ⋯ menu, build a rule as in the screener (any built-in indicator, above, below or crossing a value, the price or another of its lines) and choose a timeframe. The server checks every symbol in the list on each closed bar and fires for those where the rule has just started to hold, into the same log and notifications as other alerts. The alert follows the list as symbols are added or removed.
 

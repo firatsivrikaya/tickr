@@ -13,6 +13,12 @@ import { formatPrice, pricePrecision } from '../chart/format';
 import { intervalName } from '../data/intervals';
 import { tickerOf } from '../data/symbols';
 
+const localInput = (t: number) => {
+  const d = new Date(t);
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`;
+};
+
 export class AlertDialog {
   private readonly form: HTMLFormElement;
   private resolve: ((alert: Alert | null) => void) | null = null;
@@ -44,6 +50,14 @@ export class AlertDialog {
         this.field<HTMLInputElement>('price').focus();
         return;
       }
+      const until = this.field<HTMLInputElement>('expires');
+      // datetime-local reads as local time; valueAsNumber would read it as UTC.
+      const expires = until.value ? new Date(until.value).getTime() : undefined;
+      if (expires !== undefined && !(expires > Date.now())) {
+        until.setCustomValidity('Pick a time in the future, or leave it empty.');
+        until.reportValidity();
+        return;
+      }
       const base = this.editing ?? { id: newId(), symbol: this.symbol, created: Date.now(), active: true };
       this.finish({
         ...base,
@@ -53,6 +67,7 @@ export class AlertDialog {
         message: this.field<HTMLInputElement>('message').value.trim() || undefined,
         active: true,
         fired: undefined,
+        expires,
         line: line ?? undefined,
         study,
       });
@@ -60,6 +75,7 @@ export class AlertDialog {
     this.field<HTMLSelectElement>('subject').addEventListener('change', () => this.fillTargets());
     this.field<HTMLSelectElement>('signal').addEventListener('change', () => this.suggestMessage());
     this.field<HTMLSelectElement>('target').addEventListener('change', () => this.showValue());
+    this.field<HTMLInputElement>('expires').addEventListener('input', (e) => (e.target as HTMLInputElement).setCustomValidity(''));
     dialog.querySelector('[data-cancel]')!.addEventListener('click', () => this.finish(null));
     dialog.addEventListener('cancel', (e) => {
       e.preventDefault();
@@ -119,6 +135,9 @@ export class AlertDialog {
       priceInput.value = String(existing?.price ?? Number(price.toFixed(pricePrecision(price))));
     }
     this.field<HTMLSelectElement>('repeat').value = existing?.repeat ? 'every' : 'once';
+    const until = this.field<HTMLInputElement>('expires');
+    until.setCustomValidity('');
+    until.value = existing?.expires && existing.expires > Date.now() ? localInput(existing.expires) : '';
     this.field<HTMLInputElement>('message').value = existing?.message ?? '';
     this.suggested = '';
     if (script && !existing) {

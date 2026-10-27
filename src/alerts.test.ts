@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AlertEngine, REPEAT_COOLDOWN_MS, triggered, type Alert } from './alerts';
+import { AlertEngine, REPEAT_COOLDOWN_MS, expire, isAlert, triggered, type Alert } from './alerts';
 
 describe('triggered', () => {
   it('detects crossings in either direction, including touching the level', () => {
@@ -51,5 +51,31 @@ describe('AlertEngine', () => {
     engine.check([repeating], repeating.symbol, 102, 1000 + REPEAT_COOLDOWN_MS - 1);
     engine.check([repeating], repeating.symbol, 102, 1000 + REPEAT_COOLDOWN_MS);
     expect(fired).toEqual([1000, 1000 + REPEAT_COOLDOWN_MS]);
+  });
+});
+
+describe('alert expiry', () => {
+  const base: Alert = { id: 'a', symbol: 'BINANCE:BTCUSDT', condition: 'cross', price: 100, repeat: false, active: true, created: 1 };
+
+  it('stops an alert firing from the moment it expires', () => {
+    const fired: number[] = [];
+    const engine = new AlertEngine((_, __, now) => fired.push(now));
+    const alerts = [{ ...base, repeat: true, expires: 5_000_000 }];
+    engine.check(alerts, base.symbol, 99, 1_000_000);
+    engine.check(alerts, base.symbol, 101, 2_000_000);
+    engine.check(alerts, base.symbol, 99, 5_000_000);
+    expect(fired).toEqual([2_000_000]);
+  });
+
+  it('turns off alerts whose time is up and leaves the rest as they are', () => {
+    const alerts = [{ ...base, id: 'old', expires: 10 }, { ...base, id: 'later', expires: 30 }, { ...base, id: 'never' }];
+    expect(expire(alerts, 5)).toBe(alerts);
+    expect(expire(alerts, 10).map((a) => [a.id, a.active])).toEqual([['old', false], ['later', true], ['never', true]]);
+  });
+
+  it('accepts an expiry time and nothing else in its place', () => {
+    expect(isAlert({ ...base, expires: 10 })).toBe(true);
+    expect(isAlert({ ...base, expires: 'soon' })).toBe(false);
+    expect(isAlert({ ...base, expires: Infinity })).toBe(false);
   });
 });

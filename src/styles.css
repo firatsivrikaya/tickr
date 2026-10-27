@@ -2271,11 +2271,16 @@ body.resizing-sidebar {
   display: none;
 }
 
-.al-line-note {
+.al-line-note,
+.al-note {
   margin: 0;
   color: var(--muted);
   font-size: 12px;
   line-height: 1.45;
+}
+
+.al-note {
+  margin-top: -6px;
 }
 
 .alert-dialog form {
@@ -2285,7 +2290,7 @@ body.resizing-sidebar {
 
 .alert-dialog label {
   display: grid;
-  grid-template-columns: 90px 1fr;
+  grid-template-columns: 90px minmax(0, 1fr);
   align-items: center;
   color: var(--muted);
   font-size: 12px;
@@ -2293,6 +2298,7 @@ body.resizing-sidebar {
 
 .alert-dialog select,
 .alert-dialog input {
+  min-width: 0;
   height: 32px;
   padding: 0 8px;
   border: 1px solid var(--field-border);

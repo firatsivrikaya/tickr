@@ -35,6 +35,8 @@ export interface Alert {
   message?: string;
   created: number;
   fired?: number;
+  // When it stops firing and turns off.
+  expires?: number;
   line?: AlertLine;
   study?: AlertStudy;
 }
@@ -158,6 +160,25 @@ export function alertLevel(alert: Alert, t: number, clock: TradingClock) {
 }
 
 export const REPEAT_COOLDOWN_MS = 60_000;
+
+export const expired = (alert: Alert, now: number) => alert.expires !== undefined && now >= alert.expires;
+
+// Turns off the alerts whose time is up; the same array when there are none.
+export function expire(alerts: Alert[], now: number) {
+  return alerts.some((a) => a.active && expired(a, now))
+    ? alerts.map((a) => (a.active && expired(a, now) ? { ...a, active: false } : a))
+    : alerts;
+}
+
+export function nextExpiry(alerts: Alert[]) {
+  let next = Infinity;
+  for (const a of alerts) {
+    if (a.active && a.expires !== undefined && a.expires < next) {
+      next = a.expires;
+    }
+  }
+  return next;
+}
 export const ALERT_LOG_LIMIT = 100;
 
 const SYMBOL_ID = /^[A-Z0-9]{1,12}:[A-Z0-9][A-Z0-9.\-]{0,19}$/;
@@ -398,7 +419,8 @@ export function isAlert(value: unknown): value is Alert {
     typeof a.active === 'boolean' &&
     typeof a.created === 'number' &&
     (a.message === undefined || (typeof a.message === 'string' && a.message.length <= 500)) &&
-    (a.fired === undefined || typeof a.fired === 'number')
+    (a.fired === undefined || typeof a.fired === 'number') &&
+    (a.expires === undefined || finite(a.expires))
   );
 }
 
@@ -422,7 +444,7 @@ export class AlertEngine {
     const prev = this.last.get(symbol);
     this.last.set(symbol, price);
     for (const alert of alerts) {
-      if (!alert.active || alert.symbol !== symbol || alert.study) {
+      if (!alert.active || alert.symbol !== symbol || alert.study || expired(alert, now)) {
         continue;
       }
       if (alert.repeat && alert.fired !== undefined && now - alert.fired < REPEAT_COOLDOWN_MS) {

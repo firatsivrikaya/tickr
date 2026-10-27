@@ -22,7 +22,7 @@ function parseAlerts(body: unknown): Alert[] {
   if (ids.size !== body.length) {
     throw new HttpError(400, 'Duplicate alert ids');
   }
-  return body.map(({ id, symbol, condition, price, repeat, active, message, created, fired, line, study }) => ({
+  return body.map(({ id, symbol, condition, price, repeat, active, message, created, fired, expires, line, study }) => ({
     id,
     symbol,
     condition,
@@ -32,6 +32,7 @@ function parseAlerts(body: unknown): Alert[] {
     message,
     created,
     fired,
+    expires,
     line: line && {
       t1: line.t1,
       p1: line.p1,

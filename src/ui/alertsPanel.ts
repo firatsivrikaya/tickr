@@ -1,9 +1,12 @@
-import { CONDITIONS, describeAlert, type Alert, type AlertEvent } from '../alerts';
+import { CONDITIONS, describeAlert, expired, type Alert, type AlertEvent } from '../alerts';
 import { formatPrice, pricePrecision } from '../chart/format';
 import { intervalLabel } from '../data/intervals';
 import { tickerOf } from '../data/symbols';
 import { describeRule } from '../indicators/rules';
 import type { ListAlert } from '../../shared/listAlerts';
+
+const expiryText = (t: number) =>
+  new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
 export interface AlertsPanelOptions {
   onOpen(symbol: string): void;
@@ -93,7 +96,7 @@ export class AlertsPanel {
         li.dataset.id = a.id;
         li.dataset.symbol = a.symbol;
         li.className = a.active ? '' : 'paused';
-        const state = a.active ? 'Active' : a.fired && !a.repeat ? 'Triggered' : 'Paused';
+        const state = a.active ? 'Active' : expired(a, Date.now()) ? 'Expired' : a.fired && !a.repeat ? 'Triggered' : 'Paused';
         li.innerHTML =
           '<span class="al-main"><strong></strong><span class="al-cond"></span><small></small></span>' +
           `<span class="al-state">${state}</span>` +
@@ -101,7 +104,8 @@ export class AlertsPanel {
           `<button class="icon-btn" data-act="edit" title="Edit">${icon('edit')}</button>` +
           `<button class="icon-btn" data-act="delete" title="Delete">${icon('remove')}</button>`;
         li.querySelector('strong')!.textContent = tickerOf(a.symbol);
-        li.querySelector('.al-cond')!.textContent = `${this.condition(a)}${a.repeat ? ' · every time' : ''}`;
+        const until = a.active && a.expires !== undefined ? ` · until ${expiryText(a.expires)}` : '';
+        li.querySelector('.al-cond')!.textContent = `${this.condition(a)}${a.repeat ? ' · every time' : ''}${until}`;
         li.querySelector('small')!.textContent = a.message ?? '';
         return li;
       }),

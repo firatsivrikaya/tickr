@@ -1,4 +1,4 @@
-import { REPEAT_COOLDOWN_MS, seriesTriggered, type Alert, type AlertStudy } from '../shared/alerts.ts';
+import { REPEAT_COOLDOWN_MS, expired, seriesTriggered, type Alert, type AlertStudy } from '../shared/alerts.ts';
 import { intervalMs, pineInterval } from './data/intervals.ts';
 import { marketDay } from './data/indices.ts';
 import { resolvePineSymbol } from './data/pineSymbol.ts';
@@ -224,7 +224,7 @@ class Stream {
     const now = this.opts.now?.() ?? Date.now();
     for (const alert of this.alerts) {
       const s = alert.study!;
-      if (s.onClose !== barClosed || !alert.active) {
+      if (s.onClose !== barClosed || !alert.active || expired(alert, now)) {
         continue;
       }
       if (alert.repeat && alert.fired !== undefined && now - alert.fired < REPEAT_COOLDOWN_MS) {

@@ -141,6 +141,19 @@ describe('alert evaluation without the server', () => {
     expect(s.mode).toBe('local');
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
+
+  it('turns an alert off when it expires and stops watching its symbol', async () => {
+    server.up = true;
+    server.status = 404;
+    const s = sync();
+    await s.start();
+    s.set([{ ...alert('a'), expires: Date.now() + 60_000 }]);
+    expect(subscribed.at(-1)).toEqual(['BINANCE:BTCUSDT']);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(s.alerts[0].active).toBe(false);
+    expect(subscribed.at(-1)).toEqual([]);
+    expect(JSON.parse(storage.get('tickr:alerts:v1')!)[0].active).toBe(false);
+  });
 });
 
 describe('alert changes with the server', () => {

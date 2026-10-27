@@ -352,6 +352,8 @@
           <select name="when"><option value="close">Once per bar close</option><option value="tick">On every tick</option></select>
         </label>
         <label>Trigger<select name="repeat"><option value="once">Only once</option><option value="every">Every time</option></select></label>
+        <label>Expires<input name="expires" type="datetime-local" aria-describedby="al-expires-note" /></label>
+        <p id="al-expires-note" class="al-note">Leave empty to keep it until you turn it off.</p>
         <label>Message<input name="message" type="text" placeholder="Optional note" autocomplete="off" /></label>
         <div class="prompt-actions">
           <button class="btn" type="button" data-cancel>Cancel</button>

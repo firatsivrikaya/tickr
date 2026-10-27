@@ -3,7 +3,9 @@ import {
   ALERT_LOG_LIMIT,
   AlertEngine,
   TradingClocks,
+  expire,
   fireAlert,
+  nextExpiry,
   type Alert,
   type AlertChange,
   type AlertEvent,
@@ -56,6 +58,7 @@ export class AlertService {
   private valuesTimer: ReturnType<typeof setInterval> | undefined;
   private readonly held = new Map<string, { alert: Alert; price: number; now: number; level: number }>();
   private handover: ReturnType<typeof setTimeout> | undefined;
+  private expiry: ReturnType<typeof setTimeout> | undefined;
 
   constructor(options: AlertServiceOptions) {
     const handoverMs = options.handoverMs ?? HANDOVER_MS;
@@ -180,6 +183,7 @@ export class AlertService {
     this.studies.close();
     clearInterval(this.valuesTimer);
     clearTimeout(this.handover);
+    clearTimeout(this.expiry);
   }
 
   // Fires what triggered during the handover, unless a tab has since handed the alert over as fired or changed.
@@ -233,7 +237,25 @@ export class AlertService {
     }
   }
 
+  // setTimeout takes at most about 24.8 days, so a later expiry is waited for in steps.
+  private watchExpiry() {
+    clearTimeout(this.expiry);
+    const next = nextExpiry(this.alerts);
+    if (next === Infinity) {
+      return;
+    }
+    this.expiry = setTimeout(() => {
+      const alerts = expire(this.alerts, Date.now());
+      if (alerts !== this.alerts) {
+        this.replace(alerts);
+      } else {
+        this.watchExpiry();
+      }
+    }, Math.min(Math.max(0, next - Date.now()), 2 ** 31 - 1));
+  }
+
   private resubscribe() {
+    this.watchExpiry();
     this.studies.setAlerts(this.alerts);
     this.watchValues();
     const active = new Set(this.alerts.filter((a) => a.active && !a.study).map((a) => a.symbol));

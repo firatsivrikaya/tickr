@@ -1,4 +1,4 @@
-import { CONDITIONS, type Alert, type AlertEvent, type AlertLine, type AlertStudy } from './alerts';
+import { CONDITIONS, expired, type Alert, type AlertEvent, type AlertLine, type AlertStudy } from './alerts';
 import { AlertSync } from './alertSync';
 import type { AlertBell } from './chart/Chart';
 import { newId, type Drawing } from './chart/drawings';
@@ -21,6 +21,9 @@ export interface AlertCenterOptions {
   onLines(): void;
   loadFailed(): void;
 }
+
+// Turning an alert back on after its expiry runs it with none, rather than letting it turn straight off again.
+const unexpired = (a: Alert) => (expired(a, Date.now()) ? undefined : a.expires);
 
 export class AlertCenter {
   private readonly sync: AlertSync;
@@ -153,11 +156,13 @@ export class AlertCenter {
   }
 
   move(id: string, price: number) {
-    this.update(id, (a) => ({ ...a, price, active: true, fired: undefined }));
+    this.update(id, (a) => ({ ...a, price, active: true, fired: undefined, expires: unexpired(a) }));
   }
 
   toggle(id: string) {
-    this.update(id, (a) => ({ ...a, active: !a.active, fired: a.active ? a.fired : undefined }));
+    this.update(id, (a) =>
+      a.active ? { ...a, active: false } : { ...a, active: true, fired: undefined, expires: unexpired(a) },
+    );
   }
 
   remove(id: string) {

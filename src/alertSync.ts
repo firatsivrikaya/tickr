@@ -4,7 +4,9 @@ import {
   CONTINUOUS,
   TradingClocks,
   alertLevel,
+  expire,
   fireAlert,
+  nextExpiry,
   type Alert,
   type AlertChange,
   type AlertEvent,
@@ -75,6 +77,7 @@ export class AlertSync {
   // Alerts this tab created, changed, fired or deleted while evaluating alone.
   private readonly touched = new Set<string>();
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
+  private expiryTimer: ReturnType<typeof setTimeout> | undefined;
   private connecting: Promise<void> | null = null;
   // Alerts that triggered while the tab asks whether the server is back.
   private readonly held = new Set<string>();
@@ -154,6 +157,7 @@ export class AlertSync {
     this.studies = null;
     clearInterval(this.valuesTimer);
     this.valuesTimer = undefined;
+    clearTimeout(this.expiryTimer);
   }
 
   set(next: Alert[]) {
@@ -258,6 +262,12 @@ export class AlertSync {
   private watchLocally() {
     if (this.mode !== 'local') {
       return;
+    }
+    clearTimeout(this.expiryTimer);
+    const next = nextExpiry(this.alerts);
+    if (next !== Infinity) {
+      const wait = Math.min(Math.max(0, next - Date.now()), 2 ** 31 - 1);
+      this.expiryTimer = setTimeout(() => this.set(expire(this.alerts, Date.now())), wait);
     }
     if (this.studies || this.alerts.some((a) => a.study)) {
       this.studies ??= new StudyAlerts(this.feed, { onFire: (alert, price, now, value) => this.fireLocally(alert, price, now, value) });

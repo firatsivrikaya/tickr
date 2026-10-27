@@ -245,6 +245,26 @@ describe('AlertService', () => {
     s.close();
   });
 
+  it('turns an alert off when it expires and stops watching its symbol', () => {
+    vi.useFakeTimers({ now: 1_000_000 });
+    try {
+      const { s, sources } = service();
+      const events: string[] = [];
+      s.subscribe((event) => events.push(event));
+      s.replace([alert({ id: 'soon', expires: 1_060_000 }), alert({ id: 'later', symbol: 'NASDAQ:AAPL', expires: 9_000_000 })]);
+      expect(sources.crypto.symbols).toEqual(['BINANCE:BTCUSDT']);
+      events.length = 0;
+      vi.advanceTimersByTime(60_000);
+      expect(s.snapshot().alerts.map((a) => [a.id, a.active])).toEqual([['soon', false], ['later', true]]);
+      expect(events).toEqual(['alerts']);
+      expect(sources.crypto.symbols).toEqual([]);
+      expect(sources.us.symbols).toEqual(['NASDAQ:AAPL']);
+      s.close();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('forgets the last price of symbols it stops watching', () => {
     const { s, sources } = service();
     s.replace([alert()]);
@@ -315,6 +335,8 @@ describe('alerts API', () => {
     expect((await put(base, [alert({ line: line as never })])).status).toBe(200);
     const stored = ((await (await fetch(`${base}/api/alerts`)).json()) as { alerts: Alert[] }).alerts[0];
     expect(stored.line).toEqual({ t1: 1, p1: 100, t2: 2, p2: 110, reach: 'ray', label: 'ray' });
+    expect((await put(base, [alert({ expires: 9e12 })])).status).toBe(200);
+    expect((await list(base))[0].expires).toBe(9e12);
     expect((await put(base, [alert({ line: { ...line, reach: 'nope' } as never })])).status).toBe(400);
   });
 
