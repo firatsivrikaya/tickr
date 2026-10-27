@@ -102,4 +102,28 @@ describe('ServerStream', () => {
     open()[0].onopen?.();
     expect(states).toEqual(['closed', 'connecting', 'open']);
   });
+
+  it('opens the stream again after an answer that ends it for good, such as a proxy error while tickr restarts', () => {
+    const states: ConnectionState[] = [];
+    stream.onState((s) => states.push(s));
+    stream.wantAlerts();
+    vi.advanceTimersByTime(25);
+    const first = open()[0];
+    first.onopen?.();
+    first.readyState = 2;
+    first.onerror?.();
+    expect(states.at(-1)).toBe('closed');
+    vi.advanceTimersByTime(1000);
+    expect(FakeSource.all).toHaveLength(2);
+    const second = FakeSource.all[1];
+    expect(second.url).toBe(first.url);
+    second.readyState = 2;
+    second.onerror?.();
+    vi.advanceTimersByTime(1000);
+    expect(FakeSource.all).toHaveLength(2);
+    vi.advanceTimersByTime(1000);
+    expect(FakeSource.all).toHaveLength(3);
+    FakeSource.all[2].onopen?.();
+    expect(states.at(-1)).toBe('open');
+  });
 });
