@@ -27,6 +27,7 @@ export class ServerStream {
   private query = '';
   private timer: ReturnType<typeof setTimeout> | undefined;
   private state: ConnectionState = 'closed';
+  private failures = 0;
   private readonly url: string;
   private readonly create: (url: string) => EventSource;
 
@@ -186,8 +187,24 @@ export class ServerStream {
       if (this.state !== 'open') {
         this.setState('connecting');
       }
-      source.onopen = () => this.setState('open');
-      source.onerror = () => this.setState(source.readyState === 2 ? 'closed' : 'connecting');
+      source.onopen = () => {
+        this.failures = 0;
+        this.setState('open');
+      };
+      source.onerror = () => {
+        if (source.readyState !== 2) {
+          this.setState('connecting');
+          return;
+        }
+        this.setState('closed');
+        // A lost connection is retried by the browser, but an error answer (a proxy's 502 while tickr restarts) ends
+        // an EventSource for good.
+        if (this.source === source) {
+          this.query = '';
+          clearTimeout(this.timer);
+          this.timer = setTimeout(() => this.reconnect(), Math.min(30_000, 1000 * 2 ** this.failures++));
+        }
+      };
       this.source = source;
     } else {
       this.setState('closed');
