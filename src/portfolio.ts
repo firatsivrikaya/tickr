@@ -230,23 +230,30 @@ export function valuate(
   };
 }
 
-// One point a day from the first trade to `now`. A symbol is valued at the latest daily close on or before the day
-// (markets closed at weekends keep Friday's), or at its last trade price before it has a close.
-export function history(trades: Trade[], closes: Map<string, Candle[]>, now = Date.now()): HistoryPoint[] {
+// One point a `step` (a day by default) from the first trade, or from `from` if later, to `now`. A symbol is valued at
+// the latest close on or before the point (markets closed at weekends keep Friday's), or at its last trade price before
+// it has a close. Trades before the first point are what it starts with, not money moved on it.
+export function history(
+  trades: Trade[],
+  closes: Map<string, Candle[]>,
+  now = Date.now(),
+  step = DAY,
+  from = -Infinity,
+): HistoryPoint[] {
   const sorted = [...trades].sort(byTime);
   if (!sorted.length) {
     return [];
   }
-  const first = Math.floor(sorted[0].time / DAY);
-  const last = Math.floor(now / DAY);
+  const first = Math.max(Math.floor(sorted[0].time / step), Math.floor(from / step));
+  const last = Math.floor(now / step);
   const qty = new Map<string, number>();
   const price = new Map<string, number>();
   const at = new Map<string, number>();
   let invested = 0;
   let next = 0;
   const out: HistoryPoint[] = [];
-  for (let day = first; day <= last; day++) {
-    const end = (day + 1) * DAY;
+  for (let k = first; k <= last; k++) {
+    const end = (k + 1) * step;
     const flows: Flow[] = [];
     for (; next < sorted.length && sorted[next].time < end; next++) {
       const t = sorted[next];
@@ -255,21 +262,23 @@ export function history(trades: Trade[], closes: Map<string, Candle[]>, now = Da
       qty.set(t.symbol, held + (t.side === 'buy' ? moved : -moved));
       const amount = t.side === 'buy' ? moved * t.price + (t.fee ?? 0) : moved * t.price - (t.fee ?? 0);
       invested += t.side === 'buy' ? amount : -amount;
-      flows.push({ symbol: t.symbol, side: t.side, amount });
+      if (t.time >= k * step) {
+        flows.push({ symbol: t.symbol, side: t.side, amount });
+      }
       price.set(t.symbol, t.price);
     }
     let value = 0;
     for (const [symbol, q] of qty) {
       const bars = closes.get(symbol) ?? [];
       let i = at.get(symbol) ?? 0;
-      while (i < bars.length && Math.floor(bars[i].time / DAY) <= day) {
+      while (i < bars.length && Math.floor(bars[i].time / step) <= k) {
         price.set(symbol, bars[i].close);
         i++;
       }
       at.set(symbol, i);
       value += q * (price.get(symbol) ?? 0);
     }
-    out.push({ t: day * DAY, value, invested, ...(flows.length ? { flows } : {}) });
+    out.push({ t: k * step, value, invested, ...(flows.length ? { flows } : {}) });
   }
   return out;
 }

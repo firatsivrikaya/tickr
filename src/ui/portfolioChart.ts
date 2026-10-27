@@ -5,10 +5,10 @@ import type { Flow, HistoryPoint } from '../portfolio';
 import { showContextMenu } from './contextMenu';
 import { money, signedMoney, tone } from './money';
 
-export type Range = '1M' | '3M' | 'YTD' | '1Y' | 'All' | 'Custom';
+export type Range = '1D' | '1W' | '1M' | '3M' | 'YTD' | '1Y' | 'All' | 'Custom';
 // Gain is value minus invested, so money added or taken out doesn't move its line.
 export type ChartMode = 'value' | 'gain';
-export const RANGES: Range[] = ['1M', '3M', 'YTD', '1Y', 'All', 'Custom'];
+export const RANGES: Range[] = ['1D', '1W', '1M', '3M', 'YTD', '1Y', 'All', 'Custom'];
 
 // UTC midnights.
 export interface Period {
@@ -17,18 +17,23 @@ export interface Period {
 }
 
 const DAY = 86_400_000;
+const HOUR = 3_600_000;
 const PAD = { top: 10, right: 8, bottom: 22, left: 4 };
 const AXIS_GAP = 8;
 const FONT_SIZE = 11;
 const MIN_TICK_GAP = 40;
 const MAX_TICKS = 8;
 const MIN_DATE_GAP = 64;
-const MIN_DAYS = 7;
+const MIN_POINTS = 7;
 const LONG_PRESS_MS = 500;
 
 export function rangeStart(range: Range, now: number) {
   const d = new Date(now);
   switch (range) {
+    case '1D':
+      return now - DAY;
+    case '1W':
+      return now - 7 * DAY;
     case '1M':
       return now - 30 * DAY;
     case '3M':
@@ -65,10 +70,25 @@ interface TimeTick {
   major: boolean;
 }
 
-export function timeTicks(from: number, to: number, room: number): { ticks: TimeTick[]; weeks: boolean } {
+type TickUnit = 'hours' | 'weeks' | 'months';
+
+// Points closer than a day apart are marked by the hour on the local clock; daily points are UTC midnights.
+export function timeTicks(from: number, to: number, room: number, step = DAY): { ticks: TimeTick[]; unit: TickUnit } {
   const span = (to - from) / DAY;
   const fits = Math.max(2, Math.floor(room / MIN_DATE_GAP));
   const ticks: TimeTick[] = [];
+  if (step < DAY) {
+    const every = [1, 2, 3, 6, 12].find((h) => (span * 24) / h <= fits) ?? 24;
+    const start = new Date(from);
+    start.setMinutes(0, 0, 0);
+    for (let t = start.getTime(); t <= to; t += HOUR) {
+      const hour = new Date(t).getHours();
+      if (t >= from && hour % every === 0) {
+        ticks.push({ t, major: hour === 0 });
+      }
+    }
+    return { ticks, unit: 'hours' };
+  }
   if (span / 7 <= fits * 1.5) {
     const every = Math.max(1, Math.round(span / 7 / fits));
     const first = new Date(from);
@@ -76,14 +96,14 @@ export function timeTicks(from: number, to: number, room: number): { ticks: Time
     for (let t = monday; t <= to; t += 7 * every * DAY) {
       ticks.push({ t, major: new Date(t).getUTCDate() <= 7 * every });
     }
-    return { ticks, weeks: true };
+    return { ticks, unit: 'weeks' };
   }
   const months = [1, 2, 3, 6, 12].find((m) => span / 30.4 / m <= fits) ?? 12;
   const start = new Date(from);
   for (let k = start.getUTCFullYear() * 12 + start.getUTCMonth() + 1; ; k++) {
     const t = Date.UTC(Math.floor(k / 12), k % 12, 1);
     if (t > to) {
-      return { ticks, weeks: false };
+      return { ticks, unit: 'months' };
     }
     if ((k % 12) % months === 0) {
       ticks.push({ t, major: k % 12 === 0 });
@@ -91,15 +111,26 @@ export function timeTicks(from: number, to: number, room: number): { ticks: Time
   }
 }
 
-const tickLabel = ({ t, major }: TimeTick, weeks: boolean) => {
+const tickLabel = ({ t, major }: TimeTick, unit: TickUnit) => {
   const d = new Date(t);
-  if (major && !weeks) {
+  if (unit === 'hours') {
+    return major
+      ? d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+      : d.toLocaleTimeString(undefined, { hour: 'numeric' });
+  }
+  if (major && unit === 'months') {
     return String(d.getUTCFullYear());
   }
-  return d.toLocaleDateString(undefined, weeks ? { day: 'numeric', month: 'short', timeZone: 'UTC' } : { month: 'short', timeZone: 'UTC' });
+  return d.toLocaleDateString(
+    undefined,
+    unit === 'weeks' ? { day: 'numeric', month: 'short', timeZone: 'UTC' } : { month: 'short', timeZone: 'UTC' },
+  );
 };
 
-const readoutDate = (t: number) => {
+const readoutDate = (t: number, step = DAY) => {
+  if (step < DAY) {
+    return new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  }
   const year = new Date(t).getUTCFullYear() !== new Date().getUTCFullYear();
   return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC', ...(year ? { year: 'numeric' } : {}) });
 };
@@ -161,6 +192,7 @@ export class PortfolioChart {
   private yScale = 1;
   private axisDrag: { y: number; scale: number } | null = null;
   private range: Range;
+  private step = DAY;
   private mode: ChartMode = 'value';
   private period: Period | null = null;
   private layout: Layout | null = null;
@@ -196,14 +228,16 @@ export class PortfolioChart {
     new MutationObserver(() => this.draw()).observe(document.documentElement, { attributeFilter: ['data-theme'] });
   }
 
-  set(points: HistoryPoint[], range: Range, mode: ChartMode, period: Period | null = null) {
+  set(points: HistoryPoint[], range: Range, mode: ChartMode, period: Period | null = null, step = DAY) {
     const window = range === 'Custom' ? period : null;
-    const sameView = range === this.range && mode === this.mode && JSON.stringify(window) === JSON.stringify(this.period);
+    const sameView =
+      range === this.range && mode === this.mode && step === this.step && JSON.stringify(window) === JSON.stringify(this.period);
     const atEnd = this.view.end >= this.all.length - 1;
     const grew = points.length - this.all.length;
     this.all = points;
     this.range = range;
     this.mode = mode;
+    this.step = step;
     this.period = window;
     if (!sameView || this.view.end < 0) {
       this.resetView();
@@ -228,7 +262,7 @@ export class PortfolioChart {
       }
       return { start: Math.min(first(from), Math.max(0, end)), end: Math.max(0, end) };
     }
-    return { start: first(rangeStart(this.range, Date.now()) - DAY), end: last };
+    return { start: first(rangeStart(this.range, Date.now()) - this.step), end: last };
   }
 
   private resetView() {
@@ -238,14 +272,14 @@ export class PortfolioChart {
     this.setView(start, end);
   }
 
-  // Fractional days, so a drag moves smoothly; may run a third of the span past either end, like the price chart.
+  // Fractional points, so a drag moves smoothly; may run a third of the span past either end, like the price chart.
   private setView(start: number, end: number) {
     const last = this.all.length - 1;
-    const span = Math.min(Math.max(last, MIN_DAYS - 1), Math.max(MIN_DAYS - 1, end - start));
+    const span = Math.min(Math.max(last, MIN_POINTS - 1), Math.max(MIN_POINTS - 1, end - start));
     const slack = span / 3;
     const s = Math.max(-slack, Math.min(last + slack - span, start));
     this.view = { start: s, end: s + span };
-    // The days just outside it too, so the line runs to the plot's edges; drawing is clipped there.
+    // The points just outside it too, so the line runs to the plot's edges; drawing is clipped there.
     this.offset = Math.max(0, Math.floor(this.view.start));
     this.points = this.all.slice(this.offset, Math.min(this.all.length, Math.ceil(this.view.end) + 1));
     if (this.hover >= this.points.length) {
@@ -507,12 +541,13 @@ export class PortfolioChart {
   }
 
   private drawGrid(ctx: CanvasRenderingContext2D, l: Layout, theme: Theme) {
-    // Assumes the history has exactly one point per day.
+    // Assumes the history has exactly one point per step.
+    const { step } = this;
     const origin = this.all[0].t;
-    const first = origin + this.view.start * DAY;
-    const last = origin + this.view.end * DAY;
-    const { ticks, weeks } = timeTicks(first, last, l.right - l.left);
-    const at = (t: number) => this.xAt((t - origin) / DAY, l);
+    const first = origin + this.view.start * step;
+    const last = origin + this.view.end * step;
+    const { ticks, unit } = timeTicks(first, last, l.right - l.left, step);
+    const at = (t: number) => this.xAt((t - origin) / step, l);
     ctx.strokeStyle = theme.grid;
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -537,7 +572,7 @@ export class PortfolioChart {
     ctx.textBaseline = 'alphabetic';
     let lastRight = -Infinity;
     for (const tick of ticks) {
-      const label = tickLabel(tick, weeks);
+      const label = tickLabel(tick, unit);
       ctx.font = `${tick.major ? '600 ' : ''}${FONT_SIZE}px ${FONT_FAMILY}`;
       const x = at(tick.t);
       const half = ctx.measureText(label).width / 2;
@@ -721,7 +756,7 @@ export class PortfolioChart {
     };
     dot(y, p.value >= p.invested ? theme.up : theme.down, 4);
     this.tagPair(ctx, l, p, theme);
-    const label = readoutDate(p.t);
+    const label = readoutDate(p.t, this.step);
     const width = ctx.measureText(label).width + 12;
     const left = Math.max(l.left, Math.min(l.right - width, x - width / 2));
     ctx.fillStyle = theme.labelBg;
@@ -750,8 +785,8 @@ export class PortfolioChart {
       const moved = before ? profit(p) - profit(before) : 0;
       const stood =
         this.mode === 'gain'
-          ? `${readoutDate(p.t)} · profit <strong class="${tone(profit(p))}">${signedMoney(profit(p))}</strong>`
-          : `${readoutDate(p.t)} · <strong>${money(p.value)}</strong> · invested ${money(p.invested)} · ` +
+          ? `${readoutDate(p.t, this.step)} · profit <strong class="${tone(profit(p))}">${signedMoney(profit(p))}</strong>`
+          : `${readoutDate(p.t, this.step)} · <strong>${money(p.value)}</strong> · invested ${money(p.invested)} · ` +
             `<b class="${tone(profit(p))}">${signedMoney(profit(p))}</b>`;
       this.readout.innerHTML = line(stood, `${market(moved)} · ${p.flows ? flowsText(p.flows) : 'no trades'}`);
       return;

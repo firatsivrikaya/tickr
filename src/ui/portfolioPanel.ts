@@ -25,7 +25,7 @@ import { DatePicker, isoDate } from './datePicker';
 import { showContextMenu } from './contextMenu';
 import { escapeHtml } from './html';
 import { money, parseDecimal, qtyText, signedMoney, tone } from './money';
-import { PortfolioChart, RANGES, type ChartMode, type Range } from './portfolioChart';
+import { PortfolioChart, RANGES, rangeStart, type ChartMode, type Range } from './portfolioChart';
 
 export interface PortfolioPanelOptions {
   trades(): Trade[];
@@ -34,7 +34,7 @@ export interface PortfolioPanelOptions {
   chartPrice(): number | undefined;
   watch(symbols: string[], onTick: (t: Ticker) => void): () => void;
   search(query: string): Promise<SymbolInfo[]>;
-  daily(symbol: string, limit: number): Promise<Candle[]>;
+  bars(symbol: string, interval: string, limit: number): Promise<Candle[]>;
   onSelect(symbol: string): void;
 }
 
@@ -48,6 +48,12 @@ const MODE_KEY = 'tickr:portfolio:chart';
 const DAY = 86_400_000;
 // Daily closes are fetched again after this long, as today's bar moves.
 const CLOSES_MS = 30 * 60_000;
+// The short ranges are drawn from intraday bars, enough of them to reach back past the range's start.
+const INTRADAY: Partial<Record<Range, { interval: string; step: number; limit: number }>> = {
+  '1D': { interval: '5m', step: 5 * 60_000, limit: 300 },
+  '1W': { interval: '1h', step: 3_600_000, limit: 200 },
+};
+const INTRADAY_MS = 60_000;
 const SUGGESTIONS = 6;
 const MAX_DAYS = 1000;
 
@@ -97,6 +103,7 @@ export class PortfolioPanel {
   private readonly opts: PortfolioPanelOptions;
   private readonly quotes = new Map<string, Quote>();
   private readonly closes = new Map<string, { at: number; days: number; bars: Candle[] }>();
+  private readonly intraday = new Map<string, { at: number; bars: Candle[] }>();
   private readonly chart: PortfolioChart;
   private range: Range = RANGES.includes(read<Range>(RANGE_KEY) as Range) ? (read<Range>(RANGE_KEY) as Range) : '3M';
   private mode: ChartMode = read<ChartMode>(MODE_KEY) === 'gain' ? 'gain' : 'value';
@@ -516,30 +523,56 @@ export class PortfolioPanel {
       const c = this.closes.get(s);
       return !c || now - c.at > CLOSES_MS || c.days < days;
     });
-    if (key === this.historyKey && !stale.length) {
+    const short = INTRADAY[this.range];
+    const staleShort = short
+      ? symbols.filter((s) => {
+          const c = this.intraday.get(`${s}|${short.interval}`);
+          return !c || now - c.at > INTRADAY_MS;
+        })
+      : [];
+    if (key === this.historyKey && !stale.length && !staleShort.length) {
       return;
     }
     this.historyKey = key;
     const signature = hash(JSON.stringify(trades));
-    if (stale.length === symbols.length) {
+    if (stale.length === symbols.length && !short) {
       const saved = read<{ signature: number; points: HistoryPoint[] }>(HISTORY_KEY);
       if (saved?.signature === signature && Array.isArray(saved.points)) {
         this.chart.set(saved.points, this.range, this.mode, this.period);
       }
     }
-    await Promise.all(
-      stale.map((s) =>
+    await Promise.all([
+      ...stale.map((s) =>
         this.opts
-          .daily(s, days)
+          .bars(s, '1d', days)
           .then((bars) => this.closes.set(s, { at: Date.now(), days, bars }))
           .catch(() => {}),
       ),
-    );
+      ...staleShort.map((s) =>
+        this.opts
+          .bars(s, short!.interval, short!.limit)
+          .then((bars) => this.intraday.set(`${s}|${short!.interval}`, { at: Date.now(), bars }))
+          .catch(() => {}),
+      ),
+    ]);
     if (key !== this.historyKey) {
       return;
     }
-    const closes = new Map(symbols.map((s) => [s, this.closes.get(s)?.bars ?? []]));
-    const points = history(trades, closes, now);
+    const daily = (s: string) => this.closes.get(s)?.bars ?? [];
+    if (short) {
+      // Daily closes before the first intraday bar value what was held when the range starts.
+      const closes = new Map(
+        symbols.map((s) => {
+          const bars = this.intraday.get(`${s}|${short.interval}`)?.bars ?? [];
+          const start = bars[0]?.time ?? Infinity;
+          return [s, [...daily(s).filter((b) => b.time + DAY <= start), ...bars]];
+        }),
+      );
+      const points = history(trades, closes, now, short.step, rangeStart(this.range, now) - short.step);
+      this.chart.set(points, this.range, this.mode, this.period, short.step);
+      return;
+    }
+    const points = history(trades, new Map(symbols.map((s) => [s, daily(s)])), now);
     write(HISTORY_KEY, { signature, points });
     this.chart.set(points, this.range, this.mode, this.period);
   }
@@ -603,7 +636,7 @@ export class PortfolioPanel {
       if (!this.loadingCloses.has(symbol)) {
         this.loadingCloses.add(symbol);
         void this.opts
-          .daily(symbol, days)
+          .bars(symbol, '1d', days)
           .then((bars) => this.closes.set(symbol, { at: Date.now(), days, bars }))
           .catch(() => {})
           .finally(() => {

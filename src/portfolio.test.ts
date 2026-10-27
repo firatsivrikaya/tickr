@@ -108,4 +108,17 @@ describe('portfolio', () => {
     expect(points[1].flows).toBeUndefined();
     expect(history([], closes)).toEqual([]);
   });
+
+  it('charts a recent stretch hour by hour, starting from what was already held', () => {
+    const HOUR = 3_600_000;
+    const now = D0 + 10 * DAY + 3 * HOUR + 1;
+    const trades = [trade('a', 'buy', 10, 100, 0), trade('b', 'buy', 5, 120, 9)];
+    const hourly = (h: number, c: number): Candle => ({ time: D0 + 10 * DAY + h * HOUR, open: c, high: c, low: c, close: c, volume: 0 });
+    const closes = new Map([['NASDAQ:AAPL', [close(9, 118), hourly(0, 121), hourly(2, 125)]]]);
+    const points = history(trades, closes, now, HOUR, now - 4 * HOUR);
+    expect(points.map((p) => p.t)).toEqual([-1, 0, 1, 2, 3].map((h) => D0 + 10 * DAY + h * HOUR));
+    expect(points.map((p) => p.value)).toEqual([15 * 118, 15 * 121, 15 * 121, 15 * 125, 15 * 125]);
+    expect(points.map((p) => p.invested)).toEqual([1_600, 1_600, 1_600, 1_600, 1_600]);
+    expect(points.every((p) => p.flows === undefined)).toBe(true);
+  });
 });

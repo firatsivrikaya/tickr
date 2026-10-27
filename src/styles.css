@@ -1688,6 +1688,7 @@ body.resizing-sidebar {
 }
 
 .pf-chart .pf-ranges {
+  flex-wrap: wrap;
   padding: 0;
 }
 

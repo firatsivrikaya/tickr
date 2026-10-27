@@ -1836,7 +1836,7 @@ const portfolioPanel = lazy(async () => {
     chartPrice: () => active().chart.lastCandle()?.close,
     watch: (symbols, onTick) => feed.subscribeTickers(symbols, onTick),
     search: (query) => feed.searchSymbols(query),
-    daily: (symbol, limit) => feed.fetchCandles(symbol, '1d', { limit, batch: true }),
+    bars: (symbol, interval, limit) => feed.fetchCandles(symbol, interval, { limit, batch: true }),
     onSelect: (symbol) => selectSymbol(symbol),
   });
 }, loadFailed);
