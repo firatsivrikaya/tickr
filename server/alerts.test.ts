@@ -277,19 +277,33 @@ describe('alerts API', () => {
     return { base, s, push };
   }
 
-  const put = (base: string, body: unknown) =>
-    fetch(`${base}/api/alerts`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const patch = (base: string, body: unknown) =>
+    fetch(`${base}/api/alerts`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const put = (base: string, alerts: Alert[]) => patch(base, { set: alerts, remove: [] });
+  const list = async (base: string) => ((await (await fetch(`${base}/api/alerts`)).json()) as { alerts: Alert[] }).alerts;
 
-  it('validates and replaces alerts', async () => {
+  it('validates the alerts a change sets', async () => {
     const { base } = await start();
     expect((await put(base, [alert()])).status).toBe(200);
-    expect(((await (await fetch(`${base}/api/alerts`)).json()) as { alerts: Alert[] }).alerts).toHaveLength(1);
+    expect(await list(base)).toHaveLength(1);
     expect((await put(base, [alert({ price: -1 })])).status).toBe(400);
     expect((await put(base, [alert({ symbol: 'nope' })])).status).toBe(400);
     expect((await put(base, [alert(), alert()])).status).toBe(400);
-    expect((await put(base, { not: 'a list' })).status).toBe(400);
-    expect((await fetch(`${base}/api/alerts`, { method: 'PUT', body: '{' })).status).toBe(400);
-    expect((await fetch(`${base}/api/alerts`, { method: 'PUT', body: 'x'.repeat(1_100_000) })).status).toBe(413);
+    expect((await patch(base, [alert()])).status).toBe(400);
+    expect((await patch(base, { set: [], remove: [1] })).status).toBe(400);
+    expect((await fetch(`${base}/api/alerts`, { method: 'PATCH', body: '{' })).status).toBe(400);
+    expect((await fetch(`${base}/api/alerts`, { method: 'PATCH', body: 'x'.repeat(1_100_000) })).status).toBe(413);
+  });
+
+  it('changes only the alerts named and keeps the others as the server has them, fired ones included', async () => {
+    const { base, s } = await start();
+    s.replace([alert({ id: 'a', active: false, fired: 5 }), alert({ id: 'b' }), alert({ id: 'c' })]);
+    expect((await patch(base, { set: [alert({ id: 'b', price: 200 }), alert({ id: 'd' })], remove: ['c'] })).status).toBe(200);
+    expect((await list(base)).map((a) => [a.id, a.active, a.price, a.fired])).toEqual([
+      ['a', false, 100, 5],
+      ['b', true, 200, undefined],
+      ['d', true, 100, undefined],
+    ]);
     expect((await fetch(`${base}/api/alerts`, { method: 'POST' })).status).toBe(405);
     expect((await fetch(`${base}/api/alerts/nope`)).status).toBe(404);
     expect((await fetch(`${base}/elsewhere`)).status).toBe(418);

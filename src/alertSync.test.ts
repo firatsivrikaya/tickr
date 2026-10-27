@@ -18,7 +18,7 @@ const alert = (id: string, price = 100): Alert => ({
 
 let storage: Map<string, string>;
 let server: { up: boolean; status?: number; alerts: Alert[] };
-let puts: Alert[][];
+let changes: { set: Alert[]; remove: string[] }[];
 let subscribed: string[][];
 let tick: (price: number) => void;
 let fires: number;
@@ -45,7 +45,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   storage = new Map([['tickr:alerts:migrated', '1']]);
   server = { up: false, alerts: [] };
-  puts = [];
+  changes = [];
   subscribed = [];
   fires = 0;
   vi.stubGlobal('localStorage', {
@@ -59,10 +59,9 @@ beforeEach(() => {
     if (server.status) {
       return new Response('<!doctype html>', { status: server.status });
     }
-    if (init?.method === 'PUT') {
-      server.alerts = JSON.parse(String(init.body)) as Alert[];
-      puts.push(server.alerts);
-      return Response.json({ alerts: server.alerts, missingScripts: [] });
+    if (init?.method === 'PATCH') {
+      changes.push(JSON.parse(String(init.body)) as { set: Alert[]; remove: string[] });
+      return Response.json({ missingScripts: [] });
     }
     return Response.json({ alerts: server.alerts, log: [] });
   });
@@ -86,7 +85,7 @@ describe('alert evaluation without the server', () => {
     await vi.advanceTimersByTimeAsync(5000);
     expect(s.mode).toBe('server');
     expect(subscribed.at(-1)).toEqual([]);
-    expect(puts).toEqual([]);
+    expect(changes).toEqual([]);
   });
 
   it('carries over what the tab changed while alone, and keeps the server’s other alerts', async () => {
@@ -100,7 +99,7 @@ describe('alert evaluation without the server', () => {
     server.up = true;
     await vi.advanceTimersByTimeAsync(5000);
     expect(s.mode).toBe('server');
-    expect(puts).toHaveLength(1);
+    expect(changes).toEqual([{ set: [fired, alert('e')], remove: ['b'] }]);
     expect(s.alerts.map((a) => a.id)).toEqual(['a', 'c', 'd', 'e']);
     expect(s.alerts[0]).toEqual(fired);
   });
@@ -116,7 +115,7 @@ describe('alert evaluation without the server', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(s.mode).toBe('server');
     expect(fires).toBe(0);
-    expect(puts).toEqual([]);
+    expect(changes).toEqual([]);
   });
 
   it('fires alone once when the server is still away', async () => {
@@ -141,5 +140,22 @@ describe('alert evaluation without the server', () => {
     await vi.advanceTimersByTimeAsync(60_000);
     expect(s.mode).toBe('local');
     expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('alert changes with the server', () => {
+  it('sends only the alerts this tab changed, so its stale copy of the others never overwrites the server', async () => {
+    server.up = true;
+    server.alerts = [alert('a'), alert('b'), alert('c')];
+    const s = sync();
+    await s.start();
+    const [a, , c] = s.alerts;
+    s.set([a, alert('b', 200), c, alert('d')]);
+    s.set([a, s.alerts[1], s.alerts[3]]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(changes).toEqual([
+      { set: [alert('b', 200), alert('d')], remove: [] },
+      { set: [], remove: ['c'] },
+    ]);
   });
 });
