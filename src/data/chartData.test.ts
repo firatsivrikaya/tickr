@@ -12,11 +12,13 @@ const bars = (from: number, n: number, close = 1): Candle[] =>
 function setup(stored: Map<string, CachedCandles> = new Map()) {
   const clock = { now: NOW };
   const calls: { background?: boolean }[] = [];
+  const limits: (number | undefined)[] = [];
   let answer: () => Promise<Candle[]> = async () => bars(NOW - 10 * HOUR, 10, 2);
   const source = { note: null as string | null };
   const feed = {
-    fetchCandles: (_s: string, _i: string, opts?: { background?: boolean }) => {
+    fetchCandles: (_s: string, _i: string, opts?: { background?: boolean; limit?: number }) => {
       calls.push({ background: opts?.background });
+      limits.push(opts?.limit);
       return answer();
     },
     sourceNote: () => source.note,
@@ -24,7 +26,7 @@ function setup(stored: Map<string, CachedCandles> = new Map()) {
   const saves: Map<string, CachedCandles>[] = [];
   const storage = { read: async () => stored, save: async (m: Map<string, CachedCandles>) => void saves.push(m) };
   const data = new ChartData(feed, storage, () => clock.now);
-  return { data, clock, calls, saves, source, answer: (fn: () => Promise<Candle[]>) => (answer = fn) };
+  return { data, clock, calls, limits, saves, source, answer: (fn: () => Promise<Candle[]>) => (answer = fn) };
 }
 
 describe('ChartData', () => {
@@ -71,6 +73,30 @@ describe('ChartData', () => {
     expect((await back.early)?.length).toBe(11);
     await back.latest;
     expect(calls).toHaveLength(2);
+  });
+
+  it('going back to a chart it holds asks only for the bars since, and shows them joined to the rest', async () => {
+    const { data, clock, limits, answer } = setup();
+    answer(async () => bars(NOW - 999 * HOUR, 1000, 2));
+    await data.open(req).latest;
+    clock.now += 3 * HOUR;
+    answer(async () => bars(NOW - HOUR, 5, 3));
+    const back = data.open(req);
+    expect((await back.early)?.length).toBe(1000);
+    const joined = await back.latest;
+    expect(limits).toEqual([1000, 5]);
+    expect(joined).toHaveLength(1003);
+    expect(joined.slice(-6).map((c) => c.close)).toEqual([2, 3, 3, 3, 3, 3]);
+  });
+
+  it('fetches a full page when the bars since do not reach back to the ones it holds', async () => {
+    const { data, clock, limits, answer } = setup();
+    answer(async () => bars(NOW - 999 * HOUR, 1000, 2));
+    await data.open(req).latest;
+    clock.now += 3 * HOUR;
+    answer(async () => bars(NOW + 2 * HOUR, 2, 3));
+    await data.open(req).latest;
+    expect(limits).toEqual([1000, 5, 1000]);
   });
 
   it('asks again when the source declined a prefetch the chart joined', async () => {

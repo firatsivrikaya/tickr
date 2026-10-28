@@ -48,7 +48,7 @@ export class ChartData {
     const key = chartKey(req);
     const held = this.memory.get(key, maxAge(req.interval));
     if (held) {
-      const latest = this.now() - held.at < JUST_FETCHED_MS ? Promise.resolve(held.candles) : this.fetchOpened(req);
+      const latest = this.now() - held.at < JUST_FETCHED_MS ? Promise.resolve(held.candles) : this.topUp(req, held.candles);
       return { early: Promise.resolve(held.candles), latest };
     }
     const latest = this.fetchOpened(req);
@@ -115,6 +115,26 @@ export class ChartData {
     const candles = await this.memory.fetch(key, () => this.feed.fetchCandles(req.symbol, req.interval, request));
     this.confirmed.add(key);
     return candles;
+  }
+
+  // Bars already held only need the ones after them: a short page reaching back past the last held bar, where a full
+  // one cost US stocks nine upstream calls a switch. A page that falls short of it means a gap, so a full one follows.
+  private async topUp(req: ChartRequest, held: Candle[]) {
+    const last = held[held.length - 1];
+    const limit = Math.ceil((this.now() - last.time) / intervalMs(req.interval)) + 2;
+    if (this.standIn(req) || limit >= PAGE_SIZE) {
+      return this.fetchOpened(req);
+    }
+    const fresh = await this.feed.fetchCandles(req.symbol, req.interval, { limit, regularHours: req.regularHours });
+    const first = fresh[0];
+    if (!first || first.time > last.time) {
+      return this.fetchOpened(req);
+    }
+    const key = chartKey(req);
+    const joined = held.filter((c) => c.time < first.time).concat(fresh);
+    this.memory.put(key, joined);
+    this.confirmed.add(key);
+    return joined;
   }
 
   // Opening a chart can join a prefetch already on its way; if the source declined that one, ask again for real.
