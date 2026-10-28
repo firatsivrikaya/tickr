@@ -1,6 +1,6 @@
-import { readFile, stat } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { extname, join, resolve, sep } from 'node:path';
+import { extname, join, relative, resolve, sep } from 'node:path';
 import { createApp } from './app.ts';
 import { appOptions, loadEnvFiles } from './config.ts';
 import { flushAll } from './jsonFile.ts';
@@ -23,44 +23,58 @@ const options = appOptions(process.env, home);
 const config = options.stocks;
 const app = createApp(options);
 const api = app.handle;
-const root = resolve(import.meta.dirname, '..', 'dist');
 const port = Number(process.env.PORT) || 8787;
 const host = process.env.HOST || '127.0.0.1';
 
-async function serveStatic(pathname: string) {
-  let decoded: string;
+interface Asset {
+  body: Buffer;
+  type: string;
+  cache: string;
+}
+
+// Held in memory from startup, so a build that rewrites dist/ never changes what a running server serves.
+async function loadSite(root: string) {
+  const site = new Map<string, Asset>();
+  const entries = await readdir(root, { recursive: true, withFileTypes: true }).catch(() => []);
+  for (const entry of entries) {
+    if (!entry.isFile()) {
+      continue;
+    }
+    const file = join(entry.parentPath, entry.name);
+    const path = `/${relative(root, file).split(sep).join('/')}`;
+    site.set(path, {
+      body: await readFile(file),
+      type: TYPES[extname(file)] ?? 'application/octet-stream',
+      cache: path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
+    });
+  }
+  return site;
+}
+
+const site = await loadSite(resolve(import.meta.dirname, '..', 'dist'));
+
+function find(pathname: string) {
+  let path: string;
   try {
-    decoded = decodeURIComponent(pathname);
+    path = decodeURIComponent(pathname);
   } catch {
-    return null;
+    return undefined;
   }
-  const file = resolve(root, `.${decoded}`);
-  if (file !== root && !file.startsWith(root + sep)) {
-    return null;
-  }
-  try {
-    const info = await stat(file);
-    return info.isFile() ? file : join(file, 'index.html');
-  } catch {
-    return extname(file) ? null : join(root, 'index.html');
-  }
+  return site.get(path) ?? site.get(`${path.replace(/\/$/, '')}/index.html`) ??
+    (extname(path) ? undefined : site.get('/index.html'));
 }
 
 async function respond(req: IncomingMessage, res: ServerResponse) {
   if (await api(req, res)) {
     return;
   }
-  const file = await serveStatic(new URL(req.url ?? '/', 'http://localhost').pathname);
-  const body = file && (await readFile(file).catch(() => null));
-  if (!file || !body) {
+  const asset = find(new URL(req.url ?? '/', 'http://localhost').pathname);
+  if (!asset) {
     res.writeHead(404, { 'Content-Type': 'text/plain' }).end('Not found');
     return;
   }
-  res.writeHead(200, {
-    'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream',
-    'Cache-Control': file.includes(`${sep}assets${sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache',
-  });
-  res.end(body);
+  res.writeHead(200, { 'Content-Type': asset.type, 'Cache-Control': asset.cache });
+  res.end(asset.body);
 }
 
 export const server = createServer((req, res) => {

@@ -458,8 +458,9 @@ the server, until they are recreated.
 
 ### Server (`server/`)
 
-`node server/index.ts` serves `dist/` and the API on one port. In development, the same API runs inside Vite as a
-plugin (`vite.config.ts`).
+`node server/index.ts` serves `dist/` and the API on one port. It reads `dist/` into memory at startup, so a build
+(the pre-push hook runs one) doesn't change the files a running server serves; restart it to serve a new build. In
+development, the same API runs inside Vite as a plugin (`vite.config.ts`).
 
 | Route | Module | Purpose |
 |---|---|---|
