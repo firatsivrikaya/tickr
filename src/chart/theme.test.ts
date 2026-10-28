@@ -4,7 +4,8 @@ import { darkTheme, lightTheme, textOn } from './theme';
 describe('tag text', () => {
   it('is dark on light tags and white on the rest, so every tag stays readable', () => {
     expect(textOn(darkTheme.holding)).toBe('#131722');
-    for (const bg of [lightTheme.holding, darkTheme.up, darkTheme.down, darkTheme.preMarket, darkTheme.postMarket, darkTheme.overnight, darkTheme.alert]) {
+    const { up, down, preMarket, postMarket, overnight, alert } = darkTheme;
+    for (const bg of [lightTheme.holding, up, down, preMarket, postMarket, overnight, alert]) {
       expect(textOn(bg), bg).toBe('#fff');
     }
     expect(textOn('rgba(0, 0, 0, 0.5)')).toBe('#fff');
