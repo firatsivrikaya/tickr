@@ -22,6 +22,7 @@ import {
 } from '../portfolio';
 import { read, write } from '../storage';
 import { DatePicker, isoDate } from './datePicker';
+import { setHtml, setText } from './dom';
 import { showContextMenu } from './contextMenu';
 import { escapeHtml } from './html';
 import { money, parseDecimal, qtyText, signedMoney, tone } from './money';
@@ -363,32 +364,37 @@ export class PortfolioPanel {
       `<div title="${title}"><small>${label}</small><strong class="${cls}">${amount}</strong>` +
       `${pct ? `<small class="${cls}">${pct}</small>` : note ? `<small>${note}</small>` : ''}</div>`;
     const fees = feesOf(trades);
-    summary.innerHTML =
+    setHtml(
+      summary,
       figure('Value', 'What your holdings are worth now', money(v.value)) +
       figure('Open gain', 'On what you still hold: its value against what you paid', signedMoney(v.gain), tone(v.gain), percent(v.gainPct)) +
       figure('Realised', 'Gains and losses locked in by your sales, before fees', signedMoney(realised), tone(realised), '', fees ? `fees ${money(fees)}` : '') +
-      figure(this.sessionLabel(holdings), 'Your holdings’ change over the latest session', signedMoney(v.today), tone(v.today), before > 0 ? percent((v.today / before) * 100) : '');
-    this.root.querySelector('[data-section=holdings] .pt-count')!.textContent = holdings.length ? String(holdings.length) : '';
+      figure(this.sessionLabel(holdings), 'Your holdings’ change over the latest session', signedMoney(v.today), tone(v.today), before > 0 ? percent((v.today / before) * 100) : ''),
+    );
+    setText(this.root.querySelector('[data-section=holdings] .pt-count')!, holdings.length ? String(holdings.length) : '');
     const list = this.root.querySelector<HTMLUListElement>('[data-list=holdings]')!;
     const sortButton = this.root.querySelector<HTMLElement>('[data-act=sort]')!;
     const sortLabel = SORTS.find(([k]) => k === this.sort.key)![1];
     const manual = this.sort.key === 'manual';
-    sortButton.textContent = manual ? sortLabel : `${sortLabel} ${this.sort.dir === 1 ? '↑' : '↓'}`;
+    setText(sortButton, manual ? sortLabel : `${sortLabel} ${this.sort.dir === 1 ? '↑' : '↓'}`);
     sortButton.title = manual
       ? 'Holdings in the order you dragged them into'
       : `Holdings ordered by ${sortLabel.toLowerCase()}, ${this.sort.dir === 1 ? 'lowest' : 'highest'} first. Drag one to order them yourself.`;
     sortButton.hidden = holdings.length < 2;
     if (!this.dragged) {
-      list.innerHTML = this.ordered(v.rows)
-        .map(
-          (r) =>
-            `<li data-symbol="${escapeHtml(r.symbol)}" draggable="true"${r.symbol === this.symbol ? ' class="active"' : ''}>` +
-            `<span class="pt-main"><strong>${escapeHtml(tickerOf(r.symbol))}</strong>` +
-            `<small>${qtyText(r.qty)} @ ${price(r.cost)} · ${r.share.toFixed(1)}%</small></span>` +
-            `<span class="pf-value"><span>${money(r.value)}</span>` +
-            `<small class="${tone(r.gain)}">${signedMoney(r.gain)} · ${percent(r.gainPct)}</small></span></li>`,
-        )
-        .join('');
+      setHtml(
+        list,
+        this.ordered(v.rows)
+          .map(
+            (r) =>
+              `<li data-symbol="${escapeHtml(r.symbol)}" draggable="true"${r.symbol === this.symbol ? ' class="active"' : ''}>` +
+              `<span class="pt-main"><strong>${escapeHtml(tickerOf(r.symbol))}</strong>` +
+              `<small>${qtyText(r.qty)} @ ${price(r.cost)} · ${r.share.toFixed(1)}%</small></span>` +
+              `<span class="pf-value"><span>${money(r.value)}</span>` +
+              `<small class="${tone(r.gain)}">${signedMoney(r.gain)} · ${percent(r.gainPct)}</small></span></li>`,
+          )
+          .join(''),
+      );
     }
     list.classList.toggle('empty', holdings.length === 0);
     this.renderTrades(trades);
@@ -484,27 +490,30 @@ export class PortfolioPanel {
     }
     const shown = this.history ? trades.filter((t) => t.symbol === this.history) : trades;
     const head = this.root.querySelector('[data-section=trades]')!;
-    head.querySelector('.pf-sec-title')!.textContent = this.history ? `${tickerOf(this.history)} trades` : 'Trades';
-    head.querySelector('.pt-count')!.textContent = shown.length ? String(shown.length) : '';
+    setText(head.querySelector('.pf-sec-title')!, this.history ? `${tickerOf(this.history)} trades` : 'Trades');
+    setText(head.querySelector('.pt-count')!, shown.length ? String(shown.length) : '');
     head.querySelector<HTMLElement>('[data-act=all-trades]')!.hidden = !this.history;
     let day = '';
-    list.innerHTML = [...shown]
-      .sort((a, b) => b.time - a.time)
-      .map((t) => {
-        const heading = dayHeading(t.time);
-        const head = heading === day ? '' : `<li class="pf-day" role="presentation">${heading}</li>`;
-        day = heading;
-        return (
-          head +
-          `<li data-trade="${escapeHtml(t.id)}"${this.editing?.id === t.id ? ' class="active"' : ''}>` +
-          `<span class="pt-main"><strong>${escapeHtml(tickerOf(t.symbol))} <span class="pf-side ${t.side}">${t.side === 'buy' ? 'Bought' : 'Sold'}</span></strong>` +
-          `<small>${qtyText(t.qty)} × ${price(t.price)}${t.fee ? ` · fee ${money(t.fee)}` : ''}</small></span>` +
-          `<span class="pf-value"><span>${money(t.qty * t.price + (t.side === 'buy' ? 1 : -1) * (t.fee ?? 0))}</span>` +
-          (t.side === 'sell' ? `<small class="${tone(realised.get(t.id) ?? 0)}">${signedMoney(realised.get(t.id) ?? 0)}</small>` : '') +
-          `</span></li>`
-        );
-      })
-      .join('');
+    setHtml(
+      list,
+      [...shown]
+        .sort((a, b) => b.time - a.time)
+        .map((t) => {
+          const heading = dayHeading(t.time);
+          const head = heading === day ? '' : `<li class="pf-day" role="presentation">${heading}</li>`;
+          day = heading;
+          return (
+            head +
+            `<li data-trade="${escapeHtml(t.id)}"${this.editing?.id === t.id ? ' class="active"' : ''}>` +
+            `<span class="pt-main"><strong>${escapeHtml(tickerOf(t.symbol))} <span class="pf-side ${t.side}">${t.side === 'buy' ? 'Bought' : 'Sold'}</span></strong>` +
+            `<small>${qtyText(t.qty)} × ${price(t.price)}${t.fee ? ` · fee ${money(t.fee)}` : ''}</small></span>` +
+            `<span class="pf-value"><span>${money(t.qty * t.price + (t.side === 'buy' ? 1 : -1) * (t.fee ?? 0))}</span>` +
+            (t.side === 'sell' ? `<small class="${tone(realised.get(t.id) ?? 0)}">${signedMoney(realised.get(t.id) ?? 0)}</small>` : '') +
+            `</span></li>`
+          );
+        })
+        .join(''),
+    );
     list.classList.toggle('empty', shown.length === 0);
   }
 
@@ -713,7 +722,7 @@ export class PortfolioPanel {
     if (document.activeElement !== input) {
       input.value = ticker;
     }
-    this.root.querySelector('.pt-last')!.textContent = last === undefined ? '' : price(last);
+    setText(this.root.querySelector('.pt-last')!, last === undefined ? '' : price(last));
     const fallback = this.defaultPrice(symbol);
     this.field('price').placeholder = fallback === undefined ? '' : String(fallback);
     for (const b of this.root.querySelectorAll<HTMLButtonElement>('[data-side]')) {
@@ -725,26 +734,24 @@ export class PortfolioPanel {
     const selling = this.side === 'sell';
     const available = trade ? heldBefore(trades, symbol, trade.time, this.editing?.id) : (held?.qty ?? 0);
     const tooMany = !!trade && selling && trade.qty > available;
-    this.root.querySelector('.pt-cost')!.textContent = this.note(symbol, held, trade, tooMany, available);
+    setText(this.root.querySelector('.pt-cost')!, this.note(symbol, held, trade, tooMany, available));
     const submit = this.root.querySelector<HTMLButtonElement>('.pt-submit')!;
-    submit.textContent = this.editing
-      ? 'Save trade'
-      : `Record ${selling ? 'sale' : 'purchase'}${trade ? ` of ${qtyText(trade.qty)} ${ticker}` : ''}`;
+    setText(submit, this.editing ? 'Save trade' : `Record ${selling ? 'sale' : 'purchase'}${trade ? ` of ${qtyText(trade.qty)} ${ticker}` : ''}`);
     submit.classList.toggle('sell', selling);
     submit.disabled = !trade || tooMany;
-    this.root.querySelector('[data-section=form] .pf-sec-title')!.textContent = this.editing ? `Edit ${ticker} trade` : 'Record a trade';
+    setText(this.root.querySelector('[data-section=form] .pf-sec-title')!, this.editing ? `Edit ${ticker} trade` : 'Record a trade');
     this.root.querySelector<HTMLElement>('[data-act=cancel]')!.hidden = !this.editing;
     this.root.querySelector<HTMLElement>('[data-act=chart]')!.hidden = !!this.editing || symbol === this.opts.symbol();
     const del = this.root.querySelector<HTMLElement>('[data-act=delete]')!;
     const deleting = !!this.editing && this.confirming?.what === this.editing.id;
     del.hidden = !this.editing;
-    del.textContent = deleting ? 'Tap again to delete' : 'Delete trade';
+    setText(del, deleting ? 'Tap again to delete' : 'Delete trade');
     del.classList.toggle('danger', deleting);
     const remove = this.root.querySelector<HTMLElement>('[data-act=remove]')!;
     const count = trades.filter((t) => t.symbol === symbol).length;
     const removing = this.confirming?.what === symbol;
     remove.hidden = !!this.editing || count === 0;
-    remove.textContent = removing ? 'Tap again to delete' : `Delete ${count === 1 ? 'the' : `all ${count}`} ${ticker} trade${count === 1 ? '' : 's'}`;
+    setText(remove, removing ? 'Tap again to delete' : `Delete ${count === 1 ? 'the' : `all ${count}`} ${ticker} trade${count === 1 ? '' : 's'}`);
     remove.classList.toggle('danger', removing);
   }
 

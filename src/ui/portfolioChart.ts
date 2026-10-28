@@ -3,6 +3,7 @@ import { darkTheme, lightTheme, type Theme } from '../chart/theme';
 import { tickerOf } from '../data/symbols';
 import type { Flow, HistoryPoint } from '../portfolio';
 import { showContextMenu } from './contextMenu';
+import { setHtml } from './dom';
 import { money, signedMoney, tone } from './money';
 
 export type Range = '1D' | '1W' | '1M' | '3M' | 'YTD' | '1Y' | 'All' | 'Custom';
@@ -508,7 +509,7 @@ export class PortfolioChart {
     this.renderReadout();
     if (points.length === 0) {
       this.layout = null;
-      this.legend.textContent = '';
+      setHtml(this.legend, '');
       return;
     }
     ctx.font = `${FONT_SIZE}px ${FONT_FAMILY}`;
@@ -537,7 +538,7 @@ export class PortfolioChart {
   private renderLegend(theme: Theme) {
     const key = (color: string, dashed: boolean) => `<span class="pf-key${dashed ? ' dashed' : ''}" style="border-color: ${color}"></span>`;
     const dashed = this.mode === 'gain' ? 'Break-even' : 'Invested';
-    this.legend.innerHTML = `${key(theme.up, false)}In profit${key(theme.down, false)}In loss${key(theme.textMuted, true)}${dashed}`;
+    setHtml(this.legend, `${key(theme.up, false)}In profit${key(theme.down, false)}In loss${key(theme.textMuted, true)}${dashed}`);
   }
 
   private drawGrid(ctx: CanvasRenderingContext2D, l: Layout, theme: Theme) {
@@ -773,7 +774,7 @@ export class PortfolioChart {
   private renderReadout() {
     const { points } = this;
     if (points.length === 0) {
-      this.readout.innerHTML = '';
+      setHtml(this.readout, '');
       return;
     }
     const line = (first: string, second: string) => `<span>${first}</span><span>${second}</span>`;
@@ -788,7 +789,7 @@ export class PortfolioChart {
           ? `${readoutDate(p.t, this.step)} · profit <strong class="${tone(profit(p))}">${signedMoney(profit(p))}</strong>`
           : `${readoutDate(p.t, this.step)} · <strong>${money(p.value)}</strong> · invested ${money(p.invested)} · ` +
             `<b class="${tone(profit(p))}">${signedMoney(profit(p))}</b>`;
-      this.readout.innerHTML = line(stood, `${market(moved)} · ${p.flows ? flowsText(p.flows) : 'no trades'}`);
+      setHtml(this.readout, line(stood, `${market(moved)} · ${p.flows ? flowsText(p.flows) : 'no trades'}`));
       return;
     }
     const b = points[points.length - 1];
@@ -815,6 +816,6 @@ export class PortfolioChart {
       this.mode === 'gain'
         ? `Profit now <strong class="${tone(profit(b))}">${signedMoney(profit(b))}</strong>`
         : `<strong>${money(b.value)}</strong> · invested ${money(b.invested)} · <b class="${tone(profit(b))}">${signedMoney(profit(b))}</b>`;
-    this.readout.innerHTML = line(stood, `${over ? `${over}: ` : ''}${market(this.result())} · in ${dollars(into)} · out ${dollars(out)}`);
+    setHtml(this.readout, line(stood, `${over ? `${over}: ` : ''}${market(this.result())} · in ${dollars(into)} · out ${dollars(out)}`));
   }
 }
