@@ -13,12 +13,14 @@ function setup(stored: Map<string, CachedCandles> = new Map()) {
   const clock = { now: NOW };
   const calls: { background?: boolean }[] = [];
   const limits: (number | undefined)[] = [];
+  const signals: (AbortSignal | undefined)[] = [];
   let answer: () => Promise<Candle[]> = async () => bars(NOW - 10 * HOUR, 10, 2);
   const source = { note: null as string | null };
   const feed = {
-    fetchCandles: (_s: string, _i: string, opts?: { background?: boolean; limit?: number }) => {
+    fetchCandles: (_s: string, _i: string, opts?: { background?: boolean; limit?: number; signal?: AbortSignal }) => {
       calls.push({ background: opts?.background });
       limits.push(opts?.limit);
+      signals.push(opts?.signal);
       return answer();
     },
     sourceNote: () => source.note,
@@ -26,7 +28,7 @@ function setup(stored: Map<string, CachedCandles> = new Map()) {
   const saves: Map<string, CachedCandles>[] = [];
   const storage = { read: async () => stored, save: async (m: Map<string, CachedCandles>) => void saves.push(m) };
   const data = new ChartData(feed, storage, () => clock.now);
-  return { data, clock, calls, limits, saves, source, answer: (fn: () => Promise<Candle[]>) => (answer = fn) };
+  return { data, clock, calls, limits, signals, saves, source, answer: (fn: () => Promise<Candle[]>) => (answer = fn) };
 }
 
 describe('ChartData', () => {
@@ -97,6 +99,21 @@ describe('ChartData', () => {
     answer(async () => bars(NOW + 2 * HOUR, 2, 3));
     await data.open(req).latest;
     expect(limits).toEqual([1000, 5, 1000]);
+  });
+
+  it('gives up the bars a chart asked for once it moves on, unless a prefetch still wants them', async () => {
+    const { data, signals, answer } = setup();
+    answer(() => new Promise(() => {}));
+    const left = new AbortController();
+    data.open(req, left.signal);
+    left.abort();
+    expect(signals[0]?.aborted).toBe(true);
+
+    void data.prefetch({ ...req, symbol: 'BINANCE:ETHUSDT' });
+    const joined = new AbortController();
+    data.open({ ...req, symbol: 'BINANCE:ETHUSDT' }, joined.signal);
+    joined.abort();
+    expect(signals[1]?.aborted).toBe(false);
   });
 
   it('asks again when the source declined a prefetch the chart joined', async () => {

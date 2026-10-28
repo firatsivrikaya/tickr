@@ -127,6 +127,74 @@ describe('batched bars across many pages', () => {
   });
 });
 
+describe('abandoned loads', () => {
+  function slowAlpaca() {
+    const held: (() => void)[] = [];
+    let calls = 0;
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      calls += new URL(url).searchParams.get('timeframe') === '30Min' ? 1 : 0;
+      return new Promise<Response>((r) => held.push(() => r(new Response(JSON.stringify({ bars: {} })))));
+    }));
+    const release = async () => {
+      for (let i = 0; i < 50; i++) {
+        held.splice(0).forEach((go) => go());
+        await new Promise((r) => setTimeout(r, 0));
+      }
+    };
+    return { client: alpaca(), calls: () => calls, release };
+  }
+
+  // The stock's listing date is looked up alongside and kept: every chart of it reuses that.
+  it('never makes the calls still queued for a chart nobody waits for any more', async () => {
+    const { client, calls, release } = slowAlpaca();
+    try {
+      const gone = new AbortController();
+      const load = client.bars('AAPL', '30m', undefined, 5000, false, gone.signal).catch((e: Error) => e);
+      await new Promise((r) => setTimeout(r, 0));
+      const started = calls();
+      gone.abort();
+      await release();
+      expect(await load).toBeInstanceOf(Error);
+      expect(calls()).toBe(started);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('starts again for a request that comes just after a load was given up', async () => {
+    const { client, release } = slowAlpaca();
+    try {
+      const gone = new AbortController();
+      const first = client.bars('AAPL', '30m', undefined, 5000, false, gone.signal).catch(() => null);
+      gone.abort();
+      const again = client.bars('AAPL', '30m', undefined, 5000);
+      await release();
+      await first;
+      expect(await again).toEqual([]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('keeps loading while another request still waits for the same bars', async () => {
+    const { client, calls, release } = slowAlpaca();
+    try {
+      const gone = new AbortController();
+      const first = client.bars('AAPL', '30m', undefined, 5000, false, gone.signal).catch(() => null);
+      const second = client.bars('AAPL', '30m', undefined, 5000);
+      await new Promise((r) => setTimeout(r, 0));
+      const started = calls();
+      gone.abort();
+      await release();
+      await first;
+      expect(await second).toEqual([]);
+      expect(calls()).toBeGreaterThan(started);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 describe('Alpaca usage', () => {
   it('counts calls by endpoint over the last minute and ten, retries and refusals included', async () => {
     let refuse = 1;

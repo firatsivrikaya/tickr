@@ -73,6 +73,9 @@ export interface CandleRequest {
   background?: boolean;
   // One of many requested at once, which a source may answer together.
   batch?: boolean;
+  // Aborted once nobody wants the bars any more, such as a chart switched to another symbol: a source stops what it
+  // hasn't fetched yet.
+  signal?: AbortSignal;
 }
 
 // Futures-market figures for a symbol whose market has a perpetual: the funding rate in % per settlement, open

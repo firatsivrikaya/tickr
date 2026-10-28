@@ -15,6 +15,10 @@ export class PromiseCache<T> {
     return entry && entry.until > this.now() ? entry.value : undefined;
   }
 
+  drop(key: string) {
+    this.entries.delete(key);
+  }
+
   get(key: string, ttl: number, load: () => Promise<T>): Promise<T> {
     const kept = this.peek(key);
     if (kept) {

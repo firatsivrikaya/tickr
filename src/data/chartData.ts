@@ -44,14 +44,16 @@ export class ChartData {
 
   // `early` is a chart to show at once, if there is one, and `latest` the newest page from the source. Storage is quick
   // but not guaranteed to be, so the chart saved on the last visit is early only if it comes before the source.
-  open(req: ChartRequest): { early: Promise<Candle[] | null>; latest: Promise<Candle[]> } {
+  // `signal` gives the chart up, such as when it switches to another symbol before its bars arrive.
+  open(req: ChartRequest, signal?: AbortSignal): { early: Promise<Candle[] | null>; latest: Promise<Candle[]> } {
     const key = chartKey(req);
     const held = this.memory.get(key, maxAge(req.interval));
     if (held) {
-      const latest = this.now() - held.at < JUST_FETCHED_MS ? Promise.resolve(held.candles) : this.topUp(req, held.candles);
+      const fresh = this.now() - held.at < JUST_FETCHED_MS;
+      const latest = fresh ? Promise.resolve(held.candles) : this.topUp(req, held.candles, signal);
       return { early: Promise.resolve(held.candles), latest };
     }
-    const latest = this.fetchOpened(req);
+    const latest = this.fetchOpened(req, signal);
     return { early: Promise.race([this.saved(key, maxAge(req.interval)), latest.then(() => null, () => null)]), latest };
   }
 
@@ -106,29 +108,33 @@ export class ChartData {
     return !!this.feed.sourceNote?.(req.symbol);
   }
 
-  private async fetch(req: ChartRequest, background = false) {
+  private async fetch(req: ChartRequest, background = false, signal?: AbortSignal) {
     const key = chartKey(req);
     const request = { limit: PAGE_SIZE, regularHours: req.regularHours, background };
     if (this.standIn(req)) {
-      return this.feed.fetchCandles(req.symbol, req.interval, request);
+      return this.feed.fetchCandles(req.symbol, req.interval, { ...request, signal });
     }
-    const candles = await this.memory.fetch(key, () => this.feed.fetchCandles(req.symbol, req.interval, request));
+    const candles = await this.memory.fetch(
+      key,
+      (shared) => this.feed.fetchCandles(req.symbol, req.interval, { ...request, signal: shared }),
+      signal,
+    );
     this.confirmed.add(key);
     return candles;
   }
 
   // Bars already held only need the ones after them: a short page reaching back past the last held bar, where a full
   // one cost US stocks nine upstream calls a switch. A page that falls short of it means a gap, so a full one follows.
-  private async topUp(req: ChartRequest, held: Candle[]) {
+  private async topUp(req: ChartRequest, held: Candle[], signal?: AbortSignal) {
     const last = held[held.length - 1];
     const limit = Math.ceil((this.now() - last.time) / intervalMs(req.interval)) + 2;
     if (this.standIn(req) || limit >= PAGE_SIZE) {
-      return this.fetchOpened(req);
+      return this.fetchOpened(req, signal);
     }
-    const fresh = await this.feed.fetchCandles(req.symbol, req.interval, { limit, regularHours: req.regularHours });
+    const fresh = await this.feed.fetchCandles(req.symbol, req.interval, { limit, regularHours: req.regularHours, signal });
     const first = fresh[0];
     if (!first || first.time > last.time) {
-      return this.fetchOpened(req);
+      return this.fetchOpened(req, signal);
     }
     const key = chartKey(req);
     const joined = held.filter((c) => c.time < first.time).concat(fresh);
@@ -138,14 +144,14 @@ export class ChartData {
   }
 
   // Opening a chart can join a prefetch already on its way; if the source declined that one, ask again for real.
-  private async fetchOpened(req: ChartRequest) {
+  private async fetchOpened(req: ChartRequest, signal?: AbortSignal) {
     try {
-      return await this.fetch(req);
+      return await this.fetch(req, false, signal);
     } catch (e) {
       if (feedErrorKind(e) !== 'busy') {
         throw e;
       }
-      return this.fetch(req);
+      return this.fetch(req, false, signal);
     }
   }
 }

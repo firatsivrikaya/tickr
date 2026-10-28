@@ -1,3 +1,4 @@
+import { Interest } from '../shared/interest.ts';
 import {
   TIMEFRAMES,
   type ScreenerList,
@@ -257,6 +258,8 @@ export class AlpacaClient {
   private readonly calendars = new PromiseCache<WireSession[]>(BAR_CACHE_SIZE);
   private calendarDays: WireSession[] = [];
   private readonly barCache = new PromiseCache<WireBar[]>(BAR_CACHE_SIZE);
+  // Who still waits for each bar load on its way, so one every browser has hung up on stops queueing calls.
+  private readonly interests = new Map<string, Interest>();
   private readonly widestLatest = new Map<string, number>();
   private readonly screenerCache = new PromiseCache<WireScreener>(1);
   private readonly batchCache = new PromiseCache<Record<string, WireBar[]>>(BAR_CACHE_SIZE);
@@ -275,9 +278,25 @@ export class AlpacaClient {
     this.sleep = sleep;
   }
 
-  private async get<T>(url: string, background = false): Promise<T> {
+  private async get<T>(url: string, background = false, signal?: AbortSignal): Promise<T> {
     if (this.inFlight >= MAX_IN_FLIGHT) {
-      await new Promise<void>((r) => (background ? this.waitingBackground : this.waiting).push(r));
+      const queue = background ? this.waitingBackground : this.waiting;
+      await new Promise<void>((resolve, reject) => {
+        const go = () => {
+          signal?.removeEventListener('abort', leave);
+          resolve();
+        };
+        const leave = () => {
+          queue.splice(queue.indexOf(go) >>> 0, 1);
+          reject(new HttpError(499, 'Nobody is waiting for these bars any more'));
+        };
+        queue.push(go);
+        signal?.addEventListener('abort', leave, { once: true });
+      });
+    }
+    if (signal?.aborted) {
+      (this.waiting.shift() ?? this.waitingBackground.shift())?.();
+      throw new HttpError(499, 'Nobody is waiting for these bars any more');
     }
     this.inFlight++;
     try {
@@ -341,7 +360,7 @@ export class AlpacaClient {
     return (await res.json()) as T;
   }
 
-  private async barsPage(ticker: string, timeframe: string, params: Record<string, string>, background = false) {
+  private async barsPage(ticker: string, timeframe: string, params: Record<string, string>, background = false, signal?: AbortSignal) {
     const limit = Number(params.limit);
     const out: WireBar[] = [];
     let token: string | undefined;
@@ -353,6 +372,7 @@ export class AlpacaClient {
       const body = await this.get<{ bars: Record<string, RawBar[]> | null; next_page_token?: string | null }>(
         `${this.config.dataUrl}/v2/stocks/bars?${query}`,
         background,
+        signal,
       );
       out.push(...(body.bars?.[ticker] ?? []).map(toWire));
       token = body.next_page_token ?? undefined;
@@ -365,19 +385,46 @@ export class AlpacaClient {
 
   // Settled history never changes, so it is kept for an hour; the latest page only briefly, so switching back to a
   // chart is instant while live bars stay fresh.
-  bars(ticker: string, interval: string, end: number | undefined, limit: number, background = false): Promise<WireBar[]> {
+  // `signal` is the asking request's: once it and every other request waiting for the same load have gone, the load
+  // makes none of the calls it still has queued. A caller without one keeps the load going.
+  bars(
+    ticker: string,
+    interval: string,
+    end: number | undefined,
+    limit: number,
+    background = false,
+    signal?: AbortSignal,
+  ): Promise<WireBar[]> {
     const now = Date.now();
     if (end === undefined) {
-      const wider = this.latestWithin(ticker, interval, limit);
+      const widest = this.widestLatest.get(`${ticker}|${interval}`);
+      const wider = this.interests.get(`${ticker}|${interval}||${widest}`)?.signal.aborted
+        ? undefined
+        : this.latestWithin(ticker, interval, limit);
       if (wider) {
+        this.interests.get(`${ticker}|${interval}||${widest}`)?.join(signal);
         return wider;
       }
       this.widestLatest.set(`${ticker}|${interval}`, limit);
     }
+    const key = `${ticker}|${interval}|${end ?? ''}|${limit}`;
+    // A load just given up is about to fail; asking again starts a new one rather than joining it.
+    if (this.interests.get(key)?.signal.aborted) {
+      this.barCache.drop(key);
+      this.interests.delete(key);
+    }
     const settled = end !== undefined && end < now - 60 * MINUTE;
-    return this.barCache.get(`${ticker}|${interval}|${end ?? ''}|${limit}`, settled ? 60 * MINUTE : 10_000, () =>
-      this.loadBars(ticker, interval, end, limit, now, background),
-    );
+    const bars = this.barCache.get(key, settled ? 60 * MINUTE : 10_000, () => {
+      const interest = new Interest();
+      this.interests.set(key, interest);
+      return this.loadBars(ticker, interval, end, limit, now, background, interest.signal).finally(() => {
+        if (this.interests.get(key) === interest) {
+          this.interests.delete(key);
+        }
+      });
+    });
+    this.interests.get(key)?.join(signal);
+    return bars;
   }
 
   // The newest bars, cut from a longer answer still fresh: a chart's 1h and 4h both build on 30m bars, and asking
@@ -392,7 +439,7 @@ export class AlpacaClient {
 
   // A prefetch nobody is waiting for: served from cache, or loaded while Alpaca has spare budget and no chart is
   // queued; otherwise declined (null) so it never delays a chart someone is opening.
-  backgroundBars(ticker: string, interval: string, end: number | undefined, limit: number): Promise<WireBar[]> | null {
+  backgroundBars(ticker: string, interval: string, end: number | undefined, limit: number, signal?: AbortSignal): Promise<WireBar[]> | null {
     const cached =
       (end === undefined ? this.latestWithin(ticker, interval, limit) : undefined) ??
       this.barCache.peek(`${ticker}|${interval}|${end ?? ''}|${limit}`);
@@ -402,7 +449,7 @@ export class AlpacaClient {
     if (this.waiting.length > 0 || this.callsLastMinute() >= BACKGROUND_BUDGET) {
       return null;
     }
-    return this.bars(ticker, interval, end, limit, true);
+    return this.bars(ticker, interval, end, limit, true, signal);
   }
 
   // Bars for many stocks in one request: Alpaca fills each 10,000-bar page across all the symbols, so a screener
@@ -488,6 +535,7 @@ export class AlpacaClient {
     limit: number,
     now: number,
     background: boolean,
+    signal?: AbortSignal,
   ) {
     const timeframe = TIMEFRAMES[interval];
     if (!timeframe) {
@@ -503,15 +551,17 @@ export class AlpacaClient {
             timeframe,
             { start: iso(historyEnd - (WINDOWED[timeframe] ?? DAY)), limit: '10000', sort: 'asc', feed: 'iex' },
             background,
+            signal,
           )
         : null;
     const history = WINDOWED[timeframe]
-      ? this.windowedHistory(ticker, timeframe, historyEnd, limit, background)
+      ? this.windowedHistory(ticker, timeframe, historyEnd, limit, background, signal)
       : this.barsPage(
           ticker,
           timeframe,
           { start: '2015-01-01T00:00:00Z', end: iso(historyEnd), limit: String(Math.min(10_000, limit)), sort: 'desc', feed: 'sip' },
           background,
+          signal,
         ).then((page) => page.reverse());
     // All are awaited together: a failure in one must not leave another's failure unhandled, which ends Node.
     const [older, latest, listed] = await Promise.all([history, recent, this.listing(ticker, background)]);
@@ -519,7 +569,14 @@ export class AlpacaClient {
     return listed ? bars.filter((b) => b.t >= listed) : bars;
   }
 
-  private async windowedHistory(ticker: string, timeframe: string, end: number, limit: number, background: boolean) {
+  private async windowedHistory(
+    ticker: string,
+    timeframe: string,
+    end: number,
+    limit: number,
+    background: boolean,
+    signal?: AbortSignal,
+  ) {
     const perWindow = (WINDOW / DAY) * (TRADING_MS_PER_DAY / WINDOWED[timeframe]);
     const count = Math.max(1, Math.min(MAX_WINDOWS, Math.ceil(limit / perWindow)));
     const windows = await Promise.all(
@@ -529,6 +586,7 @@ export class AlpacaClient {
           timeframe,
           { start: iso(end - (k + 1) * WINDOW), end: iso(end - k * WINDOW), limit: '10000', sort: 'asc', feed: 'sip' },
           background,
+          signal,
         ),
       ),
     );

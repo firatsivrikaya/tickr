@@ -105,15 +105,22 @@ export function createStocksApi(config: StockConfig | null, client: AlpacaClient
         }
         const limit = Math.max(1, Math.min(10_000, Number(url.searchParams.get('limit')) || 1000));
         const interval = url.searchParams.get('interval') ?? '1d';
+        // A browser that moved on to another chart hangs up; the bars only it wanted needn't be fetched.
+        const gone = new AbortController();
+        res.on('close', () => {
+          if (!res.writableFinished) {
+            gone.abort();
+          }
+        });
         if (url.searchParams.get('background') === '1') {
-          const bars = client.backgroundBars(ticker, interval, end, limit);
+          const bars = client.backgroundBars(ticker, interval, end, limit, gone.signal);
           if (!bars) {
             res.writeHead(204).end();
             return true;
           }
           return sendJson(res, 200, await bars);
         }
-        return sendJson(res, 200, await client.bars(ticker, interval, end, limit));
+        return sendJson(res, 200, await client.bars(ticker, interval, end, limit, false, gone.signal));
       }
       throw new HttpError(404, 'Not found');
     } catch (e) {

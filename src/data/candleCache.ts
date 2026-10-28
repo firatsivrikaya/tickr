@@ -1,3 +1,4 @@
+import { Interest } from '../../shared/interest.ts';
 import type { Candle } from './types';
 
 export interface CachedCandles {
@@ -9,7 +10,7 @@ export interface CachedCandles {
 // Bounded by the total number of bars held rather than by charts, since one chart may have deep history loaded.
 export class CandleCache {
   private readonly entries = new Map<string, CachedCandles>();
-  private readonly inflight = new Map<string, Promise<Candle[]>>();
+  private readonly inflight = new Map<string, { request: Promise<Candle[]>; interest: Interest }>();
   private bars = 0;
 
   constructor(
@@ -48,13 +49,17 @@ export class CandleCache {
   }
 
   // Fetches the newest page once however many callers ask for it at the same time, and keeps older bars already
-  // held for the same chart when the page overlaps them.
-  fetch(key: string, load: () => Promise<Candle[]>): Promise<Candle[]> {
+  // held for the same chart when the page overlaps them. The fetch is given up only once every caller's `signal` has
+  // been; a caller without one keeps it going.
+  fetch(key: string, load: (signal: AbortSignal) => Promise<Candle[]>, signal?: AbortSignal): Promise<Candle[]> {
     const pending = this.inflight.get(key);
-    if (pending) {
-      return pending;
+    if (pending && !pending.interest.signal.aborted) {
+      pending.interest.join(signal);
+      return pending.request;
     }
-    const request = load()
+    const interest = new Interest();
+    interest.join(signal);
+    const request = load(interest.signal)
       .then((fresh) => {
         const held = this.entries.get(key)?.candles;
         const first = fresh[0];
@@ -62,8 +67,12 @@ export class CandleCache {
         this.put(key, overlaps ? held.filter((c) => c.time < first.time).concat(fresh) : fresh);
         return fresh;
       })
-      .finally(() => this.inflight.delete(key));
-    this.inflight.set(key, request);
+      .finally(() => {
+        if (this.inflight.get(key)?.request === request) {
+          this.inflight.delete(key);
+        }
+      });
+    this.inflight.set(key, { request, interest });
     return request;
   }
 

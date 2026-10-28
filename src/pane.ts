@@ -109,6 +109,8 @@ export class Pane {
   private strategyKey = '';
   private waitTimers: ReturnType<typeof setTimeout>[] = [];
   private loadToken = 0;
+  // Gives up the bars the chart last asked for once it moves on to others.
+  private loading = new AbortController();
   private zonePreference: ZonePreference = 'exchange';
   private zone: TimeZone = UTC_ZONE;
   private unsubscribeLive = () => {};
@@ -521,6 +523,7 @@ export class Pane {
       this.host.data.keep(this.shown, this.chart.candlesSnapshot());
     }
     this.loadToken++;
+    this.loading.abort();
     clearTimeout(this.retryTimer);
     this.showWaiting(null);
     this.unsubscribeLive();
@@ -560,6 +563,8 @@ export class Pane {
     }
     this.shown = null;
     const token = ++this.loadToken;
+    this.loading.abort();
+    this.loading = new AbortController();
     clearTimeout(this.retryTimer);
     this.retryTimer = undefined;
     if (!retrying) {
@@ -628,7 +633,7 @@ export class Pane {
       setTimeout(() => this.showWaiting('slow'), SLOW_NOTICE_MS),
     ];
 
-    const opening = this.host.data.open(this.request());
+    const opening = this.host.data.open(this.request(), this.loading.signal);
     const early = await opening.early;
     if (token !== this.loadToken) {
       return;
@@ -988,6 +993,7 @@ export class Pane {
         endTime: first.time - 1,
         limit: PAGE_SIZE,
         regularHours: this.regularHours,
+        signal: this.loading.signal,
       });
       if (token !== this.loadToken) {
         return;

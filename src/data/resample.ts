@@ -136,7 +136,8 @@ export class ResamplingFeed implements DataFeed {
     if (exhausted && this.profile.natives.includes('1d')) {
       // Past the provider's hourly history, its daily bars (UTC days) stand in for the sessions, weekends left out.
       const before = days[0]?.time ?? opts.endTime ?? Date.now();
-      const older = await this.inner.fetchCandles(symbol, '1d', { endTime: before - 1, limit, background: opts.background });
+      const { background, signal } = opts;
+      const older = await this.inner.fetchCandles(symbol, '1d', { endTime: before - 1, limit, background, signal });
       days = older.filter((c) => c.time < before && !Number.isNaN(sessionDay(hours, c.time + DAY / 2))).concat(days);
     }
     let bars = interval === '1d' ? days : resample(days, interval, UTC_CALENDAR);
@@ -196,7 +197,8 @@ export class ResamplingFeed implements DataFeed {
       return rows.slice(-opts.limit!);
     }
     if (base === interval) {
-      return this.inner.fetchCandles(symbol, interval, { endTime: opts.endTime, limit: opts.limit, background: opts.background, batch: opts.batch });
+      const { endTime, limit, background, batch, signal } = opts;
+      return this.inner.fetchCandles(symbol, interval, { endTime, limit, background, batch, signal });
     }
     const { calendar } = this.profile;
     const limit = opts.limit ?? PAGE;
@@ -219,11 +221,17 @@ export class ResamplingFeed implements DataFeed {
   // never leave holes, and overlaps are dropped. Providers that return short pages (Alpaca splits responses by time)
   // are walked one page at a time from the oldest bar received, as are the pages still missing where overlaps left
   // the parallel ones short. Only an empty page proves there is no older data.
-  private async fetchBase(symbol: string, base: Interval, needed: number, { endTime, background }: CandleRequest, max = MAX_ROWS) {
+  private async fetchBase(
+    symbol: string,
+    base: Interval,
+    needed: number,
+    { endTime, background, signal }: CandleRequest,
+    max = MAX_ROWS,
+  ) {
     const { page } = this;
     const wanted = Math.min(needed, max);
     const pages = Math.ceil(wanted / page);
-    const first = await this.inner.fetchCandles(symbol, base, { endTime, limit: pages === 1 ? wanted : page, background });
+    const first = await this.inner.fetchCandles(symbol, base, { endTime, limit: pages === 1 ? wanted : page, background, signal });
     if (first.length === 0) {
       return { rows: first, exhausted: true };
     }
@@ -233,7 +241,7 @@ export class ResamplingFeed implements DataFeed {
     if (first.length < page) {
       let rows = first;
       for (let p = 1; p < pages; p++) {
-        const older = await this.inner.fetchCandles(symbol, base, { endTime: rows[0].time - 1, limit: page, background });
+        const older = await this.inner.fetchCandles(symbol, base, { endTime: rows[0].time - 1, limit: page, background, signal });
         if (older.length === 0) {
           return { rows, exhausted: true };
         }
@@ -244,7 +252,7 @@ export class ResamplingFeed implements DataFeed {
     const span = page * intervalMs(base);
     const older = await Promise.all(
       Array.from({ length: pages - 1 }, (_, k) =>
-        this.inner.fetchCandles(symbol, base, { endTime: first[0].time - 1 - k * span, limit: page, background }),
+        this.inner.fetchCandles(symbol, base, { endTime: first[0].time - 1 - k * span, limit: page, background, signal }),
       ),
     );
     const all = older.reverse().flat().concat(first).sort((a, b) => a.time - b.time);
@@ -253,7 +261,7 @@ export class ResamplingFeed implements DataFeed {
       return { rows, exhausted: true };
     }
     for (let p = 1; p < pages && rows.length < wanted; p++) {
-      const more = await this.inner.fetchCandles(symbol, base, { endTime: rows[0].time - 1, limit: page, background });
+      const more = await this.inner.fetchCandles(symbol, base, { endTime: rows[0].time - 1, limit: page, background, signal });
       if (more.length === 0) {
         return { rows, exhausted: true };
       }
