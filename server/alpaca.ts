@@ -16,6 +16,8 @@ import { PromiseCache } from './cache.ts';
 import { HttpError } from './http.ts';
 
 const MINUTE = 60_000;
+// How far back GET /api/us/usage reports the calls made to Alpaca.
+const USAGE_WINDOW = 10 * MINUTE;
 const SNAPSHOT_BATCH = 200;
 // Alpaca pages bars by a fixed stretch of time, not by count. A few pages per request keeps loads fast and within
 // the free plan's rate limit; the chart asks for older pages as you scroll.
@@ -251,7 +253,7 @@ export class AlpacaClient {
   private inFlight = 0;
   private readonly waiting: (() => void)[] = [];
   private readonly waitingBackground: (() => void)[] = [];
-  private readonly calls: number[] = [];
+  private readonly calls: { at: number; what: string; background: boolean; refused: boolean }[] = [];
   private readonly sleep: (ms: number) => Promise<void>;
 
   constructor(config: StockConfig, sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))) {
@@ -265,7 +267,7 @@ export class AlpacaClient {
     }
     this.inFlight++;
     try {
-      return await this.request<T>(url);
+      return await this.request<T>(url, background);
     } finally {
       this.inFlight--;
       (this.waiting.shift() ?? this.waitingBackground.shift())?.();
@@ -273,19 +275,44 @@ export class AlpacaClient {
   }
 
   private callsLastMinute(now = Date.now()) {
-    while (this.calls.length && this.calls[0] <= now - MINUTE) {
+    while (this.calls.length && this.calls[0].at <= now - USAGE_WINDOW) {
       this.calls.shift();
     }
-    return this.calls.length;
+    let n = 0;
+    for (let i = this.calls.length - 1; i >= 0 && this.calls[i].at > now - MINUTE; i--) {
+      n++;
+    }
+    return n;
   }
 
-  private async request<T>(url: string): Promise<T> {
+  // The calls made to Alpaca in the last minute and the last ten, by endpoint, most used first; `refused` counts the
+  // ones Alpaca answered with 429 for going over its per-minute limit.
+  usage(now = Date.now()) {
+    const lastMinute = this.callsLastMinute(now);
+    const by = new Map<string, { what: string; lastMinute: number; last10Minutes: number; refused: number }>();
+    for (const c of this.calls) {
+      const key = `${c.what}${c.background ? ' (background)' : ''}`;
+      const row = by.get(key) ?? { what: key, lastMinute: 0, last10Minutes: 0, refused: 0 };
+      row.last10Minutes++;
+      row.lastMinute += c.at > now - MINUTE ? 1 : 0;
+      row.refused += c.refused ? 1 : 0;
+      by.set(key, row);
+    }
+    return { lastMinute, limit: 200, byEndpoint: [...by.values()].sort((a, b) => b.last10Minutes - a.last10Minutes) };
+  }
+
+  private async request<T>(url: string, background = false): Promise<T> {
+    const u = new URL(url);
+    const timeframe = u.searchParams.get('timeframe');
+    const what = `${u.pathname}${timeframe ? ` ${timeframe}` : ''}`;
     let res: Response;
     for (let attempt = 0; ; attempt++) {
-      this.calls.push(Date.now());
+      const call = { at: Date.now(), what, background, refused: false };
+      this.calls.push(call);
       res = await fetch(url, {
         headers: { 'APCA-API-KEY-ID': this.config.keyId, 'APCA-API-SECRET-KEY': this.config.secret },
       });
+      call.refused = res.status === 429;
       if (res.status !== 429 || attempt === RATE_LIMIT_RETRIES) {
         break;
       }

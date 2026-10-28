@@ -44,6 +44,9 @@ export function createStocksApi(config: StockConfig | null, client: AlpacaClient
       if (!client || !hub) {
         throw new HttpError(503, NOT_CONFIGURED);
       }
+      if (route === 'usage') {
+        return sendJson(res, 200, client.usage());
+      }
       if (route === 'stream') {
         return openStream(req, res, hub, url);
       }

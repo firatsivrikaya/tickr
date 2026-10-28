@@ -69,6 +69,28 @@ describe('trading calendar', () => {
   });
 });
 
+describe('Alpaca usage', () => {
+  it('counts calls by endpoint over the last minute and ten, retries and refusals included', async () => {
+    let refuse = 1;
+    vi.stubGlobal('fetch', vi.fn(async () => (refuse-- > 0 ? new Response('', { status: 429 }) : new Response('[]'))));
+    try {
+      const client = new AlpacaClient(
+        { keyId: 'k', secret: 's', feed: 'iex', dataUrl: 'https://d.test', tradingUrl: 'https://t.test', streamUrl: '', streamLimit: 30 },
+        async () => {},
+      );
+      await client.calendar(2026);
+      await client.calendar(2027);
+      const usage = client.usage();
+      expect(usage.lastMinute).toBe(3);
+      expect(usage.byEndpoint).toEqual([{ what: '/v2/calendar', lastMinute: 3, last10Minutes: 3, refused: 1 }]);
+      expect(client.usage(Date.now() + 2 * 60_000).byEndpoint[0]).toMatchObject({ lastMinute: 0, last10Minutes: 3 });
+      expect(client.usage(Date.now() + 11 * 60_000).byEndpoint).toEqual([]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 describe('trading session check', () => {
   const days = [
     { d: '2026-10-16', pre: '04:00', o: '09:30', c: '16:00', post: '20:00' },
