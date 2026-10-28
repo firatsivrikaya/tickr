@@ -166,7 +166,10 @@ export class ResamplingFeed implements DataFeed {
     const limit = opts.limit ?? PAGE;
     const base = await this.regularBaseFor(symbol, interval, opts.endTime ?? Date.now());
     const factor = Math.max(1, Math.round(ms / intervalMs(base)));
-    const { rows, exhausted } = await this.fetchBase(symbol, base, (limit + 1) * factor, opts);
+    // The spare bucket covers an oldest one cut off by the page; bars as long as the base are never cut, and asking
+    // for one more would cost a whole second page.
+    const needed = factor === 1 ? limit : (limit + 1) * factor;
+    const { rows, exhausted } = await this.fetchBase(symbol, base, needed, opts);
     if (rows.length === 0) {
       return [];
     }

@@ -101,6 +101,14 @@ describe('regular-hours bars', () => {
     ]);
   });
 
+  it('asks for one page of 30m bars for a page of regular-hours 30m bars', async () => {
+    const { feed, inner } = fakeStocks();
+    const bars = await feed.fetchCandles('NASDAQ:X', '30m', { regularHours: true });
+    expect(bars).toHaveLength(26);
+    expect(inner.fetchCandles).toHaveBeenCalledTimes(1);
+    expect(inner.fetchCandles).toHaveBeenCalledWith('NASDAQ:X', '30m', expect.objectContaining({ limit: 1000 }));
+  });
+
   it('leaves extended-hours bars in place when regular hours are not asked for', async () => {
     const { feed, inner } = fakeStocks();
     expect(await feed.fetchCandles('NASDAQ:X', '1h')).toEqual(HISTORY);
