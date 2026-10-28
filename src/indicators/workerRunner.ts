@@ -110,6 +110,7 @@ export class WorkerRunner {
       ...(texts ? { texts } : {}),
       intervalMs: ctx.intervalMs,
       zone: ctx.zone ?? 'utc',
+      regularHours: ctx.regularHours ?? false,
     };
   }
 

@@ -16,6 +16,7 @@ export type HostRequest =
       texts?: Record<string, string>;
       intervalMs: number;
       zone: ExchangeZone;
+      regularHours: boolean;
     }
   | { type: 'begin'; key: number; bars: Float64Array }
   | { type: 'commit'; key: number; bar: number[] }
@@ -102,6 +103,7 @@ export class ScriptHost {
         intervalMs: msg.intervalMs,
         sessionOf: msg.zone === 'new-york' ? newYorkDay : utcDay,
         zone: msg.zone,
+        regularHours: msg.regularHours,
         intrabars: (tf: string) => intrabars.get(tf) ?? null,
       };
       this.studies.set(msg.key, { runner: new StudyRunner(def, msg.params, ctx, msg.texts), markers: 0, intrabars, reportedAt: -1 });

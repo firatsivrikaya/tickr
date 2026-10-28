@@ -265,6 +265,9 @@ export class Runtime {
   broker: Broker | null = null;
   // The symbol's price step, judged from its first bar's price.
   mintick = NaN;
+  // The time of the bar before this one, NaN on the first.
+  previousTime = NaN;
+  private committedTime = NaN;
   private readonly barRings = new Map<string, Ring>();
   private seed = 1;
   private committedSeed = 1;
@@ -290,6 +293,12 @@ export class Runtime {
     this.journal.clear();
     if (Number.isNaN(this.mintick) && Number.isFinite(c.close)) {
       this.mintick = 10 ** -pricePrecision(c.close);
+    }
+    if (c.time !== this.committedTime) {
+      this.previousTime = this.committedTime;
+    }
+    if (commit) {
+      this.committedTime = c.time;
     }
     this.bar = c;
     this.commit = commit;

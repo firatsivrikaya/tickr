@@ -672,6 +672,46 @@ for (const [ns, table] of [
 
 const constant = (value: unknown): BuiltinValue => ({ value });
 const series = (get: (rt: Runtime) => unknown): BuiltinValue => ({ get });
+
+// US stocks trade pre-market, regular and after-hours sessions, in minutes after midnight in New York; the other
+// markets tickr charts trade around the clock. Bars of a day or longer each hold a whole session.
+const PRE_MARKET = 4 * 60;
+const OPEN = 9 * 60 + 30;
+const CLOSE = 16 * 60;
+const POST_MARKET = 20 * 60;
+
+type SessionPart = 'pre' | 'market' | 'post' | 'closed';
+
+function sessionPart(rt: Runtime, t: number): SessionPart {
+  if (rt.ctx.zone !== 'new-york' || rt.ctx.intervalMs >= 86_400_000) {
+    return 'market';
+  }
+  const d = wallClock(t, 'America/New_York');
+  const minute = d.getUTCHours() * 60 + d.getUTCMinutes();
+  if (minute < PRE_MARKET || minute >= POST_MARKET) {
+    return 'closed';
+  }
+  return minute < OPEN ? 'pre' : minute < CLOSE ? 'market' : 'post';
+}
+
+const regularOnly = (rt: Runtime, t: number) => sessionPart(rt, t) === 'market';
+const charted = (rt: Runtime, t: number) =>
+  rt.ctx.regularHours ? regularOnly(rt, t) : sessionPart(rt, t) !== 'closed';
+const previousBar = (rt: Runtime) =>
+  Number.isNaN(rt.previousTime) ? rt.bar.time - rt.ctx.intervalMs : rt.previousTime;
+
+// Whether the bar opens a session that `within` bounds: the bar before it fell outside, or on another trading day.
+function opens(rt: Runtime, within: (rt: Runtime, t: number) => boolean) {
+  const t = rt.bar.time;
+  const before = previousBar(rt);
+  return within(rt, t) && (!within(rt, before) || rt.ctx.sessionOf(before) !== rt.ctx.sessionOf(t));
+}
+
+function closes(rt: Runtime, within: (rt: Runtime, t: number) => boolean) {
+  const t = rt.bar.time;
+  const next = t + rt.ctx.intervalMs;
+  return within(rt, t) && (!within(rt, next) || rt.ctx.sessionOf(next) !== rt.ctx.sessionOf(t));
+}
 const source = (name: string): BuiltinValue => ({ source: name });
 
 export const VALUES: Record<string, BuiltinValue> = {
@@ -698,6 +738,15 @@ export const VALUES: Record<string, BuiltinValue> = {
   'barstate.isrealtime': series((rt) => !rt.commit),
   'barstate.ishistory': series((rt) => rt.commit),
   'barstate.islastconfirmedhistory': constant(false),
+  'session.regular': constant('regular'),
+  'session.extended': constant('extended'),
+  'session.ismarket': series((rt) => sessionPart(rt, rt.bar.time) === 'market'),
+  'session.ispremarket': series((rt) => sessionPart(rt, rt.bar.time) === 'pre'),
+  'session.ispostmarket': series((rt) => sessionPart(rt, rt.bar.time) === 'post'),
+  'session.isfirstbar': series((rt) => opens(rt, charted)),
+  'session.isfirstbar_regular': series((rt) => opens(rt, regularOnly)),
+  'session.islastbar': series((rt) => closes(rt, charted)),
+  'session.islastbar_regular': series((rt) => closes(rt, regularOnly)),
   'syminfo.mintick': series((rt) => (Number.isFinite(rt.mintick) ? rt.mintick : MINTICK)),
   'syminfo.pointvalue': constant(1),
   'syminfo.ticker': constant(''),
@@ -778,7 +827,6 @@ export const STYLE_NAMESPACES = new Set([
   'alert',
   'barmerge',
   'adjustment',
-  'session',
   'dividends',
   'earnings',
   'splits',

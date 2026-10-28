@@ -220,6 +220,8 @@ export interface ComputeContext {
   calendar?: Calendar;
   // The market's time zone, which sessionOf follows, for a script run in a worker where functions can't go.
   zone?: ExchangeZone;
+  // The bars leave out extended hours, so a session runs only through the regular one.
+  regularHours?: boolean;
   // Bars of a longer interval from before the chart's first bar, to warm up indicators computed on that interval.
   history?: (interval: Interval) => readonly Candle[] | null;
   // Bars of a shorter Pine timeframe ("1", "5", "1S"…) inside the chart's, oldest first, the last of them maybe still

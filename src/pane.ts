@@ -350,6 +350,7 @@ export class Pane {
       sessionOf: marketDay(this.settings.symbol),
       calendar: marketZone(this.settings.symbol) === 'new-york' ? NEW_YORK_CALENDAR : UTC_CALENDAR,
       zone: marketZone(this.settings.symbol),
+      regularHours: this.regularHours,
       derivatives: (kind) => this.derivatives.get(kind) ?? null,
       history: (interval) => this.higher.get(interval) ?? null,
     };

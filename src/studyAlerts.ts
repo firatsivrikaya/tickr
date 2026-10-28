@@ -1,6 +1,6 @@
 import { REPEAT_COOLDOWN_MS, expired, seriesTriggered, type Alert, type AlertStudy } from '../shared/alerts.ts';
 import { intervalMs, pineInterval } from './data/intervals.ts';
-import { marketDay } from './data/indices.ts';
+import { marketDay, marketZone } from './data/indices.ts';
 import { resolvePineSymbol } from './data/pineSymbol.ts';
 import type { Candle, ConnectionState, DataFeed } from './data/types.ts';
 import { mergeIntrabar, parseSeries } from './indicators/intrabars.ts';
@@ -139,6 +139,8 @@ class Stream {
     const ctx = {
       intervalMs: intervalMs(interval),
       sessionOf: marketDay(this.symbol),
+      zone: marketZone(this.symbol),
+      regularHours: this.regularHours,
       intrabars: (key: string) => this.series.get(key) ?? null,
     };
     this.instances.clear();

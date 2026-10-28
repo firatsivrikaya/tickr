@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { utcDay } from '../data/sessions';
+import { newYorkDay, newYorkTime, utcDay } from '../data/sessions';
 import { formatTime, fromWallClock, inSession, parseDate, wallClock, zoneOffset } from './zones.ts';
-import { closes, run, script } from './testkit.ts';
+import { closes, errorsOf, run, script } from './testkit.ts';
 
 const NY = 'America/New_York';
 const at = (iso: string) => Date.parse(iso);
@@ -76,5 +76,63 @@ describe('Pine dates', () => {
   it('takes a date string as a constant input default', () => {
     const def = script(`${V6}start = input.time(timestamp("2024-01-01T00:00:00"), "Start")\nplot(start)`).def('i');
     expect(run(def, hours('2026-10-19T13:00:00Z', 1)).series[0].values[0]).toBe(at('2024-01-01T00:00:00Z'));
+  });
+});
+
+describe('Pine sessions', () => {
+  const HALF_HOUR = 1_800_000;
+  const SESSION = `//@version=6
+indicator("s")
+plot(session.isfirstbar ? 1 : 0)
+plot(session.isfirstbar_regular ? 1 : 0)
+plot(session.islastbar ? 1 : 0)
+plot(session.islastbar_regular ? 1 : 0)
+plot(session.ispremarket ? 1 : session.ismarket ? 2 : session.ispostmarket ? 3 : 0)`;
+  const bars = (times: number[]) => times.map((time) => ({ time, open: 1, high: 1, low: 1, close: 1, volume: 1 }));
+  const day = (date: string, from: string, count: number) =>
+    Array.from({ length: count }, (_, i) => newYorkTime(date, from) + i * HALF_HOUR);
+  const flagged = (values: number[]) => values.flatMap((v, i) => (v === 1 ? [i] : []));
+  const runOn = (times: number[], regularHours: boolean) =>
+    run(script(SESSION).def('s'), bars(times), undefined, {
+      intervalMs: HALF_HOUR,
+      sessionOf: newYorkDay,
+      zone: 'new-york',
+      regularHours,
+    }).series.map((s) => s.values);
+
+  it('marks a US stock’s first and last bars of the day and of regular hours, with extended hours shown', () => {
+    // 04:00 to 19:30 on two days: 11 pre-market bars, 13 regular, 8 after hours.
+    const extended = [...day('2026-10-15', '04:00', 32), ...day('2026-10-16', '04:00', 32)];
+    const [first, firstRegular, last, lastRegular, part] = runOn(extended, false);
+    expect(flagged(first)).toEqual([0, 32]);
+    expect(flagged(firstRegular)).toEqual([11, 43]);
+    expect(flagged(last)).toEqual([31, 63]);
+    expect(flagged(lastRegular)).toEqual([23, 55]);
+    expect(part.slice(0, 32)).toEqual([...Array(11).fill(1), ...Array(13).fill(2), ...Array(8).fill(3)]);
+  });
+
+  it('runs a regular-hours chart’s session from the open to the close', () => {
+    const regular = [...day('2026-10-15', '09:30', 13), ...day('2026-10-16', '09:30', 13)];
+    const [first, firstRegular, last, lastRegular] = runOn(regular, true);
+    expect(flagged(first)).toEqual([0, 13]);
+    expect(flagged(firstRegular)).toEqual([0, 13]);
+    expect(flagged(last)).toEqual([12, 25]);
+    expect(flagged(lastRegular)).toEqual([12, 25]);
+  });
+
+  it('runs a round-the-clock market’s session from midnight to midnight UTC', () => {
+    const times = Array.from({ length: 96 }, (_, i) => Date.UTC(2026, 9, 15) + i * HALF_HOUR);
+    const crypto = { intervalMs: HALF_HOUR, sessionOf: utcDay };
+    const [first, , last, , part] = run(script(SESSION).def('s'), bars(times), undefined, crypto).series.map(
+      (s) => s.values,
+    );
+    expect(flagged(first)).toEqual([0, 48]);
+    expect(flagged(last)).toEqual([47, 95]);
+    expect(new Set(part)).toEqual(new Set([2]));
+  });
+
+  it('refuses a session value Pine doesn’t have', () => {
+    const errors = errorsOf('//@version=6\nindicator("s")\nplot(session.isfirst ? 1 : 0)');
+    expect(errors[0]?.message).toMatch(/Unknown built-in 'session.isfirst'/);
   });
 });
