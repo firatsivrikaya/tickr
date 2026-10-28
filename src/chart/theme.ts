@@ -1,7 +1,9 @@
 export interface Theme {
   background: string;
   grid: string;
-  extendedHours: string;
+  // Backgrounds of the pre-market and after-hours bars, TradingView's orange and blue faintly.
+  preMarketBg: string;
+  postMarketBg: string;
   border: string;
   text: string;
   textMuted: string;
@@ -28,7 +30,8 @@ export interface Theme {
 export const darkTheme: Theme = {
   background: '#0e1116',
   grid: 'rgba(160, 174, 192, 0.07)',
-  extendedHours: 'rgba(106, 160, 255, 0.05)',
+  preMarketBg: 'rgba(255, 152, 0, 0.07)',
+  postMarketBg: 'rgba(41, 98, 255, 0.09)',
   border: '#232833',
   text: '#c3c9d4',
   textMuted: '#7a8394',
@@ -43,7 +46,7 @@ export const darkTheme: Theme = {
   labelBg: '#384050',
   labelText: '#f2f4f7',
   drawing: '#4c8dff',
-  holding: '#f59f00',
+  holding: '#ffeb3b',
   drawingSelected: '#f0b429',
   levels: 'rgba(160, 174, 192, 0.35)',
   alert: '#f29b2e',
@@ -55,7 +58,8 @@ export const darkTheme: Theme = {
 export const lightTheme: Theme = {
   background: '#ffffff',
   grid: 'rgba(30, 41, 59, 0.06)',
-  extendedHours: 'rgba(31, 90, 214, 0.045)',
+  preMarketBg: 'rgba(255, 152, 0, 0.08)',
+  postMarketBg: 'rgba(41, 98, 255, 0.06)',
   border: '#e3e6eb',
   text: '#2a3140',
   textMuted: '#6b7383',
@@ -70,7 +74,7 @@ export const lightTheme: Theme = {
   labelBg: '#2a3140',
   labelText: '#ffffff',
   drawing: '#2563eb',
-  holding: '#d97706',
+  holding: '#6b5b00',
   drawingSelected: '#d97706',
   levels: 'rgba(42, 49, 64, 0.3)',
   alert: '#d97706',
@@ -78,3 +82,16 @@ export const lightTheme: Theme = {
   postMarket: '#2962ff',
   overnight: '#8e4fd6',
 };
+
+// White reads on the tag colours, except light ones such as the dark theme's yellow holding tag, which take dark text.
+export function textOn(bg: string) {
+  const m = /^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(bg);
+  if (!m) {
+    return '#fff';
+  }
+  const lin = (hex: string) => {
+    const c = parseInt(hex, 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * lin(m[1]) + 0.7152 * lin(m[2]) + 0.0722 * lin(m[3]) > 0.5 ? '#131722' : '#fff';
+}

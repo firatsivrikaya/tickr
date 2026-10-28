@@ -77,7 +77,7 @@ import { editText } from './textEditor';
 import * as studyRender from './studyRender';
 import * as footprintRender from './footprint';
 import { heikinAshi } from './transforms';
-import { darkTheme, type Theme } from './theme';
+import { darkTheme, textOn, type Theme } from './theme';
 import { drawLiquidations, type Liquidations } from './liquidations';
 import { drawBookHeat, type BookHeat } from './bookHeat';
 import { mergeIntrabar } from '../indicators/intrabars';
@@ -1334,7 +1334,7 @@ export class Chart {
       ctx.beginPath();
       ctx.roundRect(this.plotW - w - 70, Math.round(y - 9), w, 18, 3);
       ctx.fill();
-      ctx.fillStyle = '#fff';
+      ctx.fillStyle = textOn(color);
       ctx.fillText(l.label, this.plotW - w - 64, Math.round(y) + 0.5);
     }
     ctx.lineWidth = 1;
@@ -2866,7 +2866,7 @@ export class Chart {
     }
     spreadTags(tags, pinned, this.main.top, this.main.top + this.main.height);
     for (const t of tags) {
-      this.axisTag(t.text, t.y, t.bg, '#fff', t.sub ?? null);
+      this.axisTag(t.text, t.y, t.bg, textOn(t.bg), t.sub ?? null);
       if (t.side) {
         this.sideTag(t.side, t.y, t.bg);
       }
@@ -2881,7 +2881,7 @@ export class Chart {
     ctx.beginPath();
     ctx.roundRect(this.plotW - w - 4, Math.round(y - 8), w, 16, 3);
     ctx.fill();
-    ctx.fillStyle = '#fff';
+    ctx.fillStyle = textOn(color);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(text, this.plotW - 4 - w / 2, Math.round(y) + 0.5);
@@ -2904,24 +2904,30 @@ export class Chart {
         hi = mid;
       }
     }
-    ctx.fillStyle = this.theme.extendedHours;
     let k = lo;
     let runStart = -1;
+    let runPost = false;
     for (let i = from; i <= to + 1; i++) {
       let extended = false;
+      let post = false;
       if (i <= to) {
         const t = candles[i].time;
         while (k < sessions.length && sessions[k].close <= t) {
           k++;
         }
         extended = k >= sessions.length || t < sessions[k].open;
+        // After one session's close and before the next one's pre-market: after hours.
+        post = extended && k > 0 && (k >= sessions.length || t < sessions[k].preOpen);
+      }
+      if (runStart >= 0 && (!extended || post !== runPost)) {
+        const left = Math.max(0, this.time.x(runStart) - half);
+        ctx.fillStyle = runPost ? this.theme.postMarketBg : this.theme.preMarketBg;
+        ctx.fillRect(left, 0, Math.min(this.plotW, this.time.x(i - 1) + half) - left, this.plotH);
+        runStart = -1;
       }
       if (extended && runStart < 0) {
         runStart = i;
-      } else if (!extended && runStart >= 0) {
-        const left = Math.max(0, this.time.x(runStart) - half);
-        ctx.fillRect(left, 0, Math.min(this.plotW, this.time.x(i - 1) + half) - left, this.plotH);
-        runStart = -1;
+        runPost = post;
       }
     }
   }
