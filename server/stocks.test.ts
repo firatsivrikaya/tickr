@@ -91,6 +91,42 @@ describe('batched recent intraday bars', () => {
   });
 });
 
+describe('batched bars across many pages', () => {
+  it('follows the pages until every stock is in, however many that takes', async () => {
+    const tickers = Array.from({ length: 14 }, (_, i) => `S${String.fromCharCode(65 + i)}`);
+    let page = 0;
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const u = new URL(url);
+      if (u.searchParams.get('feed') === 'iex') {
+        return new Response(JSON.stringify({ bars: {} }));
+      }
+      const t = tickers[page++];
+      const bar = { t: new Date(Date.now() - 86_400_000).toISOString(), o: 1, h: 1, l: 1, c: 1, v: 1 };
+      return new Response(JSON.stringify({ bars: { [t]: [bar] }, next_page_token: page < tickers.length ? `p${page}` : null }));
+    }));
+    try {
+      const out = await alpaca().barsMany(tickers, '1h', 100);
+      expect(tickers.filter((t) => !out[t]?.length)).toEqual([]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('answers the same batch asked again from every tab with one fetch', async () => {
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ bars: {} })));
+    vi.stubGlobal('fetch', fetch);
+    try {
+      const client = alpaca();
+      await client.barsMany(['AAPL', 'MSFT'], '5m', 300);
+      const once = fetch.mock.calls.length;
+      await Promise.all([client.barsMany(['AAPL', 'MSFT'], '5m', 300), client.barsMany(['AAPL', 'MSFT'], '5m', 300)]);
+      expect(fetch.mock.calls.length).toBe(once);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 describe('Alpaca usage', () => {
   it('counts calls by endpoint over the last minute and ten, retries and refusals included', async () => {
     let refuse = 1;

@@ -58,9 +58,13 @@ const BATCHED: Record<string, { perBar: number; pad: number }> = {
   '1w': { perBar: 7.2 * DAY, pad: 10 * DAY },
   '1M': { perBar: 31 * DAY, pad: 10 * DAY },
 };
-// Bars asked for per batched request, a few 10,000-bar pages; MAX_BATCH_PAGES only guards against a runaway.
+// Bars asked for per batched request. Daily ones fill a few 10,000-bar pages, but Alpaca pages intraday bars by a
+// stretch of time for each stock in turn, so a batch can take about a page per stock or two; the page cap only
+// guards against a runaway.
 const BATCH_BARS = 10_000;
-const MAX_BATCH_PAGES = 10;
+const maxBatchPages = (stocks: number) => 2 * stocks + 5;
+// Every tab, and each refresh, asks for the same batch; they share one answer for this long.
+const BATCH_TTL = 30_000;
 export const MAX_BATCH_SYMBOLS = 100;
 
 interface RawBar {
@@ -255,6 +259,7 @@ export class AlpacaClient {
   private readonly barCache = new PromiseCache<WireBar[]>(BAR_CACHE_SIZE);
   private readonly widestLatest = new Map<string, number>();
   private readonly screenerCache = new PromiseCache<WireScreener>(1);
+  private readonly batchCache = new PromiseCache<Record<string, WireBar[]>>(BAR_CACHE_SIZE);
   private readonly newsCache = new PromiseCache<WireNews[]>(BAR_CACHE_SIZE);
   private readonly actionsCache = new PromiseCache<WireActions>(BAR_CACHE_SIZE);
   private readonly listingCache = new PromiseCache<number>(BAR_CACHE_SIZE);
@@ -419,7 +424,13 @@ export class AlpacaClient {
     return this.loadBarsMany(tickers, interval, limit, false);
   }
 
-  private async loadBarsMany(tickers: string[], interval: string, limit: number, background: boolean) {
+  private loadBarsMany(tickers: string[], interval: string, limit: number, background: boolean) {
+    return this.batchCache.get(`${interval}|${limit}|${tickers.join(',')}`, BATCH_TTL, () =>
+      this.fetchBarsMany(tickers, interval, limit, background),
+    );
+  }
+
+  private async fetchBarsMany(tickers: string[], interval: string, limit: number, background: boolean) {
     const timeframe = TIMEFRAMES[interval];
     const now = Date.now();
     const delayed = this.config.feed === 'iex';
@@ -450,7 +461,7 @@ export class AlpacaClient {
   private async barsAcross(tickers: string[], timeframe: string, params: Record<string, string>, background: boolean) {
     const out: Record<string, WireBar[]> = {};
     let token: string | undefined;
-    for (let page = 0; page < MAX_BATCH_PAGES; page++) {
+    for (let page = 0; page < maxBatchPages(tickers.length); page++) {
       const query = new URLSearchParams({ symbols: tickers.join(','), timeframe, adjustment: 'split', limit: '10000', sort: 'asc', ...params });
       if (token) {
         query.set('page_token', token);
