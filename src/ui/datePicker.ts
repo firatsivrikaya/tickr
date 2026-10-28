@@ -59,7 +59,7 @@ export class DatePicker {
     this.current = v;
     const d = parse(v);
     this.button.textContent = d
-      ? d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+      ? d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
       : 'Pick a day';
     if (!this.popup.hidden) {
       this.render();

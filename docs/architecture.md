@@ -556,7 +556,7 @@ asks for a fresh download instead. Publishing goes through a draft, so a release
 | `npm run size` | Startup JS gzipped, failing past 150 KB |
 | `npm run check-scripts` | Lists bundled scripts whose authors have published a newer version; `-- --update` rewrites them for review |
 | `npm start` | Production server |
-| `npm run release` | Builds the downloads in `release/`; `-- --publish` puts them on GitHub |
+| `npm run release` | Builds the downloads in `release/`; `npm run release patch\|minor\|major` publishes the next version on GitHub |
 
 The `.githooks/pre-push` hook runs typecheck, test, build and size before every push; there is no hosted CI.
 Indicator fixtures are regenerated with Python and TA-Lib as `scripts/reference/README.md` describes.

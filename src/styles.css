@@ -1542,7 +1542,7 @@ body.resizing-sidebar {
 }
 
 .pt-list[data-list='holdings'].empty::after {
-  content: 'Nothing yet. Enter a purchase above, with the day you made it.';
+  content: 'Nothing yet. Enter a purchase below, with the day you made it.';
 }
 
 .pt-list[data-list='trades'].empty::after {
@@ -1564,6 +1564,9 @@ body.resizing-sidebar {
   font: inherit;
   font-size: 12px;
   text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   cursor: pointer;
 }
 
