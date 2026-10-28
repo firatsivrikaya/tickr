@@ -87,6 +87,11 @@ plot(close)`);
     expect(r.trades[0].profit).toBeCloseTo(qty - 0.001 * (qty * 101 + qty * 102), 9);
   });
 
+  it('report the risk-free rate the script sets, 2% a year by default', () => {
+    expect(backtest(`${S()}plot(close)`).report.metrics.riskFreeRate).toBe(2);
+    expect(backtest(`${S(', risk_free_rate = 4.5')}plot(close)`).report.metrics.riskFreeRate).toBe(4.5);
+  });
+
   it('fill at the same bar’s close when asked to', () => {
     const { report: r } = backtest(`${S(', process_orders_on_close = true')}if bar_index == 1
     strategy.entry("L", strategy.long)

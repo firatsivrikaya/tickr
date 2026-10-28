@@ -1,14 +1,26 @@
 import { download } from '../export';
 import type { StrategyReport, StrategyTrade } from '../indicators/registry';
 import { escapeHtml } from './html';
+import { distribution, drawdowns, monthlyReturns, riskRatios, sideStats, type Bin, type MonthReturn, type SideStats } from './strategyStats';
 import { money, pct, signed, summary, tone } from './strategySummary';
 
 export interface ReportFormat {
   price(p: number): string;
   time(t: number): string;
+  // Year * 12 + month (0–11) in the chart's time zone.
+  month(t: number): number;
 }
 
-type Tab = 'overview' | 'trades';
+type Tab = 'overview' | 'performance' | 'trades';
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const EQUITY_H = 130;
+const DRAWDOWN_H = 50;
+const GAP = 20;
+const DIST_H = 130;
+
+const ratio = (v: number) => (Number.isFinite(v) ? v.toFixed(2) : v === Infinity ? '∞' : '—');
+const bars = (v: number) => (Number.isFinite(v) ? v.toFixed(1) : '—');
 
 export class StrategyReportDialog {
   private readonly body: HTMLElement;
@@ -16,7 +28,11 @@ export class StrategyReportDialog {
   private tab: Tab = 'overview';
   private report: StrategyReport | null = null;
   private name = '';
-  private format: ReportFormat = { price: String, time: (t) => new Date(t).toISOString() };
+  private format: ReportFormat = {
+    price: String,
+    time: (t) => new Date(t).toISOString(),
+    month: (t) => new Date(t).getUTCFullYear() * 12 + new Date(t).getUTCMonth(),
+  };
 
   constructor(private readonly dialog: HTMLDialogElement) {
     this.body = dialog.querySelector('.sr-body')!;
@@ -72,54 +88,76 @@ export class StrategyReportDialog {
     }
     if (this.tab === 'overview') {
       this.renderOverview(r);
+    } else if (this.tab === 'performance') {
+      this.renderPerformance(r);
     } else {
       this.renderTrades(r);
     }
   }
 
+  private months(r: StrategyReport) {
+    return monthlyReturns(r.equity, r.metrics.initialCapital, this.format.month);
+  }
+
   private renderOverview(r: StrategyReport) {
     const m = r.metrics;
-    const cell = (label: string, value: string, t = '') => `<div class="sr-metric"><span>${label}</span><b class="${t}">${value}</b></div>`;
-    const ratio = Number.isFinite(m.avgWin) && Number.isFinite(m.avgLoss) && m.avgLoss > 0 ? (m.avgWin / m.avgLoss).toFixed(2) : '—';
+    const { sharpe, sortino } = riskRatios(this.months(r), m.riskFreeRate);
+    const cell = (label: string, value: string, t = '', title = '') =>
+      `<div class="sr-metric"${title ? ` title="${title}"` : ''}><span>${label}</span><b class="${t}">${value}</b></div>`;
+    const winLoss = Number.isFinite(m.avgWin) && Number.isFinite(m.avgLoss) && m.avgLoss > 0 ? (m.avgWin / m.avgLoss).toFixed(2) : '—';
+    const perMonth = `On monthly returns, less a risk-free rate of ${m.riskFreeRate}% a year; needs two months of history`;
     this.body.innerHTML =
-      '<canvas class="sr-equity" height="150"></canvas>' +
+      `<canvas class="sr-equity" height="${EQUITY_H + GAP + DRAWDOWN_H}" aria-label="Equity, with its drawdown below"></canvas>` +
       '<div class="sr-metrics">' +
       summary(m)
         .map((s) => cell(s.label, s.value, s.tone))
         .join('') +
+      cell('Sharpe ratio', ratio(sharpe), '', perMonth) +
+      cell('Sortino ratio', ratio(sortino), '', perMonth) +
       cell('Gross profit', money(m.grossProfit), 'up') +
       cell('Gross loss', money(-m.grossLoss), m.grossLoss > 0 ? 'down' : '') +
       cell('Open P/L', signed(m.openProfit), tone(m.openProfit)) +
       cell('Winning / losing', `${m.wins} / ${m.losses}`) +
       cell('Avg trade', signed(m.avgTrade), tone(m.avgTrade)) +
-      cell('Avg win / avg loss', `${money(m.avgWin)} / ${money(-m.avgLoss)} (${ratio})`) +
+      cell('Avg win / avg loss', `${money(m.avgWin)} / ${money(-m.avgLoss)} (${winLoss})`) +
       cell('Largest win', signed(m.largestWin), tone(m.largestWin)) +
       cell('Largest loss', signed(m.largestLoss), tone(m.largestLoss)) +
       cell('Max drawdown', `${money(m.maxDrawdown)} (${Number.isFinite(m.maxDrawdownPct) ? m.maxDrawdownPct.toFixed(2) : '—'}%)`, m.maxDrawdown > 0 ? 'down' : '') +
       cell('Commission paid', money(m.commission)) +
-      cell('Avg bars in trade', Number.isFinite(m.avgBarsInTrade) ? m.avgBarsInTrade.toFixed(1) : '—') +
+      cell('Avg bars in trade', bars(m.avgBarsInTrade)) +
       cell('Buy & hold', pct(m.buyHoldPct), tone(m.buyHoldPct)) +
       cell('Initial capital', money(m.initialCapital)) +
       '</div>';
     this.drawEquity(this.body.querySelector('canvas')!, r);
   }
 
-  private drawEquity(canvas: HTMLCanvasElement, r: StrategyReport) {
-    const points = r.equity;
+  private colors() {
+    const style = getComputedStyle(this.dialog);
+    return {
+      up: style.getPropertyValue('--up').trim() || '#26b67f',
+      down: style.getPropertyValue('--down').trim() || '#ef4f5f',
+      muted: style.getPropertyValue('--muted').trim() || '#8a93a3',
+    };
+  }
+
+  private context(canvas: HTMLCanvasElement, height: number) {
     const dpr = window.devicePixelRatio || 1;
     const width = canvas.clientWidth || 560;
-    const height = 150;
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
     const ctx = canvas.getContext('2d');
-    if (!ctx || points.length < 2) {
+    ctx?.scale(dpr, dpr);
+    return ctx ? { ctx, width } : null;
+  }
+
+  private drawEquity(canvas: HTMLCanvasElement, r: StrategyReport) {
+    const points = r.equity;
+    const c = this.context(canvas, EQUITY_H + GAP + DRAWDOWN_H);
+    if (!c || points.length < 2) {
       return;
     }
-    ctx.scale(dpr, dpr);
-    const style = getComputedStyle(this.dialog);
-    const up = style.getPropertyValue('--up').trim() || '#26b67f';
-    const down = style.getPropertyValue('--down').trim() || '#ef4f5f';
-    const muted = style.getPropertyValue('--muted').trim() || '#8a93a3';
+    const { ctx, width } = c;
+    const { up, down, muted } = this.colors();
     const initial = r.metrics.initialCapital;
     let lo = initial;
     let hi = initial;
@@ -128,7 +166,7 @@ export class StrategyReportDialog {
       hi = Math.max(hi, p.equity);
     }
     const pad = (hi - lo) * 0.08 || 1;
-    const y = (v: number) => 6 + ((hi + pad - v) / (hi - lo + 2 * pad)) * (height - 12);
+    const y = (v: number) => 6 + ((hi + pad - v) / (hi - lo + 2 * pad)) * (EQUITY_H - 12);
     const x = (i: number) => (i / (points.length - 1)) * width;
     ctx.strokeStyle = muted;
     ctx.setLineDash([3, 3]);
@@ -143,6 +181,131 @@ export class StrategyReportDialog {
     ctx.beginPath();
     points.forEach((p, i) => (i ? ctx.lineTo(x(i), y(p.equity)) : ctx.moveTo(x(i), y(p.equity))));
     ctx.stroke();
+
+    const dd = drawdowns(points, initial);
+    const deepest = Math.min(...dd);
+    const top = EQUITY_H + GAP;
+    const dy = (v: number) => top + (deepest < 0 ? (v / deepest) * DRAWDOWN_H : 0);
+    ctx.fillStyle = down;
+    ctx.globalAlpha = 0.35;
+    ctx.beginPath();
+    ctx.moveTo(0, top);
+    dd.forEach((v, i) => ctx.lineTo(x(i), dy(v)));
+    ctx.lineTo(width, top);
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = muted;
+    ctx.font = '11px system-ui, sans-serif';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText(`Drawdown${deepest < 0 ? ` · deepest ${deepest.toFixed(2)}%` : ''}`, 0, top - 3);
+  }
+
+  private renderPerformance(r: StrategyReport) {
+    const all = sideStats(r.trades);
+    const long = sideStats(r.trades.filter((t) => t.direction === 1));
+    const short = sideStats(r.trades.filter((t) => t.direction === -1));
+    const row = (label: string, value: (s: SideStats) => string, toneOf?: (s: SideStats) => number) =>
+      `<tr><td>${label}</td>${[all, long, short].map((s) => `<td class="${toneOf ? tone(toneOf(s)) : ''}">${value(s)}</td>`).join('')}</tr>`;
+    const months = this.months(r);
+    const bins = distribution(r.trades);
+    this.body.innerHTML =
+      '<div class="sr-table sr-grid"><table><thead><tr><th></th><th>All</th><th>Long</th><th>Short</th></tr></thead><tbody>' +
+      row('Net profit', (s) => signed(s.netProfit), (s) => s.netProfit) +
+      row('Gross profit', (s) => money(s.grossProfit)) +
+      row('Gross loss', (s) => money(-s.grossLoss)) +
+      row('Profit factor', (s) => ratio(s.profitFactor)) +
+      row('Commission paid', (s) => money(s.commission)) +
+      row('Trades', (s) => String(s.trades)) +
+      row('Winning / losing', (s) => `${s.wins} / ${s.losses}`) +
+      row('Win rate', (s) => (Number.isFinite(s.winRate) ? `${s.winRate.toFixed(1)}%` : '—')) +
+      row('Avg trade', (s) => signed(s.avgTrade), (s) => s.avgTrade) +
+      row('Avg win', (s) => money(s.avgWin)) +
+      row('Avg loss', (s) => money(-s.avgLoss)) +
+      row('Avg win / avg loss', (s) => ratio(s.avgWin / s.avgLoss)) +
+      row('Largest win', (s) => signed(s.largestWin), (s) => s.largestWin) +
+      row('Largest loss', (s) => signed(s.largestLoss), (s) => s.largestLoss) +
+      row('Avg bars in trade', (s) => bars(s.avgBars)) +
+      row('Avg bars in winners', (s) => bars(s.avgBarsWin)) +
+      row('Avg bars in losers', (s) => bars(s.avgBarsLoss)) +
+      '</tbody></table></div>' +
+      '<h4 class="sr-section">Monthly returns</h4>' +
+      (months.length ? this.monthTable(months) : '<p class="sr-empty">No closed months yet.</p>') +
+      '<h4 class="sr-section">Trade returns</h4>' +
+      (bins.length
+        ? `<canvas class="sr-dist" height="${DIST_H}" aria-label="Number of closed trades by return on their entry value"></canvas>`
+        : '<p class="sr-empty">No closed trades yet.</p>');
+    const monthly = this.body.querySelector('.sr-months');
+    if (monthly) {
+      monthly.scrollLeft = monthly.scrollWidth;
+    }
+    const canvas = this.body.querySelector<HTMLCanvasElement>('.sr-dist');
+    if (canvas) {
+      this.drawDistribution(canvas, bins);
+    }
+  }
+
+  private monthTable(months: readonly MonthReturn[]) {
+    const byYear = new Map<number, (number | undefined)[]>();
+    for (const m of months) {
+      const year = Math.floor(m.month / 12);
+      const row = byYear.get(year) ?? Array<number | undefined>(12).fill(undefined);
+      row[m.month % 12] = m.pct;
+      byYear.set(year, row);
+    }
+    const cell = (v: number | undefined) => (v === undefined ? '<td></td>' : `<td class="${tone(v)}">${pct(v)}</td>`);
+    const compound = (row: (number | undefined)[]) => (row.reduce<number>((g, v) => g * (1 + (v ?? 0) / 100), 1) - 1) * 100;
+    return (
+      '<div class="sr-table sr-grid sr-months"><table><thead><tr><th></th>' +
+      MONTHS.map((m) => `<th>${m}</th>`).join('') +
+      '<th>Year</th></tr></thead><tbody>' +
+      [...byYear]
+        .sort((a, b) => b[0] - a[0])
+        .map(([year, row]) => `<tr><td>${year}</td>${row.map(cell).join('')}${cell(compound(row))}</tr>`)
+        .join('') +
+      '</tbody></table></div>'
+    );
+  }
+
+  private drawDistribution(canvas: HTMLCanvasElement, bins: readonly Bin[]) {
+    const c = this.context(canvas, DIST_H);
+    if (!c) {
+      return;
+    }
+    const { ctx, width } = c;
+    const { up, down, muted } = this.colors();
+    const label = 16;
+    const plot = DIST_H - label - 14;
+    const most = Math.max(...bins.map((b) => b.count));
+    const slot = width / bins.length;
+    ctx.font = '11px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    bins.forEach((b, i) => {
+      if (!b.count) {
+        return;
+      }
+      const h = Math.max(2, (b.count / most) * plot);
+      ctx.fillStyle = b.from >= 0 ? up : down;
+      ctx.fillRect(i * slot + 1, 14 + plot - h, Math.max(1, slot - 2), h);
+      if (slot >= 18) {
+        ctx.fillStyle = muted;
+        ctx.fillText(String(b.count), i * slot + slot / 2, 14 + plot - h - 2);
+      }
+    });
+    ctx.fillStyle = muted;
+    ctx.fillRect(0, 14 + plot, width, 1);
+    ctx.textBaseline = 'top';
+    const edge = (v: number, at: number, align: CanvasTextAlign) => {
+      ctx.textAlign = align;
+      ctx.fillText(`${Number(v.toFixed(2))}%`, at, 14 + plot + 3);
+    };
+    edge(bins[0].from, 0, 'left');
+    edge(bins[bins.length - 1].to, width, 'right');
+    const zero = bins.findIndex((b) => b.from === 0);
+    if (zero > 0 && zero * slot > 40 && width - zero * slot > 40) {
+      edge(0, zero * slot, 'center');
+    }
   }
 
   private renderTrades(r: StrategyReport) {

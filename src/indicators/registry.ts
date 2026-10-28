@@ -125,6 +125,8 @@ export interface StrategyMetrics {
   commission: number;
   avgBarsInTrade: number;
   buyHoldPct: number;
+  // Percent a year, from strategy(risk_free_rate).
+  riskFreeRate: number;
 }
 
 export interface StrategyReport {

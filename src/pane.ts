@@ -1,7 +1,7 @@
 import { Chart, type AlertBell, type AlertLine, type ChartContextInfo, type ChartType, type ExtendedPhase } from './chart/Chart';
 import type { Drawing, Tool } from './chart/drawings';
 import { formatCrosshairTime } from './chart/format';
-import { LOCAL_ZONE, UTC_ZONE, zoneById, type TimeZone, type ZonePreference } from './chart/timeZone';
+import { LOCAL_ZONE, monthIndex, UTC_ZONE, zoneById, type TimeZone, type ZonePreference } from './chart/timeZone';
 import type { LegendAction } from './chart/legend';
 import { chartKey, PAGE_SIZE, type ChartData, type ChartRequest } from './data/chartData';
 import { indexEtf, indexInfo, indexNote, marketDay, marketZone } from './data/indices';
@@ -487,6 +487,10 @@ export class Pane {
 
   describeTime(time: number) {
     return formatCrosshairTime(time, intervalMs(this.settings.interval), this.zone);
+  }
+
+  monthOf(time: number) {
+    return monthIndex(Math.floor((time + this.zone.offset(time)) / DAY_MS));
   }
 
   private get stem() {

@@ -285,6 +285,7 @@ const host: PaneHost = {
       d.open(name, strategy.report, {
         price: (p) => formatPrice(p, pricePrecision(p)),
         time: (t) => pane.describeTime(t),
+        month: (t) => pane.monthOf(t),
       }),
     );
   },

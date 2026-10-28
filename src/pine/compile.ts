@@ -2152,6 +2152,7 @@ class Compiler {
       commissionValue: number('commission_value', d.commissionValue),
       slippage: number('slippage', d.slippage),
       processOnClose: arg('process_orders_on_close') === true,
+      riskFreeRate: number('risk_free_rate', d.riskFreeRate),
     };
   }
 

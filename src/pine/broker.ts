@@ -10,6 +10,7 @@ export interface StrategyConfig {
   commissionValue: number;
   slippage: number;
   processOnClose: boolean;
+  riskFreeRate: number;
 }
 
 export const DEFAULT_STRATEGY: StrategyConfig = {
@@ -21,6 +22,7 @@ export const DEFAULT_STRATEGY: StrategyConfig = {
   commissionValue: 0,
   slippage: 0,
   processOnClose: false,
+  riskFreeRate: 2,
 };
 
 interface Order {
@@ -455,6 +457,7 @@ export class Broker {
       commission: this.commission,
       avgBarsInTrade: n ? bars / n : NaN,
       buyHoldPct: buyHold,
+      riskFreeRate: this.config.riskFreeRate,
     };
   }
 }

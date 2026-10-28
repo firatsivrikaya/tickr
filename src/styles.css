@@ -2563,8 +2563,21 @@ body.resizing-sidebar {
 .sr-equity {
   display: block;
   width: 100%;
-  height: 150px;
+  height: 190px;
   margin-bottom: 12px;
+}
+
+.sr-dist {
+  display: block;
+  width: 100%;
+  height: 130px;
+}
+
+.sr-section {
+  margin: 16px 0 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .sr-metrics {
@@ -2611,6 +2624,31 @@ body.resizing-sidebar {
 .sr-table td:nth-child(-n + 2),
 .sr-table th:nth-child(-n + 2) {
   text-align: left;
+}
+
+.sr-grid {
+  overflow-x: auto;
+}
+
+.sr-grid th {
+  position: static;
+}
+
+.sr-grid th,
+.sr-grid td {
+  padding-inline: 6px;
+}
+
+.sr-months td:first-child,
+.sr-months th:first-child {
+  position: sticky;
+  left: 0;
+  background: var(--panel);
+}
+
+.sr-grid td:nth-child(2),
+.sr-grid th:nth-child(2) {
+  text-align: right;
 }
 
 .sr-table small {
