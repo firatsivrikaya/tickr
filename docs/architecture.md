@@ -463,7 +463,7 @@ plugin (`vite.config.ts`).
 
 | Route | Module | Purpose |
 |---|---|---|
-| `/api/us/*` (bars, stream, search, screener, news, actions, calendar, status, keys) | `api.ts`, `alpaca.ts`, `hub.ts`, `barFeeds.ts`, `keysApi.ts` | Alpaca proxy with paging, caching and request sharing. `bars/many` answers many symbols' daily bars in one request, split into groups that each fit one Alpaca page and are fetched in parallel; with `background=1` it declines (204) when Alpaca's budget is in use. The hub streams up to the plan's limit and polls the rest |
+| `/api/us/*` (bars, stream, search, screener, news, actions, calendar, status, usage, keys) | `api.ts`, `alpaca.ts`, `hub.ts`, `barFeeds.ts`, `keysApi.ts` | Alpaca proxy with paging, caching and request sharing. `bars/many` answers many symbols' daily bars, or a recent stretch of 5-minute or hourly ones, in one request, split into groups that each fit one Alpaca page and are fetched in parallel; with `background=1` it declines (204) when Alpaca's budget is in use. The hub streams up to the plan's limit and polls the rest. `usage` lists the calls made to Alpaca in the last minute and ten by endpoint, with how many it refused |
 | `/api/index/*` | `indices.ts`, `perpHistory.ts` | Hyperliquid history paced to its rate limit (1,200 weight a minute); FRED, Cboe and ECB series cached and served stale when the source is down |
 | `/api/stream` | `app.ts`, `http.ts` | The one SSE stream per tab |
 | `/api/alerts*`, `/api/scripts/*` | `alertsApi.ts`, `alertService.ts`, `scripts.ts` | Alert storage and evaluation; script sources by hash, kept while an alert uses them |

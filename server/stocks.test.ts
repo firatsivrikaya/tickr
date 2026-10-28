@@ -69,6 +69,28 @@ describe('trading calendar', () => {
   });
 });
 
+describe('batched recent intraday bars', () => {
+  it('loads a week of hourly bars for many stocks in two calls, not a few per stock', async () => {
+    const urls: URL[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      urls.push(new URL(url));
+      const bars = (c: number) => [{ t: new Date(Date.now() - 3_600_000).toISOString(), o: c, h: c, l: c, c, v: 1 }];
+      return new Response(JSON.stringify({ bars: { AAPL: bars(1), MSFT: bars(2), NVDA: bars(3) } }));
+    }));
+    try {
+      const out = await alpaca().barsMany(['AAPL', 'MSFT', 'NVDA'], '1h', 200);
+      expect(urls).toHaveLength(2);
+      expect(urls.every((u) => u.searchParams.get('symbols') === 'AAPL,MSFT,NVDA' && u.searchParams.get('timeframe') === '1Hour')).toBe(true);
+      const span = Date.now() - Date.parse(urls.find((u) => u.searchParams.get('feed') === 'sip')!.searchParams.get('start')!);
+      expect(span / 86_400_000).toBeGreaterThan(17);
+      expect(span / 86_400_000).toBeLessThan(25);
+      expect(Object.keys(out)).toEqual(['AAPL', 'MSFT', 'NVDA']);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 describe('Alpaca usage', () => {
   it('counts calls by endpoint over the last minute and ten, retries and refusals included', async () => {
     let refuse = 1;

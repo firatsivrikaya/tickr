@@ -207,7 +207,7 @@ describe('daily bars for many stocks', () => {
     }
   });
 
-  it('refuses intraday intervals', () => {
-    expect(() => new AlpacaClient(config).backgroundBarsMany(tickers, '1h', 100)).toThrow();
+  it('refuses intervals it does not batch', () => {
+    expect(() => new AlpacaClient(config).backgroundBarsMany(tickers, '15m', 100)).toThrow('Unsupported interval');
   });
 });

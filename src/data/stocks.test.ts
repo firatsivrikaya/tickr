@@ -40,6 +40,21 @@ describe('batched daily bars', () => {
   });
 });
 
+describe('batched recent intraday bars', () => {
+  it('asks for a short stretch of 5-minute and hourly bars for many stocks in one call', async () => {
+    const fetch = vi.fn(async (_url: string) => new Response(JSON.stringify({ AAPL: [bar(1)], MSFT: [bar(2)] })));
+    vi.stubGlobal('fetch', fetch);
+    const feed = new StocksFeed('/api/us', { subscribe: () => () => {} } as never);
+    for (const interval of ['5m', '1h'] as const) {
+      fetch.mockClear();
+      const [a, m] = await Promise.all(['NASDAQ:AAPL', 'NASDAQ:MSFT'].map((s) => feed.fetchCandles(s, interval, { limit: 300, batch: true })));
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(String(fetch.mock.calls[0][0])).toContain(`/api/us/bars/many?symbols=AAPL%2CMSFT&interval=${interval}`);
+      expect([a[0].close, m[0].close]).toEqual([1, 2]);
+    }
+  });
+});
+
 describe('trading calendar', () => {
   const day = { d: '2024-07-03', pre: '04:00', o: '09:30', c: '13:00', post: '17:00' };
 

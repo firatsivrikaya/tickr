@@ -30,8 +30,9 @@ async function json<T>(res: Response): Promise<T> {
   throw new FeedError(kind, body?.error ?? `US stocks request failed (${res.status})`);
 }
 
-// Daily and longer background requests that arrive together go to the server as one batch.
-const BATCHED = new Set<Interval>(['1d', '1w', '1M']);
+// Background or batched requests that arrive together go to the server as one: daily and longer ones, and the 5-minute
+// and hourly ones the portfolio asks for over a day or a week.
+const BATCHED = new Set<Interval>(['5m', '1h', '1d', '1w', '1M']);
 const BATCH_WAIT_MS = 30;
 const BATCH_SIZE = 100;
 

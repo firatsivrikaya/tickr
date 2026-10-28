@@ -47,8 +47,17 @@ const ACTIONS_TTL = 24 * 60 * MINUTE;
 const NEWS_TTL = 2 * MINUTE;
 // The delayed feeds are 15 minutes behind, so asking every few seconds as for live prices would only spend budget.
 const DELAYED_TTL = 10_000;
-// Calendar time per bar of the intervals fetched in batches, with room for weekends and holidays.
-const BATCHED: Record<string, number> = { '1d': 1.5 * DAY, '1w': 7.2 * DAY, '1M': 31 * DAY };
+// Calendar time per bar of the intervals fetched in batches, and room for weekends and holidays. Intraday ones are
+// batched for the short recent stretches the portfolio charts: a day of 5-minute or a week of hourly bars for every
+// holding fits one 10,000-bar page, where asking per stock costs a history and a live page each.
+const INTRADAY_PER_BAR = DAY / TRADING_MS_PER_DAY;
+const BATCHED: Record<string, { perBar: number; pad: number }> = {
+  '5m': { perBar: 5 * MINUTE * INTRADAY_PER_BAR, pad: 4 * DAY },
+  '1h': { perBar: 60 * MINUTE * INTRADAY_PER_BAR, pad: 4 * DAY },
+  '1d': { perBar: 1.5 * DAY, pad: 10 * DAY },
+  '1w': { perBar: 7.2 * DAY, pad: 10 * DAY },
+  '1M': { perBar: 31 * DAY, pad: 10 * DAY },
+};
 // Bars asked for per batched request, a few 10,000-bar pages; MAX_BATCH_PAGES only guards against a runaway.
 const BATCH_BARS = 10_000;
 const MAX_BATCH_PAGES = 10;
@@ -391,9 +400,8 @@ export class AlpacaClient {
     return this.bars(ticker, interval, end, limit, true);
   }
 
-  // Daily and longer bars for many stocks in one request: Alpaca fills each 10,000-bar page across all the symbols,
-  // so a screener checking 50 stocks costs two calls instead of a hundred. Intraday pages span a fixed stretch of
-  // time instead, so batching them would cost more calls than it saves.
+  // Bars for many stocks in one request: Alpaca fills each 10,000-bar page across all the symbols, so a screener
+  // checking 50 stocks costs two calls instead of a hundred.
   backgroundBarsMany(tickers: string[], interval: string, limit: number): Promise<Record<string, WireBar[]>> | null {
     if (!BATCHED[interval]) {
       throw new HttpError(400, `Unsupported interval ${interval}`);
@@ -416,7 +424,8 @@ export class AlpacaClient {
     const now = Date.now();
     const delayed = this.config.feed === 'iex';
     const historyEnd = delayed ? now - 16 * MINUTE : now;
-    const start = historyEnd - Math.ceil(limit * BATCHED[interval] + 10 * DAY);
+    const { perBar, pad } = BATCHED[interval];
+    const start = historyEnd - Math.ceil(limit * perBar + pad);
     const out: Record<string, WireBar[]> = {};
     const size = Math.max(1, Math.floor(BATCH_BARS / limit));
     const groups: string[][] = [];
