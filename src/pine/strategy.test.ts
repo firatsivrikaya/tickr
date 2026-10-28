@@ -110,6 +110,26 @@ plot(close)`);
     expect(r.trades[0]).toMatchObject({ entryPrice: 102, exitPrice: 104 });
   });
 
+  it('go short on a v4 entry whose long is written as 0', () => {
+    const { report: r } = backtest(`//@version=4
+strategy("v4")
+strategy.entry("short", 0, when = bar_index == 1)
+strategy.close("short", when = bar_index == 3)
+plot(close)`);
+    expect(r.trades[0]).toMatchObject({ direction: -1, entryPrice: 102, exitPrice: 104, profit: -2 });
+  });
+
+  it('cancel a resting order by id alone', () => {
+    // Bar 3 dips to 85, through the limit at 90.
+    const dip = Array.from({ length: 6 }, (_, i) => bar(i, 100, 101, i === 3 ? 85 : 99, 100));
+    const src = (cancel: string) => `${S()}if bar_index == 0
+    strategy.entry("L", strategy.long, limit = 90)
+${cancel}plot(close)`;
+    expect(backtest(src(''), dip).report.open).toHaveLength(1);
+    const { report: r } = backtest(src('if bar_index == 1\n    strategy.cancel("L")\n'), dip);
+    expect(r.trades.length + r.open.length).toBe(0);
+  });
+
   it('never trade on a preview of the forming bar', () => {
     const src = `${S()}if barstate.islast
     strategy.entry("L", strategy.long)

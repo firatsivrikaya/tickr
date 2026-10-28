@@ -6,11 +6,11 @@ import { NA, isNa, num, toText, truthy } from './values.ts';
 // Orders only go in when a bar closes and the script runs as a strategy; previews of the forming bar don't trade.
 const acting = (rt: Runtime, when: unknown) => rt.commit && rt.broker !== null && (when === undefined || truthy(when));
 
+// Pine v4 passes a bool for long, and a script may write it as 0 or 1.
+const isShort = (v: unknown) => v === 'short' || v === false || v === 0;
+
 function direction(a: unknown, long: unknown): 1 | -1 {
-  if (a === 'short' || a === false) {
-    return -1;
-  }
-  if (a === undefined && (long === false || long === 'short')) {
+  if (isShort(a) || (a === undefined && isShort(long))) {
     return -1;
   }
   return 1;
@@ -119,12 +119,16 @@ export const STRATEGY: Record<string, Builtin> = {
     },
     { required: 0 },
   ),
-  cancel: fn(['id', 'when'], (a, rt) => {
-    if (acting(rt, a[1])) {
-      rt.broker!.cancel(toText(a[0]));
-    }
-    return NA;
-  }),
+  cancel: fn(
+    ['id', 'when'],
+    (a, rt) => {
+      if (acting(rt, a[1])) {
+        rt.broker!.cancel(toText(a[0]));
+      }
+      return NA;
+    },
+    { required: 1 },
+  ),
   cancel_all: fn(
     ['when'],
     (a, rt) => {
