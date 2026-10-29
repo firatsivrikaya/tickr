@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Candle } from '../data/types';
+import { defaultParams } from '../indicators/registry';
 import { run, script } from './testkit';
 
 const H = 3_600_000;
@@ -99,6 +100,34 @@ if bar_index == 2
     strategy.close("L")
 plot(close)`);
     expect(r.trades[0]).toMatchObject({ entryBar: 1, entryPrice: 102, exitBar: 2, exitPrice: 103 });
+  });
+
+  it('let the settings fill at the bar’s close, starting from what the script asks for', () => {
+    const src = (settings: string) => `${S(settings)}if bar_index == 1
+    strategy.entry("L", strategy.long)
+if bar_index == 2
+    strategy.close("L")
+plot(close)`;
+    const fillOnClose = (settings: string) => {
+      const def = script(src(settings)).def('s');
+      const input = def.inputs.find((i) => i.label === 'Fill orders on bar close')!;
+      return { def, input };
+    };
+    // Each bar opens a point above where the one before closed.
+    const gapping = Array.from({ length: 5 }, (_, i) => bar(i, 100 + 2 * i, 102 + 2 * i, 99 + 2 * i, 101 + 2 * i));
+    const { def, input } = fillOnClose('');
+    expect(input.value).toBe(0);
+    expect(run(def, gapping).strategy!.trades[0]).toMatchObject({ entryPrice: 104, exitPrice: 106 });
+    const onClose = run(def, gapping, { ...defaultParams(def), [input.key]: 1 }).strategy!;
+    expect(onClose.trades[0]).toMatchObject({ entryPrice: 103, exitPrice: 105 });
+    const asked = fillOnClose(', process_orders_on_close = true');
+    expect(asked.input.value).toBe(1);
+    const off = run(asked.def, gapping, { ...defaultParams(asked.def), [asked.input.key]: 0 }).strategy!;
+    expect(off.trades[0]).toMatchObject({ entryPrice: 104, exitPrice: 106 });
+  });
+
+  it('give an indicator no strategy settings', () => {
+    expect(script('//@version=5\nindicator("i")\nplot(close)').def('i').inputs).toEqual([]);
   });
 
   it('run v4 strategies with when = and long =', () => {

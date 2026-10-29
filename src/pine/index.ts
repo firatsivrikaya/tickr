@@ -8,7 +8,7 @@ import { parse } from './parser.ts';
 import { Frame, PineRuntimeError, Runtime, SOURCE_NAMES } from './runtime.ts';
 import { bucketEnd, bucketOf, parseTimeframe, type Timeframe } from './timeframes.ts';
 import { NA, PALETTE } from './values.ts';
-import { Broker } from './broker.ts';
+import { Broker, type StrategyConfig } from './broker.ts';
 import { symbolSeries } from '../indicators/intrabars.ts';
 import { timeframePeriod } from './lib.ts';
 
@@ -178,6 +178,17 @@ function seriesFor(program: Program, runtime: Runtime) {
   };
 }
 
+// A script's own input keys never start with an underscore.
+const FILL_ON_CLOSE = '_fill_on_close';
+
+function strategyInputs(program: Program): Input[] {
+  if (!program.strategy) {
+    return [];
+  }
+  const value = program.strategy.processOnClose ? 1 : 0;
+  return [{ key: FILL_ON_CLOSE, label: 'Fill orders on bar close', value, min: 0, max: 1, step: 1, toggle: true }];
+}
+
 function indicatorDef(id: string, script: ReturnType<typeof parse>, program: Program, runtime: Runtime): IndicatorDef {
   const shown = program.inputs.filter(editable);
   const short = program.shortTitle ?? program.title;
@@ -186,7 +197,7 @@ function indicatorDef(id: string, script: ReturnType<typeof parse>, program: Pro
     name: program.title,
     group: 'Scripts',
     overlay: program.overlay,
-    inputs: shown.map(numericInput),
+    inputs: [...shown.map(numericInput), ...strategyInputs(program)],
     label: (p) => {
       // A legend row stays readable however many inputs a script has.
       const values = shown.filter((i) => i.type === 'int' || i.type === 'float').map((i) => inputValue(i, p));
@@ -221,14 +232,20 @@ const asError = (e: unknown): PineError =>
     ? { line: e.line, column: e.column, message: e.message }
     : { line: 1, column: 1, message: e instanceof Error ? e.message : String(e) };
 
-// One run of the compiled script over a series of bars. A strategy trades only on the chart's own run.
-function instance(script: ReturnType<typeof parse>, inputs: unknown[], ctx: ComputeContext, trades = false) {
+// One run of the compiled script over a series of bars. A strategy trades only on the chart's own run, which may
+// override some of the script's strategy() settings.
+function instance(
+  script: ReturnType<typeof parse>,
+  inputs: unknown[],
+  ctx: ComputeContext,
+  trades?: Partial<StrategyConfig>,
+) {
   const rt = new Runtime(ctx);
   const program = build(script, rt);
   rt.setup(inputs, program.series.length, program.history);
   rt.secured = new Array<unknown>(program.securities).fill(NA);
   if (trades && program.strategy) {
-    rt.broker = new Broker(program.strategy);
+    rt.broker = new Broker({ ...program.strategy, ...trades });
   }
   const root = new Frame(program.layout);
   const broker = rt.broker;
@@ -437,7 +454,8 @@ function createStudy(
   texts?: Texts,
 ): PineStudy {
   const inputs = meta.inputs.map((i) => inputValue(i, p, texts));
-  const main = instance(script, inputs, ctx, true);
+  const onClose = p[FILL_ON_CLOSE];
+  const main = instance(script, inputs, ctx, onClose === undefined ? {} : { processOnClose: onClose === 1 });
   const { rt, program } = main;
   const higher = new Map<string, ReturnType<typeof higherTimeframe> | null>();
   let step = 0;
