@@ -245,7 +245,7 @@ function instance(script: ReturnType<typeof parse>, inputs: unknown[], ctx: Comp
     run(c: Candle, commit: boolean) {
       rt.begin(c, commit);
       if (broker && commit) {
-        broker.openBar(c, rt.barIndex, rt.mintick);
+        broker.openBar(c, rt.barIndex, rt.mintick, ctx.sessionOf(c.time));
         markFills(0);
       }
       root.enter(rt);

@@ -140,3 +140,54 @@ plot(strategy.position_size)`;
     expect(runner.strategy!.open).toHaveLength(0);
   });
 });
+
+describe('strategy risk rules', () => {
+  // Each bar opens a point below the one before and closes a point below its open.
+  const falling = (n: number, spacing = H) =>
+    Array.from({ length: n }, (_, i) => ({ ...bar(i, 100 - i, 102 - i, 97 - i, 99 - i), time: i * spacing }));
+  const exits = (r: ReturnType<typeof backtest>['report']) => r.trades.map((t) => [t.entryBar, t.exitBar, t.exitPrice, t.exitId]);
+
+  it('let entries in one direction only, and no bigger than the largest position', () => {
+    const { runner, report: r } = backtest(`${S(', pyramiding = 3')}strategy.risk.allow_entry_in(strategy.direction.long)
+strategy.risk.max_position_size(2)
+if bar_index < 3
+    strategy.entry("L" + str.tostring(bar_index), strategy.long)
+if bar_index == 4
+    strategy.entry("S", strategy.short)
+plot(strategy.position_size)`);
+    expect(runner.series[0].values).toEqual([0, 1, 2, 2, 2, 0, 0, 0]);
+    expect(r.trades.map((t) => t.exitId)).toEqual(['S', 'S']);
+    expect(r.open).toHaveLength(0);
+  });
+
+  it('close out and stop trading for good past the largest drawdown or a run of losing days', () => {
+    const always = (rule: string) => `${S()}${rule}\nstrategy.entry("L", strategy.long)\nplot(close)`;
+    const drawdown = backtest(always('strategy.risk.max_drawdown(3, strategy.cash)'), falling(8)).report;
+    expect(exits(drawdown)).toEqual([[1, 3, 96, 'Max drawdown']]);
+    expect(drawdown.open).toHaveLength(0);
+    // Day 1 loses from its 99 open, day 2 too, so day 3 closes out at its open.
+    const days = backtest(always('strategy.risk.max_cons_loss_days(2)'), falling(8, 24 * H)).report;
+    expect(exits(days)).toEqual([[1, 3, 97, 'Max consecutive loss days']]);
+    expect(days.open).toHaveLength(0);
+  });
+
+  it('close out and stop trading for the rest of the day past its largest loss or number of orders', () => {
+    const loss = backtest(`${S()}strategy.risk.max_intraday_loss(2, strategy.cash)
+strategy.entry("L", strategy.long)
+plot(close)`, falling(30)).report;
+    expect(exits(loss)).toEqual([
+      [1, 2, 97, 'Max intraday loss'],
+      [25, 26, 73, 'Max intraday loss'],
+    ]);
+    const orders = backtest(`${S()}strategy.risk.max_intraday_filled_orders(2)
+if bar_index % 2 == 0
+    strategy.entry("L", strategy.long)
+else
+    strategy.close("L")
+plot(close)`, falling(30)).report;
+    expect(exits(orders)).toEqual([
+      [1, 2, 98, 'L'],
+      [25, 26, 74, 'L'],
+    ]);
+  });
+});

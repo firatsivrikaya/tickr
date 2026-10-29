@@ -223,6 +223,9 @@ describe('ta functions', () => {
     expect(values('ta.percentile_nearest_rank(close, 4, 50)').slice(2, 6)).toEqual([NaN, 2, 3, 4]);
     expect(values('ta.percentile_nearest_rank(close, 4, 100)')[3]).toBe(4);
     expect(values('ta.percentile_nearest_rank(close, 4, 0)')[3]).toBe(1);
+    // Rank p/100 × 4 − ½ of the sorted window, between neighbours: 1.5 of 1 2 3 4 is 2.5.
+    expect(values('ta.percentile_linear_interpolation(close, 4, 50)').slice(2, 6)).toEqual([NaN, 2.5, 3.5, 4]);
+    expect([25, 75, 10, 100].map((p) => values(`ta.percentile_linear_interpolation(close, 4, ${p})`)[3])).toEqual([1.5, 3.5, 1, 4]);
     expect(values('ta.stdev(close, 2)')[1]).toBe(0.5);
     expect(values('ta.stdev(close, 2, false)')[1]).toBeCloseTo(Math.SQRT1_2, 12);
     expect(values('ta.rising(close, 2) ? 1 : 0')).toEqual([0, 0, 1, 1, 1, 0, 0, 0, 0, 0]);
@@ -282,6 +285,17 @@ plot(request.security(syminfo.tickerid, "D", str.length(name)))`).def('text');
     expect(values()).toEqual([2.09, 2]);
     expect(values({ Name: 'abcd', Session: '0800-1700' })).toEqual([4.09, 4]);
     expect(values({ i0: 'abc' })).toEqual([3.09, 3]);
+  });
+
+  it('take a var that is never reassigned as a constant default, and keep counting one that is', () => {
+    const def = script(`${V5}var both = "Long & Short"
+var count = 0
+count += 1
+mode = input.string(both, "Mode", options=[both, "Long"])
+plot(mode == both ? count : -count)`).def('var');
+    expect(def.inputs[0]).toMatchObject({ label: 'Mode', value: 0, options: ['Long & Short', 'Long'] });
+    expect(run(def, bars).series[0].values.slice(0, 3)).toEqual([1, 2, 3]);
+    expect(run(def, bars, { [def.inputs[0].key]: 1 }).series[0].values[2]).toBe(-3);
   });
 
   it('offer a timeframe as a menu of timeframes, with the default in it', () => {

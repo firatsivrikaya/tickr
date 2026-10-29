@@ -52,6 +52,17 @@ export interface Exit {
   comment: string;
 }
 
+// strategy.risk.*, as the latest call of each sets it. A loss is in cash, or in percent of the equity it is measured
+// from: the highest so far for the drawdown, the day's opening equity for the day's loss.
+export interface RiskRules {
+  allowEntryIn: -1 | 0 | 1;
+  maxPositionSize: number;
+  maxDrawdown: { value: number; percent: boolean };
+  maxIntradayLoss: { value: number; percent: boolean };
+  maxIntradayFilledOrders: number;
+  maxConsLossDays: number;
+}
+
 export interface Fill {
   price: number;
   direction: 1 | -1;
@@ -105,9 +116,25 @@ export class Broker {
   private bar = 0;
   private time = 0;
   readonly fills: Fill[] = [];
+  readonly risk: RiskRules = {
+    allowEntryIn: 0,
+    maxPositionSize: Infinity,
+    maxDrawdown: { value: Infinity, percent: false },
+    maxIntradayLoss: { value: Infinity, percent: false },
+    maxIntradayFilledOrders: Infinity,
+    maxConsLossDays: Infinity,
+  };
+  // Once a risk rule is broken, no orders go in for the rest of the day, or for good.
+  private halted: 'day' | 'all' | null = null;
+  private day = NaN;
+  private dayEquity = NaN;
+  private dayOrders = 0;
+  private lossDays = 0;
+  private peak: number;
 
   constructor(config: StrategyConfig) {
     this.config = config;
+    this.peak = config.initialCapital;
   }
 
   get positionSize() {
@@ -140,11 +167,17 @@ export class Broker {
   }
 
   entry(id: string, direction: 1 | -1, qty: number, limit: number, stop: number, comment: string, raw = false) {
+    if (this.halted) {
+      return;
+    }
     this.pending = this.pending.filter((o) => o.id !== id);
     this.pending.push({ id, direction, qty, limit, stop, comment, raw });
   }
 
   exit(e: Exit) {
+    if (this.halted) {
+      return;
+    }
     this.exits = this.exits.filter((x) => x.id !== e.id);
     this.exits.push(e);
   }
@@ -162,13 +195,16 @@ export class Broker {
     }
   }
 
-  openBar(b: Candle, index: number, mintick: number) {
+  openBar(b: Candle, index: number, mintick: number, day: number) {
     this.fills.length = 0;
     this.bar = index;
     this.time = b.time;
     this.mintick = mintick;
     if (!Number.isFinite(this.firstClose)) {
       this.firstClose = b.open;
+    }
+    if (day !== this.day) {
+      this.newDay(day, b.open);
     }
     this.marketFills(b.open);
     this.priceFills(b);
@@ -179,12 +215,58 @@ export class Broker {
       this.marketFills(b.close);
     }
     this.lastClose = b.close;
+    this.checkLosses(b.close);
     this.equityCurve.push({ time: b.time, equity: this.equity });
+  }
+
+  private newDay(day: number, price: number) {
+    if (Number.isFinite(this.day)) {
+      this.lossDays = this.equity < this.dayEquity ? this.lossDays + 1 : 0;
+    }
+    this.day = day;
+    this.dayEquity = this.equity;
+    this.dayOrders = 0;
+    if (this.halted === 'day') {
+      this.halted = null;
+    }
+    if (this.lossDays >= this.risk.maxConsLossDays) {
+      this.halt('all', price, 'Max consecutive loss days');
+    }
+  }
+
+  private checkLosses(price: number) {
+    const equity = this.equity;
+    this.peak = Math.max(this.peak, equity);
+    const { maxDrawdown: dd, maxIntradayLoss: loss } = this.risk;
+    if (this.peak - equity >= (dd.percent ? (this.peak * dd.value) / 100 : dd.value)) {
+      this.halt('all', price, 'Max drawdown');
+    } else if (this.dayEquity - equity >= (loss.percent ? (this.dayEquity * loss.value) / 100 : loss.value)) {
+      this.halt('day', price, 'Max intraday loss');
+    }
+  }
+
+  private counted(price: number) {
+    this.dayOrders++;
+    if (this.dayOrders >= this.risk.maxIntradayFilledOrders) {
+      this.halt('day', price, 'Max intraday filled orders');
+    }
+  }
+
+  private halt(until: 'day' | 'all', price: number, reason: string) {
+    if (this.halted !== 'all') {
+      this.halted = until;
+    }
+    this.pending = [];
+    this.exits = [];
+    this.closing = [];
+    this.closeTrades(null, price, reason, '');
   }
 
   private marketFills(price: number) {
     for (const c of this.closing) {
-      this.closeTrades(c.id, price, c.id ?? 'Close all', c.comment);
+      if (this.closeTrades(c.id, price, c.id ?? 'Close all', c.comment)) {
+        this.counted(price);
+      }
     }
     this.closing = [];
     const market = this.pending.filter((o) => !Number.isFinite(o.limit) && !Number.isFinite(o.stop));
@@ -236,6 +318,7 @@ export class Broker {
                 return;
               }
               this.closeTrade(trade, (trade.qty * x.qtyPercent) / 100, price, x.id, x.comment);
+              this.counted(price);
             },
           });
         }
@@ -255,6 +338,7 @@ export class Broker {
                 return;
               }
               this.closeTrade(trade, (trade.qty * x.qtyPercent) / 100, price, x.id, x.comment);
+              this.counted(price);
             },
           });
         }
@@ -330,7 +414,7 @@ export class Broker {
 
   private fillOrder(o: Order, price: number) {
     const qty = this.quantity(o, price);
-    if (!(qty > 0)) {
+    if (!(qty > 0) || this.halted) {
       return;
     }
     const opposite = this.open.filter((t) => t.direction !== o.direction);
@@ -348,6 +432,7 @@ export class Broker {
       if (left > 0) {
         this.openTrade(o, left, price);
       }
+      this.counted(price);
       return;
     }
     if (opposite.length) {
@@ -355,7 +440,14 @@ export class Broker {
     } else if (this.open.length >= Math.max(1, this.config.pyramiding)) {
       return;
     }
-    this.openTrade(o, qty, price);
+    const { allowEntryIn, maxPositionSize } = this.risk;
+    const room = maxPositionSize - Math.abs(this.positionSize);
+    if ((allowEntryIn === 0 || allowEntryIn === o.direction) && room > 0) {
+      this.openTrade(o, Math.min(qty, room), price);
+    } else if (!opposite.length) {
+      return;
+    }
+    this.counted(price);
   }
 
   private openTrade(o: Order, qty: number, price: number) {
@@ -375,9 +467,11 @@ export class Broker {
   }
 
   private closeTrades(id: string | null, price: number, exitId: string, comment: string) {
-    for (const t of this.open.filter((x) => id === null || x.entryId === id)) {
+    const trades = this.open.filter((x) => id === null || x.entryId === id);
+    for (const t of trades) {
       this.closeTrade(t, t.qty, price, exitId, comment);
     }
+    return trades.length > 0;
   }
 
   private closeTrade(t: StrategyTrade, qty: number, price: number, exitId: string, comment: string) {

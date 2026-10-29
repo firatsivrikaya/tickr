@@ -1,5 +1,6 @@
 import type { StrategyTrade } from '../indicators/registry.ts';
 import { fn, type Builtin, type BuiltinValue } from './builtins.ts';
+import type { RiskRules } from './broker.ts';
 import type { Runtime } from './runtime.ts';
 import { NA, isNa, num, toText, truthy } from './values.ts';
 
@@ -35,6 +36,42 @@ const order = (raw: boolean): Builtin =>
     },
     { required: 1 },
   );
+
+const rule = (params: string[], set: (r: RiskRules, a: unknown[]) => void): Builtin =>
+  fn(
+    params,
+    (a, rt) => {
+      if (acting(rt, undefined)) {
+        set(rt.broker!.risk, a);
+      }
+      return NA;
+    },
+    { required: 1 },
+  );
+
+const limit = (v: unknown) => (isNa(v) ? Infinity : num(v));
+const loss = (a: unknown[]) => ({ value: limit(a[0]), percent: a[1] !== 'cash' });
+
+const RISK: Record<string, Builtin> = {
+  allow_entry_in: rule(['value'], (r, a) => {
+    r.allowEntryIn = a[0] === 'long' ? 1 : a[0] === 'short' ? -1 : 0;
+  }),
+  max_position_size: rule(['contracts'], (r, a) => {
+    r.maxPositionSize = limit(a[0]);
+  }),
+  max_drawdown: rule(['value', 'type', 'alert_message'], (r, a) => {
+    r.maxDrawdown = loss(a);
+  }),
+  max_intraday_loss: rule(['value', 'type', 'alert_message'], (r, a) => {
+    r.maxIntradayLoss = loss(a);
+  }),
+  max_intraday_filled_orders: rule(['count', 'alert_message'], (r, a) => {
+    r.maxIntradayFilledOrders = limit(a[0]);
+  }),
+  max_cons_loss_days: rule(['count', 'alert_message'], (r, a) => {
+    r.maxConsLossDays = limit(a[0]);
+  }),
+};
 
 type Field = (t: StrategyTrade, rt: Runtime) => unknown;
 
@@ -139,6 +176,7 @@ export const STRATEGY: Record<string, Builtin> = {
     },
     { required: 0 },
   ),
+  ...Object.fromEntries(Object.entries(RISK).map(([k, f]) => [`risk.${k}`, f])),
   ...Object.fromEntries(Object.entries(CLOSED_FIELDS).map(([k, read]) => [`closedtrades.${k}`, trade(closed, read)])),
   ...Object.fromEntries(Object.entries(OPEN_FIELDS).map(([k, read]) => [`opentrades.${k}`, trade(open, read)])),
 };

@@ -847,7 +847,9 @@ class Compiler {
     }
     const b = this.declareName(scope, s.name, s.mode !== null, s.pos);
     const slot = b.slot;
-    if (s.mode === null && scope.depth === 0 && !scope.inFunction && !this.reassigned.has(s.name)) {
+    // A var never reassigned keeps its first value, so one that starts as a constant is that constant on every bar.
+    const once = s.mode === null || this.isConst(value);
+    if (once && scope.depth === 0 && !scope.inFunction && !this.reassigned.has(s.name)) {
       if (this.isConst(value)) {
         b.value = { v: this.consts.get(value) };
       }

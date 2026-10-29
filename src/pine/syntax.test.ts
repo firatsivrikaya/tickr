@@ -19,6 +19,13 @@ describe('reading source', () => {
     expect(position(`${V5}t = '''one,\n     two'''\nx = foo`)).toEqual([[5, 5]]);
   });
 
+  it('reads a quoted string wrapped onto lines indented as wrapped, and reports one left open on its own line', () => {
+    expect(first('t = "one,\n     two\\nthree"\nplot(str.length(t))')).toEqual(['one,two\nthree'.length]);
+    expect(position(`${V5}t = "one,\n     two"\nx = foo`)).toEqual([[5, 5]]);
+    expect(position(`${V5}t = "one\nplot(close, "c")`)).toEqual([[3, 5]]);
+    expect(first(`x = 1 // it's\nplot(str.length("a'b") + x)`)).toEqual([4]);
+  });
+
   it('joins wrapped lines', () => {
     expect(first('x = close +\n  10\nplot(x)')).toEqual([11]);
     expect(first('x = math.max(close,\n 10)\nplot(x)')).toEqual([10]);

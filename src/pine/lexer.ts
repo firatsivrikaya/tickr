@@ -179,40 +179,85 @@ const indentOf = (text: string) => {
   return width;
 };
 
-// A string in triple quotes may run over several lines, which only wrap it: each break and the indent after it are
-// dropped, and `\n` writes a real one. Each becomes a one-line string, and the breaks it held move to the end of its
-// line so the lines after it keep their numbers.
-function foldTripleQuotes(source: string) {
-  let out = '';
-  let i = 0;
-  while (i < source.length) {
-    const open = source.slice(i).search(/'''|"""/);
-    if (open < 0) {
-      break;
+// A string from the quote at i, as one line: what it holds, the line breaks it was wrapped over, and where it ends;
+// null when it doesn't end. A wrap drops the break and the indent after it, and `\n` writes a real break. Without
+// triple quotes, only a line indented as a wrapped one continues it, so a missing quote is reported on its own line.
+function readString(text: string, i: number) {
+  const q = text[i];
+  const triple = text.startsWith(q.repeat(3), i);
+  const close = triple ? q.repeat(3) : q;
+  let body = '';
+  let breaks = 0;
+  let j = i + close.length;
+  let from = j;
+  while (j < text.length && !text.startsWith(close, j)) {
+    const c = text[j];
+    if (c === '\\') {
+      j += 2;
+      continue;
     }
-    const start = i + open;
-    const quote = source.slice(start, start + 3);
-    const end = source.indexOf(quote, start + 3);
-    if (end < 0) {
-      break;
+    if (c === '\n') {
+      const indent = /^[ \t]*/.exec(text.slice(j + 1, j + 81))![0];
+      const k = j + 1 + indent.length;
+      if (!triple && (indentOf(indent) % 4 === 0 || k >= text.length || text[k] === '\n')) {
+        return null;
+      }
+      body += text.slice(from, j);
+      breaks++;
+      j = from = k;
+      continue;
     }
-    const body = source.slice(start + 3, end);
-    const breaks = (body.match(/\n/g) ?? []).length;
-    const q = quote[0];
-    const folded = body.replace(/\r?\n[ \t]*/g, '').replaceAll(q, `\\${q}`);
-    const lineEnd = source.indexOf('\n', end + 3);
-    const rest = lineEnd < 0 ? source.length : lineEnd;
-    out += source.slice(i, start) + q + folded + q + source.slice(end + 3, rest) + '\n'.repeat(breaks);
-    i = rest;
+    if (triple && c === q) {
+      body += `${text.slice(from, j)}\\`;
+      from = j;
+    }
+    j++;
   }
-  return out + source.slice(i);
+  if (j >= text.length) {
+    return null;
+  }
+  return { folded: q + body + text.slice(from, j) + q, breaks, end: j + close.length };
+}
+
+// Each string wrapped over several lines becomes a one-line string, and the breaks it held move to the end of its line
+// so the lines after it keep their numbers.
+const SPECIAL = /["'\n/]/g;
+
+function foldStrings(source: string) {
+  const text = source.replace(/\r\n/g, '\n');
+  let out = '';
+  let held = 0;
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    const string = ch === '"' || ch === "'" ? readString(text, i) : null;
+    if (ch === '\n') {
+      out += '\n'.repeat(held + 1);
+      held = 0;
+      i++;
+    } else if (string) {
+      out += string.folded;
+      held += string.breaks;
+      i = string.end;
+    } else if (ch === '"' || ch === "'" || (ch === '/' && text[i + 1] === '/')) {
+      const end = text.indexOf('\n', i);
+      out += text.slice(i, end < 0 ? text.length : end);
+      i = end < 0 ? text.length : end;
+    } else {
+      SPECIAL.lastIndex = i + 1;
+      const next = SPECIAL.exec(text)?.index ?? text.length;
+      out += text.slice(i, next);
+      i = next;
+    }
+  }
+  return out;
 }
 
 export function lex(source: string): Lexed {
   const comments: string[] = [];
   const lines: Line[] = [];
   const depth = { n: 0 };
-  foldTripleQuotes(source).split(/\r?\n/).forEach((text, k) => {
+  foldStrings(source).split('\n').forEach((text, k) => {
     const lineNo = k + 1;
     const inside = depth.n > 0;
     const tokens = scanLine(text, lineNo, depth, comments);
