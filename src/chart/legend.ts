@@ -50,6 +50,8 @@ export class Legend {
   private foldKey = '';
   private inspecting = false;
   private open = false;
+  private height = NaN;
+  private fitKey = '';
   collapsed = false;
 
   constructor(
@@ -165,6 +167,26 @@ export class Legend {
     this.renderFold();
   }
 
+  // The overlays' rows stay within the price pane, above the indicator panes and their own rows, and scroll when
+  // there are more than fit.
+  setHeight(px: number) {
+    if (px !== this.height) {
+      this.height = px;
+      this.root.style.maxHeight = `${px}px`;
+      this.fit();
+    }
+  }
+
+  // Only a list that scrolls takes touches and the wheel; otherwise the chart under its gaps does.
+  private fit() {
+    const key = `${this.height}|${this.rows.size}|${this.open}|${this.collapsed}`;
+    if (key === this.fitKey) {
+      return;
+    }
+    this.fitKey = key;
+    this.stack.classList.toggle('scrolls', this.stack.scrollHeight > this.stack.clientHeight);
+  }
+
   setCollapsed(collapsed: boolean) {
     this.collapsed = collapsed;
     this.root.classList.toggle('collapsed', collapsed);
@@ -179,6 +201,7 @@ export class Legend {
       return;
     }
     this.foldKey = key;
+    this.fit();
     this.fold.hidden = count === 0;
     const closed = phone ? !this.open : this.collapsed;
     const label = closed ? `Show indicators (${count})` : 'Hide indicators';
