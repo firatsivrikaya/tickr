@@ -2484,8 +2484,9 @@ body.resizing-sidebar {
   left: 8px;
   z-index: 2;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 2px 12px;
   max-width: calc(100% - 90px);
   padding: 4px 4px 4px 10px;
   border: 1px solid var(--border);
@@ -2523,9 +2524,21 @@ body.resizing-sidebar {
 
 .ss-figures {
   display: flex;
-  gap: 12px;
+  flex: 1 1 15em;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  min-width: 0;
+  height: 16px;
+  line-height: 16px;
   color: var(--muted);
   overflow: hidden;
+}
+
+/* Figures that don't fit wrap out of sight, so only whole ones show; one alone too wide for the strip is cut short. */
+.ss-figures > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ss-figures b,
@@ -4833,6 +4846,15 @@ body.resizing-sidebar {
   /* The list already stops short of the price scale. */
   .legend .lg-stack .lg-row {
     max-width: 100%;
+  }
+  .lg-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .lg-values,
+  .lg-actions {
+    flex: none;
   }
   .lg-fold {
     position: relative;
