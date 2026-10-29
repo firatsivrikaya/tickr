@@ -32,6 +32,7 @@ import { loadDrawings, type PaneSettings } from './store';
 import { canvasBlob, copyImage, download, fileStem, toCsv } from './export';
 import { Replay } from './ui/replay';
 import { escapeHtml } from './ui/html';
+import { setHtml, setText } from './ui/dom';
 import { summary } from './ui/strategySummary';
 
 const PHASES: Record<ExtendedQuote['label'], ExtendedPhase> = { 'Pre-market': 'pre', 'After hours': 'post', Overnight: 'overnight' };
@@ -107,6 +108,7 @@ export class Pane {
   private readonly waitingEl: HTMLElement;
   private readonly strategyEl: HTMLElement;
   private strategyKey = '';
+  private strategyUid = '';
   private waitTimers: ReturnType<typeof setTimeout>[] = [];
   private loadToken = 0;
   // Gives up the bars the chart last asked for once it moves on to others.
@@ -153,6 +155,11 @@ export class Pane {
     this.waitingEl = this.root.querySelector('.waiting')!;
     this.strategyEl = this.root.querySelector('.strategy-strip')!;
     this.strategyEl.querySelector('[data-act=report]')!.addEventListener('click', () => host.onStrategy(this, true));
+    const pick = this.strategyEl.querySelector<HTMLSelectElement>('.ss-pick')!;
+    pick.addEventListener('change', () => {
+      this.strategyUid = pick.value;
+      this.renderStrategy(true);
+    });
     this.root.addEventListener('pointerdown', () => host.activate(this), true);
     this.root.querySelector('.pane-close')!.addEventListener('click', () => host.closePane(this));
     this.chart = new Chart(this.root.querySelector<HTMLElement>('.chart')!, {
@@ -465,8 +472,10 @@ export class Pane {
   }
 
   renderStrategy(force = false) {
-    const strategy = this.chart.strategies()[0];
-    const key = strategy ? `${strategy.uid}|${this.chart.lastCandle()?.time}` : '';
+    const all = this.chart.strategies();
+    const strategy = this.pickStrategy(all);
+    const names = all.map((s) => `${s.uid}:${s.name}`).join(',');
+    const key = strategy ? `${names}|${strategy.uid}|${this.chart.lastCandle()?.time}` : '';
     if (!force && key === this.strategyKey) {
       return;
     }
@@ -475,7 +484,14 @@ export class Pane {
     if (!strategy) {
       return;
     }
-    this.strategyEl.querySelector('.ss-name')!.textContent = strategy.name;
+    const name = this.strategyEl.querySelector<HTMLElement>('.ss-name')!;
+    const pick = this.strategyEl.querySelector<HTMLElement>('.ss-pick')!;
+    name.hidden = all.length > 1;
+    pick.hidden = all.length < 2;
+    setText(name, strategy.name);
+    const option = (s: (typeof all)[number]) =>
+      `<option value="${escapeHtml(s.uid)}"${s === strategy ? ' selected' : ''}>${escapeHtml(s.name)}</option>`;
+    setHtml(pick, all.map(option).join(''));
     this.strategyEl.querySelector('.ss-figures')!.innerHTML = summary(strategy.report.metrics)
       .map((f) => `<span>${f.label} <b class="${f.tone}">${escapeHtml(f.value)}</b></span>`)
       .join('');
@@ -483,7 +499,12 @@ export class Pane {
   }
 
   strategyReport() {
-    return this.chart.strategies()[0] ?? null;
+    return this.pickStrategy(this.chart.strategies()) ?? null;
+  }
+
+  // The strategy the strip and its report show: the one picked while it is on the chart, otherwise the first.
+  private pickStrategy(all: ReturnType<Chart['strategies']>) {
+    return all.find((s) => s.uid === this.strategyUid) ?? all[0];
   }
 
   describeTime(time: number) {
