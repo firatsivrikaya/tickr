@@ -6,6 +6,7 @@ import cmUltimateMa from './bundled/cm-ultimate-ma.pine?raw';
 import coralTrend from './bundled/coral-trend.pine?raw';
 import divergences from './bundled/divergences.pine?raw';
 import fairValueGap from './bundled/fair-value-gap.pine?raw';
+import gaussianChannelStrategy from './bundled/gaussian-channel-strategy.pine?raw';
 import halftrend from './bundled/halftrend.pine?raw';
 import hullSuite from './bundled/hull-suite.pine?raw';
 import ictKillzones from './bundled/ict-killzones.pine?raw';
@@ -29,6 +30,7 @@ import smartMoneyConcepts from './bundled/smart-money-concepts.pine?raw';
 import squeezeMomentum from './bundled/squeeze-momentum.pine?raw';
 import srBreaks from './bundled/sr-breaks.pine?raw';
 import srDynamic from './bundled/sr-dynamic.pine?raw';
+import stochRsiStrategy from './bundled/stoch-rsi-strategy.pine?raw';
 import sslChannel from './bundled/ssl-channel.pine?raw';
 import sslHybrid from './bundled/ssl-hybrid.pine?raw';
 import supertrendAi from './bundled/supertrend-ai.pine?raw';
@@ -36,6 +38,8 @@ import supertrendStrategy from './bundled/supertrend-strategy.pine?raw';
 import supertrend from './bundled/supertrend.pine?raw';
 import trendLines from './bundled/trend-lines.pine?raw';
 import trendMagic from './bundled/trend-magic.pine?raw';
+import turtleStrategy from './bundled/turtle-strategy.pine?raw';
+import utBotStrategy from './bundled/ut-bot-strategy.pine?raw';
 import utBot from './bundled/ut-bot.pine?raw';
 import vixFix from './bundled/vix-fix.pine?raw';
 import wavetrendCrosses from './bundled/wavetrend-crosses.pine?raw';
@@ -394,5 +398,40 @@ export const BUNDLED_SCRIPTS: BundledScript[] = [
     about: 'Backtests SuperTrend: long on an up flip, short on a down flip, with its trades and report.',
     group: 'Strategies',
     source: supertrendStrategy,
+  },
+  {
+    id: 'utbotstrategy',
+    name: 'UT Bot Strategy',
+    author: 'QuantNomad',
+    about: 'Backtests UT Bot: long when price crosses above its ATR trailing stop, short when it crosses below.',
+    group: 'Strategies',
+    source: utBotStrategy,
+  },
+  {
+    id: 'gaussianchannel',
+    name: 'Gaussian Channel Strategy',
+    legend: 'Gaussian Channel',
+    author: 'RezzoRedPriest',
+    about: 'Trades crosses of DonovanWall\'s Gaussian Channel, a low-lag filter with bands of its filtered true range.',
+    group: 'Strategies',
+    source: gaussianChannelStrategy,
+  },
+  {
+    id: 'stochrsistrategy',
+    name: 'Stochastic + RSI, Double Strategy',
+    legend: 'Stoch + RSI',
+    author: 'ChartArt',
+    about: 'Buys when Stochastic and RSI leave oversold together, sells when both leave overbought.',
+    group: 'Strategies',
+    source: stochRsiStrategy,
+  },
+  {
+    id: 'turtlestrategy',
+    name: 'Turtle Trading Strategy',
+    legend: 'Turtle',
+    author: 'jeanobrega',
+    about: 'Donchian breakouts in, the shorter channel or a 2× ATR stop out, as the Turtle traders did.',
+    group: 'Strategies',
+    source: turtleStrategy,
   },
 ];

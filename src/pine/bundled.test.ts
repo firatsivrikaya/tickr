@@ -37,8 +37,11 @@ describe.each(BUNDLED_SCRIPTS)('bundled script $id', ({ id, source }) => {
       study.step(candles[candles.length - 1], false);
       const d = study.drawings!();
       expect(study.error).toBeNull();
-      // Some scripts plot values, others only draw lines, labels or boxes, often just on the last bar.
-      expect(finite > fx.rows.length / 2 || d.lines.length + d.labels.length + d.boxes.length > 0).toBe(true);
+      const trades = study.strategy?.().trades.length ?? 0;
+      // Some scripts plot values, others only draw lines, labels or boxes, often just on the last bar, and a strategy
+      // may show nothing but its trades.
+      const drawn = d.lines.length + d.labels.length + d.boxes.length > 0;
+      expect(finite > fx.rows.length / 2 || drawn || trades > 0).toBe(true);
     }
   });
 

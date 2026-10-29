@@ -438,7 +438,7 @@ a coin's. The alert service does the same with the last 1,000 bars of each serie
 (`src/scripts.ts`) appends the sources of the libraries a script imports to that script's source. The bundled
 source is what the worker runs and what alerts send to the server. tickr never fetches a library.
 
-**Bundled scripts.** 41 open-licensed community scripts ship in `pine/bundled/`. Each keeps its author's credit and
+**Bundled scripts.** 45 open-licensed community scripts ship in `pine/bundled/`. Each keeps its author's credit and
 licence, under a header with its TradingView link and the date of the version copied. `npm run check-scripts` reads each
 link (during development only) and reports the ones whose authors have published a newer version; with `--update` it
 writes the new source byte for byte under the header, for the usual checks and a look on a chart. Scripts run as
