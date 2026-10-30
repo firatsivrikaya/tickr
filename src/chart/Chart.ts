@@ -3532,6 +3532,7 @@ export class Chart {
   private place(x: number, y: number, transient: boolean) {
     const { t, p } = this.snap(x, y);
     if (this.draft) {
+      this.moveDraft(this.draft, x, y);
       this.advanceDraft();
     } else if (this.tool === 'callout' || isTextKind(this.tool)) {
       this.placeText(x, y, t, p);

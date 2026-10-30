@@ -18,6 +18,7 @@ export interface AlertCenterOptions {
   scriptSource(hash: string): Promise<string | undefined>;
   watchlists(): WatchlistData[];
   openSymbol(symbol: string): void;
+  newAlert(): void;
   onLines(): void;
   loadFailed(): void;
 }
@@ -63,7 +64,7 @@ export class AlertCenter {
           onToggle: (id) => this.toggle(id),
           onEdit: (id) => void this.edit(id),
           onDelete: (id) => this.remove(id),
-          onNew: () => void this.create(),
+          onNew: options.newAlert,
           onNotify: () => this.openNotifiers(),
           onClearLog: () => this.sync.clearLog(),
           onListToggle: (id) => void this.setLists(this.lists.list.map((a) => (a.id === id ? { ...a, active: !a.active } : a))),
@@ -122,8 +123,8 @@ export class AlertCenter {
     void this.notifiers.use((d) => d.open());
   }
 
-  async create(symbol?: string, price?: number) {
-    if (symbol !== undefined && price !== undefined) {
+  async create(symbol: string, price?: number) {
+    if (price !== undefined) {
       this.add(await this.dialog.use((d) => d.open(symbol, price)));
     }
   }

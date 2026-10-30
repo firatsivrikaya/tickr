@@ -1915,6 +1915,7 @@ const alerts = new AlertCenter(feed, {
   scriptSource: (hash) => scripts.sourceByHash(hash),
   watchlists: () => settings.watchlists,
   openSymbol: (symbol) => selectSymbol(symbol),
+  newAlert: () => void createAlert(),
   onLines: () => syncAlertLines(),
   loadFailed,
 });
