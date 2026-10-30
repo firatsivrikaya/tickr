@@ -17,6 +17,9 @@ const TYPES: Record<string, string> = {
   '.woff2': 'font/woff2',
 };
 
+// Another project's server shares the command line `node server/index.ts`, and pkill -f on it took this one down too.
+process.title = 'tickr';
+
 const home = process.env.TICKR_HOME || resolve(import.meta.dirname, '..');
 loadEnvFiles(home);
 const options = appOptions(process.env, home);
