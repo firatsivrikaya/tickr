@@ -1659,7 +1659,9 @@ body.resizing-sidebar {
 }
 
 @media (hover: none) {
-  .date-field {
+  .date-field,
+  .pt-fields input,
+  .pt-fields select {
     height: 36px;
     font-size: 16px;
   }
@@ -4879,6 +4881,11 @@ body.resizing-sidebar {
   }
   .legend.open .lg-row {
     height: 44px;
+    background: color-mix(in srgb, var(--bg) 92%, transparent);
+  }
+  /* The rows of the bottom pane sit under the strip. */
+  .pane:has(.legend.open) .strategy-strip {
+    display: none;
   }
   /* Opened, a row in an indicator's pane stays there and fits it, a hidden one's 32 px strip included; rows show names
      and buttons, their values being for the crosshair. */

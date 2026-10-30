@@ -59,10 +59,10 @@ export class StrategyReportDialog {
     this.report = report;
     this.format = format;
     this.dialog.querySelector('h3')!.textContent = name;
-    this.render();
     if (!this.dialog.open) {
       this.dialog.showModal();
     }
+    this.render();
   }
 
   get isOpen() {
