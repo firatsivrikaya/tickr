@@ -1,6 +1,6 @@
 {
   "name": "tickr",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "private": true,
   "description": "A self-hosted market charting app with a from-scratch canvas chart engine",
   "type": "module",
