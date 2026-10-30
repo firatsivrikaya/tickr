@@ -170,7 +170,7 @@ async function buildDownloads(version: string, commit: string, repo: string, key
 
 const attempt = (command: string, args: string[]) => {
   try {
-    return run(command, args);
+    return execFileSync(command, args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
   } catch {
     return null;
   }
