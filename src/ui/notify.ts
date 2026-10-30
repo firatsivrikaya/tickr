@@ -1,5 +1,6 @@
 let stack: HTMLDivElement | null = null;
 let audio: AudioContext | null = null;
+let dismissLatest: (() => void) | null = null;
 
 function show(className: string, title: string, body: string, ms: number) {
   stack ??= Object.assign(document.body.appendChild(document.createElement('div')), { className: 'toasts' });
@@ -23,8 +24,15 @@ export function toast(title: string, body: string, onClick?: () => void) {
   });
 }
 
-export function undoToast(title: string, undo: () => void) {
+// `latestOnly` is for what can still be undone without its toast: only the newest of those stays up.
+export function undoToast(title: string, undo: () => void, latestOnly = false) {
+  if (latestOnly) {
+    dismissLatest?.();
+  }
   const { el, dismiss } = show('toast undo', title, '', 8000);
+  if (latestOnly) {
+    dismissLatest = dismiss;
+  }
   const button = document.createElement('button');
   button.className = 'btn';
   button.textContent = 'Undo';

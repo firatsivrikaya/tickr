@@ -200,7 +200,7 @@ const host: PaneHost = {
   // A phone has no undo button in view, so a new drawing offers one for a moment.
   onDrawingAdded: (pane, drawing) => {
     if (handheld.matches && pane === active()) {
-      undoToast(`Added ${toolInfo(drawing.kind)?.label ?? DRAWING_NAMES[drawing.kind] ?? 'drawing'}`, () => pane.chart.undo());
+      undoToast(`Added ${toolInfo(drawing.kind)?.label ?? DRAWING_NAMES[drawing.kind] ?? 'drawing'}`, () => pane.chart.undo(), true);
     }
   },
   onHistoryChange: (pane) => {

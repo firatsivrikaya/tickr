@@ -97,7 +97,8 @@ server.on('error', (err) => {
 // Open event streams would hold `server.close()` forever, so it isn't awaited. A second signal exits at once, a
 // stuck disk after 5 s.
 let stopping = false;
-const stop = async () => {
+const stop = async (signal: NodeJS.Signals) => {
+  console.log(`tickr stopping on ${signal}`);
   if (stopping) {
     process.exit(1);
   }
@@ -110,7 +111,7 @@ const stop = async () => {
 };
 // Node exits on an unhandled rejection by default; one stray promise shouldn't stop every alert.
 process.on('unhandledRejection', (err) => console.error('Unhandled rejection:', err));
-process.on('SIGTERM', () => void stop());
-process.on('SIGINT', () => void stop());
+process.on('SIGTERM', (signal) => void stop(signal));
+process.on('SIGINT', (signal) => void stop(signal));
 // Closing the terminal window it runs in.
-process.on('SIGHUP', () => void stop());
+process.on('SIGHUP', (signal) => void stop(signal));

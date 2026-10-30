@@ -2503,6 +2503,10 @@ body.resizing-sidebar {
   display: none;
 }
 
+.ss-fold {
+  display: none;
+}
+
 .ss-name {
   font-weight: 600;
   overflow: hidden;
@@ -4886,6 +4890,50 @@ body.resizing-sidebar {
   /* The rows of the bottom pane sit under the strip. */
   .pane:has(.legend.open) .strategy-strip {
     display: none;
+  }
+  .ss-fold {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 18px;
+    margin-left: -6px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--muted);
+  }
+  .ss-fold svg {
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+  }
+  /* A 44pt target without a 44pt button. */
+  .ss-fold::after {
+    position: absolute;
+    inset: -10px;
+    content: '';
+  }
+  .strategy-strip .ss-pick {
+    margin-left: 0;
+  }
+  .strategy-strip.folded {
+    flex-wrap: nowrap;
+    padding-right: 10px;
+  }
+  .strategy-strip.folded .ss-fold svg {
+    rotate: 180deg;
+  }
+  .strategy-strip.folded :is(.ss-name, .ss-pick, [data-act='report']),
+  .strategy-strip.folded .ss-figures > :not(:first-child) {
+    display: none;
+  }
+  .strategy-strip.folded .ss-figures {
+    flex: 0 1 auto;
   }
   /* Opened, a row in an indicator's pane stays there and fits it, a hidden one's 32 px strip included; rows show names
      and buttons, their values being for the crosshair. */
