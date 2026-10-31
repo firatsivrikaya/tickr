@@ -80,6 +80,7 @@ interface RawBar {
 
 export interface RawSnapshot {
   latestTrade?: { p: number; t: string };
+  latestQuote?: { bp: number; ap: number; t: string };
   dailyBar?: RawBar;
   prevDailyBar?: RawBar;
 }
@@ -125,6 +126,34 @@ export function sessionPart(days: WireSession[], t: number): 'pre' | 'regular' |
     return null;
   }
   return minute < minutes(day.o) ? 'pre' : minute < minutes(day.c) ? 'regular' : 'post';
+}
+
+const OVERNIGHT_OPEN = 20 * 60;
+const OVERNIGHT_CLOSE = 4 * 60;
+
+// The overnight session leads into a trading day: the evening before it, then its early morning. A trade stamped any
+// other time, such as Friday night, is another late report.
+export function overnightOpen(days: WireSession[], t: number) {
+  if (!days.length) {
+    return true;
+  }
+  const { date, minute } = newYorkClock(t);
+  const leadsInto = minute >= OVERNIGHT_OPEN ? newYorkClock(t + 12 * 3_600_000).date : minute < OVERNIGHT_CLOSE ? date : null;
+  return days.some((d) => d.d === leadsInto);
+}
+
+// Off-exchange trades are reported late, some hours after the market shut and at prices from whenever they were made,
+// and a snapshot's latest trade is simply the latest reported. Nothing outside a session is a market price, so the last
+// quote from a session stands in for it, or the close. Trades on the overnight feed are a session of their own and don't come here.
+export function marketTrade(snapshot: RawSnapshot, days: WireSession[]): RawSnapshot {
+  const { latestTrade: trade, latestQuote: quote, dailyBar: daily } = snapshot;
+  if (!trade || !days.length || sessionPart(days, Date.parse(trade.t)) !== null) {
+    return snapshot;
+  }
+  if (quote && quote.bp > 0 && quote.ap >= quote.bp && sessionPart(days, Date.parse(quote.t)) !== null) {
+    return { ...snapshot, latestTrade: { p: (quote.bp + quote.ap) / 2, t: quote.t } };
+  }
+  return daily ? { ...snapshot, latestTrade: { p: daily.c, t: daily.t } } : snapshot;
 }
 
 export const toSession = (day: RawCalendarDay): WireSession => ({
@@ -598,12 +627,12 @@ export class AlpacaClient {
   // Outside trading hours the free plan's real-time IEX feed only knows IEX's own last trades, which can differ
   // from the consolidated close everyone else shows, so snapshots switch to the complete (delayed) feed then.
   private async snapshotFeed(now: number) {
-    if (this.config.feed === 'sip') {
-      return 'sip';
-    }
     const trading = await this.calendar(new Date(now).getUTCFullYear())
       .then((days) => inSession(days, now))
       .catch(() => true);
+    if (this.config.feed === 'sip') {
+      return 'sip';
+    }
     return trading ? 'iex' : 'delayed_sip';
   }
 
@@ -623,9 +652,11 @@ export class AlpacaClient {
         extended ? this.delayedSnapshots(symbols, 'delayed_sip', spent) : null,
         overnight ? this.delayedSnapshots(symbols, 'overnight', spent) : null,
       ]);
-      for (const [s, snap] of Object.entries(snapshots)) {
-        const late = mergeDelayed(snap, delayed?.[s]);
-        const nightTrade = !late ? mergeDelayed(snap, night?.[s]) : null;
+      for (const [s, raw] of Object.entries(snapshots)) {
+        const snap = marketTrade(raw, this.calendarDays);
+        const late = mergeDelayed(snap, delayed?.[s] && marketTrade(delayed[s], this.calendarDays));
+        const nightly = night?.[s]?.latestTrade;
+        const nightTrade = !late && nightly && overnightOpen(this.calendarDays, Date.parse(nightly.t)) ? mergeDelayed(snap, night?.[s]) : null;
         const p = late?.p ?? nightTrade?.p ?? snap.latestTrade?.p ?? snap.dailyBar?.c;
         const t = late?.t ?? nightTrade?.t ?? (snap.latestTrade ? Date.parse(snap.latestTrade.t) : undefined);
         if (p === undefined) {

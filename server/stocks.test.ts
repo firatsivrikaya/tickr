@@ -1,10 +1,67 @@
 import { describe, expect, it, vi } from 'vitest';
-import { AlpacaClient, inSession, mergeDelayed, mergeRecent, plainText, previousClose, sessionPart } from './alpaca.ts';
+import { AlpacaClient, inSession, marketTrade, mergeDelayed, overnightOpen, mergeRecent, plainText, previousClose, sessionPart } from './alpaca.ts';
 import { allocate, pollInterval, type Listener } from './hub.ts';
 
 const alpaca = () =>
   new AlpacaClient({ keyId: 'k', secret: 's', feed: 'iex', dataUrl: 'https://d.test', tradingUrl: 'https://t.test', streamUrl: '', streamLimit: 30 });
 const listener = (chart: string[], watch: string[]): Listener => ({ chart: new Set(chart), watch: new Set(watch), send: () => {} });
+
+describe('overnightOpen', () => {
+  const day = (d: string) => ({ d, pre: '04:00', o: '09:30', c: '16:00', post: '20:00' });
+  const days = [day('2026-10-29'), day('2026-10-30'), day('2026-11-02')] as never;
+
+  it('runs from the evening before a trading day to its morning', () => {
+    expect(overnightOpen(days, Date.parse('2026-10-30T02:00:00Z'))).toBe(true);
+    expect(overnightOpen(days, Date.parse('2026-11-02T02:00:00Z'))).toBe(true);
+    expect(overnightOpen(days, Date.parse('2026-11-02T06:00:00Z'))).toBe(true);
+  });
+
+  it('doesn\u2019t run on Friday night or Saturday', () => {
+    expect(overnightOpen(days, Date.parse('2026-10-31T01:00:00Z'))).toBe(false);
+    expect(overnightOpen(days, Date.parse('2026-10-31T04:13:00Z'))).toBe(false);
+    expect(overnightOpen(days, Date.parse('2026-10-31T20:00:00Z'))).toBe(false);
+  });
+});
+
+describe('marketTrade', () => {
+  // Friday 30 Oct 2026, New York, as Alpaca's calendar has it.
+  const days = [{ d: '2026-10-30', pre: '04:00', o: '09:30', c: '16:00', post: '20:00' }] as never;
+  const snapshot = {
+    latestTrade: { p: 209.7, t: '2026-10-31T04:59:00Z' },
+    latestQuote: { bp: 197.9, ap: 198, t: '2026-10-30T23:59:00Z' },
+    dailyBar: { c: 196.4, t: '2026-10-30T04:00:00Z' } as never,
+  };
+
+  it('takes the quote over a trade reported after every session has ended', () => {
+    const { latestTrade } = marketTrade(snapshot, days);
+    expect(latestTrade?.p).toBeCloseTo(197.95, 9);
+    expect(latestTrade?.t).toBe('2026-10-30T23:59:00Z');
+  });
+
+  it('trusts a quote from outside a session no more than a trade', () => {
+    const late = { ...snapshot, latestQuote: { bp: 300, ap: 412, t: '2026-10-31T04:13:00Z' } };
+    expect(marketTrade(late, days).latestTrade?.p).toBe(196.4);
+  });
+
+  it('keeps a trade made during a session, after-hours included', () => {
+    const during = { ...snapshot, latestTrade: { p: 197.91, t: '2026-10-30T23:50:00Z' } };
+    expect(marketTrade(during, days).latestTrade?.p).toBe(197.91);
+  });
+
+  it('falls back to the close when there is no usable quote', () => {
+    const { latestTrade } = marketTrade({ ...snapshot, latestQuote: { bp: 0, ap: 0, t: snapshot.latestQuote.t } }, days);
+    expect(latestTrade?.p).toBe(196.4);
+  });
+
+  it('leaves a snapshot alone until the calendar is known', () => {
+    expect(marketTrade(snapshot, []).latestTrade?.p).toBe(209.7);
+  });
+
+  it('measures the day from the previous close again once the stray trade is gone', () => {
+    const clean = marketTrade({ ...snapshot, prevDailyBar: { c: 251.65 } as never }, days);
+    expect(previousClose(clean, Date.parse('2026-10-31T14:00:00Z'))).toBe(251.65);
+  });
+});
 
 describe('stream allocation', () => {
   it('streams chart symbols first, then watchlists in order, up to the limit', () => {
@@ -265,7 +322,7 @@ describe('after-hours prices from the delayed full market', () => {
 describe('overnight prices from Blue Ocean', () => {
   it('labels a newer overnight trade, 15 minutes late, outside every session', async () => {
     const now = Date.parse('2026-10-20T06:00:00Z');
-    const calendar = [{ date: '2026-10-19', open: '09:30', close: '16:00', session_open: '0400', session_close: '2000' }];
+    const calendar = ['2026-10-19', '2026-10-20'].map((date) => ({ date, open: '09:30', close: '16:00', session_open: '0400', session_close: '2000' }));
     const snaps: Record<string, unknown> = {
       delayed_sip: { AAPL: { latestTrade: { p: 250, t: '2026-10-19T23:59:00Z' }, dailyBar: { c: 249, t: '2026-10-19T04:00:00Z' } } },
       overnight: { AAPL: { latestTrade: { p: 251, t: '2026-10-20T05:40:00Z' } } },
