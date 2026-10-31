@@ -49,6 +49,7 @@ const NEWS_TTL = 2 * MINUTE;
 // The delayed feeds are 15 minutes behind, so asking every few seconds as for live prices would only spend budget.
 const DELAYED_TTL = 10_000;
 const LAST_BARS_TTL = 10 * 60_000;
+const DELAY_MS = 15 * 60_000;
 // Calendar time per bar of the intervals fetched in batches, and room for weekends and holidays. Intraday ones are
 // batched for the short recent stretches the portfolio charts: a day of 5-minute or a week of hourly bars for every
 // holding fits one 10,000-bar page, where asking per stock costs a history and a live page each.
@@ -160,6 +161,17 @@ export function marketTrade(snapshot: RawSnapshot, days: WireSession[], lastBar?
   const day = days.find((d) => d.d === date);
   const closed = day ? new Date(newYorkTime(day.d, day.c)).toISOString() : daily.t;
   return { ...snapshot, latestTrade: { p: daily.c, t: closed } };
+}
+
+function extendedOf(days: WireSession[], t: number) {
+  const part = sessionPart(days, t);
+  return part === 'pre' || part === 'post' ? part : undefined;
+}
+
+// A quote is pre-market or after-hours while that session runs. Once it's over the price is simply the last one, up to
+// 15 minutes more on the delayed feed, which is still showing it.
+export function quotePart(days: WireSession[], t: number | undefined, now: number) {
+  return t !== undefined && extendedOf(days, now - DELAY_MS) ? extendedOf(days, t) : undefined;
 }
 
 export const toSession = (day: RawCalendarDay): WireSession => ({
@@ -673,7 +685,7 @@ export class AlpacaClient {
           continue;
         }
         const rc = late ? (delayed?.[s]?.dailyBar?.c ?? snap.dailyBar?.c) : snap.dailyBar?.c;
-        const x = nightTrade && sessionPart(this.calendarDays, nightTrade.t) === null ? 'overnight' : this.extendedPart(t);
+        const x = nightTrade && sessionPart(this.calendarDays, nightTrade.t) === null ? 'overnight' : quotePart(days, t, now);
         out.push({ s, p, pc: previousClose(snap, now), rc, t, x, ...(late || nightTrade ? { dl: 1 as const } : {}) });
       }
     }
@@ -848,12 +860,8 @@ export class AlpacaClient {
   }
 
   // Only as good as the calendar loaded so far.
-  extendedPart(t: number | undefined): 'pre' | 'post' | undefined {
-    if (t === undefined) {
-      return undefined;
-    }
-    const part = sessionPart(this.calendarDays, t);
-    return part === 'pre' || part === 'post' ? part : undefined;
+  extendedPart(t: number | undefined) {
+    return t === undefined ? undefined : extendedOf(this.calendarDays, t);
   }
 
   private assetList() {

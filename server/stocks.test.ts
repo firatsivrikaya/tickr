@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { AlpacaClient, inSession, marketTrade, mergeDelayed, overnightOpen, mergeRecent, plainText, previousClose, sessionPart } from './alpaca.ts';
+import { AlpacaClient, inSession, marketTrade, mergeDelayed, overnightOpen, quotePart, mergeRecent, plainText, previousClose, sessionPart } from './alpaca.ts';
 import { allocate, pollInterval, type Listener } from './hub.ts';
 
 const alpaca = () =>
@@ -20,6 +20,23 @@ describe('overnightOpen', () => {
     expect(overnightOpen(days, Date.parse('2026-10-31T01:00:00Z'))).toBe(false);
     expect(overnightOpen(days, Date.parse('2026-10-31T04:13:00Z'))).toBe(false);
     expect(overnightOpen(days, Date.parse('2026-10-31T20:00:00Z'))).toBe(false);
+  });
+});
+
+describe('quotePart', () => {
+  const days = [{ d: '2026-10-30', pre: '04:00', o: '09:30', c: '16:00', post: '20:00' }] as never;
+  const lastMinute = Date.parse('2026-10-30T23:59:00Z');
+
+  it('labels an after-hours trade while after-hours is on', () => {
+    expect(quotePart(days, lastMinute, Date.parse('2026-10-30T23:59:30Z'))).toBe('post');
+  });
+
+  it('labels nothing once that session is over, however late its last trade was', () => {
+    expect(quotePart(days, lastMinute, Date.parse('2026-10-31T14:00:00Z'))).toBeUndefined();
+  });
+
+  it('labels nothing for a regular trade', () => {
+    expect(quotePart(days, Date.parse('2026-10-30T15:00:00Z'), Date.parse('2026-10-30T15:00:01Z'))).toBeUndefined();
   });
 });
 
