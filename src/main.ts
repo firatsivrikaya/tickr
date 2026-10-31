@@ -49,7 +49,7 @@ import { LAYOUTS, layoutIcon } from './layouts';
 import type { Pane, PaneHost } from './pane';
 import { PaneGrid } from './paneGrid';
 import { holdingsOf, loadTrades, saveTrades, tradeMarks } from './portfolio';
-import { read, write } from './storage';
+import { onWriteFailed, read, write } from './storage';
 import {
   loadLayouts,
   loadSettings,
@@ -78,6 +78,10 @@ import { Watchlist } from './ui/watchlist';
 
 const { feed, stocks, crypto } = createFeeds();
 const chartData = new ChartData(feed);
+onWriteFailed(() =>
+  toast('Couldn’t save your change', 'This browser’s storage is full or blocked. It’s only kept until this page closes.'),
+);
+
 const settings = loadSettings();
 crypto.setMode(failoverMode(settings.cryptoSource));
 const loadFailed = () => toast('Couldn’t open this', 'Check your connection, or reload the page if tickr was just updated.');
