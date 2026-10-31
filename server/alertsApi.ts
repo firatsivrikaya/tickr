@@ -50,6 +50,7 @@ function parseAlerts(body: unknown): Alert[] {
     study: study && {
       id: study.id,
       params: Object.fromEntries(Object.entries(study.params)),
+      ...(study.texts ? { texts: study.texts } : {}),
       label: study.label,
       series: [...study.series],
       subject: study.subject,

@@ -46,14 +46,27 @@ describe('channels', () => {
     await plain.add({ kind: 'ntfy', enabled: true, url: 'https://ntfy.sh', topic: 't', token: 'tk' });
     await plain.add({ kind: 'webhook', enabled: true, url: 'https://h.example/x' });
     await plain.notify({ ...event, message: 'Breakout' });
-    const ntfy = sent.get('https://ntfy.sh/t')!;
-    expect(ntfy.body).toBe('Breakout');
-    expect(ntfy.headers).toMatchObject({ Title: 'AAPL crossing 200', Authorization: 'Bearer tk' });
+    const ntfy = sent.get('https://ntfy.sh')!;
+    expect(JSON.parse(ntfy.body as string)).toMatchObject({ topic: 't', title: 'AAPL crossing 200', message: 'Breakout' });
+    expect(ntfy.headers).toMatchObject({ Authorization: 'Bearer tk' });
     expect(JSON.parse(sent.get('https://h.example/x')!.body as string)).toEqual({ type: 'alert', ...event, message: 'Breakout' });
   });
 });
 
 describe('Notifiers', () => {
+  it('sends text any language writes through ntfy, which a header couldn\u2019t carry', async () => {
+    const sent = new Map<string, RequestInit>();
+    const send = (async (url: string, init: RequestInit) => {
+      new Headers(init.headers);
+      sent.set(url, init);
+      return new Response('ok');
+    }) as unknown as typeof fetch;
+    const notifiers = new Notifiers(tempDir(), null, send, []);
+    await notifiers.add({ kind: 'ntfy', enabled: true, url: 'https://ntfy.sh', topic: 't' });
+    await notifiers.notify({ ...event, text: 'THYAO RSI · 1h (Takip listesi ş) −5' });
+    expect(JSON.parse(sent.get('https://ntfy.sh')!.body as string).title).toBe('THYAO RSI · 1h (Takip listesi ş) −5');
+  });
+
   const channel = (over: Partial<Channel> = {}): Omit<Channel, 'id'> => ({ kind: 'webhook', enabled: true, url: 'https://h.example/x', ...over });
 
   it('retries failures that may pass, gives up on rejections, and skips disabled channels', async () => {

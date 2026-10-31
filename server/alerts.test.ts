@@ -10,6 +10,7 @@ import { hashScript } from '../shared/scripts.ts';
 import type { Candle } from '../src/data/types.ts';
 import type { BarFeed } from '../src/studyAlerts.ts';
 import { AlertService } from './alertService.ts';
+import { flushAll } from './jsonFile.ts';
 import { createAlertsApi } from './alertsApi.ts';
 import type { PriceListener, PriceSource } from './prices.ts';
 import { PushService, generateVapid, vapidJwt } from './push.ts';
@@ -138,6 +139,26 @@ describe('VAPID', () => {
 });
 
 describe('AlertService', () => {
+  it('fires a cross that happened while it was down', async () => {
+    const dir = tempDir();
+    const first = service(dir);
+    first.s.replace([alert({ condition: 'crossUp', price: 100 })]);
+    first.sources.crypto.emit('BINANCE:BTCUSDT', 99);
+    first.s.close();
+    await flushAll();
+    const second = service(dir);
+    second.sources.crypto.emit('BINANCE:BTCUSDT', 101);
+    expect(second.s.snapshot().log).toHaveLength(1);
+    second.s.close();
+  });
+
+  it('doesn\u2019t fire on the first price it ever sees', async () => {
+    const { s, sources } = service();
+    s.replace([alert({ condition: 'crossUp', price: 100 })]);
+    sources.crypto.emit('BINANCE:BTCUSDT', 101);
+    expect(s.snapshot().log).toHaveLength(0);
+  });
+
   it('subscribes each market source to its active alert symbols', () => {
     const { s, sources } = service();
     s.replace([
@@ -347,6 +368,20 @@ describe('alerts API', () => {
     const stored = ((await (await fetch(`${base}/api/alerts`)).json()) as { alerts: Alert[] }).alerts[0];
     expect(stored.study).toEqual(rsiStudy);
     expect((await put(base, [alert({ study: { ...rsiStudy, subject: 5 } })])).status).toBe(400);
+  });
+
+  it('keeps a script alert\u2019s text inputs, or the server would run it differently from the chart', async () => {
+    const { base } = await start();
+    const study = { ...rsiStudy, texts: { session: '0930-1600' } };
+    expect((await put(base, [alert({ study })])).status).toBe(200);
+    const stored = ((await (await fetch(`${base}/api/alerts`)).json()) as { alerts: Alert[] }).alerts[0];
+    expect(stored.study?.texts).toEqual({ session: '0930-1600' });
+  });
+
+  it('takes an alert on a formula, and not on something that only looks like one', async () => {
+    const { base } = await start();
+    expect((await put(base, [alert({ symbol: 'SPREAD:BINANCE:BTCUSDT/BINANCE:ETHUSDT' })])).status).toBe(200);
+    expect((await put(base, [alert({ symbol: 'SPREAD:' })])).status).toBe(400);
   });
 
   it('asks for the scripts its alerts run and accepts only the text that matches', async () => {

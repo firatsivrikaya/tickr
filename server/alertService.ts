@@ -24,6 +24,7 @@ export type AlertBroadcast = (event: 'alerts' | 'fired' | 'log' | 'values', data
 
 const NO_BARS: BarFeed = { fetchCandles: () => Promise.resolve([]), subscribeCandles: () => () => {} };
 const VALUES_MS = 5000;
+const PRICES_MS = 30_000;
 // A tab that evaluated alerts while the server was down retries every 5 s and then hands over what it fired. Firings
 // in the first seconds after a start wait for that, so an alert the tab already fired doesn't fire twice.
 const HANDOVER_MS = 10_000;
@@ -44,6 +45,8 @@ export class AlertService {
   private log: AlertEvent[];
   private readonly alertsFile: JsonFile<Alert[]>;
   private readonly logFile: JsonFile<AlertEvent[]>;
+  private readonly pricesFile: JsonFile<Record<string, number>>;
+  private pricesTimer: ReturnType<typeof setInterval>;
   private readonly engine: AlertEngine;
   private readonly sources: Partial<Record<Market, PriceSource>> = {};
   private readonly listeners = new Set<AlertBroadcast>();
@@ -68,7 +71,10 @@ export class AlertService {
     this.alerts = this.alertsFile.read([]);
     this.log = this.logFile.read([]);
     this.notify = options.notify;
-    this.engine = new AlertEngine((alert, price, now, level) => this.fire(alert, price, now, level));
+    this.pricesFile = new JsonFile(join(options.dataDir, 'alert-prices.json'));
+    this.engine = new AlertEngine((alert, price, now, level) => this.fire(alert, price, now, level), this.pricesFile.read({}));
+    this.pricesTimer = setInterval(() => this.savePrices(), PRICES_MS);
+    this.pricesTimer.unref();
     this.clocks = new TradingClocks(options.sessions ?? (() => null));
     this.scripts = new ScriptStore(options.dataDir);
     this.studies = new StudyAlerts(options.bars ?? NO_BARS, {
@@ -176,7 +182,13 @@ export class AlertService {
     return Promise.all([this.alertsFile.write(this.alerts), this.logFile.write(this.log), this.scripts.flush()]);
   }
 
+  private savePrices() {
+    void this.pricesFile.write(this.engine.seen);
+  }
+
   close() {
+    clearInterval(this.pricesTimer);
+    this.savePrices();
     for (const source of Object.values(this.sources)) {
       source.close();
     }

@@ -129,14 +129,9 @@ export function delivery(c: Channel, event: AlertEvent, link: string | null): De
     return { url: c.url!, init: json({ content, allowed_mentions: { parse: [] } }) };
   }
   if (c.kind === 'ntfy') {
-    const headers: Record<string, string> = { Title: event.text, Tags: 'chart_with_upwards_trend' };
-    if (link) {
-      headers.Click = link;
-    }
-    if (c.token) {
-      headers.Authorization = `Bearer ${c.token}`;
-    }
-    return { url: `${c.url}/${c.topic}`, init: { method: 'POST', headers, body } };
+    // Published as JSON: a title in a header can only hold Latin-1, and alerts name lists in any language.
+    const init = json({ topic: c.topic, title: event.text, message: body, tags: ['chart_with_upwards_trend'], ...(link ? { click: link } : {}) });
+    return { url: c.url!, init: c.token ? { ...init, headers: { ...init.headers, Authorization: `Bearer ${c.token}` } } : init };
   }
   return { url: c.url!, init: json({ type: 'alert', ...event, ...(link ? { link } : {}) }) };
 }

@@ -20,6 +20,8 @@ export interface Vapid {
   privateJwk: Jwk;
 }
 
+// A push service that doesn't answer can't hold up the other devices' alerts.
+const SEND_MS = 10_000;
 const MAX_SUBSCRIPTIONS = 100;
 const JWT_LIFETIME_S = 12 * 3600;
 
@@ -114,7 +116,7 @@ export class PushService {
     await Promise.all(
       this.subscriptions.map(async (sub) => {
         try {
-          const res = await this.send(sub.endpoint, { method: 'POST', headers: this.headers(sub.endpoint) });
+          const res = await this.send(sub.endpoint, { method: 'POST', headers: this.headers(sub.endpoint), signal: AbortSignal.timeout(SEND_MS) });
           if (res.status === 404 || res.status === 410) {
             await this.remove(sub.endpoint);
           } else if (res.ok) {

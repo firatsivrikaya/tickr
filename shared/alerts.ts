@@ -1,3 +1,4 @@
+import { spreadOf } from '../src/data/spreadFormula.ts';
 import { SCRIPT_HASH } from './scripts.ts';
 
 export type AlertCondition = 'cross' | 'crossUp' | 'crossDown' | 'above' | 'below' | 'enterChannel' | 'exitChannel';
@@ -409,7 +410,7 @@ export function isAlert(value: unknown): value is Alert {
     a.id.length > 0 &&
     a.id.length <= 64 &&
     typeof a.symbol === 'string' &&
-    SYMBOL_ID.test(a.symbol) &&
+    (SYMBOL_ID.test(a.symbol) || spreadOf(a.symbol) !== null) &&
     typeof a.condition === 'string' &&
     a.condition in CONDITIONS &&
     typeof a.price === 'number' &&
@@ -425,11 +426,17 @@ export function isAlert(value: unknown): value is Alert {
 }
 
 export class AlertEngine {
-  private readonly last = new Map<string, number>();
+  private readonly last: Map<string, number>;
   private readonly onFire: (alert: Alert, price: number, now: number, level: number) => void;
 
-  constructor(onFire: (alert: Alert, price: number, now: number, level: number) => void) {
+  // `seen` is what each symbol last traded at, so a cross while nothing was watching still counts.
+  constructor(onFire: (alert: Alert, price: number, now: number, level: number) => void, seen: Record<string, number> = {}) {
     this.onFire = onFire;
+    this.last = new Map(Object.entries(seen));
+  }
+
+  get seen() {
+    return Object.fromEntries(this.last);
   }
 
   // `clockFor` gives the trading clock a line alert is measured on, or null while it isn't known yet (a calendar
