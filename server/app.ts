@@ -24,6 +24,7 @@ import type { SessionLoader } from './alertService.ts';
 import { calendarSessions, serverBarFeed } from './barFeeds.ts';
 import { PerpHistory } from './perpHistory.ts';
 import { createListAlertsApi, ListAlertService } from './listAlerts.ts';
+import { createCryptoApi } from './cryptoTokens.ts';
 import { createSettingsApi, SettingsStore } from './settings.ts';
 import { createTradesApi, TradeStore } from './trades.ts';
 
@@ -110,6 +111,7 @@ export function createApp(options: AppOptions) {
   const notifiersApi = createNotifiersApi(notifiers);
   const settings = new SettingsStore(options.dataDir);
   const settingsApi = createSettingsApi(settings);
+  const cryptoApi = createCryptoApi();
   const trades = new TradeStore(options.dataDir, settings);
   const tradesApi = createTradesApi(trades);
   // One event stream per browser tab for everything live (alerts, stocks, indices). Browsers allow only
@@ -164,6 +166,7 @@ export function createApp(options: AppOptions) {
     (await fundamentalsApi(req, res)) ||
     (await listAlertsApi(req, res)) ||
     (await settingsApi(req, res)) ||
+    (await cryptoApi(req, res)) ||
     (await tradesApi(req, res)) ||
     alertsApi(req, res);
   return {

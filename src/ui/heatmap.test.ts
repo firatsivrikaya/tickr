@@ -72,7 +72,7 @@ describe('heatmapRows', () => {
       row('ARBUSDT', 'ARB', 'USDT', 2),
       row('DEADUSDT', 'DEAD', 'USDT', NaN),
     ];
-    expect(heatmapRows(rows, 'crypto').map((r) => r.ticker)).toEqual(['BTCUSDT', 'ETHUSDT', 'ARBUSDT', 'SHIBUSDT']);
+    expect(heatmapRows(rows, 'crypto', new Set(['TSLAB', 'MUB'])).map((r) => r.ticker)).toEqual(['BTCUSDT', 'ETHUSDT', 'ARBUSDT', 'SHIBUSDT']);
   });
 
   it('keeps coin perpetuals and leaves out the ones on stocks and commodities', () => {

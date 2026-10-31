@@ -19,16 +19,13 @@ export interface Rect {
 export type HeatmapMarket = ScreenerMarket;
 
 export interface HeatmapOptions {
+  stockTokens(): Promise<string[]>;
   start(market: HeatmapMarket, onRows: ScreenerListener, onState: (s: ConnectionState) => void): (() => void) | null;
   onSelect(symbol: string): void;
 }
 
 const isStable = (base: string) => base.includes('USD') || STABLES.has(base);
-// Tokenized stocks trade as the ticker with a B (TSLAB, NVDAB, MUB for Micron); shorter bases ending in B (BNB, ARB)
-// and SHIB are coins.
-const isStockToken = (base: string) => base === 'MUB' || (base.length >= 4 && base.endsWith('B') && base !== 'SHIB');
-
-export function heatmapRows(rows: ScreenerRow[], market: HeatmapMarket): ScreenerRow[] {
+export function heatmapRows(rows: ScreenerRow[], market: HeatmapMarket, stockTokens: ReadonlySet<string> = new Set()): ScreenerRow[] {
   const picked = rows.filter((r) => {
     if (!(r.volumeUsd > 0)) {
       return false;
@@ -39,7 +36,7 @@ export function heatmapRows(rows: ScreenerRow[], market: HeatmapMarket): Screene
     if (market === 'perps') {
       return r.quote === 'USDT' && !isStable(r.base) && !r.tradfi;
     }
-    return r.quote === 'USDT' && !isStable(r.base) && !isStockToken(r.base);
+    return r.quote === 'USDT' && !isStable(r.base) && !stockTokens.has(r.base);
   });
   return picked.sort((a, b) => b.volumeUsd - a.volumeUsd).slice(0, TILES);
 }
@@ -106,6 +103,7 @@ export function tileColor(changePct: number) {
 const percent = (v: number) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`;
 
 export class HeatmapDialog {
+  private stockTokens: ReadonlySet<string> = new Set();
   private readonly dialog: HTMLDialogElement;
   private readonly map: HTMLElement;
   private readonly note: HTMLElement;
@@ -157,6 +155,11 @@ export class HeatmapDialog {
     if (!this.dialog.open) {
       this.dialog.showModal();
     }
+    void this.opts.stockTokens().then((tokens) => {
+      this.stockTokens = new Set(tokens);
+      this.laidOutAt = 0;
+      this.render();
+    });
     this.connect();
   }
 
@@ -222,7 +225,7 @@ export class HeatmapDialog {
   private render() {
     const relayout = Date.now() - this.laidOutAt > RELAYOUT_MS;
     if (relayout) {
-      this.shown = heatmapRows(this.rows, this.market.value as HeatmapMarket);
+      this.shown = heatmapRows(this.rows, this.market.value as HeatmapMarket, this.stockTokens);
     } else {
       const latest = new Map(this.rows.map((r) => [r.id, r]));
       this.shown = this.shown.map((r) => latest.get(r.id) ?? r);

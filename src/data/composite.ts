@@ -100,6 +100,10 @@ export class CompositeFeed implements AppFeed {
     return this.extrasFor(symbol).fetchEvents?.(symbol) ?? Promise.resolve([]);
   }
 
+  stockTokens() {
+    return this.extras.crypto?.stockTokens?.() ?? Promise.resolve([]);
+  }
+
   async fetchSplits(symbols: string[]) {
     const stocks = symbols.filter((s) => parseSymbol(s).market === 'us');
     return stocks.length ? ((await this.extras.us?.fetchSplits?.(stocks)) ?? {}) : {};

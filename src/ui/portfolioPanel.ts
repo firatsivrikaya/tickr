@@ -123,6 +123,8 @@ export class PortfolioPanel {
   private readonly closes = new Map<string, { at: number; days: number; bars: Candle[] }>();
   private gainView: GainView = GAIN_VIEWS.find((v) => v.key === read<string>(GAIN_VIEW_KEY))?.key ?? 'all';
   private readonly intraday = new Map<string, { at: number; bars: Candle[] }>();
+  // When a lookup last failed: redrawing the form asks again, and a failure must not turn that into a loop.
+  private readonly closesFailed = new Map<string, number>();
   // Requests on their way, by interval and symbol. The panel redraws on every live price, and asking again each time
   // buried a server near its upstream limit in copies of requests that hadn't come back yet.
   private readonly requests = new Map<string, Promise<void>>();
@@ -734,12 +736,12 @@ export class PortfolioPanel {
     const days = Math.min(MAX_DAYS, Math.ceil(Date.now() / DAY - target) + 7);
     const held = this.closes.get(symbol);
     if (!held || held.days < days) {
-      if (!this.loadingCloses.has(symbol)) {
+      if (!this.loadingCloses.has(symbol) && Date.now() - (this.closesFailed.get(symbol) ?? 0) > INTRADAY_MS) {
         this.loadingCloses.add(symbol);
         void this.opts
           .bars(symbol, '1d', days)
           .then((bars) => this.closes.set(symbol, { at: Date.now(), days, bars }))
-          .catch(() => {})
+          .catch(() => this.closesFailed.set(symbol, Date.now()))
           .finally(() => {
             this.loadingCloses.delete(symbol);
             this.update();

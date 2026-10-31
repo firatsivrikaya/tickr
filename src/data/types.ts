@@ -199,6 +199,8 @@ export interface MarketExtras {
   fetchEvents?(symbol: string): Promise<MarketEvent[]>;
   // By symbol, for those that could be looked up.
   fetchSplits?(symbols: string[]): Promise<Record<string, Split[]>>;
+  // Base assets that are stocks in token form, for telling them from coins.
+  stockTokens?(): Promise<string[]>;
   // Points in [from, to], oldest first; empty when the symbol has no such data.
   fetchDerivatives?(
     symbol: string,

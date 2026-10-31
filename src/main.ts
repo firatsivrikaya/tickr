@@ -1668,6 +1668,7 @@ const screener = lazy(async () => {
 const heatmap = lazy(
   async () =>
     new (await import('./ui/heatmap')).HeatmapDialog({
+      stockTokens: () => feed.stockTokens(),
       start: (market, onRows, onState) => feed.screen(market, onRows, onState),
       onSelect: selectSymbol,
     }),
