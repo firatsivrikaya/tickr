@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Candle } from './data/types';
-import { changeSince, closeBefore, feesOf, heldBefore, history, holdingsOf, inTodaysShares, ledgerProblem, loadTrades, lotsOf, putTrade, realisedOf, removeTrade, tradeMarks, valuate, type Trade } from './portfolio';
+import { changeSince, closeBefore, feesOf, heldBefore, history, holdingsOf, inTodaysShares, ledgerProblem, loadTrades, lotsOf, putTrade, rangeResult, realisedOf, removeTrade, tradeMarks, valuate, type HistoryPoint, type Trade } from './portfolio';
 
 const DAY = 86_400_000;
 const D0 = Date.UTC(2026, 9, 1);
@@ -156,6 +156,21 @@ describe('portfolio', () => {
     it('takes the close on or before a moment', () => {
       expect(closeBefore(closes, D0 + 5 * DAY)).toBe(110);
       expect(closeBefore(closes, D0 - DAY)).toBeUndefined();
+    });
+  });
+
+  describe('a range’s result', () => {
+    const point = (value: number, invested: number, flows?: HistoryPoint['flows']): HistoryPoint => ({ t: 0, value, invested, ...(flows ? { flows } : {}) });
+    const buy = (amount: number) => [{ symbol: 'NASDAQ:AAA', side: 'buy' as const, amount }];
+
+    it('counts the first day when the range starts from nothing', () => {
+      const points = [point(488, 519, buy(519)), point(1000, 1200, buy(681)), point(900, 1200)];
+      expect(rangeResult(points)).toEqual({ market: -300, into: 1200, out: 0 });
+    });
+
+    it('starts from what was held when the range opens mid-way', () => {
+      const points = [point(1000, 1000), point(1100, 1000), point(1400, 1200, buy(200))];
+      expect(rangeResult(points)).toEqual({ market: 200, into: 200, out: 0 });
     });
   });
 

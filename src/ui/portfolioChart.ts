@@ -1,7 +1,7 @@
 import { FONT_FAMILY } from '../chart/fonts';
 import { darkTheme, lightTheme, type Theme } from '../chart/theme';
 import { tickerOf } from '../data/symbols';
-import type { Flow, HistoryPoint } from '../portfolio';
+import { rangeResult, type Flow, type HistoryPoint } from '../portfolio';
 import { showContextMenu } from './contextMenu';
 import { setHtml } from './dom';
 import { escapeHtml } from './html';
@@ -421,13 +421,6 @@ export class PortfolioChart {
     return this.mode === 'gain' ? 0 : p.invested;
   }
 
-  // Gain at the end minus gain at the start, so money added or taken out doesn't count.
-  private result() {
-    const { points } = this;
-    const [a, b] = [points[0], points[points.length - 1]];
-    return b.value - b.invested - (a.value - a.invested);
-  }
-
   // Where a day on show sits: by its place in the whole history against the view's span, not among those on show, so
   // a view that runs past the history's end leaves that stretch empty.
   private x(i: number, l: Layout) {
@@ -794,17 +787,7 @@ export class PortfolioChart {
       return;
     }
     const b = points[points.length - 1];
-    let into = 0;
-    let out = 0;
-    for (const p of points.slice(1)) {
-      for (const f of p.flows ?? []) {
-        if (f.side === 'buy') {
-          into += f.amount;
-        } else {
-          out += f.amount;
-        }
-      }
-    }
+    const { market: made, into, out } = rangeResult(points);
     // A view moved by hand names no period: its dates are on the axis, and the line has to fit a phone.
     const over = this.moved
       ? ''
@@ -817,6 +800,6 @@ export class PortfolioChart {
       this.mode === 'gain'
         ? `Profit now <strong class="${tone(profit(b))}">${signedMoney(profit(b))}</strong>`
         : `<strong>${money(b.value)}</strong> · invested ${money(b.invested)} · <b class="${tone(profit(b))}">${signedMoney(profit(b))}</b>`;
-    setHtml(this.readout, line(stood, `${over ? `${over}: ` : ''}${market(this.result())} · in ${dollars(into)} · out ${dollars(out)}`));
+    setHtml(this.readout, line(stood, `${over ? `${over}: ` : ''}${market(made)} · in ${dollars(into)} · out ${dollars(out)}`));
   }
 }

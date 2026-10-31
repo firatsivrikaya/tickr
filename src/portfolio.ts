@@ -269,6 +269,26 @@ export function valuate(
   };
 }
 
+// What a stretch of history made, and the money that moved. It counts from its first point, or from nothing when that
+// point's own trades are all that was invested: the first day's purchases and what they did are part of the result.
+export function rangeResult(points: HistoryPoint[]) {
+  const [a, b] = [points[0], points[points.length - 1]];
+  const net = (a.flows ?? []).reduce((n, f) => n + (f.side === 'buy' ? f.amount : -f.amount), 0);
+  const fromNothing = Math.abs(a.invested - net) < 0.005;
+  let into = 0;
+  let out = 0;
+  for (const p of fromNothing ? points : points.slice(1)) {
+    for (const f of p.flows ?? []) {
+      if (f.side === 'buy') {
+        into += f.amount;
+      } else {
+        out += f.amount;
+      }
+    }
+  }
+  return { market: b.value - b.invested - (fromNothing ? 0 : a.value - a.invested), into, out };
+}
+
 // One point a `step` (a day by default) from the first trade, or from `from` if later, to `now`. A symbol is valued at
 // the latest close on or before the point (markets closed at weekends keep Friday's), or at its last trade price before
 // it has a close. Trades before the first point are what it starts with, not money moved on it.
