@@ -70,6 +70,7 @@ export interface Settings {
   touchOffset: boolean;
   events: boolean;
   holdingLine: boolean;
+  tradeMarks: boolean;
   liquidations: boolean;
   orderBook: boolean;
   cryptoSource: CryptoSource;
@@ -188,6 +189,7 @@ function defaults(): Settings {
     touchOffset: false,
     events: true,
     holdingLine: true,
+    tradeMarks: true,
     liquidations: true,
     orderBook: false,
     cryptoSource: 'auto',

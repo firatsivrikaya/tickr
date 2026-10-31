@@ -6,6 +6,7 @@ const handlers = () => {
   const h: TouchHandlers = {
     longPress: (x, y) => calls.push(`long ${x},${y}`),
     longPressRelease: (x, y) => calls.push(`menu ${x},${y}`),
+    tap: (x, y) => calls.push(`tap ${x},${y}`),
     doubleTap: () => calls.push('double'),
     pinchStart: (cx) => calls.push(`start ${cx}`),
     pinch: (scale, cx) => calls.push(`pinch ${scale.toFixed(2)} ${cx}`),
@@ -35,7 +36,7 @@ describe('TouchGestures', () => {
     g.up(1, 12, 10, 200);
     g.down(1, 12, 10, 1000);
     g.up(1, 12, 10, 1050);
-    expect(calls).toEqual(['double']);
+    expect(calls).toEqual(['tap 10,10', 'double', 'tap 12,10']);
   });
 
   it('turns a still press into a crosshair, but not a drag', () => {

@@ -1,6 +1,8 @@
 import { newYorkDayStart } from './data/sessions';
 import type { Candle } from './data/types';
+import type { TradeMark } from './chart/Chart';
 import { read, write } from './storage';
+import { money, qtyText, signedMoney } from './ui/money';
 
 export interface Trade {
   id: string;
@@ -160,6 +162,24 @@ export const realisedOf = (trades: Trade[]) => replay(trades).realised;
 
 // Oldest first.
 export const lotsOf = (trades: Trade[]) => replay(trades).lots;
+
+export function tradeMarks(trades: Trade[], symbol: string): TradeMark[] {
+  const realised = realisedOf(trades);
+  return trades
+    .filter((t) => t.symbol === symbol)
+    .sort(byTime)
+    .map((t) => {
+      const day = new Date(t.time).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+      const head = `${t.side === 'buy' ? 'Bought' : 'Sold'} ${qtyText(t.qty)} · ${day}`;
+      if (t.side === 'buy') {
+        return { time: t.time, side: t.side, lines: [head, money(t.price)] };
+      }
+      const gain = realised.get(t.id) ?? 0;
+      const cost = t.qty * t.price - gain;
+      const pct = cost > 0 ? ` (${gain >= 0 ? '+' : '−'}${Math.abs((gain / cost) * 100).toFixed(1)}%)` : '';
+      return { time: t.time, side: t.side, lines: [head, `${money(t.price)} · gain ${signedMoney(gain)}${pct}`] };
+    });
+}
 
 export const feesOf = (trades: Trade[]) => trades.reduce((n, t) => n + (t.fee ?? 0), 0);
 

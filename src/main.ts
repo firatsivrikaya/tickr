@@ -48,7 +48,7 @@ import {
 import { LAYOUTS, layoutIcon } from './layouts';
 import type { Pane, PaneHost } from './pane';
 import { PaneGrid } from './paneGrid';
-import { holdingsOf, loadTrades, saveTrades } from './portfolio';
+import { holdingsOf, loadTrades, saveTrades, tradeMarks } from './portfolio';
 import { read, write } from './storage';
 import {
   loadLayouts,
@@ -179,6 +179,7 @@ const host: PaneHost = {
   },
   onLoaded: (pane) => {
     pane.chart.setTradeLines(tradeLines(pane.symbol));
+    pane.chart.setTradeMarks(settings.tradeMarks ? tradeMarks(trades, pane.symbol) : []);
     scheduleSaveCharts();
     if (pane !== active()) {
       return;
@@ -1908,6 +1909,7 @@ function tradeLines(symbol: string): TradeLine[] {
 function syncTradeLines() {
   for (const p of grid.panes) {
     p.chart.setTradeLines(tradeLines(p.symbol));
+    p.chart.setTradeMarks(settings.tradeMarks ? tradeMarks(trades, p.symbol) : []);
   }
 }
 
@@ -2008,7 +2010,7 @@ const resetViewItem = (pane: Pane): MenuItem => ({ label: 'Reset chart view', hi
 
 function settingItem(
   label: string,
-  key: 'countdown' | 'orderBook' | 'liquidations' | 'events' | 'touchOffset' | 'holdingLine',
+  key: 'countdown' | 'orderBook' | 'liquidations' | 'events' | 'touchOffset' | 'holdingLine' | 'tradeMarks',
   apply: (p: Pane, on: boolean) => void,
 ): MenuItem {
   return {
@@ -2090,6 +2092,7 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
   general.push(settingItem('Countdown to bar close', 'countdown', (p, on) => p.setCountdown(on)));
   if (holdings.length) {
     general.push(settingItem('Holding average', 'holdingLine', () => syncTradeLines()));
+    general.push(settingItem('Trade marks', 'tradeMarks', () => syncTradeLines()));
   }
   if (touchScreen.matches) {
     general.push(settingItem('Draw above the finger', 'touchOffset', (p, on) => p.chart.setTouchOffset(on)));

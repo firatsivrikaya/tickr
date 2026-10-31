@@ -52,6 +52,7 @@ import {
 import { History } from './history';
 import { LOCAL_ZONE, type TimeZone } from './timeZone';
 import { TouchGestures } from './touch';
+import { tradeBar } from './tradeBar';
 import { Legend, type LegendAction, type LegendRow, type LegendText } from './legend';
 import {
   chooseTimeStep,
@@ -184,6 +185,12 @@ export interface TradeLine {
   tone: 'up' | 'down' | 'order' | 'holding';
   // Set for resting orders; only a line with an id can be dragged.
   id?: string;
+}
+
+export interface TradeMark {
+  time: number;
+  side: 'buy' | 'sell';
+  lines: string[];
 }
 
 // `price` is set when the alert watches one of a drawing's several lines; the bell then sits on that line.
@@ -355,7 +362,11 @@ export class Chart {
   private extendedPrice: { price: number; phase: ExtendedPhase; delayed: boolean } | null = null;
   private barClose: ((time: number) => number | null) | null = null;
   private events: MarketEvent[] = [];
-  private eventSpots: { x: number; y: number; event: MarketEvent }[] = [];
+  private tradeMarks: TradeMark[] = [];
+  private markSpots: { x: number; y: number; lines: string[] }[] = [];
+  private readonly markTip: HTMLDivElement;
+  private tipLines: string[] | null = null;
+  private tipShown: string[] | null = null;
   private readonly rangeProfiles = new Map<string, VolumeProfile | null>();
   private countdownTimer: ReturnType<typeof setInterval> | undefined;
   private countdownShown = false;
@@ -404,6 +415,12 @@ export class Chart {
       const box = this.canvas.getBoundingClientRect();
       this.openMenuAt(x, y, box.left + x, box.top + y);
     },
+    tap: (x, y) => {
+      if (this.pointing) {
+        this.tipLines = this.hitMark(x, y);
+        this.placeMarkTip();
+      }
+    },
     doubleTap: () => this.resetView(),
     pinchStart: (cx) => {
       this.drag = { kind: 'pinch', anchor: this.time.index(cx), spacing: this.time.barSpacing };
@@ -444,6 +461,10 @@ export class Chart {
     this.announcer.className = 'sr-only';
     this.announcer.setAttribute('aria-live', 'polite');
     container.appendChild(this.announcer);
+    this.markTip = document.createElement('div');
+    this.markTip.className = 'mark-tip';
+    this.markTip.hidden = true;
+    container.appendChild(this.markTip);
     this.corner = document.createElement('div');
     this.corner.className = 'scale-modes';
     this.corner.innerHTML =
@@ -1215,8 +1236,15 @@ export class Chart {
     this.invalidate();
   }
 
+  setTradeMarks(marks: TradeMark[]) {
+    if (JSON.stringify(marks) === JSON.stringify(this.tradeMarks)) {
+      return;
+    }
+    this.tradeMarks = marks;
+    this.invalidate();
+  }
+
   private drawEvents(from: number, to: number) {
-    this.eventSpots = [];
     if (!this.events.length || BUILT.has(this.chartType)) {
       return;
     }
@@ -1243,12 +1271,71 @@ export class Chart {
       ctx.fill();
       ctx.fillStyle = '#fff';
       ctx.fillText(EVENT_STYLES[event.kind][0], x, y + 0.5);
-      this.eventSpots.push({ x, y, event });
+      this.markSpots.push({ x, y, lines: event.lines });
     }
   }
 
-  private hitEvent(x: number, y: number) {
-    return this.eventSpots.find((s) => Math.hypot(x - s.x, y - s.y) <= 8)?.event ?? null;
+  private drawTradeMarks(from: number, to: number) {
+    if (!this.tradeMarks.length || BUILT.has(this.chartType)) {
+      return;
+    }
+    const { ctx, theme } = this;
+    const last = this.candles.length - 1;
+    let barAt = NaN;
+    let buys = 0;
+    let sells = 0;
+    ctx.font = `600 10px ${FONT_FAMILY}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const mark of this.tradeMarks) {
+      const i = tradeBar(this.candles, Math.floor(this.timeToIndex(mark.time) + 1e-9), mark.time);
+      if (i < from || i > to || i < 0 || i > last) {
+        continue;
+      }
+      if (i !== barAt) {
+        [barAt, buys, sells] = [i, 0, 0];
+      }
+      const buy = mark.side === 'buy';
+      const dir = buy ? 1 : -1;
+      const x = this.time.x(i);
+      const tip = this.main.y(buy ? this.candles[i].low : this.candles[i].high) + dir * (5 + 22 * (buy ? buys++ : sells++));
+      ctx.fillStyle = buy ? theme.up : theme.down;
+      ctx.beginPath();
+      ctx.moveTo(x, tip);
+      ctx.lineTo(x - 5, tip + dir * 7);
+      ctx.lineTo(x + 5, tip + dir * 7);
+      ctx.fill();
+      ctx.fillText(buy ? 'B' : 'S', x, tip + dir * 13);
+      this.markSpots.push({ x, y: tip + dir * 8, lines: mark.lines });
+    }
+  }
+
+  private hitMark(x: number, y: number) {
+    return this.markSpots.find((s) => Math.hypot(x - s.x, y - s.y) <= 10)?.lines ?? null;
+  }
+
+  private placeMarkTip() {
+    const spot = this.tipLines && this.markSpots.find((s) => s.lines === this.tipLines);
+    const tip = this.markTip;
+    tip.hidden = !spot;
+    if (!spot) {
+      this.tipLines = null;
+      return;
+    }
+    if (this.tipShown !== spot.lines) {
+      this.tipShown = spot.lines;
+      tip.replaceChildren(
+        ...spot.lines.map((line) => {
+          const row = document.createElement('div');
+          row.textContent = line;
+          return row;
+        }),
+      );
+    }
+    const [w, h] = [tip.offsetWidth, tip.offsetHeight];
+    const above = spot.y - h - 14;
+    tip.style.left = `${Math.max(4, Math.min(this.plotW - w - 4, spot.x - w / 2))}px`;
+    tip.style.top = `${above >= 4 ? above : spot.y + 14}px`;
   }
 
   setBarClose(barClose: ((time: number) => number | null) | null) {
@@ -1867,7 +1954,12 @@ export class Chart {
       this.drawLastPriceLine();
       this.drawAlertLines();
       this.drawTradeLines();
+      this.markSpots = [];
       this.drawEvents(from, to);
+      this.drawTradeMarks(from, to);
+      if (this.tipLines) {
+        this.placeMarkTip();
+      }
       if (this.liquidations && !BUILT.has(this.chartType)) {
         drawLiquidations(ctx, this.liquidations, this.candles, from, to, this.time, this.main, theme);
       }
@@ -3769,8 +3861,12 @@ export class Chart {
       }
       const [alert, trade, hit] = [this.hoverAlert, this.hoverTrade, this.hoverHit];
       const bell = this.pointing ? this.hitBell(x, y) : null;
-      const event = this.pointing && !bell ? this.hitEvent(x, y) : null;
-      this.canvas.title = bell ? (this.bells.get(bell)?.title ?? '') : event ? event.lines.join('\n') : '';
+      this.canvas.title = bell ? (this.bells.get(bell)?.title ?? '') : '';
+      const mark = this.pointing && !bell ? this.hitMark(x, y) : null;
+      if (mark !== this.tipLines) {
+        this.tipLines = mark;
+        this.placeMarkTip();
+      }
       this.hoverAlert = this.pointing && !bell ? (this.hitAlert(x, y)?.id ?? null) : null;
       this.hoverTrade = this.pointing && !bell && !this.hoverAlert ? (this.hitTrade(x, y)?.id ?? null) : null;
       const picking = this.pointing || this.tool === 'eraser';
@@ -3917,8 +4013,12 @@ export class Chart {
     this.legend.focus(uid);
   }
 
-  private onPointerLeave = () => {
+  private onPointerLeave = (e: PointerEvent) => {
     this.legend.focus(null);
+    if (e.pointerType === 'mouse' && this.tipLines) {
+      this.tipLines = null;
+      this.placeMarkTip();
+    }
     if (this.drag || this.touch.crosshair) {
       return;
     }

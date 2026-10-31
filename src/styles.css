@@ -407,6 +407,24 @@ select option {
   background: #e0a030;
 }
 
+.mark-tip {
+  position: absolute;
+  z-index: 5;
+  max-width: 240px;
+  padding: 6px 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 16px;
+  pointer-events: none;
+}
+
+.mark-tip div:first-child {
+  font-weight: 600;
+}
+
 .menu {
   position: absolute;
   z-index: 10;

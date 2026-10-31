@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Candle } from './data/types';
-import { feesOf, heldBefore, history, holdingsOf, loadTrades, lotsOf, putTrade, realisedOf, removeTrade, valuate, type Trade } from './portfolio';
+import { feesOf, heldBefore, history, holdingsOf, loadTrades, lotsOf, putTrade, realisedOf, removeTrade, tradeMarks, valuate, type Trade } from './portfolio';
 
 const DAY = 86_400_000;
 const D0 = Date.UTC(2026, 9, 1);
@@ -120,5 +120,20 @@ describe('portfolio', () => {
     expect(points.map((p) => p.value)).toEqual([15 * 118, 15 * 121, 15 * 121, 15 * 125, 15 * 125]);
     expect(points.map((p) => p.invested)).toEqual([1_600, 1_600, 1_600, 1_600, 1_600]);
     expect(points.every((p) => p.flows === undefined)).toBe(true);
+  });
+
+  it('marks a symbol\'s trades in time order, with the gain each sale realised', () => {
+    const trades: Trade[] = [
+      { id: 's', symbol: 'AAA', side: 'sell', qty: 4, price: 150, time: 3_000 },
+      { id: 'b', symbol: 'AAA', side: 'buy', qty: 10, price: 100, time: 1_000 },
+      { id: 'o', symbol: 'BBB', side: 'buy', qty: 1, price: 5, time: 2_000 },
+      { id: 'l', symbol: 'AAA', side: 'sell', qty: 2, price: 90, time: 4_000 },
+    ];
+    const marks = tradeMarks(trades, 'AAA');
+    expect(marks.map((m) => [m.time, m.side])).toEqual([[1_000, 'buy'], [3_000, 'sell'], [4_000, 'sell']]);
+    expect(marks[0].lines[0]).toMatch(/^Bought 10 · /);
+    expect(marks[0].lines[1]).toBe('$100.00');
+    expect(marks[1].lines[1]).toBe('$150.00 · gain +$200.00 (+50.0%)');
+    expect(marks[2].lines[1]).toBe('$90.00 · gain −$20.00 (−10.0%)');
   });
 });

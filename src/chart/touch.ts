@@ -2,6 +2,7 @@ export interface TouchHandlers {
   longPress(x: number, y: number): void;
   // A long press let go without moving: the touch equivalent of a right-click.
   longPressRelease(x: number, y: number): void;
+  tap(x: number, y: number): void;
   doubleTap(x: number, y: number): void;
   pinchStart(cx: number): void;
   pinch(scale: number, cx: number): void;
@@ -94,6 +95,7 @@ export class TouchGestures {
       this.on.doubleTap(x, y);
     } else {
       this.lastTap = { x, y, at: now };
+      this.on.tap(x, y);
     }
   }
 
