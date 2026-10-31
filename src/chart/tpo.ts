@@ -132,9 +132,13 @@ const mix = (a: string, b: string, t: number) => {
 const COLORS = Array.from({ length: 52 }, (_, k) => (k < 26 ? mix(GRADIENT[0], GRADIENT[1], k / 25) : mix(GRADIENT[2], GRADIENT[3], (k - 26) / 25)));
 const FADED = COLORS.map((c) => withAlpha(c, 0.4));
 
+// Measured at the profile's own prices: on a log scale a row's height depends on where it is.
+export const tpoRowHeight = (main: PriceScale, p: Pick<Tpo, 'base'>, step: number) =>
+  Math.abs(main.y(p.base * step) - main.y((p.base + 1) * step));
+
 // Letters stack from the session's left edge, one cell per block width; too small for letters, they're blocks.
 export function drawTpo(ctx: CanvasRenderingContext2D, theme: Theme, main: PriceScale, p: Tpo, step: number, left: number, cellW: number) {
-  const rowH = Math.abs(main.y(0) - main.y(step));
+  const rowH = tpoRowHeight(main, p, step);
   const letters = cellW >= 7 && rowH >= 8;
   const size = Math.min(rowH, cellW * 1.4) * 0.85;
   const top = (r: number) => main.y((p.base + r + 1) * step);

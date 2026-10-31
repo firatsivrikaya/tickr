@@ -1,0 +1,146 @@
+import { describe, expect, it, vi } from 'vitest';
+import { WorkerRunner } from '../indicators/workerRunner';
+import { stepPrecision, formatPrice } from './format';
+import { atrBox } from './renko';
+import { PriceScale } from './scales';
+import { bars, chartOn, context, flushFrames } from './testkit';
+import { tpoRowHeight } from './tpo';
+
+const press = (x: number, y: number) => ({ button: 0, pointerId: 1, pointerType: 'mouse', clientX: x, clientY: y });
+
+describe('Chart', () => {
+  it('draws a chart and its drawings', () => {
+    const chart = chartOn();
+    chart.setData(bars(200), context());
+    expect(() => flushFrames()).not.toThrow();
+    expect(chart.candles).toHaveLength(200);
+  });
+
+  it('survives being asked to show a time past its data, as a synced chart can be over a weekend', () => {
+    const chart = chartOn();
+    const data = bars(500);
+    chart.setData(data, context());
+    flushFrames();
+    const last = data[data.length - 1].time;
+    chart.showTimeRange(last + 800 * 3_600_000, last + 1300 * 3_600_000);
+    expect(() => flushFrames()).not.toThrow();
+    const [from, to] = chart.time.visibleRange(500);
+    expect(from).toBeLessThanOrEqual(to);
+  });
+
+  it('doesn’t show one symbol’s session profile on another', () => {
+    const chart = chartOn();
+    chart.setIndicators([{ uid: 'u', id: 'svp', params: {} }]);
+    chart.setData(bars(240, 90_000), context());
+    flushFrames();
+    const btc = chart.hoveredSessionProfile(chart.overlays[0], 30);
+    chart.setData(bars(240, 3_000), context());
+    flushFrames();
+    const eth = chart.hoveredSessionProfile(chart.overlays[0], 30);
+    expect(eth).not.toBe(btc);
+    expect(eth?.low).toBeLessThan(4_000);
+  });
+
+  it('ignores a fixed box far too small for the prices, instead of building millions of bricks', () => {
+    const chart = chartOn();
+    chart.setChartType('renko');
+    chart.setRenkoBox(0.05);
+    chart.setData(bars(5_000, 90_000), context());
+    expect(chart.candles.length).toBeLessThan(100_000);
+    expect(chart.boxSize).toBeGreaterThan(1);
+  });
+
+  it('keeps a fixed box that suits the prices', () => {
+    const chart = chartOn();
+    chart.setChartType('renko');
+    chart.setRenkoBox(0.5);
+    chart.setData(bars(300, 100), context());
+    expect(chart.boxSize).toBe(0.5);
+  });
+
+  it('builds box charts from a young symbol’s few bars', () => {
+    expect(atrBox(bars(10))).toBeGreaterThan(0);
+    for (const type of ['renko', 'range']) {
+      const chart = chartOn();
+      chart.setChartType(type);
+      chart.setData(bars(10), context());
+      expect(chart.candles.length).toBeGreaterThan(0);
+      expect(chart.candles.every((c: { close: number }) => Number.isFinite(c.close))).toBe(true);
+    }
+  });
+
+  it('won’t delete a locked drawing from the keyboard', () => {
+    const chart = chartOn();
+    chart.setData(bars(100), context());
+    chart.setDrawings([{ id: 'a', kind: 'hline', price: 100, locked: true }]);
+    chart.selectedId = 'a';
+    chart.onKeyDown({ key: 'Delete', code: 'Delete', target: null, preventDefault() {} });
+    expect(chart.drawings).toHaveLength(1);
+  });
+
+  it('moves a brush stroke without collapsing it onto the bars', () => {
+    const chart = chartOn();
+    chart.setData(bars(200), context());
+    chart.time.barSpacing = 40;
+    chart.time.rightIndex = 199;
+    flushFrames();
+    const points: number[] = [];
+    for (let k = 0; k < 40; k++) {
+      points.push(chart.indexToTime(190 - k * 0.1), 100 + Math.sin(k / 3));
+    }
+    chart.setDrawings([{ id: 'b', kind: 'brush', points }]);
+    flushFrames();
+    const xs = () => chart.drawings[0].points.filter((_: number, i: number) => i % 2 === 0).map((t: number) => Math.round(chart.time.x(chart.timeToIndex(t))));
+    const count = new Set(xs()).size;
+    const x = chart.time.x(chart.timeToIndex(points[40]));
+    const y = chart.main.y(points[41]);
+    chart.onPointerDown(press(x, y));
+    chart.onPointerMove(press(x + 1, y));
+    chart.onPointerUp(press(x + 1, y));
+    expect(new Set(xs()).size).toBe(count);
+  });
+
+  it('drops a half-placed drawing when the symbol changes', () => {
+    const added: unknown[] = [];
+    const chart = chartOn({ onDrawingAdded: (d: unknown) => added.push(d) });
+    chart.setData(bars(100, 90_000), context());
+    chart.setDrawings([]);
+    flushFrames();
+    chart.setTool('trend');
+    chart.onPointerDown(press(300, 200));
+    chart.onPointerUp(press(300, 200));
+    expect(chart.draft).not.toBeNull();
+    chart.setDrawings([]);
+    expect(chart.draft).not.toBeNull();
+    chart.cancelDraft();
+    expect(chart.draft).toBeNull();
+    expect(added).toEqual([]);
+  });
+
+  it('releases script workers when a symbol changes', () => {
+    const chart = chartOn();
+    const runner = Object.create(WorkerRunner.prototype) as WorkerRunner;
+    const dispose = vi.spyOn(runner, 'dispose').mockImplementation(() => {});
+    chart.overlays = [{ runner, key: 'k', uid: 'u', inst: {} }];
+    chart.setData(bars(10), context());
+    expect(dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it('labels every price step with the digits it needs', () => {
+    expect(formatPrice(42.5, stepPrecision(2.5))).toBe('42.5');
+    expect(formatPrice(0.25, stepPrecision(0.25))).toBe('0.25');
+    expect(formatPrice(1.025, stepPrecision(0.025))).toBe('1.025');
+    expect(stepPrecision(5)).toBe(0);
+    expect(stepPrecision(100)).toBe(0);
+    expect(stepPrecision(0.05)).toBe(2);
+  });
+
+  it('measures TPO rows where the prices are, on a log scale too', () => {
+    const scale = new PriceScale(0.1, 0.1);
+    scale.top = 0;
+    scale.height = 500;
+    scale.mode = 'log';
+    scale.fit(95_000, 100_000);
+    expect(tpoRowHeight(scale, { base: 1940 } as never, 50)).toBeLessThan(10);
+  });
+});

@@ -36,8 +36,15 @@ export function formatPrice(price: number, precision: number) {
   return format.format(price);
 }
 
+// The digits a price step needs, which for 2.5 or 0.25 is one more than its size suggests.
 export function stepPrecision(step: number) {
-  return Math.max(0, Math.min(10, -Math.floor(Math.log10(step) + 1e-9)));
+  for (let digits = 0; digits < 10; digits++) {
+    const scaled = step * 10 ** digits;
+    if (Math.abs(scaled - Math.round(scaled)) < 1e-9 * Math.max(1, scaled)) {
+      return digits;
+    }
+  }
+  return 10;
 }
 
 export function formatVolume(v: number) {

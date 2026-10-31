@@ -61,6 +61,12 @@ export function atrBox(candles: Candle[]) {
     v = atr.step(c, true);
   }
   if (!(v > 0)) {
+    // Too few bars for the ATR. The box has to fit inside the move there has been, or there's no brick to draw.
+    const closes = candles.map((c) => c.close);
+    const moved = Math.max(...closes) - Math.min(...closes);
+    v = Math.min(candles.reduce((n, c) => n + c.high - c.low, 0) / candles.length, moved / 4);
+  }
+  if (!(v > 0)) {
     return NaN;
   }
   const scale = 10 ** (Math.floor(Math.log10(v)) - 1);

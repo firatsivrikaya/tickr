@@ -553,7 +553,7 @@ export class Chart {
 
   setData(candles: Candle[], context: ComputeContext) {
     this.raw = BUILT.has(this.chartType) ? candles.slice() : null;
-    this.candles = this.raw ? this.buildFrom(this.raw, this.renkoBox ?? priceBars.atrBox(this.raw)) : candles.slice();
+    this.candles = this.raw ? this.buildFrom(this.raw, this.boxFor(this.raw)) : candles.slice();
     this.keyIndex = null;
     this.context = context;
     const last = candles[candles.length - 1];
@@ -564,6 +564,11 @@ export class Chart {
       c.stale = true;
     }
     this.rebuildDisplay();
+    this.sessionProfiles.clear();
+    this.tpoProfiles.clear();
+    for (const a of this.indicators()) {
+      this.release(a);
+    }
     this.overlays = [];
     this.subs = [];
     this.setIndicators(this.instances);
@@ -600,6 +605,20 @@ export class Chart {
     } else {
       this.applyBar(c);
     }
+  }
+
+  // A fixed box is a price, so one chosen for another market can be thousands of times too small. Every box a price
+  // moves through is a bar, which would run out of memory before anything drew.
+  private boxFor(raw: Candle[]) {
+    const fixed = this.renkoBox;
+    if (fixed === null) {
+      return priceBars.atrBox(raw);
+    }
+    let path = 0;
+    for (let i = 1; i < raw.length; i++) {
+      path += Math.abs(raw[i].close - raw[i - 1].close);
+    }
+    return path / fixed > MAX_BOXES ? priceBars.atrBox(raw) : fixed;
   }
 
   private buildFrom(raw: Candle[], box: number) {
@@ -781,6 +800,13 @@ export class Chart {
     this.invalidate();
   }
 
+  private release(a: ActiveIndicator) {
+    clearTimeout(a.tipTimer);
+    if (a.runner instanceof WorkerRunner) {
+      a.runner.dispose();
+    }
+  }
+
   setIndicators(instances: IndicatorInstance[]) {
     this.instances = instances;
     this.paneSizes.clear();
@@ -816,10 +842,7 @@ export class Chart {
       }
     }
     for (const gone of existing.values()) {
-      clearTimeout(gone.tipTimer);
-      if (gone.runner instanceof WorkerRunner) {
-        gone.runner.dispose();
-      }
+      this.release(gone);
     }
     this.overlays = overlays;
     this.subs = subs;
@@ -1515,6 +1538,19 @@ export class Chart {
     this.invalidate();
   }
 
+  // For a symbol change: a half-placed drawing's first point is a price of the old symbol.
+  cancelDraft() {
+    this.draft = null;
+    this.draftOrigin = null;
+    this.draftStage = 0;
+    this.transient = null;
+    this.dragSnapshot = null;
+    if (this.drag?.kind === 'drawing') {
+      this.drag = null;
+    }
+    this.invalidate();
+  }
+
   clearDrawings() {
     if (this.drawings.length === 0) {
       return;
@@ -1583,7 +1619,7 @@ export class Chart {
       return;
     }
     this.record();
-    const shift = (t: number) => this.indexToTime(Math.round(this.timeToIndex(t)) + 5);
+    const shift = (t: number) => this.indexToTime(this.timeToIndex(t) + 5);
     const copy = offsetDrawing(d, shift, -(this.main.max - this.main.min) * 0.03);
     this.drawings.push(copy);
     this.selectedId = copy.id;
@@ -1736,6 +1772,7 @@ export class Chart {
     const spacing = this.time.width / Math.max(1e-9, i1 - i0);
     this.time.barSpacing = clamp(spacing, this.time.minSpacing, this.time.maxSpacing);
     this.time.rightIndex = (i0 + i1) / 2 + this.time.width / this.time.barSpacing / 2;
+    this.time.constrain(this.candles.length);
     Object.assign(this.reportedView, this.viewRange());
     this.invalidate();
   }
@@ -3951,7 +3988,12 @@ export class Chart {
   private moveDrawing(drag: Extract<DragState, { kind: 'drawing' }>, x: number, y: number) {
     const { t, p } = this.snap(x, y);
     const dIdx = this.time.index(x) - drag.startIdx;
-    const shift = (time: number) => this.indexToTime(Math.round(this.timeToIndex(time) + dIdx));
+    // A brush's points sit between bars on purpose; everything else stays on bars.
+    const exact = isBrush(drag.orig);
+    const shift = (time: number) => {
+      const i = this.timeToIndex(time) + dIdx;
+      return this.indexToTime(exact ? i : Math.round(i));
+    };
     moveDrawing(drag.drawing, drag.orig, drag.handle, t, p, shift, this.main.price(y) - drag.startPrice);
   }
 
@@ -4183,7 +4225,9 @@ export class Chart {
       }
       this.invalidate();
     } else if ((e.key === 'Delete' || e.key === 'Backspace') && this.selectedId) {
-      this.deleteDrawing(this.selectedId);
+      if (!this.drawings.find((d) => d.id === this.selectedId)?.locked) {
+        this.deleteDrawing(this.selectedId);
+      }
     }
   };
 
@@ -4276,6 +4320,9 @@ function extend(s: RunnerSeries, from: number, to: number, lo: number, hi: numbe
   }
   return [lo, hi];
 }
+
+// Bars a chart built from price moves can hold before it stops being usable or fits in memory.
+const MAX_BOXES = 50_000;
 
 const EVENT_STYLES: Record<MarketEvent['kind'], [letter: string, color: string]> = {
   earnings: ['E', '#2f80ed'],
