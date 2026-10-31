@@ -73,6 +73,21 @@ describe('RegularSessions', () => {
     expect(bar.add(106, 1, open + 60_000)).toMatchObject({ high: 110, close: 106, volume: 11 });
   });
 
+  it('counts extended hours for intraday bars, and nothing stamped outside them', async () => {
+    const regular = new RegularSessions(async () => [session], open);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(regular.trading(session.preOpen)).toBe(true);
+    expect(regular.trading(session.postClose - 1)).toBe(true);
+    expect(regular.trading(session.postClose)).toBe(false);
+  });
+
+  it('doesn\u2019t freeze an intraday chart when the calendar can\u2019t be had', async () => {
+    const regular = new RegularSessions(async () => null, open);
+    await Promise.resolve();
+    expect(regular.trading(open)).toBe(true);
+  });
+
   it('takes nothing until the calendar has answered, and asks again after a failure', async () => {
     const load = vi.fn(async () => {
       throw new Error('down');

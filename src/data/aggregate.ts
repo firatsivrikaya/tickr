@@ -28,10 +28,20 @@ export class RegularSessions {
   }
 
   has(t: number) {
+    this.keepUp(t);
+    return this.sessions.some((s) => t >= s.open && t < s.close);
+  }
+
+  // Extended hours too, for intraday bars. Without a calendar these still run: a day's bar can wait, a live chart can't.
+  trading(t: number) {
+    this.keepUp(t);
+    return !this.sessions.length || this.sessions.some((s) => t >= s.preOpen && t < s.postClose);
+  }
+
+  private keepUp(t: number) {
     if (t >= this.until) {
       this.fetch(t);
     }
-    return this.sessions.some((s) => t >= s.open && t < s.close);
   }
 }
 

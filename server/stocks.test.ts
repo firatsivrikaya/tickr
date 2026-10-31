@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { AlpacaClient, inSession, marketTrade, mergeDelayed, overnightOpen, quotePart, mergeRecent, plainText, previousClose, sessionPart } from './alpaca.ts';
+import { AlpacaClient, inSession, marketTrade, mergeDelayed, overnightOpen, quotePart, sessionBars, mergeRecent, plainText, previousClose, sessionPart } from './alpaca.ts';
 import { allocate, pollInterval, type Listener } from './hub.ts';
 
 const alpaca = () =>
@@ -37,6 +37,26 @@ describe('quotePart', () => {
 
   it('labels nothing for a regular trade', () => {
     expect(quotePart(days, Date.parse('2026-10-30T15:00:00Z'), Date.parse('2026-10-30T15:00:01Z'))).toBeUndefined();
+  });
+});
+
+describe('sessionBars', () => {
+  const days = [{ d: '2026-10-30', pre: '04:00', o: '09:30', c: '16:00', post: '20:00' }] as never;
+  const bar = (t: string, c: number) => ({ t: Date.parse(t), o: c, h: c, l: c, c, v: 1 });
+
+  it('keeps pre-market, regular and after-hours bars, and drops what\u2019s stamped outside them', () => {
+    const bars = [
+      bar('2026-10-30T08:00:00Z', 215),
+      bar('2026-10-30T15:00:00Z', 200),
+      bar('2026-10-30T23:59:00Z', 197.9),
+      bar('2026-10-31T00:30:00Z', 208),
+      bar('2026-10-31T04:59:00Z', 209.7),
+    ];
+    expect(sessionBars(bars, days).map((b) => b.c)).toEqual([215, 200, 197.9]);
+  });
+
+  it('leaves bars alone without a calendar', () => {
+    expect(sessionBars([bar('2026-10-31T04:59:00Z', 209.7)], [])).toHaveLength(1);
   });
 });
 
@@ -147,8 +167,9 @@ describe('batched recent intraday bars', () => {
     }));
     try {
       const out = await alpaca().barsMany(['AAPL', 'MSFT', 'NVDA'], '1h', 200);
-      expect(urls).toHaveLength(2);
-      expect(urls.every((u) => u.searchParams.get('symbols') === 'AAPL,MSFT,NVDA' && u.searchParams.get('timeframe') === '1Hour')).toBe(true);
+      const bars = urls.filter((u) => u.pathname.endsWith('/bars'));
+      expect(bars).toHaveLength(2);
+      expect(bars.every((u) => u.searchParams.get('symbols') === 'AAPL,MSFT,NVDA' && u.searchParams.get('timeframe') === '1Hour')).toBe(true);
       const span = Date.now() - Date.parse(urls.find((u) => u.searchParams.get('feed') === 'sip')!.searchParams.get('start')!);
       expect(span / 86_400_000).toBeGreaterThan(17);
       expect(span / 86_400_000).toBeLessThan(25);

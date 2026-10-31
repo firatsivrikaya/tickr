@@ -50,6 +50,7 @@ const NEWS_TTL = 2 * MINUTE;
 const DELAYED_TTL = 10_000;
 const LAST_BARS_TTL = 10 * 60_000;
 const DELAY_MS = 15 * 60_000;
+const SESSION_BARS = new Set(['1Min', '5Min', '15Min', '30Min', '1Hour']);
 // Calendar time per bar of the intervals fetched in batches, and room for weekends and holidays. Intraday ones are
 // batched for the short recent stretches the portfolio charts: a day of 5-minute or a week of hourly bars for every
 // holding fits one 10,000-bar page, where asking per stock costs a history and a live page each.
@@ -172,6 +173,12 @@ function extendedOf(days: WireSession[], t: number) {
 // 15 minutes more on the delayed feed, which is still showing it.
 export function quotePart(days: WireSession[], t: number | undefined, now: number) {
   return t !== undefined && extendedOf(days, now - DELAY_MS) ? extendedOf(days, t) : undefined;
+}
+
+// Overnight trades reach the consolidated feed stamped up to a day late, at that night's prices. Charts draw no
+// overnight bars, so whatever lies outside the sessions is dropped.
+export function sessionBars(bars: WireBar[], days: WireSession[]) {
+  return days.length ? bars.filter((b) => sessionPart(days, b.t) !== null) : bars;
 }
 
 export const toSession = (day: RawCalendarDay): WireSession => ({
@@ -428,7 +435,17 @@ export class AlpacaClient {
         break;
       }
     }
-    return out.slice(0, limit);
+    return (await this.inSessions(out, timeframe)).slice(0, limit);
+  }
+
+  // Bars of an hour or less; a longer one can straddle a session's edge, and its trades can't be told apart here.
+  private async inSessions(bars: WireBar[], timeframe: string) {
+    if (!SESSION_BARS.has(timeframe) || !bars.length) {
+      return bars;
+    }
+    const years = new Set(bars.map((b) => new Date(b.t).getUTCFullYear()));
+    const days = await Promise.all([...years].map((y) => this.calendar(y))).then((d) => d.flat(), () => []);
+    return sessionBars(bars, days);
   }
 
   // Settled history never changes, so it is kept for an hour; the latest page only briefly, so switching back to a
@@ -572,6 +589,9 @@ export class AlpacaClient {
       if (!token) {
         break;
       }
+    }
+    for (const [s, bars] of Object.entries(out)) {
+      out[s] = await this.inSessions(bars, timeframe);
     }
     return out;
   }

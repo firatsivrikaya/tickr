@@ -56,9 +56,9 @@ export class AlpacaBars implements DataFeed {
     onState?: (s: ConnectionState) => void,
     seed?: Candle,
   ) {
-    // Daily and longer bars are the regular session's, in history and so live too.
-    const regular = isIntraday(interval) ? null : new RegularSessions((from, to) => this.sessions(symbol, from, to));
-    const aggregator = new TradeAggregator(interval, seed, regular ? (t) => regular.has(t) : undefined);
+    // Daily and longer bars are the regular session's, in history and so live too; nothing outside a session is a bar.
+    const calendar = new RegularSessions((from, to) => this.sessions(symbol, from, to));
+    const aggregator = new TradeAggregator(interval, seed, (t) => (isIntraday(interval) ? calendar.trading(t) : calendar.has(t)));
     const listener: Listener = {
       chart: new Set([tickerOf(symbol)]),
       watch: new Set(),
