@@ -152,13 +152,33 @@ function addedExposure(acct: PaperAccount, o: { symbol: string; side: Side; qty:
   return Math.max(0, Math.abs(after) - Math.abs(held)) * price;
 }
 
-// Without leverage: everything held, plus what the order adds, may be worth at most the account's equity.
-export function buyingPower(acct: PaperAccount, prices: (symbol: string) => number | undefined) {
-  let gross = 0;
+// What the resting orders would add once filled, each on top of the ones before it. Orders that only reduce don't.
+function reserved(acct: PaperAccount, prices: (symbol: string) => number | undefined) {
+  const held = new Map(acct.positions.map((p) => [p.symbol, p.qty]));
+  let total = 0;
+  for (const o of acct.orders) {
+    if (o.reduceOnly) {
+      continue;
+    }
+    const before = held.get(o.symbol) ?? 0;
+    const after = before + sign(o.side) * o.qty;
+    total += Math.max(0, Math.abs(after) - Math.abs(before)) * (o.price ?? prices(o.symbol) ?? 0);
+    held.set(o.symbol, after);
+  }
+  return total;
+}
+
+function headroom(acct: PaperAccount, prices: (symbol: string) => number | undefined) {
+  let gross = reserved(acct, prices);
   for (const p of acct.positions) {
     gross += Math.abs(p.qty) * (prices(p.symbol) ?? p.avgPrice);
   }
-  return Math.max(0, equity(acct, prices) - gross);
+  return equity(acct, prices) - gross;
+}
+
+// Without leverage: everything held, plus what waiting orders and the new one add, may be worth at most the equity.
+export function buyingPower(acct: PaperAccount, prices: (symbol: string) => number | undefined) {
+  return Math.max(0, headroom(acct, prices));
 }
 
 export function placeOrder(
@@ -198,7 +218,7 @@ export function placeOrder(
 }
 
 // Moves a resting order to `price`. An entry's bracket must still sit on the right sides of its new price.
-export function modifyOrder(acct: PaperAccount, id: string, price: number) {
+export function modifyOrder(acct: PaperAccount, id: string, price: number, prices: (symbol: string) => number | undefined) {
   const o = acct.orders.find((x) => x.id === id);
   if (!o) {
     throw new PaperError('That order is no longer open.');
@@ -215,7 +235,12 @@ export function modifyOrder(acct: PaperAccount, id: string, price: number) {
   if (!o.reduceOnly) {
     checkBracket(o, price);
   }
+  const before = o.price;
   o.price = price;
+  if (!o.reduceOnly && price > before! && headroom(acct, prices) < -1e-9) {
+    o.price = before;
+    throw new PaperError('Not enough buying power for this order.');
+  }
   return o;
 }
 

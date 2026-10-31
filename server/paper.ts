@@ -94,7 +94,7 @@ export class PaperService {
   }
 
   move(id: string, price: number) {
-    const order = modifyOrder(this.account, id, price);
+    const order = modifyOrder(this.account, id, price, (s) => this.last.get(s));
     this.changed();
     const last = this.last.get(order.symbol);
     if (last !== undefined) {
@@ -169,6 +169,13 @@ export class PaperService {
     }
     for (const [market, source] of Object.entries(this.sources) as [Market, PriceSource][]) {
       source.setSymbols(byMarket[market] ?? []);
+    }
+    // Nothing keeps a price current once its symbol stops being watched, so it can't stand in for the market later.
+    const watched = new Set(Object.values(byMarket).flat());
+    for (const symbol of this.last.keys()) {
+      if (!watched.has(symbol)) {
+        this.last.delete(symbol);
+      }
     }
   }
 }

@@ -13,6 +13,7 @@ import {
   positionOf,
   validateOrder,
   type OrderInput,
+  type PaperAccount,
 } from './paper.ts';
 
 const S = 'BINANCE:BTCUSDT';
@@ -109,17 +110,17 @@ describe('paper trading', () => {
     expect(() => order({ type: 'trailing', trail: -1 })).toThrow('distance');
     expect(() => placeOrder(a, order({ side: 'sell', type: 'trailing', trail: 100 }), id(), 0, at(100))).toThrow('less than the price');
     const o = placeOrder(a, order({ type: 'trailing', trail: 5 }), id(), 0, at(100));
-    expect(() => modifyOrder(a, o.id, 103)).toThrow('moves by itself');
+    expect(() => modifyOrder(a, o.id, 103, at(100))).toThrow('moves by itself');
     expect(sanitizeAccount(structuredClone(a))!.orders[0]).toMatchObject({ type: 'trailing', trail: 5, price: 105 });
   });
 
   it('moves a resting order, keeping its bracket on the right sides', () => {
     const a = newAccount(10_000, 0);
     const o = placeOrder(a, order({ type: 'limit', price: 95, takeProfit: 110, stopLoss: 90 }), id(), 0, at(100));
-    modifyOrder(a, o.id, 97);
+    modifyOrder(a, o.id, 97, at(100));
     expect(a.orders[0].price).toBe(97);
-    expect(() => modifyOrder(a, o.id, 89)).toThrow('stop-loss must be below');
-    expect(() => modifyOrder(a, 'gone', 1)).toThrow('no longer open');
+    expect(() => modifyOrder(a, o.id, 89, at(100))).toThrow('stop-loss must be below');
+    expect(() => modifyOrder(a, 'gone', 1, at(100))).toThrow('no longer open');
   });
 
   it('rebuilds an account from a backup, dropping what doesn’t check out', () => {
@@ -143,5 +144,43 @@ describe('paper trading', () => {
     expect(() => validateOrder({ symbol: S, side: 'buy', type: 'limit', qty: 1 })).toThrow(PaperError);
     expect(() => cancelOrder(a, 'nope')).toThrow('no longer open');
     expect(buyingPower(a, at(100))).toBe(1_000);
+  });
+
+  describe('buying power with orders waiting', () => {
+    const at = (price: number) => () => price;
+    const place = (a: PaperAccount, order: OrderInput, id: string) => placeOrder(a, order, id, 0, at(100));
+    const limit = (qty: number, price: number): OrderInput => ({ symbol: 'BINANCE:AAAUSDT', side: 'buy', type: 'limit', qty, price });
+
+    it('holds back what resting orders would spend', () => {
+      const a = newAccount(100_000);
+      place(a, limit(1000, 90), 'one');
+      expect(buyingPower(a, at(100))).toBe(10_000);
+      expect(() => place(a, limit(1000, 90), 'two')).toThrow(/buying power/);
+      expect(a.orders).toHaveLength(1);
+    });
+
+    it('frees it when the order is cancelled', () => {
+      const a = newAccount(100_000);
+      place(a, limit(1000, 90), 'one');
+      cancelOrder(a, 'one');
+      expect(buyingPower(a, at(100))).toBe(100_000);
+    });
+
+    it('holds back nothing for orders that only close a position', () => {
+      const a = newAccount(100_000);
+      a.positions.push({ symbol: 'BINANCE:AAAUSDT', qty: 100, avgPrice: 100 });
+      a.cash -= 10_000;
+      const before = buyingPower(a, at(100));
+      place(a, { symbol: 'BINANCE:AAAUSDT', side: 'sell', type: 'limit', qty: 100, price: 110, reduceOnly: true }, 'tp');
+      expect(buyingPower(a, at(100))).toBe(before);
+    });
+
+    it('refuses moving a resting order to where the account can’t pay for it', () => {
+      const a = newAccount(100_000);
+      place(a, limit(1000, 90), 'one');
+      expect(() => modifyOrder(a, 'one', 150, at(100))).toThrow(/buying power/);
+      expect(a.orders[0].price).toBe(90);
+      expect(modifyOrder(a, 'one', 95, at(100)).price).toBe(95);
+    });
   });
 });

@@ -44,6 +44,21 @@ describe('PaperService', () => {
     expect(updates.length).toBe(2);
   });
 
+  it('fills at the live price after a symbol went unwatched, not the last one it saw', () => {
+    const { paper, source } = service();
+    paper.place({ symbol: S, side: 'buy', type: 'limit', qty: 1, price: 100 }, 100);
+    source().emit(S, 100);
+    expect(paper.snapshot().positions).toEqual([{ symbol: S, qty: 1, avgPrice: 100 }]);
+    expect(source().symbols).toEqual([]);
+
+    paper.close(S, 150);
+    expect(paper.snapshot().positions).toHaveLength(1);
+    source().emit(S, 150);
+
+    expect(paper.snapshot().positions).toEqual([]);
+    expect(paper.snapshot().fills.map((f) => f.price).sort()).toEqual([100, 150]);
+  });
+
   it('refuses a pair not priced in dollars, which the account couldn\u2019t count', () => {
     const { paper } = service();
     expect(() => paper.place({ symbol: 'BINANCE:BTCTRY', side: 'buy', type: 'market', qty: 1 }, 100)).toThrow(/priced in TRY/);
