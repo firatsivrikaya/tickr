@@ -44,6 +44,12 @@ describe('PaperService', () => {
     expect(updates.length).toBe(2);
   });
 
+  it('refuses a pair not priced in dollars, which the account couldn\u2019t count', () => {
+    const { paper } = service();
+    expect(() => paper.place({ symbol: 'BINANCE:BTCTRY', side: 'buy', type: 'market', qty: 1 }, 100)).toThrow(/priced in TRY/);
+    expect(paper.snapshot().cash).toBe(100_000);
+  });
+
   it('shows where a trailing stop has moved to at most once a second, and at once when it fills', () => {
     vi.useFakeTimers();
     try {

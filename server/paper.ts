@@ -14,6 +14,7 @@ import {
   validateOrder,
   type PaperAccount,
 } from '../shared/paper.ts';
+import { foreignQuote } from '../src/data/quote.ts';
 import { parseSymbol, type Market } from '../src/data/symbols.ts';
 import { HttpError, readJson, sendError, sendJson, type Handler } from './http.ts';
 import { JsonFile } from './jsonFile.ts';
@@ -72,6 +73,10 @@ export class PaperService {
     const order = validateOrder(input);
     if (parseSymbol(order.symbol).market === 'spread') {
       throw new HttpError(400, 'Formulas of symbols can’t be traded.');
+    }
+    const foreign = foreignQuote(order.symbol);
+    if (foreign) {
+      throw new HttpError(400, `The practice account is in dollars, and this pair is priced in ${foreign}.`);
     }
     const prices = (s: string) => this.last.get(s) ?? (s === order.symbol && quote && quote > 0 ? quote : undefined);
     const placed = placeOrder(this.account, order, randomUUID(), Date.now(), prices);

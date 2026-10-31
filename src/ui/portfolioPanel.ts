@@ -26,6 +26,7 @@ import { DatePicker, isoDate } from './datePicker';
 import { setHtml, setText } from './dom';
 import { showContextMenu } from './contextMenu';
 import { escapeHtml } from './html';
+import { foreignQuote } from '../data/quote';
 import { money, parseDecimal, qtyText, signedMoney, tone } from './money';
 import { PortfolioChart, RANGES, rangeStart, type ChartMode, type Range } from './portfolioChart';
 
@@ -746,7 +747,7 @@ export class PortfolioPanel {
     const submit = this.root.querySelector<HTMLButtonElement>('.pt-submit')!;
     setText(submit, this.editing ? 'Save trade' : `Record ${selling ? 'sale' : 'purchase'}${trade ? ` of ${qtyText(trade.qty)} ${ticker}` : ''}`);
     submit.classList.toggle('sell', selling);
-    submit.disabled = !trade || tooMany;
+    submit.disabled = !trade || tooMany || foreignQuote(symbol) !== null;
     setText(this.root.querySelector('[data-section=form] .pf-sec-title')!, this.editing ? `Edit ${ticker} trade` : 'Record a trade');
     this.root.querySelector<HTMLElement>('[data-act=cancel]')!.hidden = !this.editing;
     this.root.querySelector<HTMLElement>('[data-act=chart]')!.hidden = !!this.editing || symbol === this.opts.symbol();
@@ -767,6 +768,10 @@ export class PortfolioPanel {
 
   private note(symbol: string, held: Holding | undefined, trade: { qty: number; price: number; time: number; fee?: number } | null, broken: Trade | null, available: number, id: string) {
     const holding = held ? `You hold ${qtyText(held.qty)} @ ${price(held.cost)}.` : 'Not in your portfolio yet.';
+    const foreign = foreignQuote(symbol);
+    if (foreign) {
+      return `The portfolio counts in dollars, and this pair is priced in ${foreign}. Use its dollar pair.`;
+    }
     if (this.date.value && this.enteredTime() === null) {
       return 'The date can’t be in the future.';
     }
