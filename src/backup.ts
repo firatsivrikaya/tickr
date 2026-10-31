@@ -61,20 +61,34 @@ export function parseBackup(text: string): Backup {
 }
 
 // Keeps the current state so the restore can be undone; the reloaded page sends the alerts and paper account on.
+// A restore that doesn't fit leaves everything as it was.
 export function applyBackup(storage: Storage, backup: Backup, current: Backup | null) {
-  if (current) {
-    storage.setItem(UNDO_KEY, JSON.stringify(current));
-  } else {
+  const before = keys(storage).map((key): [string, string] => [key, storage.getItem(key) ?? '']);
+  const clear = () => {
+    for (const key of keys(storage)) {
+      storage.removeItem(key);
+    }
+  };
+  try {
+    if (current) {
+      storage.setItem(UNDO_KEY, JSON.stringify(current));
+    } else {
+      storage.removeItem(UNDO_KEY);
+    }
+    clear();
+    for (const [key, value] of Object.entries(backup.storage)) {
+      storage.setItem(key, value);
+    }
+    const pending: PendingRestore = { created: backup.created, alerts: backup.alerts, paper: backup.paper, undoable: current !== null };
+    storage.setItem(PENDING_KEY, JSON.stringify(pending));
+  } catch (e) {
     storage.removeItem(UNDO_KEY);
+    clear();
+    for (const [key, value] of before) {
+      storage.setItem(key, value);
+    }
+    throw e;
   }
-  for (const key of keys(storage)) {
-    storage.removeItem(key);
-  }
-  for (const [key, value] of Object.entries(backup.storage)) {
-    storage.setItem(key, value);
-  }
-  const pending: PendingRestore = { created: backup.created, alerts: backup.alerts, paper: backup.paper, undoable: current !== null };
-  storage.setItem(PENDING_KEY, JSON.stringify(pending));
 }
 
 export function undoBackup(storage: Storage): Backup | null {

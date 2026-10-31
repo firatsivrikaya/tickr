@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyBackup, createBackup, parseBackup, undoBackup } from './backup';
+import type { Backup } from './backup';
 import { takePendingRestore } from './pendingRestore';
 
 function memoryStorage(entries: Record<string, string> = {}): Storage {
@@ -38,6 +39,35 @@ describe('backups', () => {
     expect(() => parseBackup('{"format":"tickr-backup","version":2,"storage":{}}')).toThrow('newer version');
     const parsed = parseBackup('{"format":"tickr-backup","version":1,"created":1,"storage":{"tickr:a":"1","evil":"2","tickr:n":3}}');
     expect(parsed.storage).toEqual({ 'tickr:a': '1' });
+  });
+
+  it('leaves everything as it was when the backup does not fit', () => {
+    const limited = new Map([
+      ['tickr:mine', 'x'.repeat(40)],
+      ['tickr:other', 'y'.repeat(40)],
+      ['unrelated', 'z'],
+    ]);
+    const size = () => [...limited.values()].reduce((n, v) => n + v.length, 0);
+    const storage = {
+      get length() {
+        return limited.size;
+      },
+      key: (i: number) => [...limited.keys()][i] ?? null,
+      getItem: (k: string) => limited.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        if (size() + v.length - (limited.get(k)?.length ?? 0) > 400) {
+          throw new DOMException('full', 'QuotaExceededError');
+        }
+        limited.set(k, v);
+      },
+      removeItem: (k: string) => void limited.delete(k),
+    } as unknown as Storage;
+    const before = Object.fromEntries(limited);
+    const huge = { format: 'tickr-backup', version: 1, created: 1, storage: { 'tickr:a': 'a'.repeat(300), 'tickr:b': 'b'.repeat(300) } } as Backup;
+
+    expect(() => applyBackup(storage, huge, createBackup(storage, undefined, 1))).toThrow();
+
+    expect(Object.fromEntries(limited)).toEqual(before);
   });
 
   it('replaces the tickr keys, leaves the rest, and can be undone once', () => {
