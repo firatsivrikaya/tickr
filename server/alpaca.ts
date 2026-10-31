@@ -11,7 +11,7 @@ import {
   type WireScreenerRow,
   type WireSession,
 } from '../shared/stocks.ts';
-import { newYorkDay } from '../src/data/sessions.ts';
+import { newYorkDay, newYorkTime } from '../src/data/sessions.ts';
 import type { StockConfig } from './config.ts';
 import { PromiseCache } from './cache.ts';
 import { HttpError } from './http.ts';
@@ -153,7 +153,13 @@ export function marketTrade(snapshot: RawSnapshot, days: WireSession[]): RawSnap
   if (quote && quote.bp > 0 && quote.ap >= quote.bp && sessionPart(days, Date.parse(quote.t)) !== null) {
     return { ...snapshot, latestTrade: { p: (quote.bp + quote.ap) / 2, t: quote.t } };
   }
-  return daily ? { ...snapshot, latestTrade: { p: daily.c, t: daily.t } } : snapshot;
+  if (!daily) {
+    return snapshot;
+  }
+  const { date } = newYorkClock(Date.parse(daily.t));
+  const day = days.find((d) => d.d === date);
+  const closed = day ? new Date(newYorkTime(day.d, day.c)).toISOString() : daily.t;
+  return { ...snapshot, latestTrade: { p: daily.c, t: closed } };
 }
 
 export const toSession = (day: RawCalendarDay): WireSession => ({

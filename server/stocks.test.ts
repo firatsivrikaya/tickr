@@ -53,6 +53,12 @@ describe('marketTrade', () => {
     expect(latestTrade?.p).toBe(196.4);
   });
 
+  it('dates a fallback to the close at the close, so an older overnight trade can\u2019t pass for newer', () => {
+    const { latestTrade } = marketTrade({ ...snapshot, latestQuote: undefined }, days);
+    expect(latestTrade?.p).toBe(196.4);
+    expect(mergeDelayed({ latestTrade }, { latestTrade: { p: 207.3, t: '2026-10-30T07:53:00Z' } })).toBeNull();
+  });
+
   it('leaves a snapshot alone until the calendar is known', () => {
     expect(marketTrade(snapshot, []).latestTrade?.p).toBe(209.7);
   });
