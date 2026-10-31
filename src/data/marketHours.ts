@@ -33,15 +33,19 @@ export interface ExtendedQuote {
 }
 
 // The extended-hours price to show beside a regular-hours chart, as other platforms do: a pre-market trade measured
-// from the previous close, or an after-hours trade measured from that day's regular close. It stays up overnight
-// until the next pre-market trade, and disappears while the regular session trades.
+// from the previous close, or an after-hours trade measured from that day's regular close. It shows only while that
+// session runs, or the overnight one; with the market shut there is no such price to show.
 export function extendedQuote(sessions: TradingSession[], ticker: Ticker, now: number): ExtendedQuote | null {
-  if (marketState(sessions, now).phase === 'open') {
+  const { phase } = marketState(sessions, now);
+  if (phase === 'open') {
     return null;
   }
   const at = ticker.time ?? now;
   if (ticker.extended === 'overnight') {
     return sinceClose('Overnight', ticker);
+  }
+  if (phase === 'closed') {
+    return null;
   }
   const session = sessions.find((s) => s.preOpen <= at && at < s.postClose);
   if (!session) {

@@ -187,7 +187,7 @@ export class PortfolioPanel {
         </div>
         <div class="pf-legend"></div>
       </section>
-      ${section('holdings', 'Holdings', '<ul class="pt-list" data-list="holdings"></ul>', '<span class="pf-gain-total"></span><button type="button" class="btn pf-all" data-act="gain-view"></button><button type="button" class="btn pf-all" data-act="sort" aria-haspopup="menu"></button>')}
+      ${section('holdings', 'Holdings', '<ul class="pt-list" data-list="holdings"></ul>', '<button type="button" class="btn pf-all pf-gain-view" data-act="gain-view"></button><button type="button" class="btn pf-all" data-act="sort" aria-haspopup="menu"></button>')}
       ${section('form', 'Record a trade', `<form class="pt-ticket" novalidate>
         <div class="pt-head">
           <div class="pf-symbol">
@@ -674,14 +674,11 @@ export class PortfolioPanel {
   private renderGainView(rows: HoldingValue[], figures: Map<string, number | null | undefined>) {
     const view = GAIN_VIEWS.find((v) => v.key === this.gainView)!;
     const button = this.root.querySelector<HTMLElement>('[data-act=gain-view]')!;
-    setText(button, `${view.label} ◂▸`);
-    button.title = `${view.title}. Tap for the next view.`;
+    button.title = `${view.title}. Click for the next view.`;
     button.hidden = rows.length === 0;
     const known = [...figures.values()].filter((f): f is number => typeof f === 'number');
-    const total = this.root.querySelector<HTMLElement>('.pf-gain-total')!;
     const value = known.reduce((n, f) => n + f, 0);
-    setText(total, known.length ? signedMoney(value) : '');
-    total.className = `pf-gain-total ${known.length ? tone(value) : ''}`;
+    setHtml(button, `${known.length ? `<b class="${tone(value)}">${signedMoney(value)}</b>` : ''}${view.label} ◂▸`);
   }
 
   private sessionLabel(holdings: Holding[]) {

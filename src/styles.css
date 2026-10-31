@@ -1963,16 +1963,15 @@ body.resizing-sidebar {
   font-size: 12px;
 }
 
-.pf-gain-total {
+.pf-sec-head .pf-gain-view {
+  gap: 6px;
   margin-left: auto;
-  padding-right: 6px;
-  font-size: 12px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-.pf-gain-total + .pf-all {
-  margin-left: 0;
+.pf-gain-view b {
+  font-weight: 600;
 }
 
 .pf-sec-head .pf-all[hidden] {

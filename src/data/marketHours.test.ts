@@ -61,14 +61,14 @@ describe('marketState', () => {
 describe('extendedQuote', () => {
   const tick = (price: number, time: number, change = 0) => ({ symbol: 'NASDAQ:X', price, change, changePct: 1, regularClose: 100, time });
 
-  it('shows after-hours trades against the regular close, through the night', () => {
+  it('shows after-hours trades against the regular close while after-hours runs, and not once the market is shut', () => {
     expect(extendedQuote(sessions, tick(98, at('2026-11-25', '17:00')), at('2026-11-25', '18:00'))).toEqual({
       label: 'After hours',
       price: 98,
       change: -2,
       changePct: -2,
     });
-    expect(extendedQuote(sessions, tick(98, at('2026-11-25', '19:59')), at('2026-11-26', '12:00'))?.label).toBe('After hours');
+    expect(extendedQuote(sessions, tick(98, at('2026-11-25', '19:59')), at('2026-11-26', '12:00'))).toBeNull();
   });
 
   it('shows pre-market trades against the previous close', () => {
