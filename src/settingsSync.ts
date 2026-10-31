@@ -235,12 +235,15 @@ export class SettingsSync {
   }
 
   private async round(apply: boolean, send: boolean, tries: number): Promise<SyncResult> {
-    const state = this.state();
-    const res = await fetch(`${API}?since=${state?.version ?? -1}`, { cache: 'no-store' }).catch(() => null);
+    const known = this.state();
+    const res = await fetch(`${API}?since=${known?.version ?? -1}`, { cache: 'no-store' }).catch(() => null);
     const server = res?.ok ? ((await res.json().catch(() => null)) as ServerCopy | null) : null;
     if (!server || !Number.isInteger(server.version)) {
       return { pending: false };
     }
+    // Versions only rise, so one behind this device means the server lost its settings. What's missing there wasn't
+    // deleted by another device, so this counts as a first sync and fills the server back in.
+    const state = known && server.version < known.version ? null : known;
     this.listen();
     const local = this.local();
     const bases = this.bases();

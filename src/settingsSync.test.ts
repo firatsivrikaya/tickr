@@ -192,6 +192,27 @@ describe('settings sync', () => {
     expect(new SettingsSync(phone.storage, { pending: () => {} }).autosave).toBe(false);
   });
 
+  it('restores a server that lost its settings from this device, rather than deleting them here', async () => {
+    const phone = device({ 'tickr:watchlists:v1': 'lists', 'tickr:drawings:v1': 'drawings' });
+    await phone.sync.start();
+    await phone.sync.save();
+    phone.storage.setItem('tickr:settings:v2', 'more');
+    await phone.sync.save();
+    expect(store.version).toBeGreaterThan(0);
+
+    store.copy = { version: 0, entries: {} };
+    await phone.sync.applyAndReload();
+
+    expect(phone.get('tickr:watchlists:v1')).toBe('lists');
+    expect(phone.get('tickr:drawings:v1')).toBe('drawings');
+    expect(phone.reload).not.toHaveBeenCalled();
+    expect(store.current.entries).toEqual({
+      'tickr:watchlists:v1': 'lists',
+      'tickr:drawings:v1': 'drawings',
+      'tickr:settings:v2': 'more',
+    });
+  });
+
   it('leaves everything as it is without the server', async () => {
     up = false;
     const lonely = device({ 'tickr:settings:v2': 's' });
