@@ -102,6 +102,14 @@ const FRED_CSV = 'observation_date,DGS10\n2026-10-12,\n2026-10-13,5.05\n2026-10-
 const day = (d: string) => Date.parse(`${d}T00:00:00Z`);
 
 describe('FRED daily rates', () => {
+  it('leaves out days the market was shut, so the next day opens at the real close before', async () => {
+    const csv = 'observation_date,NASDAQ100\n2019-04-18,7713\n2019-04-19,7700\n2019-04-22,7730\n';
+    const rates = new FredRates((async () => new Response(csv)) as unknown as typeof fetch);
+    const bars = await rates.bars('NASDAQ100');
+    expect(bars.map((b) => new Date(b.t).toISOString().slice(0, 10))).toEqual(['2019-04-18', '2019-04-22']);
+    expect(bars[1].o).toBe(7713);
+  });
+
   it('chart one bar per published day from the previous close, skipping holidays', async () => {
     const rates = new FredRates((async () => new Response(FRED_CSV)) as unknown as typeof fetch);
     expect(await rates.bars('DGS10')).toEqual([

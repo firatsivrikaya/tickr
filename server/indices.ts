@@ -76,16 +76,21 @@ export function streamIndex(stream: HyperliquidStream, interests: string[], send
   };
 }
 
+// FRED has values for days these markets were shut. Left in, each adds a bar and shifts every long average past it.
+const FRED_CLOSED_DAYS: Record<string, Set<string>> = {
+  NASDAQ100: new Set(['1998-07-03', '2001-01-01', '2019-04-19']),
+};
+
 // One FRED row per day: "2026-10-15,5.10"; days without a value (holidays) are blank or ".". Each day opens at the
 // previous close so candles show the day's move instead of a flat dash.
-export function parseFred(csv: string): WireBar[] {
+export function parseFred(csv: string, closed?: Set<string>): WireBar[] {
   const out: WireBar[] = [];
   let prev = NaN;
   for (const line of csv.split('\n').slice(1)) {
     const [date, raw] = line.trim().split(',');
     const c = Number(raw);
     const t = Date.parse(`${date}T00:00:00Z`);
-    if (!raw || raw === '.' || !Number.isFinite(c) || !Number.isFinite(t)) {
+    if (!raw || raw === '.' || !Number.isFinite(c) || !Number.isFinite(t) || closed?.has(date)) {
       continue;
     }
     const o = Number.isNaN(prev) ? c : prev;
@@ -154,7 +159,7 @@ export class FredRates {
     if (!res.ok) {
       throw new HttpError(502, `FRED: ${res.status} ${res.statusText}`);
     }
-    const bars = parseFred(await res.text());
+    const bars = parseFred(await res.text(), FRED_CLOSED_DAYS[series]);
     if (bars.length === 0) {
       throw new HttpError(502, 'FRED returned no data');
     }
