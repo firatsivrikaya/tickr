@@ -290,7 +290,6 @@ export class ResamplingFeed implements DataFeed {
         return this.followBase({
           symbol,
           base: SESSION_BASE,
-          factor: Math.round(intervalMs(interval) / HOUR),
           bucketOf: this.sessionDayBucket(interval, hours),
           onCandle,
           onState,
@@ -310,7 +309,6 @@ export class ResamplingFeed implements DataFeed {
     return this.followBase({
       symbol,
       base,
-      factor: Math.max(1, Math.round(intervalMs(interval) / intervalMs(base))),
       bucketOf: (t) => periodStart(t, interval, calendar),
       cached: this.formingParts.get(`${symbol}|${interval}`)?.rows,
       onCandle,
@@ -340,7 +338,6 @@ export class ResamplingFeed implements DataFeed {
       unsubscribe = this.followBase({
         symbol,
         base,
-        factor: Math.max(1, Math.round(ms / intervalMs(base))),
         bucketOf: (t) => sessionBucket(t, ms, sessions),
         // A month of calendar ahead keeps a long-lived chart rolling into new sessions without refetching.
         prepare: async () => {
@@ -370,7 +367,6 @@ export class ResamplingFeed implements DataFeed {
   private followBase(o: {
     symbol: string;
     base: Interval;
-    factor: number;
     // Start of the bar a base bar belongs to, or NaN for base bars that belong to none.
     bucketOf: (t: number) => number;
     prepare?: () => Promise<void>;
@@ -410,7 +406,7 @@ export class ResamplingFeed implements DataFeed {
     const sync = async () => {
       try {
         await o.prepare?.();
-        const recent = await this.inner.fetchCandles(o.symbol, o.base, { limit: Math.min(PAGE, o.factor) });
+        const recent = await this.formingBars(o.symbol, o.base, o.bucketOf);
         if (closed) {
           return;
         }
@@ -461,6 +457,23 @@ export class ResamplingFeed implements DataFeed {
       closed = true;
       unsubscribe();
     };
+  }
+
+  // The base bars back to the start of the newest bar. Months and sessions vary, so how many that takes shows only as
+  // they arrive.
+  private async formingBars(symbol: string, base: Interval, bucketOf: (t: number) => number) {
+    let rows = await this.inner.fetchCandles(symbol, base, { limit: this.page });
+    // A base bar outside every session belongs to no bar, so it says nothing either way.
+    const starts = () => rows.map((c) => bucketOf(c.time)).filter((t) => !Number.isNaN(t));
+    const bucket = Math.max(...starts());
+    while (rows.length < MAX_ROWS && rows.length && !starts().some((t) => t < bucket)) {
+      const older = await this.inner.fetchCandles(symbol, base, { endTime: rows[0].time - 1, limit: this.page });
+      if (!older.length) {
+        break;
+      }
+      rows = older.concat(rows);
+    }
+    return rows;
   }
 
   exchangeZone() {
