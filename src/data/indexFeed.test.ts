@@ -45,6 +45,13 @@ describe('history older than the perp', () => {
     expect(change?.lines.join(' ')).toContain('FRED');
   });
 
+  it('fails when the older series does, rather than showing a short history as if it were all there', async () => {
+    const daily = fakeFeed();
+    daily.fetchCandles.mockRejectedValue(new Error('FRED 500'));
+    const feed = new IndexFeed(fakeFeed([bar(day(3), 1, 1, 1, 1)]) as unknown as DataFeed, null, daily as unknown as DataFeed);
+    await expect(feed.fetchCandles('INDEX:NDX', '1d', { limit: 10 })).rejects.toThrow('FRED 500');
+  });
+
   it('has nothing to mark without both sources, or for a symbol with one', async () => {
     expect(await feedWith([], [bar(day(1), 2, 2, 2, 2)]).sourceChange('INDEX:NDX')).toBeNull();
     expect(await feedWith([bar(day(3), 1, 1, 1, 1)], []).sourceChange('INDEX:NDX')).toBeNull();

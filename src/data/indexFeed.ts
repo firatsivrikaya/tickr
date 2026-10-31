@@ -74,7 +74,7 @@ export class IndexFeed implements DataFeed {
   private async withHistory(symbol: string, interval: Interval, opts: CandleRequest = {}) {
     const [perp, daily] = await Promise.all([
       this.perps.fetchCandles(symbol, interval, opts),
-      this.rates ? this.rates.fetchCandles(symbol, interval, opts).catch(() => []) : [],
+      this.rates ? this.rates.fetchCandles(symbol, interval, opts) : [],
     ]);
     const first = perp[0]?.time ?? Infinity;
     const rows = [...daily.filter((c) => c.time < first), ...perp];
