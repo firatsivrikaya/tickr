@@ -171,9 +171,7 @@ export class PortfolioPanel {
     root.innerHTML = `
       <div class="pt-account">
         <div data-figure="value"></div>
-        <button type="button" class="pt-gain-tile" data-act="gain-view">
-          <small><span></span>${SWAP}</small><strong></strong><small></small>
-        </button>
+        <div data-figure="gain"></div>
         <div data-figure="realised"></div>
         <div data-figure="day"></div>
       </div>
@@ -397,13 +395,9 @@ export class PortfolioPanel {
     };
     const fees = feesOf(trades);
     figure('value', 'Value', 'What your holdings are worth now', money(v.value));
+    figure('gain', 'Open gain', 'On what you still hold: its value against what you paid', signedMoney(v.gain), tone(v.gain), percent(v.gainPct));
     figure('realised', 'Realised', 'Gains and losses locked in by your sales, before fees', signedMoney(realised), tone(realised), '', fees ? `fees ${money(fees)}` : '');
-    // With the switch on the day, this one takes its place, so neither figure is shown twice or goes missing.
-    if (this.gainView === 'day') {
-      figure('day', 'Open gain', 'On what you still hold: its value against what you paid', signedMoney(v.gain), tone(v.gain), percent(v.gainPct));
-    } else {
-      figure('day', 'Day', 'Your holdings’ change over the latest session', signedMoney(v.today), tone(v.today), before > 0 ? percent((v.today / before) * 100) : '');
-    }
+    figure('day', 'Day', 'Your holdings’ change over the latest session', signedMoney(v.today), tone(v.today), before > 0 ? percent((v.today / before) * 100) : '');
     setText(this.root.querySelector('[data-section=holdings] .pt-count')!, holdings.length ? String(holdings.length) : '');
     const list = this.root.querySelector<HTMLUListElement>('[data-list=holdings]')!;
     const sortButton = this.root.querySelector<HTMLElement>('[data-act=sort]')!;
@@ -415,7 +409,7 @@ export class PortfolioPanel {
       : `Holdings ordered by ${sortLabel.toLowerCase()}, ${this.sort.dir === 1 ? 'lowest' : 'highest'} first. Drag one to order them yourself.`;
     sortButton.hidden = holdings.length < 2;
     const figures = new Map(v.rows.map((r) => [r.symbol, this.gainOf(r, shares)]));
-    this.renderGainView(v.rows, figures, v.value);
+    this.renderGainView(v.rows, figures);
     if (!this.dragged) {
       setHtml(
         list,
@@ -685,26 +679,14 @@ export class PortfolioPanel {
     return `<small class="${tone(figure)}">${signedMoney(figure)} · ${percent(before > 0 ? (figure / before) * 100 : 0)}</small>`;
   }
 
-  // The figure on top is the switch, kept in place because the panel redraws on every tick and a replaced button loses
-  // a press. The one on the holdings stays within reach when the top has scrolled away.
-  private renderGainView(rows: HoldingValue[], figures: Map<string, number | null | undefined>, value: number) {
+  private renderGainView(rows: HoldingValue[], figures: Map<string, number | null | undefined>) {
     const view = GAIN_VIEWS.find((v) => v.key === this.gainView)!;
     const known = [...figures.values()].filter((f): f is number => typeof f === 'number');
     const total = known.reduce((n, f) => n + f, 0);
-    const amount = known.length ? signedMoney(total) : '';
-    const header = this.root.querySelector<HTMLElement>('.pf-gain-view')!;
-    header.title = `${view.title}. Click for the next view.`;
-    header.hidden = rows.length === 0;
-    setHtml(header, `${amount ? `<b class="${tone(total)}">${amount}</b>` : ''}${view.label}${SWAP}`);
-    const tile = this.root.querySelector<HTMLElement>('.pt-gain-tile')!;
-    tile.title = `${view.title}. Click for the next view.`;
-    const [label, figure, share] = tile.querySelectorAll<HTMLElement>('span, strong, small:last-child');
-    const before = value - total;
-    setText(label, { all: 'Open gain', day: 'Day', week: 'Last 7 days', qty: 'Holdings' }[view.key]);
-    setText(figure, view.key === 'qty' ? `${rows.length} held` : amount || '—');
-    figure.className = view.key === 'qty' ? '' : tone(total);
-    setText(share, view.key === 'qty' || !known.length || before <= 0 ? '' : percent((total / before) * 100));
-    share.className = view.key === 'qty' ? '' : tone(total);
+    const button = this.root.querySelector<HTMLElement>('.pf-gain-view')!;
+    button.title = `${view.title}. Click for the next view.`;
+    button.hidden = rows.length === 0;
+    setHtml(button, `${known.length ? `<b class="${tone(total)}">${signedMoney(total)}</b>` : ''}${view.label}${SWAP}`);
   }
 
   private watchPrices(holdings: Holding[]) {
