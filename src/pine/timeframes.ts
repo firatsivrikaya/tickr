@@ -44,5 +44,20 @@ export function bucketOf(tf: Timeframe, t: number, ctx: ComputeContext): number 
   return Math.floor((d.getUTCFullYear() * 12 + d.getUTCMonth()) / tf.count);
 }
 
+// When a bar of the timeframe starts, by the same count as bucketOf.
+export function bucketStart(tf: Timeframe, bucket: number) {
+  if (tf.unit === 'S' || tf.unit === 'm') {
+    return bucket * tf.ms;
+  }
+  if (tf.unit === 'D') {
+    return bucket * tf.count * DAY;
+  }
+  if (tf.unit === 'W') {
+    return (bucket * 7 * tf.count - 3) * DAY;
+  }
+  const months = bucket * tf.count;
+  return Date.UTC(Math.floor(months / 12), months % 12);
+}
+
 // When a bar of the timeframe ends, where that is fixed; days, weeks and months end with the market's sessions.
 export const bucketEnd = (tf: Timeframe, bucket: number) => (tf.unit === 'S' || tf.unit === 'm' ? (bucket + 1) * tf.ms : null);

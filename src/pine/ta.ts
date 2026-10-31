@@ -47,25 +47,51 @@ function keyed<K>(s: Keyed<K>, key: string, make: () => K): K {
   return s.k!;
 }
 
+interface Rolling extends Keyed<Kernel> {
+  past?: number[];
+  bar?: number;
+}
+
+// A series length can change on any bar, and the answer is still about the last n bars, so a kernel for a new length
+// is brought up to date from what the source has been. A loop calling this more than once a bar stays on one bar.
+export function rolling(s: Rolling, n: number, x: number, rt: Runtime, make: (n: number) => Kernel) {
+  const past = (s.past ??= []);
+  const again = s.bar === rt.barIndex;
+  if (s.key !== String(n) || (rt.commit && again)) {
+    s.key = String(n);
+    s.k = make(n);
+    const end = again ? past.length - 1 : past.length;
+    for (let i = Math.max(0, end - 2 * n); i < end; i++) {
+      s.k.step(past[i], true);
+    }
+  }
+  const v = s.k!.step(x, rt.commit);
+  if (rt.commit) {
+    past[again ? past.length - 1 : past.length] = x;
+    s.bar = rt.barIndex;
+  }
+  return v;
+}
+
 const lengthKernel = (make: (n: number) => Kernel): Builtin =>
-  site(['source', 'length'], (): Keyed<Kernel> => ({}), (a, rt, s) => {
+  site(['source', 'length'], (): Rolling => ({}), (a, rt, s) => {
     const n = length(a[1]);
     if (Number.isNaN(n)) {
       return NA;
     }
-    return keyed(s, String(n), () => make(n)).step(num(a[0]), rt.commit);
+    return rolling(s, n, num(a[0]), rt, make);
   });
 
 const extreme = (Make: new (n: number) => Kernel, field: 'high' | 'low'): Builtin =>
   site(
     ['source', 'length'],
-    (): Keyed<Kernel> => ({}),
+    (): Rolling => ({}),
     (a, rt, s) => {
       const [src, n] = a[1] === undefined ? [rt.bar[field], length(a[0])] : [a[0] === undefined ? rt.bar[field] : num(a[0]), length(a[1])];
       if (Number.isNaN(n)) {
         return NA;
       }
-      return keyed(s, String(n), () => new Make(n)).step(src, rt.commit);
+      return rolling(s, n, src, rt, (k) => new Make(k));
     },
     { required: 1 },
   );
@@ -73,13 +99,13 @@ const extreme = (Make: new (n: number) => Kernel, field: 'high' | 'low'): Builti
 const extremeBars = (dir: 1 | -1, field: 'high' | 'low'): Builtin =>
   site(
     ['source', 'length'],
-    (): Keyed<Kernel> => ({}),
+    (): Rolling => ({}),
     (a, rt, s) => {
       const [src, n] = a[1] === undefined ? [rt.bar[field], length(a[0])] : [a[0] === undefined ? rt.bar[field] : num(a[0]), length(a[1])];
       if (Number.isNaN(n)) {
         return NA;
       }
-      return 0 - keyed(s, String(n), () => new BarsSinceExtreme(n, dir)).step(src, rt.commit);
+      return 0 - rolling(s, n, src, rt, (k) => new BarsSinceExtreme(k, dir));
     },
     { required: 1 },
   );
@@ -403,20 +429,20 @@ export const TA: Record<string, Builtin> = {
     }
     return keyed(s, `${n}|${offset}`, () => (offset === 0 ? new Linreg(n) : new LinregOffset(n, offset))).step(num(a[0]), rt.commit);
   }, { defaults: [undefined, undefined, 0] }),
-  stdev: site(['source', 'length', 'biased'], (): Keyed<Kernel> => ({}), (a, rt, s) => {
+  stdev: site(['source', 'length', 'biased'], (): Rolling => ({}), (a, rt, s) => {
     const n = length(a[1]);
     if (Number.isNaN(n)) {
       return NA;
     }
-    const v = keyed(s, String(n), () => new Stdev(n)).step(num(a[0]), rt.commit);
+    const v = rolling(s, n, num(a[0]), rt, (k) => new Stdev(k));
     return a[2] === false && n > 1 ? v * Math.sqrt(n / (n - 1)) : v;
   }, { defaults: [undefined, undefined, true] }),
-  variance: site(['source', 'length', 'biased'], (): Keyed<Kernel> => ({}), (a, rt, s) => {
+  variance: site(['source', 'length', 'biased'], (): Rolling => ({}), (a, rt, s) => {
     const n = length(a[1]);
     if (Number.isNaN(n)) {
       return NA;
     }
-    const v = keyed(s, String(n), () => new Stdev(n)).step(num(a[0]), rt.commit) ** 2;
+    const v = rolling(s, n, num(a[0]), rt, (k) => new Stdev(k)) ** 2;
     return a[2] === false && n > 1 ? (v * n) / (n - 1) : v;
   }, { defaults: [undefined, undefined, true] }),
   highest: extreme(Highest, 'high'),

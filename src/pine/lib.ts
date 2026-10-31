@@ -4,8 +4,8 @@ import { PineArray, PineMap, PineRuntimeError, room, type Runtime } from './runt
 import { MATRIX } from './matrix.ts';
 import { BOX, CHART_POINT, LABEL, LINE, TABLE } from './drawings.ts';
 import { STRATEGY, STRATEGY_VALUES } from './strategy.ts';
-import { parseTimeframe } from './timeframes.ts';
-import { TA, TA_VALUES } from './ta.ts';
+import { bucketOf, bucketStart, parseTimeframe } from './timeframes.ts';
+import { rolling, TA, TA_VALUES } from './ta.ts';
 import { exchangeZone, formatTime, fromWallClock, inSession, parseDate, wallClock } from './zones.ts';
 import {
   NA,
@@ -82,16 +82,12 @@ const MATH: Record<string, Builtin> = {
   random: fn(['min', 'max', 'seed'], (a, rt) => rt.random(a[0] === undefined ? 0 : num(a[0]), a[1] === undefined ? 1 : num(a[1])), {
     required: 0,
   }),
-  sum: site(['source', 'length'], () => ({ n: 0, k: null as Sum | null }), (a, rt, s) => {
+  sum: site(['source', 'length'], (): Parameters<typeof rolling>[0] => ({}), (a, rt, s) => {
     const n = Math.round(num(a[1]));
     if (!(n >= 1)) {
       return NA;
     }
-    if (s.n !== n) {
-      s.n = n;
-      s.k = new Sum(n);
-    }
-    return s.k!.step(num(a[0]), rt.commit);
+    return rolling(s, n, num(a[0]), rt, (k) => new Sum(k));
   }),
 };
 
@@ -536,8 +532,8 @@ const datePart = (f: (d: Date) => number) =>
 
 // The bar's time, or na when a session is given and the bar opens outside it, or before the first bar. Bars back count
 // in chart bars of equal length, which is exact around the clock and, at a market's overnight gap, still lands outside
-// the session as the real previous bar does. The timeframe is ignored.
-const sessionTime = (shift: (rt: Runtime) => number) =>
+// the session as the real previous bar does. A timeframe longer than the chart's gives that bar's time instead.
+const sessionTime = (end: boolean) =>
   fn(
     ['timeframe', 'session', 'timezone', 'bars_back', 'timeframe_bars_back'],
     (a, rt) => {
@@ -550,7 +546,11 @@ const sessionTime = (shift: (rt: Runtime) => number) =>
       if (typeof session === 'string' && session !== '' && !inSession(time, session, zoneArg(rt, a[2]))) {
         return NA;
       }
-      return time + shift(rt);
+      const frame = typeof a[0] === 'string' && a[0] !== '' ? parseTimeframe(a[0]) : null;
+      if (frame && frame.ms > rt.ctx.intervalMs) {
+        return bucketStart(frame, bucketOf(frame, time, rt.ctx) + (end ? 1 : 0));
+      }
+      return time + (end ? rt.ctx.intervalMs : 0);
     },
     { required: 0 },
   );
@@ -625,8 +625,8 @@ export const FUNCTIONS: Record<string, Builtin> = {
       return fromWallClock(Date.UTC(y, mo - 1, d, h, mi, s), zoneArg(rt, typeof a[0] === 'string' ? a[0] : ''));
     },
   },
-  time: sessionTime(() => 0),
-  time_close: sessionTime((rt) => rt.ctx.intervalMs),
+  time: sessionTime(false),
+  time_close: sessionTime(true),
   'runtime.error': fn(['message'], (a) => fail(String(a[0]))),
   'timeframe.in_seconds': fn(
     ['timeframe'],
@@ -637,8 +637,9 @@ export const FUNCTIONS: Record<string, Builtin> = {
     { required: 0 },
   ),
   'timeframe.from_seconds': fn(['seconds'], (a) => (isNa(a[0]) ? NA : timeframePeriod(num(a[0]) * 1000))),
-  'timeframe.change': site(['timeframe'], () => ({ key: NaN }), (_, rt, s) => {
-    const k = rt.ctx.sessionOf(rt.bar.time);
+  'timeframe.change': site(['timeframe'], () => ({ key: NaN }), (a, rt, s) => {
+    const frame = typeof a[0] === 'string' && a[0] !== '' ? parseTimeframe(a[0]) : null;
+    const k = frame ? bucketOf(frame, rt.bar.time, rt.ctx) : rt.barIndex;
     const changed = k !== s.key;
     if (rt.commit) {
       s.key = k;

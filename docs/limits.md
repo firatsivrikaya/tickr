@@ -65,6 +65,7 @@ than fail. They're the reason some things load in the background:
 - **Alerts:** no limit on how many. The log keeps the last 100 firings. Notifications with the browser closed need
   the server running and a secure (HTTPS) address; on an iPhone, tickr must also be added to the Home Screen, as iOS
   only allows web push for installed apps.
+- **Renko and range bars:** a fixed box that would build more than 50,000 bars is passed over for the automatic one, since every box a price moves through is a bar and that many wouldn't fit in memory on a phone.
 - **Paper trading:** keeps the last 500 fills.
 - **Settings sync:** a setting changed on two devices at once merges field by field, indicators by their id, so
   both changes are kept. Only when both changed the very same field (one line's colour to two different colours) does

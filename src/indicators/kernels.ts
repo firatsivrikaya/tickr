@@ -78,6 +78,7 @@ abstract class Windowed implements Kernel {
 const RESYNC = 512;
 
 export class Sum implements Kernel {
+  private last = NaN;
   private readonly win: Window;
   private total = 0;
   private commits = 0;
@@ -89,13 +90,16 @@ export class Sum implements Kernel {
     this.win = new Window(period);
   }
 
+  // Pine leaves na values out, so a window holds the last `period` values there were. Here and in the other kernels a
+  // gap repeats the latest result and moves nothing on, or one na would poison the running state for good.
   step(x: number, commit: boolean) {
-    if (Number.isNaN(x) && this.win.count === 0) {
-      return NaN;
+    if (Number.isNaN(x)) {
+      return this.last;
     }
     const dropped = this.win.count === this.period ? this.win.ago(this.period - 1) : 0;
     const v = this.win.count + 1 >= this.period ? this.total - dropped + x : NaN;
     if (commit) {
+      this.last = v;
       this.total += x - dropped;
       this.win.push(x);
       if (++this.commits % RESYNC === 0) {
@@ -248,18 +252,23 @@ class Moments {
 
 abstract class MomentKernel implements Kernel {
   protected readonly m: Moments;
+  private last = NaN;
 
   constructor(period: number) {
     this.m = new Moments(period);
   }
 
   step(x: number, commit: boolean) {
+    if (Number.isNaN(x)) {
+      return this.last;
+    }
     let v = NaN;
     if (this.m.ready(x)) {
       this.m.preview(x);
       v = this.value();
     }
     if (commit) {
+      this.last = v;
       this.m.push(x);
     }
     return v;
@@ -300,8 +309,8 @@ class Smooth implements Kernel {
   }
 
   step(x: number, commit: boolean) {
-    if (Number.isNaN(x) && this.count === 0) {
-      return NaN;
+    if (Number.isNaN(x)) {
+      return this.prev;
     }
     const n = this.count + 1;
     const v =
@@ -382,14 +391,19 @@ export class MeanDev implements Kernel {
 
 class ExtremeKernel implements Kernel {
   protected readonly ext: Extreme;
+  private last = NaN;
 
   constructor(period: number, dir: 1 | -1) {
     this.ext = new Extreme(period, dir);
   }
 
   step(x: number, commit: boolean) {
+    if (Number.isNaN(x)) {
+      return this.last;
+    }
     const v = this.ext.ready(x) ? this.read(x) : NaN;
     if (commit) {
+      this.last = v;
       this.ext.push(x);
     }
     return v;
@@ -646,7 +660,7 @@ export class Rsi implements Kernel {
     const d = x - this.prev;
     const g = this.gain.step(Number.isNaN(d) ? NaN : Math.max(d, 0), commit);
     const l = this.loss.step(Number.isNaN(d) ? NaN : Math.max(-d, 0), commit);
-    if (commit) {
+    if (commit && !Number.isNaN(x)) {
       this.prev = x;
     }
     if (Number.isNaN(g)) {
