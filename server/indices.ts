@@ -2,6 +2,7 @@ import type { IndexStatus, WireIndexCandle } from '../shared/indices.ts';
 import type { WireBar, WireQuote } from '../shared/stocks.ts';
 import { isPerpIndex, PERP_PROFILE, type HyperliquidStream } from '../src/data/hyperliquid.ts';
 import { INDICES, indexEtf, indexFred } from '../src/data/indices.ts';
+import { usStocksTrade } from '../src/data/marketSessions.ts';
 import { tickerOf } from '../src/data/symbols.ts';
 import {
   FeedError,
@@ -76,21 +77,19 @@ export function streamIndex(stream: HyperliquidStream, interests: string[], send
   };
 }
 
-// FRED has values for days these markets were shut. Left in, each adds a bar and shifts every long average past it.
-const FRED_CLOSED_DAYS: Record<string, Set<string>> = {
-  NASDAQ100: new Set(['1998-07-03', '2001-01-01', '2019-04-19']),
-};
+// FRED has values for some days these markets were shut. Left in, each adds a bar and shifts every long average past it.
+const US_STOCK_INDEX_SERIES = new Set(['NASDAQ100', 'SP500']);
 
 // One FRED row per day: "2026-10-15,5.10"; days without a value (holidays) are blank or ".". Each day opens at the
 // previous close so candles show the day's move instead of a flat dash.
-export function parseFred(csv: string, closed?: Set<string>): WireBar[] {
+export function parseFred(csv: string, trades: (t: number) => boolean = () => true): WireBar[] {
   const out: WireBar[] = [];
   let prev = NaN;
   for (const line of csv.split('\n').slice(1)) {
     const [date, raw] = line.trim().split(',');
     const c = Number(raw);
     const t = Date.parse(`${date}T00:00:00Z`);
-    if (!raw || raw === '.' || !Number.isFinite(c) || !Number.isFinite(t) || closed?.has(date)) {
+    if (!raw || raw === '.' || !Number.isFinite(c) || !Number.isFinite(t) || !trades(t)) {
       continue;
     }
     const o = Number.isNaN(prev) ? c : prev;
@@ -159,7 +158,7 @@ export class FredRates {
     if (!res.ok) {
       throw new HttpError(502, `FRED: ${res.status} ${res.statusText}`);
     }
-    const bars = parseFred(await res.text(), FRED_CLOSED_DAYS[series]);
+    const bars = parseFred(await res.text(), US_STOCK_INDEX_SERIES.has(series) ? usStocksTrade : undefined);
     if (bars.length === 0) {
       throw new HttpError(502, 'FRED returned no data');
     }

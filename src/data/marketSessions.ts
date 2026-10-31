@@ -87,6 +87,38 @@ const usFuturesHolidays = byYear((year) => {
 // Spot forex stops for Christmas Day and New Year's Day only.
 const forexHolidays = byYear((year) => new Map<number, number | null>([[dateDay(year, 11, 25), null], [dateDay(year, 0, 1), null]]));
 
+// The full days NYSE and Nasdaq close for each year. New Year's Day on a Saturday isn't moved to the Friday before.
+const usStockHolidays = byYear((year) => {
+  const days = new Map<number, number | null>();
+  const newYear = dateDay(year, 0, 1);
+  const closed = [
+    weekday(newYear) === 6 ? NaN : observed(newYear),
+    nthWeekday(year, 1, 1, 3),
+    easter(year) - 2,
+    nthWeekday(year, 4, 1, -1),
+    observed(dateDay(year, 6, 4)),
+    nthWeekday(year, 8, 1, 1),
+    nthWeekday(year, 10, 4, 4),
+    observed(dateDay(year, 11, 25)),
+  ];
+  if (year >= 1998) {
+    closed.push(nthWeekday(year, 0, 1, 3));
+  }
+  if (year >= 2022) {
+    closed.push(observed(dateDay(year, 5, 19)));
+  }
+  for (const day of closed) {
+    days.set(day, null);
+  }
+  return days;
+});
+
+// Whether US stocks had a scheduled session on the UTC day of `t`.
+export function usStocksTrade(t: number) {
+  const day = Math.floor(t / DAY);
+  return trades(day) && !usStockHolidays(new Date(t).getUTCFullYear()).has(day);
+}
+
 export const FUTURES_HOURS: MarketHours = { open: 18 * 60, close: 17 * 60, holidays: usFuturesHolidays };
 export const FOREX_HOURS: MarketHours = { open: 17 * 60, close: 17 * 60, holidays: forexHolidays };
 export const BRENT_HOURS: MarketHours = { open: 20 * 60, close: 18 * 60, holidays: usFuturesHolidays };

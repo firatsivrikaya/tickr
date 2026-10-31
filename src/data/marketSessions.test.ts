@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FOREX_HOURS, FUTURES_HOURS, marketSessions, sessionDay } from './marketSessions';
+import { FOREX_HOURS, FUTURES_HOURS, marketSessions, sessionDay, usStocksTrade } from './marketSessions';
 import { newYorkTime } from './sessions';
 
 const day = (date: string) => Date.UTC(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10)) / 86_400_000;
@@ -59,5 +59,28 @@ describe('holidays', () => {
     expect(closeOn(FOREX_HOURS, '2026-12-25')).toBeUndefined();
     expect(closeOn(FOREX_HOURS, '2027-01-01')).toBeUndefined();
     expect(closeOn(FOREX_HOURS, '2026-11-26')).toBe(newYorkTime('2026-11-26', '17:00'));
+  });
+});
+
+describe('usStocksTrade', () => {
+  const trades = (date: string) => usStocksTrade(Date.parse(`${date}T00:00:00Z`));
+
+  it('is closed on holidays and weekends', () => {
+    for (const date of ['2019-04-19', '1998-07-03', '2001-01-01', '2019-11-28', '2026-10-31']) {
+      expect(trades(date)).toBe(false);
+    }
+  });
+
+  it('moves a weekend holiday, but never New Year\'s Day back into the old year', () => {
+    expect(trades('2021-12-24')).toBe(false);
+    expect(trades('2021-12-31')).toBe(true);
+    expect(trades('2023-01-02')).toBe(false);
+  });
+
+  it('adds Martin Luther King Jr. Day from 1998 and Juneteenth from 2022', () => {
+    expect(trades('1997-01-20')).toBe(true);
+    expect(trades('1998-01-19')).toBe(false);
+    expect(trades('2021-06-18')).toBe(true);
+    expect(trades('2022-06-20')).toBe(false);
   });
 });
