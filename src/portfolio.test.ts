@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Candle } from './data/types';
-import { feesOf, heldBefore, history, holdingsOf, inTodaysShares, loadTrades, lotsOf, putTrade, realisedOf, removeTrade, tradeMarks, valuate, type Trade } from './portfolio';
+import { feesOf, heldBefore, history, holdingsOf, inTodaysShares, ledgerProblem, loadTrades, lotsOf, putTrade, realisedOf, removeTrade, tradeMarks, valuate, type Trade } from './portfolio';
 
 const DAY = 86_400_000;
 const D0 = Date.UTC(2026, 9, 1);
@@ -169,6 +169,42 @@ describe('portfolio', () => {
       const [, sold] = tradeMarks(trades, 'NASDAQ:AAPL', inTodaysShares(trades, fourForOne));
       expect(sold.lines[0]).toMatch(/^Sold 8 · /);
       expect(sold.lines[1]).toBe('$300.00 · gain +$400.00 (+20.0%)');
+    });
+  });
+
+  describe('ledger checks', () => {
+    const noon = (date: string) => new Date(`${date}T12:00:00`).getTime();
+    const buy = (id: string, qty: number, date: string, time = noon(date)): Trade => ({ id, symbol: 'NASDAQ:AAPL', side: 'buy', qty, price: 100, time });
+    const sell = (id: string, qty: number, date: string, time = noon(date)): Trade => ({ ...buy(id, qty, date, time), side: 'sell', price: 150 });
+
+    it('finds no problem in a ledger that holds together', () => {
+      expect(ledgerProblem([buy('b', 10, '2026-01-05'), sell('s', 10, '2026-02-05')])).toBeNull();
+    });
+
+    it('finds the sale left short when its purchase moves after it, is cut or goes', () => {
+      const sold = sell('s', 10, '2026-02-05');
+      expect(ledgerProblem([buy('b', 10, '2026-02-10'), sold])?.id).toBe('s');
+      expect(ledgerProblem([buy('b', 4, '2026-01-05'), sold])?.id).toBe('s');
+      expect(ledgerProblem([sold])?.id).toBe('s');
+    });
+
+    it('finds a later sale left short by a sale dated before it', () => {
+      const trades = [buy('b', 10, '2026-01-05'), sell('early', 5, '2026-02-01'), sell('late', 10, '2026-03-01')];
+      expect(ledgerProblem(trades)?.id).toBe('late');
+    });
+
+    it('counts a purchase on the day of a sale, whatever time each was logged at', () => {
+      const bought = buy('b', 10, '2026-01-05', new Date('2026-01-05T15:00:00').getTime());
+      const sold = sell('s', 10, '2026-01-05');
+      expect(ledgerProblem([bought, sold])).toBeNull();
+      expect(heldBefore([bought], 'NASDAQ:AAPL', sold.time)).toBe(10);
+      expect(realisedOf([bought, sold]).get('s')).toBe(500);
+    });
+
+    it('leaves first-in-first-out gains alone when a day holds both', () => {
+      const trades = [buy('old', 10, '2026-01-05'), sell('s', 5, '2026-02-05'), { ...buy('new', 5, '2026-02-05'), price: 140 }];
+      expect(realisedOf(trades).get('s')).toBe(250);
+      expect(holdingsOf(trades)).toEqual([{ symbol: 'NASDAQ:AAPL', qty: 10, cost: 120 }]);
     });
   });
 });

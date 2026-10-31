@@ -91,7 +91,12 @@ export function loadTrades(now = Date.now()): Trade[] {
 
 export const saveTrades = (trades: Trade[]) => write(TRADES_KEY, trades);
 
-const byTime = (a: Trade, b: Trade) => a.time - b.time;
+const localDay = (t: number) => Math.floor((t - new Date(t).getTimezoneOffset() * 60_000) / DAY);
+
+// Trades are dated by the day, and one from an earlier day has no time of its own, so within a day purchases count
+// first: a day's sale is never short of a share bought that day. First in, first out sells the older shares anyway.
+const inOrder = (a: Trade, b: Trade) =>
+  localDay(a.time) - localDay(b.time) || Number(a.side === 'sell') - Number(b.side === 'sell') || a.time - b.time;
 
 // Below this, a quantity left by a sale is float dust from fractional shares rather than a holding.
 const DUST = 1e-9;
@@ -100,7 +105,8 @@ const DUST = 1e-9;
 function replay(trades: Trade[]) {
   const lots = new Map<string, Lot[]>();
   const realised = new Map<string, number>();
-  for (const t of [...trades].sort(byTime)) {
+  let short: Trade | null = null;
+  for (const t of [...trades].sort(inOrder)) {
     let open = lots.get(t.symbol);
     if (!open) {
       open = [];
@@ -125,6 +131,9 @@ function replay(trades: Trade[]) {
       }
     }
     realised.set(t.id, sold * t.price - cost);
+    if (left > DUST) {
+      short ??= t;
+    }
   }
   const holdings: Holding[] = [];
   for (const [symbol, open] of lots) {
@@ -134,10 +143,13 @@ function replay(trades: Trade[]) {
       holdings.push({ symbol, qty: Number(qty.toPrecision(12)), cost });
     }
   }
-  return { holdings, realised, lots };
+  return { holdings, realised, lots, short };
 }
 
 export const holdingsOf = (trades: Trade[]): Holding[] => replay(trades).holdings;
+
+// The first sale of more than was held then, if any.
+export const ledgerProblem = (trades: Trade[]) => replay(trades).short;
 
 export const realisedOf = (trades: Trade[]) => replay(trades).realised;
 
@@ -149,7 +161,7 @@ export function tradeMarks(trades: Trade[], symbol: string, shares = trades): Tr
   const realised = realisedOf(shares);
   return trades
     .filter((t) => t.symbol === symbol)
-    .sort(byTime)
+    .sort(inOrder)
     .map((t) => {
       const day = new Date(t.time).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
       const head = `${t.side === 'buy' ? 'Bought' : 'Sold'} ${qtyText(t.qty)} · ${day}`;
@@ -179,7 +191,8 @@ export const sessionStart = (q: Quote | undefined, now = Date.now()) =>
   q?.time !== undefined ? newYorkDayStart(q.time) : now - 86_400_000;
 
 export function heldBefore(trades: Trade[], symbol: string, time: number, except?: string) {
-  const before = trades.filter((t) => t.symbol === symbol && t.time <= time && t.id !== except);
+  const sale: Trade = { id: '', symbol, side: 'sell', qty: 0, price: 0, time };
+  const before = trades.filter((t) => t.symbol === symbol && inOrder(t, sale) <= 0 && t.id !== except);
   return holdingsOf(before).find((h) => h.symbol === symbol)?.qty ?? 0;
 }
 
@@ -252,7 +265,7 @@ export function history(
   step = DAY,
   from = -Infinity,
 ): HistoryPoint[] {
-  const sorted = [...trades].sort(byTime);
+  const sorted = [...trades].sort(inOrder);
   if (!sorted.length) {
     return [];
   }

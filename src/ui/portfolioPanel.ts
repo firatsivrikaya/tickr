@@ -7,6 +7,7 @@ import {
   heldBefore,
   history,
   holdingsOf,
+  ledgerProblem,
   newTradeId,
   feesOf,
   lotsOf,
@@ -738,8 +739,10 @@ export class PortfolioPanel {
     // In the shares of the day the trade is dated, as it's typed.
     const shares = trade ? this.opts.shares([{ id: '', symbol, side: this.side, ...trade }])[0].qty / trade.qty : 1;
     const available = trade ? heldBefore(this.opts.shares(trades), symbol, trade.time, this.editing?.id) / shares : (held?.qty ?? 0);
-    const tooMany = !!trade && selling && trade.qty > available;
-    setText(this.root.querySelector('.pt-cost')!, this.note(symbol, held, trade, tooMany, available));
+    const id = this.editing?.id ?? '';
+    const broken = trade ? this.breaks(trades, [...others, { id, symbol, side: this.side, ...trade }]) : null;
+    const tooMany = !!broken;
+    setText(this.root.querySelector('.pt-cost')!, this.note(symbol, held, trade, broken, available, id));
     const submit = this.root.querySelector<HTMLButtonElement>('.pt-submit')!;
     setText(submit, this.editing ? 'Save trade' : `Record ${selling ? 'sale' : 'purchase'}${trade ? ` of ${qtyText(trade.qty)} ${ticker}` : ''}`);
     submit.classList.toggle('sell', selling);
@@ -750,7 +753,9 @@ export class PortfolioPanel {
     const del = this.root.querySelector<HTMLElement>('[data-act=delete]')!;
     const deleting = !!this.editing && this.confirming?.what === this.editing.id;
     del.hidden = !this.editing;
-    setText(del, deleting ? 'Tap again to delete' : 'Delete trade');
+    const needed = !!this.editing && !!this.breaks(trades, others);
+    del.toggleAttribute('disabled', needed);
+    setText(del, needed ? 'Sold later, so it can’t go' : deleting ? 'Tap again to delete' : 'Delete trade');
     del.classList.toggle('danger', deleting);
     const remove = this.root.querySelector<HTMLElement>('[data-act=remove]')!;
     const count = trades.filter((t) => t.symbol === symbol).length;
@@ -760,7 +765,7 @@ export class PortfolioPanel {
     remove.classList.toggle('danger', removing);
   }
 
-  private note(symbol: string, held: Holding | undefined, trade: { qty: number; price: number; time: number; fee?: number } | null, tooMany: boolean, available: number) {
+  private note(symbol: string, held: Holding | undefined, trade: { qty: number; price: number; time: number; fee?: number } | null, broken: Trade | null, available: number, id: string) {
     const holding = held ? `You hold ${qtyText(held.qty)} @ ${price(held.cost)}.` : 'Not in your portfolio yet.';
     if (this.date.value && this.enteredTime() === null) {
       return 'The date can’t be in the future.';
@@ -787,8 +792,11 @@ export class PortfolioPanel {
     if (!trade) {
       return holding;
     }
-    if (tooMany) {
+    if (broken?.id === id && this.side === 'sell') {
       return `You held ${qtyText(available)} then, so you can’t sell more than that.`;
+    }
+    if (broken) {
+      return `That would leave your sale of ${qtyText(broken.qty)} on ${dayHeading(broken.time)} short of shares.`;
     }
     if (this.side === 'sell') {
       // Against the oldest shares held then, as the sale will be booked.
@@ -801,6 +809,12 @@ export class PortfolioPanel {
       { id: 'new', symbol, side: 'buy', qty: trade.qty, price: trade.price, time: 1, ...(trade.fee ? { fee: trade.fee } : {}) },
     ])[0];
     return `Cost ${money(trade.qty * trade.price + (trade.fee ?? 0))} · then ${qtyText(after.qty)} @ ${price(after.cost)}`;
+  }
+
+  // The sale this change would leave short. One already short stays editable, so a ledger can be put right.
+  private breaks(before: Trade[], after: Trade[]) {
+    const broken = ledgerProblem(this.opts.shares(after));
+    return broken && broken.id !== ledgerProblem(this.opts.shares(before))?.id ? broken : null;
   }
 
   private record() {
