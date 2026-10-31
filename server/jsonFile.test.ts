@@ -46,6 +46,17 @@ describe('JsonFile', () => {
     expect(readFileSync(join(dir, 'b.json'), 'utf8')).toBe('2');
   });
 
+  it('ends on the last of many quick writes', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tickr-order-'));
+    const path = join(dir, 'x.json');
+    const file = new JsonFile<{ n: number; pad: string }>(path);
+    for (let n = 0; n < 40; n++) {
+      void file.write({ n, pad: 'x'.repeat(40 - n) });
+    }
+    await flushAll();
+    expect(JSON.parse(readFileSync(path, 'utf8')).n).toBe(39);
+  });
+
   it('keeps a secret file readable by its owner alone, tightening one saved before', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'tickr-secret-'));
     const path = join(dir, 'keys.json');

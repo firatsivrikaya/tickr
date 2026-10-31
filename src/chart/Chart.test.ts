@@ -16,6 +16,19 @@ describe('Chart', () => {
     expect(chart.candles).toHaveLength(200);
   });
 
+  it('finds a moment on the bars and back, across a gap in them', () => {
+    const chart = chartOn();
+    const data = bars(50);
+    const gap = data.map((c, i) => (i < 25 ? c : { ...c, time: c.time + 48 * 3_600_000 }));
+    chart.setData(gap, context());
+    expect(chart.timeToIndex(gap[10].time)).toBe(10);
+    expect(chart.timeToIndex(gap[30].time)).toBe(30);
+    expect(chart.indexToTime(30)).toBe(gap[30].time);
+    expect(chart.timeToIndex(gap[10].time + 1_800_000)).toBeCloseTo(10.5, 6);
+    expect(chart.indexToTime(10.5)).toBe(gap[10].time + 1_800_000);
+    expect(chart.indexToTime(55)).toBe(gap[49].time + 6 * 3_600_000);
+  });
+
   it('survives being asked to show a time past its data, as a synced chart can be over a weekend', () => {
     const chart = chartOn();
     const data = bars(500);

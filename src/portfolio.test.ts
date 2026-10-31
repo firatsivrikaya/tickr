@@ -209,6 +209,14 @@ describe('portfolio', () => {
     });
   });
 
+  it('counts a sale of more than was held only on what was held', () => {
+    const trades: Trade[] = [
+      { id: 'b', symbol: 'NASDAQ:AAA', side: 'buy', qty: 10, price: 100, time: D0 },
+      { id: 's', symbol: 'NASDAQ:AAA', side: 'sell', qty: 15, price: 150, time: D0 + DAY },
+    ];
+    expect(realisedOf(trades).get('s')).toBe(500);
+  });
+
   describe('ledger checks', () => {
     const noon = (date: string) => new Date(`${date}T12:00:00`).getTime();
     const buy = (id: string, qty: number, date: string, time = noon(date)): Trade => ({ id, symbol: 'NASDAQ:AAPL', side: 'buy', qty, price: 100, time });

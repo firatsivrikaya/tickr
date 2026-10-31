@@ -2,6 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { AlertEngine, REPEAT_COOLDOWN_MS, expire, isAlert, triggered, type Alert } from './alerts';
 
 describe('triggered', () => {
+  it('fires a cross on touching the level from either side, and not from a price already on it', () => {
+    expect(triggered('crossUp', 100, 99, 100)).toBe(true);
+    expect(triggered('crossDown', 100, 101, 100)).toBe(true);
+    expect(triggered('crossUp', 100, 100, 101)).toBe(false);
+    expect(triggered('crossDown', 100, 100, 99)).toBe(false);
+  });
+
   it('detects crossings in either direction, including touching the level', () => {
     expect(triggered('cross', 100, 99, 100)).toBe(true);
     expect(triggered('cross', 100, 101, 99)).toBe(true);

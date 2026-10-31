@@ -169,11 +169,30 @@ describe('batched recent intraday bars', () => {
       const out = await alpaca().barsMany(['AAPL', 'MSFT', 'NVDA'], '1h', 200);
       const bars = urls.filter((u) => u.pathname.endsWith('/bars'));
       expect(bars).toHaveLength(2);
+      expect(bars.every((u) => u.searchParams.get('adjustment') === 'split')).toBe(true);
       expect(bars.every((u) => u.searchParams.get('symbols') === 'AAPL,MSFT,NVDA' && u.searchParams.get('timeframe') === '1Hour')).toBe(true);
       const span = Date.now() - Date.parse(urls.find((u) => u.searchParams.get('feed') === 'sip')!.searchParams.get('start')!);
       expect(span / 86_400_000).toBeGreaterThan(17);
       expect(span / 86_400_000).toBeLessThan(25);
       expect(Object.keys(out)).toEqual(['AAPL', 'MSFT', 'NVDA']);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe('a chart\u2019s bars', () => {
+  it('asks for split-adjusted prices', async () => {
+    const urls: URL[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      urls.push(new URL(url));
+      return new Response(JSON.stringify({ bars: { AAPL: [{ t: new Date().toISOString(), o: 1, h: 1, l: 1, c: 1, v: 1 }] } }));
+    }));
+    try {
+      await alpaca().bars('AAPL', '1d', undefined, 5);
+      const bars = urls.filter((u) => u.pathname.endsWith('/bars'));
+      expect(bars.length).toBeGreaterThan(0);
+      expect(bars.every((u) => u.searchParams.get('adjustment') === 'split')).toBe(true);
     } finally {
       vi.unstubAllGlobals();
     }

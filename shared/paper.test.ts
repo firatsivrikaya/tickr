@@ -146,6 +146,23 @@ describe('paper trading', () => {
     expect(buyingPower(a, at(100))).toBe(1_000);
   });
 
+  it('books a short’s gain when the price falls and its loss when it rises', () => {
+    const a = newAccount(10_000, 0);
+    placeOrder(a, order({ side: 'sell', qty: 2 }), id(), 0, at(100));
+    onPrice(a, S, 100, 1, id);
+    placeOrder(a, order({ side: 'buy', qty: 1 }), id(), 2, at(90));
+    expect(onPrice(a, S, 90, 3, id).fills[0]).toMatchObject({ realized: 10 });
+    placeOrder(a, order({ side: 'buy', qty: 1 }), id(), 4, at(110));
+    expect(onPrice(a, S, 110, 5, id).fills[0]).toMatchObject({ realized: -10 });
+  });
+
+  it('fills a limit sell at the better market price when it opens past the limit', () => {
+    const a = newAccount(10_000, 0);
+    a.positions.push({ symbol: S, qty: 1, avgPrice: 90 });
+    placeOrder(a, order({ side: 'sell', type: 'limit', qty: 1, price: 100 }), id(), 0, at(95));
+    expect(onPrice(a, S, 105, 1, id).fills[0]).toMatchObject({ price: 105 });
+  });
+
   describe('buying power with orders waiting', () => {
     const at = (price: number) => () => price;
     const place = (a: PaperAccount, order: OrderInput, id: string) => placeOrder(a, order, id, 0, at(100));
