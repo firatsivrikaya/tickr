@@ -30,6 +30,8 @@ import { PortfolioChart, RANGES, rangeStart, type ChartMode, type Range } from '
 
 export interface PortfolioPanelOptions {
   trades(): Trade[];
+  // The same trades in today's shares, for anything counted against today's prices.
+  shares(trades: Trade[]): Trade[];
   save(trades: Trade[]): void;
   symbol(): string;
   chartPrice(): number | undefined;
@@ -304,7 +306,7 @@ export class PortfolioPanel {
   }
 
   private get holdings() {
-    return holdingsOf(this.opts.trades());
+    return holdingsOf(this.opts.shares(this.opts.trades()));
   }
 
   private held(symbol: string, holdings = this.holdings) {
@@ -353,10 +355,11 @@ export class PortfolioPanel {
 
   private render() {
     const trades = this.opts.trades();
-    const holdings = holdingsOf(trades);
+    const shares = this.opts.shares(trades);
+    const holdings = holdingsOf(shares);
     this.watchPrices(holdings);
-    const v = valuate(holdings, (s) => this.quote(s), lotsOf(trades));
-    const realised = [...realisedOf(trades).values()].reduce((n, g) => n + g, 0);
+    const v = valuate(holdings, (s) => this.quote(s), lotsOf(shares));
+    const realised = [...realisedOf(shares).values()].reduce((n, g) => n + g, 0);
     const before = v.value - v.today;
     const summary = this.root.querySelector<HTMLElement>('.pt-account')!;
     summary.hidden = trades.length === 0;
@@ -399,7 +402,7 @@ export class PortfolioPanel {
     list.classList.toggle('empty', holdings.length === 0);
     this.renderTrades(trades);
     this.renderForm();
-    void this.renderHistory(trades);
+    void this.renderHistory(shares);
   }
 
   private ordered<T extends { symbol: string; value: number; gain: number; gainPct: number }>(rows: T[]) {
@@ -484,7 +487,7 @@ export class PortfolioPanel {
 
   private renderTrades(trades: Trade[]) {
     const list = this.root.querySelector<HTMLUListElement>('[data-list=trades]')!;
-    const realised = realisedOf(trades);
+    const realised = realisedOf(this.opts.shares(trades));
     if (this.history && !trades.some((t) => t.symbol === this.history)) {
       this.history = null;
     }
@@ -717,7 +720,7 @@ export class PortfolioPanel {
     const trades = this.opts.trades();
     // While editing, the holding as it stands without that trade, so the preview doesn't count it twice.
     const others = this.editing ? trades.filter((t) => t.id !== this.editing!.id) : trades;
-    const held = this.held(symbol, holdingsOf(others));
+    const held = this.held(symbol, holdingsOf(this.opts.shares(others)));
     const input = this.field('symbol');
     if (document.activeElement !== input) {
       input.value = ticker;
@@ -732,7 +735,9 @@ export class PortfolioPanel {
     }
     const trade = this.entered(symbol);
     const selling = this.side === 'sell';
-    const available = trade ? heldBefore(trades, symbol, trade.time, this.editing?.id) : (held?.qty ?? 0);
+    // In the shares of the day the trade is dated, as it's typed.
+    const shares = trade ? this.opts.shares([{ id: '', symbol, side: this.side, ...trade }])[0].qty / trade.qty : 1;
+    const available = trade ? heldBefore(this.opts.shares(trades), symbol, trade.time, this.editing?.id) / shares : (held?.qty ?? 0);
     const tooMany = !!trade && selling && trade.qty > available;
     setText(this.root.querySelector('.pt-cost')!, this.note(symbol, held, trade, tooMany, available));
     const submit = this.root.querySelector<HTMLButtonElement>('.pt-submit')!;
@@ -788,7 +793,7 @@ export class PortfolioPanel {
     if (this.side === 'sell') {
       // Against the oldest shares held then, as the sale will be booked.
       const others = this.opts.trades().filter((t) => t.id !== this.editing?.id);
-      const gain = realisedOf([...others, { id: '', symbol, side: 'sell', ...trade }]).get('') ?? 0;
+      const gain = realisedOf(this.opts.shares([...others, { id: '', symbol, side: 'sell', ...trade }])).get('') ?? 0;
       return `Proceeds ${money(trade.qty * trade.price - (trade.fee ?? 0))} · ${signedMoney(gain)} realised`;
     }
     const after = holdingsOf([

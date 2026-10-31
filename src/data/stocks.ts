@@ -17,6 +17,7 @@ import {
   type MarketExtras,
   type Interval,
   type NewsStory,
+  type Split,
   type Ticker,
   type TradingSession,
 } from './types';
@@ -282,6 +283,17 @@ export class StocksFeed implements DataFeed, MarketExtras {
       get<WireActions>(`${this.base}/actions?symbol=${ticker}`),
     ]);
     return marketEvents(fundamentals, actions);
+  }
+
+  async fetchSplits(symbols: string[]) {
+    const tickers = new Map(symbols.map((s) => [tickerOf(s), s]));
+    const res = await fetch(`${this.base}/splits?symbols=${encodeURIComponent([...tickers.keys()].join(','))}`);
+    const found = await json<Record<string, WireActions['splits']>>(res);
+    const out: Record<string, Split[]> = {};
+    for (const [ticker, splits] of Object.entries(found)) {
+      out[tickers.get(ticker) ?? ticker] = splits.map((s) => ({ date: s.d, ratio: s.to / s.from }));
+    }
+    return out;
   }
 
   async searchSymbols(query: string): Promise<SymbolInfo[]> {

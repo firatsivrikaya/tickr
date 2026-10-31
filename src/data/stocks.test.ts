@@ -5,6 +5,25 @@ afterEach(() => vi.unstubAllGlobals());
 
 const bar = (c: number) => ({ t: 1, o: 1, h: 1, l: 1, c, v: 1 });
 
+describe('splits', () => {
+  it('turns Alpaca\u2019s rates into the shares each one became, under the symbols asked for', async () => {
+    const fetch = vi.fn(async () =>
+      Response.json({
+        NVDA: [{ d: '2021-07-20', from: 1, to: 4 }, { d: '2024-06-10', from: 1, to: 10 }],
+        GE: [{ d: '2021-08-02', from: 8, to: 1 }],
+      }),
+    );
+    vi.stubGlobal('fetch', fetch);
+    const feed = new StocksFeed();
+    expect(await feed.fetchSplits(['NASDAQ:NVDA', 'NYSE:GE'])).toEqual({
+      'NASDAQ:NVDA': [{ date: '2021-07-20', ratio: 4 }, { date: '2024-06-10', ratio: 10 }],
+      'NYSE:GE': [{ date: '2021-08-02', ratio: 0.125 }],
+    });
+    expect(String(fetch.mock.calls[0][0 as never])).toContain('/splits?symbols=NVDA%2CGE');
+    vi.unstubAllGlobals();
+  });
+});
+
 describe('background daily bars', () => {
   it('asks for stocks requested together in one call', async () => {
     const fetch = vi.fn(async (_url: string) => new Response(JSON.stringify({ AAPL: [bar(1)], MSFT: [bar(2)] })));

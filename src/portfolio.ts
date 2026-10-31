@@ -1,12 +1,14 @@
 import { newYorkDayStart } from './data/sessions';
 import type { Candle } from './data/types';
 import type { TradeMark } from './chart/Chart';
+import type { Split } from './data/types';
 import { isTrade, TRADES_KEY, type Trade } from '../shared/trades';
 import { read, write } from './storage';
 import { money, qtyText, signedMoney } from './ui/money';
 
 // `cost` is the average cost per unit.
 export type { Trade };
+export type Splits = ReadonlyMap<string, Split[]>;
 
 export interface Holding {
   symbol: string;
@@ -142,8 +144,9 @@ export const realisedOf = (trades: Trade[]) => replay(trades).realised;
 // Oldest first.
 export const lotsOf = (trades: Trade[]) => replay(trades).lots;
 
-export function tradeMarks(trades: Trade[], symbol: string): TradeMark[] {
-  const realised = realisedOf(trades);
+// `shares` are the same trades in today's shares, which is what their gains are counted in.
+export function tradeMarks(trades: Trade[], symbol: string, shares = trades): TradeMark[] {
+  const realised = realisedOf(shares);
   return trades
     .filter((t) => t.symbol === symbol)
     .sort(byTime)
@@ -158,6 +161,16 @@ export function tradeMarks(trades: Trade[], symbol: string): TradeMark[] {
       const pct = cost > 0 ? ` (${gain >= 0 ? '+' : '−'}${Math.abs((gain / cost) * 100).toFixed(1)}%)` : '';
       return { time: t.time, side: t.side, lines: [head, `${money(t.price)} · gain ${signedMoney(gain)}${pct}`] };
     });
+}
+
+// Prices are charted in today's shares, so a trade from before a split is counted as the shares it became, at the same
+// total cost. What was recorded stays as it was.
+export function inTodaysShares(trades: Trade[], splits: Splits): Trade[] {
+  return trades.map((t) => {
+    const day = new Date(t.time).toISOString().slice(0, 10);
+    const ratio = (splits.get(t.symbol) ?? []).reduce((n, s) => (day < s.date ? n * s.ratio : n), 1);
+    return ratio === 1 ? t : { ...t, qty: t.qty * ratio, price: t.price / ratio };
+  });
 }
 
 export const feesOf = (trades: Trade[]) => trades.reduce((n, t) => n + (t.fee ?? 0), 0);

@@ -31,7 +31,7 @@ import type { ScreenerMarket } from './data/screener';
 import { INDICES, indexEtf, indexInfo, indexSymbol } from './data/indices';
 import { ScriptLibrary, scriptIndicatorId, type UserScript } from './scripts';
 import { hashScript } from '../shared/scripts';
-import type { Ticker } from './data/types';
+import type { Split, Ticker } from './data/types';
 import { extendedQuote, marketState } from './data/marketHours';
 import { intervalLabel, intervalMs, intervalName, parseInterval, type Interval } from './data/intervals';
 import { INDEX_EXCHANGE, isPerpetual, parseSymbol, qualify, symbolId } from './data/symbols';
@@ -48,7 +48,8 @@ import {
 import { LAYOUTS, layoutIcon } from './layouts';
 import type { Pane, PaneHost } from './pane';
 import { PaneGrid } from './paneGrid';
-import { holdingsOf, tradeMarks } from './portfolio';
+import { holdingsOf, inTodaysShares, tradeMarks, type Splits } from './portfolio';
+import type { Trade } from '../shared/trades';
 import { TradeBook } from './tradeBook';
 import { onWriteFailed, read, write } from './storage';
 import {
@@ -184,7 +185,7 @@ const host: PaneHost = {
   },
   onLoaded: (pane) => {
     pane.chart.setTradeLines(tradeLines(pane.symbol));
-    pane.chart.setTradeMarks(settings.tradeMarks ? tradeMarks(trades, pane.symbol) : []);
+    pane.chart.setTradeMarks(settings.tradeMarks ? tradeMarks(trades, pane.symbol, shares(trades)) : []);
     scheduleSaveCharts();
     if (pane !== active()) {
       return;
@@ -1832,19 +1833,40 @@ const paperPanel = lazy(async () => {
   });
 }, loadFailed);
 
+const SPLITS_KEY = 'tickr-portfolio-splits';
 const tradeBook = new TradeBook(() => {
   trades = tradeBook.trades;
-  holdings = holdingsOf(trades);
-  syncTradeLines();
-  portfolioPanel.current?.update();
+  showTrades();
+  void loadSplits();
 });
 let trades = tradeBook.trades;
-let holdings = holdingsOf(trades);
+let splits: Splits = new Map(Object.entries(read<Record<string, Split[]>>(SPLITS_KEY) ?? {}));
+const shares = (list: Trade[]) => inTodaysShares(list, splits);
+let holdings = holdingsOf(shares(trades));
+
+function showTrades() {
+  holdings = holdingsOf(shares(trades));
+  syncTradeLines();
+  portfolioPanel.current?.update();
+}
+
+// Kept in the browser, so a chart paints right before the server has answered.
+async function loadSplits() {
+  const symbols = [...new Set(trades.map((t) => t.symbol))];
+  const found = await feed.fetchSplits(symbols).catch(() => ({}));
+  const next = new Map([...splits, ...Object.entries(found)]);
+  if (JSON.stringify([...next]) !== JSON.stringify([...splits])) {
+    splits = next;
+    write(SPLITS_KEY, Object.fromEntries(next));
+    showTrades();
+  }
+}
 
 const portfolioPanel = lazy(async () => {
   const { PortfolioPanel } = await import('./ui/portfolioPanel');
   return new PortfolioPanel($('#portfolio'), {
     trades: () => trades,
+    shares,
     save: (next) => void tradeBook.save(next),
     symbol: () => active().symbol,
     chartPrice: () => active().chart.lastCandle()?.close,
@@ -1921,7 +1943,7 @@ function tradeLines(symbol: string): TradeLine[] {
 function syncTradeLines() {
   for (const p of grid.panes) {
     p.chart.setTradeLines(tradeLines(p.symbol));
-    p.chart.setTradeMarks(settings.tradeMarks ? tradeMarks(trades, p.symbol) : []);
+    p.chart.setTradeMarks(settings.tradeMarks ? tradeMarks(trades, p.symbol, shares(trades)) : []);
   }
 }
 
@@ -2331,6 +2353,7 @@ setDrawingsVisible(!settings.drawingsHidden);
 const alertsStarted = alerts.start();
 const paperStarted = paperClient.start();
 const tradesStarted = tradeBook.start();
+void loadSplits();
 // Registered up front, not only for push, so the browser offers to install tickr as an app.
 void navigator.serviceWorker?.register('/sw.js').catch(() => {});
 if (grid.panes.some((p) => usesScripts(p.settings.indicators))) {

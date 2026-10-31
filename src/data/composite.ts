@@ -96,6 +96,11 @@ export class CompositeFeed implements AppFeed {
     return this.extrasFor(symbol).fetchEvents?.(symbol) ?? Promise.resolve([]);
   }
 
+  async fetchSplits(symbols: string[]) {
+    const stocks = symbols.filter((s) => parseSymbol(s).market === 'us');
+    return stocks.length ? ((await this.extras.us?.fetchSplits?.(stocks)) ?? {}) : {};
+  }
+
   footprint(symbol: string, interval: Interval, since: number, onChange: (f: Footprint) => void, onState?: (s: ConnectionState) => void) {
     return this.extrasFor(symbol).footprint?.(symbol, interval, since, onChange, onState) ?? null;
   }

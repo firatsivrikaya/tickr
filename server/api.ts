@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { TICKER_PATTERN, type StockStatus } from '../shared/stocks.ts';
+import { TICKER_PATTERN, type StockStatus, type WireActions } from '../shared/stocks.ts';
 import { MAX_BATCH_SYMBOLS, type AlpacaClient } from './alpaca.ts';
 import type { StockConfig } from './config.ts';
 import { HttpError, openEventStream, sendError, sendJson, type Handler } from './http.ts';
@@ -62,6 +62,17 @@ export function createStocksApi(config: StockConfig | null, client: AlpacaClient
           throw new HttpError(400, 'Invalid symbol');
         }
         return sendJson(res, 200, await client.news(symbol));
+      }
+      if (route === 'splits') {
+        const wanted = tickers(url, 'symbols');
+        const found = await Promise.allSettled(wanted.map((t) => client.actions(t)));
+        const out: Record<string, WireActions['splits']> = {};
+        found.forEach((r, i) => {
+          if (r.status === 'fulfilled') {
+            out[wanted[i]] = r.value.splits;
+          }
+        });
+        return sendJson(res, 200, out);
       }
       if (route === 'actions') {
         const [ticker] = tickers(url, 'symbol');

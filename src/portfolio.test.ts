@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Candle } from './data/types';
-import { feesOf, heldBefore, history, holdingsOf, loadTrades, lotsOf, putTrade, realisedOf, removeTrade, tradeMarks, valuate, type Trade } from './portfolio';
+import { feesOf, heldBefore, history, holdingsOf, inTodaysShares, loadTrades, lotsOf, putTrade, realisedOf, removeTrade, tradeMarks, valuate, type Trade } from './portfolio';
 
 const DAY = 86_400_000;
 const D0 = Date.UTC(2026, 9, 1);
@@ -135,5 +135,40 @@ describe('portfolio', () => {
     expect(marks[0].lines[1]).toBe('$100.00');
     expect(marks[1].lines[1]).toBe('$150.00 · gain +$200.00 (+50.0%)');
     expect(marks[2].lines[1]).toBe('$90.00 · gain −$20.00 (−10.0%)');
+  });
+
+  describe('splits', () => {
+    const at = (date: string) => Date.parse(`${date}T12:00:00Z`);
+    const buy = (id: string, qty: number, price: number, date: string): Trade => ({ id, symbol: 'NASDAQ:AAPL', side: 'buy', qty, price, time: at(date) });
+    const sell = (id: string, qty: number, price: number, date: string): Trade => ({ ...buy(id, qty, price, date), side: 'sell' });
+    const fourForOne = new Map([['NASDAQ:AAPL', [{ date: '2020-08-31', ratio: 4 }]]]);
+
+    it('states a holding from before a split in today’s shares, at the same total cost', () => {
+      expect(holdingsOf(inTodaysShares([buy('a', 10, 1000, '2020-01-02')], fourForOne))).toEqual([{ symbol: 'NASDAQ:AAPL', qty: 40, cost: 250 }]);
+    });
+
+    it('leaves trades on or after the split, and other symbols, as recorded', () => {
+      const trades = [buy('a', 1, 200, '2020-08-31'), buy('b', 1, 200, '2021-01-04'), { ...buy('c', 1, 200, '2020-01-02'), symbol: 'NASDAQ:MSFT' }];
+      expect(inTodaysShares(trades, fourForOne)).toEqual(trades);
+    });
+
+    it('books a sale after a split against the shares it became', () => {
+      const trades = [buy('a', 10, 1000, '2020-01-02'), sell('s', 8, 300, '2020-09-15')];
+      const adjusted = inTodaysShares(trades, fourForOne);
+      expect(realisedOf(adjusted).get('s')).toBeCloseTo(400);
+      expect(holdingsOf(adjusted)).toEqual([{ symbol: 'NASDAQ:AAPL', qty: 32, cost: 250 }]);
+    });
+
+    it('applies a reverse split and several splits in turn', () => {
+      const splits = new Map([['NASDAQ:AAPL', [{ date: '2019-01-02', ratio: 2 }, { date: '2021-01-04', ratio: 0.1 }]]]);
+      expect(inTodaysShares([buy('a', 100, 10, '2018-06-01')], splits)[0]).toMatchObject({ qty: 20, price: 50 });
+    });
+
+    it('keeps the recorded numbers in a mark, and the gain from today’s shares', () => {
+      const trades = [buy('a', 10, 1000, '2020-01-02'), sell('s', 8, 300, '2020-09-15')];
+      const [, sold] = tradeMarks(trades, 'NASDAQ:AAPL', inTodaysShares(trades, fourForOne));
+      expect(sold.lines[0]).toMatch(/^Sold 8 · /);
+      expect(sold.lines[1]).toBe('$300.00 · gain +$400.00 (+20.0%)');
+    });
   });
 });

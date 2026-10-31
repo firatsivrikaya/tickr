@@ -87,6 +87,12 @@ export interface DerivativePoint {
   value: number;
 }
 
+// `ratio` is the shares each one became: 4 for a 4-for-1 split, 0.1 for a 1-for-10 reverse split.
+export interface Split {
+  date: string;
+  ratio: number;
+}
+
 // Earnings, dividends and splits, marked along the bottom of a chart; `lines` describe it on hover.
 export interface MarketEvent {
   time: number;
@@ -184,6 +190,8 @@ export interface MarketExtras {
   fetchNews?(symbol: string): Promise<NewsStory[]>;
   // The company events a symbol has had, oldest first; empty for markets without them.
   fetchEvents?(symbol: string): Promise<MarketEvent[]>;
+  // By symbol, for those that could be looked up.
+  fetchSplits?(symbols: string[]): Promise<Record<string, Split[]>>;
   // Points in [from, to], oldest first; empty when the symbol has no such data.
   fetchDerivatives?(
     symbol: string,
