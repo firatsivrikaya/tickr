@@ -821,8 +821,11 @@ function finishRestore() {
   if (!pending) {
     return;
   }
-  if (pending.alerts) {
-    alerts.restore(pending.alerts);
+  const alertsMissed = pending.alerts !== undefined && !alerts.restore(pending.alerts);
+  const paperMissed = pending.paper !== undefined && !paperClient.available;
+  if (alertsMissed || paperMissed) {
+    const missed = [alertsMissed && 'alerts', paperMissed && 'paper trading'].filter(Boolean).join(' and ');
+    toast(`Couldn’t restore your ${missed}`, 'tickr’s server couldn’t be reached. Restore the backup again once it’s back.');
   }
   if (pending.paper && paperClient.available) {
     void paperClient.restore(pending.paper).catch((e: unknown) => toast('Couldn’t restore paper trading', e instanceof Error ? e.message : String(e)));

@@ -109,10 +109,13 @@ export class AlertCenter {
     return this.sync.start();
   }
 
+  // Whether the server took them.
   restore(alerts: Alert[]) {
-    if (this.sync.mode === 'server') {
-      this.sync.set(alerts);
+    if (this.sync.mode !== 'server') {
+      return false;
     }
+    this.sync.set(alerts);
+    return true;
   }
 
   showPanel() {
