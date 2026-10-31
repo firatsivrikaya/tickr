@@ -217,6 +217,20 @@ function dayChange(h: Holding, q: Quote | undefined, lots: Lot[] | undefined, no
   return lots.reduce((n, l) => n + l.qty * (l.time >= start ? q.price! - l.price : q.change!), 0);
 }
 
+// What a holding made since `start`: shares it held then from `startPrice`, newer ones from what they cost.
+export function changeSince(lots: Lot[], price: number, start: number, startPrice: number) {
+  return lots.reduce((n, l) => n + l.qty * (price - (l.time >= start ? l.price : startPrice)), 0);
+}
+
+export function closeBefore(bars: Candle[], time: number) {
+  for (let i = bars.length - 1; i >= 0; i--) {
+    if (bars[i].time <= time) {
+      return bars[i].close;
+    }
+  }
+  return undefined;
+}
+
 // Holdings without a price yet count at cost, so totals don't jump while prices arrive.
 export function valuate(
   holdings: Holding[],

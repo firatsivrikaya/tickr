@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Candle } from './data/types';
-import { feesOf, heldBefore, history, holdingsOf, inTodaysShares, ledgerProblem, loadTrades, lotsOf, putTrade, realisedOf, removeTrade, tradeMarks, valuate, type Trade } from './portfolio';
+import { changeSince, closeBefore, feesOf, heldBefore, history, holdingsOf, inTodaysShares, ledgerProblem, loadTrades, lotsOf, putTrade, realisedOf, removeTrade, tradeMarks, valuate, type Trade } from './portfolio';
 
 const DAY = 86_400_000;
 const D0 = Date.UTC(2026, 9, 1);
@@ -143,6 +143,20 @@ describe('portfolio', () => {
     const points = history(trades, closes, D0 + 2 * DAY, DAY, -Infinity, new Map([['NASDAQ:AAA', 125]]));
     expect(points[1].value).toBe(1100);
     expect(points.at(-1)!.value).toBe(1250);
+  });
+
+  describe('change over a period', () => {
+    const lots = [{ qty: 10, price: 100, time: D0 }, { qty: 5, price: 120, time: D0 + 9 * DAY }];
+    const closes = [100, 110, 115].map((close, i): Candle => ({ time: D0 + i * 4 * DAY, open: close, high: close, low: close, close, volume: 1 }));
+
+    it('counts shares held from the start against that close, and newer ones from their price', () => {
+      expect(changeSince(lots, 130, D0 + 7 * DAY, 110)).toBe(10 * 20 + 5 * 10);
+    });
+
+    it('takes the close on or before a moment', () => {
+      expect(closeBefore(closes, D0 + 5 * DAY)).toBe(110);
+      expect(closeBefore(closes, D0 - DAY)).toBeUndefined();
+    });
   });
 
   describe('splits', () => {

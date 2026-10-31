@@ -6,6 +6,8 @@ import type { Candle, Ticker } from '../data/types';
 import {
   heldBefore,
   history,
+  changeSince,
+  closeBefore,
   holdingsOf,
   ledgerProblem,
   newTradeId,
@@ -19,6 +21,7 @@ import {
   type HistoryPoint,
   type Holding,
   type Quote,
+  type HoldingValue,
   type Trade,
 } from '../portfolio';
 import { read, write } from '../storage';
@@ -46,6 +49,16 @@ export interface PortfolioPanelOptions {
 const price = (v: number) => formatPrice(v, pricePrecision(v));
 const percent = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}%`;
 const CONFIRM_MS = 4000;
+const GAIN_VIEW_KEY = 'tickr:portfolio:gain-view';
+const WEEK_MS = 7 * 86_400_000;
+// What the holdings list shows under each value; a tap moves to the next.
+const GAIN_VIEWS = [
+  { key: 'all', label: 'All', title: 'Gain since you bought' },
+  { key: 'day', label: 'Day', title: 'Change over the latest session' },
+  { key: 'week', label: 'Week', title: 'Change over the last 7 days' },
+  { key: 'qty', label: 'Qty', title: 'How many you hold, at what price' },
+] as const;
+type GainView = (typeof GAIN_VIEWS)[number]['key'];
 const RANGE_KEY = 'tickr:portfolio:range';
 const HISTORY_KEY = 'tickr:portfolio:history';
 const PERIOD_KEY = 'tickr:portfolio:period';
@@ -108,6 +121,7 @@ export class PortfolioPanel {
   private readonly opts: PortfolioPanelOptions;
   private readonly quotes = new Map<string, Quote>();
   private readonly closes = new Map<string, { at: number; days: number; bars: Candle[] }>();
+  private gainView: GainView = GAIN_VIEWS.find((v) => v.key === read<string>(GAIN_VIEW_KEY))?.key ?? 'all';
   private readonly intraday = new Map<string, { at: number; bars: Candle[] }>();
   // Requests on their way, by interval and symbol. The panel redraws on every live price, and asking again each time
   // buried a server near its upstream limit in copies of requests that hadn't come back yet.
@@ -173,7 +187,7 @@ export class PortfolioPanel {
         </div>
         <div class="pf-legend"></div>
       </section>
-      ${section('holdings', 'Holdings', '<ul class="pt-list" data-list="holdings"></ul>', '<button type="button" class="btn pf-all" data-act="sort" aria-haspopup="menu"></button>')}
+      ${section('holdings', 'Holdings', '<ul class="pt-list" data-list="holdings"></ul>', '<span class="pf-gain-total"></span><button type="button" class="btn pf-all" data-act="gain-view"></button><button type="button" class="btn pf-all" data-act="sort" aria-haspopup="menu"></button>')}
       ${section('form', 'Record a trade', `<form class="pt-ticket" novalidate>
         <div class="pt-head">
           <div class="pf-symbol">
@@ -386,6 +400,8 @@ export class PortfolioPanel {
       ? 'Holdings in the order you dragged them into'
       : `Holdings ordered by ${sortLabel.toLowerCase()}, ${this.sort.dir === 1 ? 'lowest' : 'highest'} first. Drag one to order them yourself.`;
     sortButton.hidden = holdings.length < 2;
+    const figures = new Map(v.rows.map((r) => [r.symbol, this.gainOf(r, shares)]));
+    this.renderGainView(v.rows, figures);
     if (!this.dragged) {
       setHtml(
         list,
@@ -396,7 +412,7 @@ export class PortfolioPanel {
               `<span class="pt-main"><strong>${escapeHtml(tickerOf(r.symbol))}</strong>` +
               `<small>${qtyText(r.qty)} @ ${price(r.cost)} · ${r.share.toFixed(1)}%</small></span>` +
               `<span class="pf-value"><span>${money(r.value)}</span>` +
-              `<small class="${tone(r.gain)}">${signedMoney(r.gain)} · ${percent(r.gainPct)}</small></span></li>`,
+              `${this.gainCell(figures.get(r.symbol), r)}</span></li>`,
           )
           .join(''),
       );
@@ -625,6 +641,47 @@ export class PortfolioPanel {
       this.requests.set(key, pending);
     }
     return pending;
+  }
+
+  // A holding's figure in the chosen view: null for the quantity view, undefined while its closes are on their way.
+  private gainOf(r: HoldingValue, shares: Trade[]) {
+    if (this.gainView === 'all') {
+      return r.gain;
+    }
+    if (this.gainView === 'day') {
+      return r.today;
+    }
+    if (this.gainView === 'qty') {
+      return null;
+    }
+    const start = Date.now() - WEEK_MS;
+    const base = closeBefore(this.closes.get(r.symbol)?.bars ?? [], start);
+    const lots = lotsOf(shares).get(r.symbol);
+    return base === undefined || !lots ? undefined : changeSince(lots, r.price, start, base);
+  }
+
+  private gainCell(figure: number | null | undefined, r: HoldingValue) {
+    if (figure === null) {
+      return `<small>${qtyText(r.qty)} × ${price(r.price)}</small>`;
+    }
+    if (figure === undefined) {
+      return '<small>—</small>';
+    }
+    const before = r.value - figure;
+    return `<small class="${tone(figure)}">${signedMoney(figure)} · ${percent(before > 0 ? (figure / before) * 100 : 0)}</small>`;
+  }
+
+  private renderGainView(rows: HoldingValue[], figures: Map<string, number | null | undefined>) {
+    const view = GAIN_VIEWS.find((v) => v.key === this.gainView)!;
+    const button = this.root.querySelector<HTMLElement>('[data-act=gain-view]')!;
+    setText(button, `${view.label} ◂▸`);
+    button.title = `${view.title}. Tap for the next view.`;
+    button.hidden = rows.length === 0;
+    const known = [...figures.values()].filter((f): f is number => typeof f === 'number');
+    const total = this.root.querySelector<HTMLElement>('.pf-gain-total')!;
+    const value = known.reduce((n, f) => n + f, 0);
+    setText(total, known.length ? signedMoney(value) : '');
+    total.className = `pf-gain-total ${known.length ? tone(value) : ''}`;
   }
 
   private sessionLabel(holdings: Holding[]) {
@@ -973,6 +1030,11 @@ export class PortfolioPanel {
     this.cancelConfirm();
     if (act === 'expand') {
       this.setFull(!this.full);
+    } else if (act === 'gain-view') {
+      const at = GAIN_VIEWS.findIndex((v) => v.key === this.gainView);
+      this.gainView = GAIN_VIEWS[(at + 1) % GAIN_VIEWS.length].key;
+      write(GAIN_VIEW_KEY, this.gainView);
+      this.update();
     } else if (act === 'sort') {
       this.openSort(target.closest<HTMLElement>('[data-act]')!);
     } else if (act === 'all-trades') {
