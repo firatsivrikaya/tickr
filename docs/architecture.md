@@ -6,8 +6,8 @@ decisions behind them, then each subsystem in detail. The rules every change fol
 
 ## System context
 
-A self-hosted, single-user charting app for crypto, US stocks, and index, commodity and forex trackers. About 43k
-lines of TypeScript (plus ~1,070 tests), zero runtime dependencies, three parts:
+A self-hosted, single-user charting app for crypto, US stocks, and index, commodity and forex trackers. About 52k
+lines of TypeScript and a large test suite, zero runtime dependencies, three parts:
 
 - **Browser app** (`src/`): the chart engine on Canvas 2D, streaming indicators, a Pine-compatible compiler and
   runtime, the data feeds, the UI. No framework.
@@ -272,7 +272,7 @@ Enforced by measurement; a change that breaks one isn't done.
 - **Loading many symbols:** one request, with upstream pages fetched in parallel. Measured: the portfolio chart's daily
   bars for 37 stocks went from 3.7 s (a request per stock, ~110 Alpaca calls) to ~0.4 s (one request, 5 parallel
   calls), and reopening paints the last chart from `localStorage` at once.
-- **Startup JS:** 130 KB gzipped; `npm run size` fails past 150 KB. The Pine engine, drawing tools, heatmap and panels
+- **Startup JS:** about 147 KB gzipped; `npm run size` fails past 150 KB. The Pine engine, drawing tools, heatmap and panels
   are separate chunks.
 
 ## Known limitations and risks
@@ -552,7 +552,7 @@ asks for a fresh download instead. Publishing goes through a draft, so a release
 | Command | What it runs |
 |---|---|
 | `npm run dev` | Vite with the API plugin |
-| `npm test` | Vitest: ~1,070 tests over the engine, data, indicators, Pine, server and UI logic |
+| `npm test` | Vitest: the engine (`src/chart/testkit.ts` runs the real chart on a fake browser), data, indicators, Pine, server and UI logic |
 | `npm run typecheck` | `tsc` for the app, then for `server/` |
 | `npm run build` | Typecheck, then `vite build` |
 | `npm run size` | Startup JS gzipped, failing past 150 KB |

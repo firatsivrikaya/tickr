@@ -1,7 +1,7 @@
 # Limits
 
-tickr sets no caps of its own on watchlists, indicators, panes, drawings, alerts or loaded history. The limits below
-come from the free data sources it uses, from the device, or from a deliberate engineering trade-off; each says why.
+tickr sets no caps of its own on watchlists, indicators, indicator panes, drawings, alerts or loaded history. The limits
+below come from the free data sources it uses, from the device, or from a deliberate engineering trade-off; each says why.
 Checked against the live sources on 2026-10-23.
 
 ## How far back charts go
@@ -66,7 +66,9 @@ than fail. They're the reason some things load in the background:
   the server running and a secure (HTTPS) address; on an iPhone, tickr must also be added to the Home Screen, as iOS
   only allows web push for installed apps.
 - **Renko and range bars:** a fixed box that would build more than 50,000 bars is passed over for the automatic one, since every box a price moves through is a bar and that many wouldn't fit in memory on a phone.
-- **Paper trading:** keeps the last 500 fills.
+- **Screen:** up to 16 charts in a layout, and 50 tiles on the heatmap, which is as many as stay readable.
+- **Formulas:** up to 6 symbols, each a live feed to keep open.
+- **Paper trading:** keeps the last 500 fills and up to 500 open orders, since every order is checked on every tick.
 - **Settings sync:** a setting changed on two devices at once merges field by field, indicators by their id, so
   both changes are kept. Only when both changed the very same field (one line's colour to two different colours) does
   the device saving last win. Drawings with images over 256 KB per symbol aren't merged; the last save wins there. A

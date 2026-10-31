@@ -34,12 +34,12 @@ Agreed next steps, in order. Tick them off here as they land.
   - [-] `pane.ts` overlay streams: dropped. Only three share a key-and-stop pair, each clearing and restarting
     differently, so a helper would move code rather than remove it.
   - [-] Pane events instead of the callback relay: dropped. The relay is ~20 explicit, typed lines.
-  - [x] Split `main.ts` (2.7k lines) and `Chart.ts` (4.3k). `main.ts` is at 2.1k: the drawing rail
+  - [x] Split `main.ts` (2.7k lines) and `Chart.ts` (4.3k). `main.ts` came down to 2.1k (2.4k by 2026-10-31): the drawing rail
     (`ui/drawingTools.ts`), sidebar (`ui/sidebar.ts`), chart grid (`paneGrid.ts`) and alerts (`alertCenter.ts`) are
-    out. `Chart.ts` is at 3.7k: indicator plots (`studyRender.ts`) are out, same pixels and frame time. What stays is
+    out. `Chart.ts` came down to 3.7k (4.3k by 2026-10-31): indicator plots (`studyRender.ts`) are out, same pixels and frame time. What stays is
     wiring: the context menus tie ~25 features together, and the drawing list and undo are reached through a dozen
     public chart methods, so moving either would add indirection rather than remove code.
-  - [x] `localStorage` only through `read`/`write` (`storage.ts`).
+  - [-] `localStorage` only through `read`/`write` (`storage.ts`): true of single values. Backup and settings sync work on the whole store, so they take it directly; a browser that blocks storage outright still stops `main.ts` at the sync's start.
   - [-] Server imports from `src/` into `shared/`: dropped. The server runs the browser's data, indicator, Pine and
     alert code on purpose, and its typecheck (no DOM types) keeps that code DOM-free.
   - [x] Exports used only in their own file: values made private, and two unused helpers removed. Option and shape
