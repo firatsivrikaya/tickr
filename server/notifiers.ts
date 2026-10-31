@@ -146,7 +146,7 @@ export class Notifiers {
   private channels: Channel[];
 
   constructor(dataDir: string, publicUrl: string | null = null, send: typeof fetch = fetch, delays = RETRY_DELAYS_MS) {
-    this.file = new JsonFile(join(dataDir, 'notifiers.json'));
+    this.file = new JsonFile(join(dataDir, 'notifiers.json'), { secret: true });
     this.channels = this.file.read([]).filter((c) => c && typeof c.id === 'string');
     this.publicUrl = publicUrl?.replace(/\/$/, '') ?? null;
     this.send = send;

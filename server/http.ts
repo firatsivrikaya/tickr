@@ -22,15 +22,20 @@ export const hostOf = (value: string) => {
 const privateName = (host: string) =>
   !host.includes('.') || /^[\d.]+$/.test(host) || host.includes(':') || host.endsWith('.localhost') || host.endsWith('.ts.net');
 
+const originHost = (origin: string) => {
+  try {
+    return new URL(origin).host;
+  } catch {
+    return '';
+  }
+};
+
 // Any web page can send a form or a plain-text fetch here without asking, and a site whose domain is pointed at this
-// machine can read the answers. Browsers name that page in Origin and that domain in Host, and neither is a name
-// only this machine or its tailnet uses.
+// machine can read the answers. Browsers name that page in Origin and that domain in Host. tickr's own pages come from
+// the address they're served on, so Origin must be that address, and Host a name only this machine or its tailnet uses.
 export function isTrustedRequest(req: IncomingMessage) {
-  const origin = req.headers.origin;
-  return (
-    privateName(hostOf(req.headers.host ?? '')) &&
-    (origin === undefined || (origin !== 'null' && privateName(hostOf(origin))))
-  );
+  const { origin, host = '' } = req.headers;
+  return privateName(hostOf(host)) && (origin === undefined || originHost(origin) === host.toLowerCase());
 }
 
 export function sendJson(res: ServerResponse, status: number, body: unknown) {

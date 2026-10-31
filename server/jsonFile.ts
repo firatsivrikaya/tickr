@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync } from 'node:fs';
 import { open, rename } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
@@ -20,10 +20,16 @@ async function syncDir(dir: string) {
 
 export class JsonFile<T> {
   private readonly path: string;
+  private readonly mode: number | undefined;
   private chain: Promise<void> = Promise.resolve();
 
-  constructor(path: string) {
+  // `secret` files hold keys or tokens, so only their owner can read them.
+  constructor(path: string, { secret = false } = {}) {
     this.path = path;
+    this.mode = secret ? 0o600 : undefined;
+    if (secret && existsSync(path)) {
+      chmodSync(path, 0o600);
+    }
   }
 
   read(fallback: T): T {
@@ -63,7 +69,7 @@ export class JsonFile<T> {
         const dir = dirname(this.path);
         mkdirSync(dir, { recursive: true });
         const tmp = `${this.path}.${process.pid}.tmp`;
-        const file = await open(tmp, 'w');
+        const file = await open(tmp, 'w', this.mode);
         try {
           await file.writeFile(data);
           await file.sync();

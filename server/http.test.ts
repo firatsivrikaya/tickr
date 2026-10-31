@@ -21,6 +21,9 @@ describe('isTrustedRequest', () => {
     ['a sandboxed page', '127.0.0.1:8787', 'null'],
     ['a domain pointed at this machine', 'evil.com:8787', undefined],
     ['a domain pointed at this machine, from its own page', 'evil.com:8787', 'http://evil.com:8787'],
+    ['a page on a public address', '127.0.0.1:8787', 'http://203.0.113.5'],
+    ['another tailnet\u2019s page', 'box.tail1234.ts.net', 'https://evil.tail9999.ts.net'],
+    ['another app on this machine', '127.0.0.1:8787', 'http://127.0.0.1:8790'],
   ])('refuses %s', (_, host, origin) => {
     expect(isTrustedRequest(request(host, origin))).toBe(false);
   });

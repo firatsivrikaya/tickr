@@ -221,7 +221,7 @@ export class PaperPanel {
         return (
           `<li data-symbol="${escapeHtml(o.symbol)}"><span class="pt-main"><strong>${escapeHtml(tickerOf(o.symbol))}</strong>` +
           `<small class="${(o.reduceOnly ? o.type === 'limit' : o.side === 'buy') ? 'up' : 'down'}">${kind} ${qtyText(o.qty)}${o.price !== undefined ? ` @ ${price(o.price)}` : ''}${trail}</small></span>` +
-          `<button type="button" class="btn" data-cancel="${o.id}">Cancel</button></li>`
+          `<button type="button" class="btn" data-cancel="${escapeHtml(o.id)}">Cancel</button></li>`
         );
       })
       .join('');

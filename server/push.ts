@@ -70,7 +70,7 @@ export class PushService {
   private readonly keysSaved: Promise<void>;
 
   constructor(dataDir: string, subject = 'mailto:tickr@example.com', send: typeof fetch = fetch) {
-    const keyFile = new JsonFile<Vapid | null>(join(dataDir, 'vapid.json'));
+    const keyFile = new JsonFile<Vapid | null>(join(dataDir, 'vapid.json'), { secret: true });
     const stored = keyFile.read(null);
     this.vapid = stored ?? generateVapid();
     this.keysSaved = stored ? Promise.resolve() : keyFile.write(this.vapid);

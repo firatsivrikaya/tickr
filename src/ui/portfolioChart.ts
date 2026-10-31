@@ -4,6 +4,7 @@ import { tickerOf } from '../data/symbols';
 import type { Flow, HistoryPoint } from '../portfolio';
 import { showContextMenu } from './contextMenu';
 import { setHtml } from './dom';
+import { escapeHtml } from './html';
 import { money, signedMoney, tone } from './money';
 
 export type Range = '1D' | '1W' | '1M' | '3M' | 'YTD' | '1Y' | 'All' | 'Custom';
@@ -147,7 +148,7 @@ function flowsText(flows: Flow[]) {
     const total = these.reduce((n, f) => n + f.amount, 0);
     const names = [...new Set(these.map((f) => tickerOf(f.symbol)))];
     const named = names.length <= 3 ? names.join(', ') : `${names.slice(0, 2).join(', ')} +${names.length - 2}`;
-    parts.push(`${verb} ${named} ${dollars(total)}`);
+    parts.push(`${verb} ${escapeHtml(named)} ${dollars(total)}`);
   }
   return parts.join(' · ');
 }

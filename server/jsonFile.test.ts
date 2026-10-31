@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -44,5 +44,15 @@ describe('JsonFile', () => {
     void a.write(1).then(() => b.write(2));
     await flushAll();
     expect(readFileSync(join(dir, 'b.json'), 'utf8')).toBe('2');
+  });
+
+  it('keeps a secret file readable by its owner alone, tightening one saved before', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tickr-secret-'));
+    const path = join(dir, 'keys.json');
+    writeFileSync(path, '{}', { mode: 0o644 });
+    const file = new JsonFile<{ key: string }>(path, { secret: true });
+    expect(statSync(path).mode & 0o777).toBe(0o600);
+    await file.write({ key: 'x' });
+    expect(statSync(path).mode & 0o777).toBe(0o600);
   });
 });

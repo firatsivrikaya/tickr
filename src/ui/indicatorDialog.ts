@@ -176,10 +176,11 @@ export class IndicatorDialog {
         return [];
       }
       const params = paramsOf(def, inst.params);
+      const uid = escapeHtml(inst.uid);
       const inputs = def.inputs
         .map((input) => {
           const value = params[input.key];
-          const attrs = `data-uid="${inst.uid}" data-key="${escapeHtml(input.key)}"`;
+          const attrs = `data-uid="${uid}" data-key="${escapeHtml(input.key)}"`;
           const label = escapeHtml(input.label);
           if (input.toggle) {
             return `<label>${label}<input type="checkbox" ${attrs}${value ? ' checked' : ''} /></label>`;
@@ -195,10 +196,10 @@ export class IndicatorDialog {
         })
         .join('');
       return [
-        `<div class="ind-row" data-uid="${inst.uid}">` +
-          `<span class="ind-name" data-label="${inst.uid}"></span>` +
+        `<div class="ind-row" data-uid="${uid}">` +
+          `<span class="ind-name" data-label="${uid}"></span>` +
           `<span class="ind-inputs">${inputs}</span>` +
-          `<button class="icon-btn" data-remove="${inst.uid}" title="Remove" aria-label="Remove">×</button>` +
+          `<button class="icon-btn" data-remove="${uid}" title="Remove" aria-label="Remove">×</button>` +
           '</div>',
       ];
     });
