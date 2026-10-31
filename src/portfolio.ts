@@ -264,6 +264,8 @@ export function history(
   now = Date.now(),
   step = DAY,
   from = -Infinity,
+  // The latest prices, which the last point is valued at: a close can be hours behind them.
+  live: ReadonlyMap<string, number> = new Map(),
 ): HistoryPoint[] {
   const sorted = [...trades].sort(inOrder);
   if (!sorted.length) {
@@ -301,7 +303,7 @@ export function history(
         i++;
       }
       at.set(symbol, i);
-      value += q * (price.get(symbol) ?? 0);
+      value += q * ((k === last ? live.get(symbol) : undefined) ?? price.get(symbol) ?? 0);
     }
     out.push({ t: k * step, value, invested, ...(flows.length ? { flows } : {}) });
   }

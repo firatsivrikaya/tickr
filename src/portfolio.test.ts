@@ -137,6 +137,14 @@ describe('portfolio', () => {
     expect(marks[2].lines[1]).toBe('$90.00 · gain −$20.00 (−10.0%)');
   });
 
+  it('ends on the latest prices, so the chart and the figures above it agree', () => {
+    const trades: Trade[] = [{ id: 'a', symbol: 'NASDAQ:AAA', side: 'buy', qty: 10, price: 100, time: D0 }];
+    const closes = new Map([['NASDAQ:AAA', [100, 110].map((close, i): Candle => ({ time: D0 + i * DAY, open: close, high: close, low: close, close, volume: 1 }))]]);
+    const points = history(trades, closes, D0 + 2 * DAY, DAY, -Infinity, new Map([['NASDAQ:AAA', 125]]));
+    expect(points[1].value).toBe(1100);
+    expect(points.at(-1)!.value).toBe(1250);
+  });
+
   describe('splits', () => {
     const at = (date: string) => Date.parse(`${date}T12:00:00Z`);
     const buy = (id: string, qty: number, price: number, date: string): Trade => ({ id, symbol: 'NASDAQ:AAPL', side: 'buy', qty, price, time: at(date) });

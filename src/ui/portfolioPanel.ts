@@ -538,7 +538,8 @@ export class PortfolioPanel {
     const days = Math.min(MAX_DAYS, Math.ceil((now - first) / DAY) + 3);
     const symbols = [...new Set(trades.map((t) => t.symbol))];
     this.root.querySelector<HTMLElement>('.pf-period')!.hidden = this.range !== 'Custom';
-    const key = `${JSON.stringify(trades)}|${this.range}|${this.mode}|${this.periodFrom.value}|${this.periodTo.value}`;
+    // The minute keeps the chart's end on the latest prices without redrawing it on every tick.
+    const key = `${Math.floor(now / 60_000)}|${JSON.stringify(trades)}|${this.range}|${this.mode}|${this.periodFrom.value}|${this.periodTo.value}`;
     const stale = symbols.filter((s) => {
       const c = this.closes.get(s);
       return !c || now - c.at > CLOSES_MS || c.days < days;
@@ -555,6 +556,10 @@ export class PortfolioPanel {
     }
     this.historyKey = key;
     const signature = hash(JSON.stringify(trades));
+    const live = new Map(symbols.flatMap((s): [string, number][] => {
+      const p = this.quote(s)?.price;
+      return p === undefined ? [] : [[s, p]];
+    }));
     const intradayOf = (s: string) => (short ? this.intraday.get(`${s}|${short.interval}`)?.bars : undefined);
     const draw = () => {
       const daily = (s: string) => this.closes.get(s)?.bars ?? [];
@@ -567,11 +572,11 @@ export class PortfolioPanel {
             return [s, [...daily(s).filter((b) => b.time + DAY <= start), ...bars]];
           }),
         );
-        const points = history(trades, closes, now, short.step, rangeStart(this.range, now) - short.step);
+        const points = history(trades, closes, now, short.step, rangeStart(this.range, now) - short.step, live);
         this.chart.set(points, this.range, this.mode, this.period, short.step);
         return;
       }
-      const points = history(trades, new Map(symbols.map((s) => [s, daily(s)])), now);
+      const points = history(trades, new Map(symbols.map((s) => [s, daily(s)])), now, DAY, -Infinity, live);
       write(HISTORY_KEY, { signature, points });
       this.chart.set(points, this.range, this.mode, this.period);
     };
