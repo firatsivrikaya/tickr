@@ -31,6 +31,27 @@ function fakeFeed(candles: Candle[] = []) {
   return feed;
 }
 
+describe('history older than the perp', () => {
+  const day = (d: number) => Date.UTC(2026, 0, d);
+  const feedWith = (perp: Candle[], daily: Candle[]) =>
+    new IndexFeed(fakeFeed(perp) as unknown as DataFeed, null, fakeFeed(daily) as unknown as DataFeed);
+
+  it('joins the daily series before the perp and says where', async () => {
+    const feed = feedWith([bar(day(3), 1, 1, 1, 1)], [bar(day(1), 2, 2, 2, 2), bar(day(2), 2, 2, 2, 2), bar(day(3), 2, 2, 2, 2)]);
+    const rows = await feed.fetchCandles('INDEX:NDX', '1d', { limit: 10 });
+    expect(rows.map((c) => c.close)).toEqual([2, 2, 1]);
+    const change = await feed.sourceChange('INDEX:NDX');
+    expect(change?.time).toBe(day(3));
+    expect(change?.lines.join(' ')).toContain('FRED');
+  });
+
+  it('has nothing to mark without both sources, or for a symbol with one', async () => {
+    expect(await feedWith([], [bar(day(1), 2, 2, 2, 2)]).sourceChange('INDEX:NDX')).toBeNull();
+    expect(await feedWith([bar(day(3), 1, 1, 1, 1)], []).sourceChange('INDEX:NDX')).toBeNull();
+    expect(await feedWith([bar(day(3), 1, 1, 1, 1)], [bar(day(1), 2, 2, 2, 2)]).sourceChange('INDEX:DJI')).toBeNull();
+  });
+});
+
 describe('ETF-based indices', () => {
   it('load the ETF from the stocks feed and report prices in index points, volume as traded', async () => {
     const stocks = fakeFeed([bar(1, 428.17, 429.5, 427.01, 429.12, 5_300_000)]);

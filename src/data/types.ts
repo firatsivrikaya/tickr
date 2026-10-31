@@ -87,6 +87,12 @@ export interface DerivativePoint {
   value: number;
 }
 
+// Where a symbol's bars change to another source, whose prices can differ. Described on hover or tap, as a marker is.
+export interface SourceChange {
+  time: number;
+  lines: string[];
+}
+
 // `ratio` is the shares each one became: 4 for a 4-for-1 split, 0.1 for a 1-for-10 reverse split.
 export interface Split {
   date: string;
@@ -151,6 +157,7 @@ export interface DataFeed {
   // Trading days overlapping [from, to], or null for a market that never closes.
   sessions?(symbol: string, from: number, to: number): Promise<TradingSession[] | null>;
   exchangeZone?(symbol: string): ExchangeZone;
+  sourceChange?(symbol: string): Promise<SourceChange | null>;
   subscribeCandles(
     symbol: string,
     interval: Interval,

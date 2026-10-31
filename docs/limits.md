@@ -22,6 +22,8 @@ Checked against the live sources on 2026-10-23.
 | Open interest, long/short ratios (crypto) | All | The last 30 days | Binance keeps these statistics for 30 days. |
 | Footprint charts | Intraday | Up to 5,000 bars, built from up to 150 pages of trades | Each bar is rebuilt from individual trades (1,000 per request); deeper history would cost hundreds of requests. Binance only, since no free source gives US trades at that detail. |
 
+Symbols with a perp and an older daily series join them at the perp's listing, on one date whatever the chart's mode. The two are different instruments (FRED's oil and gas are spot prices), so their levels can differ there: Brent by about 14%, natural gas by 7%, the Nasdaq 100 by 0.2% when measured on 2026-10-31. tickr keeps both as published and marks the join with a dashed line, rather than scaling either, so long averages can jump across it.
+
 Moving averages and other long indicators need their length in bars before they draw: a 200-day SMA needs 200
 daily bars. Set an indicator's **Timeframe** to 1 day to see daily averages on an intraday chart; it warms up on up to
 500 bars of the longer timeframe.

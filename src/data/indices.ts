@@ -158,6 +158,11 @@ export const indexHours = (id: string): MarketHours | undefined => {
 const DAILY_SOURCES: Record<string, string> = { bist: 'Borsa Istanbul', cboe: 'Cboe', ecb: 'ECB rates' };
 const dailySource = (i: IndexInfo) => DAILY_SOURCES[i.fred?.split(':')[0] ?? ''] ?? 'FRED';
 
+export const indexSource = (id: string) => {
+  const info = indexInfo(id);
+  return info ? dailySource(info) : 'Daily';
+};
+
 export const indexNote = (i: IndexInfo) =>
   i.perp ? 'Perp proxy' : i.etf ? 'ETF-based' : i.monthly ? 'Monthly, FRED' : `Daily, ${dailySource(i)}`;
 

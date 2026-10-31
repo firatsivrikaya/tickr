@@ -133,16 +133,19 @@ export class ResamplingFeed implements DataFeed {
     const needed = (limit + 1) * Math.round(intervalMs(interval) / HOUR);
     const { rows, exhausted } = await this.fetchBase(symbol, SESSION_BASE, needed, opts);
     let days = groupBars(rows, this.sessionDayBucket('1d', hours));
-    if (exhausted && this.profile.natives.includes('1d')) {
-      // Past the provider's hourly history, its daily bars (UTC days) stand in for the sessions, weekends left out.
+    // The hourly history ends well before the daily one, wherever the fetch stopped, so a chart's days don't depend
+    // on how far back the hourly bars happen to reach today. Daily bars (UTC days) stand in, weekends left out.
+    const short = days.length < needed / 24 && this.profile.natives.includes('1d');
+    if (short) {
+      days = exhausted ? days : days.slice(1);
       const before = days[0]?.time ?? opts.endTime ?? Date.now();
       const { background, signal } = opts;
-      const older = await this.inner.fetchCandles(symbol, '1d', { endTime: before - 1, limit, background, signal });
+      const older = await this.inner.fetchCandles(symbol, '1d', { endTime: before - 1, limit: Math.ceil(needed / 24), background, signal });
       days = older.filter((c) => c.time < before && !Number.isNaN(sessionDay(hours, c.time + DAY / 2))).concat(days);
     }
     let bars = interval === '1d' ? days : resample(days, interval, UTC_CALENDAR);
     // The oldest bar is cut off at the page boundary.
-    if (!exhausted && bars.length) {
+    if (!short && !exhausted && bars.length) {
       bars = bars.slice(1);
     }
     return bars.slice(-limit);

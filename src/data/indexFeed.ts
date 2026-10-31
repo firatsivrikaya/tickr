@@ -1,4 +1,4 @@
-import { indexEtf, indexFred, indexMonthly, indexPerp, marketZone, searchIndices } from './indices.ts';
+import { indexEtf, indexFred, indexMonthly, indexPerp, indexSource, marketZone, searchIndices } from './indices.ts';
 import { intervalUnit } from './intervals.ts';
 import { isIntraday } from './regularHours.ts';
 import type { SymbolInfo } from './symbols.ts';
@@ -9,6 +9,7 @@ import {
   type ConnectionState,
   type DataFeed,
   type Interval,
+  type SourceChange,
   type Ticker,
 } from './types.ts';
 
@@ -54,6 +55,20 @@ export class IndexFeed implements DataFeed {
       throw new FeedError('unavailable', 'Daily rates need tickr’s server.');
     }
     return this.rates;
+  }
+
+  // Where the perp's bars start, once they have a daily series before them. The two are different instruments, so their
+  // prices can differ there, and a chart says so rather than adjusting either.
+  async sourceChange(symbol: string): Promise<SourceChange | null> {
+    if (!indexPerp(symbol) || !indexFred(symbol) || !this.rates) {
+      return null;
+    }
+    const [perp, daily] = await Promise.all([this.perps.fetchCandles(symbol, '1d', { limit: 1000 }), this.rates.fetchCandles(symbol, '1d', { limit: 1 })]);
+    const time = perp[0]?.time;
+    if (time === undefined || !daily.length) {
+      return null;
+    }
+    return { time, lines: ['The data source changes here', `${indexSource(symbol)} closes before, perp prices after. The two can differ.`] };
   }
 
   private async withHistory(symbol: string, interval: Interval, opts: CandleRequest = {}) {

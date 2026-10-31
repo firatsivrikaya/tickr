@@ -104,6 +104,7 @@ export class Pane {
   sessions: TradingSession[] | null = null;
   private showEvents = false;
   private eventsSymbol = '';
+  private sourceSymbol = '';
   canUndo = false;
   canRedo = false;
   private readonly errorEl: HTMLElement;
@@ -323,6 +324,19 @@ export class Pane {
       void this.loadEvents();
     } else {
       this.chart.setEvents([]);
+    }
+  }
+
+  private async loadSourceChange() {
+    const { symbol } = this.settings;
+    if (symbol === this.sourceSymbol) {
+      return;
+    }
+    this.sourceSymbol = symbol;
+    this.chart.setSourceChange(null);
+    const change = await Promise.resolve(this.host.feed.sourceChange?.(symbol)).catch(() => null);
+    if (symbol === this.settings.symbol) {
+      this.chart.setSourceChange(change ?? null);
     }
   }
 
@@ -735,6 +749,7 @@ export class Pane {
     void this.loadComparisons();
     void this.loadSessions(token);
     void this.loadEvents();
+    void this.loadSourceChange();
     void this.loadDerivatives(token);
     void this.loadHigher(token);
     clearInterval(this.derivativeTimer);

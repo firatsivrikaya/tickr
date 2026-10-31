@@ -44,6 +44,10 @@ export class CompositeFeed implements AppFeed {
     return this.feedFor(symbol).exchangeZone?.(symbol) ?? 'utc';
   }
 
+  sourceChange(symbol: string) {
+    return this.feedFor(symbol).sourceChange?.(symbol) ?? Promise.resolve(null);
+  }
+
   sessions(symbol: string, from: number, to: number) {
     const feed = this.feedFor(symbol);
     return feed.sessions ? feed.sessions(symbol, from, to) : Promise.resolve(null);

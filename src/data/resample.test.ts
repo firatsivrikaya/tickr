@@ -170,6 +170,32 @@ describe('ResamplingFeed', () => {
 });
 
 describe('ResamplingFeed with market hours', () => {
+  it('reaches back through the provider’s daily bars when its hourly history runs short', async () => {
+    const HOUR_MS = 3_600_000;
+    const DAY_MS = 24 * HOUR_MS;
+    const now = Date.UTC(2026, 9, 28, 12);
+    const firstHour = Date.UTC(2024, 0, 1);
+    const listed = Date.UTC(2025, 9, 13);
+    const candle = (time: number) => ({ time, open: 1, high: 1, low: 1, close: 1, volume: 1 });
+    const fetchCandles = vi.fn(async (_s: string, interval: string, o: { endTime?: number; limit?: number }) => {
+      const end = o.endTime ?? now;
+      const rows: ReturnType<typeof candle>[] = [];
+      const [step, start] = interval === '1h' ? [HOUR_MS, firstHour] : [DAY_MS, listed];
+      for (let t = start; t <= end; t += step) {
+        rows.push(candle(t));
+      }
+      return rows.slice(-(o.limit ?? 1000));
+    });
+    const inner = { fetchCandles, subscribeCandles: () => () => {}, subscribeTickers: () => () => {}, searchSymbols: async () => [] } as unknown as DataFeed;
+    const hourly = new ResamplingFeed(inner, { natives: ['1h', '1d'], calendar: UTC_CALENDAR, zone: 'utc', hours: () => FUTURES_HOURS });
+
+    const bars = await hourly.fetchCandles('US100', '1d', { limit: 1000, regularHours: true });
+
+    expect(new Date(bars[0].time).toISOString().slice(0, 10)).toBe('2025-10-13');
+    expect(new Set(bars.map((b) => b.time)).size).toBe(bars.length);
+    expect(bars.every((b, i) => i === 0 || b.time > bars[i - 1].time)).toBe(true);
+  });
+
   const HOUR = 3_600_000;
   const from = Date.UTC(2026, 9, 12);
   const hourly = Array.from({ length: 24 * 14 }, (_, i): Candle => ({

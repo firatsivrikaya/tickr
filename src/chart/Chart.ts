@@ -1,4 +1,4 @@
-import type { Candle, Footprint, Funding, MarketEvent, TradingSession } from '../data/types';
+import type { Candle, Footprint, Funding, MarketEvent, SourceChange, TradingSession } from '../data/types';
 import { utcDay } from '../data/sessions';
 import { AXIS_TAG_H, COUNTDOWN_H, spreadTags, type AxisTag } from './axisTags';
 import {
@@ -363,6 +363,7 @@ export class Chart {
   private barClose: ((time: number) => number | null) | null = null;
   private events: MarketEvent[] = [];
   private tradeMarks: TradeMark[] = [];
+  private sourceChange: SourceChange | null = null;
   private markSpots: { x: number; y: number; lines: string[] }[] = [];
   private readonly markTip: HTMLDivElement;
   private tipLines: string[] | null = null;
@@ -1236,6 +1237,42 @@ export class Chart {
     this.invalidate();
   }
 
+  setSourceChange(change: SourceChange | null) {
+    this.sourceChange = change;
+    this.invalidate();
+  }
+
+  private drawSourceChange(from: number, to: number) {
+    const change = this.sourceChange;
+    if (!change || BUILT.has(this.chartType)) {
+      return;
+    }
+    const i = Math.ceil(this.timeToIndex(change.time) - 1e-9);
+    if (i < from || i > to || i >= this.candles.length) {
+      return;
+    }
+    const { ctx, theme, main } = this;
+    const x = this.time.x(i) - this.time.barSpacing / 2;
+    const y = main.top + main.height - 10;
+    ctx.strokeStyle = theme.textMuted;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.moveTo(x, main.top);
+    ctx.lineTo(x, main.top + main.height);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = theme.textMuted;
+    ctx.beginPath();
+    ctx.arc(x, y, 7, 0, 2 * Math.PI);
+    ctx.fill();
+    ctx.fillStyle = theme.background;
+    ctx.font = `600 10px ${FONT_FAMILY}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('?', x, y + 0.5);
+    this.markSpots.push({ x, y, lines: change.lines });
+  }
+
   setTradeMarks(marks: TradeMark[]) {
     if (JSON.stringify(marks) === JSON.stringify(this.tradeMarks)) {
       return;
@@ -1957,6 +1994,7 @@ export class Chart {
       this.markSpots = [];
       this.drawEvents(from, to);
       this.drawTradeMarks(from, to);
+      this.drawSourceChange(from, to);
       if (this.tipLines) {
         this.placeMarkTip();
       }
