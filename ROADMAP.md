@@ -142,8 +142,6 @@ Not started and not yet prioritised.
 
 Small follow-ups found along the way.
 
-- **Ranked S/R (Zeiierman)** takes ~1.85 s for 20,000 bars in the script worker (from 2.2 s; profiled 2026-10-25),
-  off the main thread, so the chart stays responsive. It makes ~3,000 calls a bar (60 zones, each re-scored and its
-  boxes restyled); colours, drawing constants and setter arguments are now reused, and what remains is spread across
-  the interpreter's per-call cost. Compiling scripts to JavaScript instead of interpreting them is the real fix, a
-  large change.
+- **Slowest bundled scripts:** on 20,000 random bars, Cipher B takes ~1.1 s, Divergences ~870 ms and Ranked S/R ~650 ms
+  (2026-10-31). 37 of the 45 stay under 200 ms, and a tick costs under 0.3 ms on all of them. They run off the main
+  thread, so the chart stays responsive, and a default chart of 1,000 bars takes about a twentieth of that.
