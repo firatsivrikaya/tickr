@@ -1,6 +1,5 @@
 import { formatPrice, pricePrecision } from '../chart/format';
 import type { SymbolInfo } from '../data/symbols';
-import { newYorkDay } from '../data/sessions';
 import { tickerOf } from '../data/symbols';
 import type { Candle, Ticker } from '../data/types';
 import {
@@ -403,7 +402,7 @@ export class PortfolioPanel {
     if (this.gainView === 'day') {
       figure('day', 'Open gain', 'On what you still hold: its value against what you paid', signedMoney(v.gain), tone(v.gain), percent(v.gainPct));
     } else {
-      figure('day', this.sessionLabel(holdings), 'Your holdings’ change over the latest session', signedMoney(v.today), tone(v.today), before > 0 ? percent((v.today / before) * 100) : '');
+      figure('day', 'Day', 'Your holdings’ change over the latest session', signedMoney(v.today), tone(v.today), before > 0 ? percent((v.today / before) * 100) : '');
     }
     setText(this.root.querySelector('[data-section=holdings] .pt-count')!, holdings.length ? String(holdings.length) : '');
     const list = this.root.querySelector<HTMLUListElement>('[data-list=holdings]')!;
@@ -416,7 +415,7 @@ export class PortfolioPanel {
       : `Holdings ordered by ${sortLabel.toLowerCase()}, ${this.sort.dir === 1 ? 'lowest' : 'highest'} first. Drag one to order them yourself.`;
     sortButton.hidden = holdings.length < 2;
     const figures = new Map(v.rows.map((r) => [r.symbol, this.gainOf(r, shares)]));
-    this.renderGainView(v.rows, figures, this.sessionLabel(holdings), v.value);
+    this.renderGainView(v.rows, figures, v.value);
     if (!this.dragged) {
       setHtml(
         list,
@@ -688,7 +687,7 @@ export class PortfolioPanel {
 
   // The figure on top is the switch, kept in place because the panel redraws on every tick and a replaced button loses
   // a press. The one on the holdings stays within reach when the top has scrolled away.
-  private renderGainView(rows: HoldingValue[], figures: Map<string, number | null | undefined>, session: string, value: number) {
+  private renderGainView(rows: HoldingValue[], figures: Map<string, number | null | undefined>, value: number) {
     const view = GAIN_VIEWS.find((v) => v.key === this.gainView)!;
     const known = [...figures.values()].filter((f): f is number => typeof f === 'number');
     const total = known.reduce((n, f) => n + f, 0);
@@ -701,22 +700,11 @@ export class PortfolioPanel {
     tile.title = `${view.title}. Click for the next view.`;
     const [label, figure, share] = tile.querySelectorAll<HTMLElement>('span, strong, small:last-child');
     const before = value - total;
-    setText(label, { all: 'Open gain', day: session, week: 'Last 7 days', qty: 'Holdings' }[view.key]);
+    setText(label, { all: 'Open gain', day: 'Day', week: 'Last 7 days', qty: 'Holdings' }[view.key]);
     setText(figure, view.key === 'qty' ? `${rows.length} held` : amount || '—');
     figure.className = view.key === 'qty' ? '' : tone(total);
     setText(share, view.key === 'qty' || !known.length || before <= 0 ? '' : percent((total / before) * 100));
     share.className = view.key === 'qty' ? '' : tone(total);
-  }
-
-  private sessionLabel(holdings: Holding[]) {
-    const times = holdings.flatMap((h) => this.quote(h.symbol)?.time ?? []);
-    if (!times.length) {
-      return 'Today';
-    }
-    const latest = Math.max(...times);
-    return newYorkDay(latest) === newYorkDay(Date.now())
-      ? 'Today'
-      : new Date(latest).toLocaleDateString(undefined, { weekday: 'short', timeZone: 'America/New_York' });
   }
 
   private watchPrices(holdings: Holding[]) {
