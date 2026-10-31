@@ -22,43 +22,45 @@ const SETTLE_MS = 20_000;
 const FETCHES_AT_ONCE = 4;
 const TEXT = /^[^\u0000-\u001f]{1,60}$/;
 
+function parseListAlert(raw: unknown): ListAlert {
+  const a = (raw ?? {}) as Partial<ListAlert>;
+  const rule = readRule(a.rule);
+  const symbols = Array.isArray(a.symbols) ? a.symbols : [];
+  const valid =
+    typeof a.id === 'string' &&
+    /^[\w-]{1,64}$/.test(a.id) &&
+    typeof a.listId === 'string' &&
+    a.listId.length <= 64 &&
+    typeof a.listName === 'string' &&
+    TEXT.test(a.listName) &&
+    symbols.length <= MAX_SYMBOLS &&
+    symbols.every((s) => typeof s === 'string' && s.length <= 200 && s.includes(':')) &&
+    rule !== null &&
+    isInterval(a.interval) &&
+    typeof a.active === 'boolean' &&
+    typeof a.created === 'number' &&
+    (a.message === undefined || (typeof a.message === 'string' && a.message.length <= 500));
+  if (!valid) {
+    throw new HttpError(400, 'Invalid watchlist alert');
+  }
+  return {
+    id: a.id!,
+    listId: a.listId!,
+    listName: a.listName!,
+    symbols: [...new Set(symbols)],
+    rule: rule!,
+    interval: a.interval!,
+    active: a.active!,
+    created: a.created!,
+    ...(a.message ? { message: a.message } : {}),
+  };
+}
+
 export function parseListAlerts(body: unknown): ListAlert[] {
   if (!Array.isArray(body) || body.length > MAX_ALERTS) {
     throw new HttpError(400, 'Invalid watchlist alerts');
   }
-  const out = body.map((raw): ListAlert => {
-    const a = (raw ?? {}) as Partial<ListAlert>;
-    const rule = readRule(a.rule);
-    const symbols = Array.isArray(a.symbols) ? a.symbols : [];
-    const valid =
-      typeof a.id === 'string' &&
-      /^[\w-]{1,64}$/.test(a.id) &&
-      typeof a.listId === 'string' &&
-      a.listId.length <= 64 &&
-      typeof a.listName === 'string' &&
-      TEXT.test(a.listName) &&
-      symbols.length <= MAX_SYMBOLS &&
-      symbols.every((s) => typeof s === 'string' && s.length <= 200 && s.includes(':')) &&
-      rule !== null &&
-      isInterval(a.interval) &&
-      typeof a.active === 'boolean' &&
-      typeof a.created === 'number' &&
-      (a.message === undefined || (typeof a.message === 'string' && a.message.length <= 500));
-    if (!valid) {
-      throw new HttpError(400, 'Invalid watchlist alert');
-    }
-    return {
-      id: a.id!,
-      listId: a.listId!,
-      listName: a.listName!,
-      symbols: [...new Set(symbols)],
-      rule: rule!,
-      interval: a.interval!,
-      active: a.active!,
-      created: a.created!,
-      ...(a.message ? { message: a.message } : {}),
-    };
-  });
+  const out = body.map(parseListAlert);
   if (new Set(out.map((a) => a.id)).size !== out.length) {
     throw new HttpError(400, 'Duplicate alert ids');
   }
@@ -92,16 +94,27 @@ export class ListAlertService {
 
   constructor(dataDir: string, bars: () => BarFeed, onEvent: (event: AlertEvent) => void, now = () => Date.now()) {
     this.file = new JsonFile(join(dataDir, 'list-alerts.json'));
-    this.alerts = (() => {
-      try {
-        return parseListAlerts(this.file.read([]));
-      } catch {
-        return [];
-      }
-    })();
+    this.alerts = this.load();
     this.bars = bars;
     this.onEvent = onEvent;
     this.now = now;
+  }
+
+  // A release can remove what a saved alert watches. The rest keep running, and a copy keeps the ones that can't.
+  private load() {
+    const saved: unknown = this.file.read([]);
+    const rows: unknown[] = Array.isArray(saved) ? saved : [];
+    const alerts = new Map<string, ListAlert>();
+    for (const raw of rows) {
+      try {
+        const alert = parseListAlert(raw);
+        alerts.set(alert.id, alert);
+      } catch {}
+    }
+    if (alerts.size !== rows.length) {
+      console.error(`[alerts] ${rows.length - alerts.size} of ${rows.length} watchlist alerts are invalid; ${this.file.keepCopy('invalid')}`);
+    }
+    return [...alerts.values()];
   }
 
   start() {

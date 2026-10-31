@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, renameSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync } from 'node:fs';
 import { open, rename } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
@@ -42,6 +42,17 @@ export class JsonFile<T> {
         console.error(`[data] ${this.path} is unreadable and couldn't be moved aside`);
       }
       return fallback;
+    }
+  }
+
+  // Keeps the file as it is beside itself, before a later write replaces it. Says where, for the log.
+  keepCopy(reason: string) {
+    const copy = `${this.path}.${reason}-${Date.now()}`;
+    try {
+      copyFileSync(this.path, copy);
+      return `the file as it was is at ${copy}`;
+    } catch {
+      return `and it couldn't be copied aside`;
     }
   }
 

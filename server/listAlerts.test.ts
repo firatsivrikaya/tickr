@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -74,6 +74,20 @@ describe('watchlist alerts', () => {
     await at(5);
     await at(6);
     expect(events).toEqual([]);
+  });
+
+  it('keeps the good alerts when one saved row is invalid, and a copy of the file as it was', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tickr-list-alerts-'));
+    const path = join(dir, 'list-alerts.json');
+    const saved = JSON.stringify([alert({ id: 'good' }), alert({ id: 'gone', rule: { id: 'removed-indicator' } as never })]);
+    writeFileSync(path, saved);
+
+    const service = new ListAlertService(dir, () => feed({}, { now: 0 }), () => {});
+
+    expect(service.list().map((a) => a.id)).toEqual(['good']);
+    const copies = readdirSync(dir).filter((f) => f.startsWith('list-alerts.json.invalid-'));
+    expect(copies).toHaveLength(1);
+    expect(readFileSync(join(dir, copies[0]), 'utf8')).toBe(saved);
   });
 
   it('accepts only well-formed alerts', () => {
