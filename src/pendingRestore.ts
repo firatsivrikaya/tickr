@@ -1,5 +1,6 @@
 import type { Alert } from './alerts';
 import type { PaperAccount } from '../shared/paper';
+import type { Trade } from '../shared/trades';
 
 // What a restore leaves for the reloaded page to finish. Kept apart from the backup code, which only loads on demand.
 export const PENDING_KEY = 'tickr-restore-pending';
@@ -8,6 +9,7 @@ export interface PendingRestore {
   created: number;
   alerts?: Alert[];
   paper?: PaperAccount;
+  trades?: Trade[];
   undoable: boolean;
 }
 

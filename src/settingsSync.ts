@@ -1,4 +1,5 @@
 import { serverStream } from './data/serverStream';
+import { TRADES_KEY } from '../shared/trades';
 import { merge3 } from './jsonMerge';
 import { onWrite } from './storage';
 
@@ -10,12 +11,13 @@ const API = '/api/settings';
 const PREFIX = 'tickr:';
 // Outside the prefix, so it is neither synced nor backed up.
 const STATE_KEY = 'tickr-sync';
-// The server owns alerts; these are the browser's copies of them.
+// The server owns alerts and trades; these are the browser's copies of them.
 const LOCAL_ONLY = new Set([
   'tickr:alerts:v1',
   'tickr:alert-log:v1',
   'tickr:alerts:migrated',
   'tickr:portfolio:history',
+  TRADES_KEY,
 ]);
 const SEND_DELAY = 1500;
 // Outside the prefix too: whether this device saves its changes on its own is its own choice.

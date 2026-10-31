@@ -1,21 +1,13 @@
 import { newYorkDayStart } from './data/sessions';
 import type { Candle } from './data/types';
 import type { TradeMark } from './chart/Chart';
+import { isTrade, TRADES_KEY, type Trade } from '../shared/trades';
 import { read, write } from './storage';
 import { money, qtyText, signedMoney } from './ui/money';
 
-export interface Trade {
-  id: string;
-  symbol: string;
-  side: 'buy' | 'sell';
-  qty: number;
-  price: number;
-  time: number;
-  // Dollars. Kept apart from cost and realised gain, as brokers show them.
-  fee?: number;
-}
-
 // `cost` is the average cost per unit.
+export type { Trade };
+
 export interface Holding {
   symbol: string;
   qty: number;
@@ -68,32 +60,19 @@ export interface Flow {
   amount: number;
 }
 
-const KEY = 'tickr:portfolio:trades:v1';
 // Holdings kept before trades had dates: each becomes an opening purchase on the day they're first read.
 const LEGACY_KEY = 'tickr:portfolio:v1';
 const DAY = 86_400_000;
 
 const positive = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0;
 
-const valid = (t: Partial<Trade> | null): t is Trade =>
-  !!t &&
-  typeof t.id === 'string' &&
-  typeof t.symbol === 'string' &&
-  (t.side === 'buy' || t.side === 'sell') &&
-  positive(t.qty) &&
-  typeof t.price === 'number' &&
-  t.price >= 0 &&
-  Number.isFinite(t.price) &&
-  positive(t.time) &&
-  (t.fee === undefined || (typeof t.fee === 'number' && Number.isFinite(t.fee) && t.fee >= 0));
-
 export const newTradeId = () => `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
 // Opening trades from old holdings get ids from their symbol, so two devices migrating apart merge to one each.
 export function loadTrades(now = Date.now()): Trade[] {
-  const stored = read<Partial<Trade>[]>(KEY);
+  const stored = read<Partial<Trade>[]>(TRADES_KEY);
   if (Array.isArray(stored)) {
-    return stored.filter(valid);
+    return stored.filter((t) => isTrade(t));
   }
   const legacy = read<Partial<Holding>[]>(LEGACY_KEY);
   const day = new Date(now).setHours(12, 0, 0, 0);
@@ -108,7 +87,7 @@ export function loadTrades(now = Date.now()): Trade[] {
   return opened;
 }
 
-export const saveTrades = (trades: Trade[]) => write(KEY, trades);
+export const saveTrades = (trades: Trade[]) => write(TRADES_KEY, trades);
 
 const byTime = (a: Trade, b: Trade) => a.time - b.time;
 

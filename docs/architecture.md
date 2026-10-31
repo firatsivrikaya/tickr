@@ -477,7 +477,7 @@ development, the same API runs inside Vite as a plugin (`vite.config.ts`).
 
 **State.**
 - **On disk:** JSON files under `TICKR_DATA_DIR` (default `data/`, git-ignored): `alerts.json`, `alert-log.json`,
-  `list-alerts.json`, `settings.json`, `scripts.json`, `bist.json`, `paper.json`, `notifiers.json`, `push-subscriptions.json`,
+  `list-alerts.json`, `settings.json`, `trades.json`, `scripts.json`, `bist.json`, `paper.json`, `notifiers.json`, `push-subscriptions.json`,
   `vapid.json`.
 - **Writes:** go through `jsonFile.ts`.
 - **Request sharing:** `cache.ts` shares concurrent requests and briefly remembers the answers.
@@ -523,7 +523,7 @@ asks for a fresh download instead. Publishing goes through a draft, so a release
   arrive.
 - **Backup** (`backup.ts`): exports and restores everything under the prefix as one file.
 - **Sync** (`settingsSync.ts`, `server/settings.ts`, `shared/settings.ts`): with the server, the same entries (minus
-  the browser's copies of alerts and the portfolio chart's last history, `tickr:portfolio:history`) are kept in `data/settings.json` and shared by every device. Each device stores a
+  the browser's copies of alerts and trades, and the portfolio chart's last history, `tickr:portfolio:history`) are kept in `data/settings.json` and shared by every device. Each device stores a
   fingerprint of every entry as of its last sync, so it can tell its own changes, restores included, from another
   device's. Changes go up 1.5 s after a write as a delta against the server's version; a stale version gets 409 and the
   current copy, and the device merges and resends. A device's first sync takes the server's copy, so a new device
@@ -538,7 +538,9 @@ asks for a fresh download instead. Publishing goes through a draft, so a release
   changes wait for Save or Ctrl+S: a sync then sends nothing, takes only entries not changed here, and keeps the
   server's fingerprint for the unsent ones so they still count as changed.
 
-### Toolchain
+#Portfolio trades don't go through settings sync. The server keeps them in `trades.json`, and `TradeBook` sends only what each device changed, as trades set and ids removed, so a window that hadn't seen another device's trade can't delete it. A change the server can't take waits in the device's outbox. A device new to the store, or one whose server is behind the version it last saw, sends the trades only it holds. The first start moves the trades out of `settings.json`.
+
+## Toolchain
 
 | Tool | Role | Not its role |
 |---|---|---|

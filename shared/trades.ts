@@ -1,0 +1,60 @@
+// Portfolio trades. The server keeps them when there is one; each device sends only what it changed, so a change made
+// elsewhere is never overwritten by a device that hadn't seen it.
+
+export interface Trade {
+  id: string;
+  symbol: string;
+  side: 'buy' | 'sell';
+  qty: number;
+  price: number;
+  time: number;
+  // Dollars. Kept apart from cost and realised gain, as brokers show them.
+  fee?: number;
+}
+
+export interface TradeCopy {
+  version: number;
+  trades: Trade[];
+}
+
+export interface TradeChange {
+  set: Trade[];
+  remove: string[];
+}
+
+export const TRADES_KEY = 'tickr:portfolio:trades:v1';
+
+const positive = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0;
+
+export const isTrade = (t: Partial<Trade> | null | undefined): t is Trade =>
+  !!t &&
+  typeof t.id === 'string' &&
+  typeof t.symbol === 'string' &&
+  (t.side === 'buy' || t.side === 'sell') &&
+  positive(t.qty) &&
+  typeof t.price === 'number' &&
+  t.price >= 0 &&
+  Number.isFinite(t.price) &&
+  positive(t.time) &&
+  (t.fee === undefined || (typeof t.fee === 'number' && Number.isFinite(t.fee) && t.fee >= 0));
+
+export function parseTradeChange(body: unknown): TradeChange | null {
+  const c = body as Partial<TradeChange> | null;
+  const valid =
+    Array.isArray(c?.set) &&
+    Array.isArray(c?.remove) &&
+    c.set.every((t) => isTrade(t)) &&
+    c.remove.every((id) => typeof id === 'string');
+  return valid ? { set: c.set!, remove: c.remove! } : null;
+}
+
+export function applyTradeChange(copy: TradeCopy, change: TradeChange): TradeCopy {
+  const trades = new Map(copy.trades.map((t) => [t.id, t]));
+  for (const id of change.remove) {
+    trades.delete(id);
+  }
+  for (const t of change.set) {
+    trades.set(t.id, t);
+  }
+  return { version: copy.version + 1, trades: [...trades.values()] };
+}

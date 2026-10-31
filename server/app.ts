@@ -25,6 +25,7 @@ import { calendarSessions, serverBarFeed } from './barFeeds.ts';
 import { PerpHistory } from './perpHistory.ts';
 import { createListAlertsApi, ListAlertService } from './listAlerts.ts';
 import { createSettingsApi, SettingsStore } from './settings.ts';
+import { createTradesApi, TradeStore } from './trades.ts';
 
 export interface AppOptions {
   stocks: StockConfig | null;
@@ -109,6 +110,8 @@ export function createApp(options: AppOptions) {
   const notifiersApi = createNotifiersApi(notifiers);
   const settings = new SettingsStore(options.dataDir);
   const settingsApi = createSettingsApi(settings);
+  const trades = new TradeStore(options.dataDir, settings);
+  const tradesApi = createTradesApi(trades);
   // One event stream per browser tab for everything live (alerts, stocks, indices). Browsers allow only
   // six connections per site over HTTP/1.1, so a stream per feature starved a second tab of connections.
   const streamApi: Handler = async (req, res) => {
@@ -128,6 +131,10 @@ export function createApp(options: AppOptions) {
     if (url.searchParams.get('paper') === '1') {
       send('paper', paper.snapshot());
       cleanups.push(paper.subscribe(send));
+    }
+    if (url.searchParams.get('trades') === '1') {
+      send('trades', { version: trades.current.version });
+      cleanups.push(trades.subscribe((version) => send('trades', { version })));
     }
     if (url.searchParams.get('settings') === '1') {
       cleanups.push(settings.subscribe((version) => send('settings', { version })));
@@ -157,6 +164,7 @@ export function createApp(options: AppOptions) {
     (await fundamentalsApi(req, res)) ||
     (await listAlertsApi(req, res)) ||
     (await settingsApi(req, res)) ||
+    (await tradesApi(req, res)) ||
     alertsApi(req, res);
   return {
     handle,

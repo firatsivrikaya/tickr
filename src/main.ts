@@ -48,7 +48,8 @@ import {
 import { LAYOUTS, layoutIcon } from './layouts';
 import type { Pane, PaneHost } from './pane';
 import { PaneGrid } from './paneGrid';
-import { holdingsOf, loadTrades, saveTrades, tradeMarks } from './portfolio';
+import { holdingsOf, tradeMarks } from './portfolio';
+import { TradeBook } from './tradeBook';
 import { onWriteFailed, read, write } from './storage';
 import {
   loadLayouts,
@@ -820,6 +821,9 @@ function finishRestore() {
   }
   if (!pending) {
     return;
+  }
+  if (pending.trades) {
+    void tradeBook.save(pending.trades);
   }
   const alertsMissed = pending.alerts !== undefined && !alerts.restore(pending.alerts);
   const paperMissed = pending.paper !== undefined && !paperClient.available;
@@ -1828,19 +1832,20 @@ const paperPanel = lazy(async () => {
   });
 }, loadFailed);
 
-let trades = loadTrades();
+const tradeBook = new TradeBook(() => {
+  trades = tradeBook.trades;
+  holdings = holdingsOf(trades);
+  syncTradeLines();
+  portfolioPanel.current?.update();
+});
+let trades = tradeBook.trades;
 let holdings = holdingsOf(trades);
 
 const portfolioPanel = lazy(async () => {
   const { PortfolioPanel } = await import('./ui/portfolioPanel');
   return new PortfolioPanel($('#portfolio'), {
     trades: () => trades,
-    save: (next) => {
-      trades = next;
-      holdings = holdingsOf(next);
-      saveTrades(next);
-      syncTradeLines();
-    },
+    save: (next) => void tradeBook.save(next),
     symbol: () => active().symbol,
     chartPrice: () => active().chart.lastCandle()?.close,
     watch: (symbols, onTick) => feed.subscribeTickers(symbols, onTick),
@@ -2325,12 +2330,13 @@ applyMagnet();
 setDrawingsVisible(!settings.drawingsHidden);
 const alertsStarted = alerts.start();
 const paperStarted = paperClient.start();
+const tradesStarted = tradeBook.start();
 // Registered up front, not only for push, so the browser offers to install tickr as an app.
 void navigator.serviceWorker?.register('/sw.js').catch(() => {});
 if (grid.panes.some((p) => usesScripts(p.settings.indicators))) {
   void loadScripts();
 }
-void Promise.all([alertsStarted, paperStarted]).then(finishRestore);
+void Promise.all([alertsStarted, paperStarted, tradesStarted]).then(finishRestore);
 const settingsSync = new SettingsSync(localStorage, {
   pending: () => toast('Settings changed on another device', 'Click to reload with them.', () => void settingsSync.applyAndReload()),
   unsaved: (count) => {
