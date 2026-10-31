@@ -1,5 +1,6 @@
 import { TIMEFRAMES, type WireTrade } from '../shared/stocks.ts';
-import { TradeAggregator } from '../src/data/aggregate.ts';
+import { RegularSessions, TradeAggregator } from '../src/data/aggregate.ts';
+import { isIntraday } from '../src/data/regularHours.ts';
 import { BINANCE_INTERVALS } from '../src/data/binance.ts';
 import { HyperliquidFeed, PERP_PROFILE, type HyperliquidStream } from '../src/data/hyperliquid.ts';
 import { IndexFeed } from '../src/data/indexFeed.ts';
@@ -55,7 +56,9 @@ export class AlpacaBars implements DataFeed {
     onState?: (s: ConnectionState) => void,
     seed?: Candle,
   ) {
-    const aggregator = new TradeAggregator(interval, seed);
+    // Daily and longer bars are the regular session's, in history and so live too.
+    const regular = isIntraday(interval) ? null : new RegularSessions((from, to) => this.sessions(symbol, from, to));
+    const aggregator = new TradeAggregator(interval, seed, regular ? (t) => regular.has(t) : undefined);
     const listener: Listener = {
       chart: new Set([tickerOf(symbol)]),
       watch: new Set(),

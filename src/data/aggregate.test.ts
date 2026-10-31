@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { TradeAggregator } from './aggregate';
+import { describe, expect, it, vi } from 'vitest';
+import { RegularSessions, TradeAggregator } from './aggregate';
 import { parseSymbol, qualify } from './symbols';
 
 const t = (s: string) => Date.parse(s);
@@ -47,3 +47,41 @@ describe('symbol ids', () => {
     expect(qualify('NYSE:BRK.B')).toBe('NYSE:BRK.B');
   });
 });
+
+describe('RegularSessions', () => {
+  const open = Date.UTC(2026, 10, 27, 14, 30);
+  const halfDayClose = Date.UTC(2026, 10, 27, 18);
+  const session = { preOpen: open - 19_800_000, open, close: halfDayClose, postClose: halfDayClose + 14_400_000 };
+
+  it('takes a trade inside a session, by the calendar’s own close on a half day', async () => {
+    const regular = new RegularSessions(async () => [session], open);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(regular.has(open)).toBe(true);
+    expect(regular.has(halfDayClose - 1)).toBe(true);
+    expect(regular.has(halfDayClose)).toBe(false);
+    expect(regular.has(open - 1)).toBe(false);
+  });
+
+  it('leaves an extended-hours trade out of a daily bar', async () => {
+    const regular = new RegularSessions(async () => [session], open);
+    await Promise.resolve();
+    await Promise.resolve();
+    const day = Date.UTC(2026, 10, 27, 5);
+    const bar = new TradeAggregator('1d', { time: day, open: 100, high: 110, low: 90, close: 105, volume: 10 }, (t) => regular.has(t));
+    expect(bar.add(120, 5, halfDayClose + 60_000)).toBeNull();
+    expect(bar.add(106, 1, open + 60_000)).toMatchObject({ high: 110, close: 106, volume: 11 });
+  });
+
+  it('takes nothing until the calendar has answered, and asks again after a failure', async () => {
+    const load = vi.fn(async () => {
+      throw new Error('down');
+    });
+    const regular = new RegularSessions(load, open);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(regular.has(open)).toBe(false);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+});
+

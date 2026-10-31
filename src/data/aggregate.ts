@@ -1,22 +1,60 @@
 import { NEW_YORK_CALENDAR, intervalMs, intervalUnit, periodStart, type Interval } from './intervals.ts';
-import type { Candle } from './types.ts';
+import type { Candle, TradingSession } from './types.ts';
+
+const DAY = 86_400_000;
+const AHEAD = 40 * DAY;
+
+// The exchange's calendar, for telling regular trading from extended hours. A half day closes when the calendar says.
+// Until it has answered no trade counts: a daily bar then waits, which beats taking in after-hours trades.
+export class RegularSessions {
+  private sessions: TradingSession[] = [];
+  private until = 0;
+  private readonly load: (from: number, to: number) => Promise<TradingSession[] | null>;
+
+  constructor(load: (from: number, to: number) => Promise<TradingSession[] | null>, now = Date.now()) {
+    this.load = load;
+    this.fetch(now);
+  }
+
+  private fetch(t: number) {
+    this.until = t + AHEAD;
+    void this.load(t - DAY, this.until)
+      .then((sessions) => {
+        this.sessions = sessions ?? [];
+      })
+      .catch(() => {
+        this.until = 0;
+      });
+  }
+
+  has(t: number) {
+    if (t >= this.until) {
+      this.fetch(t);
+    }
+    return this.sessions.some((s) => t >= s.open && t < s.close);
+  }
+}
 
 export class TradeAggregator {
   private bar: Candle | null;
 
   private readonly interval: Interval;
+  private readonly counts: ((time: number) => boolean) | undefined;
 
   constructor(
     interval: Interval,
     seed?: Candle,
+    // Which trades belong in the bar, when not all of them do.
+    counts?: (time: number) => boolean,
   ) {
     this.interval = interval;
+    this.counts = counts;
     this.bar = seed ? { ...seed } : null;
   }
 
   add(price: number, size: number, time: number): Candle | null {
     const bar = this.bar;
-    if (bar && time < bar.time) {
+    if ((bar && time < bar.time) || this.counts?.(time) === false) {
       return null;
     }
     if (!bar || this.periodStart(time) > this.periodStart(bar.time)) {

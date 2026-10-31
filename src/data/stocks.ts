@@ -1,6 +1,7 @@
 import type { Fundamentals } from '../../shared/fundamentals';
 import type { StockStatus, WireActions, WireAsset, WireBar, WireQuote, WireSession, WireTrade } from '../../shared/stocks';
-import { TradeAggregator } from './aggregate';
+import { isIntraday } from './regularHours';
+import { RegularSessions, TradeAggregator } from './aggregate';
 import { serverStream, type ServerStream } from './serverStream';
 import { marketEvents } from './events';
 import type { ScreenerListener, ScreenerMarket } from './screener';
@@ -223,7 +224,9 @@ export class StocksFeed implements DataFeed, MarketExtras {
     onState?: (s: ConnectionState) => void,
     seed?: Candle,
   ) {
-    const aggregator = new TradeAggregator(interval, seed);
+    // Daily and longer bars are the regular session's, in history and so live too.
+    const regular = isIntraday(interval) ? null : new RegularSessions((from, to) => this.sessions(symbol, from, to));
+    const aggregator = new TradeAggregator(interval, seed, regular ? (t) => regular.has(t) : undefined);
     const ticker = tickerOf(symbol);
     return this.stream('chart', [ticker], onState, {
       trades: (trades: WireTrade[]) => {
