@@ -48,6 +48,7 @@ const ACTIONS_TTL = 24 * 60 * MINUTE;
 const NEWS_TTL = 2 * MINUTE;
 // The delayed feeds are 15 minutes behind, so asking every few seconds as for live prices would only spend budget.
 const DELAYED_TTL = 10_000;
+const LAST_BARS_TTL = 10 * 60_000;
 // Calendar time per bar of the intervals fetched in batches, and room for weekends and holidays. Intraday ones are
 // batched for the short recent stretches the portfolio charts: a day of 5-minute or a week of hourly bars for every
 // holding fits one 10,000-bar page, where asking per stock costs a history and a live page each.
@@ -80,7 +81,6 @@ interface RawBar {
 
 export interface RawSnapshot {
   latestTrade?: { p: number; t: string };
-  latestQuote?: { bp: number; ap: number; t: string };
   dailyBar?: RawBar;
   prevDailyBar?: RawBar;
 }
@@ -143,15 +143,15 @@ export function overnightOpen(days: WireSession[], t: number) {
 }
 
 // Off-exchange trades are reported late, some hours after the market shut and at prices from whenever they were made,
-// and a snapshot's latest trade is simply the latest reported. Nothing outside a session is a market price, so the last
-// quote from a session stands in for it, or the close. Trades on the overnight feed are a session of their own and don't come here.
-export function marketTrade(snapshot: RawSnapshot, days: WireSession[]): RawSnapshot {
-  const { latestTrade: trade, latestQuote: quote, dailyBar: daily } = snapshot;
+// and a snapshot's latest trade and quote are simply the latest reported. Nothing outside a session is a market price,
+// so the last minute bar of the session stands in, or the close. The overnight feed is a session of its own.
+export function marketTrade(snapshot: RawSnapshot, days: WireSession[], lastBar?: RawBar): RawSnapshot {
+  const { latestTrade: trade, dailyBar: daily } = snapshot;
   if (!trade || !days.length || sessionPart(days, Date.parse(trade.t)) !== null) {
     return snapshot;
   }
-  if (quote && quote.bp > 0 && quote.ap >= quote.bp && sessionPart(days, Date.parse(quote.t)) !== null) {
-    return { ...snapshot, latestTrade: { p: (quote.bp + quote.ap) / 2, t: quote.t } };
+  if (lastBar) {
+    return { ...snapshot, latestTrade: { p: lastBar.c, t: lastBar.t } };
   }
   if (!daily) {
     return snapshot;
@@ -291,6 +291,7 @@ export class AlpacaClient {
   private readonly config: StockConfig;
   private readonly assets = new PromiseCache<WireAsset[]>(1);
   private readonly calendars = new PromiseCache<WireSession[]>(BAR_CACHE_SIZE);
+  private readonly lastBars = new PromiseCache<Record<string, RawBar[]>>(BAR_CACHE_SIZE);
   private calendarDays: WireSession[] = [];
   private readonly barCache = new PromiseCache<WireBar[]>(BAR_CACHE_SIZE);
   // Who still waits for each bar load on its way, so one every browser has hung up on stops queueing calls.
@@ -658,9 +659,12 @@ export class AlpacaClient {
         extended ? this.delayedSnapshots(symbols, 'delayed_sip', spent) : null,
         overnight ? this.delayedSnapshots(symbols, 'overnight', spent) : null,
       ]);
+      const days = this.calendarDays;
+      const closed = Object.values(snapshots).some((s) => s.latestTrade && sessionPart(days, Date.parse(s.latestTrade.t)) === null);
+      const lastBars = closed ? await this.lastSessionBars(symbols, now, spent) : {};
       for (const [s, raw] of Object.entries(snapshots)) {
-        const snap = marketTrade(raw, this.calendarDays);
-        const late = mergeDelayed(snap, delayed?.[s] && marketTrade(delayed[s], this.calendarDays));
+        const snap = marketTrade(raw, days, lastBars[s]?.[0]);
+        const late = mergeDelayed(snap, delayed?.[s] && marketTrade(delayed[s], days, lastBars[s]?.[0]));
         const nightly = night?.[s]?.latestTrade;
         const nightTrade = !late && nightly && overnightOpen(this.calendarDays, Date.parse(nightly.t)) ? mergeDelayed(snap, night?.[s]) : null;
         const p = late?.p ?? nightTrade?.p ?? snap.latestTrade?.p ?? snap.dailyBar?.c;
@@ -674,6 +678,30 @@ export class AlpacaClient {
       }
     }
     return out;
+  }
+
+  // The last real minute of the latest finished session, for when the market has shut. Empty if it can't be had yet:
+  // the free plan keeps back the latest 15 minutes.
+  private lastSessionBars(symbols: string, now: number, spent: { calls: number }) {
+    const day = this.calendarDays.filter((d) => newYorkTime(d.d, d.post) <= now).sort((a, b) => a.d.localeCompare(b.d)).at(-1);
+    if (!day) {
+      return Promise.resolve<Record<string, RawBar[]>>({});
+    }
+    const load = async () => {
+      spent.calls++;
+      const query = new URLSearchParams({
+        symbols,
+        timeframe: '1Min',
+        start: new Date(newYorkTime(day.d, day.c)).toISOString(),
+        end: new Date(newYorkTime(day.d, day.post)).toISOString(),
+        limit: '10000',
+        sort: 'desc',
+        feed: 'sip',
+      });
+      const body = await this.get<{ bars?: Record<string, RawBar[]> }>(`${this.config.dataUrl}/v2/stocks/bars?${query}`, true);
+      return body.bars ?? {};
+    };
+    return this.lastBars.get(`${day.d}|${symbols}`, LAST_BARS_TTL, () => load().catch(() => ({}))).catch(() => ({}));
   }
 
   private snapshots(symbols: string, feed: string, spent: { calls: number }) {

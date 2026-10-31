@@ -28,33 +28,22 @@ describe('marketTrade', () => {
   const days = [{ d: '2026-10-30', pre: '04:00', o: '09:30', c: '16:00', post: '20:00' }] as never;
   const snapshot = {
     latestTrade: { p: 209.7, t: '2026-10-31T04:59:00Z' },
-    latestQuote: { bp: 197.9, ap: 198, t: '2026-10-30T23:59:00Z' },
     dailyBar: { c: 196.4, t: '2026-10-30T04:00:00Z' } as never,
+    prevDailyBar: { c: 218.34 } as never,
   };
+  const lastBar = { c: 197.91, t: '2026-10-30T23:59:00Z' } as never;
 
-  it('takes the quote over a trade reported after every session has ended', () => {
-    const { latestTrade } = marketTrade(snapshot, days);
-    expect(latestTrade?.p).toBeCloseTo(197.95, 9);
-    expect(latestTrade?.t).toBe('2026-10-30T23:59:00Z');
-  });
-
-  it('trusts a quote from outside a session no more than a trade', () => {
-    const late = { ...snapshot, latestQuote: { bp: 300, ap: 412, t: '2026-10-31T04:13:00Z' } };
-    expect(marketTrade(late, days).latestTrade?.p).toBe(196.4);
+  it('takes the session\u2019s last minute over a trade reported after it ended', () => {
+    expect(marketTrade(snapshot, days, lastBar).latestTrade).toEqual({ p: 197.91, t: '2026-10-30T23:59:00Z' });
   });
 
   it('keeps a trade made during a session, after-hours included', () => {
     const during = { ...snapshot, latestTrade: { p: 197.91, t: '2026-10-30T23:50:00Z' } };
-    expect(marketTrade(during, days).latestTrade?.p).toBe(197.91);
+    expect(marketTrade(during, days, lastBar).latestTrade?.p).toBe(197.91);
   });
 
-  it('falls back to the close when there is no usable quote', () => {
-    const { latestTrade } = marketTrade({ ...snapshot, latestQuote: { bp: 0, ap: 0, t: snapshot.latestQuote.t } }, days);
-    expect(latestTrade?.p).toBe(196.4);
-  });
-
-  it('dates a fallback to the close at the close, so an older overnight trade can\u2019t pass for newer', () => {
-    const { latestTrade } = marketTrade({ ...snapshot, latestQuote: undefined }, days);
+  it('falls back to the close, dated at the close, so an older overnight trade can\u2019t pass for newer', () => {
+    const { latestTrade } = marketTrade(snapshot, days);
     expect(latestTrade?.p).toBe(196.4);
     expect(mergeDelayed({ latestTrade }, { latestTrade: { p: 207.3, t: '2026-10-30T07:53:00Z' } })).toBeNull();
   });
@@ -63,9 +52,8 @@ describe('marketTrade', () => {
     expect(marketTrade(snapshot, []).latestTrade?.p).toBe(209.7);
   });
 
-  it('measures the day from the previous close again once the stray trade is gone', () => {
-    const clean = marketTrade({ ...snapshot, prevDailyBar: { c: 251.65 } as never }, days);
-    expect(previousClose(clean, Date.parse('2026-10-31T14:00:00Z'))).toBe(251.65);
+  it('measures Friday from Thursday\u2019s close once the stray trade is gone', () => {
+    expect(previousClose(marketTrade(snapshot, days, lastBar), Date.parse('2026-10-31T14:00:00Z'))).toBe(218.34);
   });
 });
 
