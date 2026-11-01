@@ -4,8 +4,8 @@ import { isOpening, loadTrades, saveTrades } from './portfolio';
 import { read, write } from './storage';
 
 const API = '/api/trades';
-// Outside the settings' prefix: what this device still has to send, the store it last saw, and what a restored backup
-// keeps, which only the server's copy can turn into removals.
+// Outside the settings' prefix: what this device still has to send, the store it last saw, and a backup waiting to
+// replace what the server holds.
 const OUTBOX_KEY = 'tickr-trades-outbox';
 const STORE_KEY = 'tickr-trades-store';
 const RESTORED_KEY = 'tickr-trades-restored';
@@ -28,6 +28,7 @@ export class TradeBook {
   private noServer = false;
   private version: number | null = null;
   private store: string | null = read(STORE_KEY);
+  private restoring: Trade[] | null = read(RESTORED_KEY);
 
   constructor(private readonly onChange: () => void) {}
 
@@ -49,10 +50,6 @@ export class TradeBook {
 
   save(next: Trade[]) {
     const before = new Map(this.trades.map((t) => [t.id, t]));
-    const restored = read<string[]>(RESTORED_KEY);
-    if (restored) {
-      write(RESTORED_KEY, [...new Set([...restored, ...next.map((t) => t.id)])]);
-    }
     this.changeOutbox((outbox) => {
       for (const t of next) {
         if (!same(t, before.get(t.id))) {
@@ -68,11 +65,12 @@ export class TradeBook {
     return this.sync();
   }
 
-  // A restore replaces everything, which may wait for a server that's down.
+  // A restore replaces everything in one step on the server, which may be down. Changes made since go after it.
   restore(next: Trade[]) {
-    this.outbox = Object.fromEntries(next.map((t) => [t.id, t]));
+    this.outbox = {};
     write(OUTBOX_KEY, this.outbox);
-    write(RESTORED_KEY, next.map((t) => t.id));
+    this.restoring = next;
+    write(RESTORED_KEY, next);
     this.show(next);
     return this.sync();
   }
@@ -93,7 +91,7 @@ export class TradeBook {
       return;
     }
     const res = await fetch(API, { cache: 'no-store' }).catch(() => null);
-    if (res?.status === 404) {
+    if (res?.status === 404 && this.version === null) {
       this.noServer = true;
       return;
     }
@@ -125,21 +123,13 @@ export class TradeBook {
   private fill(copy: TradeCopy) {
     const held = new Set(copy.trades.map((t) => t.id));
     const seen = read<number>(VERSION_KEY);
+    if (this.restoring || this.store === copy.store || (seen !== null && copy.version >= seen)) {
+      return;
+    }
     this.changeOutbox((outbox) => {
-      if (this.store !== copy.store && (seen === null || copy.version < seen)) {
-        for (const t of this.trades) {
-          if (!held.has(t.id) && !(t.id in outbox) && !(held.size && isOpening(t))) {
-            outbox[t.id] = t;
-          }
-        }
-      }
-      const restored = read<string[]>(RESTORED_KEY);
-      if (restored) {
-        const kept = new Set(restored);
-        for (const id of held) {
-          if (!kept.has(id)) {
-            outbox[id] = null;
-          }
+      for (const t of this.trades) {
+        if (!held.has(t.id) && !(t.id in outbox) && !(held.size && isOpening(t))) {
+          outbox[t.id] = t;
         }
       }
     });
@@ -147,14 +137,14 @@ export class TradeBook {
 
   private async send(copy: TradeCopy): Promise<TradeCopy | null> {
     const sending = Object.entries(this.outbox);
-    if (!sending.length) {
+    const replace = this.restoring;
+    if (!sending.length && !replace) {
       return copy;
     }
-    const revive = read<string[]>(RESTORED_KEY) !== null;
     const change: TradeChange = {
       set: sending.flatMap(([, t]) => t ?? []),
       remove: sending.filter(([, t]) => t === null).map(([id]) => id),
-      ...(revive ? { revive } : {}),
+      ...(replace ? { replace } : {}),
     };
     const res = await fetch(API, {
       method: 'POST',
@@ -175,7 +165,8 @@ export class TradeBook {
         }
       }
     });
-    if (revive) {
+    if (replace && this.restoring === replace) {
+      this.restoring = null;
       write(RESTORED_KEY, null);
     }
     // The store changed under this round, so what only this device holds still has to be offered to the new one.
@@ -187,6 +178,9 @@ export class TradeBook {
     write(STORE_KEY, copy.store);
     write(VERSION_KEY, null);
     this.version = copy.version;
+    if (this.restoring) {
+      return;
+    }
     const trades = new Map(copy.trades.map((t) => [t.id, t]));
     for (const [id, t] of Object.entries(this.outbox)) {
       if (t) {

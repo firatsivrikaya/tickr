@@ -254,6 +254,46 @@ describe('trade book', () => {
     expect(server.removed).toEqual([]);
   });
 
+  it('restores in one step, whatever was in flight', async () => {
+    server = { store: 's', version: 1, trades: [trade('old')] };
+    const book = await open();
+    const real = globalThis.fetch;
+    let reached = false;
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (init?.method === 'POST' && !reached) {
+        reached = true;
+        void book.restore([trade('wanted')]);
+      }
+      return real(url, init);
+    });
+    await book.save([...book.trades, trade('wanted')]);
+    await (book as unknown as { running: Promise<unknown> }).running;
+    vi.stubGlobal('fetch', real);
+    await (book as unknown as { sync(): Promise<unknown> }).sync();
+    expect(ids(server.trades)).toEqual(['wanted']);
+    expect(ids(book.trades)).toEqual(['wanted']);
+  });
+
+  it('forgets an empty restore once it lands, so it can\u2019t delete what comes later', async () => {
+    const book = await open();
+    await book.restore([]);
+    server = applyTradeChange(server, { set: [trade('later')], remove: [] });
+    await (book as unknown as { sync(): Promise<unknown> }).sync();
+    expect(ids(server.trades)).toEqual(['later']);
+    expect(ids(book.trades)).toEqual(['later']);
+  });
+
+  it('keeps syncing after a 404 from a server that has answered before', async () => {
+    const book = await open();
+    vi.useFakeTimers();
+    status = 'missing';
+    await (book as unknown as { sync(): Promise<unknown> }).sync();
+    status = 'up';
+    server = { store: 's', version: 2, trades: [trade('later')] };
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(ids(book.trades)).toEqual(['later']);
+  });
+
   it('keeps a change made after a restore that is still waiting', async () => {
     server = { store: 's', version: 1, trades: [trade('old')] };
     const book = await open();
