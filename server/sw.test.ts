@@ -77,12 +77,19 @@ describe('push notifications', () => {
     expect(shown.map((s) => s.title)).toEqual(['tickr alert']);
   });
 
-  it('tells apart two symbols one alert fired for at the same moment', async () => {
+  it('shows something when the log is empty, or the cache can\u2019t be opened', async () => {
     const { world, shown, push } = worker();
     world.log = [];
-    await push().catch(() => {});
-    world.log = [{ ...event('a', 1), symbol: 'BINANCE:ETHUSDT' }, event('a', 1)];
     await push();
-    expect(new Set(shown.map((s) => s.tag)).size).toBe(2);
+    expect(shown.map((s) => s.title)).toEqual(['tickr alert']);
+  });
+
+  it('tells apart two symbols one alert fired for at the same moment', async () => {
+    const { world, shown, push } = worker();
+    world.log = [event('first', 0)];
+    await push();
+    world.log = [{ ...event('a', 1), symbol: 'BINANCE:ETHUSDT' }, event('a', 1), event('first', 0)];
+    await push();
+    expect(new Set(shown.map((s) => s.tag)).size).toBe(3);
   });
 });

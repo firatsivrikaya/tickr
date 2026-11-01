@@ -7,7 +7,10 @@ const tagOf = (e) => `alert-${e.alertId}-${e.symbol}-${e.time}`;
 // A push carries no text and several can arrive as one, so the log says what's new: everything since the last one
 // shown here, kept in a cache as a worker can be stopped between pushes.
 async function newEvents(log) {
-  const cache = await caches.open('tickr-push');
+  const cache = await caches.open('tickr-push').catch(() => null);
+  if (!cache) {
+    return log.slice(0, 1);
+  }
   const held = await cache.match(SHOWN);
   const shown = new Set(held ? await held.json().catch(() => []) : []);
   await cache.put(SHOWN, new Response(JSON.stringify(log.map(tagOf))));
@@ -31,7 +34,7 @@ self.addEventListener('push', (event) => {
       if (windows.some((w) => w.visibilityState === 'visible')) {
         return;
       }
-      if (!events) {
+      if (!events?.length && !log?.length) {
         await self.registration.showNotification('tickr alert', { body: 'An alert fired.', tag: 'tickr-alert', data: { symbol: null } });
         return;
       }

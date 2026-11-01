@@ -136,6 +136,14 @@ describe('timeframes', () => {
     expect(held.filter(Number.isFinite).length).toBeGreaterThan(40);
   });
 
+  it('keeps a value right when a loop asks for a length that varies', () => {
+    const loop = plot('v = 0.0\nfor i = 5 to 6\n    v := ta.cci(close, i)\nplot(v)', 120);
+    const plain = plot('plot(ta.cci(close, 6))', 120);
+    for (let i = 40; i < 120; i++) {
+      expect(loop[i]).toBeCloseTo(plain[i], 8);
+    }
+  });
+
   it('gives the same answer when a loop asks twice on a bar', () => {
     const once = plot('plot(ta.rsi(close, 14))', 300);
     const twice = plot('v = 0.0\nfor i = 0 to 1\n    v := ta.rsi(close, 14)\nplot(v)', 300);

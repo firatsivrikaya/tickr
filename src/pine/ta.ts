@@ -405,6 +405,7 @@ interface Resizing {
   inner: object;
   past: unknown[];
   n?: number;
+  bar?: number;
 }
 
 // `rolling` for what has more inputs than one source: the same answer, from what was asked on the last bars.
@@ -413,11 +414,11 @@ function catchesUp(b: Builtin): Builtin {
   const width = b.params.length + 1;
   const make = b.create!;
   const call = b.call as unknown as (a: unknown[], rt: Runtime, s: object) => unknown;
-  const caughtUp = (past: unknown[], n: number, rt: Runtime) => {
+  const caughtUp = (past: unknown[], end: number, n: number, rt: Runtime) => {
     const inner = make();
     const replay = Object.create(rt) as Runtime;
     replay.commit = true;
-    const bars = past.length / width;
+    const bars = end / width;
     for (let i = Math.max(0, bars - 2 * n); i < bars; i++) {
       const asked = past.slice(i * width, (i + 1) * width);
       replay.bar = asked.pop() as Candle;
@@ -431,10 +432,14 @@ function catchesUp(b: Builtin): Builtin {
     create: (): Resizing => ({ inner: make(), past: [] }),
     call: ((a: unknown[], rt: Runtime, s: Resizing) => {
       const n = length(a[at]);
-      const resized = s.n !== undefined && !Number.isNaN(n) && n !== s.n;
-      const inner = resized ? caughtUp(s.past, n, rt) : s.inner;
+      const again = rt.commit && s.bar === rt.barIndex;
+      const end = again ? s.past.length - width : s.past.length;
+      const resized = again || (s.n !== undefined && !Number.isNaN(n) && n !== s.n);
+      const inner = resized ? caughtUp(s.past, end, n, rt) : s.inner;
       const v = call(a, rt, inner);
       if (rt.commit) {
+        s.past.length = end;
+        s.bar = rt.barIndex;
         for (let i = 0; i < width - 1; i++) {
           s.past.push(a[i]);
         }
