@@ -76,7 +76,7 @@ export class PushService {
     this.keysSaved = stored ? Promise.resolve() : keyFile.write(this.vapid);
     this.subject = subject;
     this.send = send;
-    this.file = new JsonFile(join(dataDir, 'push-subscriptions.json'));
+    this.file = new JsonFile(join(dataDir, 'push-subscriptions.json'), { secret: true });
     this.subscriptions = this.file.read([]);
   }
 
