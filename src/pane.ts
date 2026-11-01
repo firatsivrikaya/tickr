@@ -391,10 +391,12 @@ export class Pane {
   }
 
   setSymbol(symbol: string) {
-    this.settings.symbol = symbol;
     // A fixed box is a price on this symbol's scale.
-    this.settings.renkoBox = null;
-    this.chart.setRenkoBox(null);
+    if (symbol !== this.settings.symbol) {
+      this.settings.renkoBox = null;
+      this.chart.setRenkoBox(null);
+    }
+    this.settings.symbol = symbol;
     this.host.persist();
     void this.load();
   }

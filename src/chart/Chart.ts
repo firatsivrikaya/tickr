@@ -1356,7 +1356,9 @@ export class Chart {
         continue;
       }
       if (i !== barAt) {
-        [barAt, buys, sells] = [i, 0, 0];
+        barAt = i;
+        buys = 0;
+        sells = 0;
       }
       const buy = mark.side === 'buy';
       const dir = buy ? 1 : -1;

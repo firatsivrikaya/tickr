@@ -90,8 +90,8 @@ export class Sum implements Kernel {
     this.win = new Window(period);
   }
 
-  // Pine leaves na values out, so a window holds the last `period` values there were. Here and in the other kernels a
-  // gap repeats the latest result and moves nothing on, or one na would poison the running state for good.
+  // Pine leaves na values out, so a window holds the last `period` values there were. Here and in the kernels with a
+  // running total a gap repeats the latest result and moves nothing on, or one na would poison that total for good.
   step(x: number, commit: boolean) {
     if (Number.isNaN(x)) {
       return this.last;
