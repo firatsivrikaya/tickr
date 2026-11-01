@@ -6,6 +6,7 @@ let storage: Map<string, string>;
 beforeEach(() => {
   storage = new Map();
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  vi.stubGlobal('window', { innerWidth: 1200, matchMedia: () => ({ matches: false }) });
   vi.stubGlobal('localStorage', {
     getItem: (k: string) => storage.get(k) ?? null,
     setItem: (k: string, v: string) => void storage.set(k, v),
