@@ -63,19 +63,31 @@ export class IndexFeed implements DataFeed {
     if (!indexPerp(symbol) || !indexFred(symbol) || !this.rates) {
       return null;
     }
-    const [perp, daily] = await Promise.all([this.perps.fetchCandles(symbol, '1d', { limit: 1000 }), this.rates.fetchCandles(symbol, '1d', { limit: 1 })]);
+    const [perp, daily] = await Promise.all([this.perps.fetchCandles(symbol, '1d', { limit: 1000 }), this.rates.fetchCandles(symbol, '1d', { limit: 1 }).catch(() => null)]);
     const time = perp[0]?.time;
-    if (time === undefined || !daily.length) {
+    if (time === undefined || daily?.length === 0) {
       return null;
+    }
+    if (!daily) {
+      return { time, lines: ['Older history is missing', `${indexSource(symbol)} isn’t answering, so this chart starts here for now.`] };
     }
     return { time, lines: ['The data source changes here', `${indexSource(symbol)} closes before, perp prices after. The two can differ.`] };
   }
 
   private async withHistory(symbol: string, interval: Interval, opts: CandleRequest = {}) {
-    const [perp, daily] = await Promise.all([
+    const [perpBars, older] = await Promise.allSettled([
       this.perps.fetchCandles(symbol, interval, opts),
       this.rates ? this.rates.fetchCandles(symbol, interval, opts) : [],
     ]);
+    if (perpBars.status === 'rejected') {
+      throw perpBars.reason;
+    }
+    const perp = perpBars.value;
+    // The perp's own bars are worth showing without the older series; sourceChange marks where they begin.
+    if (older.status === 'rejected' && !perp.length) {
+      throw older.reason;
+    }
+    const daily = older.status === 'fulfilled' ? older.value : [];
     const first = perp[0]?.time ?? Infinity;
     const rows = [...daily.filter((c) => c.time < first), ...perp];
     return opts.limit === undefined ? rows : rows.slice(-opts.limit);

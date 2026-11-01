@@ -45,10 +45,20 @@ describe('history older than the perp', () => {
     expect(change?.lines.join(' ')).toContain('FRED');
   });
 
-  it('fails when the older series does, rather than showing a short history as if it were all there', async () => {
+  it('shows the perp’s bars when the older series fails, and says where they begin', async () => {
     const daily = fakeFeed();
     daily.fetchCandles.mockRejectedValue(new Error('FRED 500'));
     const feed = new IndexFeed(fakeFeed([bar(day(3), 1, 1, 1, 1)]) as unknown as DataFeed, null, daily as unknown as DataFeed);
+    expect((await feed.fetchCandles('INDEX:NDX', '1d', { limit: 10 })).map((c) => c.time)).toEqual([day(3)]);
+    const change = await feed.sourceChange('INDEX:NDX');
+    expect(change?.time).toBe(day(3));
+    expect(change?.lines[0]).toBe('Older history is missing');
+  });
+
+  it('fails when there are no perp bars to show either', async () => {
+    const daily = fakeFeed();
+    daily.fetchCandles.mockRejectedValue(new Error('FRED 500'));
+    const feed = new IndexFeed(fakeFeed() as unknown as DataFeed, null, daily as unknown as DataFeed);
     await expect(feed.fetchCandles('INDEX:NDX', '1d', { limit: 10 })).rejects.toThrow('FRED 500');
   });
 
