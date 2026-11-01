@@ -464,7 +464,7 @@ development, the same API runs inside Vite as a plugin (`vite.config.ts`).
 
 | Route | Module | Purpose |
 |---|---|---|
-| `/api/us/*` (bars, stream, search, screener, news, actions, calendar, status, usage, keys) | `api.ts`, `alpaca.ts`, `hub.ts`, `barFeeds.ts`, `keysApi.ts` | Alpaca proxy with paging, caching and request sharing. `bars/many` answers many symbols' daily bars, or a recent stretch of 5-minute or hourly ones, in one request, split into groups that each fit one Alpaca page and are fetched in parallel; with `background=1` it declines (204) when Alpaca's budget is in use. The hub streams up to the plan's limit and polls the rest. `usage` lists the calls made to Alpaca in the last minute and ten by endpoint, with how many it refused |
+| `/api/us/*` (bars, stream, search, screener, news, actions, splits, calendar, status, usage, keys) | `api.ts`, `alpaca.ts`, `hub.ts`, `barFeeds.ts`, `keysApi.ts` | Alpaca proxy with paging, caching and request sharing. `bars/many` answers many symbols' daily bars, or a recent stretch of 5-minute or hourly ones, in one request, split into groups that each fit one Alpaca page and are fetched in parallel; with `background=1` it declines (204) when Alpaca's budget is in use. The hub streams up to the plan's limit and polls the rest. `usage` lists the calls made to Alpaca in the last minute and ten by endpoint, with how many it refused |
 | `/api/index/*` | `indices.ts`, `perpHistory.ts` | Hyperliquid history paced to its rate limit (1,200 weight a minute); FRED, Cboe and ECB series cached and served stale when the source is down |
 | `/api/stream` | `app.ts`, `http.ts` | The one SSE stream per tab |
 | `/api/alerts*`, `/api/scripts/*` | `alertsApi.ts`, `alertService.ts`, `scripts.ts` | Alert storage and evaluation; script sources by hash, kept while an alert uses them |
@@ -477,7 +477,7 @@ development, the same API runs inside Vite as a plugin (`vite.config.ts`).
 
 **State.**
 - **On disk:** JSON files under `TICKR_DATA_DIR` (default `data/`, git-ignored): `alerts.json`, `alert-log.json`,
-  `list-alerts.json`, `settings.json`, `trades.json`, `scripts.json`, `bist.json`, `paper.json`, `notifiers.json`, `push-subscriptions.json`,
+  `alert-prices.json`, `list-alerts.json`, `settings.json`, `trades.json`, `scripts.json`, `bist.json`, `paper.json`, `notifiers.json`, `push-subscriptions.json`,
   `vapid.json`.
 - **Writes:** go through `jsonFile.ts`.
 - **Request sharing:** `cache.ts` shares concurrent requests and briefly remembers the answers.
