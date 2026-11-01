@@ -423,8 +423,8 @@ describe('overnight prices from Blue Ocean', () => {
 describe('dividends and splits', () => {
   it('reads every page of corporate actions, oldest first', async () => {
     const pages = [
-      { corporate_actions: { cash_dividends: [{ ex_date: '2026-08-11', rate: 0.26, payable_date: '2026-08-14' }], forward_splits: [{ ex_date: '2020-08-31', old_rate: 1, new_rate: 4 }] }, next_page_token: 'p2' },
-      { corporate_actions: { cash_dividends: [{ ex_date: '2026-05-12', rate: 0.26, special: true }], reverse_splits: [] }, next_page_token: null },
+      { corporate_actions: { cash_dividends: [{ symbol: 'AAPL', ex_date: '2026-08-11', rate: 0.26, payable_date: '2026-08-14' }], forward_splits: [{ symbol: 'AAPL', ex_date: '2020-08-31', old_rate: 1, new_rate: 4 }] }, next_page_token: 'p2' },
+      { corporate_actions: { cash_dividends: [{ symbol: 'AAPL', ex_date: '2026-05-12', rate: 0.26, special: true }], reverse_splits: [] }, next_page_token: null },
     ];
     const urls: string[] = [];
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
@@ -456,12 +456,42 @@ describe('dividends and splits', () => {
       const body =
         new URL(url).pathname === '/v2/stocks/bars'
           ? { bars: { SPCX: [{ t: '2026-06-12T04:00:00Z', o: 150, h: 176, l: 149, c: 161, v: 1 }] } }
-          : { corporate_actions: { cash_dividends: [{ ex_date: '2025-12-16', rate: 3.1 }, { ex_date: '2026-06-12', rate: 0.1 }] } };
+          : { corporate_actions: { cash_dividends: [{ symbol: 'SPCX', ex_date: '2025-12-16', rate: 3.1 }, { symbol: 'SPCX', ex_date: '2026-06-12', rate: 0.1 }] } };
       return new Response(JSON.stringify(body));
     }));
     try {
       const client = alpaca();
       expect((await client.actions('SPCX')).dividends.map((d) => d.d)).toEqual(['2026-06-12']);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('asks once for many tickers, and keeps the answers for each', async () => {
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const u = new URL(url);
+      asked.push(u.pathname);
+      const body =
+        u.pathname === '/v2/stocks/bars'
+          ? u.searchParams.has('page_token')
+            ? { bars: { NVDA: [{ t: '2024-01-01T05:00:00Z' }] } }
+            : { bars: { AAPL: [{ t: '2016-01-01T05:00:00Z' }] }, next_page_token: 'more' }
+          : { corporate_actions: { forward_splits: [
+              { symbol: 'AAPL', ex_date: '2020-08-31', old_rate: 1, new_rate: 4 },
+              { symbol: 'NVDA', ex_date: '2021-07-20', old_rate: 1, new_rate: 4 },
+              { symbol: 'NVDA', ex_date: '2024-06-10', old_rate: 1, new_rate: 10 },
+            ] } };
+      return new Response(JSON.stringify(body));
+    }));
+    try {
+      const client = alpaca();
+      const found = await client.actionsMany(['AAPL', 'NVDA']);
+      expect(found.map((r) => (r.status === 'fulfilled' ? r.value.splits[0].to : 0))).toEqual([4, 10]);
+      expect(asked).toHaveLength(3);
+      await client.actions('NVDA');
+      await client.actionsMany(['AAPL', 'NVDA']);
+      expect(asked).toHaveLength(3);
     } finally {
       vi.unstubAllGlobals();
     }

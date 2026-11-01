@@ -130,6 +130,8 @@ export function sessionPart(days: WireSession[], t: number): 'pre' | 'regular' |
   return minute < minutes(day.o) ? 'pre' : minute < minutes(day.c) ? 'regular' : 'post';
 }
 
+const ACTION_PAGES = 20;
+const ACTION_BATCH = 100;
 const OVERNIGHT_OPEN = 20 * 60;
 const OVERNIGHT_CLOSE = 4 * 60;
 
@@ -772,7 +774,20 @@ export class AlpacaClient {
 
   // Ten years of dividends and splits, kept for a day: they're announced well ahead and seldom change.
   actions(ticker: string): Promise<WireActions> {
-    return this.actionsCache.get(ticker, ACTIONS_TTL, () => this.loadActions(ticker));
+    return this.actionsCache.get(ticker, ACTIONS_TTL, async () => (await this.loadActions([ticker])).get(ticker)!);
+  }
+
+  // Ask once for many: those not already known go out together, and each still gets its own day in the cache.
+  async actionsMany(tickers: string[]) {
+    const missing = tickers.filter((t) => !this.actionsCache.peek(t));
+    for (let i = 0; i < missing.length; i += ACTION_BATCH) {
+      const batch = missing.slice(i, i + ACTION_BATCH);
+      const loading = this.loadActions(batch);
+      for (const t of batch) {
+        void this.actionsCache.get(t, ACTIONS_TTL, async () => (await loading).get(t)!).catch(() => {});
+      }
+    }
+    return Promise.allSettled(tickers.map((t) => this.actionsCache.peek(t) ?? this.actions(t)));
   }
 
   // When the company now trading under the ticker listed (0 if unknown). Intraday bars and corporate actions go by
@@ -784,38 +799,68 @@ export class AlpacaClient {
     return this.listingCache.get(ticker, ACTIONS_TTL, first).catch(() => 0);
   }
 
-  private async loadActions(ticker: string): Promise<WireActions> {
-    type Dividend = { ex_date: string; rate: number; payable_date?: string; special?: boolean };
-    type Split = { ex_date: string; old_rate: number; new_rate: number };
+  // The same for many at once, to the month, which multi-symbol bars can answer in one request.
+  private async listings(tickers: string[]) {
+    const out = new Map<string, number>();
+    const query = new URLSearchParams({
+      symbols: tickers.join(','),
+      timeframe: '1Month',
+      start: '2015-01-01T00:00:00Z',
+      limit: '10000',
+      sort: 'asc',
+      feed: 'sip',
+    });
+    for (let token: string | undefined = ''; token !== undefined; ) {
+      if (token) {
+        query.set('page_token', token);
+      }
+      const body: { bars?: Record<string, RawBar[]>; next_page_token?: string | null } = await this.get(`${this.config.dataUrl}/v2/stocks/bars?${query}`, true);
+      for (const [ticker, bars] of Object.entries(body.bars ?? {})) {
+        if (bars[0] && !out.has(ticker)) {
+          out.set(ticker, Date.parse(bars[0].t));
+        }
+      }
+      token = body.next_page_token ?? undefined;
+    }
+    return out;
+  }
+
+  private async loadActions(tickers: string[]) {
+    type Dividend = { symbol: string; ex_date: string; rate: number; payable_date?: string; special?: boolean };
+    type Split = { symbol: string; ex_date: string; old_rate: number; new_rate: number };
     type Page = {
       corporate_actions?: { cash_dividends?: Dividend[]; forward_splits?: Split[]; reverse_splits?: Split[] };
       next_page_token?: string | null;
     };
     const start = new Date(Date.now() - 10 * 365 * DAY).toISOString().slice(0, 10);
-    const listing = this.listing(ticker, true);
-    const out: WireActions = { dividends: [], splits: [] };
+    const listings = this.listings(tickers);
+    const out = new Map<string, WireActions>(tickers.map((t) => [t, { dividends: [], splits: [] }]));
     let token: string | undefined;
-    for (let page = 0; page < 5; page++) {
-      const query = new URLSearchParams({ symbols: ticker, types: 'cash_dividend,forward_split,reverse_split', start, limit: '1000' });
+    for (let page = 0; page < ACTION_PAGES; page++) {
+      const query = new URLSearchParams({ symbols: tickers.join(','), types: 'cash_dividend,forward_split,reverse_split', start, limit: '1000' });
       if (token) {
         query.set('page_token', token);
       }
       const body = await this.get<Page>(`${this.config.dataUrl}/v1/corporate-actions?${query}`, true);
       const a = body.corporate_actions ?? {};
       for (const d of a.cash_dividends ?? []) {
-        out.dividends.push({ d: d.ex_date, a: d.rate, pay: d.payable_date, ...(d.special ? { special: true } : {}) });
+        out.get(d.symbol)?.dividends.push({ d: d.ex_date, a: d.rate, pay: d.payable_date, ...(d.special ? { special: true } : {}) });
       }
       for (const s of [...(a.forward_splits ?? []), ...(a.reverse_splits ?? [])]) {
-        out.splits.push({ d: s.ex_date, from: s.old_rate, to: s.new_rate });
+        out.get(s.symbol)?.splits.push({ d: s.ex_date, from: s.old_rate, to: s.new_rate });
       }
       token = body.next_page_token ?? undefined;
       if (!token) {
         break;
       }
     }
-    const listed = new Date(await listing).toISOString().slice(0, 10);
-    const since = <T extends { d: string }>(list: T[]) => list.filter((x) => x.d >= listed).sort((x, y) => x.d.localeCompare(y.d));
-    return { dividends: since(out.dividends), splits: since(out.splits) };
+    const listed = await listings;
+    for (const [ticker, actions] of out) {
+      const from = new Date(listed.get(ticker) ?? 0).toISOString().slice(0, 10);
+      const since = <T extends { d: string }>(list: T[]) => list.filter((x) => x.d >= from).sort((x, y) => x.d.localeCompare(y.d));
+      out.set(ticker, { dividends: since(actions.dividends), splits: since(actions.splits) });
+    }
+    return out;
   }
 
   screener(): Promise<WireScreener> {

@@ -65,7 +65,7 @@ export function createStocksApi(config: StockConfig | null, client: AlpacaClient
       }
       if (route === 'splits') {
         const wanted = tickers(url, 'symbols');
-        const found = await Promise.allSettled(wanted.map((t) => client.actions(t)));
+        const found = await client.actionsMany(wanted);
         const out: Record<string, WireActions['splits']> = {};
         found.forEach((r, i) => {
           if (r.status === 'fulfilled') {
