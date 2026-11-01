@@ -1,0 +1,377 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Candle, Ticker } from '../data/types';
+import { inTodaysShares, type Trade } from '../portfolio';
+import { PortfolioPanel } from './portfolioPanel';
+
+const NOW = Date.UTC(2026, 9, 30, 18);
+const DAY = 86_400_000;
+const AAPL = 'NASDAQ:AAPL';
+const NVDA = 'NASDAQ:NVDA';
+
+const buy = (id: string, symbol: string, qty: number, price: number, daysAgo: number, fee?: number): Trade => ({
+  id,
+  symbol,
+  side: 'buy',
+  qty,
+  price,
+  time: NOW - daysAgo * DAY,
+  ...(fee ? { fee } : {}),
+});
+const sell = (id: string, symbol: string, qty: number, price: number, daysAgo: number): Trade => ({
+  ...buy(id, symbol, qty, price, daysAgo),
+  side: 'sell',
+});
+
+const flat = (time: number, close: number): Candle => ({ time, open: close, high: close, low: close, close, volume: 1 });
+
+interface Options {
+  splits?: Map<string, { date: string; ratio: number }[]>;
+  symbol?: string;
+  bars?: (symbol: string, interval: string) => Promise<Candle[]>;
+}
+
+function open(start: Trade[], { splits = new Map(), symbol = AAPL, bars }: Options = {}) {
+  const root = document.createElement('div');
+  document.body.append(root);
+  const state = { trades: start, saved: [] as Trade[][], selected: [] as string[] };
+  let tick: (t: Ticker) => void = () => {};
+  const panel = new PortfolioPanel(root, {
+    trades: () => state.trades,
+    shares: (t) => inTodaysShares(t, splits),
+    save: (next) => {
+      state.trades = next;
+      state.saved.push(next);
+    },
+    symbol: () => symbol,
+    chartPrice: () => undefined,
+    watch: (_s, onTick) => {
+      tick = onTick;
+      return () => {};
+    },
+    search: async () => [],
+    bars: bars ?? (async () => []),
+    onSelect: (s) => state.selected.push(s),
+  });
+  const settle = async () => {
+    await new Promise((r) => requestAnimationFrame(r));
+    await new Promise((r) => setTimeout(r));
+    await new Promise((r) => requestAnimationFrame(r));
+  };
+  const $ = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
+  const figure = (name: string) => $(`[data-figure=${name}] strong`).textContent;
+  const row = (s: string) => $(`[data-list=holdings] li[data-symbol="${s}"]`).textContent;
+  const type = (name: string, value: string) => {
+    const input = $<HTMLInputElement>(`[name=${name}]`);
+    input.value = value;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const price = async (s: string, p: number, change = 0) => {
+    tick({ symbol: s, price: p, change, changePct: 0, time: NOW });
+    await settle();
+  };
+  const submit = () => $('.pt-submit').click();
+  const pick = (id: string) => $<HTMLElement>(`[data-list=trades] li[data-trade="${id}"]`).click();
+  const note = () => $('.pt-cost').textContent;
+  return { root, panel, state, settle, $, figure, row, type, price, submit, pick, note };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+  localStorage.clear();
+  document.body.replaceChildren();
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  Element.prototype.scrollIntoView = () => {};
+  const ctx = new Proxy({}, { get: (t, k) => (k in t ? t[k as never] : () => ({ addColorStop() {} })), set: () => true });
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as never);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe('the portfolio’s figures', () => {
+  it('shows nothing to add up with no trades', async () => {
+    const { panel, settle, $ } = open([]);
+    panel.update();
+    await settle();
+    expect($('.pt-account').hidden).toBe(true);
+  });
+
+  it('adds holdings up at live prices', async () => {
+    const { panel, settle, price, figure, row } = open([buy('a', AAPL, 10, 100, 30), buy('b', NVDA, 5, 200, 30)]);
+    panel.update();
+    await settle();
+    await price(AAPL, 120, 2);
+    await price(NVDA, 180, -1);
+    expect(figure('value')).toBe('$2,100.00');
+    expect(figure('gain')).toBe('+$100.00');
+    expect(figure('day')).toBe('+$15.00');
+    expect(row(AAPL)).toContain('$1,200.00');
+    expect(row(AAPL)).toContain('+$200.00');
+    expect(row(NVDA)).toContain('−$100.00');
+  });
+
+  it('counts a sale as realised against the oldest shares, and the rest as open', async () => {
+    const trades = [buy('a', AAPL, 10, 100, 30), buy('b', AAPL, 10, 200, 20), sell('c', AAPL, 10, 300, 10)];
+    const { panel, settle, price, figure } = open(trades);
+    panel.update();
+    await settle();
+    await price(AAPL, 250);
+    expect(figure('realised')).toBe('+$2,000.00');
+    expect(figure('gain')).toBe('+$500.00');
+    expect(figure('value')).toBe('$2,500.00');
+  });
+
+  it('counts shares bought today from what was paid, not from yesterday’s close', async () => {
+    const trades = [buy('a', AAPL, 10, 100, 30), { ...buy('b', AAPL, 5, 118, 0), time: NOW - 60_000 }];
+    const { panel, settle, price, figure } = open(trades);
+    panel.update();
+    await settle();
+    await price(AAPL, 120, 2);
+    expect(figure('day')).toBe('+$30.00');
+  });
+
+  it('values a holding from before a split in today’s shares', async () => {
+    const splits = new Map([[AAPL, [{ date: '2026-08-31', ratio: 4 }]]]);
+    const { panel, settle, price, figure, row } = open([buy('a', AAPL, 10, 400, 90)], { splits });
+    panel.update();
+    await settle();
+    await price(AAPL, 110);
+    expect(row(AAPL)).toContain('40 @ 100.00');
+    expect(figure('value')).toBe('$4,400.00');
+    expect(figure('gain')).toBe('+$400.00');
+  });
+
+  it('leaves fees out of open gain, and says what they came to', async () => {
+    const { panel, settle, price, figure, $ } = open([buy('a', AAPL, 10, 100, 30, 10)]);
+    panel.update();
+    await settle();
+    await price(AAPL, 100);
+    expect(figure('gain')).toBe('$0.00');
+    expect($('[data-figure=realised]').textContent).toContain('$10.00');
+  });
+});
+
+describe('recording a trade', () => {
+  it('saves what was typed and clears the form', async () => {
+    const { panel, settle, type, submit, state, $ } = open([]);
+    panel.update();
+    await settle();
+    type('qty', '2.5');
+    type('price', '100');
+    type('fee', '1.5');
+    submit();
+    expect(state.saved).toHaveLength(1);
+    expect(state.trades[0]).toMatchObject({ symbol: AAPL, side: 'buy', qty: 2.5, price: 100, fee: 1.5, time: NOW });
+    await settle();
+    expect($<HTMLInputElement>('[name=qty]').value).toBe('');
+  });
+
+  it('won’t take a quantity that isn’t a number', async () => {
+    const { panel, settle, type, note, $ } = open([]);
+    panel.update();
+    await settle();
+    type('qty', 'abc');
+    type('price', '100');
+    expect($<HTMLButtonElement>('.pt-submit').disabled).toBe(true);
+    expect(note()).toBe('The quantity isn’t a number.');
+  });
+
+  it('refuses to sell more than was held then', async () => {
+    const { panel, settle, type, submit, state, note, $ } = open([buy('a', AAPL, 10, 100, 30)]);
+    panel.update();
+    await settle();
+    $('[data-side=sell]').click();
+    type('qty', '11');
+    type('price', '120');
+    expect(note()).toBe('You held 10 then, so you can’t sell more than that.');
+    expect($<HTMLButtonElement>('.pt-submit').disabled).toBe(true);
+    submit();
+    expect(state.saved).toHaveLength(0);
+    type('qty', '10');
+    expect($<HTMLButtonElement>('.pt-submit').disabled).toBe(false);
+    expect(note()).toContain('+$200.00 realised');
+  });
+
+  it('won’t let an edit leave a later sale short', async () => {
+    const { panel, settle, type, pick, note, $ } = open([buy('a', AAPL, 10, 100, 30), sell('b', AAPL, 8, 120, 10)]);
+    panel.update();
+    await settle();
+    pick('a');
+    await settle();
+    type('qty', '5');
+    expect(note()).toContain('short of shares');
+    expect($<HTMLButtonElement>('.pt-submit').disabled).toBe(true);
+  });
+
+  it('previews a purchase before a split in today’s shares', async () => {
+    const splits = new Map([[AAPL, [{ date: '2026-10-29', ratio: 2 }]]]);
+    const { panel, settle, type, note, $ } = open([buy('a', AAPL, 10, 50, 5)], { splits });
+    panel.update();
+    await settle();
+    type('qty', '5');
+    type('price', '200');
+    $('.pt-fields .date-field').click();
+    $('.pt-fields [data-day="2026-10-27"]').click();
+    await settle();
+    expect(note()).toContain('then 30 @');
+  });
+
+  it('refuses a pair that isn’t priced in dollars', async () => {
+    const { panel, settle, type, note, $ } = open([], { symbol: 'BINANCE:BTCTRY' });
+    panel.update();
+    await settle();
+    type('qty', '1');
+    type('price', '100');
+    expect(note()).toContain('priced in TRY');
+    expect($<HTMLButtonElement>('.pt-submit').disabled).toBe(true);
+  });
+
+  it('edits a trade in place, keeping its id and time', async () => {
+    const { panel, settle, type, submit, pick, state } = open([buy('a', AAPL, 10, 100, 30)]);
+    panel.update();
+    await settle();
+    pick('a');
+    await settle();
+    type('qty', '12');
+    submit();
+    expect(state.trades).toEqual([{ ...buy('a', AAPL, 12, 100, 30) }]);
+  });
+});
+
+describe('deleting', () => {
+  it('asks once before a trade goes', async () => {
+    const { panel, settle, pick, state, $ } = open([buy('a', AAPL, 10, 100, 30)]);
+    panel.update();
+    await settle();
+    pick('a');
+    await settle();
+    $('[data-act=delete]').click();
+    await settle();
+    expect(state.trades).toHaveLength(1);
+    expect($('[data-act=delete]').textContent).toBe('Tap again to delete');
+    $('[data-act=delete]').click();
+    expect(state.trades).toHaveLength(0);
+  });
+
+  it('won’t delete a purchase a later sale needs', async () => {
+    const { panel, settle, pick, $ } = open([buy('a', AAPL, 10, 100, 30), sell('b', AAPL, 8, 120, 10)]);
+    panel.update();
+    await settle();
+    pick('a');
+    await settle();
+    expect($('[data-act=delete]').textContent).toBe('Sold later, so it can’t go');
+    expect($<HTMLButtonElement>('[data-act=delete]').disabled).toBe(true);
+  });
+
+  it('deletes all of a symbol’s trades only, after asking', async () => {
+    const { panel, settle, state, $ } = open([buy('a', AAPL, 10, 100, 30), buy('b', AAPL, 1, 100, 20), buy('c', NVDA, 1, 100, 20)]);
+    panel.update();
+    await settle();
+    expect($('[data-act=remove]').textContent).toContain('all 2 AAPL');
+    $('[data-act=remove]').click();
+    await settle();
+    expect(state.trades).toHaveLength(3);
+    $('[data-act=remove]').click();
+    expect(state.trades.map((t) => t.id)).toEqual(['c']);
+  });
+});
+
+describe('the gain view', () => {
+  const hourly = (now: number, close: (i: number) => number) => {
+    const out: Candle[] = [];
+    for (let i = 200; i >= 0; i--) {
+      out.push(flat(Math.floor(now / 3_600_000) * 3_600_000 - i * 3_600_000, close(i)));
+    }
+    return out;
+  };
+
+  it('moves through All, Day, Week and Qty, and is remembered', async () => {
+    const trades = [buy('a', AAPL, 10, 100, 30)];
+    const { panel, settle, price, row, $ } = open(trades);
+    panel.update();
+    await settle();
+    await price(AAPL, 120, 2);
+    const view = () => $('[data-act=gain-view]');
+    expect(view().textContent).toContain('All');
+    expect(row(AAPL)).toContain('+$200.00');
+    view().click();
+    await settle();
+    expect(view().textContent).toContain('Day');
+    expect(row(AAPL)).toContain('+$20.00');
+    view().click();
+    await settle();
+    expect(view().textContent).toContain('Week');
+    view().click();
+    await settle();
+    expect(view().textContent).toContain('Qty');
+    expect(row(AAPL)).toContain('10 × 120.00');
+    const again = open(trades);
+    again.panel.update();
+    await again.settle();
+    expect(again.$('[data-act=gain-view]').textContent).toContain('Qty');
+  });
+
+  it('shows the week’s change from the same hourly prices as the 1W chart', async () => {
+    localStorage.setItem('tickr:portfolio:gain-view', '"week"');
+    const bars = async (_s: string, interval: string) => (interval === '1h' ? hourly(NOW, (i) => (i > 168 ? 100 : 110)) : []);
+    const { panel, settle, price, row } = open([buy('a', AAPL, 10, 90, 30)], { bars });
+    panel.update();
+    await settle();
+    await price(AAPL, 120);
+    await settle();
+    await settle();
+    expect(row(AAPL)).toContain('+$200.00');
+  });
+
+  it('shows a dash, not a wrong number, when a week’s prices can’t be had', async () => {
+    localStorage.setItem('tickr:portfolio:gain-view', '"week"');
+    const bars = async () => {
+      throw new Error('down');
+    };
+    const { panel, settle, price, row } = open([buy('a', AAPL, 10, 90, 30)], { bars });
+    panel.update();
+    await settle();
+    await price(AAPL, 120);
+    await settle();
+    expect(row(AAPL)).toContain('—');
+  });
+});
+
+describe('holdings', () => {
+  it('escapes what comes from a stored trade', async () => {
+    const { panel, settle, root } = open([buy('a', 'NASDAQ:"><img src=x>', 1, 1, 30)]);
+    panel.update();
+    await settle();
+    expect(root.querySelector('img')).toBeNull();
+  });
+
+  it('opens the chart on a second tap', async () => {
+    const { panel, settle, state, $ } = open([buy('a', AAPL, 10, 100, 30)]);
+    panel.update();
+    await settle();
+    $(`li[data-symbol="${AAPL}"]`).click();
+    await settle();
+    $(`li[data-symbol="${AAPL}"]`).click();
+    expect(state.selected).toEqual([AAPL]);
+  });
+
+  it('remembers the chart’s range and folded sections', async () => {
+    const trades = [buy('a', AAPL, 10, 100, 30)];
+    const { panel, settle, $ } = open(trades);
+    panel.update();
+    await settle();
+    $('[data-range="1M"]').click();
+    $('[data-toggle=form]').click();
+    await settle();
+    const again = open(trades);
+    again.panel.update();
+    await again.settle();
+    expect(again.$('[data-range="1M"]').classList.contains('active')).toBe(true);
+    expect(again.$('[data-section=form]').classList.contains('collapsed')).toBe(true);
+  });
+});

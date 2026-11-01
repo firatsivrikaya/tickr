@@ -25,7 +25,7 @@ tickr is **free, unlimited, performant, production-grade, and fast**. Every chan
    - **No assets:** no fonts, icons, images or copy taken from TradingView. Matching TradingView's default colour values (candles, price and session tags) and its system font stack is allowed, since traders expect them; its other visual design isn't copied.
    - Public indicator *concepts* and formulas (SMA, RSI, ATR…) are general knowledge; implement them from the math. Open-source scripts, including ones published on TradingView, may be bundled (`src/pine/bundled/`) or ported, always with credit: keep the author's name, a link to the original and any licence notice in the file, and note the source in `scripts/reference/generate.py`.
 3. **No third-party charting library.** Rendering lives in `src/chart/` and stays ours.
-4. **Zero runtime dependencies.** `dependencies` in `package.json` stays empty, and the server uses Node built-ins only. Dev tooling is limited to Vite, TypeScript, Vitest and `@types/node`. Ask before adding anything.
+4. **Zero runtime dependencies.** `dependencies` in `package.json` stays empty, and the server uses Node built-ins only. Dev tooling is limited to Vite, TypeScript, Vitest, `@types/node`, and jsdom with its types for tests of DOM panels. Ask before adding anything.
 5. **No secrets in the repo.** Data sources must work without API keys, or read keys from the environment.
 
 ## Performance budgets
