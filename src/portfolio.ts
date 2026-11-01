@@ -70,6 +70,8 @@ const positive = (v: unknown): v is number => typeof v === 'number' && Number.is
 
 export const newTradeId = () => `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
+export const isOpening = (t: Trade) => t.id.startsWith('open-');
+
 // Opening trades from old holdings get ids from their symbol, so two devices migrating apart merge to one each.
 export function loadTrades(now = Date.now()): Trade[] {
   const stored = read<Partial<Trade>[]>(TRADES_KEY);

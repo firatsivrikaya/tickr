@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -48,5 +48,25 @@ describe('trade store', () => {
     await flushAll();
     expect(JSON.parse(readFileSync(join(dir, 'trades.json'), 'utf8')).version).toBe(2);
     expect(new TradeStore(dir, settings).current.trades).toEqual([{ ...trade('a'), qty: 5 }]);
+  });
+
+  it('gives a store its own id, kept across a restart, and a new one to a new store', async () => {
+    const settings = new SettingsStore(dir);
+    const first = new TradeStore(dir, settings);
+    first.change({ set: [trade('a')], remove: [] });
+    await flushAll();
+    expect(new TradeStore(dir, settings).current.store).toBe(first.current.store);
+    const other = mkdtempSync(join(tmpdir(), 'tickr-trades-'));
+    expect(new TradeStore(other, new SettingsStore(other)).current.store).not.toBe(first.current.store);
+    rmSync(other, { recursive: true, force: true });
+  });
+
+  it('gives a file saved before stores had ids one, and keeps its trades', async () => {
+    writeFileSync(join(dir, 'trades.json'), JSON.stringify({ version: 3, trades: [trade('a')] }));
+    const store = new TradeStore(dir, new SettingsStore(dir));
+    expect(store.current.store).toBeTruthy();
+    expect(store.current.trades).toHaveLength(1);
+    await flushAll();
+    expect(JSON.parse(readFileSync(join(dir, 'trades.json'), 'utf8')).store).toBe(store.current.store);
   });
 });

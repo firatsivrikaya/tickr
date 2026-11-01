@@ -1,12 +1,14 @@
 import { type Trade, type TradeChange, type TradeCopy } from '../shared/trades';
 import { serverStream } from './data/serverStream';
-import { loadTrades, saveTrades } from './portfolio';
+import { isOpening, loadTrades, saveTrades } from './portfolio';
 import { read, write } from './storage';
 
 const API = '/api/trades';
-// Outside the settings' prefix: what this device still has to send, and the server's version it last saw.
+// Outside the settings' prefix: what this device still has to send, the store it last saw, and what a restored backup
+// keeps, which only the server's copy can turn into removals.
 const OUTBOX_KEY = 'tickr-trades-outbox';
-const VERSION_KEY = 'tickr-trades-version';
+const STORE_KEY = 'tickr-trades-store';
+const RESTORED_KEY = 'tickr-trades-restored';
 const RETRY_MS = 15_000;
 const MAX_RETRY_MS = 5 * 60_000;
 
@@ -22,6 +24,7 @@ export class TradeBook {
   private delay = RETRY_MS;
   private listening = false;
   private noServer = false;
+  private version: number | null = null;
 
   constructor(private readonly onChange: () => void) {}
 
@@ -50,9 +53,25 @@ export class TradeBook {
     return this.sync();
   }
 
+  // A restore replaces everything, which may wait for a server that's down.
+  restore(next: Trade[]) {
+    for (const t of next) {
+      this.outbox[t.id] = t;
+    }
+    write(OUTBOX_KEY, this.outbox);
+    write(RESTORED_KEY, next.map((t) => t.id));
+    this.show(next);
+    return this.sync();
+  }
+
   private sync() {
-    this.running = this.running.then(() => this.round());
+    this.running = this.running.then(() => this.round()).catch(() => this.later());
     return this.running;
+  }
+
+  private later() {
+    this.retry = setTimeout(() => this.sync(), this.delay);
+    this.delay = Math.min(this.delay * 2, MAX_RETRY_MS);
   }
 
   private async round() {
@@ -66,6 +85,10 @@ export class TradeBook {
       return;
     }
     let copy = res?.ok ? ((await res.json().catch(() => null)) as TradeCopy | null) : null;
+    if (res?.ok && !Array.isArray(copy?.trades)) {
+      this.noServer = true;
+      return;
+    }
     if (copy) {
       this.listen();
       this.fill(copy);
@@ -74,23 +97,31 @@ export class TradeBook {
     if (copy) {
       this.delay = RETRY_MS;
       this.take(copy);
-    } else if (Object.keys(this.outbox).length) {
-      this.retry = setTimeout(() => this.sync(), this.delay);
-      this.delay = Math.min(this.delay * 2, MAX_RETRY_MS);
+    } else {
+      this.later();
     }
   }
 
-  // A device new to this store, or a server behind what this device last saw, may lack trades only this device holds.
+  // A device new to this store may hold trades only it knows. Holdings from before trades had dates are a starting
+  // point, so they fill only an empty store.
   private fill(copy: TradeCopy) {
-    const seen = read<number>(VERSION_KEY);
-    if (seen !== null && copy.version >= seen) {
-      return;
-    }
     const held = new Set(copy.trades.map((t) => t.id));
-    for (const t of this.trades) {
-      if (!held.has(t.id) && !(t.id in this.outbox)) {
-        this.outbox[t.id] = t;
+    if (read<string>(STORE_KEY) !== copy.store) {
+      for (const t of this.trades) {
+        if (!held.has(t.id) && !(t.id in this.outbox) && !(held.size && isOpening(t))) {
+          this.outbox[t.id] = t;
+        }
       }
+    }
+    const restored = read<string[]>(RESTORED_KEY);
+    if (restored) {
+      const kept = new Set(restored);
+      for (const id of held) {
+        if (!kept.has(id)) {
+          this.outbox[id] = null;
+        }
+      }
+      write(RESTORED_KEY, null);
     }
     write(OUTBOX_KEY, this.outbox);
   }
@@ -112,17 +143,22 @@ export class TradeBook {
     if (!res?.ok) {
       return null;
     }
+    const sent = (await res.json().catch(() => null)) as TradeCopy | null;
+    if (!Array.isArray(sent?.trades)) {
+      return null;
+    }
     for (const [id, t] of sending) {
       if (same(this.outbox[id], t)) {
         delete this.outbox[id];
       }
     }
     write(OUTBOX_KEY, this.outbox);
-    return (await res.json()) as TradeCopy;
+    return sent;
   }
 
   private take(copy: TradeCopy) {
-    write(VERSION_KEY, copy.version);
+    write(STORE_KEY, copy.store);
+    this.version = copy.version;
     const trades = new Map(copy.trades.map((t) => [t.id, t]));
     for (const [id, t] of Object.entries(this.outbox)) {
       if (t) {
@@ -151,7 +187,7 @@ export class TradeBook {
     this.listening = true;
     serverStream.wantTrades();
     serverStream.on('trades', (data: { version: number }) => {
-      if (data.version !== read<number>(VERSION_KEY) || Object.keys(this.outbox).length) {
+      if (data.version !== this.version || Object.keys(this.outbox).length) {
         void this.sync();
       }
     });

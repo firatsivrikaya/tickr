@@ -16,7 +16,7 @@ let status: 'up' | 'down' | 'missing';
 let browser: Map<string, string>;
 
 beforeEach(() => {
-  server = { version: 0, trades: [] };
+  server = { store: 's', version: 0, trades: [] };
   status = 'up';
   browser = new Map();
   vi.stubGlobal('localStorage', {
@@ -61,7 +61,7 @@ describe('trade book', () => {
   });
 
   it('removes only the trade that was removed', async () => {
-    server = { version: 3, trades: [trade('a'), trade('b')] };
+    server = { store: 's', version: 3, trades: [trade('a'), trade('b')] };
     const book = await open();
     await book.save(book.trades.filter((t) => t.id !== 'a'));
     expect(ids(server.trades)).toEqual(['b']);
@@ -89,7 +89,7 @@ describe('trade book', () => {
   });
 
   it('sends a removal made offline without bringing the trade back', async () => {
-    server = { version: 2, trades: [trade('a'), trade('b')] };
+    server = { store: 's', version: 2, trades: [trade('a'), trade('b')] };
     const book = await open();
     status = 'down';
     await book.save(book.trades.filter((t) => t.id !== 'a'));
@@ -101,22 +101,22 @@ describe('trade book', () => {
 
   it('adds what only this device holds on its first sync, without dropping the server’s', async () => {
     browser.set(TRADES_KEY, JSON.stringify([trade('mine')]));
-    server = { version: 5, trades: [trade('theirs')] };
+    server = { store: 's', version: 5, trades: [trade('theirs')] };
     const book = await open();
     expect(ids(server.trades)).toEqual(['mine', 'theirs']);
     expect(ids(book.trades)).toEqual(['mine', 'theirs']);
   });
 
   it('refills a server that lost its trades', async () => {
-    server = { version: 7, trades: [trade('a')] };
+    server = { store: 'old', version: 7, trades: [trade('a')] };
     await open();
-    server = { version: 0, trades: [] };
+    server = { store: 'new', version: 0, trades: [] };
     await open();
     expect(ids(server.trades)).toEqual(['a']);
   });
 
   it('doesn’t bring back a trade another device deleted', async () => {
-    server = { version: 1, trades: [trade('a')] };
+    server = { store: 's', version: 1, trades: [trade('a')] };
     const book = await open();
     server = applyTradeChange(server, { set: [], remove: ['a'] });
     streamHandler!({ version: server.version });
@@ -131,5 +131,55 @@ describe('trade book', () => {
     await book.save([trade('local')]);
     expect(ids(book.trades)).toEqual(['local']);
     expect(calls).toHaveBeenCalledTimes(1);
+  });
+
+  it('refills a server that lost its trades and has since passed this device’s version', async () => {
+    server = { store: 'old', version: 2, trades: [trade('a'), trade('b')] };
+    await open();
+    server = { store: 'new', version: 2, trades: [trade('other')] };
+    const book = await open();
+    expect(ids(server.trades)).toEqual(['a', 'b', 'other']);
+    expect(ids(book.trades)).toEqual(['a', 'b', 'other']);
+  });
+
+  it('sends a restored backup once the server is back, replacing what it held', async () => {
+    server = { store: 's', version: 1, trades: [trade('old')] };
+    await open();
+    status = 'down';
+    const book = new TradeBook(() => {});
+    await book.start();
+    await book.restore([trade('restored')]);
+    status = 'up';
+    await new TradeBook(() => {}).start();
+    expect(ids(server.trades)).toEqual(['restored']);
+  });
+
+  it('keeps trying when the server is down at the start, and picks up what changed', async () => {
+    vi.useFakeTimers();
+    status = 'down';
+    const book = new TradeBook(() => {});
+    await book.start();
+    status = 'up';
+    server = { store: 's', version: 1, trades: [trade('elsewhere')] };
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(ids(book.trades)).toEqual(['elsewhere']);
+  });
+
+  it('carries on after a reply that wasn’t what it expected', async () => {
+    const book = await open();
+    const real = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => (init?.method === 'POST' ? new Response('<html>') : real(url, init)));
+    await book.save([trade('a')]);
+    vi.stubGlobal('fetch', real);
+    await book.save([...book.trades, trade('b')]);
+    expect(ids(server.trades)).toEqual(['a', 'b']);
+  });
+
+  it('lets holdings from before trades had dates seed only an empty store', async () => {
+    browser.set(TRADES_KEY, JSON.stringify([{ ...trade('open-NASDAQ:AAPL') }]));
+    server = { store: 's', version: 4, trades: [trade('real')] };
+    const book = await open();
+    expect(ids(server.trades)).toEqual(['real']);
+    expect(ids(book.trades)).toEqual(['real']);
   });
 });

@@ -538,7 +538,7 @@ asks for a fresh download instead. Publishing goes through a draft, so a release
   changes wait for Save or Ctrl+S: a sync then sends nothing, takes only entries not changed here, and keeps the
   server's fingerprint for the unsent ones so they still count as changed.
 
-#Portfolio trades don't go through settings sync. The server keeps them in `trades.json`, and `TradeBook` sends only what each device changed, as trades set and ids removed, so a window that hadn't seen another device's trade can't delete it. A change the server can't take waits in the device's outbox. A device new to the store, or one whose server is behind the version it last saw, sends the trades only it holds. The first start moves the trades out of `settings.json`.
+#Portfolio trades don't go through settings sync. The server keeps them in `trades.json`, and `TradeBook` sends only what each device changed, as trades set and ids removed, so a window that hadn't seen another device's trade can't delete it. A change the server can't take waits in the device's outbox. Each store has an id, so a device that meets a new one, after the server's data was lost for instance, sends the trades only it holds, whatever the version. Holdings from before trades had dates seed only an empty store. A restored backup replaces the server's trades, and waits in the outbox if the server is down. The first start moves the trades out of `settings.json`.
 
 ## Toolchain
 

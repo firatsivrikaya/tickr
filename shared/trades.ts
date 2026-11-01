@@ -13,6 +13,8 @@ export interface Trade {
 }
 
 export interface TradeCopy {
+  // Set when a store is created. A version restarts with a new store and can pass an old one's, so this tells them apart.
+  store: string;
   version: number;
   trades: Trade[];
 }
@@ -56,5 +58,5 @@ export function applyTradeChange(copy: TradeCopy, change: TradeChange): TradeCop
   for (const t of change.set) {
     trades.set(t.id, t);
   }
-  return { version: copy.version + 1, trades: [...trades.values()] };
+  return { ...copy, version: copy.version + 1, trades: [...trades.values()] };
 }

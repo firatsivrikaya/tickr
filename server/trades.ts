@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { applyTradeChange, isTrade, parseTradeChange, TRADES_KEY, type Trade, type TradeChange, type TradeCopy } from '../shared/trades.ts';
 import { HttpError, readJson, sendError, sendJson, type Handler } from './http.ts';
@@ -23,16 +24,25 @@ export class TradeStore {
   constructor(dataDir: string, settings: SettingsStore) {
     this.file = new JsonFile(join(dataDir, 'trades.json'));
     const saved = this.file.read(null);
-    this.copy = saved && Number.isInteger(saved.version) && Array.isArray(saved.trades) ? saved : this.fromSettings(settings);
+    this.copy = saved && Number.isInteger(saved.version) && Array.isArray(saved.trades) ? this.identified(saved) : this.fromSettings(settings);
+  }
+
+  private identified(saved: TradeCopy) {
+    if (saved.store) {
+      return saved;
+    }
+    const copy = { ...saved, store: randomUUID() };
+    void this.file.write(copy);
+    return copy;
   }
 
   // Trades used to sync with the settings. Moved here once, so no device has to hold the only copy.
   private fromSettings(settings: SettingsStore): TradeCopy {
     const text = settings.current.entries[TRADES_KEY];
     if (text === undefined) {
-      return { version: 0, trades: [] };
+      return { store: randomUUID(), version: 0, trades: [] };
     }
-    const copy = { version: 1, trades: readTrades(text) };
+    const copy = { store: randomUUID(), version: 1, trades: readTrades(text) };
     void this.file.write(copy);
     settings.change({ base: settings.version, set: {}, remove: [TRADES_KEY] });
     return copy;

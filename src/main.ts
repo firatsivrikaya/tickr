@@ -824,7 +824,7 @@ function finishRestore() {
     return;
   }
   if (pending.trades) {
-    void tradeBook.save(pending.trades);
+    void tradeBook.restore(pending.trades);
   }
   const alertsMissed = pending.alerts !== undefined && !alerts.restore(pending.alerts);
   const paperMissed = pending.paper !== undefined && !paperClient.available;
