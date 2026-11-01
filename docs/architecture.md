@@ -466,9 +466,9 @@ the server, until they are recreated.
 
 ### Server (`server/`)
 
-`node server/index.ts` serves `dist/` and the API on one port. It reads `dist/` into memory at startup, so a build
+`node server/index.ts` serves `dist/` and the API on one port. It reads `dist/` into memory at startup and gzips what isn't already compressed once there (startup JS goes out at 151 KB, not 460), so a build
 (the pre-push hook runs one) doesn't change the files a running server serves; restart it to serve a new build. In
-development, the same API runs inside Vite as a plugin (`vite.config.ts`).
+development, the same API runs inside Vite as a plugin (`vite.config.ts`), on its own `data-dev/`, because two servers on one directory would each overwrite the other's changes.
 
 | Route | Module | Purpose |
 |---|---|---|
@@ -548,13 +548,15 @@ asks for a fresh download instead. Publishing goes through a draft, so a release
   changes wait for Save or Ctrl+S: a sync then sends nothing, takes only entries not changed here, and keeps the
   server's fingerprint for the unsent ones so they still count as changed.
 
-#Alpaca: multi-symbol bars come in pages well below `limit`, so `listings` follows `next_page_token`; `actionsMany` asks for many tickers at once and keeps each one's answer for a day. The stock hub forgets quotes nothing watches, so an old price can't reach a paper order or an alert.
+**Alpaca requests.** Multi-symbol bars come in pages well below `limit`, so `listings` follows `next_page_token`; `actionsMany` asks for many tickers at once and keeps each one's answer for a day. The stock hub forgets quotes nothing watches, so an old price can't reach a paper order or an alert.
 
-#Watchlist and study alerts remember the last closed bar they checked (`*-seen.json`). After downtime or a dropped connection they check the bars they missed and fire once, for the newest hit; a paused alert starts afresh. Web Push messages carry no text, so `public/sw.js` reads `/api/alerts/log` and shows everything new since the last push, keeping the list in Cache Storage.
+**Missed bars and pushes.** Watchlist and study alerts remember the last closed bar they checked (`*-seen.json`). After downtime or a dropped connection they check the bars they missed and fire once, for the newest hit; a paused alert starts afresh. Web Push messages carry no text, so `public/sw.js` reads `/api/alerts/log` and shows everything new since the last push, keeping the list in Cache Storage.
 
-#Live day bars on the free feed come from IEX, which never sees the official close and only a fraction of the volume (AAPL on 2026-10-30: 344.77 and 1.9M against 344.63 and 68M). So 16 minutes after each close, once full-market history has caught up, `settleDays` in `aggregate.ts` replaces the bar with the one from history.
+**Official closes.** Live day bars on the free feed come from IEX, which never sees the official close and only a fraction of the volume (AAPL on 2026-10-30: 344.77 and 1.9M against 344.63 and 68M). So 16 minutes after each close, once full-market history has caught up, `settleDays` in `aggregate.ts` replaces the bar with the one from history.
 
-#Portfolio trades don't go through settings sync. The server keeps them in `trades.json`, and `TradeBook` sends only what each device changed, as trades set and ids removed, so a window that hadn't seen another device's trade can't delete it. A change the server can't take waits in the device's outbox. Each store has an id, so a device that meets a new one, after the server's data was lost for instance, sends the trades only it holds, whatever the version. Holdings from before trades had dates seed only an empty store. A restored backup replaces the server's trades, and waits in the outbox if the server is down. The first start moves the trades out of `settings.json`.
+**Portfolio trades** don't go through settings sync. The server keeps them in `trades.json`, and `TradeBook` sends only what each device changed, as trades set and ids removed, so a window that hadn't seen another device's trade can't delete it. The server answers once a change is on disk, so a device only drops its own copy of what's safe; a change it can't save is refused and stays in the outbox, which tabs on one device share. Each store has an id, so a device that meets a new one, after the server's data was lost for instance, sends the trades only it holds. The store also keeps the ids deleted from it (`removed`), so a device that hadn't heard can't bring a trade back by editing or resending it. A restored backup replaces the server's trades, waits in the outbox if the server is down, and is the one thing that can bring a deleted trade back (`revive`). Holdings from before trades had dates seed only an empty store. `.claude/skills/verify-trade-sync` model-checks these promises against every order of events.
+
+**Watchlist alerts** sync the same way: `{set, remove}` changes, so a stale tab can't erase another device's alert. An edited rule, a symbol newly on the list, or a paused alert starts afresh.
 
 ## Toolchain
 
@@ -573,6 +575,7 @@ asks for a fresh download instead. Publishing goes through a draft, so a release
 | `npm run typecheck` | `tsc` for the app, then for `server/` |
 | `npm run build` | Typecheck, then `vite build` |
 | `npm run size` | Startup JS gzipped, failing past 150 KB |
+| `npm run lint` | The rules a machine can check (`scripts/lint.ts`), and docs naming what doesn't exist |
 | `npm run check-scripts` | Lists bundled scripts whose authors have published a newer version; `-- --update` rewrites them for review |
 | `npm start` | Production server |
 | `npm run release` | Builds the downloads in `release/`; `npm run release patch\|minor\|major` publishes the next version on GitHub |

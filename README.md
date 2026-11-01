@@ -1,6 +1,6 @@
 # tickr
 
-A fast, self-hosted charting app with its own Canvas 2D chart engine and its own Pine Script–compatible engine: 66 streaming indicators, 45 bundled community scripts, 81 drawing tools, multi-chart layouts, a screener, and alerts that fire with the browser closed. Crypto, US stocks, indices, commodities, forex, yields and US economic data. No runtime dependencies and nothing from TradingView.
+A fast, self-hosted charting app with its own Canvas 2D chart engine and its own Pine Script–compatible engine: 66 streaming indicators, 45 bundled community scripts, 83 drawing tools, multi-chart layouts, a screener, and alerts that fire with the browser closed. Crypto, US stocks, indices, commodities, forex, yields and US economic data. No runtime dependencies and nothing from TradingView.
 
 How it's built: [architecture](docs/architecture.md). What it can't do and why: [limits](docs/limits.md).
 
