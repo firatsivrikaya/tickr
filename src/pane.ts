@@ -395,6 +395,7 @@ export class Pane {
     if (symbol !== this.settings.symbol) {
       this.settings.renkoBox = null;
       this.chart.setRenkoBox(null);
+      this.chart.cancelDraft();
     }
     this.settings.symbol = symbol;
     this.host.persist();
@@ -680,7 +681,6 @@ export class Pane {
     clearInterval(this.derivativeTimer);
     this.derivativeTimer = undefined;
     this.chart.setData([], this.context());
-    this.chart.cancelDraft();
     this.chart.setDrawings(loadDrawings(symbol));
     this.host.onObjectsChange(this);
     this.chart.setAlertLines(this.host.alertLines(symbol));
