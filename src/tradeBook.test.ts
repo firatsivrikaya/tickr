@@ -182,4 +182,12 @@ describe('trade book', () => {
     expect(ids(server.trades)).toEqual(['real']);
     expect(ids(book.trades)).toEqual(['real']);
   });
+
+  it('doesn’t bring back a trade removed elsewhere on a device from before stores had ids', async () => {
+    browser.set('tickr-trades-version', '2');
+    browser.set(TRADES_KEY, JSON.stringify([trade('kept'), trade('removed elsewhere')]));
+    server = { store: 's', version: 3, trades: [trade('kept')] };
+    await open();
+    expect(ids(server.trades)).toEqual(['kept']);
+  });
 });

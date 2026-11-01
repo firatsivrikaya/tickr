@@ -9,6 +9,8 @@ const API = '/api/trades';
 const OUTBOX_KEY = 'tickr-trades-outbox';
 const STORE_KEY = 'tickr-trades-store';
 const RESTORED_KEY = 'tickr-trades-restored';
+// Before stores had ids, a device knew its store by the version it last saw.
+const VERSION_KEY = 'tickr-trades-version';
 const RETRY_MS = 15_000;
 const MAX_RETRY_MS = 5 * 60_000;
 
@@ -106,7 +108,8 @@ export class TradeBook {
   // point, so they fill only an empty store.
   private fill(copy: TradeCopy) {
     const held = new Set(copy.trades.map((t) => t.id));
-    if (read<string>(STORE_KEY) !== copy.store) {
+    const seen = read<number>(VERSION_KEY);
+    if (read<string>(STORE_KEY) !== copy.store && (seen === null || copy.version < seen)) {
       for (const t of this.trades) {
         if (!held.has(t.id) && !(t.id in this.outbox) && !(held.size && isOpening(t))) {
           this.outbox[t.id] = t;
@@ -158,6 +161,7 @@ export class TradeBook {
 
   private take(copy: TradeCopy) {
     write(STORE_KEY, copy.store);
+    write(VERSION_KEY, null);
     this.version = copy.version;
     const trades = new Map(copy.trades.map((t) => [t.id, t]));
     for (const [id, t] of Object.entries(this.outbox)) {
