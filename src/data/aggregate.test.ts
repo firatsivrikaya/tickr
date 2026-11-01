@@ -79,6 +79,26 @@ describe('settleDays', () => {
     vi.useRealTimers();
   });
 
+  it('asks the calendar again after a failure, rather than giving up', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(close - 60_000);
+    let up = false;
+    const load = async () => {
+      if (!up) {
+        throw new Error('down');
+      }
+      return [session];
+    };
+    const settle = vi.fn(async () => {});
+    const stop = settleDays(new RegularSessions(load), settle);
+    await vi.advanceTimersByTimeAsync(1000);
+    up = true;
+    await vi.advanceTimersByTimeAsync(30 * 60_000);
+    stop();
+    expect(settle).toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+
   it('also settles a chart opened just after the close', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(close + 5 * 60_000);

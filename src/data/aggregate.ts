@@ -35,9 +35,9 @@ export class RegularSessions {
     return this.sessions.some((s) => t >= s.open && t < s.close);
   }
 
-  async closeAfter(t: number) {
+  async closeAfter(t: number, now: number) {
+    this.keepUp(now);
     await this.loaded;
-    this.keepUp(t);
     return this.sessions.find((s) => s.close > t)?.close;
   }
 
@@ -60,8 +60,12 @@ export function settleDays(calendar: RegularSessions, settle: () => Promise<void
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
   const plan = async () => {
-    const close = await calendar.closeAfter(now() - SETTLE_MS).catch(() => undefined);
-    if (close === undefined || stopped) {
+    const close = await calendar.closeAfter(now() - SETTLE_MS, now()).catch(() => undefined);
+    if (stopped) {
+      return;
+    }
+    if (close === undefined) {
+      timer = setTimeout(() => void plan(), RETRY);
       return;
     }
     timer = setTimeout(() => {
