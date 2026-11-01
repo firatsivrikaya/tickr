@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { RegularSessions, TradeAggregator } from './aggregate';
+import { RegularSessions, TradeAggregator, settleDays } from './aggregate';
 import { parseSymbol, qualify } from './symbols';
 
 const t = (s: string) => Date.parse(s);
@@ -45,6 +45,49 @@ describe('symbol ids', () => {
     expect(parseSymbol('BINANCE:BTCUSDT').market).toBe('crypto');
     expect(qualify('ETHUSDT')).toBe('BINANCE:ETHUSDT');
     expect(qualify('NYSE:BRK.B')).toBe('NYSE:BRK.B');
+  });
+});
+
+describe('TradeAggregator.settled', () => {
+  it('replaces the bar, and later trades build on the official one', () => {
+    const day = Date.UTC(2026, 9, 30, 4);
+    const bar = new TradeAggregator('1d', { time: day, open: 100, high: 110, low: 90, close: 105, volume: 10 });
+    bar.settled({ time: day, open: 99, high: 120, low: 80, close: 103, volume: 1000 });
+    expect(bar.add(104, 1, day + 60_000)).toMatchObject({ open: 99, high: 120, low: 80, close: 104, volume: 1001 });
+  });
+});
+
+describe('settleDays', () => {
+  const close = Date.UTC(2026, 9, 30, 20);
+  const session = { preOpen: close - 16 * 3_600_000, open: close - 6.5 * 3_600_000, close, postClose: close + 4 * 3_600_000 };
+  const next = { ...session, close: close + 86_400_000, preOpen: session.preOpen + 86_400_000, open: session.open + 86_400_000, postClose: session.postClose + 86_400_000 };
+
+  it('takes the day from history once full-market history has the close, for each session', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(close - 60_000);
+    const settle = vi.fn(async () => {});
+    const stop = settleDays(new RegularSessions(async () => [session, next]), settle);
+    await vi.advanceTimersByTimeAsync(16 * 60_000);
+    expect(settle).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(settle).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(86_400_000);
+    expect(settle).toHaveBeenCalledTimes(2);
+    stop();
+    await vi.advanceTimersByTimeAsync(2 * 86_400_000);
+    expect(settle).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
+  });
+
+  it('also settles a chart opened just after the close', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(close + 5 * 60_000);
+    const settle = vi.fn(async () => {});
+    const stop = settleDays(new RegularSessions(async () => [session]), settle);
+    await vi.advanceTimersByTimeAsync(11 * 60_000 + 1000);
+    expect(settle).toHaveBeenCalledTimes(1);
+    stop();
+    vi.useRealTimers();
   });
 });
 

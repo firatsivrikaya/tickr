@@ -1,7 +1,7 @@
 import type { Fundamentals } from '../../shared/fundamentals';
 import type { StockStatus, WireActions, WireAsset, WireBar, WireQuote, WireSession, WireTrade } from '../../shared/stocks';
 import { isIntraday } from './regularHours';
-import { RegularSessions, TradeAggregator } from './aggregate';
+import { RegularSessions, TradeAggregator, settleDays } from './aggregate';
 import { serverStream, type ServerStream } from './serverStream';
 import { marketEvents } from './events';
 import type { ScreenerListener, ScreenerMarket } from './screener';
@@ -228,7 +228,7 @@ export class StocksFeed implements DataFeed, MarketExtras {
     const calendar = new RegularSessions((from, to) => this.sessions(symbol, from, to));
     const aggregator = new TradeAggregator(interval, seed, (t) => (isIntraday(interval) ? calendar.trading(t) : calendar.has(t)));
     const ticker = tickerOf(symbol);
-    return this.stream('chart', [ticker], onState, {
+    const unsubscribe = this.stream('chart', [ticker], onState, {
       trades: (trades: WireTrade[]) => {
         let latest: Candle | null = null;
         for (const t of trades) {
@@ -241,6 +241,20 @@ export class StocksFeed implements DataFeed, MarketExtras {
         }
       },
     });
+    if (isIntraday(interval)) {
+      return unsubscribe;
+    }
+    const stopSettling = settleDays(calendar, async () => {
+      const bar = (await this.fetchCandles(symbol, interval, { limit: 1 })).at(-1);
+      if (bar) {
+        aggregator.settled(bar);
+        onCandle(bar);
+      }
+    });
+    return () => {
+      stopSettling();
+      unsubscribe();
+    };
   }
 
   subscribeTickers(symbols: string[], onTick: (t: Ticker) => void) {

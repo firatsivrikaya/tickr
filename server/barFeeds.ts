@@ -1,5 +1,5 @@
 import { TIMEFRAMES, type WireTrade } from '../shared/stocks.ts';
-import { RegularSessions, TradeAggregator } from '../src/data/aggregate.ts';
+import { RegularSessions, TradeAggregator, settleDays } from '../src/data/aggregate.ts';
 import { isIntraday } from '../src/data/regularHours.ts';
 import { BINANCE_INTERVALS } from '../src/data/binance.ts';
 import { HyperliquidFeed, PERP_PROFILE, type HyperliquidStream } from '../src/data/hyperliquid.ts';
@@ -77,7 +77,19 @@ export class AlpacaBars implements DataFeed {
     };
     this.hub.add(listener);
     onState?.('open');
-    return () => this.hub.remove(listener);
+    const stopSettling = isIntraday(interval)
+      ? () => {}
+      : settleDays(calendar, async () => {
+          const bar = (await this.fetchCandles(symbol, interval, { limit: 1 })).at(-1);
+          if (bar) {
+            aggregator.settled(bar);
+            onCandle(bar);
+          }
+        });
+    return () => {
+      stopSettling();
+      this.hub.remove(listener);
+    };
   }
 
   subscribeTickers() {
