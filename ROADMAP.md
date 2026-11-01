@@ -121,8 +121,7 @@ Decided to do later, for the reason given.
 | Item | Why it waits | Notes |
 |---|---|---|
 | Economic calendar | Wanted like Investing.com's: Actual, Forecast and Previous for every country | Forecasts are analysts' consensus, sold by paid vendors. US release dates (BLS, BEA, Fed) with Actual and Previous are free; a dates-only version was built and dropped on 2026-10-25 as not useful |
-| Order book / depth view | Crypto only; Binance depth stream is free | Side panel or a heatmap overlay |
-| More crypto exchanges | Binance covers most pairs | Coinbase, Bybit, OKX behind the existing `DataFeed` |
+| More crypto exchanges | Binance covers most pairs | Coinbase, Bybit behind the existing `DataFeed` (OKX is in, as Binance's backup) |
 | Korean and Japanese stocks | Only reachable through perps for now | Same approach as the index perps |
 | Live or intraday BIST | No free source without an account (checked 2026-10-24) | Borsa Istanbul licenses live and delayed feeds; Yahoo's `.IS` quotes are unofficial and rate-limited. BIST 100 is charted daily instead, in lira and in dollars |
 | Paid US data | Staying on Alpaca free (decided 2026-10-18) | IEX live prices; 30 streamed symbols, the rest poll every 2 s |

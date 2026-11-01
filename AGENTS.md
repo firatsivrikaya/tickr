@@ -35,11 +35,11 @@ tickr is **free, unlimited, performant, production-grade, and fast**. Every chan
 - **Live ticks:** a tick is O(1) or O(period) work per indicator. Never recompute whole series on every tick.
 - **Hot paths:** `render()` and its draw helpers don't allocate arrays or objects per bar. Batch canvas state changes, for example one `fillStyle` per color pass.
 - **Bundle:** no UI frameworks. Split code out of the startup bundle only where it measurably helps those budgets; `npm run size` reports the startup JS and stops a runaway past 150 KB gzipped.
-- **Network:** never block rendering on a request. Cancel or ignore stale responses (see `loadToken` in `main.ts`). Back off on failures.
+- **Network:** never block rendering on a request. Cancel or ignore stale responses (see `loadToken` in `pane.ts`). Back off on failures.
   - Ask once for many: requests for several symbols go out together (`batch` or `background` on `CandleRequest`, `/api/us/bars/many`), never one per symbol.
   - Nothing waits on something it doesn't need: independent requests run in parallel, and paged upstream calls are split so their pages don't queue behind each other.
   - Show the last answer at once (memory, `localStorage`, IndexedDB) and replace it when the fresh one arrives.
-  - Count upstream calls as well as milliseconds: Alpaca allows 200 a minute for everything (see `docs/architecture.md`).
+  - Count upstream calls as well as milliseconds: Alpaca allows 200 a minute for everything (see `docs/limits.md`).
 - Measure before and after every change that touches rendering, indicators, loading or the server (the Performance panel, a timing harness, or `curl -w '%{time_total}'` against the API) and report the numbers.
 
 ## Commands
@@ -66,6 +66,7 @@ The design and each subsystem are described in `docs/architecture.md`; update it
 src/
   chart/        Chart engine: Chart.ts (render + input), legend, scales, format, theme, drawings
   data/         DataFeed interface (types.ts), Binance, stocks client, composite router, sessions, symbol ids
+  pine/         tickr's own Pine engine: compiler, runtime, bundled community scripts
   indicators/   kernels.ts (streaming primitives), registry.ts (indicator catalog), runner.ts, math.ts (batch wrappers)
   ui/           Watchlist, symbol search, indicator dialogs, context menu, prompt
   pane.ts       One chart pane: data loading, live updates, history, comparisons, replay
@@ -92,8 +93,8 @@ public/sw.js    Service worker that shows push notifications for fired alerts
   - Every indicator also needs an independent reference in `scripts/reference/generate.py`: TA-Lib where it exists, otherwise a direct loop-based implementation of the published formula. Regenerate the fixtures (see `scripts/reference/README.md`). `reference.test.ts` fails for any indicator without one. When tickr deliberately follows a different convention from TA-Lib (e.g. Pine's warm-up), document it there instead of loosening the tolerance.
 - **Data sources** implement `DataFeed`. Symbols are ids such as `BINANCE:BTCUSDT` or `NASDAQ:AAPL`, and `CompositeFeed` routes them by market. Nothing outside `src/data/` may know which provider is in use.
 - **Server code** (`server/`) runs on Node's built-in TypeScript support with no build step, so use erasable syntax only (no parameter properties or enums) and import with explicit `.ts` extensions. API keys stay on the server and never reach the browser.
-- **Alerts:** the pure logic lives in `shared/alerts.ts` and runs in both places. When `/api/alerts` is reachable the server is the source of truth and the only evaluator; the browser evaluates locally only on a static deploy without the server, so an alert never fires twice. Server state (alerts, log, VAPID keys, push subscriptions) is JSON under `data/` (`TICKR_DATA_DIR`), which git ignores.
+- **Alerts:** the pure logic lives in `shared/alerts.ts` and runs in both places. When `/api/alerts` is reachable the server is the source of truth and the only evaluator; the browser evaluates locally only without the server (a static deploy, or while it's away), so an alert never fires twice. Server state (alerts, log, VAPID keys, push subscriptions) is JSON under `data/` (`TICKR_DATA_DIR`), which git ignores.
 - **Drawings** are stored in time/price space, never in bar indices or pixels, so they survive history loads, zoom and timeframe changes.
 - **Storage:** reach `localStorage` through `read`/`write` in `storage.ts`, which catch its failures. The app must work when storage is unavailable.
 - **Rendering:** request repaints through `invalidate()`. Don't call `render()` directly, except on resize, where the canvas is cleared and must be repainted synchronously.
-- Commit only when asked.
+- Commit and push finished fixes without waiting: one commit per fix, through the pre-push checks, no hardcoded patches or workarounds.

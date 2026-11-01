@@ -1,6 +1,6 @@
 # Architecture
 
-tickr as of October 2026: structure, runtime model, consistency and failure behaviour, trust boundary, and the
+tickr as of November 2026: structure, runtime model, consistency and failure behaviour, trust boundary, and the
 decisions behind them, then each subsystem in detail. The rules every change follows are in
 [AGENTS.md](../AGENTS.md).
 
@@ -50,7 +50,7 @@ goes through the server.
 |---|---|---|---|---|
 | Development | `npm run dev` | Vite: unbundled ES modules, transformed per request, hot reload | The real `createApp()` mounted into Vite's middleware chain (`vite.config.ts`) | One process; no proxy |
 | Production | `npm run build`, then `npm start` | `server/index.ts` serves `dist/` (hashed assets cached as immutable) | Same `createApp()` on the same port | Vite isn't present at runtime |
-| Static | any file host serving `dist/` | The host | none | Crypto charts work; US stocks, trackers, push and webhooks don't; alerts run in an open tab |
+| Static | any file host serving `dist/` | The host | none | Crypto charts and perp trackers work; US stocks, FRED, Cboe, ECB, BIST and ETF-based trackers, push and webhooks don't; alerts run in an open tab |
 
 Vite is build-time only: it bundles, splits and minifies the browser code. `tsc` only type-checks (`--noEmit`), twice:
 once for the app, once for `server/` without DOM types, which is what keeps shared code DOM-free. See
@@ -77,11 +77,12 @@ serves a symbol. Enforcement is by review plus the server typecheck (no DOM lib)
 
 ```mermaid
 flowchart TB
-  C[CompositeFeed<br/>routes by symbol market] --> R1[ResamplingFeed] --> B[BinanceFeed]
+  C[CompositeFeed<br/>routes by symbol market] --> R1[ResamplingFeed] --> FO[FailoverFeed] --> B[BinanceFeed]
+  FO --> OK[OkxFeed]
   C --> R2[ResamplingFeed] --> S[StocksFeed → tickr server → Alpaca]
   C --> I[IndexFeed]
   I --> R3[ResamplingFeed + market hours] --> H[perp feed → tickr server → Hyperliquid]
-  I --> S
+  I --> R2
   I --> R4[ResamplingFeed] --> F[FredFeed]
   C --> SP[SpreadFeed<br/>formulas over other symbols] --> C
 ```
@@ -113,9 +114,9 @@ interval changes, and the server can evaluate alerts against them.
   only once it has bars, so the runners a symbol or interval switch replaces before its bars arrive cost nothing. Bars
   cross as flat number arrays. Per runner, at most one preview is in flight; ticks arriving meanwhile collapse to the
   newest (latest-wins, no queue growth).
-- **Stale async results** are discarded by monotonically increasing tokens (`loadToken` in `pane.ts`), not by
-  cancellation, so every request path is safe to race.
-- **Server:** one event loop, no threads. State is in memory and authoritative; every change is written through to disk at once.
+- **Stale async results** are discarded by monotonically increasing tokens (`loadToken` in `pane.ts`), and their
+  requests aborted (`loading`), so every request path is safe to race.
+- **Server:** one event loop, no threads. State is in memory and authoritative; every change is written through to disk at once, except alert prices and study cursors (every 30 s) and paper trail levels (at most each second).
   A runaway script is bounded by a per-bar work limit (1,000,000 loop steps or array elements) rather than by
   isolation.
 
@@ -168,8 +169,8 @@ tickr is a **single-user, single-tenant** app. The API has **no authentication**
   channels need a loopback socket, a `localhost` `Host` header and a local or absent `Origin` (`isLocalRequest` in
   `keysApi.ts`). That blocks a remote caller from turning the server into an SSRF relay, and blocks DNS rebinding and
   cross-site posts from a page in the user's own browser.
-- **Other sites:** every `/api/` request is refused with 403 unless its `Host`, and its `Origin` when there is one, is a
-  name only this machine or its network uses: an IP address, a name without dots, `*.localhost` or `*.ts.net`
+- **Other sites:** every `/api/` request is refused with 403 unless its `Host` is a name only this machine or its
+  network uses (an IP address, a name without dots, `*.localhost` or `*.ts.net`) and its `Origin`, when present, equals its `Host`
   (`isTrustedRequest` in `http.ts`). A page the user visits can't reset the paper account or fill the push list with
   its own subscriptions, and a domain pointed at this machine can't read settings or alerts. A proxy that serves tickr
   under another domain is refused too.
@@ -203,11 +204,11 @@ sequenceDiagram
   participant C as Chart
   P->>D: open(symbol, interval, regularHours)
   D-->>P: early: memory, or IndexedDB from the last visit
-  P->>C: setCandles(early) (paints in ~15–85 ms)
+  P->>C: setData(early) (paints in ~15–85 ms)
   D->>F: fetchCandles (newest page)
   F-->>D: confirmed bars
   D-->>P: latest
-  P->>C: setCandles(latest), indicators recompute
+  P->>C: setData or catchUp(latest), indicators recompute
   P->>F: subscribeCandles (live)
 ```
 
@@ -238,7 +239,7 @@ source to the server keyed by content hash, so the server runs byte-identical co
 
 1. The tab saves its changes to `/api/alerts`; the server is now the only evaluator.
 2. The server subscribes to the alerted symbols (stock hub, Binance, Hyperliquid).
-3. It evaluates `shared/alerts.ts` rules: price, drawn lines, indicators, scripts, watchlist rules.
+3. It evaluates the rules: price and drawn lines in `shared/alerts.ts`, indicators and scripts in `src/studyAlerts.ts`, watchlists in `server/listAlerts.ts`.
 4. It records the firing, sends Web Push and webhooks, and broadcasts over SSE to open tabs.
 
 ## Decisions
@@ -250,7 +251,7 @@ source to the server keyed by content hash, so the server runs byte-identical co
 | No UI framework | Startup budget; the hot UI is a canvas anyway | React, Svelte | Hand-written DOM in `ui/`; discipline instead of a component model |
 | Streaming kernels with commit/preview | O(1) tick cost | Recompute on tick; memoised batch functions | Every kernel needs a non-mutating preview path, guarded by tests |
 | Independent reference values | Correctness against published maths | Snapshot tests of our own output | A Python + TA-Lib step to regenerate fixtures |
-| Pine compiler written here | No runtime dependence on TradingView | Embedding TradingView | A language implementation to maintain; partial coverage (same-symbol `request.*`) |
+| Pine compiler written here | No runtime dependence on TradingView | Embedding TradingView | A language implementation to maintain; partial coverage (na for markets tickr lacks) |
 | Pine closures written out as JavaScript | Heavy scripts run two to four times faster | Closures only (simpler, and no generated code to keep safe) | Each emitter must match its closure exactly (`codegen.test.ts`); a scan before `Function` admits only the emitters' words, numbers and bare-word strings |
 | Server imports `src/` code | Alerts must match the chart exactly | A separate server implementation | `data/`, `indicators/`, `pine/` must stay DOM-free |
 | Node with type stripping, no server build | Nothing to build or deploy but the source | `tsc` emit, esbuild bundle | Erasable syntax only; `.ts` import extensions |
@@ -266,19 +267,19 @@ Enforced by measurement; a change that breaks one isn't done.
 - **Each action** shows its result within 100 ms. **Opening the app** paints within 200 ms (~85 ms from IndexedDB on
   reopen).
 - **Pan, zoom, crosshair:** under 8 ms of our work per frame with 20,000 bars and 10 indicators. Cost follows visible
-  bars, not loaded ones. Measured with 10 indicators: ~0.9 ms per pan step, ~4.8 ms fully zoomed out, 0.4 ms per
+  bars, not loaded ones. Measured with 10 indicators: ~0.7 ms per pan step, ~3.2 ms fully zoomed out, 0.4 ms per
   crosshair move.
 - **Live ticks:** a strategy script's tick on 20,000 bars costs ~0.02 ms; its report is sent once a bar.
 - **Loading many symbols:** one request, with upstream pages fetched in parallel. Measured: the portfolio chart's daily
   bars for 37 stocks went from 3.7 s (a request per stock, ~110 Alpaca calls) to ~0.4 s (one request, 5 parallel
   calls), and reopening paints the last chart from `localStorage` at once.
-- **Startup JS:** about 148 KB gzipped; `npm run size` fails past 150 KB. The Pine engine, drawing tools, heatmap and panels
-  are separate chunks.
+- **Startup JS:** about 148 KB gzipped; `npm run size` fails past 150 KB. The Pine engine, market heatmap and panels are
+  separate chunks.
 
 ## Known limitations and risks
 
-- **No authentication.** Safe only on loopback or a tailnet (see above). A page on a public IP address or a Funnel
-  `*.ts.net` name passes the name check, so it can still send writes from the user's browser. An optional
+- **No authentication.** Safe only on loopback or a tailnet (see above). Pages on any other origin are refused, but a
+  program with network access that sends no `Origin` is not. An optional
   password (`TICKR_PASSWORD`, a session cookie per browser) was designed but not built while access is tailnet-only.
 - **Alert handover:** a tab evaluating alone asks the server before it fires, and leaves the firing to it if it
   answers; for 10 s after a start the server holds its firings, dropping any a returning tab hands over as already
@@ -312,7 +313,7 @@ resize, where the canvas is cleared and has to repaint at once.
 - One `fillStyle` per colour pass: up bars together, then down bars.
 - Number formatters are reused per precision, because `toLocaleString` was the crosshair's main cost.
 
-Pan with candles costs about 1.1 ms of script time per step. TPO adds about 0.1–0.2 ms.
+Pan with candles costs about 0.7 ms of script time per step. TPO adds about 0.1–0.2 ms.
 
 | File | Role |
 |---|---|
@@ -321,7 +322,7 @@ Pan with candles costs about 1.1 ms of script time per step. TPO adds about 0.1�
 | `studyRender.ts` | Indicator plots: lines, histograms, areas, fills, markers, levels, rays |
 | `scriptRender.ts` | Lines, labels, boxes and tables drawn by Pine scripts |
 | `drawings.ts` | Drawing model (time/price points), kinds, styles, moving and copying |
-| `drawingRender.ts`, `shapes.ts` | Rendering and hit-testing of every drawing tool; `shapes.ts` is the point-list engine most tools share. Both load on first use |
+| `drawingRender.ts`, `shapes.ts` | Rendering and hit-testing of every drawing tool; `shapes.ts` is the point-list engine most tools share |
 | `priceBars.ts`, `renko.ts`, `tpo.ts`, `footprint.ts` | Chart types built from price movement or order flow: Renko, Kagi, point & figure, line break, range, TPO, footprint |
 | `legend.ts`, `format.ts`, `theme.ts`, `fonts.ts`, `timeZone.ts` | Legend, number and time formatting, light and dark themes, axis time zones |
 | `bookHeat.ts`, `liquidations.ts`, `avwap.ts`, `compare.ts` | Order-book heatmap, liquidation bubbles, anchored VWAP, comparison overlays |
@@ -347,11 +348,11 @@ appends the bars it completed, and the forming one is previewed without changing
 
 | Market | Feed | Source | Live |
 |---|---|---|---|
-| Crypto spot and perpetuals | `binance.ts`, `binanceStreams.ts` | Binance REST, keyless | Binance WebSocket, batched subscriptions (≤1024 streams per connection, ≤5 messages/s) |
+| Crypto spot and perpetuals | `binance.ts`, `binanceStreams.ts` | Binance REST, keyless | Binance WebSocket, batched subscriptions (≤1,000 streams per connection, ≤5 messages/s) |
 | Crypto spot, while Binance is down | `failover.ts`, `okx.ts`, `cryptoFeed.ts` | OKX REST, keyless | OKX WebSocket. `FailoverFeed` moves to it when Binance refuses (403/451) or its stream or requests fail for 30 s, and back when Binance answers, unless the **Crypto data** setting pins one (`setMode`); `sourceNote` names it in the status, and `ChartData` neither holds nor saves its bars |
 | US stocks and ETFs | `stocks.ts` | tickr server → Alpaca (IEX on the free plan) | Server SSE: trades from the hub, 30 streamed symbols, the rest polled every 2 s |
 | Indices, commodities, forex | `indexFeed.ts`, `hyperliquid.ts`, `indexClient.ts` | Hyperliquid perpetuals through the server, with FRED daily history before them | Server SSE (one upstream connection for every tab and for alerts) |
-| Rates and macro | `fred.ts` | FRED, daily or monthly | Re-checked on FRED's publication schedule |
+| Rates and macro | `fred.ts` | FRED, daily or monthly | Re-checked every 30 minutes |
 | BIST 100 (lira, dollars) | `fred.ts`, `server/bist.ts` | Borsa Istanbul's daily index file and İş Yatırım's history, kept in `data/bist.json` | Daily, through the same path as FRED's series (`bist:XU100`) |
 | VIX | `fred.ts`, `server/cboe.ts` | Cboe's daily history and delayed quote | Daily, the same path (`cboe:VIX`) |
 | DXY, USD/KRW | `fred.ts`, `server/ecb.ts` | ECB reference rates (DXY by ICE's formula) | Daily, the same path (`ecb:DXY`) |
@@ -439,7 +440,7 @@ a coin's. The alert service does the same with the last 1,000 bars of each serie
 
 **Time frames in a script.** `time(tf)` is when the frame's first chart bar opened, as only the bars show when a market's sessions begin. Frames inside a day count from the session's open, so an hour on stocks runs 9:30 to 10:30, and `timeframe.change` agrees. `time_close(tf)` takes the calendar end less how far short of it the last frame ended, so it needs one finished frame to learn the close.
 
-**Series lengths.** A length can change on any bar. `rolling` and `catchesUp` (`ta.ts`) rebuild the kernel from the inputs of the last 2n bars, for a closed bar only, so a preview changes nothing and a live value equals a reload. That keeps one array per call site. An explicit `ta.vwap` anchor replaces the daily reset.
+**Series lengths.** A length can change on any bar. `rolling` and `catchesUp` (`ta.ts`) rebuild the kernel from the inputs of the last 2n bars, and only a closed bar keeps it, so a preview changes nothing and a live value equals a reload. That keeps one array per call site. An explicit `ta.vwap` anchor replaces the daily reset.
 
 **Libraries.** A library is a script the user saved whose declaration is `library("Name")`. `ScriptLibrary`
 (`src/scripts.ts`) appends the sources of the libraries a script imports to that script's source. The bundled
@@ -472,6 +473,8 @@ development, the same API runs inside Vite as a plugin (`vite.config.ts`).
 | Route | Module | Purpose |
 |---|---|---|
 | `/api/us/*` (bars, stream, search, screener, news, actions, splits, calendar, status, usage, keys) | `api.ts`, `alpaca.ts`, `hub.ts`, `barFeeds.ts`, `keysApi.ts` | Alpaca proxy with paging, caching and request sharing. `bars/many` answers many symbols' daily bars, or a recent stretch of 5-minute or hourly ones, in one request, split into groups that each fit one Alpaca page and are fetched in parallel; with `background=1` it declines (204) when Alpaca's budget is in use. The hub streams up to the plan's limit and polls the rest. `usage` lists the calls made to Alpaca in the last minute and ten by endpoint, with how many it refused |
+| `/api/trades` | `trades.ts` | The trade store: changes as trades set and ids removed, with a version and store id |
+| `/api/crypto/stock-tokens` | `cryptoTokens.ts` | Which Binance coins are tokenised stocks, for the heatmap |
 | `/api/index/*` | `indices.ts`, `perpHistory.ts` | Hyperliquid history paced to its rate limit (1,200 weight a minute); FRED, Cboe and ECB series cached and served stale when the source is down |
 | `/api/stream` | `app.ts`, `http.ts` | The one SSE stream per tab |
 | `/api/alerts*`, `/api/scripts/*` | `alertsApi.ts`, `alertService.ts`, `scripts.ts` | Alert storage and evaluation; script sources by hash, kept while an alert uses them |
@@ -587,7 +590,7 @@ src/
   store.ts           settings, watchlists, templates: localStorage with migrations (storage.ts guards access)
   scripts.ts         the user's scripts and the bundled community ones, compiled and registered as indicators
   alertCenter.ts     alert list, dialogs, firing; alertSync.ts keeps it in step with the server
-  portfolio.ts       holdings entered by hand and their valuation, kept with the settings so sync carries them
+  portfolio.ts       trades and their valuation; `tradeBook.ts` keeps them with the server
   chart/             engine: Chart.ts (render + input), scales, legend, drawings, shapes, chart types
   data/              DataFeed and providers, resampling, sessions and market hours, caches
   indicators/        kernels, registry (catalog), runner, worker runner, reference fixtures
