@@ -53,8 +53,8 @@ const WEEK_MS = 7 * 86_400_000;
 // What the holdings list shows under each value; a tap moves to the next.
 const GAIN_VIEWS = [
   { key: 'all', label: 'All', title: 'Gain since you bought' },
-  { key: 'day', label: 'Day', title: 'Change over the latest session' },
-  { key: 'week', label: 'Week', title: 'Change over the last 7 days' },
+  { key: 'day', label: 'Day', title: 'Change over the latest session, or the last 24 hours for crypto' },
+  { key: 'week', label: 'Week', title: 'Change since the close 7 days ago' },
   { key: 'qty', label: 'Qty', title: 'How many you hold, at what price' },
 ] as const;
 type GainView = (typeof GAIN_VIEWS)[number]['key'];
@@ -399,7 +399,7 @@ export class PortfolioPanel {
     figure('value', 'Value', 'What your holdings are worth now', money(v.value));
     figure('gain', 'Open gain', 'On what you still hold: its value against what you paid', signedMoney(v.gain), tone(v.gain), percent(v.gainPct));
     figure('realised', 'Realised', 'Gains and losses locked in by your sales, before fees', signedMoney(realised), tone(realised), '', fees ? `fees ${money(fees)}` : '');
-    figure('day', 'Day', 'Your holdings’ change over the latest session', signedMoney(v.today), tone(v.today), before > 0 ? percent((v.today / before) * 100) : '');
+    figure('day', 'Day', 'Your holdings’ change over the latest session, or the last 24 hours for crypto', signedMoney(v.today), tone(v.today), before > 0 ? percent((v.today / before) * 100) : '');
     setText(this.root.querySelector('[data-section=holdings] .pt-count')!, holdings.length ? String(holdings.length) : '');
     const list = this.root.querySelector<HTMLUListElement>('[data-list=holdings]')!;
     const sortButton = this.root.querySelector<HTMLElement>('[data-act=sort]')!;
