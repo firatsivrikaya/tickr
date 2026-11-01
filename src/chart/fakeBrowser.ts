@@ -19,7 +19,7 @@ export class FakeElement {
   style: Record<string, string> = {};
   dataset: Record<string, string> = {};
   children: FakeElement[] = [];
-  classList = { add() {}, remove() {}, toggle() {} };
+  classList = { add() {}, remove() {}, toggle() {}, contains: () => false };
   hidden = false;
   tabIndex = 0;
   width = 0;
@@ -72,8 +72,21 @@ export class FakeElement {
   getBoundingClientRect() {
     return { left: 0, top: 0, width: 1000, height: 600, bottom: 600, right: 1000 };
   }
-  querySelector() {
-    return new FakeElement();
+  // One element per selector, so what a test finds is what the code wired up.
+  private readonly found = new Map<string, FakeElement>();
+  querySelector(selector: string) {
+    let element = this.found.get(selector);
+    if (!element) {
+      element = new FakeElement();
+      this.found.set(selector, element);
+    }
+    return element;
+  }
+  cloneNode() {
+    return this;
+  }
+  contains() {
+    return false;
   }
   querySelectorAll() {
     return [];
@@ -91,7 +104,8 @@ export class FakeElement {
 const frames: FrameRequestCallback[] = [];
 const scope = globalThis as unknown as Record<string, unknown>;
 
-scope.document = { createElement: () => new FakeElement(), activeElement: null, addEventListener() {}, removeEventListener() {} };
+const template = { content: { firstElementChild: new FakeElement() } };
+scope.document = { querySelector: () => template, createElement: () => new FakeElement(), activeElement: null, addEventListener() {}, removeEventListener() {} };
 scope.window = { devicePixelRatio: 1, addEventListener() {}, removeEventListener() {} };
 scope.ResizeObserver = class {
   observe() {}

@@ -1,0 +1,193 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { bars, flushFrames } from './chart/testkit';
+import type { Candle, ConnectionState } from './data/types';
+import { ChartData } from './data/chartData';
+import { FeedError } from './data/types';
+import { Pane, type PaneHost } from './pane';
+
+
+interface Asked {
+  symbol: string;
+  interval: string;
+  endTime?: number;
+  resolve(c: Candle[]): void;
+  reject(e: unknown): void;
+}
+
+// A feed whose answers the test gives by hand, so it can make one overtake another.
+function harness() {
+  const asked: Asked[] = [];
+  const live: { symbol: string; candle(c: Candle): void; state(s: ConnectionState): void; stopped: boolean }[] = [];
+  const feed = {
+    fetchCandles: (symbol: string, interval: string, o: { endTime?: number } = {}) =>
+      new Promise<Candle[]>((resolve, reject) => asked.push({ symbol, interval, endTime: o.endTime, resolve, reject })),
+    subscribeCandles: (symbol: string, _i: string, candle: (c: Candle) => void, state: (s: ConnectionState) => void) => {
+      const sub = { symbol, candle, state, stopped: false };
+      live.push(sub);
+      return () => {
+        sub.stopped = true;
+      };
+    },
+    subscribeTickers: () => () => {},
+    supportsInterval: () => true,
+    exchangeZone: () => 'utc',
+    searchSymbols: async () => [],
+    fetchDerivatives: async () => null,
+    fetchEvents: async () => [],
+    sourceChange: async () => null,
+  };
+  const host = new Proxy(
+    {
+      feed,
+      data: new ChartData(feed as never, { read: async () => new Map(), save: async () => {} } as never),
+      stocks: { problem: async () => null },
+      alertLines: () => [],
+      alertBells: () => new Map(),
+    } as unknown as Record<string, unknown>,
+    { get: (t, k: string) => (k in t ? t[k] : () => {}) },
+  ) as unknown as PaneHost;
+  const settings = {
+    symbol: 'BINANCE:AAA',
+    interval: '1h',
+    chartType: 'candles',
+    indicators: [],
+    comparisons: [],
+    extendedHours: true,
+    scale: 'linear',
+  };
+  const pane = new Pane(document.createElement('div'), settings as never, host);
+  const answer = async (symbol: string, candles: Candle[]) => {
+    await vi.waitFor(() => expect(asked.some((a) => a.symbol === symbol)).toBe(true));
+    const i = asked.findIndex((a) => a.symbol === symbol);
+    asked.splice(i, 1)[0].resolve(candles);
+    await new Promise((r) => setTimeout(r));
+  };
+  return { pane, asked, live, answer, chart: pane.chart as unknown as Record<string, any> };
+}
+
+const closeOf = (chart: Record<string, any>) => chart.lastCandle()?.close;
+
+describe('a pane', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('shows the bars it asked for and follows them live', async () => {
+    const { pane, live, answer, chart } = harness();
+    void pane.load();
+    const candles = bars(10);
+    await answer('BINANCE:AAA', candles);
+    expect(chart.candles).toHaveLength(10);
+    await vi.waitFor(() => expect(live).toHaveLength(1));
+    live[0].candle({ ...candles[9], close: 555 });
+    flushFrames();
+    expect(closeOf(chart)).toBe(555);
+  });
+
+  it('ignores a slow answer for the symbol it has left', async () => {
+    const { pane, live, answer, chart } = harness();
+    void pane.load();
+    await new Promise((r) => setTimeout(r));
+    pane.setSymbol('BINANCE:BBB');
+    await answer('BINANCE:BBB', bars(5, 200));
+    await answer('BINANCE:AAA', bars(5, 100));
+    await new Promise((r) => setTimeout(r));
+    expect(closeOf(chart)).toBeGreaterThan(150);
+    expect(live.map((l) => l.symbol)).toEqual(['BINANCE:BBB']);
+  });
+
+  it('stops the old live feed when the symbol changes', async () => {
+    const { pane, live, answer } = harness();
+    void pane.load();
+    await answer('BINANCE:AAA', bars(5));
+    await vi.waitFor(() => expect(live).toHaveLength(1));
+    pane.setSymbol('BINANCE:BBB');
+    expect(live[0].stopped).toBe(true);
+  });
+
+  it('says why a symbol has no data, rather than staying blank', async () => {
+    const { pane, asked, chart } = harness();
+    void pane.load();
+    await vi.waitFor(() => expect(asked).toHaveLength(1));
+    asked[0].reject(new FeedError('not-found', 'nope'));
+    const error = (pane as unknown as { errorEl: HTMLElement }).errorEl;
+    await vi.waitFor(() => expect(error.hidden).toBe(false));
+    expect(chart.candles).toHaveLength(0);
+    expect(pane.status).toBe('unavailable');
+  });
+
+  it('recovers on its own after a network failure', async () => {
+    const { pane, asked, answer, chart } = harness();
+    void pane.load();
+    await vi.waitFor(() => expect(asked).toHaveLength(1));
+    asked.shift()!.reject(new FeedError('network', 'offline'));
+    await vi.waitFor(() => expect(pane.status).toBe('closed'));
+    await vi.waitFor(() => expect(asked).toHaveLength(1), { timeout: 4000 });
+    await answer('BINANCE:AAA', bars(5));
+    expect(chart.candles).toHaveLength(5);
+    expect((pane as unknown as { errorEl: HTMLElement }).errorEl.hidden).toBe(true);
+  });
+
+  it('loads older bars onto the front when the chart reaches them, and stops when there are none', async () => {
+    const { pane, asked, answer, chart } = harness();
+    void pane.load();
+    const all = bars(30);
+    await answer('BINANCE:AAA', all.slice(10));
+    const history = () => (pane as unknown as { loadHistory(): Promise<void> }).loadHistory();
+    void history();
+    await vi.waitFor(() => expect(asked.at(-1)?.endTime).toBe(all[10].time - 1));
+    await answer('BINANCE:AAA', all.slice(0, 10));
+    expect(chart.candles).toHaveLength(30);
+    void history();
+    await answer('BINANCE:AAA', []);
+    const before = asked.length;
+    void history();
+    await new Promise((r) => setTimeout(r));
+    expect(asked).toHaveLength(before);
+  });
+
+  it('drops a page of older bars that arrives after the symbol changed', async () => {
+    const { pane, asked, answer, chart } = harness();
+    void pane.load();
+    await answer('BINANCE:AAA', bars(10, 100));
+    void (pane as unknown as { loadHistory(): Promise<void> }).loadHistory();
+    await vi.waitFor(() => expect(asked).toHaveLength(1));
+    const page = asked.shift()!;
+    pane.setSymbol('BINANCE:BBB');
+    await answer('BINANCE:BBB', bars(5, 200, Date.UTC(2026, 1, 1)));
+    page.resolve(bars(5, 100, Date.UTC(2025, 0, 1)));
+    await new Promise((r) => setTimeout(r));
+    expect(chart.candles).toHaveLength(5);
+  });
+
+  it('keeps a half-placed drawing through a change of interval, not of symbol', async () => {
+    const { pane, answer, chart } = harness();
+    void pane.load();
+    await answer('BINANCE:AAA', bars(10));
+    const cancel = vi.spyOn(chart as never, 'cancelDraft' as never);
+    pane.setInterval('4h');
+    expect(cancel).not.toHaveBeenCalled();
+    pane.setSymbol('BINANCE:BBB');
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a fixed box when the same symbol is picked again, and drops it for another', () => {
+    const { pane } = harness();
+    pane.settings.renkoBox = 5;
+    pane.setSymbol('BINANCE:AAA');
+    expect(pane.settings.renkoBox).toBe(5);
+    pane.setSymbol('BINANCE:BBB');
+    expect(pane.settings.renkoBox).toBeNull();
+  });
+
+  it('shows the connection’s state', async () => {
+    const { pane, live, answer } = harness();
+    void pane.load();
+    await answer('BINANCE:AAA', bars(5));
+    await vi.waitFor(() => expect(live).toHaveLength(1));
+    live[0].state('open');
+    expect(pane.status).toBe('open');
+    live[0].state('closed');
+    expect(pane.status).toBe('closed');
+  });
+});
