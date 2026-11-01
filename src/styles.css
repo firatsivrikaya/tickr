@@ -4827,7 +4827,13 @@ body.resizing-sidebar {
 }
 
 .hm-tile b {
+  overflow: hidden;
+  max-width: 100%;
+  padding: 0 4px;
+  box-sizing: border-box;
   font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .hm-tile span {

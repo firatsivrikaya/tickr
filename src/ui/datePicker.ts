@@ -73,6 +73,7 @@ export class DatePicker {
     this.button.setAttribute('aria-expanded', 'true');
     this.render();
     this.popup.querySelector<HTMLElement>('[aria-pressed=true], .today')?.focus();
+    this.popup.scrollIntoView({ block: 'nearest' });
   }
 
   private close() {

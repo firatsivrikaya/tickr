@@ -781,8 +781,8 @@ export class PortfolioChart {
       const stood =
         this.mode === 'gain'
           ? `${readoutDate(p.t, this.step)} · profit <strong class="${tone(profit(p))}">${signedMoney(profit(p))}</strong>`
-          : `${readoutDate(p.t, this.step)} · <strong>${money(p.value)}</strong> · invested ${money(p.invested)} · ` +
-            `<b class="${tone(profit(p))}">${signedMoney(profit(p))}</b>`;
+          : `${readoutDate(p.t, this.step)} · <strong>${money(p.value)}</strong> · ` +
+            `<b class="${tone(profit(p))}">${signedMoney(profit(p))}</b> · invested ${money(p.invested)}`;
       setHtml(this.readout, line(stood, `${market(moved)} · ${p.flows ? flowsText(p.flows) : 'no trades'}`));
       return;
     }
@@ -799,7 +799,7 @@ export class PortfolioChart {
     const stood =
       this.mode === 'gain'
         ? `Profit now <strong class="${tone(profit(b))}">${signedMoney(profit(b))}</strong>`
-        : `<strong>${money(b.value)}</strong> · invested ${money(b.invested)} · <b class="${tone(profit(b))}">${signedMoney(profit(b))}</b>`;
+        : `<strong>${money(b.value)}</strong> · <b class="${tone(profit(b))}">${signedMoney(profit(b))}</b> · invested ${money(b.invested)}`;
     setHtml(this.readout, line(stood, `${over ? `${over}: ` : ''}${market(made)} · in ${dollars(into)} · out ${dollars(out)}`));
   }
 }
