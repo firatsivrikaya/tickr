@@ -9,6 +9,9 @@ const WS_URL = 'wss://api.hyperliquid.xyz/ws';
 const IDLE_CLOSE_MS = 30_000;
 // Hyperliquid drops a connection it hasn't heard from in a minute.
 const PING_MS = 50_000;
+// A socket whose network path died stays open, with no close to say so. Every ping is answered, so this long without
+// a message means it's gone.
+const QUIET_MS = PING_MS + 30_000;
 const OPEN = 1;
 
 const COINS: Record<string, string> = Object.fromEntries(
@@ -106,6 +109,7 @@ export class HyperliquidStream {
   private retry: ReturnType<typeof setTimeout> | undefined;
   private idle: ReturnType<typeof setTimeout> | undefined;
   private ping: ReturnType<typeof setInterval> | undefined;
+  private quiet: ReturnType<typeof setTimeout> | undefined;
   private readonly url: string;
   private readonly create: (url: string) => WebSocket;
 
@@ -195,32 +199,48 @@ export class HyperliquidStream {
         this.send('subscribe', c.subscription);
       }
       this.ping = setInterval(() => ws.send('{"method":"ping"}'), PING_MS);
+      this.watch(ws);
       this.setState('open');
     };
-    ws.onmessage = (e) => this.dispatch(String(e.data));
-    ws.onclose = () => {
-      if (this.ws !== ws) {
-        return;
-      }
-      this.ws = null;
-      clearInterval(this.ping);
-      if (this.channels.size === 0) {
-        return this.setState('closed');
-      }
-      this.setState('connecting');
-      this.retry = setTimeout(() => {
-        this.retry = undefined;
-        if (this.channels.size > 0) {
-          this.connect();
-        }
-      }, Math.min(60_000, 1000 * 2 ** this.attempt++));
+    ws.onmessage = (e) => {
+      this.watch(ws);
+      this.dispatch(String(e.data));
     };
+    ws.onclose = () => this.lost(ws);
+  }
+
+  private watch(ws: WebSocket) {
+    clearTimeout(this.quiet);
+    this.quiet = setTimeout(() => {
+      ws.close();
+      this.lost(ws);
+    }, QUIET_MS);
+  }
+
+  private lost(ws: WebSocket) {
+    if (this.ws !== ws) {
+      return;
+    }
+    this.ws = null;
+    clearInterval(this.ping);
+    clearTimeout(this.quiet);
+    if (this.channels.size === 0) {
+      return this.setState('closed');
+    }
+    this.setState('connecting');
+    this.retry = setTimeout(() => {
+      this.retry = undefined;
+      if (this.channels.size > 0) {
+        this.connect();
+      }
+    }, Math.min(60_000, 1000 * 2 ** this.attempt++));
   }
 
   private disconnect() {
     const ws = this.ws;
     this.ws = null;
     clearInterval(this.ping);
+    clearTimeout(this.quiet);
     ws?.close();
     this.setState('closed');
   }

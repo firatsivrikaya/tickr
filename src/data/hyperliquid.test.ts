@@ -136,3 +136,23 @@ describe('HyperliquidStream', () => {
     expect(states).toEqual(['closed', 'connecting', 'open', 'connecting', 'open']);
   });
 });
+
+describe('a connection that has died without closing', () => {
+  it('is replaced once it has gone quiet, and left alone while it answers', async () => {
+    vi.useFakeTimers();
+    const before = FakeSocket.all.length;
+    const stream = fakeStream();
+    stream.quotes('NDX', () => {});
+    const socket = FakeSocket.all[before];
+    socket.readyState = 1;
+    socket.onopen?.();
+    await vi.advanceTimersByTimeAsync(70_000);
+    socket.emit('pong', {});
+    await vi.advanceTimersByTimeAsync(70_000);
+    expect(FakeSocket.all.length).toBe(before + 1);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(FakeSocket.all.length).toBe(before + 2);
+    stream.close();
+    vi.useRealTimers();
+  });
+});
