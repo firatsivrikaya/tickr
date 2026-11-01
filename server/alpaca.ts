@@ -220,7 +220,8 @@ export function plainText(html: string) {
     .trim();
 }
 
-export function mergeRecent(history: WireBar[], recent: WireBar[]): WireBar[] {
+// `settled`: history already runs past the regular session, so its close is the official one and IEX's last trade isn't.
+export function mergeRecent(history: WireBar[], recent: WireBar[], settled = false): WireBar[] {
   const out = history.slice();
   const last = out[out.length - 1];
   for (const bar of recent) {
@@ -228,6 +229,9 @@ export function mergeRecent(history: WireBar[], recent: WireBar[]): WireBar[] {
       continue;
     }
     if (last && bar.t === last.t) {
+      if (settled) {
+        continue;
+      }
       out[out.length - 1] = { ...last, h: Math.max(last.h, bar.h), l: Math.min(last.l, bar.l), c: bar.c };
     } else {
       out.push(bar);
@@ -564,7 +568,7 @@ export class AlpacaClient {
           delayed ? this.barsAcross(group, timeframe, { start: iso(historyEnd - DAY), feed: 'iex' }, background) : null,
         ]);
         for (const t of group) {
-          const bars = recent?.[t] ? mergeRecent(history[t] ?? [], recent[t]) : (history[t] ?? []);
+          const bars = recent?.[t] ? mergeRecent(history[t] ?? [], recent[t], this.settled(timeframe, historyEnd)) : (history[t] ?? []);
           out[t] = bars.slice(-limit);
         }
       }),
@@ -635,8 +639,13 @@ export class AlpacaClient {
         ).then((page) => page.reverse());
     // All are awaited together: a failure in one must not leave another's failure unhandled, which ends Node.
     const [older, latest, listed] = await Promise.all([history, recent, this.listing(ticker, background)]);
-    const bars = latest ? mergeRecent(older, latest) : older;
+    const bars = latest ? mergeRecent(older, latest, this.settled(timeframe, historyEnd)) : older;
     return listed ? bars.filter((b) => b.t >= listed) : bars;
+  }
+
+  // A day's bar and longer hold the regular session, which full-market history has finished once it's past the close.
+  private settled(timeframe: string, historyEnd: number) {
+    return !WINDOWED[timeframe] && !timeframe.endsWith('Min') && this.calendarDays.length > 0 && sessionPart(this.calendarDays, historyEnd) !== 'regular';
   }
 
   private async windowedHistory(
@@ -831,7 +840,8 @@ export class AlpacaClient {
       next_page_token?: string | null;
     };
     const start = new Date(Date.now() - 10 * 365 * DAY).toISOString().slice(0, 10);
-    const listings = this.listings(tickers);
+    // A ticker's first bars only tidy the answer, so failing to get them mustn't lose it.
+    const listings = this.listings(tickers).catch(() => new Map<string, number>());
     const out = new Map<string, WireActions>(tickers.map((t) => [t, { dividends: [], splits: [] }]));
     let token: string | undefined;
     for (let page = 0; page < ACTION_PAGES; page++) {

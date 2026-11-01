@@ -137,6 +137,35 @@ describe('free-plan history stitching', () => {
   });
 });
 
+describe('settled bars', () => {
+  it('keeps the official close on the same bar once history is past the session', () => {
+    const bar = (t: number, c: number) => ({ t, o: c, h: c, l: c, c, v: 100 });
+    expect(mergeRecent([bar(1, 100.5)], [bar(1, 100.4)], true)).toEqual([bar(1, 100.5)]);
+    expect(mergeRecent([bar(1, 100.5)], [bar(1, 100.4), bar(2, 99)], true)).toEqual([bar(1, 100.5), bar(2, 99)]);
+  });
+});
+
+describe('a failed look-up of when a ticker listed', () => {
+  it('still answers with its corporate actions, and leaves nothing unhandled', async () => {
+    const unhandled: unknown[] = [];
+    const note = (e: unknown) => unhandled.push(e);
+    process.on('unhandledRejection', note);
+    vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+      new URL(url).pathname === '/v2/stocks/bars'
+        ? new Response('down', { status: 500 })
+        : new Response(JSON.stringify({ corporate_actions: { forward_splits: [{ symbol: 'AAPL', ex_date: '2020-08-31', old_rate: 1, new_rate: 4 }] } })),
+    ));
+    try {
+      expect((await alpaca().actions('AAPL')).splits).toHaveLength(1);
+      await new Promise((r) => setTimeout(r, 10));
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', note);
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 describe('previous close', () => {
   const now = Date.parse('2026-10-16T15:00:00Z');
   const daily = (iso: string, c: number) => ({ t: iso, o: c, h: c, l: c, c, v: 1 });
@@ -528,6 +557,31 @@ describe('watchlist prices', () => {
     release();
     await vi.waitFor(() => expect(got).toContain('SMH'), { timeout: 1000 });
     expect(asked).toEqual([['AAPL'], ['AAPL', 'SMH']]);
+    hub.close();
+  });
+
+  it('drops a poll’s answer for a symbol nothing watches any more', async () => {
+    let release = () => {};
+    const client = {
+      quotes: vi.fn(async (symbols: string[]) => {
+        await new Promise<void>((r) => (release = r));
+        return symbols.map((s) => ({ s, p: 10, pc: 9 }));
+      }),
+      extendedPart: () => undefined,
+    };
+    const config = { keyId: 'k', secret: 's', feed: 'iex' as const, dataUrl: '', tradingUrl: '', streamUrl: '', streamLimit: 30 };
+    const { StockHub } = await import('./hub.ts');
+    const hub = new StockHub(client as never, config);
+    hub.problem = 'no stream in tests';
+    const gone = { chart: new Set<string>(), watch: new Set(['AAPL']), send: () => {} };
+    hub.add(gone);
+    hub.remove(gone);
+    release();
+    await new Promise((r) => setTimeout(r));
+    const got: unknown[] = [];
+    client.quotes.mockImplementation(() => new Promise(() => {}));
+    hub.add({ chart: new Set(), watch: new Set(['AAPL']), send: (_e, data) => got.push(data) });
+    expect(got).toEqual([]);
     hub.close();
   });
 
