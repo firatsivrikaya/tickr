@@ -133,8 +133,11 @@ npm run serve        # build, then serve on http://127.0.0.1:8787 (PORT and HOST
 Run either this or `npm run dev`, not both: each runs the alert service on the same `data/`, so alerts would fire twice.
 
 To open tickr on your phone, share it with your own devices through [Tailscale](https://tailscale.com): run
-`tailscale serve --bg 8787` once, and tickr is at the `https://….ts.net` address it prints, reachable only from your
-tailnet. Add that page to the home screen to get alert notifications on iOS.
+`tailscale serve --bg --https=8787 8787` once, and tickr is at the `https://….ts.net:8787` address it prints, reachable
+only from your tailnet. It takes a port of its own so the machine's plain `.ts.net` address stays free, and other apps
+can sit beside it on their own ports. Add that page to the home screen to get alert notifications on iOS. A browser
+treats each address as a separate site, so after changing the port, add the page to the home screen again and allow
+notifications there; settings, trades and alerts come from the server.
 
 tickr has no login of its own, so who can reach it is who can use it:
 

@@ -9,6 +9,7 @@ describe('isTrustedRequest', () => {
     ['this machine', '127.0.0.1:8787', undefined],
     ['this machine by name, from its own page', 'localhost:8787', 'http://localhost:8787'],
     ['the tailnet through tailscale serve', 'box.tail1234.ts.net', 'https://box.tail1234.ts.net'],
+    ['the tailnet on a port of its own', 'box.tail1234.ts.net:8787', 'https://box.tail1234.ts.net:8787'],
     ['a LAN address', '192.168.1.20:8787', 'http://192.168.1.20:8787'],
     ['a MagicDNS short name', 'box:8787', 'http://box:8787'],
     ['IPv6 loopback', '[::1]:8787', 'http://[::1]:8787'],

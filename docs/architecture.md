@@ -160,7 +160,7 @@ tickr is a **single-user, single-tenant** app. The API has **no authentication**
   read/write access to alerts, settings, the paper account and saved scripts to whoever can reach it, so keep it to
   Tailscale or a trusted network. A proxy or name outside the names "Other sites" below accepts gets 403 on every API
   call.
-- **Recommended remote access:** `tailscale serve --bg 8787`, which keeps the bind on loopback and proxies HTTPS from
+- **Recommended remote access:** `tailscale serve --bg --https=8787 8787`, which keeps the bind on loopback and proxies HTTPS from
   the owner's tailnet only (`tailscale serve status`: "tailnet only"). The tailnet's membership is then the access
   control, so the Tailscale account and its devices are what to protect; `tailscale funnel` would make tickr public.
   Requests through it carry the `….ts.net` Host, so key and webhook changes stay limited to the machine itself.
