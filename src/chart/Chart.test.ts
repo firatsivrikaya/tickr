@@ -75,6 +75,14 @@ describe('Chart', () => {
     expect(chart.boxSize).toBe(70);
   });
 
+  it('labels no price below zero when every price is above it', () => {
+    const chart = chartOn();
+    chart.setData(bars(300, 100).map((c: { close: number }, i: number) => ({ ...c, low: 1, close: i % 2 ? 1 : 120_000, high: 120_000 })), context());
+    chart.render();
+    expect(chart.main.min).toBeLessThan(0);
+    expect(chart.mainTicks().ticks.every((p: number) => p >= 0)).toBe(true);
+  });
+
   it('keeps a fixed box that suits the prices', () => {
     const chart = chartOn();
     chart.setChartType('renko');

@@ -2168,7 +2168,8 @@ export class Chart {
     }
     const linear = priceTicks(min, max, height);
     const prec = stepPrecision(linear.step);
-    return { ticks: linear.ticks, label: (p) => formatPrice(p, prec) };
+    const ticks = this.main.positive ? linear.ticks.filter((p) => p >= 0) : linear.ticks;
+    return { ticks, label: (p) => formatPrice(p, prec) };
   }
 
   private mainLabel(p: number) {

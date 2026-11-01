@@ -53,6 +53,8 @@ export class PriceScale {
   min = 0;
   max = 1;
   auto = true;
+  // The prices fitted are all above zero, so anything below it is only the bottom margin.
+  positive = false;
   mode: ScaleMode = 'linear';
   base = 1;
   // Pixels kept clear at the top whatever the margin, for an indicator pane's legend row.
@@ -91,6 +93,7 @@ export class PriceScale {
     if (!Number.isFinite(lo) || !Number.isFinite(hi)) {
       return;
     }
+    this.positive = lo >= 0;
     if (this.mode === 'log' && lo <= 0) {
       lo = hi > 0 ? hi / 100 : 1;
     }
