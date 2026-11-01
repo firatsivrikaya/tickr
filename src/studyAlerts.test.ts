@@ -115,6 +115,29 @@ describe('StudyAlerts', () => {
     expect(seen.size).toBe(0);
   });
 
+  it('doesn’t fire again for a bar it already fired on before a restart', async () => {
+    const history = [8, 8, 8, 8, 20, 20, 20].map((close, i) => bar(i, close));
+    const fired: string[] = [];
+    const f = fakeFeed(history);
+    const seen = new Map([['a', history[3].time]]);
+    const engine = new StudyAlerts(f.feed, { onFire: (a) => fired.push(a.id), now: () => T0 + 60 * M, seen });
+    engine.setAlerts([alert({ repeat: true, fired: history[4].time + 1 })]);
+    await vi.waitFor(() => expect(f.feed.subscribeCandles).toHaveBeenCalled());
+    expect(fired).toEqual([]);
+  });
+
+  it('subscribes to nothing when catching up pauses the alert', async () => {
+    const history = [8, 8, 8, 8, 20, 20, 20].map((close, i) => bar(i, close));
+    const f = fakeFeed(history);
+    const seen = new Map([['a', history[2].time]]);
+    const paused = alert();
+    const engine: StudyAlerts = new StudyAlerts(f.feed, { onFire: () => engine.setAlerts([{ ...paused, active: false }]), now: () => T0, seen });
+    engine.setAlerts([paused]);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(f.feed.subscribeCandles).not.toHaveBeenCalled();
+    expect(seen.has('a')).toBe(false);
+  });
+
   it('catches up on bars closed during a dropped connection', async () => {
     const history = [8, 8, 8, 8].map((close, i) => bar(i, close));
     const { state, fired, feed } = await setup([alert()], history);

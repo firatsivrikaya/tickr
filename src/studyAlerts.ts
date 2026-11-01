@@ -166,6 +166,10 @@ class Stream {
           if (since === undefined || candles[i].time <= since || studyKey(alert.study!) !== key) {
             continue;
           }
+          // It fired on this bar or a later one before the last run stopped.
+          if (alert.fired !== undefined && alert.fired >= candles[i].time) {
+            continue;
+          }
           const value = this.triggered(alert, inst.prevClosed, inst.closed, candles[i - 1]?.close ?? NaN, candles[i].close);
           if (value !== null) {
             missed.set(alert.id, { alert, price: candles[i].close, value });
@@ -189,12 +193,19 @@ class Stream {
     }
     const n = candles.length;
     const now = this.opts.now?.() ?? Date.now();
-    for (const alert of this.alerts) {
+    const alerts = this.alerts;
+    for (const alert of alerts) {
+      this.seen.set(alert.id, candles[n - 2].time);
+    }
+    for (const alert of alerts) {
       const hit = missed.get(alert.id);
       if (hit && this.fires(alert, now)) {
         this.opts.onFire(alert, hit.price, now, hit.value);
       }
-      this.seen.set(alert.id, candles[n - 2].time);
+    }
+    // Firing can pause the alert, and with it stop this stream.
+    if (token !== this.token || this.closed) {
+      return;
     }
     this.close = { prev: candles[n - 3]?.close ?? NaN, now: candles[n - 2].close, tipPrev: candles[n - 1].close, tip: candles[n - 1].close };
     this.forming = candles[n - 1];
