@@ -116,7 +116,7 @@ sumPV2 += price * price * volume
 
 vw = sumPV / sumV
 sigma = math.sqrt(math.max(sumPV2 / sumV - vw * vw, 0))
-[ref, refUp, refLo] = ta.vwap(hlc3, false, k1)
+[ref, refUp, refLo] = ta.vwap(hlc3, timeframe.change("D"), k1)
 
 plot(vw, "VWAP", color=color.orange)
 u1 = plot(vw + k1 * sigma, "Upper 1", color=color.new(color.teal, 30))

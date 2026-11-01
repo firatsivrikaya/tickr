@@ -2549,7 +2549,7 @@ class Compiler {
         return rt.otherSymbol(call, text, own(tf) ? '' : toText(tf), lookahead, gaps);
       }
       if (!own(tf)) {
-        return rt.higherTimeframe ? rt.higherTimeframe(call, toText(tf), lookahead) : NA;
+        return rt.higherTimeframe ? rt.higherTimeframe(call, toText(tf), lookahead, gaps) : NA;
       }
       const value = this.ownTimeframe(f, sym, price, site, expression);
       rt.secured[call] = value;

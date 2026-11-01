@@ -353,7 +353,7 @@ export const TA_VALUES: Record<string, BuiltinValue> = {
   pvt: cumulative((rt, before) => (Number.isNaN(before) ? NaN : ((rt.bar.close - before) / before) * rt.bar.volume)),
   vwap: {
     create: () => new SessionVwap(),
-    call: ((rt: Runtime, s: SessionVwap) => s.step(rt, (rt.bar.high + rt.bar.low + rt.bar.close) / 3, false)[0]) as BuiltinValue['call'],
+    call: ((rt: Runtime, s: SessionVwap) => s.step(rt, (rt.bar.high + rt.bar.low + rt.bar.close) / 3, undefined)[0]) as BuiltinValue['call'],
   },
 };
 
@@ -363,9 +363,10 @@ class SessionVwap {
   private v = 0;
   private pv2 = 0;
 
-  step(rt: Runtime, src: number, anchor: boolean): [number, number] {
-    const k = rt.ctx.sessionOf(rt.bar.time);
-    const reset = anchor || k !== this.key;
+  // Without an anchor each session starts anew. An anchor replaces that: it may run for weeks, or from one bar on.
+  step(rt: Runtime, src: number, anchor: boolean | undefined): [number, number] {
+    const k = anchor === undefined ? rt.ctx.sessionOf(rt.bar.time) : 0;
+    const reset = anchor === true || k !== this.key;
     const vol = rt.bar.volume;
     const pv = (reset ? 0 : this.pv) + src * vol;
     const v = (reset ? 0 : this.v) + vol;
@@ -739,7 +740,7 @@ export const TA: Record<string, Builtin> = {
   pivotlow: pivot('low'),
   vwap: site(['source', 'anchor', 'stdev_mult'], () => new SessionVwap(), (a, rt, s) => {
     const src = a[0] === undefined ? (rt.bar.high + rt.bar.low + rt.bar.close) / 3 : num(a[0]);
-    const [mean, sd] = s.step(rt, src, a[1] === true);
+    const [mean, sd] = s.step(rt, src, a[1] === undefined ? undefined : a[1] === true);
     if (a[2] === undefined) {
       return mean;
     }

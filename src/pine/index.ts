@@ -288,7 +288,9 @@ function higherTimeframe(script: ReturnType<typeof parse>, inputs: unknown[], ct
   let closing = false;
   let next: Candle | null = null;
   let seen = -1;
-  return (call: number, lookahead: boolean, step: number, bar: Candle, commit: boolean) => {
+  // The chart bar a bar with no known end was confirmed on, which is the one gaps give it to.
+  let confirmedOn = NaN;
+  return (call: number, lookahead: boolean, gaps: boolean, step: number, bar: Candle, commit: boolean) => {
     if (seen !== step) {
       seen = step;
       const b = bucketOf(frame, bar.time, ctx);
@@ -298,6 +300,9 @@ function higherTimeframe(script: ReturnType<typeof parse>, inputs: unknown[], ct
         run.run(forming, true);
         confirmed = run.rt.secured.slice();
         forming = null;
+        if (bucketEnd(frame, bucket) === null) {
+          confirmedOn = bar.time;
+        }
       }
       const start = frame.unit === 'S' || frame.unit === 'm' ? b * frame.ms : bar.time;
       next = forming
@@ -318,7 +323,7 @@ function higherTimeframe(script: ReturnType<typeof parse>, inputs: unknown[], ct
       closing = end !== null && bar.time + ctx.intervalMs >= end;
     }
     if (!lookahead && !closing) {
-      return confirmed[call];
+      return gaps && confirmedOn !== bar.time ? NA : confirmed[call];
     }
     // The developing bar is only read with lookahead or on its closing chart bar, so it is run on demand, once a step.
     if (next) {
@@ -459,14 +464,14 @@ function createStudy(
   const { rt, program } = main;
   const higher = new Map<string, ReturnType<typeof higherTimeframe> | null>();
   let step = 0;
-  rt.higherTimeframe = (call, tf, lookahead) => {
+  rt.higherTimeframe = (call, tf, lookahead, gaps) => {
     let read = higher.get(tf);
     if (read === undefined) {
       const frame = parseTimeframe(tf);
       read = frame && frame.ms > ctx.intervalMs ? higherTimeframe(script, inputs, ctx, frame) : null;
       higher.set(tf, read);
     }
-    return read ? read(call, lookahead, step, rt.bar, rt.commit) : NA;
+    return read ? read(call, lookahead, gaps, step, rt.bar, rt.commit) : NA;
   };
   const lower = new Map<string, ReturnType<typeof lowerTimeframe> | null>();
   rt.lowerTimeframe = (call, tf, symbol) => {

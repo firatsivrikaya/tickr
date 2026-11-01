@@ -253,7 +253,7 @@ export class Runtime {
   // On a run over another timeframe's or symbol's bars: each security() call's value this bar, for the chart's run.
   secured: unknown[] = [];
   // On the chart's own run: answers security() calls for higher timeframes.
-  higherTimeframe: ((call: number, timeframe: string, lookahead: boolean) => unknown) | null = null;
+  higherTimeframe: ((call: number, timeframe: string, lookahead: boolean, gaps: boolean) => unknown) | null = null;
   lowerTimeframe: ((call: number, timeframe: string, symbol: string) => unknown[]) | null = null;
   // On the chart's own run: answers security() calls for another symbol, at the chart's timeframe ('') or another.
   otherSymbol: ((call: number, symbol: string, timeframe: string, lookahead: boolean, gaps: boolean) => unknown) | null = null;

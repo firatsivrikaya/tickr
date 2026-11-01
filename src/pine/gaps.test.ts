@@ -119,6 +119,23 @@ describe('timeframes', () => {
     expect(values[8]).toBe(Date.UTC(2026, 0, 6, 21, 30));
   });
 
+  it('lets an anchor replace the daily reset of ta.vwap', () => {
+    const anchored = plot('plot(ta.vwap(close, barstate.isfirst))', 72);
+    const daily = plot('plot(ta.vwap(close))', 72);
+    const candles = hourly(72);
+    const volume = candles.reduce((n, c) => n + c.volume, 0);
+    expect(anchored[71]).toBeCloseTo(candles.reduce((n, c) => n + c.close * c.volume, 0) / volume, 8);
+    expect(anchored[71]).not.toBeCloseTo(daily[71], 8);
+    expect(plot('plot(ta.vwap(close, timeframe.change("W")))', 72)[71]).toBeCloseTo(anchored[71], 8);
+  });
+
+  it('gives gaps_on a day’s value once, on the chart bar that confirms it', () => {
+    const values = plot('plot(request.security(syminfo.tickerid, "D", close, gaps=barmerge.gaps_on))', 72);
+    expect(values.flatMap((v, i) => (Number.isFinite(v) ? [i] : []))).toEqual([24, 48]);
+    const held = plot('plot(request.security(syminfo.tickerid, "D", close))', 72);
+    expect(held.filter(Number.isFinite).length).toBeGreaterThan(40);
+  });
+
   it('gives the same answer when a loop asks twice on a bar', () => {
     const once = plot('plot(ta.rsi(close, 14))', 300);
     const twice = plot('v = 0.0\nfor i = 0 to 1\n    v := ta.rsi(close, 14)\nplot(v)', 300);
