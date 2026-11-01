@@ -10,8 +10,8 @@ import type { BarFeed } from '../src/studyAlerts.ts';
 import { HttpError, readJson, sendError, sendJson, type Handler } from './http.ts';
 import { JsonFile } from './jsonFile.ts';
 
-const MAX_ALERTS = 100;
-const MAX_SYMBOLS = 500;
+const MAX_ALERTS = 10_000;
+const MAX_SYMBOLS = 10_000;
 const DAY = 86_400_000;
 const TICK_MS = 60_000;
 // Long timeframes are looked at every half hour rather than once per bar, so a bar that closes off the clock's
@@ -161,6 +161,12 @@ export class ListAlertService {
     return next;
   }
 
+  // A device sends what it changed, so one that hasn't seen another's alert can't erase it.
+  change(set: ListAlert[], remove: string[]) {
+    const gone = new Set([...remove, ...set.map((a) => a.id)]);
+    return this.replace([...this.alerts.filter((a) => !gone.has(a.id)), ...set]);
+  }
+
   flush() {
     return Promise.all([this.file.write(this.alerts), this.seenFile.write(Object.fromEntries(this.seen))]);
   }
@@ -255,8 +261,12 @@ export function createListAlertsApi(service: ListAlertService): Handler {
       if (req.method === 'GET') {
         return sendJson(res, 200, service.list());
       }
-      if (req.method === 'PUT') {
-        return sendJson(res, 200, service.replace(parseListAlerts(await readJson(req))));
+      if (req.method === 'POST') {
+        const { set, remove } = ((await readJson(req)) ?? {}) as { set?: unknown; remove?: unknown };
+        if (!Array.isArray(remove) || !remove.every((id) => typeof id === 'string')) {
+          throw new HttpError(400, 'Invalid watchlist alerts');
+        }
+        return sendJson(res, 200, service.change(parseListAlerts(set), remove));
       }
       throw new HttpError(405, 'Method not allowed');
     } catch (e) {

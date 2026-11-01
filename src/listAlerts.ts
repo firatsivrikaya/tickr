@@ -1,5 +1,4 @@
 import type { ListAlert } from '../shared/listAlerts';
-import type { WatchlistData } from './store';
 
 const API = '/api/list-alerts';
 
@@ -27,13 +26,21 @@ export class ListAlerts {
 
   async set(next: ListAlert[]) {
     const before = this.list;
+    const old = new Map(before.map((a) => [a.id, JSON.stringify(a)]));
+    const kept = new Set(next.map((a) => a.id));
+    const change = {
+      set: next.filter((a) => old.get(a.id) !== JSON.stringify(a)),
+      remove: before.filter((a) => !kept.has(a.id)).map((a) => a.id),
+    };
     this.list = next;
     this.onChange();
     try {
-      const res = await fetch(API, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(next) });
+      const res = await fetch(API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(change) });
       if (!res.ok) {
-        throw new Error(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? `The server answered ${res.status}.`);
+        throw new Error(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? `The server answered ${res.status}`);
       }
+      this.list = (await res.json()) as ListAlert[];
+      this.onChange();
     } catch (e) {
       this.list = before;
       this.onChange();
@@ -41,7 +48,7 @@ export class ListAlerts {
     }
   }
 
-  follow(lists: WatchlistData[]) {
+  follow(lists: { id: string; name: string; symbols: string[] }[]) {
     let changed = false;
     const next = this.list.map((a) => {
       const list = lists.find((l) => l.id === a.listId);

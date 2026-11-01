@@ -97,7 +97,7 @@ Stock charts mark **E** for each earnings release (from the SEC filing, with tha
 
 With tickr's server running, settings, watchlists, layouts, drawings, templates and scripts are the same on every device and browser that opens it: changes go to the server within seconds, and other devices pick them up on their next visit, or straight away when they're in the background (one in use asks before reloading). A new device takes the setup that's already there. To decide yourself when a device's changes go to the others, untick **Auto-save** in the layout menu; **Save** there or `Ctrl+S` sends them, and a dot on the layout button shows changes not saved yet. The choice is per device.
 
-**Back up everything…** in the snapshot menu saves settings, watchlists, layouts, drawings, templates, scripts, trades, the server's alerts and the paper trading account to one file. Watchlist alerts and webhook channels aren't in it. **Restore from backup…** loads it on any browser, and the toast after a restore can undo it. Most of this lives in the browser's storage, so back up before clearing site data.
+**Back up everything…** in the snapshot menu saves settings, watchlists, layouts, drawings, templates, scripts, trades, the server's alerts, watchlist alerts and the paper trading account to one file. Webhook channels aren't in it. **Restore from backup…** loads it on any browser, and the toast after a restore can undo it. Most of this lives in the browser's storage, so back up before clearing site data.
 
 ## US stocks
 

@@ -49,6 +49,12 @@ export class AlertCenter {
       scriptSource: options.scriptSource,
     });
     this.lists = new ListAlerts(() => this.render());
+    // Another device may have changed them.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        void this.lists.start();
+      }
+    });
     const { loadFailed } = options;
     this.dialog = lazy(async () => new (await import('./ui/alertDialog')).AlertDialog($<HTMLDialogElement>('#alert-dialog')), loadFailed);
     this.notifiers = lazy(
@@ -110,6 +116,19 @@ export class AlertCenter {
   }
 
   // Whether the server took them.
+  get watchlistAlerts() {
+    return this.lists.available ? this.lists.list : undefined;
+  }
+
+  // The reloaded page may not have heard from the server yet.
+  async restoreLists(next: ListAlert[]) {
+    await this.lists.start();
+    if (!this.lists.available) {
+      throw new Error('tickr’s server couldn’t be reached.');
+    }
+    await this.lists.set(next);
+  }
+
   restore(alerts: Alert[]) {
     if (this.sync.mode !== 'server') {
       return false;

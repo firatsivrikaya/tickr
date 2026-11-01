@@ -781,7 +781,7 @@ const exportItems = (): MenuItem[] => [
 
 function backUp() {
   try {
-    const backup = createBackup(localStorage, alerts.serverAlerts, Date.now(), paperClient.account);
+    const backup = createBackup(localStorage, alerts.serverAlerts, Date.now(), paperClient.account, alerts.watchlistAlerts);
     download(backupFileName(), new Blob([JSON.stringify(backup)], { type: 'application/json' }));
   } catch {
     toast('Couldn’t back up', 'The browser’s storage isn’t available.');
@@ -805,7 +805,7 @@ function pickBackup() {
 
 function restore(backup: Backup, undoable: boolean) {
   try {
-    applyBackup(localStorage, backup, undoable ? createBackup(localStorage, alerts.serverAlerts, Date.now(), paperClient.account) : null);
+    applyBackup(localStorage, backup, undoable ? createBackup(localStorage, alerts.serverAlerts, Date.now(), paperClient.account, alerts.watchlistAlerts) : null);
   } catch {
     toast('Couldn’t restore', 'The browser’s storage isn’t available or is full.');
     return;
@@ -827,6 +827,9 @@ function finishRestore() {
     void tradeBook.restore(pending.trades);
   }
   const alertsMissed = pending.alerts !== undefined && !alerts.restore(pending.alerts);
+  if (pending.listAlerts) {
+    alerts.restoreLists(pending.listAlerts).catch((e: unknown) => toast('Couldn’t restore watchlist alerts', e instanceof Error ? e.message : ''));
+  }
   const paperMissed = pending.paper !== undefined && !paperClient.available;
   if (alertsMissed || paperMissed) {
     const missed = [alertsMissed && 'alerts', paperMissed && 'paper trading'].filter(Boolean).join(' and ');

@@ -1,4 +1,5 @@
 import type { Alert } from './alerts';
+import type { ListAlert } from '../shared/listAlerts';
 import type { PaperAccount } from '../shared/paper';
 import type { Trade } from '../shared/trades';
 
@@ -8,6 +9,7 @@ export const PENDING_KEY = 'tickr-restore-pending';
 export interface PendingRestore {
   created: number;
   alerts?: Alert[];
+  listAlerts?: ListAlert[];
   paper?: PaperAccount;
   trades?: Trade[];
   undoable: boolean;
