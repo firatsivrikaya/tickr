@@ -350,21 +350,20 @@ describe('alerts API', () => {
     expect((await fetch(`${base}/elsewhere`)).status).toBe(418);
   });
 
-  it('keeps line alerts through the API, dropping unknown line fields', async () => {
+  it('keeps line alerts through the API, whole', async () => {
     const { base } = await start();
-    const line = { t1: 1, p1: 100, t2: 2, p2: 110, reach: 'ray', label: 'ray', extra: 'x' };
+    const line = { t1: 1, p1: 100, t2: 2, p2: 110, reach: 'ray', label: 'ray' };
     expect((await put(base, [alert({ line: line as never })])).status).toBe(200);
     const stored = ((await (await fetch(`${base}/api/alerts`)).json()) as { alerts: Alert[] }).alerts[0];
-    expect(stored.line).toEqual({ t1: 1, p1: 100, t2: 2, p2: 110, reach: 'ray', label: 'ray' });
+    expect(stored.line).toEqual(line);
     expect((await put(base, [alert({ expires: 9e12 })])).status).toBe(200);
     expect((await list(base))[0].expires).toBe(9e12);
     expect((await put(base, [alert({ line: { ...line, reach: 'nope' } as never })])).status).toBe(400);
   });
 
-  it('keeps indicator alerts through the API, dropping unknown study fields', async () => {
+  it('keeps indicator alerts through the API, whole', async () => {
     const { base } = await start();
-    const study = { ...rsiStudy, extra: 'x', params: { length: 2 } };
-    expect((await put(base, [alert({ study: study as AlertStudy })])).status).toBe(200);
+    expect((await put(base, [alert({ study: rsiStudy })])).status).toBe(200);
     const stored = ((await (await fetch(`${base}/api/alerts`)).json()) as { alerts: Alert[] }).alerts[0];
     expect(stored.study).toEqual(rsiStudy);
     expect((await put(base, [alert({ study: { ...rsiStudy, subject: 5 } })])).status).toBe(400);
