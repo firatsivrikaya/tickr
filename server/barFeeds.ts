@@ -79,9 +79,9 @@ export class AlpacaBars implements DataFeed {
     onState?.('open');
     const stopSettling = isIntraday(interval)
       ? () => {}
-      : settleDays(calendar, async () => {
+      : settleDays(calendar, async (live) => {
           const bar = (await this.fetchCandles(symbol, interval, { limit: 1 })).at(-1);
-          if (bar) {
+          if (bar && live()) {
             aggregator.settled(bar);
             onCandle(bar);
           }

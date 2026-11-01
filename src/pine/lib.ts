@@ -534,6 +534,7 @@ const datePart = (f: (d: Date) => number) =>
 // the session as the real previous bar does. A timeframe longer than the chart's gives that bar's time instead: when
 // its first chart bar opened, since only the bars show when a market's sessions begin.
 const DAY = 86_400_000;
+const HOUR = 3_600_000;
 const SESSION_BUCKETS = 1_000_000;
 
 const intraday = (tf: Timeframe) => tf.unit === 'S' || tf.unit === 'm';
@@ -564,7 +565,7 @@ function frameBucket(frame: Timeframe, time: number, rt: Runtime, open?: number)
 const sessionTime = (end: boolean) =>
   site(
     ['timeframe', 'session', 'timezone', 'bars_back', 'timeframe_bars_back'],
-    () => ({ opens: new Map<number, number>(), bucket: NaN, last: NaN, shortBy: 0, ...newSession() }),
+    () => ({ opens: new Map<number, number>(), bucket: NaN, last: NaN, shortBy: NaN, ...newSession() }),
     (a, rt, s) => {
       const back = a[3] === undefined || isNa(a[3]) ? 0 : Math.trunc(num(a[3]));
       if (back > rt.barIndex) {
@@ -585,7 +586,12 @@ const sessionTime = (end: boolean) =>
         if (rt.commit && back === 0) {
           // How long before the bar's calendar end the market stopped last time, which is the session's own close.
           if (bucket !== s.bucket && !Number.isNaN(s.bucket) && !intraday(frame)) {
-            s.shortBy = (bucketStart(frame, s.bucket + 1) - s.last) % DAY;
+            // Months end on any weekday, so only the time of day carries over. A half day or a holiday isn't the norm.
+            const gap = bucketStart(frame, s.bucket + 1) - s.last;
+            const short = frame.unit === 'M' ? gap % DAY : gap;
+            if (Number.isNaN(s.shortBy) || Math.abs(short - s.shortBy) <= HOUR) {
+              s.shortBy = short;
+            }
           }
           s.bucket = bucket;
           s.last = time + rt.ctx.intervalMs;
@@ -593,7 +599,7 @@ const sessionTime = (end: boolean) =>
         if (!end) {
           return open;
         }
-        return intraday(frame) ? open + frame.ms : bucketStart(frame, bucket + 1) - s.shortBy;
+        return intraday(frame) ? open + frame.ms : bucketStart(frame, bucket + 1) - (s.shortBy || 0);
       }
       return time + (end ? rt.ctx.intervalMs : 0);
     },

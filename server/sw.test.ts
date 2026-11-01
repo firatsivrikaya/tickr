@@ -84,6 +84,20 @@ describe('push notifications', () => {
     expect(shown.map((s) => s.title)).toEqual(['tickr alert']);
   });
 
+  it('doesn\u2019t repeat what it showed when a late push holds an older log', async () => {
+    const { world, shown, push } = worker();
+    world.log = [event('a', 1)];
+    await push();
+    world.log = [event('c', 3), event('b', 2), event('a', 1)];
+    await push();
+    world.log = [event('b', 2), event('a', 1)];
+    await push();
+    world.log = [event('d', 4), event('c', 3), event('b', 2), event('a', 1)];
+    await push();
+    expect(shown.map((s) => s.title).filter((t) => t !== 'b')).toEqual(['a', 'c', 'd']);
+    expect(shown.filter((s) => s.title === 'c')).toHaveLength(1);
+  });
+
   it('tells apart two symbols one alert fired for at the same moment', async () => {
     const { world, shown, push } = worker();
     world.log = [event('first', 0)];

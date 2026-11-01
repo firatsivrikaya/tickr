@@ -56,7 +56,7 @@ export class RegularSessions {
 
 // A free feed sees one exchange's trades, and never the official close or the day's real volume, which reach full-market
 // history 15 minutes late. So a day's bar is taken again from history that long after each close.
-export function settleDays(calendar: RegularSessions, settle: () => Promise<void>, now = () => Date.now()) {
+export function settleDays(calendar: RegularSessions, settle: (live: () => boolean) => Promise<void>, now = () => Date.now()) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
   const plan = async () => {
@@ -69,7 +69,7 @@ export function settleDays(calendar: RegularSessions, settle: () => Promise<void
       return;
     }
     timer = setTimeout(() => {
-      void settle()
+      void settle(() => !stopped)
         .catch(() => {})
         .then(() => {
           if (!stopped) {

@@ -13,7 +13,9 @@ async function newEvents(log) {
   }
   const held = await cache.match(SHOWN);
   const shown = new Set(held ? await held.json().catch(() => []) : []);
-  await cache.put(SHOWN, new Response(JSON.stringify(log.map(tagOf))));
+  // Pushes overlap, and a late one can hold an older log; a tag stays until it's long out of it.
+  const all = [...new Set([...log.map(tagOf), ...shown])].slice(0, 500);
+  await cache.put(SHOWN, new Response(JSON.stringify(all)));
   return held ? log.filter((e) => !shown.has(tagOf(e))) : log.slice(0, 1);
 }
 

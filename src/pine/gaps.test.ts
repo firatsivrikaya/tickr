@@ -113,6 +113,16 @@ describe('timeframes', () => {
     expect(opens[75]).toBe(minutes[60].time);
   });
 
+  it('ends a week on its last session, and isn\u2019t fooled by a half day', () => {
+    const days = [5, 6, 7, 8, 9, 12, 13, 14, 15, 16];
+    const week = randomCandles(70, 3).map((c, i) => ({ ...c, time: Date.UTC(2026, 0, days[Math.floor(i / 7)], 14, 30) + (i % 7) * HOUR }));
+    const [weekly] = series('//@version=5\nindicator("t")\nplot(time_close("W"))', week);
+    expect(weekly[40]).toBe(Date.UTC(2026, 0, 16, 21, 30));
+    const half = week.filter((c) => !(new Date(c.time).getUTCDate() === 7 && new Date(c.time).getUTCHours() > 17));
+    const [daily] = series('//@version=5\nindicator("t")\nplot(time_close("D"))', half);
+    expect(daily.at(-1)).toBe(Date.UTC(2026, 0, 16, 21, 30));
+  });
+
   it('gives time_close of a day at its last bar’s end, learned from the day before', () => {
     const session = randomCandles(21, 3).map((c, i) => ({ ...c, time: Date.UTC(2026, 0, 5, 14, 30) + (i % 7) * HOUR + Math.floor(i / 7) * 24 * HOUR }));
     const [values] = series('//@version=5\nindicator("t")\nplot(time_close("D"))', session);

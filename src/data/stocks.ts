@@ -244,9 +244,9 @@ export class StocksFeed implements DataFeed, MarketExtras {
     if (isIntraday(interval)) {
       return unsubscribe;
     }
-    const stopSettling = settleDays(calendar, async () => {
+    const stopSettling = settleDays(calendar, async (live) => {
       const bar = (await this.fetchCandles(symbol, interval, { limit: 1 })).at(-1);
-      if (bar) {
+      if (bar && live()) {
         aggregator.settled(bar);
         onCandle(bar);
       }
