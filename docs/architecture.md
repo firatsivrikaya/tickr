@@ -142,7 +142,7 @@ destroy it.
 
 **Upstream failures.**
 - **Alpaca stream:** exponential backoff, capped at 60 s. Symbols past the plan's stream limit are polled.
-- **FRED:** cached series are served stale while FRED is down. If there's no copy, a symbol with a perp keeps its bars and `sourceChange` marks where they begin; only a series with nothing else fails the load.
+- **FRED:** cached series are served stale while FRED is down, and each one's last copy is kept in `data/rates/`, so a restart during an outage loses nothing. If there's no copy, a symbol with a perp keeps its bars and `sourceChange` marks where they begin; only a series with nothing else fails the load.
 - **Hyperliquid:** history requests are paced to its weight budget.
 - **Browser streams** (Binance, the server's SSE): back off and resubscribe on their own. A Binance connection quiet for
   30 s is asked for its subscriptions and replaced if it doesn't answer within 10 s, since a socket whose network path

@@ -53,7 +53,7 @@ than fail. They're the reason some things load in the background:
   and many cloud providers (HTTP 451); spot pairs then come from OKX, which blocks the US too.
 - **OKX (Binance's backup):** spot pairs only, 300 bars a request for recent history and 100 for older, so deep
   history loads more slowly; no 8-hour or 3-day bars. Its bars are shown but not cached.
-- **FRED, Cboe, ECB:** no key; series are cached for an hour and served stale while the source is down. A chart with a perp keeps the perp's bars and marks where they begin.
+- **FRED, Cboe, ECB:** no key; series are cached for an hour, kept in `data/rates/` across restarts, and served stale while the source is down. A chart with a perp keeps the perp's bars and marks where they begin.
 
 ## Features
 

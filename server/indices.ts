@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import type { IndexStatus, WireIndexCandle } from '../shared/indices.ts';
 import type { WireBar, WireQuote } from '../shared/stocks.ts';
 import { isPerpIndex, PERP_PROFILE, type HyperliquidStream } from '../src/data/hyperliquid.ts';
@@ -14,6 +16,7 @@ import {
 } from '../src/data/types.ts';
 import { HttpError, sendError, sendJson, type Handler } from './http.ts';
 import type { StockHub } from './hub.ts';
+import { JsonFile } from './jsonFile.ts';
 import { HubPrices, type PriceListener, type PriceSource } from './prices.ts';
 import { PerpHistory } from './perpHistory.ts';
 
@@ -104,22 +107,56 @@ export interface DailySource {
   bars(series: string): Promise<WireBar[]>;
 }
 
+interface Held {
+  at: number;
+  bars: WireBar[];
+}
+
 // Daily series by name: FRED's, and the other sources' by their prefix.
 export class FredRates {
-  private readonly cache = new Map<string, { at: number; bars: WireBar[] }>();
+  private readonly cache = new Map<string, Held>();
   private readonly pending = new Map<string, Promise<WireBar[]>>();
   private readonly fetchFn: typeof fetch;
   private readonly now: () => number;
   private readonly sources: Record<string, DailySource>;
+  private readonly dir: string | undefined;
 
-  constructor(fetchFn: typeof fetch = (u, i) => fetch(u, i), now = () => Date.now(), sources: Record<string, DailySource> = {}) {
+  // `dir` keeps each series' last copy, which a restart during an outage would otherwise lose.
+  constructor(fetchFn: typeof fetch = (u, i) => fetch(u, i), now = () => Date.now(), sources: Record<string, DailySource> = {}, dir?: string) {
     this.fetchFn = fetchFn;
     this.now = now;
     this.sources = sources;
+    this.dir = dir;
+  }
+
+  private path(series: string) {
+    return join(this.dir!, `${encodeURIComponent(series)}.json`);
+  }
+
+  private async saved(series: string) {
+    if (!this.dir) {
+      return undefined;
+    }
+    const saved = await readFile(this.path(series), 'utf8')
+      .then((text) => JSON.parse(text) as Held)
+      .catch(() => undefined);
+    if (saved && !this.cache.has(series)) {
+      this.cache.set(series, saved);
+    }
+    return this.cache.get(series);
+  }
+
+  private keep(series: string, bars: WireBar[]) {
+    const copy = { at: this.now(), bars };
+    this.cache.set(series, copy);
+    if (this.dir) {
+      void new JsonFile<Held>(this.path(series)).write(copy);
+    }
+    return bars;
   }
 
   async bars(series: string, staleOk = false): Promise<WireBar[]> {
-    const cached = this.cache.get(series);
+    const cached = this.cache.get(series) ?? (await this.saved(series));
     const age = cached ? this.now() - cached.at : Infinity;
     if (age < FRED_TTL) {
       return cached!.bars;
@@ -150,9 +187,7 @@ export class FredRates {
       if (!source) {
         throw new HttpError(404, 'Unknown series');
       }
-      const bars = await source.bars(series.slice(colon + 1));
-      this.cache.set(series, { at: this.now(), bars });
-      return bars;
+      return this.keep(series, await source.bars(series.slice(colon + 1)));
     }
     const res = await this.fetchFn(FRED_URL + encodeURIComponent(series));
     if (!res.ok) {
@@ -162,8 +197,7 @@ export class FredRates {
     if (bars.length === 0) {
       throw new HttpError(502, 'FRED returned no data');
     }
-    this.cache.set(series, { at: this.now(), bars });
-    return bars;
+    return this.keep(series, bars);
   }
 }
 

@@ -1,6 +1,10 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HyperliquidStream } from '../src/data/hyperliquid.ts';
 import type { Listener, StockHub } from './hub.ts';
+import { flushAll } from './jsonFile.ts';
 import { createIndexApi, FredBars, FredRates, indexInterests, IndexPrices, streamIndex } from './indices.ts';
 
 class FakeSocket {
@@ -134,6 +138,34 @@ describe('FRED daily rates', () => {
     expect(await rates.bars('DGS10')).toBe(a);
     expect(fetchFn).toHaveBeenCalledTimes(2);
     await expect(new FredRates(fetchFn as unknown as typeof fetch).bars('DGS10')).rejects.toThrow('FRED: 503');
+  });
+
+  it('keep their last copy across a restart, however old, for when the source is down', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tickr-rates-'));
+    let now = 0;
+    let up = true;
+    const fetchFn = vi.fn(async () => (up ? new Response(FRED_CSV) : new Response('down', { status: 503 })));
+    const start = () => new FredRates(fetchFn as unknown as typeof fetch, () => now, {}, dir);
+    const first = await start().bars('DGS10');
+    await flushAll();
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    now = 30 * 60_000;
+    expect(await start().bars('DGS10')).toEqual(first);
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    now = 30 * 24 * 60 * 60_000;
+    up = false;
+    expect(await start().bars('DGS10')).toEqual(first);
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('treat a damaged copy as none', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tickr-rates-'));
+    writeFileSync(join(dir, 'DGS10.json'), '{"at":');
+    const fetchFn = vi.fn(async () => new Response(FRED_CSV));
+    expect(await new FredRates(fetchFn as unknown as typeof fetch, () => 0, {}, dir).bars('DGS10')).not.toHaveLength(0);
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    rmSync(dir, { recursive: true, force: true });
   });
 
   it('answer a chart a copy under a day old at once and refresh it behind the answer', async () => {

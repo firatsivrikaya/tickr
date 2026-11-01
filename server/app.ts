@@ -19,6 +19,7 @@ import { parseSymbol } from '../src/data/symbols.ts';
 import { BistDaily } from './bist.ts';
 import { CboeDaily } from './cboe.ts';
 import { EcbRates } from './ecb.ts';
+import { join } from 'node:path';
 import { createIndexApi, FredRates, indexInterests, IndexPrices, streamIndex } from './indices.ts';
 import type { SessionLoader } from './alertService.ts';
 import { calendarSessions, serverBarFeed } from './barFeeds.ts';
@@ -58,11 +59,12 @@ export function createApp(options: AppOptions) {
   const usPrices = (hub: StockHub | null) => (hub ? (onPrice: PriceListener) => new HubPrices(hub, onPrice) : null);
   const indexStream = new HyperliquidStream();
   const crypto = binanceWithBackup(new BinanceFeed());
-  const rates = new FredRates(undefined, undefined, {
-    bist: new BistDaily(options.dataDir),
-    cboe: new CboeDaily(),
-    ecb: new EcbRates(),
-  });
+  const rates = new FredRates(
+    undefined,
+    undefined,
+    { bist: new BistDaily(options.dataDir), cboe: new CboeDaily(), ecb: new EcbRates() },
+    join(options.dataDir, 'rates'),
+  );
   const perps = new PerpHistory();
   const indexApi = createIndexApi(undefined, rates, perps);
   const indexPrices = (hub: StockHub | null) => (onPrice: PriceListener) =>
