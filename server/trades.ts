@@ -52,9 +52,10 @@ export class TradeStore {
     return this.copy;
   }
 
-  change(c: TradeChange) {
+  // Answers once it's on disk: a device drops its own copy of what the server says it holds.
+  async change(c: TradeChange) {
     this.copy = applyTradeChange(this.copy, c);
-    void this.file.write(this.copy);
+    await this.file.save(this.copy);
     for (const listener of this.listeners) {
       listener(this.copy.version);
     }
@@ -82,7 +83,7 @@ export function createTradesApi(store: TradeStore): Handler {
         if (!change) {
           throw new HttpError(400, 'Invalid trade change');
         }
-        return sendJson(res, 200, store.change(change));
+        return sendJson(res, 200, await store.change(change));
       }
       throw new HttpError(405, 'Method not allowed');
     } catch (e) {

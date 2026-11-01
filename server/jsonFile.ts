@@ -61,9 +61,13 @@ export class JsonFile<T> {
   }
 
   write(value: T): Promise<void> {
+    return this.save(value).catch((e: unknown) => console.warn(`[data] could not write ${this.path}: ${e instanceof Error ? e.message : String(e)}`));
+  }
+
+  // For a caller about to promise that a change is safe: this one rejects if it isn't.
+  save(value: T): Promise<void> {
     const data = JSON.stringify(value);
-    const done = (this.chain = this.chain
-      .then(async () => {
+    const done = this.chain.then(async () => {
         const dir = dirname(this.path);
         mkdirSync(dir, { recursive: true });
         const tmp = `${this.path}.${process.pid}.tmp`;
@@ -76,10 +80,11 @@ export class JsonFile<T> {
         }
         await rename(tmp, this.path);
         await syncDir(dir);
-      })
-      .catch((e: unknown) => console.warn(`[data] could not write ${this.path}: ${e instanceof Error ? e.message : String(e)}`)));
-    pending.add(done);
-    void done.then(() => pending.delete(done));
+      });
+    this.chain = done.catch(() => {});
+    const settled = this.chain;
+    pending.add(settled);
+    void settled.then(() => pending.delete(settled));
     return done;
   }
 }

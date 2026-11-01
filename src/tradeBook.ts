@@ -27,6 +27,7 @@ export class TradeBook {
   private listening = false;
   private noServer = false;
   private version: number | null = null;
+  private store: string | null = read(STORE_KEY);
 
   constructor(private readonly onChange: () => void) {}
 
@@ -39,27 +40,33 @@ export class TradeBook {
     return this.sync();
   }
 
+  // Another tab can be holding changes of its own, so what's stored is the outbox, not this tab's copy of it.
+  private changeOutbox(change: (outbox: Record<string, Trade | null>) => void) {
+    this.outbox = read(OUTBOX_KEY) ?? this.outbox;
+    change(this.outbox);
+    write(OUTBOX_KEY, this.outbox);
+  }
+
   save(next: Trade[]) {
     const before = new Map(this.trades.map((t) => [t.id, t]));
-    for (const t of next) {
-      if (!same(t, before.get(t.id))) {
-        this.outbox[t.id] = t;
+    this.changeOutbox((outbox) => {
+      for (const t of next) {
+        if (!same(t, before.get(t.id))) {
+          outbox[t.id] = t;
+        }
+        before.delete(t.id);
       }
-      before.delete(t.id);
-    }
-    for (const id of before.keys()) {
-      this.outbox[id] = null;
-    }
-    write(OUTBOX_KEY, this.outbox);
+      for (const id of before.keys()) {
+        outbox[id] = null;
+      }
+    });
     this.show(next);
     return this.sync();
   }
 
   // A restore replaces everything, which may wait for a server that's down.
   restore(next: Trade[]) {
-    for (const t of next) {
-      this.outbox[t.id] = t;
-    }
+    this.outbox = Object.fromEntries(next.map((t) => [t.id, t]));
     write(OUTBOX_KEY, this.outbox);
     write(RESTORED_KEY, next.map((t) => t.id));
     this.show(next);
@@ -88,7 +95,12 @@ export class TradeBook {
     }
     let copy = res?.ok ? ((await res.json().catch(() => null)) as TradeCopy | null) : null;
     if (res?.ok && !Array.isArray(copy?.trades)) {
-      this.noServer = true;
+      // A static host answers any path with its page; once a server has answered, this is only a bad reply.
+      if (this.version === null) {
+        this.noServer = true;
+      } else {
+        this.later();
+      }
       return;
     }
     if (copy) {
@@ -109,24 +121,25 @@ export class TradeBook {
   private fill(copy: TradeCopy) {
     const held = new Set(copy.trades.map((t) => t.id));
     const seen = read<number>(VERSION_KEY);
-    if (read<string>(STORE_KEY) !== copy.store && (seen === null || copy.version < seen)) {
-      for (const t of this.trades) {
-        if (!held.has(t.id) && !(t.id in this.outbox) && !(held.size && isOpening(t))) {
-          this.outbox[t.id] = t;
+    this.changeOutbox((outbox) => {
+      if (this.store !== copy.store && (seen === null || copy.version < seen)) {
+        for (const t of this.trades) {
+          if (!held.has(t.id) && !(t.id in outbox) && !(held.size && isOpening(t))) {
+            outbox[t.id] = t;
+          }
         }
       }
-    }
-    const restored = read<string[]>(RESTORED_KEY);
-    if (restored) {
-      const kept = new Set(restored);
-      for (const id of held) {
-        if (!kept.has(id)) {
-          this.outbox[id] = null;
+      const restored = read<string[]>(RESTORED_KEY);
+      if (restored) {
+        const kept = new Set(restored);
+        for (const id of held) {
+          if (!kept.has(id)) {
+            outbox[id] = null;
+          }
         }
+        write(RESTORED_KEY, null);
       }
-      write(RESTORED_KEY, null);
-    }
-    write(OUTBOX_KEY, this.outbox);
+    });
   }
 
   private async send(copy: TradeCopy): Promise<TradeCopy | null> {
@@ -150,16 +163,18 @@ export class TradeBook {
     if (!Array.isArray(sent?.trades)) {
       return null;
     }
-    for (const [id, t] of sending) {
-      if (same(this.outbox[id], t)) {
-        delete this.outbox[id];
+    this.changeOutbox((outbox) => {
+      for (const [id, t] of sending) {
+        if (same(outbox[id], t)) {
+          delete outbox[id];
+        }
       }
-    }
-    write(OUTBOX_KEY, this.outbox);
+    });
     return sent;
   }
 
   private take(copy: TradeCopy) {
+    this.store = copy.store;
     write(STORE_KEY, copy.store);
     write(VERSION_KEY, null);
     this.version = copy.version;

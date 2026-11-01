@@ -190,4 +190,47 @@ describe('trade book', () => {
     await open();
     expect(ids(server.trades)).toEqual(['kept']);
   });
+
+  it('keeps what two tabs changed while the server was away', async () => {
+    status = 'down';
+    const one = await open();
+    const two = await open();
+    await one.save([trade('a')]);
+    await two.save([trade('b')]);
+    status = 'up';
+    await open();
+    expect(ids(server.trades)).toEqual(['a', 'b']);
+  });
+
+  it('drops changes still waiting when a backup is restored', async () => {
+    server = { store: 's', version: 1, trades: [trade('kept')] };
+    const book = await open();
+    status = 'down';
+    await book.save([...book.trades, trade('oops')]);
+    await book.restore([trade('kept')]);
+    status = 'up';
+    await open();
+    expect(ids(server.trades)).toEqual(['kept']);
+  });
+
+  it('doesn\u2019t undo removals made elsewhere when the browser can\u2019t store anything', async () => {
+    server = { store: 's', version: 1, trades: [trade('x'), trade('y')] };
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} });
+    const book = await open();
+    server = applyTradeChange(server, { set: [], remove: ['x'] });
+    await (book as unknown as { sync(): Promise<unknown> }).sync();
+    expect(ids(server.trades)).toEqual(['y']);
+  });
+
+  it('keeps syncing after one reply that wasn\u2019t what it expected', async () => {
+    const book = await open();
+    vi.useFakeTimers();
+    const real = globalThis.fetch;
+    vi.stubGlobal('fetch', async () => new Response('<html>'));
+    await (book as unknown as { sync(): Promise<unknown> }).sync();
+    vi.stubGlobal('fetch', real);
+    server = { store: 's', version: 2, trades: [trade('later')] };
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(ids(book.trades)).toEqual(['later']);
+  });
 });

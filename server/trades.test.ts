@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -68,5 +68,15 @@ describe('trade store', () => {
     expect(store.current.trades).toHaveLength(1);
     await flushAll();
     expect(JSON.parse(readFileSync(join(dir, 'trades.json'), 'utf8')).store).toBe(store.current.store);
+  });
+
+  it('refuses a change it couldn\u2019t save, so the device keeps its copy', async () => {
+    const store = new TradeStore(dir, new SettingsStore(dir));
+    await store.change({ set: [trade('saved')], remove: [] });
+    chmodSync(dir, 0o555);
+    await expect(store.change({ set: [trade('refused')], remove: [] })).rejects.toThrow();
+    chmodSync(dir, 0o755);
+    await store.change({ set: [trade('refused')], remove: [] });
+    expect(new TradeStore(dir, new SettingsStore(dir)).current.trades.map((t) => t.id).sort()).toEqual(['refused', 'saved']);
   });
 });
