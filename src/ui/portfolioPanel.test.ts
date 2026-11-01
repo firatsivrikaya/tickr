@@ -359,7 +359,6 @@ describe('the statement', () => {
     opened.panel.update();
     await opened.settle();
     opened.$('[data-toggle=statement]').click();
-    opened.panel.update();
     await opened.settle();
     return opened;
   };

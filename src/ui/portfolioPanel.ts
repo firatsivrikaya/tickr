@@ -15,6 +15,7 @@ import {
   lotsOf,
   putTrade,
   realisedOf,
+  salesOf,
   removeSymbol,
   removeTrade,
   valuate,
@@ -296,6 +297,7 @@ export class PortfolioPanel {
     this.collapsed = { ...this.collapsed, [name]: folded };
     write(COLLAPSED_KEY, this.collapsed);
     this.applyCollapsed();
+    this.update();
   }
 
   private periodChanged() {
@@ -540,7 +542,7 @@ export class PortfolioPanel {
   private statement(trades: Trade[]) {
     const periods = statementPeriods(trades);
     const period = periods.includes(this.statementPeriod) ? this.statementPeriod : periods[0];
-    return { periods, period, statement: statementOf(trades, realisedOf(this.opts.shares(trades)), period) };
+    return { periods, period, statement: statementOf(trades, salesOf(this.opts.shares(trades)), period) };
   }
 
   private renderStatement(trades: Trade[]) {

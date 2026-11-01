@@ -106,6 +106,7 @@ const DUST = 1e-9;
 function replay(trades: Trade[]) {
   const lots = new Map<string, Lot[]>();
   const realised = new Map<string, number>();
+  const sales = new Map<string, { cost: number; gain: number }>();
   const short: Trade[] = [];
   for (const t of [...trades].sort(inOrder)) {
     let open = lots.get(t.symbol);
@@ -132,6 +133,7 @@ function replay(trades: Trade[]) {
       }
     }
     realised.set(t.id, sold * t.price - cost);
+    sales.set(t.id, { cost, gain: sold * t.price - cost });
     if (left > DUST) {
       short.push(t);
     }
@@ -144,7 +146,7 @@ function replay(trades: Trade[]) {
       holdings.push({ symbol, qty: Number(qty.toPrecision(12)), cost });
     }
   }
-  return { holdings, realised, lots, short };
+  return { holdings, realised, sales, lots, short };
 }
 
 export const holdingsOf = (trades: Trade[]): Holding[] => replay(trades).holdings;
@@ -152,6 +154,8 @@ export const holdingsOf = (trades: Trade[]): Holding[] => replay(trades).holding
 export const ledgerProblems = (trades: Trade[]) => replay(trades).short;
 
 export const realisedOf = (trades: Trade[]) => replay(trades).realised;
+
+export const salesOf = (trades: Trade[]) => replay(trades).sales;
 
 // Oldest first.
 export const lotsOf = (trades: Trade[]) => replay(trades).lots;

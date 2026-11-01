@@ -26,15 +26,14 @@ export function statementPeriods(trades: Trade[]) {
   return months.flatMap((m, i) => (m.slice(0, 4) === months[i - 1]?.slice(0, 4) ? [m] : [m.slice(0, 4), m]));
 }
 
-// `realised` comes from the whole ledger, as a sale's cost can lie in a period before this one.
-export function statementOf(trades: Trade[], realised: Map<string, number>, period: string): Statement {
+// `sales` come from the whole ledger, as a sale's cost can lie in a period before this one.
+export function statementOf(trades: Trade[], sales: Map<string, { cost: number; gain: number }>, period: string): Statement {
   const lines = trades
     .filter((t) => inPeriod(t.time, period))
     .sort((a, b) => b.time - a.time)
     .map((trade): StatementLine => {
       const amount = trade.qty * trade.price;
-      const gain = realised.get(trade.id);
-      return gain === undefined ? { trade, amount } : { trade, amount, cost: amount - gain, gain };
+      return { trade, amount, ...sales.get(trade.id) };
     });
   const total = lines.reduce((n, l) => n + (l.gain ?? 0), 0);
   const fees = lines.reduce((n, l) => n + (l.trade.fee ?? 0), 0);
