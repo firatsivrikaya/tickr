@@ -4,7 +4,7 @@ import { PineArray, PineMap, PineRuntimeError, room, type Runtime } from './runt
 import { MATRIX } from './matrix.ts';
 import { BOX, CHART_POINT, LABEL, LINE, TABLE } from './drawings.ts';
 import { STRATEGY, STRATEGY_VALUES } from './strategy.ts';
-import { bucketOf, bucketStart, parseTimeframe } from './timeframes.ts';
+import { bucketOf, bucketStart, parseTimeframe, type Timeframe } from './timeframes.ts';
 import { rolling, TA, TA_VALUES } from './ta.ts';
 import { exchangeZone, formatTime, fromWallClock, inSession, parseDate, wallClock } from './zones.ts';
 import {
@@ -534,10 +534,38 @@ const datePart = (f: (d: Date) => number) =>
 // in chart bars of equal length, which is exact around the clock and, at a market's overnight gap, still lands outside
 // the session as the real previous bar does. A timeframe longer than the chart's gives that bar's time instead: when
 // its first chart bar opened, since only the bars show when a market's sessions begin.
+const DAY = 86_400_000;
+const SESSION_BUCKETS = 1_000_000;
+
+const intraday = (tf: Timeframe) => tf.unit === 'S' || tf.unit === 'm';
+
+const newSession = () => ({ day: NaN, sessionStart: 0 });
+
+// When the bar's session opened. Stored only for a closed bar, so a preview changes nothing.
+function sessionOpen(s: ReturnType<typeof newSession>, rt: Runtime) {
+  const day = rt.ctx.sessionOf(rt.bar.time);
+  if (day === s.day) {
+    return s.sessionStart;
+  }
+  if (rt.commit) {
+    s.day = day;
+    s.sessionStart = rt.bar.time;
+  }
+  return rt.bar.time;
+}
+
+// Bars inside a day count from its session's open, so an hour on stocks runs 9:30 to 10:30.
+function frameBucket(frame: Timeframe, time: number, rt: Runtime, open?: number) {
+  if (!intraday(frame) || open === undefined) {
+    return bucketOf(frame, time, rt.ctx);
+  }
+  return rt.ctx.sessionOf(open) * SESSION_BUCKETS + Math.floor((time - open) / frame.ms);
+}
+
 const sessionTime = (end: boolean) =>
   site(
     ['timeframe', 'session', 'timezone', 'bars_back', 'timeframe_bars_back'],
-    () => ({ opens: new Map<number, number>() }),
+    () => ({ opens: new Map<number, number>(), bucket: NaN, last: NaN, shortBy: 0, ...newSession() }),
     (a, rt, s) => {
       const back = a[3] === undefined || isNa(a[3]) ? 0 : Math.trunc(num(a[3]));
       if (back > rt.barIndex) {
@@ -550,14 +578,23 @@ const sessionTime = (end: boolean) =>
       }
       const frame = typeof a[0] === 'string' && a[0] !== '' ? parseTimeframe(a[0]) : null;
       if (frame && frame.ms > rt.ctx.intervalMs) {
-        const bucket = bucketOf(frame, time, rt.ctx);
-        if (end) {
-          return bucketStart(frame, bucket + 1);
-        }
+        const bucket = frameBucket(frame, time, rt, back === 0 ? sessionOpen(s, rt) : undefined);
         if (rt.commit && !s.opens.has(bucket)) {
           s.opens.set(bucket, time);
         }
-        return s.opens.get(bucket) ?? time;
+        const open = s.opens.get(bucket) ?? time;
+        if (rt.commit && back === 0) {
+          // How long before the bar's calendar end the market stopped last time, which is the session's own close.
+          if (bucket !== s.bucket && !Number.isNaN(s.bucket) && !intraday(frame)) {
+            s.shortBy = (bucketStart(frame, s.bucket + 1) - s.last) % DAY;
+          }
+          s.bucket = bucket;
+          s.last = time + rt.ctx.intervalMs;
+        }
+        if (!end) {
+          return open;
+        }
+        return intraday(frame) ? open + frame.ms : bucketStart(frame, bucket + 1) - s.shortBy;
       }
       return time + (end ? rt.ctx.intervalMs : 0);
     },
@@ -646,9 +683,9 @@ export const FUNCTIONS: Record<string, Builtin> = {
     { required: 0 },
   ),
   'timeframe.from_seconds': fn(['seconds'], (a) => (isNa(a[0]) ? NA : timeframePeriod(num(a[0]) * 1000))),
-  'timeframe.change': site(['timeframe'], () => ({ key: NaN }), (a, rt, s) => {
+  'timeframe.change': site(['timeframe'], () => ({ key: NaN, ...newSession() }), (a, rt, s) => {
     const frame = typeof a[0] === 'string' && a[0] !== '' ? parseTimeframe(a[0]) : null;
-    const k = frame ? bucketOf(frame, rt.bar.time, rt.ctx) : rt.barIndex;
+    const k = frame ? frameBucket(frame, rt.bar.time, rt, sessionOpen(s, rt)) : rt.barIndex;
     const changed = k !== s.key;
     if (rt.commit) {
       s.key = k;

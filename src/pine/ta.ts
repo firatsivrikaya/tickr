@@ -25,6 +25,7 @@ import {
   type Kernel,
 } from '../indicators/kernels.ts';
 import { site, type Builtin, type BuiltinValue } from './builtins.ts';
+import type { Candle } from '../data/types.ts';
 import type { Runtime } from './runtime.ts';
 import { NA, num, truthy } from './values.ts';
 
@@ -399,6 +400,52 @@ const percentile = (pick: (sorted: Float64Array, percentage: number) => number) 
     return keyed(s, String(n), () => new Percentile(n, pick)).step(num(a[0]), num(a[2]), rt.commit);
   });
 
+interface Resizing {
+  inner: object;
+  past: unknown[];
+  n?: number;
+}
+
+// `rolling` for what has more inputs than one source: the same answer, from what was asked on the last bars.
+function catchesUp(b: Builtin): Builtin {
+  const at = b.params.indexOf('length');
+  const width = b.params.length + 1;
+  const make = b.create!;
+  const call = b.call as unknown as (a: unknown[], rt: Runtime, s: object) => unknown;
+  const caughtUp = (past: unknown[], n: number, rt: Runtime) => {
+    const inner = make();
+    const replay = Object.create(rt) as Runtime;
+    replay.commit = true;
+    const bars = past.length / width;
+    for (let i = Math.max(0, bars - 2 * n); i < bars; i++) {
+      const asked = past.slice(i * width, (i + 1) * width);
+      replay.bar = asked.pop() as Candle;
+      asked[at] = n;
+      call(asked, replay, inner);
+    }
+    return inner;
+  };
+  return {
+    ...b,
+    create: (): Resizing => ({ inner: make(), past: [] }),
+    call: ((a: unknown[], rt: Runtime, s: Resizing) => {
+      const n = length(a[at]);
+      const resized = s.n !== undefined && !Number.isNaN(n) && n !== s.n;
+      const inner = resized ? caughtUp(s.past, n, rt) : s.inner;
+      const v = call(a, rt, inner);
+      if (rt.commit) {
+        for (let i = 0; i < width - 1; i++) {
+          s.past.push(a[i]);
+        }
+        s.past.push(rt.bar);
+        s.inner = inner;
+        s.n = Number.isNaN(n) ? s.n : n;
+      }
+      return v;
+    }) as unknown as Builtin['call'],
+  };
+}
+
 export const TA: Record<string, Builtin> = {
   sma: lengthKernel((n) => new Sma(n)),
   ema: lengthKernel((n) => new Ema(n)),
@@ -746,3 +793,27 @@ function pivot(field: 'high' | 'low'): Builtin {
   }, { required: 2 });
 }
 
+const RESIZABLE = [
+  'percentile_linear_interpolation',
+  'percentile_nearest_rank',
+  'vwma',
+  'alma',
+  'linreg',
+  'cci',
+  'cmo',
+  'mfi',
+  'atr',
+  'stoch',
+  'bb',
+  'bbw',
+  'kc',
+  'kcw',
+  'rising',
+  'falling',
+  'correlation',
+  'wpr',
+  'range',
+];
+for (const name of RESIZABLE) {
+  TA[name] = catchesUp(TA[name]);
+}

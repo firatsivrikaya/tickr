@@ -391,7 +391,7 @@ export class MeanDev implements Kernel {
 
 class ExtremeKernel implements Kernel {
   protected readonly ext: Extreme;
-  private last = NaN;
+  protected last = NaN;
 
   constructor(period: number, dir: 1 | -1) {
     this.ext = new Extreme(period, dir);
@@ -426,10 +426,41 @@ export class Lowest extends ExtremeKernel {
   }
 }
 
+// A window of values, as Highest's, but the answer is an offset the script reads back in bars, so gaps count.
 export class BarsSinceExtreme extends ExtremeKernel {
+  private readonly barOf: Float64Array;
+  private bar = 0;
+  private values = 0;
+
+  constructor(period: number, dir: 1 | -1) {
+    super(period, dir);
+    this.barOf = new Float64Array(period + 1);
+  }
+
+  step(x: number, commit: boolean) {
+    if (Number.isNaN(x)) {
+      const v = this.last + 1;
+      if (commit) {
+        this.last = v;
+        this.bar++;
+      }
+      return v;
+    }
+    const v = super.step(x, false);
+    if (commit) {
+      super.step(x, true);
+      this.barOf[this.values % this.barOf.length] = this.bar;
+      this.values++;
+      this.bar++;
+      this.last = v;
+    }
+    return v;
+  }
+
   protected read(x: number) {
     this.ext.peek(x);
-    return this.ext.age;
+    const { age } = this.ext;
+    return age === 0 ? 0 : this.bar - this.barOf[(this.values - age) % this.barOf.length];
   }
 }
 
