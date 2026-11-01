@@ -1473,7 +1473,7 @@ export class Chart {
     for (const l of this.tradeLines) {
       const y = crisp(this.main.y(l.price));
       const color = this.tradeColor(l);
-      ctx.strokeStyle = color;
+      ctx.strokeStyle = l.tone === 'holding' ? this.theme.holdingLine : color;
       ctx.lineWidth = l.id && (l.id === this.hoverTrade || (this.drag?.kind === 'trade' && this.drag.line === l)) ? 2 : 1;
       ctx.setLineDash([4, 3]);
       ctx.beginPath();

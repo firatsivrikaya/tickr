@@ -19,6 +19,8 @@ export interface Theme {
   labelText: string;
   drawing: string;
   holding: string;
+  // A tag's fill can be brighter than a thin line can be and still show on the background.
+  holdingLine: string;
   drawingSelected: string;
   levels: string;
   alert: string;
@@ -47,6 +49,7 @@ export const darkTheme: Theme = {
   labelText: '#f2f4f7',
   drawing: '#4c8dff',
   holding: '#ffeb3b',
+  holdingLine: '#ffeb3b',
   drawingSelected: '#f0b429',
   levels: 'rgba(160, 174, 192, 0.35)',
   alert: '#f29b2e',
@@ -74,7 +77,8 @@ export const lightTheme: Theme = {
   labelBg: '#2a3140',
   labelText: '#ffffff',
   drawing: '#2563eb',
-  holding: '#6b5b00',
+  holding: '#fbc02d',
+  holdingLine: '#b8860b',
   drawingSelected: '#d97706',
   levels: 'rgba(42, 49, 64, 0.3)',
   alert: '#d97706',
