@@ -54,6 +54,15 @@ export function resample(base: Candle[], interval: Interval, calendar: Calendar)
   return out;
 }
 
+// Base history can stop short of the start of a long bar, and only the bar from history still knows how it began.
+function beforeParts(bar: Candle, parts: Iterable<Candle>): Candle {
+  let volume = bar.volume;
+  for (const c of parts) {
+    volume -= c.volume;
+  }
+  return { time: bar.time, open: bar.open, high: bar.high, low: bar.low, close: bar.open, volume: Math.max(0, volume) };
+}
+
 function merge(parts: Iterable<Candle>, time: number): Candle | null {
   let first: Candle | null = null;
   let last: Candle | null = null;
@@ -411,6 +420,9 @@ export class ResamplingFeed implements DataFeed {
           return;
         }
         recent.forEach(add);
+        if (o.seed?.time === bucket && !parts.has(bucket) && !recent.some((c) => o.bucketOf(c.time) < bucket)) {
+          parts.set(bucket, beforeParts(o.seed, parts.values()));
+        }
       } catch {
         if (closed) {
           return;

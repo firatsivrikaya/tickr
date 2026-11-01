@@ -195,6 +195,34 @@ describe('ResamplingFeed with market hours', () => {
     }
   });
 
+  it('takes the open of a live year from history when the hourly bars stop short of its start', async () => {
+    const HOUR_MS = 3_600_000;
+    const now = Date.UTC(2026, 9, 30, 20);
+    const rows: Candle[] = [];
+    for (let t = Date.UTC(2026, 3, 1), i = 0; t <= now; t += HOUR_MS, i++) {
+      rows.push({ time: t, open: 1000 + i, high: 1000 + i, low: 1000 + i, close: 1000 + i, volume: 1 });
+    }
+    const inner = {
+      fetchCandles: async (_s: string, _i: string, o: { endTime?: number; limit?: number } = {}) =>
+        rows.filter((c) => o.endTime === undefined || c.time <= o.endTime).slice(-(o.limit ?? 1000)),
+      subscribeCandles: () => () => {},
+      subscribeTickers: () => () => {},
+      searchSymbols: async () => [],
+    } as unknown as DataFeed;
+    const live = new ResamplingFeed(inner, { natives: ['1h', '1d'], calendar: UTC_CALENDAR, zone: 'utc', hours: () => FUTURES_HOURS });
+    const unseeded: Candle[] = [];
+    live.subscribeCandles('X', '12M', (c) => unseeded.push(c), undefined, undefined, { regularHours: true });
+    await vi.waitFor(() => expect(unseeded.length).toBeGreaterThan(0));
+    const { time, close } = unseeded.at(-1)!;
+    const seed = { time, open: 900, high: 9000, low: 800, close, volume: rows.length + 100 };
+
+    const seen: Candle[] = [];
+    live.subscribeCandles('X', '12M', (c) => seen.push(c), undefined, seed, { regularHours: true });
+    await vi.waitFor(() => expect(seen.length).toBeGreaterThan(0));
+    expect(seen.at(-1)).toMatchObject({ time, open: 900, high: 9000, low: 800, close });
+    expect(seen.at(-1)!.volume).toBe(seed.volume);
+  });
+
   const HOUR = 3_600_000;
   const from = Date.UTC(2026, 9, 12);
   const hourly = Array.from({ length: 24 * 14 }, (_, i): Candle => ({
