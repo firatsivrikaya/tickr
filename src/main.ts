@@ -1226,13 +1226,14 @@ function removeComparison(pane: Pane, id: string) {
 }
 
 function clearDrawings(pane: Pane) {
-  const count = pane.chart.drawingCount();
+  const count = pane.chart.removableDrawings();
   if (count === 0) {
     return;
   }
+  const locked = pane.chart.drawingCount() - count;
   pane.chart.clearDrawings();
-  undoToast(`Removed ${count} drawing${count === 1 ? '' : 's'}`, () => {
-    if (grid.panes.includes(pane) && !pane.chart.hasDrawings()) {
+  undoToast(`Removed ${count} drawing${count === 1 ? '' : 's'}${locked ? `, kept ${locked} locked` : ''}`, () => {
+    if (grid.panes.includes(pane) && pane.chart.removableDrawings() === 0) {
       pane.chart.undo();
     }
   });
@@ -1504,7 +1505,7 @@ function drawingMenu(pane: Pane, d: Drawing): MenuItem[] {
       action: () => (existing ? void alerts.edit(existing.id) : void alerts.createLine(pane.symbol, lineFrom(pane, d, target))),
     });
   }
-  items.push('separator', { label: 'Delete drawing', hint: 'Del', danger: true, action: () => chart.deleteDrawing(d.id) });
+  items.push('separator', { label: 'Delete drawing', hint: d.locked ? 'Locked' : 'Del', danger: true, disabled: !!d.locked, action: () => chart.deleteDrawing(d.id) });
   return items;
 }
 
@@ -2167,7 +2168,7 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
       pick: (v) => (v === 'csv' ? pane.exportCsv() : snapshot(v as 'download' | 'clipboard')),
     },
     'separator',
-    { label: 'Remove all drawings', danger: true, disabled: !chart.hasDrawings(), action: () => clearDrawings(pane) },
+    { label: 'Remove all drawings', danger: true, disabled: chart.removableDrawings() === 0, action: () => clearDrawings(pane) },
     {
       label: 'Remove all indicators',
       danger: true,

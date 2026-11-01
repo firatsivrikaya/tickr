@@ -1557,11 +1557,11 @@ export class Chart {
   }
 
   clearDrawings() {
-    if (this.drawings.length === 0) {
+    if (this.removableDrawings() === 0) {
       return;
     }
     this.record();
-    this.drawings = [];
+    this.drawings = this.drawings.filter((d) => d.locked);
     this.selectedId = null;
     this.hoverHit = null;
     this.emitDrawings();
@@ -1700,13 +1700,19 @@ export class Chart {
     return this.drawings.length;
   }
 
+  // A lock keeps a drawing from every way of removing it, until it's unlocked.
+  removableDrawings() {
+    return this.drawings.reduce((n, d) => (d.locked ? n : n + 1), 0);
+  }
+
   addHorizontalLine(price: number) {
     this.commitDrawing(this.styled({ id: newId(), kind: 'hline', price }));
     this.invalidate();
   }
 
   deleteDrawing(id: string) {
-    if (!this.drawings.some((d) => d.id === id)) {
+    const drawing = this.drawings.find((d) => d.id === id);
+    if (!drawing || drawing.locked) {
       return;
     }
     this.record();

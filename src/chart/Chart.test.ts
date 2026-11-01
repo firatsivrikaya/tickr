@@ -102,6 +102,21 @@ describe('Chart', () => {
     }
   });
 
+  it('keeps a locked drawing through every way of removing drawings', () => {
+    const chart = chartOn();
+    chart.setData(bars(100), context());
+    chart.setDrawings([{ id: 'a', kind: 'hline', price: 100, locked: true }, { id: 'b', kind: 'hline', price: 101 }]);
+    chart.deleteDrawing('a');
+    expect(chart.drawings).toHaveLength(2);
+    expect(chart.removableDrawings()).toBe(1);
+    chart.clearDrawings();
+    expect(chart.drawings.map((d: { id: string }) => d.id)).toEqual(['a']);
+    expect(chart.removableDrawings()).toBe(0);
+    chart.updateDrawing('a', (d: object) => ({ ...d, locked: undefined }));
+    chart.deleteDrawing('a');
+    expect(chart.drawings).toHaveLength(0);
+  });
+
   it('won’t delete a locked drawing from the keyboard', () => {
     const chart = chartOn();
     chart.setData(bars(100), context());

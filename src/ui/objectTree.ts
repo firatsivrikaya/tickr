@@ -41,8 +41,8 @@ const ICONS = {
 };
 
 const svg = (body: string) => `<svg viewBox="0 0 16 16" aria-hidden="true">${body}</svg>`;
-const button = (act: string, title: string, icon: keyof typeof ICONS, on = false) =>
-  `<button class="icon-btn${on ? ' on' : ''}" data-act="${act}" title="${title}" aria-label="${title}">${svg(ICONS[icon])}</button>`;
+const button = (act: string, title: string, icon: keyof typeof ICONS, on = false, off = false) =>
+  `<button class="icon-btn${on ? ' on' : ''}" data-act="${act}" title="${title}" aria-label="${title}"${off ? ' disabled' : ''}>${svg(ICONS[icon])}</button>`;
 
 export class ObjectTree {
   private readonly indicators: HTMLUListElement;
@@ -59,7 +59,7 @@ export class ObjectTree {
     root.innerHTML =
       '<div class="ot-head">Indicators <span class="ot-count"></span></div><ul class="ot-list" data-list="indicators"></ul>' +
       '<div class="ot-head">Drawings <span class="ot-count"></span>' +
-      '<button class="btn" data-act="clear" title="Remove every drawing on this symbol">Remove all</button></div>' +
+      '<button class="btn" data-act="clear" title="Remove every unlocked drawing on this symbol">Remove all</button></div>' +
       '<p class="ot-notice" hidden>All drawings are hidden. <button class="link" data-act="show">Show them</button></p>' +
       '<ul class="ot-list" data-list="drawings"></ul>';
     this.indicators = root.querySelector('[data-list=indicators]')!;
@@ -170,7 +170,7 @@ export class ObjectTree {
             `<span class="ot-icon">${d.icon}</span><span class="ot-name"><span></span><small></small></span>` +
             button('toggle', d.hidden ? 'Show' : 'Hide', d.hidden ? 'hidden' : 'eye', d.hidden) +
             button('lock', d.locked ? 'Unlock' : 'Lock', d.locked ? 'locked' : 'unlocked', d.locked) +
-            button('remove', 'Delete', 'remove');
+            button('remove', d.locked ? 'Unlock it to delete' : 'Delete', 'remove', false, d.locked);
           li.querySelector('.ot-name span')!.textContent = d.label;
           li.querySelector('.ot-name small')!.textContent = d.detail;
           return li;
