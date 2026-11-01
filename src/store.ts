@@ -62,7 +62,6 @@ export interface Settings {
   activeWatchlist: string;
   sidebar: boolean;
   sidebarWidth: number;
-  // The tool each split button on the drawing rail last had.
   groupTools: Record<ToolGroup, Tool>;
   magnet: boolean;
   countdown: boolean;

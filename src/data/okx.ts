@@ -214,7 +214,6 @@ function streamsAt(url: string) {
   return typeof WebSocket === 'undefined' ? null : new OkxStream(url);
 }
 
-// Binance's spot pairs priced by OKX: history, live bars and tickers, under the same BINANCE: symbols.
 export class OkxFeed implements DataFeed {
   private readonly candles = streamsAt(BUSINESS_WS);
   private readonly tickers = streamsAt(PUBLIC_WS);

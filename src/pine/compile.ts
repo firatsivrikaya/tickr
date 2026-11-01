@@ -55,7 +55,6 @@ export interface Program {
   barColors: number | null;
   backgrounds: number[];
   securities: number;
-  // The shorter timeframes request.security_lower_tf() reads that are known at compile time.
   intrabars: Set<string>;
   strategy: StrategyConfig | null;
   // Plot offsets that depend on inputs, by series: fixed once the inputs are, so they are worked out per settings.
@@ -83,7 +82,6 @@ interface SlotBinding {
   value?: { v: unknown };
   intConst?: boolean;
   expr?: Expr;
-  // The default of the menu input the variable holds.
   inputDefault?: unknown;
 }
 
@@ -233,7 +231,6 @@ const POINT_FORMS: Record<string, string> = {
   'box.new': 'box.new_from_points',
 };
 
-// What kind of value a method is called on, as method declarations name it.
 const receiverKind = (v: unknown) =>
   v instanceof PineObject
     ? v.type
@@ -297,7 +294,6 @@ const INLINE_MATH: Record<string, (...args: string[]) => string> = {
   'math.min': (a, b) => `Math.min(${a}, ${b})`,
 };
 
-// Whether a call gives a built-in no more arguments than it takes and at least as many as it needs.
 function fits(b: Builtin, e: CallExpr) {
   if (!b.variadic && e.args.length > b.params.length) {
     return false;
@@ -457,7 +453,6 @@ class Compiler {
   private readonly version: number;
   private readonly root = newLayout();
   private readonly consts = new Map<Fn, unknown>();
-  // The defaults of inputs read through a menu, for what a script likely asks for before it runs.
   private readonly inputDefaults = new Map<Fn, unknown>();
   private readonly inputNames = new Map<string, number>();
   private readonly handles = new Map<Fn, Handle>();
@@ -469,7 +464,6 @@ class Compiler {
   private readonly enums = new Map<string, Map<string, string>>();
   private readonly methods = new Map<string, { receiver: string; fn: UserFunc }[]>();
   private readonly emitters = new Map<Fn, Emitter>();
-  // Global slots that functions read or write.
   private readonly shared = new Set<number>();
   private declared = false;
 

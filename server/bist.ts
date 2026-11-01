@@ -109,7 +109,6 @@ export class BistDaily {
       if (!Number.isFinite(scale)) {
         continue;
       }
-      // A day known only by its close opens where the last one closed.
       const o = d.o ?? (Number.isNaN(prev) ? d.c : prev);
       const h = d.h ?? Math.max(o, d.c);
       const l = d.l ?? Math.min(o, d.c);

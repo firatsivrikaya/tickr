@@ -34,7 +34,6 @@ export interface AppOptions {
   dataDir: string;
   envFile: string;
   pushContact?: string;
-  // Where tickr is reachable from outside, so alert messages can link to the chart.
   publicUrl?: string;
   // An email SEC EDGAR can reach the operator at, which it asks every client to send.
   secContact?: string;

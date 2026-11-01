@@ -38,7 +38,6 @@ interface ServerCopy {
 }
 
 export interface SyncResult {
-  // Another device's changes, waiting for a reload to take effect.
   pending: boolean;
 }
 
@@ -131,7 +130,6 @@ export class SettingsSync {
     private readonly reload: () => void = () => location.reload(),
   ) {}
 
-  // Whether tickr's server has answered.
   get available() {
     return this.listening;
   }

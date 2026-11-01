@@ -10,7 +10,6 @@ export function read<T>(key: string): T | null {
 
 let written: (key: string) => void = () => {};
 
-// Called after each write, so settings sync can send changes on.
 export function onWrite(listener: (key: string) => void) {
   written = listener;
 }

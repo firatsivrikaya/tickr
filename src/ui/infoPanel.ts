@@ -8,7 +8,6 @@ import { read, write } from '../storage';
 
 export interface InfoPanelOptions {
   symbol(): string;
-  // The chart's latest price, until a live one arrives.
   chartPrice(): number | undefined;
   watch(symbols: string[], onTick: (t: Ticker) => void): () => void;
   news(symbol: string): Promise<NewsStory[]>;

@@ -179,7 +179,6 @@ async function getJson<T>(url: string) {
   return (await res.json()) as T;
 }
 
-// Whether Binance's spot API answers this client: up, and not refusing its location.
 export const binanceReachable = () => fetch(`${SPOT.rest}/ping`).then((r) => r.ok, () => false);
 
 export class BinanceFeed implements DataFeed, MarketExtras {
@@ -320,7 +319,6 @@ export class BinanceFeed implements DataFeed, MarketExtras {
       throw e;
     });
     const q = query.trim().toUpperCase();
-    // Spot first, its perpetual right after it.
     const rank = (t: string) => {
       const p = pairOf(t);
       const quote = QUOTES.findIndex((suffix) => p.endsWith(suffix));

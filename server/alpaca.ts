@@ -17,7 +17,6 @@ import { PromiseCache } from './cache.ts';
 import { HttpError } from './http.ts';
 
 const MINUTE = 60_000;
-// How far back GET /api/us/usage reports the calls made to Alpaca.
 const USAGE_WINDOW = 10 * MINUTE;
 const SNAPSHOT_BATCH = 200;
 // Alpaca pages bars by a fixed stretch of time, not by count. A few pages per request keeps loads fast and within
@@ -777,7 +776,6 @@ export class AlpacaClient {
     return this.actionsCache.get(ticker, ACTIONS_TTL, async () => (await this.loadActions([ticker])).get(ticker)!);
   }
 
-  // Ask once for many: those not already known go out together, and each still gets its own day in the cache.
   async actionsMany(tickers: string[]) {
     const missing = tickers.filter((t) => !this.actionsCache.peek(t));
     for (let i = 0; i < missing.length; i += ACTION_BATCH) {

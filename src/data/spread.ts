@@ -3,7 +3,6 @@ import { evaluate, formatFormula, parseFormula, spreadId, spreadOf, type Node, t
 import { parseSymbol, SPREAD_EXCHANGE, type SymbolInfo } from './symbols.ts';
 import { FeedError, type Candle, type CandleRequest, type ConnectionState, type DataFeed, type Interval, type Ticker } from './types.ts';
 
-// Readings of an ambiguous formula listed at most.
 const MAX_READINGS = 8;
 
 // Markets stamp the same period differently (a stock's day starts at midnight New York time, a crypto day at midnight

@@ -66,7 +66,6 @@ async function published(url: string, title: string | null): Promise<Published |
       found.push({ raw: body.source, source: normal(body.source), date: (body.updated ?? body.created ?? '').slice(0, 10) });
     }
   }
-  // A page also lists other scripts; ours is the one with the same title, or the only one.
   return found.find((p) => titleOf(p.source) === title) ?? (found.length === 1 ? found[0] : null);
 }
 

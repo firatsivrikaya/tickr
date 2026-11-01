@@ -27,7 +27,6 @@ export class TimeScale {
     this.rightIndex -= dx / this.barSpacing;
   }
 
-  // Room past the last bar: a few bars, but no more than a tenth of the width when bars are wide.
   scrollToEnd(barCount: number) {
     const room = this.width > 0 ? Math.min(this.rightMargin, (this.width * 0.1) / this.barSpacing) : this.rightMargin;
     this.rightIndex = barCount - 1 + room;
@@ -57,7 +56,6 @@ export class PriceScale {
   positive = false;
   mode: ScaleMode = 'linear';
   base = 1;
-  // Pixels kept clear at the top whatever the margin, for an indicator pane's legend row.
   clearTop = 0;
 
   constructor(

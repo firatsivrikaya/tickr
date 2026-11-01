@@ -79,7 +79,6 @@ describe('sessionBars', () => {
 });
 
 describe('marketTrade', () => {
-  // Friday 30 Oct 2026, New York, as Alpaca's calendar has it.
   const days = [{ d: '2026-10-30', pre: '04:00', o: '09:30', c: '16:00', post: '20:00' }] as never;
   const snapshot = {
     latestTrade: { p: 209.7, t: '2026-10-31T04:59:00Z' },

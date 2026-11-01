@@ -62,7 +62,6 @@ export class Frame {
   private readonly inited: Uint8Array;
   readonly work: Uint8Array;
   private readonly rings: (Ring | null)[];
-  // The slots that keep a history, and the `var` ones.
   private readonly kept: number[] = [];
   private readonly vars: number[] = [];
   touched = false;

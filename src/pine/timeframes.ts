@@ -44,7 +44,6 @@ export function bucketOf(tf: Timeframe, t: number, ctx: ComputeContext): number 
   return Math.floor((d.getUTCFullYear() * 12 + d.getUTCMonth()) / tf.count);
 }
 
-// When a bar of the timeframe starts, by the same count as bucketOf.
 export function bucketStart(tf: Timeframe, bucket: number) {
   if (tf.unit === 'S' || tf.unit === 'm') {
     return bucket * tf.ms;

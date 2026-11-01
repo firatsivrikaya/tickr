@@ -132,7 +132,6 @@ const BORDER_SLOP_TOUCH = 12;
 const NARROW = 600;
 const SHORT = 500;
 
-// Whether a script reads bars of this timeframe, as compiled in or asked for while running.
 const wantsIntrabars = (a: ActiveIndicator, timeframe: string) =>
   !!a.runner.def.intrabars?.includes(timeframe) || a.runner.intrabars.includes(timeframe);
 
@@ -935,7 +934,6 @@ export class Chart {
     return [...out];
   }
 
-  // Called when warm-up bars for these longer intervals arrive.
   refreshTimeframes(intervals: string[]) {
     for (const a of this.indicators()) {
       if (a.inst.timeframe && intervals.includes(a.inst.timeframe)) {
@@ -2494,7 +2492,6 @@ export class Chart {
     return `Trades from ${formatCrosshairTime(fp.start, MINUTE_MS, this.zone)} · earlier bars show candles`;
   }
 
-  // `skip` leaves out the bars a footprint has already drawn.
   private drawCandles(from: number, to: number, skip: Footprint | null = null) {
     const { ctx, theme, main, time } = this;
     const c = this.bars();
@@ -2603,7 +2600,6 @@ export class Chart {
     };
   }
 
-  // Colours an indicator gives the price bars (Pine's barcolor), from the last visible one that sets any.
   private barTint() {
     let tint: (string | undefined)[] | null = null;
     for (const a of this.indicators()) {
@@ -3095,7 +3091,6 @@ export class Chart {
           k++;
         }
         extended = k >= sessions.length || t < sessions[k].open;
-        // After one session's close and before the next one's pre-market: after hours.
         post = extended && k > 0 && (k >= sessions.length || t < sessions[k].preOpen);
       }
       if (runStart >= 0 && (!extended || post !== runPost)) {
@@ -3605,7 +3600,6 @@ export class Chart {
     }
   }
 
-  // The picture keeps its proportions: the box takes the width that was drawn and the height that goes with it.
   private async placeImage(d: Shape) {
     const picked = await pickImage();
     if (!picked) {
@@ -3674,7 +3668,6 @@ export class Chart {
       : editText(this.container, b.left, b.top, text, textFont(d), color);
   }
 
-  // A callout's bubble starts up and to the right of the point it describes.
   private placeText(x: number, y: number, t: number, p: number) {
     const note =
       this.tool === 'callout'

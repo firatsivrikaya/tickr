@@ -10,7 +10,6 @@ export const libraryName = (source: string) => /^\s*library\(\s*(?:title\s*=\s*)
 
 const importedNames = (source: string) => [...source.matchAll(/^\s*import\s+[\w.]+\/(\w+)\/\w+/gm)].map((m) => m[1]);
 
-// The source with the libraries it imports, directly or through another library, appended.
 export function bundleLibraries(source: string, libraries: readonly string[]) {
   const byName = new Map(libraries.map((s) => [libraryName(s), s] as const));
   const included = new Map<string, string>();
@@ -37,8 +36,6 @@ export function splitBundle(source: string) {
   return { main, libraries };
 }
 
-// Merges each imported library's declarations into the script under `alias::name`, and points the script's
-// `alias.name` references at them.
 export function link(script: Script, libraries: Map<string, string>, parse: (source: string) => Script, chain: string[] = []): Script {
   const merged: Stmt[] = [];
   const aliases = new Set<string>();

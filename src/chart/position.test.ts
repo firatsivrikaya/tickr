@@ -65,7 +65,6 @@ describe('position outcome', () => {
 
   it('mirrors for shorts and ignores bars after the end', () => {
     const short = flipPosition(long);
-    // Flipped around 200: stop 210, target 170.
     expect([short.stop, short.target]).toEqual([210, 170]);
     expect(positionOutcome([bar(100, 195, 209), bar(150, 169, 205)], 0, short)).toEqual({ hit: 'target', index: 1 });
     expect(positionOutcome([bar(400, 100, 300)], 0, short)).toBeNull();

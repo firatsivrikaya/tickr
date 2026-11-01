@@ -157,7 +157,6 @@ export class PortfolioPanel {
   private collapsed: Partial<Record<SectionName, boolean>> = { trades: true, statement: true, ...read<object>(COLLAPSED_KEY) };
   private statementPeriod = read<string>(STATEMENT_KEY) ?? '';
   private sort = savedSort();
-  // Symbols in the order holdings were last dragged into.
   private order: string[] = read<string[]>(ORDER_KEY) ?? [];
   private dragged: HTMLElement | null = null;
   private unwatch = () => {};

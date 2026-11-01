@@ -1,4 +1,3 @@
-// What a screener lists: crypto spot pairs, crypto perpetuals or US stocks.
 export type ScreenerMarket = 'crypto' | 'perps' | 'us';
 
 export interface ScreenerRow {

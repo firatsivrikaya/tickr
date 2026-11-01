@@ -42,7 +42,6 @@ const futures = Array.from({ length: 400 }, (_, i) => ({ time: i * 9_000_000, va
 const ctx: ComputeContext = { intervalMs: 3_600_000, sessionOf: utcDay, derivatives: () => futures };
 
 const BUNDLED = bundledDefs();
-// A few indicators computed on 4h bars built from the 1h test bars.
 const LONGER = ['sma', 'rsi', 'macd', 'bb', 'supertrend'].map((id) => ({ ...onTimeframe(indicatorById(id)!, '4h'), id: `${id}@4h` }));
 const ALL = [...INDICATORS, ...BUNDLED, ...LONGER];
 

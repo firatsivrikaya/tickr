@@ -122,7 +122,6 @@ svg .fill {
   flex: none;
 }
 
-/* Settings changed here and not saved yet, with auto-save off. */
 #layout-btn.unsaved {
   position: relative;
 }
@@ -5065,7 +5064,6 @@ body.resizing-sidebar {
   }
 }
 
-/* Which drawing tool is waiting for the chart, on a phone, with the way out. */
 .tool-chip {
   position: fixed;
   top: 60px;

@@ -76,5 +76,4 @@ export function expectStreamingMatches(def: IndicatorDef, candles: Candle[], sta
   expect(live.tipMarkers).toEqual(full.tipMarkers);
 }
 
-// The community scripts tickr ships, compiled under the ids the app gives them.
 export const bundledDefs = (): IndicatorDef[] => BUNDLED_SCRIPTS.map((b) => script(b.source).def(`script:${b.id}`));

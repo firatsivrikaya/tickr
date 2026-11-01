@@ -16,7 +16,6 @@ const index = (k: unknown, size: number, what: string) => {
   return i;
 };
 
-// A range end that defaults to the whole size, as matrix.fill() and submatrix() take them.
 const bound = (k: unknown, size: number) => (k === undefined || isNa(k) ? size : Math.max(0, Math.min(size, Math.trunc(num(k)))));
 
 function create(rt: Runtime, rows: number, cols: number, data: unknown[]) {
@@ -115,7 +114,6 @@ function eliminate(m: PineMatrix) {
   return { det: rank === rows && rows === cols ? det : 0, rank };
 }
 
-// Gauss-Jordan inversion; na for a singular matrix.
 function inverse(rt: Runtime, m: PineMatrix): PineMatrix | typeof NA {
   const n = square(m);
   const a = numeric(m);
@@ -534,7 +532,6 @@ export const MATRIX: Record<string, Builtin> = {
     const m = asMatrix(a[0]);
     return m.rows === m.cols && (zeroWhere(m, (r, c) => r > c) || zeroWhere(m, (r, c) => r < c));
   }),
-  // Every row is non-negative and adds up to 1.
   is_stochastic: fn(['id'], (a) => {
     const m = asMatrix(a[0]);
     for (let r = 0; r < m.rows; r++) {

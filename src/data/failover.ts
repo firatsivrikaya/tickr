@@ -9,7 +9,6 @@ export interface Backup extends DataFeed {
 }
 
 export interface FailoverOptions {
-  // The backup's name, as the source note shows it.
   name: string;
   // A symbol whose live bars stand for the primary's health while anything is subscribed.
   heartbeat: string;
@@ -59,7 +58,6 @@ export class FailoverFeed implements DataFeed {
     return this.onBackup;
   }
 
-  // Pins the source, or hands the choice back to the failover; live subscriptions move at once.
   setMode(mode: FailoverMode) {
     this.mode = mode;
     clearTimeout(this.downTimer);

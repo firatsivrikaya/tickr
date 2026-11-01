@@ -91,7 +91,6 @@ describe('settings sync', () => {
     expect(phone.get('tickr:layouts:v1')).toBe('[1]');
     expect(store.current.entries['tickr:flags:v1']).toBe('{}');
 
-    // After its reload the phone is in step and stays put.
     const again = new SettingsSync(phone.storage, { pending: phone.prompt }, phone.reload);
     await again.start();
     expect(phone.reload).toHaveBeenCalledOnce();
@@ -127,7 +126,6 @@ describe('settings sync', () => {
 
     phone.storage.setItem('tickr:settings:v2', chart({ styles: [{ color: '#ff6d00' }] }));
     await phone.sync.save();
-    // The desktop page is still open on its older copy, and hides the line.
     desktop.storage.setItem('tickr:settings:v2', chart({ hidden: true }));
     await desktop.sync.save();
 

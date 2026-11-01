@@ -11,7 +11,6 @@ import { closed, ListAlertService, parseListAlerts } from './listAlerts.ts';
 const HOUR = 3_600_000;
 const T0 = Date.parse('2026-10-20T00:00:00Z');
 
-// Hourly closes per symbol, revealed up to the clock: each bar is published once its hour is over.
 function feed(closes: Record<string, number[]>, clock: { now: number }) {
   return {
     fetchCandles: async (symbol: string) =>

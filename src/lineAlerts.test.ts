@@ -46,7 +46,6 @@ describe('lineLevel', () => {
 });
 
 describe('sessionClock', () => {
-  // Two sessions of 2h each with a 20h night between them.
   const sessions = [
     { start: 0, end: 2 * H },
     { start: 22 * H, end: 24 * H },

@@ -26,7 +26,6 @@ export interface AlertSyncHandlers {
   // Indicator alerts' latest values changed; only the alerts list needs redrawing.
   onValues(): void;
   onServer(): void;
-  // The source of a user script by the hash an alert names, if this browser still has that version.
   scriptSource(hash: string): Promise<string | undefined>;
 }
 

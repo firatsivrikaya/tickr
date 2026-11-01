@@ -72,7 +72,6 @@ export class PerpHistory {
     return this.spent.reduce((sum, s) => sum + s.weight, 0);
   }
 
-  // A fetch that waits its turn until the last minute's weight leaves room, and retries when rate-limited anyway.
   private budgeted(weight: number): typeof fetch {
     return async (url, init) => {
       for (let attempt = 0; ; attempt++) {

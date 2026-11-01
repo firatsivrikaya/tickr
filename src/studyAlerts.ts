@@ -255,7 +255,6 @@ class Stream {
     return !(alert.repeat && alert.fired !== undefined && now - alert.fired < REPEAT_COOLDOWN_MS);
   }
 
-  // The subject's value if the alert triggered between these two looks.
   private triggered(alert: Alert, prev: number[], cur: number[], pricePrev: number, price: number) {
     const s = alert.study!;
     const pick = (values: number[], i: number, close: number) => (i < 0 ? close : (values[i] ?? NaN));

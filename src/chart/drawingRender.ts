@@ -55,8 +55,6 @@ function points3(v: DrawingView, d: ThreePoint) {
   return { x1: v.x(d.t1), y1: v.y(d.p1), x2: v.x(d.t2), y2: v.y(d.p2), x3: v.x(d.t3), y3: v.y(d.p3) };
 }
 
-// Andrews' pitchfork: the median runs from the first point through the middle of the other two, and the tines run
-// parallel to it from each of them, all extended to the right.
 function pitchfork(v: DrawingView, d: ThreePoint) {
   const { x1, y1, x2, y2, x3, y3 } = points3(v, d);
   const mx = (x2 + x3) / 2;

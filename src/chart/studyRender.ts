@@ -108,8 +108,6 @@ export function styleOf(a: Study, k: number) {
   return { color: o?.color, width: o?.width ?? s?.width ?? 1.5, hidden: !!o?.hidden || !!s?.hidden };
 }
 
-// One profile in [left, right]: its rows grow `width` px from the right edge, or from the left when `fromLeft`, and
-// its point of control spans the whole box.
 export function drawProfileRows(
   v: StudyView,
   main: PriceScale,
@@ -178,7 +176,6 @@ function drawLine(v: StudyView, s: RunnerSeries, scale: PriceScale, override: st
       ctx.moveTo(x, y);
       continue;
     }
-    // Stepped series break at each change instead of drawing a connecting jump.
     if (pen && !(s.stepped && v !== s.values[i - 1])) {
       ctx.lineTo(x, y);
     } else {

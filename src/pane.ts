@@ -114,7 +114,6 @@ export class Pane {
   private strategyUid = '';
   private waitTimers: ReturnType<typeof setTimeout>[] = [];
   private loadToken = 0;
-  // Gives up the bars the chart last asked for once it moves on to others.
   private loading = new AbortController();
   private zonePreference: ZonePreference = 'exchange';
   private zone: TimeZone = UTC_ZONE;
@@ -732,7 +731,6 @@ export class Pane {
     }
   }
 
-  // The chart as shown, for the next visit to open with.
   openChart(): [ChartRequest, Candle[]] | null {
     if (!this.shown || this.replay.active) {
       return null;

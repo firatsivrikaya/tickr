@@ -70,7 +70,6 @@ export class PaperPanel {
       if ((type === 'limit' || type === 'stop') && this.field('price').value === '' && last !== undefined) {
         this.field('price').value = String(last);
       }
-      // A starting distance of 1% of the price, rounded to the price's own precision.
       if (type === 'trailing' && this.field('trail').value === '' && last !== undefined) {
         this.field('trail').value = String(Number((last * 0.01).toFixed(pricePrecision(last))));
       }

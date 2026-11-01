@@ -498,7 +498,6 @@ const fromPoints = (name: string, params: string[], xParams: string[]): Builtin 
   return fn(
     params,
     (a, rt) => {
-      // Lay the arguments out as the x/y form expects them, with the points standing in for the coordinates.
       const out: unknown[] = new Array(xParams.length).fill(undefined);
       params.forEach((p, k) => {
         const at = xParams.indexOf(p);

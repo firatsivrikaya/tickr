@@ -272,7 +272,6 @@ export function fibPrice(d: TwoPoint, level: number) {
   return d.p2 + (d.p1 - d.p2) * level;
 }
 
-// A trend-based extension projects the A→B move from C.
 export function fibExtPrice(d: ThreePoint, level: number) {
   return d.p3 + (d.p2 - d.p1) * level;
 }

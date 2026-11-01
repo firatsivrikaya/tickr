@@ -20,7 +20,6 @@ export interface PaperOrder {
   stopLoss?: number;
   // An exit that may only shrink a position, never open or flip one; cancelled once the position is gone.
   reduceOnly?: boolean;
-  // The other half of a take-profit/stop-loss pair.
   oco?: string;
   created: number;
 }
@@ -40,7 +39,6 @@ export interface PaperFill {
   qty: number;
   price: number;
   time: number;
-  // Profit or loss the fill realised by reducing a position.
   realized: number;
 }
 
@@ -134,7 +132,6 @@ export function validateOrder(input: unknown): OrderInput {
   };
 }
 
-// Checks a bracket against the price the entry will fill near: a buy's take-profit above it and stop-loss below.
 function checkBracket(o: OrderInput, ref: number) {
   const dir = sign(o.side);
   if (o.takeProfit !== undefined && (o.takeProfit - ref) * dir <= 0) {
@@ -145,7 +142,6 @@ function checkBracket(o: OrderInput, ref: number) {
   }
 }
 
-// What an order would add to the account's gross exposure, beyond what it closes.
 function addedExposure(acct: PaperAccount, o: { symbol: string; side: Side; qty: number }, price: number) {
   const held = positionOf(acct, o.symbol)?.qty ?? 0;
   const after = held + sign(o.side) * o.qty;
@@ -299,7 +295,6 @@ function applyFill(acct: PaperAccount, o: PaperOrder, qty: number, price: number
   return fill;
 }
 
-// Reduce-only exits are trimmed to what is still held, and dropped once nothing is.
 function tidyExits(acct: PaperAccount, symbol: string) {
   const held = positionOf(acct, symbol)?.qty ?? 0;
   acct.orders = acct.orders.flatMap((o) => {
@@ -380,7 +375,6 @@ export function closeOrderFor(acct: PaperAccount, symbol: string): OrderInput {
 
 export const symbolsWatched = (acct: PaperAccount) => [...new Set(acct.orders.map((o) => o.symbol))];
 
-// An account from a backup file, rebuilt from the fields that check out; null when it isn't one.
 export function sanitizeAccount(value: unknown): PaperAccount | null {
   if (!isAccount(value)) {
     return null;

@@ -111,7 +111,6 @@ export class ZigZag {
     }
   }
 
-  // The zig zag's points, with what a forming bar changes.
   points(): SwingPoint[] {
     if (!this.preview) {
       return this.pivots;

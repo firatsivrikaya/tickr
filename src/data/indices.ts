@@ -176,7 +176,6 @@ export function marketZone(id: string): ExchangeZone {
   return market === 'us' || (market === 'index' && indexEtf(id)) ? 'new-york' : 'utc';
 }
 
-// The trading day a moment belongs to, which indicators that restart each session (VWAP) count by.
 export function marketDay(id: string): (t: number) => number {
   const hours = indexHours(id);
   if (hours) {

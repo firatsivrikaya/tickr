@@ -13,7 +13,6 @@ const day = (d: string, close = '16:00'): TradingSession => ({
 });
 const SESSIONS = [day('2026-10-15'), day('2026-10-16')];
 
-// Half-hour bars covering pre-market, regular hours and after hours on both days.
 const HISTORY: Candle[] = SESSIONS.flatMap((s) =>
   Array.from({ length: 32 }, (_, i) => {
     const time = s.preOpen + i * 30 * MIN;

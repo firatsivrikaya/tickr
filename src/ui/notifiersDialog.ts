@@ -16,7 +16,6 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return body;
 }
 
-// Where fired alerts go besides Web Push: Telegram, Discord, ntfy or any webhook, all sent by the server.
 export class NotifiersDialog {
   private readonly form: HTMLFormElement;
   private readonly list: HTMLUListElement;

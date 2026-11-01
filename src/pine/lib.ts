@@ -477,7 +477,6 @@ const STR: Record<string, Builtin> = {
     ['value', 'format'],
     (a) => {
       const format = typeof a[1] === 'string' ? a[1].replace(/^format\./, '') : undefined;
-      // An array prints as TradingView shows one: its elements in brackets.
       return a[0] instanceof PineArray ? `[${a[0].items.map((v) => toText(v, format)).join(', ')}]` : toText(a[0], format);
     },
     { required: 1 },

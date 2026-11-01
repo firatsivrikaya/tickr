@@ -14,7 +14,6 @@ const config: StockConfig = {
   streamLimit: 30,
 };
 
-// Hourly bars 08:00–23:00 UTC on weekdays for 200 days, like an extended-hours stock.
 const series = (() => {
   const out: number[] = [];
   for (let t = NOW - 200 * 24 * HOUR; t <= NOW; t += HOUR) {
@@ -29,7 +28,6 @@ const series = (() => {
 let calls: URL[];
 const isListing = (u: URL) => u.searchParams.get('timeframe') === '1Day' && u.searchParams.get('limit') === '1';
 
-// Answers like Alpaca: bars inside [start, end], pages of at most 200 bars chained with a page token.
 function fakeAlpaca(url: string) {
   const u = new URL(url);
   calls.push(u);
@@ -168,7 +166,6 @@ describe('daily bars for many stocks', () => {
   const days = Array.from({ length: 400 }, (_, i) => NOW - 16 * 60_000 - (400 - i) * DAY);
   const tickers = Array.from({ length: 60 }, (_, i) => `S${i}`);
 
-  // Pages of up to 10,000 bars filled symbol by symbol, as Alpaca does.
   function fakeMany(url: string) {
     const u = new URL(url);
     calls.push(u);

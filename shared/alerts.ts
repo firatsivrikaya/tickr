@@ -17,7 +17,6 @@ export interface AlertLine {
   offset?: number;
   // The chart was on a log scale, where a straight line is linear in log price.
   log?: boolean;
-  // Which hours the chart counted bars in, and whether each bar was a whole trading day.
   hours?: 'regular' | 'extended';
   daily?: boolean;
   drawingId?: string;
@@ -36,7 +35,6 @@ export interface Alert {
   message?: string;
   created: number;
   fired?: number;
-  // When it stops firing and turns off.
   expires?: number;
   line?: AlertLine;
   study?: AlertStudy;
@@ -52,7 +50,6 @@ export interface AlertChange {
 export interface AlertStudy {
   id: string;
   params: Record<string, number>;
-  // A script's text inputs (sessions, symbols), by key.
   texts?: Record<string, string>;
   label: string;
   // Labels of the indicator's series, in order.
@@ -94,7 +91,6 @@ export const CHANNEL_CONDITIONS: AlertCondition[] = ['exitChannel', 'enterChanne
 const LINE_LABEL = /^[\w ,.()-]{1,40}$/;
 const LINE_PART = /^[\w.:-]{1,24}$/;
 
-// Measures how far apart two moments are in trading time, the axis a chart lays bars out on.
 export interface TradingClock {
   elapsed(from: number, to: number): number;
 }
@@ -341,7 +337,6 @@ const MAX_PARAMS = 256;
 const MAX_TEXT = 500;
 const STUDY_TEXT = /^[\w %.,()+\-\u2212/]{1,40}$/;
 
-// Fits a name from a user script into what an alert may carry, dropping characters outside STUDY_TEXT.
 export function studyText(name: string, fallback = 'Alert') {
   const text = name.replace(/[^\w %.,()+\-\u2212/]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40).trim();
   return text || fallback;

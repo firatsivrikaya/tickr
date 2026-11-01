@@ -225,7 +225,6 @@ describe('AlertService', () => {
   it('fires line alerts at the line level and names the line', () => {
     const { s, sources } = service();
     const now = Date.now();
-    // A flat ray at 100 drawn over the last two hours.
     const line = { t1: now - 2 * 3_600_000, p1: 100, t2: now - 3_600_000, p2: 100, reach: 'ray' as const, label: 'ray' };
     s.replace([alert({ price: 100, line })]);
     sources.crypto.emit('BINANCE:BTCUSDT', 99);

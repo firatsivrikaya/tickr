@@ -4,7 +4,6 @@ import { seriesOf, type ComputeContext, type IndicatorDef, type Marker, type Par
 import { moveAlong, type RunnerSeries } from './runner';
 
 export interface ScriptChannel {
-  // A key for one run of this script.
   key(source: string): number;
   post(msg: HostRequest, transfer?: Transferable[]): void;
   listen(key: number, onOutput: (out: StudyOutput) => void): () => void;
@@ -67,7 +66,6 @@ export class WorkerRunner {
   tipMarkers: Marker[] = [];
   rays: Ray[] = [];
   intrabars: string[] = [];
-  // The timeframes whose bars the worker has.
   readonly given = new Set<string>();
   readonly pending = false;
   readonly def: IndicatorDef;

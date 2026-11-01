@@ -40,7 +40,6 @@ export class IndicatorDialog {
   private readonly input: HTMLInputElement;
   private readonly activeEl: HTMLElement;
   private readonly catalogEl: HTMLElement;
-  // Whether the section of indicators on the chart is folded down to its heading.
   private folded = !!read(FOLD_KEY);
 
   constructor(
@@ -269,9 +268,7 @@ export class IndicatorDialog {
 
   private renderCatalog() {
     const q = this.input.value.trim().toLowerCase();
-    // While searching, the indicators already on the chart step aside so the results start at the top.
     this.activeEl.hidden = q !== '';
-    // Bundled community scripts sit in their group with the built-ins; the user's own are listed under My scripts.
     const catalog = [...INDICATORS, ...registeredIndicators().filter((d) => d.group !== 'Scripts')];
     const matches = catalog.filter(
       (d) =>

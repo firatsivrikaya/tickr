@@ -20,7 +20,6 @@ export interface Quote {
   price?: number;
   // Since the previous session's close; over the last 24 hours for markets that never close.
   change?: number;
-  // When the latest trade happened, for markets with sessions.
   time?: number;
 }
 
@@ -150,7 +149,6 @@ function replay(trades: Trade[]) {
 
 export const holdingsOf = (trades: Trade[]): Holding[] => replay(trades).holdings;
 
-// Every sale of more than was held then.
 export const ledgerProblems = (trades: Trade[]) => replay(trades).short;
 
 export const realisedOf = (trades: Trade[]) => replay(trades).realised;

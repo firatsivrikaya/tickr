@@ -23,7 +23,6 @@ export class JsonFile<T> {
   private readonly mode: number | undefined;
   private chain: Promise<void> = Promise.resolve();
 
-  // `secret` files hold keys or tokens, so only their owner can read them.
   constructor(path: string, { secret = false } = {}) {
     this.path = path;
     this.mode = secret ? 0o600 : undefined;
@@ -51,7 +50,6 @@ export class JsonFile<T> {
     }
   }
 
-  // Keeps the file as it is beside itself, before a later write replaces it. Says where, for the log.
   keepCopy(reason: string) {
     const copy = `${this.path}.${reason}-${Date.now()}`;
     try {

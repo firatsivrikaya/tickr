@@ -2,7 +2,6 @@ import { SIDEBAR_WIDTH, type Settings } from '../store';
 import { $, press } from './dom';
 
 const SIDEBAR_MIN = 280;
-// The chart keeps at least this much room however wide the watchlist is dragged.
 const CHART_MIN = 360;
 
 // On a phone the panel is a sheet over the chart, so whether it is open holds for the visit only.

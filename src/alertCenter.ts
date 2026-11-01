@@ -115,7 +115,6 @@ export class AlertCenter {
     return this.sync.start();
   }
 
-  // Whether the server took them.
   get watchlistAlerts() {
     return this.lists.available ? this.lists.list : undefined;
   }

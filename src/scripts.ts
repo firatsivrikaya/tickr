@@ -27,7 +27,6 @@ export class ScriptLibrary {
   scripts: UserScript[] = readScripts();
   private bundled: BundledScript[] = [];
   private readonly errors = new Map<string, PineError[]>();
-  // What each script runs as: its source with the libraries it imports appended.
   private readonly runnable = new Map<string, string>();
   private readonly libraries = new Set<string>();
   private engine: Promise<typeof import('./pine/index.ts')> | null = null;

@@ -124,7 +124,6 @@ function verticals(v: DrawingView, xs: number[], texts: string[]): Level[] {
   return xs.map((x, k) => ({ line: [x, v.top, x, v.bottom], color: levelColor(k), text: texts[k], at: [x + 3, v.bottom - 4, 'left', 'bottom'] }));
 }
 
-// Arcs or rings around (cx, cy) at fractions of `r`, labelled where each crosses the direction `angle`.
 function rings(cx: number, cy: number, r: number, levels: number[], from: number, sweep: number, angle: number): Level[] {
   return levels.map((l, k) => ({
     line: arcAround(cx, cy, r * l, from, sweep),
@@ -439,7 +438,6 @@ const SHAPES: Record<ShapeKind, ShapeDef> = {
     },
   },
   fibspiral: {
-    // The golden spiral: its radius grows by φ every quarter turn, through the second point.
     geometry: ({ x, y }) => {
       const r = Math.hypot(x[1] - x[0], y[1] - y[0]);
       const a = Math.atan2(y[1] - y[0], x[1] - x[0]);
@@ -582,7 +580,6 @@ const SHAPES: Record<ShapeKind, ShapeDef> = {
     decorate: (p) => pointLabels(p, ['A', 'B', 'C', 'D']),
   },
   headshoulders: {
-    // The neckline runs through the two troughs either side of the head, across the whole pattern.
     geometry: (p) => {
       const { x, y } = p;
       const n = x.length;
@@ -656,7 +653,6 @@ const SHAPES: Record<ShapeKind, ShapeDef> = {
     },
   },
   sineline: {
-    // From a crest or trough at the first point to the opposite one at the second, repeated across the chart.
     geometry: ({ v, x, y }) => {
       const half = x[1] - x[0] || 1;
       const steps = Math.ceil(v.width / 2);
@@ -799,7 +795,6 @@ function patternBars({ v, d, x, color }: Pts) {
   ctx.restore();
 }
 
-// Names each point of a pattern: above it where it's a swing high, below where it's a low.
 function pointLabels({ v, x, y, color }: Pts, names: string[]) {
   const { ctx } = v;
   ctx.font = `600 12px ${FONT_FAMILY}`;

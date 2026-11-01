@@ -26,7 +26,6 @@ export interface Ticker {
   // Markets with sessions: the latest regular-session close and when the latest trade happened.
   regularClose?: number;
   time?: number;
-  // Set when the price is from pre-market, after-hours or overnight trading.
   extended?: 'pre' | 'post' | 'overnight';
   // The price is 15 minutes old: the full market's, where the live feed had no trade.
   delayed?: boolean;
@@ -49,7 +48,6 @@ export type FeedErrorKind = 'not-found' | 'network' | 'unavailable' | 'busy';
 
 export class FeedError extends Error {
   readonly kind: FeedErrorKind;
-  // The source's HTTP status, when it answered with one.
   readonly status?: number;
 
   constructor(kind: FeedErrorKind, message: string, status?: number) {
@@ -126,7 +124,6 @@ export interface Footprint {
   from: number;
   // When the oldest trade counted happened; -Infinity once the whole history is in.
   start: number;
-  // Still paging back through older trades.
   loading: boolean;
 }
 

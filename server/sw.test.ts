@@ -12,7 +12,6 @@ interface Event {
 
 const event = (alertId: string, time: number): Event => ({ alertId, symbol: 'BINANCE:BTCUSDT', text: alertId, price: 1, time });
 
-// The worker as a browser runs it: its events, one cache, one list of open windows, and the server's log.
 function worker() {
   const listeners = new Map<string, (e: unknown) => void>();
   const shown: { title: string; tag: string }[] = [];

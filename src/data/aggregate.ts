@@ -35,7 +35,6 @@ export class RegularSessions {
     return this.sessions.some((s) => t >= s.open && t < s.close);
   }
 
-  // The first close after `t`, with the calendar loaded.
   async closeAfter(t: number) {
     await this.loaded;
     this.keepUp(t);
@@ -91,7 +90,6 @@ export class TradeAggregator {
   constructor(
     interval: Interval,
     seed?: Candle,
-    // Which trades belong in the bar, when not all of them do.
     counts?: (time: number) => boolean,
   ) {
     this.interval = interval;
@@ -99,7 +97,6 @@ export class TradeAggregator {
     this.bar = seed ? { ...seed } : null;
   }
 
-  // A bar from history replaces what trades have built of it.
   settled(bar: Candle) {
     if (!this.bar || bar.time >= this.bar.time) {
       this.bar = { ...bar };

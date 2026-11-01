@@ -12,7 +12,6 @@ export interface ScreenerQuery {
   dir: 1 | -1;
 }
 
-// `ruleValue` gives each row's value of the first indicator rule, for sorting by it.
 export function applyQuery(rows: ScreenerRow[], q: ScreenerQuery, ruleValue: (id: string) => number = () => NaN): ScreenerRow[] {
   const text = q.text.trim().toUpperCase();
   const out = rows.filter(

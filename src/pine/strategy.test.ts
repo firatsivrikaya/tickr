@@ -5,7 +5,6 @@ import { run, script } from './testkit';
 
 const H = 3_600_000;
 const bar = (i: number, open: number, high: number, low: number, close: number): Candle => ({ time: i * H, open, high, low, close, volume: 1 });
-// Gently rising bars: each opens at 100 + i, ranges ±2 and closes at 100 + i + 1.
 const rising = Array.from({ length: 8 }, (_, i) => bar(i, 100 + i, 102 + i, 98 + i, 101 + i));
 const S = (settings = '') => `//@version=5\nstrategy("s"${settings})\n`;
 
@@ -113,7 +112,6 @@ plot(close)`;
       const input = def.inputs.find((i) => i.label === 'Fill orders on bar close')!;
       return { def, input };
     };
-    // Each bar opens a point above where the one before closed.
     const gapping = Array.from({ length: 5 }, (_, i) => bar(i, 100 + 2 * i, 102 + 2 * i, 99 + 2 * i, 101 + 2 * i));
     const { def, input } = fillOnClose('');
     expect(input.value).toBe(0);
@@ -171,7 +169,6 @@ plot(strategy.position_size)`;
 });
 
 describe('strategy risk rules', () => {
-  // Each bar opens a point below the one before and closes a point below its open.
   const falling = (n: number, spacing = H) =>
     Array.from({ length: n }, (_, i) => ({ ...bar(i, 100 - i, 102 - i, 97 - i, 99 - i), time: i * spacing }));
   const exits = (r: ReturnType<typeof backtest>['report']) => r.trades.map((t) => [t.entryBar, t.exitBar, t.exitPrice, t.exitId]);

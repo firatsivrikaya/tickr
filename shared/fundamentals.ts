@@ -26,7 +26,6 @@ export interface Fundamentals {
   category: string;
   // Month and day the fiscal year ends, MMDD.
   fiscalYearEnd: string;
-  // Trailing twelve months, from the latest annual report and the quarters filed since.
   ttm: {
     revenue: number | null;
     grossProfit: number | null;

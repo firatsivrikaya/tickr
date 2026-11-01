@@ -56,7 +56,6 @@ export interface BarMarker {
   position: 'above' | 'below';
   color: string;
   text?: string;
-  // A dot centred on its price instead of an arrow pointing at it.
   dot?: boolean;
   // A triangle pointing away from the bar, as Williams Fractals draws them.
   away?: boolean;
@@ -250,7 +249,6 @@ export interface IndicatorDef {
   id: string;
   name: string;
   group: IndicatorGroup;
-  // Set for community scripts bundled with tickr.
   author?: string;
   about?: string;
   overlay: boolean;

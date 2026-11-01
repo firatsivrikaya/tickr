@@ -50,10 +50,8 @@ import wavetrend from './bundled/wavetrend.pine?raw';
 export interface BundledScript {
   id: string;
   name: string;
-  // A shorter name for the legend, where the full one is long.
   legend?: string;
   author: string;
-  // One line on what it shows, for the indicator list.
   about: string;
   group: IndicatorGroup;
   source: string;

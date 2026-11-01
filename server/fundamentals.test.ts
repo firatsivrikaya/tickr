@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { extract, type Fact, FundamentalsService } from './fundamentals.ts';
 
-// A company with a fiscal year ending in late September, like Apple's.
 const revenue: Fact[] = [
   { start: '2024-09-29', end: '2025-09-27', val: 400, filed: '2025-10-30', form: '10-K' },
   { start: '2024-09-29', end: '2025-06-28', val: 300, filed: '2025-08-01', form: '10-Q' },
