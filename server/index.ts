@@ -1,9 +1,14 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { extname, join, relative, resolve, sep } from 'node:path';
+import { promisify } from 'node:util';
+import { gzip } from 'node:zlib';
 import { createApp } from './app.ts';
 import { appOptions, loadEnvFiles } from './config.ts';
 import { flushAll } from './jsonFile.ts';
+
+const compress = promisify(gzip);
+const ALREADY_COMPRESSED = /^(image\/png|image\/x-icon|font\/woff2)/;
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -31,6 +36,7 @@ const host = process.env.HOST || '127.0.0.1';
 
 interface Asset {
   body: Buffer;
+  gzipped: Buffer | undefined;
   type: string;
   cache: string;
 }
@@ -45,9 +51,12 @@ async function loadSite(root: string) {
     }
     const file = join(entry.parentPath, entry.name);
     const path = `/${relative(root, file).split(sep).join('/')}`;
+    const type = TYPES[extname(file)] ?? 'application/octet-stream';
+    const body = await readFile(file);
     site.set(path, {
-      body: await readFile(file),
-      type: TYPES[extname(file)] ?? 'application/octet-stream',
+      body,
+      gzipped: ALREADY_COMPRESSED.test(type) ? undefined : await compress(body, { level: 9 }),
+      type,
       cache: path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
     });
   }
@@ -76,8 +85,12 @@ async function respond(req: IncomingMessage, res: ServerResponse) {
     res.writeHead(404, { 'Content-Type': 'text/plain' }).end('Not found');
     return;
   }
-  res.writeHead(200, { 'Content-Type': asset.type, 'Cache-Control': asset.cache });
-  res.end(asset.body);
+  const headers = { 'Content-Type': asset.type, 'Cache-Control': asset.cache, Vary: 'Accept-Encoding' };
+  if (asset.gzipped && /\bgzip\b/.test(String(req.headers['accept-encoding']))) {
+    res.writeHead(200, { ...headers, 'Content-Encoding': 'gzip' }).end(asset.gzipped);
+    return;
+  }
+  res.writeHead(200, headers).end(asset.body);
 }
 
 export const server = createServer((req, res) => {
