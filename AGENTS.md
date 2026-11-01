@@ -49,6 +49,7 @@ npm run dev        # dev server (the stocks API runs inside it as a Vite plugin)
 npm test           # unit tests (vitest)
 npm run typecheck  # tsc for the app, then for server/
 npm run build      # typecheck + production build
+npm run lint       # the rules below that a machine can check, and docs naming what doesn't exist
 npm run size       # startup JS size, with a 150 KB gzip backstop (after a build)
 npm run check-scripts  # which bundled Pine scripts have newer versions on TradingView (development only)
 npm run release    # build the downloads in release/; `npm run release patch|minor|major` publishes the next version
@@ -56,7 +57,24 @@ npm start          # production server: serves dist/ and the stocks API
 npm run serve      # build, then npm start
 ```
 
-Before calling work done, run `npm run typecheck`, `npm test`, `npm run build` and `npm run size`. A git pre-push hook (`.githooks/pre-push`, set up by `npm install`) runs the same before every push; there is no hosted CI. For UI or rendering changes, also look at the result in a browser.
+Before calling work done, run `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` and `npm run size`. A git pre-push hook (`.githooks/pre-push`, set up by `npm install`) runs the same before every push; there is no hosted CI. For UI or rendering changes, also look at the result in a browser.
+
+## What enforces the rules
+
+A rule nothing checks gets broken. When a mistake repeats, add a check here rather than another sentence.
+
+| Rule | Enforced by |
+|---|---|
+| Braces on every `if`, `else`, `for` and `while` body | `npm run lint` |
+| Tables are read with `Object.hasOwn`, not `in`: `"constructor" in TABLE` is true | `npm run lint` |
+| `localStorage` only through `storage.ts` | `npm run lint` |
+| Docs name files and npm scripts that exist | `npm run lint` |
+| `dependencies` stays empty | `npm run lint` |
+| Server code doesn't touch the DOM | `tsc -p server`, which has no DOM types |
+| Stored and sent data is validated where it comes in | Review; `isAlert`, `isTrade` and `parseListAlert` are the pattern |
+| No needless comments | Review, and the `comment-sicko` agent |
+
+All of it runs in the pre-push hook. To drive the real app, use `.claude/skills/verify-tickr`.
 
 ## Layout
 

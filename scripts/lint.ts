@@ -1,0 +1,139 @@
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { basename, join } from 'node:path';
+
+export interface Problem {
+  file: string;
+  line: number;
+  message: string;
+}
+
+// Keeps code and newlines, and blanks what's inside strings, comments and regexes, so a rule only ever reads code.
+export function codeOnly(text: string) {
+  const out = text.split('');
+  const blank = (from: number, to: number) => {
+    for (let i = from; i < to; i++) {
+      if (out[i] !== '\n') {
+        out[i] = ' ';
+      }
+    }
+  };
+  let i = 0;
+  let last = '';
+  while (i < text.length) {
+    const c = text[i];
+    if (c === '/' && text[i + 1] === '/') {
+      const end = text.indexOf('\n', i);
+      blank(i, end < 0 ? text.length : end);
+      i = end < 0 ? text.length : end;
+    } else if (c === '/' && text[i + 1] === '*') {
+      const end = text.indexOf('*/', i) + 2;
+      blank(i, end);
+      i = end;
+    } else if (c === '"' || c === "'" || c === '`') {
+      let j = i + 1;
+      while (j < text.length && text[j] !== c) {
+        j += text[j] === '\\' ? 2 : 1;
+      }
+      blank(i, j + 1);
+      i = j + 1;
+      last = c;
+    } else if (c === '/' && /[(,=:[!&|?{};+\n]/.test(last || '\n')) {
+      let j = i + 1;
+      let inClass = false;
+      while (j < text.length && text[j] !== '\n' && (inClass || text[j] !== '/')) {
+        inClass = text[j] === '[' ? true : text[j] === ']' ? false : inClass;
+        j += text[j] === '\\' ? 2 : 1;
+      }
+      blank(i, j + 1);
+      i = j + 1;
+      last = '/';
+    } else {
+      if (c.trim()) {
+        last = c;
+      }
+      i++;
+    }
+  }
+  return out.join('');
+}
+
+const lineOf = (text: string, at: number) => text.slice(0, at).split('\n').length;
+
+function closeOf(code: string, open: number) {
+  let depth = 0;
+  for (let i = open; i < code.length; i++) {
+    depth += code[i] === '(' ? 1 : code[i] === ')' ? -1 : 0;
+    if (depth === 0) {
+      return i;
+    }
+  }
+  return code.length;
+}
+
+const nextChar = (code: string, from: number) => code.slice(from).match(/\S/)?.[0] ?? '';
+
+export function codeProblems(file: string, text: string): Problem[] {
+  const code = codeOnly(text);
+  const problems: Problem[] = [];
+  const add = (at: number, message: string) => problems.push({ file, line: lineOf(code, at), message });
+  for (const m of code.matchAll(/\b(if|while|for)\s*\(/g)) {
+    const end = closeOf(code, m.index + m[0].length - 1);
+    const next = nextChar(code, end + 1);
+    if (next !== '{' && !(m[1] === 'while' && next === ';')) {
+      add(m.index, `${m[1]} needs a braced body on its own lines`);
+    }
+  }
+  for (const m of code.matchAll(/(?<![.\w])else\b(?!\s*[:?,)])/g)) {
+    const rest = code.slice(m.index + 4).trimStart();
+    if (!rest.startsWith('{') && !rest.startsWith('if')) {
+      add(m.index, 'else needs a braced body on its own lines');
+    }
+  }
+  for (const m of code.matchAll(/(?<!for \(const \w+ )\bin\s+([A-Z][A-Za-z_]*)\b/g)) {
+    add(m.index, `\`in ${m[1]}\` also matches inherited names like "constructor"; use Object.hasOwn(${m[1]}, key)`);
+  }
+  if (!/^(storage|backup|settingsSync)\.ts$|\.test\.ts$/.test(basename(file))) {
+    for (const m of code.matchAll(/\blocalStorage\./g)) {
+      add(m.index, 'reach localStorage through read and write in storage.ts, which catch its failures');
+    }
+  }
+  return problems;
+}
+
+export function docProblems(file: string, text: string, exists: (path: string) => boolean, scripts: string[]): Problem[] {
+  const problems: Problem[] = [];
+  for (const m of text.matchAll(/`((?:src|server|shared|scripts|public|docs)\/[\w./-]+\.\w+)`/g)) {
+    if (!exists(m[1])) {
+      problems.push({ file, line: lineOf(text, m.index), message: `${m[1]} doesn't exist` });
+    }
+  }
+  for (const m of text.matchAll(/\bnpm run ([a-z][\w-]*)/g)) {
+    if (!scripts.includes(m[1])) {
+      problems.push({ file, line: lineOf(text, m.index), message: `there's no npm script called ${m[1]}` });
+    }
+  }
+  return problems;
+}
+
+const SKIP = /(^|\/)(bundled|fixtures|node_modules)(\/|$)/;
+
+function sources(dir: string): string[] {
+  return readdirSync(dir, { recursive: true, encoding: 'utf8' })
+    .filter((f) => f.endsWith('.ts') && !SKIP.test(f))
+    .map((f) => join(dir, f));
+}
+
+if (import.meta.main) {
+  const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as { scripts: Record<string, string>; dependencies?: object };
+  const problems = ['src', 'server', 'shared', 'scripts'].flatMap(sources).flatMap((f) => codeProblems(f, readFileSync(f, 'utf8')));
+  for (const doc of ['README.md', 'AGENTS.md', 'ROADMAP.md', 'docs/architecture.md', 'docs/limits.md']) {
+    problems.push(...docProblems(doc, readFileSync(doc, 'utf8'), existsSync, Object.keys(pkg.scripts)));
+  }
+  if (Object.keys(pkg.dependencies ?? {}).length) {
+    problems.push({ file: 'package.json', line: 1, message: 'dependencies stays empty (AGENTS.md rule 4)' });
+  }
+  for (const p of problems) {
+    console.error(`${p.file}:${p.line} ${p.message}`);
+  }
+  process.exitCode = problems.length ? 1 : 0;
+}

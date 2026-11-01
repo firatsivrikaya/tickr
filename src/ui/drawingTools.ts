@@ -126,7 +126,7 @@ const TOOL_GROUPS: Record<ToolGroup, Partial<Record<Tool, ToolInfo>>> = {
   },
 };
 const GROUPS = Object.keys(TOOL_GROUPS) as ToolGroup[];
-export const groupOf = (tool: Tool) => GROUPS.find((g) => tool in TOOL_GROUPS[g]);
+export const groupOf = (tool: Tool) => GROUPS.find((g) => Object.hasOwn(TOOL_GROUPS[g], tool));
 export const toolInfo = (tool: Tool) => {
   const group = groupOf(tool);
   return group ? TOOL_GROUPS[group][tool] : undefined;

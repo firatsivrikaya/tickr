@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+import { codeOnly, codeProblems, docProblems } from './lint';
+
+const lines = (code: string) => codeProblems('a.ts', code).map((p) => p.message.split(' ')[0]);
+
+describe('the lint', () => {
+  it.each([
+    ['if (x) return;', 'if'],
+    ['if (x)\n  return;', 'if'],
+    ['for (const a of b) c();', 'for'],
+    ['while (x) y();', 'while'],
+    ['if (x) {\n} else y();', 'else'],
+  ])('finds a body without braces in %j', (code, word) => {
+    expect(lines(code)).toEqual([word]);
+  });
+
+  it.each([['if (x) {\n}'], ['if (x) {\n} else if (y) {\n} else {\n}'], ['do {\n} while (x);'], ["const s = 'if (x) y';"], ['// if (x) y\n'], ['const r = /if (x) y/;'], ['const t = `if (x) y`;']])(
+    'accepts %j',
+    (code) => {
+      expect(lines(code)).toEqual([]);
+    },
+  );
+
+  it('finds `in` on a table, which matches inherited names', () => {
+    expect(lines('const ok = a.condition in CONDITIONS;')).toEqual(['`in']);
+    expect(lines('for (const k in TABLE) {\n}')).toEqual([]);
+    expect(lines('const ok = Object.hasOwn(CONDITIONS, a);')).toEqual([]);
+  });
+
+  it('keeps localStorage to the modules that catch its failures', () => {
+    expect(codeProblems('src/pane.ts', 'localStorage.setItem(a, b);')).toHaveLength(1);
+    expect(codeProblems('src/storage.ts', 'localStorage.setItem(a, b);')).toEqual([]);
+  });
+
+  it('isn’t thrown by a regex holding a quote', () => {
+    expect(lines("const r = /'/;\nif (x) y();")).toEqual(['if']);
+  });
+
+  it('keeps lines where they were', () => {
+    expect(codeOnly('a // b\nc').split('\n')).toHaveLength(2);
+  });
+
+  it('finds docs naming what doesn’t exist', () => {
+    const found = docProblems('d.md', 'See `src/gone.ts` and npm run nothing, then `src/here.ts`.', (p) => p === 'src/here.ts', ['test']);
+    expect(found.map((p) => p.message)).toEqual(["src/gone.ts doesn't exist", "there's no npm script called nothing"]);
+  });
+});
