@@ -21,7 +21,8 @@ export default defineConfig(({ mode }) => {
     if (process.env.VITEST) {
       return;
     }
-    const app = createApp(appOptions(loadEnv(mode, process.cwd(), ['ALPACA_', 'TICKR_'])));
+    // Each server holds its data in memory and rewrites whole files, so two on one directory lose each other's changes.
+    const app = createApp(appOptions({ TICKR_DATA_DIR: 'data-dev', ...loadEnv(mode, process.cwd(), ['ALPACA_', 'TICKR_']) }));
     const middleware: Connect.NextHandleFunction = (req, res, next) => {
       app.handle(req, res).then((handled) => handled || next(), next);
     };

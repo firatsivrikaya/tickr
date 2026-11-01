@@ -130,7 +130,7 @@ On a static deploy without the server, alerts still work while a tickr tab is op
 npm run serve        # build, then serve on http://127.0.0.1:8787 (PORT and HOST are configurable); Ctrl+C stops it
 ```
 
-Run either this or `npm run dev`, not both: each runs the alert service on the same `data/`, so alerts would fire twice.
+`npm run dev` keeps its own state in `data-dev/`, so it can run beside this without touching `data/`, but both would fire any alert you create in each. Set `TICKR_DATA_DIR` to point either somewhere else. Don't give two servers one directory: alerts would fire twice.
 
 To open tickr on your phone, share it with your own devices through [Tailscale](https://tailscale.com): run
 `tailscale serve --bg --https=8787 8787` once, and tickr is at the `https://….ts.net:8787` address it prints, reachable
