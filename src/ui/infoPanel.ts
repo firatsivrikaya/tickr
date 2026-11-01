@@ -123,7 +123,7 @@ export class InfoPanel {
     try {
       const res = await fetch(`/api/fundamentals?symbol=${encodeURIComponent(symbol)}`);
       const body = (await res.json().catch(() => ({}))) as Fundamentals & { error?: string };
-      this.cache.set(symbol, res.ok ? { status: 'ok', data: body } : { status: 'error', message: body.error ?? `The server answered ${res.status}.` });
+      this.cache.set(symbol, res.ok && body.symbol ? { status: 'ok', data: body } : { status: 'error', message: body.error ?? `The server answered ${res.status}.` });
     } catch {
       this.cache.set(symbol, { status: 'error', message: 'Fundamentals need the tickr server, which isn’t reachable.' });
     }

@@ -76,7 +76,7 @@ export function createKeysApi(
       if (!(req.headers['content-type'] ?? '').startsWith('application/json')) {
         throw new HttpError(415, 'Expected JSON');
       }
-      const body = (await readJson(req)) as { keyId?: unknown; secret?: unknown };
+      const body = ((await readJson(req)) ?? {}) as { keyId?: unknown; secret?: unknown };
       const keyId = typeof body.keyId === 'string' ? body.keyId.trim() : '';
       const secret = typeof body.secret === 'string' ? body.secret.trim() : '';
       if (!KEY_PATTERN.test(keyId) || !KEY_PATTERN.test(secret)) {

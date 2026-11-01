@@ -523,7 +523,7 @@ export class AlpacaClient {
   // Bars for many stocks in one request: Alpaca fills each 10,000-bar page across all the symbols, so a screener
   // checking 50 stocks costs two calls instead of a hundred.
   backgroundBarsMany(tickers: string[], interval: string, limit: number): Promise<Record<string, WireBar[]>> | null {
-    if (!BATCHED[interval]) {
+    if (!Object.hasOwn(BATCHED, interval)) {
       throw new HttpError(400, `Unsupported interval ${interval}`);
     }
     if (this.waiting.length > 0 || this.callsLastMinute() >= BACKGROUND_BUDGET) {
@@ -533,7 +533,7 @@ export class AlpacaClient {
   }
 
   barsMany(tickers: string[], interval: string, limit: number): Promise<Record<string, WireBar[]>> {
-    if (!BATCHED[interval]) {
+    if (!Object.hasOwn(BATCHED, interval)) {
       throw new HttpError(400, `Unsupported interval ${interval}`);
     }
     return this.loadBarsMany(tickers, interval, limit, false);
@@ -608,7 +608,7 @@ export class AlpacaClient {
     background: boolean,
     signal?: AbortSignal,
   ) {
-    const timeframe = TIMEFRAMES[interval];
+    const timeframe = Object.hasOwn(TIMEFRAMES, interval) ? TIMEFRAMES[interval] : undefined;
     if (!timeframe) {
       throw new HttpError(400, `Unsupported interval ${interval}`);
     }

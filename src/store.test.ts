@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { loadAlerts, loadLayouts, loadTemplates, saveLayouts } from './store';
+import { loadAlerts, loadLayouts, loadSettings, loadTemplates, saveLayouts } from './store';
 
 let storage: Map<string, string>;
 
 beforeEach(() => {
   storage = new Map();
+  vi.stubGlobal('matchMedia', () => ({ matches: false }));
   vi.stubGlobal('localStorage', {
     getItem: (k: string) => storage.get(k) ?? null,
     setItem: (k: string, v: string) => void storage.set(k, v),
@@ -72,5 +73,30 @@ describe('bundled script ids', () => {
     expect(loadLayouts()[0].panes[0].indicators.map((i) => i.id)).toEqual(['script:supertrend', 'ema']);
     expect(loadTemplates()[0].indicators[0].id).toBe('script:wavetrend');
     expect(loadAlerts().map((a) => a.study?.id)).toEqual(['script:halftrend', undefined]);
+  });
+});
+
+describe('settings that this version can\u2019t read', () => {
+  it.each([
+    ['no watchlists', { watchlists: null }],
+    ['a watchlist with no symbols', { watchlists: [{ id: 'x' }] }],
+    ['an empty pane', { panes: [null] }],
+    ['indicators of the wrong shape', { panes: [{ indicators: {} }] }],
+    ['a layout named after an object method', { layout: 'constructor' }],
+  ])('still starts with %s', (_, stored) => {
+    storage.set('tickr:settings:v2', JSON.stringify(stored));
+    const settings = loadSettings();
+    expect(settings.watchlists.length).toBeGreaterThan(0);
+    expect(settings.panes.length).toBeGreaterThan(0);
+  });
+
+  it('drops a scale mode it doesn\u2019t know', () => {
+    storage.set('tickr:settings:v2', JSON.stringify({ panes: [{ scaleMode: 'bogus' }] }));
+    expect(loadSettings().panes[0].scaleMode).toBe('linear');
+  });
+
+  it('reads stored alerts that aren\u2019t a list as none', () => {
+    storage.set('tickr:alerts:v1', '{}');
+    expect(loadAlerts()).toEqual([]);
   });
 });

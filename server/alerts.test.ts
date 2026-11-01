@@ -1,11 +1,11 @@
 import { createPublicKey, verify } from 'node:crypto';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Alert, AlertStudy } from '../shared/alerts.ts';
+import { isAlert, type Alert, type AlertStudy } from '../shared/alerts.ts';
 import { hashScript } from '../shared/scripts.ts';
 import type { Candle } from '../src/data/types.ts';
 import type { BarFeed } from '../src/studyAlerts.ts';
@@ -294,6 +294,39 @@ describe('AlertService', () => {
     s.replace([alert()]);
     sources.crypto.emit('BINANCE:BTCUSDT', 110);
     expect(s.snapshot().log).toEqual([]);
+  });
+});
+
+describe('what a saved or sent alert can hold', () => {
+  it('refuses a condition named after an object method, which would throw when it fired', () => {
+    const good: Partial<Alert> = { id: 'a', symbol: 'BINANCE:BTCUSDT', condition: 'crossUp', price: 1, repeat: false, active: true, created: 0 };
+    expect(isAlert(good)).toBe(true);
+    expect(isAlert({ ...good, condition: 'toString' })).toBe(false);
+    expect(isAlert({ ...good, condition: 'constructor' })).toBe(false);
+  });
+
+  it.each([
+    ['an object for alerts', 'alerts.json', '{}'],
+    ['null for alerts', 'alerts.json', 'null'],
+    ['null for the log', 'alert-log.json', 'null'],
+    ['null for prices', 'alert-prices.json', 'null'],
+    ['null for study cursors', 'study-alert-seen.json', 'null'],
+  ])('starts with %s on disk', (_, file, text) => {
+    const dataDir = tempDir();
+    writeFileSync(join(dataDir, file), text);
+    const service = new AlertService({ dataDir, sources: {} } as never);
+    expect(service.snapshot().log).toEqual([]);
+    service.close();
+  });
+
+  it('keeps the good alerts from a file with a bad one, and a copy of it as it was', () => {
+    const dataDir = tempDir();
+    const good = { id: 'a', symbol: 'BINANCE:BTCUSDT', condition: 'crossUp', price: 1, repeat: false, active: true, created: 0 };
+    writeFileSync(join(dataDir, 'alerts.json'), JSON.stringify([good, { id: 'b' }]));
+    const service = new AlertService({ dataDir, sources: {} } as never);
+    expect(service.snapshot().alerts.map((a) => a.id)).toEqual(['a']);
+    expect(readdirSync(dataDir).some((f) => f.startsWith('alerts.json.invalid-'))).toBe(true);
+    service.close();
   });
 });
 

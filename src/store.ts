@@ -157,9 +157,9 @@ export function paneSettings(from: Partial<PaneSettings> = {}): PaneSettings {
     symbol: qualify(from.symbol ?? CRYPTO[0]),
     interval: isInterval(from.interval) ? from.interval : '1h',
     chartType: from.chartType ?? 'candles',
-    indicators: from.indicators ? withCurrentIds(from.indicators) : [instance('ema', { length: 50 })],
-    scaleMode: from.scaleMode ?? 'linear',
-    comparisons: from.comparisons ?? [],
+    indicators: Array.isArray(from.indicators) ? withCurrentIds(from.indicators) : [instance('ema', { length: 50 })],
+    scaleMode: from.scaleMode === 'log' || from.scaleMode === 'percent' ? from.scaleMode : 'linear',
+    comparisons: Array.isArray(from.comparisons) ? from.comparisons : [],
     showExtendedHours: from.showExtendedHours === true,
     legendCollapsed: from.legendCollapsed === true,
     renkoBox: typeof from.renkoBox === 'number' && from.renkoBox > 0 ? from.renkoBox : null,
@@ -225,8 +225,11 @@ export function loadSettings(): Settings {
   const base = defaults();
   const s: Settings = { ...base, ...rest };
   const legacyPane = { symbol, interval, chartType, indicators, scaleMode, comparisons };
-  Object.assign(s, fitPanes(s.layout, stored.panes?.length ? stored.panes : [legacyPane], s.activePane));
-  s.watchlists = s.watchlists.map((w) => ({ ...w, symbols: w.symbols.map(qualify) }));
+  // Backups and other devices can bring in what this version can't read.
+  const panes = Array.isArray(stored.panes) ? stored.panes.filter((p) => p && typeof p === 'object') : [];
+  Object.assign(s, fitPanes(s.layout, panes.length ? panes : [legacyPane], s.activePane));
+  const lists = Array.isArray(s.watchlists) ? s.watchlists : [];
+  s.watchlists = lists.filter((w) => typeof w?.id === 'string' && Array.isArray(w.symbols)).map((w) => ({ ...w, symbols: w.symbols.map(qualify) }));
   if (s.watchlists.length === 0) {
     s.watchlists = base.watchlists;
   }
@@ -299,7 +302,7 @@ export function loadTemplates(): IndicatorTemplate[] {
 }
 export const saveTemplates = (templates: IndicatorTemplate[]) => write('tickr:indicator-templates:v1', templates);
 export const loadAlerts = () =>
-  (read<Alert[]>('tickr:alerts:v1') ?? []).map((a) => (a.study ? { ...a, study: { ...a.study, id: renamed(a.study.id) } } : a));
+  [read<Alert[]>('tickr:alerts:v1')].flatMap((list) => (Array.isArray(list) ? list : [])).map((a) => (a.study ? { ...a, study: { ...a.study, id: renamed(a.study.id) } } : a));
 export const saveAlerts = (alerts: Alert[]) => write('tickr:alerts:v1', alerts);
 export const loadAlertLog = () => read<AlertEvent[]>('tickr:alert-log:v1') ?? [];
 export const saveAlertLog = (log: AlertEvent[]) => write('tickr:alert-log:v1', log.slice(0, 100));

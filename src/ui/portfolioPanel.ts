@@ -965,8 +965,9 @@ export class PortfolioPanel {
       return `Proceeds ${money(trade.qty * trade.price - (trade.fee ?? 0))} · ${signedMoney(gain)} realised`;
     }
     const added: Trade = { id: 'new', symbol, side: 'buy', ...trade };
-    const after = holdingsOf(this.opts.shares([...others, added])).find((h) => h.symbol === symbol)!;
-    return `Cost ${money(trade.qty * trade.price + (trade.fee ?? 0))} · then ${qtyText(after.qty)} @ ${price(after.cost)}`;
+    const after = holdingsOf(this.opts.shares([...others, added])).find((h) => h.symbol === symbol);
+    const cost = `Cost ${money(trade.qty * trade.price + (trade.fee ?? 0))}`;
+    return after ? `${cost} · then ${qtyText(after.qty)} @ ${price(after.cost)}` : cost;
   }
 
   // The sale this change would leave short. One already short stays editable, so a ledger can be put right.

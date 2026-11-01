@@ -221,6 +221,15 @@ describe('recording a trade', () => {
     expect(note()).toContain('then 30 @');
   });
 
+  it('previews a purchase that doesn\u2019t leave a holding, on a ledger already short', async () => {
+    const { panel, settle, type, note } = open([sell('s', AAPL, 10, 100, 10)]);
+    panel.update();
+    await settle();
+    type('qty', '5');
+    type('price', '100');
+    expect(note()).toContain('Cost $500.00');
+  });
+
   it('refuses a pair that isn’t priced in dollars', async () => {
     const { panel, settle, type, note, $ } = open([], { symbol: 'BINANCE:BTCTRY' });
     panel.update();

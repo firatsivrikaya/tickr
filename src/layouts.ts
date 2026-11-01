@@ -80,7 +80,7 @@ const GRIDS = Object.fromEntries(Array.from({ length: 13 }, (_, i) => [String(i 
 
 export const LAYOUTS: Record<keyof typeof FIXED | keyof typeof GRIDS, LayoutDef> = { ...FIXED, ...GRIDS };
 export type Layout = keyof typeof LAYOUTS;
-export const isLayout = (value: unknown): value is Layout => typeof value === 'string' && value in LAYOUTS;
+export const isLayout = (value: unknown): value is Layout => typeof value === 'string' && Object.hasOwn(LAYOUTS, value);
 export const paneCount = (layout: Layout) => LAYOUTS[layout].cells.length;
 export const areaName = (index: number) => AREAS[index];
 export const MAX_PANES = AREAS.length;

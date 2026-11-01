@@ -5,6 +5,7 @@ import {
   TradingClocks,
   expire,
   fireAlert,
+  isAlert,
   nextExpiry,
   type Alert,
   type AlertChange,
@@ -40,6 +41,9 @@ export interface AlertServiceOptions {
 
 export type { SessionLoader };
 
+// A saved file can hold anything, and whatever it holds must not stop the server starting.
+const table = (saved: unknown) => (saved && typeof saved === 'object' && !Array.isArray(saved) ? (saved as Record<string, number>) : {});
+
 export class AlertService {
   private alerts: Alert[];
   private log: AlertEvent[];
@@ -70,17 +74,18 @@ export class AlertService {
     this.handover = handoverMs > 0 ? setTimeout(() => this.release(), handoverMs) : undefined;
     this.alertsFile = new JsonFile(join(options.dataDir, 'alerts.json'));
     this.logFile = new JsonFile(join(options.dataDir, 'alert-log.json'));
-    this.alerts = this.alertsFile.read([]);
-    this.log = this.logFile.read([]);
+    this.alerts = this.loadAlerts();
+    const log: unknown = this.logFile.read([]);
+    this.log = Array.isArray(log) ? (log as AlertEvent[]) : [];
     this.notify = options.notify;
     this.pricesFile = new JsonFile(join(options.dataDir, 'alert-prices.json'));
-    this.engine = new AlertEngine((alert, price, now, level) => this.fire(alert, price, now, level), this.pricesFile.read({}));
+    this.engine = new AlertEngine((alert, price, now, level) => this.fire(alert, price, now, level), table(this.pricesFile.read({})));
     this.pricesTimer = setInterval(() => this.savePrices(), PRICES_MS);
     this.pricesTimer.unref();
     this.clocks = new TradingClocks(options.sessions ?? (() => null));
     this.scripts = new ScriptStore(options.dataDir);
     this.seenFile = new JsonFile(join(options.dataDir, 'study-alert-seen.json'));
-    this.seen = new Map(Object.entries(this.seenFile.read({})));
+    this.seen = new Map(Object.entries(table(this.seenFile.read({}))));
     this.studies = new StudyAlerts(options.bars ?? NO_BARS, {
       seen: this.seen,
       onFire: (alert, price, now, value) => this.fire(alert, price, now, value),
@@ -210,6 +215,16 @@ export class AlertService {
       }
     }
     this.held.clear();
+  }
+
+  private loadAlerts() {
+    const saved: unknown = this.alertsFile.read([]);
+    const rows: unknown[] = Array.isArray(saved) ? saved : [];
+    const alerts = rows.filter((a): a is Alert => isAlert(a));
+    if (alerts.length !== rows.length || !Array.isArray(saved)) {
+      console.error(`[alerts] alerts.json holds ${rows.length - alerts.length} invalid alerts; ${this.alertsFile.keepCopy('invalid')}`);
+    }
+    return alerts;
   }
 
   private fire(stale: Alert, price: number, now: number, level: number) {

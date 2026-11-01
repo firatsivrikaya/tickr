@@ -412,7 +412,7 @@ export function isAlert(value: unknown): value is Alert {
     typeof a.symbol === 'string' &&
     (SYMBOL_ID.test(a.symbol) || spreadOf(a.symbol) !== null) &&
     typeof a.condition === 'string' &&
-    a.condition in CONDITIONS &&
+    Object.hasOwn(CONDITIONS, a.condition) &&
     typeof a.price === 'number' &&
     Number.isFinite(a.price) &&
     (a.price > 0 || a.study !== undefined) &&

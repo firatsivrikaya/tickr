@@ -310,7 +310,8 @@ export class BinanceFeed implements DataFeed, MarketExtras {
 
   async stockTokens(): Promise<string[]> {
     const res = await fetch('/api/crypto/stock-tokens').catch(() => null);
-    return res?.ok ? ((await res.json()) as string[]) : [];
+    const tokens: unknown = res?.ok ? await res.json().catch(() => null) : null;
+    return Array.isArray(tokens) ? (tokens as string[]) : [];
   }
 
   async searchSymbols(query: string): Promise<SymbolInfo[]> {

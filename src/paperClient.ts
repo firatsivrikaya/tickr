@@ -23,7 +23,8 @@ export class PaperClient {
 
   async start() {
     const account = await call<PaperAccount>('').catch(() => null);
-    if (!account) {
+    // A static host answers any path with its page.
+    if (!Array.isArray(account?.positions)) {
       return;
     }
     this.set(account);
