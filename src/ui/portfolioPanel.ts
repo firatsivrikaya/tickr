@@ -30,6 +30,8 @@ import { setHtml, setText } from './dom';
 import { showContextMenu } from './contextMenu';
 import { escapeHtml } from './html';
 import { foreignQuote } from '../data/quote';
+import { download, toCsv } from '../export';
+import { statementOf, statementPeriods } from '../portfolioStatement';
 import { money, parseDecimal, qtyText, signedMoney, tone } from './money';
 import { PortfolioChart, RANGES, rangeStart, type ChartMode, type Range } from './portfolioChart';
 
@@ -49,6 +51,7 @@ export interface PortfolioPanelOptions {
 const price = (v: number) => formatPrice(v, pricePrecision(v));
 const percent = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}%`;
 const CONFIRM_MS = 4000;
+const STATEMENT_KEY = 'tickr:portfolio:statement';
 const GAIN_VIEW_KEY = 'tickr:portfolio:gain-view';
 const WEEK_MS = 7 * 86_400_000;
 // What the holdings list shows under each value; a tap moves to the next.
@@ -96,7 +99,7 @@ const SHRINK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2.5V6H2.
 const DOUBLE_TAP_MS = 350;
 const SWAP = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5.5h10M10 3l2.5 2.5L10 8M13.5 10.5h-10M6 8l-2.5 2.5L6 13" /></svg>';
 const CHEVRON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>';
-type SectionName = 'holdings' | 'form' | 'trades';
+type SectionName = 'holdings' | 'form' | 'trades' | 'statement';
 
 const dateInput = (t: number) => isoDate(new Date(t));
 
@@ -112,6 +115,13 @@ const dayHeading = (t: number) => {
   const year = d.getFullYear() !== new Date().getFullYear();
   return d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', ...(year ? { year: 'numeric' } : {}) });
 };
+const statementDay = (t: number) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+
+const periodLabel = (period: string) =>
+  period.length === 4
+    ? period
+    : new Date(+period.slice(0, 4), +period.slice(5) - 1).toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
+
 const section = (name: SectionName, title: string, body: string, extra = '') =>
   `<section class="pf-section" data-section="${name}">` +
   `<header class="pf-sec-head"><button type="button" class="wl-toggle" data-toggle="${name}" aria-expanded="true">` +
@@ -144,7 +154,8 @@ export class PortfolioPanel {
   private lastTap: { symbol: string; timer: number } | null = null;
   // null shows every trade.
   private history: string | null = null;
-  private collapsed: Partial<Record<SectionName, boolean>> = read(COLLAPSED_KEY) ?? { trades: true };
+  private collapsed: Partial<Record<SectionName, boolean>> = { trades: true, statement: true, ...read<object>(COLLAPSED_KEY) };
+  private statementPeriod = read<string>(STATEMENT_KEY) ?? '';
   private sort = savedSort();
   // Symbols in the order holdings were last dragged into.
   private order: string[] = read<string[]>(ORDER_KEY) ?? [];
@@ -224,7 +235,19 @@ export class PortfolioPanel {
           <button type="button" class="btn pf-warn" data-act="remove"></button>
         </div>
       </form>`)}
-      ${section('trades', 'Trades', '<ul class="pt-list" data-list="trades"></ul>', '<button type="button" class="btn pf-all" data-act="all-trades" hidden>All trades</button>')}`;
+      ${section('trades', 'Trades', '<ul class="pt-list" data-list="trades"></ul>', '<button type="button" class="btn pf-all" data-act="all-trades" hidden>All trades</button>')}
+      ${section(
+        'statement',
+        'Statement',
+        `<div class="pt-account pf-statement"></div><ul class="pt-list" data-list="statement"></ul>
+        <p class="pf-note">Dividends and interest aren’t included.</p>`,
+        '<select class="pf-statement-period" aria-label="Period"></select><button type="button" class="btn pf-all" data-act="statement-csv">CSV</button>',
+      )}`;
+    root.querySelector('.pf-statement-period')!.addEventListener('change', (e) => {
+      this.statementPeriod = (e.target as HTMLSelectElement).value;
+      write(STATEMENT_KEY, this.statementPeriod);
+      this.update();
+    });
     this.chart = new PortfolioChart(root.querySelector('.pf-canvas')!, root.querySelector('.pf-readout')!, root.querySelector('.pf-legend')!, this.range);
     this.form.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -430,6 +453,7 @@ export class PortfolioPanel {
     }
     list.classList.toggle('empty', holdings.length === 0);
     this.renderTrades(trades);
+    this.renderStatement(trades);
     this.renderForm();
     void this.renderHistory(shares);
   }
@@ -512,6 +536,62 @@ export class PortfolioPanel {
         };
       }),
     ]);
+  }
+
+  private statement(trades: Trade[]) {
+    const periods = statementPeriods(trades);
+    const period = periods.includes(this.statementPeriod) ? this.statementPeriod : periods[0];
+    return { periods, period, statement: statementOf(trades, realisedOf(this.opts.shares(trades)), period) };
+  }
+
+  private renderStatement(trades: Trade[]) {
+    this.root.querySelector<HTMLElement>('[data-section=statement]')!.hidden = trades.length === 0;
+    if (trades.length === 0 || this.collapsed.statement) {
+      return;
+    }
+    const { periods, period, statement } = this.statement(trades);
+    const pick = this.root.querySelector<HTMLSelectElement>('.pf-statement-period')!;
+    setHtml(pick, periods.map((p) => `<option value="${p}">${periodLabel(p)}</option>`).join(''));
+    pick.value = period;
+    const sum = (label: string, amount: number, signed = true) =>
+      `<div><small>${label}</small><strong class="${signed ? tone(amount) : ''}">${signed ? signedMoney(amount) : money(amount)}</strong></div>`;
+    setHtml(
+      this.root.querySelector('.pf-statement')!,
+      sum('Realised', statement.realised) + sum('Fees', statement.fees, false) + sum('Net', statement.net),
+    );
+    setHtml(
+      this.root.querySelector('[data-list=statement]')!,
+      statement.lines
+        .map(({ trade: t, amount, cost, gain }) => {
+          const label = t.side === 'buy' ? 'Bought' : 'Sold';
+          const result = gain === undefined ? '' : `<small class="${tone(gain)}">${signedMoney(gain)}</small>`;
+          return (
+            `<li data-trade="${escapeHtml(t.id)}"${cost === undefined ? '' : ` title="Cost ${money(cost)}"`}><span class="pt-main">` +
+            `<strong>${escapeHtml(tickerOf(t.symbol))} <span class="pf-side ${t.side}">${label}</span></strong>` +
+            `<small>${statementDay(t.time)} · ${qtyText(t.qty)} × ${price(t.price)}${t.fee ? ` · fee ${money(t.fee)}` : ''}</small></span>` +
+            `<span class="pf-value"><span>${money(amount)}</span>${result}</span></li>`
+          );
+        })
+        .join(''),
+    );
+  }
+
+  private downloadStatement() {
+    const { period, statement } = this.statement(this.opts.trades());
+    const header = ['Date', 'Symbol', 'Side', 'Quantity', 'Price', 'Amount', 'Cost', 'Gain', 'Fee'];
+    const dollars = (v: number | undefined) => (v === undefined ? '' : v.toFixed(2));
+    const rows = statement.lines.map(({ trade: t, amount, cost, gain }) => [
+      dateInput(t.time),
+      tickerOf(t.symbol),
+      t.side,
+      String(t.qty),
+      String(t.price),
+      dollars(amount),
+      dollars(cost),
+      dollars(gain),
+      dollars(t.fee ?? 0),
+    ]);
+    download(`tickr-statement-${period}.csv`, new Blob([toCsv(header, rows)], { type: 'text/csv' }));
   }
 
   private renderTrades(trades: Trade[]) {
@@ -1048,6 +1128,8 @@ export class PortfolioPanel {
       this.update();
     } else if (act === 'sort') {
       this.openSort(target.closest<HTMLElement>('[data-act]')!);
+    } else if (act === 'statement-csv') {
+      this.downloadStatement();
     } else if (act === 'all-trades') {
       this.history = null;
       this.update();

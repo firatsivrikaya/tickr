@@ -342,6 +342,87 @@ describe('the gain view', () => {
   });
 });
 
+describe('the statement', () => {
+  const ledger = [buy('a', AAPL, 10, 100, 400, 1), buy('b', AAPL, 10, 200, 100, 2), { ...sell('c', AAPL, 15, 300, 50), fee: 3 }];
+
+  const shown = async (trades: Trade[] = ledger) => {
+    const opened = open(trades);
+    opened.panel.update();
+    await opened.settle();
+    opened.$('[data-toggle=statement]').click();
+    opened.panel.update();
+    await opened.settle();
+    return opened;
+  };
+
+  it('is folded until asked for, and absent with no trades', async () => {
+    const { panel, settle, $ } = open(ledger);
+    panel.update();
+    await settle();
+    expect($('[data-section=statement]').classList.contains('collapsed')).toBe(true);
+    const empty = open([]);
+    empty.panel.update();
+    await empty.settle();
+    expect(empty.$('[data-section=statement]').hidden).toBe(true);
+  });
+
+  it('opens on the latest year, with what the sales made, the fees and the net', async () => {
+    const { $ } = await shown();
+    expect($<HTMLSelectElement>('.pf-statement-period').value).toBe('2026');
+    expect($('.pf-statement').textContent).toContain('+$2,500.00');
+    expect($('.pf-statement').textContent).toContain('Fees$5.00');
+    expect($('.pf-statement').textContent).toContain('+$2,495.00');
+    expect($('[data-list=statement]').textContent).toContain('+$2,500.00');
+    expect($('[data-list=statement] li[data-trade=c]').title).toBe('Cost $2,000.00');
+  });
+
+  it('moves to another period, and remembers it', async () => {
+    const { $, settle } = await shown();
+    const pick = $<HTMLSelectElement>('.pf-statement-period');
+    pick.value = '2025';
+    pick.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle();
+    expect($('.pf-statement').textContent).toContain('Realised$0.00');
+    expect($('.pf-statement').textContent).toContain('Fees$1.00');
+    expect($('[data-list=statement]').querySelectorAll('li')).toHaveLength(1);
+    const again = await shown();
+    expect(again.$<HTMLSelectElement>('.pf-statement-period').value).toBe('2025');
+  });
+
+  it('counts a sale in today’s shares against what they cost before a split', async () => {
+    const splits = new Map([[AAPL, [{ date: '2026-09-01', ratio: 2 }]]]);
+    const trades = [buy('a', AAPL, 10, 200, 100), sell('b', AAPL, 10, 150, 30)];
+    const { panel, settle, $ } = open(trades, { splits });
+    panel.update();
+    await settle();
+    $('[data-toggle=statement]').click();
+    panel.update();
+    await settle();
+    expect($('[data-list=statement]').textContent).toContain('10 × 150.00');
+    expect($('[data-list=statement] li[data-trade=b]').title).toBe('Cost $1,000.00');
+  });
+
+  it('downloads what it shows as a CSV', async () => {
+    const urls: Blob[] = [];
+    URL.createObjectURL = (b: Blob) => (urls.push(b), 'blob:x');
+    URL.revokeObjectURL = () => {};
+    HTMLAnchorElement.prototype.click = () => {};
+    const { $ } = await shown();
+    $('[data-act=statement-csv]').click();
+    const [head, ...rows] = (await urls[0].text()).trim().split('\r\n');
+    expect(head).toBe('Date,Symbol,Side,Quantity,Price,Amount,Cost,Gain,Fee');
+    expect(rows[0]).toMatch(/^2026-09-10,AAPL,sell,15,300,4500\.00,2000\.00,2500\.00,3\.00$/);
+    expect(rows[1]).toMatch(/,AAPL,buy,10,200,2000\.00,,,2\.00$/);
+  });
+
+  it('opens a line’s trade for editing', async () => {
+    const { $, settle } = await shown();
+    $('[data-list=statement] li[data-trade=c]').click();
+    await settle();
+    expect($<HTMLInputElement>('[name=qty]').value).toBe('15');
+  });
+});
+
 describe('holdings', () => {
   it('escapes what comes from a stored trade', async () => {
     const { panel, settle, root } = open([buy('a', 'NASDAQ:"><img src=x>', 1, 1, 30)]);

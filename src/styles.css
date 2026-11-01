@@ -1984,6 +1984,27 @@ body.resizing-sidebar {
   font-weight: 600;
 }
 
+.pf-statement-period {
+  height: 24px;
+  margin-left: auto;
+  font-size: 11px;
+}
+
+.pf-statement-period + .pf-all {
+  margin-left: 6px;
+}
+
+#portfolio .pf-statement {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.pf-note {
+  margin: 0;
+  padding: 8px 12px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
 .pf-sec-head .pf-all[hidden] {
   display: none;
 }

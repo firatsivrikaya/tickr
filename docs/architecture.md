@@ -401,6 +401,8 @@ size, and optionally the market hours of what a 24/7 perpetual stands in for. Fr
   Zag (ported, MPL-2.0).
 - **`rules.ts`:** the conditions alerts and the screener evaluate on indicator outputs.
 
+**Portfolio statement.** `portfolioStatement.ts` adds up one year or month from the trades dated in it, on the local day they show under. Gains come from `realisedOf` over the whole ledger, in today's shares, since a sale's cost can lie in an earlier period; the amounts shown are as recorded. It loads with the panel, not at startup.
+
 **Testing indicators.**
 - `pane.test.ts` runs the real pane on the fake browser, through races, failures, history and live bars. `portfolioPanel.test.ts` runs the real panel in jsdom through its form and buttons. Other panels and `main.ts` have no tests.
 - `kernels.test.ts` and `math.test.ts` check hand-computed values.
