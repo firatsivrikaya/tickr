@@ -256,7 +256,12 @@ export class StockHub {
     this.polling = true;
     const spent = { calls: 0 };
     try {
-      for (const q of await this.client.quotes(symbols, spent)) {
+      const answered = await this.client.quotes(symbols, spent);
+      const watched = new Set([...this.listeners].flatMap((l) => [...l.watch]));
+      for (const q of answered) {
+        if (!watched.has(q.s)) {
+          continue;
+        }
         const prev = this.quotes.get(q.s);
         if (prev && prev.p === q.p && prev.pc === q.pc) {
           continue;
