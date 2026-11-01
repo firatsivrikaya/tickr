@@ -3,6 +3,7 @@ import type { Candle, TradingSession } from './types.ts';
 
 const DAY = 86_400_000;
 const AHEAD = 40 * DAY;
+const RETRY = 60_000;
 
 // The exchange's calendar, for telling regular trading from extended hours. A half day closes when the calendar says.
 // Until it has answered no trade counts: a daily bar then waits, which beats taking in after-hours trades.
@@ -23,7 +24,7 @@ export class RegularSessions {
         this.sessions = sessions ?? [];
       })
       .catch(() => {
-        this.until = 0;
+        this.until = t + RETRY;
       });
   }
 

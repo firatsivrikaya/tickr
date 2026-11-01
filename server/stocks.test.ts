@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { AlpacaClient, inSession, marketTrade, mergeDelayed, overnightOpen, quotePart, sessionBars, mergeRecent, plainText, previousClose, sessionPart } from './alpaca.ts';
+import { AlpacaClient, inSession, marketTrade, mergeDelayed, newYorkYears, overnightOpen, quotePart, sessionBars, mergeRecent, plainText, previousClose, sessionPart } from './alpaca.ts';
 import { allocate, pollInterval, type Listener } from './hub.ts';
 
 const alpaca = () =>
@@ -37,6 +37,24 @@ describe('quotePart', () => {
 
   it('labels nothing for a regular trade', () => {
     expect(quotePart(days, Date.parse('2026-10-30T15:00:00Z'), Date.parse('2026-10-30T15:00:01Z'))).toBeUndefined();
+  });
+});
+
+describe('quotePart at the start of a session', () => {
+  const days = [{ d: '2026-10-30', pre: '04:00', o: '09:30', c: '16:00', post: '20:00' }];
+
+  it('names a live trade in the first minutes after the close', () => {
+    expect(quotePart(days, Date.parse('2026-10-30T20:03:00Z'), Date.parse('2026-10-30T20:04:00Z'))).toBe('post');
+  });
+
+  it('names a live trade in the first minutes before the open', () => {
+    expect(quotePart(days, Date.parse('2026-10-30T08:03:00Z'), Date.parse('2026-10-30T08:04:00Z'))).toBe('pre');
+  });
+});
+
+describe('newYorkYears', () => {
+  it('counts the evening of New Year’s Eve in the year it is in New York', () => {
+    expect(newYorkYears([{ t: Date.parse('2027-01-01T00:30:00Z'), o: 1, h: 1, l: 1, c: 1, v: 1 }])).toEqual([2026]);
   });
 });
 
@@ -80,6 +98,8 @@ describe('marketTrade', () => {
   });
 
   it('falls back to the close, dated at the close, so an older overnight trade can\u2019t pass for newer', () => {
+    const early = { latestTrade: { p: 209.7, t: '2026-10-30T07:30:00Z' }, dailyBar: { t: '2026-10-30T04:00:00Z', o: 205, h: 205, l: 205, c: 205, v: 1 } };
+    expect(Date.parse(marketTrade(early, days).latestTrade!.t)).toBeLessThanOrEqual(Date.parse(early.latestTrade.t));
     const { latestTrade } = marketTrade(snapshot, days);
     expect(latestTrade?.p).toBe(196.4);
     expect(mergeDelayed({ latestTrade }, { latestTrade: { p: 207.3, t: '2026-10-30T07:53:00Z' } })).toBeNull();

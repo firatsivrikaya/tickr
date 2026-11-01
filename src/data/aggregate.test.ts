@@ -96,6 +96,9 @@ describe('RegularSessions', () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(regular.has(open)).toBe(false);
+    expect(regular.has(open + 1000)).toBe(false);
+    expect(load).toHaveBeenCalledTimes(1);
+    regular.has(open + 60_000);
     expect(load).toHaveBeenCalledTimes(2);
   });
 });

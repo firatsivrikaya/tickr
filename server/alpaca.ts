@@ -11,7 +11,7 @@ import {
   type WireScreenerRow,
   type WireSession,
 } from '../shared/stocks.ts';
-import { newYorkDay, newYorkTime } from '../src/data/sessions.ts';
+import { newYorkDay, newYorkOffset, newYorkTime } from '../src/data/sessions.ts';
 import type { StockConfig } from './config.ts';
 import { PromiseCache } from './cache.ts';
 import { HttpError } from './http.ts';
@@ -160,8 +160,8 @@ export function marketTrade(snapshot: RawSnapshot, days: WireSession[], lastBar?
   }
   const { date } = newYorkClock(Date.parse(daily.t));
   const day = days.find((d) => d.d === date);
-  const closed = day ? new Date(newYorkTime(day.d, day.c)).toISOString() : daily.t;
-  return { ...snapshot, latestTrade: { p: daily.c, t: closed } };
+  const close = day ? newYorkTime(day.d, day.c) : Date.parse(daily.t);
+  return { ...snapshot, latestTrade: { p: daily.c, t: new Date(Math.min(close, Date.parse(trade.t))).toISOString() } };
 }
 
 function extendedOf(days: WireSession[], t: number) {
@@ -172,8 +172,10 @@ function extendedOf(days: WireSession[], t: number) {
 // A quote is pre-market or after-hours while that session runs. Once it's over the price is simply the last one, up to
 // 15 minutes more on the delayed feed, which is still showing it.
 export function quotePart(days: WireSession[], t: number | undefined, now: number) {
-  return t !== undefined && extendedOf(days, now - DELAY_MS) ? extendedOf(days, t) : undefined;
+  return t !== undefined && (extendedOf(days, now) ?? extendedOf(days, now - DELAY_MS)) ? extendedOf(days, t) : undefined;
 }
+
+export const newYorkYears = (bars: WireBar[]) => [...new Set(bars.map((b) => new Date(b.t + newYorkOffset(b.t)).getUTCFullYear()))];
 
 // Overnight trades reach the consolidated feed stamped up to a day late, at that night's prices. Charts draw no
 // overnight bars, so whatever lies outside the sessions is dropped.
@@ -443,8 +445,7 @@ export class AlpacaClient {
     if (!SESSION_BARS.has(timeframe) || !bars.length) {
       return bars;
     }
-    const years = new Set(bars.map((b) => new Date(b.t).getUTCFullYear()));
-    const days = await Promise.all([...years].map((y) => this.calendar(y))).then((d) => d.flat(), () => []);
+    const days = await Promise.all(newYorkYears(bars).map((y) => this.calendar(y))).then((d) => d.flat(), () => []);
     return sessionBars(bars, days);
   }
 
@@ -733,7 +734,7 @@ export class AlpacaClient {
       const body = await this.get<{ bars?: Record<string, RawBar[]> }>(`${this.config.dataUrl}/v2/stocks/bars?${query}`, true);
       return body.bars ?? {};
     };
-    return this.lastBars.get(`${day.d}|${symbols}`, LAST_BARS_TTL, () => load().catch(() => ({}))).catch(() => ({}));
+    return this.lastBars.get(`${day.d}|${symbols}`, LAST_BARS_TTL, load).catch(() => ({}));
   }
 
   private snapshots(symbols: string, feed: string, spent: { calls: number }) {
