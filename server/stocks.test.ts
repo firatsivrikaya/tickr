@@ -501,4 +501,27 @@ describe('watchlist prices', () => {
     expect(asked).toEqual([['AAPL'], ['AAPL', 'SMH']]);
     hub.close();
   });
+
+  it('doesn’t replay a price nothing has kept up to date', async () => {
+    let price = 10;
+    const client = {
+      quotes: vi.fn(async (symbols: string[]) => symbols.map((s) => ({ s, p: price, pc: 9 }))),
+      extendedPart: () => undefined,
+    };
+    const config = { keyId: 'k', secret: 's', feed: 'iex' as const, dataUrl: '', tradingUrl: '', streamUrl: '', streamLimit: 30 };
+    const { StockHub } = await import('./hub.ts');
+    const hub = new StockHub(client as never, config);
+    hub.problem = 'no stream in tests';
+    const first: number[] = [];
+    const listener = { chart: new Set<string>(), watch: new Set(['AAPL']), send: (_e: string, data: unknown) => first.push((data as { p: number }[])[0].p) };
+    hub.add(listener);
+    await vi.waitFor(() => expect(first).toEqual([10]), { timeout: 1000 });
+    hub.remove(listener);
+    price = 20;
+    const later: number[] = [];
+    hub.add({ chart: new Set(), watch: new Set(['AAPL']), send: (_e, data) => later.push((data as { p: number }[])[0].p) });
+    await vi.waitFor(() => expect(later.length).toBeGreaterThan(0), { timeout: 1000 });
+    expect(later).toEqual([20]);
+    hub.close();
+  });
 });

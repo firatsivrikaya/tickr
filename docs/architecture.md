@@ -177,7 +177,7 @@ tickr is a **single-user, single-tenant** app. The API has **no authentication**
   unhandled rejection is logged instead of ending the process (`index.ts`).
 - **Secrets** stay server-side. Alpaca keys live in `.env.local` (written mode 600); webhook secrets never reach the
   browser. VAPID keys are generated on first run and kept under `data/`.
-- **Input limits:** JSON bodies are capped at 1 MB, alert changes at 10,000 alerts set and 10,000 removed, script sources at 200,000 characters.
+- **Input limits:** JSON bodies are capped at 1 MB by default and settings and trades at 64 MB, alert changes at 10,000 alerts set and 10,000 removed, script sources at 200,000 characters.
 - **Untrusted code:** Pine scripts compile to closures over a slot frame, which `codegen.ts` then writes out as
   JavaScript through `Function`. A script's values are passed in, never written in: only numbers, and strings that are
   a bare word (letters, digits, `_`), which can't close their quotes, appear in the source. Before any of it runs, a

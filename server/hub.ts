@@ -100,6 +100,13 @@ export class StockHub {
   }
 
   private sync() {
+    // Nothing keeps these up to date any more, and a paper order or an alert would take an old one as the price.
+    const watched = new Set([...this.listeners].flatMap((l) => [...l.watch]));
+    for (const s of this.quotes.keys()) {
+      if (!watched.has(s)) {
+        this.quotes.delete(s);
+      }
+    }
     const { wanted, streamed } = allocate(this.listeners, this.config.streamLimit);
     this.target = streamed;
     if (wanted.length === 0) {
