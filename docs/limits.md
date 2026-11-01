@@ -2,7 +2,7 @@
 
 tickr sets no caps of its own on watchlists, indicators, indicator panes, drawings, alerts or loaded history. The limits
 below come from the free data sources it uses, from the device, or from a deliberate engineering trade-off; each says why.
-Checked against the live sources on 2026-10-23.
+Checked against the live sources on 2026-10-23; Alpaca's corporate actions, bars and closing prints again on 2026-11-01.
 
 ## How far back charts go
 
@@ -33,7 +33,7 @@ daily bars. Set an indicator's **Timeframe** to 1 day to see daily averages on a
 | | Limit | Why |
 |---|---|---|
 | US stocks | 30 symbols stream live; the rest refresh every 2 seconds (slower past 400 symbols) | The free plan allows 30 streamed symbols on one connection. The symbols on open charts get the streams first, then watchlists; the rest share snapshot polls of 200 symbols each. `ALPACA_STREAM_LIMIT` raises it on a paid plan. |
-| US stock prices and volume | IEX only during the session; the full market (SIP) 15 minutes late | Real-time consolidated data costs $99 a month. IEX trades a few percent of US volume, so volume bars are much lower than TradingView's; prices match closely. |
+| US stock prices and volume | IEX only during the session; the full market (SIP) 15 minutes late | Real-time consolidated data costs $99 a month. IEX trades a few percent of US volume, so volume bars are much lower than TradingView's; prices match closely. IEX never sees the official close, so a day's bar is replaced from the full market 16 minutes after each close (AAPL on 2026-10-30: 344.77 and 1.9M volume before, 344.63 and 68M after). |
 | Pre-market, after-hours, overnight | IEX live, with the full market's trades 15 minutes late; overnight (8 pm–4 am) 15 minutes late | Free plan: overnight trading happens on Blue Ocean, which it sees only delayed. |
 | Crypto | No practical limit | Binance allows 1,024 streams per connection, and tickr opens more connections as needed. |
 | Indices, commodities, forex | 1,000 subscriptions | Hyperliquid's limit per IP; the server holds one upstream connection for every tab and for alerts. |
@@ -53,7 +53,7 @@ than fail. They're the reason some things load in the background:
   and many cloud providers (HTTP 451); spot pairs then come from OKX, which blocks the US too.
 - **OKX (Binance's backup):** spot pairs only, 300 bars a request for recent history and 100 for older, so deep
   history loads more slowly; no 8-hour or 3-day bars. Its bars are shown but not cached.
-- **FRED, Cboe, ECB:** no key; series are cached for an hour and served stale while the source is down.
+- **FRED, Cboe, ECB:** no key; series are cached for an hour and served stale while the source is down. A chart with a perp keeps the perp's bars and marks where they begin.
 
 ## Features
 
@@ -62,7 +62,7 @@ than fail. They're the reason some things load in the background:
   data for them (US stocks, Binance, the indices and macro series); others, such as London or Tokyo stocks, give na.
   Shorter timeframes load up to 20 pages of bars. Alerts on a script that reads other series load the last
   1,000 bars of each.
-- **Alerts:** no limit on how many. The log keeps the last 100 firings. Notifications with the browser closed need
+- **Alerts:** no limit on how many. The log keeps the last 100 firings, and a notification shows each firing still in it. After downtime, indicator and watchlist alerts check the bars they missed and fire once, for the newest hit: watchlist alerts look back up to 200 bars, indicator alerts over the 1,000 they load. Price alerts compare the last price saved with the first one after. Notifications with the browser closed need
   the server running and a secure (HTTPS) address; on an iPhone, tickr must also be added to the Home Screen, as iOS
   only allows web push for installed apps.
 - **Renko and range bars:** a fixed box that would build more than 50,000 bars is passed over for the automatic one, since every box a price moves through is a bar and that many wouldn't fit in memory on a phone.

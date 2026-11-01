@@ -142,7 +142,7 @@ destroy it.
 
 **Upstream failures.**
 - **Alpaca stream:** exponential backoff, capped at 60 s. Symbols past the plan's stream limit are polled.
-- **FRED:** cached series are served stale while FRED is down.
+- **FRED:** cached series are served stale while FRED is down. If there's no copy, a symbol with a perp keeps its bars and `sourceChange` marks where they begin; only a series with nothing else fails the load.
 - **Hyperliquid:** history requests are paced to its weight budget.
 - **Browser streams** (Binance, the server's SSE): back off and resubscribe on their own. A Binance connection quiet for
   30 s is asked for its subscriptions and replaced if it doesn't answer within 10 s, since a socket whose network path
@@ -272,7 +272,7 @@ Enforced by measurement; a change that breaks one isn't done.
 - **Loading many symbols:** one request, with upstream pages fetched in parallel. Measured: the portfolio chart's daily
   bars for 37 stocks went from 3.7 s (a request per stock, ~110 Alpaca calls) to ~0.4 s (one request, 5 parallel
   calls), and reopening paints the last chart from `localStorage` at once.
-- **Startup JS:** about 147 KB gzipped; `npm run size` fails past 150 KB. The Pine engine, drawing tools, heatmap and panels
+- **Startup JS:** about 148 KB gzipped; `npm run size` fails past 150 KB. The Pine engine, drawing tools, heatmap and panels
   are separate chunks.
 
 ## Known limitations and risks
@@ -402,6 +402,7 @@ size, and optionally the market hours of what a 24/7 perpetual stands in for. Fr
 - **`rules.ts`:** the conditions alerts and the screener evaluate on indicator outputs.
 
 **Testing indicators.**
+- `pane.test.ts` runs the real pane on the fake browser, through races, failures, history and live bars. `portfolioPanel.test.ts` runs the real panel in jsdom through its form and buttons. Other panels and `main.ts` have no tests.
 - `kernels.test.ts` and `math.test.ts` check hand-computed values.
 - `runner.test.ts` checks, for every indicator, that streaming bar by bar with previews equals one full recompute.
 - `reference.test.ts` compares every built-in with fixtures that `scripts/reference/generate.py` computes from TA-Lib,
@@ -431,8 +432,12 @@ reports series keys (`"5"`, `"AMEX:SPY|"`, `"BINANCE:ETHUSDT|D"`) through `Study
 the symbol (`data/pineSymbol.ts`), fetches its history back to the chart's first bar plus a page of warm-up, streams it
 live, and hands it back through `ComputeContext.intrabars` (into the worker as transferred buffers). A chart bar reads
 the other symbol's latest bar to have closed by its own close, so history doesn't repaint; lookahead and
-`barmerge.gaps_on` behave as on TradingView. Daily and longer bars are matched by UTC day, so a stock's day lines up with
+`barmerge.gaps_on` behave as on TradingView. On the chart's own symbol a day's end isn't known until the next session starts, so `gaps_on` gives its value on that first bar, without repainting. Daily and longer bars are matched by UTC day, so a stock's day lines up with
 a coin's. The alert service does the same with the last 1,000 bars of each series.
+
+**Time frames in a script.** `time(tf)` is when the frame's first chart bar opened, as only the bars show when a market's sessions begin. Frames inside a day count from the session's open, so an hour on stocks runs 9:30 to 10:30, and `timeframe.change` agrees. `time_close(tf)` takes the calendar end less how far short of it the last frame ended, so it needs one finished frame to learn the close.
+
+**Series lengths.** A length can change on any bar. `rolling` and `catchesUp` (`ta.ts`) rebuild the kernel from the inputs of the last 2n bars, for a closed bar only, so a preview changes nothing and a live value equals a reload. That keeps one array per call site. An explicit `ta.vwap` anchor replaces the daily reset.
 
 **Libraries.** A library is a script the user saved whose declaration is `library("Name")`. `ScriptLibrary`
 (`src/scripts.ts`) appends the sources of the libraries a script imports to that script's source. The bundled
@@ -537,6 +542,8 @@ asks for a fresh download instead. Publishing goes through a draft, so a release
   saves carry only what changed in it. Larger entries and ones that aren't JSON go to the last writer. With auto-save off (per device, `tickr-autosave`),
   changes wait for Save or Ctrl+S: a sync then sends nothing, takes only entries not changed here, and keeps the
   server's fingerprint for the unsent ones so they still count as changed.
+
+#Alpaca: multi-symbol bars come in pages well below `limit`, so `listings` follows `next_page_token`; `actionsMany` asks for many tickers at once and keeps each one's answer for a day. The stock hub forgets quotes nothing watches, so an old price can't reach a paper order or an alert.
 
 #Watchlist and study alerts remember the last closed bar they checked (`*-seen.json`). After downtime or a dropped connection they check the bars they missed and fire once, for the newest hit; a paused alert starts afresh. Web Push messages carry no text, so `public/sw.js` reads `/api/alerts/log` and shows everything new since the last push, keeping the list in Cache Storage.
 
