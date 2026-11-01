@@ -1,4 +1,4 @@
-import { newYorkDayStart } from './data/sessions';
+import { newYorkDay, newYorkDayStart } from './data/sessions';
 import type { Candle } from './data/types';
 import type { TradeMark } from './chart/Chart';
 import type { Split } from './data/types';
@@ -105,7 +105,7 @@ const DUST = 1e-9;
 function replay(trades: Trade[]) {
   const lots = new Map<string, Lot[]>();
   const realised = new Map<string, number>();
-  let short: Trade | null = null;
+  const short: Trade[] = [];
   for (const t of [...trades].sort(inOrder)) {
     let open = lots.get(t.symbol);
     if (!open) {
@@ -132,7 +132,7 @@ function replay(trades: Trade[]) {
     }
     realised.set(t.id, sold * t.price - cost);
     if (left > DUST) {
-      short ??= t;
+      short.push(t);
     }
   }
   const holdings: Holding[] = [];
@@ -148,8 +148,8 @@ function replay(trades: Trade[]) {
 
 export const holdingsOf = (trades: Trade[]): Holding[] => replay(trades).holdings;
 
-// The first sale of more than was held then, if any.
-export const ledgerProblem = (trades: Trade[]) => replay(trades).short;
+// Every sale of more than was held then.
+export const ledgerProblems = (trades: Trade[]) => replay(trades).short;
 
 export const realisedOf = (trades: Trade[]) => replay(trades).realised;
 
@@ -179,8 +179,12 @@ export function tradeMarks(trades: Trade[], symbol: string, shares = trades): Tr
 // total cost. What was recorded stays as it was.
 export function inTodaysShares(trades: Trade[], splits: Splits): Trade[] {
   return trades.map((t) => {
-    const day = new Date(t.time).toISOString().slice(0, 10);
-    const ratio = (splits.get(t.symbol) ?? []).reduce((n, s) => (day < s.date ? n * s.ratio : n), 1);
+    const dates = splits.get(t.symbol);
+    if (!dates?.length) {
+      return t;
+    }
+    const day = newYorkDay(t.time);
+    const ratio = dates.reduce((n, s) => (day < Date.parse(s.date) / DAY ? n * s.ratio : n), 1);
     return ratio === 1 ? t : { ...t, qty: t.qty * ratio, price: t.price / ratio };
   });
 }

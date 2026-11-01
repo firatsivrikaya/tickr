@@ -8,7 +8,7 @@ import {
   changeSince,
   closeBefore,
   holdingsOf,
-  ledgerProblem,
+  ledgerProblems,
   newTradeId,
   feesOf,
   lotsOf,
@@ -861,23 +861,21 @@ export class PortfolioPanel {
     if (broken) {
       return `That would leave your sale of ${qtyText(broken.qty)} on ${dayHeading(broken.time)} short of shares.`;
     }
+    const others = this.opts.trades().filter((t) => t.id !== this.editing?.id);
     if (this.side === 'sell') {
       // Against the oldest shares held then, as the sale will be booked.
-      const others = this.opts.trades().filter((t) => t.id !== this.editing?.id);
       const gain = realisedOf(this.opts.shares([...others, { id: '', symbol, side: 'sell', ...trade }])).get('') ?? 0;
       return `Proceeds ${money(trade.qty * trade.price - (trade.fee ?? 0))} · ${signedMoney(gain)} realised`;
     }
-    const after = holdingsOf([
-      ...(held ? [{ id: 'held', symbol, side: 'buy' as const, qty: held.qty, price: held.cost, time: 0 }] : []),
-      { id: 'new', symbol, side: 'buy', qty: trade.qty, price: trade.price, time: 1, ...(trade.fee ? { fee: trade.fee } : {}) },
-    ])[0];
+    const added: Trade = { id: 'new', symbol, side: 'buy', ...trade };
+    const after = holdingsOf(this.opts.shares([...others, added])).find((h) => h.symbol === symbol)!;
     return `Cost ${money(trade.qty * trade.price + (trade.fee ?? 0))} · then ${qtyText(after.qty)} @ ${price(after.cost)}`;
   }
 
   // The sale this change would leave short. One already short stays editable, so a ledger can be put right.
   private breaks(before: Trade[], after: Trade[]) {
-    const broken = ledgerProblem(this.opts.shares(after));
-    return broken && broken.id !== ledgerProblem(this.opts.shares(before))?.id ? broken : null;
+    const already = new Set(ledgerProblems(this.opts.shares(before)).map((t) => t.id));
+    return ledgerProblems(this.opts.shares(after)).find((t) => !already.has(t.id)) ?? null;
   }
 
   private record() {

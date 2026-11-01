@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Candle } from './data/types';
-import { changeSince, closeBefore, feesOf, heldBefore, history, holdingsOf, inTodaysShares, ledgerProblem, loadTrades, lotsOf, putTrade, rangeResult, realisedOf, removeTrade, tradeMarks, valuate, type HistoryPoint, type Trade } from './portfolio';
+import { changeSince, closeBefore, feesOf, heldBefore, history, holdingsOf, inTodaysShares, ledgerProblems, loadTrades, lotsOf, putTrade, rangeResult, realisedOf, removeTrade, tradeMarks, valuate, type HistoryPoint, type Trade } from './portfolio';
 
 const DAY = 86_400_000;
 const D0 = Date.UTC(2026, 9, 1);
@@ -184,6 +184,12 @@ describe('portfolio', () => {
       expect(holdingsOf(inTodaysShares([buy('a', 10, 1000, '2020-01-02')], fourForOne))).toEqual([{ symbol: 'NASDAQ:AAPL', qty: 40, cost: 250 }]);
     });
 
+    it('dates a trade by New York’s day, so one logged that evening stays before the split', () => {
+      const evening = Date.parse('2020-08-31T02:00:00Z');
+      const [t] = inTodaysShares([{ ...buy('a', 1, 200, '2020-08-30'), time: evening }], fourForOne);
+      expect(t.qty).toBe(4);
+    });
+
     it('leaves trades on or after the split, and other symbols, as recorded', () => {
       const trades = [buy('a', 1, 200, '2020-08-31'), buy('b', 1, 200, '2021-01-04'), { ...buy('c', 1, 200, '2020-01-02'), symbol: 'NASDAQ:MSFT' }];
       expect(inTodaysShares(trades, fourForOne)).toEqual(trades);
@@ -218,30 +224,36 @@ describe('portfolio', () => {
   });
 
   describe('ledger checks', () => {
+    it('finds every sale left short, not just the first', () => {
+      const noon = (date: string) => new Date(`${date}T12:00:00`).getTime();
+      const sold = (id: string, qty: number, date: string): Trade => ({ id, symbol: 'NASDAQ:AAA', side: 'sell', qty, price: 100, time: noon(date) });
+      expect(ledgerProblems([sold('one', 1, '2026-01-05'), sold('two', 1, '2026-02-05')]).map((t) => t.id)).toEqual(['one', 'two']);
+    });
+
     const noon = (date: string) => new Date(`${date}T12:00:00`).getTime();
     const buy = (id: string, qty: number, date: string, time = noon(date)): Trade => ({ id, symbol: 'NASDAQ:AAPL', side: 'buy', qty, price: 100, time });
     const sell = (id: string, qty: number, date: string, time = noon(date)): Trade => ({ ...buy(id, qty, date, time), side: 'sell', price: 150 });
 
     it('finds no problem in a ledger that holds together', () => {
-      expect(ledgerProblem([buy('b', 10, '2026-01-05'), sell('s', 10, '2026-02-05')])).toBeNull();
+      expect(ledgerProblems([buy('b', 10, '2026-01-05'), sell('s', 10, '2026-02-05')])).toEqual([]);
     });
 
     it('finds the sale left short when its purchase moves after it, is cut or goes', () => {
       const sold = sell('s', 10, '2026-02-05');
-      expect(ledgerProblem([buy('b', 10, '2026-02-10'), sold])?.id).toBe('s');
-      expect(ledgerProblem([buy('b', 4, '2026-01-05'), sold])?.id).toBe('s');
-      expect(ledgerProblem([sold])?.id).toBe('s');
+      expect(ledgerProblems([buy('b', 10, '2026-02-10'), sold])[0]?.id).toBe('s');
+      expect(ledgerProblems([buy('b', 4, '2026-01-05'), sold])[0]?.id).toBe('s');
+      expect(ledgerProblems([sold])[0]?.id).toBe('s');
     });
 
     it('finds a later sale left short by a sale dated before it', () => {
       const trades = [buy('b', 10, '2026-01-05'), sell('early', 5, '2026-02-01'), sell('late', 10, '2026-03-01')];
-      expect(ledgerProblem(trades)?.id).toBe('late');
+      expect(ledgerProblems(trades)[0]?.id).toBe('late');
     });
 
     it('counts a purchase on the day of a sale, whatever time each was logged at', () => {
       const bought = buy('b', 10, '2026-01-05', new Date('2026-01-05T15:00:00').getTime());
       const sold = sell('s', 10, '2026-01-05');
-      expect(ledgerProblem([bought, sold])).toBeNull();
+      expect(ledgerProblems([bought, sold])).toEqual([]);
       expect(heldBefore([bought], 'NASDAQ:AAPL', sold.time)).toBe(10);
       expect(realisedOf([bought, sold]).get('s')).toBe(500);
     });
