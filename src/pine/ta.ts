@@ -50,26 +50,42 @@ function keyed<K>(s: Keyed<K>, key: string, make: () => K): K {
 interface Rolling extends Keyed<Kernel> {
   past?: number[];
   bar?: number;
+  n?: number;
+  x?: number;
+  v?: number;
+}
+
+function replayed(past: number[], end: number, n: number, make: (n: number) => Kernel) {
+  const k = make(n);
+  for (let i = Math.max(0, end - 2 * n); i < end; i++) {
+    k.step(past[i], true);
+  }
+  return k;
 }
 
 // A series length can change on any bar, and the answer is still about the last n bars, so a kernel for a new length
-// is brought up to date from what the source has been. A loop calling this more than once a bar stays on one bar.
+// is brought up to date from what the source has been, and only a closed bar keeps it, since a preview changes nothing.
+// A loop calling this more than once a bar stays on one bar.
 export function rolling(s: Rolling, n: number, x: number, rt: Runtime, make: (n: number) => Kernel) {
   const past = (s.past ??= []);
   const again = s.bar === rt.barIndex;
-  if (s.key !== String(n) || (rt.commit && again)) {
+  const end = again ? past.length - 1 : past.length;
+  if (again && rt.commit && s.n === n && Object.is(s.x, x)) {
+    return s.v!;
+  }
+  if (!rt.commit) {
+    return (s.key === String(n) ? s.k! : replayed(past, end, n, make)).step(x, false);
+  }
+  if (s.key !== String(n) || again) {
     s.key = String(n);
-    s.k = make(n);
-    const end = again ? past.length - 1 : past.length;
-    for (let i = Math.max(0, end - 2 * n); i < end; i++) {
-      s.k.step(past[i], true);
-    }
+    s.k = replayed(past, end, n, make);
   }
-  const v = s.k!.step(x, rt.commit);
-  if (rt.commit) {
-    past[again ? past.length - 1 : past.length] = x;
-    s.bar = rt.barIndex;
-  }
+  const v = s.k!.step(x, true);
+  past[again ? past.length - 1 : past.length] = x;
+  s.bar = rt.barIndex;
+  s.n = n;
+  s.x = x;
+  s.v = v;
   return v;
 }
 

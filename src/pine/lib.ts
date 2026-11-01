@@ -532,11 +532,13 @@ const datePart = (f: (d: Date) => number) =>
 
 // The bar's time, or na when a session is given and the bar opens outside it, or before the first bar. Bars back count
 // in chart bars of equal length, which is exact around the clock and, at a market's overnight gap, still lands outside
-// the session as the real previous bar does. A timeframe longer than the chart's gives that bar's time instead.
+// the session as the real previous bar does. A timeframe longer than the chart's gives that bar's time instead: when
+// its first chart bar opened, since only the bars show when a market's sessions begin.
 const sessionTime = (end: boolean) =>
-  fn(
+  site(
     ['timeframe', 'session', 'timezone', 'bars_back', 'timeframe_bars_back'],
-    (a, rt) => {
+    () => ({ opens: new Map<number, number>() }),
+    (a, rt, s) => {
       const back = a[3] === undefined || isNa(a[3]) ? 0 : Math.trunc(num(a[3]));
       if (back > rt.barIndex) {
         return NA;
@@ -548,7 +550,14 @@ const sessionTime = (end: boolean) =>
       }
       const frame = typeof a[0] === 'string' && a[0] !== '' ? parseTimeframe(a[0]) : null;
       if (frame && frame.ms > rt.ctx.intervalMs) {
-        return bucketStart(frame, bucketOf(frame, time, rt.ctx) + (end ? 1 : 0));
+        const bucket = bucketOf(frame, time, rt.ctx);
+        if (end) {
+          return bucketStart(frame, bucket + 1);
+        }
+        if (rt.commit && !s.opens.has(bucket)) {
+          s.opens.set(bucket, time);
+        }
+        return s.opens.get(bucket) ?? time;
       }
       return time + (end ? rt.ctx.intervalMs : 0);
     },

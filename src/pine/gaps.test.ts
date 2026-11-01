@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { randomCandles, series } from './testkit';
+import { expectStreamingMatches, randomCandles, script, series } from './testkit';
 
 const HOUR = 3_600_000;
 const hourly = (n: number) => randomCandles(n, 3).map((c, i) => ({ ...c, time: Date.UTC(2026, 0, 5) + i * HOUR }));
@@ -61,6 +61,24 @@ describe('timeframes', () => {
 
   it('timeframe.change with no timeframe fires on every chart bar', () => {
     expect(fires(plot('plot(timeframe.change("") ? 1 : 0)', 6))).toEqual([0, 1, 2, 3, 4, 5]);
+  });
+
+  it('time() gives when the day’s first bar opened, not midnight in UTC', () => {
+    const session = randomCandles(14, 3).map((c, i) => ({ ...c, time: Date.UTC(2026, 0, 5, 14, 30) + (i % 7) * HOUR + Math.floor(i / 7) * 24 * HOUR }));
+    const [values] = series('//@version=5\nindicator("t")\nplot(time("D"))', session);
+    expect(values[3]).toBe(session[0].time);
+    expect(values[10]).toBe(session[7].time);
+  });
+
+  it('keeps a live value on a series length equal to a reload, when a preview changes the length', () => {
+    const def = script('//@version=5\nindicator("t")\nn = close >= open ? 10 : 9\nplot(ta.rsi(close, n))').def('t');
+    expectStreamingMatches(def, randomCandles(300, 3));
+  });
+
+  it('gives the same answer when a loop asks twice on a bar', () => {
+    const once = plot('plot(ta.rsi(close, 14))', 300);
+    const twice = plot('v = 0.0\nfor i = 0 to 1\n    v := ta.rsi(close, 14)\nplot(v)', 300);
+    expect(twice).toEqual(once);
   });
 
   it('time() gives the bar of the timeframe it was asked for', () => {
