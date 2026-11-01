@@ -13,6 +13,8 @@ export interface StudyAlertsOptions {
   resolve?(study: AlertStudy): IndicatorDef | undefined;
   now?: () => number;
   retryMs?: number;
+  // The last closed bar each alert was checked on, so bars that closed while nothing was running can be.
+  seen?: Map<string, number>;
 }
 
 const SEED_BARS = 1000;
@@ -47,12 +49,14 @@ class Stream {
   private readonly study: AlertStudy;
   private readonly feed: BarFeed;
   private readonly opts: StudyAlertsOptions;
+  private readonly seen: Map<string, number>;
 
-  constructor(symbol: string, study: AlertStudy, feed: BarFeed, opts: StudyAlertsOptions) {
+  constructor(symbol: string, study: AlertStudy, feed: BarFeed, opts: StudyAlertsOptions, seen: Map<string, number>) {
     this.symbol = symbol;
     this.study = study;
     this.feed = feed;
     this.opts = opts;
+    this.seen = seen;
   }
 
   setAlerts(alerts: Alert[]) {
@@ -145,6 +149,7 @@ class Stream {
     };
     this.instances.clear();
     const wanted: string[] = [];
+    const missed = new Map<string, { alert: Alert; price: number; value: number }>();
     for (const a of this.alerts) {
       const s = a.study!;
       const key = studyKey(s);
@@ -156,6 +161,16 @@ class Stream {
       for (let i = 0; i < candles.length - 1; i++) {
         inst.prevClosed = inst.closed;
         inst.closed = inst.study.step(candles[i], true).values.slice();
+        for (const alert of this.alerts) {
+          const since = this.seen.get(alert.id);
+          if (since === undefined || candles[i].time <= since || studyKey(alert.study!) !== key) {
+            continue;
+          }
+          const value = this.triggered(alert, inst.prevClosed, inst.closed, candles[i - 1]?.close ?? NaN, candles[i].close);
+          if (value !== null) {
+            missed.set(alert.id, { alert, price: candles[i].close, value });
+          }
+        }
       }
       inst.tip = inst.study.step(candles[candles.length - 1], false).values.slice();
       inst.prevTip = inst.tip;
@@ -173,6 +188,14 @@ class Stream {
       return;
     }
     const n = candles.length;
+    const now = this.opts.now?.() ?? Date.now();
+    for (const alert of this.alerts) {
+      const hit = missed.get(alert.id);
+      if (hit && this.fires(alert, now)) {
+        this.opts.onFire(alert, hit.price, now, hit.value);
+      }
+      this.seen.set(alert.id, candles[n - 2].time);
+    }
     this.close = { prev: candles[n - 3]?.close ?? NaN, now: candles[n - 2].close, tipPrev: candles[n - 1].close, tip: candles[n - 1].close };
     this.forming = candles[n - 1];
     let dropped = false;
@@ -211,6 +234,9 @@ class Stream {
       this.close.prev = this.close.now;
       this.close.now = forming.close;
       this.evaluate(true);
+      for (const alert of this.alerts) {
+        this.seen.set(alert.id, forming.time);
+      }
     }
     this.forming = c;
     for (const inst of this.instances.values()) {
@@ -222,29 +248,37 @@ class Stream {
     this.evaluate(false);
   }
 
+  private fires(alert: Alert, now: number) {
+    if (!alert.active || expired(alert, now)) {
+      return false;
+    }
+    return !(alert.repeat && alert.fired !== undefined && now - alert.fired < REPEAT_COOLDOWN_MS);
+  }
+
+  // The subject's value if the alert triggered between these two looks.
+  private triggered(alert: Alert, prev: number[], cur: number[], pricePrev: number, price: number) {
+    const s = alert.study!;
+    const pick = (values: number[], i: number, close: number) => (i < 0 ? close : (values[i] ?? NaN));
+    const a0 = pick(prev, s.subject, pricePrev);
+    const a1 = pick(cur, s.subject, price);
+    const b0 = s.target < 0 ? (s.value ?? NaN) : pick(prev, s.target, pricePrev);
+    const b1 = s.target < 0 ? (s.value ?? NaN) : pick(cur, s.target, price);
+    return seriesTriggered(alert.condition, a0, b0, a1, b1) ? a1 : null;
+  }
+
   private evaluate(barClosed: boolean) {
     const now = this.opts.now?.() ?? Date.now();
     for (const alert of this.alerts) {
       const s = alert.study!;
-      if (s.onClose !== barClosed || !alert.active || expired(alert, now)) {
-        continue;
-      }
-      if (alert.repeat && alert.fired !== undefined && now - alert.fired < REPEAT_COOLDOWN_MS) {
-        continue;
-      }
       const inst = this.instances.get(studyKey(s));
-      if (!inst) {
+      if (s.onClose !== barClosed || !inst || !this.fires(alert, now)) {
         continue;
       }
       const [prev, cur] = barClosed ? [inst.prevClosed, inst.closed] : [inst.prevTip, inst.tip];
       const [pricePrev, price] = barClosed ? [this.close.prev, this.close.now] : [this.close.tipPrev, this.close.tip];
-      const pick = (values: number[], i: number, close: number) => (i < 0 ? close : (values[i] ?? NaN));
-      const a0 = pick(prev, s.subject, pricePrev);
-      const a1 = pick(cur, s.subject, price);
-      const b0 = s.target < 0 ? (s.value ?? NaN) : pick(prev, s.target, pricePrev);
-      const b1 = s.target < 0 ? (s.value ?? NaN) : pick(cur, s.target, price);
-      if (seriesTriggered(alert.condition, a0, b0, a1, b1)) {
-        this.opts.onFire(alert, price, now, a1);
+      const value = this.triggered(alert, prev, cur, pricePrev, price);
+      if (value !== null) {
+        this.opts.onFire(alert, price, now, value);
       }
     }
   }
@@ -254,10 +288,12 @@ export class StudyAlerts {
   private readonly streams = new Map<string, Stream>();
   private feed: BarFeed;
   private readonly opts: StudyAlertsOptions;
+  private readonly seen: Map<string, number>;
 
   constructor(feed: BarFeed, opts: StudyAlertsOptions) {
     this.feed = feed;
     this.opts = opts;
+    this.seen = opts.seen ?? new Map();
   }
 
   setFeed(feed: BarFeed, alerts: Alert[]) {
@@ -267,6 +303,13 @@ export class StudyAlerts {
   }
 
   setAlerts(alerts: Alert[]) {
+    // A paused alert starts afresh, rather than reporting what happened while it was meant to be quiet.
+    const running = new Set(alerts.filter((a) => a.active).map((a) => a.id));
+    for (const id of this.seen.keys()) {
+      if (!running.has(id)) {
+        this.seen.delete(id);
+      }
+    }
     const groups = new Map<string, Alert[]>();
     for (const a of alerts) {
       if (!a.study || !a.active || !(this.opts.resolve ?? builtIn)(a.study)) {
@@ -285,7 +328,7 @@ export class StudyAlerts {
     for (const [key, group] of groups) {
       let stream = this.streams.get(key);
       if (!stream) {
-        stream = new Stream(group[0].symbol, group[0].study!, this.feed, this.opts);
+        stream = new Stream(group[0].symbol, group[0].study!, this.feed, this.opts, this.seen);
         this.streams.set(key, stream);
       }
       stream.setAlerts(group);

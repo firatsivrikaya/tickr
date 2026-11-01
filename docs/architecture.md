@@ -477,7 +477,7 @@ development, the same API runs inside Vite as a plugin (`vite.config.ts`).
 
 **State.**
 - **On disk:** JSON files under `TICKR_DATA_DIR` (default `data/`, git-ignored): `alerts.json`, `alert-log.json`,
-  `alert-prices.json`, `list-alerts.json`, `settings.json`, `trades.json`, `scripts.json`, `bist.json`, `paper.json`, `notifiers.json`, `push-subscriptions.json`,
+  `alert-prices.json`, `list-alerts.json`, `list-alert-seen.json`, `study-alert-seen.json`, `settings.json`, `trades.json`, `scripts.json`, `bist.json`, `paper.json`, `notifiers.json`, `push-subscriptions.json`,
   `vapid.json`.
 - **Writes:** go through `jsonFile.ts`.
 - **Request sharing:** `cache.ts` shares concurrent requests and briefly remembers the answers.
@@ -537,6 +537,8 @@ asks for a fresh download instead. Publishing goes through a draft, so a release
   saves carry only what changed in it. Larger entries and ones that aren't JSON go to the last writer. With auto-save off (per device, `tickr-autosave`),
   changes wait for Save or Ctrl+S: a sync then sends nothing, takes only entries not changed here, and keeps the
   server's fingerprint for the unsent ones so they still count as changed.
+
+#Watchlist and study alerts remember the last closed bar they checked (`*-seen.json`). After downtime or a dropped connection they check the bars they missed and fire once, for the newest hit; a paused alert starts afresh. Web Push messages carry no text, so `public/sw.js` reads `/api/alerts/log` and shows everything new since the last push, keeping the list in Cache Storage.
 
 #Live day bars on the free feed come from IEX, which never sees the official close and only a fraction of the volume (AAPL on 2026-10-30: 344.77 and 1.9M against 344.63 and 68M). So 16 minutes after each close, once full-market history has caught up, `settleDays` in `aggregate.ts` replaces the bar with the one from history.
 

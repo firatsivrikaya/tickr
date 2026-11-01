@@ -1,20 +1,42 @@
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
 
+const SHOWN = new Request('/alerts-shown');
+const tagOf = (e) => `alert-${e.alertId}-${e.symbol}-${e.time}`;
+
+// A push carries no text and several can arrive as one, so the log says what's new: everything since the last one
+// shown here, kept in a cache as a worker can be stopped between pushes.
+async function newEvents(log) {
+  const cache = await caches.open('tickr-push');
+  const held = await cache.match(SHOWN);
+  const shown = new Set(held ? await held.json().catch(() => []) : []);
+  await cache.put(SHOWN, new Response(JSON.stringify(log.map(tagOf))));
+  return held ? log.filter((e) => !shown.has(tagOf(e))) : log.slice(0, 1);
+}
+
+const show = (e) =>
+  self.registration.showNotification(e.text, {
+    body: e.message || `Price ${Number(e.price).toLocaleString('en-US')}`,
+    tag: tagOf(e),
+    data: { symbol: e.symbol },
+  });
+
 self.addEventListener('push', (event) => {
   event.waitUntil(
     (async () => {
+      const res = await fetch('/api/alerts/log', { cache: 'no-store' }).catch(() => null);
+      const log = res && res.ok ? await res.json().catch(() => null) : null;
+      const events = Array.isArray(log) ? await newEvents(log) : null;
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       if (windows.some((w) => w.visibilityState === 'visible')) {
         return;
       }
-      const res = await fetch('/api/alerts/latest', { cache: 'no-store' }).catch(() => null);
-      const latest = res && res.ok ? await res.json().catch(() => null) : null;
-      await self.registration.showNotification(latest ? latest.text : 'tickr alert', {
-        body: latest ? latest.message || `Price ${Number(latest.price).toLocaleString('en-US')}` : 'An alert fired.',
-        tag: latest ? `alert-${latest.alertId}-${latest.time}` : 'tickr-alert',
-        data: { symbol: latest ? latest.symbol : null },
-      });
+      if (!events) {
+        await self.registration.showNotification('tickr alert', { body: 'An alert fired.', tag: 'tickr-alert', data: { symbol: null } });
+        return;
+      }
+      // A push must show something, so one that finds its alert already shown shows it again in place.
+      await Promise.all((events.length ? [...events].reverse() : log.slice(0, 1)).map(show));
     })(),
   );
 });

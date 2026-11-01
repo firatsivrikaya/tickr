@@ -46,6 +46,8 @@ export class AlertService {
   private readonly alertsFile: JsonFile<Alert[]>;
   private readonly logFile: JsonFile<AlertEvent[]>;
   private readonly pricesFile: JsonFile<Record<string, number>>;
+  private readonly seenFile: JsonFile<Record<string, number>>;
+  private readonly seen: Map<string, number>;
   private pricesTimer: ReturnType<typeof setInterval>;
   private readonly engine: AlertEngine;
   private readonly sources: Partial<Record<Market, PriceSource>> = {};
@@ -77,7 +79,10 @@ export class AlertService {
     this.pricesTimer.unref();
     this.clocks = new TradingClocks(options.sessions ?? (() => null));
     this.scripts = new ScriptStore(options.dataDir);
+    this.seenFile = new JsonFile(join(options.dataDir, 'study-alert-seen.json'));
+    this.seen = new Map(Object.entries(this.seenFile.read({})));
     this.studies = new StudyAlerts(options.bars ?? NO_BARS, {
+      seen: this.seen,
       onFire: (alert, price, now, value) => this.fire(alert, price, now, value),
       resolve: (study) => (study.script ? this.scripts.def(study.script, study.id) : indicatorById(study.id)),
     });
@@ -124,10 +129,6 @@ export class AlertService {
 
   snapshot() {
     return { alerts: this.alerts, log: this.log, values: this.studies.values(this.alerts) };
-  }
-
-  latest() {
-    return this.log[0] ?? null;
   }
 
   change({ set, remove }: AlertChange) {
@@ -184,6 +185,7 @@ export class AlertService {
 
   private savePrices() {
     void this.pricesFile.write(this.engine.seen);
+    void this.seenFile.write(Object.fromEntries(this.seen));
   }
 
   close() {

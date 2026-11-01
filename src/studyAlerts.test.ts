@@ -91,6 +91,40 @@ describe('StudyAlerts', () => {
     expect(fired).toEqual([['a', 15, 15]]);
   });
 
+  it('checks the bars that closed while it wasn’t running, and fires once', async () => {
+    const history = [8, 8, 8, 8, 20, 20, 8, 20, 20, 20].map((close, i) => bar(i, close));
+    const fired: [string, number, number][] = [];
+    const f = fakeFeed(history);
+    const seen = new Map([['a', history[2].time]]);
+    const engine = new StudyAlerts(f.feed, { onFire: (a, price, _now, value) => fired.push([a.id, price, value]), now: () => T0, seen });
+    engine.setAlerts([alert({ repeat: true })]);
+    await vi.waitFor(() => expect(f.feed.subscribeCandles).toHaveBeenCalled());
+    expect(fired).toEqual([['a', 20, 14]]);
+    expect(seen.get('a')).toBe(history[8].time);
+  });
+
+  it('checks nothing from before an alert was first seen, or while it was paused', async () => {
+    const history = [8, 8, 8, 8, 20, 20, 20].map((close, i) => bar(i, close));
+    const { fired } = await setup([alert()], history);
+    expect(fired).toEqual([]);
+    const f = fakeFeed(history);
+    const seen = new Map([['a', history[2].time]]);
+    const paused: string[] = [];
+    const engine = new StudyAlerts(f.feed, { onFire: (a) => paused.push(a.id), now: () => T0, seen });
+    engine.setAlerts([alert({ active: false })]);
+    expect(seen.size).toBe(0);
+  });
+
+  it('catches up on bars closed during a dropped connection', async () => {
+    const history = [8, 8, 8, 8].map((close, i) => bar(i, close));
+    const { state, fired, feed } = await setup([alert()], history);
+    history.push(bar(4, 20), bar(5, 20), bar(6, 20));
+    state('closed');
+    state('open');
+    await vi.waitFor(() => expect(fired).toEqual([['a', 20, 14]]));
+    expect(feed.fetchCandles).toHaveBeenCalledTimes(2);
+  });
+
   it('respects the repeat cooldown and paused alerts', async () => {
     const cooling = alert({ repeat: true, fired: T0 - 1000 }, { onClose: false });
     const { push, fired } = await setup([cooling], [bar(0, 8), bar(1, 8), bar(2, 8)]);

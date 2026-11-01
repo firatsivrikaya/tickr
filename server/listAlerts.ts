@@ -20,6 +20,7 @@ const MAX_STEP = 30 * 60_000;
 // A bar's data takes a moment to settle at its source after it closes.
 const SETTLE_MS = 20_000;
 const FETCHES_AT_ONCE = 4;
+const MAX_MISSED_BARS = 200;
 const TEXT = /^[^\u0000-\u001f]{1,60}$/;
 
 function parseListAlert(raw: unknown): ListAlert {
@@ -86,7 +87,8 @@ export class ListAlertService {
   private readonly bars: () => BarFeed;
   private readonly onEvent: (event: AlertEvent) => void;
   private readonly now: () => number;
-  private readonly seen = new Map<string, number>();
+  private readonly seenFile: JsonFile<Record<string, number>>;
+  private readonly seen: Map<string, number>;
   private readonly due = new Map<string, number>();
   private timer: ReturnType<typeof setInterval> | undefined;
   private run: Promise<void> | null = null;
@@ -95,6 +97,8 @@ export class ListAlertService {
   constructor(dataDir: string, bars: () => BarFeed, onEvent: (event: AlertEvent) => void, now = () => Date.now()) {
     this.file = new JsonFile(join(dataDir, 'list-alerts.json'));
     this.alerts = this.load();
+    this.seenFile = new JsonFile(join(dataDir, 'list-alert-seen.json'));
+    this.seen = new Map(Object.entries(this.seenFile.read({})));
     this.bars = bars;
     this.onEvent = onEvent;
     this.now = now;
@@ -138,6 +142,14 @@ export class ListAlertService {
         this.seen.delete(key);
       }
     }
+    // A paused alert starts afresh, rather than reporting what happened while it was meant to be quiet.
+    for (const a of next) {
+      if (!a.active) {
+        for (const symbol of a.symbols) {
+          this.seen.delete(`${a.id}|${symbol}`);
+        }
+      }
+    }
     for (const id of this.due.keys()) {
       if (!ids.has(id)) {
         this.due.delete(id);
@@ -150,7 +162,7 @@ export class ListAlertService {
   }
 
   flush() {
-    return this.file.write(this.alerts);
+    return Promise.all([this.file.write(this.alerts), this.seenFile.write(Object.fromEntries(this.seen))]);
   }
 
   // A tick asked for while one runs (an alert just edited) runs once more after it; either way the promise settles
@@ -178,6 +190,7 @@ export class ListAlertService {
       const step = Math.min(intervalMs(alert.interval), MAX_STEP);
       this.due.set(alert.id, Math.ceil((now + 1) / step) * step + SETTLE_MS);
       await this.check(alert);
+      void this.seenFile.write(Object.fromEntries(this.seen));
     }
   }
 
@@ -194,7 +207,11 @@ export class ListAlertService {
   private async checkSymbol(alert: ListAlert, symbol: string) {
     const ms = intervalMs(alert.interval);
     const now = this.now();
-    const candles = await this.bars().fetchCandles(symbol, alert.interval, { limit: barsFor([alert.rule]) + 2, regularHours: true });
+    const key = `${alert.id}|${symbol}`;
+    const before = this.seen.get(key);
+    const missed = before === undefined ? 0 : Math.min(MAX_MISSED_BARS, Math.ceil((now - before) / ms));
+    const limit = barsFor([alert.rule]) + 2 + missed;
+    const candles = await this.bars().fetchCandles(symbol, alert.interval, { limit, regularHours: true });
     while (candles.length && !closed(symbol, candles[candles.length - 1], ms, now)) {
       candles.pop();
     }
@@ -202,31 +219,29 @@ export class ListAlertService {
     if (!last || candles.length < 3) {
       return;
     }
-    const key = `${alert.id}|${symbol}`;
-    const before = this.seen.get(key);
     this.seen.set(key, last.time);
     if (before === undefined || before === last.time) {
       return;
     }
     const ctx = ruleContext(ms);
-    const result = evaluateRule(alert.rule, candles, lastOutputs([alert.rule], candles, ctx));
-    if (!result?.pass) {
-      return;
-    }
-    if (!crosses(alert.rule)) {
-      const earlier = candles.slice(0, -1);
-      if (evaluateRule(alert.rule, earlier, lastOutputs([alert.rule], earlier, ctx))?.pass) {
+    const passes = (bars: Candle[]) => !!evaluateRule(alert.rule, bars, lastOutputs([alert.rule], bars, ctx))?.pass;
+    // Newest first: however many bars closed while the server was off, one alert says so.
+    for (let end = candles.length; end >= 3 && candles[end - 1].time > before; end--) {
+      const bars = candles.slice(0, end);
+      if (passes(bars) && (crosses(alert.rule) || !passes(bars.slice(0, -1)))) {
+        const bar = candles[end - 1];
+        const when = end === candles.length ? '' : `, on the bar of ${new Date(bar.time).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+        this.onEvent({
+          alertId: alert.id,
+          symbol,
+          text: `${tickerOf(symbol)} ${describeRule(alert.rule)} · ${intervalLabel(alert.interval)} (${alert.listName})${when}`,
+          price: bar.close,
+          time: now,
+          ...(alert.message ? { message: alert.message } : {}),
+        });
         return;
       }
     }
-    this.onEvent({
-      alertId: alert.id,
-      symbol,
-      text: `${tickerOf(symbol)} ${describeRule(alert.rule)} · ${intervalLabel(alert.interval)} (${alert.listName})`,
-      price: last.close,
-      time: now,
-      ...(alert.message ? { message: alert.message } : {}),
-    });
   }
 }
 

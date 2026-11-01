@@ -83,8 +83,8 @@ export function createAlertsApi(service: AlertService, push: PushService): Handl
         case 'DELETE /api/alerts/log':
           service.clearLog();
           return sendJson(res, 200, { log: [] });
-        case 'GET /api/alerts/latest':
-          return sendJson(res, 200, service.latest());
+        case 'GET /api/alerts/log':
+          return sendJson(res, 200, service.snapshot().log);
         case 'GET /api/alerts/stream': {
           let unsubscribe = () => {};
           const send = openEventStream(req, res, () => unsubscribe());
@@ -120,7 +120,7 @@ export function createAlertsApi(service: AlertService, push: PushService): Handl
       if (script) {
         throw new HttpError(405, 'Method not allowed');
       }
-      const known = ['/api/alerts', '/api/alerts/log', '/api/alerts/latest', '/api/alerts/stream', '/api/push/key', '/api/push/subscription'];
+      const known = ['/api/alerts', '/api/alerts/log', '/api/alerts/stream', '/api/push/key', '/api/push/subscription'];
       throw new HttpError(known.includes(path) ? 405 : 404, known.includes(path) ? 'Method not allowed' : 'Not found');
     } catch (e) {
       return sendError(res, e);
