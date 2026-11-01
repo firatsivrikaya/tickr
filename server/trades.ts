@@ -19,7 +19,7 @@ function readTrades(text: string): Trade[] {
 export class TradeStore {
   private copy: TradeCopy;
   private readonly file: JsonFile<TradeCopy | null>;
-  private readonly listeners = new Set<(version: number) => void>();
+  private readonly listeners = new Set<(copy: TradeCopy) => void>();
 
   constructor(dataDir: string, settings: SettingsStore) {
     this.file = new JsonFile(join(dataDir, 'trades.json'));
@@ -57,12 +57,12 @@ export class TradeStore {
     this.copy = applyTradeChange(this.copy, c);
     await this.file.save(this.copy);
     for (const listener of this.listeners) {
-      listener(this.copy.version);
+      listener(this.copy);
     }
     return this.copy;
   }
 
-  subscribe(listener: (version: number) => void) {
+  subscribe(listener: (copy: TradeCopy) => void) {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }

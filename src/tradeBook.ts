@@ -49,6 +49,10 @@ export class TradeBook {
 
   save(next: Trade[]) {
     const before = new Map(this.trades.map((t) => [t.id, t]));
+    const restored = read<string[]>(RESTORED_KEY);
+    if (restored) {
+      write(RESTORED_KEY, [...new Set([...restored, ...next.map((t) => t.id)])]);
+    }
     this.changeOutbox((outbox) => {
       for (const t of next) {
         if (!same(t, before.get(t.id))) {
@@ -137,7 +141,6 @@ export class TradeBook {
             outbox[id] = null;
           }
         }
-        write(RESTORED_KEY, null);
       }
     });
   }
@@ -147,9 +150,11 @@ export class TradeBook {
     if (!sending.length) {
       return copy;
     }
+    const revive = read<string[]>(RESTORED_KEY) !== null;
     const change: TradeChange = {
       set: sending.flatMap(([, t]) => t ?? []),
       remove: sending.filter(([, t]) => t === null).map(([id]) => id),
+      ...(revive ? { revive } : {}),
     };
     const res = await fetch(API, {
       method: 'POST',
@@ -170,7 +175,11 @@ export class TradeBook {
         }
       }
     });
-    return sent;
+    if (revive) {
+      write(RESTORED_KEY, null);
+    }
+    // The store changed under this round, so what only this device holds still has to be offered to the new one.
+    return sent.store === copy.store ? sent : null;
   }
 
   private take(copy: TradeCopy) {
@@ -205,8 +214,8 @@ export class TradeBook {
     }
     this.listening = true;
     serverStream.wantTrades();
-    serverStream.on('trades', (data: { version: number }) => {
-      if (data.version !== this.version || Object.keys(this.outbox).length) {
+    serverStream.on('trades', (data: { version: number; store: string }) => {
+      if (data.version !== this.version || data.store !== this.store || Object.keys(this.outbox).length) {
         void this.sync();
       }
     });

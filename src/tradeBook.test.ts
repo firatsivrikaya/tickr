@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyTradeChange, parseTradeChange, TRADES_KEY, type Trade, type TradeCopy } from '../shared/trades';
 
-let streamHandler: ((data: { version: number }) => void) | null = null;
+let streamHandler: ((data: { version: number; store: string }) => void) | null = null;
 vi.mock('./data/serverStream', () => ({
-  serverStream: { wantTrades: () => {}, on: (_: string, h: (data: { version: number }) => void) => (streamHandler = h) },
+  serverStream: { wantTrades: () => {}, on: (_: string, h: (data: { version: number; store: string }) => void) => (streamHandler = h) },
 }));
 
 const { TradeBook } = await import('./tradeBook');
@@ -70,7 +70,7 @@ describe('trade book', () => {
   it('takes another device’s change when the stream announces it', async () => {
     const book = await open();
     server = applyTradeChange(server, { set: [trade('elsewhere')], remove: [] });
-    streamHandler!({ version: server.version });
+    streamHandler!({ version: server.version, store: server.store });
     await vi.waitFor(() => expect(ids(book.trades)).toEqual(['elsewhere']));
   });
 
@@ -119,7 +119,7 @@ describe('trade book', () => {
     server = { store: 's', version: 1, trades: [trade('a')] };
     const book = await open();
     server = applyTradeChange(server, { set: [], remove: ['a'] });
-    streamHandler!({ version: server.version });
+    streamHandler!({ version: server.version, store: server.store });
     await vi.waitFor(() => expect(book.trades).toEqual([]));
     expect(server.trades).toEqual([]);
   });
@@ -232,5 +232,61 @@ describe('trade book', () => {
     server = { store: 's', version: 2, trades: [trade('later')] };
     await vi.advanceTimersByTimeAsync(60_000);
     expect(ids(book.trades)).toEqual(['later']);
+  });
+
+  it('doesn\u2019t bring back a trade one device edited while another deleted it', async () => {
+    server = { store: 's', version: 1, trades: [trade('a')] };
+    const editing = await open();
+    status = 'down';
+    await editing.save([trade('a', 2)]);
+    status = 'up';
+    server = applyTradeChange(server, { set: [], remove: ['a'] });
+    await (editing as unknown as { sync(): Promise<unknown> }).sync();
+    expect(ids(server.trades)).toEqual([]);
+    expect(ids(editing.trades)).toEqual([]);
+  });
+
+  it('brings a deleted trade back when a restored backup holds it', async () => {
+    server = { store: 's', version: 2, trades: [], removed: ['a'] };
+    const book = await open();
+    await book.restore([trade('a')]);
+    expect(ids(server.trades)).toEqual(['a']);
+    expect(server.removed).toEqual([]);
+  });
+
+  it('keeps a change made after a restore that is still waiting', async () => {
+    server = { store: 's', version: 1, trades: [trade('old')] };
+    const book = await open();
+    status = 'down';
+    await book.restore([trade('kept')]);
+    await book.save([...book.trades, trade('late')]);
+    status = 'up';
+    await open();
+    expect(ids(server.trades)).toEqual(['kept', 'late']);
+  });
+
+  it('offers what only it holds when the store changes during a round', async () => {
+    server = { store: 'old', version: 1, trades: [trade('held')] };
+    const book = await open();
+    const real = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        server = { store: 'new', version: 0, trades: [] };
+      }
+      return real(url, init);
+    });
+    await book.save([...book.trades, trade('mine')]);
+    vi.stubGlobal('fetch', real);
+    await (book as unknown as { sync(): Promise<unknown> }).sync();
+    expect(ids(server.trades)).toEqual(['held', 'mine']);
+  });
+
+  it('notices a new store with the same version from the stream', async () => {
+    server = { store: 'old', version: 3, trades: [trade('held')] };
+    const book = await open();
+    server = { store: 'new', version: 3, trades: [] };
+    streamHandler?.({ version: 3, store: 'new' });
+    await vi.waitFor(() => expect(ids(server.trades)).toEqual(['held']));
+    expect(ids(book.trades)).toEqual(['held']);
   });
 });

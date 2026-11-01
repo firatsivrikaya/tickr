@@ -136,8 +136,8 @@ export function createApp(options: AppOptions) {
       cleanups.push(paper.subscribe(send));
     }
     if (url.searchParams.get('trades') === '1') {
-      send('trades', { version: trades.current.version });
-      cleanups.push(trades.subscribe((version) => send('trades', { version })));
+      send('trades', { version: trades.current.version, store: trades.current.store });
+      cleanups.push(trades.subscribe(({ version, store }) => send('trades', { version, store })));
     }
     if (url.searchParams.get('settings') === '1') {
       cleanups.push(settings.subscribe((version) => send('settings', { version })));

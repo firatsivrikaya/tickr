@@ -17,11 +17,15 @@ export interface TradeCopy {
   store: string;
   version: number;
   trades: Trade[];
+  // Ids deleted from this store, so a device that hadn't heard can't bring one back by editing or resending it.
+  removed?: string[];
 }
 
 export interface TradeChange {
   set: Trade[];
   remove: string[];
+  // A restored backup, the one thing that brings a deleted trade back.
+  revive?: boolean;
 }
 
 export const TRADES_KEY = 'tickr:portfolio:trades:v1';
@@ -47,16 +51,23 @@ export function parseTradeChange(body: unknown): TradeChange | null {
     Array.isArray(c?.remove) &&
     c.set.every((t) => isTrade(t)) &&
     c.remove.every((id) => typeof id === 'string');
-  return valid ? { set: c.set!, remove: c.remove! } : null;
+  return valid ? { set: c.set!, remove: c.remove!, ...(c.revive === true ? { revive: true } : {}) } : null;
 }
 
 export function applyTradeChange(copy: TradeCopy, change: TradeChange): TradeCopy {
   const trades = new Map(copy.trades.map((t) => [t.id, t]));
+  const removed = new Set(copy.removed);
   for (const id of change.remove) {
     trades.delete(id);
+    removed.add(id);
   }
   for (const t of change.set) {
-    trades.set(t.id, t);
+    if (change.revive) {
+      removed.delete(t.id);
+    }
+    if (!removed.has(t.id)) {
+      trades.set(t.id, t);
+    }
   }
-  return { ...copy, version: copy.version + 1, trades: [...trades.values()] };
+  return { ...copy, version: copy.version + 1, trades: [...trades.values()], removed: [...removed] };
 }
