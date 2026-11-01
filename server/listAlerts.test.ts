@@ -105,6 +105,70 @@ describe('watchlist alerts', () => {
     expect(events).toEqual([]);
   });
 
+  const quiet = (closes: Record<string, number[]>) => {
+    const clock = { now: T0 + 4 * HOUR + 30_000 };
+    const events: AlertEvent[] = [];
+    const service = new ListAlertService(mkdtempSync(join(tmpdir(), 'tickr-list-')), () => feed(closes, clock), (e) => events.push(e), () => clock.now);
+    return { clock, events, service };
+  };
+
+  it('starts afresh on a symbol added back to the list, or a rule edited', async () => {
+    const closes = { 'BINANCE:AAA': [10, 10, 10, 10, 10, 20, 20, 20, 20, 20], 'BINANCE:BBB': [10, 10, 10, 10, 10, 20, 20, 20, 20, 20] };
+    const { clock, events, service } = quiet(closes);
+    const both = alert();
+    service.replace([both]);
+    await service.tick();
+    service.replace([{ ...both, symbols: ['BINANCE:AAA'] }]);
+    service.replace([{ ...both, rule: ruleFor('sma', { length: 2 }, { kind: 'price' }, 'crosses-above', { kind: 'plot', plot: 0 }) }]);
+    clock.now = T0 + 9 * HOUR + 30_000;
+    await service.tick();
+    expect(events).toEqual([]);
+  });
+
+  it('ignores the answer to a check of an alert paused meanwhile', async () => {
+    const closes = { 'BINANCE:AAA': [10, 10, 10, 10, 10, 20, 20, 20, 20, 20] };
+    const clock = { now: T0 + 4 * HOUR + 30_000 };
+    const events: AlertEvent[] = [];
+    const one = alert({ symbols: ['BINANCE:AAA'] });
+    let service: ListAlertService;
+    let pausing = false;
+    const bars = () => ({
+      ...feed(closes, clock),
+      fetchCandles: async (symbol: string) => {
+        if (pausing) {
+          pausing = false;
+          service.replace([{ ...one, active: false }]);
+        }
+        return feed(closes, clock).fetchCandles(symbol);
+      },
+    });
+    service = new ListAlertService(mkdtempSync(join(tmpdir(), 'tickr-list-')), bars as never, (e) => events.push(e), () => clock.now);
+    service.replace([one]);
+    await service.tick();
+    clock.now += 2 * HOUR;
+    pausing = true;
+    await service.tick();
+    clock.now = T0 + 9 * HOUR + 30_000;
+    service.replace([one]);
+    await service.tick();
+    expect(events).toEqual([]);
+  });
+
+  it('never goes back over a bar when a source steps back', async () => {
+    const closes = { 'BINANCE:AAA': [10, 10, 10, 10, 10, 20, 20] };
+    const { clock, events, service } = quiet(closes);
+    service.replace([alert({ symbols: ['BINANCE:AAA'] })]);
+    await service.tick();
+    clock.now = T0 + 6 * HOUR + 30_000;
+    await service.tick();
+    expect(events).toHaveLength(1);
+    clock.now = T0 + 4 * HOUR + 30_000;
+    await service.tick();
+    clock.now = T0 + 6 * HOUR + 30_000;
+    await service.tick();
+    expect(events).toHaveLength(1);
+  });
+
   it('skips paused alerts', async () => {
     const { events, at } = setup({ 'BINANCE:AAA': [10, 10, 10, 9, 9, 12, 13] }, [alert({ active: false, symbols: ['BINANCE:AAA'] })]);
     await at(5);
@@ -136,6 +200,13 @@ describe('watchlist alerts', () => {
 });
 
 describe('closed bars', () => {
+  it('keeps a month open to its last day, however long the month', () => {
+    const jan = { time: Date.parse('2026-01-01T00:00:00Z'), open: 1, high: 1, low: 1, close: 1, volume: 1 };
+    const ms = 30 * 86_400_000;
+    expect(closed('BINANCE:BTCUSDT', jan, ms, Date.parse('2026-01-31T12:00:00Z'), '1M')).toBe(false);
+    expect(closed('BINANCE:BTCUSDT', jan, ms, Date.parse('2026-02-01T00:01:00Z'), '1M')).toBe(true);
+  });
+
   const day = (time: number): Candle => ({ time, open: 1, high: 1, low: 1, close: 1, volume: 1 });
   it('closes a US stock’s day at the 4 pm close and other bars at the end of their period', () => {
     const monday = Date.parse('2026-10-19T04:00:00Z');

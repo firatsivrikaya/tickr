@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import type { AlertEvent } from '../shared/alerts.ts';
 import type { ListAlert } from '../shared/listAlerts.ts';
-import { intervalLabel, intervalMs, isInterval } from '../src/data/intervals.ts';
+import { intervalLabel, intervalMs, intervalUnit, isInterval, type Interval } from '../src/data/intervals.ts';
 import { newYorkDayStart } from '../src/data/sessions.ts';
 import { parseSymbol, tickerOf } from '../src/data/symbols.ts';
 import type { Candle } from '../src/data/types.ts';
@@ -69,11 +69,19 @@ export function parseListAlerts(body: unknown): ListAlert[] {
 }
 
 // A US stock's day closes with the regular session at 4 pm New York time; other bars when their period ends.
-export function closed(symbol: string, bar: Candle, ms: number, now: number) {
+const barEnd = (time: number, interval: Interval, ms: number) => {
+  if (intervalUnit(interval) !== 'M') {
+    return time + ms;
+  }
+  const d = new Date(time);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + Math.round(ms / (30 * DAY)), d.getUTCDate(), d.getUTCHours());
+};
+
+export function closed(symbol: string, bar: Candle, ms: number, now: number, interval: Interval = '1d') {
   if (ms === DAY && parseSymbol(symbol).market === 'us') {
     return now >= newYorkDayStart(bar.time) + 16 * 3_600_000 + SETTLE_MS;
   }
-  return now >= bar.time + ms + SETTLE_MS;
+  return now >= barEnd(bar.time, interval, ms) + SETTLE_MS;
 }
 
 const crosses = (rule: ScreenRule) => rule.op === 'crosses-above' || rule.op === 'crosses-below';
@@ -142,10 +150,13 @@ export class ListAlertService {
         this.seen.delete(key);
       }
     }
-    // A paused alert starts afresh, rather than reporting what happened while it was meant to be quiet.
+    // Paused, edited or newly added to the list: it starts afresh, rather than reporting from before it asked.
+    const was = new Map(this.alerts.map((a) => [a.id, a]));
     for (const a of next) {
-      if (!a.active) {
-        for (const symbol of a.symbols) {
+      const old = was.get(a.id);
+      const edited = !old || JSON.stringify(old.rule) !== JSON.stringify(a.rule) || old.interval !== a.interval;
+      for (const symbol of a.symbols) {
+        if (!a.active || edited || !old.symbols.includes(symbol)) {
           this.seen.delete(`${a.id}|${symbol}`);
         }
       }
@@ -218,15 +229,18 @@ export class ListAlertService {
     const missed = before === undefined ? 0 : Math.min(MAX_MISSED_BARS, Math.ceil((now - before) / ms));
     const limit = barsFor([alert.rule]) + 2 + missed;
     const candles = await this.bars().fetchCandles(symbol, alert.interval, { limit, regularHours: true });
-    while (candles.length && !closed(symbol, candles[candles.length - 1], ms, now)) {
+    while (candles.length && !closed(symbol, candles[candles.length - 1], ms, now, alert.interval)) {
       candles.pop();
     }
     const last = candles[candles.length - 1];
     if (!last || candles.length < 3) {
       return;
     }
+    if (!this.alerts.includes(alert) || (before !== undefined && last.time <= before)) {
+      return;
+    }
     this.seen.set(key, last.time);
-    if (before === undefined || before === last.time) {
+    if (before === undefined) {
       return;
     }
     const ctx = ruleContext(ms);
@@ -237,6 +251,7 @@ export class ListAlertService {
       if (passes(bars) && (crosses(alert.rule) || !passes(bars.slice(0, -1)))) {
         const bar = candles[end - 1];
         const when = end === candles.length ? '' : `, on the bar of ${new Date(bar.time).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+        void this.seenFile.write(Object.fromEntries(this.seen));
         this.onEvent({
           alertId: alert.id,
           symbol,
