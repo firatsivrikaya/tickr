@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Candle } from './data/types';
-import { changeSince, closeBefore, feesOf, heldBefore, history, holdingsOf, inTodaysShares, ledgerProblems, loadTrades, lotsOf, putTrade, rangeResult, realisedOf, removeTrade, tradeMarks, valuate, type HistoryPoint, type Trade } from './portfolio';
+import { changeSince, closeBefore, rangeBase, rangeOpen, feesOf, heldBefore, history, holdingsOf, inTodaysShares, ledgerProblems, loadTrades, lotsOf, putTrade, rangeResult, realisedOf, removeTrade, tradeMarks, valuate, type HistoryPoint, type Trade } from './portfolio';
 
 const DAY = 86_400_000;
 const D0 = Date.UTC(2026, 9, 1);
@@ -151,6 +151,25 @@ describe('portfolio', () => {
 
     it('counts shares held from the start against that close, and newer ones from their price', () => {
       expect(changeSince(lots, 130, D0 + 7 * DAY, 110)).toBe(10 * 20 + 5 * 10);
+    });
+
+    it('makes the week’s change the same figure as the week’s chart', () => {
+      const HOUR = 3_600_000;
+      const now = Date.UTC(2026, 9, 30, 15, 20);
+      const from = now - 7 * DAY;
+      const hourly: Candle[] = [];
+      for (let t = from - 40 * HOUR, i = 0; t <= now; t += HOUR, i++) {
+        const close = 100 + (i % 17);
+        hourly.push({ time: Math.floor(t / HOUR) * HOUR, open: close, high: close, low: close, close, volume: 1 });
+      }
+      const trades: Trade[] = [
+        { id: 'old', symbol: 'X', side: 'buy', qty: 10, price: 90, time: from - 30 * DAY },
+        { id: 'new', symbol: 'X', side: 'buy', qty: 5, price: 104, time: from + 2 * DAY },
+      ];
+      const points = history(trades, new Map([['X', hourly]]), now, HOUR, from - HOUR, new Map([['X', 120]]));
+      const base = rangeBase(hourly, [], from, HOUR)!;
+      const gain = changeSince(lotsOf(trades).get('X')!, 120, rangeOpen(from, HOUR), base);
+      expect(gain).toBeCloseTo(rangeResult(points.filter((p) => p.t >= from - HOUR)).market, 9);
     });
 
     it('takes the close on or before a moment', () => {

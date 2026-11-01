@@ -237,6 +237,17 @@ export function closeBefore(bars: Candle[], time: number) {
   return undefined;
 }
 
+// When the first point a range's chart shows ends, the first at or after one step before `from`: anything dated from
+// here on moved within the range.
+export const rangeOpen = (from: number, step: number) => (Math.ceil((from - step) / step) + 1) * step;
+
+// The price that point takes, as `history` reads it: the last close in its step, from the intraday bars or the daily
+// ones before them.
+export function rangeBase(intraday: Candle[], daily: Candle[], from: number, step: number) {
+  const cut = rangeOpen(from, step) - 1;
+  return closeBefore(intraday, cut) ?? closeBefore(daily, cut);
+}
+
 // Holdings without a price yet count at cost, so totals don't jump while prices arrive.
 export function valuate(
   holdings: Holding[],

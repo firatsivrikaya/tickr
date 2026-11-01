@@ -6,7 +6,8 @@ import {
   heldBefore,
   history,
   changeSince,
-  closeBefore,
+  rangeBase,
+  rangeOpen,
   holdingsOf,
   ledgerProblems,
   newTradeId,
@@ -54,7 +55,7 @@ const WEEK_MS = 7 * 86_400_000;
 const GAIN_VIEWS = [
   { key: 'all', label: 'All', title: 'Gain since you bought' },
   { key: 'day', label: 'Day', title: 'Change over the latest session, or the last 24 hours for crypto' },
-  { key: 'week', label: 'Week', title: 'Change since the close 7 days ago' },
+  { key: 'week', label: 'Week', title: 'Change over the last 7 days' },
   { key: 'qty', label: 'Qty', title: 'How many you hold, at what price' },
 ] as const;
 type GainView = (typeof GAIN_VIEWS)[number]['key'];
@@ -577,7 +578,14 @@ export class PortfolioPanel {
           return !c || now - c.at > INTRADAY_MS;
         })
       : [];
-    if (key === this.historyKey && !stale.length && !staleShort.length) {
+    const week = this.gainView === 'week' && short !== INTRADAY['1W'] ? INTRADAY['1W']! : null;
+    const staleWeek = week
+      ? symbols.filter((s) => {
+          const c = this.intraday.get(`${s}|${week.interval}`);
+          return !c || now - c.at > INTRADAY_MS;
+        })
+      : [];
+    if (key === this.historyKey && !stale.length && !staleShort.length && !staleWeek.length) {
       return;
     }
     this.historyKey = key;
@@ -624,21 +632,28 @@ export class PortfolioPanel {
           this.opts.bars(s, '1d', days).then((bars) => this.closes.set(s, { at: Date.now(), days, bars })),
         ),
       ),
-      ...staleShort.map((s) =>
-        this.request(`${short!.interval}|${s}`, () =>
-          this.opts
-            .bars(s, short!.interval, short!.limit)
-            .then((bars) => this.intraday.set(`${s}|${short!.interval}`, { at: Date.now(), bars }))
-            // A failure is kept as no bars, so it is asked again only once the minute is up.
-            .catch(() => this.intraday.set(`${s}|${short!.interval}`, { at: Date.now(), bars: [] })),
-        ),
-      ),
+      ...staleShort.map((s) => this.loadIntraday(s, short!)),
+      ...staleWeek.map((s) => this.loadIntraday(s, week!)),
     ]);
     if (key !== this.historyKey) {
       return;
     }
     loading.hidden = true;
     draw();
+    if (staleWeek.length) {
+      this.update();
+    }
+  }
+
+  private loadIntraday(symbol: string, { interval, limit }: { interval: string; limit: number }) {
+    const key = `${symbol}|${interval}`;
+    return this.request(`${interval}|${symbol}`, () =>
+      this.opts
+        .bars(symbol, interval, limit)
+        .then((bars) => this.intraday.set(key, { at: Date.now(), bars }))
+        // A failure is kept as no bars, so it is asked again only once the minute is up.
+        .catch(() => this.intraday.set(key, { at: Date.now(), bars: [] })),
+    );
   }
 
   private request(key: string, load: () => Promise<unknown>) {
@@ -664,10 +679,12 @@ export class PortfolioPanel {
     if (this.gainView === 'qty') {
       return null;
     }
-    const start = Date.now() - WEEK_MS;
-    const base = closeBefore(this.closes.get(r.symbol)?.bars ?? [], start);
+    const { interval, step } = INTRADAY['1W']!;
+    const from = Date.now() - WEEK_MS;
+    const hourly = this.intraday.get(`${r.symbol}|${interval}`)?.bars;
+    const base = hourly && rangeBase(hourly, this.closes.get(r.symbol)?.bars ?? [], from, step);
     const lots = lotsOf(shares).get(r.symbol);
-    return base === undefined || !lots ? undefined : changeSince(lots, r.price, start, base);
+    return base === undefined || !lots ? undefined : changeSince(lots, r.price, rangeOpen(from, step), base);
   }
 
   private gainCell(figure: number | null | undefined, r: HoldingValue) {
