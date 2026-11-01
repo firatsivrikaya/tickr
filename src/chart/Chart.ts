@@ -614,11 +614,14 @@ export class Chart {
     if (fixed === null) {
       return priceBars.atrBox(raw);
     }
-    let path = 0;
-    for (let i = 1; i < raw.length; i++) {
-      path += Math.abs(raw[i].close - raw[i - 1].close);
+    let boxes = 0;
+    let at = raw[0]?.close ?? 0;
+    for (const c of raw) {
+      const moved = Math.trunc((c.close - at) / fixed);
+      at += moved * fixed;
+      boxes += Math.abs(moved) + (this.chartType === 'range' ? Math.floor((c.high - c.low) / fixed) : 0);
     }
-    return path / fixed > MAX_BOXES ? priceBars.atrBox(raw) : fixed;
+    return boxes > MAX_BOXES ? priceBars.atrBox(raw) : fixed;
   }
 
   private buildFrom(raw: Candle[], box: number) {

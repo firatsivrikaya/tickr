@@ -63,6 +63,18 @@ describe('Chart', () => {
     expect(chart.boxSize).toBeGreaterThan(1);
   });
 
+  it('keeps a fixed box when moves back and forth make far fewer boxes than their path', () => {
+    const chart = chartOn();
+    chart.setChartType('renko');
+    chart.setRenkoBox(70);
+    const swinging = bars(20_000, 1000).map((c: { close: number }, i: number) => {
+      const close = i % 2 ? 1100 : 1290;
+      return { ...c, open: close, high: close, low: close, close };
+    });
+    chart.setData(swinging, context());
+    expect(chart.boxSize).toBe(70);
+  });
+
   it('keeps a fixed box that suits the prices', () => {
     const chart = chartOn();
     chart.setChartType('renko');
@@ -144,6 +156,8 @@ describe('Chart', () => {
     expect(formatPrice(0.25, stepPrecision(0.25))).toBe('0.25');
     expect(formatPrice(1.025, stepPrecision(0.025))).toBe('1.025');
     expect(stepPrecision(5)).toBe(0);
+    expect(stepPrecision(2e-10)).toBe(10);
+    expect(stepPrecision(0)).toBe(0);
     expect(stepPrecision(100)).toBe(0);
     expect(stepPrecision(0.05)).toBe(2);
   });

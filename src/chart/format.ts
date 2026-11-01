@@ -40,7 +40,7 @@ export function formatPrice(price: number, precision: number) {
 export function stepPrecision(step: number) {
   for (let digits = 0; digits < 10; digits++) {
     const scaled = step * 10 ** digits;
-    if (Math.abs(scaled - Math.round(scaled)) < 1e-9 * Math.max(1, scaled)) {
+    if (Math.abs(scaled - Math.round(scaled)) <= 1e-9 * scaled) {
       return digits;
     }
   }
