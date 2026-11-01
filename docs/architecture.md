@@ -188,7 +188,7 @@ tickr is a **single-user, single-tenant** app. The API has **no authentication**
 - **Updates** of downloaded copies are signed with an Ed25519 key that stays on the releasing machine
   (`~/.config/tickr/release-key.pem`), so control of the GitHub repo alone can't push code to them; file paths in a
   bundle are checked to stay inside its folder.
-- **Supply chain:** no runtime packages. Four dev packages (Vite, Vitest, TypeScript, `@types/node`) touch only the
+- **Supply chain:** no runtime packages. Six dev packages (Vite, Vitest, TypeScript, `@types/node`, and jsdom with `@types/jsdom` for the portfolio panel's tests) touch only the
   build.
 
 ## Key flows
@@ -552,6 +552,7 @@ asks for a fresh download instead. Publishing goes through a draft, so a release
 | Vite | Dev: serves `src/` as native ES modules, strips types per request, hot reload, mounts the API. Build: bundles, minifies, hashes file names, turns each dynamic `import()` into a chunk, builds the module worker (`new Worker(new URL(…), { type: 'module' })`) and inlines `?raw` imports (the bundled `.pine` files) | Type-checking; anything at runtime |
 | Node | Runs `server/` straight from `.ts` with built-in type stripping, so the server has no build step. Hence erasable syntax only (no enums, no parameter properties) and explicit `.ts` imports | — |
 | Vitest | Runs the tests through Vite's transform, against the sources | — |
+| jsdom | A DOM for tests of panels, chosen per file with `// @vitest-environment jsdom`; never in a build | — |
 
 | Command | What it runs |
 |---|---|
