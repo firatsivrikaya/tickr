@@ -295,6 +295,13 @@ describe('trade book', () => {
     expect(ids(book.trades)).toEqual(['after', 'kept']);
   });
 
+  it('doesn\u2019t let a retry of a restore bring back what was deleted since', async () => {
+    const first = applyTradeChange(server, { set: [trade('after')], remove: [], replace: { id: 'r', trades: [trade('kept')] } });
+    const deleted = applyTradeChange(first, { set: [], remove: ['after'] });
+    const retried = applyTradeChange(deleted, { set: [trade('after')], remove: [], replace: { id: 'r', trades: [trade('kept')] } });
+    expect(ids(retried.trades)).toEqual(['kept']);
+  });
+
   it('forgets an empty restore once it lands, so it can\u2019t delete what comes later', async () => {
     const book = await open();
     await book.restore([]);

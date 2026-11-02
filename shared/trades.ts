@@ -76,8 +76,9 @@ export function applyTradeChange(copy: TradeCopy, change: TradeChange): TradeCop
     removed.add(id);
   }
   for (const t of change.set) {
-    // Made after the restore on the device that asked for it, so it isn't one of the changes the restore undid.
-    if (change.replace) {
+    // Sent with the restore by the device that asked for it, so it's newer than what the restore undid. On a retry
+    // it isn't: the store has moved on, and a deletion since then stands.
+    if (replace) {
       removed.delete(t.id);
     }
     if (!removed.has(t.id)) {
