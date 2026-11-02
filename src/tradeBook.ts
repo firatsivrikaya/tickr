@@ -208,7 +208,7 @@ export class TradeBook {
     }
     this.listening = true;
     serverStream.wantTrades();
-    serverStream.on('trades', (data: { version: number; store: string }) => {
+    serverStream.on('ledger', (data: { version: number; store: string }) => {
       if (data.version !== this.version || data.store !== this.store || Object.keys(this.outbox).length) {
         void this.sync();
       }

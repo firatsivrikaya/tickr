@@ -136,8 +136,9 @@ export function createApp(options: AppOptions) {
       cleanups.push(paper.subscribe(send));
     }
     if (url.searchParams.get('trades') === '1') {
-      send('trades', { version: trades.current.version, store: trades.current.store });
-      cleanups.push(trades.subscribe(({ version, store }) => send('trades', { version, store })));
+      // Not 'trades': that's the stock feed's event on this same stream.
+      send('ledger', { version: trades.current.version, store: trades.current.store });
+      cleanups.push(trades.subscribe(({ version, store }) => send('ledger', { version, store })));
     }
     if (url.searchParams.get('settings') === '1') {
       cleanups.push(settings.subscribe((version) => send('settings', { version })));

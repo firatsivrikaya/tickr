@@ -2,8 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyTradeChange, parseTradeChange, TRADES_KEY, type Trade, type TradeCopy } from '../shared/trades';
 
 let streamHandler: ((data: { version: number; store: string }) => void) | null = null;
+let streamEvent = '';
 vi.mock('./data/serverStream', () => ({
-  serverStream: { wantTrades: () => {}, on: (_: string, h: (data: { version: number; store: string }) => void) => (streamHandler = h) },
+  serverStream: {
+    wantTrades: () => {},
+    on: (event: string, h: (data: { version: number; store: string }) => void) => {
+      streamEvent = event;
+      streamHandler = h;
+    },
+  },
 }));
 
 const { TradeBook } = await import('./tradeBook');
@@ -356,5 +363,11 @@ describe('trade book', () => {
     streamHandler?.({ version: 3, store: 'new' });
     await vi.waitFor(() => expect(ids(server.trades)).toEqual(['held']));
     expect(ids(book.trades)).toEqual(['held']);
+  });
+
+  it('listens apart from the stock feed, whose live trades share the stream', async () => {
+    await open();
+    expect(streamEvent).not.toBe('trades');
+    expect(streamEvent).toBe('ledger');
   });
 });
