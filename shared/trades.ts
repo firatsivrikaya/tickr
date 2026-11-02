@@ -19,6 +19,8 @@ export interface TradeCopy {
   trades: Trade[];
   // Ids deleted from this store, so a device that hadn't heard can't bring one back by editing or resending it.
   removed?: string[];
+  // The last restore applied, so a retry after a lost reply doesn't apply it over what came since.
+  restored?: string;
 }
 
 export interface TradeChange {
@@ -26,7 +28,7 @@ export interface TradeChange {
   remove: string[];
   // A restored backup: everything held gives way to this, as one step, before `set` and `remove` apply. It's the one
   // thing that brings a deleted trade back.
-  replace?: Trade[];
+  replace?: { id: string; trades: Trade[] };
 }
 
 export const TRADES_KEY = 'tickr:portfolio:trades:v1';
@@ -52,14 +54,16 @@ export function parseTradeChange(body: unknown): TradeChange | null {
     Array.isArray(c?.remove) &&
     c.set.every((t) => isTrade(t)) &&
     c.remove.every((id) => typeof id === 'string') &&
-    (c.replace === undefined || (Array.isArray(c.replace) && c.replace.every((t) => isTrade(t))));
+    (c.replace === undefined ||
+      (typeof c.replace?.id === 'string' && Array.isArray(c.replace?.trades) && c.replace.trades.every((t) => isTrade(t))));
   return valid ? { set: c.set!, remove: c.remove!, ...(c.replace ? { replace: c.replace } : {}) } : null;
 }
 
 export function applyTradeChange(copy: TradeCopy, change: TradeChange): TradeCopy {
-  const trades = new Map((change.replace ?? copy.trades).map((t) => [t.id, t]));
+  const replace = change.replace?.id === copy.restored ? undefined : change.replace;
+  const trades = new Map((replace?.trades ?? copy.trades).map((t) => [t.id, t]));
   const removed = new Set(copy.removed);
-  if (change.replace) {
+  if (replace) {
     for (const t of copy.trades) {
       removed.add(t.id);
     }
@@ -72,9 +76,14 @@ export function applyTradeChange(copy: TradeCopy, change: TradeChange): TradeCop
     removed.add(id);
   }
   for (const t of change.set) {
+    // Made after the restore on the device that asked for it, so it isn't one of the changes the restore undid.
+    if (change.replace) {
+      removed.delete(t.id);
+    }
     if (!removed.has(t.id)) {
       trades.set(t.id, t);
     }
   }
-  return { ...copy, version: copy.version + 1, trades: [...trades.values()], removed: [...removed] };
+  const restored = change.replace?.id ?? copy.restored;
+  return { ...copy, version: copy.version + 1, trades: [...trades.values()], removed: [...removed], ...(restored ? { restored } : {}) };
 }

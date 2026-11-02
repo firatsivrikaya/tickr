@@ -1,6 +1,6 @@
 import { type Trade, type TradeChange, type TradeCopy } from '../shared/trades';
 import { serverStream } from './data/serverStream';
-import { isOpening, loadTrades, saveTrades } from './portfolio';
+import { isOpening, loadTrades, newTradeId, saveTrades } from './portfolio';
 import { read, write } from './storage';
 
 const API = '/api/trades';
@@ -28,7 +28,7 @@ export class TradeBook {
   private noServer = false;
   private version: number | null = null;
   private store: string | null = read(STORE_KEY);
-  private restoring: Trade[] | null = read(RESTORED_KEY);
+  private restoring: NonNullable<TradeChange['replace']> | null = read(RESTORED_KEY);
 
   constructor(private readonly onChange: () => void) {}
 
@@ -69,8 +69,8 @@ export class TradeBook {
   restore(next: Trade[]) {
     this.outbox = {};
     write(OUTBOX_KEY, this.outbox);
-    this.restoring = next;
-    write(RESTORED_KEY, next);
+    this.restoring = { id: newTradeId(), trades: next };
+    write(RESTORED_KEY, this.restoring);
     this.show(next);
     return this.sync();
   }

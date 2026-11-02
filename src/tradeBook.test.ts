@@ -274,6 +274,27 @@ describe('trade book', () => {
     expect(ids(book.trades)).toEqual(['wanted']);
   });
 
+  it('applies a restore once, when a lost reply makes it go again', async () => {
+    server = { store: 's', version: 1, trades: [trade('old')] };
+    const book = await open();
+    const real = globalThis.fetch;
+    let lose = true;
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      const res = await real(url, init);
+      if (init?.method === 'POST' && lose) {
+        lose = false;
+        throw new TypeError('reply lost');
+      }
+      return res;
+    });
+    await book.restore([trade('kept')]);
+    await book.save([...book.trades, trade('after')]);
+    vi.stubGlobal('fetch', real);
+    await (book as unknown as { sync(): Promise<unknown> }).sync();
+    expect(ids(server.trades)).toEqual(['after', 'kept']);
+    expect(ids(book.trades)).toEqual(['after', 'kept']);
+  });
+
   it('forgets an empty restore once it lands, so it can\u2019t delete what comes later', async () => {
     const book = await open();
     await book.restore([]);
