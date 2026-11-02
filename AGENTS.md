@@ -74,7 +74,7 @@ A rule nothing checks gets broken. When a mistake repeats, add a check here rath
 | Stored and sent data is validated where it comes in | Review; `isAlert`, `isTrade` and `parseListAlert` are the pattern |
 | No needless comments | Review, and the `comment-sicko` agent |
 
-All of it runs in the pre-push hook. To drive the real app, use `.claude/skills/verify-tickr`.
+All of it runs in the pre-push hook. To drive the real app, use `.claude/skills/verify-tickr`. After changing trade sync, run `.claude/skills/verify-trade-sync`.
 
 ## Layout
 
