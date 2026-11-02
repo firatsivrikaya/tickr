@@ -35,10 +35,11 @@ export class RegularSessions {
     return this.sessions.some((s) => t >= s.open && t < s.close);
   }
 
+  // The next time a day's bar can change no more by itself: the regular close, then the end of after-hours trading.
   async closeAfter(t: number, now: number) {
     this.keepUp(now);
     await this.loaded;
-    return this.sessions.find((s) => s.close > t)?.close;
+    return this.sessions.flatMap((s) => [s.close, s.postClose]).find((end) => end > t);
   }
 
   // Extended hours too, for intraday bars. Without a calendar these still run: a day's bar can wait, a live chart can't.
@@ -55,7 +56,8 @@ export class RegularSessions {
 }
 
 // A free feed sees one exchange's trades, and never the official close or the day's real volume, which reach full-market
-// history 15 minutes late. So a day's bar is taken again from history that long after each close.
+// history 15 minutes late. So a day's bar is taken again from history that long after each close, and again after
+// after-hours trading ends: the closing auction can land in history after a late odd lot, and volume keeps counting.
 export function settleDays(calendar: RegularSessions, settle: (live: () => boolean) => Promise<void>, now = () => Date.now()) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;

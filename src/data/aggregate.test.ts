@@ -62,7 +62,7 @@ describe('settleDays', () => {
   const session = { preOpen: close - 16 * 3_600_000, open: close - 6.5 * 3_600_000, close, postClose: close + 4 * 3_600_000 };
   const next = { ...session, close: close + 86_400_000, preOpen: session.preOpen + 86_400_000, open: session.open + 86_400_000, postClose: session.postClose + 86_400_000 };
 
-  it('takes the day from history once full-market history has the close, for each session', async () => {
+  it('takes the day from history after the close and again after after-hours, for each session', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(close - 60_000);
     const settle = vi.fn(async () => {});
@@ -71,11 +71,13 @@ describe('settleDays', () => {
     expect(settle).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(61_000);
     expect(settle).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(86_400_000);
+    await vi.advanceTimersByTimeAsync(4 * 3_600_000);
     expect(settle).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(86_400_000);
+    expect(settle).toHaveBeenCalledTimes(4);
     stop();
     await vi.advanceTimersByTimeAsync(2 * 86_400_000);
-    expect(settle).toHaveBeenCalledTimes(2);
+    expect(settle).toHaveBeenCalledTimes(4);
     vi.useRealTimers();
   });
 
