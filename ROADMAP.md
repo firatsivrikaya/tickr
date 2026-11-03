@@ -12,11 +12,10 @@ The next work, in order. What's finished leaves this list; git keeps the history
 3. **Alert on the portfolio.** Tell me when the day's loss passes an amount, or a holding moves past a percentage. The server already knows prices and trades.
 4. **Benchmark on the portfolio chart.** The same money in the Nasdaq 100 or S&P 500, as a line. Answers whether stock picking is beating the index.
 5. **Health page.** When each alert last checked, Alpaca calls used, last FRED copy, disk writes failed. A server left running alone needs one place to look.
-6. **Startup size.** 148 of 150 KB. Loading `shapes` and `drawingRender` on the first drawing saves about 11 KB.
-7. **Render doesn't fetch.** `portfolioPanel` asks for closes from its redraw, which is why it needs `closesFailed` and `requests`. Load them once, outside render.
-8. **One evaluator.** The browser's alert evaluator now covers only seconds of server downtime, since the server catches up. Run it only with no server at all.
-9. **One socket class.** OKX and Hyperliquid share 52 identical lines, and OKX still has no dead-socket check.
-10. **Delete migrations.** Old settings, portfolio and trade formats, once no install still holds them.
+6. **Render doesn't fetch.** `portfolioPanel` asks for closes from its redraw, which is why it needs `closesFailed` and `requests`. Load them once, outside render.
+7. **One evaluator.** The browser's alert evaluator now covers only seconds of server downtime, since the server catches up. Run it only with no server at all.
+8. **One socket class.** OKX and Hyperliquid share 52 identical lines, and OKX still has no dead-socket check.
+9. **Delete migrations.** Old settings, portfolio and trade formats, once no install still holds them.
 
 ## Parked
 

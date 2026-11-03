@@ -273,8 +273,9 @@ Enforced by measurement; a change that breaks one isn't done.
 - **Loading many symbols:** one request, with upstream pages fetched in parallel. Measured: the portfolio chart's daily
   bars for 37 stocks went from 3.7 s (a request per stock, ~110 Alpaca calls) to ~0.4 s (one request, 5 parallel
   calls), and reopening paints the last chart from `localStorage` at once.
-- **Startup JS:** about 148 KB gzipped; `npm run size` fails past 150 KB. The Pine engine, market heatmap and panels are
-  separate chunks.
+- **Startup JS:** about 138 KB gzipped; `npm run size` fails past 150 KB. The Pine engine, market heatmap, panels and
+  drawing renderer are separate chunks. The drawing renderer loads when a chart gets its first drawing or a drawing tool
+  is picked.
 
 ## Known limitations and risks
 

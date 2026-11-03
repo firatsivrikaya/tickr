@@ -148,13 +148,14 @@ describe('Chart', () => {
     expect(new Set(xs()).size).toBe(count);
   });
 
-  it('drops a half-placed drawing when the symbol changes', () => {
+  it('drops a half-placed drawing when the symbol changes', async () => {
     const added: unknown[] = [];
     const chart = chartOn({ onDrawingAdded: (d: unknown) => added.push(d) });
     chart.setData(bars(100, 90_000), context());
     chart.setDrawings([]);
     flushFrames();
     chart.setTool('trend');
+    await vi.dynamicImportSettled();
     chart.onPointerDown(press(300, 200));
     chart.onPointerUp(press(300, 200));
     expect(chart.draft).not.toBeNull();

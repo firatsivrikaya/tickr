@@ -70,7 +70,7 @@ import { volumeProfile, type VolumeProfile } from '../indicators/profile';
 import { alignCloses, mergeCandle } from './compare';
 import * as priceBars from './priceBars';
 import type { BarBuilder } from './priceBars';
-import * as drawingRender from './drawingRender';
+type DrawingRender = typeof import('./drawingRender');
 import { AnchoredVwap } from './avwap';
 import { pickImage } from './pickImage';
 import * as tpo from './tpo';
@@ -105,6 +105,21 @@ export type ChartType =
   | 'pnf'
   | 'footprint'
   | 'tpo';
+
+let drawingRender: DrawingRender | undefined;
+let drawingRenderLoad: Promise<DrawingRender> | undefined;
+
+// Most charts have no drawings, so their renderer stays out of the startup bundle until one does.
+function loadDrawingRender() {
+  drawingRenderLoad ??= import('./drawingRender').then(
+    (m) => (drawingRender = m),
+    (e: unknown) => {
+      drawingRenderLoad = undefined;
+      throw e;
+    },
+  );
+  return drawingRenderLoad;
+}
 
 const BUILT = new Set<ChartType>(['renko', 'linebreak', 'range', 'kagi', 'pnf']);
 export const BOXED = new Set<ChartType>(['renko', 'range', 'kagi', 'pnf']);
@@ -1529,11 +1544,26 @@ export class Chart {
     this.draftStage = 0;
     this.canvas.style.cursor = this.pointing ? 'default' : 'crosshair';
     this.callbacks.onToolChange?.(tool);
+    if (!this.pointing) {
+      this.needDrawingRender();
+    }
     this.invalidate();
+  }
+
+  private needDrawingRender() {
+    if (!drawingRender) {
+      loadDrawingRender().then(
+        () => this.invalidate(),
+        () => {},
+      );
+    }
   }
 
   setDrawings(drawings: Drawing[]) {
     this.drawings = drawings.map((d) => ({ ...d }));
+    if (this.drawings.length) {
+      this.needDrawingRender();
+    }
     this.selectedId = null;
     this.hoverHit = null;
     this.history.clear();
@@ -1632,7 +1662,7 @@ export class Chart {
 
   editText(id: string) {
     const d = this.drawings.find((x): x is Note => x.id === id && isNote(x));
-    if (!d) {
+    if (!d || !drawingRender) {
       return;
     }
     const b = drawingRender.textBox(this.drawingView(), d);
@@ -1663,6 +1693,9 @@ export class Chart {
 
   private restore(drawings: Drawing[]) {
     this.drawings = drawings;
+    if (drawings.length) {
+      this.needDrawingRender();
+    }
     this.selectedId = null;
     this.hoverHit = null;
     this.emitDrawings();
@@ -2950,7 +2983,7 @@ export class Chart {
 
   private bellAt(view: DrawingView, d: Drawing): [number, number] | null {
     const bell = this.bells.get(d.id);
-    const anchor = bell ? drawingRender.bellAnchor(view, d) : null;
+    const anchor = bell && drawingRender ? drawingRender.bellAnchor(view, d) : null;
     return anchor && bell?.price !== undefined ? [anchor[0], view.y(bell.price) - 12] : anchor;
   }
 
@@ -2967,12 +3000,13 @@ export class Chart {
       if (!bell || !at || at[1] < this.main.top || at[1] > this.main.top + this.main.height) {
         continue;
       }
-      drawingRender.renderBell(this.ctx, at[0], at[1], bell.active ? this.theme.alert : this.theme.textMuted, this.theme.background);
+      drawingRender?.renderBell(this.ctx, at[0], at[1], bell.active ? this.theme.alert : this.theme.textMuted, this.theme.background);
     }
   }
 
   private drawDrawings() {
-    if (!this.drawings.length && !this.transient && !this.draft) {
+    const render = drawingRender;
+    if (!render || (!this.drawings.length && !this.transient && !this.draft)) {
       return;
     }
     const view = this.drawingView();
@@ -2981,13 +3015,13 @@ export class Chart {
         continue;
       }
       const state = d.id === this.selectedId ? 'active' : this.hoverHit?.drawing.id === d.id ? 'hover' : 'normal';
-      drawingRender.renderDrawing(view, d, state);
+      render.renderDrawing(view, d, state);
     }
     if (this.transient) {
-      drawingRender.renderDrawing(view, this.transient, 'normal');
+      render.renderDrawing(view, this.transient, 'normal');
     }
     if (this.draft) {
-      drawingRender.renderDrawing(view, this.draft, 'active');
+      render.renderDrawing(view, this.draft, 'active');
     }
     if (this.showDrawings) {
       this.drawBells(view);
@@ -3537,7 +3571,8 @@ export class Chart {
   }
 
   private hitTest(x: number, y: number): { drawing: Drawing; handle: Handle } | null {
-    if (!this.showDrawings || y >= this.main.top + this.main.height || x >= this.plotW) {
+    const render = drawingRender;
+    if (!render || !this.showDrawings || y >= this.main.top + this.main.height || x >= this.plotW) {
       return null;
     }
     const view = this.drawingView();
@@ -3545,7 +3580,7 @@ export class Chart {
       if (this.drawings[k].hidden) {
         continue;
       }
-      const handle = drawingRender.hitDrawing(view, this.drawings[k], x, y);
+      const handle = render.hitDrawing(view, this.drawings[k], x, y);
       if (handle) {
         return { drawing: this.drawings[k], handle };
       }
@@ -3669,6 +3704,10 @@ export class Chart {
   }
 
   private placeText(x: number, y: number, t: number, p: number) {
+    const render = drawingRender;
+    if (!render) {
+      return;
+    }
     const note =
       this.tool === 'callout'
         ? this.styled<Callout>({
@@ -3682,7 +3721,7 @@ export class Chart {
           })
         : this.styled<TextNote>({ id: newId(), kind: isTextKind(this.tool) ? this.tool : 'text', t, p, text: '' });
     this.setTool(this.pointer);
-    const b = drawingRender.textBox(this.drawingView(), note);
+    const b = render.textBox(this.drawingView(), note);
     const initial = note.kind === 'table' ? 'Header | Header\nCell | Cell' : note.kind === 'icon' ? '⭐' : '';
     void this.editor(note, b, initial).then((text) => {
       if (!text?.trim()) {
@@ -3702,6 +3741,9 @@ export class Chart {
   }
 
   private place(x: number, y: number, transient: boolean) {
+    if (!drawingRender) {
+      return;
+    }
     const { t, p } = this.snap(x, y);
     if (this.draft) {
       this.moveDraft(this.draft, x, y);
@@ -3984,7 +4026,7 @@ export class Chart {
         [draft.t2, draft.p2, draft.t3, draft.p3] = [t, p, t, p];
       }
     } else if (this.draftStage === 2) {
-      draft.offset = drawingRender.channelOffsetAt(this.drawingView(), draft, x, p);
+      draft.offset = drawingRender?.channelOffsetAt(this.drawingView(), draft, x, p) ?? draft.offset;
     } else {
       [draft.t2, draft.p2] = [t, p];
     }
