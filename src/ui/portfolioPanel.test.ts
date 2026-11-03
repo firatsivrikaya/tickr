@@ -171,6 +171,23 @@ describe('recording a trade', () => {
     expect($<HTMLInputElement>('[name=qty]').value).toBe('');
   });
 
+  it('starts the price at the current one when its box is entered, to edit rather than retype', async () => {
+    const { panel, settle, price, type, submit, state, $ } = open([]);
+    panel.update();
+    await settle();
+    await price(AAPL, 271.35);
+    const box = $<HTMLInputElement>('[name=price]');
+    box.focus();
+    expect(box.value).toBe('271.35');
+    type('price', '271.3');
+    box.blur();
+    box.focus();
+    expect(box.value).toBe('271.3');
+    type('qty', '1');
+    submit();
+    expect(state.trades[0]).toMatchObject({ price: 271.3 });
+  });
+
   it('won’t take a quantity that isn’t a number', async () => {
     const { panel, settle, type, note, $ } = open([]);
     panel.update();

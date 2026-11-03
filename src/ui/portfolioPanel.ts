@@ -264,6 +264,12 @@ export class PortfolioPanel {
     symbol.addEventListener('focus', () => symbol.select());
     symbol.addEventListener('keydown', (e) => this.onSymbolKey(e));
     symbol.addEventListener('blur', () => setTimeout(() => this.closeSuggestions(true), 150));
+    const priceField = this.field('price');
+    priceField.addEventListener('focus', () => {
+      if (priceField.value === '') {
+        priceField.value = priceField.placeholder;
+      }
+    });
     root.addEventListener('click', (e) => this.onClick(e));
     this.dragToReorder(root.querySelector<HTMLUListElement>('[data-list=holdings]')!);
     new ResizeObserver(() => this.chart.draw()).observe(root.querySelector('.pf-canvas')!);
