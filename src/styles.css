@@ -1827,6 +1827,8 @@ body.resizing-sidebar {
   height: 150px;
   cursor: crosshair;
   touch-action: pan-y;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .pf-canvas.panning {
