@@ -342,6 +342,22 @@ describe('the gain view', () => {
     expect(again.$('[data-act=gain-view]').textContent).toContain('Qty');
   });
 
+  it('asks for the week’s hourly prices of what is held, not of everything once traded', async () => {
+    const asked: string[] = [];
+    const bars = async (symbol: string, interval: string) => {
+      asked.push(`${symbol} ${interval}`);
+      return [];
+    };
+    const { panel, settle, $ } = open([buy('a', AAPL, 10, 100, 30), buy('b', NVDA, 1, 100, 30), sell('c', NVDA, 1, 110, 20)], { bars });
+    panel.update();
+    await settle();
+    while (!$('[data-act=gain-view]').textContent!.includes('Week')) {
+      $('[data-act=gain-view]').click();
+      await settle();
+    }
+    expect(asked.filter((a) => a.endsWith(' 1h'))).toEqual([`${AAPL} 1h`]);
+  });
+
   it('shows the week’s change from the same hourly prices as the 1W chart', async () => {
     localStorage.setItem('tickr:portfolio:gain-view', '"week"');
     const bars = async (_s: string, interval: string) => (interval === '1h' ? hourly(NOW, (i) => (i > 168 ? 100 : 110)) : []);

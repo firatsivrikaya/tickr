@@ -667,7 +667,7 @@ export class PortfolioPanel {
       : [];
     const week = this.gainView === 'week' && short !== INTRADAY['1W'] ? INTRADAY['1W']! : null;
     const staleWeek = week
-      ? symbols.filter((s) => {
+      ? holdingsOf(this.opts.shares(trades)).map((h) => h.symbol).filter((s) => {
           const c = this.intraday.get(`${s}|${week.interval}`);
           return !c || now - c.at > INTRADAY_MS;
         })
