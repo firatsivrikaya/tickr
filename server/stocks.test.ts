@@ -254,21 +254,39 @@ describe('a chart\u2019s bars', () => {
 });
 
 describe('batched bars across many pages', () => {
-  it('follows the pages until every stock is in, however many that takes', async () => {
-    const tickers = Array.from({ length: 14 }, (_, i) => `S${String.fromCharCode(65 + i)}`);
-    let page = 0;
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+  // As Alpaca pages intraday bars: a page per stock, each waiting on the one before it.
+  const pagedByStock = (inFlight = { now: 0, most: 0 }) =>
+    vi.fn(async (url: string) => {
       const u = new URL(url);
       if (u.searchParams.get('feed') === 'iex') {
         return new Response(JSON.stringify({ bars: {} }));
       }
-      const t = tickers[page++];
+      inFlight.most = Math.max(inFlight.most, ++inFlight.now);
+      await new Promise((r) => setTimeout(r, 5));
+      inFlight.now--;
+      const symbols = u.searchParams.get('symbols')!.split(',');
+      const i = Number(u.searchParams.get('page_token') ?? 0);
       const bar = { t: new Date(Date.now() - 86_400_000).toISOString(), o: 1, h: 1, l: 1, c: 1, v: 1 };
-      return new Response(JSON.stringify({ bars: { [t]: [bar] }, next_page_token: page < tickers.length ? `p${page}` : null }));
-    }));
+      return new Response(JSON.stringify({ bars: { [symbols[i]]: [bar] }, next_page_token: i + 1 < symbols.length ? String(i + 1) : null }));
+    });
+  const tickers = Array.from({ length: 14 }, (_, i) => `S${String.fromCharCode(65 + i)}`);
+
+  it('follows the pages until every stock is in, however many that takes', async () => {
+    vi.stubGlobal('fetch', pagedByStock());
     try {
       const out = await alpaca().barsMany(tickers, '1h', 100);
       expect(tickers.filter((t) => !out[t]?.length)).toEqual([]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('fetches many stocks’ intraday pages side by side, not one after another', async () => {
+    const inFlight = { now: 0, most: 0 };
+    vi.stubGlobal('fetch', pagedByStock(inFlight));
+    try {
+      await alpaca().barsMany(tickers, '1h', 100);
+      expect(inFlight.most).toBeGreaterThanOrEqual(3);
     } finally {
       vi.unstubAllGlobals();
     }

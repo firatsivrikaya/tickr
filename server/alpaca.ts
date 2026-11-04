@@ -54,16 +54,18 @@ const SESSION_BARS = new Set(['1Min', '5Min', '15Min', '30Min', '1Hour']);
 // batched for the short recent stretches the portfolio charts: a day of 5-minute or a week of hourly bars for every
 // holding fits one 10,000-bar page, where asking per stock costs a history and a live page each.
 const INTRADAY_PER_BAR = DAY / TRADING_MS_PER_DAY;
-const BATCHED: Record<string, { perBar: number; pad: number }> = {
-  '5m': { perBar: 5 * MINUTE * INTRADAY_PER_BAR, pad: 4 * DAY },
-  '1h': { perBar: 60 * MINUTE * INTRADAY_PER_BAR, pad: 4 * DAY },
+// Alpaca pages intraday bars by a stretch of time for each stock in turn, about a page per stock, and a page waits for
+// the one before it: 37 stocks of hourly bars in one chain took 10.4-11.3 s, in chains of 4 stocks side by side 1.6-1.7 s.
+const INTRADAY_GROUP = 4;
+const BATCHED: Record<string, { perBar: number; pad: number; group?: number }> = {
+  '5m': { perBar: 5 * MINUTE * INTRADAY_PER_BAR, pad: 4 * DAY, group: INTRADAY_GROUP },
+  '1h': { perBar: 60 * MINUTE * INTRADAY_PER_BAR, pad: 4 * DAY, group: INTRADAY_GROUP },
   '1d': { perBar: 1.5 * DAY, pad: 10 * DAY },
   '1w': { perBar: 7.2 * DAY, pad: 10 * DAY },
   '1M': { perBar: 31 * DAY, pad: 10 * DAY },
 };
-// Bars asked for per batched request. Daily ones fill a few 10,000-bar pages, but Alpaca pages intraday bars by a
-// stretch of time for each stock in turn, so a batch can take about a page per stock or two; the page cap only
-// guards against a runaway.
+// Bars asked for per batched request. Daily ones fill a few 10,000-bar pages; the page cap only guards against a
+// runaway.
 const BATCH_BARS = 10_000;
 const maxBatchPages = (stocks: number) => 2 * stocks + 5;
 // Every tab, and each refresh, asks for the same batch; they share one answer for this long.
@@ -553,26 +555,24 @@ export class AlpacaClient {
     const now = Date.now();
     const delayed = this.config.feed === 'iex';
     const historyEnd = delayed ? now - 16 * MINUTE : now;
-    const { perBar, pad } = BATCHED[interval];
+    const { perBar, pad, group } = BATCHED[interval];
     const start = historyEnd - Math.ceil(limit * perBar + pad);
-    const out: Record<string, WireBar[]> = {};
-    const size = Math.max(1, Math.floor(BATCH_BARS / limit));
+    const size = group ?? Math.max(1, Math.floor(BATCH_BARS / limit));
     const groups: string[][] = [];
     for (let i = 0; i < tickers.length; i += size) {
       groups.push(tickers.slice(i, i + size));
     }
-    await Promise.all(
-      groups.map(async (group) => {
-        const [history, recent] = await Promise.all([
-          this.barsAcross(group, timeframe, { start: iso(start), end: iso(historyEnd), feed: 'sip' }, background),
-          delayed ? this.barsAcross(group, timeframe, { start: iso(historyEnd - DAY), feed: 'iex' }, background) : null,
-        ]);
-        for (const t of group) {
-          const bars = recent?.[t] ? mergeRecent(history[t] ?? [], recent[t], this.settled(timeframe, historyEnd)) : (history[t] ?? []);
-          out[t] = bars.slice(-limit);
-        }
-      }),
-    );
+    const [histories, recent] = await Promise.all([
+      Promise.all(groups.map((g) => this.barsAcross(g, timeframe, { start: iso(start), end: iso(historyEnd), feed: 'sip' }, background))),
+      delayed ? this.barsAcross(tickers, timeframe, { start: iso(historyEnd - DAY), feed: 'iex' }, background) : null,
+    ]);
+    const history = Object.assign({}, ...histories) as Record<string, WireBar[]>;
+    const settled = this.settled(timeframe, historyEnd);
+    const out: Record<string, WireBar[]> = {};
+    for (const t of tickers) {
+      const bars = recent?.[t] ? mergeRecent(history[t] ?? [], recent[t], settled) : (history[t] ?? []);
+      out[t] = bars.slice(-limit);
+    }
     return out;
   }
 
