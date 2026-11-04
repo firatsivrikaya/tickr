@@ -109,7 +109,8 @@ describe('marketTrade', () => {
   });
 
   it('measures Friday from Thursday\u2019s close once the stray trade is gone', () => {
-    expect(previousClose(marketTrade(snapshot, days, lastBar), Date.parse('2026-10-31T14:00:00Z'))).toBe(218.34);
+    const shown = marketTrade(snapshot, days, lastBar);
+    expect(previousClose(shown, Date.parse(shown.latestTrade!.t))).toBe(218.34);
   });
 });
 
@@ -174,11 +175,10 @@ describe('previous close', () => {
     expect(previousClose({ dailyBar: daily('2026-10-16T04:00:00Z', 101), prevDailyBar: daily('2026-10-15T04:00:00Z', 100) }, now)).toBe(100);
   });
 
-  it("keeps the last session's change until a new session trades", () => {
-    const sunday = Date.parse('2026-10-18T12:00:00Z');
+  it("keeps the last session's change over a weekend, until a new session trades", () => {
     const friday = { dailyBar: daily('2026-10-16T04:00:00Z', 101), prevDailyBar: daily('2026-10-15T04:00:00Z', 100) };
     const lastTrade = { p: 101, t: '2026-10-16T23:59:00Z' };
-    expect(previousClose({ ...friday, latestTrade: lastTrade }, sunday)).toBe(100);
+    expect(previousClose(friday, Date.parse(lastTrade.t))).toBe(100);
   });
 
   it('falls back to the clock when there is no trade to go by', () => {
@@ -188,7 +188,13 @@ describe('previous close', () => {
   it('measures pre-market trades on a new day from the last close', () => {
     const premarket = { p: 102, t: '2026-10-16T10:00:00Z' };
     const snapshot = { dailyBar: daily('2026-10-15T04:00:00Z', 99), prevDailyBar: daily('2026-10-14T04:00:00Z', 98), latestTrade: premarket };
-    expect(previousClose(snapshot, now)).toBe(99);
+    expect(previousClose(snapshot, Date.parse(premarket.t))).toBe(99);
+  });
+
+  it('measures a delayed pre-market trade from the last close, though the snapshot last traded yesterday', () => {
+    const yesterday = { p: 206.69, t: '2026-11-03T20:59:59Z' };
+    const snapshot = { dailyBar: daily('2026-11-03T05:00:00Z', 206.69), prevDailyBar: daily('2026-11-02T05:00:00Z', 202.06), latestTrade: yesterday };
+    expect(previousClose(snapshot, Date.parse('2026-11-04T11:20:00Z'))).toBe(206.69);
   });
 });
 

@@ -250,15 +250,15 @@ export function mergeDelayed(live: RawSnapshot, delayed: RawSnapshot | undefined
   return t > liveT ? { p: trade.p, t } : null;
 }
 
-// Change is measured for the session of the latest trade, as traders expect: over a weekend Friday's move stays
-// on screen, and only a trade on a new day (pre-market included) starts measuring from the last close.
-export function previousClose(snapshot: RawSnapshot, now: number) {
+// Change is measured for the session of the price shown, as traders expect: over a weekend Friday's move stays on
+// screen, and only a trade on a new day (pre-market included) starts measuring from the last close. That trade can be
+// the delayed feed's, newer than any in the snapshot.
+export function previousClose(snapshot: RawSnapshot, traded: number) {
   const daily = snapshot.dailyBar;
   if (!daily) {
     return snapshot.prevDailyBar?.c ?? NaN;
   }
-  const lastTrade = snapshot.latestTrade ? Date.parse(snapshot.latestTrade.t) : now;
-  const sameSession = newYorkDay(Date.parse(daily.t)) === newYorkDay(lastTrade);
+  const sameSession = newYorkDay(Date.parse(daily.t)) === newYorkDay(traded);
   return sameSession ? (snapshot.prevDailyBar?.c ?? daily.o) : daily.c;
 }
 
@@ -303,7 +303,7 @@ export function buildScreener(
       x: asset.x,
       n: asset.n,
       p,
-      pc: previousClose(snap, now),
+      pc: previousClose(snap, snap.latestTrade ? traded : now),
       h: daily.h,
       l: daily.l,
       dv: daily.v * (daily.vw ?? daily.c),
@@ -717,7 +717,7 @@ export class AlpacaClient {
         }
         const rc = late ? (delayed?.[s]?.dailyBar?.c ?? snap.dailyBar?.c) : snap.dailyBar?.c;
         const x = nightTrade && sessionPart(this.calendarDays, nightTrade.t) === null ? 'overnight' : quotePart(days, t, now);
-        out.push({ s, p, pc: previousClose(snap, now), rc, t, x, ...(late || nightTrade ? { dl: 1 as const } : {}) });
+        out.push({ s, p, pc: previousClose(snap, t ?? now), rc, t, x, ...(late || nightTrade ? { dl: 1 as const } : {}) });
       }
     }
     return out;
