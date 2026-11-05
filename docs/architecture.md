@@ -390,7 +390,7 @@ size, and optionally the market hours of what a 24/7 perpetual stands in for. Fr
 - **`kernels.ts`:** the streaming building blocks: SMA, EMA, RMA, WMA, HMA, stdev, true range and ATR,
   highest/lowest, lag, sum, pivots, fractals, DMI, SuperTrend, SAR, and more. Each has `step(x, commit)`. `Window` is
   the shared ring buffer.
-- **`registry.ts`:** the catalog of 66 built-ins in seven groups (moving averages, trend and bands, momentum, volume,
+- **`registry.ts`:** the catalog of 74 built-ins in eight groups (moving averages, trend and bands, momentum, volume,
   volatility, levels and signals, derivatives, fundamentals). Defaults and colours follow TradingView's built-ins, and the shared
   inputs (source, smoothing, offset) are added by `withCommonInputs`.
 - **`runner.ts`:** `StudyRunner` commits closed bars and previews the forming one. Large histories are computed in
@@ -438,7 +438,8 @@ the symbol (`data/pineSymbol.ts`), fetches its history back to the chart's first
 live, and hands it back through `ComputeContext.intrabars` (into the worker as transferred buffers). A chart bar reads
 the other symbol's latest bar to have closed by its own close, so history doesn't repaint; lookahead and
 `barmerge.gaps_on` behave as on TradingView. On the chart's own symbol a day's end isn't known until the next session starts, so `gaps_on` gives its value on that first bar, without repainting. Daily and longer bars are matched by UTC day, so a stock's day lines up with
-a coin's. The alert service does the same with the last 1,000 bars of each series.
+a coin's. The alert service does the same with the last 1,000 bars of each series. The built-in **Correlation
+coefficient** asks for its symbol the same way (`otherSymbol` on its definition), so it has no server-side alert.
 
 **Time frames in a script.** `time(tf)` is when the frame's first chart bar opened, as only the bars show when a market's sessions begin. Frames inside a day count from the session's open, so an hour on stocks runs 9:30 to 10:30, and `timeframe.change` agrees. `time_close(tf)` takes the calendar end less how far short of it the last frame ended, so it needs one finished frame to learn the close.
 

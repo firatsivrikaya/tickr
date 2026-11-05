@@ -70,6 +70,7 @@ export class WorkerRunner {
   readonly pending = false;
   readonly def: IndicatorDef;
   readonly params: Params;
+  readonly texts: Texts | undefined;
   private shownDrawings: ScriptDrawings | null = null;
   private shownStrategy: StrategyReport | null = null;
   private shift = 0;
@@ -94,6 +95,7 @@ export class WorkerRunner {
   ) {
     this.def = def;
     this.params = params;
+    this.texts = texts;
     this.onUpdate = onUpdate;
     this.channel = channel;
     this.series = seriesOf(def, params).map((s) => ({ ...s, values: [] }));

@@ -542,6 +542,62 @@ export class Cum implements Kernel {
   }
 }
 
+abstract class PairKernel {
+  private readonly a: Window;
+  private readonly b: Window;
+
+  constructor(n: number) {
+    this.a = new Window(n);
+    this.b = new Window(n);
+  }
+
+  step(x: number, y: number, commit: boolean) {
+    const wa = this.a.view(x);
+    const wb = this.b.view(y);
+    let v = NaN;
+    if (wa && wb) {
+      const n = wa.length;
+      let sa = 0;
+      let sb = 0;
+      for (let k = 0; k < n; k++) {
+        sa += wa[k];
+        sb += wb[k];
+      }
+      const ma = sa / n;
+      const mb = sb / n;
+      let cov = 0;
+      let va = 0;
+      let vb = 0;
+      for (let k = 0; k < n; k++) {
+        cov += (wa[k] - ma) * (wb[k] - mb);
+        va += (wa[k] - ma) ** 2;
+        vb += (wb[k] - mb) ** 2;
+      }
+      v = this.reduce(cov, va, vb);
+    }
+    if (commit) {
+      this.a.push(x);
+      this.b.push(y);
+    }
+    return v;
+  }
+
+  protected abstract reduce(cov: number, va: number, vb: number): number;
+}
+
+export class Correlation extends PairKernel {
+  protected reduce(cov: number, va: number, vb: number) {
+    return va === 0 || vb === 0 ? NaN : cov / Math.sqrt(va * vb);
+  }
+}
+
+// How far the first series moves for each move of the second: their covariance over the second's variance.
+export class Beta extends PairKernel {
+  protected reduce(cov: number, _va: number, vb: number) {
+    return vb === 0 ? NaN : cov / vb;
+  }
+}
+
 export class Cross {
   private a = NaN;
   private b = NaN;

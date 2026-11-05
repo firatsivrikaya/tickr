@@ -67,7 +67,7 @@ export class StudyRunner {
   readonly def: IndicatorDef;
   readonly params: Params;
   private readonly ctx: ComputeContext;
-  private readonly texts: Texts | undefined;
+  readonly texts: Texts | undefined;
 
   constructor(def: IndicatorDef, params: Params, ctx: ComputeContext, texts?: Texts) {
     this.def = def;

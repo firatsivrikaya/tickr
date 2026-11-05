@@ -4,6 +4,7 @@ import { repeatHue } from './hue.ts';
 import type { Kernel } from './kernels.ts';
 import type { PatternGroup } from './patterns.ts';
 import type { SwingPoint } from './zigzag.ts';
+import { symbolSeries } from './intrabars.ts';
 
 import * as K from './studyLib.ts';
 
@@ -256,7 +257,7 @@ export interface IndicatorDef {
   about?: string;
   overlay: boolean;
   inputs: Input[];
-  label(p: Params): string;
+  label(p: Params, texts?: Texts): string;
   series: SeriesStyle[] | ((p: Params) => SeriesStyle[]);
   range?: [number, number];
   levels?: number[];
@@ -283,6 +284,8 @@ export interface IndicatorDef {
   derivative?: DerivativeKind;
   // Reads the company's filings, which the chart fetches for it; the server has none to back an alert either.
   fundamental?: boolean;
+  // Reads another symbol's bars at the chart's interval, which the chart fetches for it.
+  otherSymbol?: boolean;
   // Shorter Pine timeframes a script requests bars of, which the chart fetches for it.
   intrabars?: string[];
   // Reads only the close, so any price (an index into SOURCES, its default) can stand in for it.
@@ -1628,7 +1631,42 @@ const VOLATILITY: IndicatorDef[] = [
       return { step: (c, commit) => ({ values: [scale * sd.step(Math.log(c.close / prev.step(c.close, commit)), commit)] }) };
     },
   },
+  {
+    id: 'correlation',
+    priceSource: 0,
+    name: 'Correlation coefficient',
+    group: 'Volatility',
+    overlay: false,
+    inputs: [{ key: 'symbol', label: 'Symbol', value: 0, text: 'SPY' }, len(20)],
+    label: (p, texts) => `CC ${texts?.symbol?.trim() || 'SPY'} ${p.length}`,
+    series: [{ label: 'Correlation', color: '#2962ff' }],
+    otherSymbol: true,
+    range: [-1, 1],
+    levels: [],
+    midline: 0,
+    create: (p, ctx, texts) => correlationStudy(p.length, symbolSeries(texts?.symbol?.trim() || 'SPY', ''), ctx),
+  },
 ];
+
+// Each bar is paired with the other symbol's bar that started with it or last before it.
+function correlationStudy(length: number, key: string, ctx: ComputeContext): Study {
+  const k = new K.Correlation(length);
+  let next = 0;
+  return {
+    intrabars: () => [key],
+    step(c, commit) {
+      const other = ctx.intrabars?.(key) ?? [];
+      let i = next;
+      while (i < other.length && other[i].time <= c.time) {
+        i++;
+      }
+      if (commit) {
+        next = i;
+      }
+      return { values: [i > 0 ? k.step(c.close, other[i - 1].close, commit) : NaN] };
+    },
+  };
+}
 
 const LEVELS: IndicatorDef[] = [
   {
@@ -1877,7 +1915,7 @@ const LEVELS: IndicatorDef[] = [
 ];
 
 // Plots data fetched from elsewhere rather than computed from the bars, so it can't back an alert or a screen.
-export const fromOutside = (def: IndicatorDef) => !!def.derivative || !!def.fundamental;
+export const fromOutside = (def: IndicatorDef) => !!def.derivative || !!def.fundamental || !!def.otherSymbol;
 
 // Each bar shows the latest point published by its close; the forming bar previews the newest one without moving on.
 function derivativeStudy(kind: DerivativeKind, ctx: ComputeContext, bar: (v: number) => StudyBar): Study {
@@ -2049,7 +2087,7 @@ function withCommonInputs(def: IndicatorDef): IndicatorDef {
   return {
     ...def,
     inputs,
-    label: (p) => def.label(p) + (def.priceSource !== undefined && p.source !== def.priceSource ? ` ${SOURCES[p.source]?.[0] ?? ''}` : ''),
+    label: (p, texts) => def.label(p, texts) + (def.priceSource !== undefined && p.source !== def.priceSource ? ` ${SOURCES[p.source]?.[0] ?? ''}` : ''),
     series: (p) => {
       let out = seriesOf(def, p);
       if (def.smoothing && p.maType) {

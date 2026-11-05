@@ -1,7 +1,8 @@
 import type { Fundamentals, Known, Period } from '../../shared/fundamentals';
 import { formatPrice, pricePrecision } from '../chart/format';
 import { parseSymbol } from '../data/symbols';
-import type { NewsStory, Ticker } from '../data/types';
+import type { Candle, NewsStory, Ticker } from '../data/types';
+import { beta } from '../indicators/math';
 import { escapeHtml } from './html';
 import { formatUsd } from './screenerQuery';
 import { read, write } from '../storage';
@@ -11,6 +12,7 @@ export interface InfoPanelOptions {
   chartPrice(): number | undefined;
   watch(symbols: string[], onTick: (t: Ticker) => void): () => void;
   news(symbol: string): Promise<NewsStory[]>;
+  daily(symbol: string): Promise<Candle[]>;
 }
 
 type State = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ok'; data: Fundamentals };
@@ -18,9 +20,32 @@ type NewsState = { at: number; status: 'loading' } | { at: number; status: 'erro
 type View = 'overview' | 'news';
 
 const VIEW_KEY = 'tickr:info:view';
+const BENCHMARK = 'ARCA:SPY';
+const YEAR_OF_DAYS = 252;
 // About as long as the server caches news, so refetching sooner would only get the same stories.
 const NEWS_FRESH_MS = 120_000;
 
+
+// Beta over the last year of daily returns against the S&P 500, counting only days both traded.
+export function betaOf(stock: readonly Candle[], index: readonly Candle[]): number | null {
+  const closes = new Map(index.map((c) => [c.time, c.close]));
+  const mine: number[] = [];
+  const market: number[] = [];
+  for (let i = 1; i < stock.length; i++) {
+    const a = closes.get(stock[i - 1].time);
+    const b = closes.get(stock[i].time);
+    if (a !== undefined && b !== undefined) {
+      mine.push(stock[i].close / stock[i - 1].close - 1);
+      market.push(b / a - 1);
+    }
+  }
+  const n = Math.min(mine.length, YEAR_OF_DAYS);
+  if (n < YEAR_OF_DAYS / 2) {
+    return null;
+  }
+  const value = beta(mine.slice(-n), market.slice(-n), n).at(-1)!;
+  return Number.isFinite(value) ? value : null;
+}
 
 function ago(t: number, now = Date.now()) {
   const m = Math.max(0, Math.round((now - t) / 60_000));
@@ -73,6 +98,7 @@ export class InfoPanel {
   private readonly opts: InfoPanelOptions;
   private readonly cache = new Map<string, State>();
   private readonly news = new Map<string, NewsState>();
+  private readonly betas = new Map<string, number | null | 'loading'>();
   private view: View = read(VIEW_KEY) === 'news' ? 'news' : 'overview';
   private shownNews: NewsState | null = null;
   private symbol = '';
@@ -117,6 +143,7 @@ export class InfoPanel {
       });
       if (parseSymbol(symbol).market === 'us' && !this.cache.has(symbol)) {
         void this.load(symbol);
+        void this.loadBeta(symbol);
       }
       this.shownNews = null;
     }
@@ -145,6 +172,15 @@ export class InfoPanel {
     } catch {
       this.cache.set(symbol, { status: 'error', message: 'Fundamentals need the tickr server, which isn’t reachable.' });
     }
+    if (symbol === this.symbol) {
+      this.schedule();
+    }
+  }
+
+  private async loadBeta(symbol: string) {
+    this.betas.set(symbol, 'loading');
+    const [stock, index] = await Promise.all([this.opts.daily(symbol), this.opts.daily(BENCHMARK)]).catch(() => [[], []]);
+    this.betas.set(symbol, betaOf(stock, index));
     if (symbol === this.symbol) {
       this.schedule();
     }
@@ -240,6 +276,7 @@ export class InfoPanel {
     const freeCash = t.operatingCashFlow !== null && t.capex !== null ? t.operatingCashFlow - t.capex : null;
     const multiple = (x: number) => x.toFixed(1);
     const [now, yearAgo] = yearApart(f.known);
+    const b = this.betas.get(this.symbol);
     const stats: [string, string][] = [
       ['Market cap', usd(cap)],
       ['P/E (TTM)', num(t.eps && t.eps > 0 && price !== undefined ? price / t.eps : null, multiple)],
@@ -257,6 +294,7 @@ export class InfoPanel {
       ['Operating cash flow (TTM)', usd(t.operatingCashFlow)],
       ['Free cash flow (TTM)', usd(freeCash)],
       ['Dividend yield', pct(price !== undefined && t.dividendPerShare ? t.dividendPerShare / price : null)],
+      ['Beta (1Y, vs SPY)', b === 'loading' ? '…' : num(b, (x) => x.toFixed(2))],
       ['Shares out', count(f.shares)],
       ['Cash', usd(f.balance.cash)],
       ['Long-term debt', usd(f.balance.debt)],

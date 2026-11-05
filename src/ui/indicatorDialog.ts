@@ -245,7 +245,7 @@ export class IndicatorDialog {
       const def = indicatorById(inst.id);
       const el = this.activeEl.querySelector(`[data-label="${inst.uid}"]`);
       if (def && el) {
-        el.textContent = def.label(paramsOf(def, inst.params));
+        el.textContent = def.label(paramsOf(def, inst.params), inst.texts);
       }
     }
   }

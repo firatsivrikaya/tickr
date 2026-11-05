@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  beta,
+  correlation,
   atr,
   bollinger,
   crossover,
@@ -24,6 +26,28 @@ import {
 } from './math';
 
 const close = (a: number[], b: number[]) => a.forEach((v, i) => (Number.isNaN(b[i]) ? expect(v).toBeNaN() : expect(v).toBeCloseTo(b[i], 6)));
+
+describe('correlation / beta', () => {
+  // Windows of 3: [1,2,3] with [2,4,6] move together exactly; [2,3,4] with [4,6,9] have covariance 5, variances 2 and
+  // 38/3.
+  const a = [1, 2, 3, 4];
+  const b = [2, 4, 6, 9];
+  it('correlates over the window and is undefined while it fills', () => {
+    const out = correlation(a, b, 3);
+    expect(out.slice(0, 2)).toEqual([NaN, NaN]);
+    expect(out[2]).toBeCloseTo(1, 12);
+    expect(out[3]).toBeCloseTo(5 / Math.sqrt((2 * 38) / 3), 12);
+  });
+  it('measures beta as covariance over the second series variance', () => {
+    const out = beta(a, b, 3);
+    expect(out[2]).toBeCloseTo(0.5, 12);
+    expect(out[3]).toBeCloseTo(15 / 38, 12);
+  });
+  it('is undefined against a series that does not move', () => {
+    expect(correlation(a, [5, 5, 5, 5], 3)[3]).toBeNaN();
+    expect(beta(a, [5, 5, 5, 5], 3)[3]).toBeNaN();
+  });
+});
 
 describe('sma', () => {
   it('averages a rolling window', () => {

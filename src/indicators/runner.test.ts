@@ -48,7 +48,15 @@ const filings = Array.from({ length: 12 }, (_, i) => ({
   shares: 100,
   equity: 400 + 10 * i,
 }));
-const ctx: ComputeContext = { intervalMs: 3_600_000, sessionOf: utcDay, derivatives: () => futures, fundamentals: () => filings };
+// Another symbol's bars for the correlation indicator, missing every third hour, so some bars pair with an older one.
+const other = randomCandles(2000, 9).filter((_, i) => i % 3 !== 2);
+const ctx: ComputeContext = {
+  intervalMs: 3_600_000,
+  sessionOf: utcDay,
+  derivatives: () => futures,
+  fundamentals: () => filings,
+  intrabars: (key) => (key === 'SPY|' ? other : null),
+};
 
 const BUNDLED = bundledDefs();
 const LONGER = ['sma', 'rsi', 'macd', 'bb', 'supertrend'].map((id) => ({ ...onTimeframe(indicatorById(id)!, '4h'), id: `${id}@4h` }));

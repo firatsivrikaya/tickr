@@ -1248,7 +1248,7 @@ function clearDrawings(pane: Pane) {
 function indicatorName(pane: Pane, uid: string) {
   const inst = pane.settings.indicators.find((i) => i.uid === uid);
   const def = inst && indicatorById(inst.id);
-  return inst && def ? def.label(paramsOf(def, inst.params)) : 'indicator';
+  return inst && def ? def.label(paramsOf(def, inst.params), inst.texts) : 'indicator';
 }
 
 function indicatorMenu(pane: Pane, uid: string): MenuItem[] {
@@ -1918,6 +1918,7 @@ const infoPanel = lazy(async () => {
     chartPrice: () => active().chart.lastCandle()?.close,
     watch: (symbols, onTick) => feed.subscribeTickers(symbols, onTick),
     news: (symbol) => feed.fetchNews(symbol),
+    daily: (symbol) => feed.fetchCandles(symbol, '1d', { limit: 260, batch: true }),
   });
 }, loadFailed);
 

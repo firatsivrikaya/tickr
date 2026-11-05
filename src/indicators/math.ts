@@ -1,5 +1,7 @@
 import {
   Atr,
+  Beta,
+  Correlation,
   Cross,
   Dmi,
   Ema,
@@ -20,6 +22,10 @@ import {
 } from './kernels';
 
 const run = (k: Kernel, values: number[]) => values.map((v) => k.step(v, true));
+
+const pairs = (k: Correlation | Beta, a: number[], b: number[]) => a.map((x, i) => k.step(x, b[i], true));
+export const correlation = (a: number[], b: number[], period: number) => pairs(new Correlation(period), a, b);
+export const beta = (a: number[], b: number[], period: number) => pairs(new Beta(period), a, b);
 
 const bars = (high: number[], low: number[], close: number[]): Bar[] =>
   close.map((c, i) => ({ high: high[i], low: low[i], close: c }));

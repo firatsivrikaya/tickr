@@ -201,7 +201,7 @@ export class IndicatorSettings {
   }
 
   private titleOf(def: NonNullable<ReturnType<typeof indicatorById>>, draft: IndicatorInstance) {
-    const label = def.label(paramsOf(def, draft.params));
+    const label = def.label(paramsOf(def, draft.params), draft.texts);
     return draft.timeframe ? `${label} · ${intervalLabel(draft.timeframe)}` : label;
   }
 

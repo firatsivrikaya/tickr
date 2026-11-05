@@ -2,6 +2,7 @@ import {
   Alma,
   Atr,
   BarsSinceExtreme,
+  Correlation,
   Cross,
   Ema,
   Highest,
@@ -243,45 +244,6 @@ class PercentRank {
     }
     if (commit) {
       this.win.push(x);
-    }
-    return v;
-  }
-}
-
-class Correlation {
-  private readonly a: Window;
-  private readonly b: Window;
-  constructor(n: number) {
-    this.a = new Window(n);
-    this.b = new Window(n);
-  }
-  step(x: number, y: number, commit: boolean) {
-    const wa = this.a.view(x);
-    const wb = this.b.view(y);
-    let v = NaN;
-    if (wa && wb) {
-      const n = wa.length;
-      let sa = 0;
-      let sb = 0;
-      for (let k = 0; k < n; k++) {
-        sa += wa[k];
-        sb += wb[k];
-      }
-      const ma = sa / n;
-      const mb = sb / n;
-      let cov = 0;
-      let va = 0;
-      let vb = 0;
-      for (let k = 0; k < n; k++) {
-        cov += (wa[k] - ma) * (wb[k] - mb);
-        va += (wa[k] - ma) ** 2;
-        vb += (wb[k] - mb) ** 2;
-      }
-      v = va === 0 || vb === 0 ? NaN : cov / Math.sqrt(va * vb);
-    }
-    if (commit) {
-      this.a.push(x);
-      this.b.push(y);
     }
     return v;
   }

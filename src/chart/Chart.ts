@@ -790,7 +790,7 @@ export class Chart {
   strategies() {
     return this.indicators().flatMap((a) => {
       const report = a.inst.hidden ? null : a.runner.strategy;
-      return report ? [{ uid: a.uid, name: a.runner.def.label(a.runner.params), report }] : [];
+      return report ? [{ uid: a.uid, name: a.runner.def.label(a.runner.params, a.runner.texts), report }] : [];
     });
   }
 
@@ -3286,7 +3286,7 @@ export class Chart {
       ...(c.volume ? [{ label: 'Volume', text: formatVolume(c.volume), color: theme.text }] : []),
     ];
     const study = (a: ActiveIndicator, prec: number) => ({
-      label: a.runner.def.label(a.runner.params),
+      label: a.runner.def.label(a.runner.params, a.runner.texts),
       hidden: !!a.inst.hidden,
       rows: a.runner.series.flatMap((s, k): DataRow[] => {
         const style = studyRender.styleOf(a, k);
@@ -3368,7 +3368,7 @@ export class Chart {
     };
     const row = (a: ActiveIndicator, prec: number, top?: number): LegendRow => ({
       uid: a.uid,
-      label: a.runner.def.label(a.runner.params),
+      label: a.runner.def.label(a.runner.params, a.runner.texts),
       hidden: !!a.inst.hidden,
       top,
       values: a.runner.def.profile ? profileValue(a) : a.runner.series.flatMap((s, k) => {
@@ -3448,7 +3448,7 @@ export class Chart {
     const indicators = this.indicators().filter((a) => !a.runner.def.profile);
     const header = ['time', 'open', 'high', 'low', 'close', 'volume'];
     for (const a of indicators) {
-      const name = a.runner.def.label(a.runner.params);
+      const name = a.runner.def.label(a.runner.params, a.runner.texts);
       for (const s of a.runner.series) {
         header.push(a.runner.series.length > 1 ? `${name} ${s.label}` : name);
       }

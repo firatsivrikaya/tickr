@@ -7,7 +7,7 @@ export const TIMEFRAMES: Interval[] = ['5m', '15m', '30m', '1h', '2h', '4h', '12
 // Built-in indicators only: community and user scripts can ask for other timeframes themselves (request.security),
 // and futures data and volume profiles are tied to the chart's own bars.
 export const supportsTimeframe = (def: IndicatorDef) =>
-  !def.author && !def.id.startsWith('script:') && !def.profile && !def.derivative;
+  !def.author && !def.id.startsWith('script:') && !def.profile && !def.derivative && !def.otherSymbol;
 
 export const timeframesFor = (chartIntervalMs: number) => TIMEFRAMES.filter((tf) => intervalMs(tf) > chartIntervalMs);
 
@@ -17,7 +17,7 @@ export const timeframesFor = (chartIntervalMs: number) => TIMEFRAMES.filter((tf)
 export function onTimeframe(def: IndicatorDef, interval: Interval): IndicatorDef {
   return {
     ...def,
-    label: (p) => `${def.label(p)} · ${intervalLabel(interval)}`,
+    label: (p, texts) => `${def.label(p, texts)} · ${intervalLabel(interval)}`,
     alerts: undefined,
     create: (params, ctx, texts) => {
       const inner = def.create(params, { ...ctx, intervalMs: intervalMs(interval), lastBar: undefined }, texts);
