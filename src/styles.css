@@ -4002,6 +4002,10 @@ body.resizing-sidebar {
   color: var(--down);
 }
 
+.al-delete {
+  margin-right: auto;
+}
+
 .shortcuts-dialog {
   width: min(720px, calc(100% - 32px));
 }

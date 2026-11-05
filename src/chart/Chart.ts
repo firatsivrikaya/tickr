@@ -231,6 +231,7 @@ export interface ChartCallbacks {
   onHistoryChange?: (canUndo: boolean, canRedo: boolean) => void;
   onExtendedHoursToggle?: () => void;
   onAlertBell?: (drawingId: string) => void;
+  onAlertOpen?: (id: string) => void;
   onLegendCollapse?: (collapsed: boolean) => void;
   onStudiesReady?: () => void;
   onSelectionChange?: (drawingId: string | null) => void;
@@ -4189,8 +4190,11 @@ export class Chart {
     } else if (region.kind === 'timeAxis') {
       this.resetView();
     } else if (this.pointing) {
-      const hit = this.hitTest(x, y);
-      if (hit && isNote(hit.drawing) && !hit.drawing.locked) {
+      const alert = this.hitAlert(x, y);
+      const hit = alert ? null : this.hitTest(x, y);
+      if (alert) {
+        this.callbacks.onAlertOpen?.(alert.id);
+      } else if (hit && isNote(hit.drawing) && !hit.drawing.locked) {
         this.editText(hit.drawing.id);
       }
     }

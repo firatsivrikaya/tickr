@@ -1,6 +1,7 @@
 import { CONDITIONS, expired, type Alert, type AlertEvent, type AlertLine, type AlertStudy } from './alerts';
 import { AlertSync } from './alertSync';
 import type { AlertBell } from './chart/Chart';
+import type { AlertResult } from './ui/alertDialog';
 import { newId, type Drawing } from './chart/drawings';
 import { formatPrice, pricePrecision } from './chart/format';
 import { parseSymbol } from './data/symbols';
@@ -165,7 +166,9 @@ export class AlertCenter {
       return;
     }
     const alert = await this.dialog.use((d) => d.open(existing.symbol, existing.price, existing));
-    if (alert) {
+    if (alert === 'delete') {
+      this.remove(id);
+    } else if (alert) {
       this.update(id, () => alert);
     }
   }
@@ -276,8 +279,8 @@ export class AlertCenter {
     await this.setLists(existing ? all.map((a) => (a.id === alert.id ? alert : a)) : [...all, alert]);
   }
 
-  private add(alert: Alert | null | undefined) {
-    if (!alert) {
+  private add(alert: AlertResult | undefined) {
+    if (!alert || alert === 'delete') {
       return;
     }
     this.sync.set([...this.alerts, alert]);

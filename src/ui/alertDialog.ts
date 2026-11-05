@@ -19,9 +19,12 @@ const localInput = (t: number) => {
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`;
 };
 
+// The alert as saved, 'delete' when an existing one is deleted, or null when the dialog is cancelled.
+export type AlertResult = Alert | 'delete' | null;
+
 export class AlertDialog {
   private readonly form: HTMLFormElement;
-  private resolve: ((alert: Alert | null) => void) | null = null;
+  private resolve: ((result: AlertResult) => void) | null = null;
   private editing: Alert | null = null;
   private symbol = '';
   private line: AlertLine | null = null;
@@ -77,6 +80,7 @@ export class AlertDialog {
     this.field<HTMLSelectElement>('target').addEventListener('change', () => this.showValue());
     this.field<HTMLInputElement>('expires').addEventListener('input', (e) => (e.target as HTMLInputElement).setCustomValidity(''));
     dialog.querySelector('[data-cancel]')!.addEventListener('click', () => this.finish(null));
+    dialog.querySelector('[data-delete]')!.addEventListener('click', () => this.finish('delete'));
     dialog.addEventListener('cancel', (e) => {
       e.preventDefault();
       this.finish(null);
@@ -95,7 +99,7 @@ export class AlertDialog {
     line?: AlertLine,
     study?: AlertStudy,
     signals?: IndicatorAlert[],
-  ): Promise<Alert | null> {
+  ): Promise<AlertResult> {
     this.finish(null);
     this.symbol = symbol;
     this.editing = existing ?? null;
@@ -113,6 +117,7 @@ export class AlertDialog {
     const subject = this.line ? `${tickerOf(symbol)} ${this.line.label}` : this.study ? `${tickerOf(symbol)} ${this.study.label}` : tickerOf(symbol);
     this.dialog.querySelector('h3')!.textContent = `${existing ? 'Edit' : 'Create'} alert on ${subject}`;
     this.dialog.querySelector<HTMLButtonElement>('button[type=submit]')!.textContent = existing ? 'Save' : 'Create';
+    this.dialog.querySelector<HTMLButtonElement>('[data-delete]')!.hidden = !existing;
     condition.value = existing?.condition ?? conditions[0];
     const priceInput = this.field<HTMLInputElement>('price');
     priceInput.required = !this.line && !this.study;
@@ -237,12 +242,12 @@ export class AlertDialog {
     return this.form.querySelector<T>(`[name=${name}]`)!;
   }
 
-  private finish(alert: Alert | null) {
+  private finish(result: AlertResult) {
     const resolve = this.resolve;
     this.resolve = null;
     if (this.dialog.open) {
       this.dialog.close();
     }
-    resolve?.(alert);
+    resolve?.(result);
   }
 }

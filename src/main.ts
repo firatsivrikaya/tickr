@@ -277,6 +277,7 @@ const host: PaneHost = {
   alertLines: (symbol) => alerts.lines(symbol),
   alertBells: (symbol) => alerts.bells(symbol),
   onAlertBell: (drawingId) => alerts.editBell(drawingId),
+  onAlertOpen: (id) => void alerts.edit(id),
   connectStocks: () => void connectStocks.use((d) => d.open()),
   searchSymbol: (query) => search.open(selectSymbol, query),
   closePane: (pane) => grid.close(pane),
