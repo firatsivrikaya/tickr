@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { loadAlerts, loadLayouts, loadSettings, loadTemplates, saveLayouts } from './store';
+import { KEYS } from './keys';
+import { loadAlerts, loadLayouts, loadSettings, loadTemplates, saveLayouts, saveSettings } from './store';
 
 let storage: Map<string, string>;
 
@@ -74,6 +75,49 @@ describe('bundled script ids', () => {
     expect(loadLayouts()[0].panes[0].indicators.map((i) => i.id)).toEqual(['script:supertrend', 'ema']);
     expect(loadTemplates()[0].indicators[0].id).toBe('script:wavetrend');
     expect(loadAlerts().map((a) => a.study?.id)).toEqual(['script:halftrend', undefined]);
+  });
+});
+
+describe('the open chart', () => {
+  const parsed = (key: string) => JSON.parse(storage.get(key)!) as Record<string, unknown>;
+
+  it('comes out of the settings of an install that kept it there, and is then kept on its own', () => {
+    storage.set(KEYS.settings, JSON.stringify({ theme: 'light', layout: '2v', panes: [{ symbol: 'ETHUSDT', interval: '4h' }, { symbol: 'SOLUSDT' }] }));
+    const s = loadSettings();
+    expect(s.theme).toBe('light');
+    expect(s.layout).toBe('2v');
+    expect(s.panes.map((p) => p.symbol)).toEqual(['BINANCE:ETHUSDT', 'BINANCE:SOLUSDT']);
+    expect(parsed(KEYS.settings)).not.toHaveProperty('panes');
+    expect(parsed(KEYS.settings).theme).toBe('light');
+    expect(parsed(KEYS.chart).layout).toBe('2v');
+    expect((parsed(KEYS.chart).panes as { symbol: string }[])[0].symbol).toBe('BINANCE:ETHUSDT');
+
+    const settingsText = storage.get(KEYS.settings);
+    const setItem = vi.spyOn(localStorage, 'setItem');
+    s.panes[0].symbol = 'BINANCE:BTCUSDT';
+    saveSettings(s);
+    expect(setItem.mock.calls.map(([key]) => key)).toEqual([KEYS.chart]);
+    expect(storage.get(KEYS.settings)).toBe(settingsText);
+    expect((parsed(KEYS.chart).panes as { symbol: string }[])[0].symbol).toBe('BINANCE:BTCUSDT');
+  });
+
+  it('is this device\u2019s, whatever chart the shared settings carry', () => {
+    storage.set(KEYS.settings, JSON.stringify({ theme: 'light', panes: [{ symbol: 'ETHUSDT' }] }));
+    storage.set(KEYS.chart, JSON.stringify({ layout: '1', panes: [{ symbol: 'SOLUSDT' }], sidebar: false }));
+    const s = loadSettings();
+    expect(s.panes.map((p) => p.symbol)).toEqual(['BINANCE:SOLUSDT']);
+    expect(s.sidebar).toBe(false);
+    expect(s.theme).toBe('light');
+    expect(storage.get(KEYS.chart)).toBe(JSON.stringify({ layout: '1', panes: [{ symbol: 'SOLUSDT' }], sidebar: false }));
+  });
+
+  it('starts from the defaults when neither the settings nor this device hold one', () => {
+    storage.set(KEYS.settings, JSON.stringify({ theme: 'light' }));
+    const s = loadSettings();
+    expect(s.panes).toHaveLength(1);
+    expect(s.panes[0].symbol).toBe('BINANCE:BTCUSDT');
+    expect(s.theme).toBe('light');
+    expect(parsed(KEYS.chart).panes).toHaveLength(1);
   });
 });
 

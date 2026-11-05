@@ -535,9 +535,13 @@ asks for a fresh download instead. Publishing goes through a draft, so a release
     (`tickr:settings:v2`: theme, watchlists, tool preferences…), flags, saved layouts, indicator templates, scripts,
     the screener's setup, the holdings' manual order, and drawings (`tickr:drawings:v1:<symbol>`). A `tickr:` key no
     row names belongs to another version and is carried as synced rather than dropped.
-  - *local*: how this browser is looking at things, in backups and merged across tabs but never on the server: which
-    side views and panels are open or collapsed, folded legends, the portfolio panel's range, period, chart mode,
-    statement and sort.
+  - *local*: how this browser is looking at things, in backups and merged across tabs but never on the server: the
+    open chart (`tickr-chart`: panes, layout, the sidebar and the active watchlist, which `store.ts` splits off the
+    settings on save and reads back with them), which side views and panels are open or collapsed, folded legends,
+    the portfolio panel's range, period, chart mode, statement and sort. So switching symbol on one device changes
+    nothing on another, and a device keeps its chart through a sync; saved layouts, templates and drawings still
+    reach every device. An install from before the chart had its own key finds it in the settings, as a restore of
+    an older backup does, and writes it out split at once.
   - *copy*: this browser's copy of what the server owns (alerts, the alert log, trades), in backups, last writer wins
     across tabs.
   - *state*: sync, trade and restore bookkeeping (`tickr-sync`, `tickr-sync-base`, `tickr-autosave`,

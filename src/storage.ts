@@ -57,6 +57,9 @@ export function onWriteFailed(listener: () => void) {
 export function write(key: string, value: unknown) {
   try {
     const text = withOtherTabs(key, JSON.stringify(value));
+    if (seen.get(key) === text) {
+      return;
+    }
     localStorage.setItem(key, text);
     seen.set(key, text);
   } catch {

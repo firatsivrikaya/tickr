@@ -81,6 +81,12 @@ export interface Settings {
   timeZone: ZonePreference;
 }
 
+// How this device is looking at things, kept apart from what was built so another device's chart doesn't follow.
+const CHART_FIELDS = ['panes', 'layout', 'activePane', 'currentLayout', 'syncSymbol', 'syncCrosshair', 'syncInterval', 'syncTime', 'sidebar', 'sidebarWidth', 'activeWatchlist', 'drawingsHidden'] as const;
+const CHART = new Set<string>(CHART_FIELDS);
+export type ChartState = Pick<Settings, (typeof CHART_FIELDS)[number]>;
+export type Preferences = Omit<Settings, keyof ChartState>;
+
 export interface SavedLayout {
   id: string;
   name: string;
@@ -218,7 +224,10 @@ function migrateLegacy(old: LegacySettings): StoredSettings {
 
 export function loadSettings(): Settings {
   const current = read<StoredSettings>(KEYS.settings);
-  const stored = current ?? migrateLegacy(read<LegacySettings>(KEYS.legacySettings) ?? {});
+  const chart = read<Partial<ChartState>>(KEYS.chart);
+  const held = chart && typeof chart === 'object' && !Array.isArray(chart) ? chart : null;
+  // Installs from before the chart had its own key kept it with the settings, as an older backup still does.
+  const stored: StoredSettings = { ...(current ?? migrateLegacy(read<LegacySettings>(KEYS.legacySettings) ?? {})), ...held };
   const { symbol, interval, chartType, indicators, scaleMode, comparisons, ...rest } = stored;
   const base = defaults();
   const s: Settings = { ...base, ...rest };
@@ -250,7 +259,7 @@ export function loadSettings(): Settings {
   if (!s.watchlists.some((w) => w.id === s.activeWatchlist)) {
     s.activeWatchlist = s.watchlists[0].id;
   }
-  if (!current || !current.panes) {
+  if (!held) {
     saveSettings(s);
   }
   return s;
@@ -267,7 +276,15 @@ function fitPanes(layout: unknown, stored: Partial<PaneSettings>[], activePane: 
   return { layout: fitted, panes, activePane: Math.min(Math.max(0, active), panes.length - 1) };
 }
 
-export const saveSettings = (s: Settings) => write(KEYS.settings, s);
+export function saveSettings(s: Settings) {
+  const preferences: Record<string, unknown> = {};
+  const chart: Record<string, unknown> = {};
+  for (const [field, value] of Object.entries(s)) {
+    (CHART.has(field) ? chart : preferences)[field] = value;
+  }
+  write(KEYS.settings, preferences);
+  write(KEYS.chart, chart);
+}
 
 export function loadLayouts(): SavedLayout[] {
   const stored = read<Partial<SavedLayout>[]>(KEYS.layouts);

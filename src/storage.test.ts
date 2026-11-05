@@ -49,6 +49,20 @@ describe('write', () => {
   });
 });
 
+describe('write', () => {
+  it('leaves storage alone when nothing changed', () => {
+    const setItem = vi.spyOn(localStorage, 'setItem');
+    saved.set('tickr:same', '{"a":1}');
+    read('tickr:same');
+    write('tickr:same', { a: 1 });
+    expect(setItem).not.toHaveBeenCalled();
+    write('tickr:same', { a: 2 });
+    expect(setItem).toHaveBeenCalledOnce();
+    write('tickr:same', { a: 2 });
+    expect(setItem).toHaveBeenCalledOnce();
+  });
+});
+
 describe('tabs of one browser', () => {
   it("keeps another tab's change when a tab that hasn't seen it saves, and says this tab is out of date", () => {
     const stale = vi.fn();
