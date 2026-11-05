@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FredFeed } from './fred';
+import { UTC_CALENDAR } from './intervals';
+import { ResamplingFeed } from './resample';
 import type { Ticker } from './types';
 
 const wire = (t: number, c: number) => ({ t, o: c, h: c, l: c, c, v: 0 });
@@ -18,6 +20,28 @@ describe('FRED feed', () => {
     expect(feed.supportsInterval('INDEX:US10Y', '1h')).toBe(false);
     await expect(feed.fetchCandles('INDEX:US10Y', '1h')).rejects.toThrow('Only daily');
     await expect(feed.fetchCandles('INDEX:GOLD', '1d')).rejects.toThrow('No daily series');
+  });
+
+  it('charts VIX intraday from its minute bars, built up to any interval, and follows them every minute', async () => {
+    vi.useFakeTimers();
+    let minutes = [wire(0, 20), wire(60_000, 21), wire(120_000, 22)];
+    const fetchFn = vi.fn(async (url: string) =>
+      Response.json(url.includes('interval=1m') ? minutes.slice(-Number(new URL(url, 'http://x').searchParams.get('limit'))) : [wire(0, 20)]),
+    );
+    vi.stubGlobal('fetch', fetchFn);
+    const feed = new ResamplingFeed(new FredFeed(), { natives: ['1m', '1d'], calendar: UTC_CALENDAR, zone: 'utc' });
+    expect(feed.supportsInterval('INDEX:VIX', '5m')).toBe(true);
+    expect(feed.supportsInterval('INDEX:US10Y', '5m')).toBe(false);
+    const [bar] = await feed.fetchCandles('INDEX:VIX', '5m');
+    expect(bar).toMatchObject({ time: 0, open: 20, high: 22, low: 20, close: 22 });
+    const seen: number[] = [];
+    const stop = new FredFeed().subscribeCandles('INDEX:VIX', '1m', (c) => seen.push(c.close));
+    await vi.waitFor(() => expect(seen).toEqual([21, 22]));
+    minutes = [wire(120_000, 22), wire(180_000, 23)];
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(seen).toEqual([21, 22, 23]);
+    stop();
+    vi.useRealTimers();
   });
 
   it('quotes the latest value against the day before', async () => {

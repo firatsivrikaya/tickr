@@ -356,7 +356,7 @@ appends the bars it completed, and the forming one is previewed without changing
 | Rates and macro | `fred.ts` | FRED, daily or monthly | Re-checked every 30 minutes |
 | BIST 100 (lira, dollars) | `fred.ts`, `server/bist.ts` | Borsa Istanbul's daily index file and İş Yatırım's history, kept in `data/bist.json` | Daily, through the same path as FRED's series (`bist:XU100`) |
 | BIST funds (ZPX30) | `fred.ts`, `server/bistBulletin.ts` | Borsa Istanbul's daily equity market bulletin, each day kept in `data/bist-ZPX30.json`; missing days are read again on the next request | Daily, through the same path (`bistfund:ZPX30`) |
-| VIX | `fred.ts`, `server/cboe.ts` | Cboe's daily history and delayed quote | Daily, the same path (`cboe:VIX`) |
+| VIX | `fred.ts`, `server/cboe.ts` | Cboe's daily history, delayed quote and minute bars (kept by day in `data/cboe-VIX.json`), read every minute | Daily, the same path (`cboe:VIX`) |
 | DXY, USD/KRW | `fred.ts`, `server/ecb.ts` | ECB reference rates (DXY by ICE's formula) | Daily, the same path (`ecb:DXY`) |
 | Formulas (`BTCUSDT/ETHUSDT`, `GOLD*2-SILVER`) | `spread.ts`, `spreadFormula.ts` | Other symbols through the composite feed | Combined from the legs' live bars |
 

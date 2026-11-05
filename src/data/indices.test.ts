@@ -78,7 +78,7 @@ describe('index symbols', () => {
     expect(cpi.name).toBe('US consumer price index (CPI-U) · monthly, FRED');
     expect(cpi.note).toBe('Monthly, FRED');
     expect(searchIndices('fedfunds')[0].note).toBe('Daily, FRED');
-    expect(searchIndices('vix')[0].note).toBe('Daily, Cboe');
+    expect(searchIndices('vix')[0].note).toBe('15 min delayed, Cboe');
     expect(searchIndices('dxy')[0].name).toBe('US Dollar Index · daily, ECB rates');
   });
 

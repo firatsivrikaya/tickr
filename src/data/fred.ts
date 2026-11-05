@@ -1,5 +1,5 @@
 import type { WireBar } from '../../shared/stocks';
-import { indexFred } from './indices';
+import { indexFred, indexMinutes } from './indices';
 import type { SymbolInfo } from './symbols';
 import {
   FeedError,
@@ -13,8 +13,13 @@ import {
 
 // FRED publishes once a business day, so the latest value is looked up again on this schedule rather than streamed.
 const REFRESH_MS = 30 * 60_000;
+// A series with minute bars (Cboe's VIX, 15 minutes delayed) moves on every minute.
+const MINUTE_REFRESH_MS = 60_000;
 
-// Daily series through tickr's server: FRED's, and other sources' named by prefix ("bist:XU100"). No live updates.
+const refreshOf = (symbol: string) => (indexMinutes(symbol) ? MINUTE_REFRESH_MS : REFRESH_MS);
+
+// Daily series through tickr's server: FRED's, and other sources' named by prefix ("bist:XU100"), some with minute
+// bars too. Looked up again on a schedule rather than streamed.
 export class FredFeed implements DataFeed {
   private readonly base: string;
 
@@ -31,10 +36,13 @@ export class FredFeed implements DataFeed {
   }
 
   async fetchCandles(symbol: string, interval: Interval, opts: CandleRequest = {}) {
-    if (interval !== '1d') {
+    if (!this.supportsInterval(symbol, interval)) {
       throw new FeedError('not-found', 'Only daily values are published for this rate.');
     }
     const params = new URLSearchParams({ series: this.series(symbol), limit: String(opts.limit ?? 1000) });
+    if (interval !== '1d') {
+      params.set('interval', interval);
+    }
     if (opts.endTime !== undefined) {
       params.set('end', String(opts.endTime));
     }
@@ -48,18 +56,35 @@ export class FredFeed implements DataFeed {
     return bars.map((b): Candle => ({ time: b.t, open: b.o, high: b.h, low: b.l, close: b.c, volume: b.v }));
   }
 
-  supportsInterval(_symbol: string, interval: Interval) {
-    return interval === '1d';
+  supportsInterval(symbol: string, interval: Interval) {
+    return interval === '1d' || (interval === '1m' && indexMinutes(symbol));
   }
 
   subscribeCandles(
-    _symbol: string,
-    _interval: Interval,
-    _onCandle: (c: Candle) => void,
+    symbol: string,
+    interval: Interval,
+    onCandle: (c: Candle) => void,
     onState?: (s: ConnectionState) => void,
   ) {
     onState?.('open');
-    return () => {};
+    if (!indexMinutes(symbol) || !this.supportsInterval(symbol, interval)) {
+      return () => {};
+    }
+    let last: Candle | undefined;
+    const poll = () =>
+      this.fetchCandles(symbol, interval, { limit: 2 })
+        .then((bars) => {
+          for (const c of bars) {
+            if (!last || c.time > last.time || (c.time === last.time && (c.close !== last.close || c.high !== last.high || c.low !== last.low))) {
+              onCandle(c);
+              last = c;
+            }
+          }
+        })
+        .catch(() => {});
+    void poll();
+    const timer = setInterval(poll, MINUTE_REFRESH_MS);
+    return () => clearInterval(timer);
   }
 
   subscribeTickers(symbols: string[], onTick: (t: Ticker) => void) {
@@ -82,7 +107,7 @@ export class FredFeed implements DataFeed {
       }
     };
     refresh();
-    const timer = setInterval(refresh, REFRESH_MS);
+    const timer = setInterval(refresh, Math.min(...symbols.map(refreshOf)));
     return () => {
       stopped = true;
       clearInterval(timer);
