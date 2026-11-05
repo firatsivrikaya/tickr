@@ -276,7 +276,8 @@ export class IndicatorDialog {
         d.name.toLowerCase().includes(q) ||
         d.id.includes(q) ||
         d.label(defaultParams(d)).toLowerCase().includes(q) ||
-        !!d.author?.toLowerCase().includes(q),
+        !!d.author?.toLowerCase().includes(q) ||
+        d.group.toLowerCase().includes(q),
     );
     const sections: [string, IndicatorDef[]][] = [...new Set(matches.map((d) => d.group))].map((g) => [
       g,
