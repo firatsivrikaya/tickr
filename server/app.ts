@@ -17,6 +17,7 @@ import { HyperliquidStream } from '../src/data/hyperliquid.ts';
 import { indexEtf } from '../src/data/indices.ts';
 import { parseSymbol } from '../src/data/symbols.ts';
 import { BistDaily } from './bist.ts';
+import { BistBulletin } from './bistBulletin.ts';
 import { CboeDaily } from './cboe.ts';
 import { EcbRates } from './ecb.ts';
 import { join } from 'node:path';
@@ -61,7 +62,7 @@ export function createApp(options: AppOptions) {
   const rates = new FredRates(
     undefined,
     undefined,
-    { bist: new BistDaily(options.dataDir), cboe: new CboeDaily(), ecb: new EcbRates() },
+    { bist: new BistDaily(options.dataDir), bistfund: new BistBulletin(options.dataDir), cboe: new CboeDaily(), ecb: new EcbRates() },
     join(options.dataDir, 'rates'),
   );
   const perps = new PerpHistory();

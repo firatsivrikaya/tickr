@@ -355,6 +355,7 @@ appends the bars it completed, and the forming one is previewed without changing
 | Indices, commodities, forex | `indexFeed.ts`, `hyperliquid.ts`, `indexClient.ts` | Hyperliquid perpetuals through the server, with FRED daily history before them | Server SSE (one upstream connection for every tab and for alerts) |
 | Rates and macro | `fred.ts` | FRED, daily or monthly | Re-checked every 30 minutes |
 | BIST 100 (lira, dollars) | `fred.ts`, `server/bist.ts` | Borsa Istanbul's daily index file and İş Yatırım's history, kept in `data/bist.json` | Daily, through the same path as FRED's series (`bist:XU100`) |
+| BIST funds (ZPX30) | `fred.ts`, `server/bistBulletin.ts` | Borsa Istanbul's daily equity market bulletin, each day kept in `data/bist-ZPX30.json`; missing days are read again on the next request | Daily, through the same path (`bistfund:ZPX30`) |
 | VIX | `fred.ts`, `server/cboe.ts` | Cboe's daily history and delayed quote | Daily, the same path (`cboe:VIX`) |
 | DXY, USD/KRW | `fred.ts`, `server/ecb.ts` | ECB reference rates (DXY by ICE's formula) | Daily, the same path (`ecb:DXY`) |
 | Formulas (`BTCUSDT/ETHUSDT`, `GOLD*2-SILVER`) | `spread.ts`, `spreadFormula.ts` | Other symbols through the composite feed | Combined from the legs' live bars |
@@ -488,7 +489,7 @@ development, the same API runs inside Vite as a plugin (`vite.config.ts`), on it
 
 **State.**
 - **On disk:** JSON files under `TICKR_DATA_DIR` (default `data/`, git-ignored): `alerts.json`, `alert-log.json`,
-  `alert-prices.json`, `list-alerts.json`, `list-alert-seen.json`, `study-alert-seen.json`, `settings.json`, `trades.json`, `scripts.json`, `bist.json`, `paper.json`, `notifiers.json`, `push-subscriptions.json`,
+  `alert-prices.json`, `list-alerts.json`, `list-alert-seen.json`, `study-alert-seen.json`, `settings.json`, `trades.json`, `scripts.json`, `bist.json`, `bist-ZPX30.json`, `paper.json`, `notifiers.json`, `push-subscriptions.json`,
   `vapid.json`.
 - **Writes:** go through `jsonFile.ts`.
 - **Request sharing:** `cache.ts` shares concurrent requests and briefly remembers the answers.

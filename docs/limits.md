@@ -16,6 +16,7 @@ Checked against the live sources on 2026-10-23; Alpaca's corporate actions, bars
 | | Intraday | As above, the latest 5,000 candles | Hyperliquid. |
 | Dow, Russell 2000 | All | January 2016 | Drawn from the DIA and IWM ETFs, scaled by 100 and 10, so they follow the ETF (fees, dividends, tracking) rather than the index to the point. |
 | BIST 100, in lira and in dollars | 1D | 2016, closes only until the days tickr has seen; from then on Borsa Istanbul's own bars | Borsa Istanbul publishes only the latest day's index values for free (live and delayed feeds are licensed); İş Yatırım's public data page gives the closes and the dollar rate back to 2016. No intraday or live BIST: no free source without an account has it. |
+| ZPX30 (Ziraat Portföy BIST 30 ETF) | 1D | March 2020, its listing | Borsa Istanbul's free equity market bulletin, one file for each trading day. The first request reads about 1,650 files (about 80 s), and each later hour reads only days not yet known. |
 | US economic series (CPI, unemployment, M2…) | 1D or 1M | Decades | FRED; monthly series chart on monthly bars only. |
 | VIX | 1D | 1990 | Cboe's official daily bars, published after each session; the session under way is Cboe's 15-minute delayed quote, refreshed hourly. No intraday bars. |
 | DXY, USD/KRW | 1D | 1999 | Worked out from the ECB's reference rates, one fixing a day at 14:15 Frankfurt time, so closes only, and DXY is ICE's formula rather than ICE's own index (within ~0.1 of its close). Hyperliquid has delisted its DXY, VIX and won perps, and no free source has them live. |

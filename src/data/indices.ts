@@ -12,7 +12,7 @@ export interface IndexInfo {
   ticker: string;
   alias: string;
   name: string;
-  kind: 'index' | 'commodity' | 'forex' | 'rate' | 'crypto' | 'economy';
+  kind: 'index' | 'fund' | 'commodity' | 'forex' | 'rate' | 'crypto' | 'economy';
   keywords?: string[];
   // The Hyperliquid perpetual that tracks it, as "dex:COIN".
   perp?: string;
@@ -69,6 +69,14 @@ export const INDICES: readonly IndexInfo[] = [
     kind: 'index',
     fred: 'bist:XU100USD',
     keywords: ['bist', 'borsa', 'istanbul', 'turkey', 'turkiye', 'dolar', 'dollar'],
+  },
+  {
+    ticker: 'ZPX30',
+    alias: 'ZPX30',
+    name: 'Ziraat Portföy BIST 30 ETF',
+    kind: 'fund',
+    fred: 'bistfund:ZPX30',
+    keywords: ['bist', 'bist30', 'borsa', 'istanbul', 'turkey', 'turkiye', 'ziraat', 'etf', 'fon'],
   },
   { ticker: 'DJI', alias: 'US30', name: 'Dow Jones Industrial Average', kind: 'index', etf: { symbol: 'ARCA:DIA', scale: 100 } },
   { ticker: 'RUT', alias: 'US2000', name: 'Russell 2000', kind: 'index', etf: { symbol: 'ARCA:IWM', scale: 10 } },
@@ -155,7 +163,7 @@ export const indexHours = (id: string): MarketHours | undefined => {
   return info?.perp ? MARKET_HOURS[info.ticker] : undefined;
 };
 
-const DAILY_SOURCES: Record<string, string> = { bist: 'Borsa Istanbul', cboe: 'Cboe', ecb: 'ECB rates' };
+const DAILY_SOURCES: Record<string, string> = { bist: 'Borsa Istanbul', bistfund: 'Borsa Istanbul', cboe: 'Cboe', ecb: 'ECB rates' };
 const dailySource = (i: IndexInfo) => DAILY_SOURCES[i.fred?.split(':')[0] ?? ''] ?? 'FRED';
 
 export const indexSource = (id: string) => {

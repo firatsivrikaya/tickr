@@ -51,6 +51,7 @@ interface DropTarget {
 const EXCHANGE_CODES: Record<string, string> = { NASDAQ: 'NAS' };
 const OFFICIAL: Record<IndexInfo['kind'], string> = {
   index: 'index',
+  fund: 'fund price',
   commodity: 'benchmark price',
   forex: 'interbank rate',
   rate: 'Treasury yield',
