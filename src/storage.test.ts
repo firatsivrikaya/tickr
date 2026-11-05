@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { onWriteFailed, read, write } from './storage';
+import { onStale, onWriteFailed, read, write } from './storage';
 
 let full = false;
 const saved = new Map<string, string>();
@@ -45,5 +45,22 @@ describe('write', () => {
     full = true;
     write('tickr:b', 4);
     expect(failed).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('tabs of one browser', () => {
+  it("keeps another tab's change when a tab that hasn't seen it saves, and says this tab is out of date", () => {
+    const stale = vi.fn();
+    onStale(stale);
+    const key = 'tickr:settings:v2';
+    saved.set(key, JSON.stringify({ symbol: 'BTC', indicators: [{ uid: 'a', id: 'ema' }, { uid: 'b', id: 'script:supertrendstrategy' }] }));
+    const mine = read<{ symbol: string; indicators: unknown[] }>(key)!;
+    saved.set(key, JSON.stringify({ symbol: 'BTC', indicators: [{ uid: 'a', id: 'ema' }] }));
+    write(key, { ...mine, symbol: 'ETH' });
+    expect(JSON.parse(saved.get(key)!)).toEqual({ symbol: 'ETH', indicators: [{ uid: 'a', id: 'ema' }] });
+    expect(stale).toHaveBeenCalledWith(key);
+    write(key, { symbol: 'SOL', indicators: [{ uid: 'a', id: 'ema' }] });
+    expect(stale).toHaveBeenCalledOnce();
+    expect(JSON.parse(saved.get(key)!).symbol).toBe('SOL');
   });
 });

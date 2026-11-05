@@ -1,24 +1,14 @@
 import { serverStream } from './data/serverStream';
-import { TRADES_KEY } from '../shared/trades';
 import { merge3 } from './jsonMerge';
-import { onWrite } from './storage';
+import { onStale, onWrite, synced } from './storage';
 
 // Each device keeps a fingerprint of every setting as of its last sync, to tell its own changes (including a restore)
 // from another device's, and the setting's text then, so a setting changed on both sides merges field by field.
 // Another device's changes take effect on a reload, since the app reads its settings once at start.
 
 const API = '/api/settings';
-const PREFIX = 'tickr:';
-// Outside the prefix, so it is neither synced nor backed up.
+// Outside the synced prefix, so it is neither synced nor backed up.
 const STATE_KEY = 'tickr-sync';
-// The server owns alerts and trades; these are the browser's copies of them.
-const LOCAL_ONLY = new Set([
-  'tickr:alerts:v1',
-  'tickr:alert-log:v1',
-  'tickr:alerts:migrated',
-  'tickr:portfolio:history',
-  TRADES_KEY,
-]);
 const SEND_DELAY = 1500;
 // Outside the prefix too: whether this device saves its changes on its own is its own choice.
 const AUTOSAVE_KEY = 'tickr-autosave';
@@ -40,8 +30,6 @@ interface ServerCopy {
 export interface SyncResult {
   pending: boolean;
 }
-
-const synced = (key: string) => key.startsWith(PREFIX) && !LOCAL_ONLY.has(key);
 
 function mergeText(base: string, local: string, server: string): string | null {
   try {
@@ -167,6 +155,13 @@ export class SettingsSync {
         void this.catchUp();
       }
     });
+    // Another tab of this browser changed a setting this tab holds in memory.
+    window.addEventListener('storage', (e) => {
+      if (e.key && synced(e.key)) {
+        this.settle({ pending: true }, document.hidden);
+      }
+    });
+    onStale(() => this.settle({ pending: true }, document.hidden));
     this.settle(await this.sync(true, this.autosave), true);
     this.report();
   }

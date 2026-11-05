@@ -61,7 +61,12 @@ beforeEach(() => {
     return Response.json(settingsSince(store.copy, new URL(url, 'http://x').searchParams.get('since')));
   });
   vi.stubGlobal('document', { hidden: false, addEventListener: () => {} });
+  storageEvents.length = 0;
+  vi.stubGlobal('window', { addEventListener: (type: string, f: (e: { key: string | null }) => void) => type === 'storage' && storageEvents.push(f) });
 });
+
+// What another tab of the same browser writing a setting tells this one.
+const storageEvents: ((e: { key: string | null }) => void)[] = [];
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -164,6 +169,19 @@ describe('settings sync', () => {
     phoneHandler({ version: store.version });
     await vi.waitFor(() => expect(phone.reload.mock.calls.length).toBe(reloads + 1));
     expect(phone.get('tickr:settings:v2')).toBe('s3');
+  });
+
+  it('asks a tab in use to reload when another tab of the browser changes a setting, and reloads one in the background', async () => {
+    const tab = device({ 'tickr:settings:v2': 's1' });
+    await tab.sync.start();
+    storageEvents.forEach((f) => f({ key: 'tickr-sync' }));
+    expect(tab.prompt).not.toHaveBeenCalled();
+    storageEvents.forEach((f) => f({ key: 'tickr:settings:v2' }));
+    expect(tab.prompt).toHaveBeenCalledOnce();
+    vi.stubGlobal('document', { hidden: true, addEventListener: () => {} });
+    const reloads = tab.reload.mock.calls.length;
+    storageEvents.forEach((f) => f({ key: 'tickr:settings:v2' }));
+    expect(tab.reload.mock.calls.length).toBe(reloads + 1);
   });
 
   it("with auto-save off, keeps this device's changes until it saves, while taking what others save", async () => {
