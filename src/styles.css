@@ -2347,7 +2347,8 @@ body.resizing-sidebar {
   text-align: right;
 }
 
-.if-filings {
+.if-filings,
+.if-holdings {
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -2357,16 +2358,19 @@ body.resizing-sidebar {
   font-size: 12px;
 }
 
-.if-filings li {
+.if-filings li,
+.if-holdings li {
   display: flex;
   justify-content: space-between;
 }
 
-.if-filings a {
+.if-filings a,
+.if-source a {
   color: var(--accent);
 }
 
-.if-filings span {
+.if-filings span,
+.if-holdings span {
   color: var(--muted);
 }
 

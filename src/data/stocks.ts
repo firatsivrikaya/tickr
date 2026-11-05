@@ -294,7 +294,7 @@ export class StocksFeed implements DataFeed, MarketExtras {
     const ticker = encodeURIComponent(tickerOf(symbol));
     const get = <T>(url: string) =>
       fetch(url)
-        .then((r) => (r.ok ? (r.json() as Promise<T>) : null))
+        .then((r) => (r.ok && r.status !== 204 ? (r.json() as Promise<T>) : null))
         .catch(() => null);
     const [fundamentals, actions] = await Promise.all([
       get<Fundamentals>(`/api/fundamentals?symbol=${encodeURIComponent(symbol)}`),
@@ -311,7 +311,7 @@ export class StocksFeed implements DataFeed, MarketExtras {
   // Each filing counts from the end of the New York day it was filed.
   async fetchFundamentals(symbol: string): Promise<FundamentalPoint[]> {
     const res = await fetch(`/api/fundamentals?symbol=${encodeURIComponent(symbol)}`);
-    if (res.status === 404) {
+    if (res.status === 204) {
       return [];
     }
     const f = await json<Fundamentals>(res);

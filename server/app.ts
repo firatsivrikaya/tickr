@@ -13,6 +13,7 @@ import { PushService } from './push.ts';
 import { createNotifiersApi, Notifiers } from './notifiers.ts';
 import { createPaperApi, PaperService } from './paper.ts';
 import { createFundamentalsApi, FundamentalsService } from './fundamentals.ts';
+import { createFundsApi, FundService } from './funds.ts';
 import { HyperliquidStream } from '../src/data/hyperliquid.ts';
 import { indexEtf } from '../src/data/indices.ts';
 import { parseSymbol } from '../src/data/symbols.ts';
@@ -93,6 +94,7 @@ export function createApp(options: AppOptions) {
   });
   const paperApi = createPaperApi(paper);
   const fundamentalsApi = createFundamentalsApi(new FundamentalsService(options.secContact));
+  const fundsApi = createFundsApi(new FundService(options.secContact));
   const keysApi = createKeysApi(
     options.envFile,
     () => stocks.config,
@@ -167,6 +169,7 @@ export function createApp(options: AppOptions) {
     (await notifiersApi(req, res)) ||
     (await paperApi(req, res)) ||
     (await fundamentalsApi(req, res)) ||
+    (await fundsApi(req, res)) ||
     (await listAlertsApi(req, res)) ||
     (await settingsApi(req, res)) ||
     (await cryptoApi(req, res)) ||

@@ -18,8 +18,8 @@ type Facts = Record<string, { units?: Record<string, Fact[]> } | undefined>;
 
 const DAY = 86_400_000;
 const days = (f: Fact) => (f.start ? (Date.parse(f.end) - Date.parse(f.start)) / DAY : 0);
-const isYear = (f: Fact) => days(f) >= 350 && days(f) <= 380;
-const isQuarter = (f: Fact) => days(f) >= 80 && days(f) <= 100;
+export const isYear = (f: Fact) => days(f) >= 350 && days(f) <= 380;
+export const isQuarter = (f: Fact) => days(f) >= 80 && days(f) <= 100;
 
 // Each period once, as last filed: later filings restate earlier ones.
 function latestByPeriod(facts: Fact[]) {
@@ -280,6 +280,9 @@ const TICKERS_TTL_MS = 24 * 3600_000;
 const MAX_CACHED = 200;
 
 // SEC EDGAR asks every client to name itself and give a contact in the User-Agent.
+export const secAgent = (contact: string | undefined) =>
+  `tickr/1.0 (self-hosted charting app; ${contact?.replace(/^mailto:/, '') || 'contact not set'})`;
+
 export class FundamentalsService {
   private readonly tickers = new PromiseCache<Map<string, number>>(1);
   private readonly cache = new PromiseCache<Fundamentals | null>(MAX_CACHED);
@@ -287,8 +290,7 @@ export class FundamentalsService {
   private readonly send: typeof fetch;
 
   constructor(contact: string | undefined, send: typeof fetch = fetch) {
-    const email = contact?.replace(/^mailto:/, '');
-    this.agent = `tickr/1.0 (self-hosted charting app; ${email || 'contact not set'})`;
+    this.agent = secAgent(contact);
     this.send = send;
   }
 
@@ -374,8 +376,10 @@ export function createFundamentalsApi(service: FundamentalsService): Handler {
         throw new HttpError(400, 'Fundamentals are for US stocks.');
       }
       const value = await service.get(symbol);
-      if (!value) {
-        throw new HttpError(404, 'SEC EDGAR has no filings for this symbol.');
+      // A trust with filings but no company figures, such as SPY's, has none to show either.
+      if (!value || value.known.length === 0) {
+        res.writeHead(204).end();
+        return true;
       }
       return sendJson(res, 200, value);
     } catch (e) {

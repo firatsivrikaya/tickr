@@ -488,6 +488,7 @@ development, the same API runs inside Vite as a plugin (`vite.config.ts`), on it
 | `/api/paper*` | `paper.ts` | The practice account, filled against live prices (`shared/paper.ts`) |
 | `/api/fundamentals` | `fundamentals.ts` | Company figures from SEC EDGAR filings, with what they said as of each filing day for the fundamentals indicators |
 | `/api/fundamentals/summary` | `fundamentals.ts` | Shares, EPS and dividends of up to 100 stocks, for the watchlist's columns |
+| `/api/funds` | `funds.ts` | A fund's holdings from its latest N-PORT report, and a P/E from every company's last four quarters of EPS (SEC's frames, one request a quarter for all companies), matched by name |
 
 **State.**
 - **On disk:** JSON files under `TICKR_DATA_DIR` (default `data/`, git-ignored): `alerts.json`, `alert-log.json`,

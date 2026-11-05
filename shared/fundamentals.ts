@@ -69,3 +69,24 @@ export interface Fundamentals {
   known: Known[];
   earnings: EarningsRelease[];
 }
+
+export interface FundHolding {
+  name: string;
+  // Of the fund's net assets.
+  weight: number;
+}
+
+// A fund's holdings from its latest N-PORT report to SEC.
+export interface Fund {
+  symbol: string;
+  name: string;
+  // The report's date (YYYY-MM-DD), which its holdings and prices are as of.
+  asOf: string;
+  url: string;
+  count: number;
+  top: FundHolding[];
+  // The stocks' price over the earnings they made in the twelve months to their latest filings, at the report's prices.
+  pe: number | null;
+  // How much of the fund's net assets that P/E counts.
+  covered: number;
+}

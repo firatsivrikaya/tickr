@@ -1,4 +1,4 @@
-import type { Fundamentals, Known, Period } from '../../shared/fundamentals';
+import type { Fund, Fundamentals, Known, Period } from '../../shared/fundamentals';
 import { formatPrice, pricePrecision } from '../chart/format';
 import { parseSymbol } from '../data/symbols';
 import type { Candle, NewsStory, Ticker } from '../data/types';
@@ -15,16 +15,36 @@ export interface InfoPanelOptions {
   daily(symbol: string): Promise<Candle[]>;
 }
 
-type State = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ok'; data: Fundamentals };
+type State =
+  | { status: 'loading' }
+  | { status: 'error'; message: string }
+  | { status: 'ok'; data: Fundamentals }
+  | { status: 'fund'; data: Fund };
+// The symbol's daily bars, and its beta from them.
+type Market = { beta: number | null; daily: Candle[] };
 type NewsState = { at: number; status: 'loading' } | { at: number; status: 'error'; message: string } | { at: number; status: 'ok'; stories: NewsStory[] };
 type View = 'overview' | 'news';
 
 const VIEW_KEY = 'tickr:info:view';
 const BENCHMARK = 'ARCA:SPY';
 const YEAR_OF_DAYS = 252;
+const DAY_MS = 86_400_000;
 // About as long as the server caches news, so refetching sooner would only get the same stories.
 const NEWS_FRESH_MS = 120_000;
 
+
+// The close of the last day on or before `date` (YYYY-MM-DD).
+function closeOn(daily: readonly Candle[], date: string) {
+  const end = Date.parse(date) + DAY_MS;
+  let close: number | undefined;
+  for (const c of daily) {
+    if (c.time >= end) {
+      break;
+    }
+    close = c.close;
+  }
+  return close;
+}
 
 // Beta over the last year of daily returns against the S&P 500, counting only days both traded.
 export function betaOf(stock: readonly Candle[], index: readonly Candle[]): number | null {
@@ -98,7 +118,7 @@ export class InfoPanel {
   private readonly opts: InfoPanelOptions;
   private readonly cache = new Map<string, State>();
   private readonly news = new Map<string, NewsState>();
-  private readonly betas = new Map<string, number | null | 'loading'>();
+  private readonly markets = new Map<string, Market | 'loading'>();
   private view: View = read(VIEW_KEY) === 'news' ? 'news' : 'overview';
   private shownNews: NewsState | null = null;
   private symbol = '';
@@ -143,7 +163,7 @@ export class InfoPanel {
       });
       if (parseSymbol(symbol).market === 'us' && !this.cache.has(symbol)) {
         void this.load(symbol);
-        void this.loadBeta(symbol);
+        void this.loadMarket(symbol);
       }
       this.shownNews = null;
     }
@@ -163,12 +183,24 @@ export class InfoPanel {
     });
   }
 
+  // A symbol with no company filings may be a fund, which reports its holdings instead.
   private async load(symbol: string) {
     this.cache.set(symbol, { status: 'loading' });
+    const q = encodeURIComponent(symbol);
     try {
-      const res = await fetch(`/api/fundamentals?symbol=${encodeURIComponent(symbol)}`);
-      const body = (await res.json().catch(() => ({}))) as Fundamentals & { error?: string };
-      this.cache.set(symbol, res.ok && body.symbol ? { status: 'ok', data: body } : { status: 'error', message: body.error ?? `The server answered ${res.status}.` });
+      const company = await fetch(`/api/fundamentals?symbol=${q}`);
+      const res = company.status === 204 ? await fetch(`/api/funds?symbol=${q}`) : company;
+      const body = (await res.json().catch(() => ({}))) as (Fundamentals | Fund) & { error?: string };
+      this.cache.set(
+        symbol,
+        res.status === 204
+          ? { status: 'error', message: 'SEC EDGAR has no company filings or fund holdings for this symbol.' }
+          : !res.ok || !body.symbol
+          ? { status: 'error', message: body.error ?? `The server answered ${res.status}.` }
+          : res === company
+            ? { status: 'ok', data: body as Fundamentals }
+            : { status: 'fund', data: body as Fund },
+      );
     } catch {
       this.cache.set(symbol, { status: 'error', message: 'Fundamentals need the tickr server, which isn’t reachable.' });
     }
@@ -177,10 +209,10 @@ export class InfoPanel {
     }
   }
 
-  private async loadBeta(symbol: string) {
-    this.betas.set(symbol, 'loading');
-    const [stock, index] = await Promise.all([this.opts.daily(symbol), this.opts.daily(BENCHMARK)]).catch(() => [[], []]);
-    this.betas.set(symbol, betaOf(stock, index));
+  private async loadMarket(symbol: string) {
+    this.markets.set(symbol, 'loading');
+    const [daily, index] = await Promise.all([this.opts.daily(symbol), this.opts.daily(BENCHMARK)]).catch(() => [[], []]);
+    this.markets.set(symbol, { beta: betaOf(daily, index), daily });
     if (symbol === this.symbol) {
       this.schedule();
     }
@@ -269,6 +301,11 @@ export class InfoPanel {
     if (state.status === 'error') {
       return `<p class="if-note">${escapeHtml(state.message)}</p>`;
     }
+    const daily = this.markets.get(this.symbol);
+    const betaText = daily === 'loading' ? '…' : num(daily?.beta, (x) => x.toFixed(2));
+    if (state.status === 'fund') {
+      return this.fund(state.data, price, daily === 'loading' ? undefined : daily, betaText);
+    }
     const f = state.data;
     const t = f.ttm;
     const cap = price !== undefined && f.shares ? price * f.shares : null;
@@ -276,7 +313,6 @@ export class InfoPanel {
     const freeCash = t.operatingCashFlow !== null && t.capex !== null ? t.operatingCashFlow - t.capex : null;
     const multiple = (x: number) => x.toFixed(1);
     const [now, yearAgo] = yearApart(f.known);
-    const b = this.betas.get(this.symbol);
     const stats: [string, string][] = [
       ['Market cap', usd(cap)],
       ['P/E (TTM)', num(t.eps && t.eps > 0 && price !== undefined ? price / t.eps : null, multiple)],
@@ -294,7 +330,7 @@ export class InfoPanel {
       ['Operating cash flow (TTM)', usd(t.operatingCashFlow)],
       ['Free cash flow (TTM)', usd(freeCash)],
       ['Dividend yield', pct(price !== undefined && t.dividendPerShare ? t.dividendPerShare / price : null)],
-      ['Beta (1Y, vs SPY)', b === 'loading' ? '…' : num(b, (x) => x.toFixed(2))],
+      ['Beta (1Y, vs SPY)', betaText],
       ['Shares out', count(f.shares)],
       ['Cash', usd(f.balance.cash)],
       ['Long-term debt', usd(f.balance.debt)],
@@ -313,6 +349,31 @@ export class InfoPanel {
             .join('')}</ul>`
         : '') +
       `<p class="if-source">From SEC EDGAR filings${f.balance.asOf ? `, balance sheet as of ${escapeHtml(f.balance.asOf)}` : ''}. TTM is the last annual report plus the quarters filed since.</p>`
+    );
+  }
+
+  // The P/E is reported at the report's prices; the fund's own move since stands in for its stocks'.
+  private fund(f: Fund, price: number | undefined, market: Market | undefined, betaText: string) {
+    const then = market ? closeOn(market.daily, f.asOf) : undefined;
+    const moved = f.pe !== null && price !== undefined && then !== undefined;
+    const pe = moved ? (f.pe! * price) / then : f.pe;
+    const asOf = new Date(f.asOf).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+    const stats: [string, string][] = [
+      ['P/E (TTM)', num(pe, (x) => x.toFixed(1))],
+      ['P/E covers', `${pct(f.covered)} of the fund`],
+      ['Holdings', count(f.count)],
+      ['Beta (1Y, vs SPY)', betaText],
+      ['Holdings as of', asOf],
+    ];
+    return (
+      `<div class="if-company"><strong>${escapeHtml(f.name)}</strong><span>Fund</span></div>` +
+      `<dl class="if-stats">${stats.map(([k, v]) => `<dt>${k}</dt><dd class="num">${v}</dd>`).join('')}</dl>` +
+      `<h4>Top holdings</h4><ul class="if-holdings">${f.top
+        .map((h) => `<li>${escapeHtml(h.name)}<span class="num">${(h.weight * 100).toFixed(2)}%</span></li>`)
+        .join('')}</ul>` +
+      `<p class="if-source">From the fund's <a href="${escapeHtml(f.url)}" target="_blank" rel="noopener">N-PORT report</a> to SEC as of ${asOf}. ` +
+      `P/E is its stocks' price over their last four quarters' earnings per share, at the report's prices${moved ? ', moved with the fund since' : ''}; ` +
+      'funds and foreign companies filing no US figures are left out.</p>'
     );
   }
 
