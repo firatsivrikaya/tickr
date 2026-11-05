@@ -32,6 +32,7 @@ Preconditions:
 
 ## Gotchas
 
+- The drawing code loads when a tool is first picked, and clicks before it arrives place nothing. Wait about a second after picking, then check `#undo` is enabled.
 - Canvas coordinates are the only handles on the chart itself. Compute them from `#panes canvas` `boundingBox()`, not constants.
 - The sidebar's Chart tab is `.side-tabs [data-pane="chart"]`. Scope it, because the bare handle also matches the pane.
 - Touch drawing on a phone goes through `#draw-sheet` and the `Draw above the finger` setting, which moves the point away from the tap.
