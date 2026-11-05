@@ -21,6 +21,7 @@ const view: DrawingView = {
   x: (t) => t,
   y: (p) => 500 - p,
   price: (p) => p.toFixed(2),
+  ticks: (change) => String(Math.round(change * 100)),
   span: () => '',
   outcome: () => null,
   vwap: () => null,

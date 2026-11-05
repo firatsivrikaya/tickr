@@ -247,6 +247,7 @@ export interface DrawingView {
   x(time: number): number;
   y(price: number): number;
   price(p: number): string;
+  ticks(change: number): string;
   span(t1: number, t2: number): string;
   outcome(d: Position): { hit: 'target' | 'stop'; time: number } | null;
   // Anchored at the first bar at or after `time`; [from, to] is the part on screen.

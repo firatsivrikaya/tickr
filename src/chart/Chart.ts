@@ -2859,6 +2859,7 @@ export class Chart {
       x: (t) => this.time.x(this.timeToIndex(t)),
       y: (p) => this.main.y(p),
       price: (p) => formatPrice(p, this.precision),
+      ticks: (change) => formatPrice(Math.round(change * 10 ** this.precision), 0),
       span: (t1, t2) => {
         const bars = Math.round(this.timeToIndex(t2) - this.timeToIndex(t1));
         return `${bars} bars, ${formatDuration(Math.abs(t2 - t1))}`;

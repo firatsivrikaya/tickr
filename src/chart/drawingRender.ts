@@ -573,17 +573,28 @@ function renderRange(v: DrawingView, d: TwoPoint, color: string) {
   const { x1, y1, x2, y2 } = corners(v, d);
   const [left, top] = [Math.min(x1, x2), Math.min(y1, y2)];
   const [w, h] = [Math.abs(x2 - x1), Math.abs(y2 - y1)];
-  ctx.fillStyle = withAlpha(color, 0.12);
+  ctx.fillStyle = withAlpha(color, 0.2);
   ctx.fillRect(left, top, w, h);
   const price = d.kind === 'pricerange';
   const [ax1, ay1, ax2, ay2] = price ? [left + w / 2, y1, left + w / 2, y2] : [x1, top + h / 2, x2, top + h / 2];
+  if (price) {
+    ctx.moveTo(left, y1);
+    ctx.lineTo(left + w, y1);
+    ctx.moveTo(left, y2);
+    ctx.lineTo(left + w, y2);
+  } else {
+    ctx.moveTo(x1, top);
+    ctx.lineTo(x1, top + h);
+    ctx.moveTo(x2, top);
+    ctx.lineTo(x2, top + h);
+  }
   ctx.moveTo(ax1, ay1);
   ctx.lineTo(ax2, ay2);
   ctx.stroke();
   arrowHead(ctx, ax1, ay1, ax2, ay2, color, 1);
   const change = d.p2 - d.p1;
   const pct = d.p1 ? (change / d.p1) * 100 : 0;
-  const text = price ? `${change >= 0 ? '+' : ''}${v.price(change)} (${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%)` : v.span(d.t1, d.t2);
+  const text = price ? `${v.price(change)} (${pct.toFixed(2)}%) ${v.ticks(change)}` : v.span(d.t1, d.t2);
   label(v, [text], left + w / 2, price && change < 0 ? top + h + 6 : top - 27, color, 'center');
 }
 
