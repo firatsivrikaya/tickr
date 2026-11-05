@@ -188,8 +188,13 @@ select {
 .btn:hover,
 .icon-btn:hover,
 .symbol-btn:hover,
-.group button:hover {
+.group button:hover:not(:disabled) {
   background: var(--hover);
+}
+
+.group button:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
 
 select:hover {
@@ -578,6 +583,11 @@ select option {
 .ctx-menu .ctx-row button.active {
   border-color: var(--accent);
   color: var(--accent);
+}
+
+.ctx-menu .ctx-row button:disabled {
+  border-style: dashed;
+  opacity: 0.4;
 }
 
 .ctx-menu .ctx-row button.swatch.active {

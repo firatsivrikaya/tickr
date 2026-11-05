@@ -647,7 +647,8 @@ function setPaneInterval(pane: Pane, interval: Interval) {
 }
 
 function renderIntervals() {
-  const current = active()?.settings.interval;
+  const pane = active();
+  const current = pane?.settings.interval;
   const shown = [...new Set([...settings.favoriteIntervals, ...(current ? [current] : [])])].sort(byDuration);
   intervalsEl.replaceChildren(
     ...shown.map((iv) => {
@@ -655,6 +656,7 @@ function renderIntervals() {
       b.textContent = intervalLabel(iv);
       b.title = intervalName(iv);
       b.dataset.interval = iv;
+      b.disabled = !!pane && feed.supportsInterval?.(pane.symbol, iv) === false;
       press(b, iv === current);
       return b;
     }),
