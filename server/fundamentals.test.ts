@@ -40,6 +40,24 @@ describe('SEC figures', () => {
     expect(fromGaap(facts).years.map((y) => y.revenue)).toEqual([400]);
   });
 
+  it('keeps what the filings had said by each filing day, once per change, untouched by a later restatement', () => {
+    const restated = [...revenue, { start: '2024-09-29', end: '2025-09-27', val: 410, filed: '2026-11-01', form: '10-K' }];
+    const known = fromGaap({ Revenues: { units: { USD: restated } } }).known;
+    expect(known.map((k) => [k.filed, k.revenue])).toEqual([
+      ['2025-05-01', null],
+      ['2025-10-30', 400],
+      ['2026-05-01', 400 + 230 - 205],
+      ['2026-07-31', 400 + 345 - 300],
+      ['2026-11-01', 410 + 345 - 300],
+    ]);
+  });
+
+  it('counts shares from the balance sheet, or the diluted average, when the cover page reports them only by class', () => {
+    const diluted = { WeightedAverageNumberOfDilutedSharesOutstanding: { units: { shares: [{ start: '2026-07-01', end: '2026-09-30', val: 25 }] } } };
+    expect(fromGaap(diluted).shares).toBe(25);
+    expect(fromGaap({ ...diluted, CommonStockSharesOutstanding: { units: { shares: [{ end: '2026-09-30', val: 24 }] } } }).shares).toBe(24);
+  });
+
   it('extracts what the panel shows, summing share classes', () => {
     const f = extract(
       'NASDAQ:TEST',
@@ -60,7 +78,7 @@ describe('SEC figures', () => {
     expect(f.filings).toEqual([{ form: '10-Q', date: '2026-07-31', url: 'https://www.sec.gov/Archives/edgar/data/42/000000004226000001/q3.htm' }]);
   });
 
-  it('names itself to SEC and caches what it fetched', async () => {
+  it('names itself to SEC, caches what it fetched, and sums up a watchlist of it', async () => {
     const asked: string[] = [];
     const send = (async (url: string, init?: RequestInit) => {
       asked.push(`${url} ${(init?.headers as Record<string, string>)['User-Agent']}`);
@@ -78,6 +96,7 @@ describe('SEC figures', () => {
     expect(asked).toHaveLength(3);
     expect(asked[0]).toContain('me@example.com');
     expect(await service.get('NYSE:NOPE')).toBeNull();
+    expect(await service.summaries(['NYSE:BRK.B', 'NYSE:NOPE'])).toEqual({});
   });
 });
 

@@ -1,4 +1,4 @@
-import type { Fundamentals } from '../../shared/fundamentals';
+import type { FundamentalSummary, Fundamentals } from '../../shared/fundamentals';
 import type { StockStatus, WireActions, WireAsset, WireBar, WireQuote, WireSession, WireTrade } from '../../shared/stocks';
 import { isIntraday } from './regularHours';
 import { RegularSessions, TradeAggregator, settleDays } from './aggregate';
@@ -15,6 +15,7 @@ import {
   type CandleRequest,
   type ConnectionState,
   type DataFeed,
+  type FundamentalPoint,
   type MarketExtras,
   type Interval,
   type NewsStory,
@@ -300,6 +301,21 @@ export class StocksFeed implements DataFeed, MarketExtras {
       get<WireActions>(`${this.base}/actions?symbol=${ticker}`),
     ]);
     return marketEvents(fundamentals, actions);
+  }
+
+  async fetchFundamentalSummaries(symbols: string[]) {
+    const res = await fetch(`/api/fundamentals/summary?symbols=${symbols.map(encodeURIComponent).join(',')}`);
+    return json<Record<string, FundamentalSummary>>(res);
+  }
+
+  // Each filing counts from the end of the New York day it was filed.
+  async fetchFundamentals(symbol: string): Promise<FundamentalPoint[]> {
+    const res = await fetch(`/api/fundamentals?symbol=${encodeURIComponent(symbol)}`);
+    if (res.status === 404) {
+      return [];
+    }
+    const f = await json<Fundamentals>(res);
+    return f.known.map(({ filed, ...figures }) => ({ time: newYorkTime(filed, '20:00'), ...figures }));
   }
 
   async fetchSplits(symbols: string[]) {

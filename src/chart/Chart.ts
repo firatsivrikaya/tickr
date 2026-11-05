@@ -2,6 +2,7 @@ import type { Candle, Footprint, Funding, MarketEvent, SourceChange, TradingSess
 import { utcDay } from '../data/sessions';
 import { AXIS_TAG_H, COUNTDOWN_H, spreadTags, type AxisTag } from './axisTags';
 import {
+  fromOutside,
   indicatorById,
   paramsOf,
   type ComputeContext,
@@ -959,9 +960,10 @@ export class Chart {
     this.invalidate();
   }
 
-  refreshDerivatives() {
+  // Indicators of data fetched apart from the bars start over once more of it has come.
+  refreshFetched() {
     for (const a of this.indicators()) {
-      if (a.runner.def.derivative) {
+      if (fromOutside(a.runner.def)) {
         a.runner.begin(this.candles);
       }
     }

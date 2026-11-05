@@ -1,6 +1,7 @@
 import type { Candle } from '../data/types.ts';
 import {
   defaultParams,
+  fromOutside,
   INDICATORS,
   indicatorById,
   seriesOf,
@@ -45,7 +46,7 @@ export function ruleFor(id: string, params: Partial<Params>, left: Operand, op: 
 }
 
 // Built-ins with plain per-bar outputs: no volume profiles, futures data, community scripts or marker-only indicators.
-export const ruleIndicators = (): IndicatorDef[] => INDICATORS.filter((d) => !d.profile && !d.derivative && !d.author && plotsOf(d, defaultParams(d)).length > 0);
+export const ruleIndicators = (): IndicatorDef[] => INDICATORS.filter((d) => !d.profile && !fromOutside(d) && !d.author && plotsOf(d, defaultParams(d)).length > 0);
 
 export const plotsOf = (def: IndicatorDef, params: Params) =>
   seriesOf(def, params).flatMap((s, i) => (s.hidden ? [] : [{ index: i, label: s.label }]));

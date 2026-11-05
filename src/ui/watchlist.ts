@@ -2,10 +2,12 @@ import { newId } from '../chart/drawings';
 import { formatPrice, pricePrecision } from '../chart/format';
 import { indexInfo, indexNote, type IndexInfo } from '../data/indices';
 import { isPerpetual, pairOf, parseSymbol } from '../data/symbols';
-import type { DataFeed, Ticker } from '../data/types';
+import type { FundamentalSummary } from '../../shared/fundamentals';
+import type { DataFeed, MarketExtras, Ticker } from '../data/types';
 import { read, write } from '../storage';
 import { loadFlags, saveFlags, type Flags, type WatchlistData } from '../store';
 import { copyText, showContextMenu, type MenuItem } from './contextMenu';
+import { formatUsd } from './screenerQuery';
 
 type SortKey = 'symbol' | 'price' | 'change' | 'changePct';
 
@@ -23,6 +25,8 @@ export interface WatchlistOptions {
   prompt(title: string, initial?: string): Promise<string | null>;
   undo(title: string, restore: () => void): void;
   alertOnList(list: WatchlistData): void;
+  fundamentals: boolean;
+  onFundamentals(on: boolean): void;
 }
 
 interface Row {
@@ -31,6 +35,9 @@ interface Row {
   change: HTMLSpanElement;
   pct: HTMLSpanElement;
   dot: HTMLElement;
+  cap: HTMLSpanElement;
+  pe: HTMLSpanElement;
+  yld: HTMLSpanElement;
   ticker?: Ticker;
 }
 
@@ -85,6 +92,7 @@ const DOTS =
   '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.5" cy="8" r=".8" class="fill" /><circle cx="8" cy="8" r=".8" class="fill" /><circle cx="12.5" cy="8" r=".8" class="fill" /></svg>';
 
 const PRICES_KEY = 'tickr-watchlist-prices';
+const FUNDAMENTALS_KEY = 'tickr-watchlist-fundamentals';
 const SAVE_PRICES_MS = 5000;
 
 export class Watchlist {
@@ -107,16 +115,23 @@ export class Watchlist {
   private flags: Flags = loadFlags();
   private lastFlag = 0;
   private flaggedCollapsed = false;
+  private readonly root: HTMLElement;
+  private showFundamentals: boolean;
+  private readonly summaries = new Map<string, FundamentalSummary>(Object.entries(read<Record<string, FundamentalSummary>>(FUNDAMENTALS_KEY) ?? {}));
+  private summariesAsked = new Set<string>();
 
   constructor(
     root: HTMLElement,
-    private readonly feed: DataFeed,
+    private readonly feed: DataFeed & MarketExtras,
     private readonly opts: WatchlistOptions,
   ) {
     this.lists = opts.lists.map((l) => ({ ...l, symbols: [...l.symbols] }));
     this.activeId = opts.activeId;
     this.container = root.querySelector('.wl-sections')!;
     this.cols = root.querySelector('.wl-cols')!;
+    this.root = root;
+    this.showFundamentals = opts.fundamentals;
+    root.classList.toggle('wl-fund', this.showFundamentals);
 
     root.querySelector('[data-act=new-list]')!.addEventListener('click', () => void this.newList());
     this.cols.addEventListener('click', (e) => {
@@ -332,6 +347,7 @@ export class Watchlist {
       { label: 'Move up', disabled: at === 0, action: () => this.moveList(list, -1) },
       { label: 'Move down', disabled: at === this.lists.length - 1, action: () => this.moveList(list, 1) },
       'separator',
+      { label: 'Market cap, P/E and yield', checked: this.showFundamentals, action: () => this.setFundamentals(!this.showFundamentals) },
       { label: 'New list…', action: () => void this.newList() },
       { label: `Delete ${list.name}`, danger: true, disabled: this.lists.length === 1, action: () => this.deleteList(list) },
     ]);
@@ -688,6 +704,7 @@ export class Watchlist {
     el.innerHTML =
       `<button class="flag" data-act="flag">${FLAG}</button>` +
       '<span class="sym"></span><span class="price">—</span><span class="chg"></span><span class="pct"></span>' +
+      '<span class="fund"></span><span class="fund pe"></span><span class="fund yld"></span>' +
       '<button class="remove" data-act="remove">×</button>';
     const { ticker, exchange, market } = parseSymbol(symbol);
     el.querySelector('.sym')!.innerHTML = '<span class="ticker"></span><i class="ext-dot" hidden></i>';
@@ -717,6 +734,9 @@ export class Watchlist {
       change: el.querySelector('.chg')!,
       pct: el.querySelector('.pct')!,
       dot: el.querySelector('.ext-dot')!,
+      cap: el.querySelector('.fund')!,
+      pe: el.querySelector('.fund.pe')!,
+      yld: el.querySelector('.fund.yld')!,
     };
     section.rows.set(symbol, row);
     const known = this.tickers.get(symbol);
@@ -795,6 +815,7 @@ export class Watchlist {
       return;
     }
     this.streamed = key;
+    void this.loadSummaries();
     this.unsubscribe();
     this.unsubscribe = this.feed.subscribeTickers(symbols, (t) => {
       this.pending.set(t.symbol, t);
@@ -825,6 +846,53 @@ export class Watchlist {
     }, SAVE_PRICES_MS);
   }
 
+  private setFundamentals(on: boolean) {
+    this.showFundamentals = on;
+    this.root.classList.toggle('wl-fund', on);
+    this.opts.onFundamentals(on);
+    void this.loadSummaries();
+  }
+
+  // Once a session for each listed stock; the last answer shows meanwhile.
+  private async loadSummaries() {
+    if (!this.showFundamentals || !this.feed.fetchFundamentalSummaries) {
+      return;
+    }
+    const wanted = [...new Set(this.lists.flatMap((l) => l.symbols))].filter((s) => parseSymbol(s).market === 'us' && !this.summariesAsked.has(s));
+    if (wanted.length === 0) {
+      return;
+    }
+    wanted.forEach((s) => this.summariesAsked.add(s));
+    const got = await this.feed.fetchFundamentalSummaries(wanted).catch(() => null);
+    if (!got) {
+      wanted.forEach((s) => this.summariesAsked.delete(s));
+      return;
+    }
+    for (const [symbol, s] of Object.entries(got)) {
+      this.summaries.set(symbol, s);
+    }
+    const listed = new Set(this.lists.flatMap((l) => l.symbols));
+    write(FUNDAMENTALS_KEY, Object.fromEntries([...this.summaries].filter(([symbol]) => listed.has(symbol))));
+    for (const section of this.sections.values()) {
+      for (const [symbol, row] of section.rows) {
+        const price = row.ticker?.price ?? this.saved.get(symbol)?.price;
+        if (price !== undefined) {
+          this.paintFundamentals(row, symbol, price);
+        }
+      }
+    }
+  }
+
+  private paintFundamentals(row: Row, symbol: string, price: number) {
+    const s = this.summaries.get(symbol);
+    if (!s) {
+      return;
+    }
+    row.cap.textContent = s.shares ? formatUsd(price * s.shares) : '—';
+    row.pe.textContent = s.eps !== null && s.eps > 0 ? (price / s.eps).toFixed(1) : '—';
+    row.yld.textContent = s.dividendPerShare ? `${((s.dividendPerShare / price) * 100).toFixed(2)}%` : '—';
+  }
+
   private paint(row: Row, t: Ticker, flash: boolean) {
     const before = row.ticker?.price;
     row.ticker = t;
@@ -844,6 +912,7 @@ export class Watchlist {
     row.pct.textContent = `${t.changePct >= 0 ? '+' : ''}${t.changePct.toFixed(2)}%`;
     row.change.className = `chg ${dir}`;
     row.pct.className = `pct ${dir}`;
+    this.paintFundamentals(row, t.symbol, t.price);
     if (flash && before !== undefined && before !== t.price) {
       row.price.animate([{ backgroundColor: t.price > before ? FLASH_UP : FLASH_DOWN }, { backgroundColor: 'transparent' }], {
         duration: 700,

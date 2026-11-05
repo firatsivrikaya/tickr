@@ -70,6 +70,8 @@ export interface Settings {
   events: boolean;
   holdingLine: boolean;
   tradeMarks: boolean;
+  // Market cap, P/E and dividend yield columns on the watchlist.
+  watchlistFundamentals: boolean;
   liquidations: boolean;
   orderBook: boolean;
   cryptoSource: CryptoSource;
@@ -189,6 +191,7 @@ function defaults(): Settings {
     events: true,
     holdingLine: true,
     tradeMarks: true,
+    watchlistFundamentals: false,
     liquidations: true,
     orderBook: false,
     cryptoSource: 'auto',

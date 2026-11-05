@@ -104,6 +104,11 @@ export class CompositeFeed implements AppFeed {
     return this.extras.crypto?.stockTokens?.() ?? Promise.resolve([]);
   }
 
+  async fetchFundamentalSummaries(symbols: string[]) {
+    const stocks = symbols.filter((s) => parseSymbol(s).market === 'us');
+    return stocks.length ? ((await this.extras.us?.fetchFundamentalSummaries?.(stocks)) ?? {}) : {};
+  }
+
   async fetchSplits(symbols: string[]) {
     const stocks = symbols.filter((s) => parseSymbol(s).market === 'us');
     return stocks.length ? ((await this.extras.us?.fetchSplits?.(stocks)) ?? {}) : {};
@@ -123,6 +128,10 @@ export class CompositeFeed implements AppFeed {
 
   orderBook(symbol: string, onBook: (book: OrderBook) => void) {
     return this.extrasFor(symbol).orderBook?.(symbol, onBook) ?? null;
+  }
+
+  fetchFundamentals(symbol: string) {
+    return this.extrasFor(symbol).fetchFundamentals?.(symbol) ?? Promise.resolve([]);
   }
 
   fetchDerivatives(symbol: string, kind: DerivativeKind, interval: Interval, from: number, to: number) {

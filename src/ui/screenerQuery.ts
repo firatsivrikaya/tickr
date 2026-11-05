@@ -43,6 +43,6 @@ export function formatUsd(v: number) {
     return '—';
   }
   const abs = Math.abs(v);
-  const [n, unit] = abs >= 1e9 ? [v / 1e9, 'B'] : abs >= 1e6 ? [v / 1e6, 'M'] : abs >= 1e3 ? [v / 1e3, 'K'] : [v, ''];
+  const [n, unit] = abs >= 1e12 ? [v / 1e12, 'T'] : abs >= 1e9 ? [v / 1e9, 'B'] : abs >= 1e6 ? [v / 1e6, 'M'] : abs >= 1e3 ? [v / 1e3, 'K'] : [v, ''];
   return `$${n.toFixed(Math.abs(n) >= 100 ? 0 : Math.abs(n) >= 10 ? 1 : 2)}${unit}`;
 }

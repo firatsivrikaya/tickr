@@ -1,4 +1,4 @@
-import type { Fundamentals, Period } from '../../shared/fundamentals';
+import type { Fundamentals, Known, Period } from '../../shared/fundamentals';
 import { formatPrice, pricePrecision } from '../chart/format';
 import { parseSymbol } from '../data/symbols';
 import type { NewsStory, Ticker } from '../data/types';
@@ -39,6 +39,25 @@ const usd = (v: number | null | undefined) => num(v, formatUsd);
 const pct = (v: number | null | undefined) => num(v, (x) => `${(x * 100).toFixed(1)}%`);
 const count = (v: number | null | undefined) => num(v, (x) => (x >= 1e9 ? `${(x / 1e9).toFixed(2)}B` : x >= 1e6 ? `${(x / 1e6).toFixed(1)}M` : x.toLocaleString('en-US')));
 const ratio = (a: number | null | undefined, b: number | null | undefined) => (a !== null && a !== undefined && b ? a / b : null);
+// Growth from a loss or from nothing has no meaningful percentage.
+const growth = (now: number | null | undefined, before: number | null | undefined) =>
+  now !== null && now !== undefined && before !== null && before !== undefined && before > 0 ? now / before - 1 : null;
+
+// The latest filings' figures and those of a year before, as filed then.
+function yearApart(known: Known[]): [Known | undefined, Known | undefined] {
+  const now = known.at(-1);
+  if (!now) {
+    return [undefined, undefined];
+  }
+  const cutoff = Date.parse(now.filed) - 340 * 86_400_000;
+  let before: Known | undefined;
+  for (const k of known) {
+    if (Date.parse(k.filed) <= cutoff) {
+      before = k;
+    }
+  }
+  return [now, before];
+}
 // By the month a quarter ends, since fiscal quarters seldom match calendar ones.
 const quarterName = (end: string) => {
   const d = new Date(`${end}T12:00:00Z`);
@@ -217,19 +236,31 @@ export class InfoPanel {
     const f = state.data;
     const t = f.ttm;
     const cap = price !== undefined && f.shares ? price * f.shares : null;
+    const equity = f.balance.equity !== null && f.balance.equity > 0 ? f.balance.equity : null;
+    const freeCash = t.operatingCashFlow !== null && t.capex !== null ? t.operatingCashFlow - t.capex : null;
+    const multiple = (x: number) => x.toFixed(1);
+    const [now, yearAgo] = yearApart(f.known);
     const stats: [string, string][] = [
       ['Market cap', usd(cap)],
-      ['P/E (TTM)', num(t.eps && t.eps > 0 && price !== undefined ? price / t.eps : null, (x) => x.toFixed(1))],
+      ['P/E (TTM)', num(t.eps && t.eps > 0 && price !== undefined ? price / t.eps : null, multiple)],
+      ['P/S (TTM)', num(t.revenue && t.revenue > 0 ? ratio(cap, t.revenue) : null, multiple)],
+      ['P/B', num(ratio(cap, equity), multiple)],
       ['EPS (TTM)', num(t.eps, (x) => `$${x.toFixed(2)}`)],
       ['Revenue (TTM)', usd(t.revenue)],
+      ['Revenue growth (YoY)', pct(growth(now?.revenue, yearAgo?.revenue))],
+      ['EPS growth (YoY)', pct(growth(now?.eps, yearAgo?.eps))],
       ['Net income (TTM)', usd(t.netIncome)],
       ['Net margin', pct(ratio(t.netIncome, t.revenue))],
       ['Gross margin', pct(ratio(t.grossProfit, t.revenue))],
       ['Operating margin', pct(ratio(t.operatingIncome, t.revenue))],
+      ['Return on equity', pct(ratio(t.netIncome, equity))],
+      ['Operating cash flow (TTM)', usd(t.operatingCashFlow)],
+      ['Free cash flow (TTM)', usd(freeCash)],
       ['Dividend yield', pct(price !== undefined && t.dividendPerShare ? t.dividendPerShare / price : null)],
       ['Shares out', count(f.shares)],
       ['Cash', usd(f.balance.cash)],
       ['Long-term debt', usd(f.balance.debt)],
+      ['Debt to equity', num(ratio(f.balance.debt, equity), (x) => x.toFixed(2))],
       ['Equity', usd(f.balance.equity)],
       ['Fiscal year ends', monthDay(f.fiscalYearEnd)],
     ];

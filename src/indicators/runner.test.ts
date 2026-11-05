@@ -39,7 +39,16 @@ function ticksFor(c: Candle): Candle[] {
 
 // Futures data for the derivative indicators: a point every 2.5 bars, so some bars get none and some get two.
 const futures = Array.from({ length: 400 }, (_, i) => ({ time: i * 9_000_000, value: Math.sin(i) }));
-const ctx: ComputeContext = { intervalMs: 3_600_000, sessionOf: utcDay, derivatives: () => futures };
+// Filings for the fundamental indicators: one every 60 bars, the first a loss, so P/E has bars without a value.
+const filings = Array.from({ length: 12 }, (_, i) => ({
+  time: i * 216_000_000,
+  revenue: 1000 + 50 * i,
+  netIncome: i === 0 ? -20 : 80 + 5 * i,
+  eps: i === 0 ? -0.2 : 0.8 + 0.05 * i,
+  shares: 100,
+  equity: 400 + 10 * i,
+}));
+const ctx: ComputeContext = { intervalMs: 3_600_000, sessionOf: utcDay, derivatives: () => futures, fundamentals: () => filings };
 
 const BUNDLED = bundledDefs();
 const LONGER = ['sma', 'rsi', 'macd', 'bb', 'supertrend'].map((id) => ({ ...onTimeframe(indicatorById(id)!, '4h'), id: `${id}@4h` }));

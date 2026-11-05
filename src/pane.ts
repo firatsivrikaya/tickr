@@ -20,6 +20,7 @@ import {
   type AppFeed,
   type DerivativeKind,
   type DerivativePoint,
+  type FundamentalPoint,
   type Interval,
   type Liquidation,
   type TradingSession,
@@ -141,6 +142,8 @@ export class Pane {
   private retryDelay = RETRY_MIN_MS;
   private derivatives = new Map<DerivativeKind, DerivativePoint[]>();
   private derivativesLoading = new Set<DerivativeKind>();
+  private fundamentals: FundamentalPoint[] | null = null;
+  private fundamentalsLoading = false;
   private higher = new Map<Interval, Candle[]>();
   private higherLoading = new Set<Interval>();
   private derivativeTimer: ReturnType<typeof setInterval> | undefined;
@@ -385,6 +388,7 @@ export class Pane {
       zone: marketZone(this.settings.symbol),
       regularHours: this.regularHours,
       derivatives: (kind) => this.derivatives.get(kind) ?? null,
+      fundamentals: () => this.fundamentals,
       history: (interval) => this.higher.get(interval) ?? null,
     };
   }
@@ -444,6 +448,7 @@ export class Pane {
     this.host.onObjectsChange(this);
     this.renderStrategy(true);
     void this.loadDerivatives(this.loadToken);
+    void this.loadFundamentals(this.loadToken);
     void this.loadHigher(this.loadToken);
     void this.watchIntrabars(this.loadToken);
   }
@@ -675,6 +680,8 @@ export class Pane {
     );
     this.derivatives = new Map();
     this.derivativesLoading = new Set();
+    this.fundamentals = null;
+    this.fundamentalsLoading = false;
     this.higher = new Map();
     this.higherLoading = new Set();
     clearInterval(this.derivativeTimer);
@@ -755,6 +762,7 @@ export class Pane {
     void this.loadEvents();
     void this.loadSourceChange();
     void this.loadDerivatives(token);
+    void this.loadFundamentals(token);
     void this.loadHigher(token);
     clearInterval(this.derivativeTimer);
     this.derivativeTimer = setInterval(() => {
@@ -807,7 +815,25 @@ export class Pane {
       changed = true;
     }
     if (changed) {
-      this.chart.refreshDerivatives();
+      this.chart.refreshFetched();
+    }
+  }
+
+  // A company's filings, once per symbol, for the fundamentals indicators on the chart.
+  private async loadFundamentals(token: number) {
+    const wanted = this.settings.indicators.some((i) => indicatorById(i.id)?.fundamental);
+    if (!wanted || this.fundamentals || this.fundamentalsLoading) {
+      return;
+    }
+    this.fundamentalsLoading = true;
+    const points = await this.host.feed.fetchFundamentals(this.settings.symbol).catch(() => null);
+    this.fundamentalsLoading = false;
+    if (token !== this.loadToken) {
+      return;
+    }
+    if (points) {
+      this.fundamentals = points;
+      this.chart.refreshFetched();
     }
   }
 

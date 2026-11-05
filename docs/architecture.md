@@ -391,7 +391,7 @@ size, and optionally the market hours of what a 24/7 perpetual stands in for. Fr
   highest/lowest, lag, sum, pivots, fractals, DMI, SuperTrend, SAR, and more. Each has `step(x, commit)`. `Window` is
   the shared ring buffer.
 - **`registry.ts`:** the catalog of 66 built-ins in seven groups (moving averages, trend and bands, momentum, volume,
-  volatility, levels and signals, derivatives). Defaults and colours follow TradingView's built-ins, and the shared
+  volatility, levels and signals, derivatives, fundamentals). Defaults and colours follow TradingView's built-ins, and the shared
   inputs (source, smoothing, offset) are added by `withCommonInputs`.
 - **`runner.ts`:** `StudyRunner` commits closed bars and previews the forming one. Large histories are computed in
   slices, so a 20,000-bar recompute never blocks a frame. When older history is put in front, what an indicator was
@@ -485,7 +485,8 @@ development, the same API runs inside Vite as a plugin (`vite.config.ts`), on it
 | `/api/settings` | `settings.ts` | The browser settings every device shares, versioned |
 | `/api/notifiers*` | `notifiers.ts` | Webhook destinations (Telegram, Discord, ntfy, any URL); secrets never reach the browser; editing is local-only |
 | `/api/paper*` | `paper.ts` | The practice account, filled against live prices (`shared/paper.ts`) |
-| `/api/fundamentals` | `fundamentals.ts` | Company figures from SEC EDGAR filings |
+| `/api/fundamentals` | `fundamentals.ts` | Company figures from SEC EDGAR filings, with what they said as of each filing day for the fundamentals indicators |
+| `/api/fundamentals/summary` | `fundamentals.ts` | Shares, EPS and dividends of up to 100 stocks, for the watchlist's columns |
 
 **State.**
 - **On disk:** JSON files under `TICKR_DATA_DIR` (default `data/`, git-ignored): `alerts.json`, `alert-log.json`,

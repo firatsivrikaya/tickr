@@ -26,6 +26,7 @@ To use tickr like a desktop or phone app, install it from the browser's address 
 - **ZPX30:** Ziraat Portföy's BIST 30 ETF, daily from its listing in March 2020, from the bulletin Borsa Istanbul publishes for each trading day. Each day read is kept in `data/bist-ZPX30.json`, and any day missing is read again, so a lost file fills itself back in.
 - **Formulas:** type a formula into symbol search, such as `BTCUSDT/ETHUSDT`, `GOLD/SILVER` or `SPY-QQQ*0.8`, and chart it like any symbol, with indicators, drawings and alerts. Formulas use `+ - * /`, numbers and parentheses over up to six symbols, from any markets; their bars line up by period, so a stock and a coin can be divided too.
 - **Futures data for crypto:** the **Funding rate**, **Open interest** and **Long/short ratio** indicators show Binance futures data under any pair's chart.
+- **Fundamentals for US stocks:** the **P/E**, **P/S**, **P/B**, **Market cap**, **EPS**, **Revenue** and **Net margin** indicators plot a company's figures from its SEC filings under the chart. Each bar is measured only by the filings already published by its close, so the history never uses figures that came out later.
 
 ## Intervals
 
@@ -90,7 +91,7 @@ Press `Ctrl+K` (`Cmd+K` on a Mac) for the command palette: one search box for sy
 
 ## Company figures and news
 
-The sidebar's **Info** tab shows what the chart's symbol is and, for US stocks, the company's figures from its SEC filings: market cap and P/E at the live price, trailing-twelve-month revenue, earnings and margins, dividend yield, shares, cash, debt and equity, a quarterly revenue and net income chart, five fiscal years, and links to recent filings. tickr's server fetches them from SEC EDGAR (free, no key) and keeps them for 12 hours. SEC asks every client for a contact address: set `TICKR_SEC_CONTACT` (otherwise `TICKR_PUSH_CONTACT` is used).
+The sidebar's **Info** tab shows what the chart's symbol is and, for US stocks, the company's figures from its SEC filings: market cap, P/E, P/S and P/B at the live price, trailing-twelve-month revenue, earnings, margins and cash flow, revenue and EPS growth over a year, return on equity, dividend yield, shares, cash, debt and equity, a quarterly revenue and net income chart, five fiscal years, and links to recent filings. tickr's server fetches them from SEC EDGAR (free, no key) and keeps them for 12 hours. **Market cap, P/E and yield** in a watchlist's menu adds those columns to its stocks, at the live price; on a narrow sidebar Chg and then Div % make room. SEC asks every client for a contact address: set `TICKR_SEC_CONTACT` (otherwise `TICKR_PUSH_CONTACT` is used).
 
 Stock charts mark **E** for each earnings release (from the SEC filing, with that quarter's EPS, revenue and net income on hover), **D** for each dividend's ex-date and **S** for splits (both from Alpaca); turn them off under "Earnings, dividends and splits" in the chart menu. The Info tab's **News** view lists the latest stories about the chart's stock or crypto pair, from Benzinga through Alpaca's free news feed.
 

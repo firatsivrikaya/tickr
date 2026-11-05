@@ -1,4 +1,4 @@
-import type { EarningsRelease, Filing, Fundamentals, Period } from '../shared/fundamentals.ts';
+import type { EarningsRelease, Filing, FundamentalSummary, Fundamentals, Known, Period } from '../shared/fundamentals.ts';
 import { parseSymbol } from '../src/data/symbols.ts';
 import { HttpError, sendError, sendJson, type Handler } from './http.ts';
 import { PromiseCache } from './cache.ts';
@@ -35,15 +35,15 @@ function latestByPeriod(facts: Fact[]) {
 }
 
 // Whichever of `names` has the most recent figure (the earlier name on a tie): companies switch concepts over the
-// years (Revenues to RevenueFromContractWithCustomer…).
-export function series(facts: Facts, names: string[], unit = 'USD'): Fact[] {
+// years (Revenues to RevenueFromContractWithCustomer…). With `filedBy`, only what had been filed by that day.
+export function series(facts: Facts, names: string[], unit = 'USD', filedBy?: string): Fact[] {
   let best: Fact[] = [];
   for (const name of names) {
     const list = facts[name]?.units?.[unit];
     if (!list?.length) {
       continue;
     }
-    const clean = latestByPeriod(list.filter((f) => Number.isFinite(f.val)));
+    const clean = latestByPeriod(list.filter((f) => Number.isFinite(f.val) && (filedBy === undefined || (f.filed ?? '') <= filedBy)));
     if (!best.length || (clean.at(-1)?.end ?? '') > (best.at(-1)?.end ?? '')) {
       best = clean;
     }
@@ -97,25 +97,67 @@ export function quarters(list: Fact[]): Map<string, number> {
 
 const latest = (list: Fact[]) => list.at(-1) ?? null;
 
+const REVENUE = [
+  'RevenueFromContractWithCustomerExcludingAssessedTax',
+  'Revenues',
+  'SalesRevenueNet',
+  'RevenueFromContractWithCustomerIncludingAssessedTax',
+];
+const NET_INCOME = ['NetIncomeLoss', 'ProfitLoss', 'NetIncomeLossAvailableToCommonStockholdersBasic'];
+const EPS = ['EarningsPerShareDiluted', 'EarningsPerShareBasic'];
+const EQUITY = ['StockholdersEquity', 'StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest'];
+
+// The cover page's count, its share classes summed when each is reported on the same date. A company reporting them
+// only by class (Alphabet, Meta) is left out of SEC's facts there, so the balance sheet's count stands in, or else
+// the latest quarter's diluted average.
+function sharesOf(gaap: Facts, dei: Facts, filedBy?: string) {
+  const facts = (dei.EntityCommonStockSharesOutstanding?.units?.shares ?? []).filter(
+    (f) => Number.isFinite(f.val) && (filedBy === undefined || (f.filed ?? '') <= filedBy),
+  );
+  const last = facts.reduce<Fact | null>((a, f) => (!a || f.end > a.end || (f.end === a.end && (f.filed ?? '') > (a.filed ?? '')) ? f : a), null);
+  if (last) {
+    return facts.filter((f) => f.end === last.end && f.accn === last.accn).reduce((a, f) => a + f.val, 0);
+  }
+  const outstanding = latest(series(gaap, ['CommonStockSharesOutstanding'], 'shares', filedBy).filter((f) => !f.start));
+  const diluted = latest(series(gaap, ['WeightedAverageNumberOfDilutedSharesOutstanding'], 'shares', filedBy).filter(isQuarter));
+  return outstanding?.val ?? diluted?.val ?? null;
+}
+
+// What the filings had said by each day one was filed, so a past bar is measured only by figures already public.
+function knownByFiling(gaap: Facts, dei: Facts, filed: string[]): Known[] {
+  const out: Known[] = [];
+  let before = '';
+  for (const day of filed) {
+    const figures = {
+      revenue: trailing(series(gaap, REVENUE, 'USD', day)),
+      netIncome: trailing(series(gaap, NET_INCOME, 'USD', day)),
+      eps: trailing(series(gaap, EPS, 'USD/shares', day)),
+      shares: sharesOf(gaap, dei, day),
+      equity: latest(series(gaap, EQUITY, 'USD', day).filter((f) => !f.start))?.val ?? null,
+    };
+    const key = JSON.stringify(figures);
+    if (key !== before) {
+      out.push({ filed: day, ...figures });
+      before = key;
+    }
+  }
+  return out;
+}
+
 export function extract(symbol: string, facts: { facts?: { 'us-gaap'?: Facts; dei?: Facts } }, sub: Submissions): Fundamentals {
   const gaap = facts.facts?.['us-gaap'] ?? {};
   const dei = facts.facts?.dei ?? {};
-  const revenue = series(gaap, [
-    'RevenueFromContractWithCustomerExcludingAssessedTax',
-    'Revenues',
-    'SalesRevenueNet',
-    'RevenueFromContractWithCustomerIncludingAssessedTax',
-  ]);
-  const netIncome = series(gaap, ['NetIncomeLoss', 'ProfitLoss', 'NetIncomeLossAvailableToCommonStockholdersBasic']);
-  const eps = series(gaap, ['EarningsPerShareDiluted', 'EarningsPerShareBasic'], 'USD/shares');
+  const revenue = series(gaap, REVENUE);
+  const netIncome = series(gaap, NET_INCOME);
+  const eps = series(gaap, EPS, 'USD/shares');
   const instant = (names: string[]) => latest(series(gaap, names).filter((f) => !f.start));
   const assets = instant(['Assets']);
-  // Several share classes are each reported on the same date; together they are the company's shares.
-  const shareFacts = (dei.EntityCommonStockSharesOutstanding?.units?.shares ?? []).filter((f) => Number.isFinite(f.val));
-  const lastShares = shareFacts.reduce<Fact | null>((a, f) => (!a || f.end > a.end || (f.end === a.end && (f.filed ?? '') > (a.filed ?? '')) ? f : a), null);
-  const shares = lastShares
-    ? shareFacts.filter((f) => f.end === lastShares.end && f.accn === lastShares.accn).reduce((a, f) => a + f.val, 0)
-    : null;
+  // Every day a figure was filed, a restated one too, from the facts as filed rather than as last restated.
+  const filed = [
+    ...new Set(
+      [...REVENUE, ...NET_INCOME, ...EPS].flatMap((name) => Object.values(gaap[name]?.units ?? {}).flatMap((list) => list.flatMap((f) => (f.filed ? [f.filed] : [])))),
+    ),
+  ].sort();
 
   const qRevenue = quarters(revenue);
   const qIncome = quarters(netIncome);
@@ -145,19 +187,22 @@ export function extract(symbol: string, facts: { facts?: { 'us-gaap'?: Facts; de
       netIncome: trailing(netIncome),
       eps: trailing(eps),
       dividendPerShare: trailing(series(gaap, ['CommonStockDividendsPerShareDeclared', 'CommonStockDividendsPerShareCashPaid'], 'USD/shares')),
+      operatingCashFlow: trailing(series(gaap, ['NetCashProvidedByUsedInOperatingActivities'])),
+      capex: trailing(series(gaap, ['PaymentsToAcquirePropertyPlantAndEquipment', 'PaymentsToAcquireProductiveAssets'])),
     },
-    shares,
+    shares: sharesOf(gaap, dei),
     balance: {
       asOf: assets?.end ?? null,
       assets: assets?.val ?? null,
       liabilities: instant(['Liabilities'])?.val ?? null,
-      equity: instant(['StockholdersEquity', 'StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest'])?.val ?? null,
+      equity: instant(EQUITY)?.val ?? null,
       cash: instant(['CashAndCashEquivalentsAtCarryingValue', 'CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents'])?.val ?? null,
       debt: instant(['LongTermDebt', 'LongTermDebtNoncurrent'])?.val ?? null,
     },
     quarters: quarterEnds.map((end) => period(end, qRevenue, qIncome, qEps)),
     years: yearEnds.map((end) => period(end, yRevenue, yIncome, yEps)),
     filings: filingsOf(sub),
+    known: knownByFiling(gaap, dei, filed),
     earnings: earningsOf(sub, (end) => period(end, qRevenue, qIncome, qEps), [...new Set([...qRevenue.keys(), ...qEps.keys()])]),
   };
 }
@@ -228,6 +273,9 @@ function filingsOf(sub: Submissions): Filing[] {
 }
 
 const TTL_MS = 12 * 3600_000;
+const MAX_SUMMARY = 100;
+// SEC allows 10 requests a second, and each company takes two.
+const SUMMARY_PARALLEL = 4;
 const TICKERS_TTL_MS = 24 * 3600_000;
 const MAX_CACHED = 200;
 
@@ -270,6 +318,23 @@ export class FundamentalsService {
     return this.cache.get(symbol, TTL_MS, () => this.load(symbol));
   }
 
+  // Symbols SEC has no figures for (funds file none), or that failed, are left out.
+  async summaries(symbols: string[]): Promise<Record<string, FundamentalSummary>> {
+    const out: Record<string, FundamentalSummary> = {};
+    let next = 0;
+    const work = async () => {
+      while (next < symbols.length) {
+        const symbol = symbols[next++];
+        const f = await this.get(symbol).catch(() => null);
+        if (f && f.known.length > 0) {
+          out[symbol] = { shares: f.shares, eps: f.ttm.eps, dividendPerShare: f.ttm.dividendPerShare };
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: SUMMARY_PARALLEL }, work));
+    return out;
+  }
+
   private async load(symbol: string) {
     const cik = await this.cikOf(parseSymbol(symbol).ticker);
     let value: Fundamentals | null = null;
@@ -290,12 +355,19 @@ export class FundamentalsService {
 export function createFundamentalsApi(service: FundamentalsService): Handler {
   return async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
-    if (url.pathname !== '/api/fundamentals') {
+    if (url.pathname !== '/api/fundamentals' && url.pathname !== '/api/fundamentals/summary') {
       return false;
     }
     try {
       if (req.method !== 'GET') {
         throw new HttpError(405, 'Method not allowed');
+      }
+      if (url.pathname === '/api/fundamentals/summary') {
+        const symbols = [...new Set((url.searchParams.get('symbols') ?? '').split(',').filter((s) => parseSymbol(s).market === 'us'))];
+        if (symbols.length > MAX_SUMMARY) {
+          throw new HttpError(400, `At most ${MAX_SUMMARY} symbols.`);
+        }
+        return sendJson(res, 200, await service.summaries(symbols));
       }
       const symbol = url.searchParams.get('symbol') ?? '';
       if (parseSymbol(symbol).market !== 'us') {

@@ -3020,11 +3020,6 @@ body.resizing-sidebar {
   text-align: left;
 }
 
-.wl-cols button:last-child {
-  grid-column: span 2;
-  padding-right: 24px;
-}
-
 .wl-cols button:hover,
 .wl-cols button[data-dir='asc'],
 .wl-cols button[data-dir='desc'] {
@@ -3099,9 +3094,25 @@ body.resizing-sidebar {
 
 .wl-list .price,
 .wl-list .chg,
-.wl-list .pct {
+.wl-list .pct,
+.wl-list .fund {
   text-align: right;
   white-space: nowrap;
+}
+
+.wl-cols .fund,
+.wl-list .fund {
+  display: none;
+}
+
+.wl-fund .wl-cols .fund,
+.wl-fund .wl-list .fund {
+  display: block;
+}
+
+.wl-fund .wl-cols,
+.wl-fund .wl-list li {
+  grid-template-columns: minmax(0, 1fr) 78px 60px 58px 58px 44px 44px 16px;
 }
 
 .wl-list .ext-dot {
@@ -4396,6 +4407,28 @@ body.resizing-sidebar {
   margin-top: 12px;
 }
 
+@container (max-width: 519px) {
+  .wl-fund .wl-cols [data-sort='change'],
+  .wl-fund .wl-list .chg {
+    display: none;
+  }
+  .wl-fund .wl-cols,
+  .wl-fund .wl-list li {
+    grid-template-columns: minmax(0, 1fr) 74px 56px 58px 44px 44px 16px;
+  }
+}
+
+@container (max-width: 419px) {
+  .wl-fund .wl-cols .yld,
+  .wl-fund .wl-list .yld {
+    display: none;
+  }
+  .wl-fund .wl-cols,
+  .wl-fund .wl-list li {
+    grid-template-columns: minmax(0, 1fr) 70px 54px 56px 42px 16px;
+  }
+}
+
 @container (max-width: 329px) {
   .wl-cols,
   .wl-list li {
@@ -4603,9 +4636,9 @@ body.resizing-sidebar {
   .wl-list li {
     grid-template-columns: minmax(0, 1fr) 74px 56px 56px 44px;
   }
-  /* Clears the wider remove column, so the last heading lines up with its values. */
-  .wl-cols button:last-child {
-    padding-right: 50px;
+  .wl-fund .wl-cols,
+  .wl-fund .wl-list li {
+    grid-template-columns: minmax(0, 1fr) 70px 54px 56px 42px 44px;
   }
   .lg-row {
     height: auto;

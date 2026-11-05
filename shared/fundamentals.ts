@@ -18,6 +18,23 @@ export interface EarningsRelease {
   quarter: Period | null;
 }
 
+// What the filings had said by the day one was filed: the trailing twelve months, and the latest shares and equity.
+export interface Known {
+  // YYYY-MM-DD.
+  filed: string;
+  revenue: number | null;
+  netIncome: number | null;
+  eps: number | null;
+  shares: number | null;
+  equity: number | null;
+}
+
+export interface FundamentalSummary {
+  shares: number | null;
+  eps: number | null;
+  dividendPerShare: number | null;
+}
+
 export interface Fundamentals {
   symbol: string;
   cik: number;
@@ -33,6 +50,8 @@ export interface Fundamentals {
     netIncome: number | null;
     eps: number | null;
     dividendPerShare: number | null;
+    operatingCashFlow: number | null;
+    capex: number | null;
   };
   shares: number | null;
   balance: {
@@ -46,5 +65,7 @@ export interface Fundamentals {
   quarters: Period[];
   years: Period[];
   filings: Filing[];
+  // Oldest first.
+  known: Known[];
   earnings: EarningsRelease[];
 }

@@ -1,3 +1,4 @@
+import type { FundamentalSummary } from '../../shared/fundamentals.ts';
 import type { Interval } from './intervals.ts';
 import type { ScreenerListener, ScreenerMarket } from './screener.ts';
 import type { SymbolInfo } from './symbols.ts';
@@ -83,6 +84,16 @@ export type DerivativeKind = 'funding' | 'openInterest' | 'longShort';
 export interface DerivativePoint {
   time: number;
   value: number;
+}
+
+// A company's figures as its filings stood from `time` on: trailing twelve months, and the latest shares and equity.
+export interface FundamentalPoint {
+  time: number;
+  revenue: number | null;
+  netIncome: number | null;
+  eps: number | null;
+  shares: number | null;
+  equity: number | null;
 }
 
 // Where a symbol's bars change to another source, whose prices can differ. Described on hover or tap, as a marker is.
@@ -198,6 +209,10 @@ export interface MarketExtras {
   fetchSplits?(symbols: string[]): Promise<Record<string, Split[]>>;
   // Base assets that are stocks in token form, for telling them from coins.
   stockTokens?(): Promise<string[]>;
+  // By symbol, for the companies that file figures; funds and other markets are left out.
+  fetchFundamentalSummaries?(symbols: string[]): Promise<Record<string, FundamentalSummary>>;
+  // A company's filings, oldest first; empty for anything that files none.
+  fetchFundamentals?(symbol: string): Promise<FundamentalPoint[]>;
   // Points in [from, to], oldest first; empty when the symbol has no such data.
   fetchDerivatives?(
     symbol: string,

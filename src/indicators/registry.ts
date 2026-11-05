@@ -1,5 +1,5 @@
 import type { Calendar, Interval } from '../data/intervals.ts';
-import type { Candle, DerivativeKind, DerivativePoint, ExchangeZone } from '../data/types.ts';
+import type { Candle, DerivativeKind, DerivativePoint, ExchangeZone, FundamentalPoint } from '../data/types.ts';
 import { repeatHue } from './hue.ts';
 import type { Kernel } from './kernels.ts';
 import type { PatternGroup } from './patterns.ts';
@@ -216,6 +216,8 @@ export interface ComputeContext {
   lastBar?: { index: number; time: number };
   // Oldest first.
   derivatives?: (kind: DerivativeKind) => readonly DerivativePoint[] | null;
+  // Oldest first.
+  fundamentals?: () => readonly FundamentalPoint[] | null;
   calendar?: Calendar;
   // The market's time zone, which sessionOf follows, for a script run in a worker where functions can't go.
   zone?: ExchangeZone;
@@ -236,6 +238,7 @@ export type IndicatorGroup =
   | 'Volatility'
   | 'Levels & signals'
   | 'Derivatives'
+  | 'Fundamentals'
   | 'Strategies'
   | 'Scripts';
 
@@ -278,6 +281,8 @@ export interface IndicatorDef {
   source?: string;
   // The server has no futures data, so these can't back a server-side alert.
   derivative?: DerivativeKind;
+  // Reads the company's filings, which the chart fetches for it; the server has none to back an alert either.
+  fundamental?: boolean;
   // Shorter Pine timeframes a script requests bars of, which the chart fetches for it.
   intrabars?: string[];
   // Reads only the close, so any price (an index into SOURCES, its default) can stand in for it.
@@ -1871,6 +1876,9 @@ const LEVELS: IndicatorDef[] = [
   },
 ];
 
+// Plots data fetched from elsewhere rather than computed from the bars, so it can't back an alert or a screen.
+export const fromOutside = (def: IndicatorDef) => !!def.derivative || !!def.fundamental;
+
 // Each bar shows the latest point published by its close; the forming bar previews the newest one without moving on.
 function derivativeStudy(kind: DerivativeKind, ctx: ComputeContext, bar: (v: number) => StudyBar): Study {
   const points = ctx.derivatives?.(kind) ?? [];
@@ -1933,6 +1941,64 @@ const DERIVATIVES: IndicatorDef[] = [
     (v) => ({ values: [v] }),
     { levels: [1] },
   ),
+];
+
+// Each bar is measured by the filings published by its close.
+function fundamentalStudy(ctx: ComputeContext, value: (f: FundamentalPoint, close: number) => number | null): Study {
+  const points = ctx.fundamentals?.() ?? [];
+  let next = 0;
+  return {
+    step(c, commit) {
+      const close = c.time + ctx.intervalMs;
+      let i = next;
+      while (i < points.length && points[i].time <= close) {
+        i++;
+      }
+      if (commit) {
+        next = i;
+      }
+      const v = i > 0 ? value(points[i - 1], c.close) : null;
+      return { values: [v === null || !Number.isFinite(v) ? NaN : v] };
+    },
+  };
+}
+
+const ratio = (a: number | null, b: number | null) => (a !== null && b !== null && b > 0 ? a / b : null);
+
+const fundamental = (
+  id: string,
+  name: string,
+  short: string,
+  color: string,
+  value: (f: FundamentalPoint, close: number) => number | null,
+): IndicatorDef => ({
+  id,
+  name,
+  group: 'Fundamentals',
+  overlay: false,
+  inputs: [],
+  label: () => short,
+  series: [{ label: short, color }],
+  fundamental: true,
+  create: (_p, ctx) => fundamentalStudy(ctx, value),
+});
+
+const cap = (f: FundamentalPoint, close: number) => (f.shares !== null ? close * f.shares : null);
+
+const FUNDAMENTALS: IndicatorDef[] = [
+  fundamental('pe', 'Price to earnings (P/E, TTM)', 'P/E', '#2962ff', (f, close) => ratio(close, f.eps)),
+  fundamental('ps', 'Price to sales (P/S, TTM)', 'P/S', '#7e57c2', (f, close) => ratio(cap(f, close), f.revenue)),
+  fundamental('pb', 'Price to book (P/B)', 'P/B', '#00897b', (f, close) => ratio(cap(f, close), f.equity)),
+  fundamental('marketcap', 'Market cap (billions)', 'Market cap B', '#f57c00', (f, close) => {
+    const v = cap(f, close);
+    return v === null ? null : v / 1e9;
+  }),
+  fundamental('eps', 'Earnings per share (EPS, TTM)', 'EPS', '#43a047', (f) => f.eps),
+  fundamental('revenue', 'Revenue (TTM, billions)', 'Revenue B', '#1e88e5', (f) => (f.revenue === null ? null : f.revenue / 1e9)),
+  fundamental('netmargin', 'Net margin (TTM, %)', 'Net margin %', '#e91e63', (f) => {
+    const v = ratio(f.netIncome, f.revenue);
+    return v === null ? null : v * 100;
+  }),
 ];
 
 export const SOURCES: [label: string, pick: (c: Candle) => number][] = [
@@ -2032,6 +2098,7 @@ export const INDICATORS: IndicatorDef[] = [
   ...VOLATILITY,
   ...LEVELS,
   ...DERIVATIVES,
+  ...FUNDAMENTALS,
 ].map(withCommonInputs);
 
 // Compiled Pine scripts, the user's and the bundled ones, registered at run time.

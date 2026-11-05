@@ -38,6 +38,7 @@ import { INDEX_EXCHANGE, isPerpetual, parseSymbol, qualify, symbolId } from './d
 import {
   INDICATORS,
   defaultParams,
+  fromOutside,
   paramsOf,
   indicatorById,
   registeredIndicators,
@@ -1304,8 +1305,8 @@ function indicatorMenu(pane: Pane, uid: string): MenuItem[] {
 // Overlays usually mean "price crosses the line", oscillators "the line crosses a level".
 function studyDraft(pane: Pane, inst: IndicatorInstance): AlertStudy | null {
   const def = indicatorById(inst.id);
-  // The alert service runs on the server, which has no futures data to compute these from.
-  if (!def || def.derivative) {
+  // The alert service runs on the server, which has no futures data or filings to compute these from.
+  if (!def || fromOutside(def)) {
     return null;
   }
   const params = paramsOf(def, inst.params);
@@ -1649,6 +1650,11 @@ const watchlist = new Watchlist($('#watchlist'), feed, {
   },
   alertOnList: (list) => void alerts.editList(list.id),
   prefetch: (symbol) => active().prefetch(symbol),
+  fundamentals: settings.watchlistFundamentals,
+  onFundamentals: (on) => {
+    settings.watchlistFundamentals = on;
+    persist();
+  },
   pickSymbol: (onPick) => search.open(onPick),
   prompt: (title, initial) => promptDialog(promptEl, title, initial),
   undo: undoToast,

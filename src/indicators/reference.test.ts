@@ -8,7 +8,7 @@ import dogeCandles from './fixtures/dogeusdt-1d.json';
 import dogeReference from './fixtures/reference-dogeusdt-1d.json';
 import { bundledDefs } from '../pine/testkit';
 import { volumeProfile } from './profile';
-import { INDICATORS, defaultParams } from './registry';
+import { INDICATORS, defaultParams, fromOutside } from './registry';
 import { StudyRunner } from './runner';
 import { fixtureCandles } from './fixtures/candles';
 
@@ -36,9 +36,9 @@ describe.each(datasets)('indicators match TA-Lib and reference formulas on $name
   const candles: Candle[] = fixtureCandles(fx);
   const ctx = { intervalMs: intervalMs(fx.interval), sessionOf: utcDay };
 
-  // Derivative indicators show data fetched from an exchange rather than a formula over candles; derivatives.test.ts
-  // checks how they line it up with bars.
-  const computed = INDICATORS.filter((d) => !d.derivative);
+  // Derivative and fundamental indicators show data fetched from elsewhere rather than a formula over candles;
+  // derivatives.test.ts and fundamentals.test.ts check how they line it up with bars.
+  const computed = INDICATORS.filter((d) => !fromOutside(d));
   it.each([...computed, ...bundled].map((d) => [d.id, d] as const))('%s', (id, def) => {
     // A bundled script is its author's code; a reference is required for built-ins and checked for scripts that have one.
     if (!bundled.includes(def)) {
