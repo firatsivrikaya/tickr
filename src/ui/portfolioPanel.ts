@@ -25,6 +25,7 @@ import {
   type HoldingValue,
   type Trade,
 } from '../portfolio';
+import { KEYS } from '../keys';
 import { read, write } from '../storage';
 import { DatePicker, isoDate } from './datePicker';
 import { setHtml, setText } from './dom';
@@ -52,8 +53,6 @@ export interface PortfolioPanelOptions {
 const price = (v: number) => formatPrice(v, pricePrecision(v));
 const percent = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}%`;
 const CONFIRM_MS = 4000;
-const STATEMENT_KEY = 'tickr:portfolio:statement';
-const GAIN_VIEW_KEY = 'tickr:portfolio:gain-view';
 const WEEK_MS = 7 * 86_400_000;
 // What the holdings list shows under each value; a tap moves to the next.
 const GAIN_VIEWS = [
@@ -63,10 +62,6 @@ const GAIN_VIEWS = [
   { key: 'qty', label: 'Qty', title: 'How many you hold, at what price' },
 ] as const;
 type GainView = (typeof GAIN_VIEWS)[number]['key'];
-const RANGE_KEY = 'tickr:portfolio:range';
-const HISTORY_KEY = 'tickr:portfolio:history';
-const PERIOD_KEY = 'tickr:portfolio:period';
-const MODE_KEY = 'tickr:portfolio:chart';
 const DAY = 86_400_000;
 // Daily closes are fetched again after this long, as today's bar moves.
 const CLOSES_MS = 30 * 60_000;
@@ -79,10 +74,7 @@ const INTRADAY_MS = 60_000;
 const SUGGESTIONS = 6;
 const MAX_DAYS = 1000;
 
-const COLLAPSED_KEY = 'tickr:portfolio:collapsed';
-const SORT_KEY = 'tickr:portfolio:sort';
 type SortKey = 'value' | 'gain' | 'gainPct' | 'symbol' | 'manual';
-const ORDER_KEY = 'tickr:portfolio:order';
 const SORTS: [key: SortKey, label: string][] = [
   ['value', 'Value'],
   ['gain', 'Gain'],
@@ -92,7 +84,7 @@ const SORTS: [key: SortKey, label: string][] = [
 ];
 
 function savedSort(): { key: SortKey; dir: 1 | -1 } {
-  const saved = read<{ key: SortKey; dir: 1 | -1 }>(SORT_KEY);
+  const saved = read<{ key: SortKey; dir: 1 | -1 }>(KEYS.holdingsSort);
   return saved && SORTS.some(([k]) => k === saved.key) && (saved.dir === 1 || saved.dir === -1) ? saved : { key: 'value', dir: -1 };
 }
 const EXPAND = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" /></svg>';
@@ -133,7 +125,7 @@ export class PortfolioPanel {
   private readonly opts: PortfolioPanelOptions;
   private readonly quotes = new Map<string, Quote>();
   private readonly closes = new Map<string, { at: number; days: number; bars: Candle[] }>();
-  private gainView: GainView = GAIN_VIEWS.find((v) => v.key === read<string>(GAIN_VIEW_KEY))?.key ?? 'all';
+  private gainView: GainView = GAIN_VIEWS.find((v) => v.key === read<string>(KEYS.gainView))?.key ?? 'all';
   private readonly intraday = new Map<string, { at: number; bars: Candle[] }>();
   // When a lookup last failed: redrawing the form asks again, and a failure must not turn that into a loop.
   private readonly closesFailed = new Map<string, number>();
@@ -141,8 +133,8 @@ export class PortfolioPanel {
   // buried a server near its upstream limit in copies of requests that hadn't come back yet.
   private readonly requests = new Map<string, Promise<void>>();
   private readonly chart: PortfolioChart;
-  private range: Range = RANGES.includes(read<Range>(RANGE_KEY) as Range) ? (read<Range>(RANGE_KEY) as Range) : '3M';
-  private mode: ChartMode = read<ChartMode>(MODE_KEY) === 'gain' ? 'gain' : 'value';
+  private range: Range = RANGES.includes(read<Range>(KEYS.portfolioRange) as Range) ? (read<Range>(KEYS.portfolioRange) as Range) : '3M';
+  private mode: ChartMode = read<ChartMode>(KEYS.portfolioChart) === 'gain' ? 'gain' : 'value';
   // null follows the chart's symbol.
   private target: string | null = null;
   private side: Trade['side'] = 'buy';
@@ -155,10 +147,10 @@ export class PortfolioPanel {
   private lastTap: { symbol: string; timer: number } | null = null;
   // null shows every trade.
   private history: string | null = null;
-  private collapsed: Partial<Record<SectionName, boolean>> = { trades: true, statement: true, ...read<object>(COLLAPSED_KEY) };
-  private statementPeriod = read<string>(STATEMENT_KEY) ?? '';
+  private collapsed: Partial<Record<SectionName, boolean>> = { trades: true, statement: true, ...read<object>(KEYS.portfolioCollapsed) };
+  private statementPeriod = read<string>(KEYS.statement) ?? '';
   private sort = savedSort();
-  private order: string[] = read<string[]>(ORDER_KEY) ?? [];
+  private order: string[] = read<string[]>(KEYS.holdingsOrder) ?? [];
   private dragged: HTMLElement | null = null;
   private unwatch = () => {};
   private watchKey = '';
@@ -245,7 +237,7 @@ export class PortfolioPanel {
       )}`;
     root.querySelector('.pf-statement-period')!.addEventListener('change', (e) => {
       this.statementPeriod = (e.target as HTMLSelectElement).value;
-      write(STATEMENT_KEY, this.statementPeriod);
+      write(KEYS.statement, this.statementPeriod);
       this.update();
     });
     this.chart = new PortfolioChart(root.querySelector('.pf-canvas')!, root.querySelector('.pf-readout')!, root.querySelector('.pf-legend')!, this.range);
@@ -282,7 +274,7 @@ export class PortfolioPanel {
     this.date.value = dateInput(Date.now());
     root.querySelector('.pf-from')!.replaceWith(this.periodFrom.el);
     root.querySelector('.pf-to')!.replaceWith(this.periodTo.el);
-    const saved = read<{ from?: string; to?: string }>(PERIOD_KEY);
+    const saved = read<{ from?: string; to?: string }>(KEYS.portfolioPeriod);
     this.periodTo.value = saved?.to ?? dateInput(Date.now());
     this.periodFrom.value = saved?.from ?? dateInput(Date.now() - 182 * DAY);
     this.applyCollapsed();
@@ -301,7 +293,7 @@ export class PortfolioPanel {
 
   private setCollapsed(name: SectionName, folded: boolean) {
     this.collapsed = { ...this.collapsed, [name]: folded };
-    write(COLLAPSED_KEY, this.collapsed);
+    write(KEYS.portfolioCollapsed, this.collapsed);
     this.applyCollapsed();
     this.update();
   }
@@ -310,7 +302,7 @@ export class PortfolioPanel {
     if (this.periodFrom.value > this.periodTo.value) {
       [this.periodFrom.value, this.periodTo.value] = [this.periodTo.value, this.periodFrom.value];
     }
-    write(PERIOD_KEY, { from: this.periodFrom.value, to: this.periodTo.value });
+    write(KEYS.portfolioPeriod, { from: this.periodFrom.value, to: this.periodTo.value });
     this.update();
   }
 
@@ -519,8 +511,8 @@ export class PortfolioPanel {
       if (order.join() !== before) {
         this.order = order;
         this.sort = { key: 'manual', dir: 1 };
-        write(ORDER_KEY, order);
-        write(SORT_KEY, this.sort);
+        write(KEYS.holdingsOrder, order);
+        write(KEYS.holdingsSort, this.sort);
       }
       this.render();
     });
@@ -537,7 +529,7 @@ export class PortfolioPanel {
           checked: on,
           action: () => {
             this.sort = on ? { key, dir: this.sort.dir === 1 ? -1 : 1 } : { key, dir: key === 'symbol' ? 1 : -1 };
-            write(SORT_KEY, this.sort);
+            write(KEYS.holdingsSort, this.sort);
             this.render();
           },
         };
@@ -698,7 +690,7 @@ export class PortfolioPanel {
         return;
       }
       const points = history(trades, new Map(symbols.map((s) => [s, daily(s)])), now, DAY, -Infinity, live);
-      write(HISTORY_KEY, { signature, points });
+      write(KEYS.portfolioHistory, { signature, points });
       this.chart.set(points, this.range, this.mode, this.period);
     };
     // The range changes at once on what is already here; prices still on their way replace it when they arrive.
@@ -707,7 +699,7 @@ export class PortfolioPanel {
     if (symbols.every((s) => this.closes.has(s)) || short) {
       draw();
     } else {
-      const saved = read<{ signature: number; points: HistoryPoint[] }>(HISTORY_KEY);
+      const saved = read<{ signature: number; points: HistoryPoint[] }>(KEYS.portfolioHistory);
       if (saved?.signature === signature && Array.isArray(saved.points)) {
         this.chart.set(saved.points, this.range, this.mode, this.period);
         loading.hidden = true;
@@ -1083,14 +1075,14 @@ export class PortfolioPanel {
     const mode = target.closest<HTMLElement>('[data-mode]')?.dataset.mode as ChartMode | undefined;
     if (mode) {
       this.mode = mode;
-      write(MODE_KEY, mode);
+      write(KEYS.portfolioChart, mode);
       this.update();
       return;
     }
     const range = target.closest<HTMLElement>('[data-range]')?.dataset.range as Range | undefined;
     if (range) {
       this.range = range;
-      write(RANGE_KEY, range);
+      write(KEYS.portfolioRange, range);
       this.update();
       return;
     }
@@ -1132,7 +1124,7 @@ export class PortfolioPanel {
     } else if (act === 'gain-view') {
       const at = GAIN_VIEWS.findIndex((v) => v.key === this.gainView);
       this.gainView = GAIN_VIEWS[(at + 1) % GAIN_VIEWS.length].key;
-      write(GAIN_VIEW_KEY, this.gainView);
+      write(KEYS.gainView, this.gainView);
       this.update();
     } else if (act === 'sort') {
       this.openSort(target.closest<HTMLElement>('[data-act]')!);

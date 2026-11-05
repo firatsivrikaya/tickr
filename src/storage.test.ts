@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { KEYS } from './keys';
 import { onStale, onWriteFailed, read, write } from './storage';
 
 let full = false;
@@ -62,5 +63,27 @@ describe('tabs of one browser', () => {
     write(key, { symbol: 'SOL', indicators: [{ uid: 'a', id: 'ema' }] });
     expect(stale).toHaveBeenCalledOnce();
     expect(JSON.parse(saved.get(key)!).symbol).toBe('SOL');
+  });
+
+  it('merge what each reads once at start, this browser’s view included', () => {
+    const stale = vi.fn();
+    onStale(stale);
+    saved.set(KEYS.chart, JSON.stringify({ layout: '1', sidebar: true }));
+    const mine = read<{ layout: string; sidebar: boolean }>(KEYS.chart)!;
+    saved.set(KEYS.chart, JSON.stringify({ layout: '2v', sidebar: true }));
+    write(KEYS.chart, { ...mine, sidebar: false });
+    expect(JSON.parse(saved.get(KEYS.chart)!)).toEqual({ layout: '2v', sidebar: false });
+    expect(stale).toHaveBeenCalledWith(KEYS.chart);
+  });
+
+  it('let the last writer of a copy of the server’s own data win, without a word', () => {
+    const stale = vi.fn();
+    onStale(stale);
+    saved.set(KEYS.alertLog, '[1]');
+    read(KEYS.alertLog);
+    saved.set(KEYS.alertLog, '[2]');
+    write(KEYS.alertLog, [3]);
+    expect(saved.get(KEYS.alertLog)).toBe('[3]');
+    expect(stale).not.toHaveBeenCalled();
   });
 });

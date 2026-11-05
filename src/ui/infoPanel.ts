@@ -5,6 +5,7 @@ import type { Candle, NewsStory, Ticker } from '../data/types';
 import { beta } from '../indicators/math';
 import { escapeHtml } from './html';
 import { formatUsd } from './screenerQuery';
+import { KEYS } from '../keys';
 import { read, write } from '../storage';
 
 export interface InfoPanelOptions {
@@ -25,7 +26,6 @@ type Market = { beta: number | null; daily: Candle[] };
 type NewsState = { at: number; status: 'loading' } | { at: number; status: 'error'; message: string } | { at: number; status: 'ok'; stories: NewsStory[] };
 type View = 'overview' | 'news';
 
-const VIEW_KEY = 'tickr:info:view';
 const BENCHMARK = 'ARCA:SPY';
 const YEAR_OF_DAYS = 252;
 const DAY_MS = 86_400_000;
@@ -119,7 +119,7 @@ export class InfoPanel {
   private readonly cache = new Map<string, State>();
   private readonly news = new Map<string, NewsState>();
   private readonly markets = new Map<string, Market | 'loading'>();
-  private view: View = read(VIEW_KEY) === 'news' ? 'news' : 'overview';
+  private view: View = read(KEYS.infoView) === 'news' ? 'news' : 'overview';
   private shownNews: NewsState | null = null;
   private symbol = '';
   private price: number | undefined;
@@ -141,7 +141,7 @@ export class InfoPanel {
         return;
       }
       this.view = view;
-      write(VIEW_KEY, view);
+      write(KEYS.infoView, view);
       this.shownNews = null;
       this.update();
     });

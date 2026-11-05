@@ -4,6 +4,7 @@ import { indexInfo, indexNote, type IndexInfo } from '../data/indices';
 import { isPerpetual, pairOf, parseSymbol } from '../data/symbols';
 import type { FundamentalSummary } from '../../shared/fundamentals';
 import type { DataFeed, MarketExtras, Ticker } from '../data/types';
+import { KEYS } from '../keys';
 import { read, write } from '../storage';
 import { loadFlags, saveFlags, type Flags, type WatchlistData } from '../store';
 import { copyText, showContextMenu, type MenuItem } from './contextMenu';
@@ -91,8 +92,6 @@ const PLUS = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h1
 const DOTS =
   '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.5" cy="8" r=".8" class="fill" /><circle cx="8" cy="8" r=".8" class="fill" /><circle cx="12.5" cy="8" r=".8" class="fill" /></svg>';
 
-const PRICES_KEY = 'tickr-watchlist-prices';
-const FUNDAMENTALS_KEY = 'tickr-watchlist-fundamentals';
 const SAVE_PRICES_MS = 5000;
 
 export class Watchlist {
@@ -100,7 +99,7 @@ export class Watchlist {
   private activeId: string;
   private readonly sections = new Map<string, Section>();
   private readonly tickers = new Map<string, Ticker>();
-  private readonly saved = new Map<string, Ticker>(Object.entries(read<Record<string, Ticker>>(PRICES_KEY) ?? {}));
+  private readonly saved = new Map<string, Ticker>(Object.entries(read<Record<string, Ticker>>(KEYS.watchlistPrices) ?? {}));
   private readonly pending = new Map<string, Ticker>();
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
   private current = '';
@@ -117,7 +116,7 @@ export class Watchlist {
   private flaggedCollapsed = false;
   private readonly root: HTMLElement;
   private showFundamentals: boolean;
-  private readonly summaries = new Map<string, FundamentalSummary>(Object.entries(read<Record<string, FundamentalSummary>>(FUNDAMENTALS_KEY) ?? {}));
+  private readonly summaries = new Map<string, FundamentalSummary>(Object.entries(read<Record<string, FundamentalSummary>>(KEYS.watchlistFundamentals) ?? {}));
   private summariesAsked = new Set<string>();
 
   constructor(
@@ -842,7 +841,7 @@ export class Watchlist {
       this.saveTimer = undefined;
       const listed = new Set(this.lists.flatMap((l) => l.symbols));
       const prices = [...this.saved, ...this.tickers].filter(([symbol]) => listed.has(symbol));
-      write(PRICES_KEY, Object.fromEntries(prices));
+      write(KEYS.watchlistPrices, Object.fromEntries(prices));
     }, SAVE_PRICES_MS);
   }
 
@@ -872,7 +871,7 @@ export class Watchlist {
       this.summaries.set(symbol, s);
     }
     const listed = new Set(this.lists.flatMap((l) => l.symbols));
-    write(FUNDAMENTALS_KEY, Object.fromEntries([...this.summaries].filter(([symbol]) => listed.has(symbol))));
+    write(KEYS.watchlistFundamentals, Object.fromEntries([...this.summaries].filter(([symbol]) => listed.has(symbol))));
     for (const section of this.sections.values()) {
       for (const [symbol, row] of section.rows) {
         const price = row.ticker?.price ?? this.saved.get(symbol)?.price;

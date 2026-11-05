@@ -8,6 +8,7 @@ import { isInterval, type Interval } from './data/intervals';
 import { isLayout, paneCount, type Layout } from './layouts';
 import type { Alert, AlertEvent } from './alerts';
 import type { IndicatorInstance } from './indicators/registry';
+import { drawingsKey, KEYS } from './keys';
 import { read, write } from './storage';
 
 export interface WatchlistData {
@@ -20,16 +21,14 @@ export interface WatchlistData {
 // Colour flags on symbols, by symbol id: an index into FLAG_COLORS.
 export type Flags = Record<string, number>;
 
-const FLAGS_KEY = 'tickr:flags:v1';
-
 export function loadFlags(): Flags {
-  const saved = read<Record<string, unknown>>(FLAGS_KEY);
+  const saved = read<Record<string, unknown>>(KEYS.flags);
   return saved && typeof saved === 'object'
     ? Object.fromEntries(Object.entries(saved).filter((e): e is [string, number] => Number.isInteger(e[1]) && (e[1] as number) >= 0 && (e[1] as number) < 7))
     : {};
 }
 
-export const saveFlags = (flags: Flags) => write(FLAGS_KEY, flags);
+export const saveFlags = (flags: Flags) => write(KEYS.flags, flags);
 
 export interface PaneSettings {
   symbol: string;
@@ -119,10 +118,7 @@ interface LegacySettings extends Omit<StoredSettings, 'indicators'> {
   watchlist?: string[];
 }
 
-const KEY = 'tickr:settings:v2';
 export const SIDEBAR_WIDTH = 340;
-const LEGACY_KEY = 'tickr:settings:v1';
-const DRAWINGS_KEY = (symbol: string) => `tickr:drawings:v1:${symbol}`;
 
 const instance = (id: string, params: Record<string, number> = {}): IndicatorInstance => ({ uid: newId(), id, params });
 
@@ -221,8 +217,8 @@ function migrateLegacy(old: LegacySettings): StoredSettings {
 }
 
 export function loadSettings(): Settings {
-  const current = read<StoredSettings>(KEY);
-  const stored = current ?? migrateLegacy(read<LegacySettings>(LEGACY_KEY) ?? {});
+  const current = read<StoredSettings>(KEYS.settings);
+  const stored = current ?? migrateLegacy(read<LegacySettings>(KEYS.legacySettings) ?? {});
   const { symbol, interval, chartType, indicators, scaleMode, comparisons, ...rest } = stored;
   const base = defaults();
   const s: Settings = { ...base, ...rest };
@@ -271,10 +267,10 @@ function fitPanes(layout: unknown, stored: Partial<PaneSettings>[], activePane: 
   return { layout: fitted, panes, activePane: Math.min(Math.max(0, active), panes.length - 1) };
 }
 
-export const saveSettings = (s: Settings) => write(KEY, s);
+export const saveSettings = (s: Settings) => write(KEYS.settings, s);
 
 export function loadLayouts(): SavedLayout[] {
-  const stored = read<Partial<SavedLayout>[]>('tickr:layouts:v1');
+  const stored = read<Partial<SavedLayout>[]>(KEYS.layouts);
   if (!Array.isArray(stored)) {
     return [];
   }
@@ -291,10 +287,10 @@ export function loadLayouts(): SavedLayout[] {
       ...fitPanes(l.layout, l.panes!, l.activePane),
     }));
 }
-export const saveLayouts = (layouts: SavedLayout[]) => write('tickr:layouts:v1', layouts);
+export const saveLayouts = (layouts: SavedLayout[]) => write(KEYS.layouts, layouts);
 
 export function loadTemplates(): IndicatorTemplate[] {
-  const stored = read<IndicatorTemplate[]>('tickr:indicator-templates:v1');
+  const stored = read<IndicatorTemplate[]>(KEYS.templates);
   if (!Array.isArray(stored)) {
     return [];
   }
@@ -302,14 +298,14 @@ export function loadTemplates(): IndicatorTemplate[] {
     .filter((t) => typeof t?.id === 'string' && typeof t.name === 'string' && Array.isArray(t.indicators))
     .map((t) => ({ ...t, indicators: withCurrentIds(t.indicators) }));
 }
-export const saveTemplates = (templates: IndicatorTemplate[]) => write('tickr:indicator-templates:v1', templates);
+export const saveTemplates = (templates: IndicatorTemplate[]) => write(KEYS.templates, templates);
 export const loadAlerts = () =>
-  [read<Alert[]>('tickr:alerts:v1')].flatMap((list) => (Array.isArray(list) ? list : [])).map((a) => (a.study ? { ...a, study: { ...a.study, id: renamed(a.study.id) } } : a));
-export const saveAlerts = (alerts: Alert[]) => write('tickr:alerts:v1', alerts);
-export const loadAlertLog = () => read<AlertEvent[]>('tickr:alert-log:v1') ?? [];
-export const saveAlertLog = (log: AlertEvent[]) => write('tickr:alert-log:v1', log.slice(0, 100));
+  [read<Alert[]>(KEYS.alerts)].flatMap((list) => (Array.isArray(list) ? list : [])).map((a) => (a.study ? { ...a, study: { ...a.study, id: renamed(a.study.id) } } : a));
+export const saveAlerts = (alerts: Alert[]) => write(KEYS.alerts, alerts);
+export const loadAlertLog = () => read<AlertEvent[]>(KEYS.alertLog) ?? [];
+export const saveAlertLog = (log: AlertEvent[]) => write(KEYS.alertLog, log.slice(0, 100));
 export const loadDrawings = (symbol: string) =>
-  read<Drawing[]>(DRAWINGS_KEY(symbol)) ??
-  (parseSymbol(symbol).market === 'crypto' ? read<Drawing[]>(DRAWINGS_KEY(parseSymbol(symbol).ticker)) : null) ??
+  read<Drawing[]>(drawingsKey(symbol)) ??
+  (parseSymbol(symbol).market === 'crypto' ? read<Drawing[]>(drawingsKey(parseSymbol(symbol).ticker)) : null) ??
   [];
-export const saveDrawings = (symbol: string, d: Drawing[]) => write(DRAWINGS_KEY(symbol), d);
+export const saveDrawings = (symbol: string, d: Drawing[]) => write(drawingsKey(symbol), d);

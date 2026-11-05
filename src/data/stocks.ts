@@ -6,6 +6,7 @@ import { serverStream, type ServerStream } from './serverStream';
 import { marketEvents } from './events';
 import type { ScreenerListener, ScreenerMarket } from './screener';
 import { startStocksScreener } from './stocksScreener';
+import { KEYS } from '../keys';
 import { read, write } from '../storage';
 import { newYorkTime } from './sessions';
 import { parseSymbol, symbolId, tickerOf, type SymbolInfo } from './symbols';
@@ -55,8 +56,6 @@ export interface StockProblem {
   connect: boolean;
 }
 
-const CALENDAR_KEY = 'tickr-us-calendar';
-
 export class StocksFeed implements DataFeed, MarketExtras {
   private statusRequest: Promise<StockStatus> | null = null;
 
@@ -93,10 +92,10 @@ export class StocksFeed implements DataFeed, MarketExtras {
         fetch(`${this.base}/calendar?year=${year}`)
           .then((r) => json<WireSession[]>(r))
           .then((list) => {
-            write(CALENDAR_KEY, { ...read<Record<number, WireSession[]>>(CALENDAR_KEY), [year]: list });
+            write(KEYS.calendar, { ...read<Record<number, WireSession[]>>(KEYS.calendar), [year]: list });
             return list;
           });
-      const saved = read<Record<number, WireSession[]>>(CALENDAR_KEY)?.[year];
+      const saved = read<Record<number, WireSession[]>>(KEYS.calendar)?.[year];
       if (saved && year >= new Date().getUTCFullYear()) {
         void fetched().catch(() => {});
       }

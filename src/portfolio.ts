@@ -3,6 +3,7 @@ import type { Candle } from './data/types';
 import type { TradeMark } from './chart/Chart';
 import type { Split } from './data/types';
 import { isTrade, TRADES_KEY, type Trade } from '../shared/trades';
+import { KEYS } from './keys';
 import { read, write } from './storage';
 import { money, qtyText, signedMoney } from './ui/money';
 
@@ -62,7 +63,6 @@ export interface Flow {
 }
 
 // Holdings kept before trades had dates: each becomes an opening purchase on the day they're first read.
-const LEGACY_KEY = 'tickr:portfolio:v1';
 const DAY = 86_400_000;
 
 const positive = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0;
@@ -77,7 +77,7 @@ export function loadTrades(now = Date.now()): Trade[] {
   if (Array.isArray(stored)) {
     return stored.filter((t) => isTrade(t));
   }
-  const legacy = read<Partial<Holding>[]>(LEGACY_KEY);
+  const legacy = read<Partial<Holding>[]>(KEYS.legacyHoldings);
   const day = new Date(now).setHours(12, 0, 0, 0);
   const opened = (Array.isArray(legacy) ? legacy : []).flatMap((h): Trade[] =>
     typeof h?.symbol === 'string' && positive(h.qty) && typeof h.cost === 'number' && h.cost >= 0

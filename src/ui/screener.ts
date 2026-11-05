@@ -7,6 +7,7 @@ import { showContextMenu, type MenuItem } from './contextMenu';
 import { applyQuery, formatUsd, type ScreenerQuery, type ScreenerSortKey } from './screenerQuery';
 import { escapeHtml } from './html';
 import { RuleEditor } from './ruleEditor';
+import { KEYS } from '../keys';
 import { read, write } from '../storage';
 import {
   barsFor,
@@ -66,7 +67,6 @@ const ROW_H = 30;
 const OVERSCAN = 6;
 // Keeps the stream alive briefly after the tab is hidden, so flipping between tabs doesn't refetch every pair.
 const IDLE_STOP_MS = 30_000;
-const PREFS_KEY = 'tickr:screener:v1';
 const QUOTES = ['USDT', 'USDC', 'FDUSD', 'BTC', 'ETH', 'EUR', 'TRY', ''];
 // US stocks filter by the source's lists instead of a quote currency; each list brings its natural sort.
 const US_LISTS: [list: string, label: string, sort: ScreenerSortKey, dir: 1 | -1][] = [
@@ -89,7 +89,7 @@ const DEFAULTS: Prefs = {
 };
 
 function loadPrefs(): Prefs {
-  const saved = read<Partial<Prefs>>(PREFS_KEY) ?? {};
+  const saved = read<Partial<Prefs>>(KEYS.screener) ?? {};
   return {
     ...DEFAULTS,
     market: saved.market === 'us' || saved.market === 'perps' ? saved.market : 'crypto',
@@ -104,7 +104,7 @@ function loadPrefs(): Prefs {
 }
 
 function savePrefs({ text: _, ...prefs }: Prefs) {
-  write(PREFS_KEY, prefs);
+  write(KEYS.screener, prefs);
 }
 
 const dayFormats = new Map<string, Intl.DateTimeFormat>();

@@ -3,6 +3,7 @@ import { studyText, type AlertLine, type AlertStudy } from './alerts';
 import { AlertCenter } from './alertCenter';
 import { download } from './export';
 import { applyBackup, backupFileName, createBackup, parseBackup, undoBackup, type Backup } from './backup';
+import { KEYS } from './keys';
 import { takePendingRestore } from './pendingRestore';
 import { SettingsSync } from './settingsSync';
 import { BOXED, type ChartContextInfo, type ChartType, type TradeLine } from './chart/Chart';
@@ -1775,14 +1776,14 @@ const dataWindowEl = $('#data-window');
 let dataWindowFrame = 0;
 
 const sideViews: Record<string, (view?: string) => void> = {
-  trade: viewSwitch($('#trade'), 'tickr:trade:view', (view) => {
+  trade: viewSwitch($('#trade'), KEYS.tradeView, (view) => {
     if (view === 'paper') {
       void paperPanel.use((p) => p.update());
     } else {
       void portfolioPanel.use((p) => p.update());
     }
   }),
-  chart: viewSwitch($('#chart-tab'), 'tickr:chart-tab:view', (view) => {
+  chart: viewSwitch($('#chart-tab'), KEYS.chartTabView, (view) => {
     if (view === 'data') {
       void dataWindow.use(() => scheduleDataWindow());
     } else {
@@ -1847,14 +1848,13 @@ const paperPanel = lazy(async () => {
   });
 }, loadFailed);
 
-const SPLITS_KEY = 'tickr-portfolio-splits';
 const tradeBook = new TradeBook(() => {
   trades = tradeBook.trades;
   showTrades();
   void loadSplits();
 });
 let trades = tradeBook.trades;
-let splits: Splits = new Map(Object.entries(read<Record<string, Split[]>>(SPLITS_KEY) ?? {}));
+let splits: Splits = new Map(Object.entries(read<Record<string, Split[]>>(KEYS.splits) ?? {}));
 const shares = (list: Trade[]) => inTodaysShares(list, splits);
 let holdings = holdingsOf(shares(trades));
 
@@ -1871,7 +1871,7 @@ async function loadSplits() {
   const next = new Map([...splits, ...Object.entries(found)]);
   if (JSON.stringify([...next]) !== JSON.stringify([...splits])) {
     splits = next;
-    write(SPLITS_KEY, Object.fromEntries(next));
+    write(KEYS.splits, Object.fromEntries(next));
     showTrades();
   }
 }

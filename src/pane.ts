@@ -33,11 +33,11 @@ import { loadDrawings, type PaneSettings } from './store';
 import { canvasBlob, copyImage, download, fileStem, toCsv } from './export';
 import { Replay } from './ui/replay';
 import { escapeHtml } from './ui/html';
+import { KEYS } from './keys';
 import { read, write } from './storage';
 import { setHtml, setText } from './ui/dom';
 import { summary } from './ui/strategySummary';
 
-const STRATEGY_FOLDED = 'tickr:strategy-folded';
 const PHASES: Record<ExtendedQuote['label'], ExtendedPhase> = { 'Pre-market': 'pre', 'After hours': 'post', Overnight: 'overnight' };
 
 // Enough bars of a longer interval to settle slow indicators on it, like a 200-bar EMA.
@@ -166,11 +166,11 @@ export class Pane {
       this.strategyEl.classList.toggle('folded', folded);
       fold.setAttribute('aria-expanded', String(!folded));
     };
-    setFolded(read<boolean>(STRATEGY_FOLDED) === true);
+    setFolded(read<boolean>(KEYS.strategyFolded) === true);
     fold.addEventListener('click', () => {
       const folded = !this.strategyEl.classList.contains('folded');
       setFolded(folded);
-      write(STRATEGY_FOLDED, folded);
+      write(KEYS.strategyFolded, folded);
     });
     const pick = this.strategyEl.querySelector<HTMLSelectElement>('.ss-pick')!;
     pick.addEventListener('change', () => {

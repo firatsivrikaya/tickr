@@ -529,16 +529,27 @@ asks for a fresh download instead. Publishing goes through a draft, so a release
 
 ### Browser state
 
-- **`localStorage`**, under the `tickr:` prefix, always through `storage.ts`, which survives unavailable storage:
-  settings and panes, watchlists, layouts, drawings, templates, scripts, and local alerts on a static deploy.
+- **`localStorage`**, always through `storage.ts`, which survives unavailable storage. Every key is a row in
+  `src/keys.ts` with its scope, and sync, backup and the tab merge read that table rather than the key's name:
+  - *synced*: what was built, shared by every device through the server, in backups, merged across tabs: settings
+    (`tickr:settings:v2`: theme, watchlists, tool preferences…), flags, saved layouts, indicator templates, scripts,
+    the screener's setup, the holdings' manual order, and drawings (`tickr:drawings:v1:<symbol>`). A `tickr:` key no
+    row names belongs to another version and is carried as synced rather than dropped.
+  - *local*: how this browser is looking at things, in backups and merged across tabs but never on the server: which
+    side views and panels are open or collapsed, folded legends, the portfolio panel's range, period, chart mode,
+    statement and sort.
+  - *copy*: this browser's copy of what the server owns (alerts, the alert log, trades), in backups, last writer wins
+    across tabs.
+  - *state*: sync, trade and restore bookkeeping (`tickr-sync`, `tickr-sync-base`, `tickr-autosave`,
+    `tickr-trades-*`, `tickr-restore-*`); never leaves the browser.
+  - *cache*: fetched again when missing (the US trading calendar, the watchlist's last prices and fundamentals, shown
+    dimmed until live ones arrive, splits, the portfolio chart's last history); neither synced nor backed up.
   `store.ts` migrates older shapes.
 - **IndexedDB:** the bars of the charts open at the last visit (`savedCharts.ts`).
-- **Device-only caches**, outside the prefix so neither sync nor backup carries them: the US trading calendar
-  (`tickr-us-calendar`) and the watchlist's last prices (`tickr-watchlist-prices`), shown dimmed until live ones
-  arrive.
-- **Backup** (`backup.ts`): exports and restores everything under the prefix as one file.
-- **Sync** (`settingsSync.ts`, `server/settings.ts`, `shared/settings.ts`): with the server, the same entries (minus
-  the browser's copies of alerts and trades, and the portfolio chart's last history, `tickr:portfolio:history`) are kept in `data/settings.json` and shared by every device. Each device stores a
+- **Backup** (`backup.ts`): exports and restores every synced, local and copy key as one file.
+- **Sync** (`settingsSync.ts`, `server/settings.ts`, `shared/settings.ts`): with the server, the synced entries are
+  kept in `data/settings.json` and shared by every device. An entry the server holds that the table doesn't sync (left
+  by an older version) is taken by no device and removed by the next send. Each device stores a
   fingerprint of every entry as of its last sync, so it can tell its own changes, restores included, from another
   device's. Changes go up 1.5 s after a write as a delta against the server's version; a stale version gets 409 and the
   current copy, and the device merges and resends. A device's first sync takes the server's copy, so a new device

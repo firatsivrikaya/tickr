@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applySettingsChange, parseSettingsChange, settingsSince, type SettingsCopy } from '../shared/settings';
+import { KEYS } from './keys';
+import { write } from './storage';
 
 let streamHandler: ((data: { version: number }) => void) | null = null;
 vi.mock('./data/serverStream', () => ({
@@ -68,7 +70,10 @@ beforeEach(() => {
 // What another tab of the same browser writing a setting tells this one.
 const storageEvents: ((e: { key: string | null }) => void)[] = [];
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 function device(entries: Record<string, string> = {}) {
   const storage = new MemoryStorage();
@@ -176,6 +181,8 @@ describe('settings sync', () => {
     await tab.sync.start();
     storageEvents.forEach((f) => f({ key: 'tickr-sync' }));
     expect(tab.prompt).not.toHaveBeenCalled();
+    storageEvents.forEach((f) => f({ key: KEYS.chart }));
+    expect(tab.prompt).toHaveBeenCalledOnce();
     storageEvents.forEach((f) => f({ key: 'tickr:settings:v2' }));
     expect(tab.prompt).toHaveBeenCalledOnce();
     vi.stubGlobal('document', { hidden: true, addEventListener: () => {} });
@@ -227,6 +234,41 @@ describe('settings sync', () => {
       'tickr:drawings:v1': 'drawings',
       'tickr:settings:v2': 'more',
     });
+  });
+
+  it('sends what was built, and nothing of how this device is looking at it', async () => {
+    vi.useFakeTimers();
+    const phone = device({ 'tickr:settings:v2': 's1' });
+    await phone.sync.start();
+    const sent = store.version;
+    vi.stubGlobal('localStorage', { getItem: (k: string) => phone.get(k), setItem: (k: string, v: string) => phone.storage.setItem(k, v) });
+
+    write(KEYS.chart, { panes: [{ symbol: 'BINANCE:ETHUSDT' }] });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(store.version).toBe(sent);
+    expect(store.current.entries[KEYS.chart]).toBeUndefined();
+
+    write(KEYS.layouts, [1]);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(store.current.entries).toEqual({ 'tickr:settings:v2': 's1', 'tickr:layouts:v1': '[1]' });
+  });
+
+  it('gives no device what the server holds of how another was looking at things, and clears it on the next send', async () => {
+    store.copy = { version: 3, entries: { 'tickr:settings:v2': 's', 'tickr:portfolio:collapsed': 'true' } };
+    const laptop = device();
+    laptop.sync.setAutosave(false);
+    await laptop.sync.start();
+    expect(laptop.get('tickr:settings:v2')).toBe('s');
+    expect(laptop.get('tickr:portfolio:collapsed')).toBeNull();
+    expect(store.current.entries['tickr:portfolio:collapsed']).toBe('true');
+
+    await laptop.sync.save();
+    expect(store.current.entries).toEqual({ 'tickr:settings:v2': 's' });
+
+    const phone = device();
+    await phone.sync.start();
+    expect(phone.get('tickr:portfolio:collapsed')).toBeNull();
+    expect(store.current.entries).toEqual({ 'tickr:settings:v2': 's' });
   });
 
   it('leaves everything as it is without the server', async () => {

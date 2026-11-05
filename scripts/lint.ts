@@ -97,6 +97,11 @@ export function codeProblems(file: string, text: string): Problem[] {
       add(m.index, 'reach localStorage through read and write in storage.ts, which catch its failures');
     }
   }
+  if (/^src\//.test(file) && !/^src\/keys\.ts$|\.test\.ts$/.test(file)) {
+    for (const m of text.matchAll(/['"]tickr[:-](?!backup['"])/g)) {
+      problems.push({ file, line: lineOf(text, m.index), message: 'storage keys are declared in src/keys.ts' });
+    }
+  }
   return problems;
 }
 

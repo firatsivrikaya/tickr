@@ -1,11 +1,5 @@
-import { TRADES_KEY } from '../shared/trades';
 import { merge3 } from './jsonMerge';
-
-// The server owns alerts and trades; these are the browser's copies of them.
-const SERVER_OWNED = new Set(['tickr:alerts:v1', 'tickr:alert-log:v1', 'tickr:alerts:migrated', 'tickr:portfolio:history', TRADES_KEY]);
-
-// Settings every device shares through the server.
-export const synced = (key: string) => key.startsWith('tickr:') && !SERVER_OWNED.has(key);
+import { isHeldByTabs } from './keys';
 
 // What this tab last read or wrote of each setting. Tabs of one browser share its storage, so a setting holding
 // something else when this tab saves it was changed by another tab, which this tab's copy in memory doesn't show.
@@ -30,7 +24,7 @@ export function read<T>(key: string): T | null {
 
 // Another tab's change and this tab's both carry over, field by field, as two devices' do.
 function withOtherTabs(key: string, text: string) {
-  if (!synced(key) || !seen.has(key)) {
+  if (!isHeldByTabs(key) || !seen.has(key)) {
     return text;
   }
   const was = seen.get(key) ?? null;

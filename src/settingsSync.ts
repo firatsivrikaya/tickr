@@ -1,18 +1,14 @@
 import { serverStream } from './data/serverStream';
 import { merge3 } from './jsonMerge';
-import { onStale, onWrite, synced } from './storage';
+import { isHeldByTabs, isSynced, KEYS } from './keys';
+import { onStale, onWrite } from './storage';
 
 // Each device keeps a fingerprint of every setting as of its last sync, to tell its own changes (including a restore)
 // from another device's, and the setting's text then, so a setting changed on both sides merges field by field.
 // Another device's changes take effect on a reload, since the app reads its settings once at start.
 
 const API = '/api/settings';
-// Outside the synced prefix, so it is neither synced nor backed up.
-const STATE_KEY = 'tickr-sync';
 const SEND_DELAY = 1500;
-// Outside the prefix too: whether this device saves its changes on its own is its own choice.
-const AUTOSAVE_KEY = 'tickr-autosave';
-const BASE_KEY = 'tickr-sync-base';
 // Settings longer than this (drawings with images) aren't kept for merging; changed on both sides, this device's wins.
 const MAX_BASE = 256 * 1024;
 
@@ -124,12 +120,12 @@ export class SettingsSync {
 
   // Off, this device's changes wait for save(); other devices' changes still come in.
   get autosave() {
-    return this.storage.getItem(AUTOSAVE_KEY) !== '0';
+    return this.storage.getItem(KEYS.autosave) !== '0';
   }
 
   setAutosave(on: boolean) {
     try {
-      this.storage.setItem(AUTOSAVE_KEY, on ? '1' : '0');
+      this.storage.setItem(KEYS.autosave, on ? '1' : '0');
     } catch {}
     if (on) {
       void this.save();
@@ -145,7 +141,7 @@ export class SettingsSync {
 
   async start() {
     onWrite((key) => {
-      if (synced(key)) {
+      if (isSynced(key)) {
         clearTimeout(this.timer);
         this.timer = setTimeout(() => (this.autosave ? void this.save() : this.report()), SEND_DELAY);
       }
@@ -157,7 +153,7 @@ export class SettingsSync {
     });
     // Another tab of this browser changed a setting this tab holds in memory.
     window.addEventListener('storage', (e) => {
-      if (e.key && synced(e.key)) {
+      if (e.key && isHeldByTabs(e.key)) {
         this.settle({ pending: true }, document.hidden);
       }
     });
@@ -242,7 +238,12 @@ export class SettingsSync {
     this.listen();
     const local = this.local();
     const bases = this.bases();
-    const { set, remove, take } = plan(local, state, server.entries, bases);
+    const { set, remove, take } = plan(local, state, this.shared(server.entries), bases);
+    for (const key of Object.keys(server.entries ?? {})) {
+      if (!isSynced(key) && !remove.includes(key)) {
+        remove.push(key);
+      }
+    }
     const changed = Object.keys(set).length + remove.length > 0;
     let version = server.version;
     if (send && changed) {
@@ -298,16 +299,21 @@ export class SettingsSync {
     const out = new Map<string, string>();
     for (let i = 0; i < this.storage.length; i++) {
       const key = this.storage.key(i);
-      if (key && synced(key)) {
+      if (key && isSynced(key)) {
         out.set(key, this.storage.getItem(key) ?? '');
       }
     }
     return out;
   }
 
+  // What the server holds that no device shares any more is taken by none and removed by the next send.
+  private shared(entries: Record<string, string> | undefined) {
+    return entries && Object.fromEntries(Object.entries(entries).filter(([key]) => isSynced(key)));
+  }
+
   private state(): SyncState | null {
     try {
-      const s = JSON.parse(this.storage.getItem(STATE_KEY) ?? 'null') as SyncState | null;
+      const s = JSON.parse(this.storage.getItem(KEYS.syncState) ?? 'null') as SyncState | null;
       return s && Number.isInteger(s.version) && s.hashes && typeof s.hashes === 'object' ? s : null;
     } catch {
       return null;
@@ -316,7 +322,7 @@ export class SettingsSync {
 
   private bases(): Record<string, string> {
     try {
-      const b = JSON.parse(this.storage.getItem(BASE_KEY) ?? '{}') as Record<string, string>;
+      const b = JSON.parse(this.storage.getItem(KEYS.syncBase) ?? '{}') as Record<string, string>;
       return b && typeof b === 'object' ? b : {};
     } catch {
       return {};
@@ -337,13 +343,13 @@ export class SettingsSync {
       }
     }
     try {
-      this.storage.setItem(BASE_KEY, JSON.stringify(out));
+      this.storage.setItem(KEYS.syncBase, JSON.stringify(out));
     } catch {}
   }
 
   private saveState(state: SyncState) {
     try {
-      this.storage.setItem(STATE_KEY, JSON.stringify(state));
+      this.storage.setItem(KEYS.syncState, JSON.stringify(state));
     } catch {}
   }
 }

@@ -15,6 +15,7 @@ import { formatPrice, pricePrecision } from './chart/format';
 import { serverStream } from './data/serverStream';
 import { tickerOf } from './data/symbols';
 import type { DataFeed } from './data/types';
+import { KEYS } from './keys';
 import { read, write } from './storage';
 import { loadAlertLog, loadAlerts, saveAlertLog, saveAlerts } from './store';
 import { StudyAlerts } from './studyAlerts';
@@ -29,7 +30,6 @@ export interface AlertSyncHandlers {
   scriptSource(hash: string): Promise<string | undefined>;
 }
 
-const MIGRATED_KEY = 'tickr:alerts:migrated';
 const API = '/api/alerts';
 const RETRY_MS = 5000;
 
@@ -121,7 +121,7 @@ export class AlertSync {
     this.values = snapshot.values ?? {};
     const server = new Set(snapshot.alerts.map((a) => a.id));
     const carry = new Set(this.touched);
-    if (!read(MIGRATED_KEY)) {
+    if (!read(KEYS.alertsMigrated)) {
       this.alerts.filter((a) => !server.has(a.id)).forEach((a) => carry.add(a.id));
     }
     this.touched.clear();
@@ -140,7 +140,7 @@ export class AlertSync {
         alerts = merged;
       }
     }
-    write(MIGRATED_KEY, 1);
+    write(KEYS.alertsMigrated, 1);
     this.apply(alerts, snapshot.log);
     this.listen();
     this.handlers.onServer();

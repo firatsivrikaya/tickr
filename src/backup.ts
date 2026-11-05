@@ -1,12 +1,9 @@
 import type { Alert } from './alerts';
 import type { ListAlert } from '../shared/listAlerts';
 import type { PaperAccount } from '../shared/paper';
-import { isTrade, TRADES_KEY, type Trade } from '../shared/trades';
-import { PENDING_KEY, type PendingRestore } from './pendingRestore';
-
-// The keys that carry a restore across the reload sit outside this prefix, so a restore never overwrites them.
-const PREFIX = 'tickr:';
-const UNDO_KEY = 'tickr-restore-undo';
+import { isTrade, type Trade } from '../shared/trades';
+import { isBackedUp, KEYS } from './keys';
+import type { PendingRestore } from './pendingRestore';
 
 export interface Backup {
   format: 'tickr-backup';
@@ -23,7 +20,7 @@ function keys(storage: Storage) {
   const out: string[] = [];
   for (let i = 0; i < storage.length; i++) {
     const key = storage.key(i);
-    if (key?.startsWith(PREFIX)) {
+    if (key && isBackedUp(key)) {
       out.push(key);
     }
   }
@@ -54,7 +51,7 @@ export function parseBackup(text: string): Backup {
   }
   const storage: Record<string, string> = {};
   for (const [key, value] of Object.entries(b.storage)) {
-    if (key.startsWith(PREFIX) && typeof value === 'string') {
+    if (isBackedUp(key) && typeof value === 'string') {
       storage[key] = value;
     }
   }
@@ -65,7 +62,7 @@ export function parseBackup(text: string): Backup {
 }
 
 function tradesIn(backup: Backup): Trade[] | undefined {
-  const text = backup.storage[TRADES_KEY];
+  const text = backup.storage[KEYS.trades];
   if (text === undefined) {
     return undefined;
   }
@@ -89,9 +86,9 @@ export function applyBackup(storage: Storage, backup: Backup, current: Backup | 
   };
   try {
     if (current) {
-      storage.setItem(UNDO_KEY, JSON.stringify(current));
+      storage.setItem(KEYS.restoreUndo, JSON.stringify(current));
     } else {
-      storage.removeItem(UNDO_KEY);
+      storage.removeItem(KEYS.restoreUndo);
     }
     clear();
     for (const [key, value] of Object.entries(backup.storage)) {
@@ -105,9 +102,9 @@ export function applyBackup(storage: Storage, backup: Backup, current: Backup | 
       trades: tradesIn(backup),
       undoable: current !== null,
     };
-    storage.setItem(PENDING_KEY, JSON.stringify(pending));
+    storage.setItem(KEYS.restorePending, JSON.stringify(pending));
   } catch (e) {
-    storage.removeItem(UNDO_KEY);
+    storage.removeItem(KEYS.restoreUndo);
     clear();
     for (const [key, value] of before) {
       storage.setItem(key, value);
@@ -117,7 +114,7 @@ export function applyBackup(storage: Storage, backup: Backup, current: Backup | 
 }
 
 export function undoBackup(storage: Storage): Backup | null {
-  const raw = storage.getItem(UNDO_KEY);
+  const raw = storage.getItem(KEYS.restoreUndo);
   if (!raw) {
     return null;
   }

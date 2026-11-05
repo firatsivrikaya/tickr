@@ -3,6 +3,7 @@ import { hashScript } from '../shared/scripts';
 import { registerIndicator, unregisterIndicator } from './indicators/registry';
 import type { BundledScript } from './pine/bundled.ts';
 import type { PineError } from './pine/index.ts';
+import { KEYS } from './keys';
 import { read, write } from './storage';
 
 export interface UserScript {
@@ -12,12 +13,10 @@ export interface UserScript {
   updated: number;
 }
 
-const KEY = 'tickr:scripts:v1';
-
 export const scriptIndicatorId = (id: string) => `script:${id}`;
 
 function readScripts(): UserScript[] {
-  const raw = read<unknown>(KEY);
+  const raw = read<unknown>(KEYS.scripts);
   return Array.isArray(raw)
     ? raw.filter((s): s is UserScript => typeof s?.id === 'string' && typeof s.name === 'string' && typeof s.source === 'string')
     : [];
@@ -103,7 +102,7 @@ export class ScriptLibrary {
   async save(draft: { id?: string; name: string; source: string }) {
     const script: UserScript = { id: draft.id ?? newId(), name: draft.name, source: draft.source, updated: Date.now() };
     this.scripts = [...this.scripts.filter((s) => s.id !== script.id), script];
-    write(KEY, this.scripts);
+    write(KEYS.scripts, this.scripts);
     await this.register(script);
     if (this.libraries.has(script.id)) {
       await Promise.all(this.scripts.filter((s) => s.id !== script.id).map((s) => this.register(s)));
@@ -114,7 +113,7 @@ export class ScriptLibrary {
   remove(id: string) {
     const script = this.get(id);
     this.scripts = this.scripts.filter((s) => s.id !== id);
-    write(KEY, this.scripts);
+    write(KEYS.scripts, this.scripts);
     this.errors.delete(id);
     this.runnable.delete(id);
     this.libraries.delete(id);
@@ -127,7 +126,7 @@ export class ScriptLibrary {
       return;
     }
     this.scripts = [...this.scripts, script];
-    write(KEY, this.scripts);
+    write(KEYS.scripts, this.scripts);
     await this.register(script);
   }
 

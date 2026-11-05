@@ -68,6 +68,7 @@ A rule nothing checks gets broken. When a mistake repeats, add a check here rath
 | Braces on every `if`, `else`, `for` and `while` body | `npm run lint` |
 | Tables are read with `Object.hasOwn`, not `in`: `"constructor" in TABLE` is true | `npm run lint` |
 | `localStorage` only through `storage.ts` | `npm run lint` |
+| Storage keys are declared in `src/keys.ts`, with where each lives | `npm run lint` |
 | Docs name files and npm scripts that exist | `npm run lint` |
 | `dependencies` stays empty | `npm run lint` |
 | Server code doesn't touch the DOM | `tsc -p server`, which has no DOM types |
@@ -113,6 +114,6 @@ public/sw.js    Service worker that shows push notifications for fired alerts
 - **Server code** (`server/`) runs on Node's built-in TypeScript support with no build step, so use erasable syntax only (no parameter properties or enums) and import with explicit `.ts` extensions. API keys stay on the server and never reach the browser.
 - **Alerts:** the pure logic lives in `shared/alerts.ts` and runs in both places. When `/api/alerts` is reachable the server is the source of truth and the only evaluator; the browser evaluates locally only without the server (a static deploy, or while it's away), so an alert never fires twice. Server state (alerts, log, VAPID keys, push subscriptions) is JSON under `data/` (`TICKR_DATA_DIR`), which git ignores.
 - **Drawings** are stored in time/price space, never in bar indices or pixels, so they survive history loads, zoom and timeframe changes.
-- **Storage:** reach `localStorage` through `read`/`write` in `storage.ts`, which catch its failures. The app must work when storage is unavailable.
+- **Storage:** reach `localStorage` through `read`/`write` in `storage.ts`, which catch its failures. The app must work when storage is unavailable. Every key is a row in `src/keys.ts` with its scope (synced, local, copy, state or cache), which decides what sync and backups carry; nothing else holds a key string.
 - **Rendering:** request repaints through `invalidate()`. Don't call `render()` directly, except on resize, where the canvas is cleared and must be repainted synchronously.
 - Commit and push finished fixes without waiting: one commit per fix, through the pre-push checks, no hardcoded patches or workarounds.

@@ -32,6 +32,15 @@ describe('the lint', () => {
     expect(codeProblems('src/storage.ts', 'localStorage.setItem(a, b);')).toEqual([]);
   });
 
+  it('keeps storage keys in the table', () => {
+    expect(codeProblems('src/pane.ts', "const K = 'tickr:folded';").map((p) => p.message)).toEqual(['storage keys are declared in src/keys.ts']);
+    expect(codeProblems('src/ui/panel.ts', 'const K = "tickr-prices";')).toHaveLength(1);
+    expect(codeProblems('src/keys.ts', "folded: local('tickr:folded'),")).toEqual([]);
+    expect(codeProblems('src/pane.test.ts', "storage.set('tickr:folded', '1');")).toEqual([]);
+    expect(codeProblems('src/backup.ts', "format: 'tickr-backup',")).toEqual([]);
+    expect(codeProblems('server/a.ts', "const K = 'tickr:x';")).toEqual([]);
+  });
+
   it('isn’t thrown by a regex holding a quote', () => {
     expect(lines("const r = /'/;\nif (x) y();")).toEqual(['if']);
   });

@@ -1,16 +1,10 @@
 import { type Trade, type TradeChange, type TradeCopy } from '../shared/trades';
 import { serverStream } from './data/serverStream';
 import { isOpening, loadTrades, newTradeId, saveTrades } from './portfolio';
+import { KEYS } from './keys';
 import { read, write } from './storage';
 
 const API = '/api/trades';
-// Outside the settings' prefix: what this device still has to send, the store it last saw, and a backup waiting to
-// replace what the server holds.
-const OUTBOX_KEY = 'tickr-trades-outbox';
-const STORE_KEY = 'tickr-trades-store';
-const RESTORED_KEY = 'tickr-trades-restored';
-// Before stores had ids, a device knew its store by the version it last saw.
-const VERSION_KEY = 'tickr-trades-version';
 const RETRY_MS = 15_000;
 const MAX_RETRY_MS = 5 * 60_000;
 
@@ -20,15 +14,15 @@ const same = (a: Trade | null | undefined, b: Trade | null | undefined) => JSON.
 // can't be reached waits here. Without a server at all, as on a static deploy, the browser's copy is the only one.
 export class TradeBook {
   trades: Trade[] = loadTrades();
-  private outbox: Record<string, Trade | null> = read(OUTBOX_KEY) ?? {};
+  private outbox: Record<string, Trade | null> = read(KEYS.tradesOutbox) ?? {};
   private running: Promise<unknown> = Promise.resolve();
   private retry: ReturnType<typeof setTimeout> | undefined;
   private delay = RETRY_MS;
   private listening = false;
   private noServer = false;
   private version: number | null = null;
-  private store: string | null = read(STORE_KEY);
-  private restoring: NonNullable<TradeChange['replace']> | null = read(RESTORED_KEY);
+  private store: string | null = read(KEYS.tradesStore);
+  private restoring: NonNullable<TradeChange['replace']> | null = read(KEYS.tradesRestored);
 
   constructor(private readonly onChange: () => void) {}
 
@@ -43,9 +37,9 @@ export class TradeBook {
 
   // Another tab can be holding changes of its own, so what's stored is the outbox, not this tab's copy of it.
   private changeOutbox(change: (outbox: Record<string, Trade | null>) => void) {
-    this.outbox = read(OUTBOX_KEY) ?? this.outbox;
+    this.outbox = read(KEYS.tradesOutbox) ?? this.outbox;
     change(this.outbox);
-    write(OUTBOX_KEY, this.outbox);
+    write(KEYS.tradesOutbox, this.outbox);
   }
 
   save(next: Trade[]) {
@@ -68,9 +62,9 @@ export class TradeBook {
   // A restore replaces everything in one step on the server, which may be down. Changes made since go after it.
   restore(next: Trade[]) {
     this.outbox = {};
-    write(OUTBOX_KEY, this.outbox);
+    write(KEYS.tradesOutbox, this.outbox);
     this.restoring = { id: newTradeId(), trades: next };
-    write(RESTORED_KEY, this.restoring);
+    write(KEYS.tradesRestored, this.restoring);
     this.show(next);
     return this.sync();
   }
@@ -122,7 +116,7 @@ export class TradeBook {
   // point, so they fill only an empty store.
   private fill(copy: TradeCopy) {
     const held = new Set(copy.trades.map((t) => t.id));
-    const seen = read<number>(VERSION_KEY);
+    const seen = read<number>(KEYS.tradesVersion);
     if (this.restoring || this.store === copy.store || (seen !== null && copy.version >= seen)) {
       return;
     }
@@ -167,7 +161,7 @@ export class TradeBook {
     });
     if (replace && this.restoring === replace) {
       this.restoring = null;
-      write(RESTORED_KEY, null);
+      write(KEYS.tradesRestored, null);
     }
     // The store changed under this round, so what only this device holds still has to be offered to the new one.
     return sent.store === copy.store ? sent : null;
@@ -175,8 +169,8 @@ export class TradeBook {
 
   private take(copy: TradeCopy) {
     this.store = copy.store;
-    write(STORE_KEY, copy.store);
-    write(VERSION_KEY, null);
+    write(KEYS.tradesStore, copy.store);
+    write(KEYS.tradesVersion, null);
     this.version = copy.version;
     if (this.restoring) {
       return;
