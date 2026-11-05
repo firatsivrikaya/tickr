@@ -287,6 +287,9 @@ const crisp = (v: number) => Math.round(v) + 0.5;
 const sameCandle = (a: Candle, b: Candle) =>
   a.open === b.open && a.high === b.high && a.low === b.low && a.close === b.close && a.volume === b.volume;
 
+// Shared by every chart on the page, so a drawing copied on one pastes on another; each paste moves on from the last.
+let copied: Drawing | null = null;
+
 export class Chart {
   private readonly canvas: HTMLCanvasElement;
   private readonly baseCtx: CanvasRenderingContext2D;
@@ -1651,9 +1654,13 @@ export class Chart {
 
   cloneDrawing(id: string) {
     const d = this.drawings.find((x) => x.id === id);
-    if (!d) {
-      return;
+    if (d) {
+      this.placeCopy(d);
     }
+  }
+
+  // A little right of and below `d`, so a copy never hides its original.
+  private placeCopy(d: Drawing) {
     this.record();
     const shift = (t: number) => this.indexToTime(this.timeToIndex(t) + 5);
     const copy = offsetDrawing(d, shift, -(this.main.max - this.main.min) * 0.03);
@@ -1661,6 +1668,7 @@ export class Chart {
     this.selectedId = copy.id;
     this.emitDrawings();
     this.invalidate();
+    return copy;
   }
 
   editText(id: string) {
@@ -4247,6 +4255,17 @@ export class Chart {
       return;
     }
     const mod = e.ctrlKey || e.metaKey;
+    const selected = this.selectedId ? this.drawings.find((d) => d.id === this.selectedId) : undefined;
+    if (mod && !e.shiftKey && !e.altKey && e.code === 'KeyC' && selected) {
+      e.preventDefault();
+      copied = structuredClone(selected);
+      return;
+    }
+    if (mod && !e.shiftKey && !e.altKey && e.code === 'KeyV' && copied) {
+      e.preventDefault();
+      copied = structuredClone(this.placeCopy(copied));
+      return;
+    }
     if (mod && (e.code === 'KeyZ' || e.code === 'KeyY')) {
       e.preventDefault();
       if (e.code === 'KeyY' || e.shiftKey) {
