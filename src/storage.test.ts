@@ -3,19 +3,23 @@ import { KEYS } from './keys';
 import { onStale, onWriteFailed, read, write } from './storage';
 
 let full = false;
+let limit = Infinity;
 const saved = new Map<string, string>();
+const size = () => [...saved.values()].reduce((n, v) => n + v.length, 0);
 
 beforeEach(() => {
   full = false;
+  limit = Infinity;
   saved.clear();
   vi.stubGlobal('localStorage', {
     getItem: (k: string) => saved.get(k) ?? null,
     setItem: (k: string, v: string) => {
-      if (full) {
+      if (full || size() - (saved.get(k)?.length ?? 0) + v.length > limit) {
         throw new DOMException('full', 'QuotaExceededError');
       }
       saved.set(k, v);
     },
+    removeItem: (k: string) => void saved.delete(k),
   });
 });
 
@@ -50,6 +54,26 @@ describe('write', () => {
 });
 
 describe('write', () => {
+  it('drops the caches to make room for a setting, and warns only when that is not enough', () => {
+    const failed = vi.fn();
+    onWriteFailed(failed);
+    limit = 100;
+    saved.set(KEYS.watchlistPrices, 'p'.repeat(60));
+    write('tickr:room', 'x'.repeat(50));
+    expect(saved.has(KEYS.watchlistPrices)).toBe(false);
+    expect(read('tickr:room')).toBe('x'.repeat(50));
+    expect(failed).not.toHaveBeenCalled();
+
+    write('tickr:room', 'x'.repeat(120));
+    expect(failed).toHaveBeenCalledOnce();
+
+    saved.set(KEYS.watchlistPrices, 'p'.repeat(60));
+    write(KEYS.calendar, 'c'.repeat(50));
+    expect(saved.has(KEYS.watchlistPrices)).toBe(true);
+    expect(saved.has(KEYS.calendar)).toBe(false);
+    expect(failed).toHaveBeenCalledTimes(2);
+  });
+
   it('leaves storage alone when nothing changed', () => {
     const setItem = vi.spyOn(localStorage, 'setItem');
     saved.set('tickr:same', '{"a":1}');

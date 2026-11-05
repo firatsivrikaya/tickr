@@ -1,5 +1,5 @@
 import { merge3 } from './jsonMerge';
-import { isHeldByTabs } from './keys';
+import { cacheKeys, isHeldByTabs, scopeOf } from './keys';
 
 // What this tab last read or wrote of each setting. Tabs of one browser share its storage, so a setting holding
 // something else when this tab saves it was changed by another tab, which this tab's copy in memory doesn't show.
@@ -54,13 +54,28 @@ export function onWriteFailed(listener: () => void) {
   failed = listener;
 }
 
+// A full storage gives up its caches, which are fetched again, before it loses a setting.
+function store(key: string, text: string) {
+  try {
+    localStorage.setItem(key, text);
+  } catch (e) {
+    if (scopeOf(key) === 'cache') {
+      throw e;
+    }
+    for (const cached of cacheKeys()) {
+      localStorage.removeItem(cached);
+    }
+    localStorage.setItem(key, text);
+  }
+}
+
 export function write(key: string, value: unknown) {
   try {
     const text = withOtherTabs(key, JSON.stringify(value));
     if (seen.get(key) === text) {
       return;
     }
-    localStorage.setItem(key, text);
+    store(key, text);
     seen.set(key, text);
   } catch {
     if (!failing.has(key)) {

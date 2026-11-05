@@ -547,7 +547,8 @@ asks for a fresh download instead. Publishing goes through a draft, so a release
   - *state*: sync, trade and restore bookkeeping (`tickr-sync`, `tickr-sync-base`, `tickr-autosave`,
     `tickr-trades-*`, `tickr-restore-*`); never leaves the browser.
   - *cache*: fetched again when missing (the US trading calendar, the watchlist's last prices and fundamentals, shown
-    dimmed until live ones arrive, splits, the portfolio chart's last history); neither synced nor backed up.
+    dimmed until live ones arrive, splits, the portfolio chart's last history); neither synced nor backed up, and
+    dropped by `storage.ts` to make room when a full storage refuses a setting, before it warns.
   `store.ts` migrates older shapes.
 - **IndexedDB:** the bars of the charts open at the last visit (`savedCharts.ts`).
 - **Backup** (`backup.ts`): exports and restores every synced, local and copy key as one file.
