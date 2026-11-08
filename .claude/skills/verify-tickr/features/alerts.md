@@ -2,7 +2,7 @@
 
 Price, indicator, drawing and watchlist alerts that run on the server, fire with the browser closed, and report to a log, Web Push and optional channels.
 
-Status: Handles checked. Steps not yet run.
+Status: Handles checked for price, line and watchlist alerts. `portfolio-alert` proved 2026-11-08 by `portfolio-alert.journey.mjs` on desktop and phone.
 
 ## Sub-features
 
@@ -13,6 +13,8 @@ Status: Handles checked. Steps not yet run.
 - `alert-list` creates a watchlist alert from a list's ⋯ menu.
 - `alert-send` adds a Telegram, Discord, ntfy or webhook channel.
 
+- `portfolio-alert` fires on the server when the day's loss passes an amount or a holding moves past a percentage.
+
 ## How to get to it (user POV)
 
 - The Alerts tab, then `+ New alert`.
@@ -21,6 +23,8 @@ Status: Handles checked. Steps not yet run.
 - Phone: the bottom bar's Alerts tab.
 
 ## Driving it with Playwright
+
+- **Portfolio alert.** `node features/portfolio-alert.journey.mjs [--profile phone]`: seeds a BTC holding, opens the bell on the Holdings heading (`#portfolio [data-section=holdings] button.pf-alert[data-act=alert]`), saves a rule with `input[name=move]` 0.001 in `#portfolio-alert-dialog`, and asserts the rule on `/api/portfolio-alert` and in `portfolio-alert.json`, the `.al-list li[data-portfolio-alert]` row, one `alertId: 'portfolio'` event on `/api/alerts/log` whose dollars match the panel's Day figure, the `.al-log` row, then pause and delete through the row's buttons.
 
 Preconditions:
 

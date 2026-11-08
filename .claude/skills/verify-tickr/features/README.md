@@ -38,7 +38,7 @@ Status means:
 | --- | --- | --- |
 | [Portfolio](./portfolio.md) | Portfolio | Proved 2026-11-01 |
 | [Paper trading](./paper-trading.md) | Paper trading | Handles checked |
-| [Alerts](./alerts.md) | Alerts | Handles checked |
+| [Alerts](./alerts.md) | Alerts | Portfolio alert proved 2026-11-08; the rest handles checked |
 | [Chart](./chart.md) | Intervals, Chart types | Handles checked |
 | [Symbols and search](./symbols-and-search.md) | Markets, Finding things, US stocks | Handles checked |
 | [Indicators and scripts](./indicators-and-scripts.md) | Indicators, Scripts | Handles checked |

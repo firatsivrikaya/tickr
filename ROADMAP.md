@@ -42,6 +42,7 @@ Not started and not yet prioritised.
 
 Small follow-ups found along the way.
 
+- **Two trade-sync replay rows fail** (`restore-eats-other-device`, `restore-undoes-late-delete` in `.claude/skills/verify-trade-sync/replay.vtest.ts`), on master before and after the portfolio alert (checked 2026-11-08). They are the accepted-exclusion stories whose tests assert the harm, so either the harm no longer happens or the replay drifted; the other 42 rows pass.
 - **`time_close` on a 1h US chart** runs to the last bar's end, 16:30 rather than 16:00, and a month ending on a weekend
   gets that weekend's date. Before a script's first finished frame it gives the UTC end.
 - **`ta.vwap` anchor** follows how published scripts use it; the Pine reference wouldn't load to confirm it (2026-11-01).
