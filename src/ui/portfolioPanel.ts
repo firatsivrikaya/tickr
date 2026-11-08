@@ -48,6 +48,7 @@ export interface PortfolioPanelOptions {
   search(query: string): Promise<SymbolInfo[]>;
   bars(symbol: string, interval: string, limit: number): Promise<Candle[]>;
   onSelect(symbol: string): void;
+  onAlert(): void;
 }
 
 const price = (v: number) => formatPrice(v, pricePrecision(v));
@@ -92,6 +93,7 @@ const SHRINK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2.5V6H2.
 const DOUBLE_TAP_MS = 350;
 const SWAP = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5.5h10M10 3l2.5 2.5L10 8M13.5 10.5h-10M6 8l-2.5 2.5L6 13" /></svg>';
 const CHEVRON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>';
+const BELL = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 11V7.5a4 4 0 0 1 8 0V11l1 1.5H3zM6.5 13.5a1.5 1.5 0 0 0 3 0" /></svg>';
 type SectionName = 'holdings' | 'form' | 'trades' | 'statement';
 
 const dateInput = (t: number) => isoDate(new Date(t));
@@ -198,7 +200,7 @@ export class PortfolioPanel {
         </div>
         <div class="pf-legend"></div>
       </section>
-      ${section('holdings', 'Holdings', '<ul class="pt-list" data-list="holdings"></ul>', '<button type="button" class="btn pf-all pf-gain-view" data-act="gain-view"></button><button type="button" class="btn pf-all" data-act="sort" aria-haspopup="menu"></button>')}
+      ${section('holdings', 'Holdings', '<ul class="pt-list" data-list="holdings"></ul>', `<button type="button" class="btn pf-all pf-gain-view" data-act="gain-view"></button><button type="button" class="btn pf-all" data-act="sort" aria-haspopup="menu"></button><button type="button" class="icon-btn pf-alert" data-act="alert" title="Alert on the portfolio…" aria-label="Alert on the portfolio">${BELL}</button>`)}
       ${section('form', 'Record a trade', `<form class="pt-ticket" novalidate>
         <div class="pt-head">
           <div class="pf-symbol">
@@ -1128,6 +1130,8 @@ export class PortfolioPanel {
       this.update();
     } else if (act === 'sort') {
       this.openSort(target.closest<HTMLElement>('[data-act]')!);
+    } else if (act === 'alert') {
+      this.opts.onAlert();
     } else if (act === 'statement-csv') {
       this.downloadStatement();
     } else if (act === 'all-trades') {

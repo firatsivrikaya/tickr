@@ -786,7 +786,7 @@ const exportItems = (): MenuItem[] => [
 
 function backUp() {
   try {
-    const backup = createBackup(localStorage, alerts.serverAlerts, Date.now(), paperClient.account, alerts.watchlistAlerts);
+    const backup = createBackup(localStorage, alerts.serverAlerts, Date.now(), paperClient.account, alerts.watchlistAlerts, alerts.portfolioAlert);
     download(backupFileName(), new Blob([JSON.stringify(backup)], { type: 'application/json' }));
   } catch {
     toast('Couldn’t back up', 'The browser’s storage isn’t available.');
@@ -810,7 +810,7 @@ function pickBackup() {
 
 function restore(backup: Backup, undoable: boolean) {
   try {
-    applyBackup(localStorage, backup, undoable ? createBackup(localStorage, alerts.serverAlerts, Date.now(), paperClient.account, alerts.watchlistAlerts) : null);
+    applyBackup(localStorage, backup, undoable ? createBackup(localStorage, alerts.serverAlerts, Date.now(), paperClient.account, alerts.watchlistAlerts, alerts.portfolioAlert) : null);
   } catch {
     toast('Couldn’t restore', 'The browser’s storage isn’t available or is full.');
     return;
@@ -834,6 +834,9 @@ function finishRestore() {
   const alertsMissed = pending.alerts !== undefined && !alerts.restore(pending.alerts);
   if (pending.listAlerts) {
     alerts.restoreLists(pending.listAlerts).catch((e: unknown) => toast('Couldn’t restore watchlist alerts', e instanceof Error ? e.message : ''));
+  }
+  if (pending.portfolioAlert !== undefined) {
+    alerts.restorePortfolioAlert(pending.portfolioAlert).catch((e: unknown) => toast('Couldn’t restore the portfolio alert', e instanceof Error ? e.message : ''));
   }
   const paperMissed = pending.paper !== undefined && !paperClient.available;
   if (alertsMissed || paperMissed) {
@@ -1888,6 +1891,7 @@ const portfolioPanel = lazy(async () => {
     search: (query) => feed.searchSymbols(query),
     bars: (symbol, interval, limit) => feed.fetchCandles(symbol, interval, { limit, batch: true }),
     onSelect: (symbol) => selectSymbol(symbol),
+    onAlert: () => void alerts.editPortfolioAlert(),
   });
 }, loadFailed);
 
@@ -2256,6 +2260,7 @@ function paletteCommands(query: string): Command[] {
   tab('Paper trading', 'trade', 'paper');
   tab('Symbol info and fundamentals', 'info');
   add('Alerts', 'New alert', () => void createAlert(), 'Alt+A');
+  add('Alerts', 'Portfolio alert…', () => void alerts.editPortfolioAlert(), undefined, 'portfolio day loss holding move');
   add('Alerts', 'Send alerts to Telegram, Discord, ntfy…', () => alerts.openNotifiers());
   add('Chart', 'Indicators…', () => openIndicators(), '/');
   add('Chart', 'Compare symbol…', () => search.open((id) => pane.addComparison(id)));

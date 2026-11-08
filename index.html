@@ -367,6 +367,21 @@
       </form>
     </dialog>
 
+    <dialog id="portfolio-alert-dialog" class="search prompt alert-dialog">
+      <form>
+        <h3>Alert on the portfolio</h3>
+        <p class="al-line-note">Judged on the server from your trades and live prices, so it fires with the browser closed. Leave a check empty to skip it.</p>
+        <label>Day loss over ($)<input name="loss" type="number" step="any" min="0" inputmode="decimal" placeholder="500" /></label>
+        <label>Any holding moves (%)<input name="move" type="number" step="any" min="0" inputmode="decimal" placeholder="5" /></label>
+        <label>Message<input name="message" type="text" placeholder="Optional note" autocomplete="off" /></label>
+        <div class="prompt-actions">
+          <button class="btn danger-text al-delete" type="button" data-delete hidden>Delete</button>
+          <button class="btn" type="button" data-cancel>Cancel</button>
+          <button class="btn primary" type="submit">Create</button>
+        </div>
+      </form>
+    </dialog>
+
     <dialog id="connect-stocks" class="search prompt alert-dialog connect-dialog">
       <form>
         <h3>Connect US stocks</h3>

@@ -49,6 +49,21 @@ describe('backups', () => {
     expect(parsed.storage).toEqual(backup.storage);
   });
 
+  it('carries the portfolio alert, the lack of one, and not a rule it can’t read', () => {
+    const rule = { lossOver: 500, moveOver: null, active: true, created: 3 };
+    const storage = memoryStorage();
+    const withRule = createBackup(storage, undefined, 1, null, undefined, rule);
+    expect(withRule.portfolioAlert).toEqual(rule);
+    expect(parseBackup(JSON.stringify(withRule)).portfolioAlert).toEqual(rule);
+    const none = createBackup(storage, undefined, 1, null, undefined, null);
+    expect(none.portfolioAlert).toBeNull();
+    expect(parseBackup(JSON.stringify(none)).portfolioAlert).toBeNull();
+    expect('portfolioAlert' in createBackup(storage, undefined, 1)).toBe(false);
+    expect('portfolioAlert' in parseBackup(JSON.stringify({ ...withRule, portfolioAlert: { lossOver: -1 } }))).toBe(false);
+    applyBackup(storage, none, null);
+    expect(takePendingRestore(storage)).toEqual({ created: 1, portfolioAlert: null, undoable: false });
+  });
+
   it('rejects files that are not backups and drops keys outside tickr', () => {
     expect(() => parseBackup('nope')).toThrow('isn’t a tickr backup');
     expect(() => parseBackup('{"format":"other"}')).toThrow('isn’t a tickr backup');

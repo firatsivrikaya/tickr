@@ -10,6 +10,8 @@ import { targetOf } from './drawingAlerts';
 import type { IndicatorAlert } from './indicators/registry';
 import { ListAlerts } from './listAlerts';
 import type { ListAlert } from '../shared/listAlerts';
+import { PortfolioAlertClient } from './portfolioAlert';
+import type { PortfolioAlert } from '../shared/portfolioAlert';
 import type { WatchlistData } from './store';
 import { $ } from './ui/dom';
 import { lazy } from './ui/lazy';
@@ -30,8 +32,10 @@ const unexpired = (a: Alert) => (expired(a, Date.now()) ? undefined : a.expires)
 export class AlertCenter {
   private readonly sync: AlertSync;
   private readonly lists: ListAlerts;
+  private readonly portfolio: PortfolioAlertClient;
   private readonly options: AlertCenterOptions;
   private readonly dialog;
+  private readonly portfolioDialog;
   private readonly notifiers;
   private readonly ruleEditor;
   private readonly panel;
@@ -46,18 +50,23 @@ export class AlertCenter {
       onFire: (event) => this.notify(event),
       onError: (message) => toast('Alerts', message),
       onValues: () => this.render(),
-      onServer: () => void this.lists.start(),
+      onServer: () => this.startServerRules(),
       scriptSource: options.scriptSource,
     });
     this.lists = new ListAlerts(() => this.render());
+    this.portfolio = new PortfolioAlertClient(() => this.render());
     // Another device may have changed them.
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
-        void this.lists.start();
+        this.startServerRules();
       }
     });
     const { loadFailed } = options;
     this.dialog = lazy(async () => new (await import('./ui/alertDialog')).AlertDialog($<HTMLDialogElement>('#alert-dialog')), loadFailed);
+    this.portfolioDialog = lazy(
+      async () => new (await import('./ui/portfolioAlertDialog')).PortfolioAlertDialog($<HTMLDialogElement>('#portfolio-alert-dialog')),
+      loadFailed,
+    );
     this.notifiers = lazy(
       async () => new (await import('./ui/notifiersDialog')).NotifiersDialog($<HTMLDialogElement>('#notifiers')),
       loadFailed,
@@ -89,6 +98,21 @@ export class AlertCenter {
             void this.setLists(this.lists.list.filter((a) => a.id !== id));
             undoToast(`Deleted the alert on ${removed.listName}`, () => void this.setLists([...this.lists.list, removed]));
           },
+          onPortfolioToggle: () => {
+            const rule = this.portfolio.rule;
+            if (rule) {
+              void this.setPortfolio({ ...rule, active: !rule.active });
+            }
+          },
+          onPortfolioEdit: () => void this.editPortfolioAlert(),
+          onPortfolioDelete: () => {
+            const removed = this.portfolio.rule;
+            if (!removed) {
+              return;
+            }
+            void this.setPortfolio(null);
+            undoToast('Deleted the portfolio alert', () => void this.setPortfolio(removed));
+          },
         }),
       loadFailed,
     );
@@ -104,7 +128,7 @@ export class AlertCenter {
   }
 
   get dialogOpen() {
-    return this.dialog.current?.isOpen ?? false;
+    return !!(this.dialog.current?.isOpen || this.portfolioDialog.current?.isOpen);
   }
 
   // Without the server, alerts are already in the saved settings a backup carries.
@@ -127,6 +151,24 @@ export class AlertCenter {
       throw new Error('tickr’s server couldn’t be reached.');
     }
     await this.lists.set(next);
+  }
+
+  // Null when the server is there and has no rule, so a restore removes one; undefined when it isn't known.
+  get portfolioAlert() {
+    return this.portfolio.available ? this.portfolio.rule : undefined;
+  }
+
+  async restorePortfolioAlert(next: PortfolioAlert | null) {
+    await this.portfolio.start();
+    if (!this.portfolio.available) {
+      throw new Error('tickr’s server couldn’t be reached.');
+    }
+    await this.portfolio.set(next);
+  }
+
+  private startServerRules() {
+    void this.lists.start();
+    void this.portfolio.start();
   }
 
   restore(alerts: Alert[]) {
@@ -279,11 +321,30 @@ export class AlertCenter {
     await this.setLists(existing ? all.map((a) => (a.id === alert.id ? alert : a)) : [...all, alert]);
   }
 
+  async editPortfolioAlert() {
+    if (!this.portfolio.available) {
+      toast('Portfolio alerts need the tickr server', 'It knows your trades and prices, so they fire with the browser closed.');
+      return;
+    }
+    const result = await this.portfolioDialog.use((d) => d.open(this.portfolio.rule));
+    if (!result) {
+      return;
+    }
+    await this.setPortfolio(result === 'delete' ? null : result);
+    if (result !== 'delete') {
+      this.wantPush();
+    }
+  }
+
   private add(alert: AlertResult | undefined) {
     if (!alert || alert === 'delete') {
       return;
     }
     this.sync.set([...this.alerts, alert]);
+    this.wantPush();
+  }
+
+  private wantPush() {
     void ensureNotificationPermission().then(() => this.sync.enablePush());
   }
 
@@ -295,15 +356,21 @@ export class AlertCenter {
     await this.lists.set(next).catch((e: unknown) => toast('Couldn’t save the alert', e instanceof Error ? e.message : String(e)));
   }
 
+  private async setPortfolio(next: PortfolioAlert | null) {
+    await this.portfolio.set(next).catch((e: unknown) => toast('Couldn’t save the portfolio alert', e instanceof Error ? e.message : String(e)));
+  }
+
   private render() {
-    this.panel.current?.render(this.alerts, this.sync.log, this.lists.list);
-    const count = this.alerts.filter((a) => a.active).length + this.lists.list.filter((a) => a.active).length;
+    this.panel.current?.render(this.alerts, this.sync.log, this.lists.list, this.portfolio.rule);
+    const count =
+      this.alerts.filter((a) => a.active).length + this.lists.list.filter((a) => a.active).length + Number(!!this.portfolio.rule?.active);
     $('.al-count').textContent = count ? String(count) : '';
   }
 
+  // A portfolio-wide event names no symbol, so there is nothing to open.
   private notify(event: AlertEvent) {
     const body = event.message ?? `Price ${formatPrice(event.price, pricePrecision(event.price))}`;
-    const open = () => this.options.openSymbol(event.symbol);
+    const open = event.symbol ? () => this.options.openSymbol(event.symbol) : undefined;
     toast(event.text, body, open);
     if (!this.sync.pushActive) {
       desktopNotify(event.text, body, open);

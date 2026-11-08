@@ -1,6 +1,7 @@
 import type { Alert } from './alerts';
 import type { ListAlert } from '../shared/listAlerts';
 import type { PaperAccount } from '../shared/paper';
+import { parsePortfolioAlert, type PortfolioAlert } from '../shared/portfolioAlert';
 import { isTrade, type Trade } from '../shared/trades';
 import { isBackedUp, KEYS } from './keys';
 import type { PendingRestore } from './pendingRestore';
@@ -13,6 +14,8 @@ export interface Backup {
   // These live on the server, not in the browser.
   alerts?: Alert[];
   listAlerts?: ListAlert[];
+  // Null when the server had no rule, so restoring removes one.
+  portfolioAlert?: PortfolioAlert | null;
   paper?: PaperAccount;
 }
 
@@ -27,12 +30,28 @@ function keys(storage: Storage) {
   return out;
 }
 
-export function createBackup(storage: Storage, alerts: Alert[] | undefined, now = Date.now(), paper?: PaperAccount | null, listAlerts?: ListAlert[]): Backup {
+export function createBackup(
+  storage: Storage,
+  alerts: Alert[] | undefined,
+  now = Date.now(),
+  paper?: PaperAccount | null,
+  listAlerts?: ListAlert[],
+  portfolioAlert?: PortfolioAlert | null,
+): Backup {
   const data: Record<string, string> = {};
   for (const key of keys(storage)) {
     data[key] = storage.getItem(key) ?? '';
   }
-  return { format: 'tickr-backup', version: 1, created: now, storage: data, ...(alerts ? { alerts } : {}), ...(listAlerts ? { listAlerts } : {}), ...(paper ? { paper } : {}) };
+  return {
+    format: 'tickr-backup',
+    version: 1,
+    created: now,
+    storage: data,
+    ...(alerts ? { alerts } : {}),
+    ...(listAlerts ? { listAlerts } : {}),
+    ...(portfolioAlert !== undefined ? { portfolioAlert } : {}),
+    ...(paper ? { paper } : {}),
+  };
 }
 
 export function parseBackup(text: string): Backup {
@@ -58,7 +77,17 @@ export function parseBackup(text: string): Backup {
   const alerts = Array.isArray(b.alerts) ? b.alerts : undefined;
   const listAlerts = Array.isArray(b.listAlerts) ? b.listAlerts : undefined;
   const paper = b.paper && typeof b.paper === 'object' ? b.paper : undefined;
-  return { format: 'tickr-backup', version: 1, created: Number(b.created) || 0, storage, ...(alerts ? { alerts } : {}), ...(listAlerts ? { listAlerts } : {}), ...(paper ? { paper } : {}) };
+  const portfolioAlert = b.portfolioAlert === null ? null : (parsePortfolioAlert(b.portfolioAlert) ?? undefined);
+  return {
+    format: 'tickr-backup',
+    version: 1,
+    created: Number(b.created) || 0,
+    storage,
+    ...(alerts ? { alerts } : {}),
+    ...(listAlerts ? { listAlerts } : {}),
+    ...(portfolioAlert !== undefined ? { portfolioAlert } : {}),
+    ...(paper ? { paper } : {}),
+  };
 }
 
 function tradesIn(backup: Backup): Trade[] | undefined {
@@ -98,6 +127,7 @@ export function applyBackup(storage: Storage, backup: Backup, current: Backup | 
       created: backup.created,
       alerts: backup.alerts,
       listAlerts: backup.listAlerts,
+      portfolioAlert: backup.portfolioAlert,
       paper: backup.paper,
       trades: tradesIn(backup),
       undoable: current !== null,

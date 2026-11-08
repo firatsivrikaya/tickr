@@ -4,6 +4,7 @@ import { intervalLabel } from '../data/intervals';
 import { tickerOf } from '../data/symbols';
 import { describeRule } from '../indicators/rules';
 import type { ListAlert } from '../../shared/listAlerts';
+import { describePortfolioAlert, type PortfolioAlert } from '../../shared/portfolioAlert';
 
 const expiryText = (t: number) =>
   new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
@@ -20,6 +21,9 @@ export interface AlertsPanelOptions {
   onListToggle(id: string): void;
   onListEdit(id: string): void;
   onListDelete(id: string): void;
+  onPortfolioToggle(): void;
+  onPortfolioEdit(): void;
+  onPortfolioDelete(): void;
 }
 
 const ICONS = {
@@ -45,10 +49,18 @@ export class AlertsPanel {
     root.addEventListener('click', (e) => {
       const target = e.target as HTMLElement;
       const act = target.closest<HTMLElement>('[data-act]')?.dataset.act;
-      const item = target.closest<HTMLElement>('[data-id], [data-list-alert]');
+      const item = target.closest<HTMLElement>('[data-id], [data-list-alert], [data-portfolio-alert]');
       const id = item?.dataset.id;
       const list = item?.dataset.listAlert;
-      if (list) {
+      if (item?.dataset.portfolioAlert !== undefined) {
+        if (act === 'toggle') {
+          opts.onPortfolioToggle();
+        } else if (act === 'edit') {
+          opts.onPortfolioEdit();
+        } else if (act === 'delete') {
+          opts.onPortfolioDelete();
+        }
+      } else if (list) {
         if (act === 'toggle') {
           opts.onListToggle(list);
         } else if (act === 'edit') {
@@ -74,8 +86,9 @@ export class AlertsPanel {
     });
   }
 
-  render(alerts: Alert[], events: AlertEvent[], lists: ListAlert[] = []) {
+  render(alerts: Alert[], events: AlertEvent[], lists: ListAlert[] = [], portfolio: PortfolioAlert | null = null) {
     this.list.replaceChildren(
+      ...(portfolio ? [this.portfolioRow(portfolio)] : []),
       ...lists.map((a) => {
         const li = document.createElement('li');
         li.dataset.listAlert = a.id;
@@ -110,7 +123,7 @@ export class AlertsPanel {
         return li;
       }),
     );
-    this.list.classList.toggle('empty', alerts.length + lists.length === 0);
+    this.list.classList.toggle('empty', alerts.length + lists.length === 0 && !portfolio);
     this.log.replaceChildren(
       ...events.map((ev) => {
         const li = document.createElement('li');
@@ -122,6 +135,21 @@ export class AlertsPanel {
       }),
     );
     this.log.classList.toggle('empty', events.length === 0);
+  }
+
+  private portfolioRow(a: PortfolioAlert) {
+    const li = document.createElement('li');
+    li.dataset.portfolioAlert = '';
+    li.className = a.active ? 'al-portfolio' : 'al-portfolio paused';
+    li.innerHTML =
+      '<span class="al-main"><strong>Portfolio</strong><span class="al-cond"></span><small></small></span>' +
+      `<span class="al-state">${a.active ? 'Active' : 'Paused'}</span>` +
+      `<button class="icon-btn" data-act="toggle" title="${a.active ? 'Pause' : 'Resume'}">${icon(a.active ? 'pause' : 'play')}</button>` +
+      `<button class="icon-btn" data-act="edit" title="Edit">${icon('edit')}</button>` +
+      `<button class="icon-btn" data-act="delete" title="Delete">${icon('remove')}</button>`;
+    li.querySelector('.al-cond')!.textContent = describePortfolioAlert(a);
+    li.querySelector('small')!.textContent = a.message ?? '';
+    return li;
   }
 
   private condition(a: Alert) {

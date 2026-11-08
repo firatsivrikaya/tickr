@@ -51,6 +51,7 @@ function open(start: Trade[], { splits = new Map(), symbol = AAPL, bars }: Optio
     },
     search: async () => [],
     bars: bars ?? (async () => []),
+    onAlert: () => {},
     onSelect: (s) => state.selected.push(s),
   });
   const settle = async () => {

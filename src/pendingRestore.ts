@@ -1,6 +1,7 @@
 import type { Alert } from './alerts';
 import type { ListAlert } from '../shared/listAlerts';
 import type { PaperAccount } from '../shared/paper';
+import type { PortfolioAlert } from '../shared/portfolioAlert';
 import type { Trade } from '../shared/trades';
 import { KEYS } from './keys';
 
@@ -9,6 +10,7 @@ export interface PendingRestore {
   created: number;
   alerts?: Alert[];
   listAlerts?: ListAlert[];
+  portfolioAlert?: PortfolioAlert | null;
   paper?: PaperAccount;
   trades?: Trade[];
   undoable: boolean;
