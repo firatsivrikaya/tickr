@@ -4820,6 +4820,8 @@ body.resizing-sidebar {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  max-height: 380px;
+  overflow-y: auto;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -4881,6 +4883,7 @@ body.resizing-sidebar {
   }
   .ss-legend {
     flex-flow: row wrap;
+    max-height: 160px;
   }
 }
 

@@ -3,11 +3,9 @@ import { escapeHtml } from './html';
 
 const DAY = 86_400_000;
 const KEEP_MS = 10 * 60_000;
-const YEARS = 8;
-// All years need only the last eight. One part of the cycle reaches back four times as far, fetched when first
-// picked, so the usual view costs no more requests.
-const RECENT_BARS = 3000;
-const CYCLE_BARS = YEARS * 4 * 366;
+// History comes in rounds of about eight years, newest first, so the chart draws at once and fills in backwards
+// without asking a source for years before its first.
+const ROUND = 3000;
 // The chart's shape on a wide screen; on a narrow one it is drawn at its own width so its labels stay readable.
 const W = 760;
 const H = 360;
@@ -43,11 +41,14 @@ const TAGS: ({ label: string; title: string } | null)[] = [
 
 const cycleOf = (id: Cycle) => CYCLES.find((c) => c.id === id)!;
 
-// The latest eight years in the chosen part of the cycle.
 export function yearsIn(years: SeasonalYear[], cycle: Cycle): SeasonalYear[] {
   const { phase } = cycleOf(cycle);
-  return years.filter((y) => phase === null || y.year % 4 === phase).slice(-YEARS);
+  return years.filter((y) => phase === null || y.year % 4 === phase);
 }
+
+// The newest eight years get the palette's colours; older ones spread round the hue wheel.
+const colorAt = (fromNewest: number) =>
+  fromNewest < COLORS.length ? COLORS[fromNewest] : `hsl(${Math.round((fromNewest * 137.5) % 360)} 45% 55%)`;
 
 const dayOfYear = (t: number) => Math.floor((t - Date.UTC(new Date(t).getUTCFullYear(), 0, 1)) / DAY);
 
@@ -80,14 +81,13 @@ export class SeasonalsDialog {
   private readonly feed: Pick<DataFeed, 'fetchCandles'>;
   private symbol = '';
   private all: SeasonalYear[] = [];
-  private depth = 0;
   private years: SeasonalYear[] = [];
   private cycle: Cycle = 'all';
   // Years hidden in the legend, by symbol, for as long as the page is open.
   private readonly hiddenBy = new Map<string, Set<number>>();
   private hidden = new Set<number>();
   private request = 0;
-  private readonly kept = new Map<string, { at: number; candles: Promise<Candle[]> }>();
+  private readonly kept = new Map<string, { at: number; candles: Candle[] }>();
   private width = W;
 
   constructor(feed: Pick<DataFeed, 'fetchCandles'>) {
@@ -107,13 +107,7 @@ export class SeasonalsDialog {
         return;
       }
       this.cycle = cycle;
-      if (this.depth >= this.wanted()) {
-        this.show();
-        return;
-      }
-      this.markCycle();
-      this.dialog.querySelector('.ss-note')!.textContent = 'Loading older years…';
-      void this.load();
+      this.show(this.loading);
     });
     this.dialog.querySelector('.ss-legend')!.addEventListener('click', (e) => {
       const year = Number((e.target as HTMLElement).closest<HTMLElement>('[data-year]')?.dataset.year);
@@ -145,7 +139,6 @@ export class SeasonalsDialog {
     this.dialog.querySelector('h3')!.textContent = `${name} seasonals`;
     this.symbol = symbol;
     this.all = [];
-    this.depth = 0;
     this.years = [];
     this.hidden = this.hiddenBy.get(symbol) ?? new Set();
     this.hiddenBy.set(symbol, this.hidden);
@@ -156,24 +149,45 @@ export class SeasonalsDialog {
     await this.load();
   }
 
-  private wanted() {
-    return this.cycle === 'all' ? RECENT_BARS : CYCLE_BARS;
-  }
+  private loading = false;
 
   private async load() {
     const id = ++this.request;
-    const bars = this.wanted();
+    const symbol = this.symbol;
+    const kept = this.kept.get(symbol);
+    if (kept && Date.now() - kept.at < KEEP_MS) {
+      this.all = seasonalYears(kept.candles);
+      this.show(false);
+      return;
+    }
+    let candles: Candle[] = [];
     try {
-      const candles = await this.history(this.symbol, bars);
+      for (;;) {
+        const older = await this.feed.fetchCandles(symbol, '1d', { limit: ROUND, endTime: candles.length ? candles[0].time - 1 : undefined });
+        if (id !== this.request) {
+          return;
+        }
+        const first = candles[0]?.time ?? Infinity;
+        candles = [...older.filter((c) => c.time < first), ...candles];
+        this.all = seasonalYears(candles);
+        // A round short of full means the source has nothing older.
+        const more = older.length >= ROUND;
+        this.show(more);
+        if (!more) {
+          break;
+        }
+      }
+      this.kept.set(symbol, { at: Date.now(), candles });
+    } catch (e) {
       if (id !== this.request) {
         return;
       }
-      this.all = seasonalYears(candles);
-      this.depth = bars;
-      this.show();
-    } catch (e) {
-      if (id === this.request) {
-        this.status(e instanceof Error ? e.message : 'Couldn’t load daily history.');
+      const message = e instanceof Error ? e.message : 'Couldn’t load daily history.';
+      if (candles.length) {
+        this.show(false);
+        this.dialog.querySelector('.ss-note')!.textContent = `Older years didn’t load: ${message}`;
+      } else {
+        this.status(message);
       }
     }
   }
@@ -186,28 +200,23 @@ export class SeasonalsDialog {
     }
   }
 
-  private show() {
+  private show(loading: boolean) {
+    this.loading = loading;
     this.markCycle();
     this.years = yearsIn(this.all, this.cycle);
     if (this.years.length === 0) {
-      this.status(this.all.length ? `No ${cycleOf(this.cycle).label.toLowerCase()} years in this symbol’s history.` : 'No daily history for this symbol.');
+      this.status(
+        loading
+          ? 'Loading older years…'
+          : this.all.length
+            ? `No ${cycleOf(this.cycle).label.toLowerCase()} years in this symbol’s history.`
+            : 'No daily history for this symbol.',
+      );
       return;
     }
     const which = this.cycle === 'all' ? '' : ` ${cycleOf(this.cycle).label.toLowerCase()}`;
-    this.status(`Each year’s change from the previous year’s last close, ${this.years.length}${which} years.`);
+    this.status(`Each year’s change from the previous year’s last close, ${this.years.length}${which} years${loading ? ', loading older ones…' : '.'}`);
     this.draw(null);
-  }
-
-  private history(symbol: string, bars: number) {
-    const key = `${symbol}|${bars}`;
-    const kept = this.kept.get(key);
-    if (kept && Date.now() - kept.at < KEEP_MS) {
-      return kept.candles;
-    }
-    const candles = this.feed.fetchCandles(symbol, '1d', { limit: bars });
-    this.kept.set(key, { at: Date.now(), candles });
-    candles.catch(() => this.kept.delete(key));
-    return candles;
   }
 
   private status(text: string) {
@@ -254,11 +263,12 @@ export class SeasonalsDialog {
     });
     const latest = this.years.at(-1)?.year;
     // By place in the list, newest first, so years four apart don't share a colour.
-    const colorOf = (year: number) => COLORS[(this.years.length - 1 - this.years.findIndex((y) => y.year === year)) % COLORS.length];
+    const colorOf = (year: number) => colorAt(this.years.length - 1 - this.years.findIndex((y) => y.year === year));
+    const faint = shown.length > 12 ? 0.45 : 0.75;
     const lines = shown
       .map((yr) => {
         const d = yr.points.map(([day, v], i) => `${i ? 'L' : 'M'}${x(day).toFixed(1)},${y(v).toFixed(1)}`).join('');
-        return `<path d="${d}" fill="none" stroke="${colorOf(yr.year)}" stroke-width="${yr.year === latest ? 2.5 : 1.2}" opacity="${yr.year === latest ? 1 : 0.75}" />`;
+        return `<path d="${d}" fill="none" stroke="${colorOf(yr.year)}" stroke-width="${yr.year === latest ? 2.5 : 1.2}" opacity="${yr.year === latest ? 1 : faint}" />`;
       })
       .join('');
     const cursor = hover === null || hover < 0 || hover > 365 ? '' : `<line class="ss-cursor" x1="${x(hover)}" x2="${x(hover)}" y1="${PAD.top}" y2="${height - PAD.bottom}" />`;

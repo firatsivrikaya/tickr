@@ -32,11 +32,11 @@ describe('seasonals', () => {
     expect(y.points.map(([d]) => d)).toEqual([1, 4]);
   });
 
-  it('keeps the latest eight years, or the latest eight of one part of the US election cycle', () => {
+  it('keeps every year, or every year of one part of the US election cycle', () => {
     const years = Array.from({ length: 40 }, (_, i) => ({ year: 1987 + i, points: [] }));
-    expect(yearsIn(years, 'all').map((y) => y.year)).toEqual([2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026]);
-    expect(yearsIn(years, 'election').map((y) => y.year)).toEqual([1996, 2000, 2004, 2008, 2012, 2016, 2020, 2024]);
-    expect(yearsIn(years, 'midterm').map((y) => y.year)).toEqual([1998, 2002, 2006, 2010, 2014, 2018, 2022, 2026]);
+    expect(yearsIn(years, 'all')).toHaveLength(40);
+    expect(yearsIn(years, 'election').map((y) => y.year)).toEqual([1988, 1992, 1996, 2000, 2004, 2008, 2012, 2016, 2020, 2024]);
+    expect(yearsIn(years, 'midterm').map((y) => y.year)).toEqual([1990, 1994, 1998, 2002, 2006, 2010, 2014, 2018, 2022, 2026]);
     expect(yearsIn(years, 'post').at(-1)?.year).toBe(2025);
     expect(yearsIn(years, 'pre').at(-1)?.year).toBe(2023);
     expect(yearsIn(years.slice(-2), 'election')).toEqual([]);
