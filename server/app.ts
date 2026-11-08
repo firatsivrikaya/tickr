@@ -12,6 +12,7 @@ import { binanceWithBackup } from '../src/data/cryptoFeed.ts';
 import { PushService } from './push.ts';
 import { createNotifiersApi, Notifiers } from './notifiers.ts';
 import { createPaperApi, PaperService } from './paper.ts';
+import { alpacaSplits, createPortfolioAlertApi, PortfolioAlertService } from './portfolioAlert.ts';
 import { createFundamentalsApi, FundamentalsService } from './fundamentals.ts';
 import { createFundsApi, FundService } from './funds.ts';
 import { HyperliquidStream } from '../src/data/hyperliquid.ts';
@@ -95,6 +96,24 @@ export function createApp(options: AppOptions) {
     index: indexPrices(stocks.hub),
   });
   const paperApi = createPaperApi(paper);
+  const settings = new SettingsStore(options.dataDir);
+  const settingsApi = createSettingsApi(settings);
+  const trades = new TradeStore(options.dataDir, settings);
+  const tradesApi = createTradesApi(trades);
+  const splitsFrom = (client: AlpacaClient | null) => (client ? alpacaSplits(client) : null);
+  const portfolioAlert = new PortfolioAlertService({
+    dataDir: options.dataDir,
+    sources: {
+      crypto: (onPrice) => new FeedPrices(crypto, onPrice),
+      ...(initialUs ? { us: initialUs } : {}),
+      index: indexPrices(stocks.hub),
+    },
+    trades,
+    splits: splitsFrom(stocks.client),
+    onEvent: (event) => alerts.record(event),
+  });
+  void portfolioAlert.start();
+  const portfolioAlertApi = createPortfolioAlertApi(portfolioAlert);
   const fundamentalsApi = createFundamentalsApi(new FundamentalsService(options.secContact));
   const fundsApi = createFundsApi(new FundService(options.secContact));
   const keysApi = createKeysApi(
@@ -107,6 +126,9 @@ export function createApp(options: AppOptions) {
       alerts.setSource('index', indexPrices(stocks.hub));
       paper.setSource('us', usPrices(stocks.hub));
       paper.setSource('index', indexPrices(stocks.hub));
+      portfolioAlert.setSource('us', usPrices(stocks.hub));
+      portfolioAlert.setSource('index', indexPrices(stocks.hub));
+      portfolioAlert.setSplits(splitsFrom(stocks.client));
       alerts.setSessions(sessionsFrom(stocks.client));
       bars = serverBarFeed(stocks, indexStream, rates, perps, crypto);
       alerts.setBars(bars);
@@ -115,11 +137,7 @@ export function createApp(options: AppOptions) {
   const alertsApi = createAlertsApi(alerts, push);
   const listAlertsApi = createListAlertsApi(listAlerts);
   const notifiersApi = createNotifiersApi(notifiers);
-  const settings = new SettingsStore(options.dataDir);
-  const settingsApi = createSettingsApi(settings);
   const cryptoApi = createCryptoApi();
-  const trades = new TradeStore(options.dataDir, settings);
-  const tradesApi = createTradesApi(trades);
   // One event stream per browser tab for everything live (alerts, stocks, indices). Browsers allow only
   // six connections per site over HTTP/1.1, so a stream per feature starved a second tab of connections.
   const streamApi: Handler = async (req, res) => {
@@ -173,6 +191,7 @@ export function createApp(options: AppOptions) {
     (await fundamentalsApi(req, res)) ||
     (await fundsApi(req, res)) ||
     (await listAlertsApi(req, res)) ||
+    (await portfolioAlertApi(req, res)) ||
     (await settingsApi(req, res)) ||
     (await cryptoApi(req, res)) ||
     (await tradesApi(req, res)) ||
@@ -182,6 +201,7 @@ export function createApp(options: AppOptions) {
     close: () => {
       alerts.close();
       listAlerts.close();
+      portfolioAlert.close();
       paper.shutdown();
       stocks.hub?.close();
       indexStream.close();
