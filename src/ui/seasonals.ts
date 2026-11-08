@@ -32,9 +32,14 @@ export type Cycle = (typeof CYCLES)[number]['id'];
 const cycleOf = (id: Cycle) => CYCLES.find((c) => c.id === id)!;
 const tagOf = (year: number) => CYCLES.find((c) => c.phase === year % 4);
 
-export function yearsIn(years: SeasonalYear[], cycle: Cycle): SeasonalYear[] {
+const inCycle = (year: number, cycle: Cycle) => {
   const { phase } = cycleOf(cycle);
-  return years.filter((y) => phase === null || y.year % 4 === phase);
+  return phase === null || year % 4 === phase;
+};
+
+// The year in progress stays in every view: the cycle's years are what it is compared against.
+export function yearsIn(years: SeasonalYear[], cycle: Cycle): SeasonalYear[] {
+  return years.filter((y, i) => i === years.length - 1 || inCycle(y.year, cycle));
 }
 
 // The newest eight years get the palette's colours; older ones spread round the hue wheel.
@@ -196,17 +201,15 @@ export class SeasonalsDialog {
     this.markCycle();
     this.years = yearsIn(this.all, this.cycle);
     if (this.years.length === 0) {
-      this.status(
-        loading
-          ? 'Loading older years…'
-          : this.all.length
-            ? `No ${cycleOf(this.cycle).label.toLowerCase()} years in this symbol’s history.`
-            : 'No daily history for this symbol.',
-      );
+      this.status(loading ? 'Loading older years…' : 'No daily history for this symbol.');
       return;
     }
-    const which = this.cycle === 'all' ? '' : ` ${cycleOf(this.cycle).label.toLowerCase()}`;
-    this.status(`Each year’s change from the previous year’s last close, ${this.years.length}${which} years${loading ? ', loading older ones…' : '.'}`);
+    const latest = this.years.at(-1)!.year;
+    const label = cycleOf(this.cycle).label.toLowerCase();
+    const peers = this.years.filter((y) => inCycle(y.year, this.cycle)).length;
+    const which =
+      this.cycle === 'all' ? `${peers} years` : `${peers} ${label} years${inCycle(latest, this.cycle) ? '' : ` and ${latest} so far`}`;
+    this.status(`Each year’s change from the previous year’s last close, ${which}${loading ? ', loading older ones…' : '.'}`);
     this.draw(null);
   }
 
@@ -285,7 +288,7 @@ export class SeasonalsDialog {
         return (
           `<li data-year="${yr.year}" class="${this.hidden.has(yr.year) ? 'off' : ''}" title="Show or hide ${yr.year}">` +
           `<span class="ss-swatch" style="background:${colorOf(yr.year)}"></span>${yr.year}` +
-          (this.cycle === 'all' && tag ? `<span class="ss-tag" title="${tag.title}">${tag.label}</span>` : '') +
+          (tag && (this.cycle === 'all' || tag.id !== this.cycle) ? `<span class="ss-tag" title="${tag.title}">${tag.label}</span>` : '') +
           `<span class="ss-value ${v === undefined ? '' : v >= 0 ? 'up' : 'down'}">${v === undefined ? '—' : escapeHtml(percent(v))}</span></li>`
         );
       })
