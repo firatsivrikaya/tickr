@@ -2,10 +2,12 @@ import type { Candle, DataFeed } from '../data/types';
 import { escapeHtml } from './html';
 
 const DAY = 86_400_000;
-const PAGE = 1000;
-const MAX_PAGES = 3;
 const KEEP_MS = 10 * 60_000;
 const YEARS = 8;
+// All years need only the last eight. One part of the cycle reaches back four times as far, fetched when first
+// picked, so the usual view costs no more requests.
+const RECENT_BARS = 3000;
+const CYCLE_BARS = YEARS * 4 * 366;
 // The chart's shape on a wide screen; on a narrow one it is drawn at its own width so its labels stay readable.
 const W = 760;
 const H = 360;
@@ -18,6 +20,33 @@ export interface SeasonalYear {
   year: number;
   // Day of the year (0 for Jan 1) and the change since the previous year's last close, as a fraction.
   points: [day: number, change: number][];
+}
+
+// Years by their place in the US presidential cycle: the election year, then the three after it.
+export const CYCLES = [
+  { id: 'all', label: 'All years', phase: null },
+  { id: 'election', label: 'Election', phase: 0 },
+  { id: 'post', label: 'Post-election', phase: 1 },
+  { id: 'midterm', label: 'Midterm', phase: 2 },
+  { id: 'pre', label: 'Pre-election', phase: 3 },
+] as const;
+
+export type Cycle = (typeof CYCLES)[number]['id'];
+
+// The legend marks the two years US elections fall in, by their phase.
+const TAGS: ({ label: string; title: string } | null)[] = [
+  { label: 'Election', title: 'US presidential election year' },
+  null,
+  { label: 'Midterm', title: 'US midterm election year' },
+  null,
+];
+
+const cycleOf = (id: Cycle) => CYCLES.find((c) => c.id === id)!;
+
+// The latest eight years in the chosen part of the cycle.
+export function yearsIn(years: SeasonalYear[], cycle: Cycle): SeasonalYear[] {
+  const { phase } = cycleOf(cycle);
+  return years.filter((y) => phase === null || y.year % 4 === phase).slice(-YEARS);
 }
 
 const dayOfYear = (t: number) => Math.floor((t - Date.UTC(new Date(t).getUTCFullYear(), 0, 1)) / DAY);
@@ -41,7 +70,7 @@ export function seasonalYears(candles: Candle[]): SeasonalYear[] {
     current.points.push([dayOfYear(t), c.close / base - 1]);
     prev = c.close;
   }
-  return out.slice(-YEARS);
+  return out;
 }
 
 const percent = (v: number) => `${v >= 0 ? '+' : ''}${(v * 100).toFixed(1)}%`;
@@ -49,7 +78,11 @@ const percent = (v: number) => `${v >= 0 ? '+' : ''}${(v * 100).toFixed(1)}%`;
 export class SeasonalsDialog {
   private readonly dialog: HTMLDialogElement;
   private readonly feed: Pick<DataFeed, 'fetchCandles'>;
+  private symbol = '';
+  private all: SeasonalYear[] = [];
+  private depth = 0;
   private years: SeasonalYear[] = [];
+  private cycle: Cycle = 'all';
   // Years hidden in the legend, by symbol, for as long as the page is open.
   private readonly hiddenBy = new Map<string, Set<number>>();
   private hidden = new Set<number>();
@@ -63,10 +96,25 @@ export class SeasonalsDialog {
     this.dialog.setAttribute('aria-labelledby', 'seasonals-title');
     this.dialog.innerHTML =
       '<h3 class="is-title" id="seasonals-title"></h3>' +
+      `<div class="search-tabs ss-cycles" role="tablist">${CYCLES.map((c) => `<button role="tab" data-cycle="${c.id}">${c.label}</button>`).join('')}</div>` +
       '<div class="ss-body"><svg class="ss-chart" viewBox="0 0 760 360" role="img"></svg><ul class="ss-legend"></ul></div>' +
       '<footer class="is-footer"><span class="ss-note"></span><span class="spacer"></span><button class="btn" data-act="close">Close</button></footer>';
     document.body.append(this.dialog);
     this.dialog.querySelector('[data-act=close]')!.addEventListener('click', () => this.dialog.close());
+    this.dialog.querySelector('.ss-cycles')!.addEventListener('click', (e) => {
+      const cycle = (e.target as HTMLElement).closest<HTMLElement>('[data-cycle]')?.dataset.cycle as Cycle | undefined;
+      if (!cycle || cycle === this.cycle) {
+        return;
+      }
+      this.cycle = cycle;
+      if (this.depth >= this.wanted()) {
+        this.show();
+        return;
+      }
+      this.markCycle();
+      this.dialog.querySelector('.ss-note')!.textContent = 'Loading older years…';
+      void this.load();
+    });
     this.dialog.querySelector('.ss-legend')!.addEventListener('click', (e) => {
       const year = Number((e.target as HTMLElement).closest<HTMLElement>('[data-year]')?.dataset.year);
       if (!year) {
@@ -94,8 +142,10 @@ export class SeasonalsDialog {
   }
 
   async open(symbol: string, name: string) {
-    const id = ++this.request;
     this.dialog.querySelector('h3')!.textContent = `${name} seasonals`;
+    this.symbol = symbol;
+    this.all = [];
+    this.depth = 0;
     this.years = [];
     this.hidden = this.hiddenBy.get(symbol) ?? new Set();
     this.hiddenBy.set(symbol, this.hidden);
@@ -103,18 +153,24 @@ export class SeasonalsDialog {
     if (!this.dialog.open) {
       this.dialog.showModal();
     }
+    await this.load();
+  }
+
+  private wanted() {
+    return this.cycle === 'all' ? RECENT_BARS : CYCLE_BARS;
+  }
+
+  private async load() {
+    const id = ++this.request;
+    const bars = this.wanted();
     try {
-      const candles = await this.history(symbol);
+      const candles = await this.history(this.symbol, bars);
       if (id !== this.request) {
         return;
       }
-      this.years = seasonalYears(candles);
-      if (this.years.length === 0) {
-        this.status('No daily history for this symbol.');
-        return;
-      }
-      this.status(`Each year’s change from the previous year’s last close, ${this.years.length} years.`);
-      this.draw(null);
+      this.all = seasonalYears(candles);
+      this.depth = bars;
+      this.show();
     } catch (e) {
       if (id === this.request) {
         this.status(e instanceof Error ? e.message : 'Couldn’t load daily history.');
@@ -122,14 +178,35 @@ export class SeasonalsDialog {
     }
   }
 
-  private history(symbol: string) {
-    const kept = this.kept.get(symbol);
+  private markCycle() {
+    for (const b of this.dialog.querySelectorAll<HTMLElement>('[data-cycle]')) {
+      const on = b.dataset.cycle === this.cycle;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-selected', String(on));
+    }
+  }
+
+  private show() {
+    this.markCycle();
+    this.years = yearsIn(this.all, this.cycle);
+    if (this.years.length === 0) {
+      this.status(this.all.length ? `No ${cycleOf(this.cycle).label.toLowerCase()} years in this symbol’s history.` : 'No daily history for this symbol.');
+      return;
+    }
+    const which = this.cycle === 'all' ? '' : ` ${cycleOf(this.cycle).label.toLowerCase()}`;
+    this.status(`Each year’s change from the previous year’s last close, ${this.years.length}${which} years.`);
+    this.draw(null);
+  }
+
+  private history(symbol: string, bars: number) {
+    const key = `${symbol}|${bars}`;
+    const kept = this.kept.get(key);
     if (kept && Date.now() - kept.at < KEEP_MS) {
       return kept.candles;
     }
-    const candles = this.feed.fetchCandles(symbol, '1d', { limit: MAX_PAGES * PAGE });
-    this.kept.set(symbol, { at: Date.now(), candles });
-    candles.catch(() => this.kept.delete(symbol));
+    const candles = this.feed.fetchCandles(symbol, '1d', { limit: bars });
+    this.kept.set(key, { at: Date.now(), candles });
+    candles.catch(() => this.kept.delete(key));
     return candles;
   }
 
@@ -176,7 +253,8 @@ export class SeasonalsDialog {
       grid += `<text class="ss-axis" x="${x(day + 15).toFixed(1)}" y="${height - 6}" text-anchor="middle">${m}</text>`;
     });
     const latest = this.years.at(-1)?.year;
-    const colorOf = (year: number) => COLORS[(latest! - year) % COLORS.length];
+    // By place in the list, newest first, so years four apart don't share a colour.
+    const colorOf = (year: number) => COLORS[(this.years.length - 1 - this.years.findIndex((y) => y.year === year)) % COLORS.length];
     const lines = shown
       .map((yr) => {
         const d = yr.points.map(([day, v], i) => `${i ? 'L' : 'M'}${x(day).toFixed(1)},${y(v).toFixed(1)}`).join('');
@@ -205,7 +283,7 @@ export class SeasonalsDialog {
         return (
           `<li data-year="${yr.year}" class="${this.hidden.has(yr.year) ? 'off' : ''}" title="Show or hide ${yr.year}">` +
           `<span class="ss-swatch" style="background:${colorOf(yr.year)}"></span>${yr.year}` +
-          (yr.year % 4 === 0 ? '<span class="ss-tag" title="US presidential election year">Election</span>' : '') +
+          (this.cycle === 'all' && TAGS[yr.year % 4] ? `<span class="ss-tag" title="${TAGS[yr.year % 4]!.title}">${TAGS[yr.year % 4]!.label}</span>` : '') +
           `<span class="ss-value ${v === undefined ? '' : v >= 0 ? 'up' : 'down'}">${v === undefined ? '—' : escapeHtml(percent(v))}</span></li>`
         );
       })

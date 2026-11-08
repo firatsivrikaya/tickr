@@ -4779,6 +4779,11 @@ body.resizing-sidebar {
   width: min(980px, calc(100% - 32px));
 }
 
+.ss-cycles {
+  flex-wrap: wrap;
+  padding: 4px 16px 0;
+}
+
 .ss-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 176px;
