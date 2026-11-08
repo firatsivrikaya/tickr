@@ -7,14 +7,12 @@ without re-deriving the context.
 
 The next work, in order. What's finished leaves this list; git keeps the history.
 
-1. **Trade import.** Trades are typed in by hand. Import a broker's CSV, starting with Midas, with a preview and duplicates skipped by date, symbol, side, quantity and price.
-2. **Alert on the portfolio.** Tell me when the day's loss passes an amount, or a holding moves past a percentage. The server already knows prices and trades.
-3. **Benchmark on the portfolio chart.** The same money in the Nasdaq 100 or S&P 500, as a line. Answers whether stock picking is beating the index.
-4. **Health page.** When each alert last checked, Alpaca calls used, last FRED copy, disk writes failed. A server left running alone needs one place to look.
-5. **Render doesn't fetch.** `portfolioPanel` asks for closes from its redraw, which is why it needs `closesFailed` and `requests`. Load them once, outside render.
-6. **One evaluator.** The browser's alert evaluator now covers only seconds of server downtime, since the server catches up. Run it only with no server at all.
-7. **One socket class.** OKX and Hyperliquid share 52 identical lines, and OKX still has no dead-socket check.
-8. **Delete migrations.** Old settings, portfolio and trade formats, once no install still holds them.
+1. **Benchmark on the portfolio chart.** The same money in the Nasdaq 100 or S&P 500, as a line. Answers whether stock picking is beating the index.
+2. **Health page.** When each alert last checked, Alpaca calls used, last FRED copy, disk writes failed. A server left running alone needs one place to look.
+3. **Render doesn't fetch.** `portfolioPanel` asks for closes from its redraw, which is why it needs `closesFailed` and `requests`. Load them once, outside render.
+4. **One evaluator.** The browser's alert evaluator now covers only seconds of server downtime, since the server catches up. Run it only with no server at all.
+5. **One socket class.** OKX and Hyperliquid share 52 identical lines, and OKX still has no dead-socket check.
+6. **Delete migrations.** Old settings, portfolio and trade formats, once no install still holds them.
 
 ## Parked
 
@@ -22,6 +20,7 @@ Decided to do later, for the reason given.
 
 | Item | Why it waits | Notes |
 |---|---|---|
+| Trade import | Parked 2026-11-08: needs a real Midas export to build the parser against; none is at hand | A broker's CSV with a preview and duplicates skipped by date, symbol, side, quantity and price |
 | Economic calendar | Wanted like Investing.com's: Actual, Forecast and Previous for every country | Forecasts are analysts' consensus, sold by paid vendors. US release dates (BLS, BEA, Fed) with Actual and Previous are free; a dates-only version was built and dropped on 2026-10-25 as not useful |
 | More crypto exchanges | Binance covers most pairs | Coinbase, Bybit behind the existing `DataFeed` (OKX is in, as Binance's backup) |
 | Korean and Japanese stocks | Only reachable through perps for now | Same approach as the index perps |

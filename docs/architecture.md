@@ -13,7 +13,7 @@ lines of TypeScript and a large test suite, zero runtime dependencies, three par
   runtime, the data feeds, the UI. No framework.
 - **Server** (`server/`): one Node process. Holds the Alpaca keys, multiplexes upstream connections for every tab,
   evaluates alerts around the clock, persists state as JSON. Runs `.ts` directly through Node's type stripping.
-- **Shared** (`shared/`): wire types and pure logic (alerts, paper fills, script hashes). The server also imports
+- **Shared** (`shared/`): wire types and pure logic (alerts, portfolio valuation, paper fills, script hashes). The server also imports
   `src/data`, `src/indicators` and `src/pine` so an alert sees exactly the bars and values the chart does.
 
 ```mermaid
@@ -239,7 +239,7 @@ source to the server keyed by content hash, so the server runs byte-identical co
 
 1. The tab saves its changes to `/api/alerts`; the server is now the only evaluator.
 2. The server subscribes to the alerted symbols (stock hub, Binance, Hyperliquid).
-3. It evaluates the rules: price and drawn lines in `shared/alerts.ts`, indicators and scripts in `src/studyAlerts.ts`, watchlists in `server/listAlerts.ts`.
+3. It evaluates the rules: price and drawn lines in `shared/alerts.ts`, indicators and scripts in `src/studyAlerts.ts`, watchlists in `server/listAlerts.ts`, the portfolio in `server/portfolioAlert.ts`: it values the server's trades (`shared/portfolio.ts`, the browser's own maths) at the day quotes its price sources carry (`change` since the previous close, or over 24 hours for crypto), and an edge detector reports the day's loss or a holding's move as it first passes the line, again only after it eases back under 80% of it.
 4. It records the firing, sends Web Push and webhooks, and broadcasts over SSE to open tabs.
 
 ## Decisions
@@ -482,6 +482,7 @@ development, the same API runs inside Vite as a plugin (`vite.config.ts`), on it
 | `/api/stream` | `app.ts`, `http.ts` | The one SSE stream per tab |
 | `/api/alerts*`, `/api/scripts/*` | `alertsApi.ts`, `alertService.ts`, `scripts.ts` | Alert storage and evaluation; script sources by hash, kept while an alert uses them |
 | `/api/list-alerts` | `listAlerts.ts` | Watchlist-wide alerts, checked on closed bars |
+| `/api/portfolio-alert` | `portfolioAlert.ts` | The one rule on the portfolio (`shared/portfolioAlert.ts`): the day's loss over an amount, any holding past a percentage, judged on live day quotes |
 | `/api/push/*` | `push.ts` | VAPID keys and subscriptions; Web Push encryption with Node's crypto |
 | `/api/settings` | `settings.ts` | The browser settings every device shares, versioned |
 | `/api/notifiers*` | `notifiers.ts` | Webhook destinations (Telegram, Discord, ntfy, any URL); secrets never reach the browser; editing is local-only |
@@ -492,7 +493,7 @@ development, the same API runs inside Vite as a plugin (`vite.config.ts`), on it
 
 **State.**
 - **On disk:** JSON files under `TICKR_DATA_DIR` (default `data/`, git-ignored): `alerts.json`, `alert-log.json`,
-  `alert-prices.json`, `list-alerts.json`, `list-alert-seen.json`, `study-alert-seen.json`, `settings.json`, `trades.json`, `scripts.json`, `bist.json`, `bist-ZPX30.json`, `paper.json`, `notifiers.json`, `push-subscriptions.json`,
+  `alert-prices.json`, `list-alerts.json`, `list-alert-seen.json`, `study-alert-seen.json`, `portfolio-alert.json`, `settings.json`, `trades.json`, `scripts.json`, `bist.json`, `bist-ZPX30.json`, `paper.json`, `notifiers.json`, `push-subscriptions.json`,
   `vapid.json`.
 - **Writes:** go through `jsonFile.ts`.
 - **Request sharing:** `cache.ts` shares concurrent requests and briefly remembers the answers.
@@ -579,6 +580,8 @@ asks for a fresh download instead. Publishing goes through a draft, so a release
 
 **Watchlist alerts** sync the same way: `{set, remove}` changes, so a stale tab can't erase another device's alert. An edited rule, a symbol newly on the list, or a paused alert starts afresh.
 
+**The portfolio alert** is one rule for the one portfolio, so a save replaces it and the last writer wins. The server watches the held symbols while a rule exists, paused or not, so an edit is judged on warm quotes at once; a newly watched symbol set (a start, the first rule, a trade in a new symbol) is judged once every symbol has answered or 30 s have passed, so a half-priced portfolio never fires. A start only records where things stand. Everything is armed when a rule is saved, so one saved past the line fires at once, which is also the sign that it works. State is in memory: the day boundary re-arms by itself as the change resets.
+
 ## Toolchain
 
 | Tool | Role | Not its role |
@@ -614,14 +617,14 @@ src/
   store.ts           settings, watchlists, templates: localStorage with migrations (storage.ts guards access)
   scripts.ts         the user's scripts and the bundled community ones, compiled and registered as indicators
   alertCenter.ts     alert list, dialogs, firing; alertSync.ts keeps it in step with the server
-  portfolio.ts       trades and their valuation; `tradeBook.ts` keeps them with the server
+  portfolio.ts       the trades in this browser; `tradeBook.ts` keeps them with the server
   chart/             engine: Chart.ts (render + input), scales, legend, drawings, shapes, chart types
   data/              DataFeed and providers, resampling, sessions and market hours, caches
   indicators/        kernels, registry (catalog), runner, worker runner, reference fixtures
   pine/              lexer, parser, link, compile, runtime, lib/ta/matrix/strategy, bundled scripts, worker
   ui/                dialogs and panels, each loaded on first use through lazy()
 server/              HTTP + SSE API, Alpaca client and hub, alert service, push, webhooks, paper trading
-shared/              wire types and pure logic used by both sides (alerts, paper trading, script hashes)
+shared/              wire types and pure logic used by both sides (alerts, portfolio maths, paper trading, script hashes)
 public/sw.js         service worker that shows push notifications
 scripts/             startup-size check; reference/ generates indicator fixtures with TA-Lib
 ```
