@@ -3,7 +3,15 @@ import { tickerOf } from '../src/data/symbols.ts';
 import type { DataFeed } from '../src/data/types.ts';
 import type { Listener, StockHub } from './hub.ts';
 
-export type PriceListener = (symbol: string, price: number) => void;
+// The day's change as the browser's portfolio counts it: since the previous regular close for stocks (extended hours
+// included in `price`), over the last 24 hours for crypto. Absent from sources that know only the price.
+export interface DayQuote {
+  price: number;
+  change: number;
+  time?: number;
+}
+
+export type PriceListener = (symbol: string, price: number, quote?: DayQuote) => void;
 
 export interface PriceSource {
   setSymbols(ids: string[]): void;
@@ -29,7 +37,7 @@ export class FeedPrices implements PriceSource {
     this.close();
     this.key = key;
     if (key) {
-      this.stop = this.feed.subscribeTickers(key.split(','), (t) => this.onPrice(t.symbol, t.price));
+      this.stop = this.feed.subscribeTickers(key.split(','), (t) => this.onPrice(t.symbol, t.price, { price: t.price, change: t.change, time: t.time }));
     }
   }
 
@@ -72,7 +80,7 @@ export class HubPrices implements PriceSource {
         for (const q of data as WireQuote[]) {
           const id = byTicker.get(q.s);
           if (id) {
-            this.onPrice(id, q.p);
+            this.onPrice(id, q.p, { price: q.p, change: q.p - q.pc, time: q.t });
           }
         }
       },
