@@ -20,26 +20,17 @@ export interface SeasonalYear {
   points: [day: number, change: number][];
 }
 
-// Years by their place in the US presidential cycle: the election year, then the three after it.
+// The two years of the US presidential cycle that elections fall in, by the year's remainder modulo 4.
 export const CYCLES = [
-  { id: 'all', label: 'All years', phase: null },
-  { id: 'election', label: 'Election', phase: 0 },
-  { id: 'post', label: 'Post-election', phase: 1 },
-  { id: 'midterm', label: 'Midterm', phase: 2 },
-  { id: 'pre', label: 'Pre-election', phase: 3 },
+  { id: 'all', label: 'All years', phase: null, title: '' },
+  { id: 'election', label: 'Election', phase: 0, title: 'US presidential election year' },
+  { id: 'midterm', label: 'Midterm', phase: 2, title: 'US midterm election year' },
 ] as const;
 
 export type Cycle = (typeof CYCLES)[number]['id'];
 
-// The legend marks the two years US elections fall in, by their phase.
-const TAGS: ({ label: string; title: string } | null)[] = [
-  { label: 'Election', title: 'US presidential election year' },
-  null,
-  { label: 'Midterm', title: 'US midterm election year' },
-  null,
-];
-
 const cycleOf = (id: Cycle) => CYCLES.find((c) => c.id === id)!;
+const tagOf = (year: number) => CYCLES.find((c) => c.phase === year % 4);
 
 export function yearsIn(years: SeasonalYear[], cycle: Cycle): SeasonalYear[] {
   const { phase } = cycleOf(cycle);
@@ -290,10 +281,11 @@ export class SeasonalsDialog {
       .reverse()
       .map((yr) => {
         const v = valueAt(yr);
+        const tag = tagOf(yr.year);
         return (
           `<li data-year="${yr.year}" class="${this.hidden.has(yr.year) ? 'off' : ''}" title="Show or hide ${yr.year}">` +
           `<span class="ss-swatch" style="background:${colorOf(yr.year)}"></span>${yr.year}` +
-          (this.cycle === 'all' && TAGS[yr.year % 4] ? `<span class="ss-tag" title="${TAGS[yr.year % 4]!.title}">${TAGS[yr.year % 4]!.label}</span>` : '') +
+          (this.cycle === 'all' && tag ? `<span class="ss-tag" title="${tag.title}">${tag.label}</span>` : '') +
           `<span class="ss-value ${v === undefined ? '' : v >= 0 ? 'up' : 'down'}">${v === undefined ? '—' : escapeHtml(percent(v))}</span></li>`
         );
       })
