@@ -116,12 +116,12 @@ describe('the portfolio’s figures', () => {
     expect(row(NVDA)).toContain('−$100.00');
   });
 
-  it('keeps each holding’s row while prices move, so a scrolled list stays where it is', async () => {
+  it('keeps the figures and each holding’s row while prices move, so a scrolled list stays where it is', async () => {
     const { panel, settle, price, $, row } = open([buy('a', AAPL, 10, 100, 30), buy('b', NVDA, 5, 200, 30)]);
     panel.update();
     await settle();
     await price(AAPL, 120);
-    const nodes = () => [...$('[data-list=holdings]').querySelectorAll('li, li *')];
+    const nodes = () => [...$('.pt-account').querySelectorAll('*'), ...$('[data-section=holdings]').querySelectorAll('.pf-gain-view *, li, li *')];
     const before = nodes();
     await price(AAPL, 110);
     expect(row(AAPL)).toContain('+$100.00');

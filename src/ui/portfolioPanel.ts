@@ -178,10 +178,10 @@ export class PortfolioPanel {
     this.opts = opts;
     root.innerHTML = `
       <div class="pt-account">
-        <div data-figure="value"></div>
-        <div data-figure="gain"></div>
-        <div data-figure="realised"></div>
-        <div data-figure="day"></div>
+        <div data-figure="value"><small></small><strong></strong><small></small></div>
+        <div data-figure="gain"><small></small><strong></strong><small></small></div>
+        <div data-figure="realised"><small></small><strong></strong><small></small></div>
+        <div data-figure="day"><small></small><strong></strong><small></small></div>
       </div>
       <section class="pf-chart" hidden>
         <div class="pf-chart-bar">
@@ -200,7 +200,7 @@ export class PortfolioPanel {
         </div>
         <div class="pf-legend"></div>
       </section>
-      ${section('holdings', 'Holdings', '<ul class="pt-list" data-list="holdings"></ul>', `<button type="button" class="btn pf-all pf-gain-view" data-act="gain-view"></button><button type="button" class="btn pf-all" data-act="sort" aria-haspopup="menu"></button><button type="button" class="icon-btn pf-alert" data-act="alert" title="Alert on the portfolio…" aria-label="Alert on the portfolio">${BELL}</button>`)}
+      ${section('holdings', 'Holdings', '<ul class="pt-list" data-list="holdings"></ul>', `<button type="button" class="btn pf-all pf-gain-view" data-act="gain-view"><b></b><span></span>${SWAP}</button><button type="button" class="btn pf-all" data-act="sort" aria-haspopup="menu"></button><button type="button" class="icon-btn pf-alert" data-act="alert" title="Alert on the portfolio…" aria-label="Alert on the portfolio">${BELL}</button>`)}
       ${section('form', 'Record a trade', `<form class="pt-ticket" novalidate>
         <div class="pt-head">
           <div class="pf-symbol">
@@ -414,11 +414,13 @@ export class PortfolioPanel {
     const figure = (name: string, label: string, title: string, amount: string, cls = '', pct = '', note = '') => {
       const el = summary.querySelector<HTMLElement>(`[data-figure=${name}]`)!;
       el.title = title;
-      setHtml(
-        el,
-        `<small>${label}</small><strong class="${cls}">${amount}</strong>` +
-          `${pct ? `<small class="${cls}">${pct}</small>` : note ? `<small>${note}</small>` : ''}`,
-      );
+      const [head, figure, foot] = el.children as HTMLCollectionOf<HTMLElement>;
+      setText(head, label);
+      setText(figure, amount);
+      figure.className = cls;
+      setText(foot, pct || note);
+      foot.className = pct ? cls : '';
+      foot.hidden = !pct && !note;
     };
     const fees = feesOf(trades);
     figure('value', 'Value', 'What your holdings are worth now', money(v.value));
@@ -807,7 +809,11 @@ export class PortfolioPanel {
     const button = this.root.querySelector<HTMLElement>('.pf-gain-view')!;
     button.title = `${view.title}. Click for the next view.`;
     button.hidden = rows.length === 0;
-    setHtml(button, `${known.length ? `<b class="${tone(total)}">${signedMoney(total)}</b>` : ''}${view.label}${SWAP}`);
+    const [sum, label] = button.children as HTMLCollectionOf<HTMLElement>;
+    sum.hidden = known.length === 0;
+    sum.className = tone(total);
+    setText(sum, signedMoney(total));
+    setText(label, view.label);
   }
 
   private watchPrices(holdings: Holding[]) {

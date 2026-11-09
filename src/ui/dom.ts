@@ -22,8 +22,15 @@ export const setHtml = (el: Element, markup: string) => {
   }
 };
 
+// Changing the text node's data keeps the node, which Safari may be anchoring a scrolled view to.
 export const setText = (el: Element, text: string) => {
-  if (el.textContent !== text) {
+  if (el.textContent === text) {
+    return;
+  }
+  const node = el.firstChild;
+  if (node instanceof Text && node === el.lastChild) {
+    node.data = text;
+  } else {
     el.textContent = text;
   }
 };
