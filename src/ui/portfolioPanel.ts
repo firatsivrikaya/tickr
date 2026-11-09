@@ -438,25 +438,46 @@ export class PortfolioPanel {
     const figures = new Map(v.rows.map((r) => [r.symbol, this.gainOf(r, shares)]));
     this.renderGainView(v.rows, figures);
     if (!this.dragged) {
-      setHtml(
-        list,
-        this.ordered(v.rows)
-          .map(
-            (r) =>
-              `<li data-symbol="${escapeHtml(r.symbol)}" draggable="true"${r.symbol === this.symbol ? ' class="active"' : ''}>` +
-              `<span class="pt-main"><strong>${escapeHtml(tickerOf(r.symbol))}</strong>` +
-              `<small>${qtyText(r.qty)} @ ${price(r.cost)} · ${r.share.toFixed(1)}%</small></span>` +
-              `<span class="pf-value"><span>${money(r.value)}</span>` +
-              `${this.gainCell(figures.get(r.symbol), r)}</span></li>`,
-          )
-          .join(''),
-      );
+      this.renderHoldings(list, v.rows, figures);
     }
     list.classList.toggle('empty', holdings.length === 0);
     this.renderTrades(trades);
     this.renderStatement(trades);
     this.renderForm();
     void this.renderHistory(shares);
+  }
+
+  // Rows keep their elements while prices move: replacing them on every tick made Safari's scroll jump.
+  private renderHoldings(list: HTMLUListElement, rows: HoldingValue[], figures: Map<string, number | null | undefined>) {
+    const old = new Map([...list.querySelectorAll<HTMLLIElement>('li[data-symbol]')].map((li) => [li.dataset.symbol!, li]));
+    let at: Element | null = list.firstElementChild;
+    for (const r of this.ordered(rows)) {
+      let li = old.get(r.symbol);
+      old.delete(r.symbol);
+      if (!li) {
+        li = document.createElement('li');
+        li.dataset.symbol = r.symbol;
+        li.draggable = true;
+        li.innerHTML =
+          `<span class="pt-main"><strong>${escapeHtml(tickerOf(r.symbol))}</strong><small></small></span>` +
+          '<span class="pf-value"><span></span><small></small></span>';
+      }
+      li.classList.toggle('active', r.symbol === this.symbol);
+      const [detail, value, gain] = li.querySelectorAll('.pt-main small, .pf-value span, .pf-value small');
+      setText(detail, `${qtyText(r.qty)} @ ${price(r.cost)} · ${r.share.toFixed(1)}%`);
+      setText(value, money(r.value));
+      const cell = this.gainCell(figures.get(r.symbol), r);
+      setText(gain, cell.text);
+      gain.className = cell.tone;
+      if (li === at) {
+        at = li.nextElementSibling;
+      } else {
+        list.insertBefore(li, at);
+      }
+    }
+    for (const li of old.values()) {
+      li.remove();
+    }
   }
 
   private ordered<T extends { symbol: string; value: number; gain: number; gainPct: number }>(rows: T[]) {
@@ -770,13 +791,13 @@ export class PortfolioPanel {
 
   private gainCell(figure: number | null | undefined, r: HoldingValue) {
     if (figure === null) {
-      return `<small>${qtyText(r.qty)} × ${price(r.price)}</small>`;
+      return { text: `${qtyText(r.qty)} × ${price(r.price)}`, tone: '' };
     }
     if (figure === undefined) {
-      return '<small>—</small>';
+      return { text: '—', tone: '' };
     }
     const before = r.value - figure;
-    return `<small class="${tone(figure)}">${signedMoney(figure)} · ${percent(before > 0 ? (figure / before) * 100 : 0)}</small>`;
+    return { text: `${signedMoney(figure)} · ${percent(before > 0 ? (figure / before) * 100 : 0)}`, tone: tone(figure) };
   }
 
   private renderGainView(rows: HoldingValue[], figures: Map<string, number | null | undefined>) {

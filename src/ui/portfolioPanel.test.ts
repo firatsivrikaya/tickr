@@ -116,6 +116,18 @@ describe('the portfolio’s figures', () => {
     expect(row(NVDA)).toContain('−$100.00');
   });
 
+  it('keeps each holding’s row while prices move, so a scrolled list stays where it is', async () => {
+    const { panel, settle, price, $, row } = open([buy('a', AAPL, 10, 100, 30), buy('b', NVDA, 5, 200, 30)]);
+    panel.update();
+    await settle();
+    await price(AAPL, 120);
+    const nodes = () => [...$('[data-list=holdings]').querySelectorAll('li, li *')];
+    const before = nodes();
+    await price(AAPL, 110);
+    expect(row(AAPL)).toContain('+$100.00');
+    expect(nodes().every((n, i) => n === before[i])).toBe(true);
+  });
+
   it('counts a sale as realised against the oldest shares, and the rest as open', async () => {
     const trades = [buy('a', AAPL, 10, 100, 30), buy('b', AAPL, 10, 200, 20), sell('c', AAPL, 10, 300, 10)];
     const { panel, settle, price, figure } = open(trades);
