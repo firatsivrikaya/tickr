@@ -2,6 +2,7 @@ import { BinanceStreams } from './binanceStreams.ts';
 import { startOrderBook } from './binanceBook.ts';
 import { startFootprint } from './binanceFootprint.ts';
 import { fetchFutures } from './binanceFutures.ts';
+import { FormingBar } from './formingBar.ts';
 import { startBinanceScreener } from './binanceScreener.ts';
 import type { ScreenerListener, ScreenerMarket } from './screener.ts';
 import {
@@ -35,7 +36,13 @@ const QUOTES = ['USDT', 'USDC', 'FDUSD', 'BTC', 'ETH', 'EUR', 'TRY'];
 type RawKline = [number, string, string, string, string, string, number, string, number, string, ...unknown[]];
 
 interface KlineEvent {
-  k: { t: number; o: string; h: string; l: string; c: string; v: string; V: string };
+  k: { t: number; T: number; L: number; o: string; h: string; l: string; c: string; v: string; V: string };
+}
+
+interface AggTradeEvent {
+  p: string;
+  T: number;
+  l: number;
 }
 
 interface MiniTickerEvent {
@@ -212,14 +219,21 @@ export class BinanceFeed implements DataFeed, MarketExtras {
     onCandle: (c: Candle) => void,
     onState?: (s: ConnectionState) => void,
   ) {
-    return venueOf(symbol).stream(
-      `${pairFor(symbol).toLowerCase()}@kline_${interval}`,
-      (msg: KlineEvent) => {
-        const k = msg.k;
-        onCandle({ time: k.t, open: +k.o, high: +k.h, low: +k.l, close: +k.c, volume: +k.v, buyVolume: +k.V });
-      },
+    const venue = venueOf(symbol);
+    const pair = pairFor(symbol).toLowerCase();
+    const forming = new FormingBar(onCandle);
+    const stopBars = venue.stream(
+      `${pair}@kline_${interval}`,
+      ({ k }: KlineEvent) =>
+        forming.push({ time: k.t, open: +k.o, high: +k.h, low: +k.l, close: +k.c, volume: +k.v, buyVolume: +k.V }, k.T, k.L),
       onState,
     );
+    const stopTrades = venue.stream(`${pair}@aggTrade`, (t: AggTradeEvent) => forming.trade(+t.p, t.T, t.l));
+    return () => {
+      stopBars();
+      stopTrades();
+      forming.cancel();
+    };
   }
 
   subscribeTickers(symbols: string[], onTick: (t: Ticker) => void) {
