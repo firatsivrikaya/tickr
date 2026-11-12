@@ -1761,6 +1761,7 @@ body.resizing-sidebar {
 .pf-legend {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 4px;
   margin: 2px 0 2px;
@@ -1778,6 +1779,12 @@ body.resizing-sidebar {
 
 .pf-key.dashed {
   border-top-style: dashed;
+}
+
+.pf-versus {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .pf-readout {

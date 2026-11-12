@@ -72,6 +72,11 @@ const INTRADAY: Partial<Record<Range, { interval: string; step: number; limit: n
   '1W': { interval: '1h', step: 3_600_000, limit: 200 },
 };
 const INTRADAY_MS = 60_000;
+// The ETFs that follow them, in dollars and without their dividends, as the holdings are counted.
+const BENCHMARKS = [
+  { symbol: 'NASDAQ:QQQ', name: 'Nasdaq 100' },
+  { symbol: 'ARCA:SPY', name: 'S&P 500' },
+];
 const SUGGESTIONS = 6;
 const MAX_DAYS = 1000;
 
@@ -137,6 +142,7 @@ export class PortfolioPanel {
   private readonly chart: PortfolioChart;
   private range: Range = RANGES.includes(read<Range>(KEYS.portfolioRange) as Range) ? (read<Range>(KEYS.portfolioRange) as Range) : '3M';
   private mode: ChartMode = read<ChartMode>(KEYS.portfolioChart) === 'gain' ? 'gain' : 'value';
+  private benchmark = BENCHMARKS.find((b) => b.symbol === read<string>(KEYS.portfolioBenchmark));
   // null follows the chart's symbol.
   private target: string | null = null;
   private side: Trade['side'] = 'buy';
@@ -191,6 +197,9 @@ export class PortfolioPanel {
             <button type="button" data-mode="gain" title="Only what you earned: value less the money invested">Gain</button>
             <button type="button" class="icon-btn pf-expand" data-act="expand" aria-pressed="false" aria-label="Full screen" title="Full screen (Esc to leave)">${EXPAND}</button>
           </div>
+          <div class="search-tabs pf-ranges" role="group" aria-label="Compare with">${BENCHMARKS.map(
+            (b) => `<button type="button" data-benchmark="${b.symbol}" title="What the same money would be worth in the ${b.name}, bought and sold on the days you traded">vs ${b.name}</button>`,
+          ).join('')}</div>
         </div>
         <div class="pf-period" hidden><span class="pt-field">From<span class="pf-from"></span></span><span class="pt-field">To<span class="pf-to"></span></span></div>
         <p class="pf-readout"></p>
@@ -656,8 +665,8 @@ export class PortfolioPanel {
   private async renderHistory(trades: Trade[]) {
     const section = this.root.querySelector<HTMLElement>('.pf-chart')!;
     section.hidden = trades.length === 0;
-    for (const b of this.root.querySelectorAll<HTMLElement>('[data-range], [data-mode]')) {
-      const on = b.dataset.range === this.range || b.dataset.mode === this.mode;
+    for (const b of this.root.querySelectorAll<HTMLElement>('[data-range], [data-mode], [data-benchmark]')) {
+      const on = b.dataset.range === this.range || b.dataset.mode === this.mode || (!!this.benchmark && b.dataset.benchmark === this.benchmark.symbol);
       b.classList.toggle('active', on);
       b.setAttribute('aria-pressed', String(on));
     }
@@ -667,10 +676,12 @@ export class PortfolioPanel {
     const now = Date.now();
     const first = Math.min(...trades.map((t) => t.time));
     const days = Math.min(MAX_DAYS, Math.ceil((now - first) / DAY) + 3);
-    const symbols = [...new Set(trades.map((t) => t.symbol))];
+    const benchmark = this.benchmark?.symbol;
+    const symbols = [...new Set([...trades.map((t) => t.symbol), ...(benchmark ? [benchmark] : [])])];
+    this.chart.benchmark = this.benchmark?.name ?? '';
     this.root.querySelector<HTMLElement>('.pf-period')!.hidden = this.range !== 'Custom';
     // The minute keeps the chart's end on the latest prices without redrawing it on every tick.
-    const key = `${Math.floor(now / 60_000)}|${JSON.stringify(trades)}|${this.range}|${this.mode}|${this.periodFrom.value}|${this.periodTo.value}`;
+    const key = `${Math.floor(now / 60_000)}|${JSON.stringify(trades)}|${this.range}|${this.mode}|${benchmark}|${this.periodFrom.value}|${this.periodTo.value}`;
     const stale = symbols.filter((s) => {
       const c = this.closes.get(s);
       return !c || now - c.at > CLOSES_MS || c.days < days;
@@ -693,7 +704,7 @@ export class PortfolioPanel {
       return;
     }
     this.historyKey = key;
-    const signature = hash(JSON.stringify(trades));
+    const signature = hash(JSON.stringify([trades, benchmark]));
     const live = new Map(symbols.flatMap((s): [string, number][] => {
       const p = this.quote(s)?.price;
       return p === undefined ? [] : [[s, p]];
@@ -710,11 +721,11 @@ export class PortfolioPanel {
             return [s, [...daily(s).filter((b) => b.time + DAY <= start), ...bars]];
           }),
         );
-        const points = history(trades, closes, now, short.step, rangeStart(this.range, now) - short.step, live);
+        const points = history(trades, closes, now, short.step, rangeStart(this.range, now) - short.step, live, benchmark);
         this.chart.set(points, this.range, this.mode, this.period, short.step);
         return;
       }
-      const points = history(trades, new Map(symbols.map((s) => [s, daily(s)])), now, DAY, -Infinity, live);
+      const points = history(trades, new Map(symbols.map((s) => [s, daily(s)])), now, DAY, -Infinity, live, benchmark);
       write(KEYS.portfolioHistory, { signature, points });
       this.chart.set(points, this.range, this.mode, this.period);
     };
@@ -817,7 +828,8 @@ export class PortfolioPanel {
   }
 
   private watchPrices(holdings: Holding[]) {
-    const symbols = [...new Set([this.opts.symbol(), this.symbol, ...holdings.map((h) => h.symbol)])].sort();
+    const benchmark = this.benchmark ? [this.benchmark.symbol] : [];
+    const symbols = [...new Set([this.opts.symbol(), this.symbol, ...holdings.map((h) => h.symbol), ...benchmark])].sort();
     const key = symbols.join(',');
     if (key === this.watchKey) {
       return;
@@ -1105,6 +1117,13 @@ export class PortfolioPanel {
     if (mode) {
       this.mode = mode;
       write(KEYS.portfolioChart, mode);
+      this.update();
+      return;
+    }
+    const picked = target.closest<HTMLElement>('[data-benchmark]')?.dataset.benchmark;
+    if (picked) {
+      this.benchmark = picked === this.benchmark?.symbol ? undefined : BENCHMARKS.find((b) => b.symbol === picked);
+      write(KEYS.portfolioBenchmark, this.benchmark?.symbol ?? '');
       this.update();
       return;
     }

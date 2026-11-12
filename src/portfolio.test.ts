@@ -122,6 +122,35 @@ describe('portfolio', () => {
     expect(points.every((p) => p.flows === undefined)).toBe(true);
   });
 
+  it('replays the same money into a benchmark, bought and sold at its close on each trade’s day', () => {
+    const trades = [trade('a', 'buy', 10, 100, 0), trade('b', 'buy', 5, 120, 2), trade('c', 'sell', 5, 130, 3)];
+    const closes = new Map([
+      ['NASDAQ:AAPL', [close(0, 110), close(1, 120), close(2, 120), close(3, 140)]],
+      ['NASDAQ:QQQ', [close(0, 50), close(1, 55), close(2, 60), close(3, 65)]],
+    ]);
+    const points = history(trades, closes, D0 + 3 * DAY + 1, DAY, -Infinity, new Map([['NASDAQ:QQQ', 70]]), 'NASDAQ:QQQ');
+    expect(points.map((p) => p.benchmark)).toEqual([20 * 50, 20 * 55, 30 * 60, 20 * 70]);
+  });
+
+  it('keeps the benchmark’s worth across a recent stretch charted hour by hour', () => {
+    const HOUR = 3_600_000;
+    const now = D0 + 10 * DAY + 2 * HOUR + 1;
+    const hourly = (h: number, c: number): Candle => ({ time: D0 + 10 * DAY + h * HOUR, open: c, high: c, low: c, close: c, volume: 0 });
+    const closes = new Map([
+      ['NASDAQ:AAPL', [close(0, 100), hourly(0, 121)]],
+      ['NASDAQ:QQQ', [close(0, 50), close(9, 58), hourly(0, 60), hourly(2, 62)]],
+    ]);
+    const points = history([trade('a', 'buy', 10, 100, 0)], closes, now, HOUR, now - 2 * HOUR, new Map(), 'NASDAQ:QQQ');
+    expect(points.map((p) => p.benchmark)).toEqual([20 * 60, 20 * 60, 20 * 62]);
+  });
+
+  it('gives no benchmark worth when a trade is older than the benchmark’s prices, or none was asked for', () => {
+    const trades = [trade('a', 'buy', 10, 100, 0), trade('b', 'buy', 5, 120, 2)];
+    const closes = new Map([['NASDAQ:AAPL', [close(0, 110)]], ['NASDAQ:QQQ', [close(1, 55), close(2, 60)]]]);
+    expect(history(trades, closes, D0 + 2 * DAY + 1, DAY, -Infinity, new Map(), 'NASDAQ:QQQ').every((p) => p.benchmark === undefined)).toBe(true);
+    expect(history(trades, closes, D0 + 2 * DAY + 1).every((p) => !('benchmark' in p))).toBe(true);
+  });
+
   it('marks a symbol\'s trades in time order, with the gain each sale realised', () => {
     const trades: Trade[] = [
       { id: 's', symbol: 'AAA', side: 'sell', qty: 4, price: 150, time: 3_000 },

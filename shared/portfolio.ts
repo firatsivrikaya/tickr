@@ -48,6 +48,8 @@ export interface HistoryPoint {
   t: number;
   value: number;
   invested: number;
+  // What the same money would be worth in the benchmark, moved in and out of it on the days it moved here.
+  benchmark?: number;
   flows?: Flow[];
 }
 
@@ -267,6 +269,7 @@ export function history(
   from = -Infinity,
   // The latest prices, which the last point is valued at: a close can be hours behind them.
   live: ReadonlyMap<string, number> = new Map(),
+  benchmark?: string,
 ): HistoryPoint[] {
   const sorted = [...trades].sort(inOrder);
   if (!sorted.length) {
@@ -279,6 +282,16 @@ export function history(
   const at = new Map<string, number>();
   let invested = 0;
   let next = 0;
+  const yardstick = (benchmark && closes.get(benchmark)) || [];
+  let seen = 0;
+  // NaN until the benchmark has a price, and from a trade made before it had one: its worth is then unknown.
+  let yardstickPrice = NaN;
+  let units = 0;
+  const priceYardstick = (through: number) => {
+    for (; seen < yardstick.length && Math.floor(yardstick[seen].time / step) <= through; seen++) {
+      yardstickPrice = yardstick[seen].close;
+    }
+  };
   const out: HistoryPoint[] = [];
   for (let k = first; k <= last; k++) {
     const end = (k + 1) * step;
@@ -290,6 +303,8 @@ export function history(
       qty.set(t.symbol, held + (t.side === 'buy' ? moved : -moved));
       const amount = t.side === 'buy' ? moved * t.price + (t.fee ?? 0) : moved * t.price - (t.fee ?? 0);
       invested += t.side === 'buy' ? amount : -amount;
+      priceYardstick(Math.floor(t.time / step));
+      units += (t.side === 'buy' ? amount : -amount) / yardstickPrice;
       if (t.time >= k * step) {
         flows.push({ symbol: t.symbol, side: t.side, amount });
       }
@@ -306,7 +321,9 @@ export function history(
       at.set(symbol, i);
       value += q * ((k === last ? live.get(symbol) : undefined) ?? price.get(symbol) ?? 0);
     }
-    out.push({ t: k * step, value, invested, ...(flows.length ? { flows } : {}) });
+    priceYardstick(k);
+    const worth = units * ((k === last && benchmark ? live.get(benchmark) : undefined) ?? yardstickPrice);
+    out.push({ t: k * step, value, invested, ...(Number.isFinite(worth) ? { benchmark: worth } : {}), ...(flows.length ? { flows } : {}) });
   }
   return out;
 }

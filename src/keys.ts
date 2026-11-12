@@ -43,6 +43,7 @@ export const KEYS = {
   portfolioRange: local('tickr:portfolio:range'),
   portfolioPeriod: local('tickr:portfolio:period'),
   portfolioChart: local('tickr:portfolio:chart'),
+  portfolioBenchmark: local('tickr:portfolio:benchmark'),
   portfolioCollapsed: local('tickr:portfolio:collapsed'),
   holdingsSort: local('tickr:portfolio:sort'),
 

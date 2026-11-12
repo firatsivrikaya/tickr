@@ -198,6 +198,8 @@ export class PortfolioChart {
   private mode: ChartMode = 'value';
   private period: Period | null = null;
   private layout: Layout | null = null;
+  // The benchmark's name, or empty for none.
+  benchmark = '';
 
   constructor(canvas: HTMLCanvasElement, readout: HTMLElement, legend: HTMLElement, range: Range) {
     this.canvas = canvas;
@@ -421,6 +423,10 @@ export class PortfolioChart {
     return this.mode === 'gain' ? 0 : p.invested;
   }
 
+  private shadow(p: HistoryPoint) {
+    return this.benchmark && p.benchmark !== undefined ? p.benchmark - (this.mode === 'gain' ? p.invested : 0) : undefined;
+  }
+
   // Where a day on show sits: by its place in the whole history against the view's span, not among those on show, so
   // a view that runs past the history's end leaves that stretch empty.
   private x(i: number, l: Layout) {
@@ -454,8 +460,9 @@ export class PortfolioChart {
     let lo = Infinity;
     let hi = -Infinity;
     for (const p of this.points) {
-      lo = Math.min(lo, this.top(p), this.base(p));
-      hi = Math.max(hi, this.top(p), this.base(p));
+      const shadow = this.shadow(p) ?? this.top(p);
+      lo = Math.min(lo, this.top(p), this.base(p), shadow);
+      hi = Math.max(hi, this.top(p), this.base(p), shadow);
     }
     if (hi - lo < 1e-9) {
       hi += Math.max(1, Math.abs(hi) * 0.01);
@@ -520,6 +527,7 @@ export class PortfolioChart {
     } else {
       this.drawValue(ctx, l, theme);
     }
+    this.drawBenchmark(ctx, l, theme);
     ctx.restore();
     if (this.hover >= 0) {
       this.drawCrosshair(ctx, l, theme);
@@ -532,7 +540,35 @@ export class PortfolioChart {
   private renderLegend(theme: Theme) {
     const key = (color: string, dashed: boolean) => `<span class="pf-key${dashed ? ' dashed' : ''}" style="border-color: ${color}"></span>`;
     const dashed = this.mode === 'gain' ? 'Break-even' : 'Invested';
-    setHtml(this.legend, `${key(theme.up, false)}In profit${key(theme.down, false)}In loss${key(theme.textMuted, true)}${dashed}`);
+    const p = this.points[this.hover] ?? this.points[this.points.length - 1];
+    const shadow = this.shadow(p);
+    const ahead = p.value - (p.benchmark ?? 0);
+    const against =
+      shadow === undefined
+        ? ''
+        : `<span class="pf-versus">${key(theme.line, false)}${this.benchmark} ${this.mode === 'gain' ? signedMoney(shadow) : money(shadow)} · ` +
+          `<b class="${tone(ahead)}">${ahead < 0 ? 'behind' : 'ahead'} ${money(Math.abs(ahead))}</b></span>`;
+    setHtml(this.legend, `${key(theme.up, false)}In profit${key(theme.down, false)}In loss${key(theme.textMuted, true)}${dashed}${against}`);
+  }
+
+  private drawBenchmark(ctx: CanvasRenderingContext2D, l: Layout, theme: Theme) {
+    ctx.strokeStyle = theme.line;
+    ctx.lineWidth = 1.5;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    let drawing = false;
+    this.points.forEach((p, i) => {
+      const v = this.shadow(p);
+      if (v === undefined) {
+        drawing = false;
+      } else if (drawing) {
+        ctx.lineTo(this.x(i, l), this.y(v, l));
+      } else {
+        ctx.moveTo(this.x(i, l), this.y(v, l));
+        drawing = true;
+      }
+    });
+    ctx.stroke();
   }
 
   private drawGrid(ctx: CanvasRenderingContext2D, l: Layout, theme: Theme) {

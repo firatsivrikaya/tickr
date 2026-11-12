@@ -7,12 +7,11 @@ without re-deriving the context.
 
 The next work, in order. What's finished leaves this list; git keeps the history.
 
-1. **Benchmark on the portfolio chart.** The same money in the Nasdaq 100 or S&P 500, as a line. Answers whether stock picking is beating the index.
-2. **Health page.** When each alert last checked, Alpaca calls used, last FRED copy, disk writes failed. A server left running alone needs one place to look.
-3. **Render doesn't fetch.** `portfolioPanel` asks for closes from its redraw, which is why it needs `closesFailed` and `requests`. Load them once, outside render.
-4. **One evaluator.** The browser's alert evaluator now covers only seconds of server downtime, since the server catches up. Run it only with no server at all.
-5. **One socket class.** OKX and Hyperliquid share 52 identical lines, and OKX still has no dead-socket check.
-6. **Delete migrations.** Old settings, portfolio and trade formats, once no install still holds them.
+1. **Health page.** When each alert last checked, Alpaca calls used, last FRED copy, disk writes failed. A server left running alone needs one place to look.
+2. **Render doesn't fetch.** `portfolioPanel` asks for closes from its redraw, which is why it needs `closesFailed` and `requests`. Load them once, outside render.
+3. **One evaluator.** The browser's alert evaluator now covers only seconds of server downtime, since the server catches up. Run it only with no server at all.
+4. **One socket class.** OKX and Hyperliquid share 52 identical lines, and OKX still has no dead-socket check.
+5. **Delete migrations.** Old settings, portfolio and trade formats, once no install still holds them.
 
 ## Parked
 
@@ -25,7 +24,7 @@ Decided to do later, for the reason given.
 | More crypto exchanges | Binance covers most pairs | Coinbase, Bybit behind the existing `DataFeed` (OKX is in, as Binance's backup) |
 | Korean and Japanese stocks | Only reachable through perps for now | Same approach as the index perps |
 | Live or intraday BIST | No free source without an account (checked 2026-10-24) | Borsa Istanbul licenses live and delayed feeds; Yahoo's `.IS` quotes are unofficial and rate-limited. BIST 100 is charted daily instead, in lira and in dollars |
-| Paid US data | Staying on Alpaca free (decided 2026-10-18) | IEX live prices; 30 streamed symbols, the rest poll every 2 s |
+| Paid US data | Staying on Alpaca free (decided 2026-10-18) | IEX live prices; 30 streamed symbols, the rest poll every second |
 
 ## Candidates
 
