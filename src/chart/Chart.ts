@@ -807,6 +807,10 @@ export class Chart {
     return (this.raw ?? this.candles)[0];
   }
 
+  get loadedBars() {
+    return (this.raw ?? this.candles).length;
+  }
+
   setSymbolLabel(label: string) {
     this.symbolLabel = label;
     this.invalidate();
@@ -1828,6 +1832,17 @@ export class Chart {
     this.time.constrain(this.candles.length);
     Object.assign(this.reportedView, this.viewRange());
     this.invalidate();
+  }
+
+  // Puts a moment in the middle of the view, at the zoom it already has.
+  showTime(t: number) {
+    if (this.candles.length === 0 || this.time.width === 0) {
+      return;
+    }
+    this.time.rightIndex = this.timeToIndex(t) + this.time.width / this.time.barSpacing / 2;
+    this.time.constrain(this.candles.length);
+    this.invalidate();
+    this.reportView();
   }
 
   private zoomTo(x1: number, x2: number) {

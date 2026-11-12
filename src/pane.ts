@@ -53,6 +53,8 @@ const MAX_LIQUIDATIONS = 50_000;
 const SLOW_NOTICE_MS = 15_000;
 const RETRY_MAX_MS = 60_000;
 const DAY_MS = 86_400_000;
+// Going to a date loads every bar between it and now, so a far date on a short interval stops here.
+const GO_TO_BARS = 50_000;
 const COMPARE_COLORS = ['#f0883e', '#a78bfa', '#2fa4a9', '#e05fa0', '#f0b429', '#5b8def', '#33c48d'];
 
 export type PaneStatus = ConnectionState | 'unavailable';
@@ -138,6 +140,7 @@ export class Pane {
   private unsubscribeComparisons: (() => void)[] = [];
   private historyBusy = false;
   private historyDone = false;
+  private historyLoad: Promise<void> | null = null;
   private backfilling = false;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private retryDelay = RETRY_MIN_MS;
@@ -1067,7 +1070,15 @@ export class Pane {
     }
   }
 
-  private async loadHistory() {
+  // One page at a time: whoever asks while a page is on its way waits for that one.
+  private loadHistory() {
+    this.historyLoad ??= this.loadHistoryPage().finally(() => {
+      this.historyLoad = null;
+    });
+    return this.historyLoad;
+  }
+
+  private async loadHistoryPage() {
     const first = this.chart.firstCandle();
     if (this.replay.active || this.historyBusy || this.historyDone || !first) {
       return;
@@ -1104,6 +1115,21 @@ export class Pane {
         }
       }, 5000);
     }
+  }
+
+  // Loads history back to a moment and centres the chart on it. 'short' when the data starts after it, 'far' when
+  // reaching it would take more bars than a device should hold, 'failed' when a page didn't load.
+  async goToTime(t: number): Promise<'shown' | 'short' | 'far' | 'failed'> {
+    const token = this.loadToken;
+    const starts = () => this.chart.firstCandle()?.time ?? -Infinity;
+    let failed = false;
+    while (token === this.loadToken && starts() > t && !this.historyDone && this.chart.loadedBars < GO_TO_BARS && !failed) {
+      const before = starts();
+      await this.loadHistory();
+      failed = starts() === before && !this.historyDone;
+    }
+    this.chart.showTime(Math.max(t, starts()));
+    return starts() <= t ? 'shown' : this.historyDone ? 'short' : failed ? 'failed' : 'far';
   }
 
   private async loadComparisons() {

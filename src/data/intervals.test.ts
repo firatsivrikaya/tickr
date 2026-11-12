@@ -7,6 +7,7 @@ import {
   intervalMs,
   isInterval,
   parseInterval,
+  parseMoment,
   periodStart,
 } from './intervals';
 
@@ -101,5 +102,20 @@ describe('baseInterval', () => {
     expect(baseInterval('3M', ['1h', '1d'])).toBe('1d');
     expect(baseInterval('1w', ['1h'])).toBeNull();
     expect(baseInterval('2d', ['1h'])).toBeNull();
+  });
+});
+
+describe('parseMoment', () => {
+  it('reads a day as its middle and a day with a time as that minute, in local time', () => {
+    expect(parseMoment('2026-03-14')).toBe(new Date(2026, 2, 14, 12).getTime());
+    expect(parseMoment(' 2026-3-4 9:05 ')).toBe(new Date(2026, 2, 4, 9, 5).getTime());
+    expect(parseMoment('2026-03-14T15:30')).toBe(new Date(2026, 2, 14, 15, 30).getTime());
+  });
+
+  it('refuses what is not a date, and days that do not exist', () => {
+    expect(parseMoment('14/03/2026')).toBeNull();
+    expect(parseMoment('2026-02-30')).toBeNull();
+    expect(parseMoment('2026-13-01')).toBeNull();
+    expect(parseMoment('soon')).toBeNull();
   });
 });

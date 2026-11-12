@@ -91,6 +91,8 @@ Drag a symbol from the watchlist onto a chart: drop it in the middle to switch t
 
 ## Finding things
 
+**Go to date…** (`Alt+G`, the chart's right-click menu or the command palette) centres the chart on a day, typed as `2026-03-14`, or on a time of day as `2026-03-14 15:30`, loading the history between there and now. A date far back on a short interval stops at 50,000 bars and says so; a longer interval reaches further.
+
 Press `Ctrl+K` (`Cmd+K` on a Mac) for the command palette: one search box for symbols, intervals, chart types, indicators, drawing tools, layouts and app actions. The sidebar's **Chart** tab has two views. **Objects** lists every indicator and drawing on the active chart, to hide, lock, select or remove each one; drag indicators there to reorder them (overlays stack in that order, panes line up in it), or use **Visual order** and **Move pane up/down** in an indicator's menu. **Data window** shows every value under the crosshair.
 
 ## Company figures and news

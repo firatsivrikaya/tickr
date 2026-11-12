@@ -159,3 +159,14 @@ export function baseInterval(interval: Interval, natives: readonly Interval[]): 
   const candidates = natives.filter((n) => 'smh'.includes(intervalUnit(n)) && ms % intervalMs(n) === 0 && DAY % intervalMs(n) === 0);
   return candidates.sort((a, b) => intervalMs(b) - intervalMs(a))[0] ?? null;
 }
+
+// A day alone means its middle, so the day's own bar is the one centred whatever time zone its bars start in.
+export function parseMoment(text: string) {
+  const m = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{2}))?$/.exec(text.trim());
+  if (!m) {
+    return null;
+  }
+  const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const d = new Date(year, month - 1, day, m[4] ? Number(m[4]) : 12, m[5] ? Number(m[5]) : 0);
+  return d.getMonth() === month - 1 && d.getDate() === day ? d.getTime() : null;
+}

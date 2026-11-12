@@ -34,7 +34,7 @@ import { ScriptLibrary, scriptIndicatorId, type UserScript } from './scripts';
 import { hashScript } from '../shared/scripts';
 import type { Split, Ticker } from './data/types';
 import { extendedQuote, marketState } from './data/marketHours';
-import { intervalLabel, intervalMs, intervalName, parseInterval, type Interval } from './data/intervals';
+import { intervalLabel, intervalMs, intervalName, parseInterval, parseMoment, type Interval } from './data/intervals';
 import { INDEX_EXCHANGE, isPerpetual, parseSymbol, qualify, symbolId } from './data/symbols';
 import {
   INDICATORS,
@@ -726,6 +726,26 @@ $('#interval-btn').addEventListener('click', (e) => {
     ...(phone.matches ? [] : [favoriteItem(pane.settings.interval)]),
   ]);
 });
+
+async function goToDate() {
+  const pane = active();
+  const text = await promptDialog(promptEl, 'Go to date, e.g. 2026-03-14 or 2026-03-14 15:30', '');
+  if (!text) {
+    return;
+  }
+  const t = parseMoment(text);
+  if (t === null) {
+    toast(`"${text}" isn't a date`, 'Try 2026-03-14, or 2026-03-14 15:30 for a time of day.');
+    return;
+  }
+  const reached = await pane.goToTime(Math.min(t, Date.now()));
+  const first = pane.chart.firstCandle();
+  if (reached !== 'shown' && first) {
+    const from = new Date(first.time).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+    const why = { short: 'There is no data before that.', far: 'Pick a longer interval to go further back.', failed: 'Older bars didn’t load. Try again in a moment.' };
+    toast(reached === 'short' ? `This chart starts on ${from}` : `Loaded back to ${from}`, why[reached]);
+  }
+}
 
 async function askInterval(initial: string) {
   const pane = active();
@@ -2060,6 +2080,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 const resetViewItem = (pane: Pane): MenuItem => ({ label: 'Reset chart view', hint: 'Alt+R', action: () => pane.chart.resetView() });
+const goToDateItem: MenuItem = { label: 'Go to date…', hint: 'Alt+G', action: () => void goToDate() };
 
 function settingItem(
   label: string,
@@ -2081,7 +2102,7 @@ function settingItem(
 
 function showChartMenu(pane: Pane, info: ChartContextInfo) {
   const { chart } = pane;
-  const items: MenuItem[] = [resetViewItem(pane), 'separator'];
+  const items: MenuItem[] = [resetViewItem(pane), goToDateItem, 'separator'];
   const { drawingId, indicatorUid, price, alertId } = info;
   const alert = alertId && alerts.alerts.find((a) => a.id === alertId);
   if (alert) {
@@ -2267,6 +2288,7 @@ function paletteCommands(query: string): Command[] {
   add('Chart', 'Seasonals', () => openSeasonals(pane), undefined, 'yearly seasonality');
   add('Chart', pane.replay.active ? 'Stop bar replay' : 'Bar replay', () => pane.toggleReplay());
   add('Chart', 'Reset chart view', () => pane.chart.resetView(), 'Alt+R');
+  add('Chart', 'Go to date…', () => void goToDate(), 'Alt+G');
   add('Chart', settings.drawingsHidden ? 'Show all drawings' : 'Hide all drawings', () => setDrawingsVisible(settings.drawingsHidden));
   add('Chart', 'Remove all drawings', () => clearDrawings(pane));
   add('Chart', 'Download chart image', () => snapshot('download'), 'Alt+S');
@@ -2312,6 +2334,11 @@ window.addEventListener('keydown', (e) => {
   if (e.altKey && e.code === 'KeyR') {
     e.preventDefault();
     pane.chart.resetView();
+    return;
+  }
+  if (e.altKey && e.code === 'KeyG') {
+    e.preventDefault();
+    void goToDate();
     return;
   }
   if (e.altKey && e.code === 'KeyS') {
