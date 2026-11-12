@@ -1923,7 +1923,7 @@ const infoPanel = lazy(async () => {
     chartPrice: () => active().chart.lastCandle()?.close,
     watch: (symbols, onTick) => feed.subscribeTickers(symbols, onTick),
     news: (symbol) => feed.fetchNews(symbol),
-    daily: (symbol) => feed.fetchCandles(symbol, '1d', { limit: 260, batch: true }),
+    daily: (symbol) => feed.fetchCandles(symbol, '1d', { limit: 370, batch: true }),
   });
 }, loadFailed);
 

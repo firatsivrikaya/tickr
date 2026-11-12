@@ -46,6 +46,48 @@ function closeOn(daily: readonly Candle[], date: string) {
   return close;
 }
 
+const isoDay = (t: number) => new Date(t).toISOString().slice(0, 10);
+const monthsBefore = (now: number, months: number) => {
+  const d = new Date(now);
+  const day = d.getUTCDate();
+  d.setUTCDate(1);
+  d.setUTCMonth(d.getUTCMonth() - months);
+  d.setUTCDate(Math.min(day, new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate()));
+  return isoDay(d.getTime());
+};
+const SPANS: [label: string, since: (now: number) => string][] = [
+  ['1W', (now) => isoDay(now - 7 * DAY_MS)],
+  ['1M', (now) => monthsBefore(now, 1)],
+  ['3M', (now) => monthsBefore(now, 3)],
+  ['6M', (now) => monthsBefore(now, 6)],
+  ['YTD', (now) => `${new Date(now).getUTCFullYear() - 1}-12-31`],
+  ['1Y', (now) => monthsBefore(now, 12)],
+];
+
+export interface Performance {
+  // The change from the close on the day each span began; null when the bars don't reach back that far.
+  spans: { label: string; change: number | null }[];
+  low: number;
+  high: number;
+}
+
+// How the price has moved over each span, and the range it has traded in over the last year.
+export function performanceOf(daily: readonly Candle[], price: number, now = Date.now()): Performance {
+  const spans = SPANS.map(([label, since]) => {
+    const base = closeOn(daily, since(now));
+    return { label, change: base ? price / base - 1 : null };
+  });
+  let low = price;
+  let high = price;
+  for (const c of daily) {
+    if (c.time >= now - 365 * DAY_MS) {
+      low = Math.min(low, c.low);
+      high = Math.max(high, c.high);
+    }
+  }
+  return { spans, low, high };
+}
+
 // Beta over the last year of daily returns against the S&P 500, counting only days both traded.
 export function betaOf(stock: readonly Candle[], index: readonly Candle[]): number | null {
   const closes = new Map(index.map((c) => [c.time, c.close]));
@@ -163,6 +205,8 @@ export class InfoPanel {
       });
       if (parseSymbol(symbol).market === 'us' && !this.cache.has(symbol)) {
         void this.load(symbol);
+      }
+      if (!this.markets.has(symbol)) {
         void this.loadMarket(symbol);
       }
       this.shownNews = null;
@@ -211,7 +255,8 @@ export class InfoPanel {
 
   private async loadMarket(symbol: string) {
     this.markets.set(symbol, 'loading');
-    const [daily, index] = await Promise.all([this.opts.daily(symbol), this.opts.daily(BENCHMARK)]).catch(() => [[], []]);
+    const benchmark = parseSymbol(symbol).market === 'us' ? this.opts.daily(BENCHMARK) : [];
+    const [daily, index] = await Promise.all([this.opts.daily(symbol), benchmark]).catch(() => [[], []]);
     this.markets.set(symbol, { beta: betaOf(daily, index), daily });
     if (symbol === this.symbol) {
       this.schedule();
@@ -251,7 +296,29 @@ export class InfoPanel {
     if (this.view === 'news') {
       return this.renderNews(ticker);
     }
-    this.body.innerHTML = this.overview(market);
+    this.body.innerHTML = this.performance() + this.overview(market);
+  }
+
+  private performance() {
+    const market = this.markets.get(this.symbol);
+    const price = this.price ?? this.opts.chartPrice();
+    if (!market || market === 'loading' || !market.daily.length || price === undefined) {
+      return '';
+    }
+    const { spans, low, high } = performanceOf(market.daily, price);
+    const shown = (v: number) => formatPrice(v, pricePrecision(price));
+    const at = high > low ? ((price - low) / (high - low)) * 100 : 50;
+    return (
+      `<h4>Performance</h4><dl class="if-perf">${spans
+        .map(({ label, change }) => {
+          const tone = change === null || change === 0 ? '' : change > 0 ? ' up' : ' down';
+          const text = change === null ? '—' : `${change > 0 ? '+' : change < 0 ? '−' : ''}${Math.abs(change * 100).toFixed(1)}%`;
+          return `<div><dt>${label}</dt><dd class="num${tone}">${text}</dd></div>`;
+        })
+        .join('')}</dl>` +
+      `<h4>52-week range</h4><div class="if-range"><span class="num">${shown(low)}</span>` +
+      `<span class="if-range-bar"><i style="left: ${at.toFixed(1)}%"></i></span><span class="num">${shown(high)}</span></div>`
+    );
   }
 
   // Only redrawn when the stories change, so ticks don't reset the reader's scroll or hover.
