@@ -36,7 +36,7 @@ const QUOTES = ['USDT', 'USDC', 'FDUSD', 'BTC', 'ETH', 'EUR', 'TRY'];
 type RawKline = [number, string, string, string, string, string, number, string, number, string, ...unknown[]];
 
 interface KlineEvent {
-  k: { t: number; T: number; L: number; o: string; h: string; l: string; c: string; v: string; V: string };
+  k: { t: number; T: number; L: number; x: boolean; o: string; h: string; l: string; c: string; v: string; V: string };
 }
 
 interface AggTradeEvent {
@@ -225,7 +225,7 @@ export class BinanceFeed implements DataFeed, MarketExtras {
     const stopBars = venue.stream(
       `${pair}@kline_${interval}`,
       ({ k }: KlineEvent) =>
-        forming.push({ time: k.t, open: +k.o, high: +k.h, low: +k.l, close: +k.c, volume: +k.v, buyVolume: +k.V }, k.T, k.L),
+        forming.push({ time: k.t, open: +k.o, high: +k.h, low: +k.l, close: +k.c, volume: +k.v, buyVolume: +k.V }, k.T, k.L, k.x),
       onState,
     );
     const stopTrades = venue.stream(`${pair}@aggTrade`, (t: AggTradeEvent) => forming.trade(+t.p, t.T, t.l));
