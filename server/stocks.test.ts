@@ -122,8 +122,8 @@ describe('stream allocation', () => {
   });
 
   it('paces snapshot polling by the calls each poll made', () => {
-    expect(pollInterval(1)).toBe(2_000);
-    expect(pollInterval(2)).toBe(2_000);
+    expect(pollInterval(1)).toBe(1_000);
+    expect(pollInterval(2)).toBe(1_500);
     expect(pollInterval(5)).toBe(3_750);
   });
 });

@@ -42,7 +42,7 @@ export function allocate(listeners: Iterable<Listener>, limit: number) {
 
 // Paced by the calls a poll made, which include the delayed feeds it adds outside the session.
 export function pollInterval(calls: number) {
-  return Math.max(2_000, (calls * 60_000) / POLL_REQUESTS_PER_MINUTE);
+  return Math.max(1_000, (calls * 60_000) / POLL_REQUESTS_PER_MINUTE);
 }
 
 export class StockHub {

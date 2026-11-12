@@ -287,7 +287,7 @@ Enforced by measurement; a change that breaks one isn't done.
   fired. A tab in the background long enough for the browser to slow its timers can miss that window. Firings the
   tab logged while alone stay in that tab's log only.
 - **Single process:** no horizontal scaling or failover. In-memory state and upstream connections are per process.
-- **Data limits:** US data on the free plan is IEX only, and live-streamed for 30 symbols (the rest polled every 2 s).
+- **Data limits:** US data on the free plan is IEX only, and live-streamed for 30 symbols (the rest polled every second).
   Index, commodity and forex trackers are perpetual-futures proxies, not the cash instruments. Every user-facing limit
   (history depth per market and interval, live symbols, request budgets) and its reason is in [limits](limits.md).
 - **Settings sync applies another device's changes on reload**, not live: the app reads its settings once at start.
@@ -351,7 +351,7 @@ appends the bars it completed, and the forming one is previewed without changing
 |---|---|---|---|
 | Crypto spot and perpetuals | `binance.ts`, `binanceStreams.ts` | Binance REST, keyless | Binance WebSocket, batched subscriptions (≤1,000 streams per connection, ≤5 messages/s) |
 | Crypto spot, while Binance is down | `failover.ts`, `okx.ts`, `cryptoFeed.ts` | OKX REST, keyless | OKX WebSocket. `FailoverFeed` moves to it when Binance refuses (403/451) or its stream or requests fail for 30 s, and back when Binance answers, unless the **Crypto data** setting pins one (`setMode`); `sourceNote` names it in the status, and `ChartData` neither holds nor saves its bars |
-| US stocks and ETFs | `stocks.ts` | tickr server → Alpaca (IEX on the free plan) | Server SSE: trades from the hub, 30 streamed symbols, the rest polled every 2 s |
+| US stocks and ETFs | `stocks.ts` | tickr server → Alpaca (IEX on the free plan) | Server SSE: trades from the hub, 30 streamed symbols, the rest polled every second |
 | Indices, commodities, forex | `indexFeed.ts`, `hyperliquid.ts`, `indexClient.ts` | Hyperliquid perpetuals through the server, with FRED daily history before them | Server SSE (one upstream connection for every tab and for alerts) |
 | Rates and macro | `fred.ts` | FRED, daily or monthly | Re-checked every 30 minutes |
 | BIST 100 (lira, dollars) | `fred.ts`, `server/bist.ts` | Borsa Istanbul's daily index file and İş Yatırım's history, kept in `data/bist.json` | Daily, through the same path as FRED's series (`bist:XU100`) |
