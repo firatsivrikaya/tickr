@@ -80,7 +80,6 @@ export const TIMEFRAMES: Record<string, string> = {
   '15m': '15Min',
   '30m': '30Min',
   '1h': '1Hour',
-  '4h': '4Hour',
   '1d': '1Day',
   '1w': '1Week',
   '1M': '1Month',

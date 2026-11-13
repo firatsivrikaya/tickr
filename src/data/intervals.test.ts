@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { TIMEFRAMES } from '../../shared/stocks';
 import {
   NEW_YORK_CALENDAR,
   UTC_CALENDAR,
@@ -12,7 +13,7 @@ import {
 } from './intervals';
 
 const BINANCE = ['1s', '1m', '3m', '5m', '15m', '30m', '1h', '2h', '4h', '6h', '8h', '12h', '1d', '3d', '1w', '1M'];
-const ALPACA = ['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w', '1M'];
+const ALPACA = Object.keys(TIMEFRAMES);
 
 describe('parseInterval', () => {
   it.each([
@@ -95,6 +96,12 @@ describe('baseInterval', () => {
     expect(baseInterval('30s', ALPACA)).toBeNull();
     expect(baseInterval('2h', ALPACA)).toBe('1h');
     expect(baseInterval('3m', ALPACA)).toBe('1m');
+  });
+
+  it('cuts a stock 4h bar at 04:00, 08:00, 12:00 and 16:00 in New York, summer and winter', () => {
+    expect(baseInterval('4h', ALPACA)).toBe('1h');
+    expect(periodStart(Date.UTC(2026, 10, 6, 18, 15), '4h', NEW_YORK_CALENDAR)).toBe(Date.UTC(2026, 10, 6, 17));
+    expect(periodStart(Date.UTC(2026, 6, 17, 17, 15), '4h', NEW_YORK_CALENDAR)).toBe(Date.UTC(2026, 6, 17, 16));
   });
 
   it('builds weeks and months from days when the provider has no calendar-aligned bars of its own', () => {

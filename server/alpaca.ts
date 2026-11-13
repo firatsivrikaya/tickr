@@ -26,7 +26,7 @@ const ASSET_TTL = 12 * 60 * MINUTE;
 const DAY = 24 * 60 * MINUTE;
 // Timeframes whose pages cover only a couple of weeks each. They are requested as date windows in parallel, each
 // small enough for one page, so a chart costs one round trip instead of several in a row.
-const WINDOWED: Record<string, number> = { '15Min': 15 * MINUTE, '30Min': 30 * MINUTE, '1Hour': 60 * MINUTE, '4Hour': 240 * MINUTE };
+const WINDOWED: Record<string, number> = { '15Min': 15 * MINUTE, '30Min': 30 * MINUTE, '1Hour': 60 * MINUTE };
 const WINDOW = 14 * DAY;
 const MAX_WINDOWS = 16;
 // Extended hours run 4 am to 8 pm, five days a week.
