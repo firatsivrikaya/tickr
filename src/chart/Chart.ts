@@ -84,6 +84,7 @@ import { drawLiquidations, type Liquidations } from './liquidations';
 import { drawBookHeat, type BookHeat } from './bookHeat';
 import { mergeIntrabar } from '../indicators/intrabars';
 import { FONT, FONT_BOLD, FONT_FAMILY, FONT_SMALL } from './fonts';
+import { eachExtendedRun } from './extendedRuns';
 
 export type ChartType =
   | 'candles'
@@ -3128,43 +3129,13 @@ export class Chart {
     if (!sessions?.length || this.context.intervalMs >= DAY_MS) {
       return;
     }
-    const { ctx, candles } = this;
+    const { ctx } = this;
     const half = this.time.barSpacing / 2;
-    let lo = 0;
-    let hi = sessions.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (sessions[mid].close <= candles[from].time) {
-        lo = mid + 1;
-      } else {
-        hi = mid;
-      }
-    }
-    let k = lo;
-    let runStart = -1;
-    let runPost = false;
-    for (let i = from; i <= to + 1; i++) {
-      let extended = false;
-      let post = false;
-      if (i <= to) {
-        const t = candles[i].time;
-        while (k < sessions.length && sessions[k].close <= t) {
-          k++;
-        }
-        extended = k >= sessions.length || t < sessions[k].open;
-        post = extended && k > 0 && (k >= sessions.length || t < sessions[k].preOpen);
-      }
-      if (runStart >= 0 && (!extended || post !== runPost)) {
-        const left = Math.max(0, this.time.x(runStart) - half);
-        ctx.fillStyle = runPost ? this.theme.postMarketBg : this.theme.preMarketBg;
-        ctx.fillRect(left, 0, Math.min(this.plotW, this.time.x(i - 1) + half) - left, this.plotH);
-        runStart = -1;
-      }
-      if (extended && runStart < 0) {
-        runStart = i;
-        runPost = post;
-      }
-    }
+    eachExtendedRun(this.candles, from, to, this.context.intervalMs, sessions, (first, last, post) => {
+      const left = Math.max(0, this.time.x(first) - half);
+      ctx.fillStyle = post ? this.theme.postMarketBg : this.theme.preMarketBg;
+      ctx.fillRect(left, 0, Math.min(this.plotW, this.time.x(last) + half) - left, this.plotH);
+    });
   }
 
   private timeTag(time: number, bg: string) {
