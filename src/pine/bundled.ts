@@ -36,6 +36,7 @@ import sslHybrid from './bundled/ssl-hybrid.pine?raw';
 import supertrendAi from './bundled/supertrend-ai.pine?raw';
 import supertrendStrategy from './bundled/supertrend-strategy.pine?raw';
 import supertrend from './bundled/supertrend.pine?raw';
+import supertrendEverget from './bundled/supertrend-everget.pine?raw';
 import trendLines from './bundled/trend-lines.pine?raw';
 import trendMagic from './bundled/trend-magic.pine?raw';
 import turtleStrategy from './bundled/turtle-strategy.pine?raw';
@@ -65,6 +66,14 @@ export const BUNDLED_SCRIPTS: BundledScript[] = [
     about: 'ATR trailing stop that flips with the trend, with Buy/Sell signals and trend highlighting.',
     group: 'Trend & bands',
     source: supertrend,
+  },
+  {
+    id: 'supertrend-everget',
+    name: 'SuperTrend',
+    author: 'everget',
+    about: 'ATR trailing stop with Buy/Sell labels, and the option to take wicks into account.',
+    group: 'Trend & bands',
+    source: supertrendEverget,
   },
   {
     id: 'pmax',
