@@ -42,10 +42,11 @@ export class RegularSessions {
     return this.sessions.flatMap((s) => [s.close, s.postClose]).find((end) => end > t);
   }
 
-  // Extended hours too, for intraday bars. Without a calendar these still run: a day's bar can wait, a live chart can't.
+  // Extended hours and overnight too, for intraday bars. Without a calendar these still run: a day's bar can wait, a
+  // live chart can't.
   trading(t: number) {
     this.keepUp(t);
-    return !this.sessions.length || this.sessions.some((s) => t >= s.preOpen && t < s.postClose);
+    return !this.sessions.length || this.sessions.some((s) => t >= s.nightOpen && t < s.postClose);
   }
 
   private keepUp(t: number) {

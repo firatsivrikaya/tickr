@@ -1,14 +1,16 @@
 import type { Candle, TradingSession } from '../data/types';
 
-// Calls `paint` for each stretch of bars lying wholly in the pre-market or wholly after hours. A stretch of one bar
-// is skipped: where a bar is as long as the session it sits in (4h after hours), a tint colours bars, not sessions.
+export type ExtendedPart = 'pre' | 'post' | 'night';
+
+// Calls `paint` for each stretch of bars lying wholly outside the regular session, in one part of it. A stretch of
+// one bar is skipped: where a bar is as long as the part it sits in (4h after hours), a tint colours bars, not parts.
 export function eachExtendedRun(
   candles: readonly Candle[],
   from: number,
   to: number,
   ms: number,
   sessions: readonly TradingSession[],
-  paint: (first: number, last: number, post: boolean) => void,
+  paint: (first: number, last: number, part: ExtendedPart) => void,
 ) {
   let lo = 0;
   let hi = sessions.length;
@@ -22,27 +24,30 @@ export function eachExtendedRun(
   }
   let k = lo;
   let runStart = -1;
-  let runPost = false;
+  let runPart: ExtendedPart | null = null;
   for (let i = from; i <= to + 1; i++) {
-    let extended = false;
-    let post = false;
+    let part: ExtendedPart | null = null;
     if (i <= to) {
       const t = candles[i].time;
       while (k < sessions.length && sessions[k].close <= t) {
         k++;
       }
-      extended = k >= sessions.length || t + ms <= sessions[k].open;
-      post = extended && k > 0 && (k >= sessions.length || t < sessions[k].preOpen);
+      const s = sessions[k];
+      if (!s) {
+        part = 'post';
+      } else if (t + ms <= s.open) {
+        part = t >= s.preOpen ? 'pre' : t >= s.nightOpen ? 'night' : 'post';
+      }
     }
-    if (runStart >= 0 && (!extended || post !== runPost)) {
+    if (runStart >= 0 && part !== runPart) {
       if (i - runStart > 1) {
-        paint(runStart, i - 1, runPost);
+        paint(runStart, i - 1, runPart!);
       }
       runStart = -1;
     }
-    if (extended && runStart < 0) {
+    if (part && runStart < 0) {
       runStart = i;
-      runPost = post;
+      runPart = part;
     }
   }
 }

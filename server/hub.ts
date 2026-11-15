@@ -52,6 +52,7 @@ export class StockHub {
   private readonly quotes = new Map<string, WireQuote>();
   private readonly pendingQuotes = new Map<string, WireQuote>();
   private pendingTrades: WireTrade[] = [];
+  private readonly nightTrades = new Map<string, number>();
   private target = new Set<string>();
   private subscribed = new Set<string>();
   private socket: WebSocket | null = null;
@@ -249,7 +250,7 @@ export class StockHub {
       return;
     }
     clearTimeout(this.pollTimer);
-    const symbols = [...new Set([...this.listeners].flatMap((l) => [...l.watch]))];
+    const symbols = [...new Set([...this.listeners].flatMap((l) => [...l.watch, ...l.chart]))];
     if (symbols.length === 0) {
       return;
     }
@@ -259,6 +260,7 @@ export class StockHub {
       const answered = await this.client.quotes(symbols, spent);
       const watched = new Set([...this.listeners].flatMap((l) => [...l.watch]));
       for (const q of answered) {
+        this.nightTrade(q);
         if (!watched.has(q.s)) {
           continue;
         }
@@ -282,6 +284,16 @@ export class StockHub {
         this.pollTimer = setTimeout(() => void this.poll(), pollInterval(spent.calls));
       }
     }
+  }
+
+  // The live feed has no overnight trades, so a chart's forming overnight bar follows the overnight price, which the
+  // free plan sees 15 minutes late.
+  private nightTrade(q: WireQuote) {
+    if (q.x !== 'overnight' || q.t === undefined || q.t <= (this.nightTrades.get(q.s) ?? 0)) {
+      return;
+    }
+    this.nightTrades.set(q.s, q.t);
+    this.pendingTrades.push({ s: q.s, p: q.p, v: 0, t: q.t });
   }
 
   private warn(message: string) {

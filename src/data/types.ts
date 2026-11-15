@@ -36,8 +36,10 @@ export type ConnectionState = 'connecting' | 'open' | 'closed';
 
 export type ExchangeZone = 'utc' | 'new-york';
 
-// One trading day: extended hours run from preOpen to open and from close to postClose.
+// One trading day: extended hours run from preOpen to open and from close to postClose. Overnight trading leading
+// into the day runs from nightOpen to preOpen; where there is none, nightOpen is preOpen.
 export interface TradingSession {
+  nightOpen: number;
   preOpen: number;
   open: number;
   close: number;

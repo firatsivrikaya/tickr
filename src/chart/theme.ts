@@ -1,9 +1,10 @@
 export interface Theme {
   background: string;
   grid: string;
-  // Backgrounds of the pre-market and after-hours bars, TradingView's orange and blue faintly.
+  // Backgrounds of the pre-market, after-hours and overnight bars, faint tints of their tags' colours.
   preMarketBg: string;
   postMarketBg: string;
+  overnightBg: string;
   border: string;
   text: string;
   textMuted: string;
@@ -34,6 +35,7 @@ export const darkTheme: Theme = {
   grid: 'rgba(160, 174, 192, 0.07)',
   preMarketBg: 'rgba(255, 152, 0, 0.07)',
   postMarketBg: 'rgba(41, 98, 255, 0.09)',
+  overnightBg: 'rgba(156, 106, 222, 0.09)',
   border: '#232833',
   text: '#c3c9d4',
   textMuted: '#7a8394',
@@ -63,6 +65,7 @@ export const lightTheme: Theme = {
   grid: 'rgba(30, 41, 59, 0.06)',
   preMarketBg: 'rgba(255, 152, 0, 0.08)',
   postMarketBg: 'rgba(41, 98, 255, 0.06)',
+  overnightBg: 'rgba(142, 79, 214, 0.06)',
   border: '#e3e6eb',
   text: '#2a3140',
   textMuted: '#6b7383',

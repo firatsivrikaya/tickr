@@ -99,7 +99,7 @@ describe('line alert conditions', () => {
 
 describe('TradingClocks', () => {
   it('waits for the calendar, then measures line alerts on it', async () => {
-    const load = vi.fn(async () => [{ preOpen: 0, open: H, close: 2 * H, postClose: 3 * H }]);
+    const load = vi.fn(async () => [{ nightOpen: 0, preOpen: 0, open: H, close: 2 * H, postClose: 3 * H }]);
     const clocks = new TradingClocks(load);
     const a = alert({ line: line({ hours: 'regular' }) });
     expect(clocks.clockFor(a, 0)).toBeNull();

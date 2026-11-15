@@ -6,7 +6,7 @@ import { HyperliquidFeed, PERP_PROFILE, type HyperliquidStream } from '../src/da
 import { IndexFeed } from '../src/data/indexFeed.ts';
 import { NEW_YORK_CALENDAR, UTC_CALENDAR } from '../src/data/intervals.ts';
 import { ResamplingFeed } from '../src/data/resample.ts';
-import { newYorkTime } from '../src/data/sessions.ts';
+import { stockSession } from '../src/data/sessions.ts';
 import { parseSymbol, tickerOf, type Market } from '../src/data/symbols.ts';
 import { SpreadFeed } from '../src/data/spread.ts';
 import type { Candle, CandleRequest, ConnectionState, DataFeed, Interval, TradingSession } from '../src/data/types.ts';
@@ -19,14 +19,7 @@ import { busy, type PerpHistory } from './perpHistory.ts';
 export function calendarSessions(client: AlpacaClient, from: number, to: number): Promise<TradingSession[]> {
   const first = new Date(from).getUTCFullYear();
   const years = Array.from({ length: new Date(to).getUTCFullYear() - first + 1 }, (_, i) => first + i);
-  return Promise.all(years.map((y) => client.calendar(y))).then((calendars) =>
-    calendars.flat().map((d) => ({
-      preOpen: newYorkTime(d.d, d.pre),
-      open: newYorkTime(d.d, d.o),
-      close: newYorkTime(d.d, d.c),
-      postClose: newYorkTime(d.d, d.post),
-    })),
-  );
+  return Promise.all(years.map((y) => client.calendar(y))).then((calendars) => calendars.flat().map(stockSession));
 }
 
 // The server side of the browser's stocks feed: history straight from Alpaca, live bars from the hub's trade

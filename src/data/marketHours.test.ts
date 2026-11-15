@@ -4,6 +4,7 @@ import { newYorkTime } from './sessions';
 import type { TradingSession } from './types';
 
 const day = (d: string, close = '16:00', post = '20:00'): TradingSession => ({
+  nightOpen: newYorkTime(d, '04:00'),
   preOpen: newYorkTime(d, '04:00'),
   open: newYorkTime(d, '09:30'),
   close: newYorkTime(d, close),

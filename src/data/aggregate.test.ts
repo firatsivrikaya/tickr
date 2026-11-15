@@ -59,8 +59,8 @@ describe('TradeAggregator.settled', () => {
 
 describe('settleDays', () => {
   const close = Date.UTC(2026, 9, 30, 20);
-  const session = { preOpen: close - 16 * 3_600_000, open: close - 6.5 * 3_600_000, close, postClose: close + 4 * 3_600_000 };
-  const next = { ...session, close: close + 86_400_000, preOpen: session.preOpen + 86_400_000, open: session.open + 86_400_000, postClose: session.postClose + 86_400_000 };
+  const session = { nightOpen: close - 16 * 3_600_000, preOpen: close - 16 * 3_600_000, open: close - 6.5 * 3_600_000, close, postClose: close + 4 * 3_600_000 };
+  const next = { ...session, close: close + 86_400_000, nightOpen: session.nightOpen + 86_400_000, preOpen: session.preOpen + 86_400_000, open: session.open + 86_400_000, postClose: session.postClose + 86_400_000 };
 
   it('takes the day from history after the close and again after after-hours, for each session', async () => {
     vi.useFakeTimers();
@@ -116,7 +116,7 @@ describe('settleDays', () => {
 describe('RegularSessions', () => {
   const open = Date.UTC(2026, 10, 27, 14, 30);
   const halfDayClose = Date.UTC(2026, 10, 27, 18);
-  const session = { preOpen: open - 19_800_000, open, close: halfDayClose, postClose: halfDayClose + 14_400_000 };
+  const session = { nightOpen: open - 19_800_000, preOpen: open - 19_800_000, open, close: halfDayClose, postClose: halfDayClose + 14_400_000 };
 
   it('takes a trade inside a session, by the calendar’s own close on a half day', async () => {
     const regular = new RegularSessions(async () => [session], open);

@@ -8,7 +8,7 @@ import type { ScreenerListener, ScreenerMarket } from './screener';
 import { startStocksScreener } from './stocksScreener';
 import { KEYS } from '../keys';
 import { read, write } from '../storage';
-import { newYorkTime } from './sessions';
+import { newYorkTime, stockSession } from './sessions';
 import { parseSymbol, symbolId, tickerOf, type SymbolInfo } from './symbols';
 import {
   FeedError,
@@ -99,14 +99,7 @@ export class StocksFeed implements DataFeed, MarketExtras {
       if (saved && year >= new Date().getUTCFullYear()) {
         void fetched().catch(() => {});
       }
-      days = (saved ? Promise.resolve(saved) : fetched()).then((list) =>
-        list.map((s) => ({
-          preOpen: newYorkTime(s.d, s.pre),
-          open: newYorkTime(s.d, s.o),
-          close: newYorkTime(s.d, s.c),
-          postClose: newYorkTime(s.d, s.post),
-        })),
-      );
+      days = (saved ? Promise.resolve(saved) : fetched()).then((list) => list.map(stockSession));
       days.catch(() => this.calendars.delete(year));
       this.calendars.set(year, days);
     }

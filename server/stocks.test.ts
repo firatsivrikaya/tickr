@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { AlpacaClient, inSession, marketTrade, mergeDelayed, newYorkYears, overnightOpen, quotePart, sessionBars, mergeRecent, plainText, previousClose, sessionPart } from './alpaca.ts';
+import { AlpacaClient, inSession, marketTrade, mergeDelayed, newYorkYears, overnightOpen, quotePart, sessionBars, mergeRecent, plainText, previousClose, sessionPart, withOvernight } from './alpaca.ts';
 import { allocate, pollInterval, type Listener } from './hub.ts';
 
 const alpaca = () =>
@@ -20,6 +20,11 @@ describe('overnightOpen', () => {
     expect(overnightOpen(days, Date.parse('2026-10-31T01:00:00Z'))).toBe(false);
     expect(overnightOpen(days, Date.parse('2026-10-31T04:13:00Z'))).toBe(false);
     expect(overnightOpen(days, Date.parse('2026-10-31T20:00:00Z'))).toBe(false);
+  });
+
+  it('keeps to 8 pm to 4 am without a calendar', () => {
+    expect(overnightOpen([], Date.parse('2026-10-30T02:00:00Z'))).toBe(true);
+    expect(overnightOpen([], Date.parse('2026-10-30T15:00:00Z'))).toBe(false);
   });
 });
 
@@ -75,6 +80,20 @@ describe('sessionBars', () => {
 
   it('leaves bars alone without a calendar', () => {
     expect(sessionBars([bar('2026-10-31T04:59:00Z', 209.7)], [])).toHaveLength(1);
+  });
+
+  it('keeps the overnight feed\u2019s bars only on nights that lead into a trading day', () => {
+    const week = [{ d: '2026-10-29', pre: '04:00', o: '09:30', c: '16:00', post: '20:00' }, ...days] as never;
+    const night = [bar('2026-10-30T02:00:00Z', 210), bar('2026-10-30T15:00:00Z', 200), bar('2026-10-31T02:00:00Z', 211)];
+    expect(sessionBars(night, week, true).map((b) => b.c)).toEqual([210]);
+  });
+});
+
+describe('withOvernight', () => {
+  const bar = (t: number) => ({ t, o: 1, h: 1, l: 1, c: 1, v: 1 });
+
+  it('slots overnight bars between the day\u2019s, from the first day bar on', () => {
+    expect(withOvernight([bar(10), bar(20)], [bar(5), bar(15), bar(25)]).map((b) => b.t)).toEqual([10, 15, 20, 25]);
   });
 });
 
@@ -212,7 +231,7 @@ describe('trading calendar', () => {
 });
 
 describe('batched recent intraday bars', () => {
-  it('loads a week of hourly bars for many stocks in two calls, not a few per stock', async () => {
+  it('loads a week of hourly bars for many stocks in three calls, not a few per stock: the day, the night and the live tail', async () => {
     const urls: URL[] = [];
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       urls.push(new URL(url));
@@ -222,7 +241,7 @@ describe('batched recent intraday bars', () => {
     try {
       const out = await alpaca().barsMany(['AAPL', 'MSFT', 'NVDA'], '1h', 200);
       const bars = urls.filter((u) => u.pathname.endsWith('/bars'));
-      expect(bars).toHaveLength(2);
+      expect(bars.map((u) => u.searchParams.get('feed')).sort()).toEqual(['boats', 'iex', 'sip']);
       expect(bars.every((u) => u.searchParams.get('adjustment') === 'split')).toBe(true);
       expect(bars.every((u) => u.searchParams.get('symbols') === 'AAPL,MSFT,NVDA' && u.searchParams.get('timeframe') === '1Hour')).toBe(true);
       const span = Date.now() - Date.parse(urls.find((u) => u.searchParams.get('feed') === 'sip')!.searchParams.get('start')!);
@@ -581,6 +600,28 @@ describe('watchlist prices', () => {
     release();
     await vi.waitFor(() => expect(got).toContain('SMH'), { timeout: 1000 });
     expect(asked).toEqual([['AAPL'], ['AAPL', 'SMH']]);
+    hub.close();
+  });
+
+  it('moves a chart\u2019s forming bar with each new overnight price, as a trade of no volume', async () => {
+    let night = 1000;
+    const client = {
+      quotes: vi.fn(async (symbols: string[]) =>
+        symbols.map((s) => (s === 'RKLB' ? { s, p: 64.2, pc: 64, t: night, x: 'overnight' as const, dl: 1 as const } : { s, p: 10, pc: 9 })),
+      ),
+      extendedPart: () => undefined,
+    };
+    const config = { keyId: 'k', secret: 's', feed: 'iex' as const, dataUrl: '', tradingUrl: '', streamUrl: '', streamLimit: 30 };
+    const { StockHub } = await import('./hub.ts');
+    const hub = new StockHub(client as never, config);
+    hub.problem = 'no stream in tests';
+    const trades: unknown[] = [];
+    hub.add({ chart: new Set(['RKLB']), watch: new Set(['AAPL']), send: (e, data) => e === 'trades' && trades.push(...(data as unknown[])) });
+    await vi.waitFor(() => expect(trades).toEqual([{ s: 'RKLB', p: 64.2, v: 0, t: 1000 }]), { timeout: 1000 });
+    await vi.waitFor(() => expect(client.quotes.mock.calls.length).toBeGreaterThan(1), { timeout: 3000 });
+    expect(trades).toHaveLength(1);
+    night = 2000;
+    await vi.waitFor(() => expect(trades).toHaveLength(2), { timeout: 3000 });
     hub.close();
   });
 

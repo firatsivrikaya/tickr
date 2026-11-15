@@ -31,6 +31,8 @@ const WINDOW = 14 * DAY;
 const MAX_WINDOWS = 16;
 // Extended hours run 4 am to 8 pm, five days a week.
 const TRADING_MS_PER_DAY = (16 * 5 * 60 * MINUTE) / 7;
+const windowsFor = (timeframe: string, limit: number) =>
+  Math.max(1, Math.min(MAX_WINDOWS, Math.ceil(limit / ((WINDOW / DAY) * (TRADING_MS_PER_DAY / WINDOWED[timeframe])))));
 const BAR_CACHE_SIZE = 300;
 // The free plan allows 200 requests a minute. Requests beyond a few at a time queue here, and a rate-limited one
 // waits and tries again, so a burst (a cold watchlist, several tabs) slows down instead of failing.
@@ -50,6 +52,8 @@ const DELAYED_TTL = 10_000;
 const LAST_BARS_TTL = 10 * 60_000;
 const DELAY_MS = 15 * 60_000;
 const SESSION_BARS = new Set(['1Min', '5Min', '15Min', '30Min', '1Hour']);
+// Blue Ocean, where stocks trade from 8 pm to 4 am New York time. The free plan serves its bars.
+const OVERNIGHT_FEED = 'boats';
 // Calendar time per bar of the intervals fetched in batches, and room for weekends and holidays. Intraday ones are
 // batched for the short recent stretches the portfolio charts: a day of 5-minute or a week of hourly bars for every
 // holding fits one 10,000-bar page, where asking per stock costs a history and a live page each.
@@ -139,12 +143,9 @@ const OVERNIGHT_CLOSE = 4 * 60;
 // The overnight session leads into a trading day: the evening before it, then its early morning. A trade stamped any
 // other time, such as Friday night, is another late report.
 export function overnightOpen(days: WireSession[], t: number) {
-  if (!days.length) {
-    return true;
-  }
   const { date, minute } = newYorkClock(t);
   const leadsInto = minute >= OVERNIGHT_OPEN ? newYorkClock(t + 12 * 3_600_000).date : minute < OVERNIGHT_CLOSE ? date : null;
-  return days.some((d) => d.d === leadsInto);
+  return leadsInto !== null && (!days.length || days.some((d) => d.d === leadsInto));
 }
 
 // Off-exchange trades are reported late, some hours after the market shut and at prices from whenever they were made,
@@ -180,10 +181,19 @@ export function quotePart(days: WireSession[], t: number | undefined, now: numbe
 
 export const newYorkYears = (bars: WireBar[]) => [...new Set(bars.map((b) => new Date(b.t + newYorkOffset(b.t)).getUTCFullYear()))];
 
-// Overnight trades reach the consolidated feed stamped up to a day late, at that night's prices. Charts draw no
-// overnight bars, so whatever lies outside the sessions is dropped.
-export function sessionBars(bars: WireBar[], days: WireSession[]) {
+// Overnight trades reach the consolidated feed stamped up to a day late, at that night's prices, so its bars are kept
+// only within the sessions. Overnight bars come from Blue Ocean's own feed instead.
+export function sessionBars(bars: WireBar[], days: WireSession[], overnight = false) {
+  if (overnight) {
+    return bars.filter((b) => overnightOpen(days, b.t));
+  }
   return days.length ? bars.filter((b) => sessionPart(days, b.t) !== null) : bars;
+}
+
+// Overnight bars slotted between the day's, from the first day bar on: the overnight feed reaches further back.
+export function withOvernight(day: WireBar[], night: WireBar[]) {
+  const from = day[0]?.t ?? Infinity;
+  return [...day, ...night.filter((b) => b.t >= from)].sort((a, b) => a.t - b.t);
 }
 
 export const toSession = (day: RawCalendarDay): WireSession => ({
@@ -444,16 +454,16 @@ export class AlpacaClient {
         break;
       }
     }
-    return (await this.inSessions(out, timeframe)).slice(0, limit);
+    return (await this.inSessions(out, timeframe, params.feed === OVERNIGHT_FEED)).slice(0, limit);
   }
 
   // Bars of an hour or less; a longer one can straddle a session's edge, and its trades can't be told apart here.
-  private async inSessions(bars: WireBar[], timeframe: string) {
+  private async inSessions(bars: WireBar[], timeframe: string, overnight = false) {
     if (!SESSION_BARS.has(timeframe) || !bars.length) {
       return bars;
     }
     const days = await Promise.all(newYorkYears(bars).map((y) => this.calendar(y))).then((d) => d.flat(), () => []);
-    return sessionBars(bars, days);
+    return sessionBars(bars, days, overnight);
   }
 
   // Settled history never changes, so it is kept for an hour; the latest page only briefly, so switching back to a
@@ -562,15 +572,20 @@ export class AlpacaClient {
     for (let i = 0; i < tickers.length; i += size) {
       groups.push(tickers.slice(i, i + size));
     }
-    const [histories, recent] = await Promise.all([
-      Promise.all(groups.map((g) => this.barsAcross(g, timeframe, { start: iso(start), end: iso(historyEnd), feed: 'sip' }, background))),
+    const across = (feed: string) =>
+      Promise.all(groups.map((g) => this.barsAcross(g, timeframe, { start: iso(start), end: iso(historyEnd), feed }, background))).then(
+        (parts) => Object.assign({}, ...parts) as Record<string, WireBar[]>,
+      );
+    const [history, night, recent] = await Promise.all([
+      across('sip'),
+      SESSION_BARS.has(timeframe) ? across(OVERNIGHT_FEED) : null,
       delayed ? this.barsAcross(tickers, timeframe, { start: iso(historyEnd - DAY), feed: 'iex' }, background) : null,
     ]);
-    const history = Object.assign({}, ...histories) as Record<string, WireBar[]>;
     const settled = this.settled(timeframe, historyEnd);
     const out: Record<string, WireBar[]> = {};
     for (const t of tickers) {
-      const bars = recent?.[t] ? mergeRecent(history[t] ?? [], recent[t], settled) : (history[t] ?? []);
+      const day = withOvernight(history[t] ?? [], night?.[t] ?? []);
+      const bars = recent?.[t] ? mergeRecent(day, recent[t], settled) : day;
       out[t] = bars.slice(-limit);
     }
     return out;
@@ -597,7 +612,7 @@ export class AlpacaClient {
       }
     }
     for (const [s, bars] of Object.entries(out)) {
-      out[s] = await this.inSessions(bars, timeframe);
+      out[s] = await this.inSessions(bars, timeframe, params.feed === OVERNIGHT_FEED);
     }
     return out;
   }
@@ -628,6 +643,23 @@ export class AlpacaClient {
             signal,
           )
         : null;
+    const night = !SESSION_BARS.has(timeframe)
+      ? null
+      : WINDOWED[timeframe]
+        ? this.barsPage(
+            ticker,
+            timeframe,
+            { start: iso(historyEnd - windowsFor(timeframe, limit) * WINDOW), end: iso(historyEnd), limit: '10000', sort: 'asc', feed: OVERNIGHT_FEED },
+            background,
+            signal,
+          )
+        : this.barsPage(
+            ticker,
+            timeframe,
+            { start: '2015-01-01T00:00:00Z', end: iso(historyEnd), limit: String(Math.min(10_000, limit)), sort: 'desc', feed: OVERNIGHT_FEED },
+            background,
+            signal,
+          ).then((page) => page.reverse());
     const history = WINDOWED[timeframe]
       ? this.windowedHistory(ticker, timeframe, historyEnd, limit, background, signal)
       : this.barsPage(
@@ -638,7 +670,8 @@ export class AlpacaClient {
           signal,
         ).then((page) => page.reverse());
     // All are awaited together: a failure in one must not leave another's failure unhandled, which ends Node.
-    const [older, latest, listed] = await Promise.all([history, recent, this.listing(ticker, background)]);
+    const [day, overnight, latest, listed] = await Promise.all([history, night, recent, this.listing(ticker, background)]);
+    const older = overnight ? withOvernight(day, overnight).slice(-limit) : day;
     const bars = latest ? mergeRecent(older, latest, this.settled(timeframe, historyEnd)) : older;
     return listed ? bars.filter((b) => b.t >= listed) : bars;
   }
@@ -656,8 +689,7 @@ export class AlpacaClient {
     background: boolean,
     signal?: AbortSignal,
   ) {
-    const perWindow = (WINDOW / DAY) * (TRADING_MS_PER_DAY / WINDOWED[timeframe]);
-    const count = Math.max(1, Math.min(MAX_WINDOWS, Math.ceil(limit / perWindow)));
+    const count = windowsFor(timeframe, limit);
     const windows = await Promise.all(
       Array.from({ length: count }, (_, k) =>
         this.barsPage(

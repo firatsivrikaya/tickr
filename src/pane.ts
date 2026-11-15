@@ -373,7 +373,7 @@ export class Pane {
     const ms = intervalMs(interval);
     if (this.sessions) {
       const session = this.sessions.find((s) => s.postClose > time);
-      if (!session || session.preOpen > time + ms || ms > DAY_MS) {
+      if (!session || (showExtendedHours ? session.nightOpen : session.preOpen) > time + ms || ms > DAY_MS) {
         return null;
       }
       if (ms === DAY_MS) {

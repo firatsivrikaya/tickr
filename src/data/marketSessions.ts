@@ -138,7 +138,7 @@ function sessionOn(hours: MarketHours, day: number): TradingSession | null {
   }
   const open = newYorkWall(day - 1, hours.open);
   const close = newYorkWall(day, holiday ?? hours.close);
-  return { preOpen: open, open, close, postClose: close };
+  return { nightOpen: open, preOpen: open, open, close, postClose: close };
 }
 
 export function marketSessions(hours: MarketHours, from: number, to: number): TradingSession[] {

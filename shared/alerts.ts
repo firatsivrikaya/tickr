@@ -465,6 +465,7 @@ export class AlertEngine {
 }
 
 export interface SessionWindow {
+  nightOpen: number;
   preOpen: number;
   open: number;
   close: number;
@@ -509,7 +510,7 @@ export class TradingClocks {
       this.cache.set(key, { from: entry?.from ?? 0, to: entry?.to ?? 0, clock: entry?.clock ?? null, loading: true });
       pending
         .then((sessions) => {
-          const windows = sessions?.map((s) => (regular ? { start: s.open, end: s.close } : { start: s.preOpen, end: s.postClose }));
+          const windows = sessions?.map((s) => (regular ? { start: s.open, end: s.close } : { start: s.nightOpen, end: s.postClose }));
           const clock = windows ? sessionClock(windows, !!line.daily) : CONTINUOUS;
           this.cache.set(key, { from, to, clock, loading: false });
         })

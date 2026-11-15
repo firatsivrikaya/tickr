@@ -1,3 +1,6 @@
+import type { WireSession } from '../../shared/stocks.ts';
+import type { TradingSession } from './types.ts';
+
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
@@ -44,6 +47,19 @@ export function newYorkTime(date: string, hhmm: string) {
   const [hh, mm] = hhmm.split(':').map(Number);
   const local = Date.UTC(y, m - 1, d, hh, mm);
   return local - newYorkOffset(local + 4 * HOUR);
+}
+
+// A US trading day. Stocks trade overnight on Blue Ocean from 8 pm the evening before.
+export function stockSession(day: WireSession): TradingSession {
+  const [y, m, d] = day.d.split('-').map(Number);
+  const eve = new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
+  return {
+    nightOpen: newYorkTime(eve, '20:00'),
+    preOpen: newYorkTime(day.d, day.pre),
+    open: newYorkTime(day.d, day.o),
+    close: newYorkTime(day.d, day.c),
+    postClose: newYorkTime(day.d, day.post),
+  };
 }
 
 export function newYorkMonthStart(t: number) {

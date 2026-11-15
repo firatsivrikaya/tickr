@@ -6,6 +6,7 @@ import type { Candle, DataFeed, TradingSession } from './types';
 
 const MIN = 60_000;
 const day = (d: string, close = '16:00'): TradingSession => ({
+  nightOpen: newYorkTime(d, '04:00'),
   preOpen: newYorkTime(d, '04:00'),
   open: newYorkTime(d, '09:30'),
   close: newYorkTime(d, close),

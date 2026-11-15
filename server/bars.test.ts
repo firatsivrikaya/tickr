@@ -132,6 +132,8 @@ describe('stock bars', () => {
     expect(sip).toHaveLength(7);
     expect(sip.every((u) => !u.searchParams.has('page_token'))).toBe(true);
     expect(calls.filter((u) => u.searchParams.get('feed') === 'iex')).toHaveLength(1);
+    const night = calls.filter((u) => u.searchParams.get('feed') === 'boats');
+    expect(night.filter((u) => !u.searchParams.has('page_token'))).toHaveLength(1);
     const times = bars.map((b) => b.t);
     expect(times).toEqual([...times].sort((a, b) => a - b));
     expect(new Set(times).size).toBe(times.length);

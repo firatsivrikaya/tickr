@@ -3131,9 +3131,9 @@ export class Chart {
     }
     const { ctx } = this;
     const half = this.time.barSpacing / 2;
-    eachExtendedRun(this.candles, from, to, this.context.intervalMs, sessions, (first, last, post) => {
+    eachExtendedRun(this.candles, from, to, this.context.intervalMs, sessions, (first, last, part) => {
       const left = Math.max(0, this.time.x(first) - half);
-      ctx.fillStyle = post ? this.theme.postMarketBg : this.theme.preMarketBg;
+      ctx.fillStyle = part === 'pre' ? this.theme.preMarketBg : part === 'post' ? this.theme.postMarketBg : this.theme.overnightBg;
       ctx.fillRect(left, 0, Math.min(this.plotW, this.time.x(last) + half) - left, this.plotH);
     });
   }
