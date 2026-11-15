@@ -142,6 +142,19 @@ describe('stock bars', () => {
     expect(times[0]).toBeLessThanOrEqual(NOW - 80 * 24 * HOUR);
   });
 
+  it('skips the overnight feed for regular-hours charts, and caches them apart from extended ones', async () => {
+    const client = new AlpacaClient(config);
+    const isNight = (u: URL) => u.searchParams.get('feed') === 'boats';
+    const regular = await client.bars('AAPL', '1h', undefined, 1000, false, undefined, false);
+    expect(calls.filter(isNight)).toHaveLength(0);
+    await client.bars('AAPL', '1h', undefined, 1000);
+    expect(calls.filter((u) => isNight(u) && !u.searchParams.has('page_token'))).toHaveLength(1);
+    const before = calls.length;
+    expect(await client.bars('AAPL', '1h', undefined, 500, false, undefined, false)).toEqual(regular.slice(-500));
+    await client.bars('AAPL', '1h', undefined, 500);
+    expect(calls.length).toBe(before);
+  });
+
   it('pages daily bars newest-first instead of in date windows', async () => {
     await new AlpacaClient(config).bars('AAPL', '1d', undefined, 1000);
     const sip = calls.filter((u) => u.searchParams.get('feed') === 'sip' && !isListing(u));

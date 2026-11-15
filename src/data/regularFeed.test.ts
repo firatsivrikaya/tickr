@@ -115,6 +115,17 @@ describe('regular-hours bars', () => {
     expect(inner.fetchCandles).toHaveBeenCalledWith('NASDAQ:X', '1h', expect.anything());
   });
 
+  it('asks the inner feed for regular-hours base bars, in history and in the live seed', async () => {
+    const { feed, inner } = fakeStocks();
+    const bars = await feed.fetchCandles('NASDAQ:X', '2h', { regularHours: true, limit: 2000 });
+    feed.subscribeCandles('NASDAQ:X', '2h', () => {}, undefined, undefined, { regularHours: true });
+    await new Promise((r) => setTimeout(r, 0));
+    const calls = vi.mocked(inner.fetchCandles).mock.calls;
+    expect(bars.length).toBeGreaterThan(0);
+    expect(calls.length).toBeGreaterThan(2);
+    expect(calls.every((c) => c[2]?.regularHours === true)).toBe(true);
+  });
+
   it('folds live base bars into the session bar and ignores after-hours trading', async () => {
     const { feed, push } = fakeStocks();
     const bars = await feed.fetchCandles('NASDAQ:X', '1h', { regularHours: true });

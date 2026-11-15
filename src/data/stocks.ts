@@ -138,7 +138,7 @@ export class StocksFeed implements DataFeed, MarketExtras {
   async fetchCandles(
     symbol: string,
     interval: Interval,
-    opts: Pick<CandleRequest, 'endTime' | 'limit' | 'background' | 'batch' | 'signal'> = {},
+    opts: Pick<CandleRequest, 'endTime' | 'limit' | 'background' | 'batch' | 'signal' | 'regularHours'> = {},
   ) {
     if ((opts.background || opts.batch) && opts.endTime === undefined && BATCHED.has(interval)) {
       return this.batched(tickerOf(symbol), interval, opts.limit ?? 1000, !!opts.background);
@@ -149,6 +149,9 @@ export class StocksFeed implements DataFeed, MarketExtras {
     }
     if (opts.background) {
       params.set('background', '1');
+    }
+    if (opts.regularHours) {
+      params.set('hours', 'regular');
     }
     const res = await fetch(`${this.base}/bars?${params}`, { signal: opts.signal });
     if (res.status === 204) {

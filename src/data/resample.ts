@@ -214,8 +214,8 @@ export class ResamplingFeed implements DataFeed {
       return rows.slice(-opts.limit!);
     }
     if (base === interval) {
-      const { endTime, limit, background, batch, signal } = opts;
-      return this.inner.fetchCandles(symbol, interval, { endTime, limit, background, batch, signal });
+      const { endTime, limit, background, batch, signal, regularHours } = opts;
+      return this.inner.fetchCandles(symbol, interval, { endTime, limit, background, batch, signal, regularHours });
     }
     const { calendar } = this.profile;
     const limit = opts.limit ?? PAGE;
@@ -242,13 +242,13 @@ export class ResamplingFeed implements DataFeed {
     symbol: string,
     base: Interval,
     needed: number,
-    { endTime, background, signal }: CandleRequest,
+    { endTime, background, signal, regularHours }: CandleRequest,
     max = MAX_ROWS,
   ) {
     const { page } = this;
     const wanted = Math.min(needed, max);
     const pages = Math.ceil(wanted / page);
-    const first = await this.inner.fetchCandles(symbol, base, { endTime, limit: pages === 1 ? wanted : page, background, signal });
+    const first = await this.inner.fetchCandles(symbol, base, { endTime, limit: pages === 1 ? wanted : page, background, signal, regularHours });
     if (first.length === 0) {
       return { rows: first, exhausted: true };
     }
@@ -258,7 +258,7 @@ export class ResamplingFeed implements DataFeed {
     if (first.length < page) {
       let rows = first;
       for (let p = 1; p < pages; p++) {
-        const older = await this.inner.fetchCandles(symbol, base, { endTime: rows[0].time - 1, limit: page, background, signal });
+        const older = await this.inner.fetchCandles(symbol, base, { endTime: rows[0].time - 1, limit: page, background, signal, regularHours });
         if (older.length === 0) {
           return { rows, exhausted: true };
         }
@@ -269,7 +269,7 @@ export class ResamplingFeed implements DataFeed {
     const span = page * intervalMs(base);
     const older = await Promise.all(
       Array.from({ length: pages - 1 }, (_, k) =>
-        this.inner.fetchCandles(symbol, base, { endTime: first[0].time - 1 - k * span, limit: page, background, signal }),
+        this.inner.fetchCandles(symbol, base, { endTime: first[0].time - 1 - k * span, limit: page, background, signal, regularHours }),
       ),
     );
     const all = older.reverse().flat().concat(first).sort((a, b) => a.time - b.time);
@@ -278,7 +278,7 @@ export class ResamplingFeed implements DataFeed {
       return { rows, exhausted: true };
     }
     for (let p = 1; p < pages && rows.length < wanted; p++) {
-      const more = await this.inner.fetchCandles(symbol, base, { endTime: rows[0].time - 1, limit: page, background, signal });
+      const more = await this.inner.fetchCandles(symbol, base, { endTime: rows[0].time - 1, limit: page, background, signal, regularHours });
       if (more.length === 0) {
         return { rows, exhausted: true };
       }
@@ -302,6 +302,7 @@ export class ResamplingFeed implements DataFeed {
           symbol,
           base: SESSION_BASE,
           bucketOf: this.sessionDayBucket(interval, hours),
+          regularHours: true,
           onCandle,
           onState,
           seed,
@@ -359,6 +360,7 @@ export class ResamplingFeed implements DataFeed {
           }
         },
         cached: cached?.rows,
+        regularHours: true,
         onCandle,
         onState,
         seed,
@@ -382,6 +384,7 @@ export class ResamplingFeed implements DataFeed {
     bucketOf: (t: number) => number;
     prepare?: () => Promise<void>;
     cached?: Candle[];
+    regularHours?: boolean;
     onCandle: (c: Candle) => void;
     onState?: (s: ConnectionState) => void;
     seed?: Candle;
@@ -417,7 +420,7 @@ export class ResamplingFeed implements DataFeed {
     const sync = async () => {
       try {
         await o.prepare?.();
-        const recent = await this.formingBars(o.symbol, o.base, o.bucketOf);
+        const recent = await this.formingBars(o.symbol, o.base, o.bucketOf, o.regularHours);
         if (closed) {
           return;
         }
@@ -475,13 +478,13 @@ export class ResamplingFeed implements DataFeed {
 
   // The base bars back to the start of the newest bar. Months and sessions vary, so how many that takes shows only as
   // they arrive.
-  private async formingBars(symbol: string, base: Interval, bucketOf: (t: number) => number) {
-    let rows = await this.inner.fetchCandles(symbol, base, { limit: this.page });
+  private async formingBars(symbol: string, base: Interval, bucketOf: (t: number) => number, regularHours?: boolean) {
+    let rows = await this.inner.fetchCandles(symbol, base, { limit: this.page, regularHours });
     // A base bar outside every session belongs to no bar, so it says nothing either way.
     const starts = () => rows.map((c) => bucketOf(c.time)).filter((t) => !Number.isNaN(t));
     const bucket = Math.max(...starts());
     while (rows.length < MAX_ROWS && rows.length && !starts().some((t) => t < bucket)) {
-      const older = await this.inner.fetchCandles(symbol, base, { endTime: rows[0].time - 1, limit: this.page });
+      const older = await this.inner.fetchCandles(symbol, base, { endTime: rows[0].time - 1, limit: this.page, regularHours });
       if (!older.length) {
         break;
       }

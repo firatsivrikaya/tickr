@@ -45,6 +45,18 @@ describe('background daily bars', () => {
   });
 });
 
+describe('bars for one stock', () => {
+  it('ask the server to leave out the overnight session only for regular-hours charts', async () => {
+    const fetch = vi.fn(async (_url: string) => new Response(JSON.stringify([bar(1)])));
+    vi.stubGlobal('fetch', fetch);
+    const feed = new StocksFeed('/api/us', { subscribe: () => () => {} } as never);
+    await feed.fetchCandles('NASDAQ:AAPL', '30m', { regularHours: true });
+    await feed.fetchCandles('NASDAQ:AAPL', '30m');
+    expect(new URL(String(fetch.mock.calls[0][0]), 'http://x').searchParams.get('hours')).toBe('regular');
+    expect(String(fetch.mock.calls[1][0])).not.toContain('hours');
+  });
+});
+
 describe('batched daily bars', () => {
   it('asks in one call without the background budget', async () => {
     const fetch = vi.fn(async (_url: string) => new Response(JSON.stringify({ AAPL: [bar(1)], MSFT: [bar(2)] })));

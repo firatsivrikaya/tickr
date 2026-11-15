@@ -477,20 +477,20 @@ export class AlpacaClient {
     limit: number,
     background = false,
     signal?: AbortSignal,
+    overnight = true,
   ): Promise<WireBar[]> {
     const now = Date.now();
+    const series = this.series(ticker, interval, overnight);
     if (end === undefined) {
-      const widest = this.widestLatest.get(`${ticker}|${interval}`);
-      const wider = this.interests.get(`${ticker}|${interval}||${widest}`)?.signal.aborted
-        ? undefined
-        : this.latestWithin(ticker, interval, limit);
+      const widest = this.widestLatest.get(series);
+      const wider = this.interests.get(`${series}||${widest}`)?.signal.aborted ? undefined : this.latestWithin(series, limit);
       if (wider) {
-        this.interests.get(`${ticker}|${interval}||${widest}`)?.join(signal);
+        this.interests.get(`${series}||${widest}`)?.join(signal);
         return wider;
       }
-      this.widestLatest.set(`${ticker}|${interval}`, limit);
+      this.widestLatest.set(series, limit);
     }
-    const key = `${ticker}|${interval}|${end ?? ''}|${limit}`;
+    const key = `${series}|${end ?? ''}|${limit}`;
     // A load just given up is about to fail; asking again starts a new one rather than joining it.
     if (this.interests.get(key)?.signal.aborted) {
       this.barCache.drop(key);
@@ -500,7 +500,7 @@ export class AlpacaClient {
     const bars = this.barCache.get(key, settled ? 60 * MINUTE : 10_000, () => {
       const interest = new Interest();
       this.interests.set(key, interest);
-      return this.loadBars(ticker, interval, end, limit, now, background, interest.signal).finally(() => {
+      return this.loadBars(ticker, interval, end, limit, now, background, overnight, interest.signal).finally(() => {
         if (this.interests.get(key) === interest) {
           this.interests.delete(key);
         }
@@ -512,27 +512,39 @@ export class AlpacaClient {
 
   // The newest bars, cut from a longer answer still fresh: a chart's 1h and 4h both build on 30m bars, and asking
   // for them separately would cost every window again.
-  private latestWithin(ticker: string, interval: string, limit: number) {
-    const widest = this.widestLatest.get(`${ticker}|${interval}`);
+  private latestWithin(series: string, limit: number) {
+    const widest = this.widestLatest.get(series);
     if (widest === undefined || widest < limit) {
       return undefined;
     }
-    return this.barCache.peek(`${ticker}|${interval}||${widest}`)?.then((bars) => bars.slice(-limit));
+    return this.barCache.peek(`${series}||${widest}`)?.then((bars) => bars.slice(-limit));
+  }
+
+  // Bars without the overnight session are a series of their own; daily and longer bars never hold it, so share one.
+  private series(ticker: string, interval: string, overnight: boolean) {
+    const timeframe = Object.hasOwn(TIMEFRAMES, interval) ? TIMEFRAMES[interval] : undefined;
+    return overnight || !timeframe || !SESSION_BARS.has(timeframe) ? `${ticker}|${interval}` : `${ticker}|${interval}|day`;
   }
 
   // A prefetch nobody is waiting for: served from cache, or loaded while Alpaca has spare budget and no chart is
   // queued; otherwise declined (null) so it never delays a chart someone is opening.
-  backgroundBars(ticker: string, interval: string, end: number | undefined, limit: number, signal?: AbortSignal): Promise<WireBar[]> | null {
-    const cached =
-      (end === undefined ? this.latestWithin(ticker, interval, limit) : undefined) ??
-      this.barCache.peek(`${ticker}|${interval}|${end ?? ''}|${limit}`);
+  backgroundBars(
+    ticker: string,
+    interval: string,
+    end: number | undefined,
+    limit: number,
+    signal?: AbortSignal,
+    overnight = true,
+  ): Promise<WireBar[]> | null {
+    const series = this.series(ticker, interval, overnight);
+    const cached = (end === undefined ? this.latestWithin(series, limit) : undefined) ?? this.barCache.peek(`${series}|${end ?? ''}|${limit}`);
     if (cached) {
       return cached;
     }
     if (this.waiting.length > 0 || this.callsLastMinute() >= BACKGROUND_BUDGET) {
       return null;
     }
-    return this.bars(ticker, interval, end, limit, true, signal);
+    return this.bars(ticker, interval, end, limit, true, signal, overnight);
   }
 
   // Bars for many stocks in one request: Alpaca fills each 10,000-bar page across all the symbols, so a screener
@@ -624,6 +636,7 @@ export class AlpacaClient {
     limit: number,
     now: number,
     background: boolean,
+    overnight: boolean,
     signal?: AbortSignal,
   ) {
     const timeframe = Object.hasOwn(TIMEFRAMES, interval) ? TIMEFRAMES[interval] : undefined;
@@ -643,7 +656,7 @@ export class AlpacaClient {
             signal,
           )
         : null;
-    const night = !SESSION_BARS.has(timeframe)
+    const night = !overnight || !SESSION_BARS.has(timeframe)
       ? null
       : WINDOWED[timeframe]
         ? this.barsPage(
@@ -670,8 +683,8 @@ export class AlpacaClient {
           signal,
         ).then((page) => page.reverse());
     // All are awaited together: a failure in one must not leave another's failure unhandled, which ends Node.
-    const [day, overnight, latest, listed] = await Promise.all([history, night, recent, this.listing(ticker, background)]);
-    const older = overnight ? withOvernight(day, overnight).slice(-limit) : day;
+    const [day, nightBars, latest, listed] = await Promise.all([history, night, recent, this.listing(ticker, background)]);
+    const older = nightBars ? withOvernight(day, nightBars).slice(-limit) : day;
     const bars = latest ? mergeRecent(older, latest, this.settled(timeframe, historyEnd)) : older;
     return listed ? bars.filter((b) => b.t >= listed) : bars;
   }
