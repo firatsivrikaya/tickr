@@ -244,6 +244,10 @@ export class Pane {
     return this.settings.symbol;
   }
 
+  get timeZone() {
+    return this.zone;
+  }
+
   setLiquidationsShown(on: boolean) {
     this.showLiquidations = on;
     this.watchLiquidations();

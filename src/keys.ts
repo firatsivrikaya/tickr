@@ -36,6 +36,8 @@ export const KEYS = {
   infoView: local('tickr:info:view'),
   chartTabView: local('tickr:chart-tab:view'),
   tradeView: local('tickr:trade:view'),
+  flowStep: local('tickr:flow:step'),
+  flowMinimum: local('tickr:flow:minimum'),
   onChartFolded: local('tickr:indicators:on-chart-folded'),
   strategyFolded: local('tickr:strategy-folded'),
   statement: local('tickr:portfolio:statement'),

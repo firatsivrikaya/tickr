@@ -2159,6 +2159,117 @@ body.resizing-sidebar {
   color: var(--down);
 }
 
+#flow .if-note {
+  padding: 10px 12px;
+}
+
+.fl-live {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.fl-live[hidden] {
+  display: none;
+}
+
+.fl-controls {
+  display: flex;
+  gap: 8px;
+  padding: 6px 8px 4px;
+  color: var(--muted);
+}
+
+.fl-controls select {
+  height: 28px;
+  color: var(--text);
+  font-size: 12px;
+}
+
+.fl-head,
+.fl-row,
+.fl-trade {
+  display: grid;
+  flex: none;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  height: 18px;
+  padding: 0 10px;
+}
+
+.fl-head {
+  height: 22px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.fl-trade {
+  grid-template-columns: 64px 1fr 1fr;
+}
+
+.fl-head span:last-child,
+.fl-row span:last-child,
+.fl-trade span:last-child,
+.fl-trade span:nth-child(2) {
+  text-align: right;
+}
+
+.fl-row {
+  position: relative;
+}
+
+.fl-row[hidden] {
+  display: none;
+}
+
+.fl-row i {
+  position: absolute;
+  inset: 1px 0;
+  background: currentColor;
+  opacity: 0.16;
+  transform: scaleX(0);
+  transform-origin: right;
+}
+
+.fl-row .fl-size {
+  color: var(--text);
+}
+
+.fl-trade span:first-child {
+  color: var(--muted);
+}
+
+.fl-mid {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 4px 10px;
+  border-block: 1px solid var(--border);
+}
+
+.fl-last {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.fl-spread {
+  color: var(--muted);
+}
+
+.fl-tape {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.fl-large {
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  font-weight: 700;
+}
+
 #info {
   gap: 10px;
   overflow-y: auto;
