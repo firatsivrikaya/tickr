@@ -42,8 +42,8 @@ const apply = (side: Map<number, number>, levels: [string, string][]) => {
 
 // A pair's order book kept exact as Binance documents it: the live diff stream is buffered while a snapshot loads,
 // events the snapshot already covers are dropped, and a gap in the event ids starts over from a new snapshot. The
-// book is handed out once a second, and only while it is in sync.
-export function startOrderBook(deps: BookDeps, pair: string, onBook: (book: OrderBook) => void) {
+// book is handed out every `sampleMs`, and only while it is in sync.
+export function startOrderBook(deps: BookDeps, pair: string, onBook: (book: OrderBook) => void, sampleMs = SAMPLE_MS) {
   const later = deps.setTimeout ?? ((fn, ms) => setTimeout(fn, ms));
   const cancel = deps.clearTimeout ?? ((id) => clearTimeout(id as ReturnType<typeof setTimeout>));
   const every = deps.setInterval ?? ((fn, ms) => setInterval(fn, ms));
@@ -124,7 +124,7 @@ export function startOrderBook(deps: BookDeps, pair: string, onBook: (book: Orde
       book.time = Date.now();
       onBook(book);
     }
-  }, SAMPLE_MS);
+  }, sampleMs);
 
   return () => {
     closed = true;

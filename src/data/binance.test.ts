@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BinanceFeed, WeightMeter } from './binance';
-import { feedErrorKind } from './types';
+import { feedErrorKind, type LiveTrade } from './types';
 import { isPerpetual, pairOf, perpetualTicker } from './symbols';
 
 const json = (body: unknown) => new Response(JSON.stringify(body));
@@ -52,6 +52,48 @@ describe('BinanceFeed', () => {
     vi.stubGlobal('fetch', async (url: string) => (url.includes('fapi') ? new Response('', { status: 503 }) : json([{ symbol: 'BTCUSDT' }])));
     const results = await new BinanceFeed().searchSymbols('BTC');
     expect(results.map((r) => r.ticker)).toEqual(['BTCUSDT']);
+  });
+});
+
+describe('BinanceFeed trades', () => {
+  class FakeSocket {
+    static all: FakeSocket[] = [];
+    readyState = 1;
+    onopen: (() => void) | null = null;
+    onclose: (() => void) | null = null;
+    onmessage: ((e: { data: string }) => void) | null = null;
+    constructor(readonly url: string) {
+      FakeSocket.all.push(this);
+    }
+    send() {}
+    close() {}
+  }
+
+  it('reports each trade with the side that took it, from the pair\'s own exchange', () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('WebSocket', FakeSocket);
+    const feed = new BinanceFeed();
+    const spot: LiveTrade[] = [];
+    const perp: LiveTrade[] = [];
+    const stopSpot = feed.trades('BINANCE:BTCUSDT', (t) => spot.push(t));
+    const stopPerp = feed.trades('BINANCE:BTCUSDT.P', (t) => perp.push(t));
+    const [spotSocket, perpSocket] = FakeSocket.all;
+    expect(spotSocket.url).toContain('stream.binance.com');
+    expect(perpSocket.url).toContain('fstream.binance.com');
+    const send = (ws: FakeSocket, data: unknown) => ws.onmessage?.({ data: JSON.stringify({ stream: 'btcusdt@aggTrade', data }) });
+    send(spotSocket, { p: '100.5', q: '0.25', T: 1000, l: 7, m: false });
+    send(spotSocket, { p: '100.4', q: '2', T: 1001, l: 8, m: true });
+    send(perpSocket, { p: '101', q: '3', T: 1002, l: 9, m: true });
+    expect(spot).toEqual([
+      { time: 1000, price: 100.5, quantity: 0.25, buy: true },
+      { time: 1001, price: 100.4, quantity: 2, buy: false },
+    ]);
+    expect(perp).toEqual([{ time: 1002, price: 101, quantity: 3, buy: false }]);
+    stopSpot();
+    stopPerp();
+    send(spotSocket, { p: '100.6', q: '1', T: 1003, l: 10, m: false });
+    expect(spot).toHaveLength(2);
+    vi.useRealTimers();
   });
 });
 
