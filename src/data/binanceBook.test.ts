@@ -6,7 +6,6 @@ function exchange(snapshots: { lastUpdateId: number; bids: [string, string][]; a
   let listener: ((e: DepthEvent) => void) | null = null;
   let tick: (() => void) | null = null;
   const fetched: string[] = [];
-  const every: number[] = [];
   let release: (() => void) | null = null;
   const deps = {
     rest: 'https://x/api',
@@ -25,9 +24,8 @@ function exchange(snapshots: { lastUpdateId: number; bids: [string, string][]; a
     },
     setTimeout: () => 0,
     clearTimeout: () => {},
-    setInterval: (fn: () => void, ms: number) => {
+    setInterval: (fn: () => void) => {
       tick = fn;
-      every.push(ms);
       return 0;
     },
     clearInterval: () => {},
@@ -35,7 +33,6 @@ function exchange(snapshots: { lastUpdateId: number; bids: [string, string][]; a
   return {
     deps,
     fetched,
-    every,
     send: (e: DepthEvent) => listener?.(e),
     answer: async () => {
       release?.();
@@ -108,12 +105,5 @@ describe('startOrderBook', () => {
     ex.send(ev(70, 75, [['10', '4']], [], 65));
     expect(ex.fetched).toHaveLength(2);
     stop();
-  });
-
-  it('hands the book out once a second unless asked for another pace', () => {
-    const ex = exchange([{ lastUpdateId: 1, bids: [], asks: [] }]);
-    startOrderBook(ex.deps, 'BTCUSDT', () => {})();
-    startOrderBook(ex.deps, 'BTCUSDT', () => {}, 250)();
-    expect(ex.every).toEqual([1000, 250]);
   });
 });

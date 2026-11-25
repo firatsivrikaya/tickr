@@ -148,14 +148,6 @@ export interface Liquidation {
   long: boolean;
 }
 
-// One trade as it happens: `buy` when the taker bought, lifting the ask.
-export interface LiveTrade {
-  time: number;
-  price: number;
-  quantity: number;
-  buy: boolean;
-}
-
 // An order book in sync with the exchange: size resting at each price, and when it was read.
 export interface OrderBook {
   bids: Map<number, number>;
@@ -207,10 +199,8 @@ export interface MarketExtras {
   ): (() => void) | null;
   // Liquidations as they happen, from now on; null when the symbol has none to report.
   liquidations?(symbol: string, onLiquidation: (l: Liquidation) => void): (() => void) | null;
-  // Every trade as it happens, from now on; null where the source has no trade stream.
-  trades?(symbol: string, onTrade: (t: LiveTrade) => void): (() => void) | null;
-  // The live order book, handed out every `sampleMs` (once a second unless asked); null where the source has none.
-  orderBook?(symbol: string, onBook: (book: OrderBook) => void, sampleMs?: number): (() => void) | null;
+  // The live order book, handed out about once a second; null where the source has none.
+  orderBook?(symbol: string, onBook: (book: OrderBook) => void): (() => void) | null;
   // The live funding rate of a perpetual; null for anything else.
   funding?(symbol: string, onFunding: (f: Funding) => void): (() => void) | null;
   // The latest news about a symbol, newest first.

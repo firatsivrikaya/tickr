@@ -195,7 +195,6 @@ const host: PaneHost = {
     paperPanel.current?.symbolChanged();
     portfolioPanel.current?.symbolChanged();
     infoPanel.current?.update();
-    flowPanel.current?.update();
     renderToolbar();
     scheduleWarmUp();
   },
@@ -384,7 +383,6 @@ const grid = new PaneGrid({
     paperPanel.current?.symbolChanged();
     portfolioPanel.current?.symbolChanged();
     infoPanel.current?.update();
-    flowPanel.current?.update();
   },
   selectSymbol: (symbol) => selectSymbol(symbol),
 });
@@ -1949,17 +1947,6 @@ const infoPanel = lazy(async () => {
   });
 }, loadFailed);
 
-const flowEl = $('#flow');
-const flowPanel = lazy(async () => {
-  const { FlowPanel } = await import('./ui/flowPanel');
-  return new FlowPanel(flowEl, {
-    symbol: () => active().symbol,
-    zone: () => active().timeZone,
-    shown: () => !flowEl.hidden && !document.body.classList.contains('no-sidebar'),
-    feed,
-  });
-}, loadFailed);
-
 function tradeLines(symbol: string): TradeLine[] {
   const account = paperClient.account;
   const qty = (q: number) => String(Number(Math.abs(q).toPrecision(8)));
@@ -2070,19 +2057,11 @@ for (const tab of document.querySelectorAll<HTMLElement>('.side-tabs [data-pane]
     if (tab.dataset.pane === 'info') {
       void infoPanel.use((p) => p.update());
     }
-    if (tab.dataset.pane === 'flow') {
-      void flowPanel.use((p) => p.update());
-    } else {
-      flowPanel.current?.update();
-    }
   });
 }
 
 const phoneTabs = new PhoneTabs((open) => sidebar.set(open));
-const sidebar = new Sidebar(settings, persist, phone, () => {
-  phoneTabs.sync();
-  flowPanel.current?.update();
-});
+const sidebar = new Sidebar(settings, persist, phone, () => phoneTabs.sync());
 
 const createAlert = (price = active().chart.lastCandle()?.close) => alerts.create(active().symbol, price);
 
@@ -2284,14 +2263,14 @@ function paletteCommands(query: string): Command[] {
       add('Layout', LAYOUTS[layout].label, () => grid.setLayout(layout));
     }
   }
-  const tab = (name: string, pane: string, view?: string, keywords?: string) =>
+  const tab = (name: string, pane: string, view?: string) =>
     add('Show', name, () => {
       sidebar.set(true);
       document.querySelector<HTMLElement>(`.side-tabs [data-pane=${pane}]`)?.click();
       if (view) {
         sideViews[pane]?.(view);
       }
-    }, undefined, keywords);
+    });
   tab('Watchlist', 'watch');
   tab('Alerts', 'alerts');
   tab('Screener', 'screen');
@@ -2301,7 +2280,6 @@ function paletteCommands(query: string): Command[] {
   tab('Portfolio', 'trade', 'portfolio');
   tab('Paper trading', 'trade', 'paper');
   tab('Symbol info and fundamentals', 'info');
-  tab('Order flow', 'flow', undefined, 'ladder depth of market dom tape time and sales trades order book');
   add('Alerts', 'New alert', () => void createAlert(), 'Alt+A');
   add('Alerts', 'Portfolio alert…', () => void alerts.editPortfolioAlert(), undefined, 'portfolio day loss holding move');
   add('Alerts', 'Send alerts to Telegram, Discord, ntfy…', () => alerts.openNotifiers());

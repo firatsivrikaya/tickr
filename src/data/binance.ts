@@ -25,7 +25,6 @@ import {
   type Funding,
   type Interval,
   type Liquidation,
-  type LiveTrade,
   type OrderBook,
   type Ticker,
 } from './types.ts';
@@ -40,13 +39,10 @@ interface KlineEvent {
   k: { t: number; T: number; L: number; x: boolean; o: string; h: string; l: string; c: string; v: string; V: string };
 }
 
-// `m`: the buyer was the maker, so the taker sold.
 interface AggTradeEvent {
   p: string;
-  q: string;
   T: number;
   l: number;
-  m: boolean;
 }
 
 interface MiniTickerEvent {
@@ -307,16 +303,9 @@ export class BinanceFeed implements DataFeed, MarketExtras {
     );
   }
 
-  trades(symbol: string, onTrade: (t: LiveTrade) => void) {
-    return venueOf(symbol).stream<AggTradeEvent>(`${pairFor(symbol).toLowerCase()}@aggTrade`, (t) =>
-      onTrade({ time: t.T, price: Number(t.p), quantity: Number(t.q), buy: !t.m }),
-    );
-  }
-
-  orderBook(symbol: string, onBook: (book: OrderBook) => void, sampleMs?: number) {
+  orderBook(symbol: string, onBook: (book: OrderBook) => void) {
     const venue = venueOf(symbol);
-    const deps = { fetch: metered(venue, venue.depthWeight, false), stream: venue.stream, rest: venue.rest };
-    return startOrderBook(deps, pairFor(symbol), onBook, sampleMs);
+    return startOrderBook({ fetch: metered(venue, venue.depthWeight, false), stream: venue.stream, rest: venue.rest }, pairFor(symbol), onBook);
   }
 
   funding(symbol: string, onFunding: (f: Funding) => void) {

@@ -89,7 +89,7 @@ flowchart TB
 
 Symbol ids are `MARKET:TICKER` (`BINANCE:BTCUSDT`, `NASDAQ:AAPL`, `INDEX:NDX`, `SPREAD:…`). `ResamplingFeed` derives any
 interval from a provider's native ones and cuts regular-hours and session bars. Market-specific extras (order book,
-live trades, footprint, funding, liquidations, news, fundamentals) sit outside the interface as `MarketExtras`, so the core
+footprint, funding, liquidations, news, fundamentals) sit outside the interface as `MarketExtras`, so the core
 contract stays the lowest common denominator. `SpreadFeed` recurses into the composite, so formulas can mix markets.
 
 **`Kernel` / `Study` / `StudyRunner`** (`indicators/`): every indicator is an online algorithm.
@@ -273,9 +273,7 @@ Enforced by measurement; a change that breaks one isn't done.
 - **Loading many symbols:** one request, with upstream pages fetched in parallel. Measured: the portfolio chart's daily
   bars for 37 stocks went from 3.7 s (a request per stock, ~110 Alpaca calls) to ~0.4 s (one request, 5 parallel
   calls), and reopening paints the last chart from `localStorage` at once.
-- **Order flow:** the Flow tab's repaint (grouping the book, formatting, writing row text) measured 0.1 ms a frame on
-  live BTCUSDT and 0.12 ms on average, 1.5 ms at worst, with 1,000 trades a second fed in.
-- **Startup JS:** about 143 KB gzipped; `npm run size` fails past 150 KB. The Pine engine, market heatmap, panels and
+- **Startup JS:** about 142 KB gzipped; `npm run size` fails past 150 KB. The Pine engine, market heatmap, panels and
   drawing renderer are separate chunks. The drawing renderer loads when a chart gets its first drawing or a drawing tool
   is picked.
 
@@ -380,15 +378,6 @@ size, and optionally the market hours of what a 24/7 perpetual stands in for. Fr
 - IndexedDB holds the charts open at the last visit, for an instant reopen.
 - Only bars the source confirmed on this visit are kept or saved as current.
 - Stale responses are ignored through load tokens.
-
-**Order flow** (`binanceBook.ts`, `ui/orderFlow.ts`, `ui/flowPanel.ts`).
-- `startOrderBook` keeps a pair's book exact from Binance's diff stream and a 1,000-level snapshot, and hands it out
-  on a timer: once a second for the chart's heatmap, every 250 ms for the Flow tab's ladder.
-- The `trades` extra passes on each `aggTrade` as it arrives, with the side that took it.
-- `orderFlow.ts` is the pure part: `fillLadder` groups the book into price steps and keeps the rows nearest the
-  spread in typed arrays it reuses, and `Tape` is a ring of the latest trades above a dollar minimum.
-- `FlowPanel` makes its rows once and repaints on `requestAnimationFrame` only what changed. It subscribes only while
-  the Flow tab is on screen, and follows the active chart's symbol.
 
 **Server stream** (`serverStream.ts`).
 - Each tab opens one `EventSource`, carrying alerts, stock trades and quotes, index bars and the paper account.

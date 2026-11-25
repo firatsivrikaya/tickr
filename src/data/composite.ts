@@ -11,7 +11,6 @@ import type {
   Funding,
   Interval,
   Liquidation,
-  LiveTrade,
   MarketExtras,
   OrderBook,
   Ticker,
@@ -127,12 +126,8 @@ export class CompositeFeed implements AppFeed {
     return this.extrasFor(symbol).funding?.(symbol, onFunding) ?? null;
   }
 
-  trades(symbol: string, onTrade: (t: LiveTrade) => void) {
-    return this.extrasFor(symbol).trades?.(symbol, onTrade) ?? null;
-  }
-
-  orderBook(symbol: string, onBook: (book: OrderBook) => void, sampleMs?: number) {
-    return this.extrasFor(symbol).orderBook?.(symbol, onBook, sampleMs) ?? null;
+  orderBook(symbol: string, onBook: (book: OrderBook) => void) {
+    return this.extrasFor(symbol).orderBook?.(symbol, onBook) ?? null;
   }
 
   fetchFundamentals(symbol: string) {
