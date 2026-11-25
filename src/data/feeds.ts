@@ -29,7 +29,7 @@ export function createFeeds() {
       new ResamplingFeed(perpIndexFeed(), PERP_PROFILE),
       us,
       new ResamplingFeed(new FredFeed(), {
-        natives: ['1m', '1d'],
+        natives: ['1d'],
         calendar: UTC_CALENDAR,
         zone: 'utc',
       }),

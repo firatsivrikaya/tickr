@@ -105,10 +105,6 @@ export function parseFred(csv: string, trades: (t: number) => boolean = () => tr
 // A source of daily series other than FRED, named by a prefix: "bist:XU100", "cboe:VIX", "ecb:DXY".
 export interface DailySource {
   bars(series: string): Promise<WireBar[]>;
-  // How long its bars stay current, when sooner than FRED's hour.
-  ttl?: number;
-  // Minute bars, for a source that has them.
-  minutes?(series: string): Promise<WireBar[]>;
 }
 
 interface Held {
@@ -159,28 +155,10 @@ export class FredRates {
     return bars;
   }
 
-  private sourceOf(series: string) {
-    const colon = series.indexOf(':');
-    const prefix = colon < 0 ? '' : series.slice(0, colon);
-    return Object.hasOwn(this.sources, prefix) ? this.sources[prefix] : null;
-  }
-
-  ttl(series: string) {
-    return this.sourceOf(series)?.ttl ?? FRED_TTL;
-  }
-
-  async minutes(series: string): Promise<WireBar[]> {
-    const source = this.sourceOf(series);
-    if (!source?.minutes) {
-      throw new HttpError(404, 'No minute bars for this series');
-    }
-    return source.minutes(series.slice(series.indexOf(':') + 1));
-  }
-
   async bars(series: string, staleOk = false): Promise<WireBar[]> {
     const cached = this.cache.get(series) ?? (await this.saved(series));
     const age = cached ? this.now() - cached.at : Infinity;
-    if (age < this.ttl(series)) {
+    if (age < FRED_TTL) {
       return cached!.bars;
     }
     let request = this.pending.get(series);
@@ -205,7 +183,7 @@ export class FredRates {
   private async load(series: string) {
     const colon = series.indexOf(':');
     if (colon >= 0) {
-      const source = this.sourceOf(series);
+      const source = Object.hasOwn(this.sources, series.slice(0, colon)) ? this.sources[series.slice(0, colon)] : null;
       if (!source) {
         throw new HttpError(404, 'Unknown series');
       }
@@ -276,7 +254,7 @@ export class FredBars implements DataFeed {
         })
         .catch(() => {});
     poll();
-    const timer = setInterval(poll, this.rates.ttl(this.series(symbol)));
+    const timer = setInterval(poll, FRED_TTL);
     return () => clearInterval(timer);
   }
 
@@ -313,11 +291,7 @@ export function createIndexApi(fetchFn?: typeof fetch, rates = new FredRates(fet
           throw new HttpError(400, 'Invalid end');
         }
         const limit = Math.max(1, Math.min(20_000, Number(url.searchParams.get('limit')) || 1000));
-        const interval = url.searchParams.get('interval') ?? '1d';
-        if (interval !== '1d' && interval !== '1m') {
-          throw new HttpError(400, 'Invalid interval');
-        }
-        const bars = (interval === '1m' ? await rates.minutes(series) : await rates.bars(series, true)).filter((b) => b.t <= end);
+        const bars = (await rates.bars(series, true)).filter((b) => b.t <= end);
         return sendJson(res, 200, bars.slice(-limit));
       }
       if (route === 'bars') {
@@ -376,7 +350,7 @@ export class IndexPrices implements PriceSource {
         .then((bars) => this.onPrice(id, bars[bars.length - 1].c))
         .catch(() => {});
     poll();
-    const timer = setInterval(poll, this.rates.ttl(series));
+    const timer = setInterval(poll, FRED_TTL);
     return () => clearInterval(timer);
   }
 

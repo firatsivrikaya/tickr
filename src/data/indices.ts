@@ -23,8 +23,6 @@ export interface IndexInfo {
   fred?: string;
   // FRED publishes it once a month, so it charts on monthly bars and up.
   monthly?: boolean;
-  // Its source also has minute bars, 15 minutes delayed, so it charts intraday too.
-  minutes?: boolean;
 }
 
 const perp = (
@@ -84,7 +82,7 @@ export const INDICES: readonly IndexInfo[] = [
   { ticker: 'RUT', alias: 'US2000', name: 'Russell 2000', kind: 'index', etf: { symbol: 'ARCA:IWM', scale: 10 } },
   { ...perp('index', 'N225', 'Nikkei 225', 'xyz:JP225', undefined, 'JP225'), fred: 'NIKKEI225' },
   perp('index', 'KS200', 'KOSPI 200', 'xyz:KR200', ['kospi', 'korea'], 'KR200'),
-  { ticker: 'VIX', alias: 'VIX', name: 'Cboe Volatility Index', kind: 'index', fred: 'cboe:VIX', minutes: true, keywords: ['volatility', 'fear'] },
+  { ticker: 'VIX', alias: 'VIX', name: 'Cboe Volatility Index', kind: 'index', fred: 'cboe:VIX', keywords: ['volatility', 'fear'] },
   {
     ticker: 'DXY',
     alias: 'DXY',
@@ -140,8 +138,6 @@ export const indexPerp = (id: string) => indexInfo(id)?.perp ?? null;
 
 export const indexMonthly = (id: string) => !!indexInfo(id)?.monthly;
 
-export const indexMinutes = (id: string) => !!indexInfo(id)?.minutes;
-
 // The hours of the market a perp stands in for. The perp trades around the clock, but charts follow the market's own
 // sessions, as other platforms chart it, so its bars and indicators match theirs.
 const MARKET_HOURS: Record<string, MarketHours> = {
@@ -176,7 +172,7 @@ export const indexSource = (id: string) => {
 };
 
 export const indexNote = (i: IndexInfo) =>
-  i.perp ? 'Perp proxy' : i.etf ? 'ETF-based' : i.monthly ? 'Monthly, FRED' : i.minutes ? `15 min delayed, ${dailySource(i)}` : `Daily, ${dailySource(i)}`;
+  i.perp ? 'Perp proxy' : i.etf ? 'ETF-based' : i.monthly ? 'Monthly, FRED' : `Daily, ${dailySource(i)}`;
 
 // The clock a symbol's days follow. Perps trade around the clock on UTC days; ETF-based indices follow New York.
 export function marketZone(id: string): ExchangeZone {
@@ -198,15 +194,7 @@ export function marketDay(id: string): (t: number) => number {
 
 export function indexSymbol(i: IndexInfo): SymbolInfo {
   const etf = i.etf && `≈ ${parseSymbol(i.etf.symbol).ticker} × ${i.etf.scale}`;
-  const source = i.perp
-    ? i.fred
-      ? 'live perp, FRED history'
-      : 'live perp'
-    : i.monthly
-      ? 'monthly, FRED'
-      : i.minutes
-        ? `15 min delayed, ${dailySource(i)}`
-        : `daily, ${dailySource(i)}`;
+  const source = i.perp ? (i.fred ? 'live perp, FRED history' : 'live perp') : i.monthly ? 'monthly, FRED' : `daily, ${dailySource(i)}`;
   return {
     id: symbolId(INDEX_EXCHANGE, i.ticker),
     ticker: i.ticker,

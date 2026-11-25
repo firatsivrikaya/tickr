@@ -102,10 +102,8 @@ export class ResamplingFeed implements DataFeed {
     this.page = profile.page ?? PAGE;
   }
 
-  // Only natives this symbol has: a feed of daily series has minute bars for some of them alone.
-  supportsInterval(symbol: string, interval: Interval) {
-    const base = baseInterval(interval, this.profile.natives);
-    return base !== null && (this.inner.supportsInterval?.(symbol, base) ?? true);
+  supportsInterval(_symbol: string, interval: Interval) {
+    return baseInterval(interval, this.profile.natives) !== null;
   }
 
   private baseFor(interval: Interval) {

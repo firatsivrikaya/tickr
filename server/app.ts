@@ -61,12 +61,10 @@ export function createApp(options: AppOptions) {
   const usPrices = (hub: StockHub | null) => (hub ? (onPrice: PriceListener) => new HubPrices(hub, onPrice) : null);
   const indexStream = new HyperliquidStream();
   const crypto = binanceWithBackup(new BinanceFeed());
-  const cboe = new CboeDaily(undefined, options.dataDir);
-  const stopCboe = cboe.watch();
   const rates = new FredRates(
     undefined,
     undefined,
-    { bist: new BistDaily(options.dataDir), bistfund: new BistBulletin(options.dataDir), cboe, ecb: new EcbRates() },
+    { bist: new BistDaily(options.dataDir), bistfund: new BistBulletin(options.dataDir), cboe: new CboeDaily(), ecb: new EcbRates() },
     join(options.dataDir, 'rates'),
   );
   const perps = new PerpHistory();
@@ -205,7 +203,6 @@ export function createApp(options: AppOptions) {
       paper.shutdown();
       stocks.hub?.close();
       indexStream.close();
-      stopCboe();
     },
   };
 }
