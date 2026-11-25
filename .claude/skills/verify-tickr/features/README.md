@@ -46,6 +46,7 @@ Status means:
 | [Watchlists and screener](./watchlists-and-screener.md) | Watchlists and screener | Handles checked |
 | [Layouts](./layouts.md) | Layouts and sync | Handles checked |
 | [Info](./info.md) | Company figures and news | Handles checked |
+| [Flow](./flow.md) | Company figures and news (the Flow tab's paragraph) | Proved 2026-11-25 |
 | [Backup](./backup.md) | Back up | Handles checked |
 
 Not mapped, because they are not in-app journeys: `Run`, `Production` and `Sharing with friends`. The helper's `start` covers the production server path (`dist` served by `server/index.ts`). The desktop app and Tailscale sharing have no recipe yet.
