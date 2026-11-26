@@ -18,8 +18,8 @@ export interface IndexInfo {
   perp?: string;
   etf?: { symbol: string; scale: number };
   // A daily series for the history before the perp, or for everything when there is no perp: FRED's, or another
-  // source's by its prefix: Borsa Istanbul's ("bist:XU100"), Cboe's ("cboe:VIX"), or one from the ECB's rates
-  // ("ecb:DXY").
+  // source's by its prefix: Borsa Istanbul's ("bist:XU100"), Cboe's ("cboe:VIX"), one from the ECB's rates
+  // ("ecb:DXY"), or an ounce of metal priced from the fund that holds it ("ounce:GOLD").
   fred?: string;
   // FRED publishes it once a month, so it charts on monthly bars and up.
   monthly?: boolean;
@@ -95,8 +95,8 @@ export const INDICES: readonly IndexInfo[] = [
   { ...perp('commodity', 'WTI', 'WTI crude oil', 'xyz:CL', ['usoil', 'oil', 'petrol', 'crude']), fred: 'DCOILWTICO' },
   { ...perp('commodity', 'HEATOIL', 'Heating oil', 'xyz:HO', ['diesel', 'ulsd']), fred: 'DHOILNYH' },
   { ...perp('commodity', 'NATGAS', 'Natural gas', 'xyz:NATGAS', ['gas', 'ngas']), fred: 'DHHNGSP' },
-  perp('commodity', 'GOLD', 'Gold', 'xyz:GOLD', ['xauusd', 'xau', 'altin']),
-  perp('commodity', 'SILVER', 'Silver', 'xyz:SILVER', ['xagusd', 'xag', 'gumus']),
+  { ...perp('commodity', 'GOLD', 'Gold', 'xyz:GOLD', ['xauusd', 'xau', 'altin']), fred: 'ounce:GOLD' },
+  { ...perp('commodity', 'SILVER', 'Silver', 'xyz:SILVER', ['xagusd', 'xag', 'gumus']), fred: 'ounce:SILVER' },
   perp('commodity', 'PLATINUM', 'Platinum', 'xyz:PLATINUM', ['xptusd', 'xpt', 'platin']),
   perp('commodity', 'PALLADIUM', 'Palladium', 'xyz:PALLADIUM', ['xpdusd', 'xpd']),
   perp('commodity', 'COPPER', 'Copper', 'xyz:COPPER', ['bakir']),
@@ -163,7 +163,7 @@ export const indexHours = (id: string): MarketHours | undefined => {
   return info?.perp ? MARKET_HOURS[info.ticker] : undefined;
 };
 
-const DAILY_SOURCES: Record<string, string> = { bist: 'Borsa Istanbul', bistfund: 'Borsa Istanbul', cboe: 'Cboe', ecb: 'ECB rates' };
+const DAILY_SOURCES: Record<string, string> = { bist: 'Borsa Istanbul', bistfund: 'Borsa Istanbul', cboe: 'Cboe', ecb: 'ECB rates', ounce: 'ETF ounce price' };
 const dailySource = (i: IndexInfo) => DAILY_SOURCES[i.fred?.split(':')[0] ?? ''] ?? 'FRED';
 
 export const indexSource = (id: string) => {
@@ -194,7 +194,7 @@ export function marketDay(id: string): (t: number) => number {
 
 export function indexSymbol(i: IndexInfo): SymbolInfo {
   const etf = i.etf && `≈ ${parseSymbol(i.etf.symbol).ticker} × ${i.etf.scale}`;
-  const source = i.perp ? (i.fred ? 'live perp, FRED history' : 'live perp') : i.monthly ? 'monthly, FRED' : `daily, ${dailySource(i)}`;
+  const source = i.perp ? (i.fred ? `live perp, ${dailySource(i)} history` : 'live perp') : i.monthly ? 'monthly, FRED' : `daily, ${dailySource(i)}`;
   return {
     id: symbolId(INDEX_EXCHANGE, i.ticker),
     ticker: i.ticker,

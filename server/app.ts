@@ -22,6 +22,7 @@ import { BistDaily } from './bist.ts';
 import { BistBulletin } from './bistBulletin.ts';
 import { CboeDaily } from './cboe.ts';
 import { EcbRates } from './ecb.ts';
+import { OunceDaily } from './ounce.ts';
 import { join } from 'node:path';
 import { createIndexApi, FredRates, indexInterests, IndexPrices, streamIndex } from './indices.ts';
 import type { SessionLoader } from './alertService.ts';
@@ -64,7 +65,13 @@ export function createApp(options: AppOptions) {
   const rates = new FredRates(
     undefined,
     undefined,
-    { bist: new BistDaily(options.dataDir), bistfund: new BistBulletin(options.dataDir), cboe: new CboeDaily(), ecb: new EcbRates() },
+    {
+      bist: new BistDaily(options.dataDir),
+      bistfund: new BistBulletin(options.dataDir),
+      cboe: new CboeDaily(),
+      ecb: new EcbRates(),
+      ounce: new OunceDaily((ticker) => stocks.client?.bars(ticker, '1d', undefined, 10_000, false, undefined, false) ?? null),
+    },
     join(options.dataDir, 'rates'),
   );
   const perps = new PerpHistory();

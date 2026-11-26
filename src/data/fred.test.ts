@@ -17,7 +17,7 @@ describe('FRED feed', () => {
     expect(feed.supportsInterval('INDEX:US10Y', '1d')).toBe(true);
     expect(feed.supportsInterval('INDEX:US10Y', '1h')).toBe(false);
     await expect(feed.fetchCandles('INDEX:US10Y', '1h')).rejects.toThrow('Only daily');
-    await expect(feed.fetchCandles('INDEX:GOLD', '1d')).rejects.toThrow('No daily series');
+    await expect(feed.fetchCandles('INDEX:PLATINUM', '1d')).rejects.toThrow('No daily series');
   });
 
   it('charts VIX on daily bars alone, refusing a minute chart as it does for any daily series', async () => {

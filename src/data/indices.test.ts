@@ -65,7 +65,9 @@ describe('index symbols', () => {
     expect(indexPerp('INDEX:US10Y')).toBe('para:10Y');
     expect(indexFred('INDEX:NDX')).toBe('NASDAQ100');
     expect(indexFred('INDEX:BRENT')).toBe('DCOILBRENTEU');
-    expect(indexFred('INDEX:GOLD')).toBeNull();
+    expect(indexFred('INDEX:GOLD')).toBe('ounce:GOLD');
+    expect(searchIndices('xau')[0].name).toBe('Gold · live perp, ETF ounce price history');
+    expect(indexFred('INDEX:PLATINUM')).toBeNull();
   });
 
   it('include economic series from FRED', () => {
