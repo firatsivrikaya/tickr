@@ -572,16 +572,17 @@ function renderMarket() {
     return;
   }
   const now = Date.now();
-  const { phase, changesAt, nextOpen } = marketState(sessions, now);
+  const { phase, changesAt, nextOpen, holiday } = marketState(sessions, now);
+  const label = holiday ? 'Holiday' : MARKET_LABELS[phase];
   const until = (t: number | null) => (t === null ? '' : formatDuration(Math.max(0, t - now)));
   const detail =
     phase === 'open' ? `closes in ${until(changesAt)}` : nextOpen !== null ? `opens in ${until(nextOpen)}` : '';
-  el.className = `market ${phase}`;
-  el.querySelector('span')!.textContent = detail ? `${MARKET_LABELS[phase]} · ${detail}` : MARKET_LABELS[phase];
+  el.className = `market ${phase}${holiday ? ' holiday' : ''}`;
+  el.querySelector('span')!.textContent = detail ? `${label} · ${detail}` : label;
   el.title =
     phase === 'pre' || phase === 'post'
       ? `Extended hours trading. ${phase === 'pre' ? 'Regular session opens' : 'Extended hours end'} in ${until(changesAt)}.`
-      : `US market ${phase === 'open' ? 'open' : 'closed'}`;
+      : `US market ${phase === 'open' ? 'open' : holiday ? 'closed for a holiday' : 'closed'}`;
   const ext = marketTicker ? extendedQuote(sessions, marketTicker, now) : null;
   const extEl = el.querySelector<HTMLElement>('.ext')!;
   extEl.hidden = !ext;

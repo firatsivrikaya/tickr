@@ -28,11 +28,13 @@ describe('marketState', () => {
       phase: 'pre',
       changesAt: at('2026-11-25', '09:30'),
       nextOpen: at('2026-11-25', '09:30'),
+      holiday: false,
     });
     expect(marketState(sessions, at('2026-11-25', '12:00'))).toEqual({
       phase: 'open',
       changesAt: at('2026-11-25', '16:00'),
       nextOpen: at('2026-11-27', '09:30'),
+      holiday: false,
     });
     expect(marketState(sessions, at('2026-11-25', '17:00')).phase).toBe('post');
   });
@@ -42,7 +44,15 @@ describe('marketState', () => {
       phase: 'closed',
       changesAt: at('2026-11-27', '04:00'),
       nextOpen: at('2026-11-27', '09:30'),
+      holiday: true,
     });
+  });
+
+  it('calls only a skipped weekday a holiday', () => {
+    expect(marketState(sessions, at('2026-11-26', '22:00')).holiday).toBe(true);
+    expect(marketState(sessions, at('2026-11-25', '21:00')).holiday).toBe(false);
+    expect(marketState(sessions, at('2026-11-27', '02:00')).holiday).toBe(false);
+    expect(marketState(sessions, at('2026-11-28', '10:00')).holiday).toBe(false);
   });
 
   it('follows early closes', () => {
@@ -50,12 +60,18 @@ describe('marketState', () => {
       phase: 'post',
       changesAt: at('2026-11-27', '17:00'),
       nextOpen: at('2026-11-30', '09:30'),
+      holiday: false,
     });
     expect(marketState(sessions, at('2026-11-28', '10:00')).nextOpen).toBe(at('2026-11-30', '09:30'));
   });
 
   it('reports no next open past the end of the calendar', () => {
-    expect(marketState(sessions, at('2026-12-01', '21:00'))).toEqual({ phase: 'closed', changesAt: null, nextOpen: null });
+    expect(marketState(sessions, at('2026-12-01', '21:00'))).toEqual({
+      phase: 'closed',
+      changesAt: null,
+      nextOpen: null,
+      holiday: false,
+    });
   });
 });
 

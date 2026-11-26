@@ -1,3 +1,4 @@
+import { newYorkDay } from './sessions';
 import type { Ticker, TradingSession } from './types';
 
 export type MarketPhase = 'pre' | 'open' | 'post' | 'closed';
@@ -7,21 +8,33 @@ export interface MarketState {
   // When the current phase ends, and the regular open of the next session (null if the calendar runs out).
   changesAt: number | null;
   nextOpen: number | null;
+  holiday: boolean;
+}
+
+function skippedWeekday(sessions: TradingSession[], now: number) {
+  const today = newYorkDay(now);
+  const weekday = (today + 4) % 7;
+  return weekday !== 0 && weekday !== 6 && !sessions.some((s) => newYorkDay(s.close) === today);
 }
 
 export function marketState(sessions: TradingSession[], now: number): MarketState {
   const next = sessions.find((s) => s.postClose > now);
   if (!next || now < next.preOpen) {
-    return { phase: 'closed', changesAt: next?.preOpen ?? null, nextOpen: next?.open ?? null };
+    return {
+      phase: 'closed',
+      changesAt: next?.preOpen ?? null,
+      nextOpen: next?.open ?? null,
+      holiday: !!next && skippedWeekday(sessions, now),
+    };
   }
   if (now < next.open) {
-    return { phase: 'pre', changesAt: next.open, nextOpen: next.open };
+    return { phase: 'pre', changesAt: next.open, nextOpen: next.open, holiday: false };
   }
   const following = sessions.find((s) => s.preOpen > next.preOpen)?.open ?? null;
   if (now < next.close) {
-    return { phase: 'open', changesAt: next.close, nextOpen: following };
+    return { phase: 'open', changesAt: next.close, nextOpen: following, holiday: false };
   }
-  return { phase: 'post', changesAt: next.postClose, nextOpen: following };
+  return { phase: 'post', changesAt: next.postClose, nextOpen: following, holiday: false };
 }
 
 export interface ExtendedQuote {
