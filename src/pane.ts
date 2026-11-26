@@ -11,7 +11,7 @@ import { intervalLabel, intervalMs, intervalUnit, NEW_YORK_CALENDAR, periodStart
 import { mergeIntrabar, parseSeries } from './indicators/intrabars';
 import { resolvePineSymbol } from './data/pineSymbol';
 import { isIntraday } from './data/regularHours';
-import { extendedQuote, type ExtendedQuote } from './data/marketHours';
+import { extendedQuote, marketState, type ExtendedQuote } from './data/marketHours';
 import {
   FeedError,
   feedErrorKind,
@@ -669,6 +669,7 @@ export class Pane {
     this.backfilling = false;
     this.showError(null);
     this.sessions = null;
+    this.renderMarketNote();
     this.chart.setSessions(null);
     this.chart.setExtendedHours(null);
     this.setStatus('connecting');
@@ -990,6 +991,11 @@ export class Pane {
     this.chart.setTimeZone(this.zone);
   }
 
+  renderMarketNote() {
+    const holiday = !!this.sessions && marketState(this.sessions, Date.now()).holiday;
+    this.chart.setMarketNote(holiday ? 'Holiday' : null);
+  }
+
   private async loadSessions(token: number) {
     const { feed } = this.host;
     const first = this.chart.firstCandle();
@@ -1001,6 +1007,7 @@ export class Pane {
       return;
     }
     this.sessions = sessions;
+    this.renderMarketNote();
     this.chart.setSessions(this.settings.showExtendedHours ? sessions : null);
     this.chart.setExtendedHours(this.extendedHoursApplies ? this.settings.showExtendedHours : null);
     this.watchExtended(sessions);

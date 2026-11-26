@@ -598,7 +598,13 @@ function renderMarket() {
     ext.label === 'Pre-market' ? 'previous' : 'regular'
   } close${ext.delayed ? '. IEX had no trade, so this is the full market 15 minutes ago' : ''}`;
 }
-setInterval(renderMarket, 30_000);
+setInterval(() => {
+  renderMarket();
+  for (const p of grid.panes) {
+    p.renderMarketNote();
+  }
+  watchlist.renderHoliday();
+}, 30_000);
 
 function renderUndo() {
   $<HTMLButtonElement>('#undo').disabled = !active().canUndo;

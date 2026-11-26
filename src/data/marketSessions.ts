@@ -119,6 +119,11 @@ export function usStocksTrade(t: number) {
   return trades(day) && !usStockHolidays(new Date(t).getUTCFullYear()).has(day);
 }
 
+export function usStockHoliday(now: number) {
+  const day = newYorkDay(now);
+  return trades(day) && usStockHolidays(new Date(day * DAY).getUTCFullYear()).has(day);
+}
+
 export const FUTURES_HOURS: MarketHours = { open: 18 * 60, close: 17 * 60, holidays: usFuturesHolidays };
 export const FOREX_HOURS: MarketHours = { open: 17 * 60, close: 17 * 60, holidays: forexHolidays };
 export const BRENT_HOURS: MarketHours = { open: 20 * 60, close: 18 * 60, holidays: usFuturesHolidays };

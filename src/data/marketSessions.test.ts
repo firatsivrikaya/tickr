@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FOREX_HOURS, FUTURES_HOURS, marketSessions, sessionDay, usStocksTrade } from './marketSessions';
+import { FOREX_HOURS, FUTURES_HOURS, marketSessions, sessionDay, usStockHoliday, usStocksTrade } from './marketSessions';
 import { newYorkTime } from './sessions';
 
 const day = (date: string) => Date.UTC(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10)) / 86_400_000;
@@ -82,5 +82,14 @@ describe('usStocksTrade', () => {
     expect(trades('1998-01-19')).toBe(false);
     expect(trades('2021-06-18')).toBe(true);
     expect(trades('2022-06-20')).toBe(false);
+  });
+});
+
+describe('usStockHoliday', () => {
+  it('is a New York weekday the exchanges skip', () => {
+    expect(usStockHoliday(newYorkTime('2026-11-26', '12:00'))).toBe(true);
+    expect(usStockHoliday(newYorkTime('2026-11-26', '23:00'))).toBe(true);
+    expect(usStockHoliday(newYorkTime('2026-11-27', '12:00'))).toBe(false);
+    expect(usStockHoliday(newYorkTime('2026-11-28', '12:00'))).toBe(false);
   });
 });

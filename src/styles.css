@@ -3209,6 +3209,10 @@ body.resizing-sidebar {
   background: #2962ff;
 }
 
+.wl-list .ext-dot.holiday {
+  background: var(--muted);
+}
+
 .wl-list .ext-dot.overnight {
   background: #7e57c2;
 }

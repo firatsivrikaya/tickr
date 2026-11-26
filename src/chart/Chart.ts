@@ -339,6 +339,7 @@ export class Chart {
   private context: ComputeContext = { intervalMs: 3_600_000, sessionOf: utcDay };
   private instances: IndicatorInstance[] = [];
   private title = '';
+  private marketNote: string | null = null;
   private precision = 2;
   private chartType: ChartType = 'candles';
   private theme: Theme = darkTheme;
@@ -825,6 +826,13 @@ export class Chart {
         'up and down zoom.',
     );
     this.invalidate();
+  }
+
+  setMarketNote(note: string | null) {
+    if (note !== this.marketNote) {
+      this.marketNote = note;
+      this.invalidate();
+    }
   }
 
   private release(a: ActiveIndicator) {
@@ -3345,11 +3353,12 @@ export class Chart {
     const sign = diff >= 0 ? '+' : '';
     const pct = `${sign}${((diff / base) * 100).toFixed(2)}%`;
     const change = `${sign}${formatPrice(diff, this.precision)} (${pct.slice(sign.length)})`;
+    const title = [{ text: this.title, color: theme.text }, ...(this.marketNote ? [muted(this.marketNote)] : [])];
     const header: LegendText[] =
       this.plotW < COMPACT_LEGEND_WIDTH
-        ? [{ text: this.title, color: theme.text }, value(formatPrice(c.close, this.precision)), value(pct)]
+        ? [...title, value(formatPrice(c.close, this.precision)), value(pct)]
         : [
-            { text: this.title, color: theme.text },
+            ...title,
             ...(['O', 'H', 'L', 'C'] as const).flatMap((k, i) => [muted(k), value(formatPrice([c.open, c.high, c.low, c.close][i], this.precision))]),
             value(change),
             ...(c.volume ? [muted('Vol'), { text: formatVolume(c.volume), color: theme.text }] : []),

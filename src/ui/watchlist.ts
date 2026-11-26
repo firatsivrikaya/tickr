@@ -1,6 +1,7 @@
 import { newId } from '../chart/drawings';
 import { formatPrice, pricePrecision } from '../chart/format';
 import { indexInfo, indexNote, type IndexInfo } from '../data/indices';
+import { usStockHoliday } from '../data/marketSessions';
 import { isPerpetual, pairOf, parseSymbol } from '../data/symbols';
 import type { FundamentalSummary } from '../../shared/fundamentals';
 import type { DataFeed, MarketExtras, Ticker } from '../data/types';
@@ -738,6 +739,7 @@ export class Watchlist {
       yld: el.querySelector('.fund.yld')!,
     };
     section.rows.set(symbol, row);
+    this.paintDot(row, symbol);
     const known = this.tickers.get(symbol);
     const saved = known ? undefined : this.saved.get(symbol);
     if (known || saved) {
@@ -892,6 +894,28 @@ export class Watchlist {
     row.yld.textContent = s.dividendPerShare ? `${((s.dividendPerShare / price) * 100).toFixed(2)}%` : '—';
   }
 
+  renderHoliday() {
+    for (const section of this.sections.values()) {
+      for (const [symbol, row] of section.rows) {
+        this.paintDot(row, symbol);
+      }
+    }
+  }
+
+  private paintDot(row: Row, symbol: string) {
+    const t = row.ticker;
+    const holiday = !t?.extended && parseSymbol(symbol).market === 'us' && usStockHoliday(Date.now());
+    row.dot.hidden = !t?.extended && !holiday;
+    row.price.removeAttribute('title');
+    if (t?.extended) {
+      row.dot.className = `ext-dot ${t.extended}`;
+      row.price.title = row.dot.title = `${EXTENDED_LABELS[t.extended]} price${t.delayed ? ', 15 minutes delayed' : ''}`;
+    } else if (holiday) {
+      row.dot.className = 'ext-dot holiday';
+      row.dot.title = 'US market closed for a holiday';
+    }
+  }
+
   private paint(row: Row, t: Ticker, flash: boolean) {
     const before = row.ticker?.price;
     row.ticker = t;
@@ -900,13 +924,7 @@ export class Watchlist {
     const dir = t.change >= 0 ? 'up' : 'down';
     const value = formatPrice(t.price, prec);
     row.price.textContent = value;
-    row.dot.hidden = !t.extended;
-    if (t.extended) {
-      row.dot.className = `ext-dot ${t.extended}`;
-      row.price.title = row.dot.title = `${EXTENDED_LABELS[t.extended]} price${t.delayed ? ', 15 minutes delayed' : ''}`;
-    } else {
-      row.price.removeAttribute('title');
-    }
+    this.paintDot(row, t.symbol);
     row.change.textContent = `${t.change >= 0 ? '+' : ''}${formatPrice(t.change, prec)}`;
     row.pct.textContent = `${t.changePct >= 0 ? '+' : ''}${t.changePct.toFixed(2)}%`;
     row.change.className = `chg ${dir}`;
