@@ -669,6 +669,23 @@ alertcondition(ta.crossover(r, 70), "Overbought", "RSI crossed 70")
     expect(r.series[4].values.every((v) => v === 0 || v === 1)).toBe(true);
   });
 
+  it('shades a gradient fill from one price and colour to another on every bar, an end without a colour fading out', () => {
+    const def = script(`${V6}a = plot(close)
+b = plot(open)
+fill(a, b, close, open, close > 3 ? color.new(color.lime, 50) : color.red, color(na))
+fill(a, b, 70, 30, color(na), color(na))
+`).def('g');
+    expect(def.fills).toEqual([
+      { a: 0, b: 1, color: '#2962ff', gradient: [2, 3] },
+      { a: 0, b: 1, color: '#2962ff', gradient: [4, 5] },
+    ]);
+    const r = run(def, closes([2, 5]));
+    expect(r.series[2].values).toEqual([2, 5]);
+    expect(r.series[2].colors).toEqual(['#f23645', '#00e67680']);
+    expect(r.series[3].colors).toEqual(['#f2364500', '#00e67600']);
+    expect(r.series[4].values).toEqual(NaN2);
+  });
+
   it('colours bars and backgrounds bar by bar, v4 backgrounds 90% transparent by default', () => {
     const v5 = script(`${V5}barcolor(close > 2 ? #00ff00 : na)\nbgcolor(#ff0000)\nplot(close)`).def('p');
     expect([v5.barColors, v5.backgrounds]).toEqual([0, [1]]);

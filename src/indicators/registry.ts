@@ -49,6 +49,8 @@ export interface Fill {
   colorBelow?: string;
   // A hidden series whose per-bar colours paint the fill bar by bar; a bar without one isn't filled.
   colors?: number;
+  // Two hidden series, each a price and a colour per bar: the fill shades from the first to the second.
+  gradient?: [number, number];
 }
 
 export interface BarMarker {

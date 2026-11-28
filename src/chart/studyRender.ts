@@ -10,6 +10,7 @@ import {
 import type { VolumeProfile } from '../indicators/profile';
 import type { RunnerSeries, StudyRunner } from '../indicators/runner';
 import type { WorkerRunner } from '../indicators/workerRunner';
+import { gradient } from '../pine/values';
 import { inkOn, withAlpha } from './drawings';
 import { FONT } from './fonts';
 import type { PriceScale, TimeScale } from './scales';
@@ -43,7 +44,9 @@ export function drawStudy(v: StudyView, active: Study, scale: PriceScale) {
     if (active.inst.styles?.[f.a]?.hidden || active.inst.styles?.[f.b]?.hidden) {
       continue;
     }
-    if (f.colors === undefined) {
+    if (f.gradient) {
+      drawGradientFill(v, series[f.a], series[f.b], series[f.gradient[0]], series[f.gradient[1]], scale);
+    } else if (f.colors === undefined) {
       drawFill(v, series[f.a], series[f.b], f, scale);
     } else {
       drawColoredFill(v, series[f.a], series[f.b], series[f.colors]?.colors, scale);
@@ -355,6 +358,84 @@ function drawColoredFill(
   for (const [color, path] of paths) {
     ctx.fillStyle = color;
     ctx.fill(path);
+  }
+}
+
+const GRADIENT_STEPS = 16;
+
+interface Shade {
+  from: string;
+  to: string;
+  clip: Path2D;
+  steps: Path2D[];
+}
+
+// A gradient that follows two moving lines has no canvas equivalent, so it is drawn as steps between them, clipped to
+// the fill: one set of paths per pair of colours, whatever the number of bars.
+function drawGradientFill(
+  v: StudyView,
+  a: RunnerSeries,
+  b: RunnerSeries,
+  top: RunnerSeries | undefined,
+  bottom: RunnerSeries | undefined,
+  scale: PriceScale,
+) {
+  if (!top?.colors || !bottom?.colors) {
+    return;
+  }
+  const { ctx, time } = v;
+  const off = a.offset ?? 0;
+  const [from, to] = seriesRange(v, off);
+  const shades = new Map<string, Shade>();
+  const clips = new Map<Path2D, Shade>();
+  const [av, bv, tv, lv, tc, lc] = [a.values, b.values, top.values, bottom.values, top.colors, bottom.colors];
+  const beyond = ctx.canvas.height;
+  eachRun(
+    from,
+    to,
+    (i) => {
+      const [upper, lower] = [tc[i + 1], lc[i + 1]];
+      if (!upper || !lower || !spans(av, bv, i) || !spans(tv, lv, i)) {
+        return null;
+      }
+      const key = `${upper}${lower}`;
+      let shade = shades.get(key);
+      if (!shade) {
+        shade = { from: upper, to: lower, clip: new Path2D(), steps: Array.from({ length: GRADIENT_STEPS }, () => new Path2D()) };
+        shades.set(key, shade);
+        clips.set(shade.clip, shade);
+      }
+      return shade.clip;
+    },
+    (clip, start, end) => {
+      band(time, clip, av, bv, start, end, off, scale);
+      const { steps } = clips.get(clip)!;
+      for (let k = 0; k < GRADIENT_STEPS; k++) {
+        // The first and last steps run on past their line, as a canvas gradient holds its end colours.
+        const edge = (i: number, at: number) => {
+          const y0 = scale.y(tv[i]);
+          const y1 = scale.y(lv[i]);
+          const reach = at === 0 || at === GRADIENT_STEPS ? Math.sign(y1 - y0 || 1) * (at === 0 ? -beyond : beyond) : 0;
+          return y0 + ((y1 - y0) * at) / GRADIENT_STEPS + reach;
+        };
+        steps[k].moveTo(time.x(start + off), edge(start, k));
+        for (let i = start + 1; i <= end; i++) {
+          steps[k].lineTo(time.x(i + off), edge(i, k));
+        }
+        for (let i = end; i >= start; i--) {
+          steps[k].lineTo(time.x(i + off), edge(i, k + 1));
+        }
+      }
+    },
+  );
+  for (const shade of shades.values()) {
+    ctx.save();
+    ctx.clip(shade.clip);
+    for (let k = 0; k < GRADIENT_STEPS; k++) {
+      ctx.fillStyle = gradient(k + 0.5, 0, GRADIENT_STEPS, shade.from, shade.to) as string;
+      ctx.fill(shade.steps[k]);
+    }
+    ctx.restore();
   }
 }
 

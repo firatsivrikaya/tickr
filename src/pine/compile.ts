@@ -2380,9 +2380,11 @@ class Compiler {
     const { fns, exprs } = this.bind('fill', gradient ? GRADIENT_FILL_PARAMS : FILL_PARAMS, e, scope);
     const [ha, hb] = [fns[0], fns[1]].map((fn) => (fn ? this.handles.get(fn) : undefined) ?? fail('fill() needs two plots or two hlines', e.pos));
     const [a, b] = [ha, hb].map((h) => (h.kind === 'plot' ? h.index : this.levelSeries(h)));
-    const colorAt = gradient ? 4 : 2;
-    const hidden = this.hidden(fns[gradient ? 7 : 6]);
-    const colorFn = fns[colorAt];
+    if (gradient) {
+      return this.gradientFill(a, b, fns);
+    }
+    const hidden = this.hidden(fns[6]);
+    const colorFn = fns[2];
     let color: unknown;
     let colorBelow: unknown;
     let perBar: Fn | null = null;
@@ -2391,21 +2393,16 @@ class Compiler {
     } else if (this.isConst(colorFn)) {
       color = this.consts.get(colorFn);
     } else {
-      const split = gradient ? null : this.splitFill(exprs[colorAt]!, ha, hb, scope);
+      const split = this.splitFill(exprs[2]!, ha, hb, scope);
       if (split) {
         [color, colorBelow] = split;
       } else {
-        color = this.colorHint(exprs[colorAt], scope) ?? DEFAULT_COLOR;
-        if (!gradient) {
-          perBar = colorFn;
-        }
+        color = this.colorHint(exprs[2], scope) ?? DEFAULT_COLOR;
+        perBar = colorFn;
       }
     }
-    if (gradient) {
-      this.warn('Gradient fills are drawn in a single colour', e.pos);
-    }
     // v4 fills were 90% transparent unless told otherwise; v5 dropped `transp` and uses the colour as given.
-    const transp = gradient ? undefined : (this.constNumber(fns[7]) ?? (this.version < 5 && colorFn !== null ? 90 : undefined));
+    const transp = this.constNumber(fns[7]) ?? (this.version < 5 && colorFn !== null ? 90 : undefined);
     if (transp !== undefined) {
       color = withTransparency(color, transp);
       if (colorBelow !== undefined) {
@@ -2424,6 +2421,35 @@ class Compiler {
       this.program.fills.push(fill);
     }
     return this.applies(paint ? [fns[0]!, fns[1]!, paint] : [fns[0]!, fns[1]!], () => NA);
+  }
+
+  // A gradient fill shades from one price and colour to another on every bar; two hidden series carry the ends. An
+  // end without a colour fades the other end out, as on TradingView.
+  private gradientFill(a: number, b: number, fns: (Fn | null)[]): Fn {
+    const plots = [fns[0]!, fns[1]!];
+    const ends = [fns[2], fns[3], fns[4], fns[5]];
+    if (this.hidden(fns[7]) || ends.some((fn) => fn === null)) {
+      return this.applies(plots, () => NA);
+    }
+    const from = this.program.series.length;
+    for (const end of ['top', 'bottom']) {
+      this.program.series.push({ label: this.nextTitle(`Fill ${end}`), color: DEFAULT_COLOR, hidden: true });
+    }
+    this.program.dynamicColors = true;
+    this.program.fills.push({ a, b, color: DEFAULT_COLOR, gradient: [from, from + 1] });
+    const { rt } = this;
+    const clear = (c: string) => withTransparency(c, 100) as string;
+    const paint = this.applies(ends as Fn[], (top, bottom, topColor, bottomColor) => {
+      const [upper, lower] = [topColor, bottomColor].map((c) => (parseColor(c) ? (c as string) : undefined));
+      if (upper ?? lower) {
+        rt.values[from] = num(top);
+        rt.values[from + 1] = num(bottom);
+        rt.colors[from] = upper ?? clear(lower!);
+        rt.colors[from + 1] = lower ?? clear(upper!);
+      }
+      return NA;
+    });
+    return this.applies([...plots, paint], () => NA);
   }
 
   // barcolor() recolours the price bars and bgcolor() shades the pane, bar by bar, through hidden colour series.
