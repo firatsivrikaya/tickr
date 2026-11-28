@@ -192,6 +192,60 @@ def zeiierman_kalman(c, n=20, r1=500.0, r2=5000.0):
     return est, smooth + spread, smooth - spread
 
 
+# Zeiierman's SuperTrend Cluster (tradingview.com/script/r8j7m88J), bundled as
+# src/pine/bundled/supertrend-cluster.pine, as a plain loop of its defaults: five SuperTrends on smoothed hlc3 vote by
+# weight, and the line is the weighted mean of the members on the side last confirmed. Kept as published: a member
+# counts as bullish from the first bar, so the line is na until every bullish member's smoothing has warmed up.
+def zeiierman_cluster(h, l, c, thr=0.6, base=2, cloud=8):
+    src = (h + l + c) / 3
+    tr = tr_pine(h, l, c)
+    members = [
+        (ema(src, 3), 7, 1.5, 1.0),
+        (ema(src, 5), 10, 2.0, 1.0),
+        (sma(src, 8), 14, 2.5, 1.2),
+        (wma(src, 13), 21, 3.0, 1.4),
+        (wma(2 * wma(src, 10) - wma(src, 21), 4), 34, 4.0, 1.6),
+    ]
+    n = len(c)
+    lines, dirs = [], []
+    for s, atr_n, factor, _ in members:
+        atr = rma(tr, atr_n)
+        ub, lb, d, st = np.full(n, nan), np.full(n, nan), np.ones(n), np.full(n, nan)
+        for i in range(n):
+            ub0, lb0 = s[i] + factor * atr[i], s[i] - factor * atr[i]
+            if i == 0 or math.isnan(ub[i - 1]):
+                ub[i] = ub0
+            else:
+                ub[i] = ub0 if ub0 < ub[i - 1] or s[i - 1] > ub[i - 1] else ub[i - 1]
+            if i == 0 or math.isnan(lb[i - 1]):
+                lb[i] = lb0
+            else:
+                lb[i] = lb0 if lb0 > lb[i - 1] or s[i - 1] < lb[i - 1] else lb[i - 1]
+            if i > 0:
+                d[i] = 1 if d[i - 1] == -1 and s[i] > ub[i - 1] else -1 if d[i - 1] == 1 and s[i] < lb[i - 1] else d[i - 1]
+            st[i] = lb[i] if d[i] == 1 else ub[i]
+        lines.append(st)
+        dirs.append(d)
+    weights = np.array([m[3] for m in members])
+    up, down, active = np.full(n, nan), np.full(n, nan), np.full(n, nan)
+    last = 0
+    for i in range(n):
+        side = np.array([d[i] for d in dirs])
+        st = np.array([x[i] for x in lines])
+        bull, bear = weights[side > 0].sum(), weights[side < 0].sum()
+        ok_bull = bull / weights.sum() >= thr and side[base] > 0
+        ok_bear = bear / weights.sum() >= thr and side[base] < 0
+        if ok_bull and not ok_bear:
+            last = 1
+        elif ok_bear and not ok_bull:
+            last = -1
+        if last > 0 and bull > 0:
+            up[i] = active[i] = np.dot(st[side > 0], weights[side > 0]) / bull
+        elif last < 0 and bear > 0:
+            down[i] = active[i] = np.dot(st[side < 0], weights[side < 0]) / bear
+    return up, down, active, sma(src, cloud)
+
+
 # KivancOzbilgic's Trend Magic (tradingview.com/script/kRIjThLZ), bundled as src/pine/bundled/trend-magic.pine, as
 # a plain loop with Pine's na rules: true range is na on the first bar, a comparison with na is false, and nz() reads a
 # missing previous value as 0, so the line sits at 0 until CCI has 20 bars.
@@ -627,6 +681,7 @@ def references(name, interval_ms, t, o, h, l, c, v, bv):
         'script:impulsemacd': ('Python Impulse MACD (Wilder RMA, Pine EMA)', list(impulse_macd(h, l, c))),
         'script:coraltrend': ('Python loop of LazyBear Coral Trend', [coral_trend(c)]),
         'script:kalmantrend': ('Python loop of Zeiierman Adaptive Kalman Trend Filter', list(zeiierman_kalman(c))),
+        'script:supertrendcluster': ('Python loop of Zeiierman SuperTrend Cluster', [None, *zeiierman_cluster(h, l, c), None, None, None]),
         'dmi': ('TA-Lib ADX/+DI/-DI', [talib.ADX(h, l, c, 14), talib.PLUS_DI(h, l, c, 14), talib.MINUS_DI(h, l, c, 14)]),
         'aroon': ('TA-Lib AROON', [aroon_up, aroon_down]),
         'vortex': ('Python Vortex', [vi_plus, vi_minus]),

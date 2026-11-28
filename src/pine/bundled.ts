@@ -34,6 +34,7 @@ import stochRsiStrategy from './bundled/stoch-rsi-strategy.pine?raw';
 import sslChannel from './bundled/ssl-channel.pine?raw';
 import sslHybrid from './bundled/ssl-hybrid.pine?raw';
 import supertrendAi from './bundled/supertrend-ai.pine?raw';
+import supertrendCluster from './bundled/supertrend-cluster.pine?raw';
 import supertrendStrategy from './bundled/supertrend-strategy.pine?raw';
 import supertrend from './bundled/supertrend.pine?raw';
 import supertrendEverget from './bundled/supertrend-everget.pine?raw';
@@ -356,6 +357,14 @@ export const BUNDLED_SCRIPTS: BundledScript[] = [
     about: 'SuperTrend whose factor is chosen by k-means clustering of how a range of factors performed.',
     group: 'Trend & bands',
     source: supertrendAi,
+  },
+  {
+    id: 'supertrendcluster',
+    name: 'SuperTrend Cluster',
+    author: 'Zeiierman',
+    about: 'Five SuperTrends of different speeds vote by weight; the line and candle colour follow the side that wins.',
+    group: 'Trend & bands',
+    source: supertrendCluster,
   },
   {
     id: 'predictiveranges',
