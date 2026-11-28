@@ -20,6 +20,7 @@ import liquidityLevels from './bundled/liquidity-levels.pine?raw';
 import liquiditySwings from './bundled/liquidity-swings.pine?raw';
 import mamaFama from './bundled/mama-fama.pine?raw';
 import mavilimw from './bundled/mavilimw.pine?raw';
+import mtfFairValueGap from './bundled/mtf-fair-value-gap.pine?raw';
 import nadarayaWatson from './bundled/nadaraya-watson.pine?raw';
 import orderBreakerBlocks from './bundled/order-breaker-blocks.pine?raw';
 import ott from './bundled/ott.pine?raw';
@@ -312,6 +313,15 @@ export const BUNDLED_SCRIPTS: BundledScript[] = [
     about: 'Fibonacci levels of the latest swing with its volume profile, and a projected path to the next targets.',
     group: 'Levels & signals',
     source: fibonacciProjection,
+  },
+  {
+    id: 'mtffairvaluegap',
+    name: 'Multitimeframe Fair Value Gap – FVG',
+    legend: 'MTF FVG',
+    author: 'Zeiierman',
+    about: 'Fair value gaps from the chart\'s or a longer timeframe, each split by buying and selling volume, with a trend line that follows them.',
+    group: 'Levels & signals',
+    source: mtfFairValueGap,
   },
   {
     id: 'smc',
