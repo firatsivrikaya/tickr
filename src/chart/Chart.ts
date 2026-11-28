@@ -3216,8 +3216,10 @@ export class Chart {
 
     const scale = this.paneAt(h.y);
     const prec = scale === this.main ? this.precision : pricePrecision(Math.max(Math.abs(scale.min), Math.abs(scale.max)));
-    const text = scale === this.main ? this.mainLabel(scale.price(h.y)) : formatPrice(scale.price(h.y), prec);
-    this.axisTag(text, h.y, theme.labelBg, theme.labelText);
+    if (!this.subs.some((s) => s.scale === scale && s.ind.inst.hidden)) {
+      const text = scale === this.main ? this.mainLabel(scale.price(h.y)) : formatPrice(scale.price(h.y), prec);
+      this.axisTag(text, h.y, theme.labelBg, theme.labelText);
+    }
 
     const { text: timeText, w } = this.crosshairTimeTag()!;
     const left = Math.max(0, Math.min(this.plotW - w, x - w / 2));

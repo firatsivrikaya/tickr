@@ -83,6 +83,23 @@ describe('Chart', () => {
     expect(chart.mainTicks().ticks.every((p: number) => p >= 0)).toBe(true);
   });
 
+  it('shows no price beside the crosshair over a hidden indicator’s folded pane', () => {
+    const chart = chartOn();
+    chart.setIndicators([
+      { uid: 'shown', id: 'rsi', params: {} },
+      { uid: 'folded', id: 'rsi', params: {}, hidden: true },
+    ]);
+    chart.setData(bars(300), context());
+    flushFrames();
+    const tags = vi.spyOn(chart, 'axisTag');
+    for (const sub of chart.subs) {
+      tags.mockClear();
+      chart.hover = { x: 10, y: sub.scale.top + sub.scale.height / 2 };
+      chart.drawCrosshair();
+      expect(tags.mock.calls.length).toBe(sub.ind.inst.hidden ? 0 : 1);
+    }
+  });
+
   it('keeps a fixed box that suits the prices', () => {
     const chart = chartOn();
     chart.setChartType('renko');
