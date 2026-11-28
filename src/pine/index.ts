@@ -1,13 +1,13 @@
 import type { Candle } from '../data/types.ts';
 import type { ComputeContext, IndicatorDef, Input, Params, ScriptDrawings, Study, StudyBar, Texts } from '../indicators/registry.ts';
-import { build, type InputSpec, type Program } from './compile.ts';
+import { build, type Given, type InputSpec, type Program, type ShapeSpec } from './compile.ts';
 import { PineSyntaxError } from './lexer.ts';
 import { detectLicence } from './licence.ts';
 import { link, splitBundle } from './link.ts';
 import { parse } from './parser.ts';
 import { Frame, PineRuntimeError, Runtime, SOURCE_NAMES } from './runtime.ts';
 import { bucketEnd, bucketOf, parseTimeframe, type Timeframe } from './timeframes.ts';
-import { NA, PALETTE } from './values.ts';
+import { NA, PALETTE, parseColor, rgba } from './values.ts';
 import { Broker, type StrategyConfig } from './broker.ts';
 import { symbolSeries } from '../indicators/intrabars.ts';
 import { timeframePeriod } from './lib.ts';
@@ -19,8 +19,8 @@ export interface PineError {
 }
 
 // How `def()` keeps each input in tickr's numeric params: int and float as is, bool as 0 or 1, source and any input
-// with options as an index (sources in SOURCE_NAMES order). A string input without options lives in the instance's
-// texts instead; a color input isn't editable and always uses its default.
+// with options as an index (sources in SOURCE_NAMES order), a colour as the number 0xRRGGBBAA, or -1 for none. A
+// string input without options lives in the instance's texts instead.
 export interface ScriptInput {
   key: string;
   label: string;
@@ -30,6 +30,9 @@ export interface ScriptInput {
   max?: number;
   step?: number;
   options?: (string | number)[];
+  group?: string;
+  inline?: string;
+  tooltip?: string;
 }
 
 export interface CompiledScript {
@@ -88,10 +91,27 @@ export function compile(source: string): { ok: true; script: CompiledScript } | 
 
 const LEGEND_VALUES = 4;
 
-const editable = (i: InputSpec) => i.options !== undefined || i.type !== 'color';
+const NO_COLOR = -1;
+
+function colorNumber(c: unknown) {
+  const p = parseColor(c);
+  return p ? p[0] * 0x1000000 + (p[1] << 16) + (p[2] << 8) + p[3] : NO_COLOR;
+}
+
+const numberColor = (n: number) => (n < 0 ? NA : rgba(Math.floor(n / 0x1000000) & 255, (n >> 16) & 255, (n >> 8) & 255, n & 255));
 
 function numericInput(i: InputSpec): Input {
-  return { ...inputFor(i), legacyKey: i.legacyKey };
+  const input: Input = { ...inputFor(i), legacyKey: i.legacyKey };
+  if (i.group) {
+    input.group = i.group;
+  }
+  if (i.inline) {
+    input.inline = i.inline;
+  }
+  if (i.tooltip) {
+    input.tooltip = i.tooltip;
+  }
+  return input;
 }
 
 function inputFor(i: InputSpec): Input {
@@ -105,6 +125,9 @@ function inputFor(i: InputSpec): Input {
   }
   if (i.type === 'string') {
     return { key: i.key, label: i.label, value: 0, text: String(i.default) };
+  }
+  if (i.type === 'color') {
+    return { key: i.key, label: i.label, value: colorNumber(i.default), color: true };
   }
   if (i.type === 'source') {
     const value = Math.max(0, SOURCE_NAMES.indexOf(i.default as never));
@@ -129,7 +152,7 @@ function inputValue(i: InputSpec, p: Params, texts?: Texts): unknown {
     return texts?.[i.key] ?? texts?.[i.legacyKey] ?? i.default;
   }
   const raw = p[i.key] ?? p[i.legacyKey];
-  if (!editable(i) || raw === undefined || Number.isNaN(raw)) {
+  if (raw === undefined || Number.isNaN(raw)) {
     return i.default;
   }
   const pick = <T>(list: readonly T[]) => list[Math.min(list.length - 1, Math.max(0, Math.round(raw)))];
@@ -142,44 +165,75 @@ function inputValue(i: InputSpec, p: Params, texts?: Texts): unknown {
   if (i.type === 'source') {
     return pick(SOURCE_NAMES);
   }
+  if (i.type === 'color') {
+    return numberColor(Math.round(raw));
+  }
   return i.type === 'int' ? Math.round(raw) : raw;
 }
 
-// A plot offset like `offset = -rightBars` is fixed once the inputs are. It is worked out by running the script once,
-// on the compile-time runtime, with those inputs and a bar of na; an offset it can't work out counts as none.
-function seriesFor(program: Program, runtime: Runtime) {
-  if (program.offsets.size === 0) {
-    return program.series.map((s) => ({ ...s }));
-  }
-  return (p: Params) => {
-    runtime.setup(
-      program.inputs.map((i) => inputValue(i, p)),
-      program.series.length,
-      program.history,
-    );
-    const frame = new Frame(program.layout);
-    try {
-      runtime.begin({ time: 0, open: NaN, high: NaN, low: NaN, close: NaN, volume: NaN }, false);
-      frame.enter(runtime);
-      program.run(frame);
-      runtime.end();
-    } catch {}
-    return program.series.map((s, k) => {
-      const offset = program.offsets.get(k);
-      if (!offset) {
-        return { ...s };
-      }
-      let v = NaN;
+interface Built {
+  program: Program;
+  runtime: Runtime;
+}
+
+// A colour input is a constant of the build it is given to, so plots and fills keep fixed styles. Settings that
+// change one get a build of their own to read those styles from; the last is kept, as a chart asks again and again.
+function builder(script: ReturnType<typeof parse>, base: Built) {
+  const colors = base.program.inputs.filter((i) => i.type === 'color' && !i.options);
+  const defaults = colors.map((i) => colorNumber(i.default));
+  let last: { key: string; built: Built } | null = null;
+  return (p: Params): Built => {
+    if (colors.every((i, k) => (p[i.key] ?? defaults[k]) === defaults[k])) {
+      return base;
+    }
+    const key = colors.map((i) => p[i.key]).join();
+    if (last?.key !== key) {
+      const runtime = new Runtime(STATIC_CTX);
       try {
-        v = Math.trunc(Number(offset(frame)));
-      } catch {}
-      return Number.isFinite(v) && v !== 0 ? { ...s, offset: v } : { ...s };
-    });
+        last = { key, built: { runtime, program: build(script, runtime, { inputs: base.program.inputs.map((i) => inputValue(i, p)) }) } };
+      } catch {
+        last = { key, built: base };
+      }
+    }
+    return last.built;
   };
+}
+
+// A plot offset like `offset = -rightBars` is fixed once the inputs are. It is worked out by running the script once,
+// on the build's own runtime, with those inputs and a bar of na; an offset it can't work out counts as none.
+function seriesAt({ program, runtime }: Built, p: Params) {
+  if (program.offsets.size === 0) {
+    return program.series;
+  }
+  runtime.setup(
+    program.inputs.map((i) => inputValue(i, p)),
+    program.series.length,
+    program.history,
+  );
+  const frame = new Frame(program.layout);
+  try {
+    runtime.begin({ time: 0, open: NaN, high: NaN, low: NaN, close: NaN, volume: NaN }, false);
+    frame.enter(runtime);
+    program.run(frame);
+    runtime.end();
+  } catch {}
+  return program.series.map((s, k) => {
+    const offset = program.offsets.get(k);
+    if (!offset) {
+      return s;
+    }
+    let v = NaN;
+    try {
+      v = Math.trunc(Number(offset(frame)));
+    } catch {}
+    return Number.isFinite(v) && v !== 0 ? { ...s, offset: v } : s;
+  });
 }
 
 // A script's own input keys never start with an underscore.
 const FILL_ON_CLOSE = '_fill_on_close';
+
+const shapeInput = (s: ShapeSpec): Input => ({ key: s.key, label: s.label, value: 1, min: 0, max: 1, step: 1, toggle: true, style: true });
 
 function strategyInputs(program: Program): Input[] {
   if (!program.strategy) {
@@ -190,27 +244,28 @@ function strategyInputs(program: Program): Input[] {
 }
 
 function indicatorDef(id: string, script: ReturnType<typeof parse>, program: Program, runtime: Runtime): IndicatorDef {
-  const shown = program.inputs.filter(editable);
   const short = program.shortTitle ?? program.title;
+  const built = builder(script, { program, runtime });
+  const fixed = program.offsets.size === 0 && !program.inputs.some((i) => i.type === 'color' && !i.options);
   const def: IndicatorDef = {
     id,
     name: program.title,
     group: 'Scripts',
     overlay: program.overlay,
-    inputs: [...shown.map(numericInput), ...strategyInputs(program)],
+    inputs: [...program.inputs.map(numericInput), ...strategyInputs(program), ...program.shapes.map(shapeInput)],
     label: (p) => {
       // A legend row stays readable however many inputs a script has.
-      const values = shown.filter((i) => i.type === 'int' || i.type === 'float').map((i) => inputValue(i, p));
+      const values = program.inputs.filter((i) => i.type === 'int' || i.type === 'float').map((i) => inputValue(i, p));
       return [short, ...values.slice(0, LEGEND_VALUES), ...(values.length > LEGEND_VALUES ? ['…'] : [])].join(' ');
     },
-    series: seriesFor(program, runtime),
+    series: fixed ? program.series.map((s) => ({ ...s })) : (p) => seriesAt(built(p), p),
     create: (p, ctx, texts) => createStudy(script, program, p, ctx, texts),
   };
   if (program.levels.length) {
     def.levels = program.levels.slice();
   }
   if (program.fills.length) {
-    def.fills = program.fills.map((f) => ({ ...f }));
+    def.fills = fixed ? program.fills.map((f) => ({ ...f })) : (p) => built(p).program.fills;
   }
   if (program.alerts.length) {
     def.alerts = program.alerts.map((a) => ({ ...a }));
@@ -236,13 +291,13 @@ const asError = (e: unknown): PineError =>
 // override some of the script's strategy() settings.
 function instance(
   script: ReturnType<typeof parse>,
-  inputs: unknown[],
+  given: Given,
   ctx: ComputeContext,
   trades?: Partial<StrategyConfig>,
 ) {
   const rt = new Runtime(ctx);
-  const program = build(script, rt);
-  rt.setup(inputs, program.series.length, program.history);
+  const program = build(script, rt, given);
+  rt.setup(given.inputs, program.series.length, program.history);
   rt.secured = new Array<unknown>(program.securities).fill(NA);
   if (trades && program.strategy) {
     rt.broker = new Broker({ ...program.strategy, ...trades });
@@ -280,8 +335,8 @@ function instance(
 // A run on a higher timeframe, fed bars it builds from the chart's. As on TradingView's history, a value shows once
 // its bar has closed (on the chart bar that closes it, where that is known), so nothing repaints; with lookahead the
 // developing bar's value shows, which is what `expression[1]` with lookahead relies on.
-function higherTimeframe(script: ReturnType<typeof parse>, inputs: unknown[], ctx: ComputeContext, frame: Timeframe) {
-  const run = instance(script, inputs, { ...ctx, intervalMs: frame.ms });
+function higherTimeframe(script: ReturnType<typeof parse>, given: Given, ctx: ComputeContext, frame: Timeframe) {
+  const run = instance(script, given, { ...ctx, intervalMs: frame.ms });
   let bucket = NaN;
   let forming: Candle | null = null;
   let confirmed: unknown[] = run.rt.secured.slice();
@@ -338,13 +393,13 @@ function higherTimeframe(script: ReturnType<typeof parse>, inputs: unknown[], ct
 // intrabars gave, in order; closed intrabars run once, and a forming last one is previewed like the chart's tip.
 function lowerTimeframe(
   script: ReturnType<typeof parse>,
-  inputs: unknown[],
+  given: Given,
   ctx: ComputeContext,
   key: string,
   symbol: string,
   frame: Timeframe,
 ) {
-  const run = instance(script, inputs, { ...ctx, intervalMs: frame.ms });
+  const run = instance(script, given, { ...ctx, intervalMs: frame.ms });
   run.rt.intrabarRun = true;
   run.rt.symbol = symbol;
   const chart = parseTimeframe(timeframePeriod(ctx.intervalMs))!;
@@ -401,13 +456,13 @@ function barEnd(frame: Timeframe, time: number) {
 // it reads the bar its start falls in, and with gaps only the chart bar that bar closes on gets a value.
 function otherSymbol(
   script: ReturnType<typeof parse>,
-  inputs: unknown[],
+  given: Given,
   ctx: ComputeContext,
   symbol: string,
   key: string,
   frame: Timeframe,
 ) {
-  const run = instance(script, inputs, { ...ctx, intervalMs: frame.ms });
+  const run = instance(script, given, { ...ctx, intervalMs: frame.ms });
   run.rt.symbol = symbol;
   const chart = parseTimeframe(timeframePeriod(ctx.intervalMs))!;
   let done = 0;
@@ -458,9 +513,12 @@ function createStudy(
   ctx: ComputeContext,
   texts?: Texts,
 ): PineStudy {
-  const inputs = meta.inputs.map((i) => inputValue(i, p, texts));
+  const given: Given = {
+    inputs: meta.inputs.map((i) => inputValue(i, p, texts)),
+    hidden: new Set(meta.shapes.filter((s) => p[s.key] === 0).map((s) => s.key)),
+  };
   const onClose = p[FILL_ON_CLOSE];
-  const main = instance(script, inputs, ctx, onClose === undefined ? {} : { processOnClose: onClose === 1 });
+  const main = instance(script, given, ctx, onClose === undefined ? {} : { processOnClose: onClose === 1 });
   const { rt, program } = main;
   const higher = new Map<string, ReturnType<typeof higherTimeframe> | null>();
   let step = 0;
@@ -468,7 +526,7 @@ function createStudy(
     let read = higher.get(tf);
     if (read === undefined) {
       const frame = parseTimeframe(tf);
-      read = frame && frame.ms > ctx.intervalMs ? higherTimeframe(script, inputs, ctx, frame) : null;
+      read = frame && frame.ms > ctx.intervalMs ? higherTimeframe(script, given, ctx, frame) : null;
       higher.set(tf, read);
     }
     return read ? read(call, lookahead, gaps, step, rt.bar, rt.commit) : NA;
@@ -479,7 +537,7 @@ function createStudy(
     let read = lower.get(key);
     if (read === undefined) {
       const frame = parseTimeframe(tf);
-      read = frame && frame.ms < ctx.intervalMs ? lowerTimeframe(script, inputs, ctx, key, symbol, frame) : null;
+      read = frame && frame.ms < ctx.intervalMs ? lowerTimeframe(script, given, ctx, key, symbol, frame) : null;
       lower.set(key, read);
     }
     return read ? read(call, step, rt.bar, rt.commit).slice() : [];
@@ -491,7 +549,7 @@ function createStudy(
     let read = others.get(key);
     if (read === undefined) {
       const frame = tf === '' ? chartFrame : parseTimeframe(tf);
-      read = frame ? otherSymbol(script, inputs, ctx, symbol, key, frame) : null;
+      read = frame ? otherSymbol(script, given, ctx, symbol, key, frame) : null;
       others.set(key, read);
     }
     return read ? read(call, lookahead, gaps, step, rt.bar, rt.commit) : NA;

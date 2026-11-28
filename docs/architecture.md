@@ -465,6 +465,20 @@ reorders inputs leaves saved values on the right ones. Settings saved under the 
 still apply through `paramsOf`. Text inputs (`input.string`, `input.session`, `input.symbol`, `input.text_area`) are
 kept apart from the numbers every indicator computes with, in the instance's `texts`, which reach `create` (and a study
 alert) alongside its params; the engine works the input values out once and hands them to every run of the script.
+A colour input (`input.color`, or `input()` given a colour) is a number among the params, `0xRRGGBBAA` or -1 for none,
+so it travels to the worker, a study alert and the server like any other. The compiler treats it as a constant of the
+build it is given to (`Given` in `compile.ts`), which keeps a plot or fill coloured by one a fixed style rather than a
+colour per bar; settings that change one get a build of their own for the definition's `series` and `fills`, which is
+why both may be functions of the params (`seriesOf`, `fillsOf`) and each runner keeps its own `fills`. Every
+`plotshape`, `plotchar` and `plotarrow` adds a switch to the definition's inputs (keys starting `_s_`, marked `style`),
+and a build leaves out the ones switched off.
+
+**The settings dialog** (`ui/indicatorSettings.ts`) lays a script's inputs out as its author asked, the way
+TradingView does: the `group` titles as headings with every input of a group under the first, inputs sharing an
+`inline` id of one group on one row (one given an empty title has no label there), and a help mark a row showing its
+last `tooltip` on hover, focus or tap. The compiler carries the three on `InputSpec`, and `Input` on to the dialog;
+`inputSections` works the rows out. A colour is a swatch with its opacity beside it. The Style tab lists each plot in
+the colour and width the script gives it, then the shape switches.
 Existing alerts keep running the exact source they were created with, stored by hash on
 the server, until they are recreated.
 

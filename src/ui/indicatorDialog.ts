@@ -175,6 +175,7 @@ export class IndicatorDialog {
       const params = paramsOf(def, inst.params);
       const uid = escapeHtml(inst.uid);
       const inputs = def.inputs
+        .filter((input) => !input.color && !input.style && input.text === undefined)
         .map((input) => {
           const value = params[input.key];
           const attrs = `data-uid="${uid}" data-key="${escapeHtml(input.key)}"`;

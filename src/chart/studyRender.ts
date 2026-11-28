@@ -38,8 +38,8 @@ export function bodyWidth(time: TimeScale) {
 
 export function drawStudy(v: StudyView, active: Study, scale: PriceScale) {
   const { ctx } = v;
-  const { def, series } = active.runner;
-  for (const f of def.fills ?? []) {
+  const { def, series, fills } = active.runner;
+  for (const f of fills) {
     // Only series the user hid stop a fill: scripts often fill between plots they don't draw themselves.
     if (active.inst.styles?.[f.a]?.hidden || active.inst.styles?.[f.b]?.hidden) {
       continue;

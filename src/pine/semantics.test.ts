@@ -323,9 +323,73 @@ plot(mode == both ? count : -count)`).def('var');
       { key: 'Use_high', legacyKey: 'i1', label: 'Use high', value: 0, min: 0, max: 1, step: 1, toggle: true },
       { key: 'Source', legacyKey: 'i2', label: 'Source', value: 0, min: 0, max: 7, step: 1, options: [...SOURCE_NAMES] },
       { key: 'Mode', legacyKey: 'i3', label: 'Mode', value: 0, min: 0, max: 1, step: 1, options: ['sum', 'max'] },
+      { key: 'Colour', legacyKey: 'i4', label: 'Colour', value: 0xf23645ff, color: true },
     ]);
     expect(seriesOf(def, {})[0]).toMatchObject({ color: '#f23645' });
     expect(def.label({ Length: 3, Use_high: 0, Source: 0, Mode: 0 })).toBe('Inputs 3');
+  });
+
+  it('carry the group, inline row and tooltip the script lays its settings out with', () => {
+    const def = script(`${V5}var string tip = "Bars to average"
+g = "Average"
+n = input.int(3, "Length", group = g, inline = "a", tooltip = tip)
+m = input.float(1.5, "Factor", group = g, inline = "a", tooltip = tip + "\\n\\n" + "Band width")
+c = input(#ff0000, "", group = g, inline = "a")
+k = input.int(1, "Loose")
+plot(close * n * m * k, color = c)`).def('layout');
+    expect(def.inputs.map((i) => [i.label, i.group, i.inline, i.tooltip])).toEqual([
+      ['Length', 'Average', 'a', 'Bars to average'],
+      ['Factor', 'Average', 'a', 'Bars to average\n\nBand width'],
+      ['', 'Average', 'a', undefined],
+      ['Loose', undefined, undefined, undefined],
+    ]);
+  });
+
+  it('take a colour as 0xRRGGBBAA, which restyles plots and fills and reaches colours worked out per bar', () => {
+    const def = script(`${V5}GREEN = #089981
+up = input.color(color.new(color.lime, 0), "Up")
+down = input(GREEN, "Down")
+none = input.color(na, "None")
+a = plot(close, "Line", color = up, linewidth = 2)
+b = plot(open, "Open", color = none)
+fill(a, b, color = color.new(up, 80))
+plot(high, "Mixed", color = close > close[1] ? up : down)`).def('colours');
+    expect(def.inputs.map((i) => [i.key, i.color, i.value])).toEqual([
+      ['Up', true, 0x00e676ff],
+      ['Down', true, 0x089981ff],
+      ['None', true, -1],
+    ]);
+    const defaults = defaultParams(def);
+    expect(seriesOf(def, defaults)[0]).toMatchObject({ color: '#00e676ff', width: 2 });
+    expect(seriesOf(def, defaults)[1].hidden).toBe(true);
+    expect(run(def, bars).fills).toEqual([{ a: 0, b: 1, color: '#00e67633' }]);
+
+    const picked = { ...defaults, Up: 0x2962ff80, Down: 0xff000040, None: 0x000000ff };
+    expect(seriesOf(def, picked)[0]).toMatchObject({ color: '#2962ff80', width: 2 });
+    expect(seriesOf(def, picked)[1]).toMatchObject({ color: '#000000ff' });
+    expect(seriesOf(def, picked)[1].hidden).toBeUndefined();
+    const r = run(def, bars, picked);
+    expect(r.fills).toEqual([{ a: 0, b: 1, color: '#2962ff33' }]);
+    expect(r.series[2].colors?.slice(4, 6)).toEqual(['#2962ff80', '#ff000040']);
+    expect(seriesOf(def, defaults)[0].color).toBe('#00e676ff');
+    expect(seriesOf(def, {})[0].color).toBe('#00e676ff');
+  });
+
+  it('list each shape plot as a switch under Style, which stops it drawing', () => {
+    const def = script(`${V5}plotshape(close > close[1], "Up bar", shape.triangleup, location.belowbar)
+plotshape(close < close[1], "Down bar", shape.triangledown)
+plotchar(close < close[1])
+plot(close)`).def('shapes');
+    expect(def.inputs.map((i) => [i.key, i.label, i.value, i.style])).toEqual([
+      ['_s_Up_bar', 'Up bar', 1, true],
+      ['_s_Down_bar', 'Down bar', 1, true],
+      ['_s_Chars', 'Chars', 1, true],
+    ]);
+    const all = run(def, bars).markers;
+    const without = run(def, bars, { ...defaultParams(def), _s_Down_bar: 0, _s_Chars: 0 }).markers;
+    expect(all.filter((m) => m.position === 'below').length).toBeGreaterThan(0);
+    expect(all.length).toBeGreaterThan(without.length);
+    expect(without).toEqual(all.filter((m) => m.position === 'below'));
   });
 
   it('keep saved settings on their inputs when an update adds or reorders some, and read older ones by position', () => {

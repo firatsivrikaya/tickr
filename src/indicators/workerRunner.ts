@@ -1,6 +1,6 @@
 import type { Candle } from '../data/types';
 import type { HostRequest, StudyOutput } from '../pine/scriptHost';
-import { seriesOf, type ComputeContext, type IndicatorDef, type Marker, type Params, type Ray, type Texts, type ScriptDrawings, type StrategyReport } from './registry';
+import { fillsOf, seriesOf, type ComputeContext, type Fill, type IndicatorDef, type Marker, type Params, type Ray, type Texts, type ScriptDrawings, type StrategyReport } from './registry';
 import { moveAlong, type RunnerSeries } from './runner';
 
 export interface ScriptChannel {
@@ -71,6 +71,7 @@ export class WorkerRunner {
   readonly def: IndicatorDef;
   readonly params: Params;
   readonly texts: Texts | undefined;
+  readonly fills: Fill[];
   private shownDrawings: ScriptDrawings | null = null;
   private shownStrategy: StrategyReport | null = null;
   private shift = 0;
@@ -99,6 +100,7 @@ export class WorkerRunner {
     this.onUpdate = onUpdate;
     this.channel = channel;
     this.series = seriesOf(def, params).map((s) => ({ ...s, values: [] }));
+    this.fills = fillsOf(def, params);
     this.key = channel.key(def.source ?? def.id);
     this.stop = channel.listen(this.key, (out) => this.receive(out));
     this.create = {

@@ -34,6 +34,22 @@ export interface InputSpec {
   options?: (string | number)[];
   // What the settings show for each option, where that differs from its value.
   labels?: string[];
+  // The section the settings list it under, the row it shares with others of the same id, and its help text.
+  group?: string;
+  inline?: string;
+  tooltip?: string;
+}
+
+// A plotshape(), plotchar() or plotarrow(), which the settings can hide.
+export interface ShapeSpec {
+  key: string;
+  label: string;
+}
+
+// What a run is built with: each input's value (only colours are read, as constants) and the shapes hidden.
+export interface Given {
+  inputs: unknown[];
+  hidden?: ReadonlySet<string>;
 }
 
 export interface AlertSpec {
@@ -49,6 +65,7 @@ export interface Program {
   overlay: boolean;
   version: number;
   inputs: InputSpec[];
+  shapes: ShapeSpec[];
   series: SeriesStyle[];
   levels: number[];
   fills: Fill[];
@@ -374,6 +391,15 @@ const inputKey = (text: string) =>
     .replace(/^_+|_+$/g, '')
     .slice(0, 24);
 
+function uniqueKey(taken: Map<string, number>, base: string) {
+  const seen = (taken.get(base) ?? 0) + 1;
+  taken.set(base, seen);
+  return seen > 1 ? `${base.slice(0, 21)}_${seen}` : base;
+}
+
+// A script's own input keys never start with an underscore.
+const SHAPE_KEY = '_s_';
+
 // The timeframes a timeframe input offers, as TradingView's menu does; '' is the chart's own.
 const TIMEFRAMES = ['', '1', '3', '5', '15', '30', '45', '60', '120', '180', '240', 'D', 'W', 'M'];
 
@@ -455,6 +481,8 @@ class Compiler {
   private readonly consts = new Map<Fn, unknown>();
   private readonly inputDefaults = new Map<Fn, unknown>();
   private readonly inputNames = new Map<string, number>();
+  private readonly shapeNames = new Map<string, number>();
+  private readonly given: Given | undefined;
   private readonly handles = new Map<Fn, Handle>();
   private readonly reassigned = new Set<string>();
   private declaring: { expr: Expr; name: string } | null = null;
@@ -469,9 +497,10 @@ class Compiler {
 
   readonly program: Program;
 
-  constructor(script: Script, rt: Runtime) {
+  constructor(script: Script, rt: Runtime, given?: Given) {
     this.script = script;
     this.rt = rt;
+    this.given = given;
     this.version = script.version;
     this.program = {
       title: 'Script',
@@ -479,6 +508,7 @@ class Compiler {
       overlay: false,
       version: script.version,
       inputs: [],
+      shapes: [],
       series: [],
       levels: [],
       fills: [],
@@ -2251,11 +2281,19 @@ class Compiler {
     });
   }
 
+  // Lists a shape plot for the settings, and says whether it is drawn.
+  private shape(title: Fn | null, fallback: string) {
+    const label = this.constString(title, '') || fallback;
+    const key = uniqueKey(this.shapeNames, SHAPE_KEY + (inputKey(label) || 'shape').slice(0, 18));
+    this.program.shapes.push({ key, label });
+    return !this.given?.hidden?.has(key);
+  }
+
   private plotshape(name: 'plotshape' | 'plotchar', e: CallExpr, scope: Scope): Fn {
     this.globalOnly(name, scope, e.pos);
     const { fns } = this.bind(name, name === 'plotshape' ? SHAPE_PARAMS : CHAR_PARAMS, e, scope);
     const series = fns[0] ?? fail(`Missing argument 'series' for ${name}()`, e.pos);
-    if (this.hidden(fns[11])) {
+    if (this.hidden(fns[11]) || !this.shape(fns[1], name === 'plotshape' ? 'Shapes' : 'Chars')) {
       return () => NA;
     }
     const shape = name === 'plotshape' ? this.constString(fns[2], 'shape.xcross') : '';
@@ -2307,7 +2345,7 @@ class Compiler {
     this.globalOnly('plotarrow', scope, e.pos);
     const { fns } = this.bind('plotarrow', ARROW_PARAMS, e, scope);
     const series = fns[0] ?? fail('Missing argument \'series\' for plotarrow()', e.pos);
-    if (this.hidden(fns[9])) {
+    if (this.hidden(fns[9]) || !this.shape(fns[1], 'Arrows')) {
       return () => NA;
     }
     const transp = this.constNumber(fns[13]);
@@ -2709,7 +2747,7 @@ class Compiler {
 
     const declared = type ? undefined : this.constArg(at('type'));
     if (!type) {
-      type = typeof declared === 'string' && V4_INPUT_TYPES[declared] ? V4_INPUT_TYPES[declared] : this.inferInput(defExpr, fns[0], sourceName);
+      type = typeof declared === 'string' && V4_INPUT_TYPES[declared] ? V4_INPUT_TYPES[declared] : this.inferInput(this.declaredAs(defExpr, scope), fns[0], sourceName);
     }
     const timeframe = name === 'input.timeframe' || declared === 'input.resolution';
 
@@ -2753,18 +2791,28 @@ class Compiler {
     const k = this.program.inputs.length;
     const variable = this.declaring?.expr === e ? this.declaring.name : '';
     const title = this.constString(at('title'), '');
-    const base = inputKey(title) || inputKey(variable) || 'input';
-    const seen = (this.inputNames.get(base) ?? 0) + 1;
-    this.inputNames.set(base, seen);
+    const inline = this.constString(at('inline'), '');
+    const unlabelled = inline !== '' && title === '' && at('title') !== null;
     const spec: InputSpec = {
-      key: seen > 1 ? `${base.slice(0, 21)}_${seen}` : base,
+      key: uniqueKey(this.inputNames, inputKey(title) || inputKey(variable) || 'input'),
       legacyKey: `i${k}`,
-      // Like TradingView, an input without a title is named after the variable it is assigned to. So is one whose title
-      // is empty, which TradingView shows beside the others on its inline row, where tickr lists each on its own.
-      label: title || (variable ? variableLabel(variable) : `Input ${k + 1}`),
+      // Like TradingView, an input without a title is named after the variable it is assigned to, and one given an
+      // empty title on an inline row has no label there.
+      label: unlabelled ? '' : title || (variable ? variableLabel(variable) : `Input ${k + 1}`),
       type,
       default: fallback,
     };
+    const group = this.constString(at('group'), '');
+    const tooltip = this.constString(at('tooltip'), '');
+    if (group) {
+      spec.group = group;
+    }
+    if (inline) {
+      spec.inline = inline;
+    }
+    if (tooltip) {
+      spec.tooltip = tooltip;
+    }
     const min = this.constNumber(at('minval'));
     const max = this.constNumber(at('maxval'));
     const step = this.constNumber(at('step'));
@@ -2790,11 +2838,18 @@ class Compiler {
       return () => rt.source(rt.inputs[k] as string);
     }
     if (type === 'color' && !options) {
-      return this.konst(fallback);
+      const picked = this.given?.inputs[k];
+      return this.konst(picked === undefined ? fallback : picked);
     }
     const read: Fn = () => rt.inputs[k];
     this.inputDefaults.set(read, fallback);
     return read;
+  }
+
+  // A constant like `GREEN = #089981` given as a default is read as what it was declared as.
+  private declaredAs(e: Expr, scope: Scope): Expr {
+    const held = e.kind === 'ident' ? scope.lookup(e.name) : undefined;
+    return held?.kind === 'slot' && held.expr ? held.expr : e;
   }
 
   private inferInput(e: Expr, fn: Fn | null, sourceName: string | null): InputType {
@@ -2842,6 +2897,6 @@ const namesBuiltin = (e: Expr, scope: Scope) => {
   return false;
 };
 
-export function build(script: Script, rt: Runtime): Program {
-  return new Compiler(script, rt).build();
+export function build(script: Script, rt: Runtime, given?: Given): Program {
+  return new Compiler(script, rt, given).build();
 }

@@ -26,6 +26,15 @@ export interface Input {
   legacyKey?: string;
   // A text input's default; its value is kept in the indicator's texts, not its params.
   text?: string;
+  // A colour, stored as the number 0xRRGGBBAA, or -1 for none.
+  color?: boolean;
+  // Switches one of the indicator's drawings on or off, so the settings list it under Style.
+  style?: boolean;
+  // A script's layout of its settings: the section it is listed under, the row it shares with others of the same id
+  // in that section, and its help text.
+  group?: string;
+  inline?: string;
+  tooltip?: string;
 }
 
 export interface SeriesStyle {
@@ -269,7 +278,7 @@ export interface IndicatorDef {
   midline?: number;
   // Shading between the outer two levels, in TradingView's colours for the indicator.
   zone?: Zone;
-  fills?: Fill[];
+  fills?: Fill[] | ((p: Params) => Fill[]);
   // Hidden series whose per-bar colours recolour the price bars, or shade the pane behind the indicator.
   barColors?: number;
   backgrounds?: number[];
@@ -390,6 +399,8 @@ const num = (key: string, label: string, value: number, step = 1, min = step): I
 const toggle = (key: string, label: string, on: boolean): Input => ({ key, label, value: on ? 1 : 0, min: 0, max: 1, step: 1, toggle: true });
 
 export const seriesOf = (def: IndicatorDef, p: Params) => (typeof def.series === 'function' ? def.series(p) : def.series);
+const NO_FILLS: Fill[] = [];
+export const fillsOf = (def: IndicatorDef, p: Params) => (typeof def.fills === 'function' ? def.fills(p) : (def.fills ?? NO_FILLS));
 export const defaultParams = (def: IndicatorDef): Params => Object.fromEntries(def.inputs.map((i) => [i.key, i.value]));
 
 export function paramsOf(def: IndicatorDef, saved: Params): Params {

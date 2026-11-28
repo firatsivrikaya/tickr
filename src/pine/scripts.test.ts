@@ -21,7 +21,7 @@ describe('realistic scripts', () => {
 
   it('EMA ribbon: lines are EMAs coloured by slope, with crossings marked', () => {
     const def = script(RIBBON).def('ribbon');
-    expect(def.inputs.map((i) => i.value)).toEqual([8, 6, 0]);
+    expect(def.inputs.filter((i) => !i.style).map((i) => i.value)).toEqual([8, 6, 0]);
     expect(def.fills).toEqual([{ a: 0, b: 5, color: '#4caf5026', colorBelow: '#f2364526' }]);
     const r = run(def, candles);
     const ema20 = series('//@version=5\nindicator("e")\nplot(ta.ema(close, 20))', candles)[0];

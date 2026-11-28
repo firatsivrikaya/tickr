@@ -4219,17 +4219,123 @@ body.resizing-sidebar {
   cursor: pointer;
 }
 
-.is-toggle {
+.is-group {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.is-group:first-child {
+  margin-top: 0;
+}
+
+.is-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 18px;
+  align-items: center;
+  gap: 8px;
+}
+
+.is-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.is-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.is-cell input[type='number'],
+.is-cell input[type='text'] {
+  width: 72px;
+}
+
+.is-cell input[type='number'],
+.is-cell input[type='text'],
+.is-cell select {
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--field-border);
+  border-radius: 5px;
+  background-color: var(--bg);
+}
+
+#ind-settings {
+  width: min(460px, calc(100% - 32px));
+}
+
+.is-color {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.is-color input[type='color'] {
+  flex: none;
+  width: 32px;
+  height: 26px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg);
   cursor: pointer;
 }
 
-.is-toggle input {
-  justify-self: start;
-  width: 16px;
-  height: 16px;
+.is-color input[type='number'] {
+  width: 42px;
+  padding: 0 6px;
+  appearance: textfield;
+}
+
+.is-color input[type='number']::-webkit-inner-spin-button {
+  appearance: none;
+}
+
+.is-tip {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--field-border);
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1;
+  cursor: help;
+}
+
+.is-tip:hover,
+.is-tip:focus-visible {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.is-tipbox {
+  position: absolute;
+  right: 16px;
+  left: 16px;
+  z-index: 1;
   margin: 0;
-  accent-color: var(--accent);
-  cursor: pointer;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.35);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-line;
+  pointer-events: none;
+}
+
+.is-tipbox[hidden] {
+  display: none;
 }
 
 .is-check {

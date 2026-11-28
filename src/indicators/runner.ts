@@ -1,7 +1,9 @@
 import type { Candle } from '../data/types';
 import {
+  fillsOf,
   seriesOf,
   type ComputeContext,
+  type Fill,
   type IndicatorDef,
   type Marker,
   type Params,
@@ -68,6 +70,7 @@ export class StudyRunner {
   readonly params: Params;
   private readonly ctx: ComputeContext;
   readonly texts: Texts | undefined;
+  readonly fills: Fill[];
 
   constructor(def: IndicatorDef, params: Params, ctx: ComputeContext, texts?: Texts) {
     this.def = def;
@@ -75,6 +78,7 @@ export class StudyRunner {
     this.texts = texts;
     this.ctx = { ...ctx, lastBar: this.last };
     this.series = seriesOf(def, params).map((s) => ({ ...s, values: [] }));
+    this.fills = fillsOf(def, params);
     this.out = this.series;
     this.study = def.create(params, this.ctx, texts);
   }
