@@ -8,6 +8,7 @@ import divergences from './bundled/divergences.pine?raw';
 import fairValueGap from './bundled/fair-value-gap.pine?raw';
 import gaussianChannelStrategy from './bundled/gaussian-channel-strategy.pine?raw';
 import halftrend from './bundled/halftrend.pine?raw';
+import hourlyTradingSystem from './bundled/hourly-trading-system.pine?raw';
 import hullSuite from './bundled/hull-suite.pine?raw';
 import ictKillzones from './bundled/ict-killzones.pine?raw';
 import impulseMacd from './bundled/impulse-macd.pine?raw';
@@ -282,6 +283,14 @@ export const BUNDLED_SCRIPTS: BundledScript[] = [
     about: 'Volume traded at each price level around the last price, stacked beside the last bar like an order book: red rows above, green below, wider for more volume.',
     group: 'Levels & signals',
     source: volumeOrderbook,
+  },
+  {
+    id: 'hourlytradingsystem',
+    name: 'Hourly Trading System',
+    author: 'Zeiierman',
+    about: 'For 1 to 5-minute charts: each hour\'s open zone, high and low, the hour\'s average price, the latest hourly candles beside the chart and a table of the hour, four-hour and day change.',
+    group: 'Levels & signals',
+    source: hourlyTradingSystem,
   },
   {
     id: 'smc',
