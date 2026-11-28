@@ -30,6 +30,7 @@ import predictiveRanges from './bundled/predictive-ranges.pine?raw';
 import qqeMod from './bundled/qqe-mod.pine?raw';
 import rangeFilter from './bundled/range-filter.pine?raw';
 import rankedSr from './bundled/ranked-sr.pine?raw';
+import sessionHighLow from './bundled/session-high-low.pine?raw';
 import smartMoneyConcepts from './bundled/smart-money-concepts.pine?raw';
 import squeezeMomentum from './bundled/squeeze-momentum.pine?raw';
 import srBreaks from './bundled/sr-breaks.pine?raw';
@@ -323,6 +324,15 @@ export const BUNDLED_SCRIPTS: BundledScript[] = [
     about: 'Fair value gaps from the chart\'s or a longer timeframe, each split by buying and selling volume, with a trend line that follows them.',
     group: 'Levels & signals',
     source: mtfFairValueGap,
+  },
+  {
+    id: 'sessionhighlow',
+    name: 'High & Low Of Custom Session - OpeningRange Breakout',
+    legend: 'Session High/Low',
+    author: 'Zeiierman',
+    about: 'The high and low of a session you choose, boxed while it runs and extended as lines until the next one.',
+    group: 'Levels & signals',
+    source: sessionHighLow,
   },
   {
     id: 'smc',
