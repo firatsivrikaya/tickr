@@ -1,5 +1,6 @@
 import type { IndicatorGroup } from '../indicators/registry.ts';
 import alphatrend from './bundled/alphatrend.pine?raw';
+import buyersSellersProfile from './bundled/buyers-sellers-profile.pine?raw';
 import chandelier from './bundled/chandelier.pine?raw';
 import cipherB from './bundled/cipher-b.pine?raw';
 import cmUltimateMa from './bundled/cm-ultimate-ma.pine?raw';
@@ -292,6 +293,15 @@ export const BUNDLED_SCRIPTS: BundledScript[] = [
     about: 'For 1 to 5-minute charts: each hour\'s open zone, high and low, the hour\'s average price, the latest hourly candles beside the chart and a table of the hour, four-hour and day change.',
     group: 'Levels & signals',
     source: hourlyTradingSystem,
+  },
+  {
+    id: 'buyerssellersprofile',
+    name: 'Buyers & Sellers Profile + Dynamic S/R',
+    legend: 'Buyers & Sellers Profile',
+    author: 'Zeiierman',
+    about: 'A volume profile split into buying and selling beside the last bar, with support and resistance levels scored from pivots.',
+    group: 'Levels & signals',
+    source: buyersSellersProfile,
   },
   {
     id: 'smc',
