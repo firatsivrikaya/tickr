@@ -42,6 +42,7 @@ import supertrendCluster from './bundled/supertrend-cluster.pine?raw';
 import supertrendStrategy from './bundled/supertrend-strategy.pine?raw';
 import supertrend from './bundled/supertrend.pine?raw';
 import supertrendEverget from './bundled/supertrend-everget.pine?raw';
+import trendImpulseChannels from './bundled/trend-impulse-channels.pine?raw';
 import trendLines from './bundled/trend-lines.pine?raw';
 import trendMagic from './bundled/trend-magic.pine?raw';
 import turtleStrategy from './bundled/turtle-strategy.pine?raw';
@@ -422,6 +423,14 @@ export const BUNDLED_SCRIPTS: BundledScript[] = [
     about: 'A SuperTrend around a volume-weighted average, with trend signals chosen by a nearest-neighbour vote and a layered cloud.',
     group: 'Trend & bands',
     source: volumeSupertrendAi,
+  },
+  {
+    id: 'trendimpulsechannels',
+    name: 'Trend Impulse Channels',
+    author: 'Zeiierman',
+    about: 'A trend line that steps only when price moves far enough, inside a channel sized by volatility, with retest signals.',
+    group: 'Trend & bands',
+    source: trendImpulseChannels,
   },
   {
     id: 'predictiveranges',
