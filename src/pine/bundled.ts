@@ -7,6 +7,7 @@ import cmUltimateMa from './bundled/cm-ultimate-ma.pine?raw';
 import coralTrend from './bundled/coral-trend.pine?raw';
 import divergences from './bundled/divergences.pine?raw';
 import fairValueGap from './bundled/fair-value-gap.pine?raw';
+import fibonacciProjection from './bundled/fibonacci-projection.pine?raw';
 import gaussianChannelStrategy from './bundled/gaussian-channel-strategy.pine?raw';
 import halftrend from './bundled/halftrend.pine?raw';
 import hourlyTradingSystem from './bundled/hourly-trading-system.pine?raw';
@@ -302,6 +303,15 @@ export const BUNDLED_SCRIPTS: BundledScript[] = [
     about: 'A volume profile split into buying and selling beside the last bar, with support and resistance levels scored from pivots.',
     group: 'Levels & signals',
     source: buyersSellersProfile,
+  },
+  {
+    id: 'fibonacciprojection',
+    name: 'Fibonacci Projection with Volume & Delta Profile',
+    legend: 'Fibonacci Projection',
+    author: 'Zeiierman',
+    about: 'Fibonacci levels of the latest swing with its volume profile, and a projected path to the next targets.',
+    group: 'Levels & signals',
+    source: fibonacciProjection,
   },
   {
     id: 'smc',
