@@ -44,6 +44,7 @@ import turtleStrategy from './bundled/turtle-strategy.pine?raw';
 import utBotStrategy from './bundled/ut-bot-strategy.pine?raw';
 import utBot from './bundled/ut-bot.pine?raw';
 import vixFix from './bundled/vix-fix.pine?raw';
+import volumeOrderbook from './bundled/volume-orderbook.pine?raw';
 import wavetrendCrosses from './bundled/wavetrend-crosses.pine?raw';
 import wavetrend from './bundled/wavetrend.pine?raw';
 
@@ -273,6 +274,14 @@ export const BUNDLED_SCRIPTS: BundledScript[] = [
     about: 'Pivot zones scored by touches, volume, trend, swing and age, showing only the strongest few.',
     group: 'Levels & signals',
     source: rankedSr,
+  },
+  {
+    id: 'volumeorderbook',
+    name: 'Volume Orderbook',
+    author: 'Zeiierman',
+    about: 'Volume traded at each price level around the last price, stacked beside the last bar like an order book: red rows above, green below, wider for more volume.',
+    group: 'Levels & signals',
+    source: volumeOrderbook,
   },
   {
     id: 'smc',
