@@ -46,6 +46,7 @@ import utBotStrategy from './bundled/ut-bot-strategy.pine?raw';
 import utBot from './bundled/ut-bot.pine?raw';
 import vixFix from './bundled/vix-fix.pine?raw';
 import volumeOrderbook from './bundled/volume-orderbook.pine?raw';
+import volumeSupertrendAi from './bundled/volume-supertrend-ai.pine?raw';
 import wavetrendCrosses from './bundled/wavetrend-crosses.pine?raw';
 import wavetrend from './bundled/wavetrend.pine?raw';
 
@@ -383,6 +384,14 @@ export const BUNDLED_SCRIPTS: BundledScript[] = [
     about: 'Five SuperTrends of different speeds vote by weight; the line and candle colour follow the side that wins.',
     group: 'Trend & bands',
     source: supertrendCluster,
+  },
+  {
+    id: 'volumesupertrendai',
+    name: 'Volume SuperTrend AI',
+    author: 'Zeiierman',
+    about: 'A SuperTrend around a volume-weighted average, with trend signals chosen by a nearest-neighbour vote and a layered cloud.',
+    group: 'Trend & bands',
+    source: volumeSupertrendAi,
   },
   {
     id: 'predictiveranges',
