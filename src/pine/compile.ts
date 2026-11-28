@@ -2147,8 +2147,8 @@ class Compiler {
     if (typeof tf === 'string' && tf !== '') {
       fail('Running on another timeframe isn’t supported', e.pos);
     }
-    for (const kind of ['line', 'label', 'box'] as const) {
-      const limit = arg(`max_${kind}s_count`);
+    for (const [kind, key] of [['line', 'max_lines_count'], ['label', 'max_labels_count'], ['box', 'max_boxes_count']] as const) {
+      const limit = arg(key);
       if (typeof limit === 'number') {
         this.rt.drawingLimits[kind] = Math.max(1, Math.min(500, Math.trunc(limit)));
       }

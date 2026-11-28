@@ -573,6 +573,8 @@ describe('drawing objects', () => {
     expect(boxes).toHaveLength(10);
     const limited = run(script('//@version=5\nindicator("d", max_lines_count = 3)\nline.new(bar_index, close, bar_index, close)\nplot(close)').def('l'), bars);
     expect(limited.drawings!.lines.map((l) => l.shape.x1)).toEqual([7, 8, 9]);
+    const boxes3 = run(script('//@version=5\nindicator("d", max_boxes_count = 3)\nbox.new(bar_index, high, bar_index, low)\nplot(close)').def('b'), bars);
+    expect(boxes3.drawings!.boxes.map((x) => x.shape.left)).toEqual([7, 8, 9]);
   });
 
   it('fill tables cell by cell, showing the newest table at each position', () => {
