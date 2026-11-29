@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { KEYS } from './keys';
+import { parseSymbol } from './data/symbols';
 import { loadAlerts, loadLayouts, loadSettings, loadTemplates, saveLayouts, saveSettings } from './store';
 
 let storage: Map<string, string>;
@@ -115,7 +116,8 @@ describe('the open chart', () => {
     storage.set(KEYS.settings, JSON.stringify({ theme: 'light' }));
     const s = loadSettings();
     expect(s.panes).toHaveLength(1);
-    expect(s.panes[0].symbol).toBe('BINANCE:BTCUSDT');
+    expect(s.panes[0].symbol).toBe('NASDAQ:AAPL');
+    expect(s.watchlists.flatMap((w) => w.symbols).filter((symbol) => parseSymbol(symbol).market !== 'us')).toEqual([]);
     expect(s.theme).toBe('light');
     expect(parsed(KEYS.chart).panes).toHaveLength(1);
   });

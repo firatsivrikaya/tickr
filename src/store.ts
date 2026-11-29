@@ -152,12 +152,11 @@ const RENAMED_SCRIPTS: Record<string, string> = {
 const renamed = (id: string) => (id.startsWith('script:') ? `script:${RENAMED_SCRIPTS[id.slice(7)] ?? id.slice(7)}` : id);
 const withCurrentIds = <T extends { id: string }>(list: T[]) => list.map((i) => ({ ...i, id: renamed(i.id) }));
 
-const CRYPTO = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'XRPUSDT', 'DOGEUSDT', 'ADAUSDT', 'AVAXUSDT', 'LINKUSDT'].map(qualify);
 const STOCKS = ['NASDAQ:AAPL', 'NASDAQ:MSFT', 'NASDAQ:NVDA', 'NASDAQ:AMZN', 'NASDAQ:GOOGL', 'NASDAQ:META', 'NASDAQ:TSLA', 'ARCA:SPY', 'NASDAQ:QQQ'];
 
 export function paneSettings(from: Partial<PaneSettings> = {}): PaneSettings {
   return {
-    symbol: qualify(from.symbol ?? CRYPTO[0]),
+    symbol: qualify(from.symbol ?? STOCKS[0]),
     interval: isInterval(from.interval) ? from.interval : '1h',
     chartType: from.chartType ?? 'candles',
     indicators: Array.isArray(from.indicators) ? withCurrentIds(from.indicators) : [instance('ema', { length: 50 })],
@@ -170,7 +169,7 @@ export function paneSettings(from: Partial<PaneSettings> = {}): PaneSettings {
 }
 
 function defaults(): Settings {
-  const list = { id: newId(), name: 'Crypto', symbols: CRYPTO };
+  const list = { id: newId(), name: 'US stocks', symbols: STOCKS };
   return {
     panes: [paneSettings()],
     layout: '1',
@@ -182,7 +181,7 @@ function defaults(): Settings {
     volume: true,
     theme: matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark',
     typeface: 'system',
-    watchlists: [list, { id: newId(), name: 'US stocks', symbols: STOCKS }],
+    watchlists: [list],
     activeWatchlist: list.id,
     sidebar: window.innerWidth > 820,
     sidebarWidth: SIDEBAR_WIDTH,
