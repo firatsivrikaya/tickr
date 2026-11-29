@@ -510,6 +510,7 @@ export class Chart {
       (uid, action, x, y) => this.callbacks.onIndicatorAction?.(uid, action, x, y),
       (uid, x, y) => this.callbacks.onIndicatorAction?.(uid, 'more', x, y),
       (collapsed) => this.callbacks.onLegendCollapse?.(collapsed),
+      () => this.invalidate(),
     );
     container.appendChild(this.corner);
     const ctx = this.canvas.getContext('2d');
@@ -1952,10 +1953,11 @@ export class Chart {
         shown++;
       }
     }
-    // A hidden indicator's pane folds down to its legend row; however many panes are shown, price keeps half the rest.
+    // A hidden indicator's pane folds down to its legend row, and to nothing while the legend is closed and the row
+    // isn't shown; however many panes are shown, price keeps half the rest.
     const compact = narrow || this.height < SHORT;
     this.compact = compact;
-    const folded = compact ? COLLAPSED_SUB_H_COMPACT : COLLAPSED_SUB_H;
+    const folded = this.legend.closed ? 0 : compact ? COLLAPSED_SUB_H_COMPACT : COLLAPSED_SUB_H;
     const room = Math.max(0, this.plotH - (this.subs.length - shown) * folded);
     const subH = shown ? Math.min(compact ? 110 : 160, Math.floor(room * (compact ? 0.13 : 0.2)), Math.floor((room * 0.5) / shown)) : 0;
     this.paneRoom = room;
@@ -3254,6 +3256,7 @@ export class Chart {
 
   setLegendCollapsed(collapsed: boolean) {
     this.legend.setCollapsed(collapsed);
+    this.invalidate();
   }
 
   private updateLegend() {
@@ -3405,7 +3408,8 @@ export class Chart {
       ...this.overlays.map((o) => row(o, this.precision)),
       ...this.subs.map((s) => {
         const prec = pricePrecision(Math.max(Math.abs(s.scale.min), Math.abs(s.scale.max)));
-        return row(s.ind, prec, s.scale.top + (this.compact && s.ind.inst.hidden ? 2 : 4));
+        const inPane = s.scale.height > 0;
+        return row(s.ind, prec, inPane ? s.scale.top + (this.compact && s.ind.inst.hidden ? 2 : 4) : undefined);
       }),
     ];
     return { header, rows };

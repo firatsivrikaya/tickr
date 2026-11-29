@@ -128,6 +128,19 @@ describe('Chart', () => {
     expect(chart.main.auto).toBe(false);
   });
 
+  it('gives a hidden indicator’s pane no room while the legend is closed and its row isn’t shown', () => {
+    const chart = chartOn();
+    chart.setIndicators([{ uid: 'folded', id: 'rsi', params: {}, hidden: true }]);
+    chart.setData(bars(300), context());
+    flushFrames();
+    const open = chart.main.height;
+    expect(chart.subs[0].scale.height).toBeGreaterThan(0);
+    chart.setLegendCollapsed(true);
+    flushFrames();
+    expect(chart.subs[0].scale.height).toBe(0);
+    expect(chart.main.height).toBeGreaterThan(open);
+  });
+
   it('keeps a fixed box that suits the prices', () => {
     const chart = chartOn();
     chart.setChartType('renko');

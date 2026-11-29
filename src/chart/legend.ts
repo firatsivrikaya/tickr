@@ -59,6 +59,7 @@ export class Legend {
     private readonly onAction: (uid: string, action: LegendAction, x: number, y: number) => void,
     private readonly onContextMenu: (uid: string, x: number, y: number) => void,
     onCollapse: (collapsed: boolean) => void,
+    onFold: () => void,
   ) {
     this.root = document.createElement('div');
     this.root.className = 'legend';
@@ -78,10 +79,11 @@ export class Legend {
         this.open = !this.open;
         this.root.classList.toggle('open', this.open);
         this.renderFold();
-        return;
+      } else {
+        this.setCollapsed(!this.collapsed);
+        onCollapse(this.collapsed);
       }
-      this.setCollapsed(!this.collapsed);
-      onCollapse(this.collapsed);
+      onFold();
     });
     this.root.addEventListener('contextmenu', (e) => {
       const uid = (e.target as HTMLElement).closest<HTMLElement>('[data-uid]')?.dataset.uid;
@@ -187,6 +189,10 @@ export class Legend {
     this.stack.classList.toggle('scrolls', this.stack.scrollHeight > this.stack.clientHeight);
   }
 
+  get closed() {
+    return PHONE.matches ? !this.open : this.collapsed;
+  }
+
   setCollapsed(collapsed: boolean) {
     this.collapsed = collapsed;
     this.root.classList.toggle('collapsed', collapsed);
@@ -203,7 +209,7 @@ export class Legend {
     this.foldKey = key;
     this.fit();
     this.fold.hidden = count === 0;
-    const closed = phone ? !this.open : this.collapsed;
+    const { closed } = this;
     const label = closed ? `Show indicators (${count})` : 'Hide indicators';
     this.fold.title = label;
     this.fold.setAttribute('aria-label', label);
