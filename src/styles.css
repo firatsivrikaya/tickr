@@ -5190,6 +5190,10 @@ body.resizing-sidebar {
   .legend.inspecting .lg-stack {
     display: flex;
   }
+  /* A hidden indicator has no values to read under the crosshair, so its row would only cover the chart. */
+  .legend.inspecting:not(.open) .lg-row.hidden {
+    display: none;
+  }
   .legend .lg-fold {
     border-color: var(--border);
     background: color-mix(in srgb, var(--bg) 85%, transparent);
