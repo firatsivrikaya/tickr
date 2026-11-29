@@ -140,6 +140,7 @@ const TOUCH_OFFSET = 48;
 const MARGIN_OVER_VOLUME = 0.22;
 const MARGIN_BOTTOM = 0.1;
 const COLLAPSED_SUB_H = 24;
+const AXIS_DRAG_SLOP = 6;
 const COLLAPSED_SUB_H_COMPACT = 32;
 const MIN_SUB_H = 40;
 const MIN_MAIN_SHARE = 0.25;
@@ -257,7 +258,7 @@ interface SubPane {
 
 type DragState =
   | { kind: 'pan'; lastX: number; lastY: number; scale: PriceScale }
-  | { kind: 'priceAxis'; scale: PriceScale; lastY: number }
+  | { kind: 'priceAxis'; scale: PriceScale; lastX: number; lastY: number; scaling: boolean }
   | { kind: 'timeAxis'; lastX: number }
   | { kind: 'drawing'; drawing: Drawing; handle: Handle; startIdx: number; startPrice: number; orig: Drawing }
   | { kind: 'alert'; line: AlertLine }
@@ -3863,7 +3864,7 @@ export class Chart {
       return;
     }
     if (region.kind === 'priceAxis') {
-      this.drag = { kind: 'priceAxis', scale: region.scale, lastY: y };
+      this.drag = { kind: 'priceAxis', scale: region.scale, lastX: x, lastY: y, scaling: false };
       return;
     }
 
@@ -3971,11 +3972,7 @@ export class Chart {
       this.time.constrain(n);
       drag.lastX = x;
     } else if (drag?.kind === 'priceAxis') {
-      if (y !== drag.lastY) {
-        drag.scale.auto = false;
-        drag.scale.scale(Math.exp((y - drag.lastY) * 0.006));
-        drag.lastY = y;
-      }
+      this.dragPriceAxis(drag, x, y);
     } else if (drag?.kind === 'paneBorder') {
       this.dragBorder(drag, y);
     } else if (drag?.kind === 'drawing') {
@@ -4139,6 +4136,25 @@ export class Chart {
     this.canvas.style.cursor = this.cursorFor(x, y);
     this.invalidate();
   };
+
+  // A drag that starts on the price axis but runs sideways is a scroll through time, as a thumb at the edge of a
+  // phone makes; only one that runs up or down stretches the scale and stops it fitting itself.
+  private dragPriceAxis(drag: Extract<DragState, { kind: 'priceAxis' }>, x: number, y: number) {
+    const [dx, dy] = [x - drag.lastX, y - drag.lastY];
+    if (!drag.scaling) {
+      if (Math.hypot(dx, dy) < AXIS_DRAG_SLOP) {
+        return;
+      }
+      if (Math.abs(dx) > Math.abs(dy)) {
+        this.drag = { kind: 'pan', lastX: x, lastY: y, scale: drag.scale };
+        return;
+      }
+      drag.scaling = true;
+      drag.scale.auto = false;
+    }
+    drag.scale.scale(Math.exp(dy * 0.006));
+    drag.lastY = y;
+  }
 
   private focusLegend(y: number) {
     const scale = y < this.plotH ? this.paneAt(y) : this.main;

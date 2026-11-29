@@ -100,6 +100,20 @@ describe('Chart', () => {
     }
   });
 
+  it('scrolls through time when a drag from the price axis runs sideways, still fitting prices', () => {
+    const chart = chartOn();
+    chart.setData(bars(300), context());
+    flushFrames();
+    const x = chart.plotW + 5;
+    const before = chart.time.rightIndex;
+    chart.onPointerDown(press(x, 100));
+    chart.onPointerMove(press(x - 30, 103));
+    chart.onPointerMove(press(x - 90, 110));
+    chart.onPointerUp(press(x - 90, 110));
+    expect(chart.main.auto).toBe(true);
+    expect(chart.time.rightIndex).not.toBe(before);
+  });
+
   it('keeps fitting prices after a tap on the price axis, and stops once the axis is dragged', () => {
     const chart = chartOn();
     chart.setData(bars(300), context());
