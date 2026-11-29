@@ -100,6 +100,20 @@ describe('Chart', () => {
     }
   });
 
+  it('keeps fitting prices after a tap on the price axis, and stops once the axis is dragged', () => {
+    const chart = chartOn();
+    chart.setData(bars(300), context());
+    flushFrames();
+    const x = chart.plotW + 5;
+    chart.onPointerDown(press(x, 100));
+    chart.onPointerUp(press(x, 100));
+    expect(chart.main.auto).toBe(true);
+    chart.onPointerDown(press(x, 100));
+    chart.onPointerMove(press(x, 130));
+    chart.onPointerUp(press(x, 130));
+    expect(chart.main.auto).toBe(false);
+  });
+
   it('keeps a fixed box that suits the prices', () => {
     const chart = chartOn();
     chart.setChartType('renko');

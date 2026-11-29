@@ -3863,7 +3863,6 @@ export class Chart {
       return;
     }
     if (region.kind === 'priceAxis') {
-      region.scale.auto = false;
       this.drag = { kind: 'priceAxis', scale: region.scale, lastY: y };
       return;
     }
@@ -3972,8 +3971,11 @@ export class Chart {
       this.time.constrain(n);
       drag.lastX = x;
     } else if (drag?.kind === 'priceAxis') {
-      drag.scale.scale(Math.exp((y - drag.lastY) * 0.006));
-      drag.lastY = y;
+      if (y !== drag.lastY) {
+        drag.scale.auto = false;
+        drag.scale.scale(Math.exp((y - drag.lastY) * 0.006));
+        drag.lastY = y;
+      }
     } else if (drag?.kind === 'paneBorder') {
       this.dragBorder(drag, y);
     } else if (drag?.kind === 'drawing') {
