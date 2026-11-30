@@ -1,3 +1,4 @@
+import { WORKER_FAILED } from '../staleBuild';
 import type { Candle } from '../data/types';
 import type { HostRequest, StudyOutput } from '../pine/scriptHost';
 import { fillsOf, seriesOf, type ComputeContext, type Fill, type IndicatorDef, type Marker, type Params, type Ray, type Texts, type ScriptDrawings, type StrategyReport } from './registry';
@@ -28,6 +29,7 @@ function workerChannel(): ScriptChannel {
     if (!workers[i]) {
       workers[i] = new Worker(new URL('../pine/worker.ts', import.meta.url), { type: 'module' });
       workers[i].onmessage = (e: MessageEvent<StudyOutput>) => listeners.get(e.data.key)?.(e.data);
+      workers[i].onerror = () => dispatchEvent(new Event(WORKER_FAILED));
     }
     return workers[i];
   };

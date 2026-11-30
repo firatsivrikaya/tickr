@@ -639,6 +639,7 @@ src/
   indicators/        kernels, registry (catalog), runner, worker runner, reference fixtures
   pine/              lexer, parser, link, compile, runtime, lib/ta/matrix/strategy, bundled scripts, worker
   ui/                dialogs and panels, each loaded on first use through lazy()
+  staleBuild.ts      a page left open across an update can't load the old build's files; it reloads onto the new one
 server/              HTTP + SSE API, Alpaca client and hub, alert service, push, webhooks, paper trading
 shared/              wire types and pure logic used by both sides (alerts, portfolio maths, paper trading, script hashes)
 public/sw.js         service worker that shows push notifications

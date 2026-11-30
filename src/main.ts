@@ -1,3 +1,4 @@
+import { reloadIfUpdated, WORKER_FAILED } from './staleBuild';
 import './styles.css';
 import { studyText, type AlertLine, type AlertStudy } from './alerts';
 import { AlertCenter } from './alertCenter';
@@ -88,7 +89,16 @@ onWriteFailed(() =>
 
 const settings = loadSettings();
 crypto.setMode(failoverMode(settings.cryptoSource));
-const loadFailed = () => toast('Couldn’t open this', 'Check your connection, or reload the page if tickr was just updated.');
+const movedOn = () => reloadIfUpdated(() => toast('tickr was updated', 'Loading the new version…'));
+const loadFailed = () =>
+  void movedOn().then((reloading) => {
+    if (!reloading) {
+      toast('Couldn’t open this', 'Check your connection and try again.');
+    }
+  });
+for (const failure of ['vite:preloadError', WORKER_FAILED]) {
+  window.addEventListener(failure, () => void movedOn());
+}
 let savedLayouts = loadLayouts();
 const currentLayout = () => savedLayouts.find((l) => l.id === settings.currentLayout);
 // The open saved layout follows every change, the way a document autosaves.
