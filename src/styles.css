@@ -4121,6 +4121,15 @@ body.resizing-sidebar {
   color: var(--muted);
 }
 
+.health-body dt {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.health-body dd.bad {
+  color: var(--down);
+}
+
 .shortcuts-body kbd {
   display: inline-block;
   min-width: 18px;

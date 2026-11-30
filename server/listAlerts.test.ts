@@ -42,10 +42,18 @@ function setup(closes: Record<string, number[]>, alerts: ListAlert[]) {
     clock.now = T0 + hour * HOUR + 30_000;
     await service.tick();
   };
-  return { events, at };
+  return { events, at, service };
 }
 
 describe('watchlist alerts', () => {
+  it('reports when each active alert was last checked', async () => {
+    const flat = [10, 10, 10, 10, 10, 10, 10, 10];
+    const { at, service } = setup({ 'BINANCE:AAA': flat, 'BINANCE:BBB': flat }, [alert(), alert({ id: 'off', active: false })]);
+    expect(service.checks()).toEqual([{ id: 'a', kind: 'watchlist', subject: 'Crypto', checked: null }]);
+    await at(5);
+    expect(service.checks()[0].checked).toBe(T0 + 5 * HOUR + 30_000);
+  });
+
   it('fires for the symbols whose closed bar crosses, once, and not for history from before', async () => {
     const flat = [10, 10, 10, 10, 10, 10, 10, 10];
     const { events, at } = setup({ 'BINANCE:AAA': [10, 10, 10, 9, 9, 12, 13, 14], 'BINANCE:BBB': flat }, [alert()]);

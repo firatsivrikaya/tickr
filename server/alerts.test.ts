@@ -329,6 +329,21 @@ describe('what a saved or sent alert can hold', () => {
   });
 });
 
+describe('alert checks', () => {
+  it('reports each active alert with the time its symbol last had a price', () => {
+    const { s, sources } = service();
+    s.change({ set: [alert(), alert({ id: 'quiet', symbol: 'BINANCE:ETHUSDT' }), alert({ id: 'off', active: false })], remove: [] });
+    expect(s.checks().map((c) => [c.id, c.checked])).toEqual([['a1', null], ['quiet', null]]);
+    const before = Date.now();
+    sources.crypto.emit('BINANCE:BTCUSDT', 50);
+    const [first, quiet] = s.checks();
+    expect(first).toMatchObject({ id: 'a1', kind: 'price', subject: 'BINANCE:BTCUSDT' });
+    expect(first.checked).toBeGreaterThanOrEqual(before);
+    expect(quiet.checked).toBeNull();
+    s.close();
+  });
+});
+
 describe('alerts API', () => {
   let server: Server | null = null;
   afterEach(() => server?.close());

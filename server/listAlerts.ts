@@ -1,3 +1,4 @@
+import type { AlertCheck } from '../shared/health.ts';
 import { join } from 'node:path';
 import type { AlertEvent } from '../shared/alerts.ts';
 import type { ListAlert } from '../shared/listAlerts.ts';
@@ -99,6 +100,7 @@ export class ListAlertService {
   private readonly seen: Map<string, number>;
   private readonly due = new Map<string, number>();
   private timer: ReturnType<typeof setInterval> | undefined;
+  private readonly checked = new Map<string, number>();
   private run: Promise<void> | null = null;
   private again = false;
 
@@ -113,6 +115,12 @@ export class ListAlertService {
   }
 
   // A release can remove what a saved alert watches. The rest keep running, and a copy keeps the ones that can't.
+  checks(): AlertCheck[] {
+    return this.alerts
+      .filter((a) => a.active)
+      .map((a) => ({ id: a.id, kind: 'watchlist', subject: a.listName, checked: this.checked.get(a.id) ?? null }));
+  }
+
   private load() {
     const saved: unknown = this.file.read([]);
     const rows: unknown[] = Array.isArray(saved) ? saved : [];
@@ -207,6 +215,7 @@ export class ListAlertService {
       const step = Math.min(intervalMs(alert.interval), MAX_STEP);
       this.due.set(alert.id, Math.ceil((now + 1) / step) * step + SETTLE_MS);
       await this.check(alert);
+      this.checked.set(alert.id, this.now());
       void this.seenFile.write(Object.fromEntries(this.seen));
     }
   }

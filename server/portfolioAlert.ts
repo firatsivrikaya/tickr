@@ -1,3 +1,4 @@
+import type { AlertCheck } from '../shared/health.ts';
 import { join } from 'node:path';
 import type { AlertEvent } from '../shared/alerts.ts';
 import { holdingsOf, inTodaysShares, lotsOf, valuate, type Holding, type Lot, type Quote, type Splits } from '../shared/portfolio.ts';
@@ -63,6 +64,7 @@ class Edges {
 // as it starts to hold. A server start only records where things stand, so a loss that already stands isn't news.
 export class PortfolioAlertService {
   private rule: PortfolioAlert | null;
+  private checked: number | null = null;
   private readonly file: JsonFile<PortfolioAlert | null>;
   private readonly sources: Partial<Record<Market, PriceSource>> = {};
   private readonly onTick: PriceListener;
@@ -91,6 +93,10 @@ export class PortfolioAlertService {
     this.trades = options.trades.current.trades;
     this.unsubscribe = options.trades.subscribe((copy) => this.setTrades(copy.trades));
     this.rebuild(true);
+  }
+
+  checks(): AlertCheck[] {
+    return this.rule?.active ? [{ id: 'portfolio', kind: 'portfolio', subject: 'Portfolio', checked: this.checked }] : [];
   }
 
   private load() {
@@ -250,6 +256,7 @@ export class PortfolioAlertService {
       return;
     }
     const now = Date.now();
+    this.checked = now;
     const v = valuate(this.holdings, (s) => this.quotes.get(s), this.lots, now);
     const events: AlertEvent[] = [];
     const event = (symbol: string, text: string, price: number): AlertEvent => ({

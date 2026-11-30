@@ -2,7 +2,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { flushAll, JsonFile } from './jsonFile.ts';
+import { flushAll, JsonFile, writeFailures } from './jsonFile.ts';
 
 let dir: string;
 
@@ -36,6 +36,18 @@ describe('JsonFile', () => {
     expect(aside).toBeDefined();
     expect(readFileSync(join(dir, aside!), 'utf8')).toBe('[{"id":"a"');
     expect(readFileSync(path, 'utf8')).toBe('[]');
+  });
+
+  it('counts a write that could not be made, with the file and the reason', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    writeFileSync(join(dir, 'blocker'), '');
+    const path = join(dir, 'blocker', 'state.json');
+    const before = writeFailures().failed;
+    await new JsonFile<number>(path).write(1);
+    const after = writeFailures();
+    expect(after.failed).toBe(before + 1);
+    expect(after.last?.file).toBe(path);
+    expect(after.last?.error).toBeTruthy();
   });
 
   it('flushAll waits for writes issued while it waits', async () => {

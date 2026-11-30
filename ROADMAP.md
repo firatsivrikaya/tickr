@@ -7,11 +7,10 @@ without re-deriving the context.
 
 The next work, in order. What's finished leaves this list; git keeps the history.
 
-1. **Health page.** When each alert last checked, Alpaca calls used, last FRED copy, disk writes failed. A server left running alone needs one place to look.
-2. **Render doesn't fetch.** `portfolioPanel` asks for closes from its redraw, which is why it needs `closesFailed` and `requests`. Load them once, outside render.
-3. **One evaluator.** The browser's alert evaluator now covers only seconds of server downtime, since the server catches up. Run it only with no server at all.
-4. **One socket class.** OKX and Hyperliquid share 52 identical lines, and OKX still has no dead-socket check.
-5. **Delete migrations.** Old settings, portfolio and trade formats, once no install still holds them.
+1. **Render doesn't fetch.** `portfolioPanel` asks for closes from its redraw, which is why it needs `closesFailed` and `requests`. Load them once, outside render.
+2. **One evaluator.** The browser's alert evaluator now covers only seconds of server downtime, since the server catches up. Run it only with no server at all.
+3. **One socket class.** OKX and Hyperliquid share 52 identical lines, and OKX still has no dead-socket check.
+4. **Delete migrations.** Old settings, portfolio and trade formats, once no install still holds them.
 
 ## Parked
 

@@ -1,3 +1,4 @@
+import type { AlertCheck } from '../shared/health.ts';
 import { join } from 'node:path';
 import {
   ALERT_LOG_LIMIT,
@@ -60,6 +61,7 @@ export class AlertService {
   private watched = new Set<string>();
   private spreads: { id: string; spread: Spread }[] = [];
   private readonly legPrices = new Map<string, number>();
+  private readonly priced = new Map<string, number>();
   private readonly onPrice: PriceListener;
   private clocks: TradingClocks;
   private readonly studies: StudyAlerts;
@@ -93,6 +95,7 @@ export class AlertService {
     });
     this.onPrice = (symbol, price) => {
       const now = Date.now();
+      this.priced.set(symbol, now);
       this.engine.check(this.alerts, symbol, price, now, (a) => this.clocks.clockFor(a));
       if (!this.spreads.length) {
         return;
@@ -104,6 +107,7 @@ export class AlertService {
         }
         const value = evaluate(spread.root, spread.legs.map((leg) => this.legPrices.get(leg) ?? NaN));
         if (Number.isFinite(value)) {
+          this.priced.set(id, now);
           this.engine.check(this.alerts, id, value, now, (a) => this.clocks.clockFor(a));
         }
       }
@@ -130,6 +134,17 @@ export class AlertService {
 
   setBars(bars: BarFeed) {
     this.studies.setFeed(bars, this.alerts);
+  }
+
+  checks(): AlertCheck[] {
+    return this.alerts
+      .filter((a) => a.active)
+      .map((a) => ({
+        id: a.id,
+        kind: a.study ? 'indicator' : 'price',
+        subject: a.symbol,
+        checked: a.study ? this.studies.checked(a) : (this.priced.get(a.symbol) ?? null),
+      }));
   }
 
   snapshot() {

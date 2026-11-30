@@ -1651,6 +1651,9 @@ const connectStocks = lazy(async () => {
   );
 }, loadFailed);
 
+const health = lazy(async () => new (await import('./ui/health')).HealthDialog($<HTMLDialogElement>('#health')), loadFailed);
+const openHealth = () => void health.use((d) => d.open());
+
 const promptEl = $<HTMLDialogElement>('#prompt');
 const shortcutsEl = $<HTMLDialogElement>('#shortcuts');
 shortcutsEl.addEventListener('click', (e) => {
@@ -2196,6 +2199,7 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
   if (!handheld.matches) {
     general.push({ label: 'Keyboard shortcuts', hint: '?', action: () => shortcutsEl.showModal() });
   }
+  general.push({ label: 'Server health', action: openHealth });
   general.push(...installItems());
   general.push(
     'separator',
@@ -2306,6 +2310,7 @@ function paletteCommands(query: string): Command[] {
   add('App', 'Back up everything…', () => backUp());
   add('App', 'Restore from backup…', () => pickBackup());
   add('App', 'Keyboard shortcuts', () => shortcutsEl.showModal(), '?');
+  add('App', 'Server health', openHealth, undefined, 'status alerts alpaca disk');
   if (installPrompt) {
     add('App', 'Install tickr app…', installApp);
   }

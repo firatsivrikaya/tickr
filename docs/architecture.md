@@ -495,6 +495,7 @@ development, the same API runs inside Vite as a plugin (`vite.config.ts`), on it
 | `/api/crypto/stock-tokens` | `cryptoTokens.ts` | Which Binance coins are tokenised stocks, for the heatmap |
 | `/api/index/*` | `indices.ts`, `perpHistory.ts` | Hyperliquid history paced to its rate limit (1,200 weight a minute); FRED, Cboe and ECB series cached and served stale when the source is down |
 | `/api/stream` | `app.ts`, `http.ts` | The one SSE stream per tab |
+| `/api/health` | `health.ts` | When each running alert was last checked, Alpaca calls in use, the age of each economic series' copy and failed writes to `data/`; the **Server health** dialog (`src/ui/health.ts`) polls it |
 | `/api/alerts*`, `/api/scripts/*` | `alertsApi.ts`, `alertService.ts`, `scripts.ts` | Alert storage and evaluation; script sources by hash, kept while an alert uses them |
 | `/api/list-alerts` | `listAlerts.ts` | Watchlist-wide alerts, checked on closed bars |
 | `/api/portfolio-alert` | `portfolioAlert.ts` | The one rule on the portfolio (`shared/portfolioAlert.ts`): the day's loss over an amount, any holding past a percentage, judged on live day quotes |

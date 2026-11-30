@@ -2,7 +2,12 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSyn
 import { open, rename } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
+import type { WriteFailure } from '../shared/health.ts';
+
 const pending = new Set<Promise<void>>();
+const failures: { failed: number; last: WriteFailure | null } = { failed: 0, last: null };
+
+export const writeFailures = () => ({ ...failures });
 
 export async function flushAll() {
   while (pending.size) {
@@ -81,7 +86,10 @@ export class JsonFile<T> {
         await rename(tmp, this.path);
         await syncDir(dir);
       });
-    this.chain = done.catch(() => {});
+    this.chain = done.catch((e: unknown) => {
+      failures.failed++;
+      failures.last = { file: this.path, at: Date.now(), error: e instanceof Error ? e.message : String(e) };
+    });
     const settled = this.chain;
     pending.add(settled);
     void settled.then(() => pending.delete(settled));

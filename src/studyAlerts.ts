@@ -42,6 +42,7 @@ class Stream {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private token = 0;
   private closed = false;
+  checked: number | null = null;
   private readonly series = new Map<string, Candle[]>();
   private readonly stopSeries: (() => void)[] = [];
 
@@ -278,6 +279,7 @@ class Stream {
 
   private evaluate(barClosed: boolean) {
     const now = this.opts.now?.() ?? Date.now();
+    this.checked = now;
     for (const alert of this.alerts) {
       const s = alert.study!;
       const inst = this.instances.get(studyKey(s));
@@ -351,6 +353,10 @@ export class StudyAlerts {
       return NaN;
     }
     return this.streams.get(streamKey(alert, alert.study))?.value(alert) ?? NaN;
+  }
+
+  checked(alert: Alert) {
+    return (alert.study && this.streams.get(streamKey(alert, alert.study))?.checked) ?? null;
   }
 
   values(alerts: Alert[]) {

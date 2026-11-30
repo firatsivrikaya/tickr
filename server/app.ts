@@ -32,6 +32,8 @@ import { createListAlertsApi, ListAlertService } from './listAlerts.ts';
 import { createCryptoApi } from './cryptoTokens.ts';
 import { createSettingsApi, SettingsStore } from './settings.ts';
 import { createTradesApi, TradeStore } from './trades.ts';
+import { createHealthApi } from './health.ts';
+import { writeFailures } from './jsonFile.ts';
 
 export interface AppOptions {
   stocks: StockConfig | null;
@@ -143,6 +145,20 @@ export function createApp(options: AppOptions) {
   const listAlertsApi = createListAlertsApi(listAlerts);
   const notifiersApi = createNotifiersApi(notifiers);
   const cryptoApi = createCryptoApi();
+  const started = Date.now();
+  const healthApi = createHealthApi(() => {
+    const usage = stocks.client?.usage();
+    return {
+      now: Date.now(),
+      started,
+      alerts: [...alerts.checks(), ...listAlerts.checks(), ...portfolioAlert.checks()],
+      alpaca: usage
+        ? { lastMinute: usage.lastMinute, limit: usage.limit, refused: usage.byEndpoint.reduce((n, e) => n + e.refused, 0) }
+        : null,
+      rates: rates.copies(),
+      writes: writeFailures(),
+    };
+  });
   // One event stream per browser tab for everything live (alerts, stocks, indices). Browsers allow only
   // six connections per site over HTTP/1.1, so a stream per feature starved a second tab of connections.
   const streamApi: Handler = async (req, res) => {
@@ -200,6 +216,7 @@ export function createApp(options: AppOptions) {
     (await settingsApi(req, res)) ||
     (await cryptoApi(req, res)) ||
     (await tradesApi(req, res)) ||
+    (await healthApi(req, res)) ||
     alertsApi(req, res);
   return {
     handle,

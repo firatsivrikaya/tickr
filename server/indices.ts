@@ -146,6 +146,10 @@ export class FredRates {
     return this.cache.get(series);
   }
 
+  copies() {
+    return [...this.cache].map(([series, { at }]) => ({ series, at })).sort((a, b) => a.series.localeCompare(b.series));
+  }
+
   private keep(series: string, bars: WireBar[]) {
     const copy = { at: this.now(), bars };
     this.cache.set(series, copy);
