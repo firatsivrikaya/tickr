@@ -24,7 +24,10 @@ const official = zipOf({
 });
 
 const dirs: string[] = [];
-afterEach(() => dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true })));
+afterEach(async () => {
+  await flushAll();
+  dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true }));
+});
 const dataDir = () => {
   const dir = mkdtempSync(join(tmpdir(), 'tickr-bist-'));
   dirs.push(dir);
