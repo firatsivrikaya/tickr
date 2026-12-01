@@ -114,6 +114,22 @@ describe('Chart', () => {
     expect(chart.time.rightIndex).not.toBe(before);
   });
 
+  it('moves prices with a vertical drag on the chart, and keeps fitting through a sideways one', () => {
+    const chart = chartOn();
+    chart.setData(bars(300), context());
+    flushFrames();
+    chart.onPointerDown(press(300, 150));
+    chart.onPointerMove(press(240, 155));
+    chart.onPointerUp(press(240, 155));
+    expect(chart.main.auto).toBe(true);
+    const top = chart.main.max;
+    chart.onPointerDown(press(300, 150));
+    chart.onPointerMove(press(300, 200));
+    chart.onPointerUp(press(300, 200));
+    expect(chart.main.auto).toBe(false);
+    expect(chart.main.max).toBeGreaterThan(top);
+  });
+
   it('keeps fitting prices after a tap on the price axis, and stops once the axis is dragged', () => {
     const chart = chartOn();
     chart.setData(bars(300), context());

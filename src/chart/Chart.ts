@@ -139,6 +139,7 @@ const MARGIN_OVER_VOLUME = 0.22;
 const MARGIN_BOTTOM = 0.1;
 const COLLAPSED_SUB_H = 24;
 const AXIS_DRAG_SLOP = 6;
+const PAN_UNLOCK_SLOP = 12;
 const COLLAPSED_SUB_H_COMPACT = 32;
 const MIN_SUB_H = 40;
 const MIN_MAIN_SHARE = 0.25;
@@ -3915,11 +3916,14 @@ export class Chart {
     if (drag?.kind === 'pan') {
       this.time.pan(x - drag.lastX);
       this.time.constrain(n);
+      if (drag.scale.auto && Math.abs(y - drag.lastY) >= PAN_UNLOCK_SLOP) {
+        drag.scale.auto = false;
+      }
       if (!drag.scale.auto) {
         drag.scale.pan(y - drag.lastY);
+        drag.lastY = y;
       }
       drag.lastX = x;
-      drag.lastY = y;
     } else if (drag?.kind === 'timeAxis') {
       this.time.zoom(Math.exp((x - drag.lastX) * 0.008), this.plotW);
       this.time.constrain(n);
