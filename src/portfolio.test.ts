@@ -36,27 +36,26 @@ describe('portfolio', () => {
   });
 
   it("closes the oldest shares first and books each sale's gain, as a broker does", () => {
-    // Bloom Energy as a broker recorded it: two lots on 8 Oct, one on 15 Oct, a sale that day reported at −322.87.
-    const be = (id: string, side: Trade['side'], qty: number, price: number, day: number) => trade(id, side, qty, price, day, 'NYSE:BE');
-    const trades = [be('a', 'buy', 2, 271.73, 7), be('b', 'buy', 5, 271.4, 7), be('c', 'buy', 7, 224.47, 14), be('d', 'sell', 7, 225.37, 14), be('e', 'buy', 3, 193.8, 22)];
+    // The sale of 7 closes the two older lots, 2 at 120.50 and 5 at 121: 707 − 846 = −139.
+    const trades = [trade('a', 'buy', 2, 120.5, 7), trade('b', 'buy', 5, 121, 7), trade('c', 'buy', 7, 100, 14), trade('d', 'sell', 7, 101, 14), trade('e', 'buy', 3, 90, 22)];
     const [h] = holdingsOf(trades);
     expect(h.qty).toBe(10);
-    expect(h.cost).toBeCloseTo(215.27, 2);
-    expect(realisedOf(trades).get('d')).toBeCloseTo(-322.87, 2);
+    expect(h.cost).toBeCloseTo(97, 6);
+    expect(realisedOf(trades).get('d')).toBeCloseTo(-139, 6);
     // Fractional leftovers a broker sweeps away close the position rather than lingering as dust.
     const dust = [trade('x', 'buy', 127.165, 25, 0), trade('y', 'sell', 127.164999, 25, 1), trade('z', 'sell', 0.000001, 25, 2)];
     expect(holdingsOf(dust)).toEqual([]);
   });
 
   it('keeps fees out of the cost and the realised gain, and in the money put in', () => {
-    const buy = { ...trade('a', 'buy', 3, 193.8, 0, 'NYSE:BE'), fee: 1.5 };
-    const sell = { ...trade('b', 'sell', 3, 200, 1, 'NYSE:BE'), fee: 1.5 };
-    expect(holdingsOf([buy])[0].cost).toBeCloseTo(193.8, 6);
-    expect(realisedOf([buy, sell]).get('b')).toBeCloseTo(3 * (200 - 193.8), 6);
+    const buy = { ...trade('a', 'buy', 3, 190, 0), fee: 1.5 };
+    const sell = { ...trade('b', 'sell', 3, 200, 1), fee: 1.5 };
+    expect(holdingsOf([buy])[0].cost).toBeCloseTo(190, 6);
+    expect(realisedOf([buy, sell]).get('b')).toBeCloseTo(3 * (200 - 190), 6);
     expect(feesOf([buy, sell])).toBe(3);
     const [day0, day1] = history([buy, sell], new Map(), D0 + DAY + 1);
-    expect(day0.invested).toBeCloseTo(582.9, 6);
-    expect(day1.invested).toBeCloseTo(582.9 - 598.5, 6);
+    expect(day0.invested).toBeCloseTo(571.5, 6);
+    expect(day1.invested).toBeCloseTo(571.5 - 598.5, 6);
   });
 
   it('edits and deletes trades by id', () => {
@@ -83,14 +82,13 @@ describe('portfolio', () => {
   });
 
   it("counts the day's change from the purchase price for shares bought that session", () => {
-    // Bloom Energy: 7 held from 15 Oct, 3 more bought on Friday 23 Oct at 193.80; it closed at 193.30, down 24.47.
-    const be = (id: string, qty: number, price: number, day: number) => trade(id, 'buy', qty, price, day, 'NYSE:BE');
-    const trades = [be('a', 7, 224.47, 14), be('b', 3, 193.8, 22)];
+    // 7 held from 15 Oct, 3 more bought on Friday 23 Oct at 90; it closed at 89.50, down 1.50 on the day.
+    const trades = [trade('a', 'buy', 7, 100, 14), trade('b', 'buy', 3, 90, 22)];
     const friday = Date.UTC(2026, 9, 23, 20);
-    const v = valuate(holdingsOf(trades), () => ({ price: 193.3, change: -24.47, time: friday }), lotsOf(trades), friday);
-    expect(v.today).toBeCloseTo(7 * -24.47 + 3 * (193.3 - 193.8), 6);
+    const v = valuate(holdingsOf(trades), () => ({ price: 89.5, change: -1.5, time: friday }), lotsOf(trades), friday);
+    expect(v.today).toBeCloseTo(7 * -1.5 + 3 * (89.5 - 90), 6);
     // Without the lots, every share counts as held since the previous close.
-    expect(valuate(holdingsOf(trades), () => ({ price: 193.3, change: -24.47 })).today).toBeCloseTo(10 * -24.47, 6);
+    expect(valuate(holdingsOf(trades), () => ({ price: 89.5, change: -1.5 })).today).toBeCloseTo(10 * -1.5, 6);
   });
 
   it('charts the value at each day’s close against the money put in', () => {
