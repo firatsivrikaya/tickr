@@ -25,6 +25,8 @@ import {
   type TradingSession,
 } from './types';
 
+const NOT_CONNECTED = 'Connect a free Alpaca account to chart US stocks. No deposit is needed.';
+
 async function json<T>(res: Response): Promise<T> {
   if (res.ok) {
     return (await res.json()) as T;
@@ -86,13 +88,14 @@ export class StocksFeed implements DataFeed, MarketExtras {
   private calendar(year: number) {
     let days = this.calendars.get(year);
     if (!days) {
-      const fetched = () =>
-        fetch(`${this.base}/calendar?year=${year}`)
-          .then((r) => json<WireSession[]>(r))
-          .then((list) => {
-            write(KEYS.calendar, { ...read<Record<number, WireSession[]>>(KEYS.calendar), [year]: list });
-            return list;
-          });
+      const fetched = async () => {
+        if (!(await this.status()).configured) {
+          throw new FeedError('unavailable', NOT_CONNECTED);
+        }
+        const list = await json<WireSession[]>(await fetch(`${this.base}/calendar?year=${year}`));
+        write(KEYS.calendar, { ...read<Record<number, WireSession[]>>(KEYS.calendar), [year]: list });
+        return list;
+      };
       const saved = read<Record<number, WireSession[]>>(KEYS.calendar)?.[year];
       if (saved && year >= new Date().getUTCFullYear()) {
         void fetched().catch(() => {});
@@ -117,7 +120,7 @@ export class StocksFeed implements DataFeed, MarketExtras {
   async problem(): Promise<StockProblem | null> {
     const s = await this.status(true);
     if (!s.configured) {
-      return { message: 'US stocks are not connected yet.', connect: true };
+      return { message: NOT_CONNECTED, connect: true };
     }
     return s.error ? { message: s.error, connect: s.error.includes('keys') } : null;
   }
@@ -289,7 +292,7 @@ export class StocksFeed implements DataFeed, MarketExtras {
         .catch(() => null);
     const [fundamentals, actions] = await Promise.all([
       get<Fundamentals>(`/api/fundamentals?symbol=${encodeURIComponent(symbol)}`),
-      get<WireActions>(`${this.base}/actions?symbol=${ticker}`),
+      this.status().then((s) => (s.configured ? get<WireActions>(`${this.base}/actions?symbol=${ticker}`) : null)),
     ]);
     return marketEvents(fundamentals, actions);
   }

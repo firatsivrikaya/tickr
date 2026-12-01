@@ -95,13 +95,25 @@ describe('trading calendar', () => {
       getItem: (k: string) => storage.get(k) ?? null,
       setItem: (k: string, v: string) => storage.set(k, v),
     });
-    const fetch = vi.fn(async () => new Response(JSON.stringify([day])));
+    const fetch = vi.fn(async (url: string) => Response.json(url.endsWith('/status') ? { configured: true } : [day]));
     vi.stubGlobal('fetch', fetch);
     const span = [Date.UTC(2024, 6, 1), Date.UTC(2024, 6, 31)] as const;
     const first = await new StocksFeed('/api/us', { subscribe: () => () => {} } as never).sessions('NASDAQ:AAPL', ...span);
     const again = await new StocksFeed('/api/us', { subscribe: () => () => {} } as never).sessions('NASDAQ:AAPL', ...span);
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls.filter(([url]) => url.includes('/calendar'))).toHaveLength(1);
     expect(again).toEqual(first);
     expect(first).toHaveLength(1);
+  });
+});
+
+describe('without US stocks connected', () => {
+  it('asks only whether they are connected, so nothing fails on the way', async () => {
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} });
+    const fetch = vi.fn(async (url: string) => Response.json(url.includes('/api/us/status') ? { configured: false } : null));
+    vi.stubGlobal('fetch', fetch);
+    const feed = new StocksFeed('/api/us', { subscribe: () => () => {} } as never);
+    await expect(feed.sessions('NASDAQ:AAPL', Date.UTC(2026, 0, 1), Date.UTC(2026, 0, 31))).rejects.toThrow('Alpaca');
+    await feed.fetchEvents('NASDAQ:AAPL');
+    expect(fetch.mock.calls.map(([url]) => url).filter((url) => url.startsWith('/api/us/'))).toEqual(['/api/us/status']);
   });
 });

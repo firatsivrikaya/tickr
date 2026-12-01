@@ -900,9 +900,12 @@ export class Pane {
     const kind = feedErrorKind(err);
     this.setStatus(kind === 'network' ? 'closed' : 'unavailable');
     if (problem?.connect) {
-      this.showError(`${ticker} needs US stock data`, problem.message, [
-        { label: 'Connect US stocks…', run: () => this.host.connectStocks() },
-      ]);
+      this.showError(
+        `${ticker} needs US stock data`,
+        problem.message,
+        [{ label: 'Connect US stocks…', run: () => this.host.connectStocks() }],
+        'setup',
+      );
       return;
     }
     if (kind === 'not-found') {
@@ -1198,9 +1201,10 @@ export class Pane {
     el.append(retry);
   }
 
-  private showError(title: string | null, detail = '', actions: ErrorAction[] = []) {
+  private showError(title: string | null, detail = '', actions: ErrorAction[] = [], tone: 'error' | 'setup' = 'error') {
     const el = this.errorEl;
     el.hidden = !title;
+    el.classList.toggle('setup', tone === 'setup');
     if (!title) {
       return;
     }

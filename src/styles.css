@@ -797,6 +797,10 @@ select option {
   color: var(--down);
 }
 
+.error.setup strong {
+  color: var(--text);
+}
+
 .up {
   color: var(--up);
 }
