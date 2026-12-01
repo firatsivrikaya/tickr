@@ -1,6 +1,5 @@
 export interface TouchHandlers {
   longPress(x: number, y: number): void;
-  // A long press let go without moving: the touch equivalent of a right-click.
   longPressRelease(x: number, y: number): void;
   tap(x: number, y: number): void;
   doubleTap(x: number, y: number): void;

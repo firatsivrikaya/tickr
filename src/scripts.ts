@@ -38,13 +38,10 @@ export class ScriptLibrary {
 
   private ready: Promise<void> | null = null;
   loaded = false;
-  // Settles once every script is registered, after ensure() has registered the ones asked for first (`early`).
   all: Promise<void> = new Promise(() => {});
   early: ReadonlySet<string> = new Set();
 
-  // Kept out of startup: the engine and bundled scripts are bigger than the rest of the app. The scripts the charts
-  // show (`first`) are registered before this settles. Each compiles in a task of its own, since compiling all of
-  // them at once froze the page for ~200 ms on a slow phone.
+  // Each compiles in a task of its own, since compiling all of them at once froze the page for ~200 ms on a slow phone.
   ensure(first: ReadonlySet<string> = new Set()) {
     return (this.ready ??= (async () => {
       this.early = first;
@@ -80,7 +77,6 @@ export class ScriptLibrary {
     return (this.get(id) ?? this.bundled.find((b) => b.id === id))?.source;
   }
 
-  // The source a script runs as, which alerts send to the server.
   runnableSource(id: string) {
     return this.runnable.get(id) ?? this.sourceOf(id);
   }
@@ -165,7 +161,6 @@ export class ScriptLibrary {
     def.about = script.about;
     def.group = script.group;
     def.source = script.source;
-    // The legend uses tickr's name for the script in place of the script's own short title.
     def.label = (p) => (script.legend ?? script.name) + label(p).slice(short.length);
     registerIndicator(def);
   }

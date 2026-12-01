@@ -35,7 +35,6 @@ export function parseSettingsChange(body: unknown): SettingsChange | null {
   return { base: c.base as number, set, remove };
 }
 
-// The copy after the change, or null when the change was made against an older version.
 export function applySettingsChange(copy: SettingsCopy, change: SettingsChange): SettingsCopy | null {
   if (change.base !== copy.version) {
     return null;
@@ -47,6 +46,5 @@ export function applySettingsChange(copy: SettingsCopy, change: SettingsChange):
   return { version: copy.version + 1, entries };
 }
 
-// What a GET answers: just the version for a device that already has it.
 export const settingsSince = (copy: SettingsCopy, since: string | null): Partial<SettingsCopy> & { version: number } =>
   since !== null && Number(since) === copy.version ? { version: copy.version } : copy;

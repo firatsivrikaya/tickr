@@ -1,7 +1,6 @@
 import type { WireBar } from '../shared/stocks.ts';
 import { HttpError } from './http.ts';
 
-// Cboe's own VIX: the official daily open, high, low and close since 1990, published after each session.
 const HISTORY_URL = 'https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv';
 const HEADERS = { 'User-Agent': 'Mozilla/5.0 tickr' };
 

@@ -1,8 +1,4 @@
-// Realistic indicator scripts, written for tickr's tests in the style community scripts use.
-
 export const RIBBON = `//@version=5
-// Six EMAs spaced evenly apart. Each line turns green while rising and red while falling,
-// and the band between the fastest and slowest line is shaded by which one is on top.
 indicator("EMA Ribbon", shorttitle="Ribbon", overlay=true)
 base = input.int(8, "Fastest length", minval=2)
 spacing = input.int(6, "Spacing", minval=1)
@@ -36,8 +32,6 @@ alertcondition(bearish, "Ribbon turned down", "The fastest EMA crossed below the
 `;
 
 export const SQUEEZE = `//@version=5
-// Flags when Bollinger Bands contract inside a Keltner-style channel (a volatility squeeze)
-// and shows momentum as the linear-regression value of price against its recent midpoint.
 indicator("Squeeze Momentum", shorttitle="Squeeze")
 length = input.int(20, "Length")
 bbMult = input.float(2.0, "Band width (stdev)")
@@ -61,7 +55,6 @@ alertcondition(not squeezed and squeezed[1], "Squeeze off", "The squeeze release
 `;
 
 export const RSI_DIVERGENCE = `//@version=5
-// Marks regular divergences: RSI pivots that disagree with the price pivots on the same bars.
 indicator("RSI Divergence Spotter", shorttitle="RSI Div")
 len = input.int(14, "RSI length")
 right = input.int(5, "Bars to confirm a pivot")
@@ -95,8 +88,6 @@ alertcondition(bearDiv, "Bearish divergence", "RSI made a lower high while price
 `;
 
 export const VWAP_BANDS = `//@version=5
-// Volume-weighted average price that restarts every day, with bands one and two
-// volume-weighted standard deviations away from it.
 indicator("Session VWAP Bands", shorttitle="VWAP bands", overlay=true)
 k1 = input.float(1.0, "Inner band (sigma)", step=0.5)
 k2 = input.float(2.0, "Outer band (sigma)", step=0.5)
@@ -131,8 +122,6 @@ plot(refUp, "Reference upper", display=display.none)
 `;
 
 export const TREND_SIGNALS = `//@version=5
-// SuperTrend flips as buy and sell signals, plus a stepped line at the average price
-// of the last few signals, kept in an array.
 indicator("Trend Signals", overlay=true)
 atrLen = input.int(10, "ATR length")
 factor = input.float(3.0, "Factor", step=0.5)

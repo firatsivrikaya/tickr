@@ -51,7 +51,6 @@ const CONTEXTUAL = new Set(['type', 'enum', 'method']);
 
 const OPERATORS = [':=', '+=', '-=', '*=', '/=', '%=', '==', '!=', '<=', '>=', '=>', '+', '-', '*', '/', '%', '=', '<', '>', '?', ':', '(', ')', '[', ']', ',', '.'];
 
-// Sticky, so each matches where the scan is rather than on a copy of the rest of the line.
 const NUMBER = /(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/y;
 const NAME = /[A-Za-z_][A-Za-z0-9_]*/y;
 const COLOR = /#([0-9a-fA-F]{8}|[0-9a-fA-F]{6})\b/y;
@@ -65,9 +64,7 @@ const at = (re: RegExp, text: string, i: number) => {
   return re.exec(text);
 };
 
-// Tokens that cannot end a statement, so a line ending in one continues on the next line.
 const CONTINUES = new Set(['+', '-', '*', '/', '%', '=', ':=', '+=', '-=', '*=', '/=', '%=', '==', '!=', '<', '>', '<=', '>=', '?', ':', ',', 'and', 'or', 'not', '.']);
-// Tokens that cannot start a statement, so a line starting with one continues the previous line.
 const LEADS = new Set(['and', 'or', '?', ':', '*', '/', '%', '.', '==', '!=', '<', '>', '<=', '>=', ',', ')', ']']);
 
 interface Line {
@@ -151,8 +148,7 @@ function scanLine(text: string, line: number, depth: { n: number }, comments: st
     out.push({ kind: 'op', text: op, pos });
     i += op.length;
   }
-  // `type`, `enum` and `method` only declare something at the start of a line, before a name (`type Point`);
-  // anywhere else they are ordinary names, which older scripts use them as.
+  // Older scripts use `type`, `enum` and `method` as ordinary names.
   out.forEach((t, k) => {
     if (t.kind !== 'kw' || !CONTEXTUAL.has(t.text)) {
       return;
@@ -179,9 +175,6 @@ const indentOf = (text: string) => {
   return width;
 };
 
-// A string from the quote at i, as one line: what it holds, the line breaks it was wrapped over, and where it ends;
-// null when it doesn't end. A wrap drops the break and the indent after it, and `\n` writes a real break. Without
-// triple quotes, only a line indented as a wrapped one continues it, so a missing quote is reported on its own line.
 function readString(text: string, i: number) {
   const q = text[i];
   const triple = text.startsWith(q.repeat(3), i);
@@ -219,8 +212,7 @@ function readString(text: string, i: number) {
   return { folded: q + body + text.slice(from, j) + q, breaks, end: j + close.length };
 }
 
-// Each string wrapped over several lines becomes a one-line string, and the breaks it held move to the end of its line
-// so the lines after it keep their numbers.
+// A wrapped string's breaks move to the end of its line so the lines after it keep their numbers.
 const SPECIAL = /["'\n/]/g;
 
 function foldStrings(source: string) {
@@ -304,7 +296,6 @@ export function lex(source: string): Lexed {
   tokens.push({ kind: 'eof', text: '', pos: end });
 
   const versionLine = comments.find((c) => /^\s*@version\s*=\s*\d+/.test(c));
-  // Without a version line a script is Pine v1, as on TradingView.
   const version = versionLine ? Number(/\d+/.exec(versionLine)![0]) : 1;
   return { tokens, comments, version };
 }

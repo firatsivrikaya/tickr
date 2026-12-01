@@ -3,11 +3,9 @@ import { FONT_FAMILY } from './fonts';
 import type { PriceScale, TimeScale } from './scales';
 import type { Theme } from './theme';
 
-// Narrower bars show plain candles: the cells' numbers wouldn't fit.
 export const MIN_SPACING = 64;
 const MIN_ROW_PX = 13;
 const MAX_ROWS = 512;
-// Buying at a price this many times the selling one level below it (or the reverse) is an imbalance.
 const IMBALANCE = 3;
 const STRIP = 7;
 
@@ -25,7 +23,6 @@ function accumulate(cell: [number, number], level: number) {
   sells[row] += cell[1];
 }
 
-// The top edge of a row in pixels; row -1's top is row 0's bottom.
 const rowTop = (r: number) => Math.round(scanMain!.y(((scanLow + r + 1) * scanMultiple - 0.5) * scanStep));
 
 export function shortVolume(v: number) {
@@ -61,7 +58,6 @@ export function rowMultiple(step: number, main: PriceScale, price: number) {
   return 1e12;
 }
 
-// Volume sold at the bid goes on the left of each bar, bought at the ask on the right.
 export function drawFootprints(
   ctx: CanvasRenderingContext2D,
   fp: Footprint,
@@ -90,7 +86,6 @@ export function drawFootprints(
     }
     let lowLevel = Math.round(c.low / fp.step);
     let highLevel = Math.round(c.high / fp.step);
-    // The bar the fetched trades start part way through shows only the prices those trades reached.
     if (c.time === fp.from && fp.start > c.time) {
       lowLevel = Infinity;
       highLevel = -Infinity;

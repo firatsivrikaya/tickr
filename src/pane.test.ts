@@ -14,7 +14,6 @@ interface Asked {
   reject(e: unknown): void;
 }
 
-// A feed whose answers the test gives by hand, so it can make one overtake another.
 function harness() {
   const asked: Asked[] = [];
   const live: { symbol: string; candle(c: Candle): void; state(s: ConnectionState): void; stopped: boolean }[] = [];

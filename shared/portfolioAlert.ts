@@ -1,5 +1,3 @@
-// The one rule on the one portfolio: the server says when the day's loss on the whole of it reaches `lossOver`
-// dollars, or any holding moves `moveOver` percent either way, with the browser closed.
 export interface PortfolioAlert {
   lossOver: number | null;
   moveOver: number | null;

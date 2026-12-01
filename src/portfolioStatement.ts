@@ -3,7 +3,6 @@ import type { Trade } from './portfolio';
 export interface StatementLine {
   trade: Trade;
   amount: number;
-  // A sale's: what the shares sold had cost, and what it made before fees.
   cost?: number;
   gain?: number;
 }
@@ -20,7 +19,6 @@ const monthOf = (t: number) => `${yearOf(t)}-${String(new Date(t).getMonth() + 1
 
 export const inPeriod = (t: number, period: string) => (period.length === 4 ? yearOf(t) : monthOf(t)) === period;
 
-// Years and the months that have trades, newest first, each year ahead of its months.
 export function statementPeriods(trades: Trade[]) {
   const months = [...new Set(trades.map((t) => monthOf(t.time)))].sort().reverse();
   return months.flatMap((m, i) => (m.slice(0, 4) === months[i - 1]?.slice(0, 4) ? [m] : [m.slice(0, 4), m]));

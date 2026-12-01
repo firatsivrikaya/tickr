@@ -591,7 +591,6 @@ export class Correlation extends PairKernel {
   }
 }
 
-// How far the first series moves for each move of the second: their covariance over the second's variance.
 export class Beta extends PairKernel {
   protected reduce(cov: number, _va: number, vb: number) {
     return vb === 0 ? NaN : cov / vb;
@@ -689,7 +688,6 @@ export class Fractal {
     return NaN;
   }
 
-  // The value k bars back, counting a forming bar x that isn't in the window yet.
   private at(x: number, k: number, committed: boolean) {
     if (committed) {
       return this.win.ago(k);

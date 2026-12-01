@@ -1,4 +1,3 @@
-// Just enough of a browser to run the real Chart: a canvas that records nothing and a frame queue tests can flush.
 function fakeContext() {
   const store: Record<string, unknown> = {
     font: '12px x',

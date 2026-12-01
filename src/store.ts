@@ -18,7 +18,6 @@ export interface WatchlistData {
   collapsed?: boolean;
 }
 
-// Colour flags on symbols, by symbol id: an index into FLAG_COLORS.
 export type Flags = Record<string, number>;
 
 export function loadFlags(): Flags {
@@ -37,10 +36,8 @@ export interface PaneSettings {
   indicators: IndicatorInstance[];
   scaleMode: ScaleMode;
   comparisons: { id: string; hidden?: boolean }[];
-  // Off by default, as on most charting platforms.
   showExtendedHours: boolean;
   legendCollapsed: boolean;
-  // A fixed Renko box size; null sizes it by ATR.
   renkoBox: number | null;
 }
 
@@ -64,12 +61,10 @@ export interface Settings {
   groupTools: Record<ToolGroup, Tool>;
   magnet: boolean;
   countdown: boolean;
-  // On touch, drawings take their points a little above the finger, which would otherwise hide them.
   touchOffset: boolean;
   events: boolean;
   holdingLine: boolean;
   tradeMarks: boolean;
-  // Market cap, P/E and dividend yield columns on the watchlist.
   watchlistFundamentals: boolean;
   liquidations: boolean;
   orderBook: boolean;

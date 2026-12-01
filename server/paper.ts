@@ -24,11 +24,8 @@ export type PaperBroadcast = (event: 'paper', data: PaperAccount) => void;
 type SourceFactory = (onPrice: PriceListener) => PriceSource;
 
 const MAX_CASH = 1e12;
-// A trailing stop moves on most ticks of a trending market; its new level is saved and shown at most this often.
 const TRAIL_SAVE_MS = 1000;
 
-// The practice account, filled on the server against the same live prices as alerts, so resting orders fill with
-// every browser closed.
 export class PaperService {
   private account: PaperAccount;
   private readonly file: JsonFile<PaperAccount | null>;

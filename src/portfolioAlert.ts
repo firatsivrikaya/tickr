@@ -2,8 +2,6 @@ import type { PortfolioAlert } from '../shared/portfolioAlert';
 
 const API = '/api/portfolio-alert';
 
-// The rule lives on tickr's server, which judges it against its trades and prices; without it (a static deploy)
-// there is none.
 export class PortfolioAlertClient {
   rule: PortfolioAlert | null = null;
   available = false;

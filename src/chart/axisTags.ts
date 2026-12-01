@@ -11,9 +11,6 @@ export interface AxisTag {
 
 const height = (t: AxisTag) => AXIS_TAG_H + (t.sub ? COUNTDOWN_H : 0);
 
-// Tags of nearby prices would hide one another, so they are moved apart: the pinned tag (the last price) stays level
-// with its line, and the others step away from it on the side their price lies, each in turn away from the last.
-// None is pushed past the plot's edges: a pile there overlaps rather than losing a tag.
 export function spreadTags(tags: AxisTag[], pinned: AxisTag | null, top = -Infinity, bottom = Infinity) {
   const anchor = pinned ?? [...tags].sort((a, b) => a.y - b.y)[0];
   if (!anchor) {

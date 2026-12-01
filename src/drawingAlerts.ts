@@ -3,8 +3,6 @@ import { FIB_EXTENSIONS, FIB_LEVELS, fibExtPrice, fibPrice, isPosition, type Dra
 
 export type LineShape = Pick<AlertLine, 't1' | 'p1' | 't2' | 'p2' | 'reach' | 'offset'>;
 
-// One thing on a drawing an alert can watch. `part` tells several apart on one drawing (each fib level, a position's
-// target and stop); the shape is recomputed from the drawing whenever it moves.
 export interface AlertTarget {
   part?: string;
   label: string;
@@ -62,7 +60,6 @@ export function alertTargets(d: Drawing): AlertTarget[] {
   if (d.kind === 'fib') {
     return FIB_LEVELS.map((l) => ({ part: `fib:${fibName(l)}`, label: `fib ${fibName(l)}`, shape: level(from, fibPrice(d, l)) }));
   }
-  // Zones run on to the right of the box, so an alert can wait for price to come back to them.
   if (d.kind === 'rect' || d.kind === 'pricerange') {
     const [lo, hi] = d.p1 < d.p2 ? [d.p1, d.p2] : [d.p2, d.p1];
     return [{ label: d.kind === 'rect' ? 'rectangle' : 'price range', shape: { ...level(from, lo), offset: hi - lo } }];

@@ -22,10 +22,8 @@ import { PerpHistory } from './perpHistory.ts';
 
 const FLUSH_MS = 100;
 const FRED_URL = 'https://fred.stlouisfed.org/graph/fredgraph.csv?id=';
-// FRED publishes a series once a day; an hour old is fresh enough, and a stale copy beats none when it is down.
 const FRED_TTL = 60 * 60_000;
-// Older than the TTL but within this, a chart's series is answered at once and refreshed behind the answer. Alerts
-// still wait, so a value published since reaches them on time.
+// Alerts still wait for a stale series, so a value published since reaches them on time.
 const FRED_STALE = 24 * 60 * 60_000;
 const FRED_SERIES = new Set(INDICES.flatMap((i) => (i.fred ? [i.fred] : [])));
 const MAX_INTERESTS = 64;
@@ -36,13 +34,11 @@ const validInterest = (key: string) => {
   return !!m && isPerpIndex(m[1]) && (m[2] === undefined || PERP_PROFILE.natives.includes(m[2]));
 };
 
-// A tab's index interests: "NDX" for quotes, "NDX@1h" for the forming 1h bar.
 export function indexInterests(url: URL) {
   const raw = (url.searchParams.get('index') ?? '').split(',');
   return [...new Set(raw.filter(validInterest))].slice(0, MAX_INTERESTS);
 }
 
-// A busy contract ticks many times a second, so updates are coalesced per symbol and sent at most every FLUSH_MS.
 export function streamIndex(stream: HyperliquidStream, interests: string[], send: (event: string, data: unknown) => void) {
   const quotes = new Map<string, WireQuote>();
   const candles = new Map<string, WireIndexCandle>();
@@ -83,8 +79,7 @@ export function streamIndex(stream: HyperliquidStream, interests: string[], send
 // FRED has values for some days these markets were shut. Left in, each adds a bar and shifts every long average past it.
 const US_STOCK_INDEX_SERIES = new Set(['NASDAQ100', 'SP500']);
 
-// One FRED row per day: "2026-10-15,5.10"; days without a value (holidays) are blank or ".". Each day opens at the
-// previous close so candles show the day's move instead of a flat dash.
+// Each day opens at the previous close so candles show the day's move instead of a flat dash.
 export function parseFred(csv: string, trades: (t: number) => boolean = () => true): WireBar[] {
   const out: WireBar[] = [];
   let prev = NaN;
@@ -102,7 +97,6 @@ export function parseFred(csv: string, trades: (t: number) => boolean = () => tr
   return out;
 }
 
-// A source of daily series other than FRED, named by a prefix: "bist:XU100", "cboe:VIX", "ecb:DXY".
 export interface DailySource {
   bars(series: string): Promise<WireBar[]>;
 }
@@ -112,7 +106,6 @@ interface Held {
   bars: WireBar[];
 }
 
-// Daily series by name: FRED's, and the other sources' by their prefix.
 export class FredRates {
   private readonly cache = new Map<string, Held>();
   private readonly pending = new Map<string, Promise<WireBar[]>>();
@@ -121,7 +114,6 @@ export class FredRates {
   private readonly sources: Record<string, DailySource>;
   private readonly dir: string | undefined;
 
-  // `dir` keeps each series' last copy, which a restart during an outage would otherwise lose.
   constructor(fetchFn: typeof fetch = (u, i) => fetch(u, i), now = () => Date.now(), sources: Record<string, DailySource> = {}, dir?: string) {
     this.fetchFn = fetchFn;
     this.now = now;

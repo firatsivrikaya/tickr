@@ -343,7 +343,6 @@ describe('abandoned loads', () => {
     return { client: alpaca(), calls: () => calls, release };
   }
 
-  // The stock's listing date is looked up alongside and kept: every chart of it reuses that.
   it('never makes the calls still queued for a chart nobody waits for any more', async () => {
     const { client, calls, release } = slowAlpaca();
     try {

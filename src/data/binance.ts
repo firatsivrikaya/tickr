@@ -55,9 +55,8 @@ type Stream = <T>(name: string, onMessage: (data: T) => void, onState?: (s: Conn
 
 const MINUTE = 60_000;
 
-// Request weight spent this minute, which Binance limits per IP. Its own count is in a header browsers aren't allowed
-// to read, so it's tallied here. Background requests (the screener's) stop at the budget, leaving the rest of the
-// limit to charts; after a 429 or 418 everything waits, since asking on regardless gets the IP banned.
+// Binance's own weight count is in a header browsers can't read, so it's tallied here. After a 429 or 418
+// everything waits, since asking on regardless gets the IP banned.
 export class WeightMeter {
   private minute = 0;
   private used = 0;
@@ -99,8 +98,6 @@ interface Venue {
   ticker: (pair: string) => string;
   tradesWeight: number;
   depthWeight: number;
-  // Pages of trades a footprint may fetch going back: futures charge five times spot's weight per page against a
-  // budget less than half the size.
   footprintPages: number;
 }
 
@@ -109,7 +106,6 @@ function streamsAt(url: string): Stream {
   return (name, onMessage, onState) => (streams ? streams.subscribe(name, onMessage, onState) : () => {});
 }
 
-// Spot allows 6,000 weight a minute, futures 2,400.
 const SPOT: Venue = {
   rest: 'https://api.binance.com/api/v3',
   stream: streamsAt('wss://stream.binance.com:9443/stream'),
@@ -165,8 +161,7 @@ interface FuturesContract {
   contractType: string;
 }
 
-// The perpetuals still trading, each marked when it follows a stock, commodity or index (TRADIFI_PERPETUAL) rather
-// than a coin. Delisted ones keep a ticker for a while, and dated futures share the exchange.
+// Delisted perpetuals keep a ticker for a while, and dated futures share the exchange.
 async function perpetualContracts() {
   const { symbols } = await getJson<{ symbols: FuturesContract[] }>(`${FUTURES.rest}/exchangeInfo`);
   const out = new Map<string, { tradfi: boolean }>();
@@ -288,7 +283,6 @@ export class BinanceFeed implements DataFeed, MarketExtras {
 
   footprint(symbol: string, interval: Interval, since: number, onChange: (f: Footprint) => void, onState?: (s: ConnectionState) => void) {
     const venue = venueOf(symbol);
-    // Trades only add detail to bars already drawn, so they wait behind charts for the request budget.
     const deps = { fetch: metered(venue, venue.tradesWeight, true), stream: venue.stream, rest: venue.rest, pages: venue.footprintPages };
     return startFootprint(deps, pairFor(symbol), interval, since, onChange, onState);
   }
@@ -350,7 +344,6 @@ export class BinanceFeed implements DataFeed, MarketExtras {
     }));
   }
 
-  // Spot pairs, and perpetuals when the futures exchange answers; dated futures (BTCUSDT_261225) are left out.
   private async listTickers() {
     const [spot, futures] = await Promise.allSettled([
       getJson<{ symbol: string }[]>(`${SPOT.rest}/ticker/price`),

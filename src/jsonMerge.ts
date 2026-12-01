@@ -16,7 +16,6 @@ export function jsonEqual(a: Json, b: Json): boolean {
   return false;
 }
 
-// The field that names a list's items (indicators by uid, watchlists by id), when every item has one.
 function identity(...lists: Json[][]): 'uid' | 'id' | null {
   for (const key of ['uid', 'id'] as const) {
     if (lists.every((l) => l.every((x) => isObject(x) && typeof x[key] === 'string'))) {

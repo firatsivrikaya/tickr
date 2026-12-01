@@ -29,7 +29,6 @@ export interface ScreenerOptions {
   start(market: ScreenerMarket, onRows: ScreenerListener, onState: (s: ConnectionState) => void): (() => void) | null;
   onSelect(symbol: string): void;
   watchlistMenu(symbol: string): MenuItem[];
-  // Bars for checking indicator rules; a background request the source may decline when busy.
   candles(symbol: string, interval: Interval, limit: number): Promise<Candle[]>;
   openHeatmap(market: ScreenerMarket): void;
   prefetch(symbol: string): void;
@@ -44,9 +43,7 @@ interface Prefs extends ScreenerQuery {
 const RULE_INTERVALS: Interval[] = ['15m', '1h', '4h', '1d', '1w'];
 const RULE_TTL_MS = 120_000;
 const RULE_RETRY_MS = 5000;
-// Requests in flight at once: Binance allows plenty; the stock server shares Alpaca's limit with the charts.
 const RULE_CONCURRENCY: Record<ScreenerMarket, number> = { crypto: 6, perps: 4, us: 2 };
-// US stock bars of a day or longer are fetched for many stocks at once, so they are asked for together.
 const BATCH_CONCURRENCY = 100;
 
 interface Slot {
@@ -65,10 +62,8 @@ const SLOW_NOTICE_MS = 3000;
 const STALLED_NOTICE_MS = 15_000;
 const ROW_H = 30;
 const OVERSCAN = 6;
-// Keeps the stream alive briefly after the tab is hidden, so flipping between tabs doesn't refetch every pair.
 const IDLE_STOP_MS = 30_000;
 const QUOTES = ['USDT', 'USDC', 'FDUSD', 'BTC', 'ETH', 'EUR', 'TRY', ''];
-// US stocks filter by the source's lists instead of a quote currency; each list brings its natural sort.
 const US_LISTS: [list: string, label: string, sort: ScreenerSortKey, dir: 1 | -1][] = [
   ['active', 'Most active', 'volumeUsd', -1],
   ['gainers', 'Gainers', 'changePct', -1],
@@ -296,7 +291,6 @@ export class Screener {
     if (!stop) {
       this.state = 'unsupported';
     }
-    // The first snapshot can take a while; these re-render the status so a long wait says so.
     this.startedAt = Date.now();
     this.waitTimers = [SLOW_NOTICE_MS, STALLED_NOTICE_MS].map((ms) => setTimeout(() => this.renderStatus(), ms));
     this.refilter();
@@ -341,7 +335,6 @@ export class Screener {
     this.refilter();
   }
 
-  // Checks the filtered rows top-down, a few requests at a time, so what's on screen is answered first.
   private scan() {
     const now = Date.now();
     for (const r of this.base) {
@@ -383,7 +376,6 @@ export class Screener {
       }
       const kind = feedErrorKind(e);
       if (kind === 'busy' || kind === 'network') {
-        // Left queued, so it isn't asked for again before the retry.
         setTimeout(() => {
           if (gen !== this.scanGen) {
             return;
@@ -396,7 +388,6 @@ export class Screener {
       this.checked.set(id, { at: Date.now(), results: rules.map(() => null) });
     }
     this.queued.delete(id);
-    // Many answers land within a frame; one refilter covers them.
     this.refilterFrame ||= requestAnimationFrame(() => {
       this.refilterFrame = 0;
       this.refilter();
@@ -490,7 +481,6 @@ export class Screener {
     if (v === undefined || !Number.isFinite(v)) {
       return '—';
     }
-    // Lines drawn on the price read like prices.
     if (indicatorById(rule.id)?.overlay) {
       return formatPrice(v, pricePrecision(v));
     }
@@ -637,7 +627,6 @@ export class Screener {
     };
   }
 
-  // Writes only what changed since the slot last painted, so a tick touches a handful of text nodes.
   private paint(slot: Slot, row: ScreenerRow, index: number) {
     const { shown } = slot;
     if (shown.index !== index) {

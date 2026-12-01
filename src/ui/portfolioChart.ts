@@ -8,11 +8,9 @@ import { escapeHtml } from './html';
 import { money, signedMoney, tone } from './money';
 
 export type Range = '1D' | '1W' | '1M' | '3M' | 'YTD' | '1Y' | 'All' | 'Custom';
-// Gain is value minus invested, so money added or taken out doesn't move its line.
 export type ChartMode = 'value' | 'gain';
 export const RANGES: Range[] = ['1D', '1W', '1M', '3M', 'YTD', '1Y', 'All', 'Custom'];
 
-// UTC midnights.
 export interface Period {
   from: number;
   to: number;
@@ -74,7 +72,6 @@ interface TimeTick {
 
 type TickUnit = 'hours' | 'weeks' | 'months';
 
-// Points closer than a day apart are marked by the hour on the local clock; daily points are UTC midnights.
 export function timeTicks(from: number, to: number, room: number, step = DAY): { ticks: TimeTick[]; unit: TickUnit } {
   const span = (to - from) / DAY;
   const fits = Math.max(2, Math.floor(room / MIN_DATE_GAP));
@@ -182,7 +179,6 @@ export class PortfolioChart {
   private readonly legend: HTMLElement;
   private all: HistoryPoint[] = [];
   private view = { start: 0, end: -1 };
-  // Index in `all` of points[0].
   private points: HistoryPoint[] = [];
   private offset = 0;
   private hover = -1;
@@ -190,7 +186,6 @@ export class PortfolioChart {
   private readonly touches = new Map<number, number>();
   private pinch: { gap: number; start: number; end: number; anchor: number } | null = null;
   private press = 0;
-  // The value axis stretched (below 1) or squeezed (above 1) by dragging it; 1 fits every point.
   private yScale = 1;
   private axisDrag: { y: number; scale: number } | null = null;
   private range: Range;
@@ -198,7 +193,6 @@ export class PortfolioChart {
   private mode: ChartMode = 'value';
   private period: Period | null = null;
   private layout: Layout | null = null;
-  // The benchmark's name, or empty for none.
   benchmark = '';
 
   constructor(canvas: HTMLCanvasElement, readout: HTMLElement, legend: HTMLElement, range: Range) {
@@ -276,14 +270,12 @@ export class PortfolioChart {
     this.setView(start, end);
   }
 
-  // Fractional points, so a drag moves smoothly; may run a third of the span past either end, like the price chart.
   private setView(start: number, end: number) {
     const last = this.all.length - 1;
     const span = Math.min(Math.max(last, MIN_POINTS - 1), Math.max(MIN_POINTS - 1, end - start));
     const slack = span / 3;
     const s = Math.max(-slack, Math.min(last + slack - span, start));
     this.view = { start: s, end: s + span };
-    // The points just outside it too, so the line runs to the plot's edges; drawing is clipped there.
     this.offset = Math.max(0, Math.floor(this.view.start));
     this.points = this.all.slice(this.offset, Math.min(this.all.length, Math.ceil(this.view.end) + 1));
     if (this.hover >= this.points.length) {
@@ -427,8 +419,6 @@ export class PortfolioChart {
     return this.benchmark && p.benchmark !== undefined ? p.benchmark - (this.mode === 'gain' ? p.invested : 0) : undefined;
   }
 
-  // Where a day on show sits: by its place in the whole history against the view's span, not among those on show, so
-  // a view that runs past the history's end leaves that stretch empty.
   private x(i: number, l: Layout) {
     return this.xAt(this.offset + i, l);
   }
@@ -800,7 +790,6 @@ export class PortfolioChart {
     ctx.fillText(label, left + width / 2, l.bottom + 3 + (FONT_SIZE + 6) / 2 + 0.5);
   }
 
-  // Always two lines, so the chart below never moves.
   private renderReadout() {
     const { points } = this;
     if (points.length === 0) {
@@ -824,7 +813,6 @@ export class PortfolioChart {
     }
     const b = points[points.length - 1];
     const { market: made, into, out } = rangeResult(points);
-    // A view moved by hand names no period: its dates are on the axis, and the line has to fit a phone.
     const over = this.moved
       ? ''
       : this.period

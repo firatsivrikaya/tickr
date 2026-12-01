@@ -11,10 +11,8 @@ import {
   type Ticker,
 } from './types';
 
-// FRED publishes once a business day, so the latest value is looked up again on this schedule rather than streamed.
 const REFRESH_MS = 30 * 60_000;
 
-// Daily series through tickr's server: FRED's, and other sources' named by prefix ("bist:XU100"). No live updates.
 export class FredFeed implements DataFeed {
   private readonly base: string;
 

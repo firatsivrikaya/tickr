@@ -26,7 +26,6 @@ export interface MiniTicker {
   q: string;
 }
 
-// `ticker` names the pair's symbol on its venue: the pair itself on spot, BTCUSDT.P for a perpetual.
 function screenerRow(
   pair: string,
   price: number,
@@ -60,8 +59,6 @@ export const fromRest = (t: RestTicker, ticker = t.symbol) =>
   screenerRow(t.symbol, +t.lastPrice, +t.openPrice, +t.highPrice, +t.lowPrice, +t.quoteVolume, ticker);
 const fromMini = (m: MiniTicker, ticker = m.s) => screenerRow(m.s, +m.c, +m.o, +m.h, +m.l, +m.q, ticker);
 
-// Values each quote currency in dollars from the market itself: dollar stablecoins at 1, others through their
-// USDT pair, or its inverse for fiat listed the other way round (USDTTRY).
 export function fillUsdVolumes(rows: Map<string, ScreenerRow>) {
   const rates = new Map<string, number>();
   const rate = (quote: string) => {
@@ -84,8 +81,6 @@ export interface BinanceScreenerDeps {
   stream: (name: string, onMessage: (msg: MiniTicker[]) => void, onState?: (s: ConnectionState) => void) => () => void;
   rest: string;
   ticker?: (pair: string) => string;
-  // The pairs this venue still trades, each marked when it is a stock, commodity or index rather than a coin; every
-  // pair in the tickers when left out.
   contracts?: () => Promise<Map<string, { tradfi: boolean }>>;
   setTimeout?: (fn: () => void, ms: number) => unknown;
   clearTimeout?: (id: unknown) => void;
@@ -94,8 +89,7 @@ export interface BinanceScreenerDeps {
 const RETRY_MIN_MS = 2000;
 const RETRY_MAX_MS = 60_000;
 
-// One REST snapshot of every pair, then the all-market mini-ticker stream (one message a second with the pairs
-// that changed). Stream messages that arrive before the snapshot are held and applied on top of it.
+// Stream messages that arrive before the snapshot are held and applied on top of it.
 export function startBinanceScreener(deps: BinanceScreenerDeps, onRows: ScreenerListener, onState?: (s: ConnectionState) => void) {
   const later = deps.setTimeout ?? ((fn, ms) => setTimeout(fn, ms));
   const cancel = deps.clearTimeout ?? ((id) => clearTimeout(id as ReturnType<typeof setTimeout>));

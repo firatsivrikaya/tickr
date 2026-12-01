@@ -101,7 +101,6 @@ for (const failure of ['vite:preloadError', WORKER_FAILED]) {
 }
 let savedLayouts = loadLayouts();
 const currentLayout = () => savedLayouts.find((l) => l.id === settings.currentLayout);
-// The open saved layout follows every change, the way a document autosaves.
 const persist = () => {
   saveSettings(settings);
   const open = currentLayout();
@@ -216,7 +215,6 @@ const host: PaneHost = {
       showToolChip(tool);
     }
   },
-  // A phone has no undo button in view, so a new drawing offers one for a moment.
   onDrawingAdded: (pane, drawing) => {
     if (handheld.matches && pane === active()) {
       undoToast(`Added ${toolInfo(drawing.kind)?.label ?? DRAWING_NAMES[drawing.kind] ?? 'drawing'}`, () => pane.chart.undo(), true);
@@ -537,7 +535,6 @@ const MARKET_LABELS = { open: 'Open', pre: 'Pre-market', post: 'After hours', cl
 let marketTicker: Ticker | null = null;
 let titleClose = NaN;
 
-// The arrow and change from the previous close follow TradingView's tab title.
 function renderTitle() {
   const pane = active();
   if (!pane || !Number.isFinite(titleClose)) {
@@ -1048,7 +1045,6 @@ const scriptEditor = lazy(async () => {
   });
 }, loadFailed);
 
-// A saved or edited script replaces its definition, so every chart showing it is rebuilt.
 function rebuildScriptIndicators() {
   for (const p of grid.panes) {
     p.setIndicators(p.settings.indicators);
@@ -1344,7 +1340,6 @@ function indicatorMenu(pane: Pane, uid: string): MenuItem[] {
   ];
 }
 
-// Overlays usually mean "price crosses the line", oscillators "the line crosses a level".
 function studyDraft(pane: Pane, inst: IndicatorInstance): AlertStudy | null {
   const def = indicatorById(inst.id);
   // The alert service runs on the server, which has no futures data or filings to compute these from.
@@ -1357,7 +1352,6 @@ function studyDraft(pane: Pane, inst: IndicatorInstance): AlertStudy | null {
     return null;
   }
   const level = def.levels?.[def.levels.length - 1];
-  // On a longer timeframe the alert checks that timeframe's bars, which are what the chart shows once they close.
   const timeframe = inst.timeframe && intervalMs(inst.timeframe) > intervalMs(pane.settings.interval) ? inst.timeframe : null;
   return {
     id: def.id,
@@ -1436,7 +1430,6 @@ function selectTool(tool: Tool) {
     setDrawingsVisible(true);
   }
   const group = groupOf(tool);
-  // The zoom tool is used once and hands back to the pointer, so the group's button keeps showing the pointer.
   if (group && tool !== 'zoom' && settings.groupTools[group] !== tool) {
     settings.groupTools[group] = tool;
     persist();
@@ -1743,7 +1736,6 @@ function marketOf(symbol: string): ScreenerMarket {
 
 const DRAWING_NAMES: Partial<Record<Tool, string>> = { long: 'Long position', short: 'Short position' };
 
-// Where a drawing starts, so two of the same kind can be told apart.
 function drawingStart(d: Drawing): number | null {
   if ('t1' in d) {
     return d.t1;
@@ -1907,7 +1899,6 @@ function showTrades() {
   portfolioPanel.current?.update();
 }
 
-// Kept in the browser, so a chart paints right before the server has answered.
 async function loadSplits() {
   const symbols = [...new Set(trades.map((t) => t.symbol))];
   const found = await feed.fetchSplits(symbols).catch(() => ({}));
@@ -2438,8 +2429,7 @@ const settingsSync = new SettingsSync(localStorage, {
   },
 });
 void settingsSync.start();
-// Symbol search is what most visits need next, so it loads as soon as the browser is idle; the indicator dialogs'
-// code follows, so their first open needn't wait on the network (187 ms on a slow link).
+// The indicator dialogs' code is prefetched so their first open needn't wait on the network.
 const idle = window.requestIdleCallback ?? ((fn: () => void) => setTimeout(fn, 1500));
 idle(() => {
   void symbolSearch.use(() => {});

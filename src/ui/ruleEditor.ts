@@ -128,7 +128,6 @@ export class RuleEditor {
         return;
       }
       d.params = { ...d.params, [input.key]: Math.min(input.max ?? Infinity, Math.max(input.min ?? -Infinity, value)) } as Params;
-      // Inputs can change the outputs, as the ribbon's do; a line that's gone falls back to the first.
       const plots = plotsOf(def, d.params).map((p) => p.index);
       for (const side of ['left', 'right'] as const) {
         const o = d[side];
@@ -146,7 +145,6 @@ export class RuleEditor {
     } else if (field === 'right' || field === 'value') {
       d.right = parseOperand(field === 'value' ? 'value' : el.value, value);
     }
-    // A line compared with itself says nothing; the other side moves to something else.
     if (operandKey(d.left) === operandKey(d.right)) {
       const def = indicatorById(d.id)!;
       const other = plotsOf(def, d.params).find((p) => d.left.kind !== 'plot' || p.index !== d.left.plot);
@@ -161,7 +159,6 @@ export class RuleEditor {
     const q = <T extends HTMLElement>(s: string) => this.dialog.querySelector<T>(s)!;
     if (all) {
       q<HTMLSelectElement>('[data-field=id]').value = d.id;
-      // An offset only moves lines on a chart; a rule reads the latest bar either way.
       q('.rule-inputs').innerHTML = def.inputs.filter((i) => i.key !== 'shift' && i.text === undefined).map((i) => inputField(i, d.params[i.key])).join('');
     }
     const plots = plotsOf(def, d.params);

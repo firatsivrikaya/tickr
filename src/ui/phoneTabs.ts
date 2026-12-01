@@ -1,6 +1,5 @@
 import { $ } from './dom';
 
-// Panels with a tab of their own in the bar; the rest open from More, at whichever of them was used last.
 const OWN = new Set(['watch', 'alerts', 'trade']);
 
 export class PhoneTabs {

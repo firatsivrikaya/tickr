@@ -52,7 +52,6 @@ export interface Layout {
 
 export const newLayout = (): Layout => ({ names: [], isVar: [], depth: [], sites: 0 });
 
-// The slots of one scope that runs once per bar: the script body, or one call site of a user function.
 // `var` slots keep their committed value apart from the working one, so previewing a forming bar can't leak.
 export class Frame {
   readonly vals: unknown[];
@@ -233,10 +232,8 @@ export class Runtime {
   ctl: 0 | 1 | 2 = 0;
   work = 0;
   readonly touched: Frame[] = [];
-  // How to undo what the last preview changed in shared objects (arrays, drawings), by object. The undo runs at the
-  // start of the next run rather than at the end of the preview, so the preview's drawings stay up until then.
+  // Undone at the start of the next run, not the end of the preview, so the preview's drawings stay up until then.
   readonly journal = new Map<object, () => void>();
-  // Oldest first.
   readonly drawings = {
     line: new PineArray(this, []),
     label: new PineArray(this, []),
@@ -249,22 +246,14 @@ export class Runtime {
   values: number[] = [];
   colors: (string | undefined)[] = [];
   markers = NO_MARKERS;
-  // On a run over another timeframe's or symbol's bars: each security() call's value this bar, for the chart's run.
   secured: unknown[] = [];
-  // On the chart's own run: answers security() calls for higher timeframes.
   higherTimeframe: ((call: number, timeframe: string, lookahead: boolean, gaps: boolean) => unknown) | null = null;
   lowerTimeframe: ((call: number, timeframe: string, symbol: string) => unknown[]) | null = null;
-  // On the chart's own run: answers security() calls for another symbol, at the chart's timeframe ('') or another.
   otherSymbol: ((call: number, symbol: string, timeframe: string, lookahead: boolean, gaps: boolean) => unknown) | null = null;
-  // The symbol a run over another symbol's bars stands for, as the script names it; requests for it read the run's own bars.
   symbol = '';
-  // Set on a run over a shorter timeframe's bars, where every request.security_lower_tf() call reads its expression.
   intrabarRun = false;
-  // Only on the chart's own run of a strategy() script.
   broker: Broker | null = null;
-  // The symbol's price step, judged from its first bar's price.
   mintick = NaN;
-  // The time of the bar before this one, NaN on the first.
   previousTime = NaN;
   private committedTime = NaN;
   private readonly barRings = new Map<string, Ring>();

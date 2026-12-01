@@ -29,7 +29,6 @@ const dataDir = () => {
   return dir;
 };
 
-// An exchange that publishes every weekday but `closed`, and fails while `down`.
 function exchange(closed: number[] = [], down = false) {
   const asked: string[] = [];
   const fetchFn = (async (url: string | URL | Request) => {

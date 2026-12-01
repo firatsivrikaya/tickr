@@ -3,7 +3,6 @@ import type { Runtime } from './runtime.ts';
 const HOUR = 3_600_000;
 const FIXED = /^(?:UTC|GMT)\s*(?:([+-])(\d{1,2})(?::?(\d{2}))?)?$/i;
 
-// The zone a script's dates are in when it names none: the chart's exchange, as `syminfo.timezone` reports it.
 export const exchangeZone = (rt: Runtime) => (rt.ctx.zone === 'new-york' ? 'America/New_York' : 'Etc/UTC');
 
 const formatters = new Map<string, Intl.DateTimeFormat | null>();
@@ -31,8 +30,7 @@ function formatter(zone: string) {
   return f;
 }
 
-// How far a zone runs ahead of UTC at an instant, in ms: fixed for `UTC+3` or `GMT-05:30`, from the IANA database for
-// `America/New_York`, and 0 for a zone it doesn't know. Offsets only change on the hour, so they're cached per hour.
+// Offsets only change on the hour, so they're cached per hour.
 export function zoneOffset(time: number, zone: string) {
   const fixed = FIXED.exec(zone.trim());
   if (fixed) {
@@ -60,10 +58,8 @@ export function zoneOffset(time: number, zone: string) {
   return offset;
 }
 
-// The instant as a Date whose UTC fields read as the wall clock in the zone.
 export const wallClock = (time: number, zone: string) => new Date(time + zoneOffset(time, zone));
 
-// The instant a wall-clock time in the zone names, given as if it were UTC.
 export function fromWallClock(wall: number, zone: string) {
   const first = wall - zoneOffset(wall, zone);
   return wall - zoneOffset(first, zone);
@@ -89,8 +85,6 @@ interface SessionRange {
 
 const sessions = new Map<string, SessionRange[] | null>();
 
-// `0930-1600`, `1700-0900` (overnight), `0930-1200,1300-1600`, each optionally `:23456` for its days (1 is Sunday),
-// or `24x7`. Null when the text isn't a session.
 function parseSession(text: string): SessionRange[] | null {
   let ranges = sessions.get(text);
   if (ranges !== undefined) {
@@ -111,8 +105,6 @@ function parseSession(text: string): SessionRange[] | null {
   return ranges;
 }
 
-// Whether a bar opening at `time` falls in the session, on the zone's wall clock. A range that ends at or before it
-// starts runs overnight, and belongs to the day it starts on.
 export function inSession(time: number, session: string, zone: string) {
   const ranges = parseSession(session);
   if (!ranges) {
@@ -137,7 +129,6 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const PATTERN = /'[^']*'|y+|M+|d+|E+|H+|h+|m+|s+|S+|a|Z/g;
 
-// The instant on the zone's wall clock, written with Java date pattern letters as str.format_time takes them.
 export function formatTime(time: number, pattern: string, zone: string) {
   const offset = zoneOffset(time, zone);
   const d = new Date(time + offset);

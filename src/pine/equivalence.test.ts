@@ -81,8 +81,6 @@ plotshape(labels and direction < 0 and direction[1] > 0 ? st : na, "Buy", shape.
 plotshape(labels and direction > 0 and direction[1] < 0 ? st : na, "Sell", shape.labeldown, location.absolute, #ef4f5f, text="Sell")
 `;
 
-// Written out by hand: ATR bands that only tighten until price closes through them, and a trend that flips
-// when the close crosses the band on the side opposite the current trend.
 const SUPERTREND_MANUAL = `//@version=5
 indicator("Manual SuperTrend", overlay=true)
 atrPeriod = input.int(10, "ATR length")
@@ -137,7 +135,6 @@ describe.each(datasets)('Pine scripts match the built-in indicators on $name', (
   it.each(CASES)('%s: %s', (id, _, source) => {
     const builtin = indicatorById(id) as IndicatorDef;
     const ours = script(source).def(`script-${id}`);
-    // SuperTrend's Buy and sell labels are off by default, as on TradingView; they're switched on to compare them.
     const labels = id === 'supertrend';
     const expected = new StudyRunner(builtin, { ...defaultParams(builtin), ...(labels && { labels: 1 }) }, context);
     const actual = new StudyRunner(ours, { ...defaultParams(ours), ...(labels && { Buy_and_sell_labels: 1 }) }, context);

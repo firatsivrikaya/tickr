@@ -7,7 +7,6 @@ export interface Problem {
   message: string;
 }
 
-// Keeps code and newlines, and blanks what's inside strings, comments and regexes, so a rule only ever reads code.
 export function codeOnly(text: string) {
   const out = text.split('');
   const blank = (from: number, to: number) => {

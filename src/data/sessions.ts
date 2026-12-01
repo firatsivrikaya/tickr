@@ -41,7 +41,6 @@ export function newYorkWeekStart(t: number) {
   return monday - newYorkOffset(monday + 4 * HOUR);
 }
 
-// A New York wall-clock time on a given date ('2026-11-27', '09:30') as a UTC timestamp.
 export function newYorkTime(date: string, hhmm: string) {
   const [y, m, d] = date.split('-').map(Number);
   const [hh, mm] = hhmm.split(':').map(Number);
@@ -49,7 +48,7 @@ export function newYorkTime(date: string, hhmm: string) {
   return local - newYorkOffset(local + 4 * HOUR);
 }
 
-// A US trading day. Stocks trade overnight on Blue Ocean from 8 pm the evening before.
+// Stocks trade overnight on Blue Ocean from 8 pm the evening before.
 export function stockSession(day: WireSession): TradingSession {
   const [y, m, d] = day.d.split('-').map(Number);
   const eve = new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);

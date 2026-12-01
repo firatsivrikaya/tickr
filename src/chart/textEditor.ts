@@ -1,4 +1,3 @@
-// `bubble` is a callout's fill, so the text is typed into what it will look like.
 export function editText(container: HTMLElement, x: number, y: number, initial: string, font: string, color: string, bubble?: string) {
   const el = document.createElement('textarea');
   el.className = bubble ? 'text-editor bubble' : 'text-editor';

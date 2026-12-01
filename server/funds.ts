@@ -9,10 +9,8 @@ const TTL_MS = 12 * 3600_000;
 const LIST_TTL_MS = 24 * 3600_000;
 const MAX_CACHED = 50;
 const TOP = 10;
-// Calendar quarters and years of every company's EPS read: enough for each one's last four quarters.
 const QUARTERS = 9;
 const YEARS = 2;
-// A company's last quarter must have ended within this, or its earnings are too old to count.
 const RECENT_MS = 200 * DAY;
 
 interface Holding {
@@ -69,8 +67,7 @@ export const companyKey = (name: string) =>
 
 const time = (date: string) => Date.parse(date);
 
-// The sum of the last four quarters, a fourth quarter filed only inside its year worked out as the year less the
-// other three; null when they don't run back to back to a recent end.
+// A fourth quarter filed only inside its year is the year less the other three.
 export function lastFourQuarters(facts: Fact[], now: number): number | null {
   const quarters = facts.filter(isQuarter);
   for (const year of facts.filter(isYear)) {
@@ -94,7 +91,6 @@ export function lastFourQuarters(facts: Fact[], now: number): number | null {
   return Number(four.reduce((a, q) => a + q.val, 0).toPrecision(12));
 }
 
-// The fund's P/E counts each stock's earnings as the shares held times its EPS, against what those shares were worth.
 export function summarize(symbol: string, url: string, report: Report, eps: Map<string, number>): Fund {
   let value = 0;
   let earnings = 0;
@@ -191,7 +187,6 @@ export class FundService {
     return all.get(ticker.toUpperCase()) ?? null;
   }
 
-  // Every company's EPS over its last four quarters, by name; a name two companies share is left out.
   private earnings() {
     return this.eps.get('', TTL_MS, async () => {
       const frames = await Promise.all(

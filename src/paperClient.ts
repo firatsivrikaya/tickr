@@ -12,7 +12,6 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return body;
 }
 
-// The practice account as the server keeps it. Null until it answers, and for good on a static deploy without one.
 export class PaperClient {
   account: PaperAccount | null = null;
   private readonly onChange: (account: PaperAccount | null) => void;

@@ -11,7 +11,6 @@ describe('TPO', () => {
   });
 
   it('marks every row a block trades through, stacking letters from the left', () => {
-    // Two 30-minute blocks of 15-minute bars: A trades rows 0–2, B rows 1–3.
     const bars = [bar(0, 100, 105), bar(15 * MIN, 104, 120), bar(30 * MIN, 110, 125), bar(45 * MIN, 112, 130)];
     const p = tpoProfile(bars, 0, 3, 10, 30 * MIN)!;
     expect(p.base).toBe(10);

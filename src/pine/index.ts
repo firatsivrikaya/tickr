@@ -48,7 +48,6 @@ export interface CompiledScript {
 }
 
 export interface PineStudy extends Study {
-  // Set once the script fails at run time; the study then yields na for every later bar.
   error: PineError | null;
 }
 
@@ -176,8 +175,7 @@ interface Built {
   runtime: Runtime;
 }
 
-// A colour input is a constant of the build it is given to, so plots and fills keep fixed styles. Settings that
-// change one get a build of their own to read those styles from; the last is kept, as a chart asks again and again.
+// A colour input is a constant of its build, so settings that change one get a build of their own; the last is kept.
 function builder(script: ReturnType<typeof parse>, base: Built) {
   const colors = base.program.inputs.filter((i) => i.type === 'color' && !i.options);
   const defaults = colors.map((i) => colorNumber(i.default));
@@ -199,8 +197,7 @@ function builder(script: ReturnType<typeof parse>, base: Built) {
   };
 }
 
-// A plot offset like `offset = -rightBars` is fixed once the inputs are. It is worked out by running the script once,
-// on the build's own runtime, with those inputs and a bar of na; an offset it can't work out counts as none.
+// An offset like `offset = -rightBars` is worked out by running the script once on a bar of na.
 function seriesAt({ program, runtime }: Built, p: Params) {
   if (program.offsets.size === 0) {
     return program.series;
@@ -254,7 +251,6 @@ function indicatorDef(id: string, script: ReturnType<typeof parse>, program: Pro
     overlay: program.overlay,
     inputs: [...program.inputs.map(numericInput), ...strategyInputs(program), ...program.shapes.map(shapeInput)],
     label: (p) => {
-      // A legend row stays readable however many inputs a script has.
       const values = program.inputs.filter((i) => i.type === 'int' || i.type === 'float').map((i) => inputValue(i, p));
       return [short, ...values.slice(0, LEGEND_VALUES), ...(values.length > LEGEND_VALUES ? ['…'] : [])].join(' ');
     },
@@ -287,8 +283,6 @@ const asError = (e: unknown): PineError =>
     ? { line: e.line, column: e.column, message: e.message }
     : { line: 1, column: 1, message: e instanceof Error ? e.message : String(e) };
 
-// One run of the compiled script over a series of bars. A strategy trades only on the chart's own run, which may
-// override some of the script's strategy() settings.
 function instance(
   script: ReturnType<typeof parse>,
   given: Given,
@@ -332,9 +326,7 @@ function instance(
   };
 }
 
-// A run on a higher timeframe, fed bars it builds from the chart's. As on TradingView's history, a value shows once
-// its bar has closed (on the chart bar that closes it, where that is known), so nothing repaints; with lookahead the
-// developing bar's value shows, which is what `expression[1]` with lookahead relies on.
+// As on TradingView's history, a value shows once its bar has closed; lookahead shows the developing bar.
 function higherTimeframe(script: ReturnType<typeof parse>, given: Given, ctx: ComputeContext, frame: Timeframe) {
   const run = instance(script, given, { ...ctx, intervalMs: frame.ms });
   let bucket = NaN;
@@ -343,7 +335,6 @@ function higherTimeframe(script: ReturnType<typeof parse>, given: Given, ctx: Co
   let closing = false;
   let next: Candle | null = null;
   let seen = -1;
-  // The chart bar a bar with no known end was confirmed on, which is the one gaps give it to.
   let confirmedOn = NaN;
   return (call: number, lookahead: boolean, gaps: boolean, step: number, bar: Candle, commit: boolean) => {
     if (seen !== step) {
@@ -389,8 +380,6 @@ function higherTimeframe(script: ReturnType<typeof parse>, given: Given, ctx: Co
   };
 }
 
-// A run on a shorter timeframe, over the bars the chart fetched for it. Each chart bar reads the values its own
-// intrabars gave, in order; closed intrabars run once, and a forming last one is previewed like the chart's tip.
 function lowerTimeframe(
   script: ReturnType<typeof parse>,
   given: Given,
@@ -451,9 +440,7 @@ function barEnd(frame: Timeframe, time: number) {
   return frame.ms >= DAY ? Math.floor(time / DAY) * DAY + frame.ms : time + frame.ms;
 }
 
-// A run over another symbol's bars, which the chart fetched for it. As with a higher timeframe, a chart bar reads the
-// value of the other symbol's latest bar to have closed by its own close, so history doesn't repaint; with lookahead
-// it reads the bar its start falls in, and with gaps only the chart bar that bar closes on gets a value.
+// A chart bar reads the other symbol's latest bar closed by its own close, so history doesn't repaint.
 function otherSymbol(
   script: ReturnType<typeof parse>,
   given: Given,
@@ -565,8 +552,6 @@ function createStudy(
         tables: rt.drawings.table.items,
       }) as ScriptDrawings,
     ...(rt.broker && { strategy: () => rt.broker!.report() }),
-    // The shorter timeframes and other symbols the script has asked for, which the chart fetches and hands back
-    // through ctx.intrabars.
     intrabars: () => [...lower.keys(), ...others.keys()].filter((key) => (lower.get(key) ?? others.get(key)) !== null),
     step(c: Candle, commit: boolean) {
       if (study.error) {

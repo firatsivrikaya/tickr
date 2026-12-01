@@ -4,7 +4,6 @@ export type ScreenerSortKey = 'ticker' | 'price' | 'changePct' | 'volumeUsd' | '
 
 export interface ScreenerQuery {
   quote: string;
-  // A source list the row must belong to, such as 'gainers'; empty for any.
   list: string;
   text: string;
   minVolume: number;
@@ -25,7 +24,6 @@ export function applyQuery(rows: ScreenerRow[], q: ScreenerQuery, ruleValue: (id
   if (sort === 'ticker') {
     return out.sort((a, b) => dir * a.ticker.localeCompare(b.ticker));
   }
-  // Missing values (a flat range, an unknown dollar volume) go last whichever way the column is sorted.
   return out.sort((a, b) => {
     const [x, y] = sort === 'rule' ? [ruleValue(a.id), ruleValue(b.id)] : [a[sort], b[sort]];
     if (Number.isNaN(x)) {

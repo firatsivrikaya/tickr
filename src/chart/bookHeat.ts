@@ -3,24 +3,20 @@ import type { Candle, OrderBook } from '../data/types';
 import { withAlpha } from './drawings';
 import type { PriceScale, TimeScale } from './scales';
 
-// `sums` adds up each row's resting size over the `samples` book snapshots taken while the bar was open.
 export interface HeatColumn {
   sums: Map<number, number>;
   samples: number;
 }
 
 export interface BookHeat {
-  // Prices are grouped into rows of this size: row i holds the size nearest i * step.
   step: number;
   columns: Map<number, HeatColumn>;
-  // The book as it stands, grouped the same way, for the column right of the newest bar.
   latest: Map<number, number>;
-  // The size drawn brightest: a high percentile of the book's rows rather than its largest, so one giant order doesn't
-  // wash out the rest. Set once per sample, so colours hold still while the chart pans.
+  // A high percentile rather than the largest row, so one giant order doesn't wash out the rest; set once per sample,
+  // so colours hold still while the chart pans.
   scale: number;
 }
 
-// Bars kept: a chart left open for days drops the oldest.
 const MAX_COLUMNS = 2000;
 const BANDS = 6;
 const COLOR = '#f0b429';
@@ -72,7 +68,6 @@ export function addBookSample(heat: BookHeat, book: OrderBook, interval: Interva
 
 const bandPaths: Path2D[] = [];
 
-// Rows go into a few intensity bands so each band is one path and one fill.
 export function drawBookHeat(
   ctx: CanvasRenderingContext2D,
   heat: BookHeat,
@@ -96,7 +91,6 @@ export function drawBookHeat(
   const half = time.barSpacing / 2;
   const rowTop = (row: number) => main.y((row + 0.5) * heat.step);
   const add = (row: number, size: number, left: number, width: number) => {
-    // A square root keeps mid-sized walls visible next to the largest one.
     const band = Math.min(BANDS - 1, Math.floor(Math.sqrt(Math.min(1, size / max)) * BANDS));
     if (band === 0 && size / max < 0.01) {
       return;

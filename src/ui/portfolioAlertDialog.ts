@@ -1,6 +1,5 @@
 import type { PortfolioAlert } from '../../shared/portfolioAlert';
 
-// The rule as saved, 'delete' when the existing one is deleted, or null when the dialog is cancelled.
 export type PortfolioAlertResult = PortfolioAlert | 'delete' | null;
 
 export class PortfolioAlertDialog {
@@ -69,8 +68,6 @@ export class PortfolioAlertDialog {
     return new Promise((resolve) => (this.resolve = resolve));
   }
 
-  // Empty means the check is off. Anything else must be a number above zero, or the field says so and nothing is
-  // saved (undefined).
   private threshold(input: HTMLInputElement): number | null | undefined {
     if (input.value.trim() === '') {
       return null;

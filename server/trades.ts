@@ -36,7 +36,6 @@ export class TradeStore {
     return copy;
   }
 
-  // Trades used to sync with the settings. Moved here once, so no device has to hold the only copy.
   private fromSettings(settings: SettingsStore): TradeCopy {
     const text = settings.current.entries[TRADES_KEY];
     if (text === undefined) {
@@ -52,7 +51,7 @@ export class TradeStore {
     return this.copy;
   }
 
-  // Answers once it's on disk: a device drops its own copy of what the server says it holds.
+  // Answers only once it's on disk, since a device then drops its own copy.
   async change(c: TradeChange) {
     this.copy = applyTradeChange(this.copy, c);
     await this.file.save(this.copy);

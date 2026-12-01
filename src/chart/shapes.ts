@@ -1,9 +1,6 @@
-// The tools drawn through a list of points. Each gives its geometry in pixels, the lines to stroke and the areas to
-// fill, which both paints it and decides what a click hits; labels and arrowheads go on top.
 import { FONT_FAMILY } from './fonts';
 import { distToSegment, withAlpha, type DrawingView, type Shape, type ShapeKind } from './drawings';
 
-// Flat x, y pairs.
 type Poly = number[];
 
 interface Level {
@@ -16,7 +13,6 @@ interface Level {
 export interface Geometry {
   lines: Poly[];
   fills?: Poly[];
-  // Fill opacity; solid markers use 1.
   alpha?: number;
   levels?: Level[];
 }
@@ -133,8 +129,6 @@ function rings(cx: number, cy: number, r: number, levels: number[], from: number
   }));
 }
 
-// Andrews' pitchfork with its median starting elsewhere: Schiff from halfway up the first swing, modified Schiff from
-// the middle of it.
 function pitchfork(p: Pts, ox: number, oy: number): Geometry {
   const { x, y } = p;
   const [mx, my] = [(x[1] + x[2]) / 2, (y[1] + y[2]) / 2];
@@ -275,7 +269,6 @@ const SHAPES: Record<ShapeKind, ShapeDef> = {
       const a1 = Math.atan2(y[1] - c.uy, x[1] - c.ux);
       const am = Math.atan2(y[2] - c.uy, x[2] - c.ux);
       const norm = (a: number) => (((a - a0) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
-      // Sweep the way that passes the third point.
       const sweep = norm(am) <= norm(a1) ? norm(a1) : norm(a1) - 2 * Math.PI;
       const line = sample(CURVE_STEPS, (t) => [c.ux + c.r * Math.cos(a0 + sweep * t), c.uy + c.r * Math.sin(a0 + sweep * t)]);
       return { lines: [line], fills: [line] };
@@ -498,8 +491,6 @@ const SHAPES: Record<ShapeKind, ShapeDef> = {
     },
   },
   regression: {
-    // The least-squares line through the closes between the two points, with lines two standard deviations either
-    // side, as TradingView's regression trend has by default.
     geometry: ({ v, d, x, y, color }) => {
       const r = v.regression(d.points[0], d.points[2]);
       if (!r) {
@@ -519,7 +510,6 @@ const SHAPES: Record<ShapeKind, ShapeDef> = {
   anchoredvp: { geometry: () => ({ lines: [] }) },
   forecast: {
     geometry: (p) => ({ lines: [polyline(p)] }),
-    // Succeeds once price reaches the target by its time, fails if that time passes first.
     decorate: ({ v, d, x, y, color }) => {
       const { ctx, theme } = v;
       const [t1, p1, t2, p2] = d.points;
@@ -664,7 +654,6 @@ const SHAPES: Record<ShapeKind, ShapeDef> = {
     },
   },
   gannfixed: {
-    // Square on screen whatever the price scale: as wide as the points are apart.
     geometry: ({ x, y }) => {
       const side = Math.abs(x[1] - x[0]);
       const [sx, sy] = [Math.sign(x[1] - x[0]) || 1, Math.sign(y[1] - y[0]) || -1];
@@ -768,7 +757,6 @@ function patternBox({ v, d, x }: Pts) {
   return { x1: x[0], x2: x[1], top: v.y(hi), bottom: v.y(lo) };
 }
 
-// Dragging the second point past the first mirrors the bars.
 function patternBars({ v, d, x, color }: Pts) {
   const { ctx } = v;
   const bars = d.bars ?? [];
@@ -823,7 +811,6 @@ function ratioLine(p: Pts, a: number, b: number, ratio: number): Level {
 
 const leg = (d: Shape, a: number, b: number) => Math.abs(d.points[b * 2 + 1] - d.points[a * 2 + 1]);
 
-// A Cypher measures C against the whole X to A move and D against X to C.
 function harmonic(cypher: boolean): ShapeDef {
   return {
     geometry: (p) => {

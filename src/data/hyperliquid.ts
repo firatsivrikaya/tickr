@@ -98,8 +98,6 @@ interface Channel {
   last?: unknown;
 }
 
-// One WebSocket to Hyperliquid shared by everyone who wants index data in this process: every tab on the server,
-// and the server's alerts. Channels are reference-counted and restored after a reconnect.
 export class HyperliquidStream {
   private readonly channels = new Map<string, Channel>();
   private readonly states = new Set<(s: ConnectionState) => void>();
@@ -282,7 +280,6 @@ export class HyperliquidStream {
   }
 }
 
-// Index perps straight from Hyperliquid: on the server, and in the browser when there is no tickr server.
 export class HyperliquidFeed implements DataFeed {
   private readonly stream: HyperliquidStream;
   private readonly history: (ticker: string, interval: Interval, opts?: CandleRequest) => Promise<Candle[]>;

@@ -11,7 +11,6 @@ export function regularBase(interval: Interval, natives: readonly Interval[], op
   return fits.sort((a, b) => intervalMs(b) - intervalMs(a))[0] ?? null;
 }
 
-// Start of the regular-hours bar holding `t`, counted from that session's open, or NaN outside regular hours.
 export function sessionBucket(t: number, ms: number, sessions: TradingSession[]) {
   let lo = 0;
   let hi = sessions.length;
@@ -30,12 +29,9 @@ export function sessionBucket(t: number, ms: number, sessions: TradingSession[])
   return s.open + Math.floor((t - s.open) / ms) * ms;
 }
 
-// Groups base bars into regular-hours bars and drops the rest. The last bar of a session ends at the close, so it
-// can be shorter than the interval (15:30–16:00 on a 1h chart), as on other charting platforms.
 export const resampleRegular = (base: Candle[], ms: number, sessions: TradingSession[]) =>
   groupBars(base, (t) => sessionBucket(t, ms, sessions));
 
-// Merges base bars into the bars `bucketOf` puts them in, dropping those it gives NaN.
 export function groupBars(base: Candle[], bucketOf: (t: number) => number): Candle[] {
   const out: Candle[] = [];
   let bar: Candle | null = null;

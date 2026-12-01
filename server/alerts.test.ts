@@ -199,7 +199,6 @@ describe('AlertService', () => {
       sources.crypto.emit('BINANCE:BTCUSDT', 99);
       sources.crypto.emit('BINANCE:BTCUSDT', 101);
       expect(notified()).toBe(0);
-      // The tab fired "a" while the server was down and hands it over; "b" it never saw.
       s.replace([alert({ id: 'a', active: false, fired: 1 }), alert({ id: 'b' })]);
       vi.advanceTimersByTime(10_000);
       expect(notified()).toBe(1);

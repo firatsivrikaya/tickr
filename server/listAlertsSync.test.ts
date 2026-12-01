@@ -19,7 +19,6 @@ const alert = (id: string, listName = 'Crypto'): ListAlert => ({
   created: 0,
 });
 
-// The real client against the real handler: what lost data before was the seam between them.
 describe('watchlist alerts on two devices', () => {
   let http: Server;
   let service: ListAlertService;

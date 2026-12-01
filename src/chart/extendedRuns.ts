@@ -2,8 +2,8 @@ import type { Candle, TradingSession } from '../data/types';
 
 export type ExtendedPart = 'pre' | 'post' | 'night';
 
-// Calls `paint` for each stretch of bars lying wholly outside the regular session, in one part of it. A stretch of
-// one bar is skipped: where a bar is as long as the part it sits in (4h after hours), a tint colours bars, not parts.
+// A stretch of one bar is skipped: where a bar is as long as the part it sits in (4h after hours), a tint colours
+// bars, not parts.
 export function eachExtendedRun(
   candles: readonly Candle[],
   from: number,

@@ -36,8 +36,6 @@ export function shiftHue(color: string, degrees: number) {
   return `rgba(${R}, ${G}, ${B}, ${parsed[3]})`;
 }
 
-// A hue for one more copy of an indicator already on the chart, so the copies can be told apart; the first copy
-// keeps the indicator's own colours.
 export function repeatHue(hues: (number | undefined)[]) {
   if (hues.length === 0) {
     return undefined;

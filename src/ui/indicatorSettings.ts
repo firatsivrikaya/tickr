@@ -17,7 +17,6 @@ import { escapeHtml } from './html';
 
 type Tab = 'inputs' | 'style';
 
-// TradingView's level-line colour, shown in the picker until one is picked.
 const LEVEL_COLOR = '#787b86';
 
 const check = (attrs: string, on: boolean, label: string) =>
@@ -40,7 +39,6 @@ export function toHex(color: string) {
 
 const WIDTHS = [1, 1.5, 2, 3, 4];
 
-// A colour input's value is the number 0xRRGGBBAA, or -1 for none.
 const colorHex = (n: number) => `#${(n < 0 ? 0 : Math.floor(n / 256)).toString(16).padStart(6, '0')}`;
 const colorOpacity = (n: number) => (n < 0 ? 0 : Math.round(((n % 256) / 255) * 100));
 const colorNumber = (hex: string, opacity: number) => parseInt(hex.slice(1), 16) * 256 + Math.round((Math.max(0, Math.min(100, opacity)) / 100) * 255);
@@ -77,8 +75,6 @@ export interface InputSection {
   rows: Input[][];
 }
 
-// The layout a script asks for, as TradingView lays it out: every input of a group under that group's heading, where
-// the group first appears, and inputs sharing an inline id of the same group on one row.
 export function inputSections(inputs: Input[]): InputSection[] {
   const sections: InputSection[] = [];
   const named = new Map<string, InputSection>();
@@ -108,7 +104,6 @@ export function inputSections(inputs: Input[]): InputSection[] {
   return sections;
 }
 
-// TradingView shows one help mark a row: the last tooltip on it.
 const tipOf = (row: Input[]) => row.reduce<string | undefined>((tip, i) => i.tooltip ?? tip, undefined);
 
 export function inputsHtml(inputs: Input[], params: Record<string, number>, texts?: Record<string, string>) {
@@ -261,7 +256,6 @@ export class IndicatorSettings {
       if (!Number.isFinite(opacity.valueAsNumber)) {
         return;
       }
-      // Picking a colour for an input that had none makes it show.
       if (el === hex && (paramsOf(def, draft.params)[el.dataset.color] ?? -1) < 0) {
         opacity.value = '100';
       }

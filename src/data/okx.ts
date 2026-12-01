@@ -1,7 +1,6 @@
 import { CRYPTO_EXCHANGE, isPerpetual, symbolId, tickerOf } from './symbols.ts';
 import { FeedError, type Candle, type ConnectionState, type DataFeed, type Interval, type Ticker } from './types.ts';
 
-// OKX's public market data, standing in for Binance's spot pairs while Binance is unreachable. No account or key.
 const REST = 'https://www.okx.com/api/v5/market';
 const PUBLIC_WS = 'wss://ws.okx.com:8443/ws/v5/public';
 const BUSINESS_WS = 'wss://ws.okx.com:8443/ws/v5/business';
@@ -40,7 +39,6 @@ interface RawTicker {
   open24h: string;
 }
 
-// "BTCUSDT" as OKX's "BTC-USDT"; null for a perpetual or a pair whose quote isn't known.
 export function okxInstrument(symbol: string): string | null {
   const ticker = tickerOf(symbol);
   if (isPerpetual(ticker)) {
@@ -71,7 +69,6 @@ interface Channel {
   states: Set<(s: ConnectionState) => void>;
 }
 
-// One WebSocket to an OKX endpoint carrying many channels, reference-counted and restored after a reconnect.
 export class OkxStream {
   private readonly channels = new Map<string, Channel>();
   private ws: WebSocket | null = null;
@@ -226,7 +223,6 @@ export class OkxFeed implements DataFeed {
     return BARS[interval] !== undefined;
   }
 
-  // Newest bars first from OKX, paged back until `limit` are in hand; returned oldest first, up to `endTime`.
   async fetchCandles(symbol: string, interval: Interval, opts: { endTime?: number; limit?: number } = {}) {
     const instId = okxInstrument(symbol);
     const bar = BARS[interval];

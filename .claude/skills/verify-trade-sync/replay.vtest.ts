@@ -40,7 +40,6 @@ async function caughtUp(tab: string) {
   await world.round(tab);
 }
 
-// The restoring page after its reload, with the server out of reach until the caller says otherwise.
 async function restoreOffline(tab: string, backup: ReturnType<World['backup']>, device = tab) {
   await world.ownerRestores(tab, backup);
   if (device !== tab) {

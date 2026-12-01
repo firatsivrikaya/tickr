@@ -69,7 +69,6 @@ export class JsonFile<T> {
     return this.save(value).catch((e: unknown) => console.warn(`[data] could not write ${this.path}: ${e instanceof Error ? e.message : String(e)}`));
   }
 
-  // For a caller about to promise that a change is safe: this one rejects if it isn't.
   save(value: T): Promise<void> {
     const data = JSON.stringify(value);
     const done = this.chain.then(async () => {

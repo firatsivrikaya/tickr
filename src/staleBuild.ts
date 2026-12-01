@@ -7,8 +7,6 @@ const RELOAD_DELAY_MS = 600;
 
 let check: Promise<boolean> | null = null;
 
-// A page left open across an update asks for files only the old build had. Resolves true when that is the case, with
-// the page about to reload onto the new build.
 export function reloadIfUpdated(announce: () => void): Promise<boolean> {
   return (check ??= (async () => {
     const mine = document.querySelector('script[type=module][src]')?.getAttribute('src');

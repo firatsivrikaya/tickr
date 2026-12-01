@@ -48,7 +48,6 @@ export interface HistoryPoint {
   t: number;
   value: number;
   invested: number;
-  // What the same money would be worth in the benchmark, moved in and out of it on the days it moved here.
   benchmark?: number;
   flows?: Flow[];
 }
@@ -68,10 +67,8 @@ const localDay = (t: number) => Math.floor((t - new Date(t).getTimezoneOffset() 
 export const inOrder = (a: Trade, b: Trade) =>
   localDay(a.time) - localDay(b.time) || Number(a.side === 'sell') - Number(b.side === 'sell') || a.time - b.time;
 
-// Below this, a quantity left by a sale is float dust from fractional shares rather than a holding.
 const DUST = 1e-9;
 
-// First in, first out, as US brokers count lots. A sale of more than is held sells what is.
 function replay(trades: Trade[]) {
   const lots = new Map<string, Lot[]>();
   const realised = new Map<string, number>();
@@ -126,7 +123,6 @@ export const realisedOf = (trades: Trade[]) => replay(trades).realised;
 
 export const salesOf = (trades: Trade[]) => replay(trades).sales;
 
-// Oldest first.
 export const lotsOf = (trades: Trade[]) => replay(trades).lots;
 
 // Prices are charted in today's shares, so a trade from before a split is counted as the shares it became, at the same
@@ -163,7 +159,6 @@ export const removeTrade = (trades: Trade[], id: string) => trades.filter((t) =>
 
 export const removeSymbol = (trades: Trade[], symbol: string) => trades.filter((t) => t.symbol !== symbol);
 
-// Shares bought during the session count from their purchase price, as brokers count it.
 function dayChange(h: Holding, q: Quote | undefined, lots: Lot[] | undefined, now: number) {
   if (q?.price === undefined || q.change === undefined) {
     return 0;
@@ -175,7 +170,6 @@ function dayChange(h: Holding, q: Quote | undefined, lots: Lot[] | undefined, no
   return lots.reduce((n, l) => n + l.qty * (l.time >= start ? q.price! - l.price : q.change!), 0);
 }
 
-// What a holding made since `start`: shares it held then from `startPrice`, newer ones from what they cost.
 export function changeSince(lots: Lot[], price: number, start: number, startPrice: number) {
   return lots.reduce((n, l) => n + l.qty * (price - (l.time >= start ? l.price : startPrice)), 0);
 }
@@ -189,12 +183,9 @@ export function closeBefore(bars: Candle[], time: number) {
   return undefined;
 }
 
-// When the first point a range's chart shows ends, the first at or after one step before `from`: anything dated from
-// here on moved within the range.
+// The first point a range's chart shows ends at or after one step before `from`.
 export const rangeOpen = (from: number, step: number) => (Math.ceil((from - step) / step) + 1) * step;
 
-// The price that point takes, as `history` reads it: the last close in its step, from the intraday bars or the daily
-// ones before them.
 export function rangeBase(intraday: Candle[], daily: Candle[], from: number, step: number) {
   const cut = rangeOpen(from, step) - 1;
   return closeBefore(intraday, cut) ?? closeBefore(daily, cut);
@@ -238,8 +229,7 @@ export function valuate(
   };
 }
 
-// What a stretch of history made, and the money that moved. It counts from its first point, or from nothing when that
-// point's own trades are all that was invested: the first day's purchases and what they did are part of the result.
+// Counts from the first point, or from nothing when that point's own trades are all that was invested.
 export function rangeResult(points: HistoryPoint[]) {
   const [a, b] = [points[0], points[points.length - 1]];
   const net = (a.flows ?? []).reduce((n, f) => n + (f.side === 'buy' ? f.amount : -f.amount), 0);
@@ -258,16 +248,13 @@ export function rangeResult(points: HistoryPoint[]) {
   return { market: b.value - b.invested - (fromNothing ? 0 : a.value - a.invested), into, out };
 }
 
-// One point a `step` (a day by default) from the first trade, or from `from` if later, to `now`. A symbol is valued at
-// the latest close on or before the point (markets closed at weekends keep Friday's), or at its last trade price before
-// it has a close. Trades before the first point are what it starts with, not money moved on it.
+// Trades before the first point are what it starts with, not money moved on it.
 export function history(
   trades: Trade[],
   closes: Map<string, Candle[]>,
   now = Date.now(),
   step = DAY,
   from = -Infinity,
-  // The latest prices, which the last point is valued at: a close can be hours behind them.
   live: ReadonlyMap<string, number> = new Map(),
   benchmark?: string,
 ): HistoryPoint[] {

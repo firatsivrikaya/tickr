@@ -4,7 +4,7 @@ export interface MenuChoice {
   color?: string;
   title?: string;
   disabled?: boolean;
-  // Trusted SVG markup, shown instead of the label.
+  // Trusted SVG markup.
   icon?: string;
 }
 
@@ -114,7 +114,6 @@ function build(items: MenuItem[], onSub: (button: HTMLButtonElement, items: () =
       button.dataset.submenu = '';
       button.querySelector('kbd')!.textContent = '›';
       button.addEventListener('click', () => onSub(button, item.submenu));
-      // Hovering opens it too, after a moment, so passing over the row on the way down doesn't flash it open.
       button.addEventListener('pointerenter', (e) => {
         if (e.pointerType !== 'mouse') {
           return;
@@ -194,7 +193,6 @@ export function showContextMenu(x: number, y: number, items: MenuItem[]) {
   restoreFocus = document.activeElement as HTMLElement | null;
   menu = build(items, openSub);
   place(menu, x, y);
-  // Keyboard users start on the first item; on a touchscreen that would only look like a selection.
   if (!handheld()) {
     menu.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true });
   }

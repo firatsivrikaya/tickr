@@ -56,7 +56,6 @@ function ticksFor(c: Candle): Candle[] {
   ];
 }
 
-// Streams the tail of `candles` bar by bar with preview ticks, and checks it ends up identical to one full pass.
 export function expectStreamingMatches(def: IndicatorDef, candles: Candle[], start = Math.floor(candles.length * 0.6)) {
   const params = defaultParams(def);
   const full = run(def, candles, params);

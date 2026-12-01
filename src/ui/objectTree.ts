@@ -159,7 +159,6 @@ export class ObjectTree {
     this.drawingCount.textContent = String(state.drawings.length);
     this.clear.hidden = state.drawings.length === 0;
     this.notice.hidden = !state.drawingsHidden || state.drawings.length === 0;
-    // Newest first, the order they stack on the chart.
     this.drawings.replaceChildren(
       ...state.drawings
         .slice()

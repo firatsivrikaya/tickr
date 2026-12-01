@@ -15,7 +15,6 @@ import {
 } from './types.ts';
 
 const PAGE = 1000;
-// The most base bars one chart load asks for, however big the provider's pages are.
 const MAX_ROWS = 5000;
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -28,10 +27,8 @@ export interface FeedProfile {
   zone: ExchangeZone;
   // The provider builds live bars of any size itself (from trades), so only history needs resampling.
   liveAnyInterval?: boolean;
-  // The most base bars one request may ask for. Latency, not size, dominates a request, so a provider that serves
-  // big pages loads a resampled chart in one round trip instead of several in a row.
+  // Latency, not size, dominates a request, so one big page beats several in a row.
   page?: number;
-  // The hours of the market a round-the-clock contract stands in for. Its bars then follow that market's sessions.
   hours?: (symbol: string) => MarketHours | undefined;
 }
 
@@ -86,7 +83,6 @@ function merge(parts: Iterable<Candle>, time: number): Candle | null {
 }
 
 export class ResamplingFeed implements DataFeed {
-  // Base bars of the newest bar from the latest history fetch, so a live subscription can start without refetching.
   private readonly formingParts = new Map<string, { rows: Candle[]; base: Interval; sessions?: TradingSession[] }>();
 
   private readonly inner: DataFeed;
@@ -129,7 +125,6 @@ export class ResamplingFeed implements DataFeed {
     return this.inner.sessions ? this.inner.sessions(symbol, from, to) : Promise.resolve(null);
   }
 
-  // Bars of a day or longer, one day per session, dated by the day each session closes on.
   private sessionDayBucket(interval: Interval, hours: MarketHours) {
     return (t: number) => {
       const day = sessionDay(hours, t);
@@ -153,7 +148,6 @@ export class ResamplingFeed implements DataFeed {
       days = older.filter((c) => c.time < before && !Number.isNaN(sessionDay(hours, c.time + DAY / 2))).concat(days);
     }
     let bars = interval === '1d' ? days : resample(days, interval, UTC_CALENDAR);
-    // The oldest bar is cut off at the page boundary.
     if (!short && !exhausted && bars.length) {
       bars = bars.slice(1);
     }
@@ -220,7 +214,6 @@ export class ResamplingFeed implements DataFeed {
     const factor = Math.max(1, Math.round(intervalMs(interval) / intervalMs(base)));
     const { rows, exhausted } = await this.fetchBase(symbol, base, (limit + 1) * factor, opts);
     let bars = resample(rows, interval, calendar);
-    // The oldest bucket is cut off at the page boundary unless it starts exactly there or nothing older exists.
     if (!exhausted && bars.length && bars[0].time < rows[0].time) {
       bars = bars.slice(1);
     }
@@ -378,7 +371,6 @@ export class ResamplingFeed implements DataFeed {
   private followBase(o: {
     symbol: string;
     base: Interval;
-    // Start of the bar a base bar belongs to, or NaN for base bars that belong to none.
     bucketOf: (t: number) => number;
     prepare?: () => Promise<void>;
     cached?: Candle[];
@@ -412,9 +404,7 @@ export class ResamplingFeed implements DataFeed {
         o.onCandle(bar);
       }
     };
-    // Rebuilds the forming bar from the provider's own history: on start, and after a reconnect, when base bars
-    // that closed while we were offline would otherwise be missing or stale. Stream updates that arrive meanwhile
-    // are queued and applied on top, since they are newer.
+    // After a reconnect, base bars that closed while offline would otherwise be missing or stale.
     const sync = async () => {
       try {
         await o.prepare?.();
@@ -474,11 +464,8 @@ export class ResamplingFeed implements DataFeed {
     };
   }
 
-  // The base bars back to the start of the newest bar. Months and sessions vary, so how many that takes shows only as
-  // they arrive.
   private async formingBars(symbol: string, base: Interval, bucketOf: (t: number) => number, regularHours?: boolean) {
     let rows = await this.inner.fetchCandles(symbol, base, { limit: this.page, regularHours });
-    // A base bar outside every session belongs to no bar, so it says nothing either way.
     const starts = () => rows.map((c) => bucketOf(c.time)).filter((t) => !Number.isNaN(t));
     const bucket = Math.max(...starts());
     while (rows.length < MAX_ROWS && rows.length && !starts().some((t) => t < bucket)) {

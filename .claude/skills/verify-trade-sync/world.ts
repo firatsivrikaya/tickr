@@ -41,9 +41,8 @@ interface PendingWrite {
 
 const turn = () => new Promise((r) => setTimeout(r, 0));
 
-// One method per TradeSync.tla action, so a counterexample replays line by line. The real TradeBook, TradeStore,
-// JsonFile and backup code run; only the browser's fetch, storage and the event stream are in the harness's hands, and
-// the moment a queued JsonFile.save starts, so a server can stop with a change in memory that never reached the file.
+// One method per TradeSync.tla action, so a counterexample replays line by line. Only fetch, storage, the event
+// stream and when a queued JsonFile.save starts are faked, so a server can stop with a change never written.
 export class World {
   private readonly dir = mkdtempSync(join(tmpdir(), 'tickr-replay-'));
   private readonly file = join(this.dir, 'trades.json');
@@ -109,7 +108,7 @@ export class World {
     this.bytes().set(key, JSON.stringify(value));
   }
 
-  // Page(): a new TradeBook, whose start() issues the first GET.
+  // Page().
   async open(name: string, device = name) {
     this.tabs.set(name, { book: null as unknown as TradeBook, device, request: null, onTrades: null, event: null, live: false });
     this.enter(name);
@@ -157,14 +156,12 @@ export class World {
     return createBackup(localStorage, undefined);
   }
 
-  // OwnerRestores: the real applyBackup, then the reload.
   async ownerRestores(name: string, backup: Backup) {
     this.enter(name);
     applyBackup(localStorage, backup, null);
     await this.open(name, this.device);
   }
 
-  // FinishStart.
   async finishStart(name: string) {
     this.enter(name);
     const pending = takePendingRestore(localStorage);
@@ -174,14 +171,14 @@ export class World {
     await turn();
   }
 
-  // OwnerRestores and FinishStart together, for a page whose start has settled.
+  // OwnerRestores and FinishStart together.
   async restore(name: string, trades: Trade[]) {
     this.enter(name);
     void this.at(name).book.restore(trades);
     await turn();
   }
 
-  // ServerAnswersGet, or ServerAppliesChange: the change is in memory and its write queued.
+  // ServerAnswersGet, or ServerAppliesChange.
   serverReceives(name: string) {
     const request = this.at(name).request!;
     if (request.method === 'POST') {
@@ -199,7 +196,6 @@ export class World {
     }
   }
 
-  // FileWritten: the oldest queued write lands, then the stream and the reply go out.
   async fileWritten(owner?: string) {
     this.writes.shift()!.go();
     await flushAll();
@@ -211,14 +207,12 @@ export class World {
     return this.at(name).request?.reply !== undefined;
   }
 
-  // FileWriteFails.
   async fileWriteFails(owner: string) {
     this.writes.shift()!.fail();
     await this.at(owner).request?.answered;
     await turn();
   }
 
-  // Both of the above with nothing in between.
   async serverAnswers(name: string) {
     this.serverReceives(name);
     if (this.at(name).request!.method === 'POST') {
@@ -237,7 +231,6 @@ export class World {
     await turn();
   }
 
-  // A whole round with nothing in between.
   async round(name: string) {
     for (let i = 0; i < 4 && this.at(name).request; i++) {
       await this.serverAnswers(name);
@@ -245,7 +238,6 @@ export class World {
     }
   }
 
-  // BadReply: something in front of the server answers in its place.
   async badReply(name: string, status = 200) {
     this.enter(name);
     const tab = this.at(name);
@@ -271,21 +263,19 @@ export class World {
     await turn();
   }
 
-  // TabShown, RetryFires: another round starts.
+  // TabShown, RetryFires.
   async tabShown(name: string) {
     this.enter(name);
     void (this.at(name).book as unknown as { sync(): Promise<unknown> }).sync();
     await turn();
   }
 
-  // StreamConnects: a new stream starts with the server's current version and store.
   streamConnects(name: string) {
     const { version, store } = this.store!.current;
     this.at(name).event = { version, store };
     this.at(name).live = true;
   }
 
-  // StreamEvent.
   async streamEvent(name: string) {
     this.enter(name);
     const tab = this.at(name);
@@ -297,7 +287,6 @@ export class World {
     await turn();
   }
 
-  // ServerStops. Writes that hadn't started never land.
   async serverStops() {
     this.writes = [];
     await flushAll();

@@ -183,10 +183,8 @@ class Median {
   }
 }
 
-// The nearest rank to a percentage of the sorted window: rank ⌈p/100 × n⌉, the lowest for 0.
 const nearestRank = (s: Float64Array, p: number) => s[Math.max(1, Math.ceil((p / 100) * s.length)) - 1];
 
-// Between the two ranks nearest p/100 × n − ½, as array.percentile_linear_interpolation.
 const linearRank = (s: Float64Array, p: number) => {
   const k = (p / 100) * s.length - 0.5;
   if (k <= 0) {
@@ -325,7 +323,6 @@ class SessionVwap {
   private v = 0;
   private pv2 = 0;
 
-  // Without an anchor each session starts anew. An anchor replaces that: it may run for weeks, or from one bar on.
   step(rt: Runtime, src: number, anchor: boolean | undefined): [number, number] {
     const k = anchor === undefined ? rt.ctx.sessionOf(rt.bar.time) : 0;
     const reset = anchor === true || k !== this.key;
@@ -370,7 +367,6 @@ interface Resizing {
   bar?: number;
 }
 
-// `rolling` for what has more inputs than one source: the same answer, from what was asked on the last bars.
 function catchesUp(b: Builtin): Builtin {
   const at = b.params.indexOf('length');
   const width = b.params.length + 1;

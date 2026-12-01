@@ -1,7 +1,6 @@
 export interface Theme {
   background: string;
   grid: string;
-  // Backgrounds of the pre-market, after-hours and overnight bars, faint tints of their tags' colours.
   preMarketBg: string;
   postMarketBg: string;
   overnightBg: string;
@@ -20,7 +19,6 @@ export interface Theme {
   labelText: string;
   drawing: string;
   holding: string;
-  // A tag's fill can be brighter than a thin line can be and still show on the background.
   holdingLine: string;
   drawingSelected: string;
   levels: string;
@@ -90,7 +88,6 @@ export const lightTheme: Theme = {
   overnight: '#8e4fd6',
 };
 
-// White reads on the tag colours, except light ones such as the dark theme's yellow holding tag, which take dark text.
 export function textOn(bg: string) {
   const m = /^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(bg);
   if (!m) {

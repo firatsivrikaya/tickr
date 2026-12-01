@@ -25,7 +25,6 @@ const ICONS: Record<LegendAction | 'hidden', string> = {
 const TITLES: Record<LegendAction, string> = { toggle: 'Hide', settings: 'Settings', remove: 'Remove', more: 'More' };
 
 const TOUCH = matchMedia('(hover: none)');
-// A phone either way up. Its legend folds to a count and doesn't share the desktop's folded state.
 const PHONE = matchMedia('(hover: none) and (max-width: 600px), (hover: none) and (max-height: 500px)');
 
 const icon = (name: LegendAction | 'hidden') => `<svg viewBox="0 0 16 16" aria-hidden="true">${ICONS[name]}</svg>`;
@@ -99,7 +98,6 @@ export class Legend {
     setValues(this.headerParts, parts);
   }
 
-  // While the crosshair is out, a phone's legend shows overlays' values; otherwise just their names.
   setInspecting(on: boolean) {
     if (on !== this.inspecting) {
       this.inspecting = on;
@@ -107,7 +105,6 @@ export class Legend {
     }
   }
 
-  // The indicator whose pane the pointer is over shows its buttons, as hovering its row would.
   focus(uid: string | null) {
     if (uid === this.focused) {
       return;
@@ -169,8 +166,6 @@ export class Legend {
     this.renderFold();
   }
 
-  // The overlays' rows stay within the price pane, above the indicator panes and their own rows, and scroll when
-  // there are more than fit.
   setHeight(px: number) {
     if (px !== this.height) {
       this.height = px;
@@ -179,7 +174,6 @@ export class Legend {
     }
   }
 
-  // Only a list that scrolls takes touches and the wheel; otherwise the chart under its gaps does.
   private fit() {
     const key = `${this.height}|${this.rows.size}|${this.open}|${this.collapsed}`;
     if (key === this.fitKey) {

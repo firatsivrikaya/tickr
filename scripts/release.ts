@@ -6,9 +6,6 @@ import { join, relative, resolve } from 'node:path';
 import { build } from 'vite';
 import { newer, pack } from '../server/updates.ts';
 
-// `npm run release` builds the downloads in release/ to try. `npm run release patch|minor|major` bumps the version,
-// commits and tags it (v1.2.3) here, builds, pushes both, and publishes the downloads on <you>/tickr-releases.
-// `npm run release publish` publishes the version the current commit is tagged with again, after a failed upload.
 // Updates are signed with a key kept outside the repo; installed copies accept no other.
 
 const root = resolve(import.meta.dirname, '..');

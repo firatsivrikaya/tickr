@@ -1,6 +1,3 @@
-// Portfolio trades. The server keeps them when there is one; each device sends only what it changed, so a change made
-// elsewhere is never overwritten by a device that hadn't seen it.
-
 export interface Trade {
   id: string;
   symbol: string;
@@ -8,7 +5,6 @@ export interface Trade {
   qty: number;
   price: number;
   time: number;
-  // Dollars. Kept apart from cost and realised gain, as brokers show them.
   fee?: number;
 }
 

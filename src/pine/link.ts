@@ -72,7 +72,6 @@ const qualifiedType = (t: string, aliases: Set<string>) => {
 const qualified = (object: Expr, name: string, aliases: Set<string>) =>
   object.kind === 'ident' && aliases.has(object.name) ? `${object.name}::${name}` : null;
 
-// A library's functions, types, enums and constants, renamed with the prefix wherever the library refers to them.
 // Names a function declares itself (parameters and locals) keep their meaning inside it.
 function namespaced(body: Block, prefix: string): Block {
   const kept = body.filter((s) => s.kind === 'func' || s.kind === 'type' || s.kind === 'enum' || s.kind === 'decl' || s.kind === 'tupledecl');
@@ -90,10 +89,8 @@ function namespaced(body: Block, prefix: string): Block {
 }
 
 interface Renamer {
-  // A new name for an identifier, a declared name or an assigned one, or null to keep it.
   rename: (name: string, shadow: Set<string>) => string | null;
   type: (type: string) => string;
-  // A plain name to put in place of `object.name`, or null to keep the member access.
   member: (object: Expr, name: string) => string | null;
 }
 

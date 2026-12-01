@@ -34,8 +34,7 @@ async function json<T>(res: Response): Promise<T> {
   throw new FeedError(kind, body?.error ?? `US stocks request failed (${res.status})`);
 }
 
-// Background or batched requests that arrive together go to the server as one: daily and longer ones, and the 5-minute
-// and hourly ones the portfolio asks for over a day or a week.
+// Background or batched requests that arrive together go to the server as one.
 const BATCHED = new Set<Interval>(['5m', '1h', '1d', '1w', '1M']);
 const BATCH_WAIT_MS = 30;
 const BATCH_SIZE = 100;
@@ -83,8 +82,7 @@ export class StocksFeed implements DataFeed, MarketExtras {
     return years.flat().filter((s) => s.postClose >= from && s.preOpen <= to);
   }
 
-  // Kept in the browser's storage, so charts never wait on it again; the current year and later are checked on each
-  // visit for closures announced since.
+  // The current year and later are rechecked on each visit for closures announced since.
   private calendar(year: number) {
     let days = this.calendars.get(year);
     if (!days) {
@@ -220,7 +218,7 @@ export class StocksFeed implements DataFeed, MarketExtras {
     onState?: (s: ConnectionState) => void,
     seed?: Candle,
   ) {
-    // Daily and longer bars are the regular session's, in history and so live too; nothing outside a session is a bar.
+    // Daily and longer bars hold only the regular session, live as in history.
     const calendar = new RegularSessions((from, to) => this.sessions(symbol, from, to));
     const aggregator = new TradeAggregator(interval, seed, (t) => (isIntraday(interval) ? calendar.trading(t) : calendar.has(t)));
     const ticker = tickerOf(symbol);
@@ -283,8 +281,6 @@ export class StocksFeed implements DataFeed, MarketExtras {
     return json<NewsStory[]>(await fetch(`${this.base}/news?symbol=${encodeURIComponent(key)}`));
   }
 
-  // Earnings from SEC filings need only the server; dividends and splits need US stocks connected. Either alone is
-  // still worth showing.
   async fetchEvents(symbol: string) {
     const ticker = encodeURIComponent(tickerOf(symbol));
     const get = <T>(url: string) =>
@@ -303,7 +299,6 @@ export class StocksFeed implements DataFeed, MarketExtras {
     return json<Record<string, FundamentalSummary>>(res);
   }
 
-  // Each filing counts from the end of the New York day it was filed.
   async fetchFundamentals(symbol: string): Promise<FundamentalPoint[]> {
     const res = await fetch(`/api/fundamentals?symbol=${encodeURIComponent(symbol)}`);
     if (res.status === 204) {

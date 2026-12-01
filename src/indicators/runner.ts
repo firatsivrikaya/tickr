@@ -30,8 +30,6 @@ interface Shown {
   rays: Ray[];
 }
 
-// Bars put in front of the chart's move everything already shown that many bars along, so it stays on screen until
-// the recompute over the longer history replaces it.
 export function moveAlong(shown: Shown, bars: number) {
   for (const s of shown.series) {
     if (s.values.length) {
@@ -47,8 +45,6 @@ export function moveAlong(shown: Shown, bars: number) {
   shown.rays = move(shown.rays);
 }
 
-// Bars before the last are committed; the last (forming) bar is re-evaluated on every tick
-// from the committed state, so a tick costs one step per indicator instead of a full recompute.
 export class StudyRunner {
   readonly series: RunnerSeries[];
   markers: Marker[] = [];
@@ -57,12 +53,10 @@ export class StudyRunner {
   private study: Study;
   private committed = 0;
   private readonly last = { index: -1, time: NaN };
-  // While history is being computed in slices: the bars to work through, and the outputs being filled in, which
-  // replace the visible ones only once the last bar is done.
+  // Slices fill these outputs, which replace the visible ones only once the last bar is done.
   private source: Candle[] | null = null;
   private out: { values: number[]; colors?: (string | undefined)[] }[];
   private outMarkers: Marker[] = this.markers;
-  // A script's drawings and strategy from before the recompute, and how many bars have been put in front since.
   private kept: { drawings: ScriptDrawings | null; strategy: StrategyReport | null } | null = null;
   private shift = 0;
 
@@ -108,8 +102,7 @@ export class StudyRunner {
     this.advance(Infinity);
   }
 
-  // Starts over on `candles`, which may keep growing until advance() finishes. Until then nothing is shown, unless
-  // the only change is `prepended` older bars: then what was shown stays, moved along.
+  // Nothing shows until advance() finishes, unless only `prepended` older bars changed: then what was shown stays.
   begin(candles: Candle[], prepended = 0) {
     if (prepended > 0) {
       if (!this.pending) {
@@ -135,7 +128,6 @@ export class StudyRunner {
     this.committed = 0;
   }
 
-  // Computes closed bars until `deadline` (a performance.now() time); true once every bar is done and shown.
   advance(deadline: number) {
     const candles = this.source;
     if (!candles) {

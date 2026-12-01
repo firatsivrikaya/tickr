@@ -79,7 +79,6 @@ export interface PaneHost {
   onHistoryChange(pane: Pane): void;
   onDrawingsChange(pane: Pane, drawings: Drawing[]): void;
   onDrawingAdded(pane: Pane, drawing: Drawing): void;
-  // The indicators or drawings shown changed without an edit to the drawings (a new symbol, an indicator change).
   onObjectsChange(pane: Pane): void;
   onSelectionChange(pane: Pane, drawingId: string | null): void;
   onAlertMove(id: string, price: number): void;
@@ -95,7 +94,6 @@ export interface PaneHost {
   connectStocks(): void;
   searchSymbol(query: string): void;
   closePane(pane: Pane): void;
-  // `open`: the full report was asked for.
   onStrategy(pane: Pane, open: boolean): void;
   toast(title: string, body: string): void;
 }
@@ -364,7 +362,6 @@ export class Pane {
     this.chart.setBarClose(on ? (time) => this.barClose(time) : null);
   }
 
-  // null when the close can't be told, as for a stock's weekly bar or during replay.
   barClose(time: number): number | null {
     if (this.replay.active) {
       return null;
@@ -399,7 +396,6 @@ export class Pane {
   }
 
   setSymbol(symbol: string) {
-    // A fixed box is a price on this symbol's scale.
     if (symbol !== this.settings.symbol) {
       this.settings.renkoBox = null;
       this.chart.setRenkoBox(null);
@@ -458,9 +454,6 @@ export class Pane {
     void this.watchIntrabars(this.loadToken);
   }
 
-  // Bars of the shorter timeframes and other symbols the chart's scripts request, back to its first bar (or
-  // INTRABAR_PAGES pages) and then live; live bars arriving while the history loads wait for it. Another symbol's
-  // come with a page from before the chart too, so what the script computes on them is warmed up.
   private async watchIntrabars(token: number) {
     const first = this.chart.firstCandle();
     const { symbol, interval } = this.settings;
@@ -544,7 +537,6 @@ export class Pane {
     return this.pickStrategy(this.chart.strategies()) ?? null;
   }
 
-  // The strategy the strip and its report show: the one picked while it is on the chart, otherwise the first.
   private pickStrategy(all: ReturnType<Chart['strategies']>) {
     return all.find((s) => s.uid === this.strategyUid) ?? all[0];
   }
@@ -779,8 +771,6 @@ export class Pane {
     }, DERIVATIVES_REFRESH_MS);
   }
 
-  // Futures data for the derivative indicators on the chart: a kind seen for the first time is fetched for every
-  // loaded bar, otherwise [from, to] is fetched again and replaces what was held there.
   private async loadDerivatives(token: number, from?: number, to?: number) {
     const first = this.chart.firstCandle();
     const kinds = new Set(this.settings.indicators.flatMap((i) => indicatorById(i.id)?.derivative ?? []));
@@ -825,7 +815,6 @@ export class Pane {
     }
   }
 
-  // A company's filings, once per symbol, for the fundamentals indicators on the chart.
   private async loadFundamentals(token: number) {
     const wanted = this.settings.indicators.some((i) => indicatorById(i.id)?.fundamental);
     if (!wanted || this.fundamentals || this.fundamentalsLoading) {
@@ -881,7 +870,6 @@ export class Pane {
     }
   }
 
-  // Brings a chart shown from the cache up to date with the newest page, or replaces it when too much was missed.
   private catchUp(recent: Candle[], token: number) {
     const last = this.chart.lastCandle();
     if (!last || recent[0].time > last.time) {
@@ -1014,7 +1002,6 @@ export class Pane {
     this.host.onSessions(this);
   }
 
-  // When pre-market and after-hours bars aren't drawn, their latest price still shows on the price scale.
   private watchExtended(sessions: TradingSession[]) {
     this.unwatchExtended();
     if (this.extendedHoursApplies && this.settings.showExtendedHours) {
@@ -1077,7 +1064,6 @@ export class Pane {
     }
   }
 
-  // One page at a time: whoever asks while a page is on its way waits for that one.
   private loadHistory() {
     this.historyLoad ??= this.loadHistoryPage().finally(() => {
       this.historyLoad = null;
@@ -1124,8 +1110,6 @@ export class Pane {
     }
   }
 
-  // Loads history back to a moment and centres the chart on it. 'short' when the data starts after it, 'far' when
-  // reaching it would take more bars than a device should hold, 'failed' when a page didn't load.
   async goToTime(t: number): Promise<'shown' | 'short' | 'far' | 'failed'> {
     const token = this.loadToken;
     const starts = () => this.chart.firstCandle()?.time ?? -Infinity;

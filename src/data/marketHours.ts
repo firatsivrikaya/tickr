@@ -5,7 +5,6 @@ export type MarketPhase = 'pre' | 'open' | 'post' | 'closed';
 
 export interface MarketState {
   phase: MarketPhase;
-  // When the current phase ends, and the regular open of the next session (null if the calendar runs out).
   changesAt: number | null;
   nextOpen: number | null;
   holiday: boolean;
@@ -45,9 +44,6 @@ export interface ExtendedQuote {
   delayed?: boolean;
 }
 
-// The extended-hours price to show beside a regular-hours chart, as other platforms do: a pre-market trade measured
-// from the previous close, or an after-hours trade measured from that day's regular close. It shows only while that
-// session runs, or the overnight one; with the market shut there is no such price to show.
 export function extendedQuote(sessions: TradingSession[], ticker: Ticker, now: number): ExtendedQuote | null {
   const { phase } = marketState(sessions, now);
   if (phase === 'open') {

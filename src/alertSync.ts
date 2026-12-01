@@ -24,7 +24,6 @@ export interface AlertSyncHandlers {
   onChange(alerts: Alert[], log: AlertEvent[]): void;
   onFire(event: AlertEvent): void;
   onError(message: string): void;
-  // Indicator alerts' latest values changed; only the alerts list needs redrawing.
   onValues(): void;
   onServer(): void;
   scriptSource(hash: string): Promise<string | undefined>;
@@ -67,18 +66,15 @@ export class AlertSync {
   pushActive = false;
   private readonly engine = new AlertEngine((alert, price, now, level) => this.fireLocally(alert, price, now, level));
   private readonly clocks = new TradingClocks((symbol, from, to) => this.feed.sessions?.(symbol, from, to) ?? null);
-  // Indicator alerts evaluated here, only without the server.
   private studies: StudyAlerts | null = null;
   private values: Record<string, number> = {};
   private valuesTimer: ReturnType<typeof setInterval> | undefined;
   private feedKey = '';
   private unsubscribe = () => {};
-  // Alerts this tab created, changed, fired or deleted while evaluating alone.
   private readonly touched = new Set<string>();
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private expiryTimer: ReturnType<typeof setTimeout> | undefined;
   private connecting: Promise<void> | null = null;
-  // Alerts that triggered while the tab asks whether the server is back.
   private readonly held = new Set<string>();
 
   constructor(
@@ -113,8 +109,7 @@ export class AlertSync {
     }
   }
 
-  // Hands evaluation to the server, carrying over what this tab changed while it evaluated alone, so an alert is
-  // never checked in both places.
+  // Carries over what this tab changed while it evaluated alone, so an alert is never checked in both places.
   private async useServer(snapshot: Snapshot) {
     this.mode = 'server';
     this.stopLocal();
@@ -219,7 +214,6 @@ export class AlertSync {
     }
   }
 
-  // The server keeps only the scripts its alerts run, and asks for any it doesn't have yet.
   private async uploadScripts(hashes: string[]) {
     for (const hash of hashes) {
       const source = await this.handlers.scriptSource(hash).catch(() => undefined);
@@ -294,7 +288,6 @@ export class AlertSync {
     );
   }
 
-  // Line alerts are measured on the symbol's trading clock, wall time until its calendar has loaded.
   levelOf(alert: Alert, now = Date.now()) {
     if (alert.study) {
       return this.mode === 'server' ? (this.values[alert.id] ?? NaN) : (this.studies?.value(alert) ?? NaN);

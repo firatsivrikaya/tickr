@@ -1,5 +1,4 @@
-// A fingerprint of a script's text. An alert names the exact version it was created on, so the server runs that
-// version even after the script is edited, and both sides can check an upload is the text it claims to be.
+// An alert names the exact version it was created on, so the server runs that version after the script is edited.
 export function hashScript(source: string) {
   let a = 0x811c9dc5;
   let b = 0x2545f491;

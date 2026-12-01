@@ -5,7 +5,6 @@ export interface Command {
   group: string;
   hint?: string;
   keywords?: string;
-  // A short name typed exactly, like an indicator's id ("rsi"), which puts it first.
   alias?: string;
   run(): void;
 }
@@ -38,7 +37,6 @@ export function matchScore(query: string, text: string): number | null {
       }
       pos = next;
     }
-    // Letters strewn across the whole text match almost anything, so they have to sit fairly close together.
     if (gaps > 3 * word.length) {
       return null;
     }

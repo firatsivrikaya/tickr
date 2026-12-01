@@ -4,7 +4,6 @@ import type { ConnectionState } from '../data/types';
 import { escapeHtml } from './html';
 
 const TILES = 50;
-// Change at which a tile reaches its full colour, in percent.
 const FULL_AT = 3;
 const RELAYOUT_MS = 60_000;
 const STABLES = new Set(['U', 'DAI', 'EUR', 'EURI', 'AEUR', 'GBP', 'TRY', 'BRL', 'JPY', 'AUD', 'ZAR', 'PAX']);

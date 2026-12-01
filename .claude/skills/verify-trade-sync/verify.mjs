@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// Checks every row of checks.json with TLC and fails when a row's outcome differs from what the row expects.
 // Usage: verify.mjs [--only REGEX] [--keep DIR] [--no-drift]
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

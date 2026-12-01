@@ -11,7 +11,6 @@ export interface Backup {
   version: 1;
   created: number;
   storage: Record<string, string>;
-  // These live on the server, not in the browser.
   alerts?: Alert[];
   listAlerts?: ListAlert[];
   // Null when the server had no rule, so restoring removes one.
@@ -103,9 +102,6 @@ function tradesIn(backup: Backup): Trade[] | undefined {
   }
 }
 
-// Keeps the current state so the restore can be undone; the reloaded page sends the alerts, paper account and
-// trades on.
-// A restore that doesn't fit leaves everything as it was.
 export function applyBackup(storage: Storage, backup: Backup, current: Backup | null) {
   const before = keys(storage).map((key): [string, string] => [key, storage.getItem(key) ?? '']);
   const clear = () => {

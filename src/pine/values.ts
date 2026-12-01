@@ -7,7 +7,6 @@ export const truthy = (v: unknown) => v === true || (typeof v === 'number' && v 
 
 export const num = (v: unknown): number => (typeof v === 'number' ? v : v === true ? 1 : v === false ? 0 : NaN);
 
-// Pine's named colours, with the values TradingView documents for them.
 export const PALETTE: Record<string, string> = {
   aqua: '#00bcd4',
   black: '#363a45',
@@ -43,11 +42,10 @@ const hex = (v: number) => Math.max(0, Math.min(255, Math.round(v))).toString(16
 
 export const rgba = (r: number, g: number, b: number, a = 255) => `#${hex(r)}${hex(g)}${hex(b)}${hex(a)}`;
 
-// Pine transparency runs 0 (opaque) to 100 (invisible).
 export const alphaOf = (transp: number) => (Number.isNaN(transp) ? 255 : ((100 - Math.max(0, Math.min(100, transp))) / 100) * 255);
 
-// Scripts set the same few colours on every bar, often thousands of times a bar, so each result is kept. A script
-// computing colours from data can make endless ones; the cache then starts over rather than grow.
+// Scripts set the same few colours thousands of times a bar, so results are cached; a full cache starts over
+// rather than grow.
 const tinted = new Map<string, string>();
 const MAX_TINTED = 4096;
 

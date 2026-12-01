@@ -19,7 +19,6 @@ const localInput = (t: number) => {
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`;
 };
 
-// The alert as saved, 'delete' when an existing one is deleted, or null when the dialog is cancelled.
 export type AlertResult = Alert | 'delete' | null;
 
 export class AlertDialog {
@@ -201,7 +200,6 @@ export class AlertDialog {
     this.suggested = next;
   }
 
-  // Something is always compared with something else: price can only be compared with the indicator's series.
   private fillTargets(selected?: number) {
     const study = this.study!;
     const subject = Number(this.field<HTMLSelectElement>('subject').value);

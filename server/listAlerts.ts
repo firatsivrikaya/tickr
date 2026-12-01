@@ -69,7 +69,6 @@ export function parseListAlerts(body: unknown): ListAlert[] {
   return out;
 }
 
-// A US stock's day closes with the regular session at 4 pm New York time; other bars when their period ends.
 const barEnd = (time: number, interval: Interval, ms: number) => {
   if (intervalUnit(interval) !== 'M') {
     return time + ms;
@@ -87,9 +86,8 @@ export function closed(symbol: string, bar: Candle, ms: number, now: number, int
 
 const crosses = (rule: ScreenRule) => rule.op === 'crosses-above' || rule.op === 'crosses-below';
 
-// Watchlist alerts: each active one looks at its symbols' latest closed bar once per bar, and fires for those where
-// the rule has just started to hold (or, for a cross, crossed on that bar). A symbol's first look only records
-// where it stands, so creating an alert or restarting the server doesn't replay old signals.
+// A symbol's first look only records where it stands, so creating an alert or restarting the server doesn't replay
+// old signals.
 export class ListAlertService {
   private alerts: ListAlert[];
   private readonly file: JsonFile<ListAlert[]>;

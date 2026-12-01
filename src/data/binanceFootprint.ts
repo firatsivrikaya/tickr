@@ -2,7 +2,6 @@ import { periodStart, UTC_CALENDAR } from './intervals.ts';
 import { FeedError, type ConnectionState, type Footprint, type Interval } from './types.ts';
 
 export interface AggTrade {
-  // Aggregate trade id, consecutive per pair.
   a: number;
   p: string;
   q: string;
@@ -15,7 +14,6 @@ export interface FootprintDeps {
   fetch: (url: string) => Promise<Response>;
   stream: (name: string, onMessage: (t: AggTrade) => void, onState?: (s: ConnectionState) => void) => () => void;
   rest: string;
-  // Pages of trades to fetch going back from now; the venue's request budget sets it.
   pages?: number;
   maxBars?: number;
   setTimeout?: (fn: () => void, ms: number) => unknown;
@@ -25,11 +23,9 @@ export interface FootprintDeps {
 const PAGE = 1000;
 const MAX_PAGES = 150;
 // Every level of a bar costs memory, so a chart left open for days keeps only the newest bars; older ones draw as
-// candles. Far more than a footprint shows at once, since its cells need wide bars.
+// candles.
 const MAX_BARS = 5000;
-// Pages fetched at once while going back; a full backfill still spends a fraction of the venue's weight budget.
 const PARALLEL = 8;
-// A longer gap in the live stream, after a long disconnect, starts the footprint over instead.
 const MAX_GAP_PAGES = 20;
 const EMIT_MS = 250;
 const RETRY_MS = 5000;
@@ -58,9 +54,6 @@ export function levelStep(price: number, tick: number) {
   return Math.max(tick, Number(nice.toPrecision(1)));
 }
 
-// Every trade of a pair summed into price levels per bar: pages of recent trades back to `since` (or as many pages as
-// the budget allows), then the live trade stream. Trades are counted once each by their consecutive ids, and a gap in
-// the stream after a reconnect is fetched.
 export function startFootprint(
   deps: FootprintDeps,
   pair: string,

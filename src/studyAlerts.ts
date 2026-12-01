@@ -23,7 +23,6 @@ const streamKey = (a: Alert, s: AlertStudy) => `${a.symbol}|${s.interval}|${s.ho
 const studyKey = (s: AlertStudy) => `${s.id}|${s.script ?? ''}|${JSON.stringify(s.params)}|${JSON.stringify(s.texts ?? {})}`;
 const builtIn = (s: AlertStudy) => indicatorById(s.id);
 
-// The last two closed bars' values and the last two looks at the forming bar are all a crossing needs.
 interface Instance {
   study: Study;
   closed: number[];
@@ -32,7 +31,6 @@ interface Instance {
   prevTip: number[];
 }
 
-// History seeds each indicator once; live bars then step it, so a tick costs one step per indicator.
 class Stream {
   alerts: Alert[] = [];
   private readonly instances = new Map<string, Instance>();
@@ -167,7 +165,6 @@ class Stream {
           if (since === undefined || candles[i].time <= since || studyKey(alert.study!) !== key) {
             continue;
           }
-          // It fired on this bar or a later one before the last run stopped.
           if (alert.fired !== undefined && alert.fired >= candles[i].time) {
             continue;
           }
@@ -347,7 +344,6 @@ export class StudyAlerts {
     }
   }
 
-  // On the forming bar; the close when the alert's subject is price.
   value(alert: Alert) {
     if (!alert.study) {
       return NaN;

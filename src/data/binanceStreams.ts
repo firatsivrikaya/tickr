@@ -5,17 +5,14 @@ import type { ConnectionState } from './types.ts';
 const STREAMS_PER_CONNECTION = 1000;
 const FLUSH_MS = 250;
 const BATCH = 200;
-// A socket whose network path died (a router restart, a new IP) stays open without a close for many minutes, and the
-// browser hides Binance's pings. A connection quiet this long is asked for its subscriptions; one that doesn't answer
-// is replaced.
+// A socket whose network path died stays open for minutes and the browser hides Binance's pings, so a quiet one is
+// asked for its subscriptions and replaced if it doesn't answer.
 const QUIET_MS = 30_000;
 const ANSWER_MS = 10_000;
 
 type Listener = { onMessage: (data: unknown) => void; onState?: (s: ConnectionState) => void };
 
-// One connection carrying many streams. Streams come and go by SUBSCRIBE and UNSUBSCRIBE messages instead of a
-// socket each, and a connection left with none stays open: closing one made the browser log "Ping received after
-// close" whenever Binance's keep-alive ping crossed the close, and an idle socket costs next to nothing.
+// A connection left with no streams stays open: closing one made the browser log "Ping received after close".
 class Connection {
   readonly streams = new Map<string, Set<Listener>>();
   state: ConnectionState = 'connecting';
@@ -136,8 +133,6 @@ class Connection {
     }, FLUSH_MS);
   }
 
-  // Sends one batch of differences between what is wanted and what the server streams; the rest follow on the next
-  // tick, keeping under the message rate.
   private flush() {
     const ws = this.ws;
     if (!ws || ws.readyState !== 1) {

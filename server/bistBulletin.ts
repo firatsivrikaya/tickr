@@ -4,9 +4,7 @@ import { HttpError } from './http.ts';
 import { JsonFile } from './jsonFile.ts';
 import { unzip } from './zip.ts';
 
-// Daily bars of funds traded on Borsa Istanbul, from the exchange's free equity market bulletin: one file for each
-// trading day. Each day read is saved, and a day missing is read again on the next request, so a lost file fills
-// itself back in.
+// A day missing is read again on the next request, so a lost bulletin fills itself back in.
 const FUNDS: Record<string, { code: string; listed: number }> = {
   ZPX30: { code: 'ZPX30.F', listed: Date.UTC(2020, 2, 2) },
 };
@@ -19,7 +17,6 @@ const PARALLEL = 8;
 const SAVE_EVERY = 50;
 const TTL = 60 * 60_000;
 
-// A day's bar, or null when the exchange published no row for the fund that day.
 interface Saved {
   days: Record<string, WireBar | null>;
 }

@@ -48,8 +48,7 @@ export type ThreePoint = Common & {
 // `points` are flat time, price pairs.
 export type Brush = Common & { kind: 'brush' | 'highlighter'; points: number[] };
 
-// Tools drawn through a list of points (time, price pairs), each taking a fixed number of clicks; 0 takes as many as
-// are clicked, and a double click ends it.
+// 0 takes as many points as are clicked, and a double click ends it.
 export const SHAPE_POINTS = {
   infoline: 2,
   trendangle: 2,
@@ -125,7 +124,6 @@ export type Callout = Common & { kind: 'callout'; t: number; p: number; bt: numb
 
 export type Note = TextNote | Callout;
 
-// `account` and `risk` (%) are optional and only size the position.
 export type Position = Common & {
   kind: 'long' | 'short';
   start: number;
@@ -150,7 +148,6 @@ export type Drawing =
   | Position;
 
 export type DrawingKind = Drawing['kind'];
-// 'demo' is a highlight that follows the pointer, for showing a chart to others.
 export type Pointer = 'cursor' | 'dot' | 'arrowcursor' | 'demo';
 export type Tool = Pointer | 'eraser' | 'zoom' | DrawingKind;
 export type Handle = 'body' | `p${number}`;
@@ -181,7 +178,6 @@ export interface PositionStats {
   rewardPct: number;
   riskPct: number;
   ratio: number;
-  // Only when an account size and risk % are set: the money at risk and the quantity that risks exactly that.
   riskAmount: number | null;
   qty: number | null;
 }
@@ -207,8 +203,7 @@ export interface OutcomeBar {
   low: number;
 }
 
-// Walks the bars from `from` (the first bar at or after the position's start) until the target or stop is touched.
-// When one bar reaches both, which came first isn't knowable from OHLC, so it counts as the stop, the cautious read.
+// When one bar reaches both target and stop, OHLC can't tell which came first, so it counts as the stop.
 export function positionOutcome(bars: ArrayLike<OutcomeBar>, from: number, d: Position): { hit: 'target' | 'stop'; index: number } | null {
   const long = d.kind === 'long';
   for (let i = Math.max(0, from); i < bars.length && bars[i].time <= d.end; i++) {
@@ -223,7 +218,6 @@ export function positionOutcome(bars: ArrayLike<OutcomeBar>, from: number, d: Po
   return null;
 }
 
-// Keeps target and stop on their own side of the entry while dragging, so a long never turns into a short.
 export function clampPosition(d: Position) {
   const sign = d.kind === 'long' ? 1 : -1;
   if ((d.target - d.entry) * sign < 0) {
@@ -250,11 +244,9 @@ export interface DrawingView {
   ticks(change: number): string;
   span(t1: number, t2: number): string;
   outcome(d: Position): { hit: 'target' | 'stop'; time: number } | null;
-  // Anchored at the first bar at or after `time`; [from, to] is the part on screen.
+  // [from, to] is the part on screen.
   vwap(time: number): { start: number; from: number; to: number; x(i: number): number; y(i: number): number } | null;
   profile(t1: number, t2: number): VolumeProfile | null;
-  // The least-squares line through the closes, given at its first and last bar, and the closes' standard deviation
-  // from it.
   regression(t1: number, t2: number): { t1: number; p1: number; t2: number; p2: number; deviation: number } | null;
   lastTime: number | null;
   barSpacing: number;
@@ -368,7 +360,7 @@ export function offsetDrawing(d: Drawing, shift: (t: number) => number, dp: numb
   return copy;
 }
 
-// Dark text on light bubble colours, white on the rest (Rec. 709 luma).
+// Rec. 709 luma.
 export function inkOn(hex: string) {
   const n = parseInt(hex.slice(1), 16);
   const luma = 0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255);

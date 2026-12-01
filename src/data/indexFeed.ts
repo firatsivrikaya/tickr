@@ -30,8 +30,6 @@ const scaleTicker = (t: Ticker, symbol: string, k: number): Ticker => ({
   regularClose: t.regularClose === undefined ? undefined : t.regularClose * k,
 });
 
-// ETF-based indices are the ETF's bars and quotes scaled up to index points. On daily and longer bars, a symbol with
-// both a perp and a daily series shows the perp's bars and reaches back into the series before the perp listed.
 export class IndexFeed implements DataFeed {
   private readonly perps: DataFeed;
   private readonly stocks: DataFeed | null;

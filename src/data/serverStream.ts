@@ -3,14 +3,11 @@ import type { ConnectionState } from './types';
 type Kind = 'chart' | 'watch' | 'index';
 type Handler = (data: never) => void;
 
-// Price events, with the interests whose symbols they carry. Each symbol's latest price is kept for whoever starts
-// listening while it already streams: the stream doesn't reconnect for them, and a quiet market may not send another
-// price for minutes.
+// Their latest price per symbol is kept for late listeners: nothing reconnects for them, and a quiet market may not
+// send another price for minutes.
 const QUOTE_EVENTS: Record<string, Kind[]> = { quotes: ['watch', 'chart'], 'index-quotes': ['index'] };
 
-// One EventSource per tab carries everything live from tickr's server. Browsers allow six connections per site over
-// HTTP/1.1, so a stream per feature starved a second tab. When interests change, the stream reconnects with the new set
-// after a short batching delay.
+// Browsers allow six connections per site over HTTP/1.1, so one EventSource per tab carries everything.
 export class ServerStream {
   private readonly counts = {
     alerts: 0,

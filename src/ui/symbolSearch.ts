@@ -19,7 +19,6 @@ export type SearchView =
   | { kind: 'empty'; note: string | null }
   | { kind: 'offline' };
 
-// A market that failed is named in a note rather than silently contributing nothing.
 export function searchView(outcome: SearchOutcome, market: Market | ''): SearchView {
   const relevant = market ? outcome.markets.filter((m) => m === market) : outcome.markets;
   const failed = outcome.failed.filter((m) => relevant.includes(m));

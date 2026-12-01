@@ -1,7 +1,6 @@
 import type { SymbolInfo } from './symbols.ts';
 import { FeedError, feedErrorKind, type Candle, type CandleRequest, type ConnectionState, type DataFeed, type Interval, type Ticker } from './types.ts';
 
-// Automatic failover, or always one source: 'primary' and 'backup' as the caller names them (Binance and OKX).
 export type FailoverMode = 'auto' | 'primary' | 'backup';
 
 export interface Backup extends DataFeed {
@@ -10,15 +9,12 @@ export interface Backup extends DataFeed {
 
 export interface FailoverOptions {
   name: string;
-  // A symbol whose live bars stand for the primary's health while anything is subscribed.
   heartbeat: string;
-  // Whether the primary answers again, asked once a minute while on the backup.
   reachable: () => Promise<boolean>;
   downMs?: number;
   checkMs?: number;
 }
 
-// HTTP statuses with which a source refuses a client outright (a region block), rather than failing for a while.
 const REFUSED = new Set([403, 451]);
 
 interface Live {
@@ -26,10 +22,7 @@ interface Live {
   stop: () => void;
 }
 
-// The primary source, with a backup for the symbols the backup covers. It moves to the backup at once when the
-// primary refuses this client, or when its stream or its requests have been failing for `downMs`, and moves back once
-// the primary answers again. Live subscriptions move with it; the backup's bars never mix into the primary's, as callers
-// reload on a source change.
+// The backup's bars never mix into the primary's, as callers reload on a source change.
 export class FailoverFeed implements DataFeed {
   private onBackup = false;
   private mode: FailoverMode = 'auto';
@@ -151,7 +144,6 @@ export class FailoverFeed implements DataFeed {
     };
   }
 
-  // The primary's stream for one symbol, kept open from the first use on: when it stays down, the backup takes over.
   private watch() {
     if (this.stopHeartbeat) {
       return;
@@ -166,7 +158,6 @@ export class FailoverFeed implements DataFeed {
     }
   }
 
-  // Something of the primary's failed: if it is still failing `downMs` from now, the backup takes over.
   private failing() {
     if (this.mode !== 'auto' || this.onBackup || this.downTimer !== undefined) {
       return;

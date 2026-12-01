@@ -6,8 +6,6 @@ export const signedMoney = (v: number) => (cents(v) > 0 ? `+${money(cents(v))}` 
 export const tone = (v: number) => (cents(v) > 0 ? 'up' : cents(v) < 0 ? 'down' : '');
 export const qtyText = (q: number) => String(Number(Math.abs(q).toPrecision(8)));
 
-// Accepts both decimal conventions: when both separators appear the last is the decimal one; otherwise a lone
-// separator is decimal and a repeated one groups thousands.
 export function parseDecimal(text: string): number {
   let s = text.trim().replace(/[\s\u00a0'’]/g, '');
   const comma = s.lastIndexOf(',');

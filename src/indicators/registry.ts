@@ -9,7 +9,6 @@ import { symbolSeries } from './intrabars.ts';
 import * as K from './studyLib.ts';
 
 export type Params = Record<string, number>;
-// A script's text inputs (sessions, symbols, notes) by key, kept apart from the numbers every indicator computes with.
 export type Texts = Record<string, string>;
 
 export interface Input {
@@ -19,19 +18,13 @@ export interface Input {
   min?: number;
   max?: number;
   step?: number;
-  // An on/off switch, stored as 1 or 0.
   toggle?: boolean;
-  // Labels of a choice, stored as the index of the one picked.
   options?: string[];
   legacyKey?: string;
-  // A text input's default; its value is kept in the indicator's texts, not its params.
   text?: string;
-  // A colour, stored as the number 0xRRGGBBAA, or -1 for none.
+  // Stored as 0xRRGGBBAA, or -1 for none.
   color?: boolean;
-  // Switches one of the indicator's drawings on or off, so the settings list it under Style.
   style?: boolean;
-  // A script's layout of its settings: the section it is listed under, the row it shares with others of the same id
-  // in that section, and its help text.
   group?: string;
   inline?: string;
   tooltip?: string;
@@ -41,9 +34,7 @@ export interface SeriesStyle {
   label: string;
   color: string;
   style?: 'line' | 'histogram' | 'dots' | 'area' | 'candles';
-  // For candles: the (hidden) series holding each bar's open; this one holds its close.
   open?: number;
-  // Where histograms and areas start from (Pine's histbase); 0 when not set.
   base?: number;
   stepped?: boolean;
   offset?: number;
@@ -56,9 +47,7 @@ export interface Fill {
   b: number;
   color: string;
   colorBelow?: string;
-  // A hidden series whose per-bar colours paint the fill bar by bar; a bar without one isn't filled.
   colors?: number;
-  // Two hidden series, each a price and a colour per bar: the fill shades from the first to the second.
   gradient?: [number, number];
 }
 
@@ -69,7 +58,6 @@ export interface BarMarker {
   color: string;
   text?: string;
   dot?: boolean;
-  // A triangle pointing away from the bar, as Williams Fractals draws them.
   away?: boolean;
 }
 
@@ -136,7 +124,6 @@ export interface StrategyMetrics {
   commission: number;
   avgBarsInTrade: number;
   buyHoldPct: number;
-  // Percent a year, from strategy(risk_free_rate).
   riskFreeRate: number;
 }
 
@@ -147,7 +134,7 @@ export interface StrategyReport {
   metrics: StrategyMetrics;
 }
 
-// Objects drawn by scripts (Pine's line.new, label.new, box.new). x is a bar index, or a time with xloc 'time'.
+// x is a bar index, or a time with xloc 'time'.
 export interface ScriptLine {
   x1: number;
   y1: number;
@@ -224,21 +211,14 @@ export interface ScriptDrawings {
 export interface ComputeContext {
   intervalMs: number;
   sessionOf: (time: number) => number;
-  // The chart's last bar as the runner knows it, for Pine's last_bar_index and last_bar_time on every bar.
   lastBar?: { index: number; time: number };
-  // Oldest first.
   derivatives?: (kind: DerivativeKind) => readonly DerivativePoint[] | null;
-  // Oldest first.
   fundamentals?: () => readonly FundamentalPoint[] | null;
   calendar?: Calendar;
-  // The market's time zone, which sessionOf follows, for a script run in a worker where functions can't go.
+  // Data rather than a function, so it reaches a script run in a worker.
   zone?: ExchangeZone;
-  // The bars leave out extended hours, so a session runs only through the regular one.
   regularHours?: boolean;
-  // Bars of a longer interval from before the chart's first bar, to warm up indicators computed on that interval.
   history?: (interval: Interval) => readonly Candle[] | null;
-  // Bars of a shorter Pine timeframe ("1", "5", "1S"…) inside the chart's, oldest first, the last of them maybe still
-  // forming, for scripts that request them.
   intrabars?: (timeframe: string) => readonly Candle[] | null;
 }
 
@@ -272,48 +252,32 @@ export interface IndicatorDef {
   series: SeriesStyle[] | ((p: Params) => SeriesStyle[]);
   range?: [number, number];
   levels?: number[];
-  // Each level's colour where TradingView gives one; the theme's otherwise.
   levelColors?: string[];
-  // A middle level drawn fainter than the others, as TradingView draws 50 on RSI.
   midline?: number;
-  // Shading between the outer two levels, in TradingView's colours for the indicator.
   zone?: Zone;
   fills?: Fill[] | ((p: Params) => Fill[]);
-  // Hidden series whose per-bar colours recolour the price bars, or shade the pane behind the indicator.
   barColors?: number;
   backgrounds?: number[];
   autoscale?: boolean;
   profile?: boolean;
-  // A profile per trading session rather than one over the visible bars.
   sessions?: boolean;
   alerts?: IndicatorAlert[];
-  // Changes when a definition is replaced under the same id (an edited script), so charts rebuild it.
   revision?: number;
-  // A Pine script's source, so it can run in a worker.
   source?: string;
-  // The server has no futures data, so these can't back a server-side alert.
   derivative?: DerivativeKind;
-  // Reads the company's filings, which the chart fetches for it; the server has none to back an alert either.
   fundamental?: boolean;
-  // Reads another symbol's bars at the chart's interval, which the chart fetches for it.
   otherSymbol?: boolean;
-  // Shorter Pine timeframes a script requests bars of, which the chart fetches for it.
   intrabars?: string[];
-  // Reads only the close, so any price (an index into SOURCES, its default) can stand in for it.
   priceSource?: number;
-  // Offers a moving average of its first line, as TradingView's oscillators do.
   smoothing?: boolean;
-  // The smoothing type shown at first (an index into the moving average types); none unless TradingView shows one.
   smoothingDefault?: number;
   create(p: Params, ctx: ComputeContext, texts?: Texts): Study;
 }
 
-// Pine's color.green and color.red, and TradingView's light blue fill inside bands and channels.
 const PINE_GREEN = '#4caf50';
 const PINE_RED = '#f23645';
 const LIGHT_BLUE_FILL = 'rgba(33, 150, 243, 0.05)';
 
-// TradingView's band fills between overbought and oversold.
 const PURPLE_BAND = 'rgba(126, 87, 194, 0.1)';
 const BLUE_BAND = 'rgba(33, 150, 243, 0.1)';
 
@@ -321,10 +285,8 @@ const UP = '#26b67f';
 const DOWN = '#ef4f5f';
 const DAY_MS = 86_400_000;
 const NEUTRAL = '#8b93a7';
-// Zig Zag keeps its latest swings on the chart, as scripts keep their latest lines.
 const SWINGS_DRAWN = 300;
 const ZIGZAG = '#2962ff';
-// TradingView's Auto Fib Retracement levels: value, colour and whether it shows by default.
 const FIB_LEVELS: [number, string, boolean][] = [
   [-0.65, '#009688', false],
   [-0.618, '#009688', false],
@@ -354,7 +316,6 @@ const volumeText = new Intl.NumberFormat('en-US', { notation: 'compact', maximum
 const swingLine = (a: SwingPoint, b: SwingPoint, style: ScriptLine['style']): ScriptLine => ({
   x1: a.index, y1: a.price, x2: b.index, y2: b.price, xloc: 'bar', extend: 'none', color: ZIGZAG, style, width: 2,
 });
-// As TradingView labels a swing: its price, the change from the swing before and the volume traded on the way.
 function swingLabel(b: SwingPoint, before: SwingPoint | null): ScriptLabel {
   const diff = before ? b.price - before.price : 0;
   const change = before ? ` (${diff > 0 ? '+' : ''}${priceText(diff)})` : '';
@@ -462,8 +423,6 @@ function flipMarkers(prevDir: number, dir: number, price: number): BarMarker[] |
 const PIVOT_TYPES = ['Traditional', 'Fibonacci', 'Woodie', 'Classic', 'DM', 'Camarilla'];
 const PIVOT_TIMEFRAMES = ['Auto', 'Daily', 'Weekly', 'Monthly', 'Quarterly', 'Yearly', 'Biyearly', 'Triyearly', 'Quinquennially', 'Decennially'];
 
-// The period each bar's pivots come from. Auto is TradingView's: daily up to 15-minute charts, weekly on longer
-// intraday ones, monthly on daily charts and yearly above.
 function pivotPeriod(ctx: ComputeContext, choice: number): (t: number) => number {
   const ms = ctx.intervalMs;
   const pick = choice !== 0 ? choice : ms <= 15 * 60_000 ? 1 : ms < DAY_MS ? 2 : ms < 7 * DAY_MS ? 3 : 5;
@@ -488,18 +447,15 @@ function pivotPeriod(ctx: ComputeContext, choice: number): (t: number) => number
   return (t) => Math.floor(Math.floor(month(t) / 12) / years);
 }
 
-// TradingView labels the levels of the latest 15 periods.
 const PIVOT_PERIODS_LABELLED = 15;
 const pivotLabel = (x: number, y: number, text: string): ScriptLabel => ({
   x, y, xloc: 'bar', yloc: 'price', text, color: null, style: 'label_right', textColor: '#fb8c00', size: 'normal',
   align: 'right',
 });
 
-// The levels each pivot type has, in the order P, R1, S1 … R5, S5.
 const PIVOT_LEVELS = ['P', 'R1', 'S1', 'R2', 'S2', 'R3', 'S3', 'R4', 'S4', 'R5', 'S5'];
 const PIVOT_DEPTH = [11, 7, 9, 9, 3, 11];
 
-// The moving averages TradingView's built-ins let you pick, with their place in MA_TYPES.
 const MA_KINDS = ['SMA', 'EMA', 'SMMA (RMA)', 'WMA', 'VWMA'];
 const MA_KIND_TYPES = [1, 3, 4, 5, 6];
 const RIBBON: [number, string][] = [
@@ -606,7 +562,6 @@ const MOVING_AVERAGES: IndicatorDef[] = [
   },
 ];
 
-// TradingView's VWAP bands: the first on by default, each with its multiplier.
 const VWAP_BANDS: [number, string, string, boolean][] = [
   [1, PINE_GREEN, 'rgba(76, 175, 80, 0.05)', true],
   [2, '#808000', 'rgba(128, 128, 0, 0.05)', false],
@@ -681,7 +636,6 @@ const TREND_AND_BANDS: IndicatorDef[] = [
       { key: 'lines', label: 'Conversion, base and lagging lines', value: 1, min: 0, max: 1, step: 1, toggle: true },
     ],
     label: (p) => `Ichimoku ${p.conversion} ${p.base} ${p.spanB} ${p.shift}`,
-    // With the lines off only the cloud shows, as Tunç Şatıroğlu reads it.
     series: (p) => [
       { label: 'Conversion', color: '#2962ff', hidden: !p.lines },
       { label: 'Base', color: '#b71c1c', hidden: !p.lines },
@@ -902,7 +856,6 @@ const MACD_INPUTS: Input[] = [
   { key: 'signalType', label: 'Signal line MA type', value: 0, options: ['EMA', 'SMA'] },
 ];
 
-// MACD on any value: the gap between a fast and a slow average, as a percentage of the slow one if asked (PVO).
 function macdStudy(p: Params, value: (c: Candle) => number, percent: boolean): Study {
   const fast = p.oscType ? new K.Sma(p.fast) : new K.Ema(p.fast);
   const slow = p.oscType ? new K.Sma(p.slow) : new K.Ema(p.slow);
@@ -1392,7 +1345,6 @@ const VOLUME: IndicatorDef[] = [
     ],
     label: () => 'CVD',
     about: 'Volume bought at the ask minus volume sold at the bid, added up bar by bar. It needs each bar’s buy and sell split, which crypto pairs have; other markets show nothing.',
-    // As candles, each bar runs from the total before it to the total after it.
     series: (p) =>
       p.style
         ? [{ label: 'CVD', color: '#00bcd4' }]
@@ -1639,7 +1591,7 @@ const VOLATILITY: IndicatorDef[] = [
     create: (p, ctx) => {
       const prev = new K.Prev();
       const sd = new K.Stdev(p.length);
-      // As TradingView's: each bar counts as a day on intraday and daily charts, and as a week on longer ones.
+      // TradingView's annualisation: a bar counts as a day up to daily charts, and as a week above.
       const scale = 100 * Math.sqrt(365 / (ctx.intervalMs <= DAY_MS ? 1 : 7));
       return { step: (c, commit) => ({ values: [scale * sd.step(Math.log(c.close / prev.step(c.close, commit)), commit)] }) };
     },
@@ -1661,7 +1613,6 @@ const VOLATILITY: IndicatorDef[] = [
   },
 ];
 
-// Each bar is paired with the other symbol's bar that started with it or last before it.
 function correlationStudy(length: number, key: string, ctx: ComputeContext): Study {
   const k = new K.Correlation(length);
   let next = 0;
@@ -1761,7 +1712,6 @@ const LEVELS: IndicatorDef[] = [
     group: 'Levels & signals',
     about: 'Classic candlestick patterns, as TA-Lib defines them: bullish ones labelled below the bar, bearish ones above.',
     overlay: true,
-    // Dojis are common and say little on their own, so they start hidden.
     inputs: PATTERN_GROUPS.map(([key, label]) => ({ key, label, value: key === 'doji' ? 0 : 1, min: 0, max: 1, step: 1, toggle: true })),
     label: () => 'Patterns',
     series: [],
@@ -1845,7 +1795,6 @@ const LEVELS: IndicatorDef[] = [
       const atr = new K.Atr(10);
       return {
         step(c, commit) {
-          // TradingView's threshold: the deviation times the ATR as a percentage of the close, none until the ATR exists.
           zz.step(c, commit, (atr.step(c, commit) / c.close) * 100 * p.deviation);
           return { values: [] };
         },
@@ -1893,7 +1842,6 @@ const LEVELS: IndicatorDef[] = [
     autoscale: false,
     create: (p, ctx) => {
       const pivots = new K.PeriodPivots(pivotPeriod(ctx, p.timeframe), p.type);
-      // Where each of the latest periods starts and its levels, labelled there as TradingView does.
       const periods: { index: number; levels: number[] }[] = [];
       let index = 0;
       return {
@@ -1927,10 +1875,8 @@ const LEVELS: IndicatorDef[] = [
   },
 ];
 
-// Plots data fetched from elsewhere rather than computed from the bars, so it can't back an alert or a screen.
 export const fromOutside = (def: IndicatorDef) => !!def.derivative || !!def.fundamental || !!def.otherSymbol;
 
-// Each bar shows the latest point published by its close; the forming bar previews the newest one without moving on.
 function derivativeStudy(kind: DerivativeKind, ctx: ComputeContext, bar: (v: number) => StudyBar): Study {
   const points = ctx.derivatives?.(kind) ?? [];
   let next = 0;
@@ -1994,7 +1940,6 @@ const DERIVATIVES: IndicatorDef[] = [
   ),
 ];
 
-// Each bar is measured by the filings published by its close.
 function fundamentalStudy(ctx: ComputeContext, value: (f: FundamentalPoint, close: number) => number | null): Study {
   const points = ctx.fundamentals?.() ?? [];
   let next = 0;
@@ -2063,7 +2008,6 @@ export const SOURCES: [label: string, pick: (c: Candle) => number][] = [
   ['HLCC4', (c) => (c.high + c.low + 2 * c.close) / 4],
 ];
 const MA_TYPES = ['None', 'SMA', 'SMA + Bollinger Bands', 'EMA', 'SMMA (RMA)', 'WMA', 'VWMA'];
-// TradingView's colours for an oscillator's moving average and the Bollinger Bands around it.
 const SMOOTHING = '#fdd835';
 const SMOOTHING_BANDS = '#4caf50';
 
@@ -2077,7 +2021,6 @@ function averageOf(type: number, length: number): (x: number, volume: number, co
   return (x, _volume, commit) => k.step(x, commit);
 }
 
-// The settings TradingView's built-ins share: source, smoothing (with optional Bollinger Bands) and offset.
 function withCommonInputs(def: IndicatorDef): IndicatorDef {
   const plots = seriesOf(def, defaultParams(def)).length > 0 && !def.profile;
   if (def.priceSource === undefined && !def.smoothing && !plots) {
@@ -2152,7 +2095,6 @@ export const INDICATORS: IndicatorDef[] = [
   ...FUNDAMENTALS,
 ].map(withCommonInputs);
 
-// Compiled Pine scripts, the user's and the bundled ones, registered at run time.
 const registered = new Map<string, IndicatorDef>();
 export const registerIndicator = (def: IndicatorDef) => void registered.set(def.id, def);
 export const unregisterIndicator = (id: string) => void registered.delete(id);
@@ -2168,7 +2110,6 @@ export interface SeriesOverride {
   hidden?: boolean;
 }
 
-// `gradient` fills the line's swings past the band green and red, strongest at the extremes.
 export interface Zone {
   band: string;
   gradient?: boolean;
@@ -2192,7 +2133,6 @@ export interface Guide {
   mid: boolean;
 }
 
-// A null colour means the theme's.
 export function guidesOf(def: IndicatorDef, inst?: IndicatorInstance): Guide[] {
   const base = [...(def.levels ?? []).map((value) => ({ value, mid: false })), ...(def.midline === undefined ? [] : [{ value: def.midline, mid: true }])];
   return base.map((g, k) => {
@@ -2207,15 +2147,11 @@ export interface IndicatorInstance {
   params: Params;
   hidden?: boolean;
   styles?: SeriesOverride[];
-  // Overrides of the indicator's level lines, in the order guidesOf lists them.
   levels?: LevelOverride[];
   fills?: FillOverrides;
-  // Set on a repeat copy of an indicator: its colours are turned this far around the colour wheel.
   hue?: number;
-  // Computed on this longer timeframe instead of the chart's.
   timeframe?: Interval;
   texts?: Texts;
-  // Its pane's height as a share of the chart's, once dragged to a size.
   size?: number;
 }
 

@@ -4,24 +4,15 @@ import { spreadOf } from './spreadFormula.ts';
 import { BRENT_HOURS, FOREX_HOURS, FUTURES_HOURS, tradingDay, type MarketHours } from './marketSessions.ts';
 import { newYorkDay, utcDay } from './sessions.ts';
 
-// Markets tickr charts without a licence for their live data. Most follow a perpetual contract on Hyperliquid that
-// tracks the market around the clock, many reaching back into a daily FRED series from before the perp listed, in the
-// same units; some scale an ETF by the fraction of the index one share is designed to hold; the rest are daily series
-// only.
 export interface IndexInfo {
   ticker: string;
   alias: string;
   name: string;
   kind: 'index' | 'fund' | 'commodity' | 'forex' | 'rate' | 'crypto' | 'economy';
   keywords?: string[];
-  // The Hyperliquid perpetual that tracks it, as "dex:COIN".
   perp?: string;
   etf?: { symbol: string; scale: number };
-  // A daily series for the history before the perp, or for everything when there is no perp: FRED's, or another
-  // source's by its prefix: Borsa Istanbul's ("bist:XU100"), Cboe's ("cboe:VIX"), one from the ECB's rates
-  // ("ecb:DXY"), or an ounce of metal priced from the fund that holds it ("ounce:GOLD").
   fred?: string;
-  // FRED publishes it once a month, so it charts on monthly bars and up.
   monthly?: boolean;
 }
 
@@ -174,7 +165,6 @@ export const indexSource = (id: string) => {
 export const indexNote = (i: IndexInfo) =>
   i.perp ? 'Perp proxy' : i.etf ? 'ETF-based' : i.monthly ? 'Monthly, FRED' : `Daily, ${dailySource(i)}`;
 
-// The clock a symbol's days follow. Perps trade around the clock on UTC days; ETF-based indices follow New York.
 export function marketZone(id: string): ExchangeZone {
   const { market } = parseSymbol(id);
   if (market === 'spread') {
@@ -208,8 +198,6 @@ export function indexSymbol(i: IndexInfo): SymbolInfo {
 
 const plain = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 
-// Matches the start of the ticker, the alias, the whole name or any word in it, ignoring punctuation and spaces, so
-// "s&p", "sp500", "us100" and "nasdaq" all find what people mean.
 export function searchIndices(query: string): SymbolInfo[] {
   const q = plain(query);
   if (!q) {

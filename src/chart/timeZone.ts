@@ -12,9 +12,7 @@ export interface TimeZone {
 
 const DAY_MS = 86_400_000;
 
-// Offsets only change on the few days a year with a daylight-saving transition. Checking both ends of a UTC day
-// tells whether one offset covers all of it, so per-bar callers look it up about once a day instead of
-// allocating a Date per bar; only transition days fall back to an exact lookup per call.
+// Offsets change only on daylight-saving days, so per-bar callers look one up about once a day, not a Date per bar.
 function cachedZone(id: ZoneId, compute: (t: number) => number): TimeZone {
   let day = NaN;
   let value = 0;
@@ -39,8 +37,7 @@ export const LOCAL_ZONE = cachedZone('local', (t) => -new Date(t).getTimezoneOff
 
 export const zoneById = (id: ZoneId) => (id === 'utc' ? UTC_ZONE : id === 'new-york' ? NEW_YORK_ZONE : LOCAL_ZONE);
 
-// Calendar month (year * 12 + month0) of a day count since 1970-01-01, using Howard Hinnant's civil-from-days
-// algorithm so month buckets on the time axis need no Date objects.
+// Howard Hinnant's civil-from-days algorithm, so month buckets on the time axis need no Date objects.
 export function monthIndex(days: number) {
   const z = days + 719_468;
   const era = Math.floor(z / 146_097);

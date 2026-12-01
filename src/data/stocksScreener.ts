@@ -5,7 +5,6 @@ import type { ConnectionState } from './types';
 
 const FRESH_POLL_MS = 30_000;
 const STALE_POLL_MS = 5 * 60_000;
-// Newest trade older than this (beyond the feed's own delay) means the market is shut, so polling slows down.
 export const STALE_AFTER_MS = 20 * 60_000;
 const RETRY_MIN_MS = 2000;
 const RETRY_MAX_MS = 60_000;
@@ -38,7 +37,7 @@ export interface StocksScreenerDeps {
   clearTimeout?: (id: unknown) => void;
 }
 
-// Polled rather than streamed: the free plan streams too few symbols for a live screener.
+// Polled rather than streamed: the free plan streams too few symbols for a screener.
 export function startStocksScreener(deps: StocksScreenerDeps, onRows: ScreenerListener, onState?: (s: ConnectionState) => void) {
   const now = deps.now ?? Date.now;
   const later = deps.setTimeout ?? ((fn, ms) => setTimeout(fn, ms));

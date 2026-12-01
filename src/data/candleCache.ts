@@ -6,8 +6,7 @@ export interface CachedCandles {
   at: number;
 }
 
-// Recently viewed and prefetched charts, so switching back to one paints at once while its newest bars are fetched.
-// Bounded by the total number of bars held rather than by charts, since one chart may have deep history loaded.
+// Bounded by bars held rather than by charts, since one chart may have deep history loaded.
 export class CandleCache {
   private readonly entries = new Map<string, CachedCandles>();
   private readonly inflight = new Map<string, { request: Promise<Candle[]>; interest: Interest }>();
@@ -48,9 +47,7 @@ export class CandleCache {
     }
   }
 
-  // Fetches the newest page once however many callers ask for it at the same time, and keeps older bars already
-  // held for the same chart when the page overlaps them. The fetch is given up only once every caller's `signal` has
-  // been; a caller without one keeps it going.
+  // The fetch is given up only once every caller's `signal` has aborted; a caller without one keeps it going.
   fetch(key: string, load: (signal: AbortSignal) => Promise<Candle[]>, signal?: AbortSignal): Promise<Candle[]> {
     const pending = this.inflight.get(key);
     if (pending && !pending.interest.signal.aborted) {

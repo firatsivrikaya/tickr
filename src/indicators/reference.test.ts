@@ -16,7 +16,6 @@ interface Reference {
   sources: Record<string, string>;
   series: Record<string, ({ index: number[]; values: (number | null)[] } | null)[]>;
   markers: Record<string, [number, string, string][]>;
-  // Lines an indicator draws, as [x1, y1, x2, y2] in bars and prices.
   lines: Record<string, [number, number, number, number][]>;
   profiles: Record<string, { rows: number; valueArea: number; low: number; step: number; up: number[]; down: number[]; poc: number; valueLow: number; valueHigh: number }>;
 }
@@ -36,8 +35,7 @@ describe.each(datasets)('indicators match TA-Lib and reference formulas on $name
   const candles: Candle[] = fixtureCandles(fx);
   const ctx = { intervalMs: intervalMs(fx.interval), sessionOf: utcDay };
 
-  // Derivative and fundamental indicators show data fetched from elsewhere rather than a formula over candles;
-  // derivatives.test.ts and fundamentals.test.ts check how they line it up with bars.
+  // Derivative and fundamental indicators are checked in derivatives.test.ts and fundamentals.test.ts.
   const computed = INDICATORS.filter((d) => !fromOutside(d));
   it.each([...computed, ...bundled].map((d) => [d.id, d] as const))('%s', (id, def) => {
     // A bundled script is its author's code; a reference is required for built-ins and checked for scripts that have one.
@@ -46,7 +44,6 @@ describe.each(datasets)('indicators match TA-Lib and reference formulas on $name
     }
     const expectedProfile = reference.profiles[id];
     if (def.profile) {
-      // A session profile is checked on the fixture's first session, a UTC day.
       const end = def.sessions ? candles.findIndex((c) => utcDay(c.time) !== utcDay(candles[0].time)) - 1 : candles.length - 1;
       const p = volumeProfile(candles, 0, end < 0 ? candles.length - 1 : end, expectedProfile.rows, expectedProfile.valueArea)!;
       const scale = Math.max(...expectedProfile.up, ...expectedProfile.down);

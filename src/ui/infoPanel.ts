@@ -21,7 +21,6 @@ type State =
   | { status: 'error'; message: string }
   | { status: 'ok'; data: Fundamentals }
   | { status: 'fund'; data: Fund };
-// The symbol's daily bars, and its beta from them.
 type Market = { beta: number | null; daily: Candle[] };
 type NewsState = { at: number; status: 'loading' } | { at: number; status: 'error'; message: string } | { at: number; status: 'ok'; stories: NewsStory[] };
 type View = 'overview' | 'news';
@@ -33,7 +32,6 @@ const DAY_MS = 86_400_000;
 const NEWS_FRESH_MS = 120_000;
 
 
-// The close of the last day on or before `date` (YYYY-MM-DD).
 function closeOn(daily: readonly Candle[], date: string) {
   const end = Date.parse(date) + DAY_MS;
   let close: number | undefined;
@@ -65,13 +63,11 @@ const SPANS: [label: string, since: (now: number) => string][] = [
 ];
 
 export interface Performance {
-  // The change from the close on the day each span began; null when the bars don't reach back that far.
   spans: { label: string; change: number | null }[];
   low: number;
   high: number;
 }
 
-// How the price has moved over each span, and the range it has traded in over the last year.
 export function performanceOf(daily: readonly Candle[], price: number, now = Date.now()): Performance {
   const spans = SPANS.map(([label, since]) => {
     const base = closeOn(daily, since(now));
@@ -88,7 +84,6 @@ export function performanceOf(daily: readonly Candle[], price: number, now = Dat
   return { spans, low, high };
 }
 
-// Beta over the last year of daily returns against the S&P 500, counting only days both traded.
 export function betaOf(stock: readonly Candle[], index: readonly Candle[]): number | null {
   const closes = new Map(index.map((c) => [c.time, c.close]));
   const mine: number[] = [];
@@ -130,7 +125,6 @@ const ratio = (a: number | null | undefined, b: number | null | undefined) => (a
 const growth = (now: number | null | undefined, before: number | null | undefined) =>
   now !== null && now !== undefined && before !== null && before !== undefined && before > 0 ? now / before - 1 : null;
 
-// The latest filings' figures and those of a year before, as filed then.
 function yearApart(known: Known[]): [Known | undefined, Known | undefined] {
   const now = known.at(-1);
   if (!now) {

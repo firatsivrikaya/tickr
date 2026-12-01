@@ -1,7 +1,4 @@
-// Time Price Opportunity (market profile) chart, following TradingView's description of its TPO: each session is cut
-// into 30-minute blocks (one bar each on longer intervals) lettered A–Z then a–z, every price row a block trades
-// through gets that block's letter, and the value area grows from the row with the most letters one row at a time to
-// 70% of them.
+// Follows TradingView's description of its TPO chart.
 import type { Candle } from '../data/types';
 import { withAlpha } from './drawings';
 import { FONT_FAMILY } from './fonts';
@@ -12,9 +9,7 @@ export const TPO_BLOCK_MS = 30 * 60_000;
 const VALUE_AREA = 0.7;
 const ROWS_ON_CHART = 80;
 const ROW_SAMPLE_BARS = 300;
-// The initial balance: the range of the session's first hour.
 const IB_BLOCKS = 2;
-// The first two colours span A–Z, the last two a–z.
 const GRADIENT = ['#4c8dff', '#26b67f', '#f0b429', '#ef4f5f'];
 
 export interface Tpo {
@@ -22,7 +17,6 @@ export interface Tpo {
   base: number;
   rows: number;
   counts: Int32Array;
-  // Per block, its cells as (row, position in the row) pairs.
   cells: number[][];
   poc: number;
   valueLow: number;
@@ -136,7 +130,6 @@ const FADED = COLORS.map((c) => withAlpha(c, 0.4));
 export const tpoRowHeight = (main: PriceScale, p: Pick<Tpo, 'base'>, step: number) =>
   Math.abs(main.y(p.base * step) - main.y((p.base + 1) * step));
 
-// Letters stack from the session's left edge, one cell per block width; too small for letters, they're blocks.
 export function drawTpo(ctx: CanvasRenderingContext2D, theme: Theme, main: PriceScale, p: Tpo, step: number, left: number, cellW: number) {
   const rowH = tpoRowHeight(main, p, step);
   const letters = cellW >= 7 && rowH >= 8;

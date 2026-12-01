@@ -1,16 +1,14 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 
-// Development only: reads each bundled script's published source from TradingView to see whether its author has
-// updated it. The app never calls TradingView. With --update, changed files are rewritten for review; run the checks
-// and look at them on a chart before committing.
+// Development only: the app never calls TradingView.
 
 const DIR = 'src/pine/bundled';
 const HEADER = /^(\/\/ .+ published as an open-source (?:script|library) on TradingView:)\n\/\/ (https:\/\/\S+?)(?: \(version of [\d-]+\))?\.\n(\/\/ Bundled with tickr.*)\n/;
 const AGENT = { 'User-Agent': 'Mozilla/5.0' };
 const update = process.argv.includes('--update');
 
-// tickr's fixes to bundled scripts, each noted in the script's header: applied to what the author publishes before it
-// is compared with ours, and when it is rewritten, so a fix neither reads as an update nor is lost in one.
+// tickr's fixes to bundled scripts, applied before comparing and when rewriting, so a fix neither reads as an update
+// nor is lost in one.
 const FIXES: Record<string, [from: string, to: string][]> = {
   'order-breaker-blocks.pine': [
     [
@@ -30,7 +28,6 @@ const FIXES: Record<string, [from: string, to: string][]> = {
   ],
 };
 
-// The published source with our fixes, or null when one no longer finds what it fixes there.
 function fixed(file: string, source: string): string | null {
   let out = source;
   for (const [from, to] of FIXES[file] ?? []) {
@@ -46,7 +43,6 @@ const titleOf = (source: string) => /^\s*(?:indicator|study|strategy|library)\(\
 const normal = (source: string) => `${source.replace(/\r\n/g, '\n').trimEnd()}\n`;
 
 interface Published {
-  // As published, kept byte for byte in the file; compared with line endings and trailing space evened out.
   raw: string;
   source: string;
   date: string;

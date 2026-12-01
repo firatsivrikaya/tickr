@@ -22,7 +22,6 @@ export interface Study {
   runner: StudyRunner | WorkerRunner;
 }
 
-// Pine's color.green and color.red, which TradingView's RSI fills past its levels with.
 const OVERBOUGHT = '#4CAF50';
 const OVERSOLD = '#F23645';
 
@@ -104,7 +103,6 @@ export function drawStudy(v: StudyView, active: Study, scale: PriceScale) {
   }
 }
 
-// Series an indicator declares hidden (a script's alert conditions, fill helpers) are computed but never drawn.
 export function styleOf(a: Study, k: number) {
   const o = a.inst.styles?.[k];
   const s = a.runner.series[k];
@@ -439,8 +437,6 @@ function drawGradientFill(
   }
 }
 
-// TradingView's overbought/oversold shading: a band between the outer levels and, where the indicator has it, the
-// first line's swings past them filled from clear at the level to solid at the end of its range.
 function drawZone(v: StudyView, active: Study, guides: Guide[], zone: Zone, scale: PriceScale) {
   const { ctx, time } = v;
   let low = Infinity;
@@ -569,8 +565,7 @@ function drawMarkers(v: StudyView, markers: Marker[], scale: PriceScale, from: n
   }
 }
 
-// Walks the segments between neighbouring bars and hands over each stretch that goes to the same path, so a fill is
-// one polygon per stretch rather than one shape per bar; thousands of sub-pixel shapes are slow to rasterise.
+// One polygon per stretch rather than a shape per bar: thousands of sub-pixel shapes are slow to rasterise.
 function eachRun(
   from: number,
   to: number,

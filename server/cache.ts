@@ -1,5 +1,4 @@
-// Answers kept by key for a while, so repeated and simultaneous asks share one request. A failed one is forgotten at
-// once so the next ask tries again; past `size` entries the oldest go first.
+// A failed answer is forgotten at once so the next ask tries again.
 export class PromiseCache<T> {
   private readonly entries = new Map<string, { until: number; value: Promise<T> }>();
   private readonly size: number;

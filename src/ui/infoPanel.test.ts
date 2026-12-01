@@ -6,7 +6,6 @@ const DAY = 86_400_000;
 const bars = (closes: number[], skip: number[] = []) =>
   closes.flatMap((close, i): Candle[] => (skip.includes(i) ? [] : [{ time: i * DAY, open: close, high: close, low: close, close, volume: 0 }]));
 
-// An index alternating +1% and -1% a day, and a stock that moves exactly twice as far each day.
 const index: number[] = [100];
 const stock: number[] = [50];
 for (let i = 1; i <= 300; i++) {

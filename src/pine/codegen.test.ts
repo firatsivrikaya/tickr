@@ -13,7 +13,6 @@ const shapes = (d: ScriptDrawings | null) => {
   return d && { lines: of(d.lines), labels: of(d.labels), boxes: of(d.boxes), tables: of(d.tables) };
 };
 
-// Everything a chart takes from a run: closed bars, then a few previews of the forming bar.
 function outputs(def: IndicatorDef) {
   const runner = new StudyRunner(def, defaultParams(def), ctx);
   runner.reset(candles.slice(0, -1));

@@ -39,7 +39,6 @@ import { PortfolioChart, RANGES, rangeStart, type ChartMode, type Range } from '
 
 export interface PortfolioPanelOptions {
   trades(): Trade[];
-  // The same trades in today's shares, for anything counted against today's prices.
   shares(trades: Trade[]): Trade[];
   save(trades: Trade[]): void;
   symbol(): string;
@@ -55,7 +54,6 @@ const price = (v: number) => formatPrice(v, pricePrecision(v));
 const percent = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}%`;
 const CONFIRM_MS = 4000;
 const WEEK_MS = 7 * 86_400_000;
-// What the holdings list shows under each value; a tap moves to the next.
 const GAIN_VIEWS = [
   { key: 'all', label: 'All', title: 'Gain since you bought' },
   { key: 'day', label: 'Day', title: 'Change over the latest session, or the last 24 hours for crypto' },
@@ -64,15 +62,12 @@ const GAIN_VIEWS = [
 ] as const;
 type GainView = (typeof GAIN_VIEWS)[number]['key'];
 const DAY = 86_400_000;
-// Daily closes are fetched again after this long, as today's bar moves.
 const CLOSES_MS = 30 * 60_000;
-// The short ranges are drawn from intraday bars, enough of them to reach back past the range's start.
 const INTRADAY: Partial<Record<Range, { interval: string; step: number; limit: number }>> = {
   '1D': { interval: '5m', step: 5 * 60_000, limit: 300 },
   '1W': { interval: '1h', step: 3_600_000, limit: 200 },
 };
 const INTRADAY_MS = 60_000;
-// The ETFs that follow them, in dollars and without their dividends, as the holdings are counted.
 const BENCHMARKS = [
   { symbol: 'NASDAQ:QQQ', name: 'Nasdaq 100' },
   { symbol: 'ARCA:SPY', name: 'S&P 500' },
@@ -134,16 +129,14 @@ export class PortfolioPanel {
   private readonly closes = new Map<string, { at: number; days: number; bars: Candle[] }>();
   private gainView: GainView = GAIN_VIEWS.find((v) => v.key === read<string>(KEYS.gainView))?.key ?? 'all';
   private readonly intraday = new Map<string, { at: number; bars: Candle[] }>();
-  // When a lookup last failed: redrawing the form asks again, and a failure must not turn that into a loop.
+  // Redrawing the form asks again, so a failure must not turn that into a loop.
   private readonly closesFailed = new Map<string, number>();
-  // Requests on their way, by interval and symbol. The panel redraws on every live price, and asking again each time
-  // buried a server near its upstream limit in copies of requests that hadn't come back yet.
+  // The panel redraws on every live price; asking again each time floods the server with duplicate requests.
   private readonly requests = new Map<string, Promise<void>>();
   private readonly chart: PortfolioChart;
   private range: Range = RANGES.includes(read<Range>(KEYS.portfolioRange) as Range) ? (read<Range>(KEYS.portfolioRange) as Range) : '3M';
   private mode: ChartMode = read<ChartMode>(KEYS.portfolioChart) === 'gain' ? 'gain' : 'value';
   private benchmark = BENCHMARKS.find((b) => b.symbol === read<string>(KEYS.portfolioBenchmark));
-  // null follows the chart's symbol.
   private target: string | null = null;
   private side: Trade['side'] = 'buy';
   private editing: Trade | null = null;
@@ -153,7 +146,6 @@ export class PortfolioPanel {
   private historyKey = '';
   private readonly loadingCloses = new Set<string>();
   private lastTap: { symbol: string; timer: number } | null = null;
-  // null shows every trade.
   private history: string | null = null;
   private collapsed: Partial<Record<SectionName, boolean>> = { trades: true, statement: true, ...read<object>(KEYS.portfolioCollapsed) };
   private statementPeriod = read<string>(KEYS.statement) ?? '';
@@ -379,7 +371,6 @@ export class PortfolioPanel {
     return last === undefined ? undefined : { price: last };
   }
 
-  // Re-renders at most once a frame: live prices arrive many times a second.
   update() {
     this.frame ||= requestAnimationFrame(() => {
       this.frame = 0;
@@ -458,7 +449,7 @@ export class PortfolioPanel {
     void this.renderHistory(shares);
   }
 
-  // Rows keep their elements while prices move: replacing them on every tick made Safari's scroll jump.
+  // Rows are updated in place: replacing them on every tick makes Safari's scroll jump.
   private renderHoldings(list: HTMLUListElement, rows: HoldingValue[], figures: Map<string, number | null | undefined>) {
     const old = new Map([...list.querySelectorAll<HTMLLIElement>('li[data-symbol]')].map((li) => [li.dataset.symbol!, li]));
     let at: Element | null = list.firstElementChild;
@@ -495,7 +486,6 @@ export class PortfolioPanel {
     const { key, dir } = this.sort;
     const ticker = (r: T) => tickerOf(r.symbol);
     if (key === 'manual') {
-      // Holdings bought since the last drag follow the dragged ones, largest first.
       const at = (r: T) => {
         const i = this.order.indexOf(r.symbol);
         return i < 0 ? Infinity : i;
@@ -680,7 +670,6 @@ export class PortfolioPanel {
     const symbols = [...new Set([...trades.map((t) => t.symbol), ...(benchmark ? [benchmark] : [])])];
     this.chart.benchmark = this.benchmark?.name ?? '';
     this.root.querySelector<HTMLElement>('.pf-period')!.hidden = this.range !== 'Custom';
-    // The minute keeps the chart's end on the latest prices without redrawing it on every tick.
     const key = `${Math.floor(now / 60_000)}|${JSON.stringify(trades)}|${this.range}|${this.mode}|${benchmark}|${this.periodFrom.value}|${this.periodTo.value}`;
     const stale = symbols.filter((s) => {
       const c = this.closes.get(s);
@@ -713,7 +702,6 @@ export class PortfolioPanel {
     const draw = () => {
       const daily = (s: string) => this.closes.get(s)?.bars ?? [];
       if (short) {
-        // Daily closes before the first intraday bar value what was held when the range starts.
         const closes = new Map(
           symbols.map((s) => {
             const bars = intradayOf(s) ?? [];
@@ -729,7 +717,6 @@ export class PortfolioPanel {
       write(KEYS.portfolioHistory, { signature, points });
       this.chart.set(points, this.range, this.mode, this.period);
     };
-    // The range changes at once on what is already here; prices still on their way replace it when they arrive.
     const loading = this.root.querySelector<HTMLElement>('.pf-loading')!;
     loading.hidden = !symbols.some((s) => (short ? !intradayOf(s) : !this.closes.has(s)));
     if (symbols.every((s) => this.closes.has(s)) || short) {
@@ -783,7 +770,7 @@ export class PortfolioPanel {
     return pending;
   }
 
-  // A holding's figure in the chosen view: null for the quantity view, undefined while its closes are on their way.
+  // null in the quantity view; undefined while its closes are on their way.
   private gainOf(r: HoldingValue, shares: Trade[]) {
     if (this.gainView === 'all') {
       return r.gain;
@@ -896,7 +883,6 @@ export class PortfolioPanel {
     return close;
   }
 
-  // A typed price that isn't a number gives no trade rather than falling back to the default one.
   private entered(symbol: string): { qty: number; price: number; time: number; fee?: number } | null {
     const qty = parseDecimal(this.field('qty').value);
     const typed = this.field('price').value.trim();
@@ -915,7 +901,6 @@ export class PortfolioPanel {
     const ticker = tickerOf(symbol);
     const last = this.quote(symbol)?.price;
     const trades = this.opts.trades();
-    // While editing, the holding as it stands without that trade, so the preview doesn't count it twice.
     const others = this.editing ? trades.filter((t) => t.id !== this.editing!.id) : trades;
     const held = this.held(symbol, holdingsOf(this.opts.shares(others)));
     const input = this.field('symbol');
@@ -932,7 +917,6 @@ export class PortfolioPanel {
     }
     const trade = this.entered(symbol);
     const selling = this.side === 'sell';
-    // In the shares of the day the trade is dated, as it's typed.
     const shares = trade ? this.opts.shares([{ id: '', symbol, side: this.side, ...trade }])[0].qty / trade.qty : 1;
     const available = trade ? heldBefore(this.opts.shares(trades), symbol, trade.time, this.editing?.id) / shares : (held?.qty ?? 0);
     const id = this.editing?.id ?? '';
@@ -1000,7 +984,6 @@ export class PortfolioPanel {
     }
     const others = this.opts.trades().filter((t) => t.id !== this.editing?.id);
     if (this.side === 'sell') {
-      // Against the oldest shares held then, as the sale will be booked.
       const gain = realisedOf(this.opts.shares([...others, { id: '', symbol, side: 'sell', ...trade }])).get('') ?? 0;
       return `Proceeds ${money(trade.qty * trade.price - (trade.fee ?? 0))} · ${signedMoney(gain)} realised`;
     }
@@ -1010,7 +993,7 @@ export class PortfolioPanel {
     return after ? `${cost} · then ${qtyText(after.qty)} @ ${price(after.cost)}` : cost;
   }
 
-  // The sale this change would leave short. One already short stays editable, so a ledger can be put right.
+  // A sale already short stays editable, so a ledger can be put right.
   private breaks(before: Trade[], after: Trade[]) {
     const already = new Set(ledgerProblems(this.opts.shares(before)).map((t) => t.id));
     return ledgerProblems(this.opts.shares(after)).find((t) => !already.has(t.id)) ?? null;
@@ -1199,8 +1182,8 @@ export class PortfolioPanel {
       if (!symbol) {
         return;
       }
-      // A tap shows the holding's trades, and a second one opens its chart; touch screens send no dblclick, so taps
-      // are timed here. The trades come into view once the second tap can no longer come, as that moves the list.
+      // Touch screens send no dblclick, so taps are timed here; the trades show once a second tap can no longer
+      // come, as that moves the list.
       if (this.lastTap?.symbol === symbol) {
         clearTimeout(this.lastTap.timer);
         this.lastTap = null;

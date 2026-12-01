@@ -13,14 +13,12 @@ export interface AlertLine {
   t2: number;
   p2: number;
   reach: LineReach;
-  // Parallel channels: the second line runs through p1 + offset and p2 + offset.
   offset?: number;
   // The chart was on a log scale, where a straight line is linear in log price.
   log?: boolean;
   hours?: 'regular' | 'extended';
   daily?: boolean;
   drawingId?: string;
-  // Which of the drawing's lines, when it has several: a fib level, a position's target or stop.
   part?: string;
   label: string;
 }
@@ -52,7 +50,6 @@ export interface AlertStudy {
   params: Record<string, number>;
   texts?: Record<string, string>;
   label: string;
-  // Labels of the indicator's series, in order.
   series: string[];
   // The series index the condition is about, or -1 for the close price.
   subject: number;
@@ -257,7 +254,6 @@ function seriesName(study: AlertStudy, index: number) {
   return study.label.toLowerCase().startsWith(name.toLowerCase()) ? study.label : `${study.label} ${name}`;
 }
 
-// Indicator levels read as entered: whole numbers with two decimals, others at up to six significant digits.
 const formatLevel = (v: number) => (Number.isInteger(v) ? v.toFixed(2) : String(Number(v.toPrecision(6))));
 
 function studyTargetText(study: AlertStudy) {
@@ -477,8 +473,6 @@ const WEEK = 7 * 86_400_000;
 // Loads a symbol's sessions; a market that never closes answers null right away, so its alerts need no wait.
 export type SessionLoader = (symbol: string, from: number, to: number) => Promise<SessionWindow[] | null> | null;
 
-// Trading clocks for line alerts, built from each symbol's session calendar. A clock is rebuilt in the background
-// when a line or the present moves outside the loaded range; until the first one arrives, clockFor returns null.
 export class TradingClocks {
   private readonly cache = new Map<string, { from: number; to: number; clock: TradingClock | null; loading: boolean }>();
   private readonly load: SessionLoader;

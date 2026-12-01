@@ -3,7 +3,6 @@ import { parseSymbol, SPREAD_EXCHANGE } from './symbols.ts';
 type Op = '+' | '-' | '*' | '/';
 export type Node = { k: 'num'; v: number } | { k: 'leg'; i: number } | { k: 'neg'; a: Node } | { k: 'op'; op: Op; a: Node; b: Node };
 
-// A formula over symbols, such as BTCUSDT/ETHUSDT or GOLD*2-SILVER, charted as one symbol.
 export interface Spread {
   legs: string[];
   root: Node;
@@ -14,7 +13,6 @@ const NAME = /[A-Z0-9_.!]+(?::[A-Z0-9_.!]+)?/y;
 const NUMBER = /^\d+(?:\.\d+)?$/;
 const PRECEDENCE: Record<Op, number> = { '+': 1, '-': 1, '*': 2, '/': 2 };
 
-// Parses a formula; legs come back as written, so a search can qualify bare tickers before it becomes an id.
 export function parseFormula(text: string): Spread | null {
   const src = text.toUpperCase().replace(/\s+/g, '');
   const legs: string[] = [];

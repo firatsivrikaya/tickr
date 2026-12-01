@@ -4,10 +4,8 @@ import { HttpError } from './http.ts';
 import { JsonFile } from './jsonFile.ts';
 import { unzip } from './zip.ts';
 
-// BIST 100 by day, in lira and in dollars (the index over the dollar's rate that day, as Turkish traders quote it).
-// History comes from İş Yatırım's public data page: each day of a liquid stock carries BIST 100's close and the
-// dollar's rate. Each trading day's official open, high, low and close come from Borsa Istanbul's index file, which
-// holds only the latest day. Every day seen is kept on disk, so the series outlives either source going away.
+// Borsa Istanbul's index file holds only the latest day, so every day seen is kept on disk, and the series outlives
+// either source going away.
 const HISTORY_URL = 'https://www.isyatirim.com.tr/_layouts/15/Isyatirim.Website/Common/Data.aspx/HisseTekil';
 const CARRIER = 'THYAO';
 const HISTORY_FROM = '01-01-2016';
@@ -16,7 +14,6 @@ const INDICES_FILE = 'FiyatEndeksleri_PriceIndices.csv';
 const TTL = 60 * 60_000;
 const DAY = 86_400_000;
 
-// A trading day: BIST 100's close, the dollar's rate, and the official open, high and low once seen.
 interface Day {
   c: number;
   r?: number;
@@ -35,7 +32,6 @@ interface HistoryRow {
   DD_DEGER?: number | null;
 }
 
-// "23-10-2026" or "23/10/2026" as that day's UTC midnight.
 function dayOf(text: string) {
   const m = /^(\d{2})[-/](\d{2})[-/](\d{4})$/.exec(text.trim());
   return m ? Date.UTC(Number(m[3]), Number(m[2]) - 1, Number(m[1])) : NaN;

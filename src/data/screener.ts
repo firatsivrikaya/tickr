@@ -11,26 +11,20 @@ export interface ScreenerRow {
   high: number;
   low: number;
   quoteVolume: number;
-  // 24h volume converted to US dollars, so one threshold works across quote currencies; NaN when unknown.
   volumeUsd: number;
-  // Where the last price sits in the 24h range: 0 at the low, 1 at the high, NaN when the range is flat.
   range: number;
   name?: string;
-  // Lists the source ranks the symbol in, such as 'active', 'gainers' or 'losers'.
   lists?: string[];
-  // A perpetual on a stock, commodity or index rather than a coin.
   tradfi?: boolean;
 }
 
 export interface ScreenerInfo {
-  // Time of the newest trade behind the rows, and how far the source runs behind real time.
   asOf: number;
   delayedMinutes: number;
-  // The market's own time zone, for saying which trading day the data is from.
   timeZone: string;
 }
 
-// `changed` lists the ids updated since the last call; null means a full snapshot.
+// `changed` is null for a full snapshot.
 export type ScreenerListener = (rows: ScreenerRow[], changed: Set<string> | null, info?: ScreenerInfo) => void;
 
 export function rangePosition(price: number, low: number, high: number) {

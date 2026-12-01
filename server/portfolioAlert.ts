@@ -60,8 +60,7 @@ class Edges {
   }
 }
 
-// Values the server's copy of the trades at the same day quotes the portfolio panel shows, and reports each condition
-// as it starts to hold. A server start only records where things stand, so a loss that already stands isn't news.
+// A server start only records where things stand, so a loss that already stands isn't news.
 export class PortfolioAlertService {
   private rule: PortfolioAlert | null;
   private checked: number | null = null;

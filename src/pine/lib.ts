@@ -357,7 +357,6 @@ const ARRAY: Record<string, Builtin> = {
     return arr.items[at(arr, -1)];
   }),
   includes: fn(['id', 'value'], (a) => asArray(a[0]).items.includes(a[1])),
-  // On an array sorted ascending: where the value is (or -1), and the last index at or below / first at or above it.
   binary_search: fn(['id', 'val'], (a) => {
     const xs = asArray(a[0]).items as number[];
     const at = lowerBound(xs, num(a[1]));
@@ -529,10 +528,9 @@ const local = (rt: Runtime, t: unknown, zone: unknown) => wallClock(t === undefi
 const datePart = (f: (d: Date) => number) =>
   fn(['time', 'timezone'], (a, rt) => (isNa(a[0]) && a[0] !== undefined ? NA : f(local(rt, a[0], a[1]))), { required: 0 });
 
-// The bar's time, or na when a session is given and the bar opens outside it, or before the first bar. Bars back count
-// in chart bars of equal length, which is exact around the clock and, at a market's overnight gap, still lands outside
-// the session as the real previous bar does. A timeframe longer than the chart's gives that bar's time instead: when
-// its first chart bar opened, since only the bars show when a market's sessions begin.
+// Bars back count in chart bars of equal length, which at a market's overnight gap still lands outside the session as
+// the real previous bar does. A longer timeframe's time is when its first chart bar opened, since only the bars show
+// when a market's sessions begin.
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
 const SESSION_BUCKETS = 1_000_000;
@@ -541,7 +539,7 @@ const intraday = (tf: Timeframe) => tf.unit === 'S' || tf.unit === 'm';
 
 const newSession = () => ({ day: NaN, sessionStart: 0 });
 
-// When the bar's session opened. Stored only for a closed bar, so a preview changes nothing.
+// Stored only for a closed bar, so a preview changes nothing.
 function sessionOpen(s: ReturnType<typeof newSession>, rt: Runtime) {
   const day = rt.ctx.sessionOf(rt.bar.time);
   if (day === s.day) {
@@ -666,7 +664,6 @@ export const FUNCTIONS: Record<string, Builtin> = {
     params: ['year', 'month', 'day', 'hour', 'minute', 'second'],
     variadic: true,
     required: 1,
-    // `timestamp(dateString)`, or the parts of a date on the wall clock of the zone given first or else the exchange's.
     pure: (a, rt) => {
       const xs = a.filter((v) => typeof v === 'number') as number[];
       if (xs.length === 0 && typeof a[0] === 'string') {
@@ -725,8 +722,6 @@ for (const [ns, table] of [
 const constant = (value: unknown): BuiltinValue => ({ value });
 const series = (get: (rt: Runtime) => unknown): BuiltinValue => ({ get });
 
-// US stocks trade pre-market, regular and after-hours sessions, in minutes after midnight in New York; the other
-// markets tickr charts trade around the clock. Bars of a day or longer each hold a whole session.
 const PRE_MARKET = 4 * 60;
 const OPEN = 9 * 60 + 30;
 const CLOSE = 16 * 60;
@@ -752,7 +747,6 @@ const charted = (rt: Runtime, t: number) =>
 const previousBar = (rt: Runtime) =>
   Number.isNaN(rt.previousTime) ? rt.bar.time - rt.ctx.intervalMs : rt.previousTime;
 
-// Whether the bar opens a session that `within` bounds: the bar before it fell outside, or on another trading day.
 function opens(rt: Runtime, within: (rt: Runtime, t: number) => boolean) {
   const t = rt.bar.time;
   const before = previousBar(rt);

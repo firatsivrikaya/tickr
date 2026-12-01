@@ -188,7 +188,6 @@ class Parser {
     return { kind: 'expr', pos, expr };
   }
 
-  // `import Author/Name/1 as alias`; the alias defaults to the library's name.
   private importLibrary(): Stmt {
     const pos = this.next().pos;
     const path = [this.ident()];
@@ -208,7 +207,6 @@ class Parser {
     return { kind: 'import', pos, library: path[1], alias };
   }
 
-  // `type Name` or `enum Name`, then an indented line per field (`float price = 0`) or member (`up = "Up"`).
   private typeDef(kind: 'type' | 'enum'): Stmt {
     const pos = this.next().pos;
     const name = this.ident();
@@ -245,8 +243,6 @@ class Parser {
     return kind === 'type' ? { kind: 'type', pos, name, fields } : { kind: 'enum', pos, name, members: fields };
   }
 
-  // How many tokens from k on spell a type: `float`, `chart.point`, `array<float>`, `float[]` or a user-defined type;
-  // 0 when none does.
   private typeLength(k: number) {
     if (this.peek(k).kind !== 'ident') {
       return 0;
@@ -276,7 +272,6 @@ class Parser {
     return n;
   }
 
-  // A type in front of a name, consumed and returned (`array` for `float[]`, the base name for generics).
   private skipType(): string | undefined {
     while (this.t.kind === 'ident' && QUALIFIERS.has(this.t.text) && this.peek(1).kind === 'ident') {
       this.next();
@@ -449,7 +444,6 @@ class Parser {
         const iterable = this.expression();
         return { kind: 'forin', pos, index, item, iterable, body: this.block() };
       }
-      // A typed loop variable, `for int i = 0 to 9` or `for chart.point p in points`; the type changes nothing.
       this.skipType();
       const name = this.ident();
       if (this.is('in')) {

@@ -10,8 +10,6 @@ const MAX_RETRY_MS = 5 * 60_000;
 
 const same = (a: Trade | null | undefined, b: Trade | null | undefined) => JSON.stringify(a) === JSON.stringify(b);
 
-// The portfolio's trades: the server's copy with this device's unsent changes on top. A change made while the server
-// can't be reached waits here. Without a server at all, as on a static deploy, the browser's copy is the only one.
 export class TradeBook {
   trades: Trade[] = loadTrades();
   private outbox: Record<string, Trade | null> = read(KEYS.tradesOutbox) ?? {};
@@ -112,8 +110,7 @@ export class TradeBook {
     }
   }
 
-  // A device new to this store may hold trades only it knows. Holdings from before trades had dates are a starting
-  // point, so they fill only an empty store.
+  // Holdings from before trades had dates are only a starting point, so they fill only an empty store.
   private fill(copy: TradeCopy) {
     const held = new Set(copy.trades.map((t) => t.id));
     const seen = read<number>(KEYS.tradesVersion);

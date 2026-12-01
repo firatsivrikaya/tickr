@@ -43,7 +43,6 @@ export type AssignOp = ':=' | '+=' | '-=' | '*=' | '/=' | '%=';
 export interface Param {
   name: string;
   fallback: Expr | null;
-  // The declared type, when the parameter has one: `float`, `array`, or a user-defined type's name.
   type?: string;
 }
 

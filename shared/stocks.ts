@@ -18,13 +18,11 @@ export interface WireQuote {
   s: string;
   p: number;
   pc: number;
-  // Close of the latest regular session and the time of the latest trade, so clients can tell an extended-hours
-  // price from the regular one.
+  // Latest regular close and latest trade time, to tell an extended-hours price from the regular one.
   rc?: number;
   t?: number;
-  // Set when the latest trade was pre-market, after hours or overnight (8 pm to 4 am New York time).
   x?: 'pre' | 'post' | 'overnight';
-  // Set when the price comes from the full market 15 minutes late rather than IEX live.
+  // Set when the price is the full market 15 minutes late rather than IEX live.
   dl?: 1;
 }
 
@@ -55,7 +53,6 @@ export interface WireScreenerRow {
 }
 
 export interface WireScreener {
-  // Time of the newest trade in the data; far behind the clock means the market is closed.
   asOf: number;
   delayedMinutes: number;
   rows: WireScreenerRow[];

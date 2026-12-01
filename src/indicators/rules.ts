@@ -24,7 +24,6 @@ export interface ScreenRule {
 
 export interface RuleResult {
   pass: boolean;
-  // The indicator output the rule looks at, for showing and sorting by.
   value: number;
 }
 
@@ -45,7 +44,6 @@ export function ruleFor(id: string, params: Partial<Params>, left: Operand, op: 
   return { id, params: { ...defaultParams(def), ...params } as Params, left, op, right };
 }
 
-// Built-ins with plain per-bar outputs: no volume profiles, futures data, community scripts or marker-only indicators.
 export const ruleIndicators = (): IndicatorDef[] => INDICATORS.filter((d) => !d.profile && !fromOutside(d) && !d.author && plotsOf(d, defaultParams(d)).length > 0);
 
 export const plotsOf = (def: IndicatorDef, params: Params) =>
@@ -177,8 +175,6 @@ export function barsFor(rules: ScreenRule[]) {
 
 export const ruleContext = (intervalMs: number): ComputeContext => ({ intervalMs, sessionOf: (t) => Math.floor(t / DAY) });
 
-// Each indicator's outputs on the last two bars, the one still forming included like the screener's prices; rules
-// sharing an indicator and settings compute it once.
 export function lastOutputs(rules: ScreenRule[], candles: Candle[], ctx: ComputeContext) {
   const out = new Map<string, { prev: number[]; cur: number[] } | null>();
   const last = candles.length - 1;

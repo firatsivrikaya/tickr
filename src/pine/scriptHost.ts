@@ -5,7 +5,7 @@ import { mergeIntrabar } from '../indicators/intrabars';
 import { StudyRunner } from '../indicators/runner';
 import { compile } from './index';
 
-// What crosses between the chart and the script worker. Bars travel as flat arrays of six numbers each.
+// Bars travel as flat arrays of six numbers each.
 export type HostRequest =
   | {
       type: 'create';
@@ -21,20 +21,17 @@ export type HostRequest =
   | { type: 'begin'; key: number; bars: Float64Array }
   | { type: 'commit'; key: number; bar: number[] }
   | { type: 'tip'; key: number; bar: number[] }
-  // Bars of a shorter timeframe the script requests: all of them, then each live one as it changes or starts.
   | { type: 'intrabars'; key: number; timeframe: string; bars: Float64Array }
   | { type: 'intrabar'; key: number; timeframe: string; bar: number[] }
   | { type: 'dispose'; key: number };
 
 export interface StudyOutput {
   key: number;
-  // Every bar's values from `from` on; `full` replaces what the chart had.
   full: boolean;
   from: number;
   length: number;
   values: number[][];
   colors: ((string | undefined)[] | undefined)[];
-  // Closed-bar markers added since the last message (all of them when `full`).
   markers: Marker[];
   tipMarkers: Marker[];
   rays: Ray[];
@@ -71,10 +68,8 @@ interface Hosted {
   reportedAt: number;
 }
 
-// Runs scripts for the chart, one StudyRunner each, in whatever thread it lives in.
 export class ScriptHost {
   private readonly studies = new Map<number, Hosted>();
-  // Recent sources, so a chart setting the same script up again for another symbol or interval doesn't parse it again.
   private readonly sources = new Map<string, ReturnType<typeof compile>>();
 
   private compiled(source: string) {

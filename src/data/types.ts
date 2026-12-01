@@ -16,7 +16,6 @@ export interface Candle {
   buyVolume?: number;
 }
 
-// The bought volume of two bars together, known only when both are.
 export const addBuyVolume = (a: number | undefined, b: number | undefined) => (a === undefined || b === undefined ? undefined : a + b);
 
 export interface Ticker {
@@ -24,11 +23,9 @@ export interface Ticker {
   price: number;
   change: number;
   changePct: number;
-  // Markets with sessions: the latest regular-session close and when the latest trade happened.
   regularClose?: number;
   time?: number;
   extended?: 'pre' | 'post' | 'overnight';
-  // The price is 15 minutes old: the full market's, where the live feed had no trade.
   delayed?: boolean;
 }
 
@@ -46,7 +43,6 @@ export interface TradingSession {
   postClose: number;
 }
 
-// 'busy': a background request the source declined so it could keep its limits for charts being opened.
 export type FeedErrorKind = 'not-found' | 'network' | 'unavailable' | 'busy';
 
 export class FeedError extends Error {
@@ -68,19 +64,13 @@ export const feedErrorKind = (err: unknown): FeedErrorKind =>
 export interface CandleRequest {
   endTime?: number;
   limit?: number;
-  // Only regular trading hours, for markets that have them; intraday bars then start at each session's open.
   regularHours?: boolean;
-  // A prefetch nobody is waiting for yet, which a rate-limited source may decline.
   background?: boolean;
-  // One of many requested at once, which a source may answer together.
   batch?: boolean;
-  // Aborted once nobody wants the bars any more, such as a chart switched to another symbol: a source stops what it
-  // hasn't fetched yet.
   signal?: AbortSignal;
 }
 
-// Futures-market figures for a symbol whose market has a perpetual: the funding rate in % per settlement, open
-// interest in the base asset, and the ratio of long to short accounts.
+// The funding rate is in % per settlement, open interest in the base asset.
 export type DerivativeKind = 'funding' | 'openInterest' | 'longShort';
 
 export interface DerivativePoint {
@@ -88,7 +78,6 @@ export interface DerivativePoint {
   value: number;
 }
 
-// A company's figures as its filings stood from `time` on: trailing twelve months, and the latest shares and equity.
 export interface FundamentalPoint {
   time: number;
   revenue: number | null;
@@ -98,7 +87,6 @@ export interface FundamentalPoint {
   equity: number | null;
 }
 
-// Where a symbol's bars change to another source, whose prices can differ. Described on hover or tap, as a marker is.
 export interface SourceChange {
   time: number;
   lines: string[];
@@ -110,7 +98,6 @@ export interface Split {
   ratio: number;
 }
 
-// Earnings, dividends and splits, marked along the bottom of a chart; `lines` describe it on hover.
 export interface MarketEvent {
   time: number;
   kind: 'earnings' | 'dividend' | 'split';
@@ -127,7 +114,6 @@ export interface NewsStory {
   symbols: string[];
 }
 
-// Volume traded at each price in each bar, split by the side that took liquidity. Updated in place as trades arrive.
 export interface Footprint {
   // Prices are grouped into levels of this size: level i holds trades at prices nearest i * step.
   step: number;
@@ -148,14 +134,13 @@ export interface Liquidation {
   long: boolean;
 }
 
-// An order book in sync with the exchange: size resting at each price, and when it was read.
 export interface OrderBook {
   bids: Map<number, number>;
   asks: Map<number, number>;
   time: number;
 }
 
-// A perpetual's funding rate as it stands now, a fraction per settlement, and when the next settlement is.
+// The rate is a fraction per settlement.
 export interface Funding {
   rate: number;
   next: number;
@@ -164,7 +149,6 @@ export interface Funding {
 export interface DataFeed {
   fetchCandles(symbol: string, interval: Interval, opts?: CandleRequest): Promise<Candle[]>;
   supportsInterval?(symbol: string, interval: Interval): boolean;
-  // Trading days overlapping [from, to], or null for a market that never closes.
   sessions?(symbol: string, from: number, to: number): Promise<TradingSession[] | null>;
   exchangeZone?(symbol: string): ExchangeZone;
   sourceChange?(symbol: string): Promise<SourceChange | null>;
@@ -178,18 +162,13 @@ export interface DataFeed {
   ): () => void;
   subscribeTickers(symbols: string[], onTick: (t: Ticker) => void): () => void;
   searchSymbols(query: string): Promise<SymbolInfo[]>;
-  // Where a symbol's prices come from while its usual source is unreachable ("via OKX"), or null.
   sourceNote?(symbol: string): string | null;
   onSourceChange?(listener: () => void): () => void;
 }
 
-// What a market's own source has beyond candles and prices. CompositeFeed asks the source directly, so feeds that wrap
-// one (resampling, deferred) don't pass these along.
+// CompositeFeed asks a market's own source directly, so wrapping feeds (resampling, deferred) don't pass these on.
 export interface MarketExtras {
-  // Every symbol in a market, kept up to date for the screener; null when the source has no screener for it.
   screen?(market: ScreenerMarket, onRows: ScreenerListener, onState?: (s: ConnectionState) => void): (() => void) | null;
-  // Trades summed into a footprint per bar, from about `since` (as far back as the source allows) and then live; null
-  // when the source has no trades for the symbol.
   footprint?(
     symbol: string,
     interval: Interval,
@@ -197,25 +176,15 @@ export interface MarketExtras {
     onChange: (f: Footprint) => void,
     onState?: (s: ConnectionState) => void,
   ): (() => void) | null;
-  // Liquidations as they happen, from now on; null when the symbol has none to report.
   liquidations?(symbol: string, onLiquidation: (l: Liquidation) => void): (() => void) | null;
-  // The live order book, handed out about once a second; null where the source has none.
   orderBook?(symbol: string, onBook: (book: OrderBook) => void): (() => void) | null;
-  // The live funding rate of a perpetual; null for anything else.
   funding?(symbol: string, onFunding: (f: Funding) => void): (() => void) | null;
-  // The latest news about a symbol, newest first.
   fetchNews?(symbol: string): Promise<NewsStory[]>;
-  // The company events a symbol has had, oldest first; empty for markets without them.
   fetchEvents?(symbol: string): Promise<MarketEvent[]>;
-  // By symbol, for those that could be looked up.
   fetchSplits?(symbols: string[]): Promise<Record<string, Split[]>>;
-  // Base assets that are stocks in token form, for telling them from coins.
   stockTokens?(): Promise<string[]>;
-  // By symbol, for the companies that file figures; funds and other markets are left out.
   fetchFundamentalSummaries?(symbols: string[]): Promise<Record<string, FundamentalSummary>>;
-  // A company's filings, oldest first; empty for anything that files none.
   fetchFundamentals?(symbol: string): Promise<FundamentalPoint[]>;
-  // Points in [from, to], oldest first; empty when the symbol has no such data.
   fetchDerivatives?(
     symbol: string,
     kind: DerivativeKind,
@@ -225,5 +194,4 @@ export interface MarketExtras {
   ): Promise<DerivativePoint[]>;
 }
 
-// The app's feed: every market, with each extra answered (null or empty where a market has none).
 export type AppFeed = DataFeed & Required<MarketExtras>;

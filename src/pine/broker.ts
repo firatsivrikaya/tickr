@@ -44,16 +44,12 @@ export interface Exit {
   loss: number;
   limit: number;
   stop: number;
-  // A trailing stop: armed once price reaches trailPrice (or, without one, moves trailPoints ticks in the trade's
-  // favour), it then follows the best price reached, trailOffset ticks behind.
   trailPrice: number;
   trailPoints: number;
   trailOffset: number;
   comment: string;
 }
 
-// strategy.risk.*, as the latest call of each sets it. A loss is in cash, or in percent of the equity it is measured
-// from: the highest so far for the drawdown, the day's opening equity for the day's loss.
 export interface RiskRules {
   allowEntryIn: -1 | 0 | 1;
   maxPositionSize: number;
@@ -69,14 +65,11 @@ export interface Fill {
   text: string;
 }
 
-// The price path through a bar, as TradingView assumes without intrabar data: from the open to the nearer extreme,
-// then to the other one, then to the close.
+// As TradingView assumes without intrabar data: open to the nearer extreme, then the other, then the close.
 function path(b: Candle) {
   return b.high - b.open <= b.open - b.low ? [b.open, b.high, b.low, b.close] : [b.open, b.low, b.high, b.close];
 }
 
-// How far along the path price first reaches `level`, going up or down, and the price it fills at: the open when the
-// bar opens beyond the level, the level itself otherwise.
 function reach(p: number[], level: number, up: boolean): [number, number] | null {
   if (!Number.isFinite(level)) {
     return null;
@@ -96,9 +89,7 @@ function reach(p: number[], level: number, up: boolean): [number, number] | null
   return null;
 }
 
-// Pine's broker emulator: orders placed when a bar closes fill on the next bar (market orders at its open, limit
-// and stop orders and exits where its range reaches them), or at that close with process_orders_on_close. Only
-// closed bars reach it, so a preview of the forming bar never trades.
+// Only closed bars reach the broker, so a preview of the forming bar never trades.
 export class Broker {
   readonly config: StrategyConfig;
   private pending: Order[] = [];
@@ -124,7 +115,6 @@ export class Broker {
     maxIntradayFilledOrders: Infinity,
     maxConsLossDays: Infinity,
   };
-  // Once a risk rule is broken, no orders go in for the rest of the day, or for good.
   private halted: 'day' | 'all' | null = null;
   private day = NaN;
   private dayEquity = NaN;
@@ -276,13 +266,11 @@ export class Broker {
     }
   }
 
-  // Limit and stop entries and the exits of open trades, in the order the bar's path reaches them.
   private priceFills(b: Candle) {
     const p = path(b);
     type Event = { at: number; price: number; run: (price: number) => void };
     const events: Event[] = [];
     for (const o of this.pending) {
-      // A buy limit fills once price falls to it and a buy stop once price rises to it; sells the other way round.
       const level = Number.isFinite(o.stop) ? o.stop : o.limit;
       const up = Number.isFinite(o.stop) ? o.direction === 1 : o.direction === -1;
       const hit = reach(p, level, up);
@@ -350,7 +338,6 @@ export class Broker {
     }
   }
 
-  // Where along the bar's path the trailing stop is hit, if it is. Its armed state and best price carry over bars.
   private trail(trade: StrategyTrade, x: Exit, p: number[]): [number, number] | null {
     if (!Number.isFinite(x.trailOffset) || !(Number.isFinite(x.trailPoints) || Number.isFinite(x.trailPrice))) {
       return null;
@@ -419,7 +406,6 @@ export class Broker {
     }
     const opposite = this.open.filter((t) => t.direction !== o.direction);
     if (o.raw) {
-      // Net against the opposite side first, oldest trades first, then open what is left.
       let left = qty;
       for (const t of opposite) {
         if (left <= 0) {

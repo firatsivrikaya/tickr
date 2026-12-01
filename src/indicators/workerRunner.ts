@@ -12,9 +12,7 @@ export interface ScriptChannel {
 
 let shared: ScriptChannel | null = null;
 
-// A few workers shared by every script on every chart, each started when a script is first given to it. Scripts are
-// dealt out in turn, so a chart's scripts run side by side instead of queueing behind each other in one, and a script
-// always goes to the same one, where it is already compiled and V8 has already optimised it.
+// A script always goes to the same worker, where it is already compiled and V8 has already optimised it.
 function workerChannel(): ScriptChannel {
   if (shared) {
     return shared;
@@ -59,9 +57,7 @@ export const workersAvailable = () => typeof Worker !== 'undefined';
 
 const pack = (c: Candle) => [c.time, c.open, c.high, c.low, c.close, c.volume];
 
-// Runs a Pine script in the worker, so even a script that takes tens of milliseconds a tick never holds up panning,
-// zooming or the next price. The chart reads it like a StudyRunner; its values arrive a moment later and `onUpdate`
-// asks for a repaint. While the worker is busy with one tip, only the newest waits behind it.
+// While the worker is busy with one tip, only the newest waits behind it.
 export class WorkerRunner {
   readonly series: RunnerSeries[];
   markers: Marker[] = [];
@@ -134,7 +130,6 @@ export class WorkerRunner {
     return this.ready ? 0 : this.shift;
   }
 
-  // The script sees these bars only after the next begin().
   setIntrabars(timeframe: string, bars: readonly Candle[]) {
     this.given.add(timeframe);
     const packed = new Float64Array(bars.length * 6);
@@ -150,7 +145,6 @@ export class WorkerRunner {
     return this.shownStrategy;
   }
 
-  // Starts over on `candles`. What was shown stays, moved along, when the only change is `prepended` older bars.
   begin(candles: Candle[], prepended = 0) {
     this.ready = false;
     this.tipBusy = false;

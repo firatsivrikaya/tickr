@@ -7,7 +7,6 @@ export type PatternGroup = 'doji' | 'engulfing' | 'harami' | 'hammer' | 'inverte
 
 export interface PatternHit {
   name: string;
-  // 1 bullish, -1 bearish, 0 neither (a doji).
   side: 1 | -1 | 0;
 }
 
@@ -19,7 +18,6 @@ const lower = (c: Candle) => bottom(c) - c.low;
 const span = (c: Candle) => c.high - c.low;
 const color = (c: Candle) => (c.close >= c.open ? 1 : -1);
 
-// The candles each pattern needs before its own bars, as TA-Lib's lookbacks count them.
 const AVERAGED = 10;
 const HISTORY = AVERAGED + 3;
 
@@ -35,7 +33,6 @@ export class CandlePatterns {
   step(c: Candle, commit: boolean): PatternHit[] {
     const i = this.count;
     const at = (k: number) => (k === 0 ? c : this.bars[this.bars.length - k]);
-    // TA-Lib's candle averages: the `period` candles before candle k, times `factor`; a period of 0 means candle k itself.
     const avg = (range: (c: Candle) => number, period: number, factor: number, k: number) => {
       if (period === 0) {
         return factor * range(at(k));

@@ -4,7 +4,6 @@ const WEEKDAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
 const CHEVRON = (d: string) => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}"/></svg>`;
 
 const pad = (n: number) => String(n).padStart(2, '0');
-// Dates as "YYYY-MM-DD" in local time, as <input type="date"> holds them.
 export const isoDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const parse = (s: string) => {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);

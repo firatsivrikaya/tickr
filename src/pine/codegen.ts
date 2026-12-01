@@ -2,8 +2,6 @@ import type { Frame } from './runtime.ts';
 
 export type Fn = (f: Frame) => unknown;
 
-// `enabled` is off only in tests, which check the generated code against the closures it is written from; `strict`
-// makes them fail on code the vetting rejects instead of quietly running the closures.
 export const codegen = { enabled: true, strict: false };
 
 // Writes the JavaScript a closure stands for into the function being generated. It may add statements with
@@ -21,7 +19,6 @@ export class Gen {
   private lines: string[] = [];
   private temps = 0;
   private labels = 0;
-  // Names an emitter binds while it writes its children, such as a method's receiver.
   readonly bound = new Map<Fn, string>();
 
   constructor(emitters: Map<Fn, Emitter>, helpers: Record<string, unknown>) {
@@ -68,7 +65,6 @@ export class Gen {
     return t;
   }
 
-  // Statements and a value written apart, for code that runs only on some path: a branch, a loop body.
   block(fn: Fn): { code: string; value: string } {
     const outer = this.lines;
     this.lines = [];
@@ -110,8 +106,6 @@ export class Gen {
     return this.assemble(chunks, kept, true);
   }
 
-  // The same script builds the same code each time a chart sets it up, so what it compiles to is kept and only handed
-  // this build's values.
   private assemble(units: string[], kept: boolean[], steps: boolean): Fn | null {
     const helpers = Object.keys(this.helpers);
     const key = [steps, helpers, this.env.length, kept.map(Number).join(''), ...units].join('\0');
@@ -134,7 +128,6 @@ export class Gen {
     return built(this.helpers, this.env);
   }
 
-  // The function that makes `run` from the helpers and values, or the first word the vetting refused.
   private compile(units: string[], kept: boolean[], steps: boolean, helpers: string[]): Factory | string {
     const local = localize(units, (slot) => kept[slot] !== false, steps);
     const chunks = steps ? local : [];
@@ -161,7 +154,6 @@ const BUILT = new Map<string, Factory | string>();
 const BUILT_MAX = 64;
 
 const SLOT = /\bV\[(\d+)\]/g;
-// A line handing the frame to a closure, which may read or write any slot in it.
 const OPAQUE = /\(f[,)]/;
 
 // Each slot that only one of these functions names, and that isn't kept, becomes a local of that function. A slot is
@@ -195,12 +187,10 @@ function localize(units: string[], kept: (slot: number) => boolean, atEnd: boole
   });
 }
 
-// Characters of generated code per function of a script's top level.
 const CHUNK_SIZE = 8_000;
 
 const LITERAL = /^(-?\d+(\.\d+)?(e[+-]?\d+)?|NaN|true|false|"\w*")$/;
 
-// Literals, constants and the temporaries generated code holds values in never change once written.
 const isLiteral = (expr: string) => LITERAL.test(expr) || /^(E|t)\d+$/.test(expr);
 
 export function literal(v: unknown): string | null {
@@ -229,7 +219,6 @@ const WORDS = new Set(
   ).split(' '),
 );
 
-// A name the generator makes up: t, v, E, L or c and a number.
 function generated(code: string, from: number, to: number) {
   const c = code.charCodeAt(from);
   if ((c !== 116 && c !== 118 && c !== 69 && c !== 76 && c !== 99) || to - from < 2) {
@@ -246,8 +235,6 @@ function generated(code: string, from: number, to: number) {
 
 const isWordChar = (c: number) => (c >= 97 && c <= 122) || (c >= 65 && c <= 90) || (c >= 48 && c <= 57) || c === 95;
 
-// The first word or string the emitters don't write, if any. A run of word characters starting with a digit is a
-// number, or a syntax error.
 function foreign(code: string, helpers: string[]): string | null {
   const n = code.length;
   for (let i = 0; i < n; ) {

@@ -7,7 +7,6 @@ export interface Rect {
 
 interface LayoutDef {
   label: string;
-  // CSS grid-template; areas are named a, b, c… in pane order.
   template: string;
   cells: Rect[];
 }
@@ -97,7 +96,6 @@ export type DropSlot = number | 'new';
 
 export interface DropPlan {
   layout: Layout;
-  // What goes in each grid area, in order: an existing pane's index, or 'new' for the dropped symbol.
   slots: DropSlot[];
 }
 
@@ -147,7 +145,6 @@ function readingOrder(rects: Rect[]) {
     .map((p) => p.i);
 }
 
-// Picks the layout and pane arrangement whose cells come closest to the target pane split in two along the drop edge.
 export function planDrop(layout: Layout, target: number, zone: DropZone): DropPlan | null {
   const cells = LAYOUTS[layout].cells;
   if (zone === 'center' || cells.length >= MAX_PANES || !cells[target]) {
@@ -175,7 +172,6 @@ export function planDrop(layout: Layout, target: number, zone: DropZone): DropPl
 
 const centreDistance = (a: Rect, b: Rect) => Math.hypot(a.x + a.w / 2 - (b.x + b.w / 2), a.y + a.h / 2 - (b.y + b.h / 2));
 
-// Picks the layout with one cell fewer whose cell centres sit closest to where the remaining panes were.
 export function planClose(layout: Layout, closed: number): DropPlan | null {
   const cells = LAYOUTS[layout].cells;
   if (cells.length < 2 || !cells[closed]) {

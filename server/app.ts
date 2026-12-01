@@ -41,7 +41,7 @@ export interface AppOptions {
   envFile: string;
   pushContact?: string;
   publicUrl?: string;
-  // An email SEC EDGAR can reach the operator at, which it asks every client to send.
+  // SEC EDGAR asks every client to send an email it can reach the operator at.
   secContact?: string;
 }
 
@@ -52,8 +52,6 @@ function stocksFor(config: StockConfig | null) {
   return { config, client, hub, api: createStocksApi(config, client, hub) };
 }
 
-// US line alerts, ETF-based indices included, are measured in trading time, so the alert service needs the
-// exchange calendar.
 const sessionsFrom =
   (client: AlpacaClient | null): SessionLoader =>
   (symbol, from, to) =>
@@ -159,8 +157,7 @@ export function createApp(options: AppOptions) {
       writes: writeFailures(),
     };
   });
-  // One event stream per browser tab for everything live (alerts, stocks, indices). Browsers allow only
-  // six connections per site over HTTP/1.1, so a stream per feature starved a second tab of connections.
+  // Browsers allow only six connections per site over HTTP/1.1, so everything live shares one stream per tab.
   const streamApi: Handler = async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
     if (url.pathname !== '/api/stream') {

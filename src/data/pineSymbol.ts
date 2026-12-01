@@ -2,7 +2,6 @@ import { INDICES } from './indices.ts';
 import { parseFormula, spreadId } from './spreadFormula.ts';
 import { CRYPTO_EXCHANGE, INDEX_EXCHANGE, symbolId } from './symbols.ts';
 
-// Exchanges scripts name for markets tickr charts as indices, commodities, rates, currencies or crypto market data.
 const INDEX_PREFIXES = new Set([
   'TVC', 'SP', 'SPCFD', 'CBOE', 'DJ', 'CRYPTOCAP', 'FX', 'FX_IDC', 'OANDA', 'FOREXCOM', 'PEPPERSTONE', 'CAPITALCOM',
   'ICEUS', 'ICEEUR', 'NYMEX', 'COMEX', 'CME', 'CME_MINI', 'CBOT', 'FRED', 'ECONOMICS', 'INDEX', 'BIST',
@@ -26,8 +25,6 @@ function indexOf(ticker: string, broad: boolean) {
   return info ? symbolId(INDEX_EXCHANGE, info.ticker) : null;
 }
 
-// The tickr symbol for one a Pine script names ("AMEX:SPY", "BINANCE:BTCUSDT", "TVC:US10Y", "CRYPTOCAP:BTC.D"), or
-// a formula over them ("BINANCE:BTCUSDT/BINANCE:ETHUSDT"), or null for one tickr has no data for.
 export function resolvePineSymbol(name: string): string | null {
   if (/[/*+()-]/.test(name.replace(/^-/, ''))) {
     const formula = parseFormula(name);

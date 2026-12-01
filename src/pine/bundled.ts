@@ -55,8 +55,6 @@ import volumeSupertrendAi from './bundled/volume-supertrend-ai.pine?raw';
 import wavetrendCrosses from './bundled/wavetrend-crosses.pine?raw';
 import wavetrend from './bundled/wavetrend.pine?raw';
 
-// Community scripts that ship with tickr, credited to their authors in their source. They are listed with the
-// built-in indicators and can't be edited or deleted.
 export interface BundledScript {
   id: string;
   name: string;

@@ -8,9 +8,7 @@ import type { Theme } from './theme';
 
 export { atrBox } from './renko';
 
-// Turns the feed's candles into bars built from price movement. `step(c, true, out)` advances by a closed candle and
-// appends the bars it completed; `step(c, false, out)` previews a forming candle without changing state, appending what
-// it would complete plus, where the builder has one, the bar still forming. A forming bar keeps its time and open
+// `step(c, false, out)` previews a forming candle without changing state. A forming bar keeps its time and open
 // until it completes, so live ticks update it in place.
 export interface BarBuilder {
   readonly box: number;
@@ -26,8 +24,6 @@ const bar = (time: number, open: number, close: number, high: number, low: numbe
   volume,
 });
 
-// Three-line break on closes: a line extends the trend whenever the close passes the last line, and reverses only when
-// it passes the extreme of the last `box` lines.
 export class LineBreak implements BarBuilder {
   readonly box: number;
   private lines: { open: number; close: number }[] = [];
@@ -77,9 +73,8 @@ interface Open {
   volume: number;
 }
 
-// Range bars: each bar spans exactly `box` from its low to its high before the next one starts where it closed. Only
-// OHLC is known inside a candle, so its path is assumed: open, low, high, close for a rising candle; open, high, low,
-// close for a falling one.
+// Only OHLC is known inside a candle, so its path is assumed: open, low, high, close when rising; open, high, low,
+// close when falling.
 export class RangeBars implements BarBuilder {
   readonly box: number;
   private current: Open | null = null;
@@ -127,8 +122,6 @@ export class RangeBars implements BarBuilder {
   }
 }
 
-// Kagi on closes: the line runs on in one direction and turns only after price comes back by `box` from its extreme.
-// Each run is one bar, open where it turned and close at its extreme.
 export class Kagi implements BarBuilder {
   readonly box: number;
   private dir = 0;
@@ -166,9 +159,6 @@ export class Kagi implements BarBuilder {
   }
 }
 
-// Point & Figure on closes: columns of X (rising) and O (falling) boxes of size `box`. A column turns after a move of
-// `reversal` boxes the other way; the new one starts a box from the old one's extreme. A column's bar opens and closes
-// on box boundaries, so its boxes are (close - open) / box.
 export class PointFigure implements BarBuilder {
   readonly box: number;
   readonly reversal: number;
@@ -237,9 +227,6 @@ export function builderFor(type: ChartType, box: number): BarBuilder {
   return new Renko(box);
 }
 
-// Kagi thickness: the line turns thick (yang) when it rises past the last shoulder, the high where the previous
-// rise ended, and thin (yin) when it falls past the last waist. Recomputed from `from`, so a live tick redoes only the
-// last bar or two.
 export function kagiFrom(c: Candle[], thickness: boolean[], switches: number[], from: number) {
   thickness.length = from;
   switches.length = from;

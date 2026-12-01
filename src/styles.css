@@ -854,7 +854,6 @@ body.resizing-sidebar {
   scrollbar-width: none;
 }
 
-/* Tabs past the edge fade out there, so a narrow sidebar shows that the row scrolls. */
 .side-tabs.more-right {
   mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
 }
@@ -1796,7 +1795,6 @@ body.resizing-sidebar {
 }
 
 .pf-readout {
-  /* Two fixed lines, so pointing at the chart never moves it. */
   display: flex;
   flex-direction: column;
   height: 36px;
@@ -1987,7 +1985,7 @@ body.resizing-sidebar {
   background: var(--panel);
 }
 
-/* Folded sections hide their body, whatever display its own rule gives it. */
+/* A display rule here would otherwise override [hidden]. */
 .pf-section > [hidden] {
   display: none;
 }
@@ -2688,7 +2686,6 @@ body.resizing-sidebar {
   overflow: hidden;
 }
 
-/* Figures that don't fit wrap out of sight, so only whole ones show; one alone too wide for the strip is cut short. */
 .ss-figures > span {
   min-width: 0;
   overflow: hidden;
@@ -3161,7 +3158,6 @@ body.resizing-sidebar {
   flex: none;
 }
 
-/* The perpetual suffix stays when a long pair is cut short. */
 .wl-list .sym .perp {
   flex: none;
   margin-left: -6px;
@@ -3424,7 +3420,6 @@ body.resizing-sidebar {
   grid-template-columns: minmax(0, 1fr) 72px 58px 72px;
 }
 
-/* The rule's value takes the place of volume and range, which still filter but aren't shown. */
 .sc-grid.rules .sc-cols [data-sort='range'],
 .sc-grid.rules .sc-range,
 .sc-grid.rules .sc-cols [data-sort='volumeUsd'],
@@ -4753,7 +4748,7 @@ body.resizing-sidebar {
   }
 }
 
-/* Narrow windows and phones either way up: an iPhone on its side is wider than 820 px but only ~390 px tall. */
+/* An iPhone on its side is wider than 820 px but only ~390 px tall. */
 @media (max-width: 820px), (hover: none) and (max-height: 500px) {
   .phone-only {
     display: inline-flex;
@@ -4795,7 +4790,6 @@ body.resizing-sidebar {
   #symbol-label {
     max-width: 84px;
   }
-  /* The market state shrinks to a dot and one word; a tap shows the full text. */
   .market {
     min-height: 44px;
     margin-right: 0;
@@ -4888,7 +4882,6 @@ body.resizing-sidebar {
     top: 6px;
     right: 8px;
   }
-  /* The tab strip stops short of the close button beside it, and scrolls within that. */
   .side-tabs {
     margin-right: 52px;
   }
@@ -4908,8 +4901,6 @@ body.resizing-sidebar {
   display: none;
 }
 
-/* A phone held upright: the panels are sections switched from a bar at the bottom, in reach of a thumb, instead of a
-   button in the toolbar. */
 @media (hover: none) and (max-width: 600px) {
   .tabbar {
     display: flex;
@@ -5131,8 +5122,7 @@ body.resizing-sidebar {
   font-size: 12px;
 }
 
-/* Touch has no hover, so a legend row's buttons would only appear on focus, widening the row over the chart. On touch
-   they stay hidden and tapping the row opens its menu instead. */
+/* Touch has no hover, so a legend row's buttons would only show on focus, widening the row over the chart. */
 @media (hover: none) {
   .legend .lg-row .lg-actions {
     display: none;
@@ -5145,9 +5135,6 @@ body.resizing-sidebar {
   }
 }
 
-/* On a phone the candles come first. An overlay's row shows just its name, and its values while the crosshair is out;
-   rows in an indicator's own pane keep theirs. Every row sits on a backing, so lines don't run through the text, and
-   stays clear of the price scale. */
 @media (hover: none) and (max-width: 600px), (hover: none) and (max-height: 500px) {
   .lg-stack .lg-values {
     display: none;
@@ -5158,8 +5145,7 @@ body.resizing-sidebar {
   .lg-stack {
     gap: 2px;
   }
-  /* Rows grow with the text rather than clip it: iOS sets its system font lower in the line than other browsers.
-     Only what runs past the right edge is cut. */
+  /* iOS sets its system font lower in the line than other browsers, so rows grow rather than clip. */
   .lg-row,
   .legend .lg-row:hover {
     height: auto;
@@ -5170,7 +5156,6 @@ body.resizing-sidebar {
     line-height: 1.4;
     background: color-mix(in srgb, var(--bg) 72%, transparent);
   }
-  /* The list already stops short of the price scale. */
   .legend .lg-stack .lg-row {
     max-width: 100%;
   }
@@ -5189,8 +5174,6 @@ body.resizing-sidebar {
     margin-top: 2px;
     padding: 0 8px;
   }
-  /* Folded to a count until opened, overlays and indicator panes alike, whatever a desktop chose (the setting is
-     shared); the rows show their values while the crosshair is out. */
   .legend:not(.open, .inspecting) .lg-stack,
   .legend:not(.open, .inspecting) > .lg-row {
     display: none;
@@ -5199,7 +5182,6 @@ body.resizing-sidebar {
   .legend.inspecting .lg-stack {
     display: flex;
   }
-  /* A hidden indicator has no values to read under the crosshair, so its row would only cover the chart. */
   .legend.inspecting:not(.open) .lg-row.hidden {
     display: none;
   }
@@ -5212,7 +5194,6 @@ body.resizing-sidebar {
     height: 44px;
     background: color-mix(in srgb, var(--bg) 92%, transparent);
   }
-  /* The rows of the bottom pane sit under the strip. */
   .pane:has(.legend.open) .strategy-strip {
     display: none;
   }
@@ -5260,8 +5241,6 @@ body.resizing-sidebar {
   .strategy-strip.folded .ss-figures {
     flex: 0 1 auto;
   }
-  /* Opened, a row in an indicator's pane stays there and fits it, a hidden one's 32 px strip included; rows show names
-     and buttons, their values being for the crosshair. */
   .legend.open > .lg-row {
     height: 28px;
   }
@@ -5290,8 +5269,6 @@ body.resizing-sidebar {
   }
 }
 
-/* On a phone the list of what's on the chart stays one line per indicator, so the catalog below it is in reach; an
-   indicator's settings are a tap away on its legend row. */
 @media (hover: none) and (max-width: 600px), (hover: none) and (max-height: 500px) {
   .ind-inputs {
     display: none;
@@ -5305,7 +5282,6 @@ body.resizing-sidebar {
   }
 }
 
-/* On a phone, menus are sheets along the bottom edge, where the thumb is, rather than popovers by the finger. */
 @media (hover: none) and (max-width: 600px), (hover: none) and (max-height: 500px) {
   .ctx-menu.ctx-sheet {
     top: auto;
@@ -5357,9 +5333,7 @@ body.resizing-sidebar {
   border-radius: 18px;
 }
 
-/* iPhone details. The page runs edge to edge (viewport-fit=cover) and keeps its content inside the safe area: under the
-   status bar and notch, above the home indicator. It doesn't rubber-band, and form fields are 16px, below which iOS
-   zooms the whole page while one has focus. */
+/* Form fields stay at 16px: below that iOS zooms the whole page while one has focus. */
 body {
   box-sizing: border-box;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);

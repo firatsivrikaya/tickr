@@ -3,7 +3,6 @@ import { parseSymbol } from '../src/data/symbols.ts';
 import { HttpError, sendError, sendJson, type Handler } from './http.ts';
 import { PromiseCache } from './cache.ts';
 
-// One reported value of an XBRL concept: a duration (start to end) or an instant (end only).
 export interface Fact {
   start?: string;
   end: string;
@@ -51,8 +50,6 @@ export function series(facts: Facts, names: string[], unit = 'USD', filedBy?: st
   return best;
 }
 
-// Trailing twelve months: the last annual figure, plus the year-to-date filed since, less the same stretch a year
-// before. With nothing filed since the annual report, the annual figure itself.
 export function trailing(list: Fact[]): number | null {
   const years = list.filter(isYear);
   const year = years.at(-1);
@@ -75,7 +72,6 @@ export function trailing(list: Fact[]): number | null {
   return before ? Number((year.val + ytd.val - before.val).toPrecision(12)) : year.val;
 }
 
-// Quarters as filed, with fourth quarters (rarely filed alone) worked out as the year less its first nine months.
 export function quarters(list: Fact[]): Map<string, number> {
   const out = new Map<string, number>();
   for (const f of list) {
@@ -152,7 +148,6 @@ export function extract(symbol: string, facts: { facts?: { 'us-gaap'?: Facts; de
   const eps = series(gaap, EPS, 'USD/shares');
   const instant = (names: string[]) => latest(series(gaap, names).filter((f) => !f.start));
   const assets = instant(['Assets']);
-  // Every day a figure was filed, a restated one too, from the facts as filed rather than as last restated.
   const filed = [
     ...new Set(
       [...REVENUE, ...NET_INCOME, ...EPS].flatMap((name) => Object.values(gaap[name]?.units ?? {}).flatMap((list) => list.flatMap((f) => (f.filed ? [f.filed] : [])))),
@@ -207,7 +202,6 @@ export function extract(symbol: string, facts: { facts?: { 'us-gaap'?: Facts; de
   };
 }
 
-// Releases are filed a few weeks after the quarter they report; the latest quarter ended 2 to 100 days before counts.
 function earningsOf(sub: Submissions, period: (end: string) => Period, ends: string[]): EarningsRelease[] {
   const r = sub.filings?.recent;
   if (!r?.items || !r.acceptanceDateTime) {
@@ -320,7 +314,6 @@ export class FundamentalsService {
     return this.cache.get(symbol, TTL_MS, () => this.load(symbol));
   }
 
-  // Symbols SEC has no figures for (funds file none), or that failed, are left out.
   async summaries(symbols: string[]): Promise<Record<string, FundamentalSummary>> {
     const out: Record<string, FundamentalSummary> = {};
     let next = 0;
@@ -376,7 +369,6 @@ export function createFundamentalsApi(service: FundamentalsService): Handler {
         throw new HttpError(400, 'Fundamentals are for US stocks.');
       }
       const value = await service.get(symbol);
-      // A trust with filings but no company figures, such as SPY's, has none to show either.
       if (!value || value.known.length === 0) {
         res.writeHead(204).end();
         return true;

@@ -1,7 +1,5 @@
 import type { Candle } from '../data/types';
 
-// The VWAP of typical price from an anchor bar. Sums over closed bars are kept and only extended as bars close, so a
-// live tick recomputes just the forming bar.
 export class AnchoredVwap {
   readonly start: number;
   private readonly values: number[] = [];
@@ -14,7 +12,6 @@ export class AnchoredVwap {
     this.start = start;
   }
 
-  // False when the bars it summed are no longer the chart's (history loaded in front, bricks rebuilt).
   matches(candles: Candle[], start: number) {
     return start === this.start && (this.done === 0 || candles[start + this.done - 1]?.time === this.doneTime);
   }

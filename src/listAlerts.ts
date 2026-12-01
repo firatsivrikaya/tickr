@@ -2,7 +2,6 @@ import type { ListAlert } from '../shared/listAlerts';
 
 const API = '/api/list-alerts';
 
-// Watchlist alerts live on tickr's server, which checks them; without it (a static deploy) there are none.
 export class ListAlerts {
   list: ListAlert[] = [];
   available = false;

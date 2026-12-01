@@ -6,8 +6,7 @@ const AHEAD = 40 * DAY;
 const RETRY = 60_000;
 const SETTLE_MS = 16 * 60_000;
 
-// The exchange's calendar, for telling regular trading from extended hours. A half day closes when the calendar says.
-// Until it has answered no trade counts: a daily bar then waits, which beats taking in after-hours trades.
+// Until the calendar has answered no trade counts: a daily bar then waits, which beats taking in after-hours trades.
 export class RegularSessions {
   private sessions: TradingSession[] = [];
   private until = 0;
@@ -35,7 +34,6 @@ export class RegularSessions {
     return this.sessions.some((s) => t >= s.open && t < s.close);
   }
 
-  // The next time a day's bar can change no more by itself: the regular close, then the end of after-hours trading.
   async closeAfter(t: number, now: number) {
     this.keepUp(now);
     await this.loaded;

@@ -220,7 +220,6 @@ export class AlertService {
     clearTimeout(this.expiry);
   }
 
-  // Fires what triggered during the handover, unless a tab has since handed the alert over as fired or changed.
   private release() {
     this.handover = undefined;
     for (const { alert, price, now, level } of this.held.values()) {
@@ -264,7 +263,6 @@ export class AlertService {
     void this.notify?.(fired.event);
   }
 
-  // Indicator alerts show their latest value in the browser, so it is sent every few seconds while any is active.
   private watchValues() {
     const watching = this.alerts.some((a) => a.study && a.active);
     if (watching && !this.valuesTimer) {

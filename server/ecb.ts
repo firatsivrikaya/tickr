@@ -2,21 +2,16 @@ import type { WireBar } from '../shared/stocks.ts';
 import { HttpError } from './http.ts';
 import { unzip } from './zip.ts';
 
-// The European Central Bank's daily reference rates since 1999, each currency per euro, fixed at 14:15 Frankfurt
-// time on business days. Dollar pairs are crossed through the euro.
 const HISTORY_URL = 'https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist.zip';
 const FILE = 'eurofxref-hist.csv';
-// The rates change once a business day; the series built from them share one download an hour.
 const TTL = 60 * 60_000;
 
 type Rates = Record<string, number>;
 
-// ICE's published formula for the US Dollar Index. Built from one fixing a day, it tracks ICE's own close closely
-// but isn't it.
+// ICE's published formula for the US Dollar Index.
 const DXY_WEIGHTS: Record<string, number> = { EUR: -0.576, JPY: 0.136, GBP: -0.119, CAD: 0.091, SEK: 0.042, CHF: 0.036 };
 const DXY_CONSTANT = 50.14348112;
 
-// Each pair as the market quotes it: EUR/USD and GBP/USD in dollars, the others per dollar.
 const quoted = (r: Rates, ccy: string) => (ccy === 'EUR' ? r.USD : ccy === 'GBP' ? r.USD / r.GBP : r[ccy] / r.USD);
 
 export function dxy(r: Rates) {
@@ -32,7 +27,6 @@ const SERIES: Record<string, (r: Rates) => number> = {
   USDKRW: (r) => r.KRW / r.USD,
 };
 
-// "Date,USD,JPY,…" with the newest day first; "N/A" where a currency wasn't fixed.
 export function parseRates(csv: string): { t: number; rates: Rates }[] {
   const [head, ...lines] = csv.split(/\r?\n/);
   const names = head.split(',').map((s) => s.trim());
@@ -55,7 +49,6 @@ export function parseRates(csv: string): { t: number; rates: Rates }[] {
   return out.sort((a, b) => a.t - b.t);
 }
 
-// Each day opens at the previous close, as with FRED's daily values.
 export function seriesBars(days: { t: number; rates: Rates }[], series: string): WireBar[] {
   const value = SERIES[series];
   const out: WireBar[] = [];

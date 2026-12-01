@@ -5,7 +5,6 @@ import { compile } from '../src/pine/index.ts';
 import { HttpError } from './http.ts';
 import { JsonFile } from './jsonFile.ts';
 
-// Sources of the user scripts that alerts run, keyed by hash. Only scripts some alert still uses are kept.
 export class ScriptStore {
   private readonly file: JsonFile<Record<string, string>>;
   private sources: Record<string, string>;

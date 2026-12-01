@@ -10,7 +10,6 @@ interface ToolInfo {
   section?: string;
 }
 
-// A tool's `section` starts a new section of its group's menu, as TradingView groups its tools.
 const TOOL_GROUPS: Record<ToolGroup, Partial<Record<Tool, ToolInfo>>> = {
   cursor: {
     cursor: { section: 'Cursors', label: 'Cross', key: 'Esc', icon: '<path d="M8 1.5v13M1.5 8h13" />' },
@@ -153,7 +152,6 @@ export const SHORTCUTS: Record<string, Tool> = {
   KeyL: 'long',
   KeyK: 'short',
 };
-// Phone drawing: the rail is hidden on small screens, so its essentials live in a bottom sheet.
 const DRAW_SHEET_TOOLS: [Tool, string][] = [
   ['hline', 'Horizontal line'],
   ['trend', 'Trend line'],

@@ -1,6 +1,5 @@
 import type { OrderBook } from './types.ts';
 
-// A diff depth event: updates U through u, and on futures pu, the u of the event before.
 export interface DepthEvent {
   U: number;
   u: number;
@@ -40,9 +39,7 @@ const apply = (side: Map<number, number>, levels: [string, string][]) => {
   }
 };
 
-// A pair's order book kept exact as Binance documents it: the live diff stream is buffered while a snapshot loads,
-// events the snapshot already covers are dropped, and a gap in the event ids starts over from a new snapshot. The
-// book is handed out once a second, and only while it is in sync.
+// Kept exact as Binance documents it: a gap in the event ids starts over from a new snapshot.
 export function startOrderBook(deps: BookDeps, pair: string, onBook: (book: OrderBook) => void) {
   const later = deps.setTimeout ?? ((fn, ms) => setTimeout(fn, ms));
   const cancel = deps.clearTimeout ?? ((id) => clearTimeout(id as ReturnType<typeof setTimeout>));

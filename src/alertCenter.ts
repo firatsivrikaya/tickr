@@ -55,7 +55,6 @@ export class AlertCenter {
     });
     this.lists = new ListAlerts(() => this.render());
     this.portfolio = new PortfolioAlertClient(() => this.render());
-    // Another device may have changed them.
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
         this.startServerRules();
@@ -131,7 +130,6 @@ export class AlertCenter {
     return !!(this.dialog.current?.isOpen || this.portfolioDialog.current?.isOpen);
   }
 
-  // Without the server, alerts are already in the saved settings a backup carries.
   get serverAlerts() {
     return this.sync.mode === 'server' ? this.alerts : undefined;
   }
@@ -367,7 +365,6 @@ export class AlertCenter {
     $('.al-count').textContent = count ? String(count) : '';
   }
 
-  // A portfolio-wide event names no symbol, so there is nothing to open.
   private notify(event: AlertEvent) {
     const body = event.message ?? `Price ${formatPrice(event.price, pricePrecision(event.price))}`;
     const open = event.symbol ? () => this.options.openSymbol(event.symbol) : undefined;

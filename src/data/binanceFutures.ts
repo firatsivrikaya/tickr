@@ -29,7 +29,6 @@ async function get<T>(path: string, params: Record<string, string | number>): Pr
   return (await res.json()) as T;
 }
 
-// The coarsest statistics period no longer than the chart's bars, so each bar gets its own value.
 export function statsPeriod(interval: Interval) {
   const ms = intervalMs(interval);
   return STATS_PERIODS.filter((p) => intervalMs(p) <= ms).pop() ?? STATS_PERIODS[0];
@@ -56,7 +55,6 @@ async function funding(pair: string, from: number, to: number, now: number): Pro
     }
     start = rows[rows.length - 1].fundingTime + 1;
   }
-  // The rate the next settlement will charge, as it stands now, for the bar that is still forming.
   if (to >= now - HOUR) {
     const next = await get<{ lastFundingRate: string; time: number }>('/fapi/v1/premiumIndex', { symbol: pair });
     const settled = out[out.length - 1]?.time ?? 0;

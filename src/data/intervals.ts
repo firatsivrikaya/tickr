@@ -42,8 +42,7 @@ const canonical = (count: number, unit: Unit): Interval => {
   return `${count}${unit}`;
 };
 
-// Accepts what a trader types: "5" (minutes), "90s", "4h", "1D", "D", "2w", "3M", "45 min". Lowercase "m" is
-// minutes and uppercase "M" is months, as on most charting platforms.
+// Lowercase "m" is minutes and uppercase "M" is months, as on most charting platforms.
 export function parseInterval(text: string): Interval | null {
   const match = /^\s*(\d*)\s*([a-z]*)\s*$/i.exec(text);
   if (!match) {
@@ -63,7 +62,6 @@ export function parseInterval(text: string): Interval | null {
 
 export const isInterval = (value: unknown): value is Interval => typeof value === 'string' && parseInterval(value) === value;
 
-// A Pine timeframe ("1S", "5", "60", "1D") as tickr names the interval, or null for one it doesn't have.
 export function pineInterval(tf: string): Interval | null {
   const m = /^(\d*)([SDWM]?)$/.exec(tf.trim());
   if (!m) {

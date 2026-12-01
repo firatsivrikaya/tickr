@@ -30,7 +30,6 @@ function earnings({ t, quarter: q }: EarningsRelease): MarketEvent {
   return { time: t, kind: 'earnings', lines };
 }
 
-// Dividends and splits sit on their ex-date's open, so intraday charts mark the bar where the price adjusts.
 export function marketEvents(f: Pick<Fundamentals, 'earnings'> | null, actions: WireActions | null): MarketEvent[] {
   const out: MarketEvent[] = (f?.earnings ?? []).map(earnings);
   for (const d of actions?.dividends ?? []) {

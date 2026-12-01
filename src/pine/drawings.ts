@@ -50,8 +50,7 @@ const fail = (message: string): never => {
 };
 
 const color = (v: unknown) => (typeof v === 'string' && v[0] === '#' ? v : null);
-// A reader of Pine constants such as "text.align_center", giving "center", or null when the value isn't one of
-// `allowed`. Lookups are cached, as setters read the same few values on every bar.
+// Lookups are cached, as setters read the same few values on every bar.
 function constants<T extends string>(prefix: string, allowed: readonly T[]) {
   const known = new Map<string, T | null>();
   return (v: unknown): T | null => {
@@ -131,8 +130,7 @@ function remove(rt: Runtime, kind: Kind, v: unknown) {
   return NA;
 }
 
-// A setter `name(id, value…)` writing the given fields of the shape. Scripts call setters thousands of times a bar,
-// so the values go through one reused array; no setter keeps it.
+// Scripts call setters thousands of times a bar, so the values go through one reused array; no setter keeps it.
 function setter<K extends Kind>(kind: K, params: string[], write: (s: Shape[K], a: unknown[]) => void): Builtin {
   const values = new Array<unknown>(params.length);
   return fn(['id', ...params], (a) => {
@@ -339,7 +337,7 @@ const position = (v: unknown) => positionOf(v) ?? 'top_right';
 
 const tableOf = (v: unknown) => (isNa(v) ? null : v instanceof PineTable ? v : fail('Expected a table'));
 
-// Writes one cell, keeping what the call leaves out; `undefined` means the argument wasn't given.
+// `undefined` means the argument wasn't given.
 function writeCell(t: PineTable, column: unknown, row: unknown, change: Partial<ScriptCell>) {
   const s = t.shape;
   const c = Math.trunc(num(column));
@@ -492,7 +490,6 @@ export const CHART_POINT: Record<string, Builtin> = {
   copy: fn(['id'], (a, rt) => (isPoint(a[0]) ? point(rt, a[0].fields.time, a[0].fields.index, a[0].fields.price) : NA)),
 };
 
-// The chart.point forms, chosen by the compiler when a call's first argument is a point, with Pine's parameter names.
 const fromPoints = (name: string, params: string[], xParams: string[]): Builtin => {
   const target = { line: LINE, label: LABEL, box: BOX }[name]!.new;
   return fn(

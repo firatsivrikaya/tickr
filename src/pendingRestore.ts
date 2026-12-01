@@ -5,7 +5,7 @@ import type { PortfolioAlert } from '../shared/portfolioAlert';
 import type { Trade } from '../shared/trades';
 import { KEYS } from './keys';
 
-// What a restore leaves for the reloaded page to finish. Kept apart from the backup code, which only loads on demand.
+// Kept apart from the backup code, which only loads on demand.
 export interface PendingRestore {
   created: number;
   alerts?: Alert[];

@@ -21,7 +21,6 @@ export interface SideStats {
 }
 
 export interface MonthReturn {
-  // year * 12 + month (0–11), in the chart's time zone.
   month: number;
   pct: number;
 }
@@ -64,7 +63,6 @@ export function sideStats(trades: readonly StrategyTrade[]): SideStats {
   };
 }
 
-// Each month's change in equity from where the month before ended, the first from the initial capital.
 export function monthlyReturns(
   equity: readonly { time: number; equity: number }[],
   initial: number,
@@ -84,8 +82,7 @@ export function monthlyReturns(
   return out;
 }
 
-// As TradingView's strategy report: on monthly returns, less the risk-free rate (percent a year) spread over the
-// months, with the downside deviation taken over every month. Undefined until there are two months.
+// As TradingView's strategy report: monthly returns less the risk-free rate, downside deviation over every month.
 export function riskRatios(months: readonly MonthReturn[], riskFreeRate: number) {
   const r = months.map((m) => m.pct / 100).filter(Number.isFinite);
   if (r.length < 2) {
@@ -99,7 +96,6 @@ export function riskRatios(months: readonly MonthReturn[], riskFreeRate: number)
   return { sharpe: ratio(sd), sortino: ratio(downside) };
 }
 
-// How far equity stands below its highest point so far, in percent (0 or negative).
 export function drawdowns(equity: readonly { equity: number }[], initial: number) {
   let peak = initial;
   return equity.map(({ equity: e }) => {
@@ -110,7 +106,6 @@ export function drawdowns(equity: readonly { equity: number }[], initial: number
 
 const STEPS = [0.1, 0.2, 0.25, 0.5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100];
 
-// Closed trades' returns on their entry value, in bins of a round width with one edge at zero.
 export function distribution(trades: readonly StrategyTrade[], maxBins = 20): Bin[] {
   const returns = trades
     .filter((t) => t.profit !== undefined && t.entryPrice * t.qty > 0)

@@ -7,13 +7,11 @@ export interface SymbolInfo {
   market: Market;
   name?: string;
   alias?: string;
-  // A short qualifier for symbols that stand in for something else, such as "Perp proxy" or "ETF-based".
   note?: string;
 }
 
 export const CRYPTO_EXCHANGE = 'BINANCE';
 export const INDEX_EXCHANGE = 'INDEX';
-// Formulas over other symbols, such as SPREAD:BINANCE:BTCUSDT/BINANCE:ETHUSDT.
 export const SPREAD_EXCHANGE = 'SPREAD';
 
 export function parseSymbol(id: string) {
@@ -29,11 +27,9 @@ export function parseSymbol(id: string) {
 
 export const symbolId = (exchange: string, ticker: string) => `${exchange}:${ticker}`;
 
-// Binance USDⓈ-M perpetual futures: the pair with a ".P" suffix, as in BINANCE:BTCUSDT.P.
 const PERP_SUFFIX = '.P';
 export const isPerpetual = (ticker: string) => ticker.endsWith(PERP_SUFFIX);
 export const perpetualTicker = (pair: string) => pair + PERP_SUFFIX;
-// The exchange's own name for a crypto ticker: the pair, without the perpetual suffix.
 export const pairOf = (ticker: string) => (isPerpetual(ticker) ? ticker.slice(0, -PERP_SUFFIX.length) : ticker);
 
 export const tickerOf = (id: string) => parseSymbol(id).ticker;

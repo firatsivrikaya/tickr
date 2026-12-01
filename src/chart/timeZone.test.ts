@@ -23,7 +23,6 @@ describe('time zones', () => {
     expect(formatTimeTick(open, { ms: 30 * MIN }, NEW_YORK_ZONE)).toBe('09:30');
     expect(formatTimeTick(open, { ms: 30 * MIN }, UTC_ZONE)).toBe('13:30');
     expect(formatTimeTick(Date.UTC(2026, 6, 17, 4), { ms: 30 * MIN }, NEW_YORK_ZONE)).toBe('17 Jul');
-    // A market that opens at 09:30 has no midnight bar: its first label of the day shows the date instead.
     expect(formatTimeTick(open, { ms: 30 * MIN }, NEW_YORK_ZONE, true)).toBe('17 Jul');
     expect(formatCrosshairTime(Date.UTC(2026, 6, 17, 4), DAY, NEW_YORK_ZONE)).toBe("Fri 17 Jul '26");
   });

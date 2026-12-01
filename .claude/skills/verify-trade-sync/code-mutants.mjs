@@ -1,6 +1,4 @@
 #!/usr/bin/env node
-// Makes each Mutant of TradeSync.tla as an edit to a throwaway copy of the code, and checks replay.vtest.ts fails on it.
-// The repo itself isn't touched. Usage: code-mutants.mjs
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';

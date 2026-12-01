@@ -444,8 +444,6 @@ export class Watchlist {
     return target.listId !== this.dragging?.from && (e.ctrlKey || e.altKey || e.metaKey);
   }
 
-  // A row takes the symbol at its position; a section header or empty space appends to that list. Positions only
-  // apply while the lists aren't sorted by a column.
   private dropTarget(e: DragEvent): DropTarget | null {
     if (!this.dragging) {
       return null;
@@ -560,7 +558,6 @@ export class Watchlist {
     this.changed();
   }
 
-  // `symbol` starts the new list; with `from`, it moves out of that list.
   private async newList(symbol?: string, from: WatchlistData | null = null) {
     const name = await this.opts.prompt(symbol ? `New watchlist with ${parseSymbol(symbol).ticker}` : 'New watchlist', '');
     if (!name) {
@@ -854,7 +851,6 @@ export class Watchlist {
     void this.loadSummaries();
   }
 
-  // Once a session for each listed stock; the last answer shows meanwhile.
   private async loadSummaries() {
     if (!this.showFundamentals || !this.feed.fetchFundamentalSummaries) {
       return;

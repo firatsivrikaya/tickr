@@ -1,5 +1,4 @@
-// Paper trading: a practice account that fills orders against live prices. Pure, so the server runs it and tests
-// check it; the browser only shows it.
+// Paper trading stays pure, so the server runs it and tests check it; the browser only shows it.
 
 export type Side = 'buy' | 'sell';
 export type OrderType = 'market' | 'limit' | 'stop' | 'trailing';
@@ -10,15 +9,10 @@ export interface PaperOrder {
   side: Side;
   type: OrderType;
   qty: number;
-  // The limit price, or the stop's trigger price: for a trailing stop, where it has trailed to so far.
   price?: number;
-  // A trailing stop's distance behind the best price since it was placed.
   trail?: number;
-  // A bracket: after the order fills, a take-profit limit and a stop-loss go in on the other side, each cancelling the
-  // other when it fills.
   takeProfit?: number;
   stopLoss?: number;
-  // An exit that may only shrink a position, never open or flip one; cancelled once the position is gone.
   reduceOnly?: boolean;
   oco?: string;
   created: number;
@@ -26,7 +20,6 @@ export interface PaperOrder {
 
 export interface PaperPosition {
   symbol: string;
-  // Positive long, negative short.
   qty: number;
   avgPrice: number;
 }
@@ -81,7 +74,6 @@ export const positionOf = (acct: PaperAccount, symbol: string) => acct.positions
 const sign = (side: Side) => (side === 'buy' ? 1 : -1);
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
-// Cash plus what open positions are worth at `prices`; a position without a price counts at its average.
 export function equity(acct: PaperAccount, prices: (symbol: string) => number | undefined) {
   let total = acct.cash;
   for (const p of acct.positions) {
@@ -148,7 +140,6 @@ function addedExposure(acct: PaperAccount, o: { symbol: string; side: Side; qty:
   return Math.max(0, Math.abs(after) - Math.abs(held)) * price;
 }
 
-// What the resting orders would add once filled, each on top of the ones before it. Orders that only reduce don't.
 function reserved(acct: PaperAccount, prices: (symbol: string) => number | undefined) {
   const held = new Map(acct.positions.map((p) => [p.symbol, p.qty]));
   let total = 0;
@@ -172,7 +163,6 @@ function headroom(acct: PaperAccount, prices: (symbol: string) => number | undef
   return equity(acct, prices) - gross;
 }
 
-// Without leverage: everything held, plus what waiting orders and the new one add, may be worth at most the equity.
 export function buyingPower(acct: PaperAccount, prices: (symbol: string) => number | undefined) {
   return Math.max(0, headroom(acct, prices));
 }
@@ -213,7 +203,6 @@ export function placeOrder(
   return order;
 }
 
-// Moves a resting order to `price`. An entry's bracket must still sit on the right sides of its new price.
 export function modifyOrder(acct: PaperAccount, id: string, price: number, prices: (symbol: string) => number | undefined) {
   const o = acct.orders.find((x) => x.id === id);
   if (!o) {
@@ -248,8 +237,6 @@ export function cancelOrder(acct: PaperAccount, id: string) {
   }
 }
 
-// The price `o` fills at when the market trades at `price`, or null while it waits. A limit fills at its price or
-// better; a stop, trailing or not, becomes a market order once touched and fills at the market.
 function fillPrice(o: PaperOrder, price: number): number | null {
   if (o.type === 'market') {
     return price;
@@ -308,8 +295,6 @@ function tidyExits(acct: PaperAccount, symbol: string) {
   });
 }
 
-// Fills every order on `symbol` that `price` reaches, then moves trailing stops it didn't fill up behind it (down,
-// for a buy). `newId` names fills and bracket exits. Returns the fills made, and whether a trailing stop moved.
 export function onPrice(acct: PaperAccount, symbol: string, price: number, now: number, newId: () => string) {
   const fills: PaperFill[] = [];
   let moved = false;

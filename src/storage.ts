@@ -11,7 +11,6 @@ export function onStale(listener: (key: string) => void) {
   stale = listener;
 }
 
-// The browser's storage can be missing, full or blocked; reads then find nothing and writes are dropped, with a warning.
 export function read<T>(key: string): T | null {
   try {
     const raw = localStorage.getItem(key);
@@ -22,7 +21,6 @@ export function read<T>(key: string): T | null {
   }
 }
 
-// Another tab's change and this tab's both carry over, field by field, as two devices' do.
 function withOtherTabs(key: string, text: string) {
   if (!isHeldByTabs(key) || !seen.has(key)) {
     return text;
@@ -49,7 +47,6 @@ export function onWrite(listener: (key: string) => void) {
 let failed: () => void = () => {};
 const failing = new Set<string>();
 
-// Called when a setting can't be saved, once until it next saves: what's on screen won't survive a reload.
 export function onWriteFailed(listener: () => void) {
   failed = listener;
 }

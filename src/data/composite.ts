@@ -91,7 +91,6 @@ export class CompositeFeed implements AppFeed {
     return this.extras[market === 'perps' ? 'crypto' : market]?.screen?.(market, onRows, onState) ?? null;
   }
 
-  // One news source covers every market it can, whichever feed the symbol's prices come from.
   fetchNews(symbol: string) {
     return this.extras.us?.fetchNews?.(symbol) ?? Promise.resolve([]);
   }
@@ -142,14 +141,11 @@ export class CompositeFeed implements AppFeed {
     return (await this.searchAll(query)).results;
   }
 
-  // Searches every market and reports which ones failed, so a dead source isn't mistaken for "no matches".
   async searchAll(query: string): Promise<SearchOutcome> {
     const markets = Object.keys(this.feeds) as Market[];
     const settled = await Promise.allSettled(markets.map((m) => this.feeds[m].searchSymbols(query)));
     const found = settled.flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
     const q = query.trim().toUpperCase();
-    // An index is what people mean when its name matches ("nasdaq", "s&p"), ahead of every stock or fund named after it,
-    // and when a stock shares its ticker: GOLD is the metal before Barrick Gold (NYSE:GOLD).
     const exact = (s: SymbolInfo) => s.ticker === q || s.alias === q;
     const rank = (s: SymbolInfo) =>
       exact(s) ? (s.market === 'index' ? 0 : 1) : s.market === 'index' ? 2 : s.ticker.startsWith(q) ? 3 : 4;

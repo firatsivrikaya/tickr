@@ -3,10 +3,8 @@ import { escapeHtml } from './html';
 
 const DAY = 86_400_000;
 const KEEP_MS = 10 * 60_000;
-// History comes in rounds of about eight years, newest first, so the chart draws at once and fills in backwards
-// without asking a source for years before its first.
+// History comes in rounds of about eight years, so the chart draws at once and fills in backwards.
 const ROUND = 3000;
-// The chart's shape on a wide screen; on a narrow one it is drawn at its own width so its labels stay readable.
 const W = 760;
 const H = 360;
 const MIN_H = 240;
@@ -20,7 +18,6 @@ export interface SeasonalYear {
   points: [day: number, change: number][];
 }
 
-// The two years of the US presidential cycle that elections fall in, by the year's remainder modulo 4.
 export const CYCLES = [
   { id: 'all', label: 'All years', phase: null, title: '' },
   { id: 'election', label: 'Election', phase: 0, title: 'US presidential election year' },
@@ -37,19 +34,15 @@ const inCycle = (year: number, cycle: Cycle) => {
   return phase === null || year % 4 === phase;
 };
 
-// The year in progress stays in every view: the cycle's years are what it is compared against.
 export function yearsIn(years: SeasonalYear[], cycle: Cycle): SeasonalYear[] {
   return years.filter((y, i) => i === years.length - 1 || inCycle(y.year, cycle));
 }
 
-// The newest eight years get the palette's colours; older ones spread round the hue wheel.
 const colorAt = (fromNewest: number) =>
   fromNewest < COLORS.length ? COLORS[fromNewest] : `hsl(${Math.round((fromNewest * 137.5) % 360)} 45% 55%)`;
 
 const dayOfYear = (t: number) => Math.floor((t - Date.UTC(new Date(t).getUTCFullYear(), 0, 1)) / DAY);
 
-// Each year measured from the last close before it, as most charting platforms do; a symbol's first year, with no
-// close before it, from its first close.
 export function seasonalYears(candles: Candle[]): SeasonalYear[] {
   const out: SeasonalYear[] = [];
   let base = NaN;
@@ -79,7 +72,6 @@ export class SeasonalsDialog {
   private all: SeasonalYear[] = [];
   private years: SeasonalYear[] = [];
   private cycle: Cycle = 'all';
-  // Years hidden in the legend, by symbol, for as long as the page is open.
   private readonly hiddenBy = new Map<string, Set<number>>();
   private hidden = new Set<number>();
   private request = 0;
@@ -221,7 +213,6 @@ export class SeasonalsDialog {
     }
   }
 
-  // `hover` is a day of the year to read every year's change at, or null for their latest.
   private draw(hover: number | null) {
     const shown = this.years.filter((y) => !this.hidden.has(y.year));
     let lo = 0;

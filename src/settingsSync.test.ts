@@ -32,7 +32,6 @@ class MemoryStorage implements Storage {
   }
 }
 
-// The server's settings API in memory, on the same shared logic (server/settings.test.ts covers the HTTP side).
 const store = {
   copy: { version: 0, entries: {} } as SettingsCopy,
   get version() {
@@ -67,7 +66,6 @@ beforeEach(() => {
   vi.stubGlobal('window', { addEventListener: (type: string, f: (e: { key: string | null }) => void) => type === 'storage' && storageEvents.push(f) });
 });
 
-// What another tab of the same browser writing a setting tells this one.
 const storageEvents: ((e: { key: string | null }) => void)[] = [];
 
 afterEach(() => {
@@ -142,7 +140,6 @@ describe('settings sync', () => {
     const both = chart({ hidden: true, styles: [{ color: '#ff6d00' }] });
     expect(store.current.entries['tickr:settings:v2']).toBe(both);
     expect(desktop.prompt).toHaveBeenCalledOnce();
-    // Saving again before reloading still merges onto the copy the page started from.
     desktop.storage.setItem('tickr:settings:v2', JSON.stringify({ ...JSON.parse(chart({ hidden: true })), theme: 'light' }));
     await desktop.sync.save();
     expect(JSON.parse(store.current.entries['tickr:settings:v2'])).toEqual({ ...JSON.parse(both), theme: 'light' });

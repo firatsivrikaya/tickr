@@ -1,6 +1,5 @@
 import { TRADES_KEY } from '../shared/trades';
 
-// Where a key lives decides what the server shares, what a backup holds, and what tabs of one browser merge.
 export type Scope =
   | 'synced' // every device, through the server; in backups; merged across tabs
   | 'local' // this browser's view of things; in backups; merged across tabs
@@ -58,7 +57,7 @@ export const KEYS = {
   tradesOutbox: state('tickr-trades-outbox'),
   tradesStore: state('tickr-trades-store'),
   tradesRestored: state('tickr-trades-restored'),
-  tradesVersion: state('tickr-trades-version'), // before stores had ids, a device knew its store by the version it last saw
+  tradesVersion: state('tickr-trades-version'),
   restoreUndo: state('tickr-restore-undo'),
   restorePending: state('tickr-restore-pending'),
 
@@ -72,8 +71,7 @@ export const KEYS = {
 const DRAWINGS = 'tickr:drawings:v1:';
 export const drawingsKey = (symbol: string) => `${DRAWINGS}${symbol}`;
 
-// A key this version doesn't know comes from another version: under `tickr:` it may be on the server, so it is
-// carried like a synced one rather than deleted; anything else stays on the device.
+// An unknown `tickr:` key may be on the server from another version, so it is carried rather than deleted.
 export const scopeOf = (key: string): Scope => scopes.get(key) ?? (key.startsWith('tickr:') ? 'synced' : 'state');
 export const isSynced = (key: string) => scopeOf(key) === 'synced';
 export const isBackedUp = (key: string) => ['synced', 'local', 'copy'].includes(scopeOf(key));

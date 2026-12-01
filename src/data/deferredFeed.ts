@@ -1,7 +1,5 @@
 import { FeedError, type Candle, type CandleRequest, type ConnectionState, type DataFeed, type Interval, type Ticker } from './types';
 
-// A feed that only exists once a request has chosen it. Calls wait for it; a failure is reported to them and the next
-// call tries again.
 export class DeferredFeed implements DataFeed {
   private feed: DataFeed | null = null;
   private choice: Promise<DataFeed> | null = null;

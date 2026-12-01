@@ -19,13 +19,11 @@ import { HttpError } from './http.ts';
 const MINUTE = 60_000;
 const USAGE_WINDOW = 10 * MINUTE;
 const SNAPSHOT_BATCH = 200;
-// Alpaca pages bars by a fixed stretch of time, not by count. A few pages per request keeps loads fast and within
-// the free plan's rate limit; the chart asks for older pages as you scroll.
+// Alpaca pages bars by a stretch of time, not by count; a few pages keep loads within the free plan's rate limit.
 const MAX_BAR_PAGES = 4;
 const ASSET_TTL = 12 * 60 * MINUTE;
 const DAY = 24 * 60 * MINUTE;
-// Timeframes whose pages cover only a couple of weeks each. They are requested as date windows in parallel, each
-// small enough for one page, so a chart costs one round trip instead of several in a row.
+// Requested as parallel date windows of one page each, so a chart costs one round trip instead of a chain.
 const WINDOWED: Record<string, number> = { '15Min': 15 * MINUTE, '30Min': 30 * MINUTE, '1Hour': 60 * MINUTE };
 const WINDOW = 14 * DAY;
 const MAX_WINDOWS = 16;
@@ -34,32 +32,23 @@ const TRADING_MS_PER_DAY = (16 * 5 * 60 * MINUTE) / 7;
 const windowsFor = (timeframe: string, limit: number) =>
   Math.max(1, Math.min(MAX_WINDOWS, Math.ceil(limit / ((WINDOW / DAY) * (TRADING_MS_PER_DAY / WINDOWED[timeframe])))));
 const BAR_CACHE_SIZE = 300;
-// The free plan allows 200 requests a minute. Requests beyond a few at a time queue here, and a rate-limited one
-// waits and tries again, so a burst (a cold watchlist, several tabs) slows down instead of failing.
+// Alpaca's free plan allows 200 requests a minute, so excess queues and a 429 waits and retries.
 const MAX_IN_FLIGHT = 6;
 const RATE_LIMIT_RETRIES = 3;
-// Background prefetches start only while fewer Alpaca calls than this went out in the last minute, leaving 60 of the
-// plan's 200 for charts people are opening. Price polling stays under 80 (see hub.ts), so prefetches always get some.
+// Leaves 60 of the plan's 200 calls a minute for charts being opened; price polling stays under 80 (see hub.ts).
 const BACKGROUND_BUDGET = 140;
 const SEARCHABLE_EXCHANGES = new Set(['NASDAQ', 'NYSE', 'ARCA', 'AMEX', 'BATS']);
-// Every browser tab shares one screener refresh: 3 list calls plus a snapshot call per 200 symbols.
 const SCREENER_TTL = 30_000;
 const ACTIONS_TTL = 24 * 60 * MINUTE;
-// Stories arrive a few an hour per symbol, so every tab watching one shares a fetch for a couple of minutes.
 const NEWS_TTL = 2 * MINUTE;
-// The delayed feeds are 15 minutes behind, so asking every few seconds as for live prices would only spend budget.
 const DELAYED_TTL = 10_000;
 const LAST_BARS_TTL = 10 * 60_000;
 const DELAY_MS = 15 * 60_000;
 const SESSION_BARS = new Set(['1Min', '5Min', '15Min', '30Min', '1Hour']);
-// Blue Ocean, where stocks trade from 8 pm to 4 am New York time. The free plan serves its bars.
+// Blue Ocean, where stocks trade from 8 pm to 4 am New York time.
 const OVERNIGHT_FEED = 'boats';
-// Calendar time per bar of the intervals fetched in batches, and room for weekends and holidays. Intraday ones are
-// batched for the short recent stretches the portfolio charts: a day of 5-minute or a week of hourly bars for every
-// holding fits one 10,000-bar page, where asking per stock costs a history and a live page each.
 const INTRADAY_PER_BAR = DAY / TRADING_MS_PER_DAY;
-// Alpaca pages intraday bars by a stretch of time for each stock in turn, about a page per stock, and a page waits for
-// the one before it: 37 stocks of hourly bars in one chain took 10.4-11.3 s, in chains of 4 stocks side by side 1.6-1.7 s.
+// Alpaca chains intraday pages stock by stock: 37 stocks in one chain took 11 s, in chains of 4 side by side 1.7 s.
 const INTRADAY_GROUP = 4;
 const BATCHED: Record<string, { perBar: number; pad: number; group?: number }> = {
   '5m': { perBar: 5 * MINUTE * INTRADAY_PER_BAR, pad: 4 * DAY, group: INTRADAY_GROUP },
@@ -68,11 +57,8 @@ const BATCHED: Record<string, { perBar: number; pad: number; group?: number }> =
   '1w': { perBar: 7.2 * DAY, pad: 10 * DAY },
   '1M': { perBar: 31 * DAY, pad: 10 * DAY },
 };
-// Bars asked for per batched request. Daily ones fill a few 10,000-bar pages; the page cap only guards against a
-// runaway.
 const BATCH_BARS = 10_000;
 const maxBatchPages = (stocks: number) => 2 * stocks + 5;
-// Every tab, and each refresh, asks for the same batch; they share one answer for this long.
 const BATCH_TTL = 30_000;
 export const MAX_BATCH_SYMBOLS = 100;
 
@@ -140,17 +126,14 @@ const ACTION_BATCH = 100;
 const OVERNIGHT_OPEN = 20 * 60;
 const OVERNIGHT_CLOSE = 4 * 60;
 
-// The overnight session leads into a trading day: the evening before it, then its early morning. A trade stamped any
-// other time, such as Friday night, is another late report.
+// A trade stamped outside the overnight session, such as Friday night, is a late report.
 export function overnightOpen(days: WireSession[], t: number) {
   const { date, minute } = newYorkClock(t);
   const leadsInto = minute >= OVERNIGHT_OPEN ? newYorkClock(t + 12 * 3_600_000).date : minute < OVERNIGHT_CLOSE ? date : null;
   return leadsInto !== null && (!days.length || days.some((d) => d.d === leadsInto));
 }
 
-// Off-exchange trades are reported late, some hours after the market shut and at prices from whenever they were made,
-// and a snapshot's latest trade and quote are simply the latest reported. Nothing outside a session is a market price,
-// so the last minute bar of the session stands in, or the close. The overnight feed is a session of its own.
+// Off-exchange trades are reported hours late at old prices, so outside a session the session's last bar stands in.
 export function marketTrade(snapshot: RawSnapshot, days: WireSession[], lastBar?: RawBar): RawSnapshot {
   const { latestTrade: trade, dailyBar: daily } = snapshot;
   if (!trade || !days.length || sessionPart(days, Date.parse(trade.t)) !== null) {
@@ -173,16 +156,14 @@ function extendedOf(days: WireSession[], t: number) {
   return part === 'pre' || part === 'post' ? part : undefined;
 }
 
-// A quote is pre-market or after-hours while that session runs. Once it's over the price is simply the last one, up to
-// 15 minutes more on the delayed feed, which is still showing it.
+// The delayed feed still shows the session for 15 minutes after it ends.
 export function quotePart(days: WireSession[], t: number | undefined, now: number) {
   return t !== undefined && (extendedOf(days, now) ?? extendedOf(days, now - DELAY_MS)) ? extendedOf(days, t) : undefined;
 }
 
 export const newYorkYears = (bars: WireBar[]) => [...new Set(bars.map((b) => new Date(b.t + newYorkOffset(b.t)).getUTCFullYear()))];
 
-// Overnight trades reach the consolidated feed stamped up to a day late, at that night's prices, so its bars are kept
-// only within the sessions. Overnight bars come from Blue Ocean's own feed instead.
+// Overnight trades reach the consolidated feed stamped up to a day late, so its bars are kept only within sessions.
 export function sessionBars(bars: WireBar[], days: WireSession[], overnight = false) {
   if (overnight) {
     return bars.filter((b) => overnightOpen(days, b.t));
@@ -190,7 +171,6 @@ export function sessionBars(bars: WireBar[], days: WireSession[], overnight = fa
   return days.length ? bars.filter((b) => sessionPart(days, b.t) !== null) : bars;
 }
 
-// Overnight bars slotted between the day's, from the first day bar on: the overnight feed reaches further back.
 export function withOvernight(day: WireBar[], night: WireBar[]) {
   const from = day[0]?.t ?? Infinity;
   return [...day, ...night.filter((b) => b.t >= from)].sort((a, b) => a.t - b.t);
@@ -217,7 +197,6 @@ const iso = (ms: number) => new Date(ms).toISOString();
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
 
-// News text arrives as HTML fragments; the browser shows it as text, so tags go and entities become characters.
 export function plainText(html: string) {
   return html
     .replace(/<[^>]*>/g, '')
@@ -262,9 +241,7 @@ export function mergeDelayed(live: RawSnapshot, delayed: RawSnapshot | undefined
   return t > liveT ? { p: trade.p, t } : null;
 }
 
-// Change is measured for the session of the price shown, as traders expect: over a weekend Friday's move stays on
-// screen, and only a trade on a new day (pre-market included) starts measuring from the last close. That trade can be
-// the delayed feed's, newer than any in the snapshot.
+// Over a weekend Friday's move stays on screen; only a trade on a new day measures from the last close.
 export function previousClose(snapshot: RawSnapshot, traded: number) {
   const daily = snapshot.dailyBar;
   if (!daily) {
@@ -332,7 +309,6 @@ export class AlpacaClient {
   private readonly lastBars = new PromiseCache<Record<string, RawBar[]>>(BAR_CACHE_SIZE);
   private calendarDays: WireSession[] = [];
   private readonly barCache = new PromiseCache<WireBar[]>(BAR_CACHE_SIZE);
-  // Who still waits for each bar load on its way, so one every browser has hung up on stops queueing calls.
   private readonly interests = new Map<string, Interest>();
   private readonly widestLatest = new Map<string, number>();
   private readonly screenerCache = new PromiseCache<WireScreener>(1);
@@ -392,8 +368,6 @@ export class AlpacaClient {
     return n;
   }
 
-  // The calls made to Alpaca in the last minute and the last ten, by endpoint, most used first; `refused` counts the
-  // ones Alpaca answered with 429 for going over its per-minute limit.
   usage(now = Date.now()) {
     const lastMinute = this.callsLastMinute(now);
     const by = new Map<string, { what: string; lastMinute: number; last10Minutes: number; refused: number }>();
@@ -457,7 +431,7 @@ export class AlpacaClient {
     return (await this.inSessions(out, timeframe, params.feed === OVERNIGHT_FEED)).slice(0, limit);
   }
 
-  // Bars of an hour or less; a longer one can straddle a session's edge, and its trades can't be told apart here.
+  // A bar longer than an hour can straddle a session's edge, and its trades can't be told apart here.
   private async inSessions(bars: WireBar[], timeframe: string, overnight = false) {
     if (!SESSION_BARS.has(timeframe) || !bars.length) {
       return bars;
@@ -466,10 +440,6 @@ export class AlpacaClient {
     return sessionBars(bars, days, overnight);
   }
 
-  // Settled history never changes, so it is kept for an hour; the latest page only briefly, so switching back to a
-  // chart is instant while live bars stay fresh.
-  // `signal` is the asking request's: once it and every other request waiting for the same load have gone, the load
-  // makes none of the calls it still has queued. A caller without one keeps the load going.
   bars(
     ticker: string,
     interval: string,
@@ -510,8 +480,7 @@ export class AlpacaClient {
     return bars;
   }
 
-  // The newest bars, cut from a longer answer still fresh: a chart's 1h and 4h both build on 30m bars, and asking
-  // for them separately would cost every window again.
+  // A chart's 1h and 4h both build on 30m bars; asking for them separately would cost every window again.
   private latestWithin(series: string, limit: number) {
     const widest = this.widestLatest.get(series);
     if (widest === undefined || widest < limit) {
@@ -520,14 +489,11 @@ export class AlpacaClient {
     return this.barCache.peek(`${series}||${widest}`)?.then((bars) => bars.slice(-limit));
   }
 
-  // Bars without the overnight session are a series of their own; daily and longer bars never hold it, so share one.
   private series(ticker: string, interval: string, overnight: boolean) {
     const timeframe = Object.hasOwn(TIMEFRAMES, interval) ? TIMEFRAMES[interval] : undefined;
     return overnight || !timeframe || !SESSION_BARS.has(timeframe) ? `${ticker}|${interval}` : `${ticker}|${interval}|day`;
   }
 
-  // A prefetch nobody is waiting for: served from cache, or loaded while Alpaca has spare budget and no chart is
-  // queued; otherwise declined (null) so it never delays a chart someone is opening.
   backgroundBars(
     ticker: string,
     interval: string,
@@ -547,8 +513,6 @@ export class AlpacaClient {
     return this.bars(ticker, interval, end, limit, true, signal, overnight);
   }
 
-  // Bars for many stocks in one request: Alpaca fills each 10,000-bar page across all the symbols, so a screener
-  // checking 50 stocks costs two calls instead of a hundred.
   backgroundBarsMany(tickers: string[], interval: string, limit: number): Promise<Record<string, WireBar[]>> | null {
     if (!Object.hasOwn(BATCHED, interval)) {
       throw new HttpError(400, `Unsupported interval ${interval}`);
@@ -682,14 +646,13 @@ export class AlpacaClient {
           background,
           signal,
         ).then((page) => page.reverse());
-    // All are awaited together: a failure in one must not leave another's failure unhandled, which ends Node.
+    // Awaited together: a failure in one must not leave another's rejection unhandled, which ends Node.
     const [day, nightBars, latest, listed] = await Promise.all([history, night, recent, this.listing(ticker, background)]);
     const older = nightBars ? withOvernight(day, nightBars).slice(-limit) : day;
     const bars = latest ? mergeRecent(older, latest, this.settled(timeframe, historyEnd)) : older;
     return listed ? bars.filter((b) => b.t >= listed) : bars;
   }
 
-  // A day's bar and longer hold the regular session, which full-market history has finished once it's past the close.
   private settled(timeframe: string, historyEnd: number) {
     return !WINDOWED[timeframe] && !timeframe.endsWith('Min') && this.calendarDays.length > 0 && sessionPart(this.calendarDays, historyEnd) !== 'regular';
   }
@@ -719,8 +682,7 @@ export class AlpacaClient {
     return unique.slice(-limit);
   }
 
-  // Outside trading hours the free plan's real-time IEX feed only knows IEX's own last trades, which can differ
-  // from the consolidated close everyone else shows, so snapshots switch to the complete (delayed) feed then.
+  // Outside trading hours IEX knows only its own last trades, which differ from the consolidated close.
   private async snapshotFeed(now: number) {
     const trading = await this.calendar(new Date(now).getUTCFullYear())
       .then((days) => inSession(days, now))
@@ -735,10 +697,9 @@ export class AlpacaClient {
     const now = Date.now();
     const out: WireQuote[] = [];
     const feed = await this.snapshotFeed(now);
-    // Before the open and after the close almost no single stock trades on IEX (big ETFs do), so its last trade is
-    // the 4 pm close while the stock trades on elsewhere. The full market, 15 minutes late, fills that in.
+    // Outside the session almost no single stock trades on IEX, so its last trade is the 4 pm close.
     const extended = feed === 'iex' && this.extendedPart(now) !== undefined;
-    // From 8 pm to 4 am stocks trade on Blue Ocean's overnight venue, which the free plan sees 15 minutes late.
+    // The free plan sees Blue Ocean's overnight venue only 15 minutes late.
     const overnight = feed === 'delayed_sip' && this.config.feed === 'iex';
     for (let i = 0; i < tickers.length; i += SNAPSHOT_BATCH) {
       const symbols = tickers.slice(i, i + SNAPSHOT_BATCH).join(',');
@@ -768,8 +729,7 @@ export class AlpacaClient {
     return out;
   }
 
-  // The last real minute of the latest finished session, for when the market has shut. Empty if it can't be had yet:
-  // the free plan keeps back the latest 15 minutes.
+  // Empty if it can't be had yet: the free plan keeps back the latest 15 minutes.
   private lastSessionBars(symbols: string, now: number, spent: { calls: number }) {
     const day = this.calendarDays.filter((d) => newYorkTime(d.d, d.post) <= now).sort((a, b) => a.d.localeCompare(b.d)).at(-1);
     if (!day) {
@@ -825,7 +785,6 @@ export class AlpacaClient {
     return this.newsCache.get(symbol, NEWS_TTL, load);
   }
 
-  // Ten years of dividends and splits, kept for a day: they're announced well ahead and seldom change.
   actions(ticker: string): Promise<WireActions> {
     return this.actionsCache.get(ticker, ACTIONS_TTL, async () => (await this.loadActions([ticker])).get(ticker)!);
   }
@@ -842,16 +801,13 @@ export class AlpacaClient {
     return Promise.allSettled(tickers.map((t) => this.actionsCache.peek(t) ?? this.actions(t)));
   }
 
-  // When the company now trading under the ticker listed (0 if unknown). Intraday bars and corporate actions go by
-  // ticker, so a reused one (SPCX was a SPAC ETF until SpaceX listed) brings the earlier security's history with it;
-  // daily bars follow the listing, so whatever precedes the first of them isn't this company's.
+  // Intraday bars and corporate actions go by ticker, so a reused ticker (SPCX) brings an earlier security's history.
   private listing(ticker: string, background: boolean): Promise<number> {
     const params = { start: '2015-01-01T00:00:00Z', limit: '1', sort: 'asc', feed: 'sip' };
     const first = async () => (await this.barsPage(ticker, '1Day', params, background))[0]?.t ?? 0;
     return this.listingCache.get(ticker, ACTIONS_TTL, first).catch(() => 0);
   }
 
-  // The same for many at once, to the month, which multi-symbol bars can answer in one request.
   private async listings(tickers: string[]) {
     const out = new Map<string, number>();
     const query = new URLSearchParams({
@@ -885,7 +841,6 @@ export class AlpacaClient {
       next_page_token?: string | null;
     };
     const start = new Date(Date.now() - 10 * 365 * DAY).toISOString().slice(0, 10);
-    // A ticker's first bars only tidy the answer, so failing to get them mustn't lose it.
     const listings = this.listings(tickers).catch(() => new Map<string, number>());
     const out = new Map<string, WireActions>(tickers.map((t) => [t, { dividends: [], splits: [] }]));
     let token: string | undefined;
@@ -937,8 +892,7 @@ export class AlpacaClient {
     };
     const assets = new Map(assetList.map((a) => [a.s, a]));
     const symbols = [...new Set([...lists.active, ...lists.gainers, ...lists.losers])].filter((s) => assets.has(s));
-    // The free plan's consolidated feed is 15 minutes behind, but its volume covers every exchange; the free
-    // real-time feed (IEX) sees only a few percent of it, which would make dollar volumes meaningless.
+    // The real-time IEX feed sees only a few percent of volume, which would make dollar volumes meaningless.
     const feed = this.config.feed === 'sip' ? 'sip' : 'delayed_sip';
     const snapshots: Record<string, RawSnapshot> = {};
     for (let i = 0; i < symbols.length; i += SNAPSHOT_BATCH) {
@@ -962,7 +916,6 @@ export class AlpacaClient {
       .map(([, a]) => a);
   }
 
-  // A whole year per request: the calendar only changes when exchanges announce holidays, so a day-old copy is fine.
   calendar(year: number): Promise<WireSession[]> {
     return this.calendars.get(String(year), DAY, async () => {
       const raw = await this.get<RawCalendarDay[]>(`${this.config.tradingUrl}/v2/calendar?start=${year}-01-01&end=${year}-12-31`);
@@ -978,7 +931,6 @@ export class AlpacaClient {
     void this.calendar(new Date().getUTCFullYear()).catch(() => {});
   }
 
-  // Only as good as the calendar loaded so far.
   extendedPart(t: number | undefined) {
     return t === undefined ? undefined : extendedOf(this.calendarDays, t);
   }

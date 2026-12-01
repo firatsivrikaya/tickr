@@ -23,7 +23,6 @@ export type InputType = 'int' | 'float' | 'bool' | 'source' | 'string' | 'color'
 export interface InputSpec {
   // Named after the input's title, so saved settings follow an input when a script's update adds or reorders some.
   key: string;
-  // The key settings were saved under before, by position.
   legacyKey: string;
   label: string;
   type: InputType;
@@ -32,21 +31,17 @@ export interface InputSpec {
   max?: number;
   step?: number;
   options?: (string | number)[];
-  // What the settings show for each option, where that differs from its value.
   labels?: string[];
-  // The section the settings list it under, the row it shares with others of the same id, and its help text.
   group?: string;
   inline?: string;
   tooltip?: string;
 }
 
-// A plotshape(), plotchar() or plotarrow(), which the settings can hide.
 export interface ShapeSpec {
   key: string;
   label: string;
 }
 
-// What a run is built with: each input's value (only colours are read, as constants) and the shapes hidden.
 export interface Given {
   inputs: unknown[];
   hidden?: ReadonlySet<string>;
@@ -74,7 +69,6 @@ export interface Program {
   securities: number;
   intrabars: Set<string>;
   strategy: StrategyConfig | null;
-  // Plot offsets that depend on inputs, by series: fixed once the inputs are, so they are worked out per settings.
   offsets: Map<number, Fn>;
   alerts: AlertSpec[];
   errors: Diagnostic[];
@@ -87,7 +81,6 @@ export interface Program {
 
 const MAX_HISTORY = 5000;
 
-// What TradingView draws a plot in when the script gives no colour.
 const DEFAULT_COLOR = '#2962ff';
 
 type Handle = { kind: 'plot'; index: number; source?: string } | { kind: 'hline'; price: number; index: number | null };
@@ -107,7 +100,6 @@ interface UserFunc {
   defaults: (Fn | null)[];
   layout: Layout;
   body: Fn;
-  // How many values it returns as a tuple, or 0.
   tuple: number;
 }
 
@@ -289,7 +281,6 @@ const LOWER_SECURITY_PARAMS = ['symbol', 'timeframe', 'expression', 'ignore_inva
 const SECURITY_PARAMS = ['symbol', 'timeframe', 'expression', 'gaps', 'lookahead', 'ignore_invalid_symbol', 'currency', 'calc_bars_count'];
 // The chart's own symbol is the empty string (syminfo.tickerid); heikinashi() of it marks its Heikin Ashi candles.
 const HEIKIN_ASHI = 'heikinashi:';
-// "show_asia" as "Show asia", "nyam" as "Nyam".
 const variableLabel = (name: string) => {
   const words = name.replace(/_+/g, ' ').trim();
   return words.charAt(0).toUpperCase() + words.slice(1);
@@ -400,12 +391,10 @@ function uniqueKey(taken: Map<string, number>, base: string) {
 // A script's own input keys never start with an underscore.
 const SHAPE_KEY = '_s_';
 
-// The timeframes a timeframe input offers, as TradingView's menu does; '' is the chart's own.
 const TIMEFRAMES = ['', '1', '3', '5', '15', '30', '45', '60', '120', '180', '240', 'D', 'W', 'M'];
 
 const timeframeMs = (tf: string) => (tf === '' ? 0 : (parseTimeframe(tf)?.ms ?? Infinity));
 
-// The menu with the script's default in it, in place of an entry that means the same.
 function timeframeChoices(fallback: string) {
   const ms = timeframeMs(fallback);
   const list = TIMEFRAMES.filter((tf) => timeframeMs(tf) !== ms);
@@ -723,7 +712,6 @@ class Compiler {
         const pos = s.pos;
         const fn: Fn = (f) => {
           const v = value(f);
-          // A request with no data, such as another symbol's, gives na for every name.
           const none = isNa(v);
           if (!none && !Array.isArray(v)) {
             throw runtimeError('Expected a tuple on the right-hand side', pos);
@@ -935,7 +923,6 @@ class Compiler {
       this.methods.set(s.name, [...(this.methods.get(s.name) ?? []), { receiver, fn }]);
     }
     // Compiled after registering, so a function or method can call itself.
-    // The caller writes the parameters into the frame.
     const body = this.seq(s.body, inner);
     fn.body = this.generate(body, layout.names.map((_, slot) => slot < s.params.length || layout.depth[slot] > 0 || layout.isVar[slot]));
   }
@@ -967,7 +954,6 @@ class Compiler {
     });
   }
 
-  // `Type.new(…)` fills fields from the arguments, by position or name, and the rest from the type's defaults.
   private newObject(type: string, e: CallExpr, scope: Scope): Fn {
     const fields = this.types.get(type)!;
     const { fns } = this.bind(`${type}.new`, fields.map((fd) => fd.name), e, scope);
@@ -1024,7 +1010,6 @@ class Compiler {
       }
       return v;
     };
-    // Only a loop body can break off part way.
     const breaks = scope.loops > 0;
     return this.emits(fn, (g) => {
       const out = g.tmp();
@@ -1276,7 +1261,6 @@ class Compiler {
     const body = this.seq(e.body, inner);
     const { rt } = this;
     const pos = e.pos;
-    // `for [key, value] in m` walks a map in the order its keys went in.
     const eachEntry = (f: Frame, m: PineMap) => {
       let v: unknown = NA;
       for (const [key, value] of [...m.entries]) {
@@ -1706,7 +1690,6 @@ class Compiler {
       return special;
     }
     const resolved = this.resolve(name);
-    // `box.all.copy()`: a method on the array a built-in variable holds.
     if (!resolved && e.callee.kind === 'member' && dotted(e.callee.object)?.endsWith('.all')) {
       return this.method(e.callee.object, e.callee.name, e, scope);
     }
@@ -1716,7 +1699,6 @@ class Compiler {
     return this.builtinCall(resolved, FUNCTIONS[resolved], e, scope);
   }
 
-  // Whether an argument is visibly a chart.point: made by chart.point.*, or a variable first set from one.
   private isPoint(e: Expr, scope: Scope): boolean {
     if (e.kind === 'call') {
       return dotted(e.callee)?.startsWith('chart.point.') ?? false;
@@ -1739,7 +1721,6 @@ class Compiler {
     return alias;
   }
 
-  // `x.f(…)` on a built-in type is `array.f(x, …)`, `line.f(x, …)` and so on, picked by what x holds when it runs.
   // The receiver is evaluated once and handed to the call, as in `lines.shift().delete()`.
   private method(object: Expr, method: string, e: CallExpr, scope: Scope): Fn {
     const kinds = METHOD_NAMESPACES.filter((ns) => FUNCTIONS[`${ns}.${method}`]);
@@ -1760,7 +1741,6 @@ class Compiler {
       calls.set(m.receiver, this.userCall(m.fn, method, args, scope));
     }
     // A namespace whose function doesn't take these arguments can't be the one meant: `t.clear(0, 0)` is a table's.
-    // One whose argument count can't fit is passed over before its arguments are compiled.
     let mismatch: string | null = null;
     for (const ns of kinds) {
       if (calls.has(ns)) {
@@ -1786,7 +1766,6 @@ class Compiler {
     const fallback = calls.values().next().value;
     const { rt } = this;
     // With one candidate every receiver ends up calling it, so its kind needn't be worked out on each call.
-    // The receiver is held in a variable the call's own code reads; closures that aren't generated read `current`.
     const emitCall = (g: Gen, value: string, call: Fn) => {
       g.bound.set(selfFn, value);
       const out = g.block(call);
@@ -2281,7 +2260,6 @@ class Compiler {
     });
   }
 
-  // Lists a shape plot for the settings, and says whether it is drawn.
   private shape(title: Fn | null, fallback: string) {
     const label = this.constString(title, '') || fallback;
     const key = uniqueKey(this.shapeNames, SHAPE_KEY + (inputKey(label) || 'shape').slice(0, 18));
@@ -2317,8 +2295,6 @@ class Compiler {
       rt.mark(Object.assign(marker, b ? { back: b as number } : {}, dot ? { dot } : {}, away ? { away } : {}, typeof t === 'string' && t !== '' ? { text: t } : {}));
       return NA;
     };
-    // The colour, text and offset are worked out only for a bar that shows a marker, and the text and offset only once
-    // the colour is one.
     return this.emits(
       (f) => {
         const v = series(f);
@@ -2461,8 +2437,7 @@ class Compiler {
     return this.applies(paint ? [fns[0]!, fns[1]!, paint] : [fns[0]!, fns[1]!], () => NA);
   }
 
-  // A gradient fill shades from one price and colour to another on every bar; two hidden series carry the ends. An
-  // end without a colour fades the other end out, as on TradingView.
+  // An end without a colour fades the other end out, as on TradingView.
   private gradientFill(a: number, b: number, fns: (Fn | null)[]): Fn {
     const plots = [fns[0]!, fns[1]!];
     const ends = [fns[2], fns[3], fns[4], fns[5]];
@@ -2490,7 +2465,6 @@ class Compiler {
     return this.applies([...plots, paint], () => NA);
   }
 
-  // barcolor() recolours the price bars and bgcolor() shades the pane, bar by bar, through hidden colour series.
   private paint(name: 'barcolor' | 'bgcolor', e: CallExpr, scope: Scope): Fn {
     this.globalOnly(name, scope, e.pos);
     const params = name === 'barcolor' ? BARCOLOR_PARAMS : this.version < 5 ? V4_BGCOLOR_PARAMS : BGCOLOR_PARAMS;
@@ -2520,7 +2494,6 @@ class Compiler {
     });
   }
 
-  // A fill whose colour changes bar by bar keeps its colours in a hidden series the chart reads them from.
   private fillColors(fill: Fill, color: Fn, transp: number | undefined): Fn {
     const index = this.program.series.length;
     this.program.series.push({ label: this.nextTitle('Fill colour'), color: fill.color, hidden: true });
@@ -2560,9 +2533,7 @@ class Compiler {
     return null;
   }
 
-  // This chart's symbol on its own timeframe is read directly, with Heikin Ashi candles built bar by bar. A higher
-  // timeframe or another symbol is answered by a second run of the script on those bars, which records what this call
-  // returns there. A lower timeframe gives na, so the rest of the script still runs.
+  // A lower timeframe gives na, so the rest of the script still runs.
   private security(e: CallExpr, scope: Scope): Fn {
     const { fns, exprs } = this.bind('security', SECURITY_PARAMS, e, scope);
     const [symbol, timeframe, expression] = fns;
@@ -2615,9 +2586,7 @@ class Compiler {
     };
   }
 
-  // An array of the expression's value on each bar of a shorter timeframe inside the chart's bar, from a run of the
-  // script on those bars. Only a timeframe fixed at compile time is known up front (def.intrabars); others are found
-  // while running.
+  // Only a timeframe fixed at compile time is known up front (def.intrabars); others are found while running.
   private lowerSecurity(e: CallExpr, scope: Scope): Fn {
     const { fns, exprs } = this.bind('security_lower_tf', LOWER_SECURITY_PARAMS, e, scope);
     const [symbol, timeframe, expression] = fns;
@@ -2647,7 +2616,6 @@ class Compiler {
       const tf = rt.intrabarRun ? '' : toText(timeframe(f));
       const frame = tf === '' ? null : parseTimeframe(tf);
       if (other && (!frame || frame.ms >= rt.ctx.intervalMs)) {
-        // Another symbol at the chart's timeframe or a longer one: its one value for the chart bar, as an array.
         const value = rt.otherSymbol ? rt.otherSymbol(call, other, '', false, true) : NA;
         return isNa(value) ? empty() : wrap(value);
       }
@@ -2657,7 +2625,6 @@ class Compiler {
         return wrap(value);
       }
       const values = rt.lowerTimeframe ? rt.lowerTimeframe(call, tf, other) : [];
-      // A tuple of values per intrabar comes back as a tuple of arrays, one per element.
       return tuple ? Array.from({ length: tuple }, (_, k) => new PineArray(rt, values.map((v) => (v as unknown[])[k]))) : new PineArray(rt, values);
     };
   }
@@ -2846,7 +2813,6 @@ class Compiler {
     return read;
   }
 
-  // A constant like `GREEN = #089981` given as a default is read as what it was declared as.
   private declaredAs(e: Expr, scope: Scope): Expr {
     const held = e.kind === 'ident' ? scope.lookup(e.name) : undefined;
     return held?.kind === 'slot' && held.expr ? held.expr : e;
@@ -2870,7 +2836,6 @@ class Compiler {
   }
 }
 
-// A member chain like `a.b.c` with `a` replaced.
 const withRoot = (e: Expr, root: Expr): Expr => (e.kind === 'member' ? { ...e, object: withRoot(e.object, root) } : root);
 
 function mentions(node: unknown, name: string): boolean {

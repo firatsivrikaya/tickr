@@ -13,7 +13,6 @@ const SEND_DELAY = 1500;
 const MAX_BASE = 256 * 1024;
 
 interface SyncState {
-  // The server's version that the fingerprints describe.
   version: number;
   hashes: Record<string, string>;
 }
@@ -118,7 +117,6 @@ export class SettingsSync {
     return this.listening;
   }
 
-  // Off, this device's changes wait for save(); other devices' changes still come in.
   get autosave() {
     return this.storage.getItem(KEYS.autosave) !== '0';
   }
@@ -151,7 +149,6 @@ export class SettingsSync {
         void this.catchUp();
       }
     });
-    // Another tab of this browser changed a setting this tab holds in memory.
     window.addEventListener('storage', (e) => {
       if (e.key && isHeldByTabs(e.key)) {
         this.settle({ pending: true }, document.hidden);

@@ -5,8 +5,7 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-// A market that opens on one evening in New York and closes the next day, Sunday evening to Friday, as futures and
-// spot forex do. Times are minutes after midnight in New York; a session belongs to the day it closes on.
+// Times are minutes after midnight in New York; a session belongs to the day it closes on.
 export interface MarketHours {
   open: number;
   close: number;
@@ -57,9 +56,7 @@ const byYear = (holidays: (year: number) => Map<number, number | null>) => {
 const EARLY_CLOSE = 13 * 60;
 const LATE_EARLY_CLOSE = 13 * 60 + 15;
 
-// The US holidays CME's futures keep: closed on New Year's Day, Good Friday and Christmas, closing at 13:00 New York
-// on the other federal holidays and at 13:15 the day after Thanksgiving and on Christmas Eve. New Year's Day on a
-// Saturday isn't moved to the Friday before.
+// New Year's Day on a Saturday isn't moved to the Friday before.
 const usFuturesHolidays = byYear((year) => {
   const days = new Map<number, number | null>();
   const thanksgiving = nthWeekday(year, 10, 4, 4);
@@ -84,10 +81,9 @@ const usFuturesHolidays = byYear((year) => {
   return days;
 });
 
-// Spot forex stops for Christmas Day and New Year's Day only.
 const forexHolidays = byYear((year) => new Map<number, number | null>([[dateDay(year, 11, 25), null], [dateDay(year, 0, 1), null]]));
 
-// The full days NYSE and Nasdaq close for each year. New Year's Day on a Saturday isn't moved to the Friday before.
+// New Year's Day on a Saturday isn't moved to the Friday before.
 const usStockHolidays = byYear((year) => {
   const days = new Map<number, number | null>();
   const newYear = dateDay(year, 0, 1);
@@ -113,7 +109,6 @@ const usStockHolidays = byYear((year) => {
   return days;
 });
 
-// Whether US stocks had a scheduled session on the UTC day of `t`.
 export function usStocksTrade(t: number) {
   const day = Math.floor(t / DAY);
   return trades(day) && !usStockHolidays(new Date(t).getUTCFullYear()).has(day);
@@ -157,10 +152,8 @@ export function marketSessions(hours: MarketHours, from: number, to: number): Tr
   return sessions;
 }
 
-// The trading day a moment falls in, counted in days since 1970 like `newYorkDay`, whether or not the market is open.
 export const tradingDay = (hours: MarketHours, t: number) => newYorkDay(t + DAY - hours.open * MINUTE);
 
-// The trading day of the session trading at `t`, or NaN while the market is closed.
 export function sessionDay(hours: MarketHours, t: number) {
   const day = tradingDay(hours, t);
   const session = sessionOn(hours, day);

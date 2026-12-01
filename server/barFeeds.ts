@@ -22,8 +22,6 @@ export function calendarSessions(client: AlpacaClient, from: number, to: number)
   return Promise.all(years.map((y) => client.calendar(y))).then((calendars) => calendars.flat().map(stockSession));
 }
 
-// The server side of the browser's stocks feed: history straight from Alpaca, live bars from the hub's trade
-// stream through the same aggregator, so indicator alerts see the bars the chart shows.
 export class AlpacaBars implements DataFeed {
   private readonly client: AlpacaClient;
   private readonly hub: StockHub;
@@ -49,7 +47,6 @@ export class AlpacaBars implements DataFeed {
     onState?: (s: ConnectionState) => void,
     seed?: Candle,
   ) {
-    // Daily and longer bars are the regular session's, in history and so live too; nothing outside a session is a bar.
     const calendar = new RegularSessions((from, to) => this.sessions(symbol, from, to));
     const aggregator = new TradeAggregator(interval, seed, (t) => (isIntraday(interval) ? calendar.trading(t) : calendar.has(t)));
     const listener: Listener = {

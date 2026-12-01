@@ -190,7 +190,6 @@ export class Notifiers {
     return this.publicUrl ? `${this.publicUrl}/?symbol=${encodeURIComponent(symbol)}` : null;
   }
 
-  // One attempt; the error says what the service answered, for the test button.
   private async deliver(c: Channel, event: AlertEvent) {
     const { url, init } = delivery(c, event, this.link(event.symbol));
     const res = await this.send(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
@@ -215,8 +214,7 @@ export class Notifiers {
     }
   }
 
-  // Delivers to every enabled channel. Network errors, rate limits and server errors are retried; a rejected request
-  // (a revoked token, a deleted webhook) isn't, since sending it again can't succeed.
+  // A rejected request (a revoked token, a deleted webhook) isn't retried, since sending it again can't succeed.
   notify(event: AlertEvent) {
     return Promise.all(
       this.channels

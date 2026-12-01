@@ -29,8 +29,7 @@ function database() {
   return db;
 }
 
-// The charts open when the page was last left, by candle cache key, so a reopened page paints them at once while
-// their newest bars load. Kept in IndexedDB rather than localStorage, whose small quota settings and drawings need.
+// Kept in IndexedDB rather than localStorage, whose small quota settings and drawings need.
 export async function readCharts(): Promise<Map<string, CachedCandles>> {
   try {
     const store = (await database()).transaction(STORE).objectStore(STORE);

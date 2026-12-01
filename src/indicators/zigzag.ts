@@ -4,14 +4,10 @@ export interface SwingPoint {
   index: number;
   price: number;
   high: boolean;
-  // Volume traded from the first bar through this one.
   volume: number;
 }
 
-// TradingView's Zig Zag, after its open-source ZigZag library (MPL 2.0, tradingview.com/script/bzIRuGXC-ZigZag): a bar
-// is a swing high (low) once it's the highest high (lowest low) of `depth / 2` bars on each side. A swing the other way
-// joins the zig zag when it's at least the deviation (a percentage) past the last point; one the same way that goes
-// further moves the last point instead.
+// TradingView's Zig Zag, after its open-source ZigZag library (MPL 2.0, tradingview.com/script/bzIRuGXC-ZigZag).
 export class ZigZag {
   readonly pivots: SwingPoint[] = [];
   private readonly span: number;
@@ -19,10 +15,8 @@ export class ZigZag {
   private readonly lows: Float64Array;
   private readonly volumes: Float64Array;
   private count = 0;
-  // The furthest price since the last point, in the direction of the next one.
   private extreme: SwingPoint | null = null;
   private readonly deviation: number;
-  // The last points as the forming bar leaves them; null after a commit.
   private preview: SwingPoint[] | null = null;
   tip: SwingPoint | null = null;
 
@@ -34,7 +28,6 @@ export class ZigZag {
     this.deviation = deviation;
   }
 
-  // `deviation` overrides the constructor's for this bar, as Auto Fib Retracement sizes it from the ATR.
   step(c: Candle, commit: boolean, deviation = this.deviation) {
     const i = this.count;
     const size = this.highs.length;

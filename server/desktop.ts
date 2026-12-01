@@ -78,8 +78,8 @@ async function update() {
   console.log(`tickr ${latest.version} is ready: it starts the next time you open tickr.`);
 }
 
-// Keeps the running version and the one before it, to fall back on. A newer one is there only if it stopped before
-// it started, so it goes too, and is downloaded again: a download cut short then mends itself.
+// A version newer than the running one is there only if it stopped before it started, so it goes too and is
+// downloaded again.
 async function prune() {
   const names = existsSync(versions) ? await readdir(versions) : [];
   const older = names.filter((name) => VERSION.test(name) && newer(release.version, name)).sort((a, b) => (newer(a, b) ? -1 : 1));
@@ -146,8 +146,7 @@ if (process.env.TICKR_SERVER === '1') {
     openBrowser();
     process.exit(0);
   }
-  // The terminal sends these to the server too, which saves and stops; this process waits for it, or stops at once
-  // while it waits to start the server again.
+  // The terminal sends these to the server too, which saves and stops; this process waits for it.
   const quit = () => {
     if (!serving) {
       process.exit(0);

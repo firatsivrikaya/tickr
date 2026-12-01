@@ -24,7 +24,6 @@ export function toast(title: string, body: string, onClick?: () => void) {
   });
 }
 
-// `latestOnly` is for what can still be undone without its toast: only the newest of those stays up.
 export function undoToast(title: string, undo: () => void, latestOnly = false) {
   if (latestOnly) {
     dismissLatest?.();
