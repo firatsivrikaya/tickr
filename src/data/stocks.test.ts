@@ -114,6 +114,8 @@ describe('without US stocks connected', () => {
     const feed = new StocksFeed('/api/us', { subscribe: () => () => {} } as never);
     await expect(feed.sessions('NASDAQ:AAPL', Date.UTC(2026, 0, 1), Date.UTC(2026, 0, 31))).rejects.toThrow('Alpaca');
     await feed.fetchEvents('NASDAQ:AAPL');
+    await expect(feed.fetchCandles('NASDAQ:AAPL', '1d', { background: true })).rejects.toThrow('Alpaca');
+    await expect(feed.fetchCandles('NASDAQ:AAPL', '1h')).rejects.toThrow('Alpaca');
     expect(fetch.mock.calls.map(([url]) => url).filter((url) => url.startsWith('/api/us/'))).toEqual(['/api/us/status']);
   });
 });
