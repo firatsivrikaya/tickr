@@ -98,9 +98,9 @@ describe('incremental updates match a full recompute', () => {
     });
   }
 
-  it('produces values for every indicator', () => {
+  it('produces values for every indicator, given the other series it asks for', () => {
     for (const def of ALL.filter((d) => !d.profile)) {
-      const r = new StudyRunner(def, defaultParams(def), ctx);
+      const r = new StudyRunner(def, defaultParams(def), { ...ctx, intrabars: () => candles });
       r.reset(candles);
       const defined = r.series.some((s) => s.values.some(Number.isFinite)) || r.markers.length > 0 || drew(r);
       expect(defined, def.id).toBe(true);
