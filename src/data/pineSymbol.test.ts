@@ -31,6 +31,16 @@ describe('resolvePineSymbol', () => {
     expect(resolvePineSymbol('TVC:GOLD*2-TVC:SILVER')).toBe('SPREAD:INDEX:GOLD*2-INDEX:SILVER');
   });
 
+  it("reads TradingView's economic series in its units, and a currency pair either way round", () => {
+    expect(resolvePineSymbol('FRED:WALCL')).toBe('INDEX:FEDASSETS');
+    expect(resolvePineSymbol('FRED:RRPONTSYD')).toBe('INDEX:USRRP');
+    expect(resolvePineSymbol('ECONOMICS:USCBBS')).toBe('SPREAD:INDEX:FEDASSETS*1000000');
+    expect(resolvePineSymbol('ECONOMICS:EUCBBS * FX_IDC:EURUSD')).toBe('SPREAD:INDEX:ECBASSETS*1000000*INDEX:EURUSD');
+    expect(resolvePineSymbol('FX_IDC:JPYUSD')).toBe('SPREAD:1/INDEX:USDJPY');
+    expect(resolvePineSymbol('ECONOMICS:JPCBBS * FX_IDC:JPYUSD')).toBe('SPREAD:INDEX:BOJASSETS*100000000*(1/INDEX:USDJPY)');
+    expect(resolvePineSymbol('ECONOMICS:CNCBBS * FX_IDC:CNYUSD')).toBeNull();
+  });
+
   it('gives null for what tickr has no data for', () => {
     expect(resolvePineSymbol('TVC:NOPE')).toBeNull();
     expect(resolvePineSymbol('KRX:KOSPI')).toBeNull();

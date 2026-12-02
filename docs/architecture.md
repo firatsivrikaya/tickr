@@ -435,12 +435,14 @@ can't inline: two to four times faster on the heavy bundled scripts. No TradingV
 timeframe, runs a second instance of the script over that series' bars and reads the call's value from it. A longer
 timeframe of the chart's own symbol is built from the chart's bars. Anything else is fetched by name: the script
 reports series keys (`"5"`, `"AMEX:SPY|"`, `"BINANCE:ETHUSDT|D"`) through `Study.intrabars()`, the pane resolves
-the symbol (`data/pineSymbol.ts`), fetches its history back to the chart's first bar plus a page of warm-up, streams it
+the symbol (`data/pineSymbol.ts`: TradingView's `ECONOMICS:` series become FRED's in single units of currency, and a currency pair tickr charts one way round is inverted), fetches its history back to the chart's first bar plus a page of warm-up, streams it
 live, and hands it back through `ComputeContext.intrabars` (into the worker as transferred buffers). A chart bar reads
 the other symbol's latest bar to have closed by its own close, so history doesn't repaint; lookahead and
 `barmerge.gaps_on` behave as on TradingView. On the chart's own symbol a day's end isn't known until the next session starts, so `gaps_on` gives its value on that first bar, without repainting. Daily and longer bars are matched by UTC day, so a stock's day lines up with
 a coin's. The alert service does the same with the last 1,000 bars of each series. The built-in **Correlation
 coefficient** asks for its symbol the same way (`otherSymbol` on its definition), so it has no server-side alert.
+
+An overlay script declared with `scale = scale.left` or `scale.none` is fitted to its own range over the visible bars instead of the price's, with no axis of its own.
 
 **Time frames in a script.** `time(tf)` is when the frame's first chart bar opened, as only the bars show when a market's sessions begin. Frames inside a day count from the session's open, so an hour on stocks runs 9:30 to 10:30, and `timeframe.change` agrees. `time_close(tf)` takes the calendar end less how far short of it the last frame ended, so it needs one finished frame to learn the close.
 

@@ -56,6 +56,9 @@ const DAY_MS = 86_400_000;
 // Going to a date loads every bar between it and now, so a far date on a short interval stops here.
 const GO_TO_BARS = 50_000;
 const COMPARE_COLORS = ['#f0883e', '#a78bfa', '#2fa4a9', '#e05fa0', '#f0b429', '#5b8def', '#33c48d'];
+// A daily or monthly series (FRED's) asked for at an interval it doesn't have is read at one it has instead of not at all.
+const servedInterval = (feed: AppFeed, symbol: string, interval: Interval) =>
+  (feed.supportsInterval?.(symbol, interval) ?? true) ? interval : (['1d', '1M'] as const).find((i) => feed.supportsInterval?.(symbol, i));
 
 export type PaneStatus = ConnectionState | 'unavailable';
 
@@ -461,9 +464,13 @@ export class Pane {
     for (const key of this.chart.wantedIntrabars()) {
       const series = parseSeries(key);
       const id = series.symbol === null ? symbol : resolvePineSymbol(series.symbol);
-      const iv = series.timeframe === '' ? interval : pineInterval(series.timeframe);
+      const asked = series.timeframe === '' ? interval : pineInterval(series.timeframe);
       const other = series.symbol !== null;
-      if (!id || !iv || (!other && intervalMs(iv) >= intervalMs(interval)) || this.host.feed.supportsInterval?.(id, iv) === false) {
+      if (!id || !asked || (!other && intervalMs(asked) >= intervalMs(interval))) {
+        continue;
+      }
+      const iv = other ? servedInterval(this.host.feed, id, asked) : asked;
+      if (!iv || this.host.feed.supportsInterval?.(id, iv) === false) {
         continue;
       }
       wanted.set(key, { symbol: id, interval: iv, other });
@@ -630,15 +637,10 @@ export class Pane {
     if (!retrying) {
       this.retryDelay = RETRY_MIN_MS;
     }
-    // A daily or monthly series (FRED's) opened on an interval it doesn't have moves to one it has instead of showing
-    // nothing.
-    const { feed } = this.host;
-    if (!(feed.supportsInterval?.(this.settings.symbol, this.settings.interval) ?? true)) {
-      const fallback = (['1d', '1M'] as const).find((i) => feed.supportsInterval?.(this.settings.symbol, i));
-      if (fallback) {
-        this.settings.interval = fallback;
-        this.host.persist();
-      }
+    const served = servedInterval(this.host.feed, this.settings.symbol, this.settings.interval);
+    if (served && served !== this.settings.interval) {
+      this.settings.interval = served;
+      this.host.persist();
     }
     const { symbol, interval } = this.settings;
     if (this.replay.active) {

@@ -36,7 +36,7 @@ describe('index symbols', () => {
     expect(tickers('US')).toEqual([
       ...['NDX', 'SPX', 'DJI', 'RUT', 'DXY', 'WTI', 'EURUSD', 'GBPUSD', 'USDJPY', 'USDKRW', 'US02Y', 'US10Y'],
       'US30Y',
-      ...['USCPI', 'USUR', 'USM2', 'T10Y2Y', 'USDBROAD'],
+      ...['USCPI', 'USUR', 'USM2', 'USTGA', 'USRRP', 'T10Y2Y', 'USDBROAD'],
     ]);
     expect(tickers('spx500')).toEqual(['SPX']);
     expect(tickers('  ')).toEqual([]);
@@ -55,7 +55,7 @@ describe('index symbols', () => {
     expect(tickers('won')).toEqual(['USDKRW']);
     expect(tickers('korea')).toEqual(['KS200', 'USDKRW']);
     expect(tickers('us10y')).toEqual(['US10Y', 'T10Y2Y']);
-    expect(tickers('treasury')).toEqual(['US02Y', 'US10Y', 'US30Y', 'T10Y2Y']);
+    expect(tickers('treasury')).toEqual(['US02Y', 'US10Y', 'US30Y', 'USTGA', 'T10Y2Y']);
     expect(tickers('btc.d')).toEqual(['BTCD']);
     expect(tickers('total2')).toEqual(['TOTAL2']);
     const tenYear = searchIndices('us10y')[0];

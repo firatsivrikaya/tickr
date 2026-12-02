@@ -1,5 +1,5 @@
 import { INDICES } from './indices.ts';
-import { parseFormula, spreadId } from './spreadFormula.ts';
+import { parseFormula, spreadId, type Node, type Spread } from './spreadFormula.ts';
 import { CRYPTO_EXCHANGE, INDEX_EXCHANGE, symbolId } from './symbols.ts';
 
 const INDEX_PREFIXES = new Set([
@@ -15,6 +15,20 @@ const QUOTES = /(USDT|USDC|FDUSD|BUSD|TUSD|BTC|ETH|BNB)(\.P)?$/;
 // 200 would give a script another index's prices, and reading it as a US ticker would give it nothing real.
 const KOREA: Record<string, string | null> = { KOSPI200: 'KS200', KOSPI: null };
 
+// TradingView's ECONOMICS series count single units of currency; FRED publishes the same series in millions or more.
+const ECONOMICS: Record<string, [ticker: string, unit: number]> = {
+  USCBBS: ['FEDASSETS', 1e6],
+  EUCBBS: ['ECBASSETS', 1e6],
+  JPCBBS: ['BOJASSETS', 1e8],
+  USM2: ['USM2', 1e9],
+};
+
+interface Leg {
+  id: string;
+  unit?: number;
+  inverse?: boolean;
+}
+
 const plain = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 function indexOf(ticker: string, broad: boolean) {
@@ -26,12 +40,51 @@ function indexOf(ticker: string, broad: boolean) {
 }
 
 export function resolvePineSymbol(name: string): string | null {
-  if (/[/*+()-]/.test(name.replace(/^-/, ''))) {
-    const formula = parseFormula(name);
-    const legs = formula?.legs.map(resolveOne);
-    return formula && legs?.every((l) => l !== null) ? spreadId({ ...formula, legs: legs as string[] }) : null;
+  const formula: Spread | null = /[/*+()-]/.test(name.replace(/^-/, '')) ? parseFormula(name) : { legs: [name], root: { k: 'leg', i: 0 } };
+  const legs = formula?.legs.map(resolveLeg);
+  if (!formula || !legs?.every((l) => l !== null)) {
+    return null;
   }
-  return resolveOne(name);
+  const plainLegs = legs as Leg[];
+  if (formula.root.k === 'leg' && !plainLegs[0].unit && !plainLegs[0].inverse) {
+    return plainLegs[0].id;
+  }
+  return spreadId({ legs: plainLegs.map((l) => l.id), root: inLegUnits(formula.root, plainLegs) });
+}
+
+function inLegUnits(node: Node, legs: Leg[]): Node {
+  if (node.k === 'num') {
+    return node;
+  }
+  if (node.k === 'neg') {
+    return { k: 'neg', a: inLegUnits(node.a, legs) };
+  }
+  if (node.k === 'op') {
+    return { ...node, a: inLegUnits(node.a, legs), b: inLegUnits(node.b, legs) };
+  }
+  const { unit, inverse } = legs[node.i];
+  const value: Node = inverse ? { k: 'op', op: '/', a: { k: 'num', v: 1 }, b: node } : node;
+  return unit ? { k: 'op', op: '*', a: value, b: { k: 'num', v: unit } } : value;
+}
+
+function resolveLeg(name: string): Leg | null {
+  const text = name.trim().toUpperCase();
+  const at = text.indexOf(':');
+  const prefix = at < 0 ? '' : text.slice(0, at);
+  const ticker = text.slice(at + 1);
+  if (prefix === 'ECONOMICS' && Object.hasOwn(ECONOMICS, ticker)) {
+    const [index, unit] = ECONOMICS[ticker];
+    return { id: symbolId(INDEX_EXCHANGE, index), unit };
+  }
+  const fred = prefix === 'FRED' ? INDICES.find((i) => i.fred === ticker) : undefined;
+  const id = fred ? symbolId(INDEX_EXCHANGE, fred.ticker) : resolveOne(name);
+  if (id) {
+    return { id };
+  }
+  // TradingView quotes every currency pair both ways; tickr charts each one way round.
+  const pair = /^([A-Z]{3})([A-Z]{3})$/.exec(ticker);
+  const flipped = pair && INDICES.find((i) => i.kind === 'forex' && i.ticker === pair[2] + pair[1]);
+  return flipped && (!prefix || INDEX_PREFIXES.has(prefix)) ? { id: symbolId(INDEX_EXCHANGE, flipped.ticker), inverse: true } : null;
 }
 
 function resolveOne(name: string): string | null {

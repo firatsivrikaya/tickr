@@ -10,6 +10,16 @@ const update = process.argv.includes('--update');
 // tickr's fixes to bundled scripts, applied before comparing and when rewriting, so a fix neither reads as an update
 // nor is lost in one.
 const FIXES: Record<string, [from: string, to: string][]> = {
+  'global-liquidity-index.pine': [
+    'PBC Balance Sheet',
+    'BOE Balance Sheet',
+    'Other Balance Sheets',
+    'Euro Area Money Supply',
+    'China Money Supply',
+    'Japan Money Supply',
+    'UK Money Supply',
+    'Other Money Supplies',
+  ].map((title): [string, string] => [`input.bool(true, title = '${title}')`, `input.bool(false, title = '${title}')`]),
   'order-breaker-blocks.pine': [
     [
       '    if showBull > 0\n        for i = 0 to math.min(showBull-1, bullish_ob.size())',

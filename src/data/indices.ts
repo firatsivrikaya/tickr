@@ -112,6 +112,11 @@ export const INDICES: readonly IndexInfo[] = [
   economy('USUR', 'US unemployment rate, %', 'UNRATE', ['unemployment', 'jobs', 'issizlik'], true),
   economy('FEDFUNDS', 'Effective federal funds rate, %', 'DFF', ['fed', 'interest', 'faiz']),
   economy('USM2', 'US M2 money supply, $B', 'M2SL', ['m2', 'money', 'liquidity'], true),
+  economy('FEDASSETS', 'Federal Reserve total assets, $M', 'WALCL', ['fed', 'balance sheet', 'walcl', 'liquidity']),
+  economy('USTGA', 'US Treasury General Account, $M', 'WTREGEN', ['tga', 'treasury', 'liquidity']),
+  economy('USRRP', 'Fed overnight reverse repos, $B', 'RRPONTSYD', ['rrp', 'repo', 'liquidity']),
+  economy('ECBASSETS', 'ECB total assets, €M', 'ECBASSETSW', ['ecb', 'balance sheet', 'liquidity']),
+  economy('BOJASSETS', 'Bank of Japan total assets, ¥100M', 'JPNASSETS', ['boj', 'balance sheet', 'liquidity'], true),
   economy('T10Y2Y', 'US 10-year minus 2-year Treasury spread, %', 'T10Y2Y', ['spread', 'curve', 'inversion']),
   economy('USDBROAD', 'US dollar index, broad trade-weighted', 'DTWEXBGS', ['dollar', 'dolar']),
 ];

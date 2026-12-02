@@ -9,6 +9,7 @@ import divergences from './bundled/divergences.pine?raw';
 import fairValueGap from './bundled/fair-value-gap.pine?raw';
 import fibonacciProjection from './bundled/fibonacci-projection.pine?raw';
 import gaussianChannelStrategy from './bundled/gaussian-channel-strategy.pine?raw';
+import globalLiquidityIndex from './bundled/global-liquidity-index.pine?raw';
 import halftrend from './bundled/halftrend.pine?raw';
 import hourlyTradingSystem from './bundled/hourly-trading-system.pine?raw';
 import hullSuite from './bundled/hull-suite.pine?raw';
@@ -205,6 +206,15 @@ export const BUNDLED_SCRIPTS: BundledScript[] = [
     about: 'WaveTrend, money flow, RSI and Stoch RSI in one panel, with divergences.',
     group: 'Momentum',
     source: cipherB,
+  },
+  {
+    id: 'global-liquidity',
+    name: 'Global Liquidity Index',
+    legend: 'GLI',
+    author: 'QuantitativeAlpha',
+    about: 'Central bank balance sheets and money supply in trillions of dollars, from FRED: Fed, ECB and BOJ, less TGA and reverse repos, plus US M2.',
+    group: 'Fundamentals',
+    source: globalLiquidityIndex,
   },
   {
     id: 'vixfix',
