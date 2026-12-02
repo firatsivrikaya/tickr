@@ -10,11 +10,13 @@ import { SettingsSync } from './settingsSync';
 import { BOXED, type ChartContextInfo, type ChartType, type TradeLine } from './chart/Chart';
 import {
   DRAWING_COLORS,
+  drawingPrices,
   flipPosition,
   isNote,
   isPointer,
   isPosition,
   newId,
+  setDrawingPrices,
   styleable,
   type DashStyle,
   type Drawing,
@@ -75,7 +77,7 @@ import { alertTargets, type AlertTarget } from './drawingAlerts';
 import type { Command } from './ui/commandPalette';
 import { timeframesFor } from './indicators/timeframe';
 import { toast, undoToast } from './ui/notify';
-import { promptDialog } from './ui/prompt';
+import { promptDialog, promptFields } from './ui/prompt';
 import { $, press } from './ui/dom';
 import { Sidebar } from './ui/sidebar';
 import { DrawingTools, groupOf, SHORTCUTS, toolIcon, toolInfo, TOOLS } from './ui/drawingTools';
@@ -287,6 +289,7 @@ const host: PaneHost = {
   alertBells: (symbol) => alerts.bells(symbol),
   onAlertBell: (drawingId) => alerts.editBell(drawingId),
   onAlertOpen: (id) => void alerts.edit(id),
+  onDrawingEdit: (pane, id) => void editPrices(pane, id),
   connectStocks: () => void connectStocks.use((d) => d.open()),
   searchSymbol: (query) => search.open(selectSymbol, query),
   closePane: (pane) => grid.close(pane),
@@ -1500,6 +1503,9 @@ function drawingMenu(pane: Pane, d: Drawing): MenuItem[] {
       'separator',
     );
   }
+  if (drawingPrices(d).length && !d.locked) {
+    items.push({ label: 'Coordinates…', action: () => void editPrices(pane, d.id) });
+  }
   items.push(
     { label: 'Clone', action: () => chart.cloneDrawing(d.id) },
     { label: d.locked ? 'Unlock' : 'Lock', action: () => chart.updateDrawing(d.id, (x) => ({ ...x, locked: !x.locked || undefined })) },
@@ -2016,6 +2022,23 @@ function syncAlertLines() {
   for (const p of grid.panes) {
     p.chart.setAlertLines(alerts.lines(p.symbol));
     p.chart.setAlertBells(alerts.bells(p.symbol));
+  }
+}
+
+async function editPrices(pane: Pane, id: string) {
+  const d = pane.chart.getDrawing(id);
+  const prices = d ? drawingPrices(d) : [];
+  if (prices.length === 0) {
+    return;
+  }
+  const fields = prices.map(({ label, price }) => ({ label, value: price.toFixed(pricePrecision(price)), inputMode: 'decimal' as const }));
+  const values = await promptFields(promptEl, 'Coordinates', fields);
+  if (values) {
+    const typed = values.map((v) => (v === '' ? NaN : Number(v.replace(/[,\s]/g, ''))));
+    pane.chart.updateDrawing(id, (x) => {
+      setDrawingPrices(x, typed);
+      return x;
+    });
   }
 }
 

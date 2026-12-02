@@ -4599,6 +4599,23 @@ body.resizing-sidebar {
   border-radius: 6px;
 }
 
+.prompt-field {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.prompt-field + .prompt-field {
+  margin-top: 8px;
+}
+
+.prompt-field input {
+  flex: 0 0 60%;
+  margin-left: auto;
+}
+
 .prompt-actions {
   display: flex;
   justify-content: flex-end;

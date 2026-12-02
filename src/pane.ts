@@ -88,6 +88,7 @@ export interface PaneHost {
   onTradeMove(id: string, price: number): void;
   onAlertBell(drawingId: string): void;
   onAlertOpen(id: string): void;
+  onDrawingEdit(pane: Pane, id: string): void;
   onCrosshair(pane: Pane, time: number | null): void;
   onViewChange(pane: Pane, from: number, to: number): void;
   onReplayChange(pane: Pane): void;
@@ -202,6 +203,7 @@ export class Pane {
       onTradeMove: (id, price) => host.onTradeMove(id, price),
       onAlertBell: (drawingId) => host.onAlertBell(drawingId),
       onAlertOpen: (id) => host.onAlertOpen(id),
+      onDrawingEdit: (id) => host.onDrawingEdit(this, id),
       onHistoryChange: (canUndo, canRedo) => {
         [this.canUndo, this.canRedo] = [canUndo, canRedo];
         host.onHistoryChange(this);

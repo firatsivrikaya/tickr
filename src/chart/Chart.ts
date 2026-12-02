@@ -229,6 +229,7 @@ export interface ChartCallbacks {
   onExtendedHoursToggle?: () => void;
   onAlertBell?: (drawingId: string) => void;
   onAlertOpen?: (id: string) => void;
+  onDrawingEdit?: (id: string) => void;
   onLegendCollapse?: (collapsed: boolean) => void;
   onStudiesReady?: () => void;
   onSelectionChange?: (drawingId: string | null) => void;
@@ -4187,6 +4188,8 @@ export class Chart {
         this.callbacks.onAlertOpen?.(alert.id);
       } else if (hit && isNote(hit.drawing) && !hit.drawing.locked) {
         this.editText(hit.drawing.id);
+      } else if (hit && !hit.drawing.locked) {
+        this.callbacks.onDrawingEdit?.(hit.drawing.id);
       }
     }
     this.invalidate();

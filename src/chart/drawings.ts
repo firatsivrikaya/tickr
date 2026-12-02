@@ -354,6 +354,64 @@ export function moveDrawing(d: Drawing, orig: Drawing, handle: Handle, t: number
   }
 }
 
+type PriceSlot = [label: string, get: () => number, set: (price: number) => void];
+
+function priceSlots(d: Drawing): PriceSlot[] {
+  if (d.kind === 'hline' || d.kind === 'hray') {
+    return [['Price', () => d.price, (v) => (d.price = v)]];
+  }
+  if (isPosition(d)) {
+    return [
+      ['Entry', () => d.entry, (v) => (d.entry = v)],
+      ['Target', () => d.target, (v) => (d.target = v)],
+      ['Stop', () => d.stop, (v) => (d.stop = v)],
+    ];
+  }
+  if (d.kind === 'callout') {
+    return [
+      ['Point', () => d.p, (v) => (d.p = v)],
+      ['Label', () => d.bp, (v) => (d.bp = v)],
+    ];
+  }
+  if (isNote(d)) {
+    return [['Price', () => d.p, (v) => (d.p = v)]];
+  }
+  if (isThreePoint(d)) {
+    return [
+      ['#1 price', () => d.p1, (v) => (d.p1 = v)],
+      ['#2 price', () => d.p2, (v) => (d.p2 = v)],
+      ['#3 price', () => d.p3, (v) => (d.p3 = v)],
+    ];
+  }
+  if (isTwoPoint(d) && d.kind !== 'vprofile') {
+    return [
+      ['#1 price', () => d.p1, (v) => (d.p1 = v)],
+      ['#2 price', () => d.p2, (v) => (d.p2 = v)],
+    ];
+  }
+  if (isShape(d)) {
+    return Array.from({ length: d.points.length / 2 }, (_, i): PriceSlot => [
+      `#${i + 1} price`,
+      () => d.points[2 * i + 1],
+      (v) => (d.points[2 * i + 1] = v),
+    ]);
+  }
+  return [];
+}
+
+export const drawingPrices = (d: Drawing) => priceSlots(d).map(([label, get]) => ({ label, price: get() }));
+
+export function setDrawingPrices(d: Drawing, prices: readonly number[]) {
+  priceSlots(d).forEach(([, , set], i) => {
+    if (Number.isFinite(prices[i])) {
+      set(prices[i]);
+    }
+  });
+  if (isPosition(d)) {
+    clampPosition(d);
+  }
+}
+
 export function offsetDrawing(d: Drawing, shift: (t: number) => number, dp: number): Drawing {
   const copy = { ...structuredClone(d), id: newId(), locked: undefined, hidden: undefined };
   moveDrawing(copy, d, 'body', 0, 0, shift, dp);

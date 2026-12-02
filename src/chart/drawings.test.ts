@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  drawingPrices,
   FIB_EXTENSIONS,
   fibExtPrice,
   moveDrawing,
   offsetDrawing,
+  setDrawingPrices,
   type Drawing,
   type DrawingView,
   type Shape,
@@ -221,5 +223,27 @@ describe('fixed range volume profile', () => {
   it('puts its handles at the middle of the profile', () => {
     expect(hitDrawing(profiled, d, 100, 400)).toBe('p2');
     expect(hitDrawing(profiled, d, 300, 400)).toBe('p1');
+  });
+});
+
+describe('drawing prices', () => {
+  it('lists each point’s price and sets the ones typed, leaving blanks alone', () => {
+    const trend: Drawing = { id: 't', kind: 'trend', t1: 1, p1: 10, t2: 2, p2: 20 };
+    expect(drawingPrices(trend)).toEqual([
+      { label: '#1 price', price: 10 },
+      { label: '#2 price', price: 20 },
+    ]);
+    setDrawingPrices(trend, [NaN, 25.5]);
+    expect(trend).toMatchObject({ t1: 1, p1: 10, t2: 2, p2: 25.5 });
+    const ray: Drawing = { id: 'r', kind: 'hray', time: 1, price: 5 };
+    setDrawingPrices(ray, [7]);
+    expect(ray).toMatchObject({ time: 1, price: 7 });
+    expect(drawingPrices({ id: 'v', kind: 'vline', time: 1 })).toEqual([]);
+  });
+
+  it('keeps a position’s target and stop on the right side of its entry', () => {
+    const long: Drawing = { id: 'l', kind: 'long', start: 1, end: 2, entry: 100, stop: 90, target: 120 };
+    setDrawingPrices(long, [100, 95, 90]);
+    expect(long).toMatchObject({ entry: 100, target: 100, stop: 90 });
   });
 });
