@@ -102,6 +102,9 @@ export function formatNumber(v: number, format?: string): string {
   if (format === 'mintick' || format === 'price') {
     return v.toFixed(2);
   }
+  if (format?.endsWith('%')) {
+    return `${formatNumber(v * 100, format.slice(0, -1))}%`;
+  }
   if (format && (format.includes('#') || format.includes('0'))) {
     const [, decimals = ''] = format.split('.');
     const fixed = (decimals.match(/0/g) ?? []).length;

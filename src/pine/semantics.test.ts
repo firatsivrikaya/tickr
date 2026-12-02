@@ -160,10 +160,10 @@ plot(m.keys().size() + m.values().size())`;
   });
 
   it('formats strings', () => {
-    const src = `t = str.format("{0} at {1,number,#.##}", "close", close / 3) + " / " + str.tostring(bar_index)
+    const src = `t = str.format("{0} at {1,number,#.##}", "close", close / 3) + " / " + str.tostring(bar_index) + " / " + str.tostring(-close / 800, '#.#%')
 plotshape(true, text=t, location=location.abovebar)`;
     const r = run(script(V5 + src).def('t'), bars);
-    expect(r.markers[1].text).toBe('close at 0.67 / 1');
+    expect(r.markers[1].text).toBe('close at 0.67 / 1 / -0.3%');
     expect(r.markers[1].position).toBe('above');
     expect(r.markers[1].price).toBe(3);
   });
