@@ -141,6 +141,9 @@ export class StocksFeed implements DataFeed, MarketExtras {
     interval: Interval,
     opts: Pick<CandleRequest, 'endTime' | 'limit' | 'background' | 'batch' | 'signal' | 'regularHours'> = {},
   ) {
+    if (!(await this.status()).configured) {
+      throw new FeedError('unavailable', NOT_CONNECTED);
+    }
     if ((opts.background || opts.batch) && opts.endTime === undefined && BATCHED.has(interval)) {
       return this.batched(tickerOf(symbol), interval, opts.limit ?? 1000, !!opts.background);
     }

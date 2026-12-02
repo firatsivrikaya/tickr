@@ -5,6 +5,10 @@ afterEach(() => vi.unstubAllGlobals());
 
 const bar = (c: number) => ({ t: 1, o: 1, h: 1, l: 1, c, v: 1 });
 
+const connected = (answer: () => Response) =>
+  vi.fn(async (url: string) => (url.endsWith('/status') ? Response.json({ configured: true }) : answer()));
+const barCalls = (fetch: ReturnType<typeof connected>) => fetch.mock.calls.map(([url]) => url).filter((url) => !url.endsWith('/status'));
+
 describe('splits', () => {
   it('turns Alpaca\u2019s rates into the shares each one became, under the symbols asked for', async () => {
     const fetch = vi.fn(async () =>
@@ -26,19 +30,19 @@ describe('splits', () => {
 
 describe('background daily bars', () => {
   it('asks for stocks requested together in one call', async () => {
-    const fetch = vi.fn(async (_url: string) => new Response(JSON.stringify({ AAPL: [bar(1)], MSFT: [bar(2)] })));
+    const fetch = connected(() => new Response(JSON.stringify({ AAPL: [bar(1)], MSFT: [bar(2)] })));
     vi.stubGlobal('fetch', fetch);
     const feed = new StocksFeed('/api/us', { subscribe: () => () => {} } as never);
     const [a, m, n] = await Promise.all(
       ['NASDAQ:AAPL', 'NASDAQ:MSFT', 'NYSE:NONE'].map((s) => feed.fetchCandles(s, '1d', { limit: 200, background: true })),
     );
-    expect(fetch).toHaveBeenCalledTimes(1);
-    expect(String(fetch.mock.calls[0][0])).toContain('/api/us/bars/many?symbols=AAPL%2CMSFT%2CNONE');
+    expect(barCalls(fetch)).toHaveLength(1);
+    expect(barCalls(fetch)[0]).toContain('/api/us/bars/many?symbols=AAPL%2CMSFT%2CNONE');
     expect([a[0].close, m[0].close, n]).toEqual([1, 2, []]);
   });
 
   it('reports a busy server to every stock in the batch', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 204 })));
+    vi.stubGlobal('fetch', connected(() => new Response(null, { status: 204 })));
     const feed = new StocksFeed('/api/us', { subscribe: () => () => {} } as never);
     const results = await Promise.allSettled(['NASDAQ:AAPL', 'NASDAQ:MSFT'].map((s) => feed.fetchCandles(s, '1d', { background: true })));
     expect(results.map((r) => r.status)).toEqual(['rejected', 'rejected']);
@@ -47,40 +51,40 @@ describe('background daily bars', () => {
 
 describe('bars for one stock', () => {
   it('ask the server to leave out the overnight session only for regular-hours charts', async () => {
-    const fetch = vi.fn(async (_url: string) => new Response(JSON.stringify([bar(1)])));
+    const fetch = connected(() => new Response(JSON.stringify([bar(1)])));
     vi.stubGlobal('fetch', fetch);
     const feed = new StocksFeed('/api/us', { subscribe: () => () => {} } as never);
     await feed.fetchCandles('NASDAQ:AAPL', '30m', { regularHours: true });
     await feed.fetchCandles('NASDAQ:AAPL', '30m');
-    expect(new URL(String(fetch.mock.calls[0][0]), 'http://x').searchParams.get('hours')).toBe('regular');
-    expect(String(fetch.mock.calls[1][0])).not.toContain('hours');
+    expect(new URL(barCalls(fetch)[0], 'http://x').searchParams.get('hours')).toBe('regular');
+    expect(barCalls(fetch)[1]).not.toContain('hours');
   });
 });
 
 describe('batched daily bars', () => {
   it('asks in one call without the background budget', async () => {
-    const fetch = vi.fn(async (_url: string) => new Response(JSON.stringify({ AAPL: [bar(1)], MSFT: [bar(2)] })));
+    const fetch = connected(() => new Response(JSON.stringify({ AAPL: [bar(1)], MSFT: [bar(2)] })));
     vi.stubGlobal('fetch', fetch);
     const feed = new StocksFeed('/api/us', { subscribe: () => () => {} } as never);
     const [a, m] = await Promise.all(
       ['NASDAQ:AAPL', 'NASDAQ:MSFT'].map((s) => feed.fetchCandles(s, '1d', { limit: 200, batch: true })),
     );
-    expect(fetch).toHaveBeenCalledTimes(1);
-    expect(String(fetch.mock.calls[0][0])).not.toContain('background');
+    expect(barCalls(fetch)).toHaveLength(1);
+    expect(barCalls(fetch)[0]).not.toContain('background');
     expect([a[0].close, m[0].close]).toEqual([1, 2]);
   });
 });
 
 describe('batched recent intraday bars', () => {
   it('asks for a short stretch of 5-minute and hourly bars for many stocks in one call', async () => {
-    const fetch = vi.fn(async (_url: string) => new Response(JSON.stringify({ AAPL: [bar(1)], MSFT: [bar(2)] })));
+    const fetch = connected(() => new Response(JSON.stringify({ AAPL: [bar(1)], MSFT: [bar(2)] })));
     vi.stubGlobal('fetch', fetch);
     const feed = new StocksFeed('/api/us', { subscribe: () => () => {} } as never);
     for (const interval of ['5m', '1h'] as const) {
       fetch.mockClear();
       const [a, m] = await Promise.all(['NASDAQ:AAPL', 'NASDAQ:MSFT'].map((s) => feed.fetchCandles(s, interval, { limit: 300, batch: true })));
-      expect(fetch).toHaveBeenCalledTimes(1);
-      expect(String(fetch.mock.calls[0][0])).toContain(`/api/us/bars/many?symbols=AAPL%2CMSFT&interval=${interval}`);
+      expect(barCalls(fetch)).toHaveLength(1);
+      expect(barCalls(fetch)[0]).toContain(`/api/us/bars/many?symbols=AAPL%2CMSFT&interval=${interval}`);
       expect([a[0].close, m[0].close]).toEqual([1, 2]);
     }
   });
