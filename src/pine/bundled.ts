@@ -7,6 +7,7 @@ import cmUltimateMa from './bundled/cm-ultimate-ma.pine?raw';
 import coralTrend from './bundled/coral-trend.pine?raw';
 import divergences from './bundled/divergences.pine?raw';
 import fairValueGap from './bundled/fair-value-gap.pine?raw';
+import fedNetLiquidity from './bundled/fed-net-liquidity.pine?raw';
 import fibonacciProjection from './bundled/fibonacci-projection.pine?raw';
 import gaussianChannelStrategy from './bundled/gaussian-channel-strategy.pine?raw';
 import globalLiquidityIndex from './bundled/global-liquidity-index.pine?raw';
@@ -215,6 +216,15 @@ export const BUNDLED_SCRIPTS: BundledScript[] = [
     about: 'Central bank balance sheets and money supply in trillions of dollars, from FRED: Fed, ECB and BOJ, less TGA and reverse repos, plus US M2.',
     group: 'Fundamentals',
     source: globalLiquidityIndex,
+  },
+  {
+    id: 'fed-net-liquidity',
+    name: 'Fed Net Liquidity',
+    legend: 'Fed Net Liquidity',
+    author: 'vbarink',
+    about: 'The Fed’s balance sheet less the Treasury General Account and reverse repos, in millions of dollars, from FRED.',
+    group: 'Fundamentals',
+    source: fedNetLiquidity,
   },
   {
     id: 'vixfix',

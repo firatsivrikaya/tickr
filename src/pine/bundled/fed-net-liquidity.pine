@@ -1,0 +1,23 @@
+// FED Net Liquidity (WALCL - TGA - RRP) by vbarink, published as an open-source script on TradingView:
+// https://www.tradingview.com/script/AWrUtm2d-FED-Net-Liquidity-WALCL-TGA-RRP/ (version of 2026-01-22).
+// Bundled with tickr with credit to the author and one fix: reverse repos, which FRED publishes in billions, are counted in millions like the other two series.
+//@version=5
+indicator("FED Net Liquidity (WALCL - TGA - RRP)", overlay=false)
+
+// --- Fetch FED data from FRED ---
+walcl = request.security("FRED:WALCL", "D", close)
+tga   = request.security("FRED:WTREGEN", "D", close)
+rrp   = request.security("FRED:RRPONTSYD", "D", close) * 1000
+
+// --- Net Liquidity calculation ---
+netLiquidity = walcl - tga - rrp
+
+// --- Plot ---
+plot(netLiquidity, title="Net Liquidity", linewidth=2)
+
+// Optional smoothing
+plot(ta.sma(netLiquidity, 20), title="20D SMA", linewidth=1)
+
+// Color based on slope
+liqColor = netLiquidity > netLiquidity[1] ? color.green : color.red
+plot(netLiquidity, title="Net Liquidity", linewidth=2, color=liqColor)
