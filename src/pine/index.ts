@@ -249,6 +249,7 @@ function indicatorDef(id: string, script: ReturnType<typeof parse>, program: Pro
     name: program.title,
     group: 'Scripts',
     overlay: program.overlay,
+    ...(program.ownScale ? { ownScale: true } : {}),
     inputs: [...program.inputs.map(numericInput), ...strategyInputs(program), ...program.shapes.map(shapeInput)],
     label: (p) => {
       const values = program.inputs.filter((i) => i.type === 'int' || i.type === 'float').map((i) => inputValue(i, p));

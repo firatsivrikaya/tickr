@@ -159,6 +159,13 @@ plot(m.keys().size() + m.values().size())`;
     expect(one(src, bars, V6).at(-1)).toBe(0);
   });
 
+  it('fits an overlay declared on its own scale to its own range', () => {
+    const def = (scale: string) => script(`//@version=5\nindicator("s", overlay = true${scale})\nplot(close)`).def('s');
+    expect(def(', scale = scale.left').ownScale).toBe(true);
+    expect(def(', scale = scale.none').ownScale).toBe(true);
+    expect(def('').ownScale).toBeUndefined();
+  });
+
   it('formats strings', () => {
     const src = `t = str.format("{0} at {1,number,#.##}", "close", close / 3) + " / " + str.tostring(bar_index) + " / " + str.tostring(-close / 800, '#.#%')
 plotshape(true, text=t, location=location.abovebar)`;

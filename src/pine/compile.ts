@@ -58,6 +58,7 @@ export interface Program {
   library: boolean;
   shortTitle?: string;
   overlay: boolean;
+  ownScale: boolean;
   version: number;
   inputs: InputSpec[];
   shapes: ShapeSpec[];
@@ -495,6 +496,7 @@ class Compiler {
       title: 'Script',
       library: false,
       overlay: false,
+      ownScale: false,
       version: script.version,
       inputs: [],
       shapes: [],
@@ -2122,6 +2124,7 @@ class Compiler {
       this.program.shortTitle = short;
     }
     this.program.overlay = this.constArg(fns[2]) === true;
+    this.program.ownScale = this.program.overlay && (arg('scale') === 'scale.left' || arg('scale') === 'scale.none');
     const tf = arg(name === 'study' ? 'resolution' : 'timeframe');
     if (typeof tf === 'string' && tf !== '') {
       fail('Running on another timeframe isn’t supported', e.pos);

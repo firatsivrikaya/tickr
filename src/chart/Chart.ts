@@ -240,6 +240,7 @@ interface ActiveIndicator {
   uid: string;
   inst: IndicatorInstance;
   runner: StudyRunner | WorkerRunner;
+  scale?: PriceScale;
   tipCost?: number;
   tippedAt?: number;
   pendingTip?: Candle | null;
@@ -856,6 +857,9 @@ export class Chart {
         active.runner.begin(this.candles);
       }
       active.inst = inst;
+      if (def.ownScale) {
+        active.scale ??= new PriceScale();
+      }
       if (def.overlay) {
         overlays.push(active);
       } else {
@@ -1981,7 +1985,7 @@ export class Chart {
         }
       }
       for (const o of this.overlays) {
-        if (o.runner.def.autoscale === false || o.inst.hidden) {
+        if (o.runner.def.autoscale === false || o.scale || o.inst.hidden) {
           continue;
         }
         o.runner.series.forEach((s, k) => {
@@ -1991,6 +1995,18 @@ export class Chart {
         });
       }
       this.main.fit(lo, hi);
+    }
+    for (const o of this.overlays) {
+      if (o.scale) {
+        [o.scale.top, o.scale.height] = [this.main.top, this.main.height];
+        let [lo, hi] = [Infinity, -Infinity];
+        o.runner.series.forEach((s, k) => {
+          if (!studyRender.styleOf(o, k).hidden) {
+            [lo, hi] = extend(s, from, to, lo, hi);
+          }
+        });
+        o.scale.fit(lo, hi);
+      }
     }
     for (const sub of this.subs) {
       if (!sub.scale.auto) {
@@ -2072,7 +2088,7 @@ export class Chart {
       this.drawPriceSeries(from, to);
       this.drawComparisons(from, to);
       for (const o of this.overlays) {
-        this.drawIndicator(o, this.main);
+        this.drawIndicator(o, o.scale ?? this.main);
       }
       this.drawLastPriceLine();
       this.drawAlertLines();
@@ -3443,7 +3459,7 @@ export class Chart {
       }
       const near = o.runner.series.some((s, j) => {
         const v = s.values[idx - (s.offset ?? 0)];
-        return !studyRender.styleOf(o, j).hidden && Number.isFinite(v) && Math.abs(this.main.y(v) - y) < 6;
+        return !studyRender.styleOf(o, j).hidden && Number.isFinite(v) && Math.abs((o.scale ?? this.main).y(v) - y) < 6;
       });
       if (near) {
         return o.uid;

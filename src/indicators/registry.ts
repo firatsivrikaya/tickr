@@ -259,6 +259,8 @@ export interface IndicatorDef {
   barColors?: number;
   backgrounds?: number[];
   autoscale?: boolean;
+  // Overlaid on the chart but fitted to its own range, as Pine's scale.left and scale.none draw.
+  ownScale?: boolean;
   profile?: boolean;
   sessions?: boolean;
   alerts?: IndicatorAlert[];
