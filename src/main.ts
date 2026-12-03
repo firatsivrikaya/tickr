@@ -11,6 +11,7 @@ import { BOXED, type ChartContextInfo, type ChartType, type TradeLine } from './
 import {
   DRAWING_COLORS,
   drawingPrices,
+  labelable,
   flipPosition,
   isNote,
   isPointer,
@@ -77,7 +78,7 @@ import { alertTargets, type AlertTarget } from './drawingAlerts';
 import type { Command } from './ui/commandPalette';
 import { timeframesFor } from './indicators/timeframe';
 import { toast, undoToast } from './ui/notify';
-import { promptDialog, promptFields } from './ui/prompt';
+import { promptDialog, promptFields, type PromptField } from './ui/prompt';
 import { $, press } from './ui/dom';
 import { Sidebar } from './ui/sidebar';
 import { DrawingTools, groupOf, SHORTCUTS, toolIcon, toolInfo, TOOLS } from './ui/drawingTools';
@@ -289,7 +290,7 @@ const host: PaneHost = {
   alertBells: (symbol) => alerts.bells(symbol),
   onAlertBell: (drawingId) => alerts.editBell(drawingId),
   onAlertOpen: (id) => void alerts.edit(id),
-  onDrawingEdit: (pane, id) => void editPrices(pane, id),
+  onDrawingEdit: (pane, id) => void editDrawing(pane, id),
   connectStocks: () => void connectStocks.use((d) => d.open()),
   searchSymbol: (query) => search.open(selectSymbol, query),
   closePane: (pane) => grid.close(pane),
@@ -1503,8 +1504,8 @@ function drawingMenu(pane: Pane, d: Drawing): MenuItem[] {
       'separator',
     );
   }
-  if (drawingPrices(d).length && !d.locked) {
-    items.push({ label: 'Coordinates…', action: () => void editPrices(pane, d.id) });
+  if ((drawingPrices(d).length || labelable(d.kind)) && !d.locked) {
+    items.push({ label: labelable(d.kind) ? 'Settings…' : 'Coordinates…', action: () => void editDrawing(pane, d.id) });
   }
   items.push(
     { label: 'Clone', action: () => chart.cloneDrawing(d.id) },
@@ -2025,18 +2026,27 @@ function syncAlertLines() {
   }
 }
 
-async function editPrices(pane: Pane, id: string) {
+async function editDrawing(pane: Pane, id: string) {
   const d = pane.chart.getDrawing(id);
-  const prices = d ? drawingPrices(d) : [];
-  if (prices.length === 0) {
+  if (!d) {
     return;
   }
-  const fields = prices.map(({ label, price }) => ({ label, value: price.toFixed(pricePrecision(price)), inputMode: 'decimal' as const }));
-  const values = await promptFields(promptEl, 'Coordinates', fields);
+  const prices = drawingPrices(d);
+  const fields: PromptField[] = prices.map(({ label, price }) => ({ label, value: price.toFixed(pricePrecision(price)), inputMode: 'decimal' }));
+  if (labelable(d.kind)) {
+    fields.push({ label: 'Text', value: d.label ?? '' });
+  }
+  if (fields.length === 0) {
+    return;
+  }
+  const values = await promptFields(promptEl, labelable(d.kind) ? 'Settings' : 'Coordinates', fields);
   if (values) {
-    const typed = values.map((v) => (v === '' ? NaN : Number(v.replace(/[,\s]/g, ''))));
+    const typed = values.slice(0, prices.length).map((v) => (v === '' ? NaN : Number(v.replace(/[,\s]/g, ''))));
     pane.chart.updateDrawing(id, (x) => {
       setDrawingPrices(x, typed);
+      if (labelable(x.kind)) {
+        x.label = values[prices.length] || undefined;
+      }
       return x;
     });
   }

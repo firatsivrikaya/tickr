@@ -13,6 +13,7 @@ import {
   isShape,
   isThreePoint,
   isTwoPoint,
+  labelable,
   positionStats,
   textFont,
   withAlpha,
@@ -436,10 +437,51 @@ export function renderDrawing(v: DrawingView, d: Drawing, state: 'normal' | 'hov
   }
   ctx.setLineDash([]);
   ctx.lineCap = 'butt';
+  if (d.label && labelable(d.kind)) {
+    renderLineLabel(v, d, d.label, color);
+  }
   if (state !== 'normal') {
     renderHandles(v, d, color);
   }
   ctx.lineWidth = 1;
+}
+
+function lineSpan(v: DrawingView, d: Drawing): [number, number, number, number] | null {
+  if (d.kind === 'hline' || d.kind === 'hray') {
+    const y = v.y(d.price);
+    return [d.kind === 'hray' ? Math.max(0, v.x(d.time)) : 0, y, v.width, y];
+  }
+  if (d.kind === 'vline') {
+    const x = v.x(d.time);
+    return [x, v.bottom, x, v.top];
+  }
+  if (isTwoPoint(d)) {
+    const { x1, y1, x2, y2 } = corners(v, d);
+    return [x1, y1, x2, y2];
+  }
+  return null;
+}
+
+function renderLineLabel(v: DrawingView, d: Drawing, text: string, color: string) {
+  const span = lineSpan(v, d);
+  if (!span) {
+    return;
+  }
+  const [x1, y1, x2, y2] = span;
+  let angle = Math.atan2(y2 - y1, x2 - x1);
+  if (angle > Math.PI / 2 || angle <= -Math.PI / 2) {
+    angle += Math.PI;
+  }
+  const { ctx } = v;
+  ctx.save();
+  ctx.translate((x1 + x2) / 2, (y1 + y2) / 2);
+  ctx.rotate(angle);
+  ctx.font = `${12 + 2 * (d.style?.width ?? 1)}px ${FONT_FAMILY}`;
+  ctx.fillStyle = color;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'bottom';
+  ctx.fillText(text, 0, -4);
+  ctx.restore();
 }
 
 function renderVwap(v: DrawingView, time: number) {

@@ -15,6 +15,7 @@ interface Common {
   style?: DrawingStyle;
   locked?: boolean;
   hidden?: boolean;
+  label?: string;
 }
 
 export type TwoPointKind =
@@ -170,6 +171,8 @@ export const isBrush = (d: Drawing): d is Brush => d.kind === 'brush' || d.kind 
 export const isShapeKind = (kind: string): kind is ShapeKind => Object.hasOwn(SHAPE_POINTS, kind);
 export const isShape = (d: Drawing): d is Shape => isShapeKind(d.kind);
 
+const LINE_KINDS = new Set<string>(['hline', 'hray', 'vline', 'trend', 'ray', 'extended', 'arrow']);
+export const labelable = (kind: DrawingKind) => LINE_KINDS.has(kind);
 export const styleable = (kind: DrawingKind) => kind !== 'measure' && kind !== 'long' && kind !== 'short' && kind !== 'vprofile';
 
 export interface PositionStats {
