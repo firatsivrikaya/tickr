@@ -16,7 +16,14 @@ interface Common {
   locked?: boolean;
   hidden?: boolean;
   label?: string;
+  labelH?: LabelH;
+  labelV?: LabelV;
 }
+
+export const LABEL_H = ['left', 'center', 'right'] as const;
+export const LABEL_V = ['top', 'middle', 'bottom'] as const;
+export type LabelH = (typeof LABEL_H)[number];
+export type LabelV = (typeof LABEL_V)[number];
 
 export type TwoPointKind =
   | 'trend'

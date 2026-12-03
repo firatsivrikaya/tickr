@@ -12,6 +12,8 @@ import {
   DRAWING_COLORS,
   drawingPrices,
   labelable,
+  LABEL_H,
+  LABEL_V,
   flipPosition,
   isNote,
   isPointer,
@@ -2034,7 +2036,11 @@ async function editDrawing(pane: Pane, id: string) {
   const prices = drawingPrices(d);
   const fields: PromptField[] = prices.map(({ label, price }) => ({ label, value: price.toFixed(pricePrecision(price)), inputMode: 'decimal' }));
   if (labelable(d.kind)) {
-    fields.push({ label: 'Text', value: d.label ?? '' });
+    fields.push(
+      { label: 'Text', value: d.label ?? '' },
+      { label: 'Horizontal', value: d.labelH ?? 'center', options: LABEL_H },
+      { label: 'Vertical', value: d.labelV ?? 'top', options: LABEL_V },
+    );
   }
   if (fields.length === 0) {
     return;
@@ -2045,7 +2051,10 @@ async function editDrawing(pane: Pane, id: string) {
     pane.chart.updateDrawing(id, (x) => {
       setDrawingPrices(x, typed);
       if (labelable(x.kind)) {
-        x.label = values[prices.length] || undefined;
+        const [text, h, vAlign] = values.slice(prices.length);
+        x.label = text || undefined;
+        x.labelH = LABEL_H.find((a) => a === h && a !== 'center');
+        x.labelV = LABEL_V.find((a) => a === vAlign && a !== 'top');
       }
       return x;
     });

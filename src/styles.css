@@ -4591,7 +4591,8 @@ body.resizing-sidebar {
   font-size: 14px;
 }
 
-.prompt input {
+.prompt input,
+.prompt select {
   width: 100%;
   height: 36px;
   padding: 0 10px;
@@ -4611,7 +4612,8 @@ body.resizing-sidebar {
   margin-top: 8px;
 }
 
-.prompt-field input {
+.prompt-field input,
+.prompt-field select {
   flex: 0 0 60%;
   margin-left: auto;
 }

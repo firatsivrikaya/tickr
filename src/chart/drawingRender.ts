@@ -472,15 +472,19 @@ function renderLineLabel(v: DrawingView, d: Drawing, text: string, color: string
   if (angle > Math.PI / 2 || angle <= -Math.PI / 2) {
     angle += Math.PI;
   }
+  const half = Math.hypot(x2 - x1, y2 - y1) / 2;
+  const h = d.labelH ?? 'center';
+  const vAlign = d.labelV ?? 'top';
   const { ctx } = v;
   ctx.save();
   ctx.translate((x1 + x2) / 2, (y1 + y2) / 2);
   ctx.rotate(angle);
   ctx.font = `${12 + 2 * (d.style?.width ?? 1)}px ${FONT_FAMILY}`;
   ctx.fillStyle = color;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'bottom';
-  ctx.fillText(text, 0, -4);
+  ctx.textAlign = h;
+  ctx.textBaseline = vAlign === 'top' ? 'bottom' : vAlign === 'bottom' ? 'top' : 'middle';
+  const x = h === 'left' ? 4 - half : h === 'right' ? half - 4 : 0;
+  ctx.fillText(text, x, vAlign === 'top' ? -4 : vAlign === 'bottom' ? 4 : 0);
   ctx.restore();
 }
 
