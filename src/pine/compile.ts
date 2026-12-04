@@ -58,7 +58,7 @@ export interface Program {
   library: boolean;
   shortTitle?: string;
   overlay: boolean;
-  ownScale: boolean;
+  priceScale?: 'left' | 'none';
   version: number;
   inputs: InputSpec[];
   shapes: ShapeSpec[];
@@ -496,7 +496,6 @@ class Compiler {
       title: 'Script',
       library: false,
       overlay: false,
-      ownScale: false,
       version: script.version,
       inputs: [],
       shapes: [],
@@ -2124,7 +2123,10 @@ class Compiler {
       this.program.shortTitle = short;
     }
     this.program.overlay = this.constArg(fns[2]) === true;
-    this.program.ownScale = this.program.overlay && (arg('scale') === 'scale.left' || arg('scale') === 'scale.none');
+    const scale = arg('scale');
+    if (this.program.overlay && (scale === 'scale.left' || scale === 'scale.none')) {
+      this.program.priceScale = scale === 'scale.left' ? 'left' : 'none';
+    }
     const tf = arg(name === 'study' ? 'resolution' : 'timeframe');
     if (typeof tf === 'string' && tf !== '') {
       fail('Running on another timeframe isn’t supported', e.pos);

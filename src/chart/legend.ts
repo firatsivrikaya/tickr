@@ -168,6 +168,13 @@ export class Legend {
     this.renderFold();
   }
 
+  setLeft(px: number) {
+    const left = px ? `${px}px` : '';
+    if (this.root.style.left !== left) {
+      this.root.style.left = left;
+    }
+  }
+
   setHeight(px: number) {
     if (px !== this.height) {
       this.height = px;

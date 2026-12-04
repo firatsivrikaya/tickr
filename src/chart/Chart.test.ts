@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
+import { registerIndicator, unregisterIndicator } from '../indicators/registry';
 import { WorkerRunner } from '../indicators/workerRunner';
+import { compile } from '../pine';
 import { stepPrecision, formatPrice } from './format';
 import { atrBox } from './renko';
 import { PriceScale } from './scales';
@@ -97,6 +99,33 @@ describe('Chart', () => {
       chart.hover = { x: 10, y: sub.scale.top + sub.scale.height / 2 };
       chart.drawCrosshair();
       expect(tags.mock.calls.length).toBe(sub.ind.inst.hidden ? 0 : 1);
+    }
+  });
+
+  it('gives an overlay declared on the left scale its own axis left of the plot, and keeps pointers on the plot', () => {
+    const result = compile('//@version=5\nindicator("Left", overlay = true, scale = scale.left)\nplot(close * 1000)');
+    if (!result.ok) {
+      throw new Error(result.errors[0]?.message);
+    }
+    registerIndicator(result.script.def('script:left'));
+    try {
+      const chart = chartOn();
+      chart.setData(bars(300), context());
+      flushFrames();
+      expect(chart.leftW).toBe(0);
+      chart.setIndicators([{ uid: 'l', id: 'script:left', params: {} }]);
+      flushFrames();
+      expect(chart.leftW).toBeGreaterThan(0);
+      expect(chart.leftAxis.ticks.length).toBeGreaterThan(1);
+      chart.onPointerMove(press(chart.leftW + 300, 150));
+      expect(chart.hover).toEqual({ x: 300, y: 150 });
+      chart.onPointerMove(press(chart.leftW - 5, 150));
+      expect(chart.hover).toBeNull();
+      chart.setIndicators([{ uid: 'l', id: 'script:left', params: {}, hidden: true }]);
+      flushFrames();
+      expect(chart.leftW).toBe(0);
+    } finally {
+      unregisterIndicator('script:left');
     }
   });
 

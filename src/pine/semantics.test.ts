@@ -161,9 +161,9 @@ plot(m.keys().size() + m.values().size())`;
 
   it('fits an overlay declared on its own scale to its own range', () => {
     const def = (scale: string) => script(`//@version=5\nindicator("s", overlay = true${scale})\nplot(close)`).def('s');
-    expect(def(', scale = scale.left').ownScale).toBe(true);
-    expect(def(', scale = scale.none').ownScale).toBe(true);
-    expect(def('').ownScale).toBeUndefined();
+    expect(def(', scale = scale.left').priceScale).toBe('left');
+    expect(def(', scale = scale.none').priceScale).toBe('none');
+    expect(def('').priceScale).toBeUndefined();
   });
 
   it('formats strings', () => {

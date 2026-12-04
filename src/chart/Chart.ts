@@ -304,6 +304,9 @@ export class Chart {
   private width = 0;
   private height = 0;
   private axisW = 64;
+  private leftW = 0;
+  private leftScale: PriceScale | undefined;
+  private leftAxis: { scale: PriceScale; ticks: number[]; label: (p: number) => string } | null = null;
   private narrow = false;
   private compact = false;
   private readonly paneSizes = new Map<string, number>();
@@ -426,7 +429,7 @@ export class Chart {
       this.invalidateOverlay();
       this.menuFromTouch = true;
       const box = this.canvas.getBoundingClientRect();
-      this.openMenuAt(x, y, box.left + x, box.top + y);
+      this.openMenuAt(x, y, box.left + this.leftW + x, box.top + y);
     },
     tap: (x, y) => {
       if (this.pointing) {
@@ -859,7 +862,7 @@ export class Chart {
         active.runner.begin(this.candles);
       }
       active.inst = inst;
-      if (def.ownScale) {
+      if (def.priceScale) {
         active.scale ??= new PriceScale();
       }
       if (def.overlay) {
@@ -1418,7 +1421,7 @@ export class Chart {
     }
     const [w, h] = [tip.offsetWidth, tip.offsetHeight];
     const above = spot.y - h - 14;
-    tip.style.left = `${Math.max(4, Math.min(this.plotW - w - 4, spot.x - w / 2))}px`;
+    tip.style.left = `${this.leftW + Math.max(4, Math.min(this.plotW - w - 4, spot.x - w / 2))}px`;
     tip.style.top = `${above >= 4 ? above : spot.y + 14}px`;
   }
 
@@ -1919,9 +1922,14 @@ export class Chart {
     const narrow = this.width < NARROW;
     this.narrow = narrow;
     ctx.font = this.axisFont;
-    const sample = formatPrice(last ? last.close * (narrow ? 1.1 : 1.5) : 1000, this.precision);
-    this.axisW = Math.ceil(Math.max(44, ctx.measureText(sample).width) + (narrow ? 10 : 20));
-    this.plotW = Math.max(0, this.width - this.axisW);
+    const axisWidth = (v: number, precision: number) =>
+      Math.ceil(Math.max(44, ctx.measureText(formatPrice(v * (narrow ? 1.1 : 1.5), precision)).width) + (narrow ? 10 : 20));
+    this.axisW = axisWidth(last ? last.close : 1000, this.precision);
+    const left = this.overlays.find((o) => o.scale && o.runner.def.priceScale === 'left' && !o.inst.hidden);
+    const leftValue = left ? lastFinite(left.runner.series[0]?.values ?? []) : NaN;
+    this.leftScale = Number.isFinite(leftValue) ? left?.scale : undefined;
+    this.leftW = this.leftScale ? axisWidth(leftValue, pricePrecision(leftValue)) : 0;
+    this.plotW = Math.max(0, this.width - this.leftW - this.axisW);
     this.plotH = Math.max(0, this.height - TIME_AXIS_H);
     this.time.width = this.plotW;
 
@@ -2045,6 +2053,7 @@ export class Chart {
     }
 
     this.layout();
+    ctx.translate(this.leftW, 0);
     const n = this.candles.length;
     if (n === 0) {
       ctx.fillStyle = theme.textMuted;
@@ -2124,14 +2133,27 @@ export class Chart {
     ctx.strokeStyle = theme.border;
     ctx.beginPath();
     for (const s of this.subs) {
-      ctx.moveTo(0, crisp(s.scale.top));
+      ctx.moveTo(-this.leftW, crisp(s.scale.top));
       ctx.lineTo(this.width, crisp(s.scale.top));
     }
     ctx.moveTo(crisp(this.plotW), 0);
     ctx.lineTo(crisp(this.plotW), this.plotH);
-    ctx.moveTo(0, crisp(this.plotH));
+    if (this.leftW) {
+      ctx.moveTo(-0.5, 0);
+      ctx.lineTo(-0.5, this.plotH);
+    }
+    ctx.moveTo(-this.leftW, crisp(this.plotH));
     ctx.lineTo(this.width, crisp(this.plotH));
     ctx.stroke();
+
+    const leftScale = this.leftScale;
+    if (leftScale) {
+      const t = priceTicks(leftScale.min, leftScale.max, leftScale.height);
+      const prec = stepPrecision(t.step);
+      this.leftAxis = { scale: leftScale, ticks: t.ticks, label: (p) => formatPrice(p, prec) };
+    } else {
+      this.leftAxis = null;
+    }
 
     this.priceLabels = [
       { scale: this.main, ...mainTicks },
@@ -2154,7 +2176,7 @@ export class Chart {
     if (this.width === 0 || this.height === 0 || n === 0) {
       return;
     }
-    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, this.leftW * this.dpr, 0);
     if (this.keyIndex !== null) {
       const i = Math.min(this.keyIndex, n - 1);
       this.hover = { x: this.time.x(i), y: this.main.y(this.bars()[i].close) };
@@ -2177,6 +2199,9 @@ export class Chart {
     const { ctx, theme } = this;
     for (const p of this.priceLabels) {
       this.priceAxisLabels(p.scale, p.ticks, p.label);
+    }
+    if (this.leftAxis) {
+      this.priceAxisLabels(this.leftAxis.scale, this.leftAxis.ticks, this.leftAxis.label, true);
     }
     ctx.fillStyle = theme.text;
     ctx.font = FONT;
@@ -2257,7 +2282,7 @@ export class Chart {
     }
   }
 
-  private priceAxisLabels(scale: PriceScale, ticks: number[], label: (p: number) => string) {
+  private priceAxisLabels(scale: PriceScale, ticks: number[], label: (p: number) => string, left = false) {
     const { ctx } = this;
     const avoid: [number, number][] = [];
     const clear = (y: number, below = 0) => avoid.push([y - 14, y + 14 + below]);
@@ -2274,8 +2299,9 @@ export class Chart {
 
     ctx.fillStyle = this.theme.text;
     ctx.font = this.axisFont;
-    ctx.textAlign = 'left';
+    ctx.textAlign = left ? 'right' : 'left';
     ctx.textBaseline = 'middle';
+    const x = left ? -this.axisPad : this.plotW + this.axisPad;
     for (const p of ticks) {
       const y = scale.y(p);
       if (y < scale.top + 8 || y > scale.top + scale.height - 8) {
@@ -2284,7 +2310,7 @@ export class Chart {
       if (avoid.some(([lo, hi]) => y > lo && y < hi)) {
         continue;
       }
-      ctx.fillText(label(p), this.plotW + this.axisPad, y);
+      ctx.fillText(label(p), x, y);
     }
   }
 
@@ -3143,6 +3169,18 @@ export class Chart {
     ctx.fillText(text, left + w / 2, this.plotH + TIME_AXIS_H / 2);
   }
 
+  private leftAxisTag(text: string, y: number) {
+    const { ctx } = this;
+    const top = Math.round(y - AXIS_TAG_H / 2);
+    ctx.fillStyle = this.theme.labelBg;
+    ctx.fillRect(-this.leftW, top, this.leftW - 1, AXIS_TAG_H);
+    ctx.fillStyle = this.theme.labelText;
+    ctx.font = this.axisFont;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, -this.axisPad, top + AXIS_TAG_H / 2 + 0.5);
+  }
+
   private axisTag(text: string, y: number, bg: string, fg: string, sub: string | null = null) {
     const { ctx } = this;
     const h = AXIS_TAG_H;
@@ -3198,6 +3236,10 @@ export class Chart {
       const text = scale === this.main ? this.mainLabel(scale.price(h.y)) : formatPrice(scale.price(h.y), prec);
       this.axisTag(text, h.y, theme.labelBg, theme.labelText);
     }
+    const leftAxis = this.leftAxis;
+    if (leftAxis && scale === this.main) {
+      this.leftAxisTag(formatPrice(leftAxis.scale.price(h.y), pricePrecision(Math.abs(leftAxis.scale.max))), h.y);
+    }
 
     const { text: timeText, w } = this.crosshairTimeTag()!;
     const left = Math.max(0, Math.min(this.plotW - w, x - w / 2));
@@ -3239,6 +3281,7 @@ export class Chart {
     this.legend.setHeader(header);
     this.legend.setRows(rows);
     this.legend.setHeight(this.main.top + this.main.height);
+    this.legend.setLeft(this.leftW);
     this.legend.setInspecting(this.touch.crosshair);
   }
 
@@ -3593,7 +3636,7 @@ export class Chart {
 
   private pos(e: PointerEvent | WheelEvent | MouseEvent) {
     const r = this.canvas.getBoundingClientRect();
-    return { x: e.clientX - r.left, y: e.clientY - r.top };
+    return { x: e.clientX - r.left - this.leftW, y: e.clientY - r.top };
   }
 
   private emitDrawings() {
@@ -3685,8 +3728,8 @@ export class Chart {
   private editor(d: Note, b: { left: number; top: number }, text: string) {
     const color = colorOf(this.theme, d);
     return d.kind === 'callout' || d.kind === 'comment'
-      ? editText(this.container, b.left, b.top, text, textFont(d), inkOn(color), color)
-      : editText(this.container, b.left, b.top, text, textFont(d), color);
+      ? editText(this.container, this.leftW + b.left, b.top, text, textFont(d), inkOn(color), color)
+      : editText(this.container, this.leftW + b.left, b.top, text, textFont(d), color);
   }
 
   private placeText(x: number, y: number, t: number, p: number) {
@@ -3925,7 +3968,7 @@ export class Chart {
         return;
       }
     } else {
-      this.hover = { x, y };
+      this.hover = x >= 0 ? { x, y } : null;
       this.keyIndex = null;
       this.focusLegend(y);
     }
@@ -4364,6 +4407,15 @@ export class Chart {
     this.hover = null;
     this.invalidateOverlay();
   };
+}
+
+function lastFinite(values: ArrayLike<number>) {
+  for (let i = values.length - 1; i >= 0; i--) {
+    if (Number.isFinite(values[i])) {
+      return values[i];
+    }
+  }
+  return NaN;
 }
 
 function extend(s: RunnerSeries, from: number, to: number, lo: number, hi: number): [number, number] {
