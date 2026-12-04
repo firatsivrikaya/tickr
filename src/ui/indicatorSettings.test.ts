@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { registerIndicator, unregisterIndicator, type IndicatorInstance, type Input } from '../indicators/registry';
+import { fullName, indicatorById, registerIndicator, unregisterIndicator, type IndicatorInstance, type Input } from '../indicators/registry';
 import { compile } from '../pine';
-import { IndicatorSettings, inputSections, inputsHtml, toHex } from './indicatorSettings';
+import { BUNDLED_SCRIPTS } from '../pine/bundled';
+import { IndicatorSettings, inputSections, inputsHtml, originHtml, toHex } from './indicatorSettings';
 
 describe('toHex', () => {
   it('normalizes the color formats used by indicator defaults', () => {
@@ -88,7 +89,7 @@ plot(close, "Trend", color = bull, linewidth = 2)`;
     unregisterIndicator(inst.id);
     registerIndicator(compiled.script.def(inst.id));
     document.body.innerHTML =
-      '<dialog><h3 class="is-title"></h3><div class="is-tabs"><button data-tab="inputs"></button><button data-tab="style"></button></div>' +
+      '<dialog><h3 class="is-title"></h3><p class="is-origin"></p><div class="is-tabs"><button data-tab="inputs"></button><button data-tab="style"></button></div>' +
       '<div class="is-body"></div><p class="is-tipbox" hidden></p>' +
       '<button data-act="defaults"></button><button data-act="cancel"></button><button data-act="ok"></button></dialog>';
     dialog = document.querySelector('dialog')!;
@@ -134,5 +135,39 @@ plot(close, "Trend", color = bull, linewidth = 2)`;
     expect([tip.hidden, tip.textContent]).toEqual([false, 'Rising']);
     mark.dispatchEvent(new Event('pointerout', { bubbles: true }));
     expect(tip.hidden).toBe(true);
+  });
+});
+
+describe('where an indicator comes from', () => {
+  it('credits a bundled script and links its original', () => {
+    const gli = BUNDLED_SCRIPTS.find((b) => b.id === 'global-liquidity')!;
+    const result = compile(gli.source);
+    if (!result.ok) {
+      throw new Error('compile');
+    }
+    const def = { ...result.script.def('script:global-liquidity'), author: gli.author, source: gli.source };
+    expect(originHtml(def)).toBe(
+      'By QuantitativeAlpha · <a href="https://www.tradingview.com/script/lG8KoR4f-Global-Liquidity-Index/" target="_blank" rel="noopener noreferrer">Original script</a>',
+    );
+  });
+
+  it('names a built-in and a script of your own', () => {
+    expect(originHtml(indicatorById('rsi')!)).toBe('Built into tickr');
+    expect(fullName(indicatorById('rsi')!, { length: 14 })).toBe('Relative Strength Index (RSI) 14');
+    const result = compile("//@version=6\nindicator('Mine')\nplot(close)");
+    if (!result.ok) {
+      throw new Error('compile');
+    }
+    expect(originHtml(result.script.def('script:abc'))).toBe('Your script');
+  });
+
+  it("gives a script's full name and every input on hover, though its legend shows only four", () => {
+    const result = compile("//@version=6\nindicator('Five Lengths', shorttitle = 'FL')\na = input.int(1)\nb = input.int(2)\nc = input.int(3)\nd = input.int(4)\ne = input.int(5)\nplot(close * a * b * c * d * e)");
+    if (!result.ok) {
+      throw new Error('compile');
+    }
+    const def = result.script.def('script:five');
+    expect(def.label({})).toBe('FL 1 2 3 4 …');
+    expect(fullName(def, {})).toBe('Five Lengths (FL 1 2 3 4 5)');
   });
 });

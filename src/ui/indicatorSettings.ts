@@ -125,8 +125,20 @@ export function inputsHtml(inputs: Input[], params: Record<string, number>, text
     .join('');
 }
 
+const ORIGINAL = /^\/\/ (https:\/\/www\.tradingview\.com\/script\/\S+)/m;
+
+export function originHtml(def: IndicatorDef) {
+  if (def.author) {
+    const link = def.source?.match(ORIGINAL)?.[1];
+    const original = link ? ` · <a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">Original script</a>` : '';
+    return `By ${escapeHtml(def.author)}${original}`;
+  }
+  return def.id.startsWith('script:') ? 'Your script' : 'Built into tickr';
+}
+
 export class IndicatorSettings {
   private readonly title: HTMLElement;
+  private readonly origin: HTMLElement;
   private readonly body: HTMLElement;
   private readonly tabs: HTMLElement;
   private readonly tip: HTMLElement;
@@ -141,6 +153,7 @@ export class IndicatorSettings {
     private readonly timeframes: () => Interval[] = () => [],
   ) {
     this.title = dialog.querySelector('.is-title')!;
+    this.origin = dialog.querySelector('.is-origin')!;
     this.body = dialog.querySelector('.is-body')!;
     this.tabs = dialog.querySelector('.is-tabs')!;
     this.tip = dialog.querySelector('.is-tipbox')!;
@@ -187,6 +200,7 @@ export class IndicatorSettings {
     this.original = structuredClone(inst);
     this.draft = structuredClone(inst);
     this.tab = this.hasInputs(def) ? tab : 'style';
+    this.origin.innerHTML = originHtml(def);
     this.render();
     this.dialog.showModal();
   }

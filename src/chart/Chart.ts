@@ -3,6 +3,7 @@ import { utcDay } from '../data/sessions';
 import { AXIS_TAG_H, COUNTDOWN_H, spreadTags, type AxisTag } from './axisTags';
 import {
   fromOutside,
+  fullName,
   indicatorById,
   paramsOf,
   type ComputeContext,
@@ -3353,6 +3354,7 @@ export class Chart {
     const row = (a: ActiveIndicator, prec: number, top?: number): LegendRow => ({
       uid: a.uid,
       label: a.runner.def.label(a.runner.params, a.runner.texts),
+      title: fullName(a.runner.def, a.runner.params, a.runner.texts),
       hidden: !!a.inst.hidden,
       top,
       values: a.runner.def.profile ? profileValue(a) : a.runner.series.flatMap((s, k) => {

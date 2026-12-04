@@ -645,7 +645,8 @@ select option {
   color: var(--muted);
 }
 
-.menu-note a {
+.menu-note a,
+.is-origin a {
   color: var(--accent);
 }
 
@@ -4145,6 +4146,13 @@ body.resizing-sidebar {
   margin: 0;
   padding: 14px 16px 4px;
   font-size: 14px;
+}
+
+.is-origin {
+  margin: 0;
+  padding: 0 16px 4px;
+  color: var(--muted);
+  font-size: 12px;
 }
 
 .is-tabs {

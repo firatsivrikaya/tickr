@@ -161,7 +161,7 @@ export class ScriptLibrary {
     def.about = script.about;
     def.group = script.group;
     def.source = script.source;
-    def.label = (p) => (script.legend ?? script.name) + label(p).slice(short.length);
+    def.label = (p, texts, full) => (script.legend ?? script.name) + label(p, texts, full).slice(short.length);
     registerIndicator(def);
   }
 }

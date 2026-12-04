@@ -6,6 +6,7 @@ export interface LegendText {
 export interface LegendRow {
   uid: string;
   label: string;
+  title?: string;
   hidden: boolean;
   values: LegendText[];
   top?: number;
@@ -131,10 +132,11 @@ export class Legend {
       if (els.el.style.top !== top) {
         els.el.style.top = top;
       }
-      const key = `${row.label}|${row.hidden}|${row.actions?.join(',')}`;
+      const key = `${row.label}|${row.title}|${row.hidden}|${row.actions?.join(',')}`;
       if (key !== els.key) {
         els.key = key;
         els.label.textContent = row.label;
+        els.label.title = row.title ?? '';
         els.el.setAttribute('aria-label', `${row.label}${row.hidden ? ', hidden' : ''}`);
         els.el.classList.toggle('hidden', row.hidden);
         els.toggle.innerHTML = icon(row.hidden ? 'hidden' : 'toggle');

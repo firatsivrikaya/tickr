@@ -248,7 +248,7 @@ export interface IndicatorDef {
   about?: string;
   overlay: boolean;
   inputs: Input[];
-  label(p: Params, texts?: Texts): string;
+  label(p: Params, texts?: Texts, full?: boolean): string;
   series: SeriesStyle[] | ((p: Params) => SeriesStyle[]);
   range?: [number, number];
   levels?: number[];
@@ -365,6 +365,15 @@ export const seriesOf = (def: IndicatorDef, p: Params) => (typeof def.series ===
 const NO_FILLS: Fill[] = [];
 export const fillsOf = (def: IndicatorDef, p: Params) => (typeof def.fills === 'function' ? def.fills(p) : (def.fills ?? NO_FILLS));
 export const defaultParams = (def: IndicatorDef): Params => Object.fromEntries(def.inputs.map((i) => [i.key, i.value]));
+
+export function fullName(def: IndicatorDef, p: Params, texts?: Texts) {
+  const full = def.label(p, texts, true).trim();
+  const short = full.split(' ')[0];
+  if (full.startsWith(def.name)) {
+    return full;
+  }
+  return def.name.includes(`(${short})`) ? `${def.name}${full.slice(short.length)}` : `${def.name} (${full})`;
+}
 
 export function paramsOf(def: IndicatorDef, saved: Params): Params {
   const p = { ...defaultParams(def), ...saved };

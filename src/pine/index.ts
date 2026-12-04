@@ -251,9 +251,12 @@ function indicatorDef(id: string, script: ReturnType<typeof parse>, program: Pro
     overlay: program.overlay,
     ...(program.ownScale ? { ownScale: true } : {}),
     inputs: [...program.inputs.map(numericInput), ...strategyInputs(program), ...program.shapes.map(shapeInput)],
-    label: (p) => {
+    label: (p, _texts, full) => {
       const values = program.inputs.filter((i) => i.type === 'int' || i.type === 'float').map((i) => inputValue(i, p));
-      return [short, ...values.slice(0, LEGEND_VALUES), ...(values.length > LEGEND_VALUES ? ['…'] : [])].join(' ');
+      if (full || values.length <= LEGEND_VALUES) {
+        return [short, ...values].join(' ');
+      }
+      return [short, ...values.slice(0, LEGEND_VALUES), '…'].join(' ');
     },
     series: fixed ? program.series.map((s) => ({ ...s })) : (p) => seriesAt(built(p), p),
     create: (p, ctx, texts) => createStudy(script, program, p, ctx, texts),
