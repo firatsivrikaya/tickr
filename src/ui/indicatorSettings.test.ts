@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { fullName, indicatorById, registerIndicator, unregisterIndicator, type IndicatorInstance, type Input } from '../indicators/registry';
 import { compile } from '../pine';
 import { BUNDLED_SCRIPTS } from '../pine/bundled';
-import { IndicatorSettings, inputSections, inputsHtml, originHtml, toHex } from './indicatorSettings';
+import { IndicatorSettings, inputSections, inputsHtml, originOf, toHex } from './indicatorSettings';
 
 describe('toHex', () => {
   it('normalizes the color formats used by indicator defaults', () => {
@@ -139,26 +139,24 @@ plot(close, "Trend", color = bull, linewidth = 2)`;
 });
 
 describe('where an indicator comes from', () => {
-  it('credits a bundled script and links its original', () => {
+  it('credits a bundled script by its author', () => {
     const gli = BUNDLED_SCRIPTS.find((b) => b.id === 'global-liquidity')!;
     const result = compile(gli.source);
     if (!result.ok) {
       throw new Error('compile');
     }
-    const def = { ...result.script.def('script:global-liquidity'), author: gli.author, source: gli.source };
-    expect(originHtml(def)).toBe(
-      'By QuantitativeAlpha · <a href="https://www.tradingview.com/script/lG8KoR4f-Global-Liquidity-Index/" target="_blank" rel="noopener noreferrer">Original script</a>',
-    );
+    const def = { ...result.script.def('script:global-liquidity'), author: gli.author };
+    expect(originOf(def)).toBe('By QuantitativeAlpha');
   });
 
   it('names a built-in and a script of your own', () => {
-    expect(originHtml(indicatorById('rsi')!)).toBe('Built into tickr');
+    expect(originOf(indicatorById('rsi')!)).toBe('Built into tickr');
     expect(fullName(indicatorById('rsi')!, { length: 14 })).toBe('Relative Strength Index (RSI) 14');
     const result = compile("//@version=6\nindicator('Mine')\nplot(close)");
     if (!result.ok) {
       throw new Error('compile');
     }
-    expect(originHtml(result.script.def('script:abc'))).toBe('Your script');
+    expect(originOf(result.script.def('script:abc'))).toBe('Your script');
   });
 
   it("gives a script's full name and every input on hover, though its legend shows only four", () => {

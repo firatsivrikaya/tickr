@@ -125,13 +125,9 @@ export function inputsHtml(inputs: Input[], params: Record<string, number>, text
     .join('');
 }
 
-const ORIGINAL = /^\/\/ (https:\/\/www\.tradingview\.com\/script\/\S+)/m;
-
-export function originHtml(def: IndicatorDef) {
+export function originOf(def: IndicatorDef) {
   if (def.author) {
-    const link = def.source?.match(ORIGINAL)?.[1];
-    const original = link ? ` · <a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">Original script</a>` : '';
-    return `By ${escapeHtml(def.author)}${original}`;
+    return `By ${def.author}`;
   }
   return def.id.startsWith('script:') ? 'Your script' : 'Built into tickr';
 }
@@ -200,7 +196,7 @@ export class IndicatorSettings {
     this.original = structuredClone(inst);
     this.draft = structuredClone(inst);
     this.tab = this.hasInputs(def) ? tab : 'style';
-    this.origin.innerHTML = originHtml(def);
+    this.origin.textContent = originOf(def);
     this.render();
     this.dialog.showModal();
   }

@@ -645,8 +645,7 @@ select option {
   color: var(--muted);
 }
 
-.menu-note a,
-.is-origin a {
+.menu-note a {
   color: var(--accent);
 }
 
