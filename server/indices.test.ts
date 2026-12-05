@@ -83,6 +83,8 @@ describe('index fan-out', () => {
   });
 
   it('feeds alerts perp prices as they come, and ETF-based ones scaled from the stock hub', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.parse('2026-12-04T15:00:00Z'));
     const stream = new HyperliquidStream('wss://test', () => new FakeSocket() as unknown as WebSocket);
     const listeners = new Set<Listener>();
     const hub = { add: (l: Listener) => listeners.add(l), remove: (l: Listener) => listeners.delete(l) } as unknown as StockHub;
@@ -99,6 +101,26 @@ describe('index fan-out', () => {
     expect(listeners.size).toBe(0);
     FakeSocket.all[0].emit('activeAssetCtx', ctx('29026.0'));
     expect(onPrice).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
+  });
+
+  it('keeps a perp’s prices from alerts while the market it stands in for is shut, as on a weekend', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const stream = new HyperliquidStream('wss://test', () => new FakeSocket() as unknown as WebSocket);
+    const onPrice = vi.fn();
+    const prices = new IndexPrices(stream, null, onPrice);
+    prices.setSymbols(['INDEX:NDX']);
+    const socket = FakeSocket.all.at(-1)!;
+    vi.setSystemTime(Date.parse('2026-12-05T07:18:00Z'));
+    socket.emit('activeAssetCtx', ctx('26800.0'));
+    vi.setSystemTime(Date.parse('2026-12-04T22:30:00Z'));
+    socket.emit('activeAssetCtx', ctx('26801.0'));
+    expect(onPrice).not.toHaveBeenCalled();
+    vi.setSystemTime(Date.parse('2026-12-04T21:30:00Z'));
+    socket.emit('activeAssetCtx', ctx('26802.0'));
+    expect(onPrice).toHaveBeenCalledWith('INDEX:NDX', 26802);
+    prices.close();
+    vi.useRealTimers();
   });
 });
 

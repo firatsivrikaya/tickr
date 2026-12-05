@@ -3,8 +3,8 @@ import { join } from 'node:path';
 import type { IndexStatus, WireIndexCandle } from '../shared/indices.ts';
 import type { WireBar, WireQuote } from '../shared/stocks.ts';
 import { isPerpIndex, PERP_PROFILE, type HyperliquidStream } from '../src/data/hyperliquid.ts';
-import { INDICES, indexEtf, indexFred } from '../src/data/indices.ts';
-import { usStocksTrade } from '../src/data/marketSessions.ts';
+import { INDICES, indexEtf, indexFred, indexHours } from '../src/data/indices.ts';
+import { sessionDay, usStocksTrade } from '../src/data/marketSessions.ts';
 import { tickerOf } from '../src/data/symbols.ts';
 import {
   FeedError,
@@ -364,7 +364,15 @@ export class IndexPrices implements PriceSource {
       if (etf) {
         etfs.set(etf.symbol, { id, scale: etf.scale });
       } else if (isPerpIndex(tickerOf(id))) {
-        this.stops.push(this.stream.quotes(tickerOf(id), (q) => this.onPrice(id, q.p)));
+        const hours = indexHours(id);
+        // The perp trades around the clock, but the chart shows the market's own sessions, so an alert only sees those.
+        this.stops.push(
+          this.stream.quotes(tickerOf(id), (q) => {
+            if (!hours || Number.isFinite(sessionDay(hours, Date.now()))) {
+              this.onPrice(id, q.p);
+            }
+          }),
+        );
       } else if (series) {
         this.stops.push(this.pollFred(id, series));
       }
