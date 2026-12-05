@@ -129,6 +129,16 @@ describe('Chart', () => {
     }
   });
 
+  it('draws a horizontal line added from the menu on a chart that had no drawings', async () => {
+    const chart = chartOn();
+    chart.setData(bars(300), context());
+    flushFrames();
+    const price = (chart.main.min + chart.main.max) / 2;
+    chart.addHorizontalLine(price);
+    flushFrames();
+    await vi.waitFor(() => expect(chart.hitTest(300, chart.main.y(price))).toBeTruthy());
+  });
+
   it('opens a drawing’s menu on a long press, without moving it, so a phone can delete it', async () => {
     const onContextMenu = vi.fn();
     const chart = chartOn({ onContextMenu });

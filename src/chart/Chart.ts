@@ -1732,6 +1732,7 @@ export class Chart {
   }
 
   private commitDrawing(d: Drawing) {
+    this.needDrawingRender();
     this.record();
     this.drawings.push(d);
     this.selectedId = d.id;
