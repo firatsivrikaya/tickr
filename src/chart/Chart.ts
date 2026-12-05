@@ -413,6 +413,11 @@ export class Chart {
   private menuFromTouch = false;
   private readonly touch = new TouchGestures({
     longPress: (x, y) => {
+      if (this.drag?.kind === 'drawing') {
+        this.drawings = this.dragSnapshot ?? this.drawings;
+        this.dragSnapshot = null;
+        this.drag = null;
+      }
       if (this.drag && this.drag.kind !== 'pan') {
         return;
       }

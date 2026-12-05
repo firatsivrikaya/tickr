@@ -129,6 +129,30 @@ describe('Chart', () => {
     }
   });
 
+  it('opens a drawing’s menu on a long press, without moving it, so a phone can delete it', async () => {
+    const onContextMenu = vi.fn();
+    const chart = chartOn({ onContextMenu });
+    chart.setData(bars(300), context());
+    flushFrames();
+    const price = (chart.main.min + chart.main.max) / 2;
+    chart.setDrawings([{ id: 'line', kind: 'hline', price }]);
+    flushFrames();
+    const y = chart.main.y(price);
+    await vi.waitFor(() => expect(chart.hitTest(300, y)).toBeTruthy());
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    try {
+      const touch = (yy: number) => ({ ...press(300, yy), pointerType: 'touch' });
+      chart.onPointerDown(touch(y));
+      chart.onPointerMove(touch(y + 3));
+      vi.advanceTimersByTime(500);
+      chart.onPointerUp(touch(y + 3));
+      expect(onContextMenu).toHaveBeenCalledWith(expect.objectContaining({ drawingId: chart.listDrawings()[0].id }));
+      expect(chart.listDrawings()[0].price).toBe(price);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('scrolls through time when a drag from the price axis runs sideways, still fitting prices', () => {
     const chart = chartOn();
     chart.setData(bars(300), context());
