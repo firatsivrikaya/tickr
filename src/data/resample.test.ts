@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { UTC_CALENDAR } from './intervals';
 import { FUTURES_HOURS } from './marketSessions';
 import { ResamplingFeed, resample } from './resample';
-import type { Candle, ConnectionState, DataFeed } from './types';
+import type { Candle, ConnectionState, DataFeed, Ticker } from './types';
 
 const MIN = 60_000;
 const T0 = Date.UTC(2024, 0, 1);
@@ -280,5 +280,41 @@ describe('ResamplingFeed with market hours', () => {
     const span = tuesday?.map((s) => [s.open, s.close]);
     expect(span).toContainEqual([Date.UTC(2026, 9, 19, 22), Date.UTC(2026, 9, 20, 21)]);
     expect(await feed.sessions('TOTAL2', Date.UTC(2026, 9, 20), Date.UTC(2026, 9, 20))).toBeNull();
+  });
+
+  it('prices a contract at its market’s last close while that market is shut, as the chart does', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      let send = (_t: Ticker) => {};
+      const quoting: DataFeed = {
+        ...inner,
+        fetchCandles: async (_s, interval, opts = {}) => {
+          const end = Math.min(opts.endTime ?? Infinity, Date.now());
+          return (interval === '1h' ? hourly.filter((c) => c.time <= end) : []).slice(-(opts.limit ?? 1000));
+        },
+        subscribeTickers: (_symbols, onTick) => {
+          send = onTick;
+          return () => {};
+        },
+      };
+      const live = new ResamplingFeed(quoting, { natives: ['1h', '1d'], calendar: UTC_CALENDAR, zone: 'utc', hours: (s) => (s === 'US100' ? FUTURES_HOURS : undefined) });
+      const seen: Ticker[] = [];
+      live.subscribeTickers(['US100', 'TOTAL2'], (t) => seen.push(t));
+
+      vi.setSystemTime(Date.UTC(2026, 9, 23, 15));
+      send({ symbol: 'US100', price: 1, change: 0, changePct: 0 });
+      vi.setSystemTime(Date.UTC(2026, 9, 24, 12));
+      send({ symbol: 'US100', price: 2, change: 0, changePct: 0 });
+      send({ symbol: 'US100', price: 3, change: 0, changePct: 0 });
+      send({ symbol: 'TOTAL2', price: 4, change: 0, changePct: 0 });
+
+      const friday = hourly.find((c) => c.time === Date.UTC(2026, 9, 23, 20))!.close;
+      const thursday = hourly.find((c) => c.time === Date.UTC(2026, 9, 22, 20))!.close;
+      await vi.waitFor(() => expect(seen).toHaveLength(3));
+      expect(seen.map((t) => t.price)).toEqual([1, 4, friday]);
+      expect(seen[2]).toMatchObject({ symbol: 'US100', change: friday - thursday });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

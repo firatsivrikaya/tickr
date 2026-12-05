@@ -486,8 +486,47 @@ export class ResamplingFeed implements DataFeed {
     return this.sessionsOf(symbol, from, to);
   }
 
+  // A contract that trades around the clock stands in for a market with hours: while that market is shut, its price
+  // is the session's close, as on the chart, not the contract's.
   subscribeTickers(symbols: string[], onTick: (t: Ticker) => void) {
-    return this.inner.subscribeTickers(symbols, onTick);
+    const hoursOf = this.profile.hours;
+    if (!hoursOf || !symbols.some((s) => hoursOf(s))) {
+      return this.inner.subscribeTickers(symbols, onTick);
+    }
+    let stopped = false;
+    const shut = new Set<string>();
+    const stop = this.inner.subscribeTickers(symbols, (t) => {
+      const hours = hoursOf(t.symbol);
+      if (!hours || Number.isFinite(sessionDay(hours, Date.now()))) {
+        shut.delete(t.symbol);
+        onTick(t);
+        return;
+      }
+      if (shut.has(t.symbol)) {
+        return;
+      }
+      shut.add(t.symbol);
+      void this.sessionClose(t.symbol).then((close) => {
+        if (close && !stopped && shut.has(t.symbol)) {
+          onTick(close);
+        }
+      });
+    });
+    return () => {
+      stopped = true;
+      stop();
+    };
+  }
+
+  private async sessionClose(symbol: string): Promise<Ticker | null> {
+    const days = await this.fetchCandles(symbol, '1d', { limit: 2, regularHours: true, background: true }).catch(() => []);
+    const last = days.at(-1);
+    if (!last) {
+      return null;
+    }
+    const before = days.length > 1 ? days[0].close : last.open;
+    const change = last.close - before;
+    return { symbol, price: last.close, change, changePct: before ? (change / before) * 100 : 0 };
   }
 
   searchSymbols(query: string): Promise<SymbolInfo[]> {
