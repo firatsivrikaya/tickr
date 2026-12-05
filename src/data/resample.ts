@@ -82,6 +82,8 @@ function merge(parts: Iterable<Candle>, time: number): Candle | null {
   return first && last ? { time, open: first.open, high, low, close: last.close, volume, buyVolume } : null;
 }
 
+const sessionKey = (symbol: string, interval: Interval, extended: boolean) => `${symbol}|${interval}|${extended ? 'eth' : 'rth'}`;
+
 export class ResamplingFeed implements DataFeed {
   private readonly formingParts = new Map<string, { rows: Candle[]; base: Interval; sessions?: TradingSession[] }>();
 
@@ -110,17 +112,18 @@ export class ResamplingFeed implements DataFeed {
     return base;
   }
 
-  private regularHours(symbol: string, interval: Interval, request?: { regularHours?: boolean }) {
-    if (!request?.regularHours) {
-      return false;
+  private bySession(symbol: string, interval: Interval, request?: { regularHours?: boolean }) {
+    if (this.profile.hours?.(symbol)) {
+      return true;
     }
-    return !!this.profile.hours?.(symbol) || (isIntraday(interval) && !!this.inner.sessions);
+    return !!request?.regularHours && isIntraday(interval) && !!this.inner.sessions;
   }
 
-  private sessionsOf(symbol: string, from: number, to: number): Promise<TradingSession[] | null> {
+  private sessionsOf(symbol: string, from: number, to: number, extended = false): Promise<TradingSession[] | null> {
     const hours = this.profile.hours?.(symbol);
     if (hours) {
-      return Promise.resolve(marketSessions(hours, from, to));
+      const sessions = marketSessions(hours, from, to);
+      return Promise.resolve(extended ? sessions.map((s) => ({ ...s, open: s.preOpen, close: s.postClose })) : sessions);
     }
     return this.inner.sessions ? this.inner.sessions(symbol, from, to) : Promise.resolve(null);
   }
@@ -154,13 +157,14 @@ export class ResamplingFeed implements DataFeed {
     return bars.slice(-limit);
   }
 
-  private async regularBaseFor(symbol: string, interval: Interval, around: number) {
-    const recent = await this.sessionsOf(symbol, around - 14 * DAY, around + DAY);
+  private async regularBaseFor(symbol: string, interval: Interval, around: number, extended: boolean) {
+    const recent = await this.sessionsOf(symbol, around - 14 * DAY, around + DAY, extended);
     const session = recent?.[recent.length - 1];
     if (!session) {
       throw new FeedError('unavailable', 'The trading calendar is unavailable right now.');
     }
-    const base = regularBase(interval, this.profile.natives, session.open - this.profile.calendar.dayStart(session.open));
+    const { dayStart } = this.profile.calendar;
+    const base = regularBase(interval, this.profile.natives, session.open - dayStart(session.open), session.close - dayStart(session.close));
     if (!base) {
       throw new FeedError('not-found', `${intervalLabel(interval)} regular-hours bars aren't available for this market.`);
     }
@@ -170,7 +174,8 @@ export class ResamplingFeed implements DataFeed {
   private async fetchRegular(symbol: string, interval: Interval, opts: CandleRequest) {
     const ms = intervalMs(interval);
     const limit = opts.limit ?? PAGE;
-    const base = await this.regularBaseFor(symbol, interval, opts.endTime ?? Date.now());
+    const extended = !opts.regularHours;
+    const base = await this.regularBaseFor(symbol, interval, opts.endTime ?? Date.now(), extended);
     const factor = Math.max(1, Math.round(ms / intervalMs(base)));
     // The spare bucket covers an oldest one cut off by the page; bars as long as the base are never cut, and asking
     // for one more would cost a whole second page.
@@ -179,7 +184,7 @@ export class ResamplingFeed implements DataFeed {
     if (rows.length === 0) {
       return [];
     }
-    const sessions = (await this.sessionsOf(symbol, rows[0].time - DAY, rows[rows.length - 1].time + DAY)) ?? [];
+    const sessions = (await this.sessionsOf(symbol, rows[0].time - DAY, rows[rows.length - 1].time + DAY, extended)) ?? [];
     let bars = resampleRegular(rows, ms, sessions);
     const firstRegular = rows.find((r) => !Number.isNaN(sessionBucket(r.time, ms, sessions)));
     if (!exhausted && bars.length && firstRegular && bars[0].time < firstRegular.time) {
@@ -188,13 +193,13 @@ export class ResamplingFeed implements DataFeed {
     const forming = bars[bars.length - 1];
     if (opts.endTime === undefined && forming) {
       const parts = rows.filter((r) => sessionBucket(r.time, ms, sessions) === forming.time);
-      this.formingParts.set(`${symbol}|${interval}|rth`, { rows: parts, base, sessions });
+      this.formingParts.set(sessionKey(symbol, interval, extended), { rows: parts, base, sessions });
     }
     return bars.slice(-limit);
   }
 
   async fetchCandles(symbol: string, interval: Interval, opts: CandleRequest = {}) {
-    if (this.regularHours(symbol, interval, opts)) {
+    if (this.bySession(symbol, interval, opts)) {
       const hours = this.profile.hours?.(symbol);
       return hours && !isIntraday(interval)
         ? this.fetchSessionDays(symbol, interval, hours, opts)
@@ -286,7 +291,7 @@ export class ResamplingFeed implements DataFeed {
     seed?: Candle,
     request?: Pick<CandleRequest, 'regularHours'>,
   ) {
-    if (this.regularHours(symbol, interval, request)) {
+    if (this.bySession(symbol, interval, request)) {
       const hours = this.profile.hours?.(symbol);
       if (hours && !isIntraday(interval)) {
         return this.followBase({
@@ -299,7 +304,7 @@ export class ResamplingFeed implements DataFeed {
           seed,
         });
       }
-      return this.subscribeRegular(symbol, interval, onCandle, onState, seed);
+      return this.subscribeRegular(symbol, interval, !request?.regularHours, onCandle, onState, seed);
     }
     const base = baseInterval(interval, this.profile.natives);
     if (!base) {
@@ -325,12 +330,13 @@ export class ResamplingFeed implements DataFeed {
   private subscribeRegular(
     symbol: string,
     interval: Interval,
+    extended: boolean,
     onCandle: (c: Candle) => void,
     onState?: (s: ConnectionState) => void,
     seed?: Candle,
   ) {
     const ms = intervalMs(interval);
-    const cached = this.formingParts.get(`${symbol}|${interval}|rth`);
+    const cached = this.formingParts.get(sessionKey(symbol, interval, extended));
     let sessions = cached?.sessions ?? [];
     let closed = false;
     let unsubscribe = () => {};
@@ -345,7 +351,7 @@ export class ResamplingFeed implements DataFeed {
         // A month of calendar ahead keeps a long-lived chart rolling into new sessions without refetching.
         prepare: async () => {
           const now = Date.now();
-          const fresh = await this.sessionsOf(symbol, now - 3 * DAY, now + 30 * DAY);
+          const fresh = await this.sessionsOf(symbol, now - 3 * DAY, now + 30 * DAY, extended);
           if (fresh?.length) {
             sessions = fresh;
           }
@@ -360,7 +366,7 @@ export class ResamplingFeed implements DataFeed {
     if (cached) {
       start(cached.base);
     } else {
-      void this.regularBaseFor(symbol, interval, Date.now()).then(start, () => {});
+      void this.regularBaseFor(symbol, interval, Date.now(), extended).then(start, () => {});
     }
     return () => {
       closed = true;

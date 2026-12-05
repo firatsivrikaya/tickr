@@ -9,6 +9,8 @@ const DAY = 24 * HOUR;
 export interface MarketHours {
   open: number;
   close: number;
+  // The cash session inside the futures one, where the market has one; extended hours are the rest.
+  regular?: { open: number; close: number };
   // The sessions of a year that close early (the minute they close at) or not at all (null), by trading day.
   holidays: (year: number) => ReadonlyMap<number, number | null>;
 }
@@ -121,6 +123,7 @@ export function usStockHoliday(now: number) {
 
 export const FUTURES_HOURS: MarketHours = { open: 18 * 60, close: 17 * 60, holidays: usFuturesHolidays };
 export const FOREX_HOURS: MarketHours = { open: 17 * 60, close: 17 * 60, holidays: forexHolidays };
+export const EQUITY_FUTURES_HOURS: MarketHours = { ...FUTURES_HOURS, regular: { open: 9 * 60 + 30, close: 16 * 60 + 15 } };
 export const BRENT_HOURS: MarketHours = { open: 20 * 60, close: 18 * 60, holidays: usFuturesHolidays };
 
 const newYorkWall = (day: number, minutes: number) => {
@@ -136,9 +139,14 @@ function sessionOn(hours: MarketHours, day: number): TradingSession | null {
   if (holiday === null) {
     return null;
   }
-  const open = newYorkWall(day - 1, hours.open);
-  const close = newYorkWall(day, holiday ?? hours.close);
-  return { nightOpen: open, preOpen: open, open, close, postClose: close };
+  const preOpen = newYorkWall(day - 1, hours.open);
+  const postClose = newYorkWall(day, holiday ?? hours.close);
+  const { regular } = hours;
+  if (!regular) {
+    return { nightOpen: preOpen, preOpen, open: preOpen, close: postClose, postClose };
+  }
+  const open = newYorkWall(day, regular.open);
+  return { nightOpen: preOpen, preOpen, open, close: Math.min(newYorkWall(day, regular.close), postClose), postClose };
 }
 
 export function marketSessions(hours: MarketHours, from: number, to: number): TradingSession[] {
@@ -157,5 +165,5 @@ export const tradingDay = (hours: MarketHours, t: number) => newYorkDay(t + DAY 
 export function sessionDay(hours: MarketHours, t: number) {
   const day = tradingDay(hours, t);
   const session = sessionOn(hours, day);
-  return session && t >= session.open && t < session.close ? day : NaN;
+  return session && t >= session.preOpen && t < session.postClose ? day : NaN;
 }

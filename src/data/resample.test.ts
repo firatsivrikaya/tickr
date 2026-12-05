@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { UTC_CALENDAR } from './intervals';
-import { FUTURES_HOURS } from './marketSessions';
+import { EQUITY_FUTURES_HOURS, FUTURES_HOURS } from './marketSessions';
 import { ResamplingFeed, resample } from './resample';
 import type { Candle, ConnectionState, DataFeed, Ticker } from './types';
 
@@ -316,5 +316,33 @@ describe('ResamplingFeed with market hours', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('charts an equity index’s cash session without extended hours, its futures session with them, and never the weekend', async () => {
+    const QUARTER = 15 * 60_000;
+    const quarters = Array.from({ length: 96 * 14 }, (_, i): Candle => ({ time: from + i * QUARTER, open: i, high: i, low: i, close: i, volume: 1 }));
+    const perp: DataFeed = {
+      ...inner,
+      fetchCandles: async (_s, interval, opts = {}) => {
+        const rows = interval === '15m' ? quarters : interval === '1h' ? hourly : [];
+        return rows.filter((c) => opts.endTime === undefined || c.time <= opts.endTime).slice(-(opts.limit ?? 1000));
+      },
+    };
+    const live = new ResamplingFeed(perp, { natives: ['15m', '30m', '1h', '1d'], calendar: UTC_CALENDAR, zone: 'utc', hours: () => EQUITY_FUTURES_HOURS });
+    const tuesday = (bars: Candle[]) => bars.filter((b) => b.time >= Date.UTC(2026, 9, 19, 22) && b.time < Date.UTC(2026, 9, 20, 21));
+
+    const cash = await live.fetchCandles('US100', '1h', { regularHours: true });
+    expect(tuesday(cash).map((b) => new Date(b.time).toISOString().slice(11, 16))).toEqual([
+      '13:30', '14:30', '15:30', '16:30', '17:30', '18:30', '19:30',
+    ]);
+    expect(tuesday(cash).at(-1)!.close).toBe(quarters.find((c) => c.time === Date.UTC(2026, 9, 20, 20))!.close);
+
+    const futures = await live.fetchCandles('US100', '4h', {});
+    expect(futures.some((b) => weekend(b.time))).toBe(false);
+    expect(tuesday(futures).map((b) => new Date(b.time).getUTCHours())).toEqual([22, 2, 6, 10, 14, 18]);
+
+    const days = await live.fetchCandles('US100', '1d', {});
+    expect(days.map((b) => new Date(b.time).getUTCDay())).not.toContain(6);
+    expect(days.map((b) => new Date(b.time).getUTCDay())).not.toContain(0);
   });
 });

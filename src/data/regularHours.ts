@@ -3,11 +3,12 @@ import type { Candle, TradingSession } from './types.ts';
 
 export const isIntraday = (interval: Interval) => 'smh'.includes(intervalUnit(interval));
 
-// Regular-hours bars start at each session's open (09:30 in New York), so the native bars they are built from
-// must divide both the interval and the open's offset into the day: 30m for 1h, 15m for 45m, 1m for 7m.
-export function regularBase(interval: Interval, natives: readonly Interval[], openOffset: number): Interval | null {
+// Regular-hours bars start at each session's open (09:30 in New York) and stop at its close, so the native bars they
+// are built from must divide the interval and both offsets into the day: 30m for 1h, 15m for 45m, 1m for 7m.
+export function regularBase(interval: Interval, natives: readonly Interval[], openOffset: number, closeOffset = 0): Interval | null {
   const ms = intervalMs(interval);
-  const fits = natives.filter((n) => isIntraday(n) && ms % intervalMs(n) === 0 && openOffset % intervalMs(n) === 0);
+  const divides = (n: Interval) => ms % intervalMs(n) === 0 && openOffset % intervalMs(n) === 0 && closeOffset % intervalMs(n) === 0;
+  const fits = natives.filter((n) => isIntraday(n) && divides(n));
   return fits.sort((a, b) => intervalMs(b) - intervalMs(a))[0] ?? null;
 }
 

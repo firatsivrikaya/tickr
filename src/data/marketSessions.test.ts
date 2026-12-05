@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FOREX_HOURS, FUTURES_HOURS, marketSessions, sessionDay, usStockHoliday, usStocksTrade } from './marketSessions';
+import { EQUITY_FUTURES_HOURS, FOREX_HOURS, FUTURES_HOURS, marketSessions, sessionDay, usStockHoliday, usStocksTrade } from './marketSessions';
 import { newYorkTime } from './sessions';
 
 const day = (date: string) => Date.UTC(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10)) / 86_400_000;
@@ -19,6 +19,22 @@ describe('marketSessions', () => {
     );
     expect(monday.open).toBe(Date.UTC(2026, 10, 1, 23));
     expect(monday.close).toBe(Date.UTC(2026, 10, 2, 22));
+  });
+
+  it('keeps an equity index’s cash session inside its futures one, closing it early on a short day', () => {
+    const at = (date: string) => marketSessions(EQUITY_FUTURES_HOURS, newYorkTime(date, '12:00'), newYorkTime(date, '12:00')).find(
+      (s) => s.open > newYorkTime(date, '00:00') && s.open < newYorkTime(date, '23:59'),
+    )!;
+    expect(at('2026-10-20')).toEqual({
+      nightOpen: newYorkTime('2026-10-19', '18:00'),
+      preOpen: newYorkTime('2026-10-19', '18:00'),
+      open: newYorkTime('2026-10-20', '09:30'),
+      close: newYorkTime('2026-10-20', '16:15'),
+      postClose: newYorkTime('2026-10-20', '17:00'),
+    });
+    expect(at('2026-11-27')).toMatchObject({ close: newYorkTime('2026-11-27', '13:15'), postClose: newYorkTime('2026-11-27', '13:15') });
+    expect(sessionDay(EQUITY_FUTURES_HOURS, newYorkTime('2026-10-19', '20:00'))).toBe(day('2026-10-20'));
+    expect(sessionDay(EQUITY_FUTURES_HOURS, newYorkTime('2026-10-24', '12:00'))).toBeNaN();
   });
 });
 

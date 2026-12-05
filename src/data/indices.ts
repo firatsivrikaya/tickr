@@ -1,7 +1,7 @@
 import { INDEX_EXCHANGE, parseSymbol, symbolId, type SymbolInfo } from './symbols.ts';
 import type { ExchangeZone } from './types.ts';
 import { spreadOf } from './spreadFormula.ts';
-import { BRENT_HOURS, FOREX_HOURS, FUTURES_HOURS, tradingDay, type MarketHours } from './marketSessions.ts';
+import { BRENT_HOURS, EQUITY_FUTURES_HOURS, FOREX_HOURS, FUTURES_HOURS, tradingDay, type MarketHours } from './marketSessions.ts';
 import { newYorkDay, utcDay } from './sessions.ts';
 
 export interface IndexInfo {
@@ -137,8 +137,8 @@ export const indexMonthly = (id: string) => !!indexInfo(id)?.monthly;
 // The hours of the market a perp stands in for. The perp trades around the clock, but charts follow the market's own
 // sessions, as other platforms chart it, so its bars and indicators match theirs.
 const MARKET_HOURS: Record<string, MarketHours> = {
-  NDX: FUTURES_HOURS,
-  SPX: FUTURES_HOURS,
+  NDX: EQUITY_FUTURES_HOURS,
+  SPX: EQUITY_FUTURES_HOURS,
   N225: FUTURES_HOURS,
   BRENT: BRENT_HOURS,
   WTI: FUTURES_HOURS,
