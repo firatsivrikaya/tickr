@@ -345,4 +345,29 @@ describe('ResamplingFeed with market hours', () => {
     expect(days.map((b) => new Date(b.time).getUTCDay())).not.toContain(6);
     expect(days.map((b) => new Date(b.time).getUTCDay())).not.toContain(0);
   });
+
+  it('carries a session chart back with the usual bars where the ones lined up with its open run out', async () => {
+    const QUARTER = 15 * 60_000;
+    const recent = Date.UTC(2026, 9, 21);
+    const quarters = Array.from({ length: 96 * 5 }, (_, i): Candle => ({ time: recent + i * QUARTER, open: 1, high: 1, low: 1, close: 1, volume: 1 }));
+    const perp: DataFeed = {
+      ...inner,
+      fetchCandles: async (_s, interval, opts = {}) => {
+        const rows = interval === '15m' ? quarters : interval === '1h' ? hourly : [];
+        return rows.filter((c) => opts.endTime === undefined || c.time <= opts.endTime).slice(-(opts.limit ?? 1000));
+      },
+    };
+    const live = new ResamplingFeed(perp, { natives: ['15m', '1h', '1d'], calendar: UTC_CALENDAR, zone: 'utc', hours: () => EQUITY_FUTURES_HOURS });
+
+    const latest = await live.fetchCandles('US100', '1h', { regularHours: true });
+    expect(latest[0].time).toBeLessThan(recent);
+    const older = await live.fetchCandles('US100', '1h', { regularHours: true, endTime: recent - 1 });
+    const monday = older.filter((b) => b.time >= Date.UTC(2026, 9, 19) && b.time < Date.UTC(2026, 9, 20));
+    expect(monday.map((b) => new Date(b.time).toISOString().slice(11, 16))).toEqual([
+      '13:30', '14:30', '15:30', '16:30', '17:30', '18:30', '19:30',
+    ]);
+    const nine = hourly.find((c) => c.time === Date.UTC(2026, 9, 19, 13))!;
+    expect(monday[0]).toMatchObject({ open: nine.open, close: nine.close });
+  });
 });
+

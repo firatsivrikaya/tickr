@@ -171,6 +171,24 @@ export class ResamplingFeed implements DataFeed {
     return base;
   }
 
+  // A provider that keeps a fixed number of bars per size reaches less far back in the small ones a session's open
+  // needs, so where they run out the usual ones carry on, each counted in the session bar its middle falls in.
+  private async fetchSessionRows(symbol: string, interval: Interval, base: Interval, needed: number, opts: CandleRequest) {
+    const exact = await this.fetchBase(symbol, base, needed, opts);
+    const usual = this.profile.hours?.(symbol) && baseInterval(interval, this.profile.natives);
+    if (!exact.exhausted || !usual || intervalMs(usual) <= intervalMs(base)) {
+      return exact;
+    }
+    const first = exact.rows[0]?.time;
+    const usualMs = intervalMs(usual);
+    const wanted = Math.ceil(((needed - exact.rows.length) * intervalMs(base)) / usualMs);
+    const endTime = first === undefined ? opts.endTime : first - 1;
+    const older = await this.fetchBase(symbol, usual, Math.max(1, wanted), { ...opts, endTime });
+    const before = older.rows.filter((c) => first === undefined || c.time + usualMs <= first);
+    const rows = before.map((c) => ({ ...c, time: c.time + usualMs / 2 })).concat(exact.rows);
+    return { rows, exhausted: older.exhausted };
+  }
+
   private async fetchRegular(symbol: string, interval: Interval, opts: CandleRequest) {
     const ms = intervalMs(interval);
     const limit = opts.limit ?? PAGE;
@@ -180,7 +198,7 @@ export class ResamplingFeed implements DataFeed {
     // The spare bucket covers an oldest one cut off by the page; bars as long as the base are never cut, and asking
     // for one more would cost a whole second page.
     const needed = factor === 1 ? limit : (limit + 1) * factor;
-    const { rows, exhausted } = await this.fetchBase(symbol, base, needed, opts);
+    const { rows, exhausted } = await this.fetchSessionRows(symbol, interval, base, needed, opts);
     if (rows.length === 0) {
       return [];
     }
