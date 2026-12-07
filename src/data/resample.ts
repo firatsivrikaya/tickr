@@ -172,21 +172,34 @@ export class ResamplingFeed implements DataFeed {
   }
 
   // A provider that keeps a fixed number of bars per size reaches less far back in the small ones a session's open
-  // needs, so where they run out the usual ones carry on, each counted in the session bar its middle falls in.
+  // needs, so where they fall short larger ones carry on, the smallest first, each counted in the session bar its
+  // middle falls in.
   private async fetchSessionRows(symbol: string, interval: Interval, base: Interval, needed: number, opts: CandleRequest) {
     const exact = await this.fetchBase(symbol, base, needed, opts);
-    const usual = this.profile.hours?.(symbol) && baseInterval(interval, this.profile.natives);
-    if (!exact.exhausted || !usual || intervalMs(usual) <= intervalMs(base)) {
+    if (!this.profile.hours?.(symbol)) {
       return exact;
     }
-    const first = exact.rows[0]?.time;
-    const usualMs = intervalMs(usual);
-    const wanted = Math.ceil(((needed - exact.rows.length) * intervalMs(base)) / usualMs);
-    const endTime = first === undefined ? opts.endTime : first - 1;
-    const older = await this.fetchBase(symbol, usual, Math.max(1, wanted), { ...opts, endTime });
-    const before = older.rows.filter((c) => first === undefined || c.time + usualMs <= first);
-    const rows = before.map((c) => ({ ...c, time: c.time + usualMs / 2 })).concat(exact.rows);
-    return { rows, exhausted: older.exhausted };
+    const ms = intervalMs(interval);
+    const larger = this.profile.natives
+      .filter((n) => isIntraday(n) && intervalMs(n) > intervalMs(base) && ms % intervalMs(n) === 0)
+      .sort((a, b) => intervalMs(a) - intervalMs(b));
+    let { rows, exhausted } = exact;
+    let start = rows[0]?.time;
+    let remaining = (needed - rows.length) * intervalMs(base);
+    for (const size of larger) {
+      if (remaining <= 0) {
+        break;
+      }
+      const sizeMs = intervalMs(size);
+      const endTime = start === undefined ? opts.endTime : start - 1;
+      const older = await this.fetchBase(symbol, size, Math.ceil(remaining / sizeMs), { ...opts, endTime });
+      const before = older.rows.filter((c) => start === undefined || c.time + sizeMs <= start);
+      rows = before.map((c) => ({ ...c, time: c.time + sizeMs / 2 })).concat(rows);
+      start = before[0]?.time ?? start;
+      remaining -= before.length * sizeMs;
+      exhausted = older.exhausted;
+    }
+    return { rows, exhausted };
   }
 
   private async fetchRegular(symbol: string, interval: Interval, opts: CandleRequest) {

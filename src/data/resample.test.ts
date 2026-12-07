@@ -5,6 +5,7 @@ import { ResamplingFeed, resample } from './resample';
 import type { Candle, ConnectionState, DataFeed, Ticker } from './types';
 
 const MIN = 60_000;
+const DAY_MS = 86_400_000;
 const T0 = Date.UTC(2024, 0, 1);
 const bar = (i: number, close: number, volume = 1): Candle => ({
   time: T0 + i * MIN,
@@ -353,11 +354,12 @@ describe('ResamplingFeed with market hours', () => {
     const perp: DataFeed = {
       ...inner,
       fetchCandles: async (_s, interval, opts = {}) => {
-        const rows = interval === '15m' ? quarters : interval === '1h' ? hourly : [];
+        const rows = interval === '15m' ? quarters : interval === '1h' ? hourly : interval === '4h' ? fours : [];
         return rows.filter((c) => opts.endTime === undefined || c.time <= opts.endTime).slice(-(opts.limit ?? 1000));
       },
     };
-    const live = new ResamplingFeed(perp, { natives: ['15m', '1h', '1d'], calendar: UTC_CALENDAR, zone: 'utc', hours: () => EQUITY_FUTURES_HOURS });
+    const fours = Array.from({ length: 6 * 30 }, (_, i): Candle => ({ time: from - 16 * DAY_MS + i * 4 * HOUR, open: -1, high: -1, low: -1, close: -1, volume: 1 }));
+    const live = new ResamplingFeed(perp, { natives: ['15m', '1h', '4h', '1d'], calendar: UTC_CALENDAR, zone: 'utc', hours: () => EQUITY_FUTURES_HOURS });
 
     const latest = await live.fetchCandles('US100', '1h', { regularHours: true });
     expect(latest[0].time).toBeLessThan(recent);
@@ -368,6 +370,28 @@ describe('ResamplingFeed with market hours', () => {
     ]);
     const nine = hourly.find((c) => c.time === Date.UTC(2026, 9, 19, 13))!;
     expect(monday[0]).toMatchObject({ open: nine.open, close: nine.close });
+
+    const four = await live.fetchCandles('US100', '4h', { regularHours: true, endTime: recent - 1 });
+    const mondayFour = four.filter((b) => b.time >= Date.UTC(2026, 9, 19) && b.time < Date.UTC(2026, 9, 20));
+    expect(mondayFour.map((b) => [new Date(b.time).toISOString().slice(11, 16), b.open])).toEqual([['13:30', nine.open], ['17:30', nine.open + 4]]);
+    expect(four.some((b) => b.time < from && b.open === -1)).toBe(true);
+  });
+
+  it('carries a 4h session chart on past every small bar there is when they fill less than the first page', async () => {
+    const QUARTER = 15 * 60_000;
+    const now = Date.UTC(2026, 11, 7, 18);
+    const hours = Array.from({ length: 24 * 150 }, (_, i): Candle => ({ time: now - (24 * 150 - i) * HOUR, open: 1, high: 1, low: 1, close: 1, volume: 1 }));
+    const quarters = Array.from({ length: 5000 }, (_, i): Candle => ({ time: now - (5000 - i) * QUARTER, open: 2, high: 2, low: 2, close: 2, volume: 1 }));
+    const perp: DataFeed = {
+      ...inner,
+      fetchCandles: async (_s, interval, opts = {}) => {
+        const rows = interval === '15m' ? quarters : interval === '1h' ? hours : [];
+        return rows.filter((c) => opts.endTime === undefined || c.time <= opts.endTime).slice(-(opts.limit ?? 1000));
+      },
+    };
+    const live = new ResamplingFeed(perp, { natives: ['15m', '1h', '1d'], calendar: UTC_CALENDAR, zone: 'utc', hours: () => EQUITY_FUTURES_HOURS });
+    const bars = await live.fetchCandles('US100', '4h', { regularHours: true });
+    expect(bars[0].time).toBeLessThan(quarters[0].time - 30 * DAY_MS);
   });
 });
 
