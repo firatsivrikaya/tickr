@@ -3086,7 +3086,7 @@ export class Chart {
       if (d.kind === 'vline') {
         this.timeTag(d.time, d.id === this.selectedId ? theme.drawingSelected : theme.drawing);
       }
-      if (d.kind !== 'hline') {
+      if (d.kind !== 'hline' && d.kind !== 'hray') {
         continue;
       }
       const y = this.main.y(d.price);

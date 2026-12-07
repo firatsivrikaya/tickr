@@ -102,6 +102,17 @@ describe('Chart', () => {
     }
   });
 
+  it('tags a horizontal ray’s price on the axis, as a horizontal line’s', () => {
+    const chart = chartOn();
+    chart.setData(bars(300), context());
+    flushFrames();
+    const price = (chart.main.min + chart.main.max) / 2;
+    chart.setDrawings([{ id: 'ray', kind: 'hray', time: chart.lastCandle().time, price }]);
+    const tags = vi.spyOn(chart, 'axisTag');
+    chart.axisMarkers();
+    expect(tags.mock.calls.map((c) => c[0])).toContain(chart.mainLabel(price));
+  });
+
   it('gives an overlay declared on the left scale its own axis left of the plot, and keeps pointers on the plot', () => {
     const result = compile('//@version=5\nindicator("Left", overlay = true, scale = scale.left)\nplot(close * 1000)');
     if (!result.ok) {
