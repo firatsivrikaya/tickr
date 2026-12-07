@@ -407,8 +407,8 @@ const SAVE_CHARTS_MS = 10_000;
 let warmUpTimer: ReturnType<typeof setTimeout> | undefined;
 let warmUpRun = 0;
 
-// Prefetched in the background so switching to these charts paints at once. The active symbol's intervals go two at a
-// time; the watchlist's symbols go together, so a source that batches can answer them in one request.
+// Prefetched in the background so switching to these charts paints at once. They go two at a time: a browser opens
+// only six connections to a site, and a chart opened meanwhile must not queue behind a whole watchlist.
 function scheduleWarmUp() {
   clearTimeout(warmUpTimer);
   const run = ++warmUpRun;
@@ -420,12 +420,13 @@ function scheduleWarmUp() {
     const nearest = [...settings.favoriteIntervals].sort((a, b) => span(a) - span(b));
     const intervals = servable(pane.symbol) ? nearest.map((iv) => [pane.symbol, iv] as const) : [];
     const symbols = [...new Set(settings.watchlists.flatMap((l) => l.symbols))].filter(servable).slice(0, WARM_UP_LIMIT);
+    const queue = [...symbols.map((s) => [s, pane.settings.interval] as const), ...intervals];
     const worker = async () => {
-      for (let next = intervals.shift(); next && run === warmUpRun; next = intervals.shift()) {
+      for (let next = queue.shift(); next && run === warmUpRun; next = queue.shift()) {
         await pane.prefetch(...next);
       }
     };
-    void Promise.all([worker(), worker(), ...symbols.map((s) => pane.prefetch(s, pane.settings.interval))]);
+    void Promise.all([worker(), worker()]);
   }, WARM_UP_DELAY_MS);
 }
 
