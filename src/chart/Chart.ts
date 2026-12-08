@@ -230,6 +230,7 @@ export interface ChartCallbacks {
   onExtendedHoursToggle?: () => void;
   onAlertBell?: (drawingId: string) => void;
   onAlertOpen?: (id: string) => void;
+  onAlertDelete?: (id: string) => void;
   onDrawingEdit?: (id: string) => void;
   onLegendCollapse?: (collapsed: boolean) => void;
   onStudiesReady?: () => void;
@@ -372,6 +373,7 @@ export class Chart {
   private focused = true;
   private syncedTime: number | null = null;
   private hoverAlert: string | null = null;
+  private selectedAlert: string | null = null;
   private hoverTrade: string | null = null;
   private selectedId: string | null = null;
   private reportedSelection: string | null = null;
@@ -1524,6 +1526,9 @@ export class Chart {
       return;
     }
     this.alertLines = lines.map((l) => ({ ...l }));
+    if (!this.alertLines.some((a) => a.id === this.selectedAlert)) {
+      this.selectedAlert = null;
+    }
     this.invalidate();
   }
 
@@ -2879,7 +2884,7 @@ export class Chart {
     for (const a of this.alertLines) {
       const y = crisp(this.main.y(a.price));
       ctx.strokeStyle = a.active ? theme.alert : theme.levels;
-      ctx.lineWidth = this.hoverAlert === a.id || this.drag?.kind === 'alert' ? 2 : 1;
+      ctx.lineWidth = a.id === this.hoverAlert || a.id === this.selectedAlert ? 2 : 1;
       ctx.setLineDash([6, 4]);
       ctx.beginPath();
       ctx.moveTo(0, y);
@@ -3928,8 +3933,11 @@ export class Chart {
       return;
     }
     const alert = this.pointing && inMain ? this.hitAlert(x, y) : undefined;
+    this.selectedAlert = alert?.id ?? null;
     if (alert) {
+      this.selectedId = null;
       this.drag = { kind: 'alert', line: alert };
+      this.invalidate();
       return;
     }
     const trade = this.pointing && inMain ? this.hitTrade(x, y) : undefined;
@@ -4327,6 +4335,7 @@ export class Chart {
         this.onBlur();
       }
       this.selectedId = null;
+      this.selectedAlert = null;
       this.transient = null;
       this.draft = null;
       this.draftStage = 0;
@@ -4334,6 +4343,10 @@ export class Chart {
         this.setTool(this.pointer);
       }
       this.invalidate();
+    } else if ((e.key === 'Delete' || e.key === 'Backspace') && this.selectedAlert) {
+      const id = this.selectedAlert;
+      this.selectedAlert = null;
+      this.callbacks.onAlertDelete?.(id);
     } else if ((e.key === 'Delete' || e.key === 'Backspace') && this.selectedId) {
       if (!this.drawings.find((d) => d.id === this.selectedId)?.locked) {
         this.deleteDrawing(this.selectedId);

@@ -292,6 +292,7 @@ const host: PaneHost = {
   alertBells: (symbol) => alerts.bells(symbol),
   onAlertBell: (drawingId) => alerts.editBell(drawingId),
   onAlertOpen: (id) => void alerts.edit(id),
+  onAlertDelete: (id) => alerts.remove(id),
   onDrawingEdit: (pane, id) => void editDrawing(pane, id),
   connectStocks: () => void connectStocks.use((d) => d.open()),
   searchSymbol: (query) => search.open(selectSymbol, query),

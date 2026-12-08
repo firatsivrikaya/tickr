@@ -265,6 +265,29 @@ describe('Chart', () => {
     expect(chart.drawings).toHaveLength(0);
   });
 
+  it('deletes an alert line clicked on, from the keyboard, and only that one', () => {
+    const deleted: string[] = [];
+    const chart = chartOn({ onAlertDelete: (id: string) => deleted.push(id) });
+    chart.setData(bars(100), context());
+    flushFrames();
+    const [low, high] = [chart.main.min + (chart.main.max - chart.main.min) / 4, chart.main.max - (chart.main.max - chart.main.min) / 4];
+    chart.setAlertLines([{ id: 'low', price: low, active: true }, { id: 'high', price: high, active: true }]);
+    const del = () => chart.onKeyDown({ key: 'Delete', code: 'Delete', target: null, preventDefault() {} });
+    del();
+    expect(deleted).toEqual([]);
+    chart.onPointerDown(press(100, chart.main.y(high)));
+    chart.onPointerUp(press(100, chart.main.y(high)));
+    del();
+    del();
+    expect(deleted).toEqual(['high']);
+    chart.onPointerDown(press(100, chart.main.y(low)));
+    chart.onPointerUp(press(100, chart.main.y(low)));
+    chart.onPointerDown(press(100, chart.main.y((low + high) / 2)));
+    chart.onPointerUp(press(100, chart.main.y((low + high) / 2)));
+    del();
+    expect(deleted).toEqual(['high']);
+  });
+
   it('won’t delete a locked drawing from the keyboard', () => {
     const chart = chartOn();
     chart.setData(bars(100), context());
