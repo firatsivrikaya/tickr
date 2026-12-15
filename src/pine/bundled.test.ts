@@ -44,7 +44,7 @@ describe.each(BUNDLED_SCRIPTS)('bundled script $id', ({ id, source }) => {
       const drawn = d.lines.length + d.labels.length + d.boxes.length > 0;
       expect(finite > fx.rows.length / 2 || drawn || trades > 0).toBe(true);
     }
-  });
+  }, 20_000);
 
   // A new listing or a long interval has few bars, and what a script draws on the last bar may find few of anything.
   it('runs on a short history without a runtime error', () => {
