@@ -11,8 +11,8 @@ const money = (v: number) => {
   return `${n < 0 ? '−' : ''}$${Math.abs(n).toFixed(2)}${unit}`;
 };
 
-function earnings({ t, quarter: q }: EarningsRelease): MarketEvent {
-  const lines = [`Earnings reported ${day(t)}`];
+function earnings({ t, quarter: q, early }: EarningsRelease): MarketEvent {
+  const lines = [`${early ? 'Early figures' : 'Earnings reported'} ${day(t)}`];
   if (q) {
     const month = new Date(`${q.end}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
     lines.push(`Quarter ending ${month}`);

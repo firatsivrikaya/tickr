@@ -219,11 +219,12 @@ function earningsOf(sub: Submissions, period: (end: string) => Period, ends: str
     }
     const end = sorted.findLast((e) => {
       const gap = (t - Date.parse(`${e}T00:00:00Z`)) / DAY;
-      return gap >= 2 && gap <= 100;
+      return gap >= 2 && gap <= RESULTS_WITHIN_DAYS;
     });
     out.push({ t, quarter: end ? period(end) : null });
   }
-  return out.sort((a, b) => a.t - b.t);
+  out.sort((a, b) => a.t - b.t);
+  return out.map((e, i) => (e.quarter && out[i + 1]?.quarter?.end === e.quarter.end ? { t: e.t, quarter: null, early: true } : e));
 }
 
 export interface Submissions {
@@ -269,6 +270,8 @@ function filingsOf(sub: Submissions): Filing[] {
 const TTL_MS = 12 * 3600_000;
 const MAX_SUMMARY = 100;
 const EARNINGS_DAYS = 100;
+// Later than this, a release is more likely about the next quarter, whose figures aren't filed yet.
+const RESULTS_WITHIN_DAYS = 75;
 // SEC allows 10 requests a second, and each company takes two.
 const SUMMARY_PARALLEL = 4;
 const TICKERS_TTL_MS = 24 * 3600_000;

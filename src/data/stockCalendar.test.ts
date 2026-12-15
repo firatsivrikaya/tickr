@@ -28,17 +28,6 @@ describe('stockEvents', () => {
     expect(at('2026-12-01T15:00:00Z')).toMatchObject({ earnings: { when: 'during' } });
     expect(at('2026-12-02T01:00:00Z')).toMatchObject({ day: '2026-12-01', earnings: { when: 'after' } });
   });
-
-  it('gives a quarter’s figures to its results, not to what was filed ahead of them', () => {
-    const shown = (releases: { t: number; quarter: typeof quarter }[]) =>
-      stockEvents([AAPL], {}, { [AAPL]: releases }, now).past.map((e) => [e.day, e.earnings!.quarter?.end ?? null, e.earnings!.early]);
-    const deliveries = Date.parse('2026-10-02T13:04:26Z');
-    expect(shown([{ t: deliveries, quarter }, { t: Date.parse('2026-10-21T20:41:42Z'), quarter }])).toEqual([
-      ['2026-10-21', '2026-09-30', false],
-      ['2026-10-02', null, true],
-    ]);
-    expect(shown([{ t: deliveries, quarter: { ...quarter, end: '2026-06-30' } }])).toEqual([['2026-10-02', null, false]]);
-  });
 });
 
 describe('dividendYield', () => {

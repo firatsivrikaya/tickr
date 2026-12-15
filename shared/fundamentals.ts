@@ -14,6 +14,8 @@ export interface Filing {
 export interface EarningsRelease {
   t: number;
   quarter: Period | null;
+  // A later release carries the quarter's results: Tesla files its delivery counts weeks before them.
+  early?: boolean;
 }
 
 export interface Known {

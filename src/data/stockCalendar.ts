@@ -12,14 +12,11 @@ export interface StockEvent {
   // The trading day in New York, as YYYY-MM-DD: a dividend's ex-date, or the day earnings were reported.
   day: string;
   dividend?: WireDividend;
-  // `early` when a later release carries the quarter's results: Tesla files its delivery counts weeks before them.
   earnings?: { when: 'before' | 'during' | 'after'; quarter: Period | null; early: boolean };
 }
 
 export const PAST_DAYS = 92;
 const DAY = 86_400_000;
-// Later than this, a release is more likely about the next quarter, whose figures aren't filed yet.
-const RESULTS_WITHIN = 75 * DAY;
 const DIVIDEND_BATCH = 500;
 const EARNINGS_BATCH = 12;
 
@@ -34,15 +31,10 @@ export function stockEvents(symbols: string[], dividends: Dividends, earnings: E
     for (const dividend of dividends[symbol] ?? []) {
       events.push({ symbol, day: dividend.d, dividend });
     }
-    const releases = (earnings[symbol] ?? []).map(({ t, quarter }) => ({
-      t,
-      quarter: quarter && t - Date.parse(quarter.end) <= RESULTS_WITHIN ? quarter : null,
-    }));
-    for (const { t, quarter } of releases) {
+    for (const { t, quarter, early = false } of earnings[symbol] ?? []) {
       const day = newYorkDate(t);
       const when = t < newYorkTime(day, '09:30') ? 'before' : t < newYorkTime(day, '16:00') ? 'during' : 'after';
-      const early = !!quarter && releases.some((r) => r.t > t && r.quarter?.end === quarter.end);
-      events.push({ symbol, day, earnings: { when, quarter: early ? null : quarter, early } });
+      events.push({ symbol, day, earnings: { when, quarter, early } });
     }
   }
   const bySymbol = (a: StockEvent, b: StockEvent) => tickerOf(a.symbol).localeCompare(tickerOf(b.symbol));

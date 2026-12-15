@@ -122,4 +122,24 @@ describe('earnings releases', () => {
     expect(earnings.map((e) => e.quarter?.end)).toEqual(['2026-03-28', '2026-06-27']);
     expect(earnings[1].quarter?.revenue).toBe(115);
   });
+
+  it('gives a quarter’s figures to its results, not to what was filed ahead of them or long after', () => {
+    const times = ['2026-07-02T13:04:26.000Z', '2026-07-22T20:41:42.000Z', '2026-10-02T13:04:00.000Z'];
+    const same = (v: string) => times.map(() => v);
+    const recent = {
+      form: same('8-K'),
+      filingDate: times.map((t) => t.slice(0, 10)),
+      accessionNumber: same('a'),
+      primaryDocument: same('a.htm'),
+      items: same('2.02'),
+      acceptanceDateTime: times,
+    };
+    const facts = { facts: { 'us-gaap': { Revenues: { units: { USD: revenue } } } } };
+    const { earnings } = extract('NASDAQ:X', facts, { cik: '1', filings: { recent } });
+    expect(earnings.map((e) => [e.quarter?.end ?? null, !!e.early])).toEqual([
+      [null, true],
+      ['2026-06-27', false],
+      [null, false],
+    ]);
+  });
 });
