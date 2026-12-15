@@ -365,4 +365,12 @@ describe('Chart', () => {
     scale.fit(95_000, 100_000);
     expect(tpoRowHeight(scale, { base: 1940 } as never, 50)).toBeLessThan(10);
   });
+
+  it('shows an indicator whose code is fetched on first use, once it’s here', async () => {
+    const chart = chartOn();
+    chart.setIndicators([{ uid: 'z', id: 'zigzag', params: { deviation: 0.5 } }]);
+    chart.setData(bars(300), context());
+    await vi.waitFor(() => expect(chart.overlays).toHaveLength(1));
+    expect(chart.overlays[0].runner.drawings.lines.length).toBeGreaterThan(0);
+  });
 });

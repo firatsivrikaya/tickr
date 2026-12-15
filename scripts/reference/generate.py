@@ -520,6 +520,155 @@ def zigzag_lines(h, l):
     return [[a[0], a[1], b[0], b[1]] for a, b in zip(pts, pts[1:])]
 
 
+def chart_patterns(h, l, c):
+    n = len(c)
+    swings, runs = [], []
+    for i in range(10, n):
+        for src, high in ((h, 1), (-l, 0)):
+            p = src[i - 5]
+            if not (src[i - 4:i + 1].max() <= p and src[i - 10:i - 5].max() < p):
+                continue
+            pt = (i - 5, p if high else -p, high)
+            if swings and swings[-1][2] == high:
+                if (pt[1] - swings[-1][1]) * (1 if high else -1) <= 0:
+                    continue
+                swings[-1] = pt
+            elif swings and (pt[1] - swings[-1][1]) * (1 if high else -1) < 0:
+                continue
+            else:
+                swings.append(pt)
+            runs.append(list(swings[-6:]))
+
+    def shape(kind, x, y):
+        # Returns upper and lower lines as (slope, height at bar 0), the expected move, and what ends the pattern.
+        def line(a, b):
+            m = (y[b] - y[a]) / (x[b] - x[a])
+            return m, y[a] - m * x[a]
+
+        def at(ln, i):
+            return ln[0] * i + ln[1]
+
+        if kind in ('double', 'triple', 'headShoulders'):
+            tops, dips = y[1::2], y[2::2]
+            neck = line(2, 4) if kind == 'headShoulders' else (0, min(dips))
+            if y[0] > at(neck, x[0]):
+                return None
+            tall = [t - at(neck, i) for t, i in zip(tops, x[1::2])]
+            if kind == 'headShoulders':
+                size = tall[1]
+                if min(tall) <= 0 or max(tall[0], tall[2]) > 0.9 * size or max(tops[0], tops[2]) >= tops[1]:
+                    return None
+                gap = abs(tall[0] - tall[2])
+                if gap > 0.25 * size:
+                    return None
+            else:
+                size, gap = max(tall), max(tall) - min(tall)
+                if gap > 0.1 * size or max(dips) - min(dips) > 0.1 * size:
+                    return None
+            return dict(up=None, low=neck, move=size, ways=(-1,), stop={-1: y[-1]}, never=y[-1], score=-gap / size)
+        if kind == 'rectangle':
+            top, bottom = max(y[0], y[2]), min(y[1], y[3])
+            if max(top - min(y[0], y[2]), max(y[1], y[3]) - bottom) > 0.1 * (top - bottom):
+                return None
+            return dict(up=(0, top), low=(0, bottom), move=top - bottom, ways=(1, -1), stop={1: y[3], -1: y[2]}, score=x[3] - x[0])
+        if kind in ('triangle', 'wedge+', 'wedge-'):
+            hi, lo = {'triangle': ((0, 4), (1, 3)), 'wedge+': ((0, 2), (1, 3)), 'wedge-': ((1, 3), (0, 2))}[kind]
+            up, low = line(*hi), line(*lo)
+            wide = [at(up, i) - at(low, i) for i in (x[0], x[-1])]
+            if not 0 < wide[1] <= 0.7 * wide[0]:
+                return None
+            climb = [ln[0] * (x[-1] - x[0]) / wide[0] for ln in (up, low)]
+            if kind == 'triangle':
+                if climb[0] > 0.1 or climb[1] < -0.1 or abs(y[2] - at(up, x[2])) > 0.1 * (at(up, x[2]) - at(low, x[2])):
+                    return None
+                return dict(up=up, low=low, move=wide[0], ways=(1, -1), stop={1: y[3], -1: y[4]}, score=x[-1] - x[0])
+            if min(climb) <= 0.1:
+                return None
+            return dict(up=up, low=low, move=wide[0], ways=(-1,), stop={-1: y[hi[1]]}, score=x[-1] - x[0])
+        pole, up = y[1] - y[0], line(1, 3)
+        if y[3] >= y[1]:
+            return None
+        if kind == 'pennant':
+            if y[4] <= y[2] or y[1] - y[2] > 0.5 * pole:
+                return None
+            return dict(up=up, low=line(2, 4), move=pole, ways=(1,), stop={1: y[4]}, score=x[4] - x[0])
+        under = [at(up, x[k]) - y[k] for k in (2, 4)]
+        if max(under) - min(under) > 0.2 * max(under) or min(y[2], y[4]) < y[1] - 0.5 * pole:
+            return None
+        return dict(up=up, low=(up[0], up[1] - max(under)), move=pole, ways=(1,), stop={1: min(y[2], y[4])}, floor=y[1] - 0.5 * pole,
+                    score=-(max(under) - min(under)) / max(under))
+
+    found = []
+    for run in runs:
+        for flip, (hi, lo, cl) in ((1, (h, l, c)), (-1, (-l, -h, -c))):
+            for kind, size in (('headShoulders', 6), ('double', 4), ('triple', 6), ('triangle', 5), ('wedge', 4), ('flag', 5), ('pennant', 5), ('rectangle', 4)):
+                if len(run) < size:
+                    continue
+                pts = run[-size:]
+                starts_high = bool(pts[0][2]) == (flip == 1)
+                if kind != 'wedge' and starts_high != (kind in ('triangle', 'rectangle')):
+                    continue
+                x, y = [p[0] for p in pts], [float(p[1] * flip) for p in pts]
+                s = shape(kind + ('+' if starts_high else '-') if kind == 'wedge' else kind, x, y)
+                if s is None or x[0] < n - 1 - 600:
+                    continue
+                bars = np.arange(n)
+                top = np.full(n, np.inf) if s['up'] is None else s['up'][0] * bars + s['up'][1]
+                bottom = s['low'][0] * bars + s['low'][1]
+                first = x[0] if kind in ('triangle', 'wedge', 'rectangle') else x[1]
+                span = slice(first, x[-1] + 1)
+                if (cl[span] > top[span] + 1e-9 * abs(y[0])).any() or (cl[span] < bottom[span] - 1e-9 * abs(y[0])).any():
+                    continue
+                later = range(x[-1] + 1, n)
+                out = next((i for i in later if cl[i] > top[i] or cl[i] < bottom[i]), None)
+                before = range(x[-1] + 1, n if out is None else out + 1)
+                if 'never' in s and (out is None or any(hi[i] > s['never'] for i in before)):
+                    continue
+                status, side, end, target = 'Awaiting', 0, None, None
+                sunk = next((i for i in before if 'floor' in s and i != out and lo[i] < s['floor']), None)
+                if sunk is not None:
+                    status, end, out = 'Failed', sunk, None
+                elif out is not None:
+                    side = 1 if cl[out] > top[out] else -1
+                    if side not in s['ways']:
+                        status, end, out = 'Failed', out, None
+                    else:
+                        target = (top[out] + s['move']) if side == 1 else (bottom[out] - s['move'])
+                        hit = next((i for i in range(out, n) if (hi[i] >= target if side == 1 else lo[i] <= target)), n)
+                        lost = next((i for i in range(out + 1, n) if (lo[i] < s['stop'][side] if side == 1 else hi[i] > s['stop'][side])), n)
+                        if min(hit, lost) < n:
+                            end = min(hit, lost)
+                            status = 'Indefinable' if hit == lost else 'Reached' if hit < lost else 'Failed'
+                found.append(dict(s, kind=kind, flip=flip, x=x, y=y, status=status, out=out, end=end, target=target, top=top, bottom=bottom))
+
+    order = {'Awaiting': 0, 'Reached': 1, 'Failed': 1, 'Indefinable': 2}
+    kept = []
+    for p in sorted(found, key=lambda p: (order[p['status']], -p['score'], -p['x'][-1])):
+        if not any(k['kind'] == p['kind'] and k['x'][0] < p['x'][-1] and p['x'][0] < k['x'][-1] for k in kept):
+            kept.append(p)
+    lines = []
+    for p in sorted(kept, key=lambda p: (p['x'][0], p['x'][-1])):
+        f, x, y, out, end = p['flip'], p['x'], p['y'], p['out'], p['end']
+        lines += [[x[k], f * y[k], x[k + 1], f * y[k + 1]] for k in range(len(x) - 1)]
+        to = out if out is not None else end if p['status'] == 'Failed' else x[-1]
+        if p['up'] is None:
+            m, b = p['low']
+            rise = (y[1] - y[0]) / (x[1] - x[0])
+            meet = (y[0] - rise * x[0] - b) / (m - rise)
+            lines += [[meet, f * (m * meet + b), to, f * p['bottom'][to]], [x[-1], f * y[-1], out, f * p['bottom'][out]]]
+        else:
+            start = x[1] if p['kind'] in ('flag', 'pennant') else x[0]
+            lines += [[start, f * e[start], to, f * e[to]] for e in (p['top'], p['bottom'])]
+        if p['status'] in ('Failed', 'Indefinable'):
+            continue
+        if out is not None:
+            lines.append([out, f * p['target'], max(out + 1, n - 1 if end is None else end), f * p['target']])
+        elif end is None:
+            lines += [[x[-1], f * v, max(x[-1] + 1, n - 1), f * v] for v in
+                      [p['top'][-1] + p['move']] * (1 in p['ways']) + [p['bottom'][-1] - p['move']] * (-1 in p['ways'])]
+    return lines
+
+
 AUTOFIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618, 2.618, 3.618, 4.236]
 
 
@@ -702,6 +851,7 @@ def references(name, interval_ms, t, o, h, l, c, v, bv):
     }
     return refs, {
         'zigzag': ('Python loop of TradingView ZigZag, 5% and depth 10', zigzag_lines(h, l)),
+        'chartpatterns': ('Python search of TradingView help page rules for chart patterns', chart_patterns(h, l, c)),
         'autofib': ('Python Fibonacci levels of the last TradingView ZigZag swing, 3 ATR deep', autofib_lines(h, l, c, rma(tr_pine(h, l, c), 10))),
     }, {
         'swings': ('Python pivots 10/10', sorted([[i, 'above', ''] for i in pivots(h, 10, 10, lambda a, b: a > b)] + [[i, 'below', ''] for i in pivots(l, 10, 10, lambda a, b: a < b)])),

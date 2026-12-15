@@ -16,6 +16,7 @@ import { shiftHue } from '../indicators/hue';
 import { onTimeframe, supportsTimeframe } from '../indicators/timeframe';
 import { intervalMs } from '../data/intervals';
 import { StudyRunner, type RunnerSeries } from '../indicators/runner';
+import { WORKER_FAILED } from '../staleBuild';
 import { WorkerRunner, workersAvailable } from '../indicators/workerRunner';
 import {
   inkOn,
@@ -850,7 +851,11 @@ export class Chart {
     const subs: SubPane[] = [];
     for (const inst of instances) {
       const base = indicatorById(inst.id);
-      if (!base) {
+      const loading = base?.load?.();
+      if (loading) {
+        loading.then(() => this.setIndicators(this.instances)).catch(() => dispatchEvent(new Event(WORKER_FAILED)));
+      }
+      if (!base || loading) {
         continue;
       }
       const tf = inst.timeframe && supportsTimeframe(base) && intervalMs(inst.timeframe) > this.context.intervalMs ? inst.timeframe : '';

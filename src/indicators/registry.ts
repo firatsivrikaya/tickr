@@ -3,7 +3,7 @@ import type { Candle, DerivativeKind, DerivativePoint, ExchangeZone, Fundamental
 import { repeatHue } from './hue.ts';
 import type { Kernel } from './kernels.ts';
 import type { PatternGroup } from './patterns.ts';
-import type { SwingPoint } from './zigzag.ts';
+import type { PatternKind } from './chartPatterns.ts';
 import { symbolSeries } from './intrabars.ts';
 
 import * as K from './studyLib.ts';
@@ -273,23 +273,23 @@ export interface IndicatorDef {
   priceSource?: number;
   smoothing?: boolean;
   smoothingDefault?: number;
+  // The fetch of the code that computes it, or null once it's here; create() works only after.
+  load?(): Promise<void> | null;
   create(p: Params, ctx: ComputeContext, texts?: Texts): Study;
 }
 
-const PINE_GREEN = '#4caf50';
-const PINE_RED = '#f23645';
+export const PINE_GREEN = '#4caf50';
+export const PINE_RED = '#f23645';
 const LIGHT_BLUE_FILL = 'rgba(33, 150, 243, 0.05)';
 
 const PURPLE_BAND = 'rgba(126, 87, 194, 0.1)';
 const BLUE_BAND = 'rgba(33, 150, 243, 0.1)';
 
-const UP = '#26b67f';
-const DOWN = '#ef4f5f';
+export const UP = '#26b67f';
+export const DOWN = '#ef4f5f';
 const DAY_MS = 86_400_000;
-const NEUTRAL = '#8b93a7';
-const SWINGS_DRAWN = 300;
-const ZIGZAG = '#2962ff';
-const FIB_LEVELS: [number, string, boolean][] = [
+export const NEUTRAL = '#8b93a7';
+export const FIB_LEVELS: [number, string, boolean][] = [
   [-0.65, '#009688', false],
   [-0.618, '#009688', false],
   [-0.382, '#81c784', false],
@@ -313,36 +313,18 @@ const FIB_LEVELS: [number, string, boolean][] = [
   [4.236, '#e91e63', true],
   [4.618, '#81c784', false],
 ];
-const priceText = (v: number) => v.toLocaleString('en-US', { maximumSignificantDigits: 6 });
-const volumeText = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 });
-const swingLine = (a: SwingPoint, b: SwingPoint, style: ScriptLine['style']): ScriptLine => ({
-  x1: a.index, y1: a.price, x2: b.index, y2: b.price, xloc: 'bar', extend: 'none', color: ZIGZAG, style, width: 2,
-});
-function swingLabel(b: SwingPoint, before: SwingPoint | null): ScriptLabel {
-  const diff = before ? b.price - before.price : 0;
-  const change = before ? ` (${diff > 0 ? '+' : ''}${priceText(diff)})` : '';
-  const volume = before && b.volume > before.volume ? `\n${volumeText.format(b.volume - before.volume)}` : '';
-  return {
-    x: b.index, y: b.price, xloc: 'bar', yloc: b.high ? 'abovebar' : 'belowbar', text: priceText(b.price) + change + volume,
-    color: null, style: 'none', textColor: b.high ? PINE_GREEN : PINE_RED, size: 'normal', align: 'center',
-  };
-}
-const fibLine = (from: number, to: number, price: number, color: string, extend: ScriptLine['extend']): ScriptLine => ({
-  x1: from, y1: price, x2: to, y2: price, xloc: 'bar', extend, color, style: 'solid', width: 1,
-});
-const fibLabel = (from: number, level: number, price: number, color: string): ScriptLabel => ({
-  x: from, y: price, xloc: 'bar', yloc: 'price', text: `${level}(${priceText(price)})`, color: null,
-  style: 'label_right', textColor: color, size: 'normal', align: 'right',
-});
-const fibFill = (from: number, to: number, a: number, b: number, color: string, extend: ScriptBox['extend']): ScriptBox => ({
-  left: from, right: to, top: Math.max(a, b), bottom: Math.min(a, b), xloc: 'bar', extend, borderColor: null,
-  borderWidth: 0, borderStyle: 'solid', bgColor: withAlpha(color, 0.15), text: '', textSize: 'normal', textColor: null,
-  halign: 'center', valign: 'center',
-});
-const withAlpha = (hex: string, alpha: number) =>
-  `rgba(${parseInt(hex.slice(1, 3), 16)}, ${parseInt(hex.slice(3, 5), 16)}, ${parseInt(hex.slice(5, 7), 16)}, ${alpha})`;
-const fibKey = (level: number) => `fib${String(level).replace('-', 'm').replace('.', '_')}`;
-const PATTERN_GROUPS: [PatternGroup, string][] = [
+export const fibKey = (level: number) => `fib${String(level).replace('-', 'm').replace('.', '_')}`;
+const CHART_PATTERNS: [PatternKind, string][] = [
+  ['headShoulders', 'Head and shoulders, and inverse'],
+  ['double', 'Double top and bottom'],
+  ['triple', 'Triple top and bottom'],
+  ['triangle', 'Triangle'],
+  ['wedge', 'Rising and falling wedge'],
+  ['flag', 'Bullish and bearish flag'],
+  ['pennant', 'Bullish and bearish pennant'],
+  ['rectangle', 'Rectangle'],
+];
+export const PATTERN_GROUPS: [PatternGroup, string][] = [
   ['doji', 'Doji'],
   ['engulfing', 'Engulfing'],
   ['harami', 'Harami'],
@@ -352,6 +334,7 @@ const PATTERN_GROUPS: [PatternGroup, string][] = [
   ['piercing', 'Piercing and dark cloud'],
 ];
 
+export const priceText = (v: number) => v.toLocaleString('en-US', { maximumSignificantDigits: 6 });
 const EMPTY_LEVELS: StudyBar = { values: new Array<number>(11).fill(NaN) };
 
 const hl2 = (c: Candle) => (c.high + c.low) / 2;
@@ -1643,6 +1626,18 @@ function correlationStudy(length: number, key: string, ctx: ComputeContext): Stu
   };
 }
 
+let drawnStudies: typeof import('./drawn.ts').DRAWN | null = null;
+
+// What only draws on the chart comes in a file of its own, fetched when one is first used.
+export async function loadDrawn() {
+  drawnStudies ??= (await import('./drawn.ts')).DRAWN;
+}
+
+const drawn = (id: keyof typeof import('./drawn.ts').DRAWN): Pick<IndicatorDef, 'load' | 'create'> => ({
+  load: () => (drawnStudies ? null : loadDrawn()),
+  create: (p) => drawnStudies![id](p),
+});
+
 const LEVELS: IndicatorDef[] = [
   {
     id: 'swings',
@@ -1727,28 +1722,24 @@ const LEVELS: IndicatorDef[] = [
     label: () => 'Patterns',
     series: [],
     autoscale: false,
-    create: (p) => {
-      const patterns = new K.CandlePatterns(PATTERN_GROUPS.flatMap(([key]) => (p[key] ? [key] : [])));
-      return {
-        step(c, commit) {
-          const hits = patterns.step(c, commit);
-          if (!hits.length) {
-            return { values: [] };
-          }
-          const bull = hits.filter((h) => h.side === 1).map((h) => h.name);
-          const other = hits.filter((h) => h.side !== 1);
-          const markers: BarMarker[] = [];
-          if (bull.length) {
-            markers.push({ price: c.low, position: 'below', color: UP, text: bull.join(' · ') });
-          }
-          if (other.length) {
-            const color = other.some((h) => h.side === -1) ? DOWN : NEUTRAL;
-            markers.push({ price: c.high, position: 'above', color, text: other.map((h) => h.name).join(' · ') });
-          }
-          return { values: [], markers };
-        },
-      };
-    },
+    ...drawn('patterns'),
+  },
+  {
+    id: 'chartpatterns',
+    name: 'Auto Chart Patterns',
+    group: 'Levels & signals',
+    about: 'Head and shoulders, tops and bottoms, triangles, wedges, flags, pennants and rectangles in the last 600 bars, with where each should take the price and whether it did.',
+    overlay: true,
+    inputs: [
+      ...CHART_PATTERNS.map(([key, label]) => toggle(key, label, true)),
+      { key: 'show', label: 'Patterns', value: 0, options: ['All', 'Awaiting and reached', 'Only awaiting', 'Last awaiting'] },
+      { key: 'targets', label: 'Price targets', value: 1, options: ['All', 'Awaiting and reached', 'Only awaiting', 'None'] },
+      toggle('emerging', 'In progress', false),
+    ],
+    label: () => 'Chart patterns',
+    series: [],
+    autoscale: false,
+    ...drawn('chartpatterns'),
   },
   {
     id: 'zigzag',
@@ -1765,24 +1756,7 @@ const LEVELS: IndicatorDef[] = [
     label: (p) => `Zig Zag ${p.deviation} ${p.depth}`,
     series: [],
     autoscale: false,
-    create: (p) => {
-      const zz = new K.ZigZag(p.depth, p.deviation);
-      return {
-        step(c, commit) {
-          zz.step(c, commit);
-          return { values: [] };
-        },
-        drawings: () => {
-          const points = zz.points().slice(-SWINGS_DRAWN);
-          if (p.extend && zz.tip) {
-            points.push(zz.tip);
-          }
-          const lines = points.slice(1).map((b, k) => ({ shape: swingLine(points[k], b, 'solid') }));
-          const labels = p.labels ? points.map((b, k) => ({ shape: swingLabel(b, k > 0 ? points[k - 1] : null) })) : [];
-          return { lines, labels, boxes: [], tables: [] };
-        },
-      };
-    },
+    ...drawn('zigzag'),
   },
   {
     id: 'autofib',
@@ -1801,42 +1775,7 @@ const LEVELS: IndicatorDef[] = [
     label: (p) => `Auto Fib ${p.deviation} ${p.depth}`,
     series: [],
     autoscale: false,
-    create: (p) => {
-      const zz = new K.ZigZag(p.depth, 0);
-      const atr = new K.Atr(10);
-      return {
-        step(c, commit) {
-          zz.step(c, commit, (atr.step(c, commit) / c.close) * 100 * p.deviation);
-          return { values: [] };
-        },
-        drawings: () => {
-          const points = zz.points();
-          if (points.length < 2) {
-            return { lines: [], labels: [], boxes: [], tables: [] };
-          }
-          const [from, to] = points.slice(-2);
-          const [zero, one] = p.reverse ? [from.price, to.price] : [to.price, from.price];
-          const extend = p.extendLeft ? (p.extendRight ? 'both' : 'left') : p.extendRight ? 'right' : 'none';
-          const levels = FIB_LEVELS.filter(([level]) => p[fibKey(level)]).map(([level, color]) => ({
-            level,
-            color,
-            price: zero + (one - zero) * level,
-          }));
-          const swing: ScriptLine = { ...swingLine(from, to, 'dashed'), color: '#787b86', width: 1 };
-          return {
-            lines: [
-              { shape: swing },
-              ...levels.map(({ price, color }) => ({ shape: fibLine(from.index, to.index, price, color, extend) })),
-            ],
-            labels: levels.map(({ level, price, color }) => ({ shape: fibLabel(from.index, level, price, color) })),
-            boxes: levels
-              .slice(1)
-              .map((l, k) => ({ shape: fibFill(from.index, to.index, levels[k].price, l.price, l.color, extend) })),
-            tables: [],
-          };
-        },
-      };
-    },
+    ...drawn('autofib'),
   },
   {
     id: 'floor',

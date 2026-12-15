@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Candle } from '../data/types';
 import { utcDay } from '../data/sessions';
 import { bundledDefs } from '../pine/testkit';
-import { INDICATORS, defaultParams, indicatorById, type ComputeContext, type ScriptDrawings } from './registry';
+import { INDICATORS, defaultParams, indicatorById, loadDrawn, type ComputeContext, type ScriptDrawings } from './registry';
 import { onTimeframe } from './timeframe';
 import { StudyRunner } from './runner';
 
@@ -58,6 +58,7 @@ const ctx: ComputeContext = {
   intrabars: (key) => (key === 'SPY|' ? other : null),
 };
 
+await loadDrawn();
 const BUNDLED = bundledDefs();
 const LONGER = ['sma', 'rsi', 'macd', 'bb', 'supertrend'].map((id) => ({ ...onTimeframe(indicatorById(id)!, '4h'), id: `${id}@4h` }));
 const ALL = [...INDICATORS, ...BUNDLED, ...LONGER];
@@ -95,6 +96,9 @@ describe('incremental updates match a full recompute', () => {
       expect(live.markers).toEqual(full.markers);
       expect(live.tipMarkers).toEqual(full.tipMarkers);
       expect(live.rays).toEqual(full.rays);
+      if (!bundled) {
+        expect(shapes(live.drawings)).toEqual(shapes(full.drawings));
+      }
     });
   }
 

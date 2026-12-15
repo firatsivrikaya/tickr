@@ -1,6 +1,6 @@
 # tickr
 
-A fast, self-hosted charting app with its own Canvas 2D chart engine and its own Pine Script–compatible engine: 74 streaming indicators, 55 bundled community scripts, 83 drawing tools, multi-chart layouts, a screener, and alerts that fire with the browser closed. Crypto, US stocks, indices, commodities, forex, yields and US economic data. No runtime dependencies and nothing from TradingView.
+A fast, self-hosted charting app with its own Canvas 2D chart engine and its own Pine Script–compatible engine: 75 streaming indicators, 55 bundled community scripts, 83 drawing tools, multi-chart layouts, a screener, and alerts that fire with the browser closed. Crypto, US stocks, indices, commodities, forex, yields and US economic data. No runtime dependencies and nothing from TradingView.
 
 How it's built: [architecture](docs/architecture.md). What it can't do and why: [limits](docs/limits.md).
 
@@ -43,6 +43,8 @@ Press `/` or **Indicators** to add any of them, as many times as you like; a sec
 **Correlation coefficient** follows how closely the chart moves with another symbol over a window of bars, from -1 to 1: SPY unless you type another in its settings, such as `QQQ` or `BTCUSDT`.
 
 **Candlestick Patterns** labels engulfing, harami, hammer, hanging man, inverted hammer, shooting star, morning and evening star, piercing and dark cloud (and doji, off by default) as TA-Lib defines them, bullish below the bar and bearish above. **Zig Zag** joins swings at least a set percentage apart with their prices, moves and volume, **Auto Fib Retracement** draws Fibonacci levels over the latest swing three ATRs deep, and **Pivot Points Standard** draws Traditional, Fibonacci, Woodie, Classic, DM or Camarilla pivots for the period that suits the chart. All three work as TradingView's built-ins do, with the same defaults.
+
+**Auto Chart Patterns** finds head and shoulders, double and triple tops and bottoms, triangles, wedges, flags, pennants and rectangles in the last 600 bars, from swings with five bars either side. A pattern's dotted line marks how far the breakout should carry the price, and its label says whether it is still **Awaiting**, was **Reached** or **Failed** (or is **Indefinable**, when one bar touched both). A pattern is confirmed by a close beyond its line. Pick which kinds and statuses to show, or turn on **In progress** to see tops and bottoms still forming. The rules follow TradingView's help pages; how much the swings may differ isn't published there, so those tolerances are tickr's and the two can disagree. It draws only, so there are no alerts on it.
 
 ## Scripts
 

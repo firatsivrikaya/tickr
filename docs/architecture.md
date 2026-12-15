@@ -391,7 +391,7 @@ size, and optionally the market hours of what a 24/7 perpetual stands in for. Fr
 - **`kernels.ts`:** the streaming building blocks: SMA, EMA, RMA, WMA, HMA, stdev, true range and ATR,
   highest/lowest, lag, sum, pivots, fractals, DMI, SuperTrend, SAR, and more. Each has `step(x, commit)`. `Window` is
   the shared ring buffer.
-- **`registry.ts`:** the catalog of 74 built-ins in eight groups (moving averages, trend and bands, momentum, volume,
+- **`registry.ts`:** the catalog of 75 built-ins in eight groups (moving averages, trend and bands, momentum, volume,
   volatility, levels and signals, derivatives, fundamentals). Defaults and colours follow TradingView's built-ins, and the shared
   inputs (source, smoothing, offset) are added by `withCommonInputs`.
 - **`runner.ts`:** `StudyRunner` commits closed bars and previews the forming one. Large histories are computed in
@@ -403,6 +403,11 @@ size, and optionally the market hours of what a 24/7 perpetual stands in for. Fr
 - **`timeframe.ts`:** built-ins computed on a longer timeframe than the chart's.
 - **`profile.ts`, `patterns.ts`, `zigzag.ts`:** volume profiles, TA-Lib candlestick patterns, and TradingView's Zig
   Zag (ported, MPL-2.0).
+- **`chartPatterns.ts`:** chart patterns. Each confirmed 5/5 pivot is tried as the end of each kind of pattern, and a
+  pattern found is then moved on by one bar at a time until it reaches its target or fails, so a tick costs only the
+  open patterns. A falling pattern is matched as its rising twin with prices negated.
+- **`drawn.ts`:** the built-ins that only draw (chart and candlestick patterns, Zig Zag, Auto Fib). It stays out of the
+  startup bundle: their definitions carry `load`, and the chart adds them once it resolves.
 - **`rules.ts`:** the conditions alerts and the screener evaluate on indicator outputs.
 
 **Portfolio statement.** `portfolioStatement.ts` adds up one year or month from the trades dated in it, on the local day they show under. Gains come from `realisedOf` over the whole ledger, in today's shares, since a sale's cost can lie in an earlier period; the amounts shown are as recorded. It loads with the panel, not at startup.

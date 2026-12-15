@@ -8,7 +8,7 @@ import dogeCandles from './fixtures/dogeusdt-1d.json';
 import dogeReference from './fixtures/reference-dogeusdt-1d.json';
 import { bundledDefs } from '../pine/testkit';
 import { volumeProfile } from './profile';
-import { INDICATORS, defaultParams, fromOutside } from './registry';
+import { INDICATORS, defaultParams, fromOutside, loadDrawn } from './registry';
 import { StudyRunner } from './runner';
 import { fixtureCandles } from './fixtures/candles';
 
@@ -30,6 +30,7 @@ function closeEnough(ours: number, ref: number, scale: number) {
 }
 
 const bundled = bundledDefs();
+await loadDrawn();
 
 describe.each(datasets)('indicators match TA-Lib and reference formulas on $name', ({ candles: fx, reference }) => {
   const candles: Candle[] = fixtureCandles(fx);
