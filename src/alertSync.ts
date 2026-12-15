@@ -7,9 +7,12 @@ import {
   expire,
   fireAlert,
   nextExpiry,
+  onBars,
   type Alert,
   type AlertChange,
   type AlertEvent,
+  type AlertTerm,
+  type ClockFor,
 } from './alerts';
 import { formatPrice, pricePrecision } from './chart/format';
 import { serverStream } from './data/serverStream';
@@ -66,6 +69,7 @@ export class AlertSync {
   pushActive = false;
   private readonly engine = new AlertEngine((alert, price, now, level) => this.fireLocally(alert, price, now, level));
   private readonly clocks = new TradingClocks((symbol, from, to) => this.feed.sessions?.(symbol, from, to) ?? null);
+  private readonly clockFor: ClockFor = (symbol, line) => this.clocks.clockFor(symbol, line);
   private studyAlerts: typeof import('./studyAlerts') | null = null;
   private loadingStudies = false;
   private studies: StudyAlerts | null = null;
@@ -250,7 +254,7 @@ export class AlertSync {
 
   // Fetched while the server still answers, since the tab evaluates these alerts itself once it doesn't.
   private loadStudies() {
-    if (this.studyAlerts || this.loadingStudies || !this.alerts.some((a) => a.study)) {
+    if (this.studyAlerts || this.loadingStudies || !this.alerts.some(onBars)) {
       return;
     }
     this.loadingStudies = true;
@@ -281,11 +285,14 @@ export class AlertSync {
       this.expiryTimer = setTimeout(() => this.set(expire(this.alerts, Date.now())), wait);
     }
     this.loadStudies();
-    if (this.studyAlerts && (this.studies || this.alerts.some((a) => a.study))) {
-      this.studies ??= new this.studyAlerts.StudyAlerts(this.feed, { onFire: (alert, price, now, value) => this.fireLocally(alert, price, now, value) });
+    if (this.studyAlerts && (this.studies || this.alerts.some(onBars))) {
+      this.studies ??= new this.studyAlerts.StudyAlerts(this.feed, {
+        onFire: (alert, price, now, value) => this.fireLocally(alert, price, now, value),
+        clockFor: this.clockFor,
+      });
       this.studies.setAlerts(this.alerts);
     }
-    const watching = this.alerts.some((a) => a.study && a.active);
+    const watching = this.alerts.some((a) => a.active && onBars(a));
     if (watching && !this.valuesTimer) {
       this.valuesTimer = setInterval(() => this.handlers.onValues(), 5000);
     }
@@ -293,7 +300,7 @@ export class AlertSync {
       clearInterval(this.valuesTimer);
       this.valuesTimer = undefined;
     }
-    const symbols = [...new Set(this.alerts.filter((a) => a.active && !a.study).map((a) => a.symbol))].sort();
+    const symbols = [...new Set(this.alerts.filter((a) => a.active && !onBars(a)).map((a) => a.symbol))].sort();
     if (symbols.join() === this.feedKey) {
       return;
     }
@@ -303,7 +310,7 @@ export class AlertSync {
       this.engine.forget(s);
     }
     this.unsubscribe = this.feed.subscribeTickers(symbols, (t) =>
-      this.engine.check(this.alerts, t.symbol, t.price, Date.now(), (a) => this.clocks.clockFor(a)),
+      this.engine.check(this.alerts, t.symbol, t.price, Date.now(), this.clockFor),
     );
   }
 
@@ -311,7 +318,11 @@ export class AlertSync {
     if (alert.study) {
       return this.mode === 'server' ? (this.values[alert.id] ?? NaN) : (this.studies?.value(alert) ?? NaN);
     }
-    return alertLevel(alert, now, this.clocks.clockFor(alert, now) ?? CONTINUOUS);
+    return this.termLevel(alert.symbol, alert, now);
+  }
+
+  termLevel(symbol: string, term: AlertTerm, now = Date.now()) {
+    return alertLevel(term, now, (term.line && this.clocks.clockFor(symbol, term.line, now)) ?? CONTINUOUS);
   }
 
   // While the server is expected back, the tab asks it first: if it answers, it evaluates from then on and fires

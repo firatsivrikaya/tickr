@@ -8,9 +8,12 @@ import {
   fireAlert,
   isAlert,
   nextExpiry,
+  onBars,
+  studiesOf,
   type Alert,
   type AlertChange,
   type AlertEvent,
+  type ClockFor,
   type SessionLoader,
 } from '../shared/alerts.ts';
 import { formatPrice, pricePrecision } from '../src/chart/format.ts';
@@ -65,6 +68,7 @@ export class AlertService {
   private readonly priced = new Map<string, number>();
   private readonly onPrice: PriceListener;
   private clocks: TradingClocks;
+  private readonly clockFor: ClockFor = (symbol, line) => this.clocks.clockFor(symbol, line);
   private readonly studies: StudyAlerts;
   private readonly scripts: ScriptStore;
   private valuesTimer: ReturnType<typeof setInterval> | undefined;
@@ -92,13 +96,14 @@ export class AlertService {
     this.studies = new StudyAlerts(options.bars ?? NO_BARS, {
       seen: this.seen,
       filings: options.filings,
+      clockFor: this.clockFor,
       onFire: (alert, price, now, value) => this.fire(alert, price, now, value),
       resolve: (study) => (study.script ? this.scripts.def(study.script, study.id) : indicatorById(study.id)),
     });
     this.onPrice = (symbol, price) => {
       const now = Date.now();
       this.priced.set(symbol, now);
-      this.engine.check(this.alerts, symbol, price, now, (a) => this.clocks.clockFor(a));
+      this.engine.check(this.alerts, symbol, price, now, this.clockFor);
       if (!this.spreads.length) {
         return;
       }
@@ -110,7 +115,7 @@ export class AlertService {
         const value = evaluate(spread.root, spread.legs.map((leg) => this.legPrices.get(leg) ?? NaN));
         if (Number.isFinite(value)) {
           this.priced.set(id, now);
-          this.engine.check(this.alerts, id, value, now, (a) => this.clocks.clockFor(a));
+          this.engine.check(this.alerts, id, value, now, this.clockFor);
         }
       }
     };
@@ -143,9 +148,9 @@ export class AlertService {
       .filter((a) => a.active)
       .map((a) => ({
         id: a.id,
-        kind: a.study ? 'indicator' : 'price',
+        kind: onBars(a) ? 'indicator' : 'price',
         subject: a.symbol,
-        checked: a.study ? this.studies.checked(a) : (this.priced.get(a.symbol) ?? null),
+        checked: onBars(a) ? this.studies.checked(a) : (this.priced.get(a.symbol) ?? null),
       }));
   }
 
@@ -180,7 +185,7 @@ export class AlertService {
   }
 
   private scriptHashes() {
-    return new Set(this.alerts.flatMap((a) => (a.study?.script ? [a.study.script] : [])));
+    return new Set(this.alerts.flatMap(studiesOf).flatMap((s) => s.script ?? []));
   }
 
   record(event: AlertEvent) {
@@ -266,7 +271,7 @@ export class AlertService {
   }
 
   private watchValues() {
-    const watching = this.alerts.some((a) => a.study && a.active);
+    const watching = this.alerts.some((a) => a.active && onBars(a));
     if (watching && !this.valuesTimer) {
       this.valuesTimer = setInterval(() => this.broadcast('values', this.studies.values(this.alerts)), VALUES_MS);
     } else if (!watching && this.valuesTimer) {
@@ -302,7 +307,7 @@ export class AlertService {
     this.watchExpiry();
     this.studies.setAlerts(this.alerts);
     this.watchValues();
-    const active = new Set(this.alerts.filter((a) => a.active && !a.study).map((a) => a.symbol));
+    const active = new Set(this.alerts.filter((a) => a.active && !onBars(a)).map((a) => a.symbol));
     for (const symbol of this.watched) {
       if (!active.has(symbol)) {
         this.engine.forget(symbol);

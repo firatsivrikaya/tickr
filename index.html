@@ -346,6 +346,10 @@
     <dialog id="alert-dialog" class="search prompt alert-dialog">
       <form>
         <h3></h3>
+        <ul class="al-terms" aria-label="Conditions" hidden></ul>
+        <p class="al-all-note al-note" hidden></p>
+        <label class="al-source" hidden>Condition on<select name="source"></select></label>
+        <label class="al-interval" hidden>Timeframe<select name="interval"></select></label>
         <p class="al-line-note" hidden></p>
         <label class="al-study" hidden>Watch<select name="subject"></select></label>
         <label class="al-script" hidden>Signal<select name="signal"></select></label>
@@ -353,7 +357,8 @@
         <label class="al-study" hidden>Compared with<select name="target"></select></label>
         <label class="al-study al-value" hidden>Value<input name="value" type="number" step="any" /></label>
         <label class="al-price">Price<input name="price" type="number" step="any" min="0" required /></label>
-        <label class="al-study al-when" hidden>
+        <button class="btn al-add" type="button" data-add>+ Add condition</button>
+        <label class="al-when" hidden>
           Check
           <select name="when"><option value="close">Once per bar close</option><option value="tick">On every tick</option></select>
         </label>

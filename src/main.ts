@@ -2,6 +2,7 @@ import { reloadIfUpdated, WORKER_FAILED } from './staleBuild';
 import './styles.css';
 import { studyText, type AlertLine, type AlertStudy } from './alerts';
 import { AlertCenter } from './alertCenter';
+import type { AlertChoices, AlertSource } from './ui/alertDialog';
 import { download } from './export';
 import { applyBackup, backupFileName, createBackup, parseBackup, undoBackup, type Backup } from './backup';
 import { KEYS } from './keys';
@@ -1348,6 +1349,8 @@ function indicatorMenu(pane: Pane, uid: string): MenuItem[] {
   ];
 }
 
+const chartHours = (pane: Pane) => (pane.sessions ? (pane.settings.showExtendedHours ? 'extended' : 'regular') : undefined);
+
 function studyDraft(pane: Pane, inst: IndicatorInstance): AlertStudy | null {
   const def = indicatorById(inst.id);
   // The alert service runs on the server, which has no futures data to compute these from.
@@ -1371,25 +1374,22 @@ function studyDraft(pane: Pane, inst: IndicatorInstance): AlertStudy | null {
     target: def.overlay ? 0 : -1,
     value: def.overlay || def.fundamental ? undefined : (level ?? 0),
     interval: timeframe ?? pane.settings.interval,
-    hours: pane.sessions ? (pane.settings.showExtendedHours ? 'extended' : 'regular') : undefined,
+    hours: chartHours(pane),
     onClose: !def.fundamental,
   };
 }
 
-function studyAlertItems(pane: Pane, inst: IndicatorInstance): MenuItem[] {
+function studySource(pane: Pane, inst: IndicatorInstance): (AlertSource & { study: AlertStudy }) | null {
   const draft = studyDraft(pane, inst);
-  if (!draft) {
-    return [];
-  }
-  if (!inst.id.startsWith('script:')) {
-    return [{ label: `Add alert on ${draft.label}…`, action: () => void alerts.createStudy(pane.symbol, draft) }];
+  if (!draft || !inst.id.startsWith('script:')) {
+    return draft && { study: draft };
   }
   const source = scripts.runnableSource(inst.id.slice('script:'.length));
   const signals = indicatorById(inst.id)?.alerts;
   if (!source || !signals?.length) {
-    return [];
+    return null;
   }
-  const scriptDraft: AlertStudy = {
+  const study: AlertStudy = {
     ...draft,
     label: studyText(draft.label, 'Script'),
     series: draft.series.map((name) => studyText(name)),
@@ -1398,8 +1398,28 @@ function studyAlertItems(pane: Pane, inst: IndicatorInstance): MenuItem[] {
     value: 0.5,
     script: hashScript(source),
   };
-  const named = signals.map((s) => ({ ...s, title: studyText(s.title) }));
-  return [{ label: `Add alert on ${draft.label}…`, action: () => void alerts.createStudy(pane.symbol, scriptDraft, named) }];
+  return { study, signals: signals.map((s) => ({ ...s, title: studyText(s.title) })) };
+}
+
+function studyAlertItems(pane: Pane, inst: IndicatorInstance): MenuItem[] {
+  const source = studySource(pane, inst);
+  return source ? [{ label: `Add alert on ${source.study.label}…`, action: () => void alerts.createStudy(pane.symbol, source) }] : [];
+}
+
+function alertChoices(symbol: string): AlertChoices {
+  const pane = [active(), ...grid.panes].find((p) => p.symbol === symbol);
+  if (!pane) {
+    return { interval: '1d', sources: [] };
+  }
+  return {
+    price: pane.chart.lastCandle()?.close,
+    interval: pane.settings.interval,
+    hours: chartHours(pane),
+    sources: [
+      ...pane.settings.indicators.flatMap((i) => studySource(pane, i) ?? []),
+      ...pane.chart.listDrawings().flatMap((d) => alertTargets(d).map((target) => ({ line: lineFrom(pane, d, target) }))),
+    ],
+  };
 }
 
 function onIndicatorAction(pane: Pane, uid: string, action: LegendAction, x: number, y: number) {
@@ -2011,6 +2031,7 @@ function syncTradeLines() {
 const alerts = new AlertCenter(feed, {
   scriptSource: (hash) => scripts.sourceByHash(hash),
   watchlists: () => settings.watchlists,
+  choices: alertChoices,
   openSymbol: (symbol) => selectSymbol(symbol),
   newAlert: () => void createAlert(),
   onLines: () => syncAlertLines(),

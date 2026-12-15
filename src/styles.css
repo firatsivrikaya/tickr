@@ -2465,6 +2465,75 @@ body.resizing-sidebar {
   margin-top: -6px;
 }
 
+.alert-dialog .al-terms {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.alert-dialog .al-terms[hidden],
+.al-line-note[hidden],
+.al-all-note[hidden] {
+  display: none;
+}
+
+.alert-dialog .al-terms li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+#alert-dialog {
+  max-height: calc(88dvh - 16px);
+  overflow-y: auto;
+}
+
+#alert-dialog .prompt-actions {
+  position: sticky;
+  bottom: 0;
+  margin: 0;
+  padding: 10px 0;
+  background: var(--panel);
+}
+
+.al-term {
+  flex: 1;
+  min-width: 0;
+  min-height: 32px;
+  padding: 6px 8px;
+  border: 1px solid var(--field-border);
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 400;
+  text-align: left;
+  cursor: pointer;
+}
+
+.al-term[aria-pressed='true'] {
+  border-color: var(--accent);
+}
+
+.al-terms svg {
+  width: 13px;
+  height: 13px;
+}
+
+.al-terms + .al-all-note {
+  margin-top: -4px;
+}
+
+.al-add {
+  justify-self: start;
+}
+
 .alert-dialog form {
   display: grid;
   gap: 10px;

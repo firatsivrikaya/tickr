@@ -245,6 +245,23 @@ describe('AlertService', () => {
     s.close();
   });
 
+  it('fires one with several conditions once, when all of them hold, and watches its price on its bars', async () => {
+    const candle = (i: number, close: number): Candle => ({ time: i * 60_000, open: close, high: close, low: close, close, volume: 1 });
+    const { bars, push } = fakeBars([candle(0, 8), candle(1, 8), candle(2, 8)]);
+    const { s, sources } = service(tempDir(), bars);
+    s.replace([alert({ condition: 'below', price: 22, also: [{ condition: 'crossUp', price: 10, study: rsiStudy }] })]);
+    expect(sources.crypto.symbols).toEqual([]);
+    expect(s.checks()[0].kind).toBe('indicator');
+    await vi.waitFor(() => expect(bars.fetchCandles).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r));
+    push(candle(2, 30));
+    expect(s.snapshot().log).toEqual([]);
+    push(candle(2, 20));
+    push(candle(2, 20.5));
+    expect(s.snapshot().log.map((e) => [e.text, e.price])).toEqual([['BTCUSDT less than 22.00 and SMA 2 crossing up 10.00 (1m)', 20]]);
+    s.close();
+  });
+
   it('runs script alerts once the browser has sent the script, and drops scripts no alert uses', async () => {
     const candle = (i: number, close: number): Candle => ({ time: i * 60_000, open: close, high: close, low: close, close, volume: 1 });
     const { bars, push } = fakeBars([candle(0, 8), candle(1, 8), candle(2, 8)]);
@@ -405,6 +422,16 @@ describe('alerts API', () => {
     expect((await put(base, [alert({ expires: 9e12 })])).status).toBe(200);
     expect((await list(base))[0].expires).toBe(9e12);
     expect((await put(base, [alert({ line: { ...line, reach: 'nope' } as never })])).status).toBe(400);
+  });
+
+  it('keeps every condition when a tab that only knows the first one saves the alert', async () => {
+    const { base } = await start();
+    const also = [{ condition: 'above' as const, price: 10, study: rsiStudy }, { condition: 'below' as const, price: 120 }];
+    expect((await put(base, [alert({ also })])).status).toBe(200);
+    const [stored] = await list(base);
+    expect((await put(base, [{ ...stored, price: 105, message: 'edited' }])).status).toBe(200);
+    expect(await list(base)).toEqual([{ ...alert({ also }), price: 105, message: 'edited' }]);
+    expect((await put(base, [alert({ also: [{ condition: 'above', price: -1 }] })])).status).toBe(400);
   });
 
   it('keeps indicator alerts through the API, whole', async () => {

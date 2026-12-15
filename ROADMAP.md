@@ -19,7 +19,6 @@ What TradingView's plans up to Ultimate include and tickr doesn't, from its plan
 
 | Feature | Source or approach |
 |---|---|
-| Multi-condition alerts | Several conditions on one symbol that must all hold |
 | Indicators on indicators | An indicator's source can be another indicator's line |
 | Auto chart patterns | Head and shoulders, double tops, triangles, wedges, flags, found from pivots |
 | Options: chain, expected move, volume profile | Alpaca's free indicative feed |

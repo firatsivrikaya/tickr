@@ -1,4 +1,4 @@
-import { CONDITIONS, describeAlert, expired, type Alert, type AlertEvent } from '../alerts';
+import { CONDITIONS, describeAlert, expired, studiesOf, type Alert, type AlertEvent } from '../alerts';
 import { formatPrice, pricePrecision } from '../chart/format';
 import { intervalLabel } from '../data/intervals';
 import { tickerOf } from '../data/symbols';
@@ -154,6 +154,11 @@ export class AlertsPanel {
 
   private condition(a: Alert) {
     const price = (p: number) => formatPrice(p, pricePrecision(p));
+    if (a.also) {
+      const studies = studiesOf(a);
+      const text = describeAlert(a, '', price(a.line ? this.opts.levelOf(a) : a.price)).trim();
+      return `${text[0].toUpperCase()}${text.slice(1)}${studies.length > 0 && studies.every((s) => s.onClose) ? ' · bar close' : ''}`;
+    }
     if (a.study) {
       const text = describeAlert(a, '', '').trim();
       const value = this.opts.levelOf(a);

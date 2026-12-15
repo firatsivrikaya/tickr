@@ -1,4 +1,4 @@
-import type { AlertLine } from './alerts';
+import type { Alert, AlertLine, AlertTerm } from './alerts';
 import { FIB_EXTENSIONS, FIB_LEVELS, fibExtPrice, fibPrice, isPosition, type Drawing } from './chart/drawings';
 
 export type LineShape = Pick<AlertLine, 't1' | 'p1' | 't2' | 'p2' | 'reach' | 'offset'>;
@@ -76,3 +76,26 @@ export function alertTargets(d: Drawing): AlertTarget[] {
 }
 
 export const targetOf = (d: Drawing, part: string | undefined) => alertTargets(d).find((t) => t.part === part);
+
+// Each alert's lines as its drawings now stand; the same array when none moved.
+export function followDrawings(alerts: Alert[], symbol: string, drawings: Drawing[]) {
+  const byId = new Map(drawings.map((d) => [d.id, d]));
+  const follow = <T extends AlertTerm>(term: T): T => {
+    const l = term.line;
+    const d = l?.drawingId ? byId.get(l.drawingId) : undefined;
+    const s = d && l ? targetOf(d, l.part)?.shape : undefined;
+    if (!l || !s || (l.t1 === s.t1 && l.p1 === s.p1 && l.t2 === s.t2 && l.p2 === s.p2 && l.offset === s.offset && l.reach === s.reach)) {
+      return term;
+    }
+    return { ...term, line: { ...l, ...s, offset: s.offset } };
+  };
+  const next = alerts.map((a) => {
+    if (a.symbol !== symbol) {
+      return a;
+    }
+    const also = a.also?.map(follow);
+    const own = follow(a);
+    return also?.some((t, i) => t !== a.also![i]) ? { ...own, also } : own;
+  });
+  return next.some((a, i) => a !== alerts[i]) ? next : alerts;
+}

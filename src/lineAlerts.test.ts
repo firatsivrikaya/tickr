@@ -102,19 +102,19 @@ describe('TradingClocks', () => {
     const load = vi.fn(async () => [{ nightOpen: 0, preOpen: 0, open: H, close: 2 * H, postClose: 3 * H }]);
     const clocks = new TradingClocks(load);
     const a = alert({ line: line({ hours: 'regular' }) });
-    expect(clocks.clockFor(a, 0)).toBeNull();
-    await vi.waitFor(() => expect(clocks.clockFor(a, 0)).not.toBeNull());
+    expect(clocks.clockFor(a.symbol, a.line!, 0)).toBeNull();
+    await vi.waitFor(() => expect(clocks.clockFor(a.symbol, a.line!, 0)).not.toBeNull());
     // Regular hours only: the 1h–2h window, then wall time past the calendar's end.
-    expect(clocks.clockFor(a, 0)!.elapsed(H, 2 * H)).toBe(H);
-    expect(clocks.clockFor(a, 0)!.elapsed(H, 3 * H)).toBe(2 * H);
+    expect(clocks.clockFor(a.symbol, a.line!, 0)!.elapsed(H, 2 * H)).toBe(H);
+    expect(clocks.clockFor(a.symbol, a.line!, 0)!.elapsed(H, 3 * H)).toBe(2 * H);
     expect(load).toHaveBeenCalledTimes(1);
   });
 
   it('uses wall time for markets without sessions', async () => {
     const clocks = new TradingClocks(async () => null);
     const a = alert({ symbol: 'BINANCE:BTCUSDT' });
-    clocks.clockFor(a, 0);
-    await vi.waitFor(() => expect(clocks.clockFor(a, 0)).toBe(CONTINUOUS));
+    clocks.clockFor(a.symbol, a.line!, 0);
+    await vi.waitFor(() => expect(clocks.clockFor(a.symbol, a.line!, 0)).toBe(CONTINUOUS));
   });
 
   it('lets the engine skip line alerts until their clock is ready', () => {

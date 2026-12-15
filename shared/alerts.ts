@@ -1,4 +1,5 @@
 import { spreadOf } from '../src/data/spreadFormula.ts';
+import { intervalLabel } from '../src/data/intervals.ts';
 import { SCRIPT_HASH } from './scripts.ts';
 
 export type AlertCondition = 'cross' | 'crossUp' | 'crossDown' | 'above' | 'below' | 'enterChannel' | 'exitChannel';
@@ -23,20 +24,32 @@ export interface AlertLine {
   label: string;
 }
 
-export interface Alert {
-  id: string;
-  symbol: string;
+export interface AlertTerm {
   condition: AlertCondition;
   price: number;
+  line?: AlertLine;
+  study?: AlertStudy;
+}
+
+export interface Alert extends AlertTerm {
+  id: string;
+  symbol: string;
   repeat: boolean;
   active: boolean;
   message?: string;
   created: number;
   fired?: number;
   expires?: number;
-  line?: AlertLine;
-  study?: AlertStudy;
+  // Conditions that must hold together with the alert's own.
+  also?: AlertTerm[];
 }
+
+export const termsOf = (alert: Alert): AlertTerm[] => (alert.also ? [alert, ...alert.also] : [alert]);
+
+export const studiesOf = (alert: Alert) => termsOf(alert).flatMap((t) => t.study ?? []);
+
+// One with an indicator among its conditions is judged on bars, and any other on each price.
+export const onBars = (alert: Alert) => termsOf(alert).some((t) => t.study);
 
 // What a tab changed: the alerts it created or edited, and the ids it deleted. The server keeps every other alert as
 // it has it, so a tab that missed a firing can't turn that alert back on by saving another one.
@@ -149,7 +162,7 @@ export function lineLevel(line: AlertLine, t: number, clock: TradingClock, shift
   return a > 0 && b > 0 ? Math.exp(Math.log(a) + s * (Math.log(b) - Math.log(a))) : NaN;
 }
 
-export function alertLevel(alert: Alert, t: number, clock: TradingClock) {
+export function alertLevel(alert: AlertTerm, t: number, clock: TradingClock) {
   return alert.line ? lineLevel(alert.line, t, clock) : alert.price;
 }
 
@@ -198,7 +211,7 @@ export function triggered(condition: AlertCondition, level: number, prev: number
   return up || down;
 }
 
-export function alertTriggered(alert: Alert, prev: number | undefined, price: number, now: number, clock: TradingClock) {
+export function alertTriggered(alert: AlertTerm, prev: number | undefined, price: number, now: number, clock: TradingClock) {
   const { line } = alert;
   if (!line) {
     return triggered(alert.condition, alert.price, prev, price);
@@ -245,6 +258,29 @@ export function seriesTriggered(condition: AlertCondition, a0: number, b0: numbe
   return condition === 'cross' && (up || down);
 }
 
+export interface BarClose {
+  time: number;
+  close: number;
+}
+
+// A price or line condition over two bars: a cross holds for the whole bar that closed, or stands, on the other side.
+export function barTriggered(term: AlertTerm, prev: BarClose, cur: BarClose, clock: TradingClock) {
+  const { line, condition } = term;
+  if (!line) {
+    return seriesTriggered(condition, prev.close, term.price, cur.close, term.price);
+  }
+  const [was, is] = [lineLevel(line, prev.time, clock), lineLevel(line, cur.time, clock)];
+  if (condition !== 'enterChannel' && condition !== 'exitChannel') {
+    return seriesTriggered(condition, prev.close, was, cur.close, is);
+  }
+  const inside = (bar: BarClose, level: number) => {
+    const other = lineLevel(line, bar.time, clock, line.offset ?? 0);
+    return Number.isFinite(level + other) ? bar.close >= Math.min(level, other) && bar.close <= Math.max(level, other) : null;
+  };
+  const [before, now] = [inside(prev, was), inside(cur, is)];
+  return before !== null && now !== null && before !== now && now === (condition === 'enterChannel');
+}
+
 // "MACD 12 26 9" already names its MACD series, so only add a series name the label doesn't start with.
 function seriesName(study: AlertStudy, index: number) {
   if (index < 0 || study.series.length < 2) {
@@ -263,23 +299,37 @@ function studyTargetText(study: AlertStudy) {
   return study.subject < 0 ? seriesName(study, study.target) : study.series[study.target];
 }
 
-export function describeAlert(alert: Alert, ticker: string, level: string) {
-  const verb = CONDITIONS[alert.condition].toLowerCase();
-  const { study } = alert;
+function termText(term: AlertTerm, level: string | null) {
+  const verb = CONDITIONS[term.condition].toLowerCase();
+  const { study, line } = term;
   if (study?.script) {
-    return `${ticker} ${study.label}: ${study.series[study.subject]}`;
+    return `${study.label}: ${study.series[study.subject]}`;
   }
   if (study) {
     const target = studyTargetText(study);
-    return study.subject < 0 ? `${ticker} ${verb} ${target}` : `${ticker} ${seriesName(study, study.subject)} ${verb} ${target}`;
+    return study.subject < 0 ? `${verb} ${target}` : `${seriesName(study, study.subject)} ${verb} ${target}`;
   }
-  if (!alert.line) {
-    return `${ticker} ${verb} ${level}`;
+  if (!line) {
+    return `${verb} ${level ?? formatLevel(term.price)}`;
   }
-  if (alert.condition === 'enterChannel' || alert.condition === 'exitChannel') {
-    return `${ticker} ${verb} ${alert.line.label}`;
+  const channel = term.condition === 'enterChannel' || term.condition === 'exitChannel';
+  return channel || level === null ? `${verb} ${line.label}` : `${verb} ${line.label} (${level})`;
+}
+
+const onPrice = ({ study }: AlertTerm) => !study || (study.subject < 0 && !study.script);
+
+export function describeTerm(term: AlertTerm) {
+  const text = `${onPrice(term) ? 'price ' : ''}${termText(term, null)}`;
+  return term.study ? `${text} (${intervalLabel(term.study.interval)})` : text;
+}
+
+export function describeAlert(alert: Alert, ticker: string, level: string) {
+  const own = `${ticker} ${termText(alert, level)}`;
+  if (!alert.also) {
+    return own;
   }
-  return `${ticker} ${verb} ${alert.line.label} (${level})`;
+  const first = alert.study ? `${own} (${intervalLabel(alert.study.interval)})` : own;
+  return [first, ...alert.also.map(describeTerm)].join(' and ');
 }
 
 export function fireAlert(
@@ -381,7 +431,7 @@ function isAlertStudy(value: unknown): value is AlertStudy {
   );
 }
 
-export function isAlert(value: unknown): value is Alert {
+function isAlertTerm(value: unknown): value is AlertTerm {
   if (!value || typeof value !== 'object') {
     return false;
   }
@@ -397,24 +447,38 @@ export function isAlert(value: unknown): value is Alert {
     return false;
   }
   return (
+    typeof a.condition === 'string' &&
+    Object.hasOwn(CONDITIONS, a.condition) &&
+    typeof a.price === 'number' &&
+    Number.isFinite(a.price) &&
+    (a.price > 0 || a.study !== undefined)
+  );
+}
+
+export function isAlert(value: unknown): value is Alert {
+  if (!isAlertTerm(value)) {
+    return false;
+  }
+  const a = value as unknown as Record<string, unknown>;
+  return (
     typeof a.id === 'string' &&
     a.id.length > 0 &&
     a.id.length <= 64 &&
     typeof a.symbol === 'string' &&
     (SYMBOL_ID.test(a.symbol) || spreadOf(a.symbol) !== null) &&
-    typeof a.condition === 'string' &&
-    Object.hasOwn(CONDITIONS, a.condition) &&
-    typeof a.price === 'number' &&
-    Number.isFinite(a.price) &&
-    (a.price > 0 || a.study !== undefined) &&
     typeof a.repeat === 'boolean' &&
     typeof a.active === 'boolean' &&
     typeof a.created === 'number' &&
     (a.message === undefined || (typeof a.message === 'string' && a.message.length <= 500)) &&
     (a.fired === undefined || typeof a.fired === 'number') &&
-    (a.expires === undefined || finite(a.expires))
+    (a.expires === undefined || finite(a.expires)) &&
+    (a.also === undefined || (Array.isArray(a.also) && a.also.length > 0 && a.also.every(isAlertTerm)))
   );
 }
+
+// The trading clock a line is measured on, or null while it isn't known yet (a calendar still loading), in which case
+// the alert waits.
+export type ClockFor = (symbol: string, line: AlertLine) => TradingClock | null;
 
 export class AlertEngine {
   private readonly last: Map<string, number>;
@@ -430,27 +494,29 @@ export class AlertEngine {
     return Object.fromEntries(this.last);
   }
 
-  // `clockFor` gives the trading clock a line alert is measured on, or null while it isn't known yet (a calendar
-  // still loading), in which case that alert waits for a later price.
   check(
     alerts: Alert[],
     symbol: string,
     price: number,
     now = Date.now(),
-    clockFor: (alert: Alert) => TradingClock | null = () => CONTINUOUS,
+    clockFor: ClockFor = () => CONTINUOUS,
   ) {
     const prev = this.last.get(symbol);
     this.last.set(symbol, price);
+    const clockOf = (t: AlertTerm) => (t.line ? clockFor(symbol, t.line) : CONTINUOUS);
+    const holds = (t: AlertTerm) => {
+      const clock = clockOf(t);
+      return clock !== null && alertTriggered(t, prev, price, now, clock);
+    };
     for (const alert of alerts) {
-      if (!alert.active || alert.symbol !== symbol || alert.study || expired(alert, now)) {
+      if (!alert.active || alert.symbol !== symbol || onBars(alert) || expired(alert, now)) {
         continue;
       }
       if (alert.repeat && alert.fired !== undefined && now - alert.fired < REPEAT_COOLDOWN_MS) {
         continue;
       }
-      const clock = alert.line ? clockFor(alert) : CONTINUOUS;
-      if (clock && alertTriggered(alert, prev, price, now, clock)) {
-        this.onFire(alert, price, now, alertLevel(alert, now, clock));
+      if (termsOf(alert).every(holds)) {
+        this.onFire(alert, price, now, alertLevel(alert, now, clockOf(alert) ?? CONTINUOUS));
       }
     }
   }
@@ -481,13 +547,9 @@ export class TradingClocks {
     this.load = load;
   }
 
-  clockFor(alert: Alert, now = Date.now()): TradingClock | null {
-    const line = alert.line;
-    if (!line) {
-      return CONTINUOUS;
-    }
+  clockFor(symbol: string, line: AlertLine, now = Date.now()): TradingClock | null {
     const regular = line.hours === 'regular';
-    const key = `${alert.symbol}|${regular}|${!!line.daily}`;
+    const key = `${symbol}|${regular}|${!!line.daily}`;
     const need = Math.min(line.t1, line.t2);
     const entry = this.cache.get(key);
     if (entry && entry.from <= need && entry.to >= now) {
@@ -496,7 +558,7 @@ export class TradingClocks {
     if (!entry?.loading) {
       const from = need - 4 * WEEK;
       const to = now + 8 * WEEK;
-      const pending = this.load(alert.symbol, from, to);
+      const pending = this.load(symbol, from, to);
       if (!pending) {
         this.cache.set(key, { from: -Infinity, to: Infinity, clock: CONTINUOUS, loading: false });
         return CONTINUOUS;

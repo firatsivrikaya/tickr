@@ -32,6 +32,7 @@ Preconditions:
 
 - **Open.** Click `.side-tabs [data-pane="alerts"]`, or `.tabbar [data-tab="alerts"]` on a phone, then `[data-act=new-alert]`. `#alert-dialog` opens.
 - **Fill.** Fill `#alert-dialog input[name=price]`, pick `#alert-dialog select[name=condition]`, and click `#alert-dialog button[type=submit]`.
+- **Several conditions.** Click `#alert-dialog [data-add]`. `select[name=source]` and `select[name=interval]` appear, and `.al-term` lists the conditions; the fields edit the pressed one. The stored alert has `also`.
 - **Stored.** `driver.api('/api/alerts')` lists the alert. Close every page. It stays listed, which proves the server owns it.
 - **Fire.** Set the price just across the live price and wait. The server's log gains the event, and the Alerts tab shows it.
 - **Proof.** `driver.serverFile('alerts.json')` holds the alert, and the log entry appears after reopening a page.

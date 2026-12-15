@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CONTINUOUS, alertTriggered, lineLevel, type Alert, type AlertLine } from './alerts';
 import type { Drawing } from './chart/drawings';
-import { alertTargets, targetOf } from './drawingAlerts';
+import { alertTargets, followDrawings, targetOf } from './drawingAlerts';
 
 const H = 3_600_000;
 const line = (d: Drawing, part?: string): AlertLine => ({ ...targetOf(d, part)!.shape, label: 'x' });
@@ -40,5 +40,18 @@ describe('alerts on drawings', () => {
     expect(alertTargets({ id: 'e', kind: 'ellipse', t1: 0, p1: 1, t2: H, p2: 2 })).toEqual([]);
     expect(alertTargets({ id: 'v', kind: 'vline', time: 0 })).toEqual([]);
     expect(alertTargets({ id: 't', kind: 'trend', t1: 0, p1: 1, t2: H, p2: 2 })[0].label).toBe('trend line');
+  });
+
+  it('moves every condition that follows a drawing with it, and leaves the rest alone', () => {
+    const ray = (price: number): Drawing => ({ id: 'h', kind: 'hray', time: 0, price });
+    const level = { ...line(ray(90)), drawingId: 'h' };
+    const plain: Alert = { id: 'a', symbol: 'BINANCE:BTCUSDT', condition: 'above', price: 50, repeat: false, active: true, created: 0 };
+    const alerts: Alert[] = [plain, { ...plain, id: 'b', also: [{ condition: 'below', price: 120 }, { condition: 'cross', price: 90, line: level }] }];
+    expect(followDrawings(alerts, plain.symbol, [ray(90)])).toBe(alerts);
+    expect(followDrawings(alerts, 'BINANCE:ETHUSDT', [ray(95)])).toBe(alerts);
+    const [first, second] = followDrawings(alerts, plain.symbol, [ray(95)]);
+    expect(first).toBe(plain);
+    expect(second.also![0]).toBe(alerts[1].also![0]);
+    expect(second.also![1].line).toMatchObject({ p1: 95, p2: 95, drawingId: 'h' });
   });
 });

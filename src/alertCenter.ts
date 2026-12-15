@@ -1,12 +1,12 @@
-import { CONDITIONS, expired, type Alert, type AlertEvent, type AlertLine, type AlertStudy } from './alerts';
+import { CONDITIONS, expired, termsOf, type Alert, type AlertEvent, type AlertLine, type AlertStudy } from './alerts';
 import { AlertSync } from './alertSync';
 import type { AlertBell } from './chart/Chart';
-import type { AlertResult } from './ui/alertDialog';
+import type { AlertChoices, AlertResult } from './ui/alertDialog';
 import { newId, type Drawing } from './chart/drawings';
 import { formatPrice, pricePrecision } from './chart/format';
 import { parseSymbol } from './data/symbols';
 import type { DataFeed } from './data/types';
-import { targetOf } from './drawingAlerts';
+import { followDrawings } from './drawingAlerts';
 import type { IndicatorAlert } from './indicators/registry';
 import { ListAlerts } from './listAlerts';
 import type { ListAlert } from '../shared/listAlerts';
@@ -20,6 +20,7 @@ import { chime, desktopNotify, ensureNotificationPermission, toast, undoToast } 
 export interface AlertCenterOptions {
   scriptSource(hash: string): Promise<string | undefined>;
   watchlists(): WatchlistData[];
+  choices(symbol: string): AlertChoices;
   openSymbol(symbol: string): void;
   newAlert(): void;
   onLines(): void;
@@ -61,7 +62,14 @@ export class AlertCenter {
       }
     });
     const { loadFailed } = options;
-    this.dialog = lazy(async () => new (await import('./ui/alertDialog')).AlertDialog($<HTMLDialogElement>('#alert-dialog')), loadFailed);
+    this.dialog = lazy(
+      async () => 
+        new (await import('./ui/alertDialog')).AlertDialog($<HTMLDialogElement>('#alert-dialog'), {
+          choices: options.choices,
+          levelOf: (symbol, term) => this.sync.termLevel(symbol, term),
+        }),
+      loadFailed,
+    );
     this.portfolioDialog = lazy(
       async () => new (await import('./ui/portfolioAlertDialog')).PortfolioAlertDialog($<HTMLDialogElement>('#portfolio-alert-dialog')),
       loadFailed,
@@ -187,17 +195,16 @@ export class AlertCenter {
 
   async create(symbol: string, price?: number) {
     if (price !== undefined) {
-      this.add(await this.dialog.use((d) => d.open(symbol, price)));
+      this.add(await this.dialog.use((d) => d.open(symbol, { price })));
     }
   }
 
-  async createStudy(symbol: string, draft: AlertStudy, signals?: IndicatorAlert[]) {
-    this.add(await this.dialog.use((d) => d.open(symbol, draft.value ?? 0, undefined, undefined, draft, signals)));
+  async createStudy(symbol: string, source: { study: AlertStudy; signals?: IndicatorAlert[] }) {
+    this.add(await this.dialog.use((d) => d.open(symbol, source)));
   }
 
   async createLine(symbol: string, line: AlertLine) {
-    const draft: Alert = { id: '', symbol, condition: 'cross', price: 1, repeat: false, active: true, created: 0, line };
-    this.add(await this.dialog.use((d) => d.open(symbol, this.sync.levelOf(draft), undefined, line)));
+    this.add(await this.dialog.use((d) => d.open(symbol, { line })));
   }
 
   async edit(id: string) {
@@ -205,7 +212,7 @@ export class AlertCenter {
     if (!existing) {
       return;
     }
-    const alert = await this.dialog.use((d) => d.open(existing.symbol, existing.price, existing));
+    const alert = await this.dialog.use((d) => d.open(existing.symbol, {}, existing));
     if (alert === 'delete') {
       this.remove(id);
     } else if (alert) {
@@ -214,7 +221,7 @@ export class AlertCenter {
   }
 
   editBell(drawingId: string) {
-    const alert = this.alerts.find((a) => a.line?.drawingId === drawingId);
+    const alert = this.alerts.find((a) => termsOf(a).some((t) => t.line?.drawingId === drawingId));
     if (alert) {
       void this.edit(alert.id);
     }
@@ -236,8 +243,8 @@ export class AlertCenter {
       return;
     }
     this.sync.set(this.alerts.filter((a) => a.id !== id));
-    const price = formatPrice(removed.price, pricePrecision(removed.price));
-    undoToast(`Deleted ${parseSymbol(removed.symbol).ticker} alert at ${price}`, () => {
+    const at = removed.study || removed.also ? '' : ` at ${formatPrice(removed.price, pricePrecision(removed.price))}`;
+    undoToast(`Deleted ${parseSymbol(removed.symbol).ticker} alert${at}`, () => {
       if (!this.alerts.some((a) => a.id === id)) {
         this.sync.set([...this.alerts, removed]);
       }
@@ -245,47 +252,30 @@ export class AlertCenter {
   }
 
   lines(symbol: string) {
-    return this.alerts.filter((a) => a.symbol === symbol && !a.line).map(({ id, price, active }) => ({ id, price, active }));
+    return this.alerts.filter((a) => a.symbol === symbol && !a.line && !a.study).map(({ id, price, active }) => ({ id, price, active }));
   }
 
   bells(symbol: string) {
     const bells = new Map<string, AlertBell>();
     for (const a of this.alerts) {
-      const id = a.symbol === symbol ? a.line?.drawingId : undefined;
-      if (!id || !a.line) {
-        continue;
+      for (const { line, condition } of a.symbol === symbol ? termsOf(a) : []) {
+        const id = line?.drawingId;
+        if (!id || (bells.get(id)?.active && !a.active)) {
+          continue;
+        }
+        bells.set(id, {
+          active: a.active,
+          title: `Alert: ${CONDITIONS[condition]} ${line.label}${a.active ? '' : ' (paused)'}. Click to edit.`,
+          price: line.part && line.p1 === line.p2 ? line.p1 : undefined,
+        });
       }
-      if (bells.get(id)?.active && !a.active) {
-        continue;
-      }
-      const subject = a.line.label;
-      bells.set(id, {
-        active: a.active,
-        title: `Alert: ${CONDITIONS[a.condition]} ${subject}${a.active ? '' : ' (paused)'}. Click to edit.`,
-        price: a.line.part && a.line.p1 === a.line.p2 ? a.line.p1 : undefined,
-      });
     }
     return bells;
   }
 
   followDrawings(symbol: string, drawings: Drawing[]) {
-    const byId = new Map(drawings.map((d) => [d.id, d]));
-    let changed = false;
-    const next = this.alerts.map((a) => {
-      const d = a.symbol === symbol && a.line?.drawingId ? byId.get(a.line.drawingId) : undefined;
-      const target = d && a.line ? targetOf(d, a.line.part) : undefined;
-      if (!target || !a.line) {
-        return a;
-      }
-      const s = target.shape;
-      const l = a.line;
-      if (l.t1 === s.t1 && l.p1 === s.p1 && l.t2 === s.t2 && l.p2 === s.p2 && l.offset === s.offset && l.reach === s.reach) {
-        return a;
-      }
-      changed = true;
-      return { ...a, line: { ...l, ...s, offset: s.offset } };
-    });
-    if (changed) {
+    const next = followDrawings(this.alerts, symbol, drawings);
+    if (next !== this.alerts) {
       this.sync.set(next);
     }
   }

@@ -592,6 +592,15 @@ asks for a fresh download instead. Publishing goes through a draft, so a release
 
 **Missed bars and pushes.** Watchlist and study alerts remember the last closed bar they checked (`*-seen.json`). After downtime or a dropped connection they check the bars they missed and fire once, for the newest hit; a paused alert starts afresh. Web Push messages carry no text, so `public/sw.js` reads `/api/alerts/log` and shows everything new since the last push, keeping the list in Cache Storage.
 
+**Alerts with several conditions.** The alert's own condition stays where it always was and the rest are in `also` (`AlertTerm[]` in `shared/alerts.ts`), so alerts saved before need no migration, and a tab from before this saves the field back untouched, since edits spread the stored alert. Without an indicator the price engine judges all of them on one price. With one, `Combined` in `src/studyAlerts.ts` judges them on bars:
+
+- The shortest timeframe leads, following TradingView's documented rule that the lowest one sets the frequency. TradingView doesn't document crossings or re-arming, so the rest is tickr's choice.
+- At a lead bar's close, every condition is read as of that moment: price and drawn lines on the lead bar, each indicator on the last bar of its own timeframe that had closed by then. A cross holds for the bar it happened on.
+- On ticks, each is read on its forming bar against the bar before, as `ta.crossover` does, so a cross that reverses stops holding.
+- It fires at most once per lead bar, and a repeating one re-arms with the next.
+- Feeds of two timeframes roll over separately, so a close waits up to 10 s for a longer bar that should have ended with it.
+- After downtime the missed lead bars are judged the same way, once every timeframe has loaded, and the newest hit fires.
+
 **Filings in alerts.** A study alert on a Fundamentals indicator gets its filings from the `FundamentalsService` the info panel uses, through `filings` on `StudyAlerts`. Each stream with one asks every hour (the service's copy lasts 12). `study-alert-seen.json` also keeps the newest filing each alert has seen, under `filed|<id>`: a newer one moves that alert's cursor back to the filing, so a figure that crosses on it is found although its bars were already checked. While SEC can't be reached only those alerts wait; the rest of the stream runs.
 
 **Official closes.** Live day bars on the free feed come from IEX, which never sees the official close and only a fraction of the volume (AAPL on 2026-10-30: 344.77 and 1.9M against 344.63 and 68M). So 16 minutes after each close, once full-market history has caught up, `settleDays` in `aggregate.ts` replaces the bar with the one from history, and does so again after after-hours trading ends: on 2026-11-02 AAPL's history first held a 40-share print at 339.31, and the official closing auction's 338.32 only later.
