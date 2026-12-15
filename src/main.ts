@@ -1764,9 +1764,12 @@ const screener = lazy(async () => {
       }
     },
     watchlistMenu: (s) => [watchlist.menuFor(s), watchlist.flagMenu(s)],
-    candles: (symbol, interval, limit) => feed.fetchCandles(symbol, interval, { limit, background: true, regularHours: true }),
+    candles: (symbol, interval, limit, background) => feed.fetchCandles(symbol, interval, { limit, background, batch: !background, regularHours: background }),
     openHeatmap,
     prefetch: (symbol) => active().prefetch(symbol),
+    watchlists: () => settings.watchlists,
+    tickers: (symbols, onTick) => feed.subscribeTickers(symbols, onTick),
+    scripts: () => loadScripts().then(() => scripts.all),
   });
 }, loadFailed);
 

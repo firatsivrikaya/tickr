@@ -2,7 +2,7 @@ import { defaultParams, indicatorById, type IndicatorDef, type Params } from '..
 import { intervalLabel, type Interval } from '../data/intervals';
 import { escapeHtml } from './html';
 import { inputField } from './indicatorSettings';
-import { describeRule, OPS, plotsOf, readRule, ruleIndicators, type Operand, type RuleOp, type ScreenRule } from '../indicators/rules';
+import { describeRule, isScriptRule, OPS, plotsOf, readRule, ruleIndicators, ruleScripts, signalOf, signalRule, signalsOf, type Operand, type RuleOp, type ScreenRule } from '../indicators/rules';
 
 const ALERT_INTERVALS: Interval[] = ['5m', '15m', '30m', '1h', '4h', '1d', '1w'];
 
@@ -20,6 +20,10 @@ function parseOperand(key: string, value: number): Operand {
 
 function starter(def: IndicatorDef): ScreenRule {
   const params = defaultParams(def);
+  const [signal] = signalsOf(def);
+  if (signal) {
+    return signalRule(def.id, params, signal.index);
+  }
   const first: Operand = { kind: 'plot', plot: plotsOf(def, params)[0].index };
   if (def.overlay) {
     return { id: def.id, params, left: { kind: 'price' }, op: 'above', right: first };
@@ -35,19 +39,12 @@ export class RuleEditor {
   private interval: Interval = '1d';
 
   constructor() {
-    const groups = new Map<string, IndicatorDef[]>();
-    for (const d of ruleIndicators()) {
-      groups.set(d.group, [...(groups.get(d.group) ?? []), d]);
-    }
-    const options = [...groups]
-      .map(([g, defs]) => `<optgroup label="${escapeHtml(g)}">${defs.map((d) => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join('')}</optgroup>`)
-      .join('');
     this.dialog = Object.assign(document.createElement('dialog'), { className: 'search is-dialog rule-dialog' });
     this.dialog.setAttribute('aria-labelledby', 'rule-dialog-title');
     this.dialog.innerHTML =
       '<h3 class="is-title" id="rule-dialog-title"></h3>' +
       '<div class="is-body">' +
-      `<label class="is-field"><span>Indicator</span><select data-field="id">${options}</select></label>` +
+      `<label class="is-field"><span>Indicator</span><select data-field="id"></select></label>` +
       '<div class="rule-inputs"></div>' +
       '<label class="is-field"><span>Line</span><select data-field="left"></select></label>' +
       `<label class="is-field"><span>Condition</span><select data-field="op">${OPS.map(([op, label]) => `<option value="${op}">${label}</option>`).join('')}</select></label>` +
@@ -79,12 +76,42 @@ export class RuleEditor {
     return this.dialog.open;
   }
 
+  private listIndicators(scripts: IndicatorDef[]) {
+    const groups = new Map<string, IndicatorDef[]>();
+    const add = (group: string, d: IndicatorDef) => groups.set(group, [...(groups.get(group) ?? []), d]);
+    for (const d of scripts) {
+      add(d.author ? 'Community scripts' : 'My scripts', d);
+    }
+    for (const d of ruleIndicators()) {
+      add(d.group, d);
+    }
+    const select = this.dialog.querySelector<HTMLSelectElement>('[data-field=id]')!;
+    select.innerHTML = [...groups]
+      .sort(([a], [b]) => Number(b === 'My scripts') - Number(a === 'My scripts') || Number(a === 'Community scripts') - Number(b === 'Community scripts'))
+      .map(([g, defs]) => `<optgroup label="${escapeHtml(g)}">${defs.map((d) => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join('')}</optgroup>`)
+      .join('');
+    select.value = this.draft.id;
+  }
+
+  // The scripts join the list as soon as they have compiled; the built-in indicators don't wait for them.
+  editWithScripts(rule: ScreenRule | null, loaded: Promise<void>) {
+    const editing = this.edit(rule);
+    this.listIndicators(ruleScripts());
+    void loaded.then(() => {
+      if (this.resolve) {
+        this.listIndicators(ruleScripts());
+      }
+    });
+    return editing;
+  }
+
   edit(rule: ScreenRule | null, labels = { title: rule ? 'Edit rule' : 'New rule', ok: rule ? 'Save' : 'Add rule' }): Promise<ScreenRule | null> {
     this.finish(null);
     this.draft = rule ? structuredClone(rule) : starter(indicatorById('rsi') ?? ruleIndicators()[0]);
     this.dialog.querySelector('h3')!.textContent = labels.title;
     this.dialog.querySelector('[data-act=ok]')!.textContent = labels.ok;
     this.dialog.querySelector<HTMLElement>('[data-interval-row]')!.hidden = true;
+    this.listIndicators([]);
     this.render(true);
     this.dialog.showModal();
     return new Promise((resolve) => (this.resolve = resolve));
@@ -106,7 +133,7 @@ export class RuleEditor {
     if (this.dialog.open) {
       this.dialog.close();
     }
-    resolve?.(rule && readRule(rule));
+    resolve?.(rule && readRule(rule, isScriptRule(rule) ? ruleScripts() : undefined));
   }
 
   private onChange(el: HTMLInputElement | HTMLSelectElement) {
@@ -131,7 +158,7 @@ export class RuleEditor {
       const plots = plotsOf(def, d.params).map((p) => p.index);
       for (const side of ['left', 'right'] as const) {
         const o = d[side];
-        if (o.kind === 'plot' && !plots.includes(o.plot)) {
+        if (o.kind === 'plot' && !plots.includes(o.plot) && !signalOf(d)) {
           d[side] = { kind: 'plot', plot: plots[0] };
         }
       }
@@ -141,7 +168,13 @@ export class RuleEditor {
     if (field === 'op') {
       d.op = el.value as RuleOp;
     } else if (field === 'left') {
+      const wasSignal = !!signalOf(d);
       d.left = parseOperand(el.value, 0);
+      if (signalOf(d)) {
+        this.draft = signalRule(d.id, d.params, Number(el.value.slice(5)));
+      } else if (wasSignal) {
+        d.right = { kind: 'price' };
+      }
     } else if (field === 'right' || field === 'value') {
       d.right = parseOperand(field === 'value' ? 'value' : el.value, value);
     }
@@ -159,21 +192,26 @@ export class RuleEditor {
     const q = <T extends HTMLElement>(s: string) => this.dialog.querySelector<T>(s)!;
     if (all) {
       q<HTMLSelectElement>('[data-field=id]').value = d.id;
-      q('.rule-inputs').innerHTML = def.inputs.filter((i) => i.key !== 'shift' && i.text === undefined).map((i) => inputField(i, d.params[i.key])).join('');
+      q('.rule-inputs').innerHTML = def.inputs.filter((i) => i.key !== 'shift' && i.text === undefined && !i.style && !i.color).map((i) => inputField(i, d.params[i.key])).join('');
     }
     const plots = plotsOf(def, d.params);
     const choice = (key: string, label: string, on: string) => `<option value="${key}"${key === on ? ' selected' : ''}>${escapeHtml(label)}</option>`;
     const lines = plots.map((p) => [`plot:${p.index}`, plots.length === 1 ? def.label(d.params) : p.label] as const);
     const left = operandKey(d.left);
     const right = operandKey(d.right);
-    q('[data-field=left]').innerHTML = [...lines, ['price', 'Price'] as const].map(([k, l]) => choice(k, l, left)).join('');
+    const signals = signalsOf(def).map((s) => [`plot:${s.index}`, `Signal: ${s.label}`] as const);
+    q('[data-field=left]').innerHTML = [...signals, ...lines, ['price', 'Price'] as const].map(([k, l]) => choice(k, l, left)).join('');
     q('[data-field=right]').innerHTML = [['value', 'A value'] as const, ['price', 'Price'] as const, ...lines]
       .filter(([k]) => k !== left)
       .map(([k, l]) => choice(k, l, right))
       .join('');
     q<HTMLSelectElement>('[data-field=op]').value = d.op;
+    const signal = !!signalOf(d);
+    for (const field of ['op', 'right']) {
+      q(`[data-field=${field}]`).closest<HTMLElement>('label')!.hidden = signal;
+    }
     const valueRow = q('[data-value-row]');
-    valueRow.hidden = d.right.kind !== 'value';
+    valueRow.hidden = signal || d.right.kind !== 'value';
     const valueInput = q<HTMLInputElement>('[data-field=value]');
     if (d.right.kind === 'value' && document.activeElement !== valueInput) {
       valueInput.value = String(d.right.value);

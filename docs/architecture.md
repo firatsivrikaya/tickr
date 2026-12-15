@@ -434,7 +434,9 @@ size, and optionally the market hours of what a 24/7 perpetual stands in for. Fr
   open patterns. A falling pattern is matched as its rising twin with prices negated.
 - **`drawn.ts`:** the built-ins that only draw (chart and candlestick patterns, Zig Zag, Auto Fib). It stays out of the
   startup bundle: their definitions carry `load`, and the chart adds them once it resolves.
-- **`rules.ts`:** the conditions alerts and the screener evaluate on indicator outputs.
+- **`rules.ts`:** the conditions alerts and the screener evaluate on indicator outputs. A screener rule may also use a script: `ui/ruleScan.ts` hands
+  the bars (500, or more for long inputs) to up to four workers running `pine/ruleHost.ts`, and replaces one that takes over ten seconds on a symbol. Watchlist
+  alerts stay with the built-in indicators, which the server has.
 
 **Portfolio statement.** `portfolioStatement.ts` adds up one year or month from the trades dated in it, on the local day they show under. Gains come from `realisedOf` over the whole ledger, in today's shares, since a sale's cost can lie in an earlier period; the amounts shown are as recorded. It loads with the panel, not at startup.
 

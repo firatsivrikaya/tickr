@@ -4,10 +4,12 @@ import {
   fromOutside,
   INDICATORS,
   indicatorById,
+  registeredIndicators,
   seriesOf,
   type ComputeContext,
   type IndicatorDef,
   type Params,
+  type Study,
 } from './registry.ts';
 
 export type RuleOp = 'above' | 'below' | 'crosses-above' | 'crosses-below';
@@ -46,6 +48,30 @@ export function ruleFor(id: string, params: Partial<Params>, left: Operand, op: 
 
 export const ruleIndicators = (): IndicatorDef[] => INDICATORS.filter((d) => !d.profile && !fromOutside(d) && !d.author && plotsOf(d, defaultParams(d)).length > 0);
 
+// Scripts the screener can run on a symbol's own bars: not strategies, as on TradingView, nor those that ask for
+// another symbol's or a lower timeframe's.
+export const ruleScripts = (): IndicatorDef[] =>
+  registeredIndicators().filter((d) => d.source && !d.strategy && !d.intrabars && plotsOf(d, defaultParams(d)).length + signalsOf(d).length > 0);
+
+export const isScriptRule = (r: ScreenRule) => r.id.startsWith('script:');
+
+// What a script's alertcondition() calls watch: each is a hidden output that is 1 on the bars it fires on.
+export const signalsOf = (def: IndicatorDef) => (def.alerts ?? []).map((a) => ({ index: a.seriesIndex, label: a.title }));
+
+export const signalRule = (id: string, params: Params, signal: number): ScreenRule => ({
+  id,
+  params,
+  left: plot(signal),
+  op: 'above',
+  right: value(0),
+});
+
+export function signalOf(r: ScreenRule) {
+  const { left } = r;
+  const def = left.kind === 'plot' && isScriptRule(r) ? indicatorById(r.id) : undefined;
+  return def && signalsOf(def).find((s) => s.index === (left as { plot: number }).plot);
+}
+
 export const plotsOf = (def: IndicatorDef, params: Params) =>
   seriesOf(def, params).flatMap((s, i) => (s.hidden ? [] : [{ index: i, label: s.label }]));
 
@@ -83,12 +109,20 @@ function operandName(r: ScreenRule, o: Operand) {
   return plots.length === 1 || label.startsWith(`${series} `) ? label : `${label} ${series}`;
 }
 
-export const describeRule = (r: ScreenRule) =>
-  `${operandName(r, r.left)} ${OPS.find(([op]) => op === r.op)![1]} ${operandName(r, r.right)}`;
+export function describeRule(r: ScreenRule) {
+  const signal = signalOf(r);
+  return signal
+    ? `${indicatorById(r.id)!.name}: ${signal.label}`
+    : `${operandName(r, r.left)} ${OPS.find(([op]) => op === r.op)![1]} ${operandName(r, r.right)}`;
+}
 
 const shownPlot = (r: ScreenRule) => (r.left.kind === 'plot' ? r.left : r.right.kind === 'plot' ? r.right : null);
 
 export function shownLabel(r: ScreenRule) {
+  const signal = signalOf(r);
+  if (signal) {
+    return signal.label;
+  }
   const shown = shownPlot(r);
   const def = indicatorById(r.id);
   if (!shown || !def) {
@@ -131,7 +165,7 @@ function fromLegacy(r: { kind?: unknown; op?: unknown; value?: unknown }): Scree
   return null;
 }
 
-export function readRule(saved: unknown): ScreenRule | null {
+export function readRule(saved: unknown, defs = ruleIndicators()): ScreenRule | null {
   const r = saved as Partial<ScreenRule> & { kind?: unknown; value?: unknown };
   if (!r || typeof r !== 'object') {
     return null;
@@ -139,7 +173,7 @@ export function readRule(saved: unknown): ScreenRule | null {
   if (r.kind !== undefined) {
     return fromLegacy(r);
   }
-  const def = typeof r.id === 'string' ? ruleIndicators().find((d) => d.id === r.id) : undefined;
+  const def = typeof r.id === 'string' ? defs.find((d) => d.id === r.id) : undefined;
   if (!def || !r.params || typeof r.params !== 'object' || !OPS.some(([op]) => op === r.op)) {
     return null;
   }
@@ -159,12 +193,14 @@ export function readRule(saved: unknown): ScreenRule | null {
 
 // Enough bars for the slowest input to settle: exponential averages take a few times their length to forget their
 // seed, so EMA 200 asks for 1000 bars.
+const SCRIPT_BARS = 500;
+
 export function barsFor(rules: ScreenRule[]) {
-  let need = 120;
+  let need = rules.some(isScriptRule) ? SCRIPT_BARS : 120;
   for (const r of rules) {
     const def = indicatorById(r.id);
     for (const i of def?.inputs ?? []) {
-      if (i.toggle || i.options || (i.step ?? 1) < 1) {
+      if (i.toggle || i.options || i.color || (i.step ?? 1) < 1) {
         continue;
       }
       need = Math.max(need, (r.params[i.key] ?? i.value) * 5);
@@ -175,7 +211,7 @@ export function barsFor(rules: ScreenRule[]) {
 
 export const ruleContext = (intervalMs: number): ComputeContext => ({ intervalMs, sessionOf: (t) => Math.floor(t / DAY) });
 
-export function lastOutputs(rules: ScreenRule[], candles: Candle[], ctx: ComputeContext) {
+export function lastOutputs(rules: ScreenRule[], candles: Candle[], ctx: ComputeContext, onStudy?: (study: Study) => void) {
   const out = new Map<string, { prev: number[]; cur: number[] } | null>();
   const last = candles.length - 1;
   for (const r of rules) {
@@ -189,6 +225,7 @@ export function lastOutputs(rules: ScreenRule[], candles: Candle[], ctx: Compute
       continue;
     }
     const study = def.create(r.params, ctx);
+    onStudy?.(study);
     let prev: number[] = [];
     let cur: number[] = [];
     for (let i = 0; i <= last; i++) {

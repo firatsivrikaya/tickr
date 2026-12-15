@@ -16,26 +16,43 @@ import {
   lastOutputs,
   readRule,
   ruleContext,
+  isScriptRule,
   RULE_PRESETS,
+  ruleIndicators,
+  ruleScripts,
   sameRule,
+  signalOf,
   shownLabel,
   type RuleResult,
   type ScreenRule,
 } from '../indicators/rules';
 import { indicatorById } from '../indicators/registry';
+import { startListScreener } from '../data/listScreener';
+import { parseSymbol } from '../data/symbols';
+import type { DataFeed } from '../data/types';
+import { download, fileStem } from '../export';
+import type { WatchlistData } from '../store';
+import { RuleScan } from './ruleScan';
+import { ScreenerCharts } from './screenerCharts';
+import { screenerCsv } from './screenerExport';
 import { SYMBOL_DRAG_TYPE } from './watchlist';
 
 export interface ScreenerOptions {
   start(market: ScreenerMarket, onRows: ScreenerListener, onState: (s: ConnectionState) => void): (() => void) | null;
   onSelect(symbol: string): void;
   watchlistMenu(symbol: string): MenuItem[];
-  candles(symbol: string, interval: Interval, limit: number): Promise<Candle[]>;
+  candles(symbol: string, interval: Interval, limit: number, background: boolean): Promise<Candle[]>;
   openHeatmap(market: ScreenerMarket): void;
+  watchlists(): WatchlistData[];
+  tickers: DataFeed['subscribeTickers'];
+  // Settles once the user's scripts and the bundled ones are compiled.
+  scripts(): Promise<void>;
   prefetch(symbol: string): void;
 }
 
 interface Prefs extends ScreenerQuery {
-  market: ScreenerMarket;
+  market: ScreenerMarket | 'list';
+  watchlist: string;
   rules: ScreenRule[];
   ruleInterval: Interval;
 }
@@ -43,8 +60,9 @@ interface Prefs extends ScreenerQuery {
 const RULE_INTERVALS: Interval[] = ['15m', '1h', '4h', '1d', '1w'];
 const RULE_TTL_MS = 120_000;
 const RULE_RETRY_MS = 5000;
-const RULE_CONCURRENCY: Record<ScreenerMarket, number> = { crypto: 6, perps: 4, us: 2 };
+const RULE_CONCURRENCY: Record<Prefs['market'], number> = { crypto: 6, perps: 4, us: 2, list: 4 };
 const BATCH_CONCURRENCY = 100;
+const RECENT_BARS = 90;
 
 interface Slot {
   el: HTMLDivElement;
@@ -73,6 +91,7 @@ const US_LISTS: [list: string, label: string, sort: ScreenerSortKey, dir: 1 | -1
 const SORT_KEYS: ScreenerSortKey[] = ['ticker', 'price', 'changePct', 'volumeUsd', 'range', 'rule'];
 const DEFAULTS: Prefs = {
   market: 'crypto',
+  watchlist: '',
   quote: 'USDT',
   list: 'active',
   text: '',
@@ -83,17 +102,20 @@ const DEFAULTS: Prefs = {
   ruleInterval: '1d',
 };
 
+const hasScriptId = (r: unknown): r is ScreenRule => typeof (r as ScreenRule)?.id === 'string' && isScriptRule(r as ScreenRule);
+
 function loadPrefs(): Prefs {
   const saved = read<Partial<Prefs>>(KEYS.screener) ?? {};
   return {
     ...DEFAULTS,
-    market: saved.market === 'us' || saved.market === 'perps' ? saved.market : 'crypto',
+    market: saved.market === 'us' || saved.market === 'perps' || saved.market === 'list' ? saved.market : 'crypto',
+    watchlist: typeof saved.watchlist === 'string' ? saved.watchlist : '',
     quote: typeof saved.quote === 'string' && QUOTES.includes(saved.quote) ? saved.quote : DEFAULTS.quote,
     list: typeof saved.list === 'string' && US_LISTS.some(([l]) => l === saved.list) ? saved.list : DEFAULTS.list,
     minVolume: typeof saved.minVolume === 'number' && saved.minVolume >= 0 ? saved.minVolume : DEFAULTS.minVolume,
     sort: saved.sort && SORT_KEYS.includes(saved.sort) ? saved.sort : DEFAULTS.sort,
     dir: saved.dir === 1 ? 1 : -1,
-    rules: Array.isArray(saved.rules) ? saved.rules.flatMap((r) => readRule(r) ?? []) : [],
+    rules: Array.isArray(saved.rules) ? saved.rules.flatMap((r) => readRule(r) ?? (hasScriptId(r) ? [r] : [])) : [],
     ruleInterval: isInterval(saved.ruleInterval) && RULE_INTERVALS.includes(saved.ruleInterval) ? saved.ruleInterval : DEFAULTS.ruleInterval,
   };
 }
@@ -133,13 +155,19 @@ export class Screener {
   private frame = 0;
   private dirty = false;
   private base: ScreenerRow[] = [];
-  private checked = new Map<string, { at: number; results: (RuleResult | null)[] }>();
+  private checked = new Map<string, { at: number; results: (RuleResult | null)[]; recent?: Candle[] }>();
   private editor: RuleEditor | null = null;
   private queue: string[] = [];
   private queued = new Set<string>();
   private inflight = 0;
   private scanGen = 0;
   private refilterFrame = 0;
+  // Saved rules that use a script are kept as they are, and run nothing, until the scripts are there to read them.
+  private awaitingScripts = this.prefs.rules.some(isScriptRule);
+  private readonly scripted = new RuleScan();
+  private charts: ScreenerCharts | null = null;
+  private scriptError = '';
+  private listed = '';
 
   constructor(
     private readonly root: HTMLElement,
@@ -151,12 +179,25 @@ export class Screener {
     this.empty = root.querySelector('.sc-empty')!;
     this.retry = root.querySelector('.sc-retry')!;
     this.retry.addEventListener('click', () => this.restart());
-    root.querySelector('.sc-heatmap')!.addEventListener('click', () => this.opts.openHeatmap(this.prefs.market));
+    root.querySelector('.sc-heatmap')!.addEventListener('click', () => this.opts.openHeatmap(this.prefs.market === 'list' ? 'us' : this.prefs.market));
+    root.querySelector('.sc-charts-btn')!.addEventListener('click', () => {
+      this.charts ??= new ScreenerCharts({
+        candles: (symbol, interval, limit) => opts.candles(symbol, interval, limit, false),
+        known: (id, interval) => (interval === this.prefs.ruleInterval ? (this.checked.get(id)?.recent ?? null) : null),
+        onSelect: opts.onSelect,
+      });
+      this.charts.open(this.view);
+    });
+    root.querySelector('.sc-csv')!.addEventListener('click', () => this.exportCsv());
 
     const market = root.querySelector<HTMLSelectElement>('.sc-market')!;
-    market.value = this.prefs.market;
+    this.fillMarkets();
+    market.addEventListener('pointerdown', () => this.fillMarkets());
+    market.addEventListener('focus', () => this.fillMarkets());
     market.addEventListener('change', () => {
-      this.prefs.market = market.value as ScreenerMarket;
+      const [kind, list = ''] = market.value.split(/:(.*)/);
+      this.prefs.market = kind as Prefs['market'];
+      this.prefs.watchlist = list;
       this.persist();
       this.restart();
     });
@@ -244,13 +285,47 @@ export class Screener {
     new ResizeObserver(() => requestAnimationFrame(() => this.onVisibility())).observe(this.list);
     this.renderControls();
     this.renderRules();
+    if (this.awaitingScripts) {
+      void this.readScriptRules();
+    }
+  }
+
+  private async readScriptRules() {
+    await this.opts.scripts();
+    const defs = [...ruleIndicators(), ...ruleScripts()];
+    this.prefs.rules = this.prefs.rules.flatMap((r) => readRule(r, defs) ?? []);
+    this.awaitingScripts = false;
+    this.renderRules();
+    this.refilter();
+  }
+
+  private fillMarkets() {
+    const select = this.root.querySelector<HTMLSelectElement>('.sc-market')!;
+    const group = select.querySelector('optgroup')!;
+    group.replaceChildren(...this.opts.watchlists().map((l) => new Option(l.name, `list:${l.id}`)));
+    if (this.prefs.market === 'list' && !this.watchlist) {
+      this.prefs.market = DEFAULTS.market;
+    }
+    select.value = this.prefs.market === 'list' ? `list:${this.prefs.watchlist}` : this.prefs.market;
+  }
+
+  private get watchlist() {
+    return this.opts.watchlists().find((l) => l.id === this.prefs.watchlist);
+  }
+
+  private exportCsv() {
+    const csv = screenerCsv(this.view, this.prefs.rules, (id) => this.checked.get(id)?.results);
+    const name = this.prefs.market === 'list' ? this.watchlist?.name.replace(/[\\/:*?"<>|\s]+/g, '-') || 'list' : this.prefs.market;
+    download(`${fileStem(`screener_${name}`, this.prefs.ruleInterval)}.csv`, new Blob([csv], { type: 'text/csv' }));
   }
 
   private onVisibility() {
     const visible = this.list.clientHeight > 0;
     clearTimeout(this.idleTimer);
     if (visible) {
-      if (!this.stop && this.state !== 'unsupported') {
+      this.fillMarkets();
+      const moved = this.prefs.market === 'list' && this.watchlist?.symbols.join() !== this.listed;
+      if (moved || (!this.stop && this.state !== 'unsupported')) {
         this.restart();
       }
       this.schedule();
@@ -275,9 +350,18 @@ export class Screener {
     this.rows = [];
     this.info = null;
     this.state = 'connecting';
-    const stop = this.opts.start(
-      this.prefs.market,
+    this.scriptError = '';
+    const { market } = this.prefs;
+    const symbols = this.watchlist?.symbols ?? [];
+    this.listed = symbols.join();
+    const start: ScreenerOptions['start'] = (m, onRows, onState) =>
+      market === 'list' ? startListScreener(this.opts.tickers, symbols, onRows, onState) : this.opts.start(m, onRows, onState);
+    const stop = start(
+      market as ScreenerMarket,
       (rows, _changed, info) => {
+        if (market === 'list' && this.watchlist?.symbols.join() !== this.listed) {
+          return this.restart();
+        }
         this.rows = rows;
         this.info = info ?? null;
         this.refilter();
@@ -303,22 +387,27 @@ export class Screener {
   }
 
   private refilter() {
-    const us = this.prefs.market === 'us';
-    const query = us ? { ...this.prefs, quote: '' } : { ...this.prefs, list: '' };
+    const { market } = this.prefs;
+    const us = market === 'us';
+    const query = us ? { ...this.prefs, quote: '' } : market === 'list' ? { ...this.prefs, quote: '', list: '', minVolume: 0 } : { ...this.prefs, list: '' };
     if (query.sort === 'rule' && !this.prefs.rules.length) {
       query.sort = 'volumeUsd';
     }
     this.base = applyQuery(this.rows, query, (id) => this.checked.get(id)?.results[0]?.value ?? NaN);
     this.view = this.prefs.rules.length ? this.base.filter((r) => this.passes(r.id)) : this.base;
-    if (this.prefs.rules.length && this.stop) {
+    if (this.prefs.rules.length && this.stop && !this.awaitingScripts) {
       this.scan();
     }
     this.spacer.style.height = `${this.view.length * ROW_H}px`;
-    this.list.classList.toggle('show-quote', us || !this.prefs.quote);
-    this.list.classList.toggle('us', us);
+    const mixed = us || market === 'list';
+    this.list.classList.toggle('show-quote', mixed || !this.prefs.quote);
+    this.list.classList.toggle('us', mixed);
     this.list.setAttribute('aria-rowcount', String(this.view.length));
     this.renderStatus();
     this.schedule();
+    if (this.charts?.isOpen) {
+      this.charts.update(this.view);
+    }
   }
 
   private passes(id: string) {
@@ -327,6 +416,7 @@ export class Screener {
   }
 
   private rulesChanged() {
+    this.scriptError = '';
     this.scanGen++;
     this.checked.clear();
     this.queue = [];
@@ -350,7 +440,8 @@ export class Screener {
 
   private pump() {
     const { market, ruleInterval } = this.prefs;
-    const limit = market === 'us' && intervalMs(ruleInterval) >= intervalMs('1d') ? BATCH_CONCURRENCY : RULE_CONCURRENCY[market];
+    const stocks = market === 'us' || (market === 'list' && this.base.every((r) => parseSymbol(r.id).market === 'us'));
+    const limit = stocks && intervalMs(ruleInterval) >= intervalMs('1d') ? BATCH_CONCURRENCY : RULE_CONCURRENCY[market];
     while (this.inflight < limit && this.queue.length) {
       const id = this.queue.shift()!;
       this.inflight++;
@@ -364,12 +455,22 @@ export class Screener {
   private async check(id: string, gen: number) {
     const { rules, ruleInterval } = this.prefs;
     try {
-      const candles = await this.opts.candles(id, ruleInterval, barsFor(rules));
+      const candles = await this.opts.candles(id, ruleInterval, barsFor(rules), true);
       if (gen !== this.scanGen) {
         return;
       }
-      const outputs = lastOutputs(rules, candles, ruleContext(intervalMs(ruleInterval)));
-      this.checked.set(id, { at: Date.now(), results: rules.map((r) => evaluateRule(r, candles, outputs)) });
+      const recent = candles.slice(-RECENT_BARS);
+      if (rules.some(isScriptRule)) {
+        const { results, error } = await this.scripted.evaluate(rules, candles, intervalMs(ruleInterval), parseSymbol(id).market === 'us');
+        if (gen !== this.scanGen) {
+          return;
+        }
+        this.scriptError = error ?? this.scriptError;
+        this.checked.set(id, { at: Date.now(), results, recent });
+      } else {
+        const outputs = lastOutputs(rules, candles, ruleContext(intervalMs(ruleInterval)));
+        this.checked.set(id, { at: Date.now(), results: rules.map((r) => evaluateRule(r, candles, outputs)), recent });
+      }
     } catch (e) {
       if (gen !== this.scanGen) {
         return;
@@ -402,13 +503,16 @@ export class Screener {
     ).join('');
     el.innerHTML =
       rules
+        .map((r, i) => ({ r, i }))
+        .filter(({ r }) => !this.awaitingScripts || !isScriptRule(r))
         .map(
-          (r, i) =>
+          ({ r, i }) =>
             `<span class="sc-rule"><button data-rule="${i}" title="Edit this rule">${escapeHtml(describeRule(r))}</button>` +
             `<button data-remove="${i}" title="Remove" aria-label="Remove ${escapeHtml(describeRule(r))}">×</button></span>`,
         )
         .join('') +
-      '<button class="sc-add-rule" data-add-rule title="Only show rows whose indicators pass a rule">+ Indicator</button>' +
+      '<button class="sc-add-rule" data-add-rule title="Only show rows whose indicators or scripts pass a rule">+ Indicator</button>' +
+      (this.awaitingScripts ? '<span class="sc-waiting">Loading scripts…</span>' : '') +
       (rules.length ? `<select class="sc-rule-tf" aria-label="Timeframe the rules check">${options}</select>` : '');
     this.root.querySelector('.sc-grid')!.classList.toggle('rules', rules.length > 0);
     const column = this.root.querySelector<HTMLElement>('.sc-cols [data-sort=rule]')!;
@@ -433,7 +537,7 @@ export class Screener {
         r.left,
         r.bottom + 4,
         [
-          { label: 'Any indicator…', action: () => void this.editRule(null) },
+          { label: 'Any indicator or script…', action: () => void this.editRule(null) },
           'separator',
           ...RULE_PRESETS.map((preset) => ({
             label: describeRule(preset),
@@ -452,7 +556,10 @@ export class Screener {
 
   private async editRule(index: number | null) {
     this.editor ??= new RuleEditor();
-    const rule = await this.editor.edit(index === null ? null : this.prefs.rules[index]);
+    const rule = await this.editor.editWithScripts(
+      index === null ? null : this.prefs.rules[index],
+      this.opts.scripts(),
+    );
     if (!rule) {
       return;
     }
@@ -476,6 +583,9 @@ export class Screener {
     const entry = rule && this.checked.get(id);
     if (!entry) {
       return '';
+    }
+    if (signalOf(rule)) {
+      return entry.results[0]?.pass ? 'Yes' : '—';
     }
     const v = entry.results[0]?.value;
     if (v === undefined || !Number.isFinite(v)) {
@@ -504,6 +614,9 @@ export class Screener {
   private renderControls() {
     const us = this.prefs.market === 'us';
     const chips = this.root.querySelector<HTMLElement>('.sc-quotes')!;
+    const list = this.prefs.market === 'list';
+    chips.hidden = list;
+    this.root.querySelector<HTMLElement>('.sc-volume')!.hidden = list;
     if (chips.dataset.market !== this.prefs.market) {
       chips.dataset.market = this.prefs.market;
       chips.setAttribute('aria-label', us ? 'List' : 'Quote currency');
@@ -535,7 +648,9 @@ export class Screener {
   private renderStatus() {
     const { state, info } = this;
     const us = this.prefs.market === 'us';
-    const noun = us ? 'stocks' : 'pairs';
+    const list = this.prefs.market === 'list';
+    const noun = list ? 'symbols' : us ? 'stocks' : 'pairs';
+    const blank = list && !this.watchlist?.symbols.length;
     const shut = !!info && Date.now() - info.asOf > STALE_AFTER_MS + info.delayedMinutes * 60_000;
     const pending = this.prefs.rules.length ? this.base.filter((r) => !this.checked.has(r.id)).length : 0;
     const count = this.prefs.rules.length
@@ -544,28 +659,30 @@ export class Screener {
     const waited = Date.now() - this.startedAt;
     const stalled = !this.rows.length && state !== 'unsupported' && (state === 'closed' || waited >= STALLED_NOTICE_MS);
     const text =
-      state === 'unsupported'
+      state === 'unsupported' || blank
         ? ''
         : !this.rows.length
           ? state === 'closed'
             ? 'Can’t reach the market. Retrying…'
             : stalled
               ? 'Slow to respond. Still trying…'
-              : `${waited >= SLOW_NOTICE_MS ? 'Still loading' : 'Loading'} ${us ? 'US stocks' : 'every pair'}…`
+              : `${waited >= SLOW_NOTICE_MS ? 'Still loading' : 'Loading'} ${list ? 'the list' : us ? 'US stocks' : 'every pair'}…`
           : state === 'closed'
             ? 'Reconnecting. Prices may be stale'
             : shut
               ? `${count} · Market closed · data from ${tradingDay(info)}`
-              : info?.delayedMinutes
+              : this.scriptError
+                ? `${count} · Script error: ${this.scriptError}`
+                : info?.delayedMinutes
                 ? `${count} · delayed ${info.delayedMinutes} min`
                 : count;
     const live = state === 'open' && this.rows.length > 0 && !shut;
     this.status.className = `sc-status ${live ? 'open' : state === 'closed' ? 'closed' : ''}`;
     this.status.querySelector('span')!.textContent = text;
-    this.retry.hidden = !stalled;
+    this.retry.hidden = !stalled || blank;
     this.list.classList.toggle('stale', state === 'closed' && this.rows.length > 0);
-    this.empty.hidden = state !== 'unsupported' && (this.view.length > 0 || this.rows.length === 0);
-    this.empty.textContent = state === 'unsupported' ? 'No screener for this market yet.' : `No ${noun} match these filters.`;
+    this.empty.hidden = state !== 'unsupported' && !blank && (this.view.length > 0 || this.rows.length === 0);
+    this.empty.textContent = state === 'unsupported' ? 'No screener for this market yet.' : blank ? 'This watchlist is empty.' : `No ${noun} match these filters.`;
   }
 
   private renderWindow() {
@@ -638,7 +755,7 @@ export class Screener {
       slot.el.dataset.symbol = row.id;
       slot.el.title = row.name ? `${row.name} · ${row.quote}` : '';
       slot.ticker.textContent = row.base;
-      slot.quote.textContent = !row.quote ? '' : this.prefs.market === 'us' ? row.quote : `/${row.quote}`;
+      slot.quote.textContent = !row.quote ? '' : this.prefs.market === 'us' || this.prefs.market === 'list' ? row.quote : `/${row.quote}`;
       shown.id = row.id;
     }
     const price = formatPrice(row.price, pricePrecision(row.price));

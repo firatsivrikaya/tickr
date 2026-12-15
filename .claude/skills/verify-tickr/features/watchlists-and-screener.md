@@ -30,6 +30,8 @@ Preconditions:
 - **New list.** Click `[data-act=new-list]`. `#prompt` opens.
 - **Screener.** Click `.side-tabs [data-pane="screen"]`. `.sc-list` fills with rows.
 - **Filter.** Fill `.sc-search` with `ETH`. `.sc-list` narrows.
+- **Script rule.** Click `[data-add-rule]`, then **Any indicator or script…**. Scripts join `.rule-dialog [data-field=id]` once compiled, as `script:<id>`.
+- **Charts and CSV.** Click `.sc-charts-btn` or `.sc-csv`.
 - **Heatmap.** Click `#heatmap-btn`.
 - **Proof.** `/api/settings` after sync for list changes, plus a screenshot.
 
@@ -37,4 +39,5 @@ Preconditions:
 
 - Collapsed lists do not stream, so a static price there is correct.
 - The US stock screener needs `--keys`, and every refresh counts against Alpaca's 200 calls a minute.
+- A rule and its source sync, so the next page in the same run starts with them. With `--keys`, a few page loads use up the background budget and rules then wait.
 - Rows are checked in the background, so wait for content rather than a fixed sleep.

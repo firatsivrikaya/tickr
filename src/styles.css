@@ -3842,6 +3842,7 @@ body.resizing-sidebar {
 
 .sc-foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: 6px 14px;
@@ -3849,6 +3850,8 @@ body.resizing-sidebar {
 }
 
 .sc-status {
+  flex: 1 0 100%;
+  min-width: 0;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -3857,7 +3860,10 @@ body.resizing-sidebar {
 }
 
 .sc-retry,
+.sc-csv,
+.sc-charts-btn,
 .sc-heatmap {
+  flex: none;
   height: 24px;
   padding: 0 8px;
   font-size: 12px;
@@ -3866,12 +3872,15 @@ body.resizing-sidebar {
 .waiting .btn,
 .search-status .btn,
 .sc-retry,
+.sc-csv,
+.sc-charts-btn,
 .sc-heatmap {
   border: 1px solid var(--border);
 }
 
-.sc-heatmap {
-  margin-left: auto;
+.sc-waiting {
+  color: var(--muted);
+  font-size: 12px;
 }
 
 .sc-status:has(span:empty) {
@@ -4441,6 +4450,10 @@ body.resizing-sidebar {
 
 .is-field[hidden] {
   display: none;
+}
+
+.rule-dialog .is-field {
+  grid-template-columns: minmax(0, 1fr) 190px;
 }
 
 .rule-dialog .rule-inputs {
@@ -5312,6 +5325,59 @@ body.resizing-sidebar {
   height: min(620px, calc(100vh - 8vh - 130px));
   margin: 8px 16px;
   overflow: hidden;
+}
+
+.sc-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  grid-auto-rows: 160px;
+  gap: 8px;
+  height: min(620px, calc(100vh - 8vh - 130px));
+  margin: 8px 16px;
+  overflow-y: auto;
+}
+
+.sc-chart {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.sc-chart:hover,
+.sc-chart:focus-visible {
+  border-color: var(--accent);
+}
+
+.sc-chart span {
+  display: flex;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.sc-chart b {
+  flex: 1;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sc-chart :is(i, em) {
+  font-style: normal;
+}
+
+.sc-chart canvas {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
 }
 
 .hm-tile {
