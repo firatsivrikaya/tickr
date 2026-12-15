@@ -28,6 +28,7 @@ import {
 import { addLiquidation, bucketLiquidations, type Liquidations } from './chart/liquidations';
 import { addBookSample, newBookHeat } from './chart/bookHeat';
 import { indicatorById, type ComputeContext, type IndicatorInstance } from './indicators/registry';
+import { keepSourced } from './indicators/sources';
 import { supportsTimeframe } from './indicators/timeframe';
 import { loadDrawings, type PaneSettings } from './store';
 import { canvasBlob, copyImage, download, fileStem, toCsv } from './export';
@@ -449,7 +450,9 @@ export class Pane {
     this.chart.setRenkoBox(box);
   }
 
-  setIndicators(list: IndicatorInstance[]) {
+  // An indicator goes with the one it reads.
+  setIndicators(all: IndicatorInstance[]) {
+    const list = keepSourced(all);
     this.settings.indicators = list;
     this.host.persist();
     this.chart.setIndicators(list);

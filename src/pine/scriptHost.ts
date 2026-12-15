@@ -2,7 +2,7 @@ import type { Candle, ExchangeZone } from '../data/types';
 import { newYorkDay, utcDay } from '../data/sessions';
 import type { Marker, Ray, ScriptDrawings, StrategyReport } from '../indicators/registry';
 import { mergeIntrabar } from '../indicators/intrabars';
-import { StudyRunner } from '../indicators/runner';
+import { StudyRunner, Upstream } from '../indicators/runner';
 import { compile } from './index';
 
 // Bars travel as flat arrays of six numbers each.
@@ -17,10 +17,12 @@ export type HostRequest =
       intervalMs: number;
       zone: ExchangeZone;
       regularHours: boolean;
+      // Which source inputs read another indicator's line.
+      fed?: boolean[];
     }
-  | { type: 'begin'; key: number; bars: Float64Array }
-  | { type: 'commit'; key: number; bar: number[] }
-  | { type: 'tip'; key: number; bar: number[] }
+  | { type: 'begin'; key: number; bars: Float64Array; lines?: (Float64Array | undefined)[] }
+  | { type: 'commit'; key: number; bar: number[]; lines?: (number | undefined)[] }
+  | { type: 'tip'; key: number; bar: number[]; lines?: (number | undefined)[] }
   | { type: 'intrabars'; key: number; timeframe: string; bars: Float64Array }
   | { type: 'intrabar'; key: number; timeframe: string; bar: number[] }
   | { type: 'dispose'; key: number };
@@ -66,6 +68,7 @@ interface Hosted {
   markers: number;
   intrabars: Map<string, Candle[]>;
   reportedAt: number;
+  fed: ({ values: number[] } | undefined)[];
 }
 
 export class ScriptHost {
@@ -101,7 +104,10 @@ export class ScriptHost {
         regularHours: msg.regularHours,
         intrabars: (tf: string) => intrabars.get(tf) ?? null,
       };
-      this.studies.set(msg.key, { runner: new StudyRunner(def, msg.params, ctx, msg.texts), markers: 0, intrabars, reportedAt: -1 });
+      const fed = (msg.fed ?? []).map((on) => (on ? { label: '', color: '', values: [] as number[] } : undefined));
+      const upstream = msg.fed ? new Upstream(fed.map((s) => s && { from: { series: [s], settled: Infinity, version: 0 }, line: 0 })) : null;
+      const runner = new StudyRunner(def, msg.params, ctx, msg.texts, upstream);
+      this.studies.set(msg.key, { runner, markers: 0, intrabars, reportedAt: -1, fed });
       return null;
     }
     if (msg.type === 'dispose') {
@@ -133,11 +139,13 @@ export class ScriptHost {
       for (let i = 0; i < msg.bars.length; i += 6) {
         bars.push(unpack(msg.bars, i));
       }
+      hosted.fed.forEach((s, k) => s && (s.values = Array.from(msg.lines?.[k] ?? [])));
       runner.reset(bars);
       hosted.markers = 0;
       return this.output(msg.key, hosted, 0, true, false);
     }
     const length = runner.series[0]?.values.length ?? 0;
+    hosted.fed.forEach((s, k) => s && (s.values[runner.settled] = msg.lines?.[k] ?? NaN));
     if (msg.type === 'commit') {
       runner.commit(unpack(msg.bar));
       return this.output(msg.key, hosted, Math.max(0, length - 1), false, false);

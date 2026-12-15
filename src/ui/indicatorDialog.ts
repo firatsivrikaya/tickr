@@ -9,11 +9,14 @@ import {
   withInstance,
   type IndicatorDef,
   type IndicatorInstance,
+  type LineRef,
 } from '../indicators/registry';
 import type { IndicatorTemplate } from '../store';
 import { KEYS } from '../keys';
 import { read, write } from '../storage';
+import { instanceLabel, lineLabel, linesOf } from '../indicators/sources';
 import { escapeHtml } from './html';
+import { sourceOptions, withSource } from './sourceInput';
 
 export interface IndicatorDialogOptions {
   get(): IndicatorInstance[];
@@ -39,6 +42,8 @@ export class IndicatorDialog {
   private readonly activeEl: HTMLElement;
   private readonly catalogEl: HTMLElement;
   private folded = !!read(KEYS.onChartFolded);
+  // The line what's added next reads, when the dialog was opened from an indicator's own menu.
+  private on: LineRef | null = null;
 
   constructor(
     private readonly dialog: HTMLDialogElement,
@@ -85,7 +90,11 @@ export class IndicatorDialog {
     });
   }
 
-  open() {
+  open(on?: string) {
+    const list = this.opts.get();
+    const inst = list.find((i) => i.uid === on);
+    this.on = inst ? { uid: inst.uid, line: linesOf(inst)[0] } : null;
+    this.input.placeholder = inst ? `Add an indicator on ${lineLabel(list, inst, this.on!.line)}` : 'Search indicators, e.g. supertrend, kama, rsi';
     this.input.value = '';
     this.renderActive();
     this.renderCatalog();
@@ -110,7 +119,9 @@ export class IndicatorDialog {
     if (!def) {
       return;
     }
-    this.opts.set(withInstance(this.opts.get(), { uid: newId(), id, params: defaultParams(def) }));
+    const inst = { uid: newId(), id, params: defaultParams(def) };
+    const input = this.on && def.inputs.find((i) => i.source);
+    this.opts.set(withInstance(this.opts.get(), input ? withSource(inst, input.key, `${this.on!.uid}:${this.on!.line}`) : inst));
     this.renderActive();
   }
 
@@ -154,6 +165,11 @@ export class IndicatorDialog {
     const { uid, key } = el.dataset;
     // A choice is stored as the index of the option picked, a switch as 1 or 0.
     const value = el instanceof HTMLSelectElement ? Number(el.value) : el.type === 'checkbox' ? Number(el.checked) : el.valueAsNumber;
+    if (uid && key && el.dataset.source !== undefined) {
+      this.opts.set(this.opts.get().map((i) => (i.uid === uid ? withSource(i, key, el.value) : i)));
+      this.renderActive();
+      return;
+    }
     if (!uid || !key || !Number.isFinite(value)) {
       return;
     }
@@ -182,6 +198,9 @@ export class IndicatorDialog {
           const label = escapeHtml(input.label);
           if (input.toggle) {
             return `<label>${label}<input type="checkbox" ${attrs}${value ? ' checked' : ''} /></label>`;
+          }
+          if (input.source) {
+            return `<label>${label}<select data-source ${attrs}>${sourceOptions(input, value, inst, this.opts.get())}</select></label>`;
           }
           if (input.options) {
             const options = input.options.map((o, k) => `<option value="${k}"${k === value ? ' selected' : ''}>${escapeHtml(o)}</option>`);
@@ -244,7 +263,7 @@ export class IndicatorDialog {
       const def = indicatorById(inst.id);
       const el = this.activeEl.querySelector(`[data-label="${inst.uid}"]`);
       if (def && el) {
-        el.textContent = def.label(paramsOf(def, inst.params), inst.texts);
+        el.textContent = instanceLabel(this.opts.get(), inst);
       }
     }
   }
@@ -268,7 +287,8 @@ export class IndicatorDialog {
   private renderCatalog() {
     const q = this.input.value.trim().toLowerCase();
     this.activeEl.hidden = q !== '';
-    const catalog = [...INDICATORS, ...registeredIndicators().filter((d) => d.group !== 'Scripts')];
+    const fits = (d: IndicatorDef) => !this.on || d.inputs.some((i) => i.source);
+    const catalog = [...INDICATORS, ...registeredIndicators().filter((d) => d.group !== 'Scripts')].filter(fits);
     const matches = catalog.filter(
       (d) =>
         !q ||
@@ -283,14 +303,14 @@ export class IndicatorDialog {
       matches.filter((d) => d.group === g),
     ]);
     if (!q) {
-      sections.unshift(['Popular', POPULAR.map(indicatorById).filter((d) => d !== undefined)]);
+      sections.unshift(['Popular', POPULAR.map(indicatorById).filter((d) => d !== undefined && fits(d)) as IndicatorDef[]]);
       const community = catalog.filter((d) => d.author);
       if (community.length) {
         sections.unshift(['Community scripts', community]);
       }
     }
     const loading = !q && !this.opts.scripts.loaded() ? '<h4>Community scripts</h4><p class="ind-empty">Loading…</p>' : '';
-    const scripts = this.opts.scripts.list().filter((s) => !q || s.name.toLowerCase().includes(q));
+    const scripts = this.opts.scripts.list().filter((s) => (!q || s.name.toLowerCase().includes(q)) && (!this.on || !!indicatorById(s.indicatorId)?.inputs.some((i) => i.source)));
     const mine =
       !q || scripts.length
         ? '<h4>My scripts</h4>' +

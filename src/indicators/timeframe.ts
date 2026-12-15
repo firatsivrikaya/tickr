@@ -1,6 +1,6 @@
 import { addBuyVolume, type Candle } from '../data/types';
 import { intervalLabel, intervalMs, periodStart, UTC_CALENDAR, type Interval } from '../data/intervals.ts';
-import type { IndicatorDef, Study, StudyBar } from './registry.ts';
+import type { IndicatorDef, Lines, Study, StudyBar } from './registry.ts';
 
 export const TIMEFRAMES: Interval[] = ['5m', '15m', '30m', '1h', '2h', '4h', '12h', '1d', '1w', '1M'];
 
@@ -32,6 +32,7 @@ const EMPTY: StudyBar = { values: [] };
 
 class HigherTimeframe implements Study {
   private bucket: Candle | null = null;
+  private bucketLines: Lines | undefined;
   private closed: StudyBar = EMPTY;
   private warm: readonly Candle[] | null;
 
@@ -44,10 +45,10 @@ class HigherTimeframe implements Study {
     this.warm = warm;
   }
 
-  step(c: Candle, commit: boolean): StudyBar {
+  step(c: Candle, commit: boolean, lines?: Lines): StudyBar {
     const start = periodStart(c.time, this.interval, this.calendar);
     if (this.warm) {
-      for (const h of this.warm) {
+      for (const h of lines ? [] : this.warm) {
         if (h.time < start) {
           this.closed = copy(this.inner.step(h, true));
         }
@@ -56,10 +57,11 @@ class HigherTimeframe implements Study {
     }
     const bucket = this.bucket;
     if (!bucket || bucket.time !== start) {
-      const shown = bucket ? copy(this.inner.step(bucket, commit)) : this.closed;
+      const shown = bucket ? copy(this.inner.step(bucket, commit, this.bucketLines)) : this.closed;
       if (commit) {
         this.closed = shown;
         this.bucket = { ...c, time: start };
+        this.bucketLines = lines?.slice();
       }
       return shown;
     }
@@ -69,6 +71,7 @@ class HigherTimeframe implements Study {
       bucket.close = c.close;
       bucket.volume += c.volume;
       bucket.buyVolume = addBuyVolume(bucket.buyVolume, c.buyVolume);
+      this.bucketLines = lines?.slice();
     }
     return this.closed;
   }

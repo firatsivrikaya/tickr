@@ -54,6 +54,7 @@ import {
   withInstance,
   type IndicatorInstance,
 } from './indicators/registry';
+import { instanceLabel, keepSourced, linesOf, withNewIds } from './indicators/sources';
 import { LAYOUTS, layoutIcon } from './layouts';
 import type { Pane, PaneHost } from './pane';
 import { PaneGrid } from './paneGrid';
@@ -1009,14 +1010,14 @@ async function saveTemplate() {
   if (!name) {
     return;
   }
-  templates = [...templates, { id: newId(), name, indicators: list.map(({ uid: _, ...rest }) => structuredClone(rest)) }];
+  templates = [...templates, { id: newId(), name, indicators: structuredClone(list) }];
   saveTemplates(templates);
 }
 
 function applyTemplate(template: IndicatorTemplate) {
   const pane = active();
   const before = pane.settings.indicators;
-  pane.setIndicators(template.indicators.map((i) => ({ ...structuredClone(i), uid: newId() })));
+  pane.setIndicators(withNewIds(template.indicators, newId));
   undoToast(`Applied ${template.name}`, () => {
     if (grid.panes.includes(pane)) {
       pane.setIndicators(before);
@@ -1082,9 +1083,9 @@ function loadScripts() {
     }));
 }
 
-function openIndicators() {
+function openIndicators(on?: string) {
   void loadScripts();
-  void indicators.use((d) => d.open());
+  void indicators.use((d) => d.open(on));
 }
 
 function deleteScript(script: UserScript) {
@@ -1211,6 +1212,7 @@ const indicatorSettings = lazy(async () => {
     $<HTMLDialogElement>('#ind-settings'),
     (inst) => active().setIndicators(active().settings.indicators.map((i) => (i.uid === inst.uid ? inst : i))),
     () => timeframesFor(intervalMs(active().settings.interval)),
+    () => active().settings.indicators,
   );
 }, loadFailed);
 
@@ -1251,19 +1253,21 @@ function reorderIndicators(pane: Pane, uids: string[]) {
 
 function removeIndicators(pane: Pane, uids: string[]) {
   const before = pane.settings.indicators;
-  const removed = before.filter((i) => uids.includes(i.uid));
+  const after = keepSourced(before.filter((i) => !uids.includes(i.uid)));
+  const removed = before.filter((i) => !after.includes(i));
   if (removed.length === 0) {
     return;
   }
+  const gone = new Set(removed.map((i) => i.uid));
   const title = removed.length === 1 ? `Removed ${indicatorName(pane, removed[0].uid)}` : `Removed ${removed.length} indicators`;
-  pane.setIndicators(before.filter((i) => !uids.includes(i.uid)));
+  pane.setIndicators(after);
   undoToast(title, () => {
     if (!grid.panes.includes(pane)) {
       return;
     }
     const current = pane.settings.indicators;
     const kept = new Set(current.map((i) => i.uid));
-    const restored = before.filter((i) => kept.has(i.uid) || uids.includes(i.uid)).map((i) => current.find((c) => c.uid === i.uid) ?? i);
+    const restored = before.filter((i) => kept.has(i.uid) || gone.has(i.uid)).map((i) => current.find((c) => c.uid === i.uid) ?? i);
     const added = current.filter((i) => !before.some((b) => b.uid === i.uid));
     pane.setIndicators([...restored, ...added]);
   });
@@ -1293,9 +1297,9 @@ function clearDrawings(pane: Pane) {
 }
 
 function indicatorName(pane: Pane, uid: string) {
-  const inst = pane.settings.indicators.find((i) => i.uid === uid);
-  const def = inst && indicatorById(inst.id);
-  return inst && def ? def.label(paramsOf(def, inst.params), inst.texts) : 'indicator';
+  const list = pane.settings.indicators;
+  const inst = list.find((i) => i.uid === uid);
+  return inst ? instanceLabel(list, inst) : 'indicator';
 }
 
 function indicatorMenu(pane: Pane, uid: string): MenuItem[] {
@@ -1311,6 +1315,7 @@ function indicatorMenu(pane: Pane, uid: string): MenuItem[] {
   return [
     { label: 'Settings…', action: () => void indicatorSettings.use((d) => d.open(inst)) },
     { label: inst.hidden ? 'Show' : 'Hide', action: () => updateIndicator(pane, uid, (i) => ({ ...i, hidden: !i.hidden })) },
+    ...(linesOf(inst).length ? [{ label: 'Add indicator on this…', action: () => openIndicators(uid) }] : []),
     { label: 'Duplicate', action: () => pane.setIndicators(withInstance(list, { ...structuredClone(inst), uid: newId() })) },
     ...(def.overlay
       ? [
@@ -1341,6 +1346,7 @@ function indicatorMenu(pane: Pane, uid: string): MenuItem[] {
           hidden: false,
           size: undefined,
           texts: undefined,
+          sources: undefined,
         })),
     },
     ...studyAlertItems(pane, inst),
@@ -1380,6 +1386,9 @@ function studyDraft(pane: Pane, inst: IndicatorInstance): AlertStudy | null {
 }
 
 function studySource(pane: Pane, inst: IndicatorInstance): (AlertSource & { study: AlertStudy }) | null {
+  if (inst.sources) {
+    return null;
+  }
   const draft = studyDraft(pane, inst);
   if (!draft || !inst.id.startsWith('script:')) {
     return draft && { study: draft };
@@ -1402,6 +1411,9 @@ function studySource(pane: Pane, inst: IndicatorInstance): (AlertSource & { stud
 }
 
 function studyAlertItems(pane: Pane, inst: IndicatorInstance): MenuItem[] {
+  if (inst.sources) {
+    return [{ label: 'Alerts work only on indicators of price', disabled: true, action: () => {} }];
+  }
   const source = studySource(pane, inst);
   return source ? [{ label: `Add alert on ${source.study.label}…`, action: () => void alerts.createStudy(pane.symbol, source) }] : [];
 }
@@ -1881,7 +1893,7 @@ function refreshObjects() {
   tree.render({
     indicators: pane.settings.indicators.map((i) => ({
       uid: i.uid,
-      label: `${indicatorById(i.id)?.label(i.params) ?? i.id}${i.timeframe ? ` · ${intervalLabel(i.timeframe)}` : ''}`,
+      label: indicatorName(pane, i.uid),
       hidden: !!i.hidden,
     })),
     drawings: pane.chart.listDrawings().map((d) => ({

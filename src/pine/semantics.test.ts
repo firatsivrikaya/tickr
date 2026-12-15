@@ -328,7 +328,7 @@ plot(mode == both ? count : -count)`).def('var');
     expect(def.inputs).toEqual([
       { key: 'Length', legacyKey: 'i0', label: 'Length', value: 3, min: 1, max: 50, step: 1 },
       { key: 'Use_high', legacyKey: 'i1', label: 'Use high', value: 0, min: 0, max: 1, step: 1, toggle: true },
-      { key: 'Source', legacyKey: 'i2', label: 'Source', value: 0, min: 0, max: 7, step: 1, options: [...SOURCE_NAMES] },
+      { key: 'Source', legacyKey: 'i2', label: 'Source', value: 0, min: 0, max: 7, step: 1, options: [...SOURCE_NAMES], source: true },
       { key: 'Mode', legacyKey: 'i3', label: 'Mode', value: 0, min: 0, max: 1, step: 1, options: ['sum', 'max'] },
       { key: 'Colour', legacyKey: 'i4', label: 'Colour', value: 0xf23645ff, color: true },
     ]);

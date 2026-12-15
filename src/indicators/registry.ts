@@ -25,6 +25,7 @@ export interface Input {
   // Stored as 0xRRGGBBAA, or -1 for none.
   color?: boolean;
   style?: boolean;
+  source?: boolean;
   group?: string;
   inline?: string;
   tooltip?: string;
@@ -77,8 +78,11 @@ export interface StudyBar {
   markers?: BarMarker[];
 }
 
+// What each source input reads from another indicator on this bar, in the inputs' order; undefined where it reads price.
+export type Lines = readonly (number | undefined)[];
+
 export interface Study {
-  step(c: Candle, commit: boolean): StudyBar;
+  step(c: Candle, commit: boolean, lines?: Lines): StudyBar;
   rays?(): Ray[];
   drawings?(): ScriptDrawings;
   strategy?(): StrategyReport;
@@ -273,6 +277,7 @@ export interface IndicatorDef {
   priceSource?: number;
   smoothing?: boolean;
   smoothingDefault?: number;
+  strategy?: boolean;
   // The fetch of the code that computes it, or null once it's here; create() works only after.
   load?(): Promise<void> | null;
   create(p: Params, ctx: ComputeContext, texts?: Texts): Study;
@@ -1978,7 +1983,7 @@ function withCommonInputs(def: IndicatorDef): IndicatorDef {
   }
   const inputs: Input[] = [...def.inputs];
   if (def.priceSource !== undefined) {
-    inputs.push({ key: 'source', label: 'Source', value: def.priceSource, options: SOURCES.map(([l]) => l) });
+    inputs.push({ key: 'source', label: 'Source', value: def.priceSource, options: SOURCES.map(([l]) => l), source: true });
   }
   if (def.smoothing) {
     inputs.push(
@@ -2009,16 +2014,17 @@ function withCommonInputs(def: IndicatorDef): IndicatorDef {
       const pick = def.priceSource !== undefined && p.source !== 0 ? SOURCES[p.source]?.[1] : undefined;
       const average = def.smoothing && p.maType ? averageOf(p.maType, p.maLength) : null;
       const deviation = def.smoothing && p.maType === 2 ? new K.Stdev(p.maLength) : null;
-      if (!pick && !average) {
+      if (def.priceSource === undefined && !average) {
         return inner;
       }
       const scratch: Candle = { time: 0, open: 0, high: 0, low: 0, close: 0, volume: 0 };
-      const step = (c: Candle, commit: boolean): StudyBar => {
-        if (pick) {
+      const step = (c: Candle, commit: boolean, lines?: Lines): StudyBar => {
+        const close = lines?.[0] ?? pick?.(c);
+        if (close !== undefined) {
           Object.assign(scratch, c);
-          scratch.close = pick(c);
+          scratch.close = close;
         }
-        const bar = inner.step(pick ? scratch : c, commit);
+        const bar = inner.step(close === undefined ? c : scratch, commit);
         if (!average) {
           return bar;
         }
@@ -2028,7 +2034,7 @@ function withCommonInputs(def: IndicatorDef): IndicatorDef {
         const extra = deviation ? [m, m + d, m - d] : [m];
         return { ...bar, values: [...bar.values, ...extra] };
       };
-      return { step, rays: inner.rays?.bind(inner), drawings: inner.drawings?.bind(inner), strategy: inner.strategy?.bind(inner) };
+      return { step, rays: inner.rays?.bind(inner), drawings: inner.drawings?.bind(inner), intrabars: inner.intrabars?.bind(inner) };
     },
   };
 }
@@ -2091,6 +2097,11 @@ export function guidesOf(def: IndicatorDef, inst?: IndicatorInstance): Guide[] {
   });
 }
 
+export interface LineRef {
+  uid: string;
+  line: number;
+}
+
 export interface IndicatorInstance {
   uid: string;
   id: string;
@@ -2103,6 +2114,7 @@ export interface IndicatorInstance {
   timeframe?: Interval;
   texts?: Texts;
   size?: number;
+  sources?: Record<string, LineRef>;
 }
 
 export function withInstance(list: IndicatorInstance[], inst: IndicatorInstance): IndicatorInstance[] {

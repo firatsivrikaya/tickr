@@ -400,6 +400,12 @@ size, and optionally the market hours of what a 24/7 perpetual stands in for. Fr
   screen until the recompute replaces it; script drawings placed by bar number are drawn with that shift.
 - **`workerRunner.ts`:** the same interface for Pine scripts, backed by the shared workers. Bars cross the boundary as
   flat six-number arrays.
+- **`sources.ts`:** which indicator reads which. An instance's `sources` names another's uid and line for an input.
+  `sourceOrder` puts each after what it reads and leaves out any whose source is gone or that would read itself, so a
+  loop can't be computed or saved, and `Pane.setIndicators` drops those. A runner with an `Upstream` passes the lines'
+  values to `step()` beside the candle, commits a bar only once the line is final for it (`settled`, since a script's
+  values come from a worker), and starts over when the line was recomputed (`version`). Alerts run on the server from
+  one indicator's settings, so they are refused for an indicator with sources.
 - **`timeframe.ts`:** built-ins computed on a longer timeframe than the chart's.
 - **`profile.ts`, `patterns.ts`, `zigzag.ts`:** volume profiles, TA-Lib candlestick patterns, and TradingView's Zig
   Zag (ported, MPL-2.0).

@@ -189,4 +189,13 @@ describe('a pane', () => {
     live[0].state('closed');
     expect(pane.status).toBe('closed');
   });
+
+  it('lets an indicator go with the one it reads', () => {
+    const { pane } = harness();
+    const rsi = { uid: 'r', id: 'rsi', params: {} };
+    const ema = { uid: 'e', id: 'ema', params: {}, sources: { source: { uid: 'r', line: 0 } } };
+    pane.setIndicators([rsi, ema]);
+    pane.setIndicators(pane.settings.indicators.filter((i) => i.uid !== 'r'));
+    expect(pane.settings.indicators).toEqual([]);
+  });
 });

@@ -15,7 +15,8 @@ import {
 import { shiftHue } from '../indicators/hue';
 import { onTimeframe, supportsTimeframe } from '../indicators/timeframe';
 import { intervalMs } from '../data/intervals';
-import { StudyRunner, type RunnerSeries } from '../indicators/runner';
+import { sourceLabel, sourceOrder } from '../indicators/sources';
+import { StudyRunner, Upstream, type LineSource, type RunnerSeries } from '../indicators/runner';
 import { WORKER_FAILED } from '../staleBuild';
 import { WorkerRunner, workersAvailable } from '../indicators/workerRunner';
 import {
@@ -150,6 +151,9 @@ const BORDER_SLOP_TOUCH = 12;
 const NARROW = 600;
 const SHORT = 500;
 
+const membersOf = (s: SubPane) => [s.ind, ...s.guests];
+const folded = (s: SubPane) => membersOf(s).every((a) => a.inst.hidden);
+
 const wantsIntrabars = (a: ActiveIndicator, timeframe: string) =>
   !!a.runner.def.intrabars?.includes(timeframe) || a.runner.intrabars.includes(timeframe);
 
@@ -253,6 +257,8 @@ interface ActiveIndicator {
 
 interface SubPane {
   ind: ActiveIndicator;
+  // Indicators that read this one's lines and share its scale, like a moving average of the RSI.
+  guests: ActiveIndicator[];
   scale: PriceScale;
 }
 
@@ -347,6 +353,8 @@ export class Chart {
   private readonly main = new PriceScale(0.12, 0.22);
   private overlays: ActiveIndicator[] = [];
   private subs: SubPane[] = [];
+  // Every indicator after the ones it reads.
+  private order: ActiveIndicator[] = [];
 
   private drawings: Drawing[] = [];
   private tool: Tool = 'cursor';
@@ -753,7 +761,9 @@ export class Chart {
       const following = this.time.rightIndex >= n - 1;
       for (const a of this.indicators()) {
         a.pendingTip = null;
-        a.runner.commit(last);
+        if (!a.runner.upstream) {
+          a.runner.commit(last);
+        }
       }
       this.candles.push(c);
       if (following) {
@@ -761,10 +771,24 @@ export class Chart {
       }
     }
     this.updateDisplay(appended);
-    for (const a of this.indicators()) {
-      this.tipIndicator(a, c);
+    const read = new Set<LineSource>();
+    for (const a of this.order) {
+      if (!a.runner.upstream) {
+        this.tipIndicator(a, c);
+        read.add(a.runner);
+      }
     }
+    this.follow(read);
     this.invalidate();
+  }
+
+  private follow(moved: Set<LineSource>) {
+    for (const { runner } of this.order) {
+      if (runner.upstream?.feeds.some((f) => f && moved.has(f.from))) {
+        runner.follow(this.candles);
+        moved.add(runner);
+      }
+    }
   }
 
   // Closed bars are never skipped; only a slow study's forming-bar refresh is throttled.
@@ -778,6 +802,7 @@ export class Chart {
         a.pendingTip = null;
         if (pending) {
           this.runTip(a, pending);
+          this.follow(new Set([a.runner]));
           this.invalidate();
         }
       }, SLOW_TIP_EVERY_MS - since);
@@ -849,38 +874,61 @@ export class Chart {
     const scales = new Map(this.subs.map((s) => [s.ind.key, s.scale]));
     const overlays: ActiveIndicator[] = [];
     const subs: SubPane[] = [];
-    for (const inst of instances) {
+    const active = new Map<string, ActiveIndicator>();
+    const homes = new Map<string, string>();
+    this.order = [];
+    for (const inst of sourceOrder(instances)) {
       const base = indicatorById(inst.id);
+      const sources = Object.entries(inst.sources ?? {});
       const loading = base?.load?.();
       if (loading) {
         loading.then(() => this.setIndicators(this.instances)).catch(() => dispatchEvent(new Event(WORKER_FAILED)));
       }
-      if (!base || loading) {
+      if (!base || loading || sources.some(([, s]) => !active.has(s.uid))) {
         continue;
       }
       const tf = inst.timeframe && supportsTimeframe(base) && intervalMs(inst.timeframe) > this.context.intervalMs ? inst.timeframe : '';
-      const def = tf ? onTimeframe(base, tf) : base;
+      let def = tf ? onTimeframe(base, tf) : base;
       const params = paramsOf(def, inst.params);
-      const key = `${inst.uid}:${def.revision ?? 0}:${tf}:${JSON.stringify(params)}:${JSON.stringify(inst.texts ?? {})}`;
-      let active = existing.get(key);
+      const read = sources.map(([k, s]) => `${k}=${active.get(s.uid)!.key}/${s.line}`);
+      const key = `${inst.uid}:${def.revision ?? 0}:${tf}:${JSON.stringify(params)}:${JSON.stringify(inst.texts ?? {})}:${read}`;
+      let a = existing.get(key);
       existing.delete(key);
-      if (!active) {
-        active = { key, uid: inst.uid, inst, runner: this.runnerFor(def, params, inst.texts) };
+      if (!a) {
+        if (read.length) {
+          const { label } = def;
+          const suffix = sourceLabel(instances, inst);
+          def = { ...def, label: (p, texts, full) => label(p, texts, full) + suffix };
+        }
+        const feeds = def.inputs.filter((i) => i.source).map((i) => {
+          const s = inst.sources?.[i.key];
+          return s && { from: active.get(s.uid)!.runner, line: s.line };
+        });
+        a = { key, uid: inst.uid, inst, runner: this.runnerFor(def, params, inst.texts, feeds.some(Boolean) ? new Upstream(feeds) : null) };
         if (inst.hue) {
-          for (const s of active.runner.series) {
+          for (const s of a.runner.series) {
             s.color = shiftHue(s.color, inst.hue);
           }
         }
-        active.runner.begin(this.candles);
+        a.runner.begin(this.candles);
       }
-      active.inst = inst;
-      if (def.priceScale) {
-        active.scale ??= new PriceScale();
+      a.inst = inst;
+      const home = def.overlay ? sources.map(([, s]) => homes.get(s.uid)).find(Boolean) : inst.uid;
+      if (home) {
+        homes.set(inst.uid, home);
+      } else if (def.priceScale) {
+        a.scale ??= new PriceScale();
       }
-      if (def.overlay) {
-        overlays.push(active);
-      } else {
-        subs.push({ ind: active, scale: scales.get(key) ?? new PriceScale(0.12, 0.08) });
+      active.set(inst.uid, a);
+      this.order.push(a);
+    }
+    for (const { uid } of instances) {
+      const a = active.get(uid);
+      if (a && !homes.has(uid)) {
+        overlays.push(a);
+      } else if (a && homes.get(uid) === uid) {
+        const guests = instances.flatMap((i) => (i.uid !== uid && homes.get(i.uid) === uid ? active.get(i.uid)! : []));
+        subs.push({ ind: a, guests, scale: scales.get(a.key) ?? new PriceScale(0.12, 0.08) });
       }
     }
     for (const gone of existing.values()) {
@@ -893,18 +941,21 @@ export class Chart {
   }
 
   // Pine scripts run in a worker, so a heavy one can't stall the chart; built-in indicators are cheap enough here.
-  private runnerFor(def: IndicatorDef, params: Params, texts?: Texts) {
+  private runnerFor(def: IndicatorDef, params: Params, texts: Texts | undefined, upstream: Upstream | null) {
     const context = { ...this.context, intrabars: this.readIntrabars };
     if (def.source && workersAvailable()) {
       const runner: WorkerRunner = new WorkerRunner(def, params, context, (full) => {
         this.invalidate();
         if (full && this.handIntrabars(runner)) {
+          this.computeStudies(FIRST_STUDY_SLICE_MS);
           return;
         }
+        this.follow(new Set([runner]));
         if (full) {
+          this.computeStudies(FIRST_STUDY_SLICE_MS);
           this.callbacks.onStudiesReady?.();
         }
-      }, undefined, texts);
+      }, undefined, texts, upstream);
       for (const tf of def.intrabars ?? []) {
         const bars = this.intrabars.get(tf);
         if (bars) {
@@ -913,7 +964,7 @@ export class Chart {
       }
       return runner;
     }
-    return new StudyRunner(def, params, context, texts);
+    return new StudyRunner(def, params, context, texts, upstream);
   }
 
   setIntrabars(timeframe: string, bars: Candle[]) {
@@ -996,7 +1047,14 @@ export class Chart {
     const deadline = performance.now() + sliceMs;
     let finished = false;
     let waiting = false;
-    for (const a of this.indicators()) {
+    for (const a of this.order) {
+      const { upstream } = a.runner;
+      if (upstream && upstream.settled < 0) {
+        continue;
+      }
+      if (upstream?.outdated) {
+        a.runner.begin(this.candles);
+      }
       if (!a.runner.pending) {
         continue;
       }
@@ -1783,7 +1841,7 @@ export class Chart {
   }
 
   autoScale(indicatorUid?: string) {
-    const scale = indicatorUid ? this.subs.find((s) => s.ind.uid === indicatorUid)?.scale : this.main;
+    const scale = indicatorUid ? this.subs.find((s) => membersOf(s).some((a) => a.uid === indicatorUid))?.scale : this.main;
     if (scale) {
       scale.auto = true;
     }
@@ -1877,7 +1935,7 @@ export class Chart {
   }
 
   private indicators(): ActiveIndicator[] {
-    return [...this.overlays, ...this.subs.map((s) => s.ind)];
+    return [...this.overlays, ...this.subs.flatMap(membersOf)];
   }
 
   // Canvases pick up a changed or newly loaded font only when redrawn.
@@ -1951,28 +2009,28 @@ export class Chart {
 
     let shown = 0;
     for (const s of this.subs) {
-      if (!s.ind.inst.hidden) {
+      if (!folded(s)) {
         shown++;
       }
     }
     const compact = narrow || this.height < SHORT;
     this.compact = compact;
-    const folded = this.legend.closed ? 0 : compact ? COLLAPSED_SUB_H_COMPACT : COLLAPSED_SUB_H;
-    const room = Math.max(0, this.plotH - (this.subs.length - shown) * folded);
+    const foldedH = this.legend.closed ? 0 : compact ? COLLAPSED_SUB_H_COMPACT : COLLAPSED_SUB_H;
+    const room = Math.max(0, this.plotH - (this.subs.length - shown) * foldedH);
     const subH = shown ? Math.min(compact ? 110 : 160, Math.floor(room * (compact ? 0.13 : 0.2)), Math.floor((room * 0.5) / shown)) : 0;
     this.paneRoom = room;
     const heights = this.subs.map((s) => {
       const size = this.paneSizes.get(s.ind.uid) ?? s.ind.inst.size;
-      return s.ind.inst.hidden ? folded : size === undefined ? subH : Math.max(MIN_SUB_H, Math.round(size * room));
+      return folded(s) ? foldedH : size === undefined ? subH : Math.max(MIN_SUB_H, Math.round(size * room));
     });
     let panes = 0;
     for (const [k, s] of this.subs.entries()) {
-      panes += s.ind.inst.hidden ? 0 : heights[k];
+      panes += folded(s) ? 0 : heights[k];
     }
     const fit = Math.min(1, (room * (1 - MIN_MAIN_SHARE)) / Math.max(1, panes));
     let top = room;
     for (const [k, s] of this.subs.entries()) {
-      if (!s.ind.inst.hidden) {
+      if (!folded(s)) {
         heights[k] = Math.floor(heights[k] * fit);
         top -= heights[k];
       }
@@ -2039,21 +2097,21 @@ export class Chart {
         continue;
       }
       const fixed = sub.ind.runner.def.range;
-      if (fixed) {
-        sub.scale.fit(fixed[0], fixed[1]);
-        continue;
+      let [lo, hi] = fixed ?? [Infinity, -Infinity];
+      for (const a of membersOf(sub)) {
+        if (a === sub.ind ? fixed : a.inst.hidden) {
+          continue;
+        }
+        a.runner.series.forEach((s, k) => {
+          if (studyRender.styleOf(a, k).hidden) {
+            return;
+          }
+          if (s.style === 'histogram') {
+            [lo, hi] = [Math.min(lo, 0), Math.max(hi, 0)];
+          }
+          [lo, hi] = extend(s, from, to, lo, hi);
+        });
       }
-      let lo = Infinity;
-      let hi = -Infinity;
-      sub.ind.runner.series.forEach((s, k) => {
-        if (studyRender.styleOf(sub.ind, k).hidden) {
-          return;
-        }
-        if (s.style === 'histogram') {
-          [lo, hi] = [Math.min(lo, 0), Math.max(hi, 0)];
-        }
-        [lo, hi] = extend(s, from, to, lo, hi);
-      });
       sub.scale.fit(lo, hi);
     }
   }
@@ -2134,14 +2192,16 @@ export class Chart {
     });
 
     const subTicks = this.subs.map((s) => {
-      if (s.ind.inst.hidden) {
+      if (folded(s)) {
         return { ticks: [], step: 1 };
       }
       const t = priceTicks(s.scale.min, s.scale.max, s.scale.height);
       this.horizontalGrid(s.scale, t.ticks);
       this.clip(s.scale, () => {
-        this.drawBackgrounds(s.ind, s.scale, from, to);
-        this.drawIndicator(s.ind, s.scale);
+        for (const a of membersOf(s)) {
+          this.drawBackgrounds(a, s.scale, from, to);
+          this.drawIndicator(a, s.scale);
+        }
       });
       return t;
     });
@@ -3248,7 +3308,7 @@ export class Chart {
 
     const scale = this.paneAt(h.y);
     const prec = scale === this.main ? this.precision : pricePrecision(Math.max(Math.abs(scale.min), Math.abs(scale.max)));
-    if (!this.subs.some((s) => s.scale === scale && s.ind.inst.hidden)) {
+    if (!this.subs.some((s) => s.scale === scale && folded(s))) {
       const text = scale === this.main ? this.mainLabel(scale.price(h.y)) : formatPrice(scale.price(h.y), prec);
       this.axisTag(text, h.y, theme.labelBg, theme.labelText);
     }
@@ -3347,7 +3407,7 @@ export class Chart {
         rows: [{ label: 'Close', text: formatPrice(cmp.closes[idx], pricePrecision(cmp.closes[idx])), color: cmp.color }],
       })),
       ...this.overlays.filter((o) => !o.runner.def.profile).map((o) => study(o, this.precision)),
-      ...this.subs.map((s) => study(s.ind, pricePrecision(Math.max(Math.abs(s.scale.min), Math.abs(s.scale.max))))),
+      ...this.subs.flatMap((s) => membersOf(s).map((a) => study(a, pricePrecision(Math.max(Math.abs(s.scale.min), Math.abs(s.scale.max)))))),
     ];
     return { time: formatCrosshairTime(c.time, this.context.intervalMs, this.zone), bar, sections };
   }
@@ -3441,10 +3501,12 @@ export class Chart {
     const rows = [
       ...comparisonRows,
       ...this.overlays.map((o) => row(o, this.precision)),
-      ...this.subs.map((s) => {
+      ...this.subs.flatMap((s) => {
         const prec = pricePrecision(Math.max(Math.abs(s.scale.min), Math.abs(s.scale.max)));
         const inPane = s.scale.height > 0;
-        return row(s.ind, prec, inPane ? s.scale.top + (this.compact && s.ind.inst.hidden ? 2 : 4) : undefined);
+        const top = s.scale.top + (this.compact && folded(s) ? 2 : 4);
+        const each = this.compact ? LEGEND_ROW_ROOM_COMPACT : LEGEND_ROW_ROOM;
+        return membersOf(s).map((a, k) => row(a, prec, inPane && (!k || (k + 1) * each <= s.scale.height) ? top + k * each : undefined));
       }),
     ];
     return { header, rows };
@@ -3512,16 +3574,16 @@ export class Chart {
     return { header, rows };
   }
 
-  private hitIndicator(x: number, y: number): string | undefined {
+  private hitIndicator(x: number, y: number, list: ActiveIndicator[], scale: PriceScale): string | undefined {
     const idx = Math.round(this.time.index(x));
-    for (let k = this.overlays.length - 1; k >= 0; k--) {
-      const o = this.overlays[k];
+    for (let k = list.length - 1; k >= 0; k--) {
+      const o = list[k];
       if (o.inst.hidden) {
         continue;
       }
       const near = o.runner.series.some((s, j) => {
         const v = s.values[idx - (s.offset ?? 0)];
-        return !studyRender.styleOf(o, j).hidden && Number.isFinite(v) && Math.abs((o.scale ?? this.main).y(v) - y) < 6;
+        return !studyRender.styleOf(o, j).hidden && Number.isFinite(v) && Math.abs((o.scale ?? scale).y(v) - y) < 6;
       });
       if (near) {
         return o.uid;
@@ -4277,12 +4339,12 @@ export class Chart {
     const region = this.regionAt(x, y);
     const scale = region.kind === 'timeAxis' ? null : region.scale;
     const hit = region.kind === 'plot' ? this.hitTest(x, y) : null;
-    const overlayUid = region.kind === 'plot' && scale === this.main && !hit ? this.hitIndicator(x, y) : undefined;
     if (hit) {
       this.selectedId = hit.drawing.id;
       this.invalidate();
     }
     const sub = scale && this.subs.find((s) => s.scale === scale);
+    const onLine = region.kind === 'plot' && scale && !hit ? this.hitIndicator(x, y, sub ? sub.guests : this.overlays, scale) : undefined;
     this.callbacks.onContextMenu?.({
       clientX,
       clientY,
@@ -4291,7 +4353,7 @@ export class Chart {
       price: scale?.price(y),
       precision: sub ? pricePrecision(Math.max(Math.abs(sub.scale.min), Math.abs(sub.scale.max))) : this.precision,
       drawingId: hit?.drawing.id,
-      indicatorUid: sub?.ind.uid ?? overlayUid,
+      indicatorUid: onLine ?? sub?.ind.uid,
       alertId: region.kind === 'plot' ? this.hitAlert(x, y)?.id : undefined,
     });
   }

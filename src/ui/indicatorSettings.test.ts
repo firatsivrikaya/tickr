@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { fullName, indicatorById, registerIndicator, unregisterIndicator, type IndicatorInstance, type Input } from '../indicators/registry';
 import { compile } from '../pine';
 import { BUNDLED_SCRIPTS } from '../pine/bundled';
+import { sourceOptions, withSource } from './sourceInput';
 import { IndicatorSettings, inputSections, inputsHtml, originOf, toHex } from './indicatorSettings';
 
 describe('toHex', () => {
@@ -167,5 +168,30 @@ describe('where an indicator comes from', () => {
     const def = result.script.def('script:five');
     expect(def.label({})).toBe('FL 1 2 3 4 …');
     expect(fullName(def, {})).toBe('Five Lengths (FL 1 2 3 4 5)');
+  });
+});
+
+describe('choosing what an indicator reads', () => {
+  const rsi: IndicatorInstance = { uid: 'r', id: 'rsi', params: {} };
+  const ema: IndicatorInstance = { uid: 'e', id: 'ema', params: { source: 2 } };
+  const bb: IndicatorInstance = { uid: 'b', id: 'bb', params: {}, sources: { source: { uid: 'e', line: 0 } } };
+  const list = [rsi, ema, bb];
+
+  it('offers other indicators’ lines, but none that read this one', () => {
+    const select = document.createElement('select');
+    const values = (inst: IndicatorInstance) => {
+      select.innerHTML = sourceOptions(indicatorById(inst.id)!.inputs.find((i) => i.source)!, 0, inst, list);
+      return [...select.options].map((o) => o.value).filter((v) => v.includes(':'));
+    };
+    expect(values(ema)).toEqual(['r:0', 'r:1']);
+    expect(values(rsi)).toEqual(['e:0', 'b:0', 'b:1', 'b:2']);
+    expect(values(bb)).toEqual(['r:0', 'r:1', 'e:0']);
+    expect(select.value).toBe('e:0');
+  });
+
+  it('goes from price to a line and back', () => {
+    const read = withSource(ema, 'source', 'r:1');
+    expect(read).toMatchObject({ params: { source: 0 }, sources: { source: { uid: 'r', line: 1 } } });
+    expect(withSource(read, 'source', '3')).toEqual({ ...ema, params: { source: 3 }, sources: undefined });
   });
 });

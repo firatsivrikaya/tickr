@@ -2807,7 +2807,8 @@ class Compiler {
 
     const { rt } = this;
     if (type === 'source') {
-      return () => rt.source(rt.inputs[k] as string);
+      const n = this.program.inputs.filter((i) => i.type === 'source').length - 1;
+      return () => rt.lines?.[n] ?? rt.source(rt.inputs[k] as string);
     }
     if (type === 'color' && !options) {
       const picked = this.given?.inputs[k];

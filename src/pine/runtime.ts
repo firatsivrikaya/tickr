@@ -1,5 +1,5 @@
 import type { Candle } from '../data/types.ts';
-import type { BarMarker, ComputeContext } from '../indicators/registry.ts';
+import type { BarMarker, ComputeContext, Lines } from '../indicators/registry.ts';
 import type { Pos } from './ast.ts';
 import { NA } from './values.ts';
 import { pricePrecision } from '../chart/format.ts';
@@ -243,6 +243,7 @@ export class Runtime {
   readonly drawingLimits = { line: 50, label: 50, box: 50 };
   readonly ctx: ComputeContext;
   inputs: unknown[] = [];
+  lines: Lines | undefined;
   values: number[] = [];
   colors: (string | undefined)[] = [];
   markers = NO_MARKERS;

@@ -1,5 +1,5 @@
 import type { Candle } from '../data/types.ts';
-import type { ComputeContext, IndicatorDef, Input, Params, ScriptDrawings, Study, StudyBar, Texts } from '../indicators/registry.ts';
+import type { ComputeContext, IndicatorDef, Input, Lines, Params, ScriptDrawings, Study, StudyBar, Texts } from '../indicators/registry.ts';
 import { build, type Given, type InputSpec, type Program, type ShapeSpec } from './compile.ts';
 import { PineSyntaxError } from './lexer.ts';
 import { detectLicence } from './licence.ts';
@@ -130,7 +130,7 @@ function inputFor(i: InputSpec): Input {
   }
   if (i.type === 'source') {
     const value = Math.max(0, SOURCE_NAMES.indexOf(i.default as never));
-    return { key: i.key, label: i.label, value, min: 0, max: SOURCE_NAMES.length - 1, step: 1, options: [...SOURCE_NAMES] };
+    return { key: i.key, label: i.label, value, min: 0, max: SOURCE_NAMES.length - 1, step: 1, options: [...SOURCE_NAMES], source: true };
   }
   const input: Input = { key: i.key, label: i.label, value: i.default as number };
   if (i.min !== undefined) {
@@ -270,6 +270,9 @@ function indicatorDef(id: string, script: ReturnType<typeof parse>, program: Pro
   if (program.alerts.length) {
     def.alerts = program.alerts.map((a) => ({ ...a }));
   }
+  if (program.strategy) {
+    def.strategy = true;
+  }
   if (program.barColors !== null) {
     def.barColors = program.barColors;
   }
@@ -312,7 +315,8 @@ function instance(
   return {
     rt,
     program,
-    run(c: Candle, commit: boolean) {
+    run(c: Candle, commit: boolean, lines?: Lines) {
+      rt.lines = lines;
       rt.begin(c, commit);
       if (broker && commit) {
         broker.openBar(c, rt.barIndex, rt.mintick, ctx.sessionOf(c.time));
@@ -335,19 +339,20 @@ function higherTimeframe(script: ReturnType<typeof parse>, given: Given, ctx: Co
   const run = instance(script, given, { ...ctx, intervalMs: frame.ms });
   let bucket = NaN;
   let forming: Candle | null = null;
+  let formingLines: Lines | undefined;
   let confirmed: unknown[] = run.rt.secured.slice();
   let closing = false;
   let next: Candle | null = null;
   let seen = -1;
   let confirmedOn = NaN;
-  return (call: number, lookahead: boolean, gaps: boolean, step: number, bar: Candle, commit: boolean) => {
+  return (call: number, lookahead: boolean, gaps: boolean, step: number, bar: Candle, commit: boolean, lines: Lines | undefined) => {
     if (seen !== step) {
       seen = step;
       const b = bucketOf(frame, bar.time, ctx);
       // The previous bar is complete once a chart bar of the next one arrives, even as a preview: none of its own
       // chart bars can change any more.
       if (forming && b !== bucket) {
-        run.run(forming, true);
+        run.run(forming, true, formingLines);
         confirmed = run.rt.secured.slice();
         forming = null;
         if (bucketEnd(frame, bucket) === null) {
@@ -367,6 +372,7 @@ function higherTimeframe(script: ReturnType<typeof parse>, given: Given, ctx: Co
         : { ...bar, time: start };
       if (commit) {
         forming = next;
+        formingLines = lines?.slice();
         bucket = b;
       }
       const end = bucketEnd(frame, b);
@@ -377,12 +383,15 @@ function higherTimeframe(script: ReturnType<typeof parse>, given: Given, ctx: Co
     }
     // The developing bar is only read with lookahead or on its closing chart bar, so it is run on demand, once a step.
     if (next) {
-      run.run(next, false);
+      run.run(next, false, lines);
       next = null;
     }
     return run.rt.secured[call];
   };
 }
+
+// Another indicator's line exists only on the chart's own bars, so a run on other bars reads na from it.
+const elsewhere = (lines: Lines | undefined) => lines?.map((v) => (v === undefined ? v : NaN));
 
 function lowerTimeframe(
   script: ReturnType<typeof parse>,
@@ -405,9 +414,10 @@ function lowerTimeframe(
     // A tuple's array is reused by the next run, so each intrabar keeps a copy.
     run.rt.secured.forEach((v, call) => (into[call] ??= []).push(Array.isArray(v) ? v.slice() : v));
   };
-  return (call: number, step: number, bar: Candle, commit: boolean) => {
+  return (call: number, step: number, bar: Candle, commit: boolean, lines: Lines | undefined) => {
     if (seen !== step) {
       seen = step;
+      const away = elsewhere(lines);
       const list = ctx.intrabars?.(key) ?? [];
       const b = bucketOf(chart, bar.time, ctx);
       if (b !== bucket) {
@@ -418,13 +428,13 @@ function lowerTimeframe(
         done++;
       }
       while (done < list.length && bucketOf(chart, list[done].time, ctx) === b && (commit || done < list.length - 1)) {
-        run.run(list[done], true);
+        run.run(list[done], true, away);
         take(closed);
         done++;
       }
       shown = closed.map((values) => values.slice());
       if (done < list.length && bucketOf(chart, list[done].time, ctx) === b) {
-        run.run(list[done], false);
+        run.run(list[done], false, away);
         take(shown);
       }
     }
@@ -463,9 +473,11 @@ function otherSymbol(
   let closing = false;
   let previewed: unknown[] | null = null;
   let seen = -1;
-  return (call: number, lookahead: boolean, gaps: boolean, step: number, bar: Candle, commit: boolean) => {
+  let away: Lines | undefined;
+  return (call: number, lookahead: boolean, gaps: boolean, step: number, bar: Candle, commit: boolean, lines: Lines | undefined) => {
     if (seen !== step) {
       seen = step;
+      away = elsewhere(lines);
       const list = ctx.intrabars?.(key) ?? [];
       const closes = barEnd(chart, bar.time);
       fresh = false;
@@ -474,7 +486,7 @@ function otherSymbol(
         if (!(end <= bar.time || (commit && end <= closes))) {
           break;
         }
-        run.run(list[done], true);
+        run.run(list[done], true, away);
         done++;
         fresh = true;
       }
@@ -488,7 +500,7 @@ function otherSymbol(
     // The bar still open is only read with lookahead or on the chart bar it closes on, so it runs on demand, once a step.
     if (open && (lookahead || closing)) {
       if (!previewed) {
-        run.run(open, false);
+        run.run(open, false, away);
         previewed = run.rt.secured.slice();
       }
       return previewed[call];
@@ -520,7 +532,7 @@ function createStudy(
       read = frame && frame.ms > ctx.intervalMs ? higherTimeframe(script, given, ctx, frame) : null;
       higher.set(tf, read);
     }
-    return read ? read(call, lookahead, gaps, step, rt.bar, rt.commit) : NA;
+    return read ? read(call, lookahead, gaps, step, rt.bar, rt.commit, rt.lines) : NA;
   };
   const lower = new Map<string, ReturnType<typeof lowerTimeframe> | null>();
   rt.lowerTimeframe = (call, tf, symbol) => {
@@ -531,7 +543,7 @@ function createStudy(
       read = frame && frame.ms < ctx.intervalMs ? lowerTimeframe(script, given, ctx, key, symbol, frame) : null;
       lower.set(key, read);
     }
-    return read ? read(call, step, rt.bar, rt.commit).slice() : [];
+    return read ? read(call, step, rt.bar, rt.commit, rt.lines).slice() : [];
   };
   const chartFrame = parseTimeframe(timeframePeriod(ctx.intervalMs));
   const others = new Map<string, ReturnType<typeof otherSymbol> | null>();
@@ -543,7 +555,7 @@ function createStudy(
       read = frame ? otherSymbol(script, given, ctx, symbol, key, frame) : null;
       others.set(key, read);
     }
-    return read ? read(call, lookahead, gaps, step, rt.bar, rt.commit) : NA;
+    return read ? read(call, lookahead, gaps, step, rt.bar, rt.commit, rt.lines) : NA;
   };
   const bar: StudyBar = { values: rt.values };
   const study: PineStudy = {
@@ -557,7 +569,7 @@ function createStudy(
       }) as ScriptDrawings,
     ...(rt.broker && { strategy: () => rt.broker!.report() }),
     intrabars: () => [...lower.keys(), ...others.keys()].filter((key) => (lower.get(key) ?? others.get(key)) !== null),
-    step(c: Candle, commit: boolean) {
+    step(c: Candle, commit: boolean, lines?: Lines) {
       if (study.error) {
         rt.values.fill(NaN);
         bar.markers = undefined;
@@ -565,7 +577,7 @@ function createStudy(
       }
       step++;
       try {
-        main.run(c, commit);
+        main.run(c, commit, lines);
       } catch (e) {
         study.error = asError(e);
         rt.values.fill(NaN);

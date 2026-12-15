@@ -98,7 +98,8 @@ export interface SavedLayout {
 export interface IndicatorTemplate {
   id: string;
   name: string;
-  indicators: Omit<IndicatorInstance, 'uid'>[];
+  // Their ids are there only to say which reads which.
+  indicators: (Omit<IndicatorInstance, 'uid'> & { uid?: string })[];
 }
 
 export type ToolGroup = 'cursor' | 'line' | 'fib' | 'pattern' | 'shape' | 'measure' | 'note';

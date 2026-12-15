@@ -5,6 +5,7 @@ import {
   type ComputeContext,
   type Fill,
   type IndicatorDef,
+  type Lines,
   type Marker,
   type Params,
   type Texts,
@@ -22,6 +23,58 @@ export interface RunnerSeries extends SeriesStyle {
 }
 
 const NO_MARKERS: Marker[] = [];
+
+export interface LineSource {
+  readonly series: RunnerSeries[];
+  // Bars whose values are final, or -1 while its history is being worked out.
+  readonly settled: number;
+  // Goes up each time its history is worked out afresh.
+  readonly version: number;
+}
+
+export interface Feed {
+  from: LineSource;
+  line: number;
+}
+
+// The lines of other indicators that one reads as its sources.
+export class Upstream {
+  readonly feeds: readonly (Feed | undefined)[];
+  private readonly lines: (number | undefined)[] = [];
+  private builtOn = NaN;
+
+  constructor(feeds: readonly (Feed | undefined)[]) {
+    this.feeds = feeds;
+  }
+
+  get settled() {
+    return this.feeds.reduce((least, f) => (f ? Math.min(least, f.from.settled) : least), Infinity);
+  }
+
+  private get version() {
+    return this.feeds.reduce((sum, f) => sum + (f ? f.from.version : 0), 0);
+  }
+
+  get outdated() {
+    return !Number.isNaN(this.builtOn) && this.builtOn !== this.version;
+  }
+
+  restart() {
+    this.builtOn = NaN;
+  }
+
+  use() {
+    this.builtOn = this.version;
+  }
+
+  at(i: number): Lines {
+    for (let k = 0; k < this.feeds.length; k++) {
+      const f = this.feeds[k];
+      this.lines[k] = f && (f.from.series[f.line]?.values[i] ?? NaN);
+    }
+    return this.lines;
+  }
+}
 
 interface Shown {
   series: RunnerSeries[];
@@ -65,8 +118,11 @@ export class StudyRunner {
   private readonly ctx: ComputeContext;
   readonly texts: Texts | undefined;
   readonly fills: Fill[];
+  readonly upstream: Upstream | null;
+  version = 0;
 
-  constructor(def: IndicatorDef, params: Params, ctx: ComputeContext, texts?: Texts) {
+  constructor(def: IndicatorDef, params: Params, ctx: ComputeContext, texts?: Texts, upstream: Upstream | null = null) {
+    this.upstream = upstream;
     this.def = def;
     this.params = params;
     this.texts = texts;
@@ -79,6 +135,10 @@ export class StudyRunner {
 
   get pending() {
     return this.source !== null;
+  }
+
+  get settled() {
+    return this.pending ? -1 : this.committed;
   }
 
   get drawings() {
@@ -122,6 +182,7 @@ export class StudyRunner {
       this.shift = 0;
     }
     this.source = candles;
+    this.upstream?.restart();
     this.study = this.def.create(this.params, this.ctx, this.texts);
     this.out = this.series.map(() => ({ values: new Array<number>(candles.length).fill(NaN) }));
     this.outMarkers = [];
@@ -135,14 +196,17 @@ export class StudyRunner {
     }
     this.last.index = candles.length - 1;
     this.last.time = candles[candles.length - 1]?.time ?? NaN;
+    this.upstream?.use();
+    const end = Math.min(candles.length - 1, this.upstream?.settled ?? Infinity);
     const start = this.committed;
-    while (this.committed < candles.length - 1) {
+    while (this.committed < end) {
       if (this.committed !== start && (this.committed & 63) === 0 && performance.now() >= deadline) {
         return false;
       }
       this.append(candles[this.committed]);
     }
     this.source = null;
+    this.version++;
     this.kept = null;
     this.shift = 0;
     this.series.forEach((s, k) => {
@@ -154,7 +218,7 @@ export class StudyRunner {
     if (this.study.rays) {
       this.rays = this.study.rays();
     }
-    if (candles.length > 0) {
+    if (candles.length > 0 && this.committed === candles.length - 1) {
       this.tip(candles[candles.length - 1]);
     }
     return true;
@@ -171,9 +235,23 @@ export class StudyRunner {
     }
   }
 
+  // Brings an indicator reading another's line up to the bars that line is final for.
+  follow(candles: Candle[]) {
+    const to = this.upstream!.settled;
+    if (this.pending || to < 0) {
+      return;
+    }
+    while (this.committed < to) {
+      this.commit(candles[this.committed]);
+    }
+    if (to === candles.length - 1) {
+      this.tip(candles[to]);
+    }
+  }
+
   private append(c: Candle) {
     const i = this.committed++;
-    const bar = this.study.step(c, true);
+    const bar = this.study.step(c, true, this.upstream?.at(i));
     this.write(i, bar);
     if (bar.markers) {
       for (const m of this.place(i, bar)) {
@@ -190,7 +268,7 @@ export class StudyRunner {
       this.last.index = this.committed;
       this.last.time = c.time;
     }
-    const bar = this.study.step(c, false);
+    const bar = this.study.step(c, false, this.upstream?.at(this.committed));
     this.write(this.committed, bar);
     this.tipMarkers = this.place(this.committed, bar);
   }

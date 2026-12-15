@@ -12,8 +12,10 @@ import {
   type SeriesOverride,
 } from '../indicators/registry';
 import { supportsTimeframe } from '../indicators/timeframe';
-import { intervalLabel, intervalName, type Interval } from '../data/intervals';
+import { intervalName, type Interval } from '../data/intervals';
+import { instanceLabel } from '../indicators/sources';
 import { escapeHtml } from './html';
+import { sourceOptions, withSource } from './sourceInput';
 
 type Tab = 'inputs' | 'style';
 
@@ -43,8 +45,11 @@ const colorHex = (n: number) => `#${(n < 0 ? 0 : Math.floor(n / 256)).toString(1
 const colorOpacity = (n: number) => (n < 0 ? 0 : Math.round(((n % 256) / 255) * 100));
 const colorNumber = (hex: string, opacity: number) => parseInt(hex.slice(1), 16) * 256 + Math.round((Math.max(0, Math.min(100, opacity)) / 100) * 255);
 
-function control(i: Input, value: number, text?: string) {
+function control(i: Input, value: number, text?: string, choices?: Choices) {
   const key = escapeHtml(i.key);
+  if (i.source && choices) {
+    return `<select data-source="${key}">${choices(i)}</select>`;
+  }
   if (i.text !== undefined) {
     return `<input type="text" data-text="${key}" value="${escapeHtml(text ?? i.text)}" spellcheck="false" autocomplete="off" />`;
   }
@@ -61,11 +66,11 @@ function control(i: Input, value: number, text?: string) {
   return `<input type="number" data-param="${key}" value="${value}" step="${i.step ?? 1}" min="${i.min ?? ''}" max="${i.max ?? ''}" />`;
 }
 
-function labelled(cls: string, i: Input, value: number, text?: string) {
+function labelled(cls: string, i: Input, value: number, text?: string, choices?: Choices) {
   if (i.toggle) {
     return check(`data-param="${escapeHtml(i.key)}"`, value !== 0, i.label);
   }
-  return `<label class="${cls}">${i.label ? `<span>${escapeHtml(i.label)}</span>` : ''}${control(i, value, text)}</label>`;
+  return `<label class="${cls}">${i.label ? `<span>${escapeHtml(i.label)}</span>` : ''}${control(i, value, text, choices)}</label>`;
 }
 
 export const inputField = (i: Input, value: number, text?: string) => labelled('is-field', i, value, text);
@@ -106,9 +111,11 @@ export function inputSections(inputs: Input[]): InputSection[] {
 
 const tipOf = (row: Input[]) => row.reduce<string | undefined>((tip, i) => i.tooltip ?? tip, undefined);
 
-export function inputsHtml(inputs: Input[], params: Record<string, number>, texts?: Record<string, string>) {
+type Choices = (i: Input) => string;
+
+export function inputsHtml(inputs: Input[], params: Record<string, number>, texts?: Record<string, string>, choices?: Choices) {
   const tips = inputs.some((i) => i.tooltip);
-  const field = (cls: string, i: Input) => labelled(cls, i, params[i.key], texts?.[i.key]);
+  const field = (cls: string, i: Input) => labelled(cls, i, params[i.key], texts?.[i.key], choices);
   return inputSections(inputs)
     .map((section) => {
       const rows = section.rows.map((row) => {
@@ -147,6 +154,7 @@ export class IndicatorSettings {
     private readonly dialog: HTMLDialogElement,
     private readonly apply: (inst: IndicatorInstance) => void,
     private readonly timeframes: () => Interval[] = () => [],
+    private readonly onChart: () => IndicatorInstance[] = () => [],
   ) {
     this.title = dialog.querySelector('.is-title')!;
     this.origin = dialog.querySelector('.is-origin')!;
@@ -270,6 +278,11 @@ export class IndicatorSettings {
         opacity.value = '100';
       }
       draft.params = { ...draft.params, [el.dataset.color]: colorNumber(hex.value, opacity.valueAsNumber) };
+    } else if (el.dataset.source !== undefined) {
+      if (!committed) {
+        return;
+      }
+      this.draft = withSource(draft, el.dataset.source, el.value);
     } else if (param !== undefined) {
       if (!committed) {
         return;
@@ -315,13 +328,8 @@ export class IndicatorSettings {
     } else {
       return;
     }
-    this.apply(structuredClone(draft));
-    this.title.textContent = this.titleOf(def, draft);
-  }
-
-  private titleOf(def: NonNullable<ReturnType<typeof indicatorById>>, draft: IndicatorInstance) {
-    const label = def.label(paramsOf(def, draft.params), draft.texts);
-    return draft.timeframe ? `${label} · ${intervalLabel(draft.timeframe)}` : label;
+    this.apply(structuredClone(this.draft!));
+    this.title.textContent = instanceLabel(this.onChart(), this.draft!);
   }
 
   private timeframeField(def: NonNullable<ReturnType<typeof indicatorById>>, current: Interval | undefined) {
@@ -353,6 +361,7 @@ export class IndicatorSettings {
       fills: undefined,
       timeframe: undefined,
       texts: undefined,
+      sources: undefined,
     };
     this.apply(structuredClone(this.draft));
     this.render();
@@ -376,7 +385,7 @@ export class IndicatorSettings {
       return;
     }
     const params = paramsOf(def, draft.params);
-    this.title.textContent = this.titleOf(def, draft);
+    this.title.textContent = instanceLabel(this.onChart(), draft);
     this.showTip(null);
     for (const t of this.tabs.querySelectorAll<HTMLElement>('[data-tab]')) {
       t.classList.toggle('active', t.dataset.tab === this.tab);
@@ -386,7 +395,7 @@ export class IndicatorSettings {
 
     if (this.tab === 'inputs') {
       const inputs = def.inputs.filter((i) => !i.style);
-      this.body.innerHTML = this.timeframeField(def, draft.timeframe) + inputsHtml(inputs, params, draft.texts);
+      this.body.innerHTML = this.timeframeField(def, draft.timeframe) + inputsHtml(inputs, params, draft.texts, (i) => sourceOptions(i, params[i.key], draft, this.onChart()));
       this.body.classList.toggle('has-tips', inputs.some((i) => i.tooltip));
       return;
     }

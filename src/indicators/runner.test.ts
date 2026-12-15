@@ -4,7 +4,7 @@ import { utcDay } from '../data/sessions';
 import { bundledDefs } from '../pine/testkit';
 import { INDICATORS, defaultParams, indicatorById, loadDrawn, type ComputeContext, type ScriptDrawings } from './registry';
 import { onTimeframe } from './timeframe';
-import { StudyRunner } from './runner';
+import { StudyRunner, Upstream } from './runner';
 
 const shapes = (d: ScriptDrawings | null) =>
   d && {
@@ -187,5 +187,96 @@ describe('history computed in slices', () => {
     expect(runner.markers).toEqual(full.markers);
     expect(shapes(runner.drawings)).toEqual(shapes(full.drawings));
     expect(runner.drawingShift).toBe(0);
+  });
+});
+
+describe('an indicator of another indicator’s line', () => {
+  const candles = randomCandles(700);
+  const READERS = INDICATORS.filter((d) => d.priceSource !== undefined);
+  const reading = (id: string, from: StudyRunner, line = 0, def = indicatorById(id)!) =>
+    new StudyRunner(def, defaultParams(def), ctx, undefined, new Upstream([{ from, line }]));
+  const alone = (id: string) => new StudyRunner(indicatorById(id)!, defaultParams(indicatorById(id)!), ctx);
+
+  function stream(chain: StudyRunner[], start: number) {
+    const bars = candles.slice(0, start);
+    for (const r of chain) {
+      r.reset(bars);
+    }
+    const [root, ...rest] = chain;
+    for (let i = start; i < candles.length; i++) {
+      root.commit(candles[i - 1]);
+      bars.push(candles[i]);
+      for (const t of ticksFor(candles[i])) {
+        bars[i] = t;
+        root.tip(t);
+        for (const r of rest) {
+          r.follow(bars);
+        }
+      }
+    }
+  }
+
+  it.each(READERS.map((d) => [d.id, d] as const))('%s of the RSI streams to the same values as a full pass, and reads them as it would a price', (id, def) => {
+    const full = [alone('rsi'), alone('rsi')];
+    const child = reading(id, full[0]);
+    full[0].reset(candles);
+    child.reset(candles);
+    expect(child.series.some((s) => Number.isFinite(s.values.at(-1)))).toBe(true);
+
+    const root = alone('rsi');
+    const live = reading(id, root);
+    stream([root, live], 400);
+    child.series.forEach((s, k) => {
+      expect(live.series[k].values, s.label).toEqual(s.values);
+      expect(live.series[k].colors, s.label).toEqual(s.colors);
+    });
+
+    const asPrice = new StudyRunner(def, { ...defaultParams(def), source: 0 }, ctx);
+    asPrice.reset(candles.map((c, i) => ({ ...c, close: full[0].series[0].values[i] })));
+    child.series.forEach((s, k) => expect(s.values, s.label).toEqual(asPrice.series[k].values));
+  });
+
+  it('chains three deep', () => {
+    const make = () => {
+      const rsi = alone('rsi');
+      const ema = reading('ema', rsi);
+      return [rsi, ema, reading('bb', ema, 0)];
+    };
+    const full = make();
+    full.forEach((r) => r.reset(candles));
+    const live = make();
+    stream(live, 300);
+    expect(live[2].series.map((s) => s.values)).toEqual(full[2].series.map((s) => s.values));
+    expect(full[2].series[1].values.at(-1)).toBeGreaterThan(0);
+  });
+
+  it('starts again when the line it read was worked out afresh', () => {
+    const rsi = alone('rsi');
+    const ema = reading('ema', rsi);
+    rsi.reset(candles.slice(100));
+    ema.reset(candles.slice(100));
+    expect(ema.upstream!.outdated).toBe(false);
+    rsi.begin(candles, 100);
+    expect(ema.upstream!.settled).toBe(-1);
+    rsi.advance(Infinity);
+    expect(ema.upstream!.outdated).toBe(true);
+  });
+
+  it('on a longer timeframe takes the line’s last value in each of its bars', () => {
+    const rsi = alone('rsi');
+    const def = onTimeframe(indicatorById('ema')!, '4h');
+    const ema = reading('ema', rsi, 0, def);
+    rsi.reset(candles);
+    ema.reset(candles);
+    const line = rsi.series[0].values;
+    const closes = Array.from({ length: 170 }, (_, k) => ({ ...candles[k * 4], close: line[k * 4 + 3] }));
+    const slow = alone('ema');
+    slow.reset(closes);
+    expect(ema.series[0].values[170 * 4]).toBeCloseTo(slow.series[0].values[169], 10);
+    expect(ema.series[0].values[170 * 4 - 1]).toBeCloseTo(slow.series[0].values[168], 10);
+    const live = alone('rsi');
+    const follower = reading('ema', live, 0, def);
+    stream([live, follower], 333);
+    expect(follower.series[0].values).toEqual(ema.series[0].values);
   });
 });

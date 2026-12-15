@@ -2,7 +2,7 @@ import { WORKER_FAILED } from '../staleBuild';
 import type { Candle } from '../data/types';
 import type { HostRequest, StudyOutput } from '../pine/scriptHost';
 import { fillsOf, seriesOf, type ComputeContext, type Fill, type IndicatorDef, type Marker, type Params, type Ray, type Texts, type ScriptDrawings, type StrategyReport } from './registry';
-import { moveAlong, type RunnerSeries } from './runner';
+import { moveAlong, type RunnerSeries, type Upstream } from './runner';
 
 export interface ScriptChannel {
   key(source: string): number;
@@ -65,7 +65,6 @@ export class WorkerRunner {
   rays: Ray[] = [];
   intrabars: string[] = [];
   readonly given = new Set<string>();
-  readonly pending = false;
   readonly def: IndicatorDef;
   readonly params: Params;
   readonly texts: Texts | undefined;
@@ -76,6 +75,11 @@ export class WorkerRunner {
   private ready = false;
   private tipBusy = false;
   private nextTip: Candle | null = null;
+  private queued: Candle[] | null = null;
+  private sent = 0;
+  settled = -1;
+  version = 0;
+  readonly upstream: Upstream | null;
   private readonly key: number;
   private readonly channel: ScriptChannel;
   private readonly stop: () => void;
@@ -91,7 +95,9 @@ export class WorkerRunner {
     onUpdate: (full: boolean) => void,
     channel = workerChannel(),
     texts?: Texts,
+    upstream: Upstream | null = null,
   ) {
+    this.upstream = upstream;
     this.def = def;
     this.params = params;
     this.texts = texts;
@@ -111,6 +117,7 @@ export class WorkerRunner {
       intervalMs: ctx.intervalMs,
       zone: ctx.zone ?? 'utc',
       regularHours: ctx.regularHours ?? false,
+      ...(upstream ? { fed: upstream.feeds.map((f) => f !== undefined) } : {}),
     };
   }
 
@@ -120,6 +127,10 @@ export class WorkerRunner {
       this.create = null;
     }
     this.channel.post(msg, transfer);
+  }
+
+  get pending() {
+    return this.queued !== null;
   }
 
   get drawings() {
@@ -147,6 +158,7 @@ export class WorkerRunner {
 
   begin(candles: Candle[], prepended = 0) {
     this.ready = false;
+    this.settled = -1;
     this.tipBusy = false;
     this.nextTip = null;
     if (prepended > 0) {
@@ -167,17 +179,52 @@ export class WorkerRunner {
     if (this.create && candles.length === 0) {
       return;
     }
+    if (this.upstream) {
+      this.upstream.restart();
+      this.queued = candles;
+    } else {
+      this.send(candles);
+    }
+  }
+
+  private send(candles: Candle[]) {
     const bars = new Float64Array(candles.length * 6);
     candles.forEach((c, i) => bars.set(pack(c), i * 6));
-    this.post({ type: 'begin', key: this.key, bars }, [bars.buffer]);
+    const lines = this.upstream?.feeds.map((f) => f && Float64Array.from(candles, (_, i) => f.from.series[f.line]?.values[i] ?? NaN));
+    this.post({ type: 'begin', key: this.key, bars, ...(lines && { lines }) }, [bars.buffer]);
   }
 
   advance() {
+    const { queued, upstream } = this;
+    if (queued && upstream) {
+      upstream.use();
+      this.queued = null;
+      this.sent = Math.max(0, Math.min(queued.length - 1, upstream.settled));
+      this.send(queued.slice(0, this.sent + 1));
+    }
     return true;
   }
 
+  follow(candles: Candle[]) {
+    const to = this.upstream!.settled;
+    if (this.pending || to < 0) {
+      return;
+    }
+    while (this.sent < to) {
+      this.commit(candles[this.sent]);
+    }
+    if (to === candles.length - 1) {
+      this.tip(candles[to]);
+    }
+  }
+
+  private get lines() {
+    return this.upstream ? { lines: [...this.upstream.at(this.sent)] } : {};
+  }
+
   commit(c: Candle) {
-    this.post({ type: 'commit', key: this.key, bar: pack(c) });
+    this.post({ type: 'commit', key: this.key, bar: pack(c), ...this.lines });
+    this.sent++;
   }
 
   tip(c: Candle) {
@@ -186,7 +233,7 @@ export class WorkerRunner {
       return;
     }
     this.tipBusy = true;
-    this.post({ type: 'tip', key: this.key, bar: pack(c) });
+    this.post({ type: 'tip', key: this.key, bar: pack(c), ...this.lines });
   }
 
   dispose() {
@@ -238,6 +285,10 @@ export class WorkerRunner {
     this.intrabars = out.intrabars;
     this.shift = 0;
     this.ready = true;
+    this.settled = out.full || out.tip ? Math.max(0, out.length - 1) : out.length;
+    if (out.full) {
+      this.version++;
+    }
     this.onUpdate(out.full);
   }
 }

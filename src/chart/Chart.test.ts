@@ -366,6 +366,72 @@ describe('Chart', () => {
     expect(tpoRowHeight(scale, { base: 1940 } as never, 50)).toBeLessThan(10);
   });
 
+  describe('an indicator reading another’s line', () => {
+    const rsi = { uid: 'r', id: 'rsi', params: {} };
+    const ema = { uid: 'e', id: 'ema', params: {}, sources: { source: { uid: 'r', line: 0 } } };
+    const bb = { uid: 'b', id: 'bb', params: {}, sources: { source: { uid: 'e', line: 0 } } };
+    const macd = { uid: 'm', id: 'macd', params: {}, sources: { source: { uid: 'e', line: 0 } } };
+    const valuesOf = (chart: ReturnType<typeof chartOn>, uid: string) =>
+      chart.order.find((a: { uid: string }) => a.uid === uid).runner.series.map((s: { values: number[] }) => [...s.values]);
+
+    it('draws in the pane of the one it reads, and in its own when it isn’t an overlay', () => {
+      const chart = chartOn();
+      chart.setIndicators([bb, ema, macd, rsi]);
+      chart.setData(bars(300), context());
+      flushFrames();
+      expect(chart.overlays).toEqual([]);
+      expect(chart.subs.map((s: { ind: { uid: string }; guests: { uid: string }[] }) => [s.ind.uid, s.guests.map((g) => g.uid)])).toEqual([
+        ['m', []],
+        ['r', ['b', 'e']],
+      ]);
+      const rows = chart.legendData().rows;
+      expect(rows.map((r: { label: string }) => r.label)).toEqual(['MACD 12 26 9 (EMA 9 (RSI 14: RSI))', 'RSI 14', 'BB 20 2 (EMA 9 (RSI 14: RSI))', 'EMA 9 (RSI 14: RSI)']);
+      expect(chart.main.max).toBeGreaterThan(90);
+    });
+
+    it('follows live bars, older bars and the read one’s settings as a fresh chart would', () => {
+      const all = bars(400);
+      const chart = chartOn();
+      chart.setIndicators([bb, ema, macd, rsi]);
+      chart.setData(all.slice(100, 300), context());
+      for (const c of all.slice(300)) {
+        chart.update({ ...c, close: c.open });
+        chart.update(c);
+      }
+      chart.prependData(all.slice(0, 100));
+      while (chart.order.some((a: { runner: { pending: boolean } }) => a.runner.pending)) {
+        chart.computeStudies(50);
+      }
+      const fresh = chartOn();
+      fresh.setIndicators([rsi, ema, bb, macd]);
+      fresh.setData(all, context());
+      fresh.computeStudies(1000);
+      for (const uid of ['r', 'e', 'b', 'm']) {
+        expect(valuesOf(chart, uid), uid).toEqual(valuesOf(fresh, uid));
+      }
+
+      const slower = { ...rsi, params: { length: 21 } };
+      chart.setIndicators([bb, ema, macd, slower]);
+      fresh.setIndicators([slower, ema, bb, macd]);
+      for (const c of [chart, fresh]) {
+        c.computeStudies(1000);
+      }
+      expect(valuesOf(chart, 'b')).toEqual(valuesOf(fresh, 'b'));
+      expect(chart.legendData().rows.at(-1).label).toBe('EMA 9 (RSI 21: RSI)');
+    });
+
+    it('keeps the pane open for it when the one it reads is hidden', () => {
+      const chart = chartOn();
+      chart.setIndicators([{ ...rsi, hidden: true }, ema]);
+      chart.setData(bars(300), context());
+      flushFrames();
+      const open = chart.subs[0].scale.height;
+      chart.setIndicators([{ ...rsi, hidden: true }, { ...ema, hidden: true }]);
+      flushFrames();
+      expect(chart.subs[0].scale.height).toBeLessThan(open);
+    });
+  });
+
   it('shows an indicator whose code is fetched on first use, once it’s here', async () => {
     const chart = chartOn();
     chart.setIndicators([{ uid: 'z', id: 'zigzag', params: { deviation: 0.5 } }]);

@@ -4,8 +4,8 @@ import { utcDay } from '../data/sessions';
 import { BUNDLED_SCRIPTS } from '../pine/bundled';
 import { compile } from '../pine/index';
 import { ScriptHost, type StudyOutput } from '../pine/scriptHost';
-import { defaultParams, type ScriptDrawings } from './registry';
-import { StudyRunner } from './runner';
+import { defaultParams, indicatorById, type ScriptDrawings } from './registry';
+import { StudyRunner, Upstream } from './runner';
 import { WorkerRunner, type ScriptChannel } from './workerRunner';
 
 const shapes = (d: ScriptDrawings | null) =>
@@ -253,4 +253,99 @@ describe('scripts in a worker', () => {
       expect(remote.drawingShift).toBe(0);
     },
   );
+});
+
+describe('sources across the worker', () => {
+  const SOURCE = `//@version=6
+indicator("Reader")
+a = input.source(close, "A")
+b = input.source(high, "B")
+plot(ta.sma(a, 5) + b[1])
+plot(request.security(syminfo.tickerid, "240", a))`;
+  const compiled = compile(SOURCE);
+  if (!compiled.ok) {
+    throw new Error(compiled.errors[0].message);
+  }
+  const def = { ...compiled.script.def('script:reader'), source: SOURCE };
+  const all = bars(300);
+  const rsi = indicatorById('rsi')!;
+  const direct = (candles: Candle[]) => {
+    const from = new StudyRunner(rsi, defaultParams(rsi), ctx);
+    from.reset(candles);
+    const reader = new StudyRunner(def, {}, ctx, undefined, new Upstream([{ from, line: 0 }, undefined]));
+    reader.reset(candles);
+    return reader;
+  };
+
+  it('a script reads another indicator’s line through input.source, and price through the ones left alone', () => {
+    const line = direct(all).series[0].values;
+    const from = new StudyRunner(rsi, defaultParams(rsi), ctx);
+    from.reset(all);
+    const r = from.series[0].values;
+    const i = 200;
+    expect(line[i]).toBeCloseTo(r.slice(i - 4, i + 1).reduce((x, y) => x + y) / 5 + all[i - 1].high, 8);
+    expect(direct(all).series[1].values[i]).toBeCloseTo(r[199], 8);
+  });
+
+  it('a script in the worker follows a line worked out here, tick by tick', () => {
+    const candles = all.slice(0, 200);
+    const from = new StudyRunner(rsi, defaultParams(rsi), ctx);
+    const channel = syncChannel();
+    const reader = new WorkerRunner(def, {}, ctx, () => {}, channel, undefined, new Upstream([{ from, line: 0 }, undefined]));
+    from.begin(candles);
+    reader.begin(candles);
+    expect(reader.series[0].values).toEqual([]);
+    from.advance(Infinity);
+    reader.advance();
+    for (let i = 200; i < all.length; i++) {
+      from.commit(candles[i - 1]);
+      candles.push({ ...all[i], close: all[i].open });
+      from.tip(candles[i]);
+      channel.hold = i % 3 === 0;
+      reader.follow(candles);
+      candles[i] = all[i];
+      from.tip(all[i]);
+      reader.follow(candles);
+      channel.release();
+    }
+    direct(all).series.forEach((s, k) => expect(reader.series[k].values).toEqual(s.values));
+  });
+
+  it('a built-in here follows a script’s line as the worker answers', () => {
+    const SMA = "//@version=6\nindicator('S')\nplot(ta.sma(close, 10))";
+    const built = compile(SMA);
+    if (!built.ok) {
+      throw new Error('compile');
+    }
+    const sma = { ...built.script.def('script:s'), source: SMA };
+    const ema = indicatorById('ema')!;
+    const candles = all.slice(0, 200);
+    const channel = syncChannel();
+    const from: WorkerRunner = new WorkerRunner(sma, {}, ctx, () => reader.follow(candles), channel);
+    const reader = new StudyRunner(ema, defaultParams(ema), ctx, undefined, new Upstream([{ from, line: 0 }]));
+    channel.hold = true;
+    reader.begin(candles);
+    from.begin(candles);
+    expect(reader.upstream!.settled).toBe(-1);
+    candles.push(all[200]);
+    from.commit(all[199]);
+    from.tip(all[200]);
+    channel.release();
+    reader.advance(Infinity);
+    for (let i = 201; i < all.length; i++) {
+      channel.hold = i % 4 !== 0 && i < all.length - 1;
+      from.commit(candles[i - 1]);
+      candles.push(all[i]);
+      from.tip(all[i]);
+      if (i % 4 === 2) {
+        channel.release();
+      }
+    }
+    channel.release();
+    const whole = new StudyRunner(sma, {}, ctx);
+    whole.reset(all);
+    const expected = new StudyRunner(ema, defaultParams(ema), ctx, undefined, new Upstream([{ from: whole, line: 0 }]));
+    expected.reset(all);
+    expect(reader.series[0].values).toEqual(expected.series[0].values);
+  });
 });
