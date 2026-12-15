@@ -92,6 +92,12 @@ interval from a provider's native ones and cuts regular-hours and session bars. 
 footprint, funding, liquidations, news, fundamentals) sit outside the interface as `MarketExtras`, so the core
 contract stays the lowest common denominator. `SpreadFeed` recurses into the composite, so formulas can mix markets.
 
+A dividend-adjusted chart sets `dividends` on its requests, and `CompositeFeed` sends those to a second `ResamplingFeed`
+over the same `StocksFeed`, which asks the server for Alpaca's `adjustment=all`. The server's series key and the browser's
+`chartKey` both name the adjustment. A dividend going ex rescales every bar before it, so held bars whose close no longer
+matches a fresh one are loaded again in full, checked on each switch back and on the first live bar of a new day. Nothing
+outside the chart sets the flag.
+
 **`Kernel` / `Study` / `StudyRunner`** (`indicators/`): every indicator is an online algorithm.
 `step(x, commit)` either advances state by one closed bar or previews the forming bar without mutating state. A tick
 re-runs only the preview: O(1) or O(period) per indicator. The invariant "streaming with previews ≡ full

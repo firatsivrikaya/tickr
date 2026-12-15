@@ -303,6 +303,9 @@ export function buildScreener(
   return { rows, asOf };
 }
 
+// 'all' also takes the dividends paid since out of past prices.
+export type Adjustment = 'split' | 'all';
+
 export class AlpacaClient {
   private readonly config: StockConfig;
   private readonly assets = new PromiseCache<WireAsset[]>(1);
@@ -456,9 +459,10 @@ export class AlpacaClient {
     background = false,
     signal?: AbortSignal,
     overnight = true,
+    adjustment: Adjustment = 'split',
   ): Promise<WireBar[]> {
     const now = Date.now();
-    const series = this.series(ticker, interval, overnight);
+    const series = this.series(ticker, interval, overnight, adjustment);
     if (end === undefined) {
       const widest = this.widestLatest.get(series);
       const wider = this.interests.get(`${series}||${widest}`)?.signal.aborted ? undefined : this.latestWithin(series, limit);
@@ -478,7 +482,7 @@ export class AlpacaClient {
     const bars = this.barCache.get(key, settled ? 60 * MINUTE : 10_000, () => {
       const interest = new Interest();
       this.interests.set(key, interest);
-      return this.loadBars(ticker, interval, end, limit, now, background, overnight, interest.signal).finally(() => {
+      return this.loadBars(ticker, interval, end, limit, now, background, overnight, adjustment, interest.signal).finally(() => {
         if (this.interests.get(key) === interest) {
           this.interests.delete(key);
         }
@@ -497,9 +501,10 @@ export class AlpacaClient {
     return this.barCache.peek(`${series}||${widest}`)?.then((bars) => bars.slice(-limit));
   }
 
-  private series(ticker: string, interval: string, overnight: boolean) {
+  private series(ticker: string, interval: string, overnight: boolean, adjustment: Adjustment) {
     const timeframe = Object.hasOwn(TIMEFRAMES, interval) ? TIMEFRAMES[interval] : undefined;
-    return overnight || !timeframe || !SESSION_BARS.has(timeframe) ? `${ticker}|${interval}` : `${ticker}|${interval}|day`;
+    const hours = overnight || !timeframe || !SESSION_BARS.has(timeframe) ? '' : '|day';
+    return `${ticker}|${interval}${hours}${adjustment === 'split' ? '' : `|${adjustment}`}`;
   }
 
   backgroundBars(
@@ -509,8 +514,9 @@ export class AlpacaClient {
     limit: number,
     signal?: AbortSignal,
     overnight = true,
+    adjustment: Adjustment = 'split',
   ): Promise<WireBar[]> | null {
-    const series = this.series(ticker, interval, overnight);
+    const series = this.series(ticker, interval, overnight, adjustment);
     const cached = (end === undefined ? this.latestWithin(series, limit) : undefined) ?? this.barCache.peek(`${series}|${end ?? ''}|${limit}`);
     if (cached) {
       return cached;
@@ -518,33 +524,33 @@ export class AlpacaClient {
     if (this.busy) {
       return null;
     }
-    return this.bars(ticker, interval, end, limit, true, signal, overnight);
+    return this.bars(ticker, interval, end, limit, true, signal, overnight, adjustment);
   }
 
-  backgroundBarsMany(tickers: string[], interval: string, limit: number): Promise<Record<string, WireBar[]>> | null {
+  backgroundBarsMany(tickers: string[], interval: string, limit: number, adjustment: Adjustment = 'split'): Promise<Record<string, WireBar[]>> | null {
     if (!Object.hasOwn(BATCHED, interval)) {
       throw new HttpError(400, `Unsupported interval ${interval}`);
     }
     if (this.busy) {
       return null;
     }
-    return this.loadBarsMany(tickers, interval, limit, true);
+    return this.loadBarsMany(tickers, interval, limit, true, adjustment);
   }
 
-  barsMany(tickers: string[], interval: string, limit: number): Promise<Record<string, WireBar[]>> {
+  barsMany(tickers: string[], interval: string, limit: number, adjustment: Adjustment = 'split'): Promise<Record<string, WireBar[]>> {
     if (!Object.hasOwn(BATCHED, interval)) {
       throw new HttpError(400, `Unsupported interval ${interval}`);
     }
-    return this.loadBarsMany(tickers, interval, limit, false);
+    return this.loadBarsMany(tickers, interval, limit, false, adjustment);
   }
 
-  private loadBarsMany(tickers: string[], interval: string, limit: number, background: boolean) {
-    return this.batchCache.get(`${interval}|${limit}|${tickers.join(',')}`, BATCH_TTL, () =>
-      this.fetchBarsMany(tickers, interval, limit, background),
+  private loadBarsMany(tickers: string[], interval: string, limit: number, background: boolean, adjustment: Adjustment) {
+    return this.batchCache.get(`${interval}|${limit}|${adjustment}|${tickers.join(',')}`, BATCH_TTL, () =>
+      this.fetchBarsMany(tickers, interval, limit, background, adjustment),
     );
   }
 
-  private async fetchBarsMany(tickers: string[], interval: string, limit: number, background: boolean) {
+  private async fetchBarsMany(tickers: string[], interval: string, limit: number, background: boolean, adjustment: Adjustment) {
     const timeframe = TIMEFRAMES[interval];
     const now = Date.now();
     const delayed = this.config.feed === 'iex';
@@ -557,13 +563,13 @@ export class AlpacaClient {
       groups.push(tickers.slice(i, i + size));
     }
     const across = (feed: string) =>
-      Promise.all(groups.map((g) => this.barsAcross(g, timeframe, { start: iso(start), end: iso(historyEnd), feed }, background))).then(
+      Promise.all(groups.map((g) => this.barsAcross(g, timeframe, { start: iso(start), end: iso(historyEnd), feed, adjustment }, background))).then(
         (parts) => Object.assign({}, ...parts) as Record<string, WireBar[]>,
       );
     const [history, night, recent] = await Promise.all([
       across('sip'),
       SESSION_BARS.has(timeframe) ? across(OVERNIGHT_FEED) : null,
-      delayed ? this.barsAcross(tickers, timeframe, { start: iso(historyEnd - DAY), feed: 'iex' }, background) : null,
+      delayed ? this.barsAcross(tickers, timeframe, { start: iso(historyEnd - DAY), feed: 'iex', adjustment }, background) : null,
     ]);
     const settled = this.settled(timeframe, historyEnd);
     const out: Record<string, WireBar[]> = {};
@@ -609,6 +615,7 @@ export class AlpacaClient {
     now: number,
     background: boolean,
     overnight: boolean,
+    adjustment: Adjustment,
     signal?: AbortSignal,
   ) {
     const timeframe = Object.hasOwn(TIMEFRAMES, interval) ? TIMEFRAMES[interval] : undefined;
@@ -623,7 +630,7 @@ export class AlpacaClient {
         ? this.barsPage(
             ticker,
             timeframe,
-            { start: iso(historyEnd - (WINDOWED[timeframe] ?? DAY)), limit: '10000', sort: 'asc', feed: 'iex' },
+            { start: iso(historyEnd - (WINDOWED[timeframe] ?? DAY)), limit: '10000', sort: 'asc', feed: 'iex', adjustment },
             background,
             signal,
           )
@@ -634,23 +641,23 @@ export class AlpacaClient {
         ? this.barsPage(
             ticker,
             timeframe,
-            { start: iso(historyEnd - windowsFor(timeframe, limit) * WINDOW), end: iso(historyEnd), limit: '10000', sort: 'asc', feed: OVERNIGHT_FEED },
+            { start: iso(historyEnd - windowsFor(timeframe, limit) * WINDOW), end: iso(historyEnd), limit: '10000', sort: 'asc', feed: OVERNIGHT_FEED, adjustment },
             background,
             signal,
           )
         : this.barsPage(
             ticker,
             timeframe,
-            { start: '2015-01-01T00:00:00Z', end: iso(historyEnd), limit: String(Math.min(10_000, limit)), sort: 'desc', feed: OVERNIGHT_FEED },
+            { start: '2015-01-01T00:00:00Z', end: iso(historyEnd), limit: String(Math.min(10_000, limit)), sort: 'desc', feed: OVERNIGHT_FEED, adjustment },
             background,
             signal,
           ).then((page) => page.reverse());
     const history = WINDOWED[timeframe]
-      ? this.windowedHistory(ticker, timeframe, historyEnd, limit, background, signal)
+      ? this.windowedHistory(ticker, timeframe, historyEnd, limit, background, adjustment, signal)
       : this.barsPage(
           ticker,
           timeframe,
-          { start: '2015-01-01T00:00:00Z', end: iso(historyEnd), limit: String(Math.min(10_000, limit)), sort: 'desc', feed: 'sip' },
+          { start: '2015-01-01T00:00:00Z', end: iso(historyEnd), limit: String(Math.min(10_000, limit)), sort: 'desc', feed: 'sip', adjustment },
           background,
           signal,
         ).then((page) => page.reverse());
@@ -671,6 +678,7 @@ export class AlpacaClient {
     end: number,
     limit: number,
     background: boolean,
+    adjustment: Adjustment,
     signal?: AbortSignal,
   ) {
     const count = windowsFor(timeframe, limit);
@@ -679,7 +687,7 @@ export class AlpacaClient {
         this.barsPage(
           ticker,
           timeframe,
-          { start: iso(end - (k + 1) * WINDOW), end: iso(end - k * WINDOW), limit: '10000', sort: 'asc', feed: 'sip' },
+          { start: iso(end - (k + 1) * WINDOW), end: iso(end - k * WINDOW), limit: '10000', sort: 'asc', feed: 'sip', adjustment },
           background,
           signal,
         ),

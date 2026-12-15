@@ -65,6 +65,8 @@ export interface CandleRequest {
   endTime?: number;
   limit?: number;
   regularHours?: boolean;
+  // Past prices with the dividends paid since taken out, where the source has them.
+  dividends?: boolean;
   background?: boolean;
   batch?: boolean;
   signal?: AbortSignal;
@@ -158,7 +160,7 @@ export interface DataFeed {
     onCandle: (c: Candle) => void,
     onState?: (s: ConnectionState) => void,
     seed?: Candle,
-    request?: Pick<CandleRequest, 'regularHours'>,
+    request?: Pick<CandleRequest, 'regularHours' | 'dividends'>,
   ): () => void;
   subscribeTickers(symbols: string[], onTick: (t: Ticker) => void): () => void;
   searchSymbols(query: string): Promise<SymbolInfo[]>;

@@ -7,6 +7,7 @@ export interface ChartRequest {
   symbol: string;
   interval: Interval;
   regularHours: boolean;
+  dividends?: boolean;
 }
 
 export interface ChartStorage {
@@ -22,7 +23,11 @@ const JUST_FETCHED_MS = 10_000;
 export const servedInterval = (feed: Pick<DataFeed, 'supportsInterval'>, symbol: string, interval: Interval) =>
   (feed.supportsInterval?.(symbol, interval) ?? true) ? interval : (['1d', '1M'] as const).find((i) => feed.supportsInterval?.(symbol, i));
 
-export const chartKey = (r: ChartRequest) => `${r.symbol}|${r.interval}|${r.regularHours ? 'regular' : 'extended'}`;
+export const chartKey = (r: ChartRequest) => `${r.symbol}|${r.interval}|${r.regularHours ? 'regular' : 'extended'}${r.dividends ? '|dividends' : ''}`;
+
+// A dividend going ex since the bars were loaded lowers every price before it, which a bar both hold shows.
+export const rescaled = (held: Candle[], fresh: Candle[]) =>
+  !!fresh[0] && held.some((c) => c.time === fresh[0].time && Math.abs(c.close / fresh[0].close - 1) > 1e-5);
 
 const maxAge = (interval: Interval) => Math.min(intervalMs(interval) * 100, DAY_MS);
 
@@ -105,7 +110,7 @@ export class ChartData {
 
   private async fetch(req: ChartRequest, background = false, signal?: AbortSignal) {
     const key = chartKey(req);
-    const request = { limit: PAGE_SIZE, regularHours: req.regularHours, background };
+    const request = { limit: PAGE_SIZE, regularHours: req.regularHours, dividends: req.dividends, background };
     if (this.standIn(req)) {
       return this.feed.fetchCandles(req.symbol, req.interval, { ...request, signal });
     }
@@ -126,12 +131,16 @@ export class ChartData {
     if (this.standIn(req) || limit >= PAGE_SIZE) {
       return this.fetchOpened(req, signal);
     }
-    const fresh = await this.feed.fetchCandles(req.symbol, req.interval, { limit, regularHours: req.regularHours, signal });
+    const fresh = await this.feed.fetchCandles(req.symbol, req.interval, { limit, regularHours: req.regularHours, dividends: req.dividends, signal });
     const first = fresh[0];
-    if (!first || first.time > last.time) {
+    const key = chartKey(req);
+    const stale = !!req.dividends && rescaled(held, fresh);
+    if (stale) {
+      this.memory.forget((k) => k === key);
+    }
+    if (stale || !first || first.time > last.time) {
       return this.fetchOpened(req, signal);
     }
-    const key = chartKey(req);
     const joined = held.filter((c) => c.time < first.time).concat(fresh);
     this.memory.put(key, joined);
     this.confirmed.add(key);

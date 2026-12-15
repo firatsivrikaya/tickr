@@ -32,6 +32,24 @@ function setup(stored: Map<string, CachedCandles> = new Map()) {
 }
 
 describe('ChartData', () => {
+  it('keeps dividend-adjusted bars apart from unadjusted ones', async () => {
+    const { data, answer } = setup();
+    await data.open(req).latest;
+    answer(async () => bars(NOW - 10 * HOUR, 10, 1.9));
+    expect((await data.open({ ...req, dividends: true }).latest)[0].close).toBe(1.9);
+    expect((await data.open(req).latest)[0].close).toBe(2);
+  });
+
+  it('loads every bar again once a dividend has lowered the ones it holds', async () => {
+    const { data, clock, answer } = setup();
+    const adjusted = { ...req, dividends: true };
+    await data.open(adjusted).latest;
+    clock.now += HOUR;
+    answer(async () => bars(NOW - 10 * HOUR, 11, 1.9));
+    const again = await data.open(adjusted).latest;
+    expect(new Set(again.map((c) => c.close))).toEqual(new Set([1.9]));
+  });
+
   it('opens a chart saved on the last visit at once, then the newest page', async () => {
     const saved = bars(NOW - 20 * HOUR, 10);
     const { data, answer } = setup(new Map([[chartKey(req), { candles: saved, at: NOW - HOUR }]]));

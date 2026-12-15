@@ -16,6 +16,7 @@ export interface SeriesTarget {
   symbol: string;
   interval: Interval;
   regularHours: boolean;
+  dividends?: boolean;
 }
 
 export interface Series extends SeriesTarget {
@@ -29,7 +30,7 @@ export function resolveSeries(feed: Pick<DataFeed, 'supportsInterval'>, key: str
     const interval = magnifierInterval(chart.interval, (i) => supports(chart.symbol, i));
     // A day's own bar covers the regular session alone, whatever hours the chart shows.
     const regularHours = chart.regularHours || !isIntraday(chart.interval);
-    return interval ? { symbol: chart.symbol, interval, regularHours, warmup: 0, max: MAX_INTRABARS } : null;
+    return interval ? { ...chart, interval, regularHours, warmup: 0, max: MAX_INTRABARS } : null;
   }
   const named = parseSeries(key);
   const asked = named.timeframe === '' ? chart.interval : pineInterval(named.timeframe);
@@ -97,7 +98,7 @@ export class ScriptSeries {
 
   private async open(name: string, series: Series, from: number) {
     const { signal } = this.gone;
-    const { symbol, interval, regularHours } = series;
+    const { symbol, interval, regularHours, dividends } = series;
     let shown = false;
     const early: Candle[] = [];
     this.stops.push(
@@ -107,7 +108,7 @@ export class ScriptSeries {
         (c) => (shown ? this.chart.updateIntrabar(name, c) : mergeIntrabar(early, c)),
         undefined,
         undefined,
-        { regularHours },
+        { regularHours, dividends },
       ),
     );
     const bars = await this.recent(series, from, signal);
@@ -126,17 +127,17 @@ export class ScriptSeries {
     }
   }
 
-  private async recent({ symbol, interval, regularHours, max }: Series, from: number, signal: AbortSignal) {
+  private async recent({ symbol, interval, regularHours, dividends, max }: Series, from: number, signal: AbortSignal) {
     const now = Date.now();
     const span = Math.ceil((now - from) / intervalMs(interval)) + 1;
     const limit = Math.min(INTRABAR_PAGES * PAGE_SIZE, max, Math.max(PAGE_SIZE, span));
-    const bars = await this.feed.fetchCandles(symbol, interval, { regularHours, limit, signal }).catch(() => []);
+    const bars = await this.feed.fetchCandles(symbol, interval, { regularHours, dividends, limit, signal }).catch(() => []);
     const kept = bars.filter((c) => c.time >= from);
     const whole = !kept.length || kept.length < bars.length || kept[0].time <= from;
     if (whole || signal.aborted) {
       return kept;
     }
-    const request = { from, to: kept[0].time - 1, regularHours, signal, max: max - kept.length };
+    const request = { from, to: kept[0].time - 1, regularHours, dividends, signal, max: max - kept.length };
     const older = await fetchRange(this.feed, symbol, interval, request).catch((): Candle[] => []);
     return older.concat(kept);
   }
@@ -150,8 +151,9 @@ export class ScriptSeries {
     }
     held.from = from;
     const { signal } = this.gone;
-    const { symbol, interval, regularHours } = series;
-    const older = await fetchRange(this.feed, symbol, interval, { from, to: first.time - 1, regularHours, signal, max }).catch((): Candle[] => []);
+    const { symbol, interval, regularHours, dividends } = series;
+    const request = { from, to: first.time - 1, regularHours, dividends, signal, max };
+    const older = await fetchRange(this.feed, symbol, interval, request).catch((): Candle[] => []);
     if (!signal.aborted && older.length) {
       held.bars = older.filter((c) => c.time < held.bars[0].time).concat(held.bars);
       this.chart.setIntrabars(name, held.bars);

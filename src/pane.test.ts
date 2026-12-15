@@ -83,6 +83,23 @@ describe('a pane', () => {
     expect(closeOf(chart)).toBe(555);
   });
 
+  it('reloads an adjusted chart left open when a dividend has gone ex overnight', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 10, 6, 20) });
+    const { pane, live, answer, chart } = harness();
+    pane.settings.adjustDividends = true;
+    pane.settings.symbol = 'NASDAQ:AAA';
+    void pane.load();
+    const before = bars(10).map((c, i) => ({ ...c, time: Date.UTC(2026, 10, 6, 11 + i) }));
+    await answer('NASDAQ:AAA', before);
+    await vi.waitFor(() => expect(live).toHaveLength(1));
+    const lowered = before.map((c) => ({ ...c, close: c.close * 0.9 }));
+    vi.setSystemTime(Date.UTC(2026, 10, 9, 15));
+    live[0].candle({ ...before[9], close: 90 });
+    await answer('NASDAQ:AAA', lowered);
+    await answer('NASDAQ:AAA', lowered);
+    await vi.waitFor(() => expect(chart.candles[0].close).toBeCloseTo(before[0].close * 0.9));
+  });
+
   it('ignores a slow answer for the symbol it has left', async () => {
     const { pane, live, answer, chart } = harness();
     void pane.load();

@@ -26,10 +26,12 @@ export class CompositeFeed implements AppFeed {
   constructor(
     private readonly feeds: Record<Market, DataFeed>,
     private readonly extras: Partial<Record<Market, MarketExtras>> = {},
+    private readonly adjusted: Partial<Record<Market, DataFeed>> = {},
   ) {}
 
-  private feedFor(symbol: string) {
-    return this.feeds[parseSymbol(symbol).market];
+  private feedFor(symbol: string, dividends = false) {
+    const { market } = parseSymbol(symbol);
+    return (dividends && this.adjusted[market]) || this.feeds[market];
   }
 
   private extrasFor(symbol: string): MarketExtras {
@@ -37,7 +39,7 @@ export class CompositeFeed implements AppFeed {
   }
 
   fetchCandles(symbol: string, interval: Interval, opts?: CandleRequest) {
-    return this.feedFor(symbol).fetchCandles(symbol, interval, opts);
+    return this.feedFor(symbol, opts?.dividends).fetchCandles(symbol, interval, opts);
   }
 
   exchangeZone(symbol: string) {
@@ -63,9 +65,9 @@ export class CompositeFeed implements AppFeed {
     onCandle: (c: Candle) => void,
     onState?: (s: ConnectionState) => void,
     seed?: Candle,
-    request?: Pick<CandleRequest, 'regularHours'>,
+    request?: Pick<CandleRequest, 'regularHours' | 'dividends'>,
   ) {
-    return this.feedFor(symbol).subscribeCandles(symbol, interval, onCandle, onState, seed, request);
+    return this.feedFor(symbol, request?.dividends).subscribeCandles(symbol, interval, onCandle, onState, seed, request);
   }
 
   subscribeTickers(symbols: string[], onTick: (t: Ticker) => void) {

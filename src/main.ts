@@ -2277,6 +2277,7 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
     general.push(settingItem('Liquidations', 'liquidations', (p, on) => p.setLiquidationsShown(on)));
   }
   if (parseSymbol(pane.symbol).market === 'us') {
+    general.push({ label: 'Adjust for dividends', checked: pane.dividends, action: () => pane.toggleDividends() });
     general.push({ label: 'Options…', action: () => openOptions(pane) });
     general.push(settingItem('Earnings, dividends and splits', 'events', (p, on) => p.setEventsShown(on)));
   }

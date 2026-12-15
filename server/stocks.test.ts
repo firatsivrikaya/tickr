@@ -272,6 +272,34 @@ describe('a chart\u2019s bars', () => {
   });
 });
 
+describe('dividend-adjusted bars', () => {
+  it('are asked for and cached apart from the unadjusted ones alerts read', async () => {
+    const asked: (string | null)[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const { pathname, searchParams } = new URL(url);
+      const adjustment = searchParams.get('adjustment');
+      if (pathname.endsWith('/bars') && searchParams.get('limit') !== '1') {
+        asked.push(adjustment);
+      }
+      const c = adjustment === 'all' ? 97 : 100;
+      return new Response(JSON.stringify({ bars: { AAPL: [{ t: '2026-11-02T05:00:00Z', o: c, h: c, l: c, c, v: 1 }] } }));
+    }));
+    try {
+      const client = alpaca();
+      const close = async (adjustment?: 'all') => (await client.bars('AAPL', '1d', undefined, 5, false, undefined, true, adjustment))[0].c;
+      expect(await close('all')).toBe(97);
+      expect(await close()).toBe(100);
+      expect(await close('all')).toBe(97);
+      expect((await client.backgroundBars('AAPL', '1d', undefined, 5, undefined, true, 'all'))?.[0].c).toBe(97);
+      expect(asked.filter((a) => a === 'all')).toHaveLength(asked.length / 2);
+      expect((await client.barsMany(['AAPL'], '1d', 5, 'all')).AAPL[0].c).toBe(97);
+      expect((await client.barsMany(['AAPL'], '1d', 5)).AAPL[0].c).toBe(100);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 describe('batched bars across many pages', () => {
   // As Alpaca pages intraday bars: a page per stock, each waiting on the one before it.
   const pagedByStock = (inFlight = { now: 0, most: 0 }) =>

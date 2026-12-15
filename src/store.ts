@@ -38,6 +38,7 @@ export interface PaneSettings {
   scaleMode: ScaleMode;
   comparisons: { id: string; hidden?: boolean }[];
   showExtendedHours: boolean;
+  adjustDividends: boolean;
   legendCollapsed: boolean;
   renkoBox: number | null;
   options?: Partial<OptionsOverlay>;
@@ -161,6 +162,7 @@ export function paneSettings(from: Partial<PaneSettings> = {}): PaneSettings {
     scaleMode: from.scaleMode === 'log' || from.scaleMode === 'percent' ? from.scaleMode : 'linear',
     comparisons: Array.isArray(from.comparisons) ? from.comparisons : [],
     showExtendedHours: from.showExtendedHours === true,
+    adjustDividends: from.adjustDividends === true,
     legendCollapsed: from.legendCollapsed === true,
     renkoBox: typeof from.renkoBox === 'number' && from.renkoBox > 0 ? from.renkoBox : null,
     options: from.options,

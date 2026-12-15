@@ -13,6 +13,7 @@ export interface RangeRequest {
   from: number;
   to: number;
   regularHours: boolean;
+  dividends?: boolean;
   signal?: AbortSignal;
   // The newest this many, when the range holds more.
   max?: number;
@@ -64,7 +65,7 @@ export async function fetchRange(feed: Pick<DataFeed, 'fetchCandles'>, symbol: s
 }
 
 async function walk(feed: Pick<DataFeed, 'fetchCandles'>, symbol: string, interval: Interval, r: RangeRequest) {
-  const { from, regularHours, signal, max = Infinity } = r;
+  const { from, regularHours, dividends, signal, max = Infinity } = r;
   const ms = intervalMs(interval);
   const pages: Candle[][] = [];
   let end = r.to;
@@ -75,7 +76,7 @@ async function walk(feed: Pick<DataFeed, 'fetchCandles'>, symbol: string, interv
     const limit = Math.min(PAGE, max - count, Math.ceil((end - from) / ms) + 1);
     let page: Candle[];
     try {
-      page = await feed.fetchCandles(symbol, interval, { endTime: end, limit, regularHours, background: true, signal });
+      page = await feed.fetchCandles(symbol, interval, { endTime: end, limit, regularHours, dividends, background: true, signal });
       failures = 0;
     } catch (e) {
       signal?.throwIfAborted();

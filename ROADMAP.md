@@ -24,7 +24,6 @@ What TradingView's plans up to Ultimate include and tickr doesn't, from its plan
 | Earnings and dividend calendar | Dividends from Alpaca; earnings dates only where an official source has them |
 | Several portfolios | Trades grouped by portfolio |
 | Drawing groups | Nested folders in Objects |
-| Dividend-adjusted charts | Alpaca's `adjustment=all` |
 | Tick intervals | Bars of N trades |
 | Depth-of-market ladder | Binance's book, placing paper orders |
 | MCP server | Reads charts, watchlists and alerts for an AI client on the same machine |

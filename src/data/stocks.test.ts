@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { StocksFeed } from './stocks';
+import { dividendAdjusted, StocksFeed } from './stocks';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -58,6 +58,19 @@ describe('bars for one stock', () => {
     await feed.fetchCandles('NASDAQ:AAPL', '30m');
     expect(new URL(barCalls(fetch)[0], 'http://x').searchParams.get('hours')).toBe('regular');
     expect(barCalls(fetch)[1]).not.toContain('hours');
+  });
+});
+
+describe('dividend-adjusted bars', () => {
+  it('are batched apart from unadjusted ones', async () => {
+    const fetch = vi.fn(async (url: string) =>
+      Response.json(url.endsWith('/status') ? { configured: true } : { AAPL: [bar(url.includes('adjust=dividends') ? 97 : 100)] }),
+    );
+    vi.stubGlobal('fetch', fetch);
+    const stocks = new StocksFeed('/api/us', { subscribe: () => () => {} } as never);
+    const feeds = [dividendAdjusted(stocks), stocks];
+    const [adjusted, plain] = await Promise.all(feeds.map((f) => f.fetchCandles('NASDAQ:AAPL', '1d', { background: true })));
+    expect([adjusted[0].close, plain[0].close]).toEqual([97, 100]);
   });
 });
 

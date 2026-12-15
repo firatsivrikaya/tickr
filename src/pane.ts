@@ -3,7 +3,7 @@ import type { Drawing, Tool } from './chart/drawings';
 import { formatCrosshairTime } from './chart/format';
 import { LOCAL_ZONE, monthIndex, UTC_ZONE, zoneById, type TimeZone, type ZonePreference } from './chart/timeZone';
 import type { LegendAction } from './chart/legend';
-import { chartKey, PAGE_SIZE, servedInterval, type ChartData, type ChartRequest } from './data/chartData';
+import { chartKey, PAGE_SIZE, rescaled, servedInterval, type ChartData, type ChartRequest } from './data/chartData';
 import { indexEtf, indexInfo, indexNote, marketDay, marketZone } from './data/indices';
 import type { StocksFeed } from './data/stocks';
 import { parseSymbol } from './data/symbols';
@@ -163,6 +163,7 @@ export class Pane {
   private historyDone = false;
   private historyLoad: Promise<void> | null = null;
   private backfilling = false;
+  private pricedDay = 0;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private retryDelay = RETRY_MIN_MS;
   private derivatives = new Map<DerivativeKind, DerivativePoint[]>();
@@ -587,7 +588,7 @@ export class Pane {
   }
 
   request(symbol = this.settings.symbol, interval = this.settings.interval): ChartRequest {
-    return { symbol, interval, regularHours: this.regularHours };
+    return { symbol, interval, ...this.prices };
   }
 
   prefetch(symbol: string, interval = this.settings.interval) {
@@ -643,7 +644,7 @@ export class Pane {
       index
         ? `${index.alias} · ${indexNote(index)} · ${label}`
         : market === 'us'
-          ? `${ticker} · ${exchange} · ${label}`
+          ? `${ticker} · ${exchange} · ${label}${this.dividends ? ' · Dividend-adjusted' : ''}`
           : `${ticker} · ${label}`,
     );
     this.derivatives = new Map();
@@ -718,6 +719,7 @@ export class Pane {
     this.historyDone = false;
     this.chart.setData(candles, this.context());
     this.shown = this.request();
+    this.pricedDay = this.today();
     this.host.onTitle(this, candles[candles.length - 1]);
     this.host.onShown(this);
     this.renderStrategy(true);
@@ -823,7 +825,7 @@ export class Pane {
         .filter((tf) => !this.higher.has(tf) && !this.higherLoading.has(tf))
         .map(async (tf) => {
           this.higherLoading.add(tf);
-          const request = { endTime: first.time - 1, limit: HIGHER_BARS, regularHours: this.regularHours };
+          const request = { endTime: first.time - 1, limit: HIGHER_BARS, ...this.prices };
           const bars = await this.host.feed.fetchCandles(symbol, tf, request).catch(() => null);
           this.higherLoading.delete(tf);
           return bars && ([tf, bars.filter((c) => c.time < first.time)] as const);
@@ -843,7 +845,7 @@ export class Pane {
 
   private catchUp(recent: Candle[], token: number) {
     const last = this.chart.lastCandle();
-    if (!last || recent[0].time > last.time) {
+    if (!last || recent[0].time > last.time || (this.dividends && rescaled(this.chart.candlesSnapshot(), recent))) {
       return this.show(recent, token);
     }
     for (const c of recent) {
@@ -863,7 +865,7 @@ export class Pane {
       (c) => this.onLiveCandle(c),
       (s) => this.setStatus(s),
       this.chart.lastCandle(),
-      { regularHours: this.regularHours },
+      this.prices,
     );
   }
 
@@ -941,6 +943,21 @@ export class Pane {
     void this.load();
   }
 
+  // Only past prices change: the latest, and so alerts and trades, are the market's own.
+  get dividends() {
+    return this.settings.adjustDividends && parseSymbol(this.settings.symbol).market === 'us';
+  }
+
+  private get prices() {
+    return { regularHours: this.regularHours, dividends: this.dividends };
+  }
+
+  toggleDividends() {
+    this.settings.adjustDividends = !this.settings.adjustDividends;
+    this.host.persist();
+    void this.load();
+  }
+
   setTimeZone(preference: ZonePreference) {
     this.zonePreference = preference;
     this.applyZone();
@@ -1009,9 +1026,19 @@ export class Pane {
       void (crypto && missing > PAGE_SIZE - 10 ? this.load() : this.backfill());
       return;
     }
+    // A dividend going ex today lowers the bars already shown.
+    if (this.dividends && this.pricedDay !== this.today()) {
+      this.pricedDay = this.today();
+      void this.backfill();
+      return;
+    }
     this.chart.update(c);
     this.host.onTitle(this, c);
     this.renderStrategy();
+  }
+
+  private today() {
+    return marketDay(this.settings.symbol)(Date.now());
   }
 
   private async backfill() {
@@ -1020,9 +1047,15 @@ export class Pane {
     try {
       const recent = await this.host.feed.fetchCandles(this.settings.symbol, this.settings.interval, {
         limit: PAGE_SIZE,
-        regularHours: this.regularHours,
+        ...this.prices,
       });
       if (token !== this.loadToken) {
+        return;
+      }
+      if (this.dividends && rescaled(this.chart.candlesSnapshot(), recent)) {
+        this.host.data.forget(this.settings.symbol);
+        this.shown = null;
+        void this.load();
         return;
       }
       for (const c of recent) {
@@ -1056,7 +1089,7 @@ export class Pane {
       const older = await this.host.feed.fetchCandles(this.settings.symbol, this.settings.interval, {
         endTime: first.time - 1,
         limit: PAGE_SIZE,
-        regularHours: this.regularHours,
+        ...this.prices,
         signal: this.loading.signal,
       });
       if (token !== this.loadToken) {
@@ -1107,7 +1140,7 @@ export class Pane {
     const loaded = await Promise.all(
       this.settings.comparisons.map(async ({ id, hidden }, k) => {
         try {
-          const candles = await feed.fetchCandles(id, interval, { limit: PAGE_SIZE, regularHours: this.regularHours });
+          const candles = await feed.fetchCandles(id, interval, { limit: PAGE_SIZE, ...this.prices });
           return { id, label: parseSymbol(id).ticker, color: COMPARE_COLORS[k % COMPARE_COLORS.length], hidden: !!hidden, candles };
         } catch (e) {
           this.host.toast(`Couldn't compare ${parseSymbol(id).ticker}`, e instanceof Error ? e.message : String(e));
@@ -1127,7 +1160,7 @@ export class Pane {
         (candle) => this.chart.updateComparison(c.id, candle),
         undefined,
         c.candles[c.candles.length - 1],
-        { regularHours: this.regularHours },
+        this.prices,
       ),
     );
   }
@@ -1143,7 +1176,7 @@ export class Pane {
           return;
         }
         const older = await this.host.feed
-          .fetchCandles(id, this.settings.interval, { endTime: start - 1, limit: PAGE_SIZE, regularHours: this.regularHours })
+          .fetchCandles(id, this.settings.interval, { endTime: start - 1, limit: PAGE_SIZE, ...this.prices })
           .catch(() => []);
         if (token === this.loadToken) {
           this.chart.prependComparison(id, older);

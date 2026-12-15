@@ -83,6 +83,7 @@ export async function deepBacktest(
       from,
       to,
       regularHours: target.regularHours,
+      dividends: target.dividends,
       signal,
       max,
       onProgress: (done) => {

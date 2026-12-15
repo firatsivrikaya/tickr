@@ -7,21 +7,22 @@ import { perpIndexFeed } from './indexClient';
 import { PERP_PROFILE } from './perpProfile';
 import { IndexFeed } from './indexFeed';
 import { NEW_YORK_CALENDAR, UTC_CALENDAR } from './intervals';
-import { ResamplingFeed } from './resample';
+import { ResamplingFeed, type FeedProfile } from './resample';
 import { SpreadFeed } from './spread';
-import { StocksFeed } from './stocks';
+import { dividendAdjusted, StocksFeed } from './stocks';
 
 export function createFeeds() {
   const binance = new BinanceFeed();
   const crypto = binanceWithBackup(binance);
   const stocks = new StocksFeed();
-  const us = new ResamplingFeed(stocks, {
+  const profile: FeedProfile = {
     natives: Object.keys(TIMEFRAMES),
     calendar: NEW_YORK_CALENDAR,
     zone: 'new-york',
     liveAnyInterval: true,
     page: 5000,
-  });
+  };
+  const us = new ResamplingFeed(stocks, profile);
   const feed: CompositeFeed = new CompositeFeed({
     crypto: new ResamplingFeed(crypto, { natives: BINANCE_INTERVALS, calendar: UTC_CALENDAR, zone: 'utc' }),
     us,
@@ -35,6 +36,6 @@ export function createFeeds() {
       }),
     ),
     spread: new SpreadFeed(() => feed),
-  }, { crypto: binance, us: stocks });
+  }, { crypto: binance, us: stocks }, { us: new ResamplingFeed(dividendAdjusted(stocks), profile) });
   return { feed, stocks, crypto };
 }

@@ -47,6 +47,7 @@ interface Batch {
   interval: Interval;
   limit: number;
   background: boolean;
+  dividends: boolean;
   waiters: Map<string, Waiter[]>;
   timer: ReturnType<typeof setTimeout>;
 }
@@ -140,13 +141,13 @@ export class StocksFeed implements DataFeed, MarketExtras {
   async fetchCandles(
     symbol: string,
     interval: Interval,
-    opts: Pick<CandleRequest, 'endTime' | 'limit' | 'background' | 'batch' | 'signal' | 'regularHours'> = {},
+    opts: Pick<CandleRequest, 'endTime' | 'limit' | 'background' | 'batch' | 'signal' | 'regularHours' | 'dividends'> = {},
   ) {
     if (!(await this.status()).configured) {
       throw new FeedError('unavailable', NOT_CONNECTED);
     }
     if ((opts.background || opts.batch) && opts.endTime === undefined && BATCHED.has(interval)) {
-      return this.batched(tickerOf(symbol), interval, opts.limit ?? 1000, !!opts.background);
+      return this.batched(tickerOf(symbol), interval, opts.limit ?? 1000, !!opts.background, !!opts.dividends);
     }
     const params = new URLSearchParams({ symbol: tickerOf(symbol), interval, limit: String(opts.limit ?? 1000) });
     if (opts.endTime !== undefined) {
@@ -158,6 +159,9 @@ export class StocksFeed implements DataFeed, MarketExtras {
     if (opts.regularHours) {
       params.set('hours', 'regular');
     }
+    if (opts.dividends) {
+      params.set('adjust', 'dividends');
+    }
     const res = await fetch(`${this.base}/bars?${params}`, { signal: opts.signal });
     if (res.status === 204) {
       throw new FeedError('busy', 'Skipped while US stock data is busy.');
@@ -165,12 +169,12 @@ export class StocksFeed implements DataFeed, MarketExtras {
     return (await json<WireBar[]>(res)).map(toCandle);
   }
 
-  private batched(ticker: string, interval: Interval, limit: number, background: boolean) {
+  private batched(ticker: string, interval: Interval, limit: number, background: boolean, dividends: boolean) {
     return new Promise<Candle[]>((resolve, reject) => {
-      const key = `${interval}|${limit}|${background}`;
+      const key = `${interval}|${limit}|${background}|${dividends}`;
       let batch = this.batches.get(key);
       if (!batch) {
-        batch = { interval, limit, background, waiters: new Map(), timer: setTimeout(() => void this.sendBatch(key), BATCH_WAIT_MS) };
+        batch = { interval, limit, background, dividends, waiters: new Map(), timer: setTimeout(() => void this.sendBatch(key), BATCH_WAIT_MS) };
         this.batches.set(key, batch);
       }
       const list = batch.waiters.get(ticker);
@@ -196,6 +200,9 @@ export class StocksFeed implements DataFeed, MarketExtras {
     const params = new URLSearchParams({ symbols: [...waiters.keys()].join(','), interval, limit: String(limit) });
     if (batch.background) {
       params.set('background', '1');
+    }
+    if (batch.dividends) {
+      params.set('adjust', 'dividends');
     }
     try {
       const res = await fetch(`${this.base}/bars/many?${params}`);
@@ -224,6 +231,7 @@ export class StocksFeed implements DataFeed, MarketExtras {
     onCandle: (c: Candle) => void,
     onState?: (s: ConnectionState) => void,
     seed?: Candle,
+    request?: Pick<CandleRequest, 'dividends'>,
   ) {
     // Daily and longer bars hold only the regular session, live as in history.
     const calendar = new RegularSessions((from, to) => this.sessions(symbol, from, to));
@@ -246,7 +254,7 @@ export class StocksFeed implements DataFeed, MarketExtras {
       return unsubscribe;
     }
     const stopSettling = settleDays(calendar, async (live) => {
-      const bar = (await this.fetchCandles(symbol, interval, { limit: 1 })).at(-1);
+      const bar = (await this.fetchCandles(symbol, interval, { limit: 1, dividends: request?.dividends })).at(-1);
       if (bar && live()) {
         aggregator.settled(bar);
         onCandle(bar);
@@ -350,3 +358,12 @@ export class StocksFeed implements DataFeed, MarketExtras {
     };
   }
 }
+
+export const dividendAdjusted = (stocks: StocksFeed): DataFeed => ({
+  fetchCandles: (symbol, interval, opts) => stocks.fetchCandles(symbol, interval, { ...opts, dividends: true }),
+  subscribeCandles: (symbol, interval, onCandle, onState, seed) =>
+    stocks.subscribeCandles(symbol, interval, onCandle, onState, seed, { dividends: true }),
+  subscribeTickers: (symbols, onTick) => stocks.subscribeTickers(symbols, onTick),
+  sessions: (symbol, from, to) => stocks.sessions(symbol, from, to),
+  searchSymbols: (query) => stocks.searchSymbols(query),
+});

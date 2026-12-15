@@ -107,6 +107,7 @@ export function createStocksApi(config: StockConfig | null, client: AlpacaClient
         }
         return sendJson(res, 200, await client.calendar(year));
       }
+      const adjustment = url.searchParams.get('adjust') === 'dividends' ? 'all' : 'split';
       if (route === 'bars/many') {
         const symbols = tickers(url, 'symbols').slice(0, MAX_BATCH_SYMBOLS);
         if (!symbols.length) {
@@ -115,9 +116,9 @@ export function createStocksApi(config: StockConfig | null, client: AlpacaClient
         const limit = Math.max(1, Math.min(1000, Number(url.searchParams.get('limit')) || 250));
         const interval = url.searchParams.get('interval') ?? '1d';
         if (url.searchParams.get('background') !== '1') {
-          return sendJson(res, 200, await client.barsMany(symbols, interval, limit));
+          return sendJson(res, 200, await client.barsMany(symbols, interval, limit, adjustment));
         }
-        const bars = client.backgroundBarsMany(symbols, interval, limit);
+        const bars = client.backgroundBarsMany(symbols, interval, limit, adjustment);
         if (!bars) {
           res.writeHead(204).end();
           return true;
@@ -144,14 +145,14 @@ export function createStocksApi(config: StockConfig | null, client: AlpacaClient
           }
         });
         if (url.searchParams.get('background') === '1') {
-          const bars = client.backgroundBars(ticker, interval, end, limit, gone.signal, overnight);
+          const bars = client.backgroundBars(ticker, interval, end, limit, gone.signal, overnight, adjustment);
           if (!bars) {
             res.writeHead(204).end();
             return true;
           }
           return sendJson(res, 200, await bars);
         }
-        return sendJson(res, 200, await client.bars(ticker, interval, end, limit, false, gone.signal, overnight));
+        return sendJson(res, 200, await client.bars(ticker, interval, end, limit, false, gone.signal, overnight, adjustment));
       }
       throw new HttpError(404, 'Not found');
     } catch (e) {
