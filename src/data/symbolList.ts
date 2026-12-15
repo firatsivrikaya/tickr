@@ -1,7 +1,8 @@
-import type { StockStatus, WireAsset } from '../../shared/stocks';
+import type { WireAsset } from '../../shared/stocks';
 import { TICKER_PATTERN } from '../../shared/stocks';
 import { resolvePineSymbol } from './pineSymbol';
 import { isSpread, spreadId, spreadOf } from './spreadFormula';
+import { stocksConnected } from './stocksConnected';
 import { CRYPTO_EXCHANGE, INDEX_EXCHANGE, parseSymbol, SPREAD_EXCHANGE, symbolId, type SymbolInfo } from './symbols';
 
 export interface SymbolSection {
@@ -119,8 +120,7 @@ export function symbolLookup(searchCrypto: (pair: string) => Promise<SymbolInfo[
     async stocks(tickers) {
       const found = new Map<string, string>();
       try {
-        const status = (await (await fetch('/api/us/status')).json()) as StockStatus;
-        if (!status.configured) {
+        if (!(await stocksConnected())) {
           return null;
         }
         for (let i = 0; i < tickers.length; i += LOOKUP_BATCH) {

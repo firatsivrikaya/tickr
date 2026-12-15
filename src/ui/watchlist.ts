@@ -51,6 +51,7 @@ export interface WatchlistOptions {
   alertOnList(list: WatchlistData): void;
   columns: string[];
   onColumns(columns: string[]): void;
+  openCalendar(): void;
   loadFailed(error: unknown): void;
 }
 
@@ -185,6 +186,10 @@ export class Watchlist {
     this.container.addEventListener('contextmenu', (e) => this.onContextMenu(e));
     this.container.addEventListener('dragstart', (e) => this.onDragStart(e));
     this.setColumns();
+  }
+
+  priceOf(symbol: string) {
+    return (this.tickers.get(symbol) ?? this.saved.get(symbol))?.price;
   }
 
   setActive(symbol: string) {

@@ -77,6 +77,9 @@ export function createStocksApi(config: StockConfig | null, client: AlpacaClient
         });
         return sendJson(res, 200, out);
       }
+      if (route === 'dividends') {
+        return sendJson(res, 200, await client.dividends(tickers(url, 'symbols')));
+      }
       if (route === 'actions') {
         const [ticker] = tickers(url, 'symbol');
         if (!ticker) {

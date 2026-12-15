@@ -35,7 +35,7 @@ describe('the key table', () => {
 
   it('lists exactly the caches', () => {
     expect(cacheKeys().sort()).toEqual(
-      [KEYS.calendar, KEYS.watchlistPrices, KEYS.watchlistFundamentals, KEYS.splits, KEYS.portfolioHistory].sort(),
+      [KEYS.calendar, KEYS.watchlistPrices, KEYS.watchlistFundamentals, KEYS.stockCalendar, KEYS.splits, KEYS.portfolioHistory].sort(),
     );
   });
 });

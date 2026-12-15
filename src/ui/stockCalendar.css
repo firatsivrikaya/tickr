@@ -1,0 +1,77 @@
+.cal-dialog {
+  width: min(640px, calc(100% - 32px));
+  max-height: 88dvh;
+  margin-top: 6vh;
+}
+
+.cal-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.cal-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 16px 8px;
+}
+
+.cal-filters select {
+  max-width: 100%;
+  height: 28px;
+  font-size: 12px;
+}
+
+.cal-list {
+  flex: 0 1 560px;
+  min-height: 0;
+  overflow-y: auto;
+  border-top: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+
+.cal-list h4 {
+  position: sticky;
+  top: 0;
+  margin: 0;
+  padding: 6px 16px;
+  background: var(--panel);
+  font-size: 12px;
+}
+
+.cal-list h4 small {
+  margin-left: 6px;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.cal-row {
+  display: grid;
+  grid-template-columns: 70px 76px minmax(0, 1fr);
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 16px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cal-row:hover,
+.cal-row:focus-visible {
+  background: var(--hover);
+}
+
+.cal-row span,
+.cal-note {
+  color: var(--muted);
+}
+
+.cal-note {
+  margin: 0;
+  padding: 8px 16px;
+  font-size: 12px;
+}

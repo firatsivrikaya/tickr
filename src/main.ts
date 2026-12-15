@@ -1725,7 +1725,20 @@ function syncOptions(pane: Pane) {
   }
 }
 
+const stockCalendar = lazy(async () => {
+  const { StockCalendarDialog } = await import('./ui/stockCalendar');
+  return new StockCalendarDialog({
+    watchlists: () => settings.watchlists,
+    holdings: () => holdings.map((h) => h.symbol),
+    price: (symbol) => watchlist.priceOf(symbol),
+    tickers: (symbols, onTick) => feed.subscribeTickers(symbols, onTick),
+    onSelect: selectSymbol,
+  });
+}, loadFailed);
+const openCalendar = () => void stockCalendar.use((d) => d.open());
+
 const watchlist = new Watchlist($('#watchlist'), feed, {
+  openCalendar,
   lists: settings.watchlists,
   activeId: settings.activeWatchlist,
   onSelect: (symbol) => {
@@ -2333,6 +2346,7 @@ function paletteCommands(query: string): Command[] {
   tab('Portfolio', 'trade', 'portfolio');
   tab('Paper trading', 'trade', 'paper');
   tab('Symbol info and fundamentals', 'info');
+  add('Show', 'Earnings and dividends', openCalendar, undefined, 'calendar ex-dividend reports');
   add('Alerts', 'New alert', () => void createAlert(), 'Alt+A');
   add('Alerts', 'Portfolio alert…', () => void alerts.editPortfolioAlert(), undefined, 'portfolio day loss holding move');
   add('Alerts', 'Send alerts to Telegram, Discord, ntfy…', () => alerts.openNotifiers());

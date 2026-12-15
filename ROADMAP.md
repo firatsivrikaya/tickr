@@ -19,7 +19,6 @@ What TradingView's plans up to Ultimate include and tickr doesn't, from its plan
 
 | Feature | Source or approach |
 |---|---|
-| Earnings and dividend calendar | Dividends from Alpaca; earnings dates only where an official source has them |
 | Several portfolios | Trades grouped by portfolio |
 | Depth-of-market ladder | Binance's book, placing paper orders |
 | MCP server | Reads charts, watchlists and alerts for an AI client on the same machine |
@@ -43,6 +42,9 @@ Decided to do later, for the reason given.
 
 Not started and not yet prioritised.
 
+- **Upcoming earnings dates:** the calendar lists dividends ahead but earnings only once reported. No official source
+  gives the dates ahead for free (checked 2026-12-15: Alpaca's corporate actions have none, SEC filings come with the
+  results, and the calendars on offer are commercial vendors').
 - **Overnight bars:** Alpaca's free overnight feed serves only the latest trade (checked 2026-10-20: its trades,
   quotes and bars history all reject `feed=overnight`), so the chart can't draw bars for 8 pm to 4 am. Bars sampled
   from that price every few seconds would miss highs, lows and volume, so this waits for a source with real history.

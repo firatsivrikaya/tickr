@@ -517,6 +517,28 @@ describe('overnight prices from Blue Ocean', () => {
     }
   });
 
+  it('reads declared dividends too, a hundred stocks a call however many are asked for', async () => {
+    vi.useFakeTimers({ now: Date.parse('2026-12-15T15:00:00Z'), toFake: ['Date'] });
+    const asked: URLSearchParams[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      asked.push(new URL(url).searchParams);
+      return new Response(JSON.stringify({ corporate_actions: { cash_dividends: [{ symbol: 'T7', ex_date: '2026-12-31', rate: 0.27, payable_date: '2027-01-15' }] } }));
+    }));
+    try {
+      const client = alpaca();
+      const tickers = Array.from({ length: 450 }, (_, i) => `T${i}`);
+      const found = await client.dividends(tickers);
+      expect(asked).toHaveLength(5);
+      expect(asked[0].get('end')! > '2027-06-01').toBe(true);
+      expect(Object.keys(found)).toHaveLength(450);
+      expect(found.T7).toEqual([{ d: '2026-12-31', a: 0.27, pay: '2027-01-15' }]);
+      expect(found.T8).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('carries the whole market’s volume, read once a minute, without waiting for it', async () => {
     const now = Date.parse('2026-10-19T18:00:00Z');
     const snap = (v: number) => ({ AAPL: { latestTrade: { p: 250, t: '2026-10-19T17:59:59Z' }, dailyBar: { c: 250, o: 248, v, t: '2026-10-19T04:00:00Z' } } });

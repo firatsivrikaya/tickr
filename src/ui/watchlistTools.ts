@@ -52,6 +52,7 @@ export function showListsMenu(watchlist: Watchlist, at: DOMRect) {
         })),
       ],
     },
+    { label: 'Earnings and dividends…', action: () => watchlist.opts.openCalendar() },
     'separator',
     { label: 'Import from a text file…', action: () => pickLists(watchlist.feed, (lists) => addLists(watchlist, lists)) },
     {

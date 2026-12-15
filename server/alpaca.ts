@@ -6,6 +6,7 @@ import {
   type WireBar,
   type WireActions,
   type WireNews,
+  type WireDividend,
   type WireQuote,
   type WireScreener,
   type WireScreenerRow,
@@ -42,6 +43,7 @@ const SEARCHABLE_EXCHANGES = new Set(['NASDAQ', 'NYSE', 'ARCA', 'AMEX', 'BATS'])
 const SCREENER_TTL = 30_000;
 const ACTIONS_TTL = 24 * 60 * MINUTE;
 const NEWS_TTL = 2 * MINUTE;
+const DIVIDENDS_TTL = 6 * 60 * MINUTE;
 const DELAYED_TTL = 10_000;
 const VOLUME_TTL = MINUTE;
 const LAST_BARS_TTL = 10 * 60_000;
@@ -312,6 +314,7 @@ export class AlpacaClient {
   private readonly assets = new PromiseCache<WireAsset[]>(1);
   private readonly calendars = new PromiseCache<WireSession[]>(BAR_CACHE_SIZE);
   private readonly lastBars = new PromiseCache<Record<string, RawBar[]>>(BAR_CACHE_SIZE);
+  private readonly dividendCache = new PromiseCache<WireDividend[]>(BAR_CACHE_SIZE);
   private readonly volumes = new Map<string, number>();
   private readonly volumeCache = new PromiseCache<void>(BAR_CACHE_SIZE);
   private calendarDays: WireSession[] = [];
@@ -822,6 +825,49 @@ export class AlpacaClient {
 
   actions(ticker: string): Promise<WireActions> {
     return this.actionsCache.get(ticker, ACTIONS_TTL, async () => (await this.loadActions([ticker])).get(ticker)!);
+  }
+
+  // Declared ones included, up to a year ahead: without an end date Alpaca leaves out those not yet paid.
+  async dividends(tickers: string[]): Promise<Record<string, WireDividend[]>> {
+    const asked = new Map(tickers.map((t) => [t, this.dividendCache.peek(t)]));
+    const missing = tickers.filter((t) => !asked.get(t));
+    for (let i = 0; i < missing.length; i += ACTION_BATCH) {
+      const batch = missing.slice(i, i + ACTION_BATCH);
+      const loading = this.loadDividends(batch);
+      for (const t of batch) {
+        const own = this.dividendCache.get(t, DIVIDENDS_TTL, () => loading.then((found) => found[t] ?? []));
+        own.catch(() => {});
+        asked.set(t, own);
+      }
+    }
+    return Object.fromEntries(await Promise.all([...asked].map(async ([t, list]) => [t, await list!] as const)));
+  }
+
+  private async loadDividends(tickers: string[]) {
+    type Dividend = { symbol: string; ex_date: string; rate: number; payable_date?: string; special?: boolean };
+    const day = (t: number) => new Date(t).toISOString().slice(0, 10);
+    const query = new URLSearchParams({
+      symbols: tickers.join(','),
+      types: 'cash_dividend',
+      start: day(Date.now() - 400 * DAY),
+      end: day(Date.now() + 365 * DAY),
+      limit: '1000',
+    });
+    const out: Record<string, WireDividend[]> = {};
+    for (let page = 0; page < ACTION_PAGES; page++) {
+      const body: { corporate_actions?: { cash_dividends?: Dividend[] }; next_page_token?: string | null } = await this.get(
+        `${this.config.dataUrl}/v1/corporate-actions?${query}`,
+        true,
+      );
+      for (const d of body.corporate_actions?.cash_dividends ?? []) {
+        (out[d.symbol] ??= []).push({ d: d.ex_date, a: d.rate, pay: d.payable_date, ...(d.special ? { special: true } : {}) });
+      }
+      if (!body.next_page_token) {
+        break;
+      }
+      query.set('page_token', body.next_page_token);
+    }
+    return out;
   }
 
   async actionsMany(tickers: string[]) {

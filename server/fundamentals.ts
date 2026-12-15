@@ -268,6 +268,7 @@ function filingsOf(sub: Submissions): Filing[] {
 
 const TTL_MS = 12 * 3600_000;
 const MAX_SUMMARY = 100;
+const EARNINGS_DAYS = 100;
 // SEC allows 10 requests a second, and each company takes two.
 const SUMMARY_PARALLEL = 4;
 const TICKERS_TTL_MS = 24 * 3600_000;
@@ -314,15 +315,27 @@ export class FundamentalsService {
     return this.cache.get(symbol, TTL_MS, () => this.load(symbol));
   }
 
-  async summaries(symbols: string[]): Promise<Record<string, FundamentalSummary>> {
-    const out: Record<string, FundamentalSummary> = {};
+  summaries(symbols: string[]): Promise<Record<string, FundamentalSummary>> {
+    return this.each(symbols, (f) =>
+      f.known.length > 0 ? { shares: f.shares, eps: f.ttm.eps, dividendPerShare: f.ttm.dividendPerShare } : undefined,
+    );
+  }
+
+  earnings(symbols: string[]): Promise<Record<string, EarningsRelease[]>> {
+    const since = Date.now() - EARNINGS_DAYS * DAY;
+    return this.each(symbols, (f) => f.earnings.filter((e) => e.t >= since));
+  }
+
+  private async each<T>(symbols: string[], read: (f: Fundamentals) => T | undefined): Promise<Record<string, T>> {
+    const out: Record<string, T> = {};
     let next = 0;
     const work = async () => {
       while (next < symbols.length) {
         const symbol = symbols[next++];
         const f = await this.get(symbol).catch(() => null);
-        if (f && f.known.length > 0) {
-          out[symbol] = { shares: f.shares, eps: f.ttm.eps, dividendPerShare: f.ttm.dividendPerShare };
+        const found = f ? read(f) : undefined;
+        if (found !== undefined) {
+          out[symbol] = found;
         }
       }
     };
@@ -350,19 +363,20 @@ export class FundamentalsService {
 export function createFundamentalsApi(service: FundamentalsService): Handler {
   return async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
-    if (url.pathname !== '/api/fundamentals' && url.pathname !== '/api/fundamentals/summary') {
+    const many = url.pathname === '/api/fundamentals/summary' || url.pathname === '/api/fundamentals/earnings';
+    if (url.pathname !== '/api/fundamentals' && !many) {
       return false;
     }
     try {
       if (req.method !== 'GET') {
         throw new HttpError(405, 'Method not allowed');
       }
-      if (url.pathname === '/api/fundamentals/summary') {
+      if (many) {
         const symbols = [...new Set((url.searchParams.get('symbols') ?? '').split(',').filter((s) => parseSymbol(s).market === 'us'))];
         if (symbols.length > MAX_SUMMARY) {
           throw new HttpError(400, `At most ${MAX_SUMMARY} symbols.`);
         }
-        return sendJson(res, 200, await service.summaries(symbols));
+        return sendJson(res, 200, await (url.pathname.endsWith('/earnings') ? service.earnings(symbols) : service.summaries(symbols)));
       }
       const symbol = url.searchParams.get('symbol') ?? '';
       if (parseSymbol(symbol).market !== 'us') {

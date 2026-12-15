@@ -66,6 +66,7 @@ export const KEYS = {
   calendar: cache('tickr-us-calendar'),
   watchlistPrices: cache('tickr-watchlist-prices'),
   watchlistFundamentals: cache('tickr-watchlist-fundamentals'),
+  stockCalendar: cache('tickr-stock-calendar'),
   splits: cache('tickr-portfolio-splits'),
   portfolioHistory: cache('tickr:portfolio:history'),
 };

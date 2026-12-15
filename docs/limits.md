@@ -53,6 +53,7 @@ than fail. They're the reason some things load in the background:
   rules over many US stocks use the most. Price polling for symbols beyond the streamed ones stays under 80 a minute,
   delayed feeds included. Background work (prefetching, screener rules) stops at 140, keeping 60 for charts being
   opened. The whole market's volume, for the watchlist's column, adds one call a minute per 200 symbols.
+  The dividend calendar takes one call per 100 stocks (more where many pay weekly), kept for six hours.
   Options cost little: opening a stock's chain takes two calls (three for SPY, whose 13,000 contracts fill two pages),
   another expiration one, and the expected move and strikes together one for the coming month (up to three for every
   expiration of a big ETF). The contract list is kept for three hours and quotes for 30 seconds. An open chain
