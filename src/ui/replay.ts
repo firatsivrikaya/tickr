@@ -1,4 +1,5 @@
 import type { Candle } from '../data/types';
+import type { ReplayTrading } from './replayTrading';
 
 export interface ReplayHost {
   snapshot(): Candle[];
@@ -23,6 +24,7 @@ export class Replay {
   constructor(
     private readonly bar: HTMLElement,
     private readonly host: ReplayHost,
+    readonly trading: ReplayTrading,
   ) {
     this.hint = bar.querySelector('.rp-hint')!;
     this.controls = bar.querySelector('.rp-controls')!;
@@ -68,6 +70,7 @@ export class Replay {
 
   reset() {
     this.pause();
+    this.trading.stop();
     this.host.pick(null);
     this.active = false;
     this.index = -1;
@@ -82,6 +85,7 @@ export class Replay {
   private begin(index: number) {
     this.index = Math.min(index, this.all.length - 2);
     this.host.restart(this.all.slice(0, this.index + 1));
+    this.trading.start();
     this.render();
   }
 
@@ -95,6 +99,7 @@ export class Replay {
     }
     this.index++;
     this.host.push(this.all[this.index]);
+    this.trading.bar(this.all[this.index]);
     this.render();
   }
 

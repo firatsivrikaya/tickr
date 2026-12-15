@@ -2688,6 +2688,7 @@ body.resizing-sidebar {
   left: 50%;
   z-index: 3;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: 6px 8px 6px 14px;
@@ -2696,6 +2697,8 @@ body.resizing-sidebar {
   background: var(--panel);
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
   transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 16px);
   white-space: nowrap;
 }
 
@@ -2984,6 +2987,105 @@ body.resizing-sidebar {
   color: var(--muted);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
+}
+
+.pane:has(.rp-trade:not([hidden])) {
+  display: flex;
+  flex-direction: column;
+}
+
+.pane:has(.rp-trade:not([hidden])) .chart {
+  position: relative;
+  inset: auto;
+  flex: 1;
+  min-height: 0;
+}
+
+.replay-bar:has(.rp-trade:not([hidden])) {
+  position: static;
+  width: auto;
+  max-width: none;
+  border-width: 1px 0 0;
+  border-radius: 0;
+  box-shadow: none;
+  transform: none;
+}
+
+.rp-trade {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 0 0 2px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+}
+
+.rp-trade[hidden],
+.rp-trade [hidden],
+.rp-error:empty {
+  display: none;
+}
+
+.rp-trade label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+}
+
+.rp-trade input {
+  width: 76px;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--field-border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.rp-trade [data-for='qty'] input {
+  width: 56px;
+}
+
+.rp-trade .rp-buy {
+  color: var(--up);
+}
+
+.rp-trade .rp-sell {
+  color: var(--down);
+}
+
+.rp-position {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.rp-position b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.rp-position b.up {
+  color: var(--up);
+}
+
+.rp-position b.down {
+  color: var(--down);
+}
+
+.rp-error {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--down);
+  white-space: normal;
 }
 
 #replay-btn.active {
@@ -5342,6 +5444,26 @@ body.resizing-sidebar {
   .legend.open .lg-row {
     height: 44px;
     background: color-mix(in srgb, var(--bg) 92%, transparent);
+  }
+  .replay-bar:has(.rp-trade:not([hidden])) {
+    gap: 2px 4px;
+    padding: 2px 8px;
+  }
+  .rp-controls {
+    flex: 1;
+    min-width: 0;
+  }
+  .rp-time {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .rp-trade {
+    gap: 4px 8px;
+    padding-top: 4px;
+  }
+  .rp-trade input,
+  .rp-trade [data-for='qty'] input {
+    width: 64px;
   }
   .pane:has(.legend.open) .strategy-strip {
     display: none;

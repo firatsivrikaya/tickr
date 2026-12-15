@@ -19,7 +19,6 @@ What TradingView's plans up to Ultimate include and tickr doesn't, from its plan
 
 | Feature | Source or approach |
 |---|---|
-| Trading in bar replay | Practice orders filled by the replayed bars |
 | Watchlist import and export, columns, sorting | A text file of symbols |
 | Screener: export, chart view, script rules | Pine Screener's equivalent runs a script over a list |
 | Earnings and dividend calendar | Dividends from Alpaca; earnings dates only where an official source has them |

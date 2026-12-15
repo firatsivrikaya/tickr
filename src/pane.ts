@@ -106,7 +106,7 @@ export class Pane {
     this.loadFailed,
   );
   private readonly replay = lazy(async () => {
-    const { Replay } = await import('./ui/replay');
+    const [{ Replay }, { ReplayTrading }] = await Promise.all([import('./ui/replay'), import('./ui/replayTrading')]);
     const bar = this.root.querySelector<HTMLElement>('.replay-bar')!;
     const host = {
       snapshot: () => this.chart.candlesSnapshot(),
@@ -125,7 +125,7 @@ export class Pane {
       },
       describe: (time: number) => this.describeTime(time),
     };
-    return new Replay(bar, host);
+    return new Replay(bar, host, new ReplayTrading(bar, this.chart, this.host.toast));
   }, this.loadFailed);
   status: PaneStatus = 'connecting';
   sessions: TradingSession[] | null = null;
@@ -219,7 +219,7 @@ export class Pane {
         host.persist();
       },
       onAlertMove: (id, price) => host.onAlertMove(id, price),
-      onTradeMove: (id, price) => host.onTradeMove(id, price),
+      onTradeMove: (id, price) => (this.replaying ? this.replay.current?.trading.move(id, price) : host.onTradeMove(id, price)),
       onAlertBell: (drawingId) => host.onAlertBell(drawingId),
       onAlertOpen: (id) => host.onAlertOpen(id),
       onAlertDelete: (id) => host.onAlertDelete(id),

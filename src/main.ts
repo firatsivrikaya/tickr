@@ -2044,7 +2044,7 @@ function tradeLines(symbol: string): TradeLine[] {
 }
 
 function syncTradeLines() {
-  for (const p of grid.panes) {
+  for (const p of grid.panes.filter((x) => !x.replaying)) {
     p.chart.setTradeLines(tradeLines(p.symbol));
     p.chart.setTradeMarks(settings.tradeMarks ? tradeMarks(trades, p.symbol, shares(trades)) : []);
   }

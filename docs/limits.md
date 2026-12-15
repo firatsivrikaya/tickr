@@ -78,6 +78,7 @@ than fail. They're the reason some things load in the background:
 - **Deep backtests:** up to 2,000,000 bars, loaded as background work, so one waits whenever the source's request budget for
   that is spent. A year of US bars costs about 26 Alpaca calls on 15m to 1h, which come two weeks at a time, and a call for each
   5,000 bars on 1m and 5m. A strategy whose source is another indicator's line runs on the chart's bars only.
+- **Replay trading:** one practice account of 100,000 for each replay, gone when it ends.
 - **Alerts:** no limit on how many. The log keeps the last 100 firings, and a notification shows each firing still in it. After downtime, indicator and watchlist alerts check the bars they missed and fire once, for the newest hit: watchlist alerts look back up to 200 bars, indicator alerts over the 1,000 they load. Price alerts compare the last price saved with the first one after. Notifications with the browser closed need
   the server running and a secure (HTTPS) address; on an iPhone, tickr must also be added to the Home Screen, as iOS
   only allows web push for installed apps.
