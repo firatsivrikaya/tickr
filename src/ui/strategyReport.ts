@@ -2,8 +2,10 @@ import { deepBacktest, type DeepProgress, type DeepSource } from '../deepBacktes
 import { download } from '../export';
 import type { StrategyReport, StrategyTrade } from '../indicators/registry';
 import { DatePicker, isoDate } from './datePicker';
+import { workbook } from '../xlsx';
 import { escapeHtml } from './html';
 import { distribution, drawdowns, monthlyReturns, outline, riskRatios, sideStats, type Bin, type MonthReturn, type SideStats } from './strategyStats';
+import { reportSheets } from './strategySheets';
 import { money, pct, signed, summary, tone } from './strategySummary';
 
 export interface ReportFormat {
@@ -85,6 +87,7 @@ export class StrategyReportDialog {
       }
     });
     dialog.querySelector('[data-act=close]')!.addEventListener('click', () => dialog.close());
+    dialog.querySelector('[data-act=xlsx]')!.addEventListener('click', () => void this.downloadXlsx());
     dialog.querySelector('[data-act=csv]')!.addEventListener('click', () => this.downloadCsv());
     dialog.addEventListener('click', (e) => {
       if (e.target === dialog) {
@@ -465,6 +468,14 @@ export class StrategyReportDialog {
   private fileName() {
     const range = this.deep ? `-${this.deep.from}-${this.deep.to}` : '';
     return this.name.replace(/[^\w-]+/g, '_') + range;
+  }
+
+  private async downloadXlsx() {
+    const r = this.shown;
+    if (r) {
+      const file = `${this.fileName()}-report.xlsx`;
+      download(file, await workbook(reportSheets(this.name, r, this.months(r))));
+    }
   }
 
   private downloadCsv() {
