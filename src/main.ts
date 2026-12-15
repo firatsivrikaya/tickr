@@ -285,7 +285,9 @@ const host: PaneHost = {
       }
     }
   },
+  onShown: syncOptions,
   onReplayChange: (pane) => {
+    syncOptions(pane);
     if (pane === active()) {
       press($('#replay-btn'), pane.replay.active);
     }
@@ -1714,6 +1716,14 @@ const openSeasonals = (pane: Pane) => {
   void seasonals.use((d) => d.open(pane.symbol, indexInfo(pane.symbol)?.alias ?? parseSymbol(pane.symbol).ticker));
 };
 
+const options = lazy(async () => new (await import('./ui/options')).Options(() => grid.panes, persist), loadFailed);
+const openOptions = (pane: Pane) => void options.use((o) => o.open(pane));
+function syncOptions(pane: Pane) {
+  if (pane.settings.options) {
+    void options.use((o) => o.sync(pane));
+  }
+}
+
 const watchlist = new Watchlist($('#watchlist'), feed, {
   lists: settings.watchlists,
   activeId: settings.activeWatchlist,
@@ -2267,6 +2277,7 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
     general.push(settingItem('Liquidations', 'liquidations', (p, on) => p.setLiquidationsShown(on)));
   }
   if (parseSymbol(pane.symbol).market === 'us') {
+    general.push({ label: 'Options…', action: () => openOptions(pane) });
     general.push(settingItem('Earnings, dividends and splits', 'events', (p, on) => p.setEventsShown(on)));
   }
   general.push(fontItem());
@@ -2375,6 +2386,9 @@ function paletteCommands(query: string): Command[] {
   add('Chart', 'Indicators…', () => openIndicators(), '/');
   add('Chart', 'Compare symbol…', () => search.open((id) => pane.addComparison(id)));
   add('Chart', 'Seasonals', () => openSeasonals(pane), undefined, 'yearly seasonality');
+  if (parseSymbol(pane.symbol).market === 'us') {
+    add('Chart', 'Options…', () => openOptions(pane), undefined, 'chain expected move');
+  }
   add('Chart', pane.replay.active ? 'Stop bar replay' : 'Bar replay', () => pane.toggleReplay());
   add('Chart', 'Reset chart view', () => pane.chart.resetView(), 'Alt+R');
   add('Chart', 'Go to date…', () => void goToDate(), 'Alt+G');

@@ -85,6 +85,7 @@ import { heikinAshi } from './transforms';
 import { darkTheme, textOn, type Theme } from './theme';
 import { drawLiquidations, type Liquidations } from './liquidations';
 import { drawBookHeat, type BookHeat } from './bookHeat';
+import type { ChartLayer } from './layer';
 import { mergeIntrabar } from '../indicators/intrabars';
 import { FONT, FONT_BOLD, FONT_FAMILY, FONT_SMALL } from './fonts';
 import { eachExtendedRun } from './extendedRuns';
@@ -126,7 +127,7 @@ function loadDrawingRender() {
   return drawingRenderLoad;
 }
 
-const BUILT = new Set<ChartType>(['renko', 'linebreak', 'range', 'kagi', 'pnf']);
+export const BUILT = new Set<ChartType>(['renko', 'linebreak', 'range', 'kagi', 'pnf']);
 export const BOXED = new Set<ChartType>(['renko', 'range', 'kagi', 'pnf']);
 const CLOSE_LINES = new Set<ChartType>(['line', 'linemarkers', 'stepline', 'area', 'baseline']);
 const CLOSE_ONLY = new Set<ChartType>([...CLOSE_LINES, 'columns']);
@@ -333,6 +334,7 @@ export class Chart {
   private footprint: Footprint | null = null;
   private liquidations: Liquidations | null = null;
   private bookHeat: BookHeat | null = null;
+  private layer: ChartLayer | null = null;
   private readonly intrabars = new Map<string, Candle[]>();
   private readonly readIntrabars = (tf: string) => this.intrabars.get(tf) ?? null;
   private funding: Funding | null = null;
@@ -1116,6 +1118,16 @@ export class Chart {
 
   setBookHeat(heat: BookHeat | null) {
     this.bookHeat = heat;
+    this.invalidate();
+  }
+
+  // `ahead` is how many bars of room it wants past the last, which a chart at its end scrolls to when `follow` is set.
+  setLayer(layer: ChartLayer | null, ahead = 0, follow = false) {
+    this.layer = layer;
+    this.time.ahead = ahead;
+    if (follow && this.time.rightIndex >= this.candles.length - 1) {
+      this.time.scrollToEnd(this.candles.length);
+    }
     this.invalidate();
   }
 
@@ -2068,6 +2080,7 @@ export class Chart {
           }
         }
       }
+      [lo, hi] = this.layer?.extend(lo, hi, this.indexToTime(this.time.rightIndex)) ?? [lo, hi];
       for (const o of this.overlays) {
         if (o.runner.def.autoscale === false || o.scale || o.inst.hidden) {
           continue;
@@ -2170,6 +2183,7 @@ export class Chart {
       if (this.showVolume && !this.footprintShown()) {
         this.drawVolume(from, to);
       }
+      this.layer?.draw(this.drawingView());
       this.drawPriceSeries(from, to);
       this.drawComparisons(from, to);
       for (const o of this.overlays) {
@@ -3174,6 +3188,12 @@ export class Chart {
       const y = this.main.y(l.price);
       if (visible(y)) {
         tags.push({ text: this.mainLabel(l.price), y, bg: this.tradeColor(l) });
+      }
+    }
+    for (const t of this.layer?.tags() ?? []) {
+      const y = this.main.y(t.price);
+      if (visible(y)) {
+        tags.push({ text: this.mainLabel(t.price), y, bg: t.color });
       }
     }
     const last = this.lastCandle();

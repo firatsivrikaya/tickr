@@ -103,6 +103,16 @@ The sidebar's **Info** tab shows what the chart's symbol is, how its price has m
 
 Stock charts mark **E** for each earnings release (from the SEC filing, with that quarter's EPS, revenue and net income on hover), **D** for each dividend's ex-date and **S** for splits (both from Alpaca); turn them off under "Earnings, dividends and splits" in the chart menu. The Info tab's **News** view lists the latest stories about the chart's stock or crypto pair, from Benzinga through Alpaca's free news feed.
 
+## Options
+
+**Options…** in a US stock's chart menu (or the command palette) opens three views, from Alpaca's free indicative feed: quotes derived from the exchanges' real ones, and trades 15 minutes late.
+
+- **Chain:** one expiration at a time, calls left and puts right of the strikes, with bid, ask, last trade, volume, open interest, implied volatility and the greeks. The line marks the stock's price, and contracts in the money are shaded. It refreshes every minute while open.
+- **Expected move:** how far options price the stock to go by each expiration, as price × implied volatility × √(days ÷ 365), for one, two or three standard deviations. **Draw on the chart** adds it as a cone from the latest price, with both ends on the price axis.
+- **By strike:** volume or open interest at each strike, added up over the expirations within the time you pick. **Draw on the chart** puts it beside the price axis, calls in blue and puts in red.
+
+What is drawn is kept with each chart and follows it to another stock. The cone stays off charts built from price movement, such as Renko, whose bars have no even time axis, and both are hidden during bar replay.
+
 ## Back up
 
 With tickr's server running, settings, watchlists, layouts, drawings, templates and scripts are the same on every device and browser that opens it: changes go to the server within seconds, and other devices pick them up on their next visit, or straight away when they're in the background (one in use asks before reloading). A new device takes the setup that's already there. To decide yourself when a device's changes go to the others, untick **Auto-save** in the layout menu; **Save** there or `Ctrl+S` sends them, and a dot on the layout button shows changes not saved yet. The choice is per device.

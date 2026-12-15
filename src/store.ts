@@ -7,6 +7,7 @@ import { parseSymbol, qualify } from './data/symbols';
 import { isInterval, type Interval } from './data/intervals';
 import { isLayout, paneCount, type Layout } from './layouts';
 import type { Alert, AlertEvent } from './alerts';
+import type { OptionsOverlay } from './chart/optionsLayer';
 import type { IndicatorInstance } from './indicators/registry';
 import { drawingsKey, KEYS } from './keys';
 import { read, write } from './storage';
@@ -39,6 +40,7 @@ export interface PaneSettings {
   showExtendedHours: boolean;
   legendCollapsed: boolean;
   renkoBox: number | null;
+  options?: Partial<OptionsOverlay>;
 }
 
 export type { Layout };
@@ -161,6 +163,7 @@ export function paneSettings(from: Partial<PaneSettings> = {}): PaneSettings {
     showExtendedHours: from.showExtendedHours === true,
     legendCollapsed: from.legendCollapsed === true,
     renkoBox: typeof from.renkoBox === 'number' && from.renkoBox > 0 ? from.renkoBox : null,
+    options: from.options,
   };
 }
 

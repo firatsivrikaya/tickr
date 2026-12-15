@@ -326,6 +326,7 @@ Pan with candles costs about 0.7 ms of script time per step. TPO adds about 0.1â
 | `drawingRender.ts`, `shapes.ts` | Rendering and hit-testing of every drawing tool; `shapes.ts` is the point-list engine most tools share |
 | `priceBars.ts`, `renko.ts`, `tpo.ts`, `footprint.ts` | Chart types built from price movement or order flow: Renko, Kagi, point & figure, line break, range, TPO, footprint |
 | `legend.ts`, `format.ts`, `theme.ts`, `fonts.ts`, `timeZone.ts` | Legend, number and time formatting, light and dark themes, axis time zones |
+| `layer.ts`, `optionsLayer.ts` | What a feature loaded on demand draws on the price pane (`ChartLayer`): prices to fit on the scale, room past the last bar, tags on the axis. Options' expected move and strikes are the one so far |
 | `bookHeat.ts`, `liquidations.ts`, `avwap.ts`, `compare.ts` | Order-book heatmap, liquidation bubbles, anchored VWAP, comparison overlays |
 
 **Chart types.**
@@ -504,6 +505,7 @@ development, the same API runs inside Vite as a plugin (`vite.config.ts`), on it
 | Route | Module | Purpose |
 |---|---|---|
 | `/api/us/*` (bars, stream, search, screener, news, actions, splits, calendar, status, usage, keys) | `api.ts`, `alpaca.ts`, `hub.ts`, `barFeeds.ts`, `keysApi.ts` | Alpaca proxy with paging, caching and request sharing. `bars/many` answers many symbols' daily bars, or a recent stretch of 5-minute or hourly ones, in one request, split into groups that each fit one Alpaca page and are fetched in parallel; with `background=1` it declines (204) when Alpaca's budget is in use. The hub streams up to the plan's limit and polls the rest. `usage` lists the calls made to Alpaca in the last minute and ten by endpoint, with how many it refused |
+| `/api/us/options/chain`, `/api/us/options/outlook` | `options.ts` (`AlpacaClient.options`), `blackScholes.ts` | A stock's option chain, one expiration at a time, and its outlook: the at-the-money volatility of each expiration within a horizon, and volume and open interest for the 20 strikes either side of the price, all from one filtered request. `src/ui/options.ts` shows both (`optionsTables.ts` builds the tables) and `optionsOverlay.ts` draws the outlook on charts whose pane settings ask for it |
 | `/api/trades` | `trades.ts` | The trade store: changes as trades set and ids removed, with a version and store id |
 | `/api/crypto/stock-tokens` | `cryptoTokens.ts` | Which Binance coins are tokenised stocks, for the heatmap |
 | `/api/index/*` | `indices.ts`, `perpHistory.ts` | Hyperliquid history paced to its rate limit (1,200 weight a minute); FRED, Cboe and ECB series cached and served stale when the source is down |

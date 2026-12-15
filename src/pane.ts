@@ -77,6 +77,7 @@ export interface PaneHost {
   onStatus(pane: Pane): void;
   onTitle(pane: Pane, candle: Candle): void;
   onLoaded(pane: Pane): void;
+  onShown(pane: Pane): void;
   onContextMenu(pane: Pane, info: ChartContextInfo): void;
   onIndicatorAction(pane: Pane, uid: string, action: LegendAction, x: number, y: number): void;
   onToolChange(pane: Pane, tool: Tool): void;
@@ -758,6 +759,7 @@ export class Pane {
     this.chart.setData(candles, this.context());
     this.shown = this.request();
     this.host.onTitle(this, candles[candles.length - 1]);
+    this.host.onShown(this);
     this.renderStrategy(true);
     this.watchFootprint();
     this.watchLiquidations();

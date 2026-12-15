@@ -15,6 +15,7 @@ import { newYorkDay, newYorkOffset, newYorkTime } from '../src/data/sessions.ts'
 import type { StockConfig } from './config.ts';
 import { PromiseCache } from './cache.ts';
 import { HttpError } from './http.ts';
+import { OptionsDesk } from './options.ts';
 
 const MINUTE = 60_000;
 const USAGE_WINDOW = 10 * MINUTE;
@@ -317,6 +318,7 @@ export class AlpacaClient {
   private readonly actionsCache = new PromiseCache<WireActions>(BAR_CACHE_SIZE);
   private readonly listingCache = new PromiseCache<number>(BAR_CACHE_SIZE);
   private readonly delayedCache = new PromiseCache<Record<string, RawSnapshot> | null>(BAR_CACHE_SIZE);
+  readonly options: OptionsDesk;
   private inFlight = 0;
   private readonly waiting: (() => void)[] = [];
   private readonly waitingBackground: (() => void)[] = [];
@@ -326,6 +328,12 @@ export class AlpacaClient {
   constructor(config: StockConfig, sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))) {
     this.config = config;
     this.sleep = sleep;
+    this.options = new OptionsDesk(config, (url, background) => this.get(url, background));
+  }
+
+  // Whether background work should wait, leaving what is left of the minute's calls to charts being opened.
+  get busy() {
+    return this.waiting.length > 0 || this.callsLastMinute() >= BACKGROUND_BUDGET;
   }
 
   private async get<T>(url: string, background = false, signal?: AbortSignal): Promise<T> {
@@ -385,7 +393,7 @@ export class AlpacaClient {
   private async request<T>(url: string, background = false): Promise<T> {
     const u = new URL(url);
     const timeframe = u.searchParams.get('timeframe');
-    const what = `${u.pathname}${timeframe ? ` ${timeframe}` : ''}`;
+    const what = `${u.pathname.replace(/(\/options\/snapshots)\/.*/, '$1')}${timeframe ? ` ${timeframe}` : ''}`;
     let res: Response;
     for (let attempt = 0; ; attempt++) {
       const call = { at: Date.now(), what, background, refused: false };
@@ -507,7 +515,7 @@ export class AlpacaClient {
     if (cached) {
       return cached;
     }
-    if (this.waiting.length > 0 || this.callsLastMinute() >= BACKGROUND_BUDGET) {
+    if (this.busy) {
       return null;
     }
     return this.bars(ticker, interval, end, limit, true, signal, overnight);
@@ -517,7 +525,7 @@ export class AlpacaClient {
     if (!Object.hasOwn(BATCHED, interval)) {
       throw new HttpError(400, `Unsupported interval ${interval}`);
     }
-    if (this.waiting.length > 0 || this.callsLastMinute() >= BACKGROUND_BUDGET) {
+    if (this.busy) {
       return null;
     }
     return this.loadBarsMany(tickers, interval, limit, true);

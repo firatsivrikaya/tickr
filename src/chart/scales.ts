@@ -8,6 +8,8 @@ export class TimeScale {
   readonly minSpacing = 0.5;
   maxSpacing = 80;
   readonly rightMargin = 10;
+  // Bars of room wanted past the last, for what is drawn there.
+  ahead = 0;
 
   x(i: number) {
     return this.width - (this.rightIndex - i) * this.barSpacing;
@@ -29,7 +31,7 @@ export class TimeScale {
 
   scrollToEnd(barCount: number) {
     const room = this.width > 0 ? Math.min(this.rightMargin, (this.width * 0.1) / this.barSpacing) : this.rightMargin;
-    this.rightIndex = barCount - 1 + room;
+    this.rightIndex = barCount - 1 + Math.max(room, Math.min(this.ahead, (this.width * 0.35) / this.barSpacing));
   }
 
   constrain(barCount: number) {

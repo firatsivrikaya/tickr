@@ -19,7 +19,6 @@ What TradingView's plans up to Ultimate include and tickr doesn't, from its plan
 
 | Feature | Source or approach |
 |---|---|
-| Options: chain, expected move, volume profile | Alpaca's free indicative feed |
 | Yield curves | The US Treasury's daily par yield CSV |
 | Bar magnifier and deep backtesting | Intrabar fills; a strategy run over a chosen date range |
 | Strategy report as XLSX | Beside the CSV |

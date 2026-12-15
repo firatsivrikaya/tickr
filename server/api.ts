@@ -81,6 +81,25 @@ export function createStocksApi(config: StockConfig | null, client: AlpacaClient
         }
         return sendJson(res, 200, await client.actions(ticker));
       }
+      if (route === 'options/chain' || route === 'options/outlook') {
+        const [ticker] = tickers(url, 'symbol');
+        if (!ticker) {
+          throw new HttpError(400, 'Invalid symbol');
+        }
+        const background = url.searchParams.get('background') === '1';
+        if (background && client.busy) {
+          res.writeHead(204).end();
+          return true;
+        }
+        if (route === 'options/chain') {
+          return sendJson(res, 200, await client.options.chain(ticker, url.searchParams.get('expiry'), background));
+        }
+        const price = Number(url.searchParams.get('price'));
+        if (!(price > 0)) {
+          throw new HttpError(400, 'Invalid price');
+        }
+        return sendJson(res, 200, await client.options.outlook(ticker, Number(url.searchParams.get('horizon')), price, background));
+      }
       if (route === 'calendar') {
         const year = Number(url.searchParams.get('year'));
         if (!Number.isInteger(year) || year < 2000 || year > 2100) {
