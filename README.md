@@ -169,6 +169,30 @@ Fired alerts can also go to Telegram, Discord, ntfy or any webhook: open the Ale
 
 On a static deploy without the server, alerts still work while a tickr tab is open.
 
+## AI clients
+
+An AI client on the same Linux or Mac computer can read tickr through the [Model Context Protocol](https://modelcontextprotocol.io): your watchlists, the charts in your saved layouts, your alerts and their latest firings, and the candles of any symbol with the values of tickr's indicators and your own scripts. It can only read. Nothing can be created, changed, deleted or traded through it, and your portfolio, its alert, the paper account, API keys and notification settings aren't there.
+
+tickr must be running (`npm start` or `npm run serve`). Have the client start this command, with the path of your copy of tickr:
+
+```sh
+node /path/to/tickr/server/mcp.ts
+```
+
+In Claude Code, for example:
+
+```sh
+claude mcp add tickr -- node /path/to/tickr/server/mcp.ts
+```
+
+Clients set up with a JSON file usually take this:
+
+```json
+{ "mcpServers": { "tickr": { "command": "node", "args": ["/path/to/tickr/server/mcp.ts"] } } }
+```
+
+If tickr runs with its own `TICKR_HOME` or `TICKR_DATA_DIR`, give the command the same. Only your own user on this computer can connect: no web page and no other device can, even where you share tickr through Tailscale. Whatever the client reads goes to the AI service it uses. Bundled community scripts have no values here yet, and neither does a chart that isn't in a saved layout, which only the browser knows. `npm run dev` and the downloads for friends don't offer this.
+
 ## Production
 
 ```sh

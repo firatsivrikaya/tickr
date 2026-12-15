@@ -180,6 +180,12 @@ tickr is a **single-user, single-tenant** app. The API has **no authentication**
   the owner's tailnet only (`tailscale serve status`: "tailnet only"). The tailnet's membership is then the access
   control, so the Tailscale account and its devices are what to protect; `tailscale funnel` would make tickr public.
   Requests through it carry the `….ts.net` Host, so key and webhook changes stay limited to the machine itself.
+- **AI clients** (`mcpProtocol.ts`, `mcpTools.ts`) connect through a Unix socket, `data/mcp.sock` (mode 600), never
+  HTTP. An HTTP endpoint would be a localhost port that web pages can aim at and that `tailscale serve` passes on to
+  the tailnet as if it were local; a socket file can be opened only by this user's programs. `server/mcp.ts`, which the
+  client starts, joins the client's stdio to it. The tools only read, and leave out trades, the portfolio alert, the
+  paper account, keys, channels and push subscriptions. Windows isn't served: Node has only named pipes there, which
+  other users can open.
 - **Server-side request targets** are local-only: changing Alpaca keys (`/api/us/keys`) and adding or removing webhook
   channels need a loopback socket, a `localhost` `Host` header and a local or absent `Origin` (`isLocalRequest` in
   `keysApi.ts`). That blocks a remote caller from turning the server into an SSRF relay, and blocks DNS rebinding and
@@ -560,6 +566,11 @@ development, the same API runs inside Vite as a plugin (`vite.config.ts`), on it
 | `/api/fundamentals/earnings` | `fundamentals.ts` | The last hundred days' earnings releases of up to 100 stocks, for the earnings and dividend calendar (`src/data/stockCalendar.ts`) |
 | `/api/fundamentals/summary` | `fundamentals.ts` | Shares, EPS and dividends of up to 100 stocks, for the watchlist's columns |
 | `/api/funds` | `funds.ts` | A fund's holdings from its latest N-PORT report, and a P/E from every company's last four quarters of EPS (SEC's frames, one request a quarter for all companies), matched by name |
+
+**MCP.** `McpServer` speaks revision 2026-07-28, where every request names its version, and 2025-11-25 and 2025-06-18,
+which open with `initialize`. `get_bars` loads bars through the same `serverBarFeed` the alerts use and runs indicators
+with the chart's `StudyRunner` over 1,000 bars. Watchlists, saved layouts and user scripts come from the synced
+settings. Only `server/index.ts` opens the socket, so the dev server doesn't.
 
 **State.**
 - **On disk:** JSON files under `TICKR_DATA_DIR` (default `data/`, git-ignored): `alerts.json`, `alert-log.json`,

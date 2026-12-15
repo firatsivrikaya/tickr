@@ -1,4 +1,4 @@
-import { TRADES_KEY } from '../shared/trades';
+import { TRADES_KEY } from '../shared/trades.ts';
 
 export type Scope =
   | 'synced' // every device, through the server; in backups; merged across tabs

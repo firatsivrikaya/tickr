@@ -32,7 +32,7 @@ export class AlpacaBars implements DataFeed {
   }
 
   async fetchCandles(symbol: string, interval: Interval, opts: CandleRequest = {}): Promise<Candle[]> {
-    const bars = await this.client.bars(tickerOf(symbol), interval, opts.endTime, opts.limit ?? 1000, false, undefined, !opts.regularHours);
+    const bars = await this.client.bars(tickerOf(symbol), interval, opts.endTime, opts.limit ?? 1000, !!opts.background, undefined, !opts.regularHours);
     return bars.map((b) => ({ time: b.t, open: b.o, high: b.h, low: b.l, close: b.c, volume: b.v }));
   }
 

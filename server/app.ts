@@ -32,6 +32,8 @@ import { PerpHistory } from './perpHistory.ts';
 import { createListAlertsApi, ListAlertService } from './listAlerts.ts';
 import { createCryptoApi } from './cryptoTokens.ts';
 import { createSettingsApi, SettingsStore } from './settings.ts';
+import { MCP_INSTRUCTIONS, mcpTools } from './mcpTools.ts';
+import { McpServer } from './mcpProtocol.ts';
 import { createTradesApi, TradeStore } from './trades.ts';
 import { createYieldsApi, TreasuryCurves } from './treasury.ts';
 import { createHealthApi } from './health.ts';
@@ -45,6 +47,7 @@ export interface AppOptions {
   publicUrl?: string;
   // SEC EDGAR asks every client to send an email it can reach the operator at.
   secContact?: string;
+  version?: string;
 }
 
 function stocksFor(config: StockConfig | null) {
@@ -86,6 +89,8 @@ export function createApp(options: AppOptions) {
   const notifiers = new Notifiers(options.dataDir, options.publicUrl);
   const initialUs = usPrices(stocks.hub);
   const fundamentals = new FundamentalsService(options.secContact);
+  const filings = async (symbol: string) =>
+    parseSymbol(symbol).market === 'us' ? filingPoints((await fundamentals.get(symbol))?.known ?? []) : [];
   const alerts = new AlertService({
     dataDir: options.dataDir,
     sources: {
@@ -96,7 +101,7 @@ export function createApp(options: AppOptions) {
     notify: (event) => Promise.all([push.notify(), notifiers.notify(event)]),
     sessions: sessionsFrom(stocks.client),
     bars: serverBarFeed(stocks, indexStream, rates, perps, crypto),
-    filings: async (symbol) => (parseSymbol(symbol).market === 'us' ? filingPoints((await fundamentals.get(symbol))?.known ?? []) : []),
+    filings,
   });
   let bars = serverBarFeed(stocks, indexStream, rates, perps, crypto);
   const listAlerts = new ListAlertService(options.dataDir, () => bars, (event) => alerts.record(event));
@@ -144,6 +149,17 @@ export function createApp(options: AppOptions) {
       bars = serverBarFeed(stocks, indexStream, rates, perps, crypto);
       alerts.setBars(bars);
     },
+  );
+  const mcp = new McpServer(
+    options.version ?? 'unknown',
+    MCP_INSTRUCTIONS,
+    mcpTools({
+      settings: () => settings.current,
+      alerts: () => alerts.snapshot(),
+      listAlerts: () => listAlerts.list(),
+      bars: () => bars,
+      filings,
+    }),
   );
   const alertsApi = createAlertsApi(alerts, push);
   const listAlertsApi = createListAlertsApi(listAlerts);
@@ -224,6 +240,7 @@ export function createApp(options: AppOptions) {
     alertsApi(req, res);
   return {
     handle,
+    mcp,
     close: () => {
       alerts.close();
       listAlerts.close();

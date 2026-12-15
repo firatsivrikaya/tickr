@@ -6,6 +6,7 @@ import { gzip } from 'node:zlib';
 import { createApp } from './app.ts';
 import { appOptions, loadEnvFiles } from './config.ts';
 import { flushAll } from './jsonFile.ts';
+import { listenForMcp, socketPath } from './mcpProtocol.ts';
 
 const compress = promisify(gzip);
 const ALREADY_COMPRESSED = /^(image\/png|image\/x-icon|font\/woff2)/;
@@ -29,7 +30,10 @@ const home = process.env.TICKR_HOME || resolve(import.meta.dirname, '..');
 loadEnvFiles(home);
 const options = appOptions(process.env, home);
 const config = options.stocks;
-const app = createApp(options);
+const versionIn = (file: string) =>
+  readFile(join(import.meta.dirname, '..', file), 'utf8').then((text) => (JSON.parse(text) as { version?: string }).version, () => undefined);
+const app = createApp({ ...options, version: (await versionIn('release.json')) ?? (await versionIn('package.json')) });
+const closeMcp = await listenForMcp(app.mcp, socketPath(options.dataDir));
 const api = app.handle;
 const port = Number(process.env.PORT) || 8787;
 const host = process.env.HOST || '127.0.0.1';
@@ -121,6 +125,7 @@ const stop = async (signal: NodeJS.Signals) => {
   stopping = true;
   server.close();
   app.close();
+  closeMcp();
   setTimeout(() => process.exit(1), 5000).unref();
   await flushAll();
   process.exit(0);

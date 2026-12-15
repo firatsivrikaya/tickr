@@ -88,6 +88,7 @@ than fail. They're the reason some things load in the background:
 - **Renko and range bars:** a fixed box that would build more than 50,000 bars is passed over for the automatic one, since every box a price moves through is a bar and that many wouldn't fit in memory on a phone.
 - **Screen:** up to 16 charts in a layout, and 50 tiles on the heatmap, which is as many as stay readable.
 - **Formulas:** up to 6 symbols, each a live feed to keep open.
+- **AI clients (MCP):** 60 tool calls a minute across all clients, 500 bars and 10 indicators a call. Their bars come from the server's caches, and a miss is background work for Alpaca, so charts go first.
 - **Paper trading:** keeps the last 500 fills and up to 500 open orders, since every order is checked on every tick.
 - **Settings sync:** a setting changed on two devices at once merges field by field, indicators by their id, so
   both changes are kept. Only when both changed the very same field (one line's colour to two different colours) does

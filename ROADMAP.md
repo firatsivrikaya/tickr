@@ -20,7 +20,6 @@ What TradingView's plans up to Ultimate include and tickr doesn't, from its plan
 | Feature | Source or approach |
 |---|---|
 | Several portfolios | Trades grouped by portfolio |
-| MCP server | Reads charts, watchlists and alerts for an AI client on the same machine |
 
 Left out: community and contests, broker accounts, AI credits, and the bond screener, which has no free official source.
 
