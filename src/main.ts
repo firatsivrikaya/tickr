@@ -1742,9 +1742,10 @@ const watchlist = new Watchlist($('#watchlist'), feed, {
   },
   alertOnList: (list) => void alerts.editList(list.id),
   prefetch: (symbol) => active().prefetch(symbol),
-  fundamentals: settings.watchlistFundamentals,
-  onFundamentals: (on) => {
-    settings.watchlistFundamentals = on;
+  loadFailed,
+  columns: settings.watchlistColumns,
+  onColumns: (columns) => {
+    settings.watchlistColumns = columns;
     persist();
   },
   pickSymbol: (onPick) => search.open(onPick),

@@ -48,6 +48,7 @@ interface MiniTickerEvent {
   s: string;
   c: string;
   o: string;
+  v: string;
 }
 
 type Stream = <T>(name: string, onMessage: (data: T) => void, onState?: (s: ConnectionState) => void) => () => void;
@@ -148,11 +149,12 @@ const metered = (venue: Venue, weight: number, background: boolean) => async (ur
   return res;
 };
 
-const ticker = (id: string, price: number, open: number): Ticker => ({
+const ticker = (id: string, price: number, open: number, volume: number): Ticker => ({
   symbol: id,
   price,
   change: price - open,
   changePct: open ? ((price - open) / open) * 100 : 0,
+  volume,
 });
 
 interface FuturesContract {
@@ -248,15 +250,15 @@ export class BinanceFeed implements DataFeed, MarketExtras {
     }
     // Futures' 24-hour ticker takes one symbol per request (or all at forty times the weight).
     for (const pair of futures) {
-      void getJson<{ lastPrice: string; openPrice: string }>(`${FUTURES.rest}/ticker/24hr?symbol=${pair}`).then(
-        (t) => emit([ticker(symbolId(CRYPTO_EXCHANGE, perpetualTicker(pair)), +t.lastPrice, +t.openPrice)]),
+      void getJson<{ lastPrice: string; openPrice: string; volume: string }>(`${FUTURES.rest}/ticker/24hr?symbol=${pair}`).then(
+        (t) => emit([ticker(symbolId(CRYPTO_EXCHANGE, perpetualTicker(pair)), +t.lastPrice, +t.openPrice, +t.volume)]),
         () => {},
       );
     }
     const sockets = [...spot.map((pair) => [SPOT, pair] as const), ...futures.map((pair) => [FUTURES, pair] as const)].map(
       ([venue, pair]) =>
         venue.stream(`${pair.toLowerCase()}@miniTicker`, (msg: MiniTickerEvent) =>
-          onTick(ticker(symbolId(CRYPTO_EXCHANGE, venue.ticker(msg.s)), +msg.c, +msg.o)),
+          onTick(ticker(symbolId(CRYPTO_EXCHANGE, venue.ticker(msg.s)), +msg.c, +msg.o, +msg.v)),
         ),
     );
     return () => {
@@ -383,9 +385,9 @@ export class BinanceFeed implements DataFeed, MarketExtras {
   }
 
   private async spotSnapshot(pairs: string[]) {
-    const rows = await getJson<{ symbol: string; lastPrice: string; openPrice: string }[]>(
+    const rows = await getJson<{ symbol: string; lastPrice: string; openPrice: string; volume: string }[]>(
       `${SPOT.rest}/ticker/24hr?symbols=${encodeURIComponent(JSON.stringify(pairs))}`,
     );
-    return rows.map((r) => ticker(symbolId(CRYPTO_EXCHANGE, r.symbol), +r.lastPrice, +r.openPrice));
+    return rows.map((r) => ticker(symbolId(CRYPTO_EXCHANGE, r.symbol), +r.lastPrice, +r.openPrice, +r.volume));
   }
 }

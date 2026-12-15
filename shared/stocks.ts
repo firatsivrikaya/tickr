@@ -22,6 +22,8 @@ export interface WireQuote {
   rc?: number;
   t?: number;
   x?: 'pre' | 'post' | 'overnight';
+  // Shares traded on every exchange in the latest session, 15 minutes late on the free plan.
+  v?: number;
   // Set when the price is the full market 15 minutes late rather than IEX live.
   dl?: 1;
 }

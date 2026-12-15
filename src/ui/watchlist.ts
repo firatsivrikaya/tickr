@@ -7,11 +7,33 @@ import type { FundamentalSummary } from '../../shared/fundamentals';
 import type { DataFeed, MarketExtras, Ticker } from '../data/types';
 import { KEYS } from '../keys';
 import { read, write } from '../storage';
-import { loadFlags, saveFlags, type Flags, type WatchlistData } from '../store';
-import { copyText, showContextMenu, type MenuItem } from './contextMenu';
+import { loadFlags, saveFlags, WATCHLIST_COLUMNS, type Flags, type WatchlistColumn, type WatchlistData } from '../store';
+import type { MenuItem } from './contextMenu';
+import { lazy } from './lazy';
 import { formatUsd } from './screenerQuery';
 
-type SortKey = 'symbol' | 'price' | 'change' | 'changePct';
+export type Column = 'price' | WatchlistColumn;
+export type SortKey = 'symbol' | Column;
+export interface Sort {
+  key: SortKey;
+  dir: 1 | -1;
+}
+
+export const COLUMNS: Record<Column, [label: string, width: number, title: string]> = {
+  price: ['Last', 74, 'Last price'],
+  change: ['Chg', 56, 'Change'],
+  changePct: ['Chg%', 56, 'Change %'],
+  volume: ['Vol', 52, 'Volume today, or over 24 hours for crypto'],
+  extended: ['Ext%', 54, 'Extended hours change %'],
+  cap: ['Mkt cap', 56, 'Market cap at the last price, from SEC filings'],
+  pe: ['P/E', 42, 'Price over trailing twelve months’ earnings per share'],
+  yield: ['Div %', 44, 'Dividends of the last twelve months over the last price'],
+};
+const SIGNED = new Set<Column>(['change', 'changePct', 'extended']);
+const FUNDAMENTAL = new Set<Column>(['cap', 'pe', 'yield']);
+const SYMBOL_MIN = 48;
+const SYMBOL_WITH_EXCHANGE = 78;
+const COLUMN_GAP = 6;
 
 export const SYMBOL_DRAG_TYPE = 'application/x-tickr-symbol';
 const LIST_DRAG_TYPE = 'application/x-tickr-watchlist';
@@ -27,19 +49,16 @@ export interface WatchlistOptions {
   prompt(title: string, initial?: string): Promise<string | null>;
   undo(title: string, restore: () => void): void;
   alertOnList(list: WatchlistData): void;
-  fundamentals: boolean;
-  onFundamentals(on: boolean): void;
+  columns: string[];
+  onColumns(columns: string[]): void;
+  loadFailed(error: unknown): void;
 }
 
 interface Row {
   el: HTMLLIElement;
   price: HTMLSpanElement;
-  change: HTMLSpanElement;
-  pct: HTMLSpanElement;
+  cells: HTMLSpanElement[];
   dot: HTMLElement;
-  cap: HTMLSpanElement;
-  pe: HTMLSpanElement;
-  yld: HTMLSpanElement;
   ticker?: Ticker;
 }
 
@@ -49,12 +68,6 @@ interface Section {
   toggle: HTMLButtonElement;
   list: HTMLUListElement;
   rows: Map<string, Row>;
-}
-
-interface DropTarget {
-  listId: string;
-  el: HTMLElement;
-  before?: { symbol: string; after: boolean };
 }
 
 const EXCHANGE_CODES: Record<string, string> = { NASDAQ: 'NAS' };
@@ -83,7 +96,7 @@ export const FLAG_COLORS: [name: string, color: string][] = [
   ['Purple', '#a26bf2'],
 ];
 // The section that gathers every flagged symbol; it isn't a list of its own, so nothing is saved under it.
-const FLAGGED = 'flagged';
+export const FLAGGED = 'flagged';
 const FLAG = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 14V2.5M4 3h7.5l-1.8 3 1.8 3H4" /></svg>';
 const FLASH_UP = 'rgba(8, 153, 129, 0.28)';
 const FLASH_DOWN = 'rgba(242, 54, 69, 0.28)';
@@ -95,49 +108,70 @@ const DOTS =
 
 const SAVE_PRICES_MS = 5000;
 
+function readSort(): Sort | null {
+  const s = read<Partial<Sort>>(KEYS.watchlistSort);
+  return s?.key && (s.dir === 1 || s.dir === -1) ? { key: s.key, dir: s.dir } : null;
+}
+
+function cellText(column: Column, v: number, price: number) {
+  const sign = SIGNED.has(column) && v >= 0 ? '+' : '';
+  if (column === 'change') {
+    return sign + formatPrice(v, pricePrecision(price));
+  }
+  if (column === 'cap' || column === 'volume') {
+    return formatUsd(v).slice(column === 'cap' ? 0 : 1);
+  }
+  return column === 'pe' ? v.toFixed(1) : `${sign}${v.toFixed(2)}%`;
+}
+
 export class Watchlist {
-  private lists: WatchlistData[];
-  private activeId: string;
+  lists: WatchlistData[];
+  activeId: string;
   private readonly sections = new Map<string, Section>();
   private readonly tickers = new Map<string, Ticker>();
   private readonly saved = new Map<string, Ticker>(Object.entries(read<Record<string, Ticker>>(KEYS.watchlistPrices) ?? {}));
   private readonly pending = new Map<string, Ticker>();
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
   private current = '';
-  private sort: { key: SortKey; dir: 1 | -1 } | null = null;
-  private dragging: { symbol: string; from: string } | null = null;
-  private draggingList: string | null = null;
+  sort: Sort | null = readSort();
   private frame = 0;
   private streamed = '';
   private unsubscribe = () => {};
-  private readonly container: HTMLElement;
+  readonly container: HTMLElement;
   private readonly cols: HTMLElement;
-  private flags: Flags = loadFlags();
-  private lastFlag = 0;
+  flags: Flags = loadFlags();
+  lastFlag = 0;
   private flaggedCollapsed = false;
   private readonly root: HTMLElement;
-  private showFundamentals: boolean;
+  shown: Column[] = [];
+  private readonly tools = lazy(() => import('./watchlistTools'), (e) => this.opts.loadFailed(e));
   private readonly summaries = new Map<string, FundamentalSummary>(Object.entries(read<Record<string, FundamentalSummary>>(KEYS.watchlistFundamentals) ?? {}));
   private summariesAsked = new Set<string>();
 
   constructor(
     root: HTMLElement,
-    private readonly feed: DataFeed & MarketExtras,
-    private readonly opts: WatchlistOptions,
+    readonly feed: DataFeed & MarketExtras,
+    readonly opts: WatchlistOptions,
   ) {
     this.lists = opts.lists.map((l) => ({ ...l, symbols: [...l.symbols] }));
     this.activeId = opts.activeId;
     this.container = root.querySelector('.wl-sections')!;
     this.cols = root.querySelector('.wl-cols')!;
     this.root = root;
-    this.showFundamentals = opts.fundamentals;
-    root.classList.toggle('wl-fund', this.showFundamentals);
+    if (this.sort && !this.sortable.includes(this.sort.key)) {
+      this.sort = null;
+    }
+    new ResizeObserver(() => this.fit()).observe(this.container);
 
     root.querySelector('[data-act=new-list]')!.addEventListener('click', () => void this.newList());
+    root.querySelector('[data-act=lists-menu]')!.addEventListener('click', (e) => {
+      const at = (e.currentTarget as HTMLElement).getBoundingClientRect();
+      void this.tools.use((t) => t.showListsMenu(this, at));
+    });
     this.cols.addEventListener('click', (e) => {
       const key = (e.target as HTMLElement).closest<HTMLElement>('[data-sort]')?.dataset.sort as SortKey | undefined;
       if (key) {
-        this.toggleSort(key);
+        this.nextSort(key);
       }
     });
     this.container.addEventListener('click', (e) => this.onClick(e));
@@ -150,19 +184,7 @@ export class Watchlist {
     });
     this.container.addEventListener('contextmenu', (e) => this.onContextMenu(e));
     this.container.addEventListener('dragstart', (e) => this.onDragStart(e));
-    this.container.addEventListener('dragover', (e) => this.onDragOver(e));
-    this.container.addEventListener('dragleave', (e) => {
-      if (!this.container.contains(e.relatedTarget as Node | null)) {
-        this.markDrop(null);
-      }
-    });
-    this.container.addEventListener('drop', (e) => this.onDrop(e));
-    this.container.addEventListener('dragend', () => {
-      this.dragging = null;
-      this.draggingList = null;
-      this.markDrop(null);
-    });
-    this.render();
+    this.setColumns();
   }
 
   setActive(symbol: string) {
@@ -225,11 +247,11 @@ export class Watchlist {
     return symbols.length ? { id: FLAGGED, name: 'Flagged', symbols, collapsed: this.flaggedCollapsed } : undefined;
   }
 
-  private listOf(id: string | undefined) {
+  listOf(id: string | undefined) {
     return id === FLAGGED ? this.flagged() : this.lists.find((l) => l.id === id);
   }
 
-  private use(listId: string) {
+  use(listId: string) {
     if (listId === this.activeId || listId === FLAGGED) {
       return;
     }
@@ -258,7 +280,8 @@ export class Watchlist {
     } else if (act === 'add') {
       this.opts.pickSymbol((s) => this.addTo(list.id, s));
     } else if (act === 'menu') {
-      this.listMenu(list, target.closest<HTMLElement>('[data-act]')!);
+      const at = target.closest<HTMLElement>('[data-act]')!.getBoundingClientRect();
+      void this.tools.use((t) => t.showListMenu(this, list, at));
     } else if (act === 'remove' && li) {
       this.removeSymbol(list, li.dataset.symbol!);
     } else if (li) {
@@ -298,59 +321,7 @@ export class Watchlist {
       return;
     }
     e.preventDefault();
-    const symbol = li.dataset.symbol!;
-    const flagged = list.id === FLAGGED;
-    const others = this.lists.filter((l) => l.id !== list.id);
-    const transfer = (copy: boolean): MenuItem => ({
-      label: copy ? 'Copy to' : 'Move to',
-      submenu: () => [
-        ...others.map((l) => ({
-          label: l.name,
-          disabled: l.symbols.includes(symbol),
-          action: () => this.transfer(symbol, list.id, l.id, copy),
-        })),
-        ...(others.length ? ['separator' as const] : []),
-        { label: 'New list…', action: () => void this.newList(symbol, copy ? null : list) },
-      ],
-    });
-    showContextMenu(e.clientX, e.clientY, [
-      { label: 'Open chart', action: () => this.opts.onSelect(symbol) },
-      { label: 'Copy symbol', action: () => copyText(parseSymbol(symbol).ticker) },
-      this.flagMenu(symbol),
-      'separator',
-      ...(flagged ? [] : [transfer(false)]),
-      transfer(true),
-      'separator',
-      {
-        label: flagged ? 'Remove flag' : `Remove from ${list.name}`,
-        hint: 'Del',
-        danger: !flagged,
-        action: () => this.removeSymbol(list, symbol),
-      },
-    ]);
-  }
-
-  private listMenu(list: WatchlistData, anchor: HTMLElement) {
-    const r = anchor.getBoundingClientRect();
-    if (list.id === FLAGGED) {
-      showContextMenu(r.left, r.bottom + 4, [
-        { label: 'Flag a symbol…', action: () => this.opts.pickSymbol((s) => this.setFlag(s, this.lastFlag)) },
-        { label: 'Remove all flags', danger: true, action: () => this.clearFlags() },
-      ]);
-      return;
-    }
-    const at = this.lists.indexOf(list);
-    showContextMenu(r.left, r.bottom + 4, [
-      { label: 'Add symbol…', action: () => this.opts.pickSymbol((s) => this.addTo(list.id, s)) },
-      { label: 'Alert on this list…', disabled: list.symbols.length === 0, action: () => this.opts.alertOnList(list) },
-      { label: 'Rename…', action: () => void this.renameList(list) },
-      { label: 'Move up', disabled: at === 0, action: () => this.moveList(list, -1) },
-      { label: 'Move down', disabled: at === this.lists.length - 1, action: () => this.moveList(list, 1) },
-      'separator',
-      { label: 'Market cap, P/E and yield', checked: this.showFundamentals, action: () => this.setFundamentals(!this.showFundamentals) },
-      { label: 'New list…', action: () => void this.newList() },
-      { label: `Delete ${list.name}`, danger: true, disabled: this.lists.length === 1, action: () => this.deleteList(list) },
-    ]);
+    void this.tools.use((t) => t.showRowMenu(this, list, li.dataset.symbol!, e.clientX, e.clientY));
   }
 
   private onDragStart(e: DragEvent) {
@@ -359,9 +330,10 @@ export class Watchlist {
       if (head.closest<HTMLElement>('[data-list]')!.dataset.list === FLAGGED) {
         return e.preventDefault();
       }
-      this.draggingList = head.closest<HTMLElement>('[data-list]')!.dataset.list!;
-      e.dataTransfer.setData(LIST_DRAG_TYPE, this.draggingList);
+      const list = head.closest<HTMLElement>('[data-list]')!.dataset.list!;
+      e.dataTransfer.setData(LIST_DRAG_TYPE, list);
       e.dataTransfer.effectAllowed = 'move';
+      void this.tools.use((t) => t.followDrag(this, { list }));
       return;
     }
     const li = (e.target as HTMLElement).closest<HTMLElement>('li[data-symbol]');
@@ -373,135 +345,10 @@ export class Watchlist {
     e.dataTransfer.setData(SYMBOL_DRAG_TYPE, symbol);
     e.dataTransfer.setData('text/plain', parseSymbol(symbol).ticker);
     e.dataTransfer.effectAllowed = 'copyMove';
-    this.dragging = { symbol, from };
+    void this.tools.use((t) => t.followDrag(this, { symbol, from }));
   }
 
-  private onDragOver(e: DragEvent) {
-    if (this.draggingList) {
-      const target = this.listDropTarget(e);
-      this.markDrop(target && { listId: target.id, el: target.el, before: { symbol: '', after: target.after } });
-      if (target) {
-        e.preventDefault();
-      }
-      return;
-    }
-    const target = this.dropTarget(e);
-    this.markDrop(target);
-    if (!target || !e.dataTransfer) {
-      return;
-    }
-    e.preventDefault();
-    e.dataTransfer.dropEffect = this.copying(e, target) ? 'copy' : 'move';
-  }
-
-  private onDrop(e: DragEvent) {
-    if (this.draggingList) {
-      const target = this.listDropTarget(e);
-      this.markDrop(null);
-      if (!target) {
-        return;
-      }
-      e.preventDefault();
-      this.placeList(this.draggingList, target.id, target.after);
-      return;
-    }
-    const target = this.dropTarget(e);
-    this.markDrop(null);
-    if (!target || !this.dragging) {
-      return;
-    }
-    e.preventDefault();
-    this.transfer(this.dragging.symbol, this.dragging.from, target.listId, this.copying(e, target), target.before);
-  }
-
-  private listDropTarget(e: DragEvent) {
-    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-list]');
-    const id = el?.dataset.list;
-    if (!el || !id) {
-      return null;
-    }
-    const box = el.getBoundingClientRect();
-    const after = e.clientY > box.top + Math.min(box.height, 60) / 2;
-    return id === this.draggingList ? null : { id, el, after };
-  }
-
-  private placeList(id: string, targetId: string, after: boolean) {
-    const list = this.listOf(id);
-    if (!list || id === targetId) {
-      return;
-    }
-    const rest = this.lists.filter((l) => l !== list);
-    const at = rest.findIndex((l) => l.id === targetId);
-    if (at < 0) {
-      return;
-    }
-    rest.splice(at + (after ? 1 : 0), 0, list);
-    this.lists = rest;
-    this.changed();
-  }
-
-  private copying(e: DragEvent, target: DropTarget) {
-    return target.listId !== this.dragging?.from && (e.ctrlKey || e.altKey || e.metaKey);
-  }
-
-  private dropTarget(e: DragEvent): DropTarget | null {
-    if (!this.dragging) {
-      return null;
-    }
-    const el = e.target as HTMLElement;
-    const section = el.closest<HTMLElement>('[data-list]');
-    const listId = section?.dataset.list;
-    if (!section || !listId) {
-      return null;
-    }
-    const li = el.closest<HTMLElement>('li[data-symbol]');
-    if (li && !this.sort) {
-      const box = li.getBoundingClientRect();
-      return { listId, el: li, before: { symbol: li.dataset.symbol!, after: e.clientY > box.top + box.height / 2 } };
-    }
-    if (listId === this.dragging.from) {
-      return null;
-    }
-    return { listId, el: section };
-  }
-
-  private markDrop(target: DropTarget | null) {
-    for (const el of this.container.querySelectorAll('.drop-before, .drop-after, .drop-into')) {
-      el.classList.remove('drop-before', 'drop-after', 'drop-into');
-    }
-    if (!target) {
-      return;
-    }
-    target.el.classList.add(target.before ? (target.before.after ? 'drop-after' : 'drop-before') : 'drop-into');
-  }
-
-  private transfer(symbol: string, fromId: string, toId: string, copy: boolean, before?: DropTarget['before']) {
-    if (toId === FLAGGED) {
-      return this.setFlag(symbol, this.flags[symbol] ?? this.lastFlag);
-    }
-    if (fromId === FLAGGED) {
-      copy = true;
-    }
-    const from = this.listOf(fromId);
-    const to = this.listOf(toId);
-    if (!from || !to || before?.symbol === symbol) {
-      return;
-    }
-    if (fromId !== toId && !copy) {
-      from.symbols = from.symbols.filter((s) => s !== symbol);
-    }
-    const symbols = to.symbols.filter((s) => s !== symbol);
-    const at = before ? symbols.indexOf(before.symbol) + (before.after ? 1 : 0) : symbols.length;
-    symbols.splice(at < 0 ? symbols.length : at, 0, symbol);
-    to.symbols = symbols;
-    if (to.collapsed && fromId !== toId) {
-      to.collapsed = false;
-    }
-    this.use(to.id);
-    this.changed();
-  }
-
-  private addTo(listId: string, symbol: string) {
+  addTo(listId: string, symbol: string) {
     if (listId === FLAGGED) {
       return this.setFlag(symbol, this.lastFlag);
     }
@@ -514,7 +361,7 @@ export class Watchlist {
     this.changed();
   }
 
-  private removeSymbol(list: WatchlistData, symbol: string) {
+  removeSymbol(list: WatchlistData, symbol: string) {
     if (list.id === FLAGGED) {
       const color = this.flags[symbol];
       if (color === undefined) {
@@ -548,17 +395,7 @@ export class Watchlist {
     this.changed();
   }
 
-  private moveList(list: WatchlistData, dir: -1 | 1) {
-    const at = this.lists.indexOf(list);
-    const to = at + dir;
-    if (to < 0 || to >= this.lists.length) {
-      return;
-    }
-    [this.lists[at], this.lists[to]] = [this.lists[to], this.lists[at]];
-    this.changed();
-  }
-
-  private async newList(symbol?: string, from: WatchlistData | null = null) {
+  async newList(symbol?: string, from: WatchlistData | null = null) {
     const name = await this.opts.prompt(symbol ? `New watchlist with ${parseSymbol(symbol).ticker}` : 'New watchlist', '');
     if (!name) {
       return;
@@ -573,49 +410,100 @@ export class Watchlist {
     this.sections.get(list.id)?.el.scrollIntoView({ block: 'nearest' });
   }
 
-  private async renameList(list: WatchlistData) {
-    const name = await this.opts.prompt('Rename watchlist', list.name);
-    if (!name) {
-      return;
-    }
-    list.name = name;
-    this.changed();
+  private nextSort(key: SortKey) {
+    const first = key === 'symbol' ? 1 : -1;
+    this.setSort(this.sort?.key !== key ? { key, dir: first } : this.sort.dir === first ? { key, dir: first === 1 ? -1 : 1 } : null);
   }
 
-  private deleteList(list: WatchlistData) {
-    if (this.lists.length === 1) {
-      return;
-    }
-    const at = this.lists.indexOf(list);
-    this.lists = this.lists.filter((l) => l !== list);
-    if (this.activeId === list.id) {
-      this.activeId = this.lists[Math.min(at, this.lists.length - 1)].id;
-    }
-    this.changed();
-    this.opts.undo(`Deleted watchlist ${list.name}`, () => {
-      if (this.lists.includes(list)) {
-        return;
-      }
-      this.lists.splice(Math.min(at, this.lists.length), 0, list);
-      this.changed();
-    });
-  }
-
-  private toggleSort(key: SortKey) {
-    if (this.sort?.key !== key) {
-      this.sort = { key, dir: key === 'symbol' ? 1 : -1 };
-    } else if (this.sort.dir === (key === 'symbol' ? 1 : -1)) {
-      this.sort = { key, dir: key === 'symbol' ? -1 : 1 };
-    } else {
-      this.sort = null;
-    }
-    const sort = this.sort;
-    for (const b of this.cols.querySelectorAll<HTMLElement>('[data-sort]')) {
-      const on = sort && sort.key === b.dataset.sort;
-      b.dataset.dir = on ? (sort.dir === 1 ? 'asc' : 'desc') : '';
-      b.setAttribute('aria-sort', on ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none');
-    }
+  // The lists keep their own order; sorting only changes how the rows are shown.
+  setSort(sort: Sort | null) {
+    this.sort = sort;
+    write(KEYS.watchlistSort, sort);
+    this.renderHeader();
     this.reorder();
+  }
+
+  private renderHeader() {
+    this.cols.innerHTML =
+      (['symbol', ...this.shown] as SortKey[])
+        .map((key) => {
+          const [label, , title] = key === 'symbol' ? ['Symbol', 0, 'Symbol'] : COLUMNS[key];
+          const dir = this.sort?.key === key ? this.sort.dir : 0;
+          return (
+            `<button data-sort="${key}" title="${title}. Click to sort; a third click brings back your own order." ` +
+            `data-dir="${dir ? (dir > 0 ? 'asc' : 'desc') : ''}" aria-sort="${dir ? (dir > 0 ? 'ascending' : 'descending') : 'none'}">${label}</button>`
+          );
+        })
+        .join('') + '<span aria-hidden="true"></span>';
+  }
+
+  get chosen(): Column[] {
+    return ['price', ...WATCHLIST_COLUMNS.filter((c) => this.opts.columns.includes(c))];
+  }
+
+  get sortable(): SortKey[] {
+    return ['symbol', ...this.chosen];
+  }
+
+  chooseColumns(columns: string[]) {
+    this.opts.columns = columns;
+    this.opts.onColumns(columns);
+    if (this.sort && !this.sortable.includes(this.sort.key)) {
+      this.setSort(null);
+    }
+    this.setColumns();
+    void this.loadSummaries();
+  }
+
+  // A narrow sidebar leaves out the plain change first, then columns from the right.
+  private fitting(): Column[] {
+    const width = this.container.clientWidth || this.root.clientWidth;
+    const out = this.chosen;
+    if (!width) {
+      return out;
+    }
+    const end = parseFloat(getComputedStyle(this.root).getPropertyValue('--wl-end'));
+    const symbol = () => (out.includes('change') ? SYMBOL_WITH_EXCHANGE : SYMBOL_MIN);
+    const needed = () => out.reduce((sum, c) => sum + COLUMNS[c][1] + COLUMN_GAP, 20 + symbol() + COLUMN_GAP + end);
+    while (out.length > 2 && needed() > width) {
+      const change = out.indexOf('change');
+      out.splice(change < 0 ? -1 : change, 1);
+    }
+    return out;
+  }
+
+  private fit() {
+    if (this.container.clientWidth && this.fitting().join() !== this.shown.join()) {
+      this.setColumns();
+    }
+  }
+
+  private setColumns() {
+    this.shown = this.fitting();
+    this.root.style.setProperty('--wl-columns', this.shown.map((c) => `${COLUMNS[c][1]}px`).join(' '));
+    this.renderHeader();
+    this.sections.clear();
+    this.render();
+  }
+
+  private value(column: Column, t: Ticker): number {
+    if (column === 'volume') {
+      return t.volume ?? NaN;
+    }
+    if (column === 'extended') {
+      return !t.extended ? NaN : t.extended !== 'pre' && t.regularClose ? (t.price / t.regularClose - 1) * 100 : t.changePct;
+    }
+    if (column === 'price' || column === 'change' || column === 'changePct') {
+      return t[column];
+    }
+    const s = this.summaries.get(t.symbol);
+    if (column === 'cap') {
+      return s?.shares ? t.price * s.shares : NaN;
+    }
+    if (column === 'pe') {
+      return s?.eps && s.eps > 0 ? t.price / s.eps : NaN;
+    }
+    return s?.dividendPerShare ? (s.dividendPerShare / t.price) * 100 : NaN;
   }
 
   private order(list: WatchlistData): string[] {
@@ -624,45 +512,45 @@ export class Watchlist {
       return symbols;
     }
     const { key, dir } = this.sort;
-    const value = (s: string) => (key === 'symbol' ? parseSymbol(s).ticker : ((this.tickers.get(s) ?? this.saved.get(s))?.[key] ?? NaN));
+    if (key === 'symbol') {
+      return symbols.sort((a, b) => dir * parseSymbol(a).ticker.localeCompare(parseSymbol(b).ticker));
+    }
+    const values = new Map<string, number>();
+    for (const s of symbols) {
+      const t = this.tickers.get(s) ?? this.saved.get(s);
+      values.set(s, t ? this.value(key, t) : NaN);
+    }
     return symbols.sort((a, b) => {
-      const [va, vb] = [value(a), value(b)];
-      if (typeof va === 'string' || typeof vb === 'string') {
-        return dir * String(va).localeCompare(String(vb));
-      }
-      if (Number.isNaN(va)) {
-        return 1;
-      }
-      if (Number.isNaN(vb)) {
-        return -1;
-      }
-      return dir * (va - vb);
+      const [va, vb] = [values.get(a)!, values.get(b)!];
+      const missing = +Number.isNaN(va) - +Number.isNaN(vb);
+      return missing || (Number.isNaN(va) ? 0 : dir * (va - vb));
     });
   }
 
   private reorder() {
-    for (const list of this.lists) {
-      const section = this.sections.get(list.id);
-      if (!section) {
+    for (const [id, section] of this.sections) {
+      const list = this.listOf(id);
+      if (!list || list.collapsed) {
         continue;
       }
-      for (const s of this.order(list)) {
-        const row = section.rows.get(s);
-        if (row) {
-          section.list.appendChild(row.el);
+      this.order(list).forEach((s, i) => {
+        const el = section.rows.get(s)?.el;
+        const there = section.list.children[i];
+        if (el && el !== there) {
+          section.list.insertBefore(el, there ?? null);
         }
-      }
+      });
     }
   }
 
-  private save() {
+  save() {
     this.opts.onChange(
       this.lists.map((l) => ({ ...l, symbols: [...l.symbols] })),
       this.activeId,
     );
   }
 
-  private changed() {
+  changed() {
     this.save();
     this.render();
   }
@@ -700,8 +588,7 @@ export class Watchlist {
     el.dataset.symbol = symbol;
     el.innerHTML =
       `<button class="flag" data-act="flag">${FLAG}</button>` +
-      '<span class="sym"></span><span class="price">—</span><span class="chg"></span><span class="pct"></span>' +
-      '<span class="fund"></span><span class="fund pe"></span><span class="fund yld"></span>' +
+      `<span class="sym"></span>${this.shown.map((c) => `<span class="${c === 'price' ? 'price">—' : 'cell">'}</span>`).join('')}` +
       '<button class="remove" data-act="remove">×</button>';
     const { ticker, exchange, market } = parseSymbol(symbol);
     el.querySelector('.sym')!.innerHTML = '<span class="ticker"></span><i class="ext-dot" hidden></i>';
@@ -728,12 +615,8 @@ export class Watchlist {
     const row: Row = {
       el,
       price: el.querySelector('.price')!,
-      change: el.querySelector('.chg')!,
-      pct: el.querySelector('.pct')!,
+      cells: [...el.querySelectorAll<HTMLSpanElement>('.cell')],
       dot: el.querySelector('.ext-dot')!,
-      cap: el.querySelector('.fund')!,
-      pe: el.querySelector('.fund.pe')!,
-      yld: el.querySelector('.fund.yld')!,
     };
     section.rows.set(symbol, row);
     this.paintDot(row, symbol);
@@ -746,7 +629,7 @@ export class Watchlist {
     return row;
   }
 
-  private render() {
+  render() {
     for (const [id] of this.sections) {
       if (!this.listOf(id)) {
         this.sections.delete(id);
@@ -792,18 +675,6 @@ export class Watchlist {
     button.setAttribute('aria-label', button.title);
   }
 
-  private clearFlags() {
-    const before = this.flags;
-    this.flags = {};
-    saveFlags(this.flags);
-    this.render();
-    this.opts.undo('Removed all flags', () => {
-      this.flags = { ...before, ...this.flags };
-      saveFlags(this.flags);
-      this.render();
-    });
-  }
-
   // Collapsed lists don't stream: on plans that cap live symbols, that budget goes to the lists on screen.
   private subscribe() {
     const shown = [...this.lists, this.flagged()].filter((l): l is WatchlistData => !!l && !l.collapsed);
@@ -844,15 +715,8 @@ export class Watchlist {
     }, SAVE_PRICES_MS);
   }
 
-  private setFundamentals(on: boolean) {
-    this.showFundamentals = on;
-    this.root.classList.toggle('wl-fund', on);
-    this.opts.onFundamentals(on);
-    void this.loadSummaries();
-  }
-
   private async loadSummaries() {
-    if (!this.showFundamentals || !this.feed.fetchFundamentalSummaries) {
+    if (!this.chosen.some((c) => FUNDAMENTAL.has(c)) || !this.feed.fetchFundamentalSummaries) {
       return;
     }
     const wanted = [...new Set(this.lists.flatMap((l) => l.symbols))].filter((s) => parseSymbol(s).market === 'us' && !this.summariesAsked.has(s));
@@ -872,22 +736,29 @@ export class Watchlist {
     write(KEYS.watchlistFundamentals, Object.fromEntries([...this.summaries].filter(([symbol]) => listed.has(symbol))));
     for (const section of this.sections.values()) {
       for (const [symbol, row] of section.rows) {
-        const price = row.ticker?.price ?? this.saved.get(symbol)?.price;
-        if (price !== undefined) {
-          this.paintFundamentals(row, symbol, price);
+        const t = row.ticker ?? this.saved.get(symbol);
+        if (t) {
+          this.paintCells(row, t);
         }
       }
     }
+    if (this.sort && FUNDAMENTAL.has(this.sort.key as Column)) {
+      this.reorder();
+    }
   }
 
-  private paintFundamentals(row: Row, symbol: string, price: number) {
-    const s = this.summaries.get(symbol);
-    if (!s) {
-      return;
-    }
-    row.cap.textContent = s.shares ? formatUsd(price * s.shares) : '—';
-    row.pe.textContent = s.eps !== null && s.eps > 0 ? (price / s.eps).toFixed(1) : '—';
-    row.yld.textContent = s.dividendPerShare ? `${((s.dividendPerShare / price) * 100).toFixed(2)}%` : '—';
+  private paintCells(row: Row, t: Ticker) {
+    row.cells.forEach((cell, i) => {
+      const column = this.shown[i + 1];
+      const v = this.value(column, t);
+      const text = Number.isNaN(v) ? '—' : cellText(column, v, t.price);
+      if (cell.textContent !== text) {
+        cell.textContent = text;
+      }
+      if (SIGNED.has(column)) {
+        cell.className = `cell ${Number.isNaN(v) ? '' : v >= 0 ? 'up' : 'down'}`;
+      }
+    });
   }
 
   renderHoliday() {
@@ -916,16 +787,9 @@ export class Watchlist {
     const before = row.ticker?.price;
     row.ticker = t;
     row.el.classList.remove('stale');
-    const prec = pricePrecision(t.price);
-    const dir = t.change >= 0 ? 'up' : 'down';
-    const value = formatPrice(t.price, prec);
-    row.price.textContent = value;
+    row.price.textContent = formatPrice(t.price, pricePrecision(t.price));
     this.paintDot(row, t.symbol);
-    row.change.textContent = `${t.change >= 0 ? '+' : ''}${formatPrice(t.change, prec)}`;
-    row.pct.textContent = `${t.changePct >= 0 ? '+' : ''}${t.changePct.toFixed(2)}%`;
-    row.change.className = `chg ${dir}`;
-    row.pct.className = `pct ${dir}`;
-    this.paintFundamentals(row, t.symbol, t.price);
+    this.paintCells(row, t);
     if (flash && before !== undefined && before !== t.price) {
       row.price.animate([{ backgroundColor: t.price > before ? FLASH_UP : FLASH_DOWN }, { backgroundColor: 'transparent' }], {
         duration: 700,

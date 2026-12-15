@@ -37,6 +37,7 @@ export const KEYS = {
   tradeView: local('tickr:trade:view'),
   onChartFolded: local('tickr:indicators:on-chart-folded'),
   strategyFolded: local('tickr:strategy-folded'),
+  watchlistSort: local('tickr:watchlist:sort'),
   statement: local('tickr:portfolio:statement'),
   gainView: local('tickr:portfolio:gain-view'),
   portfolioRange: local('tickr:portfolio:range'),

@@ -43,6 +43,7 @@ const SCREENER_TTL = 30_000;
 const ACTIONS_TTL = 24 * 60 * MINUTE;
 const NEWS_TTL = 2 * MINUTE;
 const DELAYED_TTL = 10_000;
+const VOLUME_TTL = MINUTE;
 const LAST_BARS_TTL = 10 * 60_000;
 const DELAY_MS = 15 * 60_000;
 const SESSION_BARS = new Set(['1Min', '5Min', '15Min', '30Min', '1Hour']);
@@ -311,6 +312,8 @@ export class AlpacaClient {
   private readonly assets = new PromiseCache<WireAsset[]>(1);
   private readonly calendars = new PromiseCache<WireSession[]>(BAR_CACHE_SIZE);
   private readonly lastBars = new PromiseCache<Record<string, RawBar[]>>(BAR_CACHE_SIZE);
+  private readonly volumes = new Map<string, number>();
+  private readonly volumeCache = new PromiseCache<void>(BAR_CACHE_SIZE);
   private calendarDays: WireSession[] = [];
   private readonly barCache = new PromiseCache<WireBar[]>(BAR_CACHE_SIZE);
   private readonly interests = new Map<string, Interest>();
@@ -719,6 +722,9 @@ export class AlpacaClient {
     const overnight = feed === 'delayed_sip' && this.config.feed === 'iex';
     for (let i = 0; i < tickers.length; i += SNAPSHOT_BATCH) {
       const symbols = tickers.slice(i, i + SNAPSHOT_BATCH).join(',');
+      if (feed === 'iex') {
+        this.refreshVolumes(symbols, spent);
+      }
       const [snapshots, delayed, night] = await Promise.all([
         this.snapshots(symbols, feed, spent),
         extended ? this.delayedSnapshots(symbols, 'delayed_sip', spent) : null,
@@ -739,7 +745,8 @@ export class AlpacaClient {
         }
         const rc = late ? (delayed?.[s]?.dailyBar?.c ?? snap.dailyBar?.c) : snap.dailyBar?.c;
         const x = nightTrade && sessionPart(this.calendarDays, nightTrade.t) === null ? 'overnight' : quotePart(days, t, now);
-        out.push({ s, p, pc: previousClose(snap, t ?? now), rc, t, x, ...(late || nightTrade ? { dl: 1 as const } : {}) });
+        const v = feed === 'iex' ? this.volumes.get(s) : snap.dailyBar?.v;
+        out.push({ s, p, pc: previousClose(snap, t ?? now), rc, t, x, v, ...(late || nightTrade ? { dl: 1 as const } : {}) });
       }
     }
     return out;
@@ -771,6 +778,18 @@ export class AlpacaClient {
   private snapshots(symbols: string, feed: string, spent: { calls: number }) {
     spent.calls++;
     return this.get<Record<string, RawSnapshot>>(`${this.config.dataUrl}/v2/stocks/snapshots?${new URLSearchParams({ symbols, feed })}`);
+  }
+
+  // IEX's own volume is a few percent of the market's. Nothing waits for this: the next poll carries what it found.
+  private refreshVolumes(symbols: string, spent: { calls: number }) {
+    const load = async () => {
+      for (const [s, snap] of Object.entries((await this.snapshots(symbols, 'delayed_sip', spent)) ?? {})) {
+        if (snap.dailyBar) {
+          this.volumes.set(s, snap.dailyBar.v);
+        }
+      }
+    };
+    void this.volumeCache.get(symbols, VOLUME_TTL, load).catch(() => {});
   }
 
   private delayedSnapshots(symbols: string, feed: string, spent: { calls: number }) {
@@ -930,6 +949,11 @@ export class AlpacaClient {
       .sort((a, b) => a[0] - b[0] || a[1].s.length - b[1].s.length || a[1].s.localeCompare(b[1].s))
       .slice(0, 50)
       .map(([, a]) => a);
+  }
+
+  async listed(tickers: string[]): Promise<WireAsset[]> {
+    const wanted = new Set(tickers);
+    return (await this.assetList()).filter((a) => wanted.has(a.s));
   }
 
   calendar(year: number): Promise<WireSession[]> {

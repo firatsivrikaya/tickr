@@ -53,6 +53,9 @@ export function createStocksApi(config: StockConfig | null, client: AlpacaClient
       if (route === 'search') {
         return sendJson(res, 200, await client.search((url.searchParams.get('q') ?? '').slice(0, 40)));
       }
+      if (route === 'assets') {
+        return sendJson(res, 200, await client.listed(tickers(url, 'symbols')));
+      }
       if (route === 'screener') {
         return sendJson(res, 200, await client.screener());
       }

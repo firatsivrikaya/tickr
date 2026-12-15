@@ -37,6 +37,7 @@ interface RawTicker {
   instId: string;
   last: string;
   open24h: string;
+  vol24h: string;
 }
 
 export function okxInstrument(symbol: string): string | null {
@@ -60,7 +61,7 @@ export const parseOkxCandle = (r: RawCandle): Candle => ({
 const okxTicker = (symbol: string, t: RawTicker): Ticker => {
   const price = Number(t.last);
   const open = Number(t.open24h);
-  return { symbol, price, change: price - open, changePct: open ? ((price - open) / open) * 100 : 0 };
+  return { symbol, price, change: price - open, changePct: open ? ((price - open) / open) * 100 : 0, volume: Number(t.vol24h) };
 };
 
 interface Channel {

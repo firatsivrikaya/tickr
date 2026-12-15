@@ -52,7 +52,7 @@ than fail. They're the reason some things load in the background:
 - **Alpaca:** 200 requests a minute. Opening a chart costs one or two; a cold watchlist, the screener and indicator
   rules over many US stocks use the most. Price polling for symbols beyond the streamed ones stays under 80 a minute,
   delayed feeds included. Background work (prefetching, screener rules) stops at 140, keeping 60 for charts being
-  opened.
+  opened. The whole market's volume, for the watchlist's column, adds one call a minute per 200 symbols.
   Options cost little: opening a stock's chain takes two calls (three for SPY, whose 13,000 contracts fill two pages),
   another expiration one, and the expected move and strikes together one for the coming month (up to three for every
   expiration of a big ETF). The contract list is kept for three hours and quotes for 30 seconds. An open chain

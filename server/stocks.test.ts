@@ -516,6 +516,33 @@ describe('overnight prices from Blue Ocean', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('carries the whole market’s volume, read once a minute, without waiting for it', async () => {
+    const now = Date.parse('2026-10-19T18:00:00Z');
+    const snap = (v: number) => ({ AAPL: { latestTrade: { p: 250, t: '2026-10-19T17:59:59Z' }, dailyBar: { c: 250, o: 248, v, t: '2026-10-19T04:00:00Z' } } });
+    const asked: string[] = [];
+    vi.useFakeTimers({ now, toFake: ['Date'] });
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const u = new URL(url);
+      if (u.pathname === '/v2/calendar') {
+        return new Response(JSON.stringify([{ date: '2026-10-19', open: '09:30', close: '16:00', session_open: '0400', session_close: '2000' }]));
+      }
+      const feed = u.searchParams.get('feed')!;
+      asked.push(feed);
+      return new Response(JSON.stringify(snap(feed === 'iex' ? 900 : 41_000_000)));
+    }));
+    try {
+      const client = alpaca();
+      await client.quotes(['AAPL']);
+      await new Promise((r) => setTimeout(r));
+      const [q] = await client.quotes(['AAPL']);
+      expect(q.v).toBe(41_000_000);
+      expect(asked.filter((f) => f === 'delayed_sip')).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe('dividends and splits', () => {

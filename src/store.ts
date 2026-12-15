@@ -19,6 +19,9 @@ export interface WatchlistData {
   collapsed?: boolean;
 }
 
+export const WATCHLIST_COLUMNS = ['change', 'changePct', 'volume', 'extended', 'cap', 'pe', 'yield'] as const;
+export type WatchlistColumn = (typeof WATCHLIST_COLUMNS)[number];
+
 export type Flags = Record<string, number>;
 
 export function loadFlags(): Flags {
@@ -68,7 +71,7 @@ export interface Settings {
   events: boolean;
   holdingLine: boolean;
   tradeMarks: boolean;
-  watchlistFundamentals: boolean;
+  watchlistColumns: string[];
   liquidations: boolean;
   orderBook: boolean;
   cryptoSource: CryptoSource;
@@ -193,7 +196,7 @@ function defaults(): Settings {
     events: true,
     holdingLine: true,
     tradeMarks: true,
-    watchlistFundamentals: false,
+    watchlistColumns: ['change', 'changePct'],
     liquidations: true,
     orderBook: false,
     cryptoSource: 'auto',
@@ -252,6 +255,10 @@ export function loadSettings(): Settings {
   delete (s as { font?: unknown }).font;
   if (!Number.isFinite(s.sidebarWidth)) {
     s.sidebarWidth = SIDEBAR_WIDTH;
+  }
+  if (!Array.isArray(stored.watchlistColumns)) {
+    const { watchlistFundamentals } = stored as { watchlistFundamentals?: boolean };
+    s.watchlistColumns = [...base.watchlistColumns, ...(watchlistFundamentals ? ['cap', 'pe', 'yield'] : [])];
   }
   const { lineTool } = stored as { lineTool?: Tool };
   s.groupTools = { ...GROUP_TOOLS, ...(lineTool ? { line: lineTool } : {}), ...stored.groupTools };

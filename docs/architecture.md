@@ -230,6 +230,10 @@ sequenceDiagram
 Watchlist symbols and the active chart's favourite intervals are prefetched, and so is a symbol under the pointer in the watchlist or
 screener or highlighted in symbol search, so switching to them is a memory hit.
 
+Watchlist rows hold only the chosen columns (`watchlistColumns`, synced), and a tick writes only the cells whose text changed and moves only the
+rows whose place changed. Menus, dragging, import and export load on first use (`watchlistTools.ts`). `data/symbolList.ts` reads
+and writes the text files and checks each name against Alpaca's asset list (`/api/us/assets`) and Binance's pairs.
+
 ### A live tick
 
 1. The feed hands the pane the forming bar.

@@ -279,7 +279,7 @@ export class StocksFeed implements DataFeed, MarketExtras {
             continue;
           }
           const changePct = q.pc ? ((q.p - q.pc) / q.pc) * 100 : 0;
-          onTick({ symbol: id, price: q.p, change: q.p - q.pc, changePct, regularClose: q.rc, time: q.t, extended: q.x, delayed: q.dl === 1 });
+          onTick({ symbol: id, price: q.p, change: q.p - q.pc, changePct, volume: q.v, regularClose: q.rc, time: q.t, extended: q.x, delayed: q.dl === 1 });
         }
       },
     });

@@ -265,7 +265,7 @@ export class StockHub {
           continue;
         }
         const prev = this.quotes.get(q.s);
-        if (prev && prev.p === q.p && prev.pc === q.pc) {
+        if (prev && prev.p === q.p && prev.pc === q.pc && prev.v === q.v) {
           continue;
         }
         this.quotes.set(q.s, q);

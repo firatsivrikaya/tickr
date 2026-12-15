@@ -146,6 +146,10 @@ export class CompositeFeed implements AppFeed {
     return this.extrasFor(symbol).fetchDerivatives?.(symbol, kind, interval, from, to) ?? Promise.resolve([]);
   }
 
+  searchMarket(market: Market, query: string) {
+    return this.feeds[market].searchSymbols(query);
+  }
+
   async searchSymbols(query: string): Promise<SymbolInfo[]> {
     return (await this.searchAll(query)).results;
   }

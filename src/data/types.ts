@@ -1,7 +1,7 @@
 import type { FundamentalSummary } from '../../shared/fundamentals.ts';
 import type { Interval } from './intervals.ts';
 import type { ScreenerListener, ScreenerMarket } from './screener.ts';
-import type { SymbolInfo } from './symbols.ts';
+import type { Market, SymbolInfo } from './symbols.ts';
 
 export type { Interval };
 
@@ -23,6 +23,7 @@ export interface Ticker {
   price: number;
   change: number;
   changePct: number;
+  volume?: number;
   regularClose?: number;
   time?: number;
   extended?: 'pre' | 'post' | 'overnight';
@@ -189,6 +190,7 @@ export interface MarketExtras {
   fetchNews?(symbol: string): Promise<NewsStory[]>;
   fetchEvents?(symbol: string): Promise<MarketEvent[]>;
   fetchSplits?(symbols: string[]): Promise<Record<string, Split[]>>;
+  searchMarket?(market: Market, query: string): Promise<SymbolInfo[]>;
   stockTokens?(): Promise<string[]>;
   fetchFundamentalSummaries?(symbols: string[]): Promise<Record<string, FundamentalSummary>>;
   fetchFundamentals?(symbol: string): Promise<FundamentalPoint[]>;

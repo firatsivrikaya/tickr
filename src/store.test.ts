@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { merge3 } from './jsonMerge';
 import { KEYS } from './keys';
 import { parseSymbol } from './data/symbols';
 import { loadAlerts, loadLayouts, loadSettings, loadTemplates, saveLayouts, saveSettings } from './store';
@@ -120,6 +121,21 @@ describe('the open chart', () => {
     expect(s.watchlists.flatMap((w) => w.symbols).filter((symbol) => parseSymbol(symbol).market !== 'us')).toEqual([]);
     expect(s.theme).toBe('light');
     expect(parsed(KEYS.chart).panes).toHaveLength(1);
+  });
+});
+
+describe('watchlist columns', () => {
+  it('come from the older single switch until they are chosen', () => {
+    storage.set(KEYS.settings, JSON.stringify({ watchlistFundamentals: true }));
+    expect(loadSettings().watchlistColumns).toEqual(['change', 'changePct', 'cap', 'pe', 'yield']);
+    storage.set(KEYS.settings, JSON.stringify({ watchlistFundamentals: true, watchlistColumns: ['volume'] }));
+    expect(loadSettings().watchlistColumns).toEqual(['volume']);
+  });
+
+  it('survive an older tab saving settings that don’t have them', () => {
+    const base = { theme: 'dark', watchlistFundamentals: false };
+    const saved = merge3(base, { ...base, theme: 'light' }, { ...base, watchlistColumns: ['volume'] });
+    expect(saved).toEqual({ ...base, theme: 'light', watchlistColumns: ['volume'] });
   });
 });
 
