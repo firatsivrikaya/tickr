@@ -34,6 +34,8 @@ export interface Bin {
 const profitOf = (t: StrategyTrade) => t.profit ?? 0;
 const barsOf = (t: StrategyTrade) => (t.exitBar ?? t.entryBar) - t.entryBar;
 const sum = (xs: readonly number[]) => xs.reduce((s, x) => s + x, 0);
+// Math.max(...xs) overflows the stack on a long backtest's trades.
+const largest = (xs: readonly number[], from = -Infinity) => xs.reduce((m, x) => Math.max(m, x), from);
 const mean = (xs: readonly number[]) => (xs.length ? sum(xs) / xs.length : NaN);
 
 export function sideStats(trades: readonly StrategyTrade[]): SideStats {
@@ -54,8 +56,8 @@ export function sideStats(trades: readonly StrategyTrade[]): SideStats {
     avgTrade: mean(trades.map(profitOf)),
     avgWin: mean(wins.map(profitOf)),
     avgLoss: mean(losses.map((t) => -profitOf(t))),
-    largestWin: wins.length ? Math.max(...wins.map(profitOf)) : NaN,
-    largestLoss: losses.length ? Math.min(...losses.map(profitOf)) : NaN,
+    largestWin: wins.length ? largest(wins.map(profitOf)) : NaN,
+    largestLoss: losses.length ? -largest(losses.map((t) => -profitOf(t))) : NaN,
     avgBars: mean(trades.map(barsOf)),
     avgBarsWin: mean(wins.map(barsOf)),
     avgBarsLoss: mean(losses.map(barsOf)),
@@ -104,6 +106,28 @@ export function drawdowns(equity: readonly { equity: number }[], initial: number
   });
 }
 
+// The lowest and highest of each of `slots` equal runs, in order, so a line of any length draws as a screen shows it.
+export function outline(values: readonly number[], slots: number): [at: number, value: number][] {
+  const step = values.length / slots;
+  if (step <= 2) {
+    return values.map((v, i) => [i, v]);
+  }
+  const out: [number, number][] = [];
+  for (let s = 0; s < slots; s++) {
+    const end = Math.min(values.length, Math.floor((s + 1) * step));
+    let lo = Math.floor(s * step);
+    let hi = lo;
+    for (let i = lo; i < end; i++) {
+      lo = values[i] < values[lo] ? i : lo;
+      hi = values[i] > values[hi] ? i : hi;
+    }
+    for (const i of lo < hi ? [lo, hi] : [hi, lo]) {
+      out.push([i, values[i]]);
+    }
+  }
+  return out;
+}
+
 const STEPS = [0.1, 0.2, 0.25, 0.5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100];
 
 export function distribution(trades: readonly StrategyTrade[], maxBins = 20): Bin[] {
@@ -113,8 +137,8 @@ export function distribution(trades: readonly StrategyTrade[], maxBins = 20): Bi
   if (!returns.length) {
     return [];
   }
-  const lo = Math.min(0, ...returns);
-  const hi = Math.max(0, ...returns);
+  const lo = -largest(returns.map((r) => -r), 0);
+  const hi = largest(returns, 0);
   const width = STEPS.find((s) => Math.ceil(hi / s) - Math.floor(lo / s) <= maxBins) ?? Math.ceil((hi - lo) / maxBins);
   const first = Math.floor(lo / width);
   const bins = Array.from({ length: Math.max(1, Math.ceil(hi / width) - first) }, (_, k) => ({

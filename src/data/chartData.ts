@@ -18,6 +18,10 @@ export const PAGE_SIZE = 1000;
 const DAY_MS = 86_400_000;
 const JUST_FETCHED_MS = 10_000;
 
+// A daily or monthly series (FRED's) asked for at an interval it doesn't have is read at one it has instead of not at all.
+export const servedInterval = (feed: Pick<DataFeed, 'supportsInterval'>, symbol: string, interval: Interval) =>
+  (feed.supportsInterval?.(symbol, interval) ?? true) ? interval : (['1d', '1M'] as const).find((i) => feed.supportsInterval?.(symbol, i));
+
 export const chartKey = (r: ChartRequest) => `${r.symbol}|${r.interval}|${r.regularHours ? 'regular' : 'extended'}`;
 
 const maxAge = (interval: Interval) => Math.min(intervalMs(interval) * 100, DAY_MS);

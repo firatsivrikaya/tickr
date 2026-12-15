@@ -441,7 +441,16 @@ can't inline: two to four times faster on the heavy bundled scripts. No TradingV
 | Generate | `codegen.ts` | Each closure with an emitter is written in place; any other is called as is. The top level is split into functions of about 8,000 characters, which V8 optimises fully. A variable only one of those functions uses, with no history, not `var` and not reached from a user function, is a JavaScript local rather than a frame slot, so numbers stay unboxed in loops; around a closure that is handed the frame (`request.security`), locals are written to it and read back. Pure `math.*` calls are written as `Math`'s own. What a generated source compiles to is kept (the last 64), so setting the same script up again for another chart, symbol or timeframe only hands it that build's values The closures stay the definition: they fold constants, and `codegen.test.ts` runs every bundled script both ways and expects identical output |
 | Run | `runtime.ts` | `Frame` slots with `var` save and restore, history rings; arrays, maps, matrices and objects are copy-on-write during previews (a journal undoes them), with a work limit of 1,000,000 steps per bar |
 | Library | `lib.ts`, `ta.ts`, `matrix.ts`, `drawings.ts`, `strategy.ts`, `broker.ts`, `zones.ts` | `math`, `str`, `color`, `array`, `map`, `matrix`, `ta` (backed by the indicator kernels), drawings and tables, strategies with a broker that fills orders the way TradingView assumes and applies `strategy.risk.*`, its daily rules by the chart's sessions |
-| Host | `scriptHost.ts`, `worker.ts` | Message protocol between the page and the worker |
+| Host | `scriptHost.ts`, `backtest.ts`, `worker.ts` | Message protocol between the page and the worker; a whole backtest in one message |
+
+**Bar magnifier.** A strategy with it on reports one more series key, `magnifier`. `scriptSeries.ts` picks its timeframe
+(`indicators/magnifier.ts`) and the broker walks each bar's smaller bars in turn, held to the chart bar's range; whatever part
+of that range they missed follows them. A bar without any fills by the usual assumption. Daily and longer charts read regular
+hours only, as their bars do.
+
+**Deep backtests.** `deepBacktest.ts` loads the dates and the series the chart's run asked for (`data/history.ts`: background
+pages, side by side for crypto), then runs the script in a worker of its own, which cancelling ends. Only the report comes back,
+its equity thinned to each half hour's lowest, highest and last, which keeps drawdowns and months exact.
 
 **Other series.** A `request.security` call on another symbol, or `request.security_lower_tf` on a shorter
 timeframe, runs a second instance of the script over that series' bars and reads the call's value from it. A longer

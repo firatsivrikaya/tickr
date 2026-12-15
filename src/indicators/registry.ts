@@ -136,6 +136,8 @@ export interface StrategyReport {
   open: readonly StrategyTrade[];
   equity: readonly { time: number; equity: number }[];
   metrics: StrategyMetrics;
+  // Set while the bar magnifier is on: the first bar whose orders filled along smaller ones, null while there's none.
+  magnifiedFrom?: number | null;
 }
 
 // x is a bar index, or a time with xloc 'time'.

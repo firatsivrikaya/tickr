@@ -9,7 +9,7 @@ import { Frame, PineRuntimeError, Runtime, SOURCE_NAMES } from './runtime.ts';
 import { bucketEnd, bucketOf, parseTimeframe, type Timeframe } from './timeframes.ts';
 import { NA, PALETTE, parseColor, rgba } from './values.ts';
 import { Broker, type StrategyConfig } from './broker.ts';
-import { symbolSeries } from '../indicators/intrabars.ts';
+import { MAGNIFIER, symbolSeries } from '../indicators/intrabars.ts';
 import { timeframePeriod } from './lib.ts';
 
 export interface PineError {
@@ -229,6 +229,7 @@ function seriesAt({ program, runtime }: Built, p: Params) {
 
 // A script's own input keys never start with an underscore.
 const FILL_ON_CLOSE = '_fill_on_close';
+const MAGNIFY = '_magnify';
 
 const shapeInput = (s: ShapeSpec): Input => ({ key: s.key, label: s.label, value: 1, min: 0, max: 1, step: 1, toggle: true, style: true });
 
@@ -236,8 +237,11 @@ function strategyInputs(program: Program): Input[] {
   if (!program.strategy) {
     return [];
   }
-  const value = program.strategy.processOnClose ? 1 : 0;
-  return [{ key: FILL_ON_CLOSE, label: 'Fill orders on bar close', value, min: 0, max: 1, step: 1, toggle: true }];
+  const toggle = (key: string, label: string, on: boolean): Input => ({ key, label, value: on ? 1 : 0, min: 0, max: 1, step: 1, toggle: true });
+  return [
+    toggle(FILL_ON_CLOSE, 'Fill orders on bar close', program.strategy.processOnClose),
+    toggle(MAGNIFY, 'Bar magnifier (fill orders along smaller bars)', program.strategy.magnify),
+  ];
 }
 
 function indicatorDef(id: string, script: ReturnType<typeof parse>, program: Program, runtime: Runtime): IndicatorDef {
@@ -290,6 +294,27 @@ const asError = (e: unknown): PineError =>
     ? { line: e.line, column: e.column, message: e.message }
     : { line: 1, column: 1, message: e instanceof Error ? e.message : String(e) };
 
+// The intrabars of each chart bar in turn. Bars from before the list starts, which may begin partway through one, get none.
+function magnifier(ctx: ComputeContext) {
+  const chart = parseTimeframe(timeframePeriod(ctx.intervalMs))!;
+  let at = 0;
+  return (bar: Candle) => {
+    const list = ctx.intrabars?.(MAGNIFIER) ?? [];
+    if (!list.length || list[0].time > bar.time) {
+      return [];
+    }
+    while (at < list.length && list[at].time < bar.time) {
+      at++;
+    }
+    const start = at;
+    const end = barEnd(chart, bar.time);
+    while (at < list.length && list[at].time < end) {
+      at++;
+    }
+    return list.slice(start, at);
+  };
+}
+
 function instance(
   script: ReturnType<typeof parse>,
   given: Given,
@@ -305,6 +330,7 @@ function instance(
   }
   const root = new Frame(program.layout);
   const broker = rt.broker;
+  const intrabarsOf = broker?.config.magnify ? magnifier(ctx) : () => [];
   const markFills = (from: number) => {
     for (let k = from; k < broker!.fills.length; k++) {
       const f = broker!.fills[k];
@@ -319,7 +345,7 @@ function instance(
       rt.lines = lines;
       rt.begin(c, commit);
       if (broker && commit) {
-        broker.openBar(c, rt.barIndex, rt.mintick, ctx.sessionOf(c.time));
+        broker.openBar(c, rt.barIndex, rt.mintick, ctx.sessionOf(c.time), intrabarsOf(c));
         markFills(0);
       }
       root.enter(rt);
@@ -520,8 +546,10 @@ function createStudy(
     inputs: meta.inputs.map((i) => inputValue(i, p, texts)),
     hidden: new Set(meta.shapes.filter((s) => p[s.key] === 0).map((s) => s.key)),
   };
-  const onClose = p[FILL_ON_CLOSE];
-  const main = instance(script, given, ctx, onClose === undefined ? {} : { processOnClose: onClose === 1 });
+  const main = instance(script, given, ctx, {
+    ...(p[FILL_ON_CLOSE] !== undefined && { processOnClose: p[FILL_ON_CLOSE] === 1 }),
+    ...(p[MAGNIFY] !== undefined && { magnify: p[MAGNIFY] === 1 }),
+  });
   const { rt, program } = main;
   const higher = new Map<string, ReturnType<typeof higherTimeframe> | null>();
   let step = 0;
@@ -568,7 +596,10 @@ function createStudy(
         tables: rt.drawings.table.items,
       }) as ScriptDrawings,
     ...(rt.broker && { strategy: () => rt.broker!.report() }),
-    intrabars: () => [...lower.keys(), ...others.keys()].filter((key) => (lower.get(key) ?? others.get(key)) !== null),
+    intrabars: () => [
+      ...[...lower.keys(), ...others.keys()].filter((key) => (lower.get(key) ?? others.get(key)) !== null),
+      ...(rt.broker?.config.magnify ? [MAGNIFIER] : []),
+    ],
     step(c: Candle, commit: boolean, lines?: Lines) {
       if (study.error) {
         rt.values.fill(NaN);

@@ -28,7 +28,7 @@ export class OverlaySync {
     const { symbol } = pane;
     const overlay = overlayOf(pane.settings.options);
     const last = pane.chart.lastCandle();
-    const on = (overlay.move || overlay.profile) && parseSymbol(symbol).market === 'us' && last && !pane.replay.active;
+    const on = (overlay.move || overlay.profile) && parseSymbol(symbol).market === 'us' && last && !pane.replaying;
     const key = on ? JSON.stringify([symbol, pane.settings.interval, overlay]) : '';
     this.wanted.set(pane, key);
     if (!on) {

@@ -289,7 +289,7 @@ const host: PaneHost = {
   onReplayChange: (pane) => {
     syncOptions(pane);
     if (pane === active()) {
-      press($('#replay-btn'), pane.replay.active);
+      press($('#replay-btn'), pane.replaying);
     }
   },
   alertLines: (symbol) => alerts.lines(symbol),
@@ -315,7 +315,7 @@ const host: PaneHost = {
         price: (p) => formatPrice(p, pricePrecision(p)),
         time: (t) => pane.describeTime(t),
         month: (t) => pane.monthOf(t),
-      }),
+      }, { feed, chart: pane.request(), context: pane.context(), strategy: strategy.runner }),
     );
   },
   toast,
@@ -639,7 +639,7 @@ function renderToolbar() {
   renderMarket();
   renderUndo();
   drawingTools.render(pane.chart.activeTool);
-  press($('#replay-btn'), pane.replay.active);
+  press($('#replay-btn'), pane.replaying);
   watchlist.setActive(pane.symbol);
   const last = pane.chart.lastCandle();
   if (last) {
@@ -1199,7 +1199,7 @@ $('#more-btn').addEventListener('click', (e) => {
     },
     'separator',
     { label: 'Compare symbol…', action: () => $('#compare-btn').click() },
-    { label: 'Bar replay', checked: pane.replay.active, action: () => pane.toggleReplay() },
+    { label: 'Bar replay', checked: pane.replaying, action: () => pane.toggleReplay() },
     { label: 'Export and backup', submenu: exportItems },
     'separator',
     { label: 'Dark theme', checked: settings.theme === 'dark', action: () => $('#theme-btn').click() },
@@ -2390,7 +2390,7 @@ function paletteCommands(query: string): Command[] {
   if (parseSymbol(pane.symbol).market === 'us') {
     add('Chart', 'Options…', () => openOptions(pane));
   }
-  add('Chart', pane.replay.active ? 'Stop bar replay' : 'Bar replay', () => pane.toggleReplay());
+  add('Chart', pane.replaying ? 'Stop bar replay' : 'Bar replay', () => pane.toggleReplay());
   add('Chart', 'Reset chart view', () => pane.chart.resetView(), 'Alt+R');
   add('Chart', 'Go to date…', () => void goToDate(), 'Alt+G');
   add('Chart', settings.drawingsHidden ? 'Show all drawings' : 'Hide all drawings', () => setDrawingsVisible(settings.drawingsHidden));
@@ -2431,9 +2431,9 @@ window.addEventListener('keydown', (e) => {
     }
     return;
   }
-  if (pane.replay.active && e.shiftKey && e.key === 'ArrowRight') {
+  if (pane.replaying && e.shiftKey && e.key === 'ArrowRight') {
     e.preventDefault();
-    pane.replay.stepOnce();
+    pane.stepReplay();
     return;
   }
   if (e.altKey && e.code === 'KeyR') {

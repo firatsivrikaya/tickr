@@ -1,4 +1,5 @@
 import type { Candle } from '../data/types.ts';
+import { barPath } from '../indicators/barPath.ts';
 import type { StrategyMetrics, StrategyReport, StrategyTrade } from '../indicators/registry.ts';
 
 export interface StrategyConfig {
@@ -10,6 +11,7 @@ export interface StrategyConfig {
   commissionValue: number;
   slippage: number;
   processOnClose: boolean;
+  magnify: boolean;
   riskFreeRate: number;
 }
 
@@ -22,6 +24,7 @@ export const DEFAULT_STRATEGY: StrategyConfig = {
   commissionValue: 0,
   slippage: 0,
   processOnClose: false,
+  magnify: false,
   riskFreeRate: 2,
 };
 
@@ -63,11 +66,6 @@ export interface Fill {
   price: number;
   direction: 1 | -1;
   text: string;
-}
-
-// As TradingView assumes without intrabar data: open to the nearer extreme, then the other, then the close.
-function path(b: Candle) {
-  return b.high - b.open <= b.open - b.low ? [b.open, b.high, b.low, b.close] : [b.open, b.low, b.high, b.close];
 }
 
 function reach(p: number[], level: number, up: boolean): [number, number] | null {
@@ -121,6 +119,7 @@ export class Broker {
   private dayOrders = 0;
   private lossDays = 0;
   private peak: number;
+  private magnifiedFrom: number | null = null;
 
   constructor(config: StrategyConfig) {
     this.config = config;
@@ -185,7 +184,7 @@ export class Broker {
     }
   }
 
-  openBar(b: Candle, index: number, mintick: number, day: number) {
+  openBar(b: Candle, index: number, mintick: number, day: number, intrabars: readonly Candle[] = []) {
     this.fills.length = 0;
     this.bar = index;
     this.time = b.time;
@@ -197,7 +196,7 @@ export class Broker {
       this.newDay(day, b.open);
     }
     this.marketFills(b.open);
-    this.priceFills(b);
+    this.intrabarFills(b, intrabars);
   }
 
   closeBar(b: Candle) {
@@ -266,8 +265,36 @@ export class Broker {
     }
   }
 
+  // The chart's bar has the last word: intrabars are held to its range, and whatever part of it they missed (a live bar's
+  // last trades, an official close) follows them.
+  private intrabarFills(b: Candle, intrabars: readonly Candle[]) {
+    const within = (p: number) => Math.min(b.high, Math.max(b.low, p));
+    let { open: at, open: high, open: low } = b;
+    if (intrabars.length) {
+      this.magnifiedFrom ??= b.time;
+    }
+    for (const c of intrabars) {
+      const part = { ...c, open: within(c.open), high: within(c.high), low: within(c.low), close: within(c.close) };
+      this.priceFills(part);
+      high = Math.max(high, part.high);
+      low = Math.min(low, part.low);
+      at = part.close;
+    }
+    if (!intrabars.length || high < b.high || low > b.low || at !== b.close) {
+      this.priceFills({
+        ...b,
+        open: at,
+        high: high < b.high ? b.high : Math.max(at, b.close),
+        low: low > b.low ? b.low : Math.min(at, b.close),
+      });
+    }
+  }
+
   private priceFills(b: Candle) {
-    const p = path(b);
+    if (!this.pending.length && !(this.exits.length && this.open.length)) {
+      return;
+    }
+    const p = barPath(b);
     type Event = { at: number; price: number; run: (price: number) => void };
     const events: Event[] = [];
     for (const o of this.pending) {
@@ -492,7 +519,13 @@ export class Broker {
   }
 
   report(): StrategyReport {
-    return { trades: this.closed, open: this.open, equity: this.equityCurve, metrics: this.metrics() };
+    return {
+      trades: this.closed,
+      open: this.open,
+      equity: this.equityCurve,
+      metrics: this.metrics(),
+      ...(this.config.magnify && { magnifiedFrom: this.magnifiedFrom }),
+    };
   }
 
   private metrics(): StrategyMetrics {
@@ -530,8 +563,8 @@ export class Broker {
       avgTrade: n ? this.netProfit / n : NaN,
       avgWin: wins.length ? grossProfit / wins.length : NaN,
       avgLoss: losses.length ? grossLoss / losses.length : NaN,
-      largestWin: wins.length ? Math.max(...wins.map((t) => t.profit ?? 0)) : NaN,
-      largestLoss: losses.length ? Math.min(...losses.map((t) => t.profit ?? 0)) : NaN,
+      largestWin: wins.length ? wins.reduce((m, t) => Math.max(m, t.profit ?? 0), 0) : NaN,
+      largestLoss: losses.length ? losses.reduce((m, t) => Math.min(m, t.profit ?? 0), 0) : NaN,
       maxDrawdown,
       maxDrawdownPct,
       commission: this.commission,

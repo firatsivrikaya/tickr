@@ -19,7 +19,6 @@ What TradingView's plans up to Ultimate include and tickr doesn't, from its plan
 
 | Feature | Source or approach |
 |---|---|
-| Bar magnifier and deep backtesting | Intrabar fills; a strategy run over a chosen date range |
 | Strategy report as XLSX | Beside the CSV |
 | Trading in bar replay | Practice orders filled by the replayed bars |
 | Watchlist import and export, columns, sorting | A text file of symbols |
@@ -63,6 +62,8 @@ Not started and not yet prioritised.
 Small follow-ups found along the way.
 
 - **Two trade-sync replay rows fail** (`restore-eats-other-device`, `restore-undoes-late-delete` in `.claude/skills/verify-trade-sync/replay.vtest.ts`), on master before and after the portfolio alert (checked 2026-11-08). They are the accepted-exclusion stories whose tests assert the harm, so either the harm no longer happens or the replay drifted; the other 42 rows pass.
+- **An exit in the bar that fills its entry:** an entry filled at a price partway through a bar can't be stopped out by the rest
+  of that bar, nor with the bar magnifier by the rest of that smaller bar, only from the next one. TradingView's can.
 - **`time_close` on a 1h US chart** runs to the last bar's end, 16:30 rather than 16:00, and a month ending on a weekend
   gets that weekend's date. Before a script's first finished frame it gives the UTC end.
 - **`ta.vwap` anchor** follows how published scripts use it; the Pine reference wouldn't load to confirm it (2026-11-01).

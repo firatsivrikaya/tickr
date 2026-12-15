@@ -1,5 +1,6 @@
 import { WORKER_FAILED } from '../staleBuild';
 import type { Candle } from '../data/types';
+import { pack, packAll } from '../pine/bars';
 import type { HostRequest, StudyOutput } from '../pine/scriptHost';
 import { fillsOf, seriesOf, type ComputeContext, type Fill, type IndicatorDef, type Marker, type Params, type Ray, type Texts, type ScriptDrawings, type StrategyReport } from './registry';
 import { moveAlong, type RunnerSeries, type Upstream } from './runner';
@@ -54,8 +55,6 @@ function workerChannel(): ScriptChannel {
 }
 
 export const workersAvailable = () => typeof Worker !== 'undefined';
-
-const pack = (c: Candle) => [c.time, c.open, c.high, c.low, c.close, c.volume];
 
 // While the worker is busy with one tip, only the newest waits behind it.
 export class WorkerRunner {
@@ -143,8 +142,7 @@ export class WorkerRunner {
 
   setIntrabars(timeframe: string, bars: readonly Candle[]) {
     this.given.add(timeframe);
-    const packed = new Float64Array(bars.length * 6);
-    bars.forEach((c, i) => packed.set(pack(c), i * 6));
+    const packed = packAll(bars);
     this.post({ type: 'intrabars', key: this.key, timeframe, bars: packed }, [packed.buffer]);
   }
 
@@ -188,8 +186,7 @@ export class WorkerRunner {
   }
 
   private send(candles: Candle[]) {
-    const bars = new Float64Array(candles.length * 6);
-    candles.forEach((c, i) => bars.set(pack(c), i * 6));
+    const bars = packAll(candles);
     const lines = this.upstream?.feeds.map((f) => f && Float64Array.from(candles, (_, i) => f.from.series[f.line]?.values[i] ?? NaN));
     this.post({ type: 'begin', key: this.key, bars, ...(lines && { lines }) }, [bars.buffer]);
   }

@@ -823,7 +823,7 @@ export class Chart {
   strategies() {
     return this.indicators().flatMap((a) => {
       const report = a.inst.hidden ? null : a.runner.strategy;
-      return report ? [{ uid: a.uid, name: a.runner.def.label(a.runner.params, a.runner.texts), report }] : [];
+      return report ? [{ uid: a.uid, name: a.runner.def.label(a.runner.params, a.runner.texts), report, runner: a.runner }] : [];
     });
   }
 

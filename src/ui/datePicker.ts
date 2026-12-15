@@ -99,12 +99,15 @@ export class DatePicker {
     }
     const title = month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
     const next = new Date(month.getFullYear(), month.getMonth() + 1, 1);
-    const nextDisabled = max && isoDate(next) > max ? ' disabled' : '';
+    const disabled = (d: Date) => (max && isoDate(d) > max ? ' disabled' : '');
+    const nextYear = new Date(month.getFullYear() + 1, month.getMonth(), 1);
     this.popup.innerHTML =
       `<div class="date-head">` +
+      `<button type="button" class="icon-btn" data-step="-12" aria-label="Previous year">${CHEVRON('M8 4l-4 4 4 4M12 4l-4 4 4 4')}</button>` +
       `<button type="button" class="icon-btn" data-step="-1" aria-label="Previous month">${CHEVRON('M10 4l-4 4 4 4')}</button>` +
       `<strong>${title}</strong>` +
-      `<button type="button" class="icon-btn" data-step="1" aria-label="Next month"${nextDisabled}>${CHEVRON('M6 4l4 4-4 4')}</button>` +
+      `<button type="button" class="icon-btn" data-step="1" aria-label="Next month"${disabled(next)}>${CHEVRON('M6 4l4 4-4 4')}</button>` +
+      `<button type="button" class="icon-btn" data-step="12" aria-label="Next year"${disabled(nextYear)}>${CHEVRON('M4 4l4 4-4 4M8 4l4 4-4 4')}</button>` +
       `</div><div class="date-grid">${WEEKDAYS.map((w) => `<span>${w}</span>`).join('')}${cells.join('')}</div>` +
       `<button type="button" class="btn date-today" data-day="${today}"${max && today > max ? ' disabled' : ''}>Today</button>`;
   }

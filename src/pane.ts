@@ -3,13 +3,11 @@ import type { Drawing, Tool } from './chart/drawings';
 import { formatCrosshairTime } from './chart/format';
 import { LOCAL_ZONE, monthIndex, UTC_ZONE, zoneById, type TimeZone, type ZonePreference } from './chart/timeZone';
 import type { LegendAction } from './chart/legend';
-import { chartKey, PAGE_SIZE, type ChartData, type ChartRequest } from './data/chartData';
+import { chartKey, PAGE_SIZE, servedInterval, type ChartData, type ChartRequest } from './data/chartData';
 import { indexEtf, indexInfo, indexNote, marketDay, marketZone } from './data/indices';
 import type { StocksFeed } from './data/stocks';
 import { parseSymbol } from './data/symbols';
-import { intervalLabel, intervalMs, intervalUnit, NEW_YORK_CALENDAR, periodStart, pineInterval, UTC_CALENDAR } from './data/intervals';
-import { mergeIntrabar, parseSeries } from './indicators/intrabars';
-import { resolvePineSymbol } from './data/pineSymbol';
+import { intervalLabel, intervalMs, intervalUnit, NEW_YORK_CALENDAR, periodStart, UTC_CALENDAR } from './data/intervals';
 import { isIntraday } from './data/regularHours';
 import { extendedQuote, marketState, type ExtendedQuote } from './data/marketHours';
 import {
@@ -32,11 +30,11 @@ import { keepSourced } from './indicators/sources';
 import { supportsTimeframe } from './indicators/timeframe';
 import { loadDrawings, type PaneSettings } from './store';
 import { canvasBlob, copyImage, download, fileStem, toCsv } from './export';
-import { Replay } from './ui/replay';
 import { escapeHtml } from './ui/html';
 import { KEYS } from './keys';
 import { read, write } from './storage';
 import { setHtml, setText } from './ui/dom';
+import { lazy } from './ui/lazy';
 import { summary } from './ui/strategySummary';
 
 const PHASES: Record<ExtendedQuote['label'], ExtendedPhase> = { 'Pre-market': 'pre', 'After hours': 'post', Overnight: 'overnight' };
@@ -47,9 +45,6 @@ const RETRY_MIN_MS = 2000;
 // Open interest moves every five minutes and the predicted funding rate continuously; once a minute keeps up.
 const DERIVATIVES_REFRESH_MS = 60_000;
 const WAIT_NOTICE_MS = 3000;
-// Pages of shorter-timeframe bars a script's request.security_lower_tf() may load, so one script can't spend a data
-// source's request budget.
-const INTRABAR_PAGES = 20;
 const MAX_LIQUIDATIONS = 50_000;
 const SLOW_NOTICE_MS = 15_000;
 const RETRY_MAX_MS = 60_000;
@@ -57,9 +52,6 @@ const DAY_MS = 86_400_000;
 // Going to a date loads every bar between it and now, so a far date on a short interval stops here.
 const GO_TO_BARS = 50_000;
 const COMPARE_COLORS = ['#f0883e', '#a78bfa', '#2fa4a9', '#e05fa0', '#f0b429', '#5b8def', '#33c48d'];
-// A daily or monthly series (FRED's) asked for at an interval it doesn't have is read at one it has instead of not at all.
-const servedInterval = (feed: AppFeed, symbol: string, interval: Interval) =>
-  (feed.supportsInterval?.(symbol, interval) ?? true) ? interval : (['1d', '1M'] as const).find((i) => feed.supportsInterval?.(symbol, i));
 
 export type PaneStatus = ConnectionState | 'unavailable';
 
@@ -108,7 +100,33 @@ export interface PaneHost {
 export class Pane {
   readonly root: HTMLElement;
   readonly chart: Chart;
-  readonly replay: Replay;
+  private readonly loadFailed = () => this.host.toast('Couldn’t load part of tickr', 'Check your connection and reload the chart.');
+  private readonly series = lazy(
+    async () => new (await import('./scriptSeries')).ScriptSeries(this.host.feed, this.chart),
+    this.loadFailed,
+  );
+  private readonly replay = lazy(async () => {
+    const { Replay } = await import('./ui/replay');
+    const bar = this.root.querySelector<HTMLElement>('.replay-bar')!;
+    const host = {
+      snapshot: () => this.chart.candlesSnapshot(),
+      restart: (candles: Candle[]) => {
+        this.chart.setData(candles, this.context());
+        this.renderStrategy(true);
+      },
+      push: (candle: Candle) => {
+        this.chart.update(candle);
+        this.renderStrategy();
+      },
+      pick: (onPick: ((index: number) => void) | null) => this.chart.pickBar(onPick),
+      exit: () => {
+        this.host.onReplayChange(this);
+        void this.load();
+      },
+      describe: (time: number) => this.describeTime(time),
+    };
+    return new Replay(bar, host);
+  }, this.loadFailed);
   status: PaneStatus = 'connecting';
   sessions: TradingSession[] | null = null;
   private showEvents = false;
@@ -138,8 +156,6 @@ export class Pane {
   private showOrderBook = false;
   private orderBookKey = '';
   private stopOrderBook = () => {};
-  private stopIntrabars = () => {};
-  private intrabarsKey = '';
   private fundingSymbol = '';
   private shown: ChartRequest | null = null;
   private unsubscribeComparisons: (() => void)[] = [];
@@ -216,29 +232,12 @@ export class Pane {
       onExtendedHoursToggle: () => this.setExtendedHours(!this.settings.showExtendedHours),
       onStudiesReady: () => {
         this.renderStrategy(true);
-        void this.watchIntrabars(this.loadToken);
+        this.watchSeries();
       },
       onLegendCollapse: (collapsed) => {
         this.settings.legendCollapsed = collapsed;
         host.persist();
       },
-    });
-    this.replay = new Replay(this.root.querySelector<HTMLElement>('.replay-bar')!, {
-      snapshot: () => this.chart.candlesSnapshot(),
-      restart: (candles) => {
-        this.chart.setData(candles, this.context());
-        this.renderStrategy(true);
-      },
-      push: (candle) => {
-        this.chart.update(candle);
-        this.renderStrategy();
-      },
-      pick: (onPick) => this.chart.pickBar(onPick),
-      exit: () => {
-        host.onReplayChange(this);
-        void this.load();
-      },
-      describe: (time) => formatCrosshairTime(time, intervalMs(this.settings.interval), this.zone),
     });
     this.chart.setRenkoBox(settings.renkoBox);
     this.chart.setChartType(settings.chartType);
@@ -372,7 +371,7 @@ export class Pane {
   }
 
   barClose(time: number): number | null {
-    if (this.replay.active) {
+    if (this.replaying) {
       return null;
     }
     const { interval, showExtendedHours } = this.settings;
@@ -462,63 +461,14 @@ export class Pane {
     void this.loadDerivatives(this.loadToken);
     void this.loadFundamentals(this.loadToken);
     void this.loadHigher(this.loadToken);
-    void this.watchIntrabars(this.loadToken);
+    this.watchSeries();
   }
 
-  private async watchIntrabars(token: number) {
-    const first = this.chart.firstCandle();
-    const { symbol, interval } = this.settings;
-    const wanted = new Map<string, { symbol: string; interval: Interval; other: boolean }>();
-    for (const key of this.chart.wantedIntrabars()) {
-      const series = parseSeries(key);
-      const id = series.symbol === null ? symbol : resolvePineSymbol(series.symbol);
-      const asked = series.timeframe === '' ? interval : pineInterval(series.timeframe);
-      const other = series.symbol !== null;
-      if (!id || !asked || (!other && intervalMs(asked) >= intervalMs(interval))) {
-        continue;
-      }
-      const iv = other ? servedInterval(this.host.feed, id, asked) : asked;
-      if (!iv || this.host.feed.supportsInterval?.(id, iv) === false) {
-        continue;
-      }
-      wanted.set(key, { symbol: id, interval: iv, other });
+  private watchSeries() {
+    if (this.series.current || this.chart.wantedIntrabars().length) {
+      const token = this.loadToken;
+      void this.series.use((s) => token === this.loadToken && s.watch(this.request()));
     }
-    const key = first && wanted.size ? `${symbol}|${interval}|${[...wanted.keys()].sort().join(',')}` : '';
-    if (key === this.intrabarsKey) {
-      return;
-    }
-    this.stopIntrabars();
-    this.chart.clearIntrabars();
-    this.intrabarsKey = key;
-    const stops: (() => void)[] = [];
-    this.stopIntrabars = () => stops.forEach((stop) => stop());
-    if (!key || !first) {
-      return;
-    }
-    const current = () => token === this.loadToken && key === this.intrabarsKey;
-    const request = { regularHours: this.regularHours };
-    await Promise.all(
-      [...wanted].map(async ([key, series]) => {
-        let shown: Candle[] | null = null;
-        const early: Candle[] = [];
-        stops.push(
-          this.host.feed.subscribeCandles(series.symbol, series.interval, (c) => (shown ? this.chart.updateIntrabar(key, c) : mergeIntrabar(early, c)), undefined, undefined, request),
-        );
-        const reach = series.other ? first.time - PAGE_SIZE * intervalMs(series.interval) : first.time;
-        const span = Math.ceil((Date.now() - reach) / intervalMs(series.interval)) + 1;
-        const limit = Math.min(INTRABAR_PAGES * PAGE_SIZE, Math.max(PAGE_SIZE, span));
-        const history = await this.host.feed.fetchCandles(series.symbol, series.interval, { ...request, limit }).catch(() => []);
-        if (!current()) {
-          return;
-        }
-        const bars = history.filter((c) => c.time >= reach);
-        for (const c of early) {
-          mergeIntrabar(bars, c);
-        }
-        shown = bars;
-        this.chart.setIntrabars(key, bars);
-      }),
-    );
   }
 
   renderStrategy(force = false) {
@@ -584,17 +534,30 @@ export class Pane {
     }
   }
 
+  get replaying() {
+    return this.replay.current?.active ?? false;
+  }
+
+  stepReplay() {
+    this.replay.current?.stepOnce();
+  }
+
   toggleReplay() {
-    if (this.replay.active) {
-      this.replay.stop();
-    } else {
-      this.replay.start();
+    if (this.replaying) {
+      this.replay.current?.stop();
+      return;
     }
-    this.host.onReplayChange(this);
+    const token = this.loadToken;
+    void this.replay.use((r) => {
+      if (token === this.loadToken) {
+        r.start();
+        this.host.onReplayChange(this);
+      }
+    });
   }
 
   destroy() {
-    if (this.shown && !this.replay.active) {
+    if (this.shown && !this.replaying) {
       this.host.data.keep(this.shown, this.chart.candlesSnapshot());
     }
     this.loadToken++;
@@ -607,10 +570,10 @@ export class Pane {
     this.stopLiquidations();
     this.stopFunding();
     this.stopOrderBook();
-    this.stopIntrabars();
+    this.series.current?.stop();
     this.unsubscribeComparisons.forEach((u) => u());
     clearInterval(this.derivativeTimer);
-    this.replay.reset();
+    this.replay.current?.reset();
     this.chart.destroy();
     this.root.remove();
   }
@@ -623,7 +586,7 @@ export class Pane {
     void this.load(true);
   }
 
-  private request(symbol = this.settings.symbol, interval = this.settings.interval): ChartRequest {
+  request(symbol = this.settings.symbol, interval = this.settings.interval): ChartRequest {
     return { symbol, interval, regularHours: this.regularHours };
   }
 
@@ -633,7 +596,7 @@ export class Pane {
   }
 
   async load(retrying = false) {
-    if (this.shown && !this.replay.active) {
+    if (this.shown && !this.replaying) {
       this.host.data.keep(this.shown, this.chart.candlesSnapshot());
     }
     this.shown = null;
@@ -651,8 +614,8 @@ export class Pane {
       this.host.persist();
     }
     const { symbol, interval } = this.settings;
-    if (this.replay.active) {
-      this.replay.reset();
+    if (this.replaying) {
+      this.replay.current?.reset();
       this.host.onReplayChange(this);
     }
     this.unsubscribeLive();
@@ -660,10 +623,7 @@ export class Pane {
     this.stopFootprint();
     this.stopFootprint = () => {};
     this.chart.setFootprint(null);
-    this.stopIntrabars();
-    this.stopIntrabars = () => {};
-    this.intrabarsKey = '';
-    this.chart.clearIntrabars();
+    this.series.current?.stop();
     this.chart.setExtendedPrice(null);
     this.applyZone();
     this.historyBusy = false;
@@ -747,7 +707,7 @@ export class Pane {
   }
 
   openChart(): [ChartRequest, Candle[]] | null {
-    if (!this.shown || this.replay.active) {
+    if (!this.shown || this.replaying) {
       return null;
     }
     return [this.shown, this.chart.candlesSnapshot()];
@@ -765,7 +725,7 @@ export class Pane {
     this.watchLiquidations();
     this.watchFunding();
     this.watchOrderBook();
-    void this.watchIntrabars(token);
+    this.watchSeries();
     void this.loadComparisons();
     void this.loadSessions(token);
     void this.loadEvents();
@@ -1039,7 +999,7 @@ export class Pane {
   }
 
   private onLiveCandle(c: Candle) {
-    if (this.replay.active || this.backfilling) {
+    if (this.replaying || this.backfilling) {
       return;
     }
     const last = this.chart.lastCandle();
@@ -1087,7 +1047,7 @@ export class Pane {
 
   private async loadHistoryPage() {
     const first = this.chart.firstCandle();
-    if (this.replay.active || this.historyBusy || this.historyDone || !first) {
+    if (this.replaying || this.historyBusy || this.historyDone || !first) {
       return;
     }
     const token = this.loadToken;
@@ -1107,6 +1067,7 @@ export class Pane {
       }
       this.chart.prependData(older);
       this.renderStrategy(true);
+      this.watchSeries();
       if (older.length) {
         void this.loadDerivatives(token, older[0].time, first.time - 1);
       }

@@ -71,6 +71,13 @@ than fail. They're the reason some things load in the background:
   data for them (US stocks, Binance, the indices and macro series); others, such as London or Tokyo stocks, give na.
   Shorter timeframes load up to 20 pages of bars. Alerts on a script that reads other series load the last
   1,000 bars of each.
+- **Bar magnifier:** fills orders along smaller bars, of the size TradingView pairs with the chart's (1h for a daily chart,
+  10m for 1h, 30s for 5m), or the next size up the source has: US stocks have nothing under 1m, so 1m charts aren't magnified
+  and 5m ones use 1m. Only the newest 200,000 smaller bars are read; earlier bars fill by the usual assumption. The report
+  says which bar it starts from. Alerts on a strategy script don't use it.
+- **Deep backtests:** up to 2,000,000 bars, loaded as background work, so one waits whenever the source's request budget for
+  that is spent. A year of US bars costs about 26 Alpaca calls on 15m to 1h, which come two weeks at a time, and a call for each
+  5,000 bars on 1m and 5m. A strategy whose source is another indicator's line runs on the chart's bars only.
 - **Alerts:** no limit on how many. The log keeps the last 100 firings, and a notification shows each firing still in it. After downtime, indicator and watchlist alerts check the bars they missed and fire once, for the newest hit: watchlist alerts look back up to 200 bars, indicator alerts over the 1,000 they load. Price alerts compare the last price saved with the first one after. Notifications with the browser closed need
   the server running and a secure (HTTPS) address; on an iPhone, tickr must also be added to the Home Screen, as iOS
   only allows web push for installed apps.

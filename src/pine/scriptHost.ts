@@ -1,11 +1,11 @@
 import type { Candle, ExchangeZone } from '../data/types';
 import { newYorkDay, utcDay } from '../data/sessions';
+import { unpack, unpackAll } from './bars';
 import type { Marker, Ray, ScriptDrawings, StrategyReport } from '../indicators/registry';
 import { mergeIntrabar } from '../indicators/intrabars';
 import { StudyRunner, Upstream } from '../indicators/runner';
 import { compile } from './index';
 
-// Bars travel as flat arrays of six numbers each.
 export type HostRequest =
   | {
       type: 'create';
@@ -44,15 +44,6 @@ export interface StudyOutput {
   // Answers a tip; the chart sends the next one only after this, so a slow script never builds a queue.
   tip: boolean;
 }
-
-const unpack = (a: ArrayLike<number>, i = 0): Candle => ({
-  time: a[i],
-  open: a[i + 1],
-  high: a[i + 2],
-  low: a[i + 3],
-  close: a[i + 4],
-  volume: a[i + 5],
-});
 
 // Only the shapes cross to the chart: the objects around them belong to the script's runtime.
 function plainDrawings(d: ScriptDrawings | null): ScriptDrawings | null {
@@ -120,11 +111,7 @@ export class ScriptHost {
     }
     const { runner } = hosted;
     if (msg.type === 'intrabars') {
-      const bars: Candle[] = [];
-      for (let i = 0; i < msg.bars.length; i += 6) {
-        bars.push(unpack(msg.bars, i));
-      }
-      hosted.intrabars.set(msg.timeframe, bars);
+      hosted.intrabars.set(msg.timeframe, unpackAll(msg.bars));
       return null;
     }
     if (msg.type === 'intrabar') {
@@ -135,12 +122,8 @@ export class ScriptHost {
       return null;
     }
     if (msg.type === 'begin') {
-      const bars: Candle[] = [];
-      for (let i = 0; i < msg.bars.length; i += 6) {
-        bars.push(unpack(msg.bars, i));
-      }
       hosted.fed.forEach((s, k) => s && (s.values = Array.from(msg.lines?.[k] ?? [])));
-      runner.reset(bars);
+      runner.reset(unpackAll(msg.bars));
       hosted.markers = 0;
       return this.output(msg.key, hosted, 0, true, false);
     }
