@@ -104,6 +104,26 @@ describe('alert evaluation without the server', () => {
     expect(s.alerts[0]).toEqual(fired);
   });
 
+  it('runs indicator alerts itself while the server is away', async () => {
+    const bars = [8, 8, 8].map((close, i) => ({ time: i * 60_000, open: close, high: close, low: close, close, volume: 1 }));
+    let push: (c: (typeof bars)[0]) => void = () => {};
+    Object.assign(feed, {
+      fetchCandles: async () => bars,
+      subscribeCandles: (_s: string, _iv: string, onCandle: typeof push) => {
+        push = onCandle;
+        return () => {};
+      },
+    });
+    const study = { id: 'sma', params: { length: 2 }, label: 'SMA 2', series: ['SMA'], subject: 0, target: -1, value: 10, interval: '1m', onClose: false };
+    storage.set('tickr:alerts:v1', JSON.stringify([{ ...alert('a'), condition: 'above', study }]));
+    await sync().start();
+    await vi.dynamicImportSettled();
+    await vi.advanceTimersByTimeAsync(0);
+    push({ ...bars[2], close: 20 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fires).toBe(1);
+  });
+
   it('asks the server before firing alone, and leaves the firing to it when it is back', async () => {
     storage.set('tickr:alerts:v1', JSON.stringify([alert('a')]));
     server.alerts = [alert('a')];

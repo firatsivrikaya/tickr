@@ -1350,8 +1350,8 @@ function indicatorMenu(pane: Pane, uid: string): MenuItem[] {
 
 function studyDraft(pane: Pane, inst: IndicatorInstance): AlertStudy | null {
   const def = indicatorById(inst.id);
-  // The alert service runs on the server, which has no futures data or filings to compute these from.
-  if (!def || fromOutside(def)) {
+  // The alert service runs on the server, which has no futures data to compute these from.
+  if (!def || (fromOutside(def) && !def.fundamental)) {
     return null;
   }
   const params = paramsOf(def, inst.params);
@@ -1365,14 +1365,14 @@ function studyDraft(pane: Pane, inst: IndicatorInstance): AlertStudy | null {
     id: def.id,
     params,
     ...(inst.texts ? { texts: inst.texts } : {}),
-    label: timeframe ? `${def.label(params)} · ${intervalLabel(timeframe)}` : def.label(params),
+    label: def.label(params),
     series,
     subject: def.overlay ? -1 : 0,
     target: def.overlay ? 0 : -1,
-    value: def.overlay ? undefined : (level ?? 0),
+    value: def.overlay || def.fundamental ? undefined : (level ?? 0),
     interval: timeframe ?? pane.settings.interval,
     hours: pane.sessions ? (pane.settings.showExtendedHours ? 'extended' : 'regular') : undefined,
-    onClose: true,
+    onClose: !def.fundamental,
   };
 }
 

@@ -188,6 +188,62 @@ describe('StudyAlerts', () => {
     expect(fired).toEqual([106]);
   });
 
+  describe('on figures from filings', () => {
+    const filed = (i: number, eps: number) => ({ time: T0 + i * M, revenue: 1000, netIncome: 100, eps, shares: 10, equity: 500 });
+    const pe: Partial<AlertStudy> = { id: 'pe', params: {}, label: 'P/E', series: ['P/E'], value: 20 };
+    const run = async (alerts: Alert[], history: Candle[], filings: () => Promise<ReturnType<typeof filed>[]>, seen = new Map<string, number>()) => {
+      const fired: [number, number][] = [];
+      const f = fakeFeed(history);
+      const engine = new StudyAlerts(f.feed, { onFire: (_a, price, _n, value) => fired.push([price, value]), now: () => T0, seen, filings, retryMs: 5 });
+      engine.setAlerts(alerts);
+      await vi.waitFor(() => expect(f.feed.subscribeCandles).toHaveBeenCalled());
+      return { ...f, engine, fired, seen };
+    };
+
+    it('fires as the live price takes P/E below a value', async () => {
+      const a = alert({ condition: 'crossDown' }, { ...pe, onClose: false });
+      const { push, fired, engine } = await run([a], [bar(0, 45), bar(1, 45), bar(2, 45)], async () => [filed(0, 2)]);
+      expect(engine.value(a)).toBe(22.5);
+      push(bar(2, 41));
+      expect(fired).toEqual([]);
+      push(bar(2, 39));
+      expect(fired).toEqual([[39, 19.5]]);
+    });
+
+    it('checks again the bars since a filing that was read late, so a figure crossing on it isn’t lost', async () => {
+      const a = alert({}, { ...pe, id: 'eps', label: 'EPS', series: ['EPS'], value: 3 });
+      const history = [0, 1, 2, 3, 4, 5].map((i) => bar(i, 45));
+      const seen = new Map([['a', history[4].time]]);
+      const early = await run([a], history, async () => [filed(0, 2)], seen);
+      expect(early.fired).toEqual([]);
+      early.engine.close();
+      const late = await run([a], history, async () => [filed(0, 2), filed(3, 4)], seen);
+      expect(late.fired).toEqual([[45, 4]]);
+      late.engine.close();
+      const again = await run([a], history, async () => [filed(0, 2), filed(3, 4)], seen);
+      expect(again.fired).toEqual([]);
+    });
+
+    it('asks again when the filings can’t be read, without holding up the other alerts on those bars', async () => {
+      let down = true;
+      const a = alert({ condition: 'below' }, { ...pe, value: 30 });
+      const { push, fired, feed } = await run([a, alert({ id: 'b' })], [bar(0, 8), bar(1, 8), bar(2, 8)], async () => {
+        if (down) {
+          throw new Error('SEC EDGAR answered 503.');
+        }
+        return [filed(0, 2)];
+      });
+      push(bar(2, 20));
+      push(bar(3, 20));
+      expect(fired).toEqual([[20, 14]]);
+      down = false;
+      await vi.waitFor(() => expect(feed.subscribeCandles).toHaveBeenCalledTimes(2));
+      push(bar(3, 20));
+      push(bar(4, 20));
+      expect(fired).toContainEqual([8, 4]);
+    });
+  });
+
   it('shares one stream between alerts on the same symbol and interval', async () => {
     const { feed } = await setup([alert(), alert({ id: 'b' }, { params: { length: 3 }, label: 'SMA 3' })], [bar(0, 8), bar(1, 8), bar(2, 8)]);
     expect(feed.fetchCandles).toHaveBeenCalledTimes(1);

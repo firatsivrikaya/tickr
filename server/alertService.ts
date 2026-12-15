@@ -17,7 +17,7 @@ import { formatPrice, pricePrecision } from '../src/chart/format.ts';
 import { parseSymbol, tickerOf, type Market } from '../src/data/symbols.ts';
 import { evaluate, spreadOf, type Spread } from '../src/data/spreadFormula.ts';
 import { indicatorById } from '../src/indicators/registry.ts';
-import { StudyAlerts, type BarFeed } from '../src/studyAlerts.ts';
+import { StudyAlerts, type BarFeed, type StudyAlertsOptions } from '../src/studyAlerts.ts';
 import { JsonFile } from './jsonFile.ts';
 import type { PriceListener, PriceSource } from './prices.ts';
 import { ScriptStore } from './scripts.ts';
@@ -37,6 +37,7 @@ export interface AlertServiceOptions {
   notify?: (event: AlertEvent) => Promise<unknown>;
   sessions?: SessionLoader;
   bars?: BarFeed;
+  filings?: StudyAlertsOptions['filings'];
   handoverMs?: number;
 }
 
@@ -90,6 +91,7 @@ export class AlertService {
     this.seen = new Map(Object.entries(table(this.seenFile.read({}))));
     this.studies = new StudyAlerts(options.bars ?? NO_BARS, {
       seen: this.seen,
+      filings: options.filings,
       onFire: (alert, price, now, value) => this.fire(alert, price, now, value),
       resolve: (study) => (study.script ? this.scripts.def(study.script, study.id) : indicatorById(study.id)),
     });

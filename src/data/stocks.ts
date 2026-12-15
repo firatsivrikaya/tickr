@@ -8,7 +8,8 @@ import type { ScreenerListener, ScreenerMarket } from './screener';
 import { startStocksScreener } from './stocksScreener';
 import { KEYS } from '../keys';
 import { read, write } from '../storage';
-import { newYorkTime, stockSession } from './sessions';
+import { filingPoints } from './filings';
+import { stockSession } from './sessions';
 import { parseSymbol, symbolId, tickerOf, type SymbolInfo } from './symbols';
 import {
   FeedError,
@@ -311,7 +312,7 @@ export class StocksFeed implements DataFeed, MarketExtras {
       return [];
     }
     const f = await json<Fundamentals>(res);
-    return f.known.map(({ filed, ...figures }) => ({ time: newYorkTime(filed, '20:00'), ...figures }));
+    return filingPoints(f.known);
   }
 
   async fetchSplits(symbols: string[]) {

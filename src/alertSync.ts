@@ -18,7 +18,7 @@ import type { DataFeed } from './data/types';
 import { KEYS } from './keys';
 import { read, write } from './storage';
 import { loadAlertLog, loadAlerts, saveAlertLog, saveAlerts } from './store';
-import { StudyAlerts } from './studyAlerts';
+import type { StudyAlerts } from './studyAlerts';
 
 export interface AlertSyncHandlers {
   onChange(alerts: Alert[], log: AlertEvent[]): void;
@@ -66,6 +66,8 @@ export class AlertSync {
   pushActive = false;
   private readonly engine = new AlertEngine((alert, price, now, level) => this.fireLocally(alert, price, now, level));
   private readonly clocks = new TradingClocks((symbol, from, to) => this.feed.sessions?.(symbol, from, to) ?? null);
+  private studyAlerts: typeof import('./studyAlerts') | null = null;
+  private loadingStudies = false;
   private studies: StudyAlerts | null = null;
   private values: Record<string, number> = {};
   private valuesTimer: ReturnType<typeof setInterval> | undefined;
@@ -246,7 +248,23 @@ export class AlertSync {
     this.changed();
   }
 
+  // Fetched while the server still answers, since the tab evaluates these alerts itself once it doesn't.
+  private loadStudies() {
+    if (this.studyAlerts || this.loadingStudies || !this.alerts.some((a) => a.study)) {
+      return;
+    }
+    this.loadingStudies = true;
+    void import('./studyAlerts')
+      .then((m) => {
+        this.studyAlerts = m;
+        this.watchLocally();
+      })
+      .catch(() => {})
+      .finally(() => (this.loadingStudies = false));
+  }
+
   private changed() {
+    this.loadStudies();
     saveAlerts(this.alerts);
     saveAlertLog(this.log);
     this.handlers.onChange(this.alerts, this.log);
@@ -262,8 +280,9 @@ export class AlertSync {
       const wait = Math.min(Math.max(0, next - Date.now()), 2 ** 31 - 1);
       this.expiryTimer = setTimeout(() => this.set(expire(this.alerts, Date.now())), wait);
     }
-    if (this.studies || this.alerts.some((a) => a.study)) {
-      this.studies ??= new StudyAlerts(this.feed, { onFire: (alert, price, now, value) => this.fireLocally(alert, price, now, value) });
+    this.loadStudies();
+    if (this.studyAlerts && (this.studies || this.alerts.some((a) => a.study))) {
+      this.studies ??= new this.studyAlerts.StudyAlerts(this.feed, { onFire: (alert, price, now, value) => this.fireLocally(alert, price, now, value) });
       this.studies.setAlerts(this.alerts);
     }
     const watching = this.alerts.some((a) => a.study && a.active);

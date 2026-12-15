@@ -132,6 +132,8 @@ Alerts can also follow drawings: right-click one and choose **Add alert…**. Li
 
 Indicators get alerts too: open an indicator's menu (its legend **⋯** or a right-click) and choose **Add alert on …**. Watch one of its lines, or the price, against a value or another of its lines: RSI above 70, MACD crossing its signal, price crossing EMA 200. Alerts check once per bar close by default (or on every tick) on the chart's interval and hours, and run on the server like every other alert.
 
+**Financial metrics** work the same way on US stocks: add P/E, P/S, P/B, market cap, EPS, revenue or net margin from the indicators' Fundamentals group, then **Add alert on P/E…** from its menu. The server works the figure out from the company's SEC filings and the live price, on every tick by default. A new filing counts once SEC's data has it, up to 13 hours later, and the bars since it was filed are checked again then, so EPS crossing a value isn't missed.
+
 Fired alerts can also go to Telegram, Discord, ntfy or any webhook: open the Alerts tab, choose **Send to…** and add a channel, then press **Test**. The server sends them, so they arrive with every browser closed. Channels can only be added or removed on the computer running tickr, since they make the server send requests to the address you enter. Set `TICKR_PUBLIC_URL` to the address you reach tickr at, and each message links to the chart.
 
 On a static deploy without the server, alerts still work while a tickr tab is open.

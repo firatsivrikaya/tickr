@@ -2,7 +2,7 @@ import { REPEAT_COOLDOWN_MS, expired, seriesTriggered, type Alert, type AlertStu
 import { intervalMs, pineInterval } from './data/intervals.ts';
 import { marketDay, marketZone } from './data/indices.ts';
 import { resolvePineSymbol } from './data/pineSymbol.ts';
-import type { Candle, ConnectionState, DataFeed } from './data/types.ts';
+import type { Candle, ConnectionState, DataFeed, FundamentalPoint } from './data/types.ts';
 import { mergeIntrabar, parseSeries } from './indicators/intrabars.ts';
 import { indicatorById, type IndicatorDef, type Study } from './indicators/registry.ts';
 
@@ -15,9 +15,12 @@ export interface StudyAlertsOptions {
   retryMs?: number;
   // The last closed bar each alert was checked on, so bars that closed while nothing was running can be.
   seen?: Map<string, number>;
+  filings?(symbol: string): Promise<FundamentalPoint[]>;
 }
 
 const SEED_BARS = 1000;
+const FILINGS_MS = 3_600_000;
+const FILED = 'filed|';
 
 const streamKey = (a: Alert, s: AlertStudy) => `${a.symbol}|${s.interval}|${s.hours === 'regular' ? 'rth' : 'all'}`;
 const studyKey = (s: AlertStudy) => `${s.id}|${s.script ?? ''}|${JSON.stringify(s.params)}|${JSON.stringify(s.texts ?? {})}`;
@@ -38,6 +41,8 @@ class Stream {
   private close = { prev: NaN, now: NaN, tipPrev: NaN, tip: NaN };
   private unsubscribe = () => {};
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private filings: FundamentalPoint[] | null = null;
+  private filingsTimer: ReturnType<typeof setTimeout> | undefined;
   private token = 0;
   private closed = false;
   checked: number | null = null;
@@ -85,6 +90,7 @@ class Stream {
     this.closed = true;
     this.token++;
     clearTimeout(this.timer);
+    clearTimeout(this.filingsTimer);
     this.unsubscribe();
     for (const stop of this.stopSeries) {
       stop();
@@ -116,6 +122,56 @@ class Stream {
     return missing.length > 0;
   }
 
+  private onFilings(alert: Alert) {
+    return !!(this.opts.resolve ?? builtIn)(alert.study!)?.fundamental;
+  }
+
+  private async loadFilings() {
+    clearTimeout(this.filingsTimer);
+    const { filings } = this.opts;
+    if (!filings || !this.alerts.some((a) => this.onFilings(a))) {
+      return false;
+    }
+    const before = this.filings?.at(-1)?.time;
+    const points = await filings(this.symbol).catch(() => null);
+    if (this.closed) {
+      return false;
+    }
+    this.filings = points ?? this.filings;
+    clearTimeout(this.filingsTimer);
+    this.filingsTimer = setTimeout(
+      () =>
+        void this.loadFilings().then((news) => {
+          if (news) {
+            void this.start();
+          }
+        }),
+      points ? FILINGS_MS : (this.opts.retryMs ?? 30_000),
+    );
+    return this.filings?.at(-1)?.time !== before;
+  }
+
+  // A filing is read hours after its day, when the bars since were already checked on the old figures, so they are
+  // checked again.
+  private rewindToFilings() {
+    const latest = this.filings?.at(-1)?.time;
+    if (latest === undefined) {
+      return;
+    }
+    for (const alert of this.alerts) {
+      if (!this.onFilings(alert)) {
+        continue;
+      }
+      const known = this.seen.get(FILED + alert.id);
+      const seen = this.seen.get(alert.id);
+      const news = known === undefined ? undefined : this.filings!.find((f) => f.time > known);
+      if (news && seen !== undefined) {
+        this.seen.set(alert.id, Math.min(seen, news.time - intervalMs(this.study.interval) - 1));
+      }
+      this.seen.set(FILED + alert.id, latest);
+    }
+  }
+
   private get regularHours() {
     return this.study.hours === 'regular';
   }
@@ -128,7 +184,10 @@ class Stream {
     const { interval } = this.study;
     let candles: Candle[];
     try {
-      candles = await this.feed.fetchCandles(this.symbol, interval, { limit: SEED_BARS, regularHours: this.regularHours });
+      [candles] = await Promise.all([
+        this.feed.fetchCandles(this.symbol, interval, { limit: SEED_BARS, regularHours: this.regularHours }),
+        this.loadFilings(),
+      ]);
     } catch {
       candles = [];
     }
@@ -145,7 +204,9 @@ class Stream {
       zone: marketZone(this.symbol),
       regularHours: this.regularHours,
       intrabars: (key: string) => this.series.get(key) ?? null,
+      fundamentals: () => this.filings,
     };
+    this.rewindToFilings();
     this.instances.clear();
     const wanted: string[] = [];
     const missed = new Map<string, { alert: Alert; price: number; value: number }>();
@@ -314,9 +375,9 @@ export class StudyAlerts {
   setAlerts(alerts: Alert[]) {
     // A paused alert starts afresh, rather than reporting what happened while it was meant to be quiet.
     const running = new Set(alerts.filter((a) => a.active).map((a) => a.id));
-    for (const id of this.seen.keys()) {
-      if (!running.has(id)) {
-        this.seen.delete(id);
+    for (const key of this.seen.keys()) {
+      if (!running.has(key.startsWith(FILED) ? key.slice(FILED.length) : key)) {
+        this.seen.delete(key);
       }
     }
     const groups = new Map<string, Alert[]>();

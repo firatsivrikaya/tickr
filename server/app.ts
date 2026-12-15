@@ -15,6 +15,7 @@ import { createPaperApi, PaperService } from './paper.ts';
 import { alpacaSplits, createPortfolioAlertApi, PortfolioAlertService } from './portfolioAlert.ts';
 import { createFundamentalsApi, FundamentalsService } from './fundamentals.ts';
 import { createFundsApi, FundService } from './funds.ts';
+import { filingPoints } from '../src/data/filings.ts';
 import { HyperliquidStream } from '../src/data/hyperliquid.ts';
 import { indexEtf } from '../src/data/indices.ts';
 import { parseSymbol } from '../src/data/symbols.ts';
@@ -81,6 +82,7 @@ export function createApp(options: AppOptions) {
   const push = new PushService(options.dataDir, options.pushContact);
   const notifiers = new Notifiers(options.dataDir, options.publicUrl);
   const initialUs = usPrices(stocks.hub);
+  const fundamentals = new FundamentalsService(options.secContact);
   const alerts = new AlertService({
     dataDir: options.dataDir,
     sources: {
@@ -91,6 +93,7 @@ export function createApp(options: AppOptions) {
     notify: (event) => Promise.all([push.notify(), notifiers.notify(event)]),
     sessions: sessionsFrom(stocks.client),
     bars: serverBarFeed(stocks, indexStream, rates, perps, crypto),
+    filings: async (symbol) => (parseSymbol(symbol).market === 'us' ? filingPoints((await fundamentals.get(symbol))?.known ?? []) : []),
   });
   let bars = serverBarFeed(stocks, indexStream, rates, perps, crypto);
   const listAlerts = new ListAlertService(options.dataDir, () => bars, (event) => alerts.record(event));
@@ -119,7 +122,7 @@ export function createApp(options: AppOptions) {
   });
   void portfolioAlert.start();
   const portfolioAlertApi = createPortfolioAlertApi(portfolioAlert);
-  const fundamentalsApi = createFundamentalsApi(new FundamentalsService(options.secContact));
+  const fundamentalsApi = createFundamentalsApi(fundamentals);
   const fundsApi = createFundsApi(new FundService(options.secContact));
   const keysApi = createKeysApi(
     options.envFile,
