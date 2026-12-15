@@ -209,6 +209,7 @@ const host: PaneHost = {
       return;
     }
     paperPanel.current?.symbolChanged();
+    ladder.current?.update();
     portfolioPanel.current?.symbolChanged();
     infoPanel.current?.update();
     renderToolbar();
@@ -400,6 +401,7 @@ const grid = new PaneGrid({
     refreshObjects();
     scheduleDataWindow();
     paperPanel.current?.symbolChanged();
+    ladder.current?.update();
     portfolioPanel.current?.symbolChanged();
     infoPanel.current?.update();
   },
@@ -1840,6 +1842,8 @@ const sideViews: Record<string, (view?: string) => void> = {
   trade: viewSwitch($('#trade'), KEYS.tradeView, (view) => {
     if (view === 'paper') {
       void paperPanel.use((p) => p.update());
+    } else if (view === 'ladder') {
+      void ladder.use((l) => l.update());
     } else {
       void portfolioPanel.use((p) => p.update());
     }
@@ -1885,6 +1889,7 @@ function refreshObjects() {
 
 const paperClient = new PaperClient(() => {
   paperPanel.current?.update();
+  ladder.current?.update();
   syncTradeLines();
 });
 
@@ -1897,6 +1902,16 @@ const paperPanel = lazy(async () => {
     watch: (symbols, onTick) => feed.subscribeTickers(symbols, onTick),
     onSelect: (symbol) => selectSymbol(symbol),
     prompt: (title, initial) => promptDialog(promptEl, title, initial),
+  });
+}, loadFailed);
+
+const ladder = lazy(async () => {
+  const { Ladder } = await import('./ui/ladder');
+  return new Ladder($('#ladder'), {
+    client: paperClient,
+    symbol: () => active().symbol,
+    chartPrice: () => (active().replaying ? undefined : active().chart.lastCandle()?.close),
+    book: (symbol, onBook, live) => feed.orderBook(symbol, onBook, live),
   });
 }, loadFailed);
 
@@ -2345,6 +2360,7 @@ function paletteCommands(query: string): Command[] {
   tab('Data window', 'chart', 'data');
   tab('Portfolio', 'trade', 'portfolio');
   tab('Paper trading', 'trade', 'paper');
+  tab('Depth-of-market ladder', 'trade', 'ladder');
   tab('Symbol info and fundamentals', 'info');
   add('Show', 'Earnings and dividends', openCalendar, undefined, 'calendar ex-dividend reports');
   add('Alerts', 'New alert', () => void createAlert(), 'Alt+A');

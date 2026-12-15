@@ -517,6 +517,13 @@ why both may be functions of the params (`seriesOf`, `fillsOf`) and each runner 
 `plotshape`, `plotchar` and `plotarrow` adds a switch to the definition's inputs (keys starting `_s_`, marked `style`),
 and a build leaves out the ones switched off.
 
+**Order books** (`src/data/binanceBook.ts`) feed the heatmap once a second and the ladder on every change. The book is
+kept as Binance documents: buffer the stream, take a snapshot, apply the events that follow it, and start over when an
+id is skipped. It also starts over when a lost connection is back, and when the price has used up three quarters of the
+1,000 levels a side the snapshot covers. Prices past those levels are unknown, so `OrderBook` carries `low` and `high`.
+Perpetuals' books come from Binance's `/public` stream path and everything else of theirs from `/market`. The ladder
+closes its stream while it isn't on screen.
+
 **The settings dialog** (`ui/indicatorSettings.ts`) lays a script's inputs out as its author asked, the way
 TradingView does: the `group` titles as headings with every input of a group under the first, inputs sharing an
 `inline` id of one group on one row (one given an empty title has no label there), and a help mark a row showing its
@@ -548,7 +555,7 @@ development, the same API runs inside Vite as a plugin (`vite.config.ts`), on it
 | `/api/push/*` | `push.ts` | VAPID keys and subscriptions; Web Push encryption with Node's crypto |
 | `/api/settings` | `settings.ts` | The browser settings every device shares, versioned |
 | `/api/notifiers*` | `notifiers.ts` | Webhook destinations (Telegram, Discord, ntfy, any URL); secrets never reach the browser; editing is local-only |
-| `/api/paper*` | `paper.ts` | The practice account, filled against live prices (`shared/paper.ts`) |
+| `/api/paper*` | `paper.ts` | The practice account, filled against live prices (`shared/paper.ts`). The Paper trading panel, the chart's order lines and the ladder (`src/ui/ladder.ts`) all place and cancel orders here |
 | `/api/fundamentals` | `fundamentals.ts` | Company figures from SEC EDGAR filings, with what they said as of each filing day for the fundamentals indicators |
 | `/api/fundamentals/earnings` | `fundamentals.ts` | The last hundred days' earnings releases of up to 100 stocks, for the earnings and dividend calendar (`src/data/stockCalendar.ts`) |
 | `/api/fundamentals/summary` | `fundamentals.ts` | Shares, EPS and dividends of up to 100 stocks, for the watchlist's columns |

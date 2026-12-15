@@ -10,6 +10,7 @@ Status: Handles checked. Steps not yet run.
 - `paper-resting` places a limit, stop or trailing stop order and shows it under Orders.
 - `paper-brackets` adds take-profit and stop-loss once the order fills.
 - `paper-close` closes a position at the market.
+- `paper-ladder` shows Binance's order book and places and cancels orders by price.
 - `paper-reset` starts over with any amount.
 
 ## How to get to it (user POV)
@@ -28,6 +29,7 @@ Preconditions:
 - **Limit order.** Select `limit` in `#paper select[name=type]`, fill `#paper input[name=price]` well below the market, and submit. A row appears in `#paper [data-list=orders]`.
 - **Cancel.** Click `#paper [data-cancel]`. The row leaves `[data-list=orders]`.
 - **Close.** Click `#paper [data-close]`. The row leaves `[data-list=positions]` and joins `[data-list=fills]`.
+- **Ladder.** On a Binance pair, click `#trade [role="tab"][data-view="ladder"]`, fill `#ladder input`, and click a `.ld-bid` cell a few `.ld-row`s below `.ld-price.last`. A `.ld-chip` appears on that row; clicking it cancels the order. A new run opens on AAPL, where the ladder only says why it has nothing to show.
 - **Proof.** `driver.api('/api/paper')` matches the panel, and `driver.serverFile('paper.json')` holds it after a short wait.
 
 ## Gotchas

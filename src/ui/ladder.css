@@ -1,0 +1,241 @@
+#ladder {
+  position: relative;
+  overflow: hidden;
+}
+
+.ld-bar,
+.ld-ticket,
+.ld-actions,
+.ld-position {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+}
+
+.ld-bar strong {
+  flex: 1;
+}
+
+.ld-bar .btn,
+.ld-bar select,
+.ld-ticket .btn,
+.ld-actions .btn {
+  height: 28px;
+  border: 1px solid var(--border);
+  font-size: 12px;
+}
+
+.ld-rows {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border-block: 1px solid var(--border);
+  font-size: 11px;
+  touch-action: none;
+  user-select: none;
+  transition: opacity 0.2s;
+}
+
+.ld-rows.stale {
+  opacity: 0.4;
+}
+
+.ld-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.15fr 1fr 1fr;
+  height: 20px;
+  line-height: 20px;
+}
+
+.ld-row > * {
+  overflow: hidden;
+  padding: 0 4px;
+  white-space: nowrap;
+}
+
+.ld-row [data-side] {
+  background-repeat: no-repeat;
+  background-size: 0 100%;
+  cursor: pointer;
+}
+
+.ld-row [data-side='buy'] {
+  text-align: right;
+}
+
+.ld-bid {
+  background-image: linear-gradient(color-mix(in srgb, var(--up) 30%, transparent) 0 0);
+  background-position: right;
+}
+
+.ld-ask {
+  background-image: linear-gradient(color-mix(in srgb, var(--down) 30%, transparent) 0 0);
+}
+
+.ld-price {
+  background: var(--hover);
+  color: var(--muted);
+  text-align: center;
+}
+
+.ld-price.entry {
+  box-shadow: inset 3px 0 var(--accent);
+  color: var(--text);
+}
+
+.ld-price.last {
+  background: var(--primary);
+  color: #fff;
+  font-weight: 600;
+}
+
+.ld-row .ld-orders {
+  padding: 1px 2px;
+}
+
+.ld-chip {
+  width: 100%;
+  height: 18px;
+  overflow: hidden;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--up);
+  color: #fff;
+  font: inherit;
+  font-size: 10px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.ld-chip.stop {
+  background: var(--down);
+}
+
+.ld-note {
+  margin: 0;
+  padding: 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ld-note[hidden],
+.ld-bar[hidden],
+.ld-rows[hidden],
+.ld-trade[hidden] {
+  display: none;
+}
+
+.ld-trade {
+  position: relative;
+  flex: none;
+}
+
+.ld-trade .ld-note {
+  position: absolute;
+  bottom: 100%;
+  inset-inline: 0;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--down);
+}
+
+.ld-ticket label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.ld-ticket input {
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid var(--field-border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.ld-ticket .btn[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.ld-actions {
+  flex-wrap: wrap;
+  padding-top: 0;
+}
+
+.ld-actions .btn {
+  flex: 1 1 40%;
+  justify-content: center;
+  padding: 0 4px;
+}
+
+.ld-actions [data-market] {
+  border-color: transparent;
+  background: var(--up);
+  color: #fff;
+}
+
+.ld-actions [data-market='sell'] {
+  background: var(--down);
+}
+
+.ld-actions .btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ld-position {
+  justify-content: space-between;
+  min-height: 28px;
+  padding-bottom: 0;
+  font-size: 12px;
+}
+
+@media (hover: hover) {
+  .ld-row [data-side]:hover {
+    background-color: var(--active);
+  }
+}
+
+@media (hover: none) {
+  .ld-row {
+    height: 28px;
+    line-height: 28px;
+  }
+
+  .ld-chip {
+    height: 26px;
+    line-height: 26px;
+  }
+
+  .ld-bar .btn,
+  .ld-bar select,
+  .ld-ticket .btn,
+  .ld-ticket input,
+  .ld-actions .btn {
+    height: 36px;
+  }
+
+  .ld-actions .btn {
+    flex-basis: 20%;
+  }
+
+  .ld-ticket input {
+    font-size: 16px;
+  }
+}
