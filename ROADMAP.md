@@ -12,6 +12,34 @@ The next work, in order. What's finished leaves this list; git keeps the history
 3. **One socket class.** OKX and Hyperliquid share 52 identical lines, and OKX still has no dead-socket check.
 4. **Delete migrations.** Old settings, portfolio and trade formats, once no install still holds them.
 
+## Paid-plan features to match
+
+What TradingView's plans up to Ultimate include and tickr doesn't, from its plan comparison and tickr's code
+(2026-12-15). A finished row leaves the table.
+
+| Feature | Source or approach |
+|---|---|
+| Multi-condition alerts | Several conditions on one symbol that must all hold |
+| Alerts on financial metrics | P/E, market cap and the like, from the filings already read |
+| Indicators on indicators | An indicator's source can be another indicator's line |
+| Auto chart patterns | Head and shoulders, double tops, triangles, wedges, flags, found from pivots |
+| Options: chain, expected move, volume profile | Alpaca's free indicative feed |
+| Yield curves | The US Treasury's daily par yield CSV |
+| Bar magnifier and deep backtesting | Intrabar fills; a strategy run over a chosen date range |
+| Strategy report as XLSX | Beside the CSV |
+| Trading in bar replay | Practice orders filled by the replayed bars |
+| Watchlist import and export, columns, sorting | A text file of symbols |
+| Screener: export, chart view, script rules | Pine Screener's equivalent runs a script over a list |
+| Earnings and dividend calendar | Dividends from Alpaca; earnings dates only where an official source has them |
+| Several portfolios | Trades grouped by portfolio |
+| Drawing groups | Nested folders in Objects |
+| Dividend-adjusted charts | Alpaca's `adjustment=all` |
+| Tick intervals | Bars of N trades |
+| Depth-of-market ladder | Binance's book, placing paper orders |
+| MCP server | Reads charts, watchlists and alerts for an AI client on the same machine |
+
+Left out: community and contests, broker accounts, AI credits, and the bond screener, which has no free official source.
+
 ## Parked
 
 Decided to do later, for the reason given.
