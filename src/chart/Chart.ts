@@ -240,7 +240,7 @@ export interface ChartCallbacks {
   onDrawingEdit?: (id: string) => void;
   onLegendCollapse?: (collapsed: boolean) => void;
   onStudiesReady?: () => void;
-  onSelectionChange?: (drawingId: string | null) => void;
+  onSelectionChange?: (drawingIds: string[]) => void;
   onViewChange?: (from: number, to: number) => void;
 }
 
@@ -267,7 +267,7 @@ type DragState =
   | { kind: 'pan'; lastX: number; lastY: number; scale: PriceScale }
   | { kind: 'priceAxis'; scale: PriceScale; lastX: number; lastY: number; scaling: boolean }
   | { kind: 'timeAxis'; lastX: number }
-  | { kind: 'drawing'; drawing: Drawing; handle: Handle; startIdx: number; startPrice: number; orig: Drawing }
+  | { kind: 'drawing'; drawing: Drawing; handle: Handle; startIdx: number; startPrice: number; orig: Drawing; others: { drawing: Drawing; orig: Drawing }[] }
   | { kind: 'alert'; line: AlertLine }
   | { kind: 'trade'; line: TradeLine }
   | { kind: 'pinch'; anchor: number; spacing: number }
@@ -387,6 +387,9 @@ export class Chart {
   private selectedAlert: string | null = null;
   private hoverTrade: string | null = null;
   private selectedId: string | null = null;
+  // Drawings selected together, which holds only while the selected one is `lead`.
+  private together: { lead: string; ids: Set<string> } | null = null;
+  private reportedTogether: typeof this.together = null;
   private reportedSelection: string | null = null;
   private tradeLines: TradeLine[] = [];
   private extendedPrice: { price: number; phase: ExtendedPhase; delayed: boolean } | null = null;
@@ -1709,14 +1712,29 @@ export class Chart {
     return structuredClone(this.drawings);
   }
 
-  get selectedDrawing() {
-    return this.selectedId;
+  get selectedDrawings(): string[] {
+    return this.selectedId === null ? [] : [...(this.together?.lead === this.selectedId ? this.together.ids : [this.selectedId])];
   }
 
-  selectDrawing(id: string | null) {
-    const d = id === null ? undefined : this.drawings.find((x) => x.id === id);
-    this.selectedId = d && !d.hidden && this.showDrawings ? d.id : null;
+  selectDrawings(ids: string[]) {
+    const wanted = new Set(ids);
+    const lead = this.showDrawings ? this.drawings.filter((d) => wanted.has(d.id) && !d.hidden).at(-1) : undefined;
+    this.selectedId = lead?.id ?? null;
+    this.together = lead && wanted.size > 1 ? { lead: lead.id, ids: wanted } : null;
     this.invalidate();
+  }
+
+  private isSelected(id: string) {
+    return id === this.selectedId || (!!this.together && this.together.lead === this.selectedId && this.together.ids.has(id));
+  }
+
+  private selectHit(id: string) {
+    if (this.together && this.isSelected(id)) {
+      this.together.lead = id;
+    } else {
+      this.together = null;
+    }
+    this.selectedId = id;
   }
 
   getDrawing(id: string): Drawing | undefined {
@@ -1725,13 +1743,17 @@ export class Chart {
   }
 
   updateDrawing(id: string, change: (d: Drawing) => Drawing) {
-    const i = this.drawings.findIndex((d) => d.id === id);
-    if (i < 0) {
+    this.updateDrawings([id], change);
+  }
+
+  updateDrawings(ids: string[], change: (d: Drawing) => Drawing) {
+    const wanted = new Set(ids);
+    if (!this.drawings.some((d) => wanted.has(d.id))) {
       return;
     }
     this.record();
-    this.drawings[i] = change(structuredClone(this.drawings[i]));
-    if (this.drawings[i].hidden && this.selectedId === id) {
+    this.drawings = this.drawings.map((d) => (wanted.has(d.id) ? change(structuredClone(d)) : d));
+    if (this.drawings.find((d) => d.id === this.selectedId)?.hidden) {
       this.selectedId = null;
     }
     this.emitDrawings();
@@ -1838,13 +1860,17 @@ export class Chart {
   }
 
   deleteDrawing(id: string) {
-    const drawing = this.drawings.find((d) => d.id === id);
-    if (!drawing || drawing.locked) {
+    this.deleteDrawings([id]);
+  }
+
+  deleteDrawings(ids: string[]) {
+    const gone = new Set(this.drawings.flatMap((d) => (ids.includes(d.id) && !d.locked ? [d.id] : [])));
+    if (!gone.size) {
       return;
     }
     this.record();
-    this.drawings = this.drawings.filter((d) => d.id !== id);
-    if (this.selectedId === id) {
+    this.drawings = this.drawings.filter((d) => !gone.has(d.id));
+    if (this.selectedId !== null && gone.has(this.selectedId)) {
       this.selectedId = null;
     }
     this.hoverHit = null;
@@ -1971,9 +1997,10 @@ export class Chart {
         this.renderBase();
       }
       this.renderOverlay();
-      if (this.selectedId !== this.reportedSelection) {
+      if (this.selectedId !== this.reportedSelection || this.together !== this.reportedTogether) {
         this.reportedSelection = this.selectedId;
-        this.callbacks.onSelectionChange?.(this.selectedId);
+        this.reportedTogether = this.together;
+        this.callbacks.onSelectionChange?.(this.selectedDrawings);
       }
       if (this.callbacks.onViewChange) {
         this.reportView(false);
@@ -3145,7 +3172,7 @@ export class Chart {
       if (d.hidden) {
         continue;
       }
-      const state = d.id === this.selectedId ? 'active' : this.hoverHit?.drawing.id === d.id ? 'hover' : 'normal';
+      const state = this.isSelected(d.id) ? 'active' : this.hoverHit?.drawing.id === d.id ? 'hover' : 'normal';
       render.renderDrawing(view, d, state);
     }
     if (this.transient) {
@@ -3168,14 +3195,14 @@ export class Chart {
         continue;
       }
       if (d.kind === 'vline') {
-        this.timeTag(d.time, d.id === this.selectedId ? theme.drawingSelected : theme.drawing);
+        this.timeTag(d.time, this.isSelected(d.id) ? theme.drawingSelected : theme.drawing);
       }
       if (d.kind !== 'hline' && d.kind !== 'hray') {
         continue;
       }
       const y = this.main.y(d.price);
       if (visible(y)) {
-        tags.push({ text: this.mainLabel(d.price), y, bg: d.id === this.selectedId ? theme.drawingSelected : theme.drawing });
+        tags.push({ text: this.mainLabel(d.price), y, bg: this.isSelected(d.id) ? theme.drawingSelected : theme.drawing });
       }
     }
     for (const a of this.alertLines) {
@@ -4033,18 +4060,21 @@ export class Chart {
       return;
     }
     const hit = this.pointing ? this.hitTest(x, y) : null;
+    if (hit) {
+      this.selectHit(hit.drawing.id);
+    }
     if (hit?.drawing.locked) {
-      this.selectedId = hit.drawing.id;
       this.invalidate();
       return;
     }
     if (hit) {
-      this.selectedId = hit.drawing.id;
+      const others = this.drawings.filter((d) => d !== hit.drawing && !d.locked && this.isSelected(d.id));
       this.dragSnapshot = structuredClone(this.drawings);
       this.drag = {
         kind: 'drawing',
         drawing: hit.drawing,
-        handle: hit.handle,
+        others: others.map((drawing) => ({ drawing, orig: { ...drawing } })),
+        handle: others.length ? 'body' : hit.handle,
         startIdx: this.time.index(x),
         startPrice: p,
         orig: { ...hit.drawing },
@@ -4162,13 +4192,15 @@ export class Chart {
   private moveDrawing(drag: Extract<DragState, { kind: 'drawing' }>, x: number, y: number) {
     const { t, p } = this.snap(x, y);
     const dIdx = this.time.index(x) - drag.startIdx;
-    // A brush's points sit between bars on purpose; everything else stays on bars.
-    const exact = isBrush(drag.orig);
-    const shift = (time: number) => {
-      const i = this.timeToIndex(time) + dIdx;
-      return this.indexToTime(exact ? i : Math.round(i));
-    };
-    moveDrawing(drag.drawing, drag.orig, drag.handle, t, p, shift, this.main.price(y) - drag.startPrice);
+    for (const { drawing, orig } of [drag, ...drag.others]) {
+      // A brush's points sit between bars on purpose; everything else stays on bars.
+      const exact = isBrush(orig);
+      const shift = (time: number) => {
+        const i = this.timeToIndex(time) + dIdx;
+        return this.indexToTime(exact ? i : Math.round(i));
+      };
+      moveDrawing(drawing, orig, drag.handle, t, p, shift, this.main.price(y) - drag.startPrice);
+    }
   }
 
   private cursorFor(x: number, y: number) {
@@ -4360,7 +4392,7 @@ export class Chart {
     const scale = region.kind === 'timeAxis' ? null : region.scale;
     const hit = region.kind === 'plot' ? this.hitTest(x, y) : null;
     if (hit) {
-      this.selectedId = hit.drawing.id;
+      this.selectHit(hit.drawing.id);
       this.invalidate();
     }
     const sub = scale && this.subs.find((s) => s.scale === scale);
@@ -4435,9 +4467,7 @@ export class Chart {
       this.selectedAlert = null;
       this.callbacks.onAlertDelete?.(id);
     } else if ((e.key === 'Delete' || e.key === 'Backspace') && this.selectedId) {
-      if (!this.drawings.find((d) => d.id === this.selectedId)?.locked) {
-        this.deleteDrawing(this.selectedId);
-      }
+      this.deleteDrawings(this.selectedDrawings);
     }
   };
 

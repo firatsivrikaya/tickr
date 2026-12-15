@@ -85,7 +85,7 @@ import { toast, undoToast } from './ui/notify';
 import { promptDialog, promptFields, type PromptField } from './ui/prompt';
 import { $, press } from './ui/dom';
 import { Sidebar } from './ui/sidebar';
-import { DrawingTools, groupOf, SHORTCUTS, toolIcon, toolInfo, TOOLS } from './ui/drawingTools';
+import { DrawingTools, groupOf, SHORTCUTS, toolInfo, TOOLS } from './ui/drawingTools';
 import { Watchlist } from './ui/watchlist';
 
 const { feed, stocks, crypto } = createFeeds();
@@ -252,9 +252,9 @@ const host: PaneHost = {
     refreshObjects();
     scheduleDataWindow();
   },
-  onSelectionChange: (pane, id) => {
+  onSelectionChange: (pane, ids) => {
     if (pane === grid.activePane) {
-      objectTree.current?.select(id);
+      objectTree.current?.select(ids);
     }
   },
   onAlertMove: (id, price) => alerts.move(id, price),
@@ -1789,41 +1789,6 @@ function marketOf(symbol: string): ScreenerMarket {
 
 const DRAWING_NAMES: Partial<Record<Tool, string>> = { long: 'Long position', short: 'Short position' };
 
-function drawingStart(d: Drawing): number | null {
-  if ('t1' in d) {
-    return d.t1;
-  }
-  if (isPosition(d)) {
-    return d.start;
-  }
-  if ('points' in d) {
-    return d.points[0] ?? null;
-  }
-  if (isNote(d)) {
-    return d.t;
-  }
-  return 'time' in d ? d.time : null;
-}
-
-function drawingDetail(pane: Pane, d: Drawing) {
-  if (isNote(d)) {
-    return d.text.split('\n')[0];
-  }
-  const price = (p: number) => formatPrice(p, pricePrecision(p));
-  if (d.kind === 'hline') {
-    return price(d.price);
-  }
-  const start = drawingStart(d);
-  const when = start === null ? '' : pane.describeTime(start);
-  if (d.kind === 'hray') {
-    return `${price(d.price)} · ${when}`;
-  }
-  if (isPosition(d)) {
-    return `Entry ${price(d.entry)} · ${when}`;
-  }
-  return when;
-}
-
 const objectTree = lazy(async () => {
   const { ObjectTree } = await import('./ui/objectTree');
   return new ObjectTree($('#objects'), {
@@ -1841,18 +1806,8 @@ const objectTree = lazy(async () => {
         removeIndicators(pane, [uid]);
       }
     },
-    onDrawing: (id, act) => {
-      const { chart } = active();
-      if (act === 'select') {
-        chart.selectDrawing(id);
-      } else if (act === 'remove') {
-        chart.deleteDrawing(id);
-      } else if (act === 'toggle') {
-        chart.updateDrawing(id, (d) => ({ ...d, hidden: !d.hidden || undefined }));
-      } else {
-        chart.updateDrawing(id, (d) => ({ ...d, locked: !d.locked || undefined }));
-      }
-    },
+    pane: active,
+    prompt: (title, initial) => promptDialog(promptEl, title, initial),
     onReorderIndicators: (uids) => reorderIndicators(active(), uids),
     onRemoveDrawings: () => clearDrawings(active()),
     onShowDrawings: () => setDrawingsVisible(true),
@@ -1906,15 +1861,6 @@ function refreshObjects() {
       label: indicatorName(pane, i.uid),
       hidden: !!i.hidden,
     })),
-    drawings: pane.chart.listDrawings().map((d) => ({
-      id: d.id,
-      label: toolInfo(d.kind)?.label ?? DRAWING_NAMES[d.kind] ?? d.kind,
-      detail: drawingDetail(pane, d),
-      icon: toolIcon(d.kind),
-      hidden: !!d.hidden,
-      locked: !!d.locked,
-    })),
-    selected: pane.chart.selectedDrawing,
     drawingsHidden: settings.drawingsHidden,
   });
 }

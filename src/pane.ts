@@ -77,7 +77,7 @@ export interface PaneHost {
   onDrawingsChange(pane: Pane, drawings: Drawing[]): void;
   onDrawingAdded(pane: Pane, drawing: Drawing): void;
   onObjectsChange(pane: Pane): void;
-  onSelectionChange(pane: Pane, drawingId: string | null): void;
+  onSelectionChange(pane: Pane, drawingIds: string[]): void;
   onAlertMove(id: string, price: number): void;
   onTradeMove(id: string, price: number): void;
   onAlertBell(drawingId: string): void;
@@ -210,7 +210,7 @@ export class Pane {
       onDrawingAdded: (d) => host.onDrawingAdded(this, d),
       onPaneSizes: (sizes) =>
         this.setIndicators(this.settings.indicators.map((i) => (i.uid in sizes ? { ...i, size: sizes[i.uid] } : i))),
-      onSelectionChange: (id) => host.onSelectionChange(this, id),
+      onSelectionChange: (ids) => host.onSelectionChange(this, ids),
       onViewChange: (from, to) => host.onViewChange(this, from, to),
       onToolChange: (t) => host.onToolChange(this, t),
       onContextMenu: (info) => host.onContextMenu(this, info),

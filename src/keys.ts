@@ -70,6 +70,7 @@ export const KEYS = {
 
 const DRAWINGS = 'tickr:drawings:v1:';
 export const drawingsKey = (symbol: string) => `${DRAWINGS}${symbol}`;
+export const drawingGroupsKey = (symbol: string) => `tickr:drawing-groups:v1:${symbol}`;
 
 // An unknown `tickr:` key may be on the server from another version, so it is carried rather than deleted.
 export const scopeOf = (key: string): Scope => scopes.get(key) ?? (key.startsWith('tickr:') ? 'synced' : 'state');

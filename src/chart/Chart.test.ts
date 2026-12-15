@@ -297,6 +297,31 @@ describe('Chart', () => {
     expect(chart.drawings).toHaveLength(1);
   });
 
+  it('moves, with one drag, the drawings selected together, hidden ones too but not locked ones', async () => {
+    const chart = chartOn();
+    chart.setData(bars(100), context());
+    flushFrames();
+    const price = (chart.main.min + chart.main.max) / 2;
+    const line = (id: string, more = {}) => ({ id, kind: 'hline', price: id === 'grip' ? price : chart.main.min - 50, ...more });
+    chart.setDrawings([line('grip'), line('far'), line('hidden', { hidden: true }), line('locked', { locked: true }), line('other')]);
+    await vi.waitFor(() => expect(chart.hitTest(100, chart.main.y(price))).not.toBeNull());
+    const before = new Map(chart.listDrawings().map((d: { id: string; price: number }) => [d.id, d.price]));
+    const moved = () => chart.listDrawings().filter((d: { id: string; price: number }) => d.price !== before.get(d.id)).map((d: { id: string }) => d.id);
+    const drag = (from: number, to: number) => {
+      chart.onPointerDown(press(100, from));
+      chart.onPointerMove(press(100, to));
+      chart.onPointerUp(press(100, to));
+    };
+    const y = chart.main.y(price);
+    chart.selectDrawings(['grip', 'far', 'hidden', 'locked']);
+    drag(y, y + 20);
+    expect(moved()).toEqual(['grip', 'far', 'hidden']);
+    chart.undo();
+    expect(moved()).toEqual([]);
+    drag(y, y + 20);
+    expect(moved()).toEqual(['grip']);
+  });
+
   it('moves a brush stroke without collapsing it onto the bars', () => {
     const chart = chartOn();
     chart.setData(bars(200), context());

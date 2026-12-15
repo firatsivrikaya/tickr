@@ -109,6 +109,10 @@ settings dialog, screener and alerts have one code path.
 
 **Drawings** (`chart/drawings.ts`) live in (time, price), never bars or pixels: they survive zoom, history paging and
 interval changes, and the server can evaluate alerts against them.
+Their groups (`drawingGroups.ts`) sit under a key of their own per symbol, as a list of groups and the group each drawing
+is in, because a tab or device from before groups existed rewrites the drawings it holds but carries a key it doesn't know.
+Hiding or locking a group sets each drawing's own flag, so rendering, undo and alerts know nothing of groups. Two devices
+can each nest one group in the other; `parseGroups` cuts such a loop.
 
 ## Concurrency model
 

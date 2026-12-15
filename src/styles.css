@@ -1047,6 +1047,14 @@ body.resizing-sidebar {
   text-transform: none;
 }
 
+.ot-head .btn[data-act='group'] + .btn:not([hidden]) {
+  margin-left: 0;
+}
+
+.ot-head .btn[data-act='group'][hidden] + .btn {
+  margin-left: auto;
+}
+
 .ot-count {
   padding: 0 5px;
   border-radius: 8px;
@@ -1073,8 +1081,26 @@ body.resizing-sidebar {
   cursor: pointer;
 }
 
+.ot-list[data-list='drawings'] li {
+  padding-left: calc(12px + var(--depth) * 16px);
+}
+
+.ot-list li.ot-group .ot-name {
+  font-weight: 600;
+}
+
+.ot-list .ot-fold.icon-btn {
+  flex: none;
+  width: 20px;
+  margin: 0 4px 0 -3px;
+}
+
 .ot-list li:hover {
   background: var(--hover);
+}
+
+.ot-list li.drop {
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 
 .ot-list li.selected {
@@ -1136,7 +1162,7 @@ body.resizing-sidebar {
   height: 13px;
 }
 
-.ot-list li:not(:hover, :focus-within) .icon-btn:not(.on) {
+.ot-list li:not(:hover, :focus-within) .icon-btn:not(.on, .ot-fold) {
   opacity: 0;
 }
 
