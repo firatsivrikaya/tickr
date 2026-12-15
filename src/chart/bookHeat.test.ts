@@ -3,7 +3,7 @@ import { addBookSample, heatStep, newBookHeat } from './bookHeat';
 import type { OrderBook } from '../data/types';
 
 const T0 = Date.UTC(2026, 9, 20, 12, 0);
-const book = (time: number, bids: [number, number][], asks: [number, number][]): OrderBook => ({ bids: new Map(bids), asks: new Map(asks), time });
+const book = (time: number, bids: [number, number][], asks: [number, number][]): OrderBook => ({ bids: new Map(bids), asks: new Map(asks), time, low: -Infinity, high: Infinity });
 
 describe('book heat', () => {
   it('groups prices into rows of about a ten-thousandth of the price', () => {

@@ -1,4 +1,4 @@
-import type { OrderBook } from './types.ts';
+import type { ConnectionState, LiveBook, OrderBook } from './types.ts';
 
 export interface DepthEvent {
   U: number;
@@ -16,7 +16,7 @@ interface Snapshot {
 
 export interface BookDeps {
   fetch: (url: string) => Promise<Response>;
-  stream: (name: string, onMessage: (e: DepthEvent) => void) => () => void;
+  stream: (name: string, onMessage: (e: DepthEvent) => void, onState?: (s: ConnectionState) => void) => () => void;
   rest: string;
   setTimeout?: (fn: () => void, ms: number) => unknown;
   clearTimeout?: (id: unknown) => void;
@@ -39,25 +39,44 @@ const apply = (side: Map<number, number>, levels: [string, string][]) => {
   }
 };
 
+// Binance sends at most DEPTH levels a side, so a full side ends where the levels past it are unknown.
+function extent(side: [string, string][], open: number) {
+  if (side.length < DEPTH) {
+    return { edge: open, refreshAt: open };
+  }
+  const best = Number(side[0][0]);
+  const edge = Number(side[side.length - 1][0]);
+  return { edge, refreshAt: edge + (best - edge) / 4 };
+}
+
 // Kept exact as Binance documents it: a gap in the event ids starts over from a new snapshot.
-export function startOrderBook(deps: BookDeps, pair: string, onBook: (book: OrderBook) => void) {
+export function startOrderBook(deps: BookDeps, pair: string, onBook: (book: OrderBook) => void, live?: LiveBook) {
   const later = deps.setTimeout ?? ((fn, ms) => setTimeout(fn, ms));
   const cancel = deps.clearTimeout ?? ((id) => clearTimeout(id as ReturnType<typeof setTimeout>));
   const every = deps.setInterval ?? ((fn, ms) => setInterval(fn, ms));
   const stopEvery = deps.clearInterval ?? ((id) => clearInterval(id as ReturnType<typeof setInterval>));
-  const book: OrderBook = { bids: new Map(), asks: new Map(), time: 0 };
+  const book: OrderBook = { bids: new Map(), asks: new Map(), time: 0, low: -Infinity, high: Infinity };
+  let refreshBelow = -Infinity;
+  let refreshAbove = Infinity;
   let buffered: DepthEvent[] = [];
   let synced = false;
   let last = -1;
   let loading = false;
   let closed = false;
+  let offline = false;
   let retry: unknown = null;
+
+  const emit = () => {
+    book.time = Date.now();
+    onBook(book);
+  };
 
   const resync = () => {
     synced = false;
-    if (loading || closed) {
+    if (loading || closed || offline) {
       return;
     }
+    cancel(retry);
     loading = true;
     void deps
       .fetch(`${deps.rest}/depth?symbol=${pair}&limit=${DEPTH}`)
@@ -70,7 +89,7 @@ export function startOrderBook(deps: BookDeps, pair: string, onBook: (book: Orde
       .then(
         (snap) => {
           loading = false;
-          if (closed) {
+          if (closed || offline) {
             return;
           }
           // The snapshot must reach at least to the first event buffered, or events in between are lost.
@@ -81,16 +100,22 @@ export function startOrderBook(deps: BookDeps, pair: string, onBook: (book: Orde
           book.asks = new Map();
           apply(book.bids, snap.bids);
           apply(book.asks, snap.asks);
+          ({ edge: book.low, refreshAt: refreshBelow } = extent(snap.bids, -Infinity));
+          ({ edge: book.high, refreshAt: refreshAbove } = extent(snap.asks, Infinity));
           last = snap.lastUpdateId;
           synced = true;
           const waiting = buffered;
           buffered = [];
           waiting.forEach(onEvent);
+          if (live && synced) {
+            emit();
+          }
         },
         () => {
           loading = false;
           if (!closed) {
             retry = later(resync, RETRY_MS);
+            live?.onLost();
           }
         },
       );
@@ -112,14 +137,40 @@ export function startOrderBook(deps: BookDeps, pair: string, onBook: (book: Orde
     apply(book.bids, e.b);
     apply(book.asks, e.a);
     last = e.u;
+    if (live) {
+      emit();
+    }
   };
 
-  const unsubscribe = deps.stream(`${pair.toLowerCase()}@depth@100ms`, onEvent);
+  const unsubscribe = deps.stream(`${pair.toLowerCase()}@depth@100ms`, onEvent, (state) => {
+    if (state === 'closed') {
+      offline = true;
+      synced = false;
+      buffered = [];
+      live?.onLost();
+    } else if (state === 'open' && offline) {
+      offline = false;
+      resync();
+    }
+  });
   resync();
   const sampler = every(() => {
-    if (synced) {
-      book.time = Date.now();
-      onBook(book);
+    if (!synced) {
+      return;
+    }
+    if (!live) {
+      emit();
+    }
+    let bid = -Infinity;
+    let ask = Infinity;
+    for (const p of book.bids.keys()) {
+      bid = Math.max(bid, p);
+    }
+    for (const p of book.asks.keys()) {
+      ask = Math.min(ask, p);
+    }
+    if (bid < refreshBelow || ask > refreshAbove) {
+      resync();
     }
   }, SAMPLE_MS);
 

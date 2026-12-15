@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { startOrderBook, type DepthEvent } from './binanceBook';
-import type { OrderBook } from './types';
+import type { ConnectionState, OrderBook } from './types';
 
 function exchange(snapshots: { lastUpdateId: number; bids: [string, string][]; asks: [string, string][] }[]) {
   let listener: ((e: DepthEvent) => void) | null = null;
   let tick: (() => void) | null = null;
+  let state: ((s: ConnectionState) => void) | undefined;
   const fetched: string[] = [];
   let release: (() => void) | null = null;
   const deps = {
@@ -16,8 +17,9 @@ function exchange(snapshots: { lastUpdateId: number; bids: [string, string][]; a
         release = () => resolve(new Response(JSON.stringify(snap)));
       });
     },
-    stream: (_: string, onMessage: (e: DepthEvent) => void) => {
+    stream: (_: string, onMessage: (e: DepthEvent) => void, onState?: (s: ConnectionState) => void) => {
       listener = onMessage;
+      state = onState;
       return () => {
         listener = null;
       };
@@ -41,6 +43,7 @@ function exchange(snapshots: { lastUpdateId: number; bids: [string, string][]; a
       }
     },
     sample: () => tick?.(),
+    connection: (s: ConnectionState) => state?.(s),
   };
 }
 
@@ -103,6 +106,48 @@ describe('startOrderBook', () => {
     ex.sample();
     expect(book!.bids.get(10)).toBe(3);
     ex.send(ev(70, 75, [['10', '4']], [], 65));
+    expect(ex.fetched).toHaveLength(2);
+    stop();
+  });
+
+  it('drops the book when the connection is lost and loads it again once it is back', async () => {
+    const ex = exchange([
+      { lastUpdateId: 10, bids: [['100', '1']], asks: [] },
+      { lastUpdateId: 90, bids: [['100', '7']], asks: [] },
+    ]);
+    const sizes: (number | undefined)[] = [];
+    let lost = 0;
+    const stop = startOrderBook(ex.deps, 'BTCUSDT', (b) => sizes.push(b.bids.get(100)), { onLost: () => lost++ });
+    ex.connection('connecting');
+    ex.connection('open');
+    await ex.answer();
+    ex.send(ev(11, 12, [['100', '2']]));
+    expect(sizes).toEqual([1, 2]);
+    ex.connection('closed');
+    expect(lost).toBe(1);
+    ex.sample();
+    ex.connection('connecting');
+    expect(ex.fetched).toHaveLength(1);
+    ex.connection('open');
+    expect(ex.fetched).toHaveLength(2);
+    ex.send(ev(91, 92, [['100', '8']]));
+    expect(sizes).toEqual([1, 2]);
+    await ex.answer();
+    expect(sizes.at(-1)).toBe(8);
+    stop();
+  });
+
+  it('says how far the snapshot reaches, and takes a new one before the price gets there', async () => {
+    const side = (best: number, step: number) => Array.from({ length: 1000 }, (_, i): [string, string] => [String(best + i * step), '1']);
+    const ex = exchange([{ lastUpdateId: 10, bids: side(2000, -1), asks: side(2001, 1) }]);
+    let book: OrderBook | null = null;
+    const stop = startOrderBook(ex.deps, 'BTCUSDT', (b) => (book = b));
+    await ex.answer();
+    ex.sample();
+    expect([book!.low, book!.high]).toEqual([1001, 3000]);
+    expect(ex.fetched).toHaveLength(1);
+    ex.send(ev(11, 12, [], side(2001, 1).slice(0, 760).map(([p]) => [p, '0'])));
+    ex.sample();
     expect(ex.fetched).toHaveLength(2);
     stop();
   });

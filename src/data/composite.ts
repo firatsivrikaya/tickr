@@ -14,6 +14,7 @@ import type {
   Liquidation,
   LiveRequest,
   MarketExtras,
+  LiveBook,
   OrderBook,
   Ticker,
 } from './types';
@@ -134,8 +135,8 @@ export class CompositeFeed implements AppFeed {
     return this.extrasFor(symbol).funding?.(symbol, onFunding) ?? null;
   }
 
-  orderBook(symbol: string, onBook: (book: OrderBook) => void) {
-    return this.extrasFor(symbol).orderBook?.(symbol, onBook) ?? null;
+  orderBook(symbol: string, onBook: (book: OrderBook) => void, live?: LiveBook) {
+    return this.extrasFor(symbol).orderBook?.(symbol, onBook, live) ?? null;
   }
 
   fetchFundamentals(symbol: string) {

@@ -141,6 +141,14 @@ export interface OrderBook {
   bids: Map<number, number>;
   asks: Map<number, number>;
   time: number;
+  // Sizes outside these prices aren't known.
+  low: number;
+  high: number;
+}
+
+// Asks for every change to a book as it happens, and to hear when it stops being current.
+export interface LiveBook {
+  onLost(): void;
 }
 
 // The rate is a fraction per settlement.
@@ -185,7 +193,7 @@ export interface MarketExtras {
     onState?: (s: ConnectionState) => void,
   ): (() => void) | null;
   liquidations?(symbol: string, onLiquidation: (l: Liquidation) => void): (() => void) | null;
-  orderBook?(symbol: string, onBook: (book: OrderBook) => void): (() => void) | null;
+  orderBook?(symbol: string, onBook: (book: OrderBook) => void, live?: LiveBook): (() => void) | null;
   funding?(symbol: string, onFunding: (f: Funding) => void): (() => void) | null;
   fetchNews?(symbol: string): Promise<NewsStory[]>;
   fetchEvents?(symbol: string): Promise<MarketEvent[]>;

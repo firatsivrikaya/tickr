@@ -1,5 +1,4 @@
 import { BinanceStreams } from './binanceStreams.ts';
-import { startOrderBook } from './binanceBook.ts';
 import { fetchFutures } from './binanceFutures.ts';
 import { FormingBar } from './formingBar.ts';
 import { startBinanceScreener } from './binanceScreener.ts';
@@ -24,6 +23,7 @@ import {
   type Funding,
   type Interval,
   type Liquidation,
+  type LiveBook,
   type OrderBook,
   type Ticker,
 } from './types.ts';
@@ -94,6 +94,7 @@ export class WeightMeter {
 interface Venue {
   rest: string;
   stream: Stream;
+  depthStream: Stream;
   meter: WeightMeter;
   klinesWeight: (limit: number) => number;
   ticker: (pair: string) => string;
@@ -107,9 +108,12 @@ function streamsAt(url: string): Stream {
   return (name, onMessage, onState) => (streams ? streams.subscribe(name, onMessage, onState) : () => {});
 }
 
+const spotStream = streamsAt('wss://stream.binance.com:9443/stream');
+
 const SPOT: Venue = {
   rest: 'https://api.binance.com/api/v3',
-  stream: streamsAt('wss://stream.binance.com:9443/stream'),
+  stream: spotStream,
+  depthStream: spotStream,
   meter: new WeightMeter(3000),
   klinesWeight: () => 2,
   ticker: (pair) => pair,
@@ -118,10 +122,12 @@ const SPOT: Venue = {
   footprintPages: 150,
 };
 
-// Futures market data streams moved to the /market path; the old one still accepts subscriptions but sends nothing.
+// Futures streams are split by path, order books on /public and the rest on /market. The wrong path accepts a
+// subscription but sends nothing.
 const FUTURES: Venue = {
   rest: 'https://fapi.binance.com/fapi/v1',
   stream: streamsAt('wss://fstream.binance.com/market/stream'),
+  depthStream: streamsAt('wss://fstream.binance.com/public/stream'),
   meter: new WeightMeter(1200),
   klinesWeight: (limit) => (limit < 100 ? 1 : limit < 500 ? 2 : limit <= 1000 ? 5 : 10),
   ticker: perpetualTicker,
@@ -184,6 +190,31 @@ async function getJson<T>(url: string) {
 }
 
 export const binanceReachable = () => fetch(`${SPOT.rest}/ping`).then((r) => r.ok, () => false);
+
+function whenLoaded<T>(load: () => Promise<T>, start: (module: T) => () => void) {
+  let closed = false;
+  let stop = () => {};
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  const attempt = () =>
+    void load().then(
+      (module) => {
+        if (!closed) {
+          stop = start(module);
+        }
+      },
+      () => {
+        if (!closed) {
+          retry = setTimeout(attempt, LOAD_RETRY_MS);
+        }
+      },
+    );
+  attempt();
+  return () => {
+    closed = true;
+    clearTimeout(retry);
+    stop();
+  };
+}
 
 export class BinanceFeed implements DataFeed, MarketExtras {
   private tickers: Promise<string[]> | null = null;
@@ -291,28 +322,10 @@ export class BinanceFeed implements DataFeed, MarketExtras {
   footprint(symbol: string, interval: Interval, since: number, onChange: (f: Footprint) => void, onState?: (s: ConnectionState) => void) {
     const venue = venueOf(symbol);
     const deps = { fetch: metered(venue, venue.tradesWeight, true), stream: venue.stream, rest: venue.rest, pages: venue.footprintPages };
-    let closed = false;
-    let stop = () => {};
-    let retry: ReturnType<typeof setTimeout> | undefined;
-    const load = () =>
-      void import('./binanceFootprint.ts').then(
-        ({ startFootprint }) => {
-          if (!closed) {
-            stop = startFootprint(deps, pairFor(symbol), interval, since, onChange, onState);
-          }
-        },
-        () => {
-          if (!closed) {
-            retry = setTimeout(load, LOAD_RETRY_MS);
-          }
-        },
-      );
-    load();
-    return () => {
-      closed = true;
-      clearTimeout(retry);
-      stop();
-    };
+    return whenLoaded(
+      () => import('./binanceFootprint.ts'),
+      ({ startFootprint }) => startFootprint(deps, pairFor(symbol), interval, since, onChange, onState),
+    );
   }
 
   liquidations(symbol: string, onLiquidation: (l: Liquidation) => void) {
@@ -325,9 +338,13 @@ export class BinanceFeed implements DataFeed, MarketExtras {
     );
   }
 
-  orderBook(symbol: string, onBook: (book: OrderBook) => void) {
+  orderBook(symbol: string, onBook: (book: OrderBook) => void, live?: LiveBook) {
     const venue = venueOf(symbol);
-    return startOrderBook({ fetch: metered(venue, venue.depthWeight, false), stream: venue.stream, rest: venue.rest }, pairFor(symbol), onBook);
+    const deps = { fetch: metered(venue, venue.depthWeight, false), stream: venue.depthStream, rest: venue.rest };
+    return whenLoaded(
+      () => import('./binanceBook.ts'),
+      ({ startOrderBook }) => startOrderBook(deps, pairFor(symbol), onBook, live),
+    );
   }
 
   funding(symbol: string, onFunding: (f: Funding) => void) {
