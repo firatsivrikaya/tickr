@@ -1,18 +1,20 @@
 import { newYorkDayStart, newYorkMonthStart, newYorkWeekStart } from './sessions.ts';
 
 export type Interval = string;
-type Unit = 's' | 'm' | 'h' | 'd' | 'w' | 'M';
+// T counts trades rather than time.
+type Unit = 'T' | 's' | 'm' | 'h' | 'd' | 'w' | 'M';
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 const WEEK = 7 * DAY;
-const UNIT_MS: Record<Unit, number> = { s: SECOND, m: MINUTE, h: HOUR, d: DAY, w: WEEK, M: 30 * DAY };
-const MAX_COUNT: Record<Unit, number> = { s: 86_400, m: 10_080, h: 8_760, d: 3_650, w: 520, M: 120 };
+const UNIT_MS: Record<Unit, number> = { T: SECOND, s: SECOND, m: MINUTE, h: HOUR, d: DAY, w: WEEK, M: 30 * DAY };
+const MAX_COUNT: Record<Unit, number> = { T: 10_000, s: 86_400, m: 10_080, h: 8_760, d: 3_650, w: 520, M: 120 };
 const FIRST_MONDAY = 4 * DAY;
 
 const UNIT_WORDS: Record<string, Unit> = {
+  t: 'T', tick: 'T', ticks: 'T',
   s: 's', sec: 's', secs: 's', second: 's', seconds: 's',
   min: 'm', mins: 'm', minute: 'm', minutes: 'm',
   h: 'h', hr: 'h', hrs: 'h', hour: 'h', hours: 'h',
@@ -73,9 +75,13 @@ export function pineInterval(tf: string): Interval | null {
   return isInterval(name) ? name : null;
 }
 
+export const isTicks = (interval: Interval) => interval.endsWith('T');
+export const intervalCount = (interval: Interval) => split(interval).count;
+
+// Bars of trades have no length; they count as a second, the shortest there is.
 export function intervalMs(interval: Interval) {
   const { count, unit } = split(interval);
-  return count * UNIT_MS[unit];
+  return unit === 'T' ? SECOND : count * UNIT_MS[unit];
 }
 
 export const intervalUnit = (interval: Interval) => split(interval).unit;
@@ -87,7 +93,7 @@ export function intervalLabel(interval: Interval) {
 
 export function intervalName(interval: Interval) {
   const { count, unit } = split(interval);
-  const names: Record<Unit, string> = { s: 'second', m: 'minute', h: 'hour', d: 'day', w: 'week', M: 'month' };
+  const names: Record<Unit, string> = { T: 'trade', s: 'second', m: 'minute', h: 'hour', d: 'day', w: 'week', M: 'month' };
   return `${count} ${names[unit]}${count === 1 ? '' : 's'}`;
 }
 
@@ -147,6 +153,9 @@ export function baseInterval(interval: Interval, natives: readonly Interval[]): 
     return interval;
   }
   const { unit } = split(interval);
+  if (unit === 'T') {
+    return null;
+  }
   if (unit === 'd' || unit === 'w' || unit === 'M') {
     if (natives.includes(`1${unit}`)) {
       return `1${unit}`;

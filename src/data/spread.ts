@@ -1,4 +1,4 @@
-import { periodStart, UTC_CALENDAR } from './intervals.ts';
+import { isTicks, periodStart, UTC_CALENDAR } from './intervals.ts';
 import { evaluate, formatFormula, parseFormula, spreadId, spreadOf, type Node, type Spread } from './spreadFormula.ts';
 import { parseSymbol, SPREAD_EXCHANGE, type SymbolInfo } from './symbols.ts';
 import { FeedError, type Candle, type CandleRequest, type ConnectionState, type DataFeed, type Interval, type Ticker } from './types.ts';
@@ -65,7 +65,7 @@ export class SpreadFeed implements DataFeed {
 
   supportsInterval(symbol: string, interval: Interval) {
     const spread = spreadOf(symbol);
-    return !!spread && spread.legs.every((leg) => this.legsFeed().supportsInterval?.(leg, interval) ?? true);
+    return !!spread && !isTicks(interval) && spread.legs.every((leg) => this.legsFeed().supportsInterval?.(leg, interval) ?? true);
   }
 
   private sameMarket(symbol: string) {

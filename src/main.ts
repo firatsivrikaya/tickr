@@ -41,7 +41,7 @@ import { ScriptLibrary, scriptIndicatorId, type UserScript } from './scripts';
 import { hashScript } from '../shared/scripts';
 import type { Split, Ticker } from './data/types';
 import { extendedQuote, marketState } from './data/marketHours';
-import { intervalLabel, intervalMs, intervalName, parseInterval, parseMoment, type Interval } from './data/intervals';
+import { intervalLabel, intervalMs, intervalName, isTicks, parseInterval, parseMoment, type Interval } from './data/intervals';
 import { INDEX_EXCHANGE, isPerpetual, parseSymbol, qualify, symbolId } from './data/symbols';
 import {
   INDICATORS,
@@ -658,6 +658,7 @@ function selectSymbol(symbol: string) {
 }
 
 const INTERVAL_PRESETS: [string, Interval[]][] = [
+  ['Trades', ['10T', '100T', '1000T']],
   ['Seconds', ['1s', '5s', '10s', '15s', '30s']],
   ['Minutes', ['1m', '3m', '5m', '10m', '15m', '30m', '45m']],
   ['Hours', ['1h', '2h', '3h', '4h', '6h', '8h', '12h']],
@@ -775,7 +776,7 @@ async function goToDate() {
 
 async function askInterval(initial: string) {
   const pane = active();
-  const answer = promptDialog(promptEl, 'Interval, e.g. 7m, 90s, 2h, 3D', initial);
+  const answer = promptDialog(promptEl, 'Interval, e.g. 7m, 90s, 2h, 3D, 100T', initial);
   promptEl.querySelector('input')!.setSelectionRange(initial.length, initial.length);
   const text = await answer;
   if (!text) {
@@ -1362,7 +1363,7 @@ const chartHours = (pane: Pane) => (pane.sessions ? (pane.settings.showExtendedH
 function studyDraft(pane: Pane, inst: IndicatorInstance): AlertStudy | null {
   const def = indicatorById(inst.id);
   // The alert service runs on the server, which has no futures data to compute these from.
-  if (!def || (fromOutside(def) && !def.fundamental)) {
+  if (!def || isTicks(pane.settings.interval) || (fromOutside(def) && !def.fundamental)) {
     return null;
   }
   const params = paramsOf(def, inst.params);

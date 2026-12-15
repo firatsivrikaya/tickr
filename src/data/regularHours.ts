@@ -1,7 +1,7 @@
 import { intervalMs, intervalUnit, type Interval } from './intervals.ts';
 import type { Candle, TradingSession } from './types.ts';
 
-export const isIntraday = (interval: Interval) => 'smh'.includes(intervalUnit(interval));
+export const isIntraday = (interval: Interval) => 'Tsmh'.includes(intervalUnit(interval));
 
 // Regular-hours bars start at each session's open (09:30 in New York) and stop at its close, so the native bars they
 // are built from must divide the interval and both offsets into the day: 30m for 1h, 15m for 45m, 1m for 7m.

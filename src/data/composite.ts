@@ -1,5 +1,6 @@
 import { parseSymbol, type Market, type SymbolInfo } from './symbols';
 import type { ScreenerListener, ScreenerMarket } from './screener';
+import { isTicks } from './intervals';
 import type {
   AppFeed,
   Candle,
@@ -11,6 +12,7 @@ import type {
   Funding,
   Interval,
   Liquidation,
+  LiveRequest,
   MarketExtras,
   OrderBook,
   Ticker,
@@ -27,6 +29,7 @@ export class CompositeFeed implements AppFeed {
     private readonly feeds: Record<Market, DataFeed>,
     private readonly extras: Partial<Record<Market, MarketExtras>> = {},
     private readonly adjusted: Partial<Record<Market, DataFeed>> = {},
+    private readonly ticks: Partial<Record<Market, DataFeed>> = {},
   ) {}
 
   private feedFor(symbol: string, dividends = false) {
@@ -34,12 +37,16 @@ export class CompositeFeed implements AppFeed {
     return (dividends && this.adjusted[market]) || this.feeds[market];
   }
 
+  private barsFor(symbol: string, interval: Interval, dividends?: boolean) {
+    return (isTicks(interval) && this.ticks[parseSymbol(symbol).market]) || this.feedFor(symbol, dividends);
+  }
+
   private extrasFor(symbol: string): MarketExtras {
     return this.extras[parseSymbol(symbol).market] ?? {};
   }
 
   fetchCandles(symbol: string, interval: Interval, opts?: CandleRequest) {
-    return this.feedFor(symbol, opts?.dividends).fetchCandles(symbol, interval, opts);
+    return this.barsFor(symbol, interval, opts?.dividends).fetchCandles(symbol, interval, opts);
   }
 
   exchangeZone(symbol: string) {
@@ -56,7 +63,7 @@ export class CompositeFeed implements AppFeed {
   }
 
   supportsInterval(symbol: string, interval: Interval) {
-    return this.feedFor(symbol).supportsInterval?.(symbol, interval) ?? true;
+    return this.barsFor(symbol, interval).supportsInterval?.(symbol, interval) ?? true;
   }
 
   subscribeCandles(
@@ -65,9 +72,9 @@ export class CompositeFeed implements AppFeed {
     onCandle: (c: Candle) => void,
     onState?: (s: ConnectionState) => void,
     seed?: Candle,
-    request?: Pick<CandleRequest, 'regularHours' | 'dividends'>,
+    request?: LiveRequest,
   ) {
-    return this.feedFor(symbol, request?.dividends).subscribeCandles(symbol, interval, onCandle, onState, seed, request);
+    return this.barsFor(symbol, interval, request?.dividends).subscribeCandles(symbol, interval, onCandle, onState, seed, request);
   }
 
   subscribeTickers(symbols: string[], onTick: (t: Ticker) => void) {

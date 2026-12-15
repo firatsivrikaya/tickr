@@ -1,4 +1,4 @@
-import { FeedError, type Candle, type CandleRequest, type ConnectionState, type DataFeed, type Interval, type Ticker } from './types';
+import { FeedError, type Candle, type CandleRequest, type ConnectionState, type DataFeed, type Interval, type LiveRequest, type Ticker } from './types';
 
 export class DeferredFeed implements DataFeed {
   private feed: DataFeed | null = null;
@@ -54,7 +54,7 @@ export class DeferredFeed implements DataFeed {
     onCandle: (c: Candle) => void,
     onState?: (s: ConnectionState) => void,
     seed?: Candle,
-    request?: Pick<CandleRequest, 'regularHours'>,
+    request?: LiveRequest,
   ) {
     return this.later(
       (feed) => feed.subscribeCandles(symbol, interval, onCandle, onState, seed, request),

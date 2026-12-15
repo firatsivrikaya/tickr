@@ -1,5 +1,5 @@
 import { CandleCache, type CachedCandles } from './candleCache';
-import { intervalMs, type Interval } from './intervals';
+import { intervalMs, isTicks, type Interval } from './intervals';
 import { readCharts, saveCharts } from './savedCharts';
 import { feedErrorKind, type Candle, type DataFeed } from './types';
 
@@ -69,7 +69,7 @@ export class ChartData {
   }
 
   async prefetch(req: ChartRequest) {
-    if (this.memory.has(chartKey(req), maxAge(req.interval)) || !(this.feed.supportsInterval?.(req.symbol, req.interval) ?? true)) {
+    if (isTicks(req.interval) || this.memory.has(chartKey(req), maxAge(req.interval)) || !(this.feed.supportsInterval?.(req.symbol, req.interval) ?? true)) {
       return;
     }
     await this.fetch(req, true).catch(() => {});
@@ -128,7 +128,7 @@ export class ChartData {
   private async topUp(req: ChartRequest, held: Candle[], signal?: AbortSignal) {
     const last = held[held.length - 1];
     const limit = Math.ceil((this.now() - last.time) / intervalMs(req.interval)) + 2;
-    if (this.standIn(req) || limit >= PAGE_SIZE) {
+    if (this.standIn(req) || isTicks(req.interval) || limit >= PAGE_SIZE) {
       return this.fetchOpened(req, signal);
     }
     const fresh = await this.feed.fetchCandles(req.symbol, req.interval, { limit, regularHours: req.regularHours, dividends: req.dividends, signal });

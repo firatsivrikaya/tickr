@@ -6,6 +6,7 @@ import {
   baseInterval,
   intervalLabel,
   intervalMs,
+  intervalName,
   isInterval,
   parseInterval,
   parseMoment,
@@ -124,5 +125,16 @@ describe('parseMoment', () => {
     expect(parseMoment('2026-02-30')).toBeNull();
     expect(parseMoment('2026-13-01')).toBeNull();
     expect(parseMoment('soon')).toBeNull();
+  });
+});
+
+describe('bars of trades', () => {
+  it('are typed as 100T or 100 ticks, whole and up to 10,000', () => {
+    expect(['100T', '100t', '100 ticks', '0T', '10001T'].map(parseInterval)).toEqual(['100T', '100T', '100T', null, null]);
+    expect(intervalName('100T')).toBe('100 trades');
+  });
+
+  it('are never built from bars of time', () => {
+    expect(baseInterval('100T', ['1s', '1m', '1h'])).toBeNull();
   });
 });

@@ -7,7 +7,7 @@ import { chartKey, PAGE_SIZE, rescaled, servedInterval, type ChartData, type Cha
 import { indexEtf, indexInfo, indexNote, marketDay, marketZone } from './data/indices';
 import type { StocksFeed } from './data/stocks';
 import { parseSymbol } from './data/symbols';
-import { intervalLabel, intervalMs, intervalUnit, NEW_YORK_CALENDAR, periodStart, UTC_CALENDAR } from './data/intervals';
+import { intervalLabel, intervalMs, intervalUnit, isTicks, NEW_YORK_CALENDAR, periodStart, UTC_CALENDAR } from './data/intervals';
 import { isIntraday } from './data/regularHours';
 import { extendedQuote, marketState, type ExtendedQuote } from './data/marketHours';
 import {
@@ -164,6 +164,7 @@ export class Pane {
   private historyLoad: Promise<void> | null = null;
   private backfilling = false;
   private pricedDay = 0;
+  private barMs = 1000;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private retryDelay = RETRY_MIN_MS;
   private derivatives = new Map<DerivativeKind, DerivativePoint[]>();
@@ -259,7 +260,8 @@ export class Pane {
   // Liquidations from when the chart opened, kept per symbol so a timeframe change regroups them.
   private watchLiquidations() {
     const { symbol, interval } = this.settings;
-    if (!this.showLiquidations || symbol !== this.liquidationsSymbol) {
+    const shown = this.showLiquidations && !isTicks(interval);
+    if (!shown || symbol !== this.liquidationsSymbol) {
       this.stopLiquidations();
       this.stopLiquidations = () => {};
       this.liquidationsSymbol = '';
@@ -267,7 +269,7 @@ export class Pane {
       this.liquidationBars = null;
       this.chart.setLiquidations(null);
     }
-    if (!this.showLiquidations) {
+    if (!shown) {
       return;
     }
     if (!this.liquidationsSymbol) {
@@ -290,7 +292,7 @@ export class Pane {
   // A new symbol or interval starts the order book heatmap over, since its columns are bars.
   private watchOrderBook() {
     const { symbol, interval } = this.settings;
-    const key = this.showOrderBook ? `${symbol}|${interval}` : '';
+    const key = this.showOrderBook && !isTicks(interval) ? `${symbol}|${interval}` : '';
     if (key === this.orderBookKey) {
       return;
     }
@@ -372,10 +374,10 @@ export class Pane {
   }
 
   barClose(time: number): number | null {
-    if (this.replaying) {
+    const { interval, showExtendedHours } = this.settings;
+    if (this.replaying || isTicks(interval)) {
       return null;
     }
-    const { interval, showExtendedHours } = this.settings;
     const ms = intervalMs(interval);
     if (this.sessions) {
       const session = this.sessions.find((s) => s.postClose > time);
@@ -393,7 +395,7 @@ export class Pane {
 
   context(): ComputeContext {
     return {
-      intervalMs: intervalMs(this.settings.interval),
+      intervalMs: isTicks(this.settings.interval) ? this.barMs : intervalMs(this.settings.interval),
       sessionOf: marketDay(this.settings.symbol),
       calendar: marketZone(this.settings.symbol) === 'new-york' ? NEW_YORK_CALENDAR : UTC_CALENDAR,
       zone: marketZone(this.settings.symbol),
@@ -437,11 +439,11 @@ export class Pane {
       return;
     }
     const { symbol, interval } = this.settings;
-    const stop = this.host.feed.footprint(symbol, interval, first.time, (fp) => this.chart.setFootprint(fp));
+    const stop = !isTicks(interval) && this.host.feed.footprint(symbol, interval, first.time, (fp) => this.chart.setFootprint(fp));
     if (stop) {
       this.stopFootprint = stop;
     } else {
-      this.chart.setFootprint(null, 'Footprints need every trade, which only crypto pairs have here');
+      this.chart.setFootprint(null, 'Footprints need a time interval and every trade, which only crypto pairs have here');
     }
   }
 
@@ -717,6 +719,7 @@ export class Pane {
   private show(candles: Candle[], token: number) {
     this.showWaiting(null);
     this.historyDone = false;
+    this.barMs = Math.max(1000, (candles[candles.length - 1].time - candles[0].time) / candles.length);
     this.chart.setData(candles, this.context());
     this.shown = this.request();
     this.pricedDay = this.today();
@@ -845,7 +848,7 @@ export class Pane {
 
   private catchUp(recent: Candle[], token: number) {
     const last = this.chart.lastCandle();
-    if (!last || recent[0].time > last.time || (this.dividends && rescaled(this.chart.candlesSnapshot(), recent))) {
+    if (!last || recent[0].time > last.time || isTicks(this.settings.interval) || (this.dividends && rescaled(this.chart.candlesSnapshot(), recent))) {
       return this.show(recent, token);
     }
     for (const c of recent) {
@@ -865,7 +868,7 @@ export class Pane {
       (c) => this.onLiveCandle(c),
       (s) => this.setStatus(s),
       this.chart.lastCandle(),
-      this.prices,
+      { ...this.prices, onGap: () => void this.load() },
     );
   }
 
@@ -1021,7 +1024,7 @@ export class Pane {
     }
     const last = this.chart.lastCandle();
     const missing = last ? (c.time - last.time) / intervalMs(this.settings.interval) : 0;
-    if (intervalUnit(this.settings.interval) !== 'M' && missing > 1.5) {
+    if (!['M', 'T'].includes(intervalUnit(this.settings.interval)) && missing > 1.5) {
       const crypto = parseSymbol(this.settings.symbol).market === 'crypto';
       void (crypto && missing > PAGE_SIZE - 10 ? this.load() : this.backfill());
       return;

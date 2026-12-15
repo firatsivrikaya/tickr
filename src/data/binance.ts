@@ -1,6 +1,5 @@
 import { BinanceStreams } from './binanceStreams.ts';
 import { startOrderBook } from './binanceBook.ts';
-import { startFootprint } from './binanceFootprint.ts';
 import { fetchFutures } from './binanceFutures.ts';
 import { FormingBar } from './formingBar.ts';
 import { startBinanceScreener } from './binanceScreener.ts';
@@ -54,6 +53,7 @@ interface MiniTickerEvent {
 type Stream = <T>(name: string, onMessage: (data: T) => void, onState?: (s: ConnectionState) => void) => () => void;
 
 const MINUTE = 60_000;
+const LOAD_RETRY_MS = 5000;
 
 // Binance's own weight count is in a header browsers can't read, so it's tallied here. After a 429 or 418
 // everything waits, since asking on regardless gets the IP banned.
@@ -281,10 +281,36 @@ export class BinanceFeed implements DataFeed, MarketExtras {
     return startBinanceScreener(deps, onRows, onState);
   }
 
+  trades(symbol: string) {
+    const venue = venueOf(symbol);
+    return { fetch: metered(venue, venue.tradesWeight, false), stream: venue.stream, rest: venue.rest, pair: pairFor(symbol) };
+  }
+
   footprint(symbol: string, interval: Interval, since: number, onChange: (f: Footprint) => void, onState?: (s: ConnectionState) => void) {
     const venue = venueOf(symbol);
     const deps = { fetch: metered(venue, venue.tradesWeight, true), stream: venue.stream, rest: venue.rest, pages: venue.footprintPages };
-    return startFootprint(deps, pairFor(symbol), interval, since, onChange, onState);
+    let closed = false;
+    let stop = () => {};
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const load = () =>
+      void import('./binanceFootprint.ts').then(
+        ({ startFootprint }) => {
+          if (!closed) {
+            stop = startFootprint(deps, pairFor(symbol), interval, since, onChange, onState);
+          }
+        },
+        () => {
+          if (!closed) {
+            retry = setTimeout(load, LOAD_RETRY_MS);
+          }
+        },
+      );
+    load();
+    return () => {
+      closed = true;
+      clearTimeout(retry);
+      stop();
+    };
   }
 
   liquidations(symbol: string, onLiquidation: (l: Liquidation) => void) {

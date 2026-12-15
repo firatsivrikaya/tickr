@@ -2,6 +2,7 @@ import { TIMEFRAMES } from '../../shared/stocks';
 import { BINANCE_INTERVALS, BinanceFeed } from './binance';
 import { CompositeFeed } from './composite';
 import { binanceWithBackup } from './cryptoFeed';
+import { DeferredFeed } from './deferredFeed';
 import { FredFeed } from './fred';
 import { perpIndexFeed } from './indexClient';
 import { PERP_PROFILE } from './perpProfile';
@@ -36,6 +37,8 @@ export function createFeeds() {
       }),
     ),
     spread: new SpreadFeed(() => feed),
-  }, { crypto: binance, us: stocks }, { us: new ResamplingFeed(dividendAdjusted(stocks), profile) });
+  }, { crypto: binance, us: stocks }, { us: new ResamplingFeed(dividendAdjusted(stocks), profile) }, {
+    crypto: new DeferredFeed(async () => new (await import('./binanceTicks')).TickFeed((symbol) => binance.trades(symbol))),
+  });
   return { feed, stocks, crypto };
 }

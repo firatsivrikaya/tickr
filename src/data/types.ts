@@ -148,6 +148,11 @@ export interface Funding {
   next: number;
 }
 
+export interface LiveRequest extends Pick<CandleRequest, 'regularHours' | 'dividends'> {
+  // More was missed than can be filled in: the bars have to be loaded again. Nothing more follows.
+  onGap?(): void;
+}
+
 export interface DataFeed {
   fetchCandles(symbol: string, interval: Interval, opts?: CandleRequest): Promise<Candle[]>;
   supportsInterval?(symbol: string, interval: Interval): boolean;
@@ -160,7 +165,7 @@ export interface DataFeed {
     onCandle: (c: Candle) => void,
     onState?: (s: ConnectionState) => void,
     seed?: Candle,
-    request?: Pick<CandleRequest, 'regularHours' | 'dividends'>,
+    request?: LiveRequest,
   ): () => void;
   subscribeTickers(symbols: string[], onTick: (t: Ticker) => void): () => void;
   searchSymbols(query: string): Promise<SymbolInfo[]>;

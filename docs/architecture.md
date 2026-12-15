@@ -87,6 +87,11 @@ flowchart TB
   C --> SP[SpreadFeed<br/>formulas over other symbols] --> C
 ```
 
+Bars of N trades (`100T`) go to a `TickFeed` (`binanceTicks.ts`, loaded on first use) rather than the resampler. It cuts bars
+at trade numbers divisible by N, so any load gives the same bars, and continues live from the last trade it fetched, filling
+gaps by id; past 40 pages it asks for a fresh load (`onGap`). These intervals have no length: `intervalMs` says a second, the
+pane gives the chart the loaded bars' average, and nothing about them is prefetched or topped up.
+
 Symbol ids are `MARKET:TICKER` (`BINANCE:BTCUSDT`, `NASDAQ:AAPL`, `INDEX:NDX`, `SPREAD:…`). `ResamplingFeed` derives any
 interval from a provider's native ones and cuts regular-hours and session bars. Market-specific extras (order book,
 footprint, funding, liquidations, news, fundamentals) sit outside the interface as `MarketExtras`, so the core

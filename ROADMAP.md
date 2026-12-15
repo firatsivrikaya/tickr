@@ -23,7 +23,6 @@ What TradingView's plans up to Ultimate include and tickr doesn't, from its plan
 | Screener: export, chart view, script rules | Pine Screener's equivalent runs a script over a list |
 | Earnings and dividend calendar | Dividends from Alpaca; earnings dates only where an official source has them |
 | Several portfolios | Trades grouped by portfolio |
-| Tick intervals | Bars of N trades |
 | Depth-of-market ladder | Binance's book, placing paper orders |
 | MCP server | Reads charts, watchlists and alerts for an AI client on the same machine |
 
