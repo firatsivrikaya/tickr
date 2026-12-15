@@ -35,10 +35,10 @@ export class Options {
   private centred = '';
 
   constructor(
-    panes: () => readonly Pane[],
+    grid: { readonly panes: readonly Pane[] },
     private readonly persist: () => void,
   ) {
-    this.overlays = new OverlaySync(this.data, panes);
+    this.overlays = new OverlaySync(this.data, grid);
     const { dialog } = this;
     dialog.className = 'search is-dialog options-dialog';
     dialog.setAttribute('aria-labelledby', 'options-title');

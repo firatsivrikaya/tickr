@@ -19,7 +19,6 @@ What TradingView's plans up to Ultimate include and tickr doesn't, from its plan
 
 | Feature | Source or approach |
 |---|---|
-| Yield curves | The US Treasury's daily par yield CSV |
 | Bar magnifier and deep backtesting | Intrabar fills; a strategy run over a chosen date range |
 | Strategy report as XLSX | Beside the CSV |
 | Trading in bar replay | Practice orders filled by the replayed bars |

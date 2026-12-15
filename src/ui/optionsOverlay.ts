@@ -15,11 +15,11 @@ export class OverlaySync {
 
   constructor(
     private readonly data: OptionsData,
-    private readonly panes: () => readonly Pane[],
+    private readonly grid: { readonly panes: readonly Pane[] },
   ) {
     setInterval(() => {
       if (!document.hidden) {
-        this.panes().forEach((p) => void this.sync(p, true));
+        this.grid.panes.forEach((p) => void this.sync(p, true));
       }
     }, REFRESH_MS);
   }

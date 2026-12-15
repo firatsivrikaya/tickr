@@ -33,6 +33,7 @@ import { createListAlertsApi, ListAlertService } from './listAlerts.ts';
 import { createCryptoApi } from './cryptoTokens.ts';
 import { createSettingsApi, SettingsStore } from './settings.ts';
 import { createTradesApi, TradeStore } from './trades.ts';
+import { createYieldsApi, TreasuryCurves } from './treasury.ts';
 import { createHealthApi } from './health.ts';
 import { writeFailures } from './jsonFile.ts';
 
@@ -75,6 +76,8 @@ export function createApp(options: AppOptions) {
     },
     join(options.dataDir, 'rates'),
   );
+  const treasury = new TreasuryCurves(join(options.dataDir, 'rates'));
+  const yieldsApi = createYieldsApi(treasury);
   const perps = new PerpHistory();
   const indexApi = createIndexApi(undefined, rates, perps);
   const indexPrices = (hub: StockHub | null) => (onPrice: PriceListener) =>
@@ -156,7 +159,7 @@ export function createApp(options: AppOptions) {
       alpaca: usage
         ? { lastMinute: usage.lastMinute, limit: usage.limit, refused: usage.byEndpoint.reduce((n, e) => n + e.refused, 0) }
         : null,
-      rates: rates.copies(),
+      rates: [...rates.copies(), ...treasury.copies()],
       writes: writeFailures(),
     };
   });
@@ -215,6 +218,7 @@ export function createApp(options: AppOptions) {
     (await portfolioAlertApi(req, res)) ||
     (await settingsApi(req, res)) ||
     (await cryptoApi(req, res)) ||
+    (await yieldsApi(req, res)) ||
     (await tradesApi(req, res)) ||
     (await healthApi(req, res)) ||
     alertsApi(req, res);

@@ -113,6 +113,10 @@ Stock charts mark **E** for each earnings release (from the SEC filing, with tha
 
 What is drawn is kept with each chart and follows it to another stock. The cone stays off charts built from price movement, such as Renko, whose bars have no even time axis, and both are hidden during bar replay.
 
+## Yield curve
+
+**Yield curve** in the command palette draws the US Treasury's par yields by maturity, 1 month to 30 years: the latest day against a month and a year before. Add or remove any day since 1990; a weekend or holiday shows the last business day before it. The table below has every figure, and **Space by maturity** sets the maturities apart by their length instead of evenly.
+
 ## Back up
 
 With tickr's server running, settings, watchlists, layouts, drawings, templates and scripts are the same on every device and browser that opens it: changes go to the server within seconds, and other devices pick them up on their next visit, or straight away when they're in the background (one in use asks before reloading). A new device takes the setup that's already there. To decide yourself when a device's changes go to the others, untick **Auto-save** in the layout menu; **Save** there or `Ctrl+S` sends them, and a dot on the layout button shows changes not saved yet. The choice is per device.
