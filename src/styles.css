@@ -17,6 +17,10 @@
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 :root {
   --font: -apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, sans-serif;
   --bg: #0e1116;
@@ -377,10 +381,6 @@ select option {
   flex: none;
 }
 
-.market[hidden] {
-  display: none;
-}
-
 .market i {
   width: 7px;
   height: 7px;
@@ -396,10 +396,6 @@ select option {
   padding-left: 8px;
   border-left: 1px solid var(--border);
   color: var(--text);
-}
-
-.market .ext[hidden] {
-  display: none;
 }
 
 .market .ext b {
@@ -696,10 +692,6 @@ select option {
     height 0.08s;
 }
 
-.drop-preview[hidden] {
-  display: none;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .drop-preview {
     transition: none;
@@ -777,10 +769,6 @@ select option {
   background: var(--panel);
   color: var(--muted);
   transform: translate(-50%, -50%);
-}
-
-.waiting[hidden] {
-  display: none;
 }
 
 .waiting .btn {
@@ -899,10 +887,6 @@ body.resizing-sidebar {
   flex: 1;
   flex-direction: column;
   min-height: 0;
-}
-
-.side-pane[hidden] {
-  display: none;
 }
 
 .al-head,
@@ -1340,19 +1324,10 @@ body.resizing-sidebar {
   min-height: 0;
 }
 
-.side-view[hidden] {
-  display: none;
-}
-
 #portfolio,
 #paper {
   display: block;
   overflow-y: auto;
-}
-
-#portfolio[hidden],
-#paper[hidden] {
-  display: none;
 }
 
 .pt-account {
@@ -1367,11 +1342,6 @@ body.resizing-sidebar {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px 12px;
-}
-
-.pt-account[hidden],
-#portfolio .pt-account[hidden] {
-  display: none;
 }
 
 .pt-account div {
@@ -1469,10 +1439,6 @@ body.resizing-sidebar {
   font-size: 11px;
 }
 
-.pt-fields label[hidden] {
-  display: none;
-}
-
 .pt-fields input,
 .pt-fields select {
   width: 100%;
@@ -1516,11 +1482,6 @@ body.resizing-sidebar {
 
 .pt-error {
   color: var(--down);
-}
-
-.pt-error[hidden],
-.pt-offline[hidden] {
-  display: none;
 }
 
 .pt-offline {
@@ -1658,10 +1619,6 @@ body.resizing-sidebar {
   color: var(--text);
 }
 
-.date-popup[hidden] {
-  display: none;
-}
-
 .date-head {
   display: flex;
   align-items: center;
@@ -1755,10 +1712,6 @@ body.resizing-sidebar {
   border-bottom: 1px solid var(--border);
 }
 
-.pf-chart[hidden] {
-  display: none;
-}
-
 .pf-chart-bar {
   display: flex;
   flex-wrap: wrap;
@@ -1776,10 +1729,6 @@ body.resizing-sidebar {
   grid-template-columns: 1fr 1fr;
   gap: 8px;
   margin-top: 8px;
-}
-
-.pf-period[hidden] {
-  display: none;
 }
 
 .pf-period .pt-field:last-child .date-popup {
@@ -1868,10 +1817,6 @@ body.resizing-sidebar {
   color: var(--muted);
   font-size: 12px;
   pointer-events: none;
-}
-
-.pf-loading[hidden] {
-  display: none;
 }
 
 .pf-canvas {
@@ -1965,10 +1910,6 @@ body.resizing-sidebar {
   list-style: none;
 }
 
-.pf-suggest[hidden] {
-  display: none;
-}
-
 .pf-suggest li {
   display: flex;
   flex-direction: column;
@@ -2013,11 +1954,6 @@ body.resizing-sidebar {
   padding: 0 6px;
   border-top: 1px solid var(--border);
   background: var(--panel);
-}
-
-/* A display rule here would otherwise override [hidden]. */
-.pf-section > [hidden] {
-  display: none;
 }
 
 .pf-sec-head .pf-all {
@@ -2073,10 +2009,6 @@ body.resizing-sidebar {
   padding: 8px 12px;
   color: var(--muted);
   font-size: 11px;
-}
-
-.pf-sec-head .pf-all[hidden] {
-  display: none;
 }
 
 .pf-section.collapsed .pf-sec-head {
@@ -2160,10 +2092,6 @@ body.resizing-sidebar {
 .pf-links .btn {
   flex: 1;
   height: 30px;
-}
-
-.pf-links [hidden] {
-  display: none;
 }
 
 .pf-links .btn.danger {
@@ -2475,10 +2403,6 @@ body.resizing-sidebar {
   color: var(--muted);
 }
 
-.alert-dialog label[hidden] {
-  display: none;
-}
-
 .al-line-note,
 .al-note {
   margin: 0;
@@ -2497,12 +2421,6 @@ body.resizing-sidebar {
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.alert-dialog .al-terms[hidden],
-.al-line-note[hidden],
-.al-all-note[hidden] {
-  display: none;
 }
 
 .alert-dialog .al-terms li {
@@ -2685,10 +2603,6 @@ body.resizing-sidebar {
   gap: 8px;
 }
 
-.nf-add [hidden] {
-  display: none;
-}
-
 .connect-steps {
   margin: 0;
   padding-left: 18px;
@@ -2762,10 +2676,6 @@ body.resizing-sidebar {
   overflow: hidden;
 }
 
-.strategy-strip[hidden] {
-  display: none;
-}
-
 .ss-fold {
   display: none;
 }
@@ -2785,10 +2695,6 @@ body.resizing-sidebar {
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.ss-pick[hidden] {
-  display: none;
 }
 
 .ss-figures {
@@ -2895,8 +2801,6 @@ body.resizing-sidebar {
   accent-color: var(--accent);
 }
 
-.sr-dates[hidden],
-.sr-progress[hidden],
 .sr-note:empty {
   display: none;
 }
@@ -3011,12 +2915,6 @@ body.resizing-sidebar {
   color: var(--muted);
 }
 
-.replay-bar[hidden],
-.rp-hint[hidden],
-.rp-controls[hidden] {
-  display: none;
-}
-
 .rp-controls {
   display: inline-flex;
   align-items: center;
@@ -3064,8 +2962,6 @@ body.resizing-sidebar {
   font-size: 12px;
 }
 
-.rp-trade[hidden],
-.rp-trade [hidden],
 .rp-error:empty {
   display: none;
 }
@@ -3450,10 +3346,6 @@ body.resizing-sidebar {
   background: #e0a030;
 }
 
-.wl-list .ext-dot[hidden] {
-  display: none;
-}
-
 .wl-list .ext-dot.post {
   background: #2962ff;
 }
@@ -3747,10 +3639,6 @@ body.resizing-sidebar {
   left: 0;
   height: 30px;
   cursor: pointer;
-}
-
-.sc-row[hidden] {
-  display: none;
 }
 
 .sc-row:hover {
@@ -4193,10 +4081,6 @@ body.resizing-sidebar {
   opacity: 0.7;
 }
 
-.lg-fold[hidden] {
-  display: none;
-}
-
 .lg-fold:hover,
 .lg-fold:focus-visible,
 .legend.collapsed .lg-fold {
@@ -4327,11 +4211,6 @@ body.resizing-sidebar {
   font-weight: 600;
 }
 
-.btn[hidden],
-.icon-btn[hidden] {
-  display: none;
-}
-
 .btn.danger-text {
   color: var(--down);
 }
@@ -4446,10 +4325,6 @@ body.resizing-sidebar {
   grid-template-columns: 1fr 120px;
   align-items: center;
   gap: 10px;
-}
-
-.is-field[hidden] {
-  display: none;
 }
 
 .rule-dialog .is-field {
@@ -4609,10 +4484,6 @@ body.resizing-sidebar {
   line-height: 1.45;
   white-space: pre-line;
   pointer-events: none;
-}
-
-.is-tipbox[hidden] {
-  display: none;
 }
 
 .is-check {
@@ -5647,10 +5518,6 @@ body.resizing-sidebar {
   font-size: 13px;
   white-space: nowrap;
   transform: translateX(-50%);
-}
-
-.tool-chip[hidden] {
-  display: none;
 }
 
 .tool-chip span {
