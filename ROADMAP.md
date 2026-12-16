@@ -12,15 +12,14 @@ The next work, in order. What's finished leaves this list; git keeps the history
 3. **One socket class.** OKX and Hyperliquid share 52 identical lines, and OKX still has no dead-socket check.
 4. **Delete migrations.** Old settings, portfolio and trade formats, once no install still holds them.
 
-## Paid-plan features to match
+## Paid-plan features left out
 
-What TradingView's plans up to Ultimate include and tickr doesn't, from its plan comparison and tickr's code
-(2026-12-15). A finished row leaves the table.
+tickr has what TradingView's plans up to Ultimate include (compared 2026-12-15), apart from these:
 
-| Feature | Source or approach |
-|---|---|
-
-Left out: community and contests, broker accounts, AI credits, and the bond screener, which has no free official source.
+- **US tick charts:** a day of AAPL's trades takes 62 of Alpaca's 200 calls a minute, and its last 15 minutes are held back. Crypto has them.
+- **Upcoming earnings dates:** no free official source. Past ones come from filings.
+- **Bond screener:** no free official source.
+- **Community, contests, broker accounts and AI credits:** not what tickr is for.
 
 ## Parked
 
