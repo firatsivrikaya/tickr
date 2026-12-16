@@ -508,8 +508,9 @@ link (during development only) and reports the ones whose authors have published
 writes the new source byte for byte under the header, for the usual checks and a look on a chart. Scripts run as
 published, except where one fails on its own or wastes most of its time: such a fix gives the same results, is noted
 in the script's header and listed in `FIXES` in `scripts/check-scripts.ts`, which applies it to the published source
-before comparing and when rewriting, and says when it no longer applies. There are two so far: Order Blocks & Breaker
-Blocks read past the end of its list with fewer blocks than it shows, and SuperTrend AI never saw its clustering settle
+before comparing and when rewriting, and says when it no longer applies. Three so far are of that kind: Hourly Trading System
+renamed every label it had ever made each hour, though only the newest 100 exist, so it now forgets the rest (10,000 hourly bars went from 17 s to 0.5 s); Order Blocks & Breaker
+Blocks read past the end of its list with fewer blocks than it shows; and SuperTrend AI never saw its clustering settle
 while a cluster was empty (`na == na` is false), so it ran all 1,001 iterations on those bars, ten times its other work. `bundled.test.ts` runs every script on 2, 10, 30 and 100 bars as well as the fixtures.
 
 **Script settings** are saved under keys made from each input's title (or its variable), so an update that adds or

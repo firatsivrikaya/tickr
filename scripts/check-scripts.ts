@@ -23,6 +23,12 @@ const FIXES: Record<string, [from: string, to: string][]> = {
     'UK Money Supply',
     'Other Money Supplies',
   ].map((title): [string, string] => [`input.bool(true, title = '${title}')`, `input.bool(false, title = '${title}')`]),
+  'hourly-trading-system.pine': [
+    [
+      '        hourHL.unshift(label.new(hourLowi,hourLow,"L[1]",xloc.bar_time,textcolor = color.white, color=color.new(color.red,0), style=label.style_label_up))',
+      '        hourHL.unshift(label.new(hourLowi,hourLow,"L[1]",xloc.bar_time,textcolor = color.white, color=color.new(color.red,0), style=label.style_label_up))\n        if hourHL.size() > 100\n            hourHL.pop()\n            hourHL.pop()',
+    ],
+  ],
   'order-breaker-blocks.pine': [
     [
       '    if showBull > 0\n        for i = 0 to math.min(showBull-1, bullish_ob.size())',

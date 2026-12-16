@@ -1,6 +1,6 @@
 // Hourly Trading System by Zeiierman, published as an open-source script on TradingView:
 // https://www.tradingview.com/script/LjuoM8aq-Hourly-Trading-System-Zeiierman/ (version of 2024-07-03).
-// Bundled with tickr unchanged, with credit to the author; it runs on tickr's own Pine-compatible engine.
+// Bundled with tickr with credit to the author and one fix: it forgets the labels past its limit of 100, which the chart no longer has, rather than renaming every one it ever made each hour.
 // This work is licensed under a Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0) https://creativecommons.org/licenses/by-nc-sa/4.0/
 // © Zeiierman
 //@version=5
@@ -158,6 +158,9 @@ if time_hour != time_hour[1]
         //Save High & Low Labels
         hourHL.unshift(label.new(hourHighi,hourHigh,"H[1]",xloc.bar_time,textcolor = color.white, color=color.new(color.green,0),style=label.style_label_down))
         hourHL.unshift(label.new(hourLowi,hourLow,"L[1]",xloc.bar_time,textcolor = color.white, color=color.new(color.red,0), style=label.style_label_up))
+        if hourHL.size() > 100
+            hourHL.pop()
+            hourHL.pop()
         //High & Low Reset
         hourHigh    := high
         hourLow     := low
