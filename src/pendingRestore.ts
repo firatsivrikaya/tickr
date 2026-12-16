@@ -2,7 +2,7 @@ import type { Alert } from './alerts';
 import type { ListAlert } from '../shared/listAlerts';
 import type { PaperAccount } from '../shared/paper';
 import type { PortfolioAlert } from '../shared/portfolioAlert';
-import type { Trade } from '../shared/trades';
+import type { Portfolio, Trade } from '../shared/trades';
 import { KEYS } from './keys';
 
 // Kept apart from the backup code, which only loads on demand.
@@ -13,6 +13,7 @@ export interface PendingRestore {
   portfolioAlert?: PortfolioAlert | null;
   paper?: PaperAccount;
   trades?: Trade[];
+  portfolios?: Portfolio[];
   undoable: boolean;
 }
 

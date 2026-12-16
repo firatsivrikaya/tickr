@@ -371,3 +371,121 @@ describe('trade book', () => {
     expect(streamEvent).toBe('ledger');
   });
 });
+
+describe('portfolios', () => {
+  const growth = { id: 'g', name: 'Growth' };
+  const placed = (id: string, portfolio: string, qty = 1): Trade => ({ ...trade(id, qty), portfolio });
+  const post = (change: object) => (server = applyTradeChange(server, parseTradeChange(JSON.parse(JSON.stringify(change)))!));
+
+  it('leaves trades from before portfolios as they were', async () => {
+    server = { store: 's', version: 1, trades: [trade('a')] };
+    const book = await open();
+    await book.save([...book.trades, trade('b')]);
+    expect(server).toEqual({ store: 's', version: 2, trades: [trade('a'), trade('b')], removed: [] });
+  });
+
+  it('keeps a trade’s portfolio when a program that knows of none saves it', () => {
+    server = { store: 's', version: 1, trades: [placed('a', 'g')], portfolios: [growth] };
+    post({ set: [trade('a', 5)], remove: [] });
+    expect(server.trades).toEqual([placed('a', 'g', 5)]);
+    expect(server.portfolios).toEqual([growth]);
+    post({ set: [{ ...trade('a', 6), portfolio: null }], remove: [] });
+    expect(server.trades).toEqual([placed('a', 'g', 6)]);
+    post({ set: [placed('a', '', 6)], remove: [] });
+    expect(server.trades).toEqual([placed('a', '', 6)]);
+  });
+
+  it('keeps a move made while another device edited the trade without knowing of it', async () => {
+    server = { store: 's', version: 1, trades: [trade('a')], portfolios: [growth] };
+    const mover = await open();
+    const editor = await open();
+    await mover.save([placed('a', 'g')]);
+    await editor.save([trade('a', 7)]);
+    expect(editor.trades).toEqual([placed('a', 'g', 7)]);
+  });
+
+  it('keeps an unsent move when another tab edits the trade', async () => {
+    server = { store: 's', version: 1, trades: [trade('a')], portfolios: [growth] };
+    const mover = await open();
+    const editor = await open();
+    status = 'down';
+    await mover.save([placed('a', 'g')]);
+    await editor.save([trade('a', 7)]);
+    status = 'up';
+    await editor.start();
+    expect(server.trades).toEqual([placed('a', 'g', 7)]);
+  });
+
+  it('loses no trade when a portfolio is deleted while another device adds to it', async () => {
+    server = { store: 's', version: 1, trades: [placed('a', 'g')], portfolios: [growth] };
+    const deleter = await open();
+    const adder = await open();
+    await deleter.savePortfolios([]);
+    await adder.save([...adder.trades, placed('b', 'g')]);
+    expect(server.portfolios).toEqual([]);
+    expect(ids(server.trades)).toEqual(['a', 'b']);
+    expect(adder.portfolios).toEqual([]);
+  });
+
+  it('sends a portfolio made offline once the server is back, beside one made elsewhere', async () => {
+    const book = await open();
+    status = 'down';
+    await book.savePortfolios([growth]);
+    await book.save([placed('a', 'g')]);
+    post({ set: [], remove: [], portfolios: { set: [{ id: 'x', name: 'Other' }], remove: [] } });
+    status = 'up';
+    await (await open()).start();
+    expect(server.portfolios).toEqual([{ id: 'x', name: 'Other' }, growth]);
+    expect(server.trades).toEqual([placed('a', 'g')]);
+  });
+
+  it('refills a server that lost its data with the portfolios and where each trade was', async () => {
+    server = { store: 's', version: 1, trades: [placed('a', 'g'), placed('b', 'g')], portfolios: [growth] };
+    const book = await open();
+    server = { store: 'new', version: 4, trades: [trade('a', 9)] };
+    await book.start();
+    expect(server.portfolios).toEqual([growth]);
+    expect(server.trades).toEqual([placed('a', 'g', 9), placed('b', 'g')]);
+  });
+
+  it('replaces portfolios with a restored backup’s, and keeps them when the backup has none to say', async () => {
+    server = { store: 's', version: 1, trades: [placed('a', 'g'), placed('b', 'g')], portfolios: [growth] };
+    const book = await open();
+    await book.restore([trade('a')]);
+    expect(server.portfolios).toEqual([growth]);
+    expect(server.trades).toEqual([placed('a', 'g')]);
+    await book.restore([trade('a')], [{ id: 'x', name: 'Other' }]);
+    expect(server.portfolios).toEqual([{ id: 'x', name: 'Other' }]);
+    expect(server.trades).toEqual([trade('a')]);
+    expect(book.portfolios).toEqual([{ id: 'x', name: 'Other' }]);
+  });
+
+  it('stores a trade whose portfolio isn’t an id, and keeps the one it was in', () => {
+    server = { store: 's', version: 1, trades: [placed('a', 'g')], portfolios: [growth] };
+    post({ set: [{ ...trade('a', 2), portfolio: 7 }, { ...trade('b'), portfolio: {} }], remove: [] });
+    expect(server.trades).toEqual([placed('a', 'g', 2), trade('b')]);
+    post({ set: [], remove: [], replace: { id: 'r', trades: [{ ...trade('a', 3), portfolio: 7 }] } });
+    expect(server.trades).toEqual([placed('a', 'g', 3)]);
+  });
+
+  it('brings a second device the trades of a backup from before portfolios, still in theirs', async () => {
+    server = { store: 's', version: 1, trades: [placed('a', 'g'), placed('late', 'g')], portfolios: [growth] };
+    const restorer = await open();
+    const first = browser;
+    browser = new Map();
+    const second = await open();
+    const secondBrowser = browser;
+    browser = first;
+    await restorer.restore([trade('a', 5), trade('old')]);
+    browser = secondBrowser;
+    await second.start();
+    expect(second.portfolios).toEqual([growth]);
+    expect(second.trades).toEqual([placed('a', 'g', 5), trade('old')]);
+  });
+
+  it('refuses portfolios it can’t read', () => {
+    expect(parseTradeChange({ set: [], remove: [], portfolios: { set: [{ id: 'g' }], remove: [] } })).toBeNull();
+    expect(parseTradeChange({ set: [], remove: [], portfolios: {} })).toBeNull();
+    expect(parseTradeChange({ set: [], remove: [], replace: { id: 'r', trades: [], portfolios: [1] } })).toBeNull();
+  });
+});

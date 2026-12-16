@@ -4,13 +4,17 @@
   "syncCommit": "2fe6301",
   "covered": [
     "src/tradeBook.ts",
+    "src/outbox.ts",
     "server/trades.ts",
     "shared/trades.ts",
     "server/jsonFile.ts",
     "src/backup.ts",
     "src/pendingRestore.ts"
   ],
-  "defaults": {"NumIds": 2, "MaxRev": 2, "MaxOps": 2, "MaxVersion": 3, "MaxStores": 2, "MaxCrashes": 0, "MaxWipes": 0, "MaxRestores": 0, "MaxReloads": 0, "MaxBadReplies": 0, "BadReplies": ["page"], "MaxOutages": 0, "MaxShown": 1, "MaxWriteFails": 0, "FreshStart": false, "SameDevice": false, "CalmElsewhere": false, "QuietPage": false, "DurableReads": false, "LegacyDevice": false, "Mutant": "none", "ReplaceWins": false, "NoDeleteWaiting": false, "TabIsElsewhere": false, "SetWithReplaceWins": false},
+  "defaults": {
+    "TradeSync": {"NumIds": 2, "MaxRev": 2, "MaxOps": 2, "MaxVersion": 3, "MaxStores": 2, "MaxCrashes": 0, "MaxWipes": 0, "MaxRestores": 0, "MaxReloads": 0, "MaxBadReplies": 0, "BadReplies": ["page"], "MaxOutages": 0, "MaxShown": 1, "MaxWriteFails": 0, "FreshStart": false, "SameDevice": false, "CalmElsewhere": false, "QuietPage": false, "DurableReads": false, "LegacyDevice": false, "Mutant": "none", "ReplaceWins": false, "NoDeleteWaiting": false, "TabIsElsewhere": false, "SetWithReplaceWins": false},
+    "Portfolios": {"NumIds": 2, "MaxOps": 3, "MaxPrograms": 1, "MaxWipes": 0, "MaxRestores": 0, "MaxLost": 1, "CalmWipe": false, "Mutant": "none"}
+  },
   "rows": [
     {"name": "promise-loss-tabs", "rule": "NoSavedTradeLost", "expect": "holds", "constants": {"SameDevice": true, "MaxReloads": 1, "MaxOps": 3}},
     {"name": "promise-loss-restart-wipe", "rule": "NoSavedTradeLost", "expect": "holds", "constants": {"MaxOps": 3, "MaxCrashes": 1, "MaxWipes": 1}},
@@ -65,6 +69,17 @@
     {"name": "refill-undoes-delete", "rule": "NoDeletedTradeReturns", "expect": "breaks", "constants": {"MaxCrashes": 1, "MaxWipes": 1}},
     {"name": "legacy-version-passed", "rule": "NoSavedTradeLost", "expect": "breaks", "constants": {"LegacyDevice": true, "MaxCrashes": 1, "MaxWipes": 1, "MaxOps": 1}},
     {"name": "first-bad-reply-ends-sync", "rule": "AllConverge", "expect": "breaks", "constants": {"FreshStart": true, "MaxBadReplies": 1}},
-    {"name": "stream-event-after-rollback", "rule": "AllConverge", "expect": "breaks", "constants": {"MaxCrashes": 1}}
+    {"name": "stream-event-after-rollback", "rule": "AllConverge", "expect": "breaks", "constants": {"MaxCrashes": 1}},
+    {"name": "promise-portfolio-no-loss", "module": "Portfolios", "rule": "NoTradeLost", "expect": "holds", "constants": {"MaxWipes": 1}},
+    {"name": "promise-portfolio-no-loss-old-restore", "module": "Portfolios", "rule": "NoTradeLost", "expect": "holds", "constants": {"NumIds": 1, "MaxOps": 4, "MaxWipes": 1, "MaxRestores": 1}},
+    {"name": "promise-portfolio-stays-put", "module": "Portfolios", "rule": "StaysPut", "expect": "holds", "constants": {"MaxPrograms": 2}},
+    {"name": "promise-portfolio-stays-put-wipe", "module": "Portfolios", "rule": "StaysPut", "expect": "holds", "constants": {"MaxOps": 4, "MaxWipes": 1, "CalmWipe": true}},
+    {"name": "promise-portfolio-stays-put-old-restore", "module": "Portfolios", "rule": "StaysPut", "expect": "holds", "constants": {"NumIds": 1, "MaxOps": 4, "MaxRestores": 1}},
+    {"name": "promise-portfolio-list", "module": "Portfolios", "rule": "ListStays", "expect": "holds", "constants": {"NumIds": 1, "MaxOps": 4, "MaxRestores": 1}},
+    {"name": "mutant-merge-resets", "module": "Portfolios", "rule": "StaysPut", "expect": "breaks", "constants": {"Mutant": "merge-resets"}},
+    {"name": "mutant-refill-skips-portfolio", "module": "Portfolios", "rule": "StaysPut", "expect": "breaks", "constants": {"MaxWipes": 1, "CalmWipe": true, "Mutant": "refill-skips-portfolio"}},
+    {"name": "mutant-old-restore-resets", "module": "Portfolios", "rule": "StaysPut", "expect": "breaks", "constants": {"NumIds": 1, "MaxRestores": 1, "Mutant": "old-restore-resets"}},
+    {"name": "mutant-delete-takes-trades", "module": "Portfolios", "rule": "NoTradeHidden", "expect": "breaks", "constants": {"Mutant": "delete-takes-trades"}},
+    {"name": "refill-race-takes-older-portfolio", "module": "Portfolios", "rule": "StaysPut", "expect": "breaks", "constants": {"NumIds": 1, "MaxWipes": 1}}
   ]
 }

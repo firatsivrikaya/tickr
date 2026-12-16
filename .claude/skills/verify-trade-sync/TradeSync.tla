@@ -87,12 +87,12 @@ budgets == <<ops, crashes, wipes, restores, taken, reloads, bad, outages, shown,
 
 Reachable(t) == up /\ online[Dev(t)]
 
-(* CODE: src/tradeBook.ts:22-31 fields read from localStorage. A page starts with nothing in flight. *)
+(* CODE: src/tradeBook.ts TradeBook's fields, and src/outbox.ts items, read from localStorage. A page starts with nothing in flight. *)
 Page(l) ==
   [ trades |-> l.trades, outbox |-> l.outbox, store |-> l.store,
     version |-> NONE,
     restoring |-> l.restoring,  \* this.restoring: read once, so a tab that was open at a restore doesn't have it
-    phase |-> "getting",        \* start() -> sync() -> round() -> fetch(GET): :35-42,:78-81,:93
+    phase |-> "getting",        \* start() -> sync() -> round() -> fetch(GET)
     reply |-> NoCopy, sending |-> Clear,
     replacing |-> NoRestore,    \* send()'s `replace`
     asked |-> 0,                \* the store of the GET this round's POST follows
@@ -102,8 +102,8 @@ Page(l) ==
     notifiedStore |-> 0,        \* and its store
     stream |-> "off",           \* "off" before listen(), then "lost" or "live"
     noServer |-> FALSE,
-    startup |-> l.pending.gen # 0, \* finishRestore is still to run: src/main.ts:2367
-    firstDone |-> FALSE ]       \* start()'s first round is over, which is what src/main.ts:2367 waits on
+    startup |-> l.pending.gen # 0, \* finishRestore is still to run: src/main.ts
+    firstDone |-> FALSE ]       \* start()'s first round is over, which is what finishRestore waits on
 
 NewLs(t, s, seen) ==
   [ trades |-> t, outbox |-> Clear, store |-> s, seen |-> seen, restoring |-> NoRestore, pending |-> NoRestore ]
@@ -121,7 +121,7 @@ Init ==
   /\ ops = 0 /\ crashes = 0 /\ wipes = 0 /\ restores = 0 /\ taken = 0 /\ reloads = 0 /\ bad = 0 /\ outages = 0
   /\ shown = 0 /\ writeFails = 0
   /\ IF LegacyDevice
-       \* The server and the device as they were before stores had ids: tradeBook.ts:12-13, server/trades.ts:30-37
+       \* The server and the device as they were before stores had ids: tradeBook.ts, server/trades.ts identified()
        THEN /\ copy = [store |-> 1, version |-> 1, trades |-> LegacyTrades, removed |-> {}, restored |-> 0]
             /\ file = copy
             /\ ls = [d \in Devices |-> IF d = 1 THEN NewLs(LegacyTrades, 0, 1) ELSE NewLs(Empty, 0, NONE)]
@@ -133,16 +133,16 @@ Init ==
              IF FreshStart \/ LegacyDevice THEN Page(ls[Dev(t)])
              ELSE [Page(ls[Dev(t)]) EXCEPT !.phase = "idle", !.version = 0, !.stream = "live", !.firstDone = TRUE]]
 
-(* CODE: src/tradeBook.ts:88-93, the start of round(): clearTimeout, the noServer check, then fetch. *)
+(* CODE: src/tradeBook.ts, the start of round(): clearTimeout, the noServer check, then fetch. *)
 StartRound(r) ==
   IF r.noServer THEN [r EXCEPT !.armed = FALSE, !.firstDone = TRUE]
   ELSE [r EXCEPT !.phase = "getting", !.armed = FALSE]
 
-(* CODE: src/tradeBook.ts:78-81 sync(): a round chained on this.running. Rounds waiting are coalesced to one flag:
+(* CODE: src/tradeBook.ts sync(): a round chained on this.running. Rounds waiting are coalesced to one flag:
    each starts from the then-current state, so a second adds only what a later trigger would. *)
 Sync(r) == IF r.phase = "idle" THEN StartRound(r) ELSE [r EXCEPT !.queued = TRUE]
 
-(* CODE: src/tradeBook.ts:83-86 later(), and the end of round(), after which the chain runs what queued. *)
+(* CODE: src/tradeBook.ts later(), and the end of round(), after which the chain runs what queued. *)
 EndRound(r, retry) ==
   LET done == [r EXCEPT !.phase = "idle", !.reply = NoCopy, !.sending = Clear, !.replacing = NoRestore, !.asked = 0,
                         !.firstDone = TRUE,
@@ -153,26 +153,27 @@ EndRound(r, retry) ==
 (* Pure pieces of TradeBook, one per method.                               *)
 (***************************************************************************)
 
-(* CODE: src/tradeBook.ts:45-49 changeOutbox starts from what's stored, so tabs share it. *)
+(* CODE: src/outbox.ts change() starts from what's stored, so tabs share it. *)
 Shared(r, l) == IF Mutant = "outbox-no-reread" THEN r.outbox ELSE l.outbox
 
-(* CODE: src/tradeBook.ts:125-126 fill returns unless nothing is restoring and this device is new to the store.
+(* CODE: src/tradeBook.ts fill() returns unless nothing is restoring and this device is new to the store.
    this.store is the tab's own; the version is read now. *)
 NewToStore(r, l, c) ==
   /\ r.restoring.gen = 0 \/ Mutant = "fill-while-restoring"
   /\ \/ Mutant = "fill-always"
      \/ r.store # c.store /\ (l.seen = NONE \/ c.version < l.seen)
 
-(* CODE: src/tradeBook.ts:129-135 sends what only this tab holds. isOpening is left out, see the skill's scope. *)
+(* CODE: src/tradeBook.ts fill() and src/outbox.ts offer() send what only this tab holds. isOpening is left out, see
+   the skill's scope. A trade offered again for its portfolio alone is in Portfolios.tla. *)
 Refilled(o, r, c) == [i \in Ids |-> IF r.trades[i] > 0 /\ c.trades[i] = 0 /\ o[i] = ABSENT THEN r.trades[i] ELSE o[i]]
 
-(* CODE: src/tradeBook.ts:184-191 take(): the server's copy with the outbox on top. *)
+(* CODE: src/tradeBook.ts take() and src/outbox.ts over(): the server's copy with the outbox on top. *)
 Overlaid(c, o) == [i \in Ids |-> IF o[i] = ABSENT THEN c.trades[i] ELSE o[i]]
 
-(* CODE: src/tradeBook.ts:181-183 take() leaves the view alone while a restore is on its way. *)
+(* CODE: src/tradeBook.ts take() leaves the view alone while a restore is on its way. *)
 KeepsView(r) == r.restoring.gen # 0
 
-(* CODE: src/tradeBook.ts:176-197 take(). localStorage's trades are written only when the result differs from this
+(* CODE: src/tradeBook.ts take(). localStorage's trades are written only when the result differs from this
    tab's own memory: :194. *)
 TookLs(l, r, c) ==
   LET next == Overlaid(c, r.outbox)
@@ -181,10 +182,10 @@ TookLs(l, r, c) ==
 TookTab(r, c) ==
   [r EXCEPT !.store = c.store, !.version = c.version, !.trades = IF KeepsView(r) THEN @ ELSE Overlaid(c, r.outbox)]
 
-(* CODE: shared/trades.ts:62-89 applyTradeChange. A replace whose id the store has already applied is skipped: :63.
+(* CODE: shared/trades.ts applyTradeChange. A replace whose id the store has already applied is skipped.
    Otherwise it comes first: what the store holds goes into `removed`, the backup's ids leave it, and the backup becomes
    the trades. Then removals, then sets, which `removed` ignores, except that any set in a change carrying a replace,
-   skipped or not, first leaves `removed`: :80-82. A removal is remembered whether or not the store held the trade. *)
+   skipped or not, first leaves `removed`. A removal is remembered whether or not the store held the trade. *)
 Carries(rep) == rep.gen # 0 /\ Mutant # "replace-ignored"
 Replaces(c, rep) == Carries(rep) /\ (rep.gen # c.restored \/ Mutant = "replace-no-id")
 
@@ -208,7 +209,7 @@ Applied(c, sending, rep) ==
 (* The owner.                                                              *)
 (***************************************************************************)
 
-(* CODE: src/tradeBook.ts:51-66 save(). Adds to what's stored, and writes the trades this tab sees, whatever another
+(* CODE: src/tradeBook.ts save() and src/outbox.ts record(). Adds to what's stored, and writes the trades this tab sees, whatever another
    tab stored there. Trade ids are random: src/portfolio.ts:70, so a new id is any unused one. *)
 Saved(t, id, rev) ==
   LET r == tab[t]
@@ -247,7 +248,7 @@ OwnerDeletes(t) ==
   /\ UNCHANGED <<up, copy, file, writes, storeSeq, online, used, buried, buriedHere, displaced, restorer, backup,
                  crashes, wipes, restores, taken, reloads, bad, outages, shown, writeFails>>
 
-(* CODE: src/backup.ts:33-39 createBackup: the backup is what localStorage holds. *)
+(* CODE: src/backup.ts createBackup: the backup is what localStorage holds. *)
 OwnerTakesBackup(t) ==
   /\ taken < MaxRestores
   /\ taken' = taken + 1
@@ -262,8 +263,8 @@ ServerHolds(i) ==
 Orphaned(leaving) ==
   [n \in DOMAIN writes |-> IF writes[n].owner \in leaving THEN [writes[n] EXCEPT !.owner = NOBODY] ELSE writes[n]]
 
-(* CODE: src/main.ts:806-814 restore() then location.reload(); src/backup.ts:83-117 applyBackup clears only `tickr:`
-   keys, so the outbox, the store id and any restore still waiting survive: tradeBook.ts:9-11. The page that reloads
+(* CODE: src/main.ts restore() then location.reload(); src/backup.ts applyBackup clears only `tickr:`
+   keys, so the outbox, the store id and any restore still waiting survive. The page that reloads
    loses its round in flight. *)
 OwnerRestores(t) ==
   /\ backup # NoBackup
@@ -288,8 +289,8 @@ OwnerRestores(t) ==
   /\ UNCHANGED <<up, copy, file, storeSeq, online, used, lastBy, backup, ops, crashes, wipes, taken, reloads,
                  bad, outages, shown, writeFails>>
 
-(* CODE: src/main.ts:2367 finishRestore runs when start()'s first round is over, whatever later rounds are doing,
-   :816-828, then src/tradeBook.ts:69-76 restore(), which empties the outbox and holds the whole backup. *)
+(* CODE: src/main.ts finishRestore runs when start()'s first round is over, whatever later rounds are doing,
+   then src/tradeBook.ts restore(), which empties the outbox and holds the whole backup. *)
 FinishStart(t) ==
   /\ tab[t].startup
   /\ tab[t].firstDone
@@ -307,7 +308,7 @@ FinishStart(t) ==
              /\ UNCHANGED ls
   /\ UNCHANGED <<up, copy, file, writes, storeSeq, online, history, budgets>>
 
-(* CODE: src/tradeBook.ts:21-31 a new page reads localStorage. Trades only in another tab's memory aren't there. *)
+(* CODE: src/tradeBook.ts a new page reads localStorage. Trades only in another tab's memory aren't there. *)
 PageReloads(t) ==
   /\ reloads < MaxReloads
   /\ reloads' = reloads + 1
@@ -316,7 +317,7 @@ PageReloads(t) ==
   /\ UNCHANGED <<up, copy, file, storeSeq, online, ls, history, ops, crashes, wipes, restores, taken, bad, outages,
                  shown, writeFails>>
 
-(* CODE: src/tradeBook.ts:36-40 the visibilitychange listener. Taken when idle: mid-round it only queues a round,
+(* CODE: src/tradeBook.ts start(), the visibilitychange listener. Taken when idle: mid-round it only queues a round,
    which save, the stream and the timer reach too. *)
 TabShown(t) ==
   /\ shown < MaxShown
@@ -330,13 +331,13 @@ TabShown(t) ==
 (* One round of sync. fetch and res.json are the awaits.                   *)
 (***************************************************************************)
 
-(* CODE: src/tradeBook.ts:83-86 the timer later() set. *)
+(* CODE: src/tradeBook.ts the timer later() set. *)
 RetryFires(t) ==
   /\ tab[t].armed
   /\ tab' = [tab EXCEPT ![t] = Sync([@ EXCEPT !.armed = FALSE])]
   /\ UNCHANGED <<up, copy, file, writes, storeSeq, online, ls, history, budgets>>
 
-(* CODE: server/trades.ts:78-80 GET sends store.current, written or not. The reply can sit in flight past anything. *)
+(* CODE: server/trades.ts createTradesApi: GET sends store.current, written or not. The reply can sit in flight past anything. *)
 ServerAnswersGet(t) ==
   /\ tab[t].phase = "getting"
   /\ Reachable(t)
@@ -344,15 +345,15 @@ ServerAnswersGet(t) ==
   /\ tab' =[tab EXCEPT ![t].phase = "gotten", ![t].reply = copy]
   /\ UNCHANGED <<up, copy, file, writes, storeSeq, online, ls, history, budgets>>
 
-(* CODE: src/tradeBook.ts:93,:149-156 a fetch that fails, a reply that isn't ok (a 500 from a failed save:
-   server/trades.ts:89-91), or a reply that doesn't arrive because the connection died. Each ends in later(): :116-118. *)
+(* CODE: src/tradeBook.ts round() and send(): a fetch that fails, a reply that isn't ok (a 500 from a failed save:
+   server/trades.ts), or a reply that doesn't arrive because the connection died. Each ends in later(). *)
 RequestFails(t) ==
   /\ \/ tab[t].phase = "failed"
      \/ tab[t].phase \in {"getting", "posting", "gotten", "posted"} /\ ~Reachable(t)
   /\ tab' = [tab EXCEPT ![t] = EndRound(@, TRUE)]
   /\ UNCHANGED <<up, copy, file, writes, storeSeq, online, ls, history, budgets>>
 
-(* CODE: src/tradeBook.ts:94-107 a 404 or an ok reply without trades ends sync only when no server has answered this
+(* CODE: src/tradeBook.ts round(): a 404 or an ok reply without trades ends sync only when no server has answered this
    page yet; otherwise it falls through to later(). Whatever sits in front of the server can answer this, whether the
    server is up or not. *)
 BadReply(t) ==
@@ -366,10 +367,10 @@ BadReply(t) ==
   /\ UNCHANGED <<up, copy, file, writes, storeSeq, online, ls, history, ops, crashes, wipes, restores, taken, reloads,
                  outages, shown, writeFails>>
 
-(* CODE: src/tradeBook.ts:108-111 runs without yielding from the parsed GET reply to the POST leaving, through listen()
-   :205-216, fill() :123-136 and the start of send() :139-153. send() reads this tab's this.outbox, which is what's
-   stored only if fill() reached changeOutbox. With an empty outbox and no restore, send() returns at :141-143 and
-   take() runs before anything else can, :113-115. *)
+(* CODE: src/tradeBook.ts round() runs without yielding from the parsed GET reply to the POST leaving, through listen()
+   , fill() and the start of send(). send() reads this tab's this.outbox, which is what's
+   stored only if fill() reached Outbox.change(). With an empty outbox and no restore, send() returns the copy and
+   take() runs before anything else can. *)
 TabGetsCopy(t) ==
   /\ tab[t].phase = "gotten"
   /\ LET d == Dev(t)
@@ -388,7 +389,7 @@ TabGetsCopy(t) ==
                                                      !.asked = c.store]]
   /\ UNCHANGED <<up, copy, file, writes, storeSeq, online, history, budgets>>
 
-(* CODE: server/trades.ts:82,:86 reads the change, then :57-58 applies it in memory and queues the write
+(* CODE: server/trades.ts createTradesApi reads the change, then change() applies it in memory and queues the write
    (server/jsonFile.ts:68-89). The reply and the stream wait for that write. Under the mutant, they don't.
 
    A restore that lands replaces what's there, and history keeps the rules honest about that. What it displaced joins
@@ -433,8 +434,8 @@ ServerAppliesChange(t) ==
                 /\ buriedHere' = buriedHere \ back
   /\ UNCHANGED <<up, file, storeSeq, online, ls, used, restorer, lastBy, backup, budgets>>
 
-(* CODE: src/tradeBook.ts:161-171 drops what went out and hasn't changed since, clears the restore if this POST carried
-   the one this tab still holds, then :173 and :113-118 take() in the same turn if the reply's store is the GET's, and
+(* CODE: src/tradeBook.ts send() and src/outbox.ts settle() drop what went out and hasn't changed since, clears the restore if this POST carried
+   the one this tab still holds, then take() in the same turn if the reply's store is the GET's, and
    later() if not. *)
 TabGetsAnswer(t) ==
   /\ tab[t].phase = "posted"
@@ -462,7 +463,7 @@ StreamConnects(t) ==
   /\ tab' = [tab EXCEPT ![t].stream = "live", ![t].notified = copy.version, ![t].notifiedStore = copy.store]
   /\ UNCHANGED <<up, copy, file, writes, storeSeq, online, ls, history, budgets>>
 
-(* CODE: src/tradeBook.ts:211-215 compares version and store. Later events replace earlier ones here: the test reads
+(* CODE: src/tradeBook.ts listen() compares version and store. Later events replace earlier ones here: the test reads
    this.version on arrival, so only the last event can leave a round unstarted. *)
 StreamEvent(t) ==
   /\ tab[t].notified # NONE

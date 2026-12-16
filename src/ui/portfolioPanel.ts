@@ -9,6 +9,7 @@ import {
   rangeBase,
   rangeOpen,
   holdingsOf,
+  inKnownPortfolios,
   ledgerProblems,
   newTradeId,
   feesOf,
@@ -16,24 +17,25 @@ import {
   putTrade,
   realisedOf,
   salesOf,
-  removeSymbol,
   removeTrade,
   valuate,
   type HistoryPoint,
   type Holding,
   type Quote,
   type HoldingValue,
+  type Portfolio,
   type Trade,
 } from '../portfolio';
 import { KEYS } from '../keys';
 import { read, write } from '../storage';
 import { DatePicker, isoDate } from './datePicker';
 import { setHtml, setText } from './dom';
-import { showContextMenu } from './contextMenu';
+import { showContextMenu, type MenuItem } from './contextMenu';
 import { escapeHtml } from './html';
 import { foreignQuote } from '../data/quote';
 import { download, toCsv } from '../export';
 import { statementOf, statementPeriods } from '../portfolioStatement';
+import { undoToast } from './notify';
 import { money, parseDecimal, qtyText, signedMoney, tone } from './money';
 import { PortfolioChart, RANGES, rangeStart, type ChartMode, type Range } from './portfolioChart';
 
@@ -41,6 +43,9 @@ export interface PortfolioPanelOptions {
   trades(): Trade[];
   shares(trades: Trade[]): Trade[];
   save(trades: Trade[]): void;
+  portfolios(): Portfolio[];
+  savePortfolios(portfolios: Portfolio[]): void;
+  prompt(title: string, initial?: string): Promise<string | null>;
   symbol(): string;
   chartPrice(): number | undefined;
   watch(symbols: string[], onTick: (t: Ticker) => void): () => void;
@@ -72,6 +77,10 @@ const BENCHMARKS = [
   { symbol: 'NASDAQ:QQQ', name: 'Nasdaq 100' },
   { symbol: 'ARCA:SPY', name: 'S&P 500' },
 ];
+const FIRST = '';
+const FIRST_NAME = 'My portfolio';
+const ALL = 'all';
+const MAX_NAME = 128;
 const SUGGESTIONS = 6;
 const MAX_DAYS = 1000;
 
@@ -92,6 +101,7 @@ const EXPAND = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 6V2.5H
 const SHRINK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2.5V6H2.5M13.5 6H10V2.5M10 13.5V10h3.5M2.5 10H6v3.5" /></svg>';
 const DOUBLE_TAP_MS = 350;
 const SWAP = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5.5h10M10 3l2.5 2.5L10 8M13.5 10.5h-10M6 8l-2.5 2.5L6 13" /></svg>';
+const DOWN = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" /></svg>';
 const CHEVRON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>';
 const BELL = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 11V7.5a4 4 0 0 1 8 0V11l1 1.5H3zM6.5 13.5a1.5 1.5 0 0 0 3 0" /></svg>';
 type SectionName = 'holdings' | 'form' | 'trades' | 'statement';
@@ -140,6 +150,9 @@ export class PortfolioPanel {
   private target: string | null = null;
   private side: Trade['side'] = 'buy';
   private editing: Trade | null = null;
+  private view = read<string>(KEYS.portfolioShown) ?? ALL;
+  // The portfolio picked in the form.
+  private place = FIRST;
   private confirming: { what: string; timer: number } | null = null;
   private suggestions: SymbolInfo[] = [];
   private searchTimer = 0;
@@ -175,12 +188,14 @@ export class PortfolioPanel {
     this.root = root;
     this.opts = opts;
     root.innerHTML = `
+      <div class="pf-bar"><button type="button" class="pf-pick" data-act="portfolios" aria-haspopup="menu" title="Portfolios"><strong></strong>${DOWN}</button></div>
       <div class="pt-account">
         <div data-figure="value"><small></small><strong></strong><small></small></div>
         <div data-figure="gain"><small></small><strong></strong><small></small></div>
         <div data-figure="realised"><small></small><strong></strong><small></small></div>
         <div data-figure="day"><small></small><strong></strong><small></small></div>
       </div>
+      <button type="button" class="pf-short" hidden></button>
       <section class="pf-chart" hidden>
         <div class="pf-chart-bar">
           <div class="search-tabs pf-ranges" role="group" aria-label="Range">${RANGES.map((r) => `<button type="button" data-range="${r}">${r}</button>`).join('')}</div>
@@ -220,12 +235,14 @@ export class PortfolioPanel {
           <label>Price<input name="price" type="text" inputmode="decimal" autocomplete="off" /></label>
           <div class="pt-field">Date<span class="pf-date"></span></div>
           <label>Fee<input name="fee" type="text" inputmode="decimal" autocomplete="off" placeholder="0" /></label>
+          <label class="pf-place" hidden>Portfolio<select name="portfolio"></select></label>
         </div>
         <p class="pt-cost"></p>
         <button class="btn primary pt-submit" type="submit"></button>
         <div class="pf-links">
           <button type="button" class="btn" data-act="cancel">Cancel</button>
           <button type="button" class="btn" data-act="chart">Open chart</button>
+          <button type="button" class="btn" data-act="move" aria-haspopup="menu"></button>
           <button type="button" class="btn pf-warn" data-act="delete"></button>
           <button type="button" class="btn pf-warn" data-act="remove"></button>
         </div>
@@ -254,6 +271,10 @@ export class PortfolioPanel {
       } else {
         this.renderForm();
       }
+    });
+    this.form.querySelector('select')!.addEventListener('change', (e) => {
+      this.place = (e.target as HTMLSelectElement).value;
+      this.renderForm();
     });
     const symbol = this.field('symbol');
     symbol.addEventListener('focus', () => symbol.select());
@@ -354,12 +375,132 @@ export class PortfolioPanel {
     return this.form.querySelector<HTMLInputElement>(`[name=${name}]`)!;
   }
 
-  private get holdings() {
-    return holdingsOf(this.opts.shares(this.opts.trades()));
+  private get portfolios(): Portfolio[] {
+    const stored = this.opts.portfolios();
+    const first = stored.find((p) => p.id === FIRST) ?? { id: FIRST, name: FIRST_NAME };
+    return [first, ...stored.filter((p) => p.id !== FIRST)];
   }
 
-  private held(symbol: string, holdings = this.holdings) {
-    return holdings.find((h) => h.symbol === symbol);
+  // The one shown, or null for all of them together.
+  private get shown(): Portfolio | null {
+    const all = this.portfolios;
+    return all.length === 1 ? all[0] : (all.find((p) => p.id === this.view) ?? null);
+  }
+
+  private within(trades: Trade[], portfolio: string) {
+    const here = new Set(
+      inKnownPortfolios(trades, this.opts.portfolios())
+        .filter((t) => (t.portfolio || FIRST) === portfolio)
+        .map((t) => t.id),
+    );
+    return trades.filter((t) => here.has(t.id));
+  }
+
+  private visible() {
+    const trades = this.opts.trades();
+    return this.shown ? this.within(trades, this.shown.id) : trades;
+  }
+
+  private placeOf(trade: Trade) {
+    return this.portfolios.find((p) => p.id === trade.portfolio)?.id ?? FIRST;
+  }
+
+  private show(portfolio: string) {
+    this.view = portfolio;
+    write(KEYS.portfolioShown, portfolio);
+    this.history = null;
+    this.edit(null);
+  }
+
+  private openPortfolios(button: HTMLElement) {
+    const all = this.portfolios;
+    const { shown } = this;
+    const worth = (trades: Trade[]) => money(valuate(holdingsOf(this.opts.shares(trades)), (s) => this.quote(s)).value);
+    const trades = this.opts.trades();
+    const r = button.getBoundingClientRect();
+    const items: MenuItem[] = all.map((p) => ({
+      label: p.name,
+      hint: worth(this.within(trades, p.id)),
+      checked: p.id === shown?.id,
+      action: () => this.show(p.id),
+    }));
+    if (all.length > 1) {
+      items.unshift({ label: 'All portfolios', hint: worth(trades), checked: !shown, action: () => this.show(ALL) });
+    }
+    items.push('separator', { label: 'New portfolio…', action: () => void this.create() });
+    if (shown) {
+      items.push({ label: `Rename ${shown.name}…`, action: () => void this.rename(shown) });
+    }
+    if (shown && shown.id !== FIRST) {
+      items.push({ label: `Delete ${shown.name}`, danger: true, action: () => this.deletePortfolio(shown) });
+    }
+    showContextMenu(r.left, r.bottom + 4, items);
+  }
+
+  private putPortfolio(portfolio: Portfolio) {
+    const stored = this.opts.portfolios();
+    const known = stored.some((p) => p.id === portfolio.id);
+    this.opts.savePortfolios(known ? stored.map((p) => (p.id === portfolio.id ? portfolio : p)) : [...stored, portfolio]);
+    this.update();
+  }
+
+  private async create() {
+    const name = await this.opts.prompt('Name the new portfolio');
+    if (name) {
+      const id = newTradeId();
+      this.putPortfolio({ id, name: name.slice(0, MAX_NAME) });
+      this.show(id);
+    }
+  }
+
+  private async rename(portfolio: Portfolio) {
+    const name = await this.opts.prompt('Rename the portfolio', portfolio.name);
+    if (name) {
+      this.putPortfolio({ id: portfolio.id, name: name.slice(0, MAX_NAME) });
+    }
+  }
+
+  // Its trades stay as they are and count in the first portfolio, so undoing it puts them back.
+  private deletePortfolio(portfolio: Portfolio) {
+    const count = this.within(this.opts.trades(), portfolio.id).length;
+    this.opts.savePortfolios(this.opts.portfolios().filter((p) => p.id !== portfolio.id));
+    this.edit(null);
+    const moved = count ? `. ${count === 1 ? 'Its trade is' : `Its ${count} trades are`} in ${this.portfolios[0].name}` : '';
+    undoToast(`Deleted ${portfolio.name}${moved}`, () => {
+      this.putPortfolio(portfolio);
+      this.edit(null);
+    });
+  }
+
+  private openMove(button: HTMLElement) {
+    const { symbol, shown } = this;
+    const r = button.getBoundingClientRect();
+    showContextMenu(r.left, r.bottom + 4, [
+      { heading: `Move ${tickerOf(symbol)} to` },
+      ...this.portfolios.filter((p) => p.id !== shown?.id).map((p) => ({ label: p.name, action: () => this.move(symbol, p) })),
+    ]);
+  }
+
+  // Every trade of the symbol goes at once: a purchase can't leave the sales that closed it.
+  private move(symbol: string, to: Portfolio) {
+    const from = new Map(
+      this.visible()
+        .filter((t) => t.symbol === symbol && this.placeOf(t) !== to.id)
+        .map((t) => [t.id, this.placeOf(t)]),
+    );
+    if (!from.size) {
+      return;
+    }
+    this.opts.save(this.opts.trades().map((t) => (from.has(t.id) ? { ...t, portfolio: to.id } : t)));
+    this.update();
+    undoToast(`Moved ${from.size === 1 ? 'a' : from.size} ${tickerOf(symbol)} trade${from.size === 1 ? '' : 's'} to ${to.name}`, () => {
+      this.opts.save(this.opts.trades().map((t) => (from.has(t.id) ? { ...t, portfolio: from.get(t.id)! } : t)));
+      this.update();
+    });
+  }
+
+  private held(symbol: string, trades: Trade[]) {
+    return holdingsOf(this.opts.shares(trades)).find((h) => h.symbol === symbol);
   }
 
   private quote(symbol: string): Quote | undefined {
@@ -393,6 +534,7 @@ export class PortfolioPanel {
     this.editing = trade;
     this.cancelConfirm();
     this.side = trade?.side ?? 'buy';
+    this.place = trade ? this.placeOf(trade) : (this.shown?.id ?? FIRST);
     this.field('qty').value = trade ? String(trade.qty) : '';
     this.field('price').value = trade ? String(trade.price) : '';
     this.field('fee').value = trade?.fee ? String(trade.fee) : '';
@@ -402,10 +544,12 @@ export class PortfolioPanel {
   }
 
   private render() {
-    const trades = this.opts.trades();
+    const { shown } = this;
+    const trades = this.visible();
     const shares = this.opts.shares(trades);
     const holdings = holdingsOf(shares);
-    this.watchPrices(holdings);
+    this.watchPrices(shown ? holdingsOf(this.opts.shares(this.opts.trades())) : holdings);
+    setText(this.root.querySelector('.pf-pick strong')!, shown?.name ?? 'All portfolios');
     const v = valuate(holdings, (s) => this.quote(s), lotsOf(shares));
     const realised = [...realisedOf(shares).values()].reduce((n, g) => n + g, 0);
     const before = v.value - v.today;
@@ -443,6 +587,7 @@ export class PortfolioPanel {
       this.renderHoldings(list, v.rows, figures);
     }
     list.classList.toggle('empty', holdings.length === 0);
+    this.renderShort(shares);
     this.renderTrades(trades);
     this.renderStatement(trades);
     this.renderForm();
@@ -600,7 +745,7 @@ export class PortfolioPanel {
   }
 
   private downloadStatement() {
-    const { period, statement } = this.statement(this.opts.trades());
+    const { period, statement } = this.statement(this.visible());
     const header = ['Date', 'Symbol', 'Side', 'Quantity', 'Price', 'Amount', 'Cost', 'Gain', 'Fee'];
     const dollars = (v: number | undefined) => (v === undefined ? '' : v.toFixed(2));
     const rows = statement.lines.map(({ trade: t, amount, cost, gain }) => [
@@ -617,6 +762,22 @@ export class PortfolioPanel {
     download(`tickr-statement-${period}.csv`, new Blob([toCsv(header, rows)], { type: 'text/csv' }));
   }
 
+  // The form refuses a sale larger than what's held, but another device or a program can still leave one by moving or
+  // deleting its purchase.
+  private renderShort(shares: Trade[]) {
+    const [sale] = ledgerProblems(shares);
+    const button = this.root.querySelector<HTMLElement>('.pf-short')!;
+    button.hidden = !sale;
+    if (sale) {
+      const where = this.portfolios.find((p) => p.id === this.placeOf(sale))!.name;
+      button.dataset.trade = sale.id;
+      setText(
+        button,
+        `${where} held less than the ${qtyText(sale.qty)} ${tickerOf(sale.symbol)} sold on ${dayHeading(sale.time)}, so only what it held counts in the gains. Tap to change it.`,
+      );
+    }
+  }
+
   private renderTrades(trades: Trade[]) {
     const list = this.root.querySelector<HTMLUListElement>('[data-list=trades]')!;
     const realised = realisedOf(this.opts.shares(trades));
@@ -628,6 +789,7 @@ export class PortfolioPanel {
     setText(head.querySelector('.pf-sec-title')!, this.history ? `${tickerOf(this.history)} trades` : 'Trades');
     setText(head.querySelector('.pt-count')!, shown.length ? String(shown.length) : '');
     head.querySelector<HTMLElement>('[data-act=all-trades]')!.hidden = !this.history;
+    const names = this.shown ? null : new Map(this.portfolios.map((p) => [p.id, p.name]));
     let day = '';
     setHtml(
       list,
@@ -641,7 +803,7 @@ export class PortfolioPanel {
             head +
             `<li data-trade="${escapeHtml(t.id)}"${this.editing?.id === t.id ? ' class="active"' : ''}>` +
             `<span class="pt-main"><strong>${escapeHtml(tickerOf(t.symbol))} <span class="pf-side ${t.side}">${t.side === 'buy' ? 'Bought' : 'Sold'}</span></strong>` +
-            `<small>${qtyText(t.qty)} × ${price(t.price)}${t.fee ? ` · fee ${money(t.fee)}` : ''}</small></span>` +
+            `<small>${qtyText(t.qty)} × ${price(t.price)}${t.fee ? ` · fee ${money(t.fee)}` : ''}${names ? ` · ${escapeHtml(names.get(this.placeOf(t))!)}` : ''}</small></span>` +
             `<span class="pf-value"><span>${money(t.qty * t.price + (t.side === 'buy' ? 1 : -1) * (t.fee ?? 0))}</span>` +
             (t.side === 'sell' ? `<small class="${tone(realised.get(t.id) ?? 0)}">${signedMoney(realised.get(t.id) ?? 0)}</small>` : '') +
             `</span></li>`
@@ -902,7 +1064,13 @@ export class PortfolioPanel {
     const last = this.quote(symbol)?.price;
     const trades = this.opts.trades();
     const others = this.editing ? trades.filter((t) => t.id !== this.editing!.id) : trades;
-    const held = this.held(symbol, holdingsOf(this.opts.shares(others)));
+    const { portfolios } = this;
+    const place = portfolios.find((p) => p.id === this.place)?.id ?? FIRST;
+    const held = this.held(symbol, this.within(others, place));
+    const select = this.form.querySelector('select')!;
+    setHtml(select, portfolios.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`).join(''));
+    select.value = place;
+    select.parentElement!.hidden = portfolios.length === 1;
     const input = this.field('symbol');
     if (document.activeElement !== input) {
       input.value = ticker;
@@ -918,11 +1086,11 @@ export class PortfolioPanel {
     const trade = this.entered(symbol);
     const selling = this.side === 'sell';
     const shares = trade ? this.opts.shares([{ id: '', symbol, side: this.side, ...trade }])[0].qty / trade.qty : 1;
-    const available = trade ? heldBefore(this.opts.shares(trades), symbol, trade.time, this.editing?.id) / shares : (held?.qty ?? 0);
+    const available = trade ? heldBefore(this.opts.shares(this.within(trades, place)), symbol, trade.time, this.editing?.id) / shares : (held?.qty ?? 0);
     const id = this.editing?.id ?? '';
-    const broken = trade ? this.breaks(trades, [...others, { id, symbol, side: this.side, ...trade }]) : null;
+    const broken = trade ? this.breaks(trades, [...others, { id, symbol, side: this.side, ...trade, portfolio: place }]) : null;
     const tooMany = !!broken;
-    setText(this.root.querySelector('.pt-cost')!, this.note(symbol, held, trade, broken, available, id));
+    setText(this.root.querySelector('.pt-cost')!, this.note(symbol, place, held, trade, broken, available, id));
     const submit = this.root.querySelector<HTMLButtonElement>('.pt-submit')!;
     setText(submit, this.editing ? 'Save trade' : `Record ${selling ? 'sale' : 'purchase'}${trade ? ` of ${qtyText(trade.qty)} ${ticker}` : ''}`);
     submit.classList.toggle('sell', selling);
@@ -938,14 +1106,17 @@ export class PortfolioPanel {
     setText(del, needed ? 'Sold later, so it can’t go' : deleting ? 'Tap again to delete' : 'Delete trade');
     del.classList.toggle('danger', deleting);
     const remove = this.root.querySelector<HTMLElement>('[data-act=remove]')!;
-    const count = trades.filter((t) => t.symbol === symbol).length;
+    const count = this.visible().filter((t) => t.symbol === symbol).length;
+    const move = this.root.querySelector<HTMLElement>('[data-act=move]')!;
+    move.hidden = !!this.editing || count === 0 || portfolios.length === 1;
+    setText(move, `Move ${ticker} to…`);
     const removing = this.confirming?.what === symbol;
     remove.hidden = !!this.editing || count === 0;
     setText(remove, removing ? 'Tap again to delete' : `Delete ${count === 1 ? 'the' : `all ${count}`} ${ticker} trade${count === 1 ? '' : 's'}`);
     remove.classList.toggle('danger', removing);
   }
 
-  private note(symbol: string, held: Holding | undefined, trade: { qty: number; price: number; time: number; fee?: number } | null, broken: Trade | null, available: number, id: string) {
+  private note(symbol: string, portfolio: string, held: Holding | undefined, trade: { qty: number; price: number; time: number; fee?: number } | null, broken: Trade | null, available: number, id: string) {
     const holding = held ? `You hold ${qtyText(held.qty)} @ ${price(held.cost)}.` : 'Not in your portfolio yet.';
     const foreign = foreignQuote(symbol);
     if (foreign) {
@@ -984,11 +1155,11 @@ export class PortfolioPanel {
     }
     const others = this.opts.trades().filter((t) => t.id !== this.editing?.id);
     if (this.side === 'sell') {
-      const gain = realisedOf(this.opts.shares([...others, { id: '', symbol, side: 'sell', ...trade }])).get('') ?? 0;
+      const gain = realisedOf(this.opts.shares([...others, { id: '', symbol, side: 'sell', ...trade, portfolio }])).get('') ?? 0;
       return `Proceeds ${money(trade.qty * trade.price - (trade.fee ?? 0))} · ${signedMoney(gain)} realised`;
     }
-    const added: Trade = { id: 'new', symbol, side: 'buy', ...trade };
-    const after = holdingsOf(this.opts.shares([...others, added])).find((h) => h.symbol === symbol);
+    const added: Trade = { id: 'new', symbol, side: 'buy', ...trade, portfolio };
+    const after = this.held(symbol, this.within([...others, added], portfolio));
     const cost = `Cost ${money(trade.qty * trade.price + (trade.fee ?? 0))}`;
     return after ? `${cost} · then ${qtyText(after.qty)} @ ${price(after.cost)}` : cost;
   }
@@ -1005,8 +1176,12 @@ export class PortfolioPanel {
     if (!trade) {
       return;
     }
+    const trades = this.opts.trades();
     const id = this.editing?.id ?? newTradeId();
-    this.opts.save(putTrade(this.opts.trades(), { id, symbol, side: this.side, ...trade }));
+    // Another device may have moved it since the form opened, so only a portfolio picked here is written.
+    const moved = this.place !== (this.editing ? this.placeOf(this.editing) : FIRST);
+    const portfolio = moved ? this.place : trades.find((t) => t.id === id)?.portfolio;
+    this.opts.save(putTrade(trades, { id, symbol, side: this.side, ...trade, ...(portfolio === undefined ? {} : { portfolio }) }));
     this.edit(this.target);
   }
 
@@ -1145,7 +1320,8 @@ export class PortfolioPanel {
     }
     if (act === 'remove') {
       this.cancelConfirm();
-      this.opts.save(removeSymbol(this.opts.trades(), this.symbol));
+      const gone = new Set(this.visible().filter((t) => t.symbol === this.symbol).map((t) => t.id));
+      this.opts.save(this.opts.trades().filter((t) => !gone.has(t.id)));
       this.edit(this.target);
       return;
     }
@@ -1159,6 +1335,10 @@ export class PortfolioPanel {
       this.update();
     } else if (act === 'sort') {
       this.openSort(target.closest<HTMLElement>('[data-act]')!);
+    } else if (act === 'portfolios') {
+      this.openPortfolios(target.closest<HTMLElement>('[data-act]')!);
+    } else if (act === 'move') {
+      this.openMove(target.closest<HTMLElement>('[data-act]')!);
     } else if (act === 'alert') {
       this.opts.onAlert();
     } else if (act === 'statement-csv') {
@@ -1171,7 +1351,7 @@ export class PortfolioPanel {
     } else if (act === 'chart') {
       this.opts.onSelect(this.symbol);
     } else {
-      const tradeRow = target.closest<HTMLElement>('li[data-trade]')?.dataset.trade;
+      const tradeRow = target.closest<HTMLElement>('[data-trade]')?.dataset.trade;
       const trade = tradeRow && this.opts.trades().find((t) => t.id === tradeRow);
       if (trade) {
         this.edit(trade.symbol, trade);

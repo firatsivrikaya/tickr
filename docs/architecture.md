@@ -550,7 +550,7 @@ development, the same API runs inside Vite as a plugin (`vite.config.ts`), on it
 | `/api/us/*` (bars, stream, search, assets, screener, news, actions, dividends, splits, calendar, status, usage, keys) | `api.ts`, `alpaca.ts`, `hub.ts`, `barFeeds.ts`, `keysApi.ts` | Alpaca proxy with paging, caching and request sharing. `bars/many` answers many symbols' daily bars, or a recent stretch of 5-minute or hourly ones, in one request, split into groups that each fit one Alpaca page and are fetched in parallel; with `background=1` it declines (204) when Alpaca's budget is in use. The hub streams up to the plan's limit and polls the rest. `usage` lists the calls made to Alpaca in the last minute and ten by endpoint, with how many it refused |
 | `/api/us/options/chain`, `/api/us/options/outlook` | `options.ts` (`AlpacaClient.options`), `blackScholes.ts` | A stock's option chain, one expiration at a time, and its outlook: the at-the-money volatility of each expiration within a horizon, and volume and open interest for the 20 strikes either side of the price, all from one filtered request. `src/ui/options.ts` shows both (`optionsTables.ts` builds the tables) and `optionsOverlay.ts` draws the outlook on charts whose pane settings ask for it |
 | `/api/yields` | `treasury.ts` | The US Treasury's par yield curve on each day asked for, or the last business day before it. Treasury's file for each year is kept in `data/rates/treasury-YYYY.json`: a finished year for good, the current one read again after an hour. `src/ui/yieldCurve.ts` draws them |
-| `/api/trades` | `trades.ts` | The trade store: changes as trades set and ids removed, with a version and store id |
+| `/api/trades` | `trades.ts` | The trade store: changes as trades set and ids removed, the same for portfolios, with a version and store id |
 | `/api/crypto/stock-tokens` | `cryptoTokens.ts` | Which Binance coins are tokenised stocks, for the heatmap |
 | `/api/index/*` | `indices.ts`, `perpHistory.ts` | Hyperliquid history paced to its rate limit (1,200 weight a minute); FRED, Cboe and ECB series cached and served stale when the source is down |
 | `/api/stream` | `app.ts`, `http.ts` | The one SSE stream per tab |
@@ -620,14 +620,14 @@ asks for a fresh download instead. Publishing goes through a draft, so a release
   - *local*: how this browser is looking at things, in backups and merged across tabs but never on the server: the
     open chart (`tickr-chart`: panes, layout, the sidebar and the active watchlist, which `store.ts` splits off the
     settings on save and reads back with them), which side views and panels are open or collapsed, folded legends,
-    the portfolio panel's range, period, chart mode, statement and sort. So switching symbol on one device changes
+    the portfolio panel's range, period, chart mode, statement and sort, and which portfolio it shows. So switching symbol on one device changes
     nothing on another, and a device keeps its chart through a sync; saved layouts, templates and drawings still
     reach every device. An install from before the chart had its own key finds it in the settings, as a restore of
     an older backup does, and writes it out split at once.
-  - *copy*: this browser's copy of what the server owns (alerts, the alert log, trades), in backups, last writer wins
+  - *copy*: this browser's copy of what the server owns (alerts, the alert log, trades, portfolios), in backups, last writer wins
     across tabs.
   - *state*: sync, trade and restore bookkeeping (`tickr-sync`, `tickr-sync-base`, `tickr-autosave`,
-    `tickr-trades-*`, `tickr-restore-*`); never leaves the browser.
+    `tickr-trades-*`, `tickr-portfolios-outbox`, `tickr-restore-*`); never leaves the browser.
   - *cache*: fetched again when missing (the US trading calendar, the watchlist's last prices and fundamentals, shown
     dimmed until live ones arrive, splits, the portfolio chart's last history); neither synced nor backed up, and
     dropped by `storage.ts` to make room when a full storage refuses a setting, before it warns.
@@ -672,7 +672,9 @@ asks for a fresh download instead. Publishing goes through a draft, so a release
 
 **Watchlist alerts** sync the same way: `{set, remove}` changes, so a stale tab can't erase another device's alert. An edited rule, a symbol newly on the list, or a paused alert starts afresh.
 
-**The portfolio alert** is one rule for the one portfolio, so a save replaces it and the last writer wins. The server watches the held symbols while a rule exists, paused or not, so an edit is judged on warm quotes at once; a newly watched symbol set (a start, the first rule, a trade in a new symbol) is judged once every symbol has answered or 30 s have passed, so a half-priced portfolio never fires. A start only records where things stand. Everything is armed when a rule is saved, so one saved past the line fires at once, which is also the sign that it works. State is in memory: the day boundary re-arms by itself as the change resets.
+**Several portfolios** travel with the trades, in the same store, version and requests. A trade's optional `portfolio` is an id, and `portfolios` lists `{id, name}`. No trade was rewritten for this: one without the field is in the first portfolio, whose id is `''` and which is listed only once renamed. Moving a trade back there writes `''`, because a missing field means the sender said nothing, and the store then keeps the portfolio it holds (`keepPortfolio`). That is how a page or a program from before portfolios can save a trade without resetting it; a value that isn't a string counts as missing too, and the request still succeeds. Deleting a portfolio only takes it off the list. Its trades keep the id and count in the first portfolio (`inKnownPortfolios`), so a trade another device adds meanwhile can't be lost, and undo is listing it again. A new store is offered the portfolios it lacks, and where a trade belongs if it got the trade back without that. A backup lists its portfolios even when there are none; one without the list is from before them, so its trades replace the store's but stay in the portfolios they're in. The list itself has no `removed`: a rename that arrives after a delete brings the portfolio back, empty or with the trades that still name it. `shared/portfolio.ts` matches sales to purchases within each portfolio. `Outbox` (`src/outbox.ts`) holds what a device hasn't sent, for trades and for portfolios.
+
+**The portfolio alert** is one rule for all portfolios together, so a save replaces it and the last writer wins. The server watches the held symbols while a rule exists, paused or not, so an edit is judged on warm quotes at once; a newly watched symbol set (a start, the first rule, a trade in a new symbol) is judged once every symbol has answered or 30 s have passed, so a half-priced portfolio never fires. A start only records where things stand. Everything is armed when a rule is saved, so one saved past the line fires at once, which is also the sign that it works. State is in memory: the day boundary re-arms by itself as the change resets.
 
 ## Toolchain
 
@@ -709,7 +711,7 @@ src/
   store.ts           settings, watchlists, templates: localStorage with migrations (storage.ts guards access)
   scripts.ts         the user's scripts and the bundled community ones, compiled and registered as indicators
   alertCenter.ts     alert list, dialogs, firing; alertSync.ts keeps it in step with the server
-  portfolio.ts       the trades in this browser; `tradeBook.ts` keeps them with the server
+  portfolio.ts       the trades in this browser; `tradeBook.ts` keeps them and the portfolios with the server, through `outbox.ts`
   chart/             engine: Chart.ts (render + input), scales, legend, drawings, shapes, chart types
   data/              DataFeed and providers, resampling, sessions and market hours, caches
   indicators/        kernels, registry (catalog), runner, worker runner, reference fixtures

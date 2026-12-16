@@ -2,7 +2,7 @@ import type { Alert } from './alerts';
 import type { ListAlert } from '../shared/listAlerts';
 import type { PaperAccount } from '../shared/paper';
 import { parsePortfolioAlert, type PortfolioAlert } from '../shared/portfolioAlert';
-import { isTrade, type Trade } from '../shared/trades';
+import { isPortfolio, isTrade, keepPortfolio, type Portfolio, type Trade } from '../shared/trades';
 import { isBackedUp, KEYS } from './keys';
 import type { PendingRestore } from './pendingRestore';
 
@@ -41,6 +41,8 @@ export function createBackup(
   for (const key of keys(storage)) {
     data[key] = storage.getItem(key) ?? '';
   }
+  // Said even when there are none, which a backup from before portfolios can't.
+  data[KEYS.portfolios] ??= '[]';
   return {
     format: 'tickr-backup',
     version: 1,
@@ -89,21 +91,32 @@ export function parseBackup(text: string): Backup {
   };
 }
 
-function tradesIn(backup: Backup): Trade[] | undefined {
-  const text = backup.storage[KEYS.trades];
-  if (text === undefined) {
-    return undefined;
-  }
+function rowsIn<T>(text: string | null | undefined, valid: (row: T) => boolean): T[] | undefined {
   try {
-    const rows: unknown = JSON.parse(text);
-    return Array.isArray(rows) ? (rows as Trade[]).filter((t) => isTrade(t)) : undefined;
+    const rows: unknown = JSON.parse(text ?? 'null');
+    return Array.isArray(rows) ? (rows as T[]).filter((r) => valid(r)) : undefined;
   } catch {
     return undefined;
   }
 }
 
+// A backup from before portfolios says nothing of them, so this browser's stay, with its trades in them.
+function withPortfolios(storage: Storage, backup: Backup): Record<string, string> {
+  if (backup.storage[KEYS.portfolios] !== undefined) {
+    return backup.storage;
+  }
+  const trades = rowsIn<Trade>(backup.storage[KEYS.trades], isTrade);
+  const held = new Map(rowsIn<Trade>(storage.getItem(KEYS.trades), isTrade)?.map((t) => [t.id, t]));
+  return {
+    ...backup.storage,
+    [KEYS.portfolios]: storage.getItem(KEYS.portfolios) ?? '[]',
+    ...(trades ? { [KEYS.trades]: JSON.stringify(trades.map((t) => keepPortfolio(t, held.get(t.id)))) } : {}),
+  };
+}
+
 export function applyBackup(storage: Storage, backup: Backup, current: Backup | null) {
   const before = keys(storage).map((key): [string, string] => [key, storage.getItem(key) ?? '']);
+  const next = withPortfolios(storage, backup);
   const clear = () => {
     for (const key of keys(storage)) {
       storage.removeItem(key);
@@ -116,7 +129,7 @@ export function applyBackup(storage: Storage, backup: Backup, current: Backup | 
       storage.removeItem(KEYS.restoreUndo);
     }
     clear();
-    for (const [key, value] of Object.entries(backup.storage)) {
+    for (const [key, value] of Object.entries(next)) {
       storage.setItem(key, value);
     }
     const pending: PendingRestore = {
@@ -125,7 +138,8 @@ export function applyBackup(storage: Storage, backup: Backup, current: Backup | 
       listAlerts: backup.listAlerts,
       portfolioAlert: backup.portfolioAlert,
       paper: backup.paper,
-      trades: tradesIn(backup),
+      trades: rowsIn<Trade>(next[KEYS.trades], isTrade),
+      portfolios: rowsIn<Portfolio>(backup.storage[KEYS.portfolios], isPortfolio),
       undoable: current !== null,
     };
     storage.setItem(KEYS.restorePending, JSON.stringify(pending));

@@ -4,7 +4,7 @@ import { studyText, type AlertLine, type AlertStudy } from './alerts';
 import { AlertCenter } from './alertCenter';
 import type { AlertChoices, AlertSource } from './ui/alertDialog';
 import { download } from './export';
-import { applyBackup, backupFileName, createBackup, parseBackup, undoBackup, type Backup } from './backup';
+import type { Backup } from './backup';
 import { KEYS } from './keys';
 import { takePendingRestore } from './pendingRestore';
 import { SettingsSync } from './settingsSync';
@@ -58,7 +58,7 @@ import { instanceLabel, keepSourced, linesOf, withNewIds } from './indicators/so
 import { LAYOUTS, layoutIcon } from './layouts';
 import type { Pane, PaneHost } from './pane';
 import { PaneGrid } from './paneGrid';
-import { holdingsOf, inTodaysShares, tradeMarks, type Splits } from './portfolio';
+import { holdingsOf, inKnownPortfolios, inTodaysShares, tradeMarks, type Splits } from './portfolio';
 import type { Trade } from '../shared/trades';
 import { TradeBook } from './tradeBook';
 import { onWriteFailed, read, write } from './storage';
@@ -829,11 +829,18 @@ const exportItems = (): MenuItem[] => [
   { label: 'Copy chart image', action: () => snapshot('clipboard') },
   { label: 'Export chart data (CSV)', action: () => active().exportCsv() },
   'separator',
-  { label: 'Back up everything…', action: () => backUp() },
+  { label: 'Back up everything…', action: () => void backUp() },
   { label: 'Restore from backup…', action: () => pickBackup() },
 ];
 
-function backUp() {
+const backups = () => import('./backup');
+
+async function backUp() {
+  const loaded = await backups().catch(loadFailed);
+  if (!loaded) {
+    return;
+  }
+  const { backupFileName, createBackup } = loaded;
   try {
     const backup = createBackup(localStorage, alerts.serverAlerts, Date.now(), paperClient.account, alerts.watchlistAlerts, alerts.portfolioAlert);
     download(backupFileName(), new Blob([JSON.stringify(backup)], { type: 'application/json' }));
@@ -851,13 +858,14 @@ function pickBackup() {
     }
     void file
       .text()
-      .then((text) => restore(parseBackup(text), true))
+      .then(async (text) => restore((await backups()).parseBackup(text), true))
       .catch((e: unknown) => toast('Couldn’t restore', e instanceof Error ? e.message : String(e)));
   });
   input.click();
 }
 
-function restore(backup: Backup, undoable: boolean) {
+async function restore(backup: Backup, undoable: boolean) {
+  const { applyBackup, createBackup } = await backups();
   try {
     applyBackup(localStorage, backup, undoable ? createBackup(localStorage, alerts.serverAlerts, Date.now(), paperClient.account, alerts.watchlistAlerts, alerts.portfolioAlert) : null);
   } catch {
@@ -878,7 +886,7 @@ function finishRestore() {
     return;
   }
   if (pending.trades) {
-    void tradeBook.restore(pending.trades);
+    void tradeBook.restore(pending.trades, pending.portfolios);
   }
   const alertsMissed = pending.alerts !== undefined && !alerts.restore(pending.alerts);
   if (pending.listAlerts) {
@@ -900,16 +908,19 @@ function finishRestore() {
   if (!pending.undoable) {
     return toast(title, '');
   }
-  undoToast(title, () => {
-    try {
-      const previous = undoBackup(localStorage);
-      if (previous) {
-        restore(previous, false);
-      }
-    } catch {
-      toast('Couldn’t undo', 'The browser’s storage isn’t available.');
+  undoToast(title, () => void undoRestore().catch(loadFailed));
+}
+
+async function undoRestore() {
+  const { undoBackup } = await backups();
+  try {
+    const previous = undoBackup(localStorage);
+    if (previous) {
+      await restore(previous, false);
     }
-  });
+  } catch {
+    toast('Couldn’t undo', 'The browser’s storage isn’t available.');
+  }
 }
 
 async function saveToDevices() {
@@ -1922,7 +1933,7 @@ const tradeBook = new TradeBook(() => {
 });
 let trades = tradeBook.trades;
 let splits: Splits = new Map(Object.entries(read<Record<string, Split[]>>(KEYS.splits) ?? {}));
-const shares = (list: Trade[]) => inTodaysShares(list, splits);
+const shares = (list: Trade[]) => inTodaysShares(inKnownPortfolios(list, tradeBook.portfolios), splits);
 let holdings = holdingsOf(shares(trades));
 
 function showTrades() {
@@ -1948,6 +1959,9 @@ const portfolioPanel = lazy(async () => {
     trades: () => trades,
     shares,
     save: (next) => void tradeBook.save(next),
+    portfolios: () => tradeBook.portfolios,
+    savePortfolios: (next) => void tradeBook.savePortfolios(next),
+    prompt: (title, initial) => promptDialog(promptEl, title, initial),
     symbol: () => active().symbol,
     chartPrice: () => active().chart.lastCandle()?.close,
     watch: (symbols, onTick) => feed.subscribeTickers(symbols, onTick),
@@ -2382,7 +2396,7 @@ function paletteCommands(query: string): Command[] {
   add('Chart', 'Export chart data (CSV)', () => pane.exportCsv());
   add('App', settings.theme === 'dark' ? 'Light theme' : 'Dark theme', () => $('#theme-btn').click(), undefined, 'theme');
   add('App', settings.sidebar ? 'Hide sidebar' : 'Show sidebar', () => $('#sidebar-btn').click());
-  add('App', 'Back up everything…', () => backUp());
+  add('App', 'Back up everything…', () => void backUp());
   add('App', 'Restore from backup…', () => pickBackup());
   add('App', 'Keyboard shortcuts', () => shortcutsEl.showModal(), '?');
   add('App', 'Server health', openHealth, undefined, 'status alerts alpaca disk');

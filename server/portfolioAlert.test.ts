@@ -101,6 +101,15 @@ describe('portfolio alerts', () => {
     expect(events).toHaveLength(2);
   });
 
+  it('counts the trades of a deleted portfolio in the first one, so a sale there closes what is held', () => {
+    const trade = buy('NASDAQ:AAPL', 200, 150);
+    const { s, events, quote, store } = setup([]);
+    s.save(rule({ lossOver: 500 }));
+    store.set([trade, { ...trade, id: 'sold', side: 'sell', qty: 100, time: trade.time + 1, portfolio: 'gone' }]);
+    quote('NASDAQ:AAPL', 200, -5, NOW);
+    expect(events.map((e) => e.text)).toEqual(['Portfolio down $500 today (−2.4%)']);
+  });
+
   it('fires at once for a rule saved while the loss already stands past its amount, with the text as the message', () => {
     const { s, events, quote } = setup([buy('NASDAQ:AAPL', 100, 150)]);
     s.save(rule({ lossOver: 10_000 }));

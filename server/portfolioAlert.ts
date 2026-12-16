@@ -1,7 +1,7 @@
 import type { AlertCheck } from '../shared/health.ts';
 import { join } from 'node:path';
 import type { AlertEvent } from '../shared/alerts.ts';
-import { holdingsOf, inTodaysShares, lotsOf, valuate, type Holding, type Lot, type Quote, type Splits } from '../shared/portfolio.ts';
+import { holdingsOf, inKnownPortfolios, inTodaysShares, lotsOf, valuate, type Holding, type Lot, type Quote, type Splits } from '../shared/portfolio.ts';
 import { dollars, parsePortfolioAlert, signedDollars, type PortfolioAlert } from '../shared/portfolioAlert.ts';
 import type { Trade, TradeCopy } from '../shared/trades.ts';
 import { parseSymbol, tickerOf, type Market } from '../src/data/symbols.ts';
@@ -29,6 +29,8 @@ const SETTLE_MS = 30_000;
 // Once a condition has fired it says nothing more until its value eases back under this share of its threshold, so
 // a price wobbling on the line says so once.
 const REARM = 0.8;
+
+const allPortfolios = (copy: TradeCopy) => inKnownPortfolios(copy.trades, copy.portfolios ?? []);
 
 const percent = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(1)}%`;
 
@@ -89,8 +91,8 @@ export class PortfolioAlertService {
     for (const [market, create] of Object.entries(options.sources) as [Market, SourceFactory][]) {
       this.sources[market] = create(this.onTick);
     }
-    this.trades = options.trades.current.trades;
-    this.unsubscribe = options.trades.subscribe((copy) => this.setTrades(copy.trades));
+    this.trades = allPortfolios(options.trades.current);
+    this.unsubscribe = options.trades.subscribe((copy) => this.setTrades(allPortfolios(copy)));
     this.rebuild(true);
   }
 

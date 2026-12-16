@@ -1,18 +1,24 @@
-import { type Trade, type TradeChange, type TradeCopy } from '../shared/trades';
+import { isPortfolio, keepPortfolio, type Portfolio, type Trade, type TradeChange, type TradeCopy } from '../shared/trades';
 import { serverStream } from './data/serverStream';
 import { isOpening, loadTrades, newTradeId, saveTrades } from './portfolio';
 import { KEYS } from './keys';
+import { changed, Outbox } from './outbox';
 import { read, write } from './storage';
 
 const API = '/api/trades';
 const RETRY_MS = 15_000;
 const MAX_RETRY_MS = 5 * 60_000;
 
-const same = (a: Trade | null | undefined, b: Trade | null | undefined) => JSON.stringify(a) === JSON.stringify(b);
+function loadPortfolios() {
+  const stored = read<Portfolio[]>(KEYS.portfolios);
+  return Array.isArray(stored) ? stored.filter((p) => isPortfolio(p)) : [];
+}
 
 export class TradeBook {
   trades: Trade[] = loadTrades();
-  private outbox: Record<string, Trade | null> = read(KEYS.tradesOutbox) ?? {};
+  portfolios: Portfolio[] = loadPortfolios();
+  private readonly outbox = new Outbox<Trade>(KEYS.tradesOutbox, keepPortfolio);
+  private readonly portfolioOutbox = new Outbox<Portfolio>(KEYS.portfoliosOutbox);
   private running: Promise<unknown> = Promise.resolve();
   private retry: ReturnType<typeof setTimeout> | undefined;
   private delay = RETRY_MS;
@@ -33,37 +39,28 @@ export class TradeBook {
     return this.sync();
   }
 
-  // Another tab can be holding changes of its own, so what's stored is the outbox, not this tab's copy of it.
-  private changeOutbox(change: (outbox: Record<string, Trade | null>) => void) {
-    this.outbox = read(KEYS.tradesOutbox) ?? this.outbox;
-    change(this.outbox);
-    write(KEYS.tradesOutbox, this.outbox);
-  }
-
   save(next: Trade[]) {
-    const before = new Map(this.trades.map((t) => [t.id, t]));
-    this.changeOutbox((outbox) => {
-      for (const t of next) {
-        if (!same(t, before.get(t.id))) {
-          outbox[t.id] = t;
-        }
-        before.delete(t.id);
-      }
-      for (const id of before.keys()) {
-        outbox[id] = null;
-      }
-    });
-    this.show(next);
+    this.outbox.record(next, this.trades);
+    this.show(next, this.portfolios);
     return this.sync();
   }
 
-  // A restore replaces everything in one step on the server, which may be down. Changes made since go after it.
-  restore(next: Trade[]) {
-    this.outbox = {};
-    write(KEYS.tradesOutbox, this.outbox);
-    this.restoring = { id: newTradeId(), trades: next };
+  savePortfolios(next: Portfolio[]) {
+    this.portfolioOutbox.record(next, this.portfolios);
+    this.show(this.trades, next);
+    return this.sync();
+  }
+
+  // A restore replaces everything in one step on the server, which may be down. Changes made since go after it. A
+  // backup from before portfolios leaves them as they are.
+  restore(next: Trade[], portfolios?: Portfolio[]) {
+    this.outbox.clear();
+    if (portfolios) {
+      this.portfolioOutbox.clear();
+    }
+    this.restoring = { id: newTradeId(), trades: next, ...(portfolios ? { portfolios } : {}) };
     write(KEYS.tradesRestored, this.restoring);
-    this.show(next);
+    this.show(next, portfolios ?? this.portfolios);
     return this.sync();
   }
 
@@ -112,29 +109,31 @@ export class TradeBook {
 
   // Holdings from before trades had dates are only a starting point, so they fill only an empty store.
   private fill(copy: TradeCopy) {
-    const held = new Set(copy.trades.map((t) => t.id));
     const seen = read<number>(KEYS.tradesVersion);
     if (this.restoring || this.store === copy.store || (seen !== null && copy.version >= seen)) {
       return;
     }
-    this.changeOutbox((outbox) => {
-      for (const t of this.trades) {
-        if (!held.has(t.id) && !(t.id in outbox) && !(held.size && isOpening(t))) {
-          outbox[t.id] = t;
-        }
+    this.outbox.offer(this.trades, copy.trades, (t, held) => {
+      if (held) {
+        const placed = keepPortfolio(held, t);
+        return placed === held ? undefined : placed;
       }
+      return copy.trades.length && isOpening(t) ? undefined : t;
     });
+    this.portfolioOutbox.offer(this.portfolios, copy.portfolios ?? [], (p, held) => (held ? undefined : p));
   }
 
   private async send(copy: TradeCopy): Promise<TradeCopy | null> {
-    const sending = Object.entries(this.outbox);
+    const trades = this.outbox.sending();
+    const portfolios = this.portfolioOutbox.sending();
     const replace = this.restoring;
-    if (!sending.length && !replace) {
+    if (!trades.sent.length && !portfolios.sent.length && !replace) {
       return copy;
     }
     const change: TradeChange = {
-      set: sending.flatMap(([, t]) => t ?? []),
-      remove: sending.filter(([, t]) => t === null).map(([id]) => id),
+      set: trades.set,
+      remove: trades.remove,
+      ...(portfolios.sent.length ? { portfolios: { set: portfolios.set, remove: portfolios.remove } } : {}),
       ...(replace ? { replace } : {}),
     };
     const res = await fetch(API, {
@@ -149,13 +148,8 @@ export class TradeBook {
     if (!Array.isArray(sent?.trades)) {
       return null;
     }
-    this.changeOutbox((outbox) => {
-      for (const [id, t] of sending) {
-        if (same(outbox[id], t)) {
-          delete outbox[id];
-        }
-      }
-    });
+    this.outbox.settle(trades.sent);
+    this.portfolioOutbox.settle(portfolios.sent);
     if (replace && this.restoring === replace) {
       this.restoring = null;
       write(KEYS.tradesRestored, null);
@@ -172,24 +166,18 @@ export class TradeBook {
     if (this.restoring) {
       return;
     }
-    const trades = new Map(copy.trades.map((t) => [t.id, t]));
-    for (const [id, t] of Object.entries(this.outbox)) {
-      if (t) {
-        trades.set(id, t);
-      } else {
-        trades.delete(id);
-      }
-    }
-    const next = [...trades.values()];
-    const known = new Map(this.trades.map((t) => [t.id, t]));
-    if (next.length !== this.trades.length || next.some((t) => !same(t, known.get(t.id)))) {
-      this.show(next);
+    const trades = this.outbox.over(copy.trades);
+    const portfolios = this.portfolioOutbox.over(copy.portfolios ?? []);
+    if (changed(trades, this.trades) || changed(portfolios, this.portfolios)) {
+      this.show(trades, portfolios);
     }
   }
 
-  private show(next: Trade[]) {
-    this.trades = next;
-    saveTrades(next);
+  private show(trades: Trade[], portfolios: Portfolio[]) {
+    this.trades = trades;
+    this.portfolios = portfolios;
+    saveTrades(trades);
+    write(KEYS.portfolios, portfolios);
     this.onChange();
   }
 
@@ -200,7 +188,7 @@ export class TradeBook {
     this.listening = true;
     serverStream.wantTrades();
     serverStream.on('ledger', (data: { version: number; store: string }) => {
-      if (data.version !== this.version || data.store !== this.store || Object.keys(this.outbox).length) {
+      if (data.version !== this.version || data.store !== this.store || this.outbox.size || this.portfolioOutbox.size) {
         void this.sync();
       }
     });

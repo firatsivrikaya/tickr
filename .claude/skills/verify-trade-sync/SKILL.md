@@ -1,11 +1,11 @@
 ---
 name: verify-trade-sync
-description: Model-checks portfolio trade sync with TLA+ and replays its counterexamples on the real code. Use when changing src/tradeBook.ts, server/trades.ts, shared/trades.ts, server/jsonFile.ts, src/backup.ts, src/pendingRestore.ts, or finishRestore in src/main.ts, or when asked whether a device, server or restore order can lose or bring back a trade.
+description: Model-checks portfolio trade sync with TLA+ and replays its counterexamples on the real code. Use when changing src/tradeBook.ts, src/outbox.ts, server/trades.ts, shared/trades.ts, server/jsonFile.ts, src/backup.ts, src/pendingRestore.ts, or finishRestore in src/main.ts, or when asked whether a device, server or restore order can lose or bring back a trade.
 ---
 
 # Verify trade sync
 
-Trade sync must never lose a trade the owner saved or bring back one they deleted, whatever order events arrive in. Tests pick one order. This check walks every order of two devices (or two tabs), a server that can stop, lose its data, fail a write and restart with a new store id, offline edits, restores and deletes, up to the bounds below.
+Trade sync must never lose a trade the owner saved, bring back one they deleted or move one out of its portfolio, whatever order events arrive in. Tests pick one order. This check walks every order of two devices (or two tabs), a server that can stop, lose its data, fail a write and restart with a new store id, offline edits, restores and deletes, up to the bounds below.
 
 ## Run
 
@@ -36,6 +36,14 @@ Read every result with the `/statechart` skill. Give it `TradeSync.tla`, `TradeS
 | `RestoreReplaces` | When a restore has finished, the server holds nothing the restore replaced. | The owner goes back to a known good book and it still carries other trades. |
 | `RestoreDisarms` | A restore with nothing left to do leaves `RESTORED_KEY` unset. | `take()` shows nothing while a restore is held, so this device stops following the server, and every round sends the whole backup. |
 
+`Portfolios.tla` is a second, smaller model for what portfolios add: where a trade belongs and the list of them. Its rows have `"module": "Portfolios"` and take about a minute (`--only portfolio`).
+
+| Invariant | In plain words | Harm when it breaks |
+| --- | --- | --- |
+| `NoTradeLost`, `NoTradeHidden` | Nothing done with portfolios loses a trade, deleting one included. | A real trade leaves the ledger. |
+| `StaysPut` | A trade is where the owner last put it, whatever a program or page from before portfolios, an old backup, a lost reply or a lost server did since. Checked where one device did the placing. | A broker's holdings and gains are wrong. |
+| `ListStays` | The same for the portfolio itself. | A portfolio disappears and its trades count elsewhere. |
+
 ## Reading the matrix
 
 `checks.json` holds these kinds of row:
@@ -56,6 +64,7 @@ Accepted exclusions, kept documented:
 - `restore-eats-other-device`, `restore-undoes-late-delete`: a restore waiting offline replaces whatever another device saved before it landed, because a restore means replace.
 - `restore-replaces-late-save-of-tab`, `waiting-delete-beats-restore`: a restore means replace, and another tab or device racing one is rare and visible.
 - `unwritten-read-outlives-restore`, `unsent-elsewhere-outlives-restore`: they need a new store during a restore.
+- `refill-race-takes-older-portfolio`: after the whole store is wiped, two devices refill it at once and the one that missed a move lands last. The same holds for a trade's other contents.
 - `refill-undoes-delete`: after the whole store is wiped a device that missed a delete sends the trade, because the wipe lost `removed`.
 - `legacy-version-passed`: a device still holding `tickr-trades-version` meets a server recreated past that version, and `fill` assumes the same store.
 - `first-bad-reply-ends-sync`: a 404 or proxy page as a page's first reply reads as a static host, and the code can't tell the two apart.
@@ -81,8 +90,11 @@ Fixed, each with a guard in `promises kept`: `post-in-flight-eats-restore`, `res
 
 The defaults and each row's `constants` are in `checks.json`. Across the rows the widest reach is 2 trades, 3 saves, 2 contents per trade, server version 3, 2 store ids, 1 server stop, 1 data loss, 1 failed write, 2 restores on mutant rows and 1 elsewhere, 1 device outage, 1 page reload, 1 bad reply and 1 return to a tab. There are always two tabs: on two devices, or on one (`SameDevice`).
 
+`Portfolios.tla` reaches 2 trades and 1 extra portfolio on 2 devices, 4 changes, 2 saves by a program, 1 data loss, 1 restore and 1 lost reply. Rows with a restore use 1 trade, since a restore replacing what another device saved is accepted above.
+
 ## Left out
 
+- In `Portfolios.tla`: two tabs of one device (`outbox-drops-move` in `replay.vtest.ts` covers a stale one), deleted trades, server stops, and a rename racing a delete, which brings the portfolio back with its trades.
 - `isOpening` holdings and the move out of `settings.json` at first server start.
 - `localStorage` that is full or blocked, or cleared by the owner.
 - `changeOutbox` is one atomic step across tabs. Browsers can run two tabs in separate processes, so a real read-then-write there could interleave.
@@ -106,7 +118,7 @@ When a fix lands, its finding's row and test fail. That is the signal to change 
 
 ## Coverage
 
-Every action in `TradeSync.tla` cites its lines in a `CODE:` comment. `checks.json` holds `syncCommit` and the covered files: `src/tradeBook.ts`, `server/trades.ts`, `shared/trades.ts`, `server/jsonFile.ts`, `src/backup.ts`, `src/pendingRestore.ts`. The model also cites `restore` and `finishRestore` in `src/main.ts`, `reconnect` in `src/data/serverStream.ts` and the `trades` stream in `server/app.ts`. Those files change often for other reasons, so the drift check skips them. Compare them by hand if you touched those functions.
+Every action in `TradeSync.tla` cites its lines in a `CODE:` comment. `checks.json` holds `syncCommit` and the covered files: `src/tradeBook.ts`, `src/outbox.ts`, `server/trades.ts`, `shared/trades.ts`, `server/jsonFile.ts`, `src/backup.ts`, `src/pendingRestore.ts`. The model also cites `restore` and `finishRestore` in `src/main.ts`, `reconnect` in `src/data/serverStream.ts` and the `trades` stream in `server/app.ts`. Those files change often for other reasons, so the drift check skips them. Compare them by hand if you touched those functions.
 
 Synced at commit `7a65dab`.
 

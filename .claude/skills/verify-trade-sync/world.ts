@@ -5,7 +5,7 @@ import { vi } from 'vitest';
 import { flushAll } from '@repo/server/jsonFile.ts';
 import { SettingsStore } from '@repo/server/settings.ts';
 import { TradeStore } from '@repo/server/trades.ts';
-import { TRADES_KEY, type Trade, type TradeCopy } from '@repo/shared/trades.ts';
+import { TRADES_KEY, type Portfolio, type Trade, type TradeCopy } from '@repo/shared/trades.ts';
 import { applyBackup, createBackup, type Backup } from '@repo/src/backup.ts';
 import { takePendingRestore } from '@repo/src/pendingRestore.ts';
 import { TradeBook } from '@repo/src/tradeBook.ts';
@@ -134,6 +134,14 @@ export class World {
     return this.store!.current.trades.find((t) => t.id === id)?.qty;
   }
 
+  heldPortfolio(id: string) {
+    return this.store!.current.trades.find((t) => t.id === id)?.portfolio;
+  }
+
+  portfolios() {
+    return (this.store!.current.portfolios ?? []).map((p) => p.id).sort();
+  }
+
   storeId() {
     return this.store!.current.store;
   }
@@ -147,6 +155,12 @@ export class World {
     this.enter(name);
     const { book } = this.at(name);
     void book.save(change(book.trades));
+    await turn();
+  }
+
+  async savePortfolios(name: string, next: Portfolio[]) {
+    this.enter(name);
+    void this.at(name).book.savePortfolios(next);
     await turn();
   }
 
@@ -166,7 +180,7 @@ export class World {
     this.enter(name);
     const pending = takePendingRestore(localStorage);
     if (pending?.trades) {
-      void this.at(name).book.restore(pending.trades);
+      void this.at(name).book.restore(pending.trades, pending.portfolios);
     }
     await turn();
   }

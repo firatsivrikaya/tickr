@@ -36,7 +36,7 @@ Status means:
 
 | Feature | README sections | Status |
 | --- | --- | --- |
-| [Portfolio](./portfolio.md) | Portfolio | Proved 2026-11-01 |
+| [Portfolio](./portfolio.md) | Portfolio | Proved 2026-12-16 |
 | [Paper trading](./paper-trading.md) | Paper trading | Handles checked |
 | [Alerts](./alerts.md) | Alerts | Portfolio alert proved 2026-11-08; the rest handles checked |
 | [Chart](./chart.md) | Intervals, Chart types | Handles checked |

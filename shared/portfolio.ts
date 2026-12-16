@@ -1,9 +1,9 @@
 import { newYorkDay, newYorkDayStart } from '../src/data/sessions.ts';
 import type { Candle, Split } from '../src/data/types.ts';
-import type { Trade } from './trades.ts';
+import type { Portfolio, Trade } from './trades.ts';
 
 // `cost` is the average cost per unit.
-export type { Trade };
+export type { Portfolio, Trade };
 export type Splits = ReadonlyMap<string, Split[]>;
 
 export interface Holding {
@@ -69,16 +69,29 @@ export const inOrder = (a: Trade, b: Trade) =>
 
 const DUST = 1e-9;
 
+// A trade whose portfolio was deleted counts in the first one.
+export function inKnownPortfolios(trades: Trade[], portfolios: Portfolio[]): Trade[] {
+  const known = new Set(portfolios.map((p) => p.id));
+  return trades.map((t) => (!t.portfolio || known.has(t.portfolio) ? t : { ...t, portfolio: '' }));
+}
+
+// Each portfolio is an account of its own: a sale closes only what that portfolio holds, so several together add up to
+// the sum of each.
 function replay(trades: Trade[]) {
-  const lots = new Map<string, Lot[]>();
+  const accounts = new Map<string, Map<string, Lot[]>>();
   const realised = new Map<string, number>();
   const sales = new Map<string, { cost: number; gain: number }>();
   const short: Trade[] = [];
   for (const t of [...trades].sort(inOrder)) {
-    let open = lots.get(t.symbol);
+    let account = accounts.get(t.portfolio || '');
+    if (!account) {
+      account = new Map();
+      accounts.set(t.portfolio || '', account);
+    }
+    let open = account.get(t.symbol);
     if (!open) {
       open = [];
-      lots.set(t.symbol, open);
+      account.set(t.symbol, open);
     }
     if (t.side === 'buy') {
       open.push({ qty: t.qty, price: t.price, time: t.time });
@@ -102,6 +115,12 @@ function replay(trades: Trade[]) {
     sales.set(t.id, { cost, gain: sold * t.price - cost });
     if (left > DUST) {
       short.push(t);
+    }
+  }
+  const lots = new Map<string, Lot[]>();
+  for (const account of accounts.values()) {
+    for (const [symbol, open] of account) {
+      lots.set(symbol, [...(lots.get(symbol) ?? []), ...open]);
     }
   }
   const holdings: Holding[] = [];
@@ -156,8 +175,6 @@ export function putTrade(trades: Trade[], trade: Trade): Trade[] {
 }
 
 export const removeTrade = (trades: Trade[], id: string) => trades.filter((t) => t.id !== id);
-
-export const removeSymbol = (trades: Trade[], symbol: string) => trades.filter((t) => t.symbol !== symbol);
 
 function dayChange(h: Holding, q: Quote | undefined, lots: Lot[] | undefined, now: number) {
   if (q?.price === undefined || q.change === undefined) {

@@ -2,7 +2,7 @@
 
 The Trade tab's Portfolio view tracks holdings entered by hand as trades, valued at live prices, stored on the server so every device shows the same ones.
 
-Status: Proved by `features/portfolio.journey.mjs`, on `desktop` and `phone`, 2026-11-01.
+Status: Proved by `features/portfolio.journey.mjs` and `features/portfolios.journey.mjs`, on `desktop` and `phone`, 2026-12-16.
 
 ## Sub-features
 
@@ -12,6 +12,7 @@ Status: Proved by `features/portfolio.journey.mjs`, on `desktop` and `phone`, 20
 - `pf-figures` shows total value at live prices.
 - `pf-edit` changes or deletes a trade from the Trades list. Not in the journey yet.
 - `pf-chart` is the value chart, with its ranges and the Custom period. Not in the journey yet.
+- `pf-several` creates, shows, moves between, deletes and undoes portfolios, on two devices, beside a program and (on `desktop`) a backup that know of none. In `portfolios.journey.mjs`.
 - `pf-statement` is the Statement and its CSV. Not in the journey yet.
 
 ## How to get to it (user POV)
@@ -46,6 +47,8 @@ It prints `PASS portfolio <profile> trade=<id> evidence=<dir>` and exits 0, or p
 
 ## Gotchas
 
+- Run each journey on a fresh server. They share its trades, and `portfolio.journey.mjs` fills the price wrongly when the symbol is already held, as focusing the field puts the known price in first.
+- A menu closes when the panel scrolls, which happens when its content shrinks. Open it again, as `pick` does.
 - `#portfolio .date-popup` has three matches, and the first is the chart's Custom range. Use `.pt-fields .date-popup`.
 - Any section may be folded, and the fold is remembered and synced through the server. Trades and Statement start folded, and Holdings and the form fold when a user folds them. Check `.collapsed` and unfold before touching a section's fields.
 - A screenshot straight after the submit click can show the old state. Wait on `/api/trades` first.

@@ -2052,7 +2052,25 @@ body.resizing-sidebar {
   padding: 8px 12px 4px;
 }
 
+.pf-short {
+  width: 100%;
+  padding: 8px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: none;
+  color: var(--down);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pf-bar {
+  padding: 8px 12px 0;
+}
+
 .pf-pick {
+  max-width: 100%;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -2071,7 +2089,14 @@ body.resizing-sidebar {
   background: var(--hover);
 }
 
+.pf-pick strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .pf-pick svg {
+  flex: none;
   width: 14px;
   height: 14px;
   fill: none;
@@ -2086,6 +2111,7 @@ body.resizing-sidebar {
 
 .pf-links {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 

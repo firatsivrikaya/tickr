@@ -729,3 +729,102 @@ describe('promises kept', () => {
     timers.mockRestore();
   });
 });
+
+describe('portfolios', () => {
+  const growth = { id: 'g', name: 'Growth' };
+  const into = (id: string) => (trades: Trade[]) => trades.map((t) => (t.id === id ? { ...t, portfolio: 'g' } : t));
+  const out = (id: string) => (trades: Trade[]) => trades.map((t) => (t.id === id ? { ...t, portfolio: '' } : t));
+
+  it('refill-race-takes-older-portfolio: two devices refill a new store at once, and the one that missed a move lands last', async () => {
+    await start('d1');
+    await world.savePortfolios('d1', [growth]);
+    await world.round('d1');
+    await saved('d1', (trades) => [...trades, { ...trade('a'), portfolio: 'g' }]);
+    await start('d2');
+    await world.save('d1', out('a'));
+    await world.serverStops();
+    world.serverLosesData();
+    world.serverStarts();
+    await world.fails('d1');
+    await world.tabShown('d1');
+    await world.tabShown('d2');
+    for (const device of ['d1', 'd2']) {
+      await world.serverAnswers(device);
+      await world.tabGets(device);
+    }
+    await world.round('d1');
+    await world.round('d2');
+    expect(world.held()).toEqual(['a']);
+    expect(world.heldPortfolio('a')).toBe('g');
+  });
+  const unaware = (id: string) => (trades: Trade[]) =>
+    trades.map((t) => (t.id === id ? { id, symbol: t.symbol, side: t.side, qty: t.qty + 1, price: t.price, time: t.time } : t));
+
+  it('merge-resets: a save that says nothing of portfolios leaves the trade in its own', async () => {
+    await start('d1', 'd2');
+    await world.savePortfolios('d1', [growth]);
+    await world.round('d1');
+    await saved('d1', add('a'));
+    await saved('d1', into('a'));
+    await caughtUp('d2');
+    await saved('d2', unaware('a'));
+    expect(world.heldPortfolio('a')).toBe('g');
+    expect(world.heldQty('a')).toBe(2);
+  });
+
+  it('delete-takes-trades: deleting a portfolio while another device adds to it keeps both trades', async () => {
+    await start('d1', 'd2');
+    await world.savePortfolios('d1', [growth]);
+    await world.round('d1');
+    await saved('d1', (trades) => [...trades, { ...trade('a'), portfolio: 'g' }]);
+    await caughtUp('d2');
+    await world.save('d2', (trades) => [...trades, { ...trade('b'), portfolio: 'g' }]);
+    await world.savePortfolios('d1', []);
+    await world.round('d1');
+    await world.round('d2');
+    await caughtUp('d1');
+    expect(world.held()).toEqual(['a', 'b']);
+    expect(world.shown('d1')).toEqual(['a', 'b']);
+    expect(world.portfolios()).toEqual([]);
+  });
+
+  it('refill-skips-portfolio: a new store that got the trade back without its portfolio is told of it', async () => {
+    await start('d1');
+    await world.savePortfolios('d1', [growth]);
+    await world.round('d1');
+    await saved('d1', (trades) => [...trades, { ...trade('a'), portfolio: 'g' }]);
+    await world.serverStops();
+    world.serverLosesData();
+    world.serverStarts();
+    await world.open('program');
+    await world.round('program');
+    await saved('program', add('a'));
+    expect(world.heldPortfolio('a')).toBeUndefined();
+    await caughtUp('d1');
+    expect(world.heldPortfolio('a')).toBe('g');
+    expect(world.portfolios()).toEqual(['g']);
+  });
+
+  it('outbox-drops-move: an edit in a tab that missed a move keeps the move', async () => {
+    await world.open('t1', 'd1');
+    await world.round('t1');
+    await saved('t1', add('a'));
+    await world.open('t2', 'd1');
+    await world.round('t2');
+    await world.save('t1', into('a'));
+    await world.fails('t1');
+    await saved('t2', edit('a'));
+    expect(world.heldPortfolio('a')).toBe('g');
+  });
+
+  it('old-restore-resets: a backup from before portfolios leaves them as they are', async () => {
+    await start('d1');
+    await world.savePortfolios('d1', [growth]);
+    await world.round('d1');
+    await saved('d1', (trades) => [...trades, { ...trade('a'), portfolio: 'g' }]);
+    await world.restore('d1', [trade('a', 5)]);
+    await world.round('d1');
+    expect(world.heldPortfolio('a')).toBe('g');
+    expect(world.portfolios()).toEqual(['g']);
+  });
+});

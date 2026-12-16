@@ -19,7 +19,6 @@ What TradingView's plans up to Ultimate include and tickr doesn't, from its plan
 
 | Feature | Source or approach |
 |---|---|
-| Several portfolios | Trades grouped by portfolio |
 
 Left out: community and contests, broker accounts, AI credits, and the bond screener, which has no free official source.
 

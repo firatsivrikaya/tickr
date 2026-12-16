@@ -28,7 +28,7 @@ describe('backups', () => {
       format: 'tickr-backup',
       version: 1,
       created: 5,
-      storage: { 'tickr:settings:v2': '{"a":1}', 'tickr:drawings:v1:X': '[]' },
+      storage: { 'tickr:settings:v2': '{"a":1}', 'tickr:drawings:v1:X': '[]', [KEYS.portfolios]: '[]' },
       alerts: [alert],
     });
     expect(parseBackup(JSON.stringify(backup))).toEqual(backup);
@@ -44,7 +44,7 @@ describe('backups', () => {
       [KEYS.restorePending]: '{}',
     });
     const backup = createBackup(storage, undefined, 1);
-    expect(backup.storage).toEqual({ [KEYS.layouts]: '[]', [KEYS.chart]: '{"panes":[]}', [KEYS.alertLog]: '[]' });
+    expect(backup.storage).toEqual({ [KEYS.layouts]: '[]', [KEYS.chart]: '{"panes":[]}', [KEYS.alertLog]: '[]', [KEYS.portfolios]: '[]' });
     const parsed = parseBackup(JSON.stringify({ ...backup, storage: { ...backup.storage, 'tickr-sync': '{}', 'tickr-watchlist-prices': '{}' } }));
     expect(parsed.storage).toEqual(backup.storage);
   });
@@ -61,7 +61,7 @@ describe('backups', () => {
     expect('portfolioAlert' in createBackup(storage, undefined, 1)).toBe(false);
     expect('portfolioAlert' in parseBackup(JSON.stringify({ ...withRule, portfolioAlert: { lossOver: -1 } }))).toBe(false);
     applyBackup(storage, none, null);
-    expect(takePendingRestore(storage)).toEqual({ created: 1, portfolioAlert: null, undoable: false });
+    expect(takePendingRestore(storage)).toEqual({ created: 1, portfolioAlert: null, portfolios: [], undoable: false });
   });
 
   it('rejects files that are not backups and drops keys outside tickr', () => {
@@ -119,6 +119,32 @@ describe('backups', () => {
     expect(storage.getItem('tickr:shared')).toBe('before');
     expect(storage.getItem(KEYS.chart)).toBe('mine');
     expect(undoBackup(storage)).toBeNull();
-    expect(takePendingRestore(storage)).toEqual({ created: 1, undoable: false });
+    expect(takePendingRestore(storage)).toEqual({ created: 1, portfolios: [], undoable: false });
+  });
+
+  const held = { id: 'a', symbol: 'NASDAQ:AAPL', side: 'buy', qty: 1, price: 100, time: 1000 } as const;
+  const growth = [{ id: 'g', name: 'Growth' }];
+
+  it('carries portfolios, so restoring and undoing both bring back which trade was in which', () => {
+    const before = { [KEYS.trades]: JSON.stringify([{ ...held, portfolio: 'g' }]), [KEYS.portfolios]: JSON.stringify(growth) };
+    const storage = memoryStorage(before);
+    const backup = parseBackup(JSON.stringify(createBackup(storage, undefined)));
+    storage.setItem(KEYS.trades, JSON.stringify([held]));
+    storage.setItem(KEYS.portfolios, '[]');
+    applyBackup(storage, backup, createBackup(storage, undefined));
+    expect(storage.getItem(KEYS.portfolios)).toBe(before[KEYS.portfolios]);
+    expect(takePendingRestore(storage)).toMatchObject({ trades: [{ ...held, portfolio: 'g' }], portfolios: growth });
+    applyBackup(storage, undoBackup(storage)!, null);
+    expect(takePendingRestore(storage)).toMatchObject({ trades: [held], portfolios: [] });
+  });
+
+  it('restores a backup from before portfolios without taking its trades out of theirs', () => {
+    const storage = memoryStorage({ [KEYS.trades]: JSON.stringify([{ ...held, portfolio: 'g' }]), [KEYS.portfolios]: JSON.stringify(growth) });
+    const old = parseBackup(JSON.stringify({ format: 'tickr-backup', version: 1, created: 1, storage: { [KEYS.trades]: JSON.stringify([{ ...held, qty: 3 }]) } }));
+    applyBackup(storage, old, null);
+    const pending = takePendingRestore(storage)!;
+    expect(pending.trades).toEqual([{ ...held, qty: 3, portfolio: 'g' }]);
+    expect(pending.portfolios).toBeUndefined();
+    expect(JSON.parse(storage.getItem(KEYS.portfolios)!)).toEqual(growth);
   });
 });

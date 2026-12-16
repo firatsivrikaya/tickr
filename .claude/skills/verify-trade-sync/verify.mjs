@@ -36,13 +36,18 @@ function literal(v) {
   return typeof v === 'boolean' ? String(v).toUpperCase() : JSON.stringify(v);
 }
 
+const moduleOf = (row) => row.module ?? 'TradeSync';
+
 function config(row) {
-  const constants = { ...defaults, ...row.constants };
+  const constants = { ...defaults[moduleOf(row)], ...row.constants };
   const lines = ['SPECIFICATION Spec', 'CONSTANTS'];
   for (const [k, v] of Object.entries(constants)) {
     lines.push(`  ${k} = ${literal(v)}`);
   }
-  lines.push('CONSTRAINT WithinBounds', `INVARIANT ${row.rule}`, 'CHECK_DEADLOCK FALSE');
+  if (moduleOf(row) === 'TradeSync') {
+    lines.push('CONSTRAINT WithinBounds');
+  }
+  lines.push(`INVARIANT ${row.rule}`, 'CHECK_DEADLOCK FALSE');
   return `${lines.join('\n')}\n`;
 }
 
@@ -136,12 +141,13 @@ function run(row, { jar, javaBin }, keep) {
   const dir = mkdtempSync(join(scratch, 'run-'));
   try {
     writeFileSync(join(dir, 'run.cfg'), config(row));
-    writeFileSync(join(dir, 'TradeSync.tla'), readFileSync(join(here, 'TradeSync.tla')));
+    const module = moduleOf(row);
+    writeFileSync(join(dir, `${module}.tla`), readFileSync(join(here, `${module}.tla`)));
     const started = Date.now();
     const r = spawnSync(
       javaBin,
       ['-Xmx4g', '-XX:+UseParallelGC', '-cp', jar, 'tlc2.TLC', '-workers', '8', '-fp', '0', '-config', 'run.cfg',
-        '-metadir', join(dir, 'meta'), 'TradeSync'],
+        '-metadir', join(dir, 'meta'), module],
       { cwd: dir, encoding: 'utf8', maxBuffer: 1 << 28 },
     );
     const out = r.stdout + r.stderr;

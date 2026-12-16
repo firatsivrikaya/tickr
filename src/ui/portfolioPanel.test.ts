@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Candle, Ticker } from '../data/types';
-import { inTodaysShares, type Trade } from '../portfolio';
+import { inKnownPortfolios, inTodaysShares, type Portfolio, type Trade } from '../portfolio';
+import { KEYS } from '../keys';
 import { PortfolioPanel } from './portfolioPanel';
 
 const NOW = Date.UTC(2026, 9, 30, 18);
@@ -28,17 +29,21 @@ const flat = (time: number, close: number): Candle => ({ time, open: close, high
 interface Options {
   splits?: Map<string, { date: string; ratio: number }[]>;
   symbol?: string;
+  portfolios?: Portfolio[];
   bars?: (symbol: string, interval: string) => Promise<Candle[]>;
 }
 
-function open(start: Trade[], { splits = new Map(), symbol = AAPL, bars }: Options = {}) {
+function open(start: Trade[], { splits = new Map(), symbol = AAPL, portfolios = [], bars }: Options = {}) {
   const root = document.createElement('div');
   document.body.append(root);
-  const state = { trades: start, saved: [] as Trade[][], selected: [] as string[] };
+  const state = { trades: start, portfolios, answer: null as string | null, saved: [] as Trade[][], selected: [] as string[] };
   let tick: (t: Ticker) => void = () => {};
   const panel = new PortfolioPanel(root, {
     trades: () => state.trades,
-    shares: (t) => inTodaysShares(t, splits),
+    shares: (t) => inTodaysShares(inKnownPortfolios(t, state.portfolios), splits),
+    portfolios: () => state.portfolios,
+    savePortfolios: (next) => (state.portfolios = next),
+    prompt: async () => state.answer,
     save: (next) => {
       state.trades = next;
       state.saved.push(next);
@@ -81,7 +86,8 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
   localStorage.clear();
-  document.body.replaceChildren();
+  document.body.replaceChildren(...document.querySelectorAll('.toasts'));
+  vi.stubGlobal('matchMedia', () => ({ matches: false }));
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
   Element.prototype.scrollIntoView = () => {};
   const ctx = new Proxy({}, { get: (t, k) => (k in t ? t[k as never] : () => ({ addColorStop() {} })), set: () => true });
@@ -508,5 +514,165 @@ describe('holdings', () => {
     await again.settle();
     expect(again.$('[data-range="1M"]').classList.contains('active')).toBe(true);
     expect(again.$('[data-section=form]').classList.contains('collapsed')).toBe(true);
+  });
+});
+
+describe('several portfolios', () => {
+  const GROWTH = { id: 'g', name: 'Growth' };
+  const inGrowth = (t: Trade): Trade => ({ ...t, portfolio: 'g' });
+  const menu = (label: string) =>
+    [...document.querySelectorAll<HTMLButtonElement>('.ctx-menu button')].find((b) => b.textContent!.startsWith(label))!;
+  const choose = async (p: ReturnType<typeof open>, label: string) => {
+    p.$('[data-act=portfolios]').click();
+    menu(label).click();
+    await p.settle();
+  };
+  const undo = () => [...document.querySelectorAll<HTMLButtonElement>('.toast.undo button')].at(-1)!.click();
+
+  it('shows one portfolio or all together, and remembers which', async () => {
+    const p = open([buy('a', AAPL, 10, 100, 30), inGrowth(buy('b', AAPL, 5, 100, 30)), inGrowth(buy('c', NVDA, 1, 200, 30))], { portfolios: [GROWTH] });
+    p.panel.update();
+    await p.settle();
+    await p.price(AAPL, 120);
+    expect(p.$('.pf-pick').textContent).toBe('All portfolios');
+    expect(p.figure('value')).toBe('$2,000.00');
+    await choose(p, 'Growth');
+    expect(p.figure('value')).toBe('$800.00');
+    expect(p.row(AAPL)).toContain('$600.00');
+    await choose(p, 'My portfolio');
+    expect(p.figure('value')).toBe('$1,200.00');
+    expect(JSON.parse(localStorage.getItem(KEYS.portfolioShown)!)).toBe('');
+  });
+
+  it('counts each portfolio’s sales against what that portfolio bought, so all together are the sum of each', async () => {
+    const p = open([buy('a', AAPL, 10, 100, 30), inGrowth(buy('b', AAPL, 10, 150, 20)), inGrowth(sell('c', AAPL, 10, 160, 10))], { portfolios: [GROWTH] });
+    p.panel.update();
+    await p.settle();
+    expect(p.figure('realised')).toBe('+$100.00');
+    await choose(p, 'My portfolio');
+    expect(p.figure('realised')).toBe('$0.00');
+  });
+
+  it('creates one, shows it, and records into it', async () => {
+    const p = open([buy('a', AAPL, 10, 100, 30)]);
+    p.panel.update();
+    await p.settle();
+    expect(p.$('.pf-place').hidden).toBe(true);
+    p.state.answer = 'Growth';
+    await choose(p, 'New portfolio');
+    const [made] = p.state.portfolios;
+    expect(made.name).toBe('Growth');
+    expect(p.$('.pf-pick').textContent).toBe('Growth');
+    p.type('qty', '2');
+    p.type('price', '50');
+    p.submit();
+    expect(p.state.trades).toMatchObject([{ id: 'a' }, { qty: 2, portfolio: made.id }]);
+    expect(p.state.trades[0]).not.toHaveProperty('portfolio');
+  });
+
+  it('renames the first portfolio too, and never offers to delete it', async () => {
+    const p = open([buy('a', AAPL, 10, 100, 30)]);
+    p.panel.update();
+    await p.settle();
+    p.state.answer = 'Midas';
+    await choose(p, 'Rename');
+    expect(p.$('.pf-pick').textContent).toBe('Midas');
+    p.$('[data-act=portfolios]').click();
+    expect(menu('Delete')).toBeUndefined();
+  });
+
+  it('keeps every trade when its portfolio is deleted, counts them in the first one, and puts them back on undo', async () => {
+    const trades = [buy('a', AAPL, 10, 100, 30), inGrowth(buy('b', NVDA, 5, 100, 30))];
+    const p = open(trades, { portfolios: [GROWTH] });
+    p.panel.update();
+    await choose(p, 'Growth');
+    await choose(p, 'Delete');
+    expect(p.state.trades).toEqual(trades);
+    expect(p.$('.pf-pick').textContent).toBe('My portfolio');
+    expect(p.row(NVDA)).toContain('$500.00');
+    expect([...document.querySelectorAll('.toast.undo')].at(-1)!.textContent).toContain('Its trade is in My portfolio');
+    undo();
+    await p.settle();
+    expect(p.$('.pf-pick').textContent).toBe('Growth');
+    expect(p.figure('value')).toBe('$500.00');
+  });
+
+  it('moves a trade from its form, and says nothing of its portfolio when that isn’t what changed', async () => {
+    const p = open([buy('a', AAPL, 10, 100, 30)], { portfolios: [GROWTH] });
+    p.panel.update();
+    await p.settle();
+    p.pick('a');
+    await p.settle();
+    p.type('qty', '11');
+    p.submit();
+    expect(p.state.trades[0]).not.toHaveProperty('portfolio');
+    await p.settle();
+    p.pick('a');
+    await p.settle();
+    const select = p.$<HTMLSelectElement>('[name=portfolio]');
+    select.value = 'g';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    p.submit();
+    expect(p.state.trades).toMatchObject([{ id: 'a', qty: 11, portfolio: 'g' }]);
+  });
+
+  it('keeps the portfolio another device moved a trade to while its form was open', async () => {
+    const p = open([buy('a', AAPL, 10, 100, 30)], { portfolios: [GROWTH] });
+    p.panel.update();
+    await p.settle();
+    p.pick('a');
+    await p.settle();
+    p.state.trades = [inGrowth(p.state.trades[0])];
+    p.type('qty', '11');
+    p.submit();
+    expect(p.state.trades).toMatchObject([{ qty: 11, portfolio: 'g' }]);
+  });
+
+  it('won’t move a purchase away from the sale that closed it, but moves the whole symbol, with undo', async () => {
+    const p = open([buy('a', AAPL, 10, 100, 30), sell('s', AAPL, 4, 120, 10), buy('n', NVDA, 1, 100, 5)], { portfolios: [GROWTH] });
+    p.panel.update();
+    await p.settle();
+    p.pick('a');
+    await p.settle();
+    const select = p.$<HTMLSelectElement>('[name=portfolio]');
+    select.value = 'g';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(p.$<HTMLButtonElement>('.pt-submit').disabled).toBe(true);
+    p.$('[data-act=cancel]').click();
+    await p.settle();
+    p.$('[data-act=move]').click();
+    menu('Growth').click();
+    expect(p.state.trades.map((t) => t.portfolio)).toEqual(['g', 'g', undefined]);
+    undo();
+    expect(p.state.trades.map((t) => t.portfolio)).toEqual(['', '', undefined]);
+  });
+
+  it('says when a purchase moved elsewhere leaves a sale short, keeps both trades, and opens the sale', async () => {
+    const p = open([inGrowth(buy('a', AAPL, 10, 100, 30)), sell('s', AAPL, 4, 120, 10)], { portfolios: [GROWTH] });
+    p.panel.update();
+    await p.settle();
+    const short = p.$('.pf-short');
+    expect(short.hidden).toBe(false);
+    expect(short.textContent).toContain('My portfolio held less than the 4 AAPL sold');
+    expect(p.$('[data-section=trades] .pt-count').textContent).toBe('2');
+    expect(p.row(AAPL)).toContain('10 @');
+    short.click();
+    await p.settle();
+    const select = p.$<HTMLSelectElement>('[name=portfolio]');
+    select.value = 'g';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    p.submit();
+    await p.settle();
+    expect(short.hidden).toBe(true);
+    expect(p.row(AAPL)).toContain('6 @');
+  });
+
+  it('deletes a symbol’s trades only in the portfolio shown', async () => {
+    const p = open([buy('a', AAPL, 10, 100, 30), inGrowth(buy('b', AAPL, 5, 100, 30))], { portfolios: [GROWTH] });
+    p.panel.update();
+    await choose(p, 'Growth');
+    p.$('[data-act=remove]').click();
+    p.$('[data-act=remove]').click();
+    expect(p.state.trades.map((t) => t.id)).toEqual(['a']);
   });
 });

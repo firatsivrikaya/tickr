@@ -6,6 +6,15 @@ export interface Trade {
   price: number;
   time: number;
   fee?: number;
+  // The id of its portfolio, '' for the first one. A trade saved without one stays in the portfolio it's in, and one
+  // whose portfolio is gone counts in the first, so deleting a portfolio touches no trade.
+  portfolio?: string;
+}
+
+// The first portfolio always exists. It's only here, under the id '', once it has been renamed.
+export interface Portfolio {
+  id: string;
+  name: string;
 }
 
 export interface TradeCopy {
@@ -13,6 +22,7 @@ export interface TradeCopy {
   store: string;
   version: number;
   trades: Trade[];
+  portfolios?: Portfolio[];
   // Ids deleted from this store, so a device that hadn't heard can't bring one back by editing or resending it.
   removed?: string[];
   // The last restore applied, so a retry after a lost reply doesn't apply it over what came since.
@@ -24,7 +34,8 @@ export interface TradeChange {
   remove: string[];
   // A restored backup: everything held gives way to this, as one step, before `set` and `remove` apply. It's the one
   // thing that brings a deleted trade back.
-  replace?: { id: string; trades: Trade[] };
+  replace?: { id: string; trades: Trade[]; portfolios?: Portfolio[] };
+  portfolios?: { set: Portfolio[]; remove: string[] };
 }
 
 export const TRADES_KEY = 'tickr:portfolio:trades:v1';
@@ -43,6 +54,23 @@ export const isTrade = (t: Partial<Trade> | null | undefined): t is Trade =>
   positive(t.time) &&
   (t.fee === undefined || (typeof t.fee === 'number' && Number.isFinite(t.fee) && t.fee >= 0));
 
+export const isPortfolio = (p: Partial<Portfolio> | null | undefined): p is Portfolio =>
+  !!p && typeof p.id === 'string' && typeof p.name === 'string' && p.name !== '';
+
+export const keepPortfolio = (t: Trade, held: Trade | null | undefined): Trade =>
+  typeof t.portfolio === 'string' || typeof held?.portfolio !== 'string' ? t : { ...t, portfolio: held.portfolio };
+
+const isPortfolios = (v: unknown): v is Portfolio[] => Array.isArray(v) && v.every((p) => isPortfolio(p));
+
+// A program may have sent any value here before the field meant anything, so one that isn't an id counts as unsaid.
+function withReadablePortfolio(t: Trade): Trade {
+  if (t.portfolio === undefined || typeof t.portfolio === 'string') {
+    return t;
+  }
+  const { portfolio: _, ...rest } = t;
+  return rest;
+}
+
 export function parseTradeChange(body: unknown): TradeChange | null {
   const c = body as Partial<TradeChange> | null;
   const valid =
@@ -51,13 +79,27 @@ export function parseTradeChange(body: unknown): TradeChange | null {
     c.set.every((t) => isTrade(t)) &&
     c.remove.every((id) => typeof id === 'string') &&
     (c.replace === undefined ||
-      (typeof c.replace?.id === 'string' && Array.isArray(c.replace?.trades) && c.replace.trades.every((t) => isTrade(t))));
-  return valid ? { set: c.set!, remove: c.remove!, ...(c.replace ? { replace: c.replace } : {}) } : null;
+      (typeof c.replace?.id === 'string' &&
+        Array.isArray(c.replace?.trades) &&
+        c.replace.trades.every((t) => isTrade(t)) &&
+        (c.replace.portfolios === undefined || isPortfolios(c.replace.portfolios)))) &&
+    (c.portfolios === undefined ||
+      (isPortfolios(c.portfolios?.set) && Array.isArray(c.portfolios.remove) && c.portfolios.remove.every((id) => typeof id === 'string')));
+  return valid
+    ? {
+        set: c.set!.map(withReadablePortfolio),
+        remove: c.remove!,
+        ...(c.replace ? { replace: { ...c.replace, trades: c.replace.trades.map(withReadablePortfolio) } } : {}),
+        ...(c.portfolios ? { portfolios: c.portfolios } : {}),
+      }
+    : null;
 }
 
 export function applyTradeChange(copy: TradeCopy, change: TradeChange): TradeCopy {
   const replace = change.replace?.id === copy.restored ? undefined : change.replace;
-  const trades = new Map((replace?.trades ?? copy.trades).map((t) => [t.id, t]));
+  const held = new Map(copy.trades.map((t) => [t.id, t]));
+  // A backup without portfolios is from before there were any, and says nothing of where its trades belong.
+  const trades = replace ? new Map(replace.trades.map((t) => [t.id, replace.portfolios ? t : keepPortfolio(t, held.get(t.id))])) : held;
   const removed = new Set(copy.removed);
   if (replace) {
     for (const t of copy.trades) {
@@ -78,9 +120,23 @@ export function applyTradeChange(copy: TradeCopy, change: TradeChange): TradeCop
       removed.delete(t.id);
     }
     if (!removed.has(t.id)) {
-      trades.set(t.id, t);
+      trades.set(t.id, keepPortfolio(t, trades.get(t.id)));
     }
   }
+  const portfolios = new Map((replace?.portfolios ?? copy.portfolios ?? []).map((p) => [p.id, p]));
+  for (const id of change.portfolios?.remove ?? []) {
+    portfolios.delete(id);
+  }
+  for (const p of change.portfolios?.set ?? []) {
+    portfolios.set(p.id, p);
+  }
   const restored = change.replace?.id ?? copy.restored;
-  return { ...copy, version: copy.version + 1, trades: [...trades.values()], removed: [...removed], ...(restored ? { restored } : {}) };
+  return {
+    ...copy,
+    version: copy.version + 1,
+    trades: [...trades.values()],
+    removed: [...removed],
+    ...(portfolios.size || copy.portfolios ? { portfolios: [...portfolios.values()] } : {}),
+    ...(restored ? { restored } : {}),
+  };
 }

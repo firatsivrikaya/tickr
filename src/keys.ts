@@ -47,16 +47,20 @@ export const KEYS = {
   portfolioBenchmark: local('tickr:portfolio:benchmark'),
   portfolioCollapsed: local('tickr:portfolio:collapsed'),
   holdingsSort: local('tickr:portfolio:sort'),
+  portfolioShown: local('tickr:portfolio:shown'),
 
   alerts: copy('tickr:alerts:v1'),
   alertLog: copy('tickr:alert-log:v1'),
   trades: copy(TRADES_KEY),
+  // No `tickr:`, so a tab from before portfolios doesn't take it for a setting and sync it.
+  portfolios: copy('tickr-portfolios'),
 
   syncState: state('tickr-sync'),
   syncBase: state('tickr-sync-base'),
   autosave: state('tickr-autosave'),
   alertsMigrated: state('tickr:alerts:migrated'),
   tradesOutbox: state('tickr-trades-outbox'),
+  portfoliosOutbox: state('tickr-portfolios-outbox'),
   tradesStore: state('tickr-trades-store'),
   tradesRestored: state('tickr-trades-restored'),
   tradesVersion: state('tickr-trades-version'),
