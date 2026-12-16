@@ -9,6 +9,7 @@ import { parseTimeframe, sameTimeframe, type Timeframe } from './timeframes.ts';
 import { Frame, MAX_WORK, PineArray, PineMap, PineMatrix, PineObject, PineRuntimeError, SOURCE_NAMES, TOO_MUCH_WORK, newLayout, type Layout, type Ring, type Runtime } from './runtime.ts';
 import { NA, PALETTE, isNa, num, parseColor, toText, truthy, withTransparency } from './values.ts';
 import { codegen, Gen, literal, type Emitter, type Fn } from './codegen.ts';
+import { securedStatements } from './slice.ts';
 
 export type { Fn };
 
@@ -45,6 +46,8 @@ export interface ShapeSpec {
 export interface Given {
   inputs: unknown[];
   hidden?: ReadonlySet<string>;
+  // Run only what the script's requests need, for a run on another symbol's or timeframe's bars.
+  securedOnly?: boolean;
 }
 
 export interface AlertSpec {
@@ -170,14 +173,15 @@ const dotted = (e: Expr): string | null => {
   return null;
 };
 
-const add = (a: unknown, b: unknown) =>
-  typeof a === 'number' && typeof b === 'number'
-    ? a + b
-    : typeof a === 'string' || typeof b === 'string'
-      ? isNa(a) || isNa(b)
-        ? NA
-        : toText(a) + toText(b)
-      : num(a) + num(b);
+const add = (a: unknown, b: unknown) => {
+  if ((typeof a === 'number' && typeof b === 'number') || (typeof a === 'string' && typeof b === 'string')) {
+    return (a as number) + (b as number);
+  }
+  if (typeof a === 'string' || typeof b === 'string') {
+    return isNa(a) || isNa(b) ? NA : toText(a) + toText(b);
+  }
+  return num(a) + num(b);
+};
 
 const eq = (a: unknown, b: unknown) =>
   typeof a === 'number' && typeof b === 'number' ? a === b : typeof a === 'string' || typeof b === 'string' ? a === b : num(a) === num(b);
@@ -205,7 +209,10 @@ const siteState = (g: Gen, site: number, create: () => object) => {
   return s;
 };
 
-const arith = (op: string, a: string, b: string) => (op === '+' ? `add(${a}, ${b})` : `num(${a}) ${op} num(${b})`);
+// Almost every sum is of numbers, and `add` sees text too, so V8 can't make a call to it cheap.
+const emitAdd = (a: string, b: string) => `(typeof ${a} === "number" && typeof ${b} === "number" ? ${a} + ${b} : add(${a}, ${b}))`;
+
+const arith = (op: string, a: string, b: string) => (op === '+' ? emitAdd(a, b) : `num(${a}) ${op} num(${b})`);
 
 const V4_ALIASES: Record<string, string> = { tostring: 'str.tostring' };
 
@@ -301,6 +308,14 @@ const INLINE_MATH: Record<string, (...args: string[]) => string> = {
   'math.pow': (a, b) => `(${a} ** ${b})`,
   'math.max': (a, b) => `Math.max(${a}, ${b})`,
   'math.min': (a, b) => `Math.min(${a}, ${b})`,
+};
+
+const INLINE_CHECKS: Record<string, (args: string[]) => string> = {
+  na: ([x]) => `isNa(${x})`,
+  nz: ([x, replacement = '0']) => `(isNa(${x}) ? ${replacement} : ${x})`,
+  bool: ([x]) => `truthy(${x})`,
+  int: ([x]) => `Math.trunc(num(${x}))`,
+  float: ([x]) => `num(${x})`,
 };
 
 function fits(b: Builtin, e: CallExpr) {
@@ -522,10 +537,11 @@ class Compiler {
     this.collectAssignments(this.script.body);
     const scope = new Scope(null, this.root, false, 0, 0);
     const stmts: Fn[] = [];
+    const needed = this.given?.securedOnly ? securedStatements(this.script) : null;
     for (const s of this.script.body) {
       try {
         const fn = this.stmt(s, scope);
-        if (fn) {
+        if (fn && (!needed || needed.has(s))) {
           stmts.push(fn);
         }
       } catch (e) {
@@ -1406,7 +1422,7 @@ class Compiler {
       const b = g.value(r);
       switch (op) {
         case '+':
-          return `add(${a}, ${b})`;
+          return emitAdd(a, b);
         case '/':
           return truncates ? `Math.trunc(num(${a}) / num(${b}))` : `num(${a}) / num(${b})`;
         case '==':
@@ -1931,9 +1947,13 @@ class Compiler {
         }
       };
       const inline = INLINE_MATH[name];
+      const check = INLINE_CHECKS[name];
       this.emits(fn, (g) => {
         if (inline && fns.length === inline.length && fns.every((a) => a !== null)) {
           return inline(...fns.map((a) => `num(${g.value(a!)})`));
+        }
+        if (check) {
+          return check(fns.filter((a) => a !== null).map((a) => g.value(a)));
         }
         const B = emitArgs(g);
         const out = g.tmp();

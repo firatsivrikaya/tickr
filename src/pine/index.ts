@@ -362,7 +362,7 @@ function instance(
 
 // As on TradingView's history, a value shows once its bar has closed; lookahead shows the developing bar.
 function higherTimeframe(script: ReturnType<typeof parse>, given: Given, ctx: ComputeContext, frame: Timeframe) {
-  const run = instance(script, given, { ...ctx, intervalMs: frame.ms });
+  const run = instance(script, { ...given, securedOnly: true }, { ...ctx, intervalMs: frame.ms });
   let bucket = NaN;
   let forming: Candle | null = null;
   let formingLines: Lines | undefined;
@@ -427,7 +427,7 @@ function lowerTimeframe(
   symbol: string,
   frame: Timeframe,
 ) {
-  const run = instance(script, given, { ...ctx, intervalMs: frame.ms });
+  const run = instance(script, { ...given, securedOnly: true }, { ...ctx, intervalMs: frame.ms });
   run.rt.intrabarRun = true;
   run.rt.symbol = symbol;
   const chart = parseTimeframe(timeframePeriod(ctx.intervalMs))!;
@@ -489,7 +489,7 @@ function otherSymbol(
   key: string,
   frame: Timeframe,
 ) {
-  const run = instance(script, given, { ...ctx, intervalMs: frame.ms });
+  const run = instance(script, { ...given, securedOnly: true }, { ...ctx, intervalMs: frame.ms });
   run.rt.symbol = symbol;
   const chart = parseTimeframe(timeframePeriod(ctx.intervalMs))!;
   let done = 0;

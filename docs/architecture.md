@@ -468,7 +468,7 @@ can't inline: two to four times faster on the heavy bundled scripts. No TradingV
 | Generate | `codegen.ts` | Each closure with an emitter is written in place; any other is called as is. The top level is split into functions of about 8,000 characters, which V8 optimises fully. A variable only one of those functions uses, with no history, not `var` and not reached from a user function, is a JavaScript local rather than a frame slot, so numbers stay unboxed in loops; around a closure that is handed the frame (`request.security`), locals are written to it and read back. Pure `math.*` calls are written as `Math`'s own. What a generated source compiles to is kept (the last 64), so setting the same script up again for another chart, symbol or timeframe only hands it that build's values The closures stay the definition: they fold constants, and `codegen.test.ts` runs every bundled script both ways and expects identical output |
 | Run | `runtime.ts` | `Frame` slots with `var` save and restore, history rings; arrays, maps, matrices and objects are copy-on-write during previews (a journal undoes them), with a work limit of 1,000,000 steps per bar |
 | Library | `lib.ts`, `ta.ts`, `matrix.ts`, `drawings.ts`, `strategy.ts`, `broker.ts`, `zones.ts` | `math`, `str`, `color`, `array`, `map`, `matrix`, `ta` (backed by the indicator kernels), drawings and tables, strategies with a broker that fills orders the way TradingView assumes and applies `strategy.risk.*`, its daily rules by the chart's sessions |
-| Host | `scriptHost.ts`, `backtest.ts`, `worker.ts` | Message protocol between the page and the worker; a whole backtest in one message |
+| Host | `scriptHost.ts`, `backlog.ts`, `backtest.ts`, `worker.ts` | Message protocol between the page and the worker; a start replaces the same study's starts still waiting (`backlog.ts`); a whole backtest in one message |
 
 **Bar magnifier.** A strategy with it on reports one more series key, `magnifier`. `scriptSeries.ts` picks its timeframe
 (`indicators/magnifier.ts`) and the broker walks each bar's smaller bars in turn, held to the chart bar's range; whatever part
@@ -480,7 +480,9 @@ pages, side by side for crypto), then runs the script in a worker of its own, wh
 its equity thinned to each half hour's lowest, highest and last, which keeps drawdowns and months exact.
 
 **Other series.** A `request.security` call on another symbol, or `request.security_lower_tf` on a shorter
-timeframe, runs a second instance of the script over that series' bars and reads the call's value from it. A longer
+timeframe, runs a second instance of the script over that series' bars and reads the call's value from it. That
+instance runs only the top-level statements the requests depend on (`slice.ts`), or the whole script when they reach
+something another statement could change, such as an array. A longer
 timeframe of the chart's own symbol is built from the chart's bars. Anything else is fetched by name: the script
 reports series keys (`"5"`, `"AMEX:SPY|"`, `"BINANCE:ETHUSDT|D"`) through `Study.intrabars()`, the pane resolves
 the symbol (`data/pineSymbol.ts`: TradingView's `ECONOMICS:` series become FRED's in single units of currency, and a currency pair tickr charts one way round is inverted), fetches its history back to the chart's first bar plus a page of warm-up, streams it

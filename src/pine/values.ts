@@ -121,7 +121,7 @@ export function formatNumber(v: number, format?: string): string {
     }
     return trimmed.endsWith('.') ? trimmed.slice(0, -1) : trimmed;
   }
-  return String(Math.round(v * 1e10) / 1e10);
+  return String(Number.isSafeInteger(v) ? v : Math.round(v * 1e10) / 1e10);
 }
 
 export function toText(v: unknown, format?: string): string {
