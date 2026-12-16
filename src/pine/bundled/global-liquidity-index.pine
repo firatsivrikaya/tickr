@@ -1,6 +1,6 @@
 // Global Liquidity Index by QuantitativeAlpha, published as an open-source script on TradingView:
 // https://www.tradingview.com/script/lG8KoR4f-Global-Liquidity-Index/ (version of 2026-10-22).
-// Bundled with tickr with credit to the author and one change: the balance sheets and money supplies FRED has no current data for start switched off.
+// Bundled with tickr with credit to the author and two changes: the balance sheets and money supplies FRED has no current data for start switched off, and the best offset, which only the table shows, is searched for on the last bar alone rather than on every one.
 // © QuantitativeAlpha
 //@version=6
 indicator(title = 'Global Liquidity Index', shorttitle = 'GLI', overlay = true, scale = scale.left)
@@ -115,7 +115,7 @@ std_asset_beta = ta.stdev(math.log(close / close[1]), beta_length)
 std_gli_beta = ta.stdev(math.log(total / total[1]), beta_length)
 beta = corr_beta * std_asset_beta / std_gli_beta
 corr_length = corr_input == '3M' ? trading_days * 3 : corr_input == '6M' ? trading_days * 6 : corr_input == '9M' ? trading_days * 9 : corr_input == '1Y' ? trading_days * 12 : corr_input == '2Y' ? trading_days * 24 : corr_input == '3Y' ? trading_days * 36 : corr_input == '5Y' ? trading_days * 60 : trading_days * 1
-manual_corr(gli_src, price_src, offset_value, length_value) =>
+manual_corr(offset_value, length_value) =>
     abs_offset = math.abs(offset_value)
     float sum_x = 0.0
     float sum_y = 0.0
@@ -124,8 +124,8 @@ manual_corr(gli_src, price_src, offset_value, length_value) =>
     float sum_xy = 0.0
     int count = 0
     for j = 0 to length_value - 1
-        x = offset_value > 0 ? gli_src[j + abs_offset] : gli_src[j]
-        y = offset_value < 0 ? price_src[j + abs_offset] : price_src[j]
+        x = offset_value > 0 ? total_sma[j + abs_offset] : total_sma[j]
+        y = offset_value < 0 ? price_sma[j + abs_offset] : price_sma[j]
         if not na(x) and not na(y)
             sum_x += x
             sum_y += y
@@ -140,11 +140,12 @@ var float best_corr = na
 var int best_offset = na
 best_corr := -1.0
 best_offset := 0
-for offset_i = min_offset to max_offset by 10
-    offset_corr = manual_corr(total_sma, price_sma, offset_i, corr_length)
-    if not na(offset_corr) and offset_corr > best_corr
-        best_corr := offset_corr
-        best_offset := offset_i
+if barstate.islast
+    for offset_i = min_offset to max_offset by 10
+        offset_corr = manual_corr(offset_i, corr_length)
+        if not na(offset_corr) and offset_corr > best_corr
+            best_corr := offset_corr
+            best_offset := offset_i
 change_final = str.tostring(change_pct, '#.#%')
 corr_1m_final = str.tostring(corr_1m, '#.#')
 corr_3m_final = str.tostring(corr_3m, '#.#')

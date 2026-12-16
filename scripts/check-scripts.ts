@@ -14,15 +14,24 @@ const FIXES: Record<string, [from: string, to: string][]> = {
     ['rrp   = request.security("FRED:RRPONTSYD", "D", close)\n', 'rrp   = request.security("FRED:RRPONTSYD", "D", close) * 1000\n'],
   ],
   'global-liquidity-index.pine': [
-    'PBC Balance Sheet',
-    'BOE Balance Sheet',
-    'Other Balance Sheets',
-    'Euro Area Money Supply',
-    'China Money Supply',
-    'Japan Money Supply',
-    'UK Money Supply',
-    'Other Money Supplies',
-  ].map((title): [string, string] => [`input.bool(true, title = '${title}')`, `input.bool(false, title = '${title}')`]),
+    ...[
+      'PBC Balance Sheet',
+      'BOE Balance Sheet',
+      'Other Balance Sheets',
+      'Euro Area Money Supply',
+      'China Money Supply',
+      'Japan Money Supply',
+      'UK Money Supply',
+      'Other Money Supplies',
+    ].map((title): [string, string] => [`input.bool(true, title = '${title}')`, `input.bool(false, title = '${title}')`]),
+    ['manual_corr(gli_src, price_src, offset_value, length_value)', 'manual_corr(offset_value, length_value)'],
+    ['gli_src[j + abs_offset] : gli_src[j]', 'total_sma[j + abs_offset] : total_sma[j]'],
+    ['price_src[j + abs_offset] : price_src[j]', 'price_sma[j + abs_offset] : price_sma[j]'],
+    [
+      'for offset_i = min_offset to max_offset by 10\n    offset_corr = manual_corr(total_sma, price_sma, offset_i, corr_length)\n    if not na(offset_corr) and offset_corr > best_corr\n        best_corr := offset_corr\n        best_offset := offset_i',
+      'if barstate.islast\n    for offset_i = min_offset to max_offset by 10\n        offset_corr = manual_corr(offset_i, corr_length)\n        if not na(offset_corr) and offset_corr > best_corr\n            best_corr := offset_corr\n            best_offset := offset_i',
+    ],
+  ],
   'hourly-trading-system.pine': [
     [
       '        hourHL.unshift(label.new(hourLowi,hourLow,"L[1]",xloc.bar_time,textcolor = color.white, color=color.new(color.red,0), style=label.style_label_up))',
