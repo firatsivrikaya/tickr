@@ -25,8 +25,8 @@ function setup(stored: Map<string, CachedCandles> = new Map()) {
     },
     sourceNote: () => source.note,
   };
-  const saves: Map<string, CachedCandles>[] = [];
-  const storage = { read: async () => stored, save: async (m: Map<string, CachedCandles>) => void saves.push(m) };
+  const saves = new Map<string, CachedCandles>();
+  const storage = { read: async (key: string) => stored.get(key) ?? null, save: async (key: string, chart: CachedCandles) => void saves.set(key, chart) };
   const data = new ChartData(feed, storage, () => clock.now);
   return { data, clock, calls, limits, signals, saves, source, answer: (fn: () => Promise<Candle[]>) => (answer = fn) };
 }
@@ -148,17 +148,21 @@ describe('ChartData', () => {
     expect(calls).toHaveLength(2);
   });
 
-  it('saves confirmed charts as current and keeps an unconfirmed one as it was stored', async () => {
+  it('saves a page of a confirmed chart as current, and leaves an unconfirmed one as it was stored', async () => {
     const other: ChartRequest = { ...req, symbol: 'BINANCE:ETHUSDT' };
-    const old = { candles: bars(0, 5), at: NOW - 2 * HOUR };
-    const { data, saves } = setup(new Map([[chartKey(other), old]]));
+    const { data, saves } = setup();
     await data.open(req).latest;
-    await data.save([
-      [req, bars(NOW - 1500 * HOUR, 1500)],
-      [other, bars(0, 7)],
-    ]);
-    expect(saves[0].get(chartKey(req))).toEqual({ candles: bars(NOW - 1000 * HOUR, 1000), at: NOW });
-    expect(saves[0].get(chartKey(other))).toBe(old);
+    data.save(req, bars(NOW - 1500 * HOUR, 1500));
+    data.save(other, bars(0, 7));
+    expect(saves).toEqual(new Map([[chartKey(req), { candles: bars(NOW - 1000 * HOUR, 1000), at: NOW }]]));
+  });
+
+  it('saves a chart loaded in the background, so it opens at once on the next visit', async () => {
+    const { data, saves } = setup();
+    await data.prefetch(req);
+    const next = setup(saves);
+    next.answer(() => new Promise(() => {}));
+    expect(await next.data.open(req).early).toEqual(bars(NOW - 10 * HOUR, 10, 2));
   });
 
   it("neither holds nor saves a backup's bars, and forgets a symbol's bars when its source changes", async () => {
@@ -170,8 +174,9 @@ describe('ChartData', () => {
     await latest;
     expect(await early).toBeNull();
     data.keep(req, bars(NOW, 3));
-    await data.save([[req, bars(NOW, 3)]]);
-    expect(saves.at(-1)?.size).toBe(0);
+    saves.clear();
+    data.save(req, bars(NOW, 3));
+    expect(saves.size).toBe(0);
     await data.open(req).latest;
     expect(calls).toHaveLength(3);
   });

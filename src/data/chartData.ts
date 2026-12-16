@@ -1,6 +1,6 @@
 import { CandleCache, type CachedCandles } from './candleCache';
 import { intervalMs, isTicks, type Interval } from './intervals';
-import { readCharts, saveCharts } from './savedCharts';
+import { readChart, saveChart } from './savedCharts';
 import { feedErrorKind, type Candle, type DataFeed } from './types';
 
 export interface ChartRequest {
@@ -11,8 +11,8 @@ export interface ChartRequest {
 }
 
 export interface ChartStorage {
-  read(): Promise<Map<string, CachedCandles>>;
-  save(charts: Map<string, CachedCandles>): Promise<void>;
+  read(key: string): Promise<CachedCandles | null>;
+  save(key: string, chart: CachedCandles): Promise<void>;
 }
 
 export const PAGE_SIZE = 1000;
@@ -36,15 +36,13 @@ const maxAge = (interval: Interval) => Math.min(intervalMs(interval) * 100, DAY_
 export class ChartData {
   private readonly memory: CandleCache;
   private readonly confirmed = new Set<string>();
-  private readonly stored: Promise<Map<string, CachedCandles>>;
 
   constructor(
     private readonly feed: Pick<DataFeed, 'fetchCandles' | 'supportsInterval' | 'sourceNote'>,
-    private readonly storage: ChartStorage = { read: readCharts, save: saveCharts },
+    private readonly storage: ChartStorage = { read: readChart, save: saveChart },
     private readonly now = () => Date.now(),
   ) {
     this.memory = new CandleCache(undefined, now);
-    this.stored = storage.read().catch(() => new Map());
   }
 
   // Storage is quick but not guaranteed to be, so the chart saved on the last visit is early only if it comes before
@@ -75,22 +73,15 @@ export class ChartData {
     await this.fetch(req, true).catch(() => {});
   }
 
-  async save(charts: [ChartRequest, Candle[]][]) {
-    const stored = await this.stored;
-    const at = this.now();
-    const saved = new Map<string, CachedCandles>();
-    for (const [req, candles] of charts) {
-      const key = chartKey(req);
-      const kept = this.confirmed.has(key) && !this.standIn(req) ? { candles: candles.slice(-PAGE_SIZE), at } : stored.get(key);
-      if (kept) {
-        saved.set(key, kept);
-      }
+  save(req: ChartRequest, candles: Candle[]) {
+    const key = chartKey(req);
+    if (candles.length && this.confirmed.has(key) && !this.standIn(req)) {
+      void this.storage.save(key, { candles: candles.slice(-PAGE_SIZE), at: this.now() });
     }
-    await this.storage.save(saved);
   }
 
   private async saved(key: string, age: number) {
-    const chart = (await this.stored).get(key);
+    const chart = await this.storage.read(key).catch(() => null);
     return chart && this.now() - chart.at <= age ? chart.candles : null;
   }
 
@@ -120,6 +111,7 @@ export class ChartData {
       signal,
     );
     this.confirmed.add(key);
+    this.save(req, candles);
     return candles;
   }
 

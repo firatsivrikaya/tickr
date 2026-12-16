@@ -38,7 +38,7 @@ function harness() {
   const host = new Proxy(
     {
       feed,
-      data: new ChartData(feed as never, { read: async () => new Map(), save: async () => {} } as never),
+      data: new ChartData(feed as never, { read: async () => null, save: async () => {} }),
       stocks: { problem: async () => null },
       alertLines: () => [],
       alertBells: () => new Map(),

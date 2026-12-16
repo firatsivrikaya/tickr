@@ -224,7 +224,7 @@ sequenceDiagram
   participant F as CompositeFeed
   participant C as Chart
   P->>D: open(symbol, interval, regularHours)
-  D-->>P: early: memory, or IndexedDB from the last visit
+  D-->>P: early: memory, or IndexedDB from an earlier visit
   P->>C: setData(early) (paints in ~15–85 ms)
   D->>F: fetchCandles (newest page)
   F-->>D: confirmed bars
@@ -402,7 +402,7 @@ size, and optionally the market hours of what a 24/7 perpetual stands in for. Fr
 
 **Caching** (`chartData.ts`, `candleCache.ts`, `savedCharts.ts`).
 - Memory holds charts seen or prefetched on this visit.
-- IndexedDB holds the charts open at the last visit, for an instant reopen.
+- IndexedDB holds the 60 charts loaded last, prefetched ones included, each under its own key, for an instant reopen.
 - Only bars the source confirmed on this visit are kept or saved as current.
 - Stale responses are ignored through load tokens.
 
@@ -634,7 +634,7 @@ asks for a fresh download instead. Publishing goes through a draft, so a release
     dimmed until live ones arrive, splits, the portfolio chart's last history); neither synced nor backed up, and
     dropped by `storage.ts` to make room when a full storage refuses a setting, before it warns.
   `store.ts` migrates older shapes.
-- **IndexedDB:** the bars of the charts open at the last visit (`savedCharts.ts`).
+- **IndexedDB:** the latest 1,000 bars of the 60 charts loaded last (`savedCharts.ts`).
 - **Backup** (`backup.ts`): exports and restores every synced, local and copy key as one file.
 - **Sync** (`settingsSync.ts`, `server/settings.ts`, `shared/settings.ts`): with the server, the synced entries are
   kept in `data/settings.json` and shared by every device. An entry the server holds that the table doesn't sync (left

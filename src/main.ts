@@ -2156,7 +2156,14 @@ const sidebar = new Sidebar(settings, persist, phone, () => phoneTabs.sync());
 
 const createAlert = (price = active().chart.lastCandle()?.close) => alerts.create(active().symbol, price);
 
-const saveOpenCharts = () => void chartData.save(grid.panes.map((p) => p.openChart()).filter((c) => c !== null));
+function saveOpenCharts() {
+  for (const pane of grid.panes) {
+    const chart = pane.openChart();
+    if (chart) {
+      chartData.save(...chart);
+    }
+  }
+}
 // Async storage writes started while a page unloads are dropped, so open charts are saved while it is still alive.
 let saveChartsTimer: ReturnType<typeof setTimeout> | undefined;
 function scheduleSaveCharts() {
