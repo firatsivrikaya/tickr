@@ -116,19 +116,6 @@ const numbers = (arr: PineArray) => {
   return xs;
 };
 
-const total = (arr: PineArray) => {
-  let sum = 0;
-  let count = 0;
-  for (const v of arr.items) {
-    const x = num(v);
-    if (!Number.isNaN(x)) {
-      sum += x;
-      count++;
-    }
-  }
-  return { sum, count };
-};
-
 // The nth smallest number (or largest, with `sign` -1); the extreme itself needs no sorted copy.
 const ranked = (arr: PineArray, nth: unknown, sign: number) => {
   const k = nth === undefined ? 0 : num(nth);
@@ -305,7 +292,9 @@ const ARRAY: Record<string, Builtin> = {
     return NA;
   }),
   push: fn(['id', 'value'], (a, rt) => {
-    grow(asArray(a[0]), rt, 1).push(a[1]);
+    const arr = asArray(a[0]);
+    room(rt, arr.items.length, 1);
+    arr.append(a[1]);
     return NA;
   }),
   unshift: fn(['id', 'value'], (a, rt) => {
@@ -414,9 +403,9 @@ const ARRAY: Record<string, Builtin> = {
   join: fn(['id', 'separator'], (a) => asArray(a[0]).items.map((v) => toText(v)).join(a[1] === undefined ? '' : String(a[1])), {
     required: 1,
   }),
-  sum: fn(['id'], (a) => total(asArray(a[0])).sum),
+  sum: fn(['id'], (a) => asArray(a[0]).total().sum),
   avg: fn(['id'], (a) => {
-    const { sum, count } = total(asArray(a[0]));
+    const { sum, count } = asArray(a[0]).total();
     return count ? sum / count : NA;
   }),
   min: fn(['id', 'nth'], (a) => ranked(asArray(a[0]), a[1], 1), { required: 1 }),

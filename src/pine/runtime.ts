@@ -1,7 +1,7 @@
 import type { Candle } from '../data/types.ts';
 import type { BarMarker, ComputeContext, Lines } from '../indicators/registry.ts';
 import type { Pos } from './ast.ts';
-import { NA } from './values.ts';
+import { NA, num } from './values.ts';
 import { pricePrecision } from '../chart/format.ts';
 import type { Broker } from './broker.ts';
 
@@ -121,20 +121,56 @@ export class Frame {
 export class PineArray {
   items: unknown[];
   private readonly rt: Runtime;
+  // The sum and count of the numbers among the first `summed` items.
+  private sum = 0;
+  private count = 0;
+  private summed = 0;
 
   constructor(rt: Runtime, items: unknown[]) {
     this.rt = rt;
     this.items = items;
   }
 
+  mutate(): unknown[] {
+    this.snapshot();
+    this.summed = 0;
+    return this.items;
+  }
+
+  append(value: unknown) {
+    this.snapshot();
+    this.items.push(value);
+  }
+
+  // Scripts average lists that grow by one each bar, so a total goes on from the last one unless an item changed.
+  total() {
+    if (this.summed === 0) {
+      this.sum = 0;
+      this.count = 0;
+    }
+    for (; this.summed < this.items.length; this.summed++) {
+      const x = num(this.items[this.summed]);
+      if (!Number.isNaN(x)) {
+        this.sum += x;
+        this.count++;
+      }
+    }
+    return { sum: this.sum, count: this.count };
+  }
+
   // Arrays are shared by reference, so a preview snapshots any array before its first change, to be restored before
   // the next run.
-  mutate(): unknown[] {
+  private snapshot() {
     if (!this.rt.commit && !this.rt.journal.has(this)) {
+      const { sum, count, summed } = this;
       const items = this.items.slice();
-      this.rt.journal.set(this, () => (this.items = items));
+      this.rt.journal.set(this, () => {
+        this.items = items;
+        this.sum = sum;
+        this.count = count;
+        this.summed = summed;
+      });
     }
-    return this.items;
   }
 }
 
