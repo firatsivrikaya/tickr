@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { gzip } from 'node:zlib';
 
 export class HttpError extends Error {
   readonly status: number;
@@ -38,9 +39,23 @@ export function isTrustedRequest(req: IncomingMessage) {
   return privateName(hostOf(host)) && (origin === undefined || originHost(origin) === host.toLowerCase());
 }
 
+const COMPRESS_FROM = 4096;
+
 export function sendJson(res: ServerResponse, status: number, body: unknown) {
-  res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-  res.end(JSON.stringify(body));
+  const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', Vary: 'Accept-Encoding' };
+  const text = JSON.stringify(body);
+  if (text.length < COMPRESS_FROM || !/\bgzip\b/.test(String(res.req?.headers['accept-encoding'] ?? ''))) {
+    res.writeHead(status, headers).end(text);
+    return true;
+  }
+  // The fastest level takes a chart's bars to under a third; the slowest saves little more for four times the work.
+  gzip(text, { level: 1 }, (failed, packed) => {
+    if (failed) {
+      res.writeHead(status, headers).end(text);
+    } else {
+      res.writeHead(status, { ...headers, 'Content-Encoding': 'gzip' }).end(packed);
+    }
+  });
   return true;
 }
 

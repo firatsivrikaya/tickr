@@ -1,6 +1,7 @@
-import type { IncomingMessage } from 'node:http';
+import { createServer, type IncomingMessage } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { describe, expect, it } from 'vitest';
-import { isTrustedRequest } from './http.ts';
+import { isTrustedRequest, sendJson } from './http.ts';
 
 const request = (host: string, origin?: string) => ({ headers: { host, origin } }) as IncomingMessage;
 
@@ -27,5 +28,27 @@ describe('isTrustedRequest', () => {
     ['another app on this machine', '127.0.0.1:8787', 'http://127.0.0.1:8790'],
   ])('refuses %s', (_, host, origin) => {
     expect(isTrustedRequest(request(host, origin))).toBe(false);
+  });
+});
+
+describe('sendJson', () => {
+  const bars = Array.from({ length: 500 }, (_, t) => ({ t, o: 1, h: 2, l: 0, c: 1, v: 10 }));
+
+  async function ask(body: unknown, encoding: string) {
+    const server = createServer((_req, res) => void sendJson(res, 200, body));
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+    try {
+      const { port } = server.address() as AddressInfo;
+      const res = await fetch(`http://127.0.0.1:${port}/`, { headers: { 'Accept-Encoding': encoding } });
+      return { packed: res.headers.get('content-encoding'), body: await res.json() };
+    } finally {
+      server.close();
+    }
+  }
+
+  it('compresses long answers for clients that take it', async () => {
+    expect(await ask(bars, 'gzip, deflate')).toEqual({ packed: 'gzip', body: bars });
+    expect(await ask(bars, 'identity')).toEqual({ packed: null, body: bars });
+    expect(await ask({ ok: true }, 'gzip')).toEqual({ packed: null, body: { ok: true } });
   });
 });
