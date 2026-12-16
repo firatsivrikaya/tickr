@@ -676,3 +676,40 @@ describe('several portfolios', () => {
     expect(p.state.trades.map((t) => t.id)).toEqual(['a']);
   });
 });
+
+describe('the lists a price leaves alone', () => {
+  const trades = [buy('a', AAPL, 10, 100, 40), { ...buy('b', NVDA, 5, 50, 20), portfolio: 'p' }, sell('c', AAPL, 4, 150, 10)];
+  const rows = (root: HTMLElement) => root.querySelector('[data-list=trades]')!.textContent!;
+
+  it('stay as they are when a price arrives, while the figures move', async () => {
+    const { panel, settle, price, root, figure } = open(trades);
+    panel.update();
+    await settle();
+    const [list, before] = [root.querySelector('[data-list=trades]')!, figure('value')];
+    const first = list.firstElementChild;
+    await price(AAPL, 200);
+    expect(figure('value')).not.toBe(before);
+    expect(list.firstElementChild).toBe(first);
+  });
+
+  it('follow a renamed portfolio, a changed trade and a split found later', async () => {
+    const splits = new Map<string, { date: string; ratio: number }[]>();
+    const { panel, settle, state, root } = open(trades, { splits, portfolios: [{ id: 'p', name: 'Growth' }] });
+    panel.update();
+    await settle();
+    expect(rows(root)).toContain('Growth');
+    expect(rows(root)).toContain('+$200.00');
+    state.portfolios = [{ id: 'p', name: 'Pension' }];
+    panel.update();
+    await settle();
+    expect(rows(root)).toContain('Pension');
+    state.trades = state.trades.map((t) => (t.id === 'c' ? { ...t, price: 160 } : t));
+    panel.update();
+    await settle();
+    expect(rows(root)).toContain('+$240.00');
+    splits.set(AAPL, [{ date: '2026-10-01', ratio: 2 }]);
+    panel.update();
+    await settle();
+    expect(rows(root)).toContain('+$440.00');
+  });
+});

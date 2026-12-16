@@ -64,8 +64,16 @@ const localDay = (t: number) => Math.floor((t - new Date(t).getTimezoneOffset() 
 
 // Trades are dated by the day, and one from an earlier day has no time of its own, so within a day purchases count
 // first: a day's sale is never short of a share bought that day. First in, first out sells the older shares anyway.
-export const inOrder = (a: Trade, b: Trade) =>
-  localDay(a.time) - localDay(b.time) || Number(a.side === 'sell') - Number(b.side === 'sell') || a.time - b.time;
+const inDay = (a: Trade, b: Trade) => Number(a.side === 'sell') - Number(b.side === 'sell') || a.time - b.time;
+
+export const inOrder = (a: Trade, b: Trade) => localDay(a.time) - localDay(b.time) || inDay(a, b);
+
+// inOrder works out both days at every comparison; here each trade's is worked out once.
+const sorted = (trades: Trade[]) =>
+  trades
+    .map((trade) => ({ trade, day: localDay(trade.time) }))
+    .sort((a, b) => a.day - b.day || inDay(a.trade, b.trade))
+    .map(({ trade }) => trade);
 
 const DUST = 1e-9;
 
@@ -82,7 +90,7 @@ function replay(trades: Trade[]) {
   const realised = new Map<string, number>();
   const sales = new Map<string, { cost: number; gain: number }>();
   const short: Trade[] = [];
-  for (const t of [...trades].sort(inOrder)) {
+  for (const t of sorted(trades)) {
     let account = accounts.get(t.portfolio || '');
     if (!account) {
       account = new Map();
@@ -134,15 +142,27 @@ function replay(trades: Trade[]) {
   return { holdings, realised, sales, lots, short };
 }
 
-export const holdingsOf = (trades: Trade[]): Holding[] => replay(trades).holdings;
+// A list of trades is replaced when it changes, never edited, so what it comes to is worked out once.
+const ledgers = new WeakMap<Trade[], ReturnType<typeof replay>>();
 
-export const ledgerProblems = (trades: Trade[]) => replay(trades).short;
+function ledgerOf(trades: Trade[]) {
+  let ledger = ledgers.get(trades);
+  if (!ledger) {
+    ledger = replay(trades);
+    ledgers.set(trades, ledger);
+  }
+  return ledger;
+}
 
-export const realisedOf = (trades: Trade[]) => replay(trades).realised;
+export const holdingsOf = (trades: Trade[]): Holding[] => ledgerOf(trades).holdings;
 
-export const salesOf = (trades: Trade[]) => replay(trades).sales;
+export const ledgerProblems = (trades: Trade[]) => ledgerOf(trades).short;
 
-export const lotsOf = (trades: Trade[]) => replay(trades).lots;
+export const realisedOf = (trades: Trade[]) => ledgerOf(trades).realised;
+
+export const salesOf = (trades: Trade[]) => ledgerOf(trades).sales;
+
+export const lotsOf = (trades: Trade[]) => ledgerOf(trades).lots;
 
 // Prices are charted in today's shares, so a trade from before a split is counted as the shares it became, at the same
 // total cost. What was recorded stays as it was.
@@ -275,11 +295,11 @@ export function history(
   live: ReadonlyMap<string, number> = new Map(),
   benchmark?: string,
 ): HistoryPoint[] {
-  const sorted = [...trades].sort(inOrder);
-  if (!sorted.length) {
+  const ordered = sorted(trades);
+  if (!ordered.length) {
     return [];
   }
-  const first = Math.max(Math.floor(sorted[0].time / step), Math.floor(from / step));
+  const first = Math.max(Math.floor(ordered[0].time / step), Math.floor(from / step));
   const last = Math.floor(now / step);
   const qty = new Map<string, number>();
   const price = new Map<string, number>();
@@ -300,8 +320,8 @@ export function history(
   for (let k = first; k <= last; k++) {
     const end = (k + 1) * step;
     const flows: Flow[] = [];
-    for (; next < sorted.length && sorted[next].time < end; next++) {
-      const t = sorted[next];
+    for (; next < ordered.length && ordered[next].time < end; next++) {
+      const t = ordered[next];
       const held = qty.get(t.symbol) ?? 0;
       const moved = t.side === 'buy' ? t.qty : Math.min(t.qty, held);
       qty.set(t.symbol, held + (t.side === 'buy' ? moved : -moved));

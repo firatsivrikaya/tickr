@@ -115,17 +115,17 @@ const hash = (text: string) => {
   }
   return h;
 };
-const dayHeading = (t: number) => {
-  const d = new Date(t);
-  const year = d.getFullYear() !== new Date().getFullYear();
-  return d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', ...(year ? { year: 'numeric' } : {}) });
-};
-const statementDay = (t: number) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+const thisYear = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+const otherYear = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+const dayHeading = (t: number) => (new Date(t).getFullYear() === new Date().getFullYear() ? thisYear : otherYear).format(t);
+const shortDay = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
 
 const periodLabel = (period: string) =>
   period.length === 4
     ? period
     : new Date(+period.slice(0, 4), +period.slice(5) - 1).toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
+
+const same = (a: unknown[], b: unknown[]) => a.length === b.length && a.every((v, i) => v === b[i]);
 
 const section = (name: SectionName, title: string, body: string, extra = '') =>
   `<section class="pf-section" data-section="${name}">` +
@@ -168,6 +168,11 @@ export class PortfolioPanel {
   private unwatch = () => {};
   private watchKey = '';
   private frame = 0;
+  private visibleFrom: unknown[] = [];
+  private visibleTrades: Trade[] = [];
+  // What each list was last drawn from: live prices redraw the panel but change neither.
+  private tradesFrom: unknown[] = [];
+  private statementFrom: unknown[] = [];
   private readonly periodFrom = new DatePicker({
     label: 'First day',
     max: () => this.periodTo.value || dateInput(Date.now()),
@@ -398,7 +403,16 @@ export class PortfolioPanel {
 
   private visible() {
     const trades = this.opts.trades();
-    return this.shown ? this.within(trades, this.shown.id) : trades;
+    const id = this.shown?.id;
+    if (id === undefined) {
+      return trades;
+    }
+    const from = [trades, this.opts.portfolios(), id];
+    if (!same(from, this.visibleFrom)) {
+      this.visibleFrom = from;
+      this.visibleTrades = this.within(trades, id);
+    }
+    return this.visibleTrades;
   }
 
   private placeOf(trade: Trade) {
@@ -717,6 +731,11 @@ export class PortfolioPanel {
     if (trades.length === 0 || this.collapsed.statement) {
       return;
     }
+    const from = [this.opts.shares(trades), this.statementPeriod];
+    if (same(from, this.statementFrom)) {
+      return;
+    }
+    this.statementFrom = from;
     const { periods, period, statement } = this.statement(trades);
     const pick = this.root.querySelector<HTMLSelectElement>('.pf-statement-period')!;
     setHtml(pick, periods.map((p) => `<option value="${p}">${periodLabel(p)}</option>`).join(''));
@@ -736,7 +755,7 @@ export class PortfolioPanel {
           return (
             `<li data-trade="${escapeHtml(t.id)}"${cost === undefined ? '' : ` title="Cost ${money(cost)}"`}><span class="pt-main">` +
             `<strong>${escapeHtml(tickerOf(t.symbol))} <span class="pf-side ${t.side}">${label}</span></strong>` +
-            `<small>${statementDay(t.time)} · ${qtyText(t.qty)} × ${price(t.price)}${t.fee ? ` · fee ${money(t.fee)}` : ''}</small></span>` +
+            `<small>${shortDay.format(t.time)} · ${qtyText(t.qty)} × ${price(t.price)}${t.fee ? ` · fee ${money(t.fee)}` : ''}</small></span>` +
             `<span class="pf-value"><span>${money(amount)}</span>${result}</span></li>`
           );
         })
@@ -780,10 +799,15 @@ export class PortfolioPanel {
 
   private renderTrades(trades: Trade[]) {
     const list = this.root.querySelector<HTMLUListElement>('[data-list=trades]')!;
-    const realised = realisedOf(this.opts.shares(trades));
     if (this.history && !trades.some((t) => t.symbol === this.history)) {
       this.history = null;
     }
+    const from = [this.opts.shares(trades), this.history, this.shown?.id, this.opts.portfolios(), this.editing?.id, new Date().getFullYear()];
+    if (same(from, this.tradesFrom)) {
+      return;
+    }
+    this.tradesFrom = from;
+    const realised = realisedOf(this.opts.shares(trades));
     const shown = this.history ? trades.filter((t) => t.symbol === this.history) : trades;
     const head = this.root.querySelector('[data-section=trades]')!;
     setText(head.querySelector('.pf-sec-title')!, this.history ? `${tickerOf(this.history)} trades` : 'Trades');

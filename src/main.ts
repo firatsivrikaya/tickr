@@ -59,7 +59,7 @@ import { LAYOUTS, layoutIcon } from './layouts';
 import type { Pane, PaneHost } from './pane';
 import { PaneGrid } from './paneGrid';
 import { holdingsOf, inKnownPortfolios, inTodaysShares, tradeMarks, type Splits } from './portfolio';
-import type { Trade } from '../shared/trades';
+import type { Portfolio, Trade } from '../shared/trades';
 import { TradeBook } from './tradeBook';
 import { onWriteFailed, read, write } from './storage';
 import {
@@ -1933,7 +1933,18 @@ const tradeBook = new TradeBook(() => {
 });
 let trades = tradeBook.trades;
 let splits: Splits = new Map(Object.entries(read<Record<string, Split[]>>(KEYS.splits) ?? {}));
-const shares = (list: Trade[]) => inTodaysShares(inKnownPortfolios(list, tradeBook.portfolios), splits);
+const counted = new WeakMap<Trade[], { portfolios: Portfolio[]; splits: Splits; shares: Trade[] }>();
+
+function shares(list: Trade[]) {
+  const { portfolios } = tradeBook;
+  let held = counted.get(list);
+  if (held?.portfolios !== portfolios || held.splits !== splits) {
+    held = { portfolios, splits, shares: inTodaysShares(inKnownPortfolios(list, portfolios), splits) };
+    counted.set(list, held);
+  }
+  return held.shares;
+}
+
 let holdings = holdingsOf(shares(trades));
 
 function showTrades() {
