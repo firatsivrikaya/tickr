@@ -15,6 +15,7 @@ import {
 import { newYorkDay, newYorkOffset, newYorkTime } from '../src/data/sessions.ts';
 import type { StockConfig } from './config.ts';
 import { PromiseCache } from './cache.ts';
+import { HeldBars, inWindows } from './heldBars.ts';
 import { HttpError } from './http.ts';
 import { OptionsDesk } from './options.ts';
 
@@ -29,6 +30,9 @@ const DAY = 24 * 60 * MINUTE;
 const WINDOWED: Record<string, number> = { '15Min': 15 * MINUTE, '30Min': 30 * MINUTE, '1Hour': 60 * MINUTE };
 const WINDOW = 14 * DAY;
 const MAX_WINDOWS = 16;
+// Overnight trading makes fewer bars, so a page of them reaches further.
+const OVERNIGHT_WINDOW = 4 * WINDOW;
+const HELD_SERIES = 120;
 // Extended hours run 4 am to 8 pm, five days a week.
 const TRADING_MS_PER_DAY = (16 * 5 * 60 * MINUTE) / 7;
 const windowsFor = (timeframe: string, limit: number) =>
@@ -319,6 +323,7 @@ export class AlpacaClient {
   private readonly volumeCache = new PromiseCache<void>(BAR_CACHE_SIZE);
   private calendarDays: WireSession[] = [];
   private readonly barCache = new PromiseCache<WireBar[]>(BAR_CACHE_SIZE);
+  private readonly heldBars = new HeldBars(HELD_SERIES);
   private readonly interests = new Map<string, Interest>();
   private readonly widestLatest = new Map<string, number>();
   private readonly screenerCache = new PromiseCache<WireScreener>(1);
@@ -644,13 +649,7 @@ export class AlpacaClient {
     const night = !overnight || !SESSION_BARS.has(timeframe)
       ? null
       : WINDOWED[timeframe]
-        ? this.barsPage(
-            ticker,
-            timeframe,
-            { start: iso(historyEnd - windowsFor(timeframe, limit) * WINDOW), end: iso(historyEnd), limit: '10000', sort: 'asc', feed: OVERNIGHT_FEED, adjustment },
-            background,
-            signal,
-          )
+        ? this.windowed(ticker, timeframe, OVERNIGHT_FEED, historyEnd, limit, end === undefined, background, adjustment, signal)
         : this.barsPage(
             ticker,
             timeframe,
@@ -659,7 +658,7 @@ export class AlpacaClient {
             signal,
           ).then((page) => page.reverse());
     const history = WINDOWED[timeframe]
-      ? this.windowedHistory(ticker, timeframe, historyEnd, limit, background, adjustment, signal)
+      ? this.windowed(ticker, timeframe, 'sip', historyEnd, limit, end === undefined, background, adjustment, signal).then((bars) => bars.slice(-limit))
       : this.barsPage(
           ticker,
           timeframe,
@@ -678,30 +677,22 @@ export class AlpacaClient {
     return !WINDOWED[timeframe] && !timeframe.endsWith('Min') && this.calendarDays.length > 0 && sessionPart(this.calendarDays, historyEnd) !== 'regular';
   }
 
-  private async windowedHistory(
+  private windowed(
     ticker: string,
     timeframe: string,
+    feed: string,
     end: number,
     limit: number,
+    latest: boolean,
     background: boolean,
     adjustment: Adjustment,
     signal?: AbortSignal,
   ) {
-    const count = windowsFor(timeframe, limit);
-    const windows = await Promise.all(
-      Array.from({ length: count }, (_, k) =>
-        this.barsPage(
-          ticker,
-          timeframe,
-          { start: iso(end - (k + 1) * WINDOW), end: iso(end - k * WINDOW), limit: '10000', sort: 'asc', feed: 'sip', adjustment },
-          background,
-          signal,
-        ),
-      ),
-    );
-    const all = windows.reverse().flat();
-    const unique = all.filter((b, i) => i === 0 || b.t > all[i - 1].t);
-    return unique.slice(-limit);
+    const fetch = (from: number, to: number) =>
+      this.barsPage(ticker, timeframe, { start: iso(from), end: iso(to), limit: '10000', sort: 'asc', feed, adjustment }, background, signal);
+    const span = feed === OVERNIGHT_FEED ? OVERNIGHT_WINDOW : WINDOW;
+    const start = end - windowsFor(timeframe, limit) * WINDOW;
+    return latest ? this.heldBars.range(`${ticker}|${timeframe}|${feed}|${adjustment}`, start, end, span, fetch) : inWindows(start, end, span, fetch);
   }
 
   // Outside trading hours IEX knows only its own last trades, which differ from the consolidated close.

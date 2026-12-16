@@ -133,7 +133,7 @@ describe('stock bars', () => {
     expect(sip.every((u) => !u.searchParams.has('page_token'))).toBe(true);
     expect(calls.filter((u) => u.searchParams.get('feed') === 'iex')).toHaveLength(1);
     const night = calls.filter((u) => u.searchParams.get('feed') === 'boats');
-    expect(night.filter((u) => !u.searchParams.has('page_token'))).toHaveLength(1);
+    expect(night.filter((u) => !u.searchParams.has('page_token'))).toHaveLength(2);
     const times = bars.map((b) => b.t);
     expect(times).toEqual([...times].sort((a, b) => a - b));
     expect(new Set(times).size).toBe(times.length);
@@ -148,11 +148,23 @@ describe('stock bars', () => {
     const regular = await client.bars('AAPL', '1h', undefined, 1000, false, undefined, false);
     expect(calls.filter(isNight)).toHaveLength(0);
     await client.bars('AAPL', '1h', undefined, 1000);
-    expect(calls.filter((u) => isNight(u) && !u.searchParams.has('page_token'))).toHaveLength(1);
+    expect(calls.filter((u) => isNight(u) && !u.searchParams.has('page_token'))).toHaveLength(2);
     const before = calls.length;
     expect(await client.bars('AAPL', '1h', undefined, 500, false, undefined, false)).toEqual(regular.slice(-500));
     await client.bars('AAPL', '1h', undefined, 500);
     expect(calls.length).toBe(before);
+  });
+
+  it('asks only for the last days of a chart it loaded before, whatever the interval built on them', async () => {
+    const client = new AlpacaClient(config);
+    await client.bars('AAPL', '30m', undefined, 4000);
+    const loads = () => calls.filter((u) => u.pathname === '/v2/stocks/bars').length;
+    const first = loads();
+    vi.setSystemTime(NOW + 60_000);
+    const again = await client.bars('AAPL', '30m', undefined, 3000);
+    expect(loads() - first).toBe(3);
+    vi.setSystemTime(NOW + 120_000);
+    expect(await new AlpacaClient(config).bars('AAPL', '30m', undefined, 3000)).toEqual(again);
   });
 
   it('pages daily bars newest-first instead of in date windows', async () => {
