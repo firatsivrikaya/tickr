@@ -125,6 +125,8 @@ export class PineArray {
   private sum = 0;
   private count = 0;
   private summed = 0;
+  private before: unknown[] | null = null;
+  private appendedFrom = 0;
 
   constructor(rt: Runtime, items: unknown[]) {
     this.rt = rt;
@@ -133,6 +135,9 @@ export class PineArray {
 
   mutate(): unknown[] {
     this.snapshot();
+    if (!this.rt.commit && this.before === null) {
+      this.before = this.items.slice(0, this.appendedFrom);
+    }
     this.summed = 0;
     return this.items;
   }
@@ -158,14 +163,20 @@ export class PineArray {
     return { sum: this.sum, count: this.count };
   }
 
-  // Arrays are shared by reference, so a preview snapshots any array before its first change, to be restored before
-  // the next run.
+  // Arrays are shared by reference, so a preview's changes are undone before the next run. Scripts mostly push one
+  // item a bar, so until an item changes the undo only cuts the array back: copying it on every tick costs its length.
   private snapshot() {
     if (!this.rt.commit && !this.rt.journal.has(this)) {
       const { sum, count, summed } = this;
-      const items = this.items.slice();
+      const length = this.items.length;
+      this.before = null;
+      this.appendedFrom = length;
       this.rt.journal.set(this, () => {
-        this.items = items;
+        if (this.before) {
+          this.items = this.before;
+        } else {
+          this.items.length = length;
+        }
         this.sum = sum;
         this.count = count;
         this.summed = summed;

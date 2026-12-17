@@ -950,6 +950,21 @@ plot(ta.cum(volume))
 `;
     expectStreamingMatches(script(src).def('p'), randomCandles(200, 5), 120);
   });
+
+  it('take back an array that was pushed to and then changed in the same preview', () => {
+    const src = `${V5}var xs = array.new_float()
+xs.push(close)
+if close > open and xs.size() > 2
+    xs.set(0, high)
+    xs.push(low)
+if xs.size() > 50
+    xs.shift()
+plot(xs.avg())
+plot(xs.size())
+plot(xs.get(0))
+`;
+    expectStreamingMatches(script(src).def('p'), randomCandles(200, 5), 120);
+  });
 });
 
 describe('licence detection', () => {
