@@ -43,6 +43,8 @@ export interface StudyOutput {
   drawings?: ScriptDrawings | null;
   // Left out of a tip on the same bar as the last report: it walks every bar, and the chart shows it once a bar.
   strategy?: StrategyReport | null;
+  // Set when strategy holds only the trades and equity added since these counts: both lists only ever grow.
+  strategyFrom?: Counts;
   intrabars: string[];
   // Answers a tip; the chart sends the next one only after this, so a slow script never builds a queue.
   tip: boolean;
@@ -70,9 +72,15 @@ function same(a: unknown, b: unknown): boolean {
   return keys.length === Object.keys(y).length && keys.every((k) => Object.hasOwn(y, k) && same(x[k], y[k]));
 }
 
+interface Counts {
+  trades: number;
+  equity: number;
+}
+
 interface Hosted {
   runner: StudyRunner;
   sent: ScriptDrawings | null | undefined;
+  reported: Counts | null;
   markers: number;
   intrabars: Map<string, Candle[]>;
   reportedAt: number;
@@ -116,7 +124,7 @@ export class ScriptHost {
       const fed = (msg.fed ?? []).map((on) => (on ? { label: '', color: '', values: [] as number[] } : undefined));
       const upstream = msg.fed ? new Upstream(fed.map((s) => s && { from: { series: [s], settled: Infinity, version: 0 }, line: 0 })) : null;
       const runner = new StudyRunner(def, msg.params, ctx, msg.texts, upstream);
-      this.studies.set(msg.key, { runner, sent: undefined, markers: 0, intrabars, reportedAt: -1, fed });
+      this.studies.set(msg.key, { runner, sent: undefined, reported: null, markers: 0, intrabars, reportedAt: -1, fed });
       return null;
     }
     if (msg.type === 'dispose') {
@@ -155,6 +163,16 @@ export class ScriptHost {
     return this.output(msg.key, hosted, Math.max(0, length - 1), false, true);
   }
 
+  private strategy(hosted: Hosted, full: boolean): Pick<StudyOutput, 'strategy' | 'strategyFrom'> {
+    const s = hosted.runner.strategy;
+    const reported = hosted.reported;
+    hosted.reported = s && { trades: s.trades.length, equity: s.equity.length };
+    if (!s || full || !reported) {
+      return { strategy: s };
+    }
+    return { strategy: { ...s, trades: s.trades.slice(reported.trades), equity: s.equity.slice(reported.equity) }, strategyFrom: reported };
+  }
+
   private output(key: number, hosted: Hosted, from: number, full: boolean, tip: boolean): StudyOutput {
     const { runner } = hosted;
     const length = runner.series[0]?.values.length ?? 0;
@@ -162,8 +180,10 @@ export class ScriptHost {
     const markers = runner.markers.slice(full ? 0 : hosted.markers);
     hosted.markers = runner.markers.length;
     const report = !tip || hosted.reportedAt !== length;
+    let strategy: Pick<StudyOutput, 'strategy' | 'strategyFrom'> = {};
     if (report) {
       hosted.reportedAt = length;
+      strategy = this.strategy(hosted, full);
     }
     const drawings = plainDrawings(runner.drawings);
     const redrawn = full || !same(drawings, hosted.sent);
@@ -181,7 +201,7 @@ export class ScriptHost {
       tipMarkers: runner.tipMarkers,
       rays: runner.rays,
       ...(redrawn && { drawings }),
-      ...(report && { strategy: runner.strategy }),
+      ...strategy,
       intrabars: runner.intrabars,
       tip,
     };

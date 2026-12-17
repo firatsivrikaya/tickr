@@ -280,7 +280,17 @@ export class WorkerRunner {
       this.shownDrawings = out.drawings;
     }
     if (out.strategy !== undefined) {
-      this.shownStrategy = out.strategy;
+      const shown = this.shownStrategy;
+      const from = out.strategyFrom;
+      if (!from) {
+        this.shownStrategy = out.strategy;
+      } else if (shown && out.strategy) {
+        this.shownStrategy = {
+          ...out.strategy,
+          trades: [...shown.trades.slice(0, from.trades), ...out.strategy.trades],
+          equity: [...shown.equity.slice(0, from.equity), ...out.strategy.equity],
+        };
+      }
     }
     this.intrabars = out.intrabars;
     this.shift = 0;

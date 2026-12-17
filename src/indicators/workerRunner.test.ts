@@ -146,6 +146,37 @@ describe('scripts in a worker', () => {
     expect(remote.strategy).toBeTruthy();
   });
 
+  it('sends a strategy only the trades and equity added since its last report, and the chart adds them up', () => {
+    const script = BUNDLED_SCRIPTS.find((s) => s.id === 'supertrendstrategy')!;
+    const compiled = compile(script.source);
+    if (!compiled.ok) {
+      throw new Error('compile failed');
+    }
+    const def = { ...compiled.script.def('script:st'), source: script.source };
+    const outputs: StudyOutput[] = [];
+    const channel = syncChannel();
+    const listen = channel.listen;
+    channel.listen = (key, fn) => listen(key, (o) => (outputs.push(o), fn(o)));
+    const remote = new WorkerRunner(def, defaultParams(def), ctx, () => {}, channel);
+    const all = bars(600).map((b) => ({ ...b, time: b.time + Date.UTC(2026, 0, 1) }));
+    remote.begin(all.slice(0, 300));
+    for (let i = 300; i < 600; i++) {
+      remote.tip(all[i]);
+      remote.tip({ ...all[i], close: all[i].close * 1.01 });
+      remote.commit(all[i]);
+    }
+    const local = new StudyRunner(def, defaultParams(def), ctx);
+    local.reset(all.slice(0, 300));
+    for (let i = 300; i < 600; i++) {
+      local.commit(all[i]);
+    }
+    expect(remote.strategy).toEqual(local.strategy);
+    expect(local.strategy!.trades.length).toBeGreaterThan(5);
+    const later = outputs.filter((o) => o.strategyFrom);
+    expect(later.length).toBeGreaterThan(500);
+    expect(Math.max(...later.map((o) => o.strategy!.equity.length))).toBeLessThanOrEqual(1);
+  });
+
   it('sends drawings only when a shape changed, and keeps showing the last ones in between', () => {
     const source = [
       '//@version=6',
