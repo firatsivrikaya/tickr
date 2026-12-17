@@ -38,7 +38,9 @@ export interface StudyOutput {
   markers: Marker[];
   tipMarkers: Marker[];
   rays: Ray[];
-  drawings: ScriptDrawings | null;
+  // Left out when no shape changed since the last report: drawings usually change once a bar, and the chart would
+  // otherwise copy them all on every tick.
+  drawings?: ScriptDrawings | null;
   // Left out of a tip on the same bar as the last report: it walks every bar, and the chart shows it once a bar.
   strategy?: StrategyReport | null;
   intrabars: string[];
@@ -55,8 +57,22 @@ function plainDrawings(d: ScriptDrawings | null): ScriptDrawings | null {
   return { lines: shapes(d.lines), labels: shapes(d.labels), boxes: shapes(d.boxes), tables: shapes(d.tables) };
 }
 
+function same(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) {
+    return true;
+  }
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null || Array.isArray(a) !== Array.isArray(b)) {
+    return false;
+  }
+  const x = a as Record<string, unknown>;
+  const y = b as Record<string, unknown>;
+  const keys = Object.keys(x);
+  return keys.length === Object.keys(y).length && keys.every((k) => Object.hasOwn(y, k) && same(x[k], y[k]));
+}
+
 interface Hosted {
   runner: StudyRunner;
+  sent: ScriptDrawings | null | undefined;
   markers: number;
   intrabars: Map<string, Candle[]>;
   reportedAt: number;
@@ -100,7 +116,7 @@ export class ScriptHost {
       const fed = (msg.fed ?? []).map((on) => (on ? { label: '', color: '', values: [] as number[] } : undefined));
       const upstream = msg.fed ? new Upstream(fed.map((s) => s && { from: { series: [s], settled: Infinity, version: 0 }, line: 0 })) : null;
       const runner = new StudyRunner(def, msg.params, ctx, msg.texts, upstream);
-      this.studies.set(msg.key, { runner, markers: 0, intrabars, reportedAt: -1, fed });
+      this.studies.set(msg.key, { runner, sent: undefined, markers: 0, intrabars, reportedAt: -1, fed });
       return null;
     }
     if (msg.type === 'dispose') {
@@ -149,6 +165,11 @@ export class ScriptHost {
     if (report) {
       hosted.reportedAt = length;
     }
+    const drawings = plainDrawings(runner.drawings);
+    const redrawn = full || !same(drawings, hosted.sent);
+    if (redrawn) {
+      hosted.sent = structuredClone(drawings);
+    }
     return {
       key,
       full,
@@ -159,7 +180,7 @@ export class ScriptHost {
       markers,
       tipMarkers: runner.tipMarkers,
       rays: runner.rays,
-      drawings: plainDrawings(runner.drawings),
+      ...(redrawn && { drawings }),
       ...(report && { strategy: runner.strategy }),
       intrabars: runner.intrabars,
       tip,

@@ -276,7 +276,9 @@ export class WorkerRunner {
     this.markers = out.full ? out.markers : out.markers.length ? [...this.markers, ...out.markers] : this.markers;
     this.tipMarkers = out.tipMarkers;
     this.rays = out.rays;
-    this.shownDrawings = out.drawings;
+    if (out.drawings !== undefined) {
+      this.shownDrawings = out.drawings;
+    }
     if (out.strategy !== undefined) {
       this.shownStrategy = out.strategy;
     }

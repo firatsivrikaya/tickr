@@ -146,6 +146,41 @@ describe('scripts in a worker', () => {
     expect(remote.strategy).toBeTruthy();
   });
 
+  it('sends drawings only when a shape changed, and keeps showing the last ones in between', () => {
+    const source = [
+      '//@version=6',
+      'indicator("d", overlay=true)',
+      'var l = label.new(bar_index, 0, "a")',
+      'label.set_x(l, bar_index)',
+      'label.set_text(l, close > 1000 ? "big" : "small")',
+    ].join('\n');
+    const compiled = compile(source);
+    if (!compiled.ok) {
+      throw new Error('compile failed');
+    }
+    const def = { ...compiled.script.def('script:d'), source };
+    const outputs: StudyOutput[] = [];
+    const channel = syncChannel();
+    const listen = channel.listen;
+    channel.listen = (key, fn) => listen(key, (o) => (outputs.push(o), fn(o)));
+    const remote = new WorkerRunner(def, {}, ctx, () => {}, channel);
+    const all = bars(12);
+    remote.begin(all.slice(0, 10));
+    remote.tip(all[10]);
+    remote.tip({ ...all[10], close: all[10].close + 1 });
+    remote.tip({ ...all[10], close: 2000 });
+    remote.tip({ ...all[10], close: 2001 });
+    remote.tip(all[10]);
+    expect(outputs.map((o) => 'drawings' in o)).toEqual([true, false, false, true, false, true]);
+    expect(remote.drawings?.labels.map((x) => [x.shape.x, x.shape.text])).toEqual([[9, 'small']]);
+    remote.commit(all[10]);
+    remote.tip(all[11]);
+    const local = new StudyRunner(def, {}, ctx);
+    local.reset(all.slice(0, 11));
+    local.tip(all[11]);
+    expect(shapes(remote.drawings)).toEqual(shapes(local.drawings));
+  });
+
   it("reads dates on the exchange's clock in the worker too", () => {
     const source = '//@version=6\nindicator("h")\nplot(hour(time))';
     const compiled = compile(source);
