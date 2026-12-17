@@ -38,6 +38,17 @@ const FIXES: Record<string, [from: string, to: string][]> = {
       '        hourHL.unshift(label.new(hourLowi,hourLow,"L[1]",xloc.bar_time,textcolor = color.white, color=color.new(color.red,0), style=label.style_label_up))\n        if hourHL.size() > 100\n            hourHL.pop()\n            hourHL.pop()',
     ],
   ],
+  'mtf-fair-value-gap.pine': [
+    [
+      'BullFVG[1] and wick >= avgFVG * BodySens\n        prev = array.get(TLine, 0)\n        array.unshift(TLine, math.avg(ohlc4, prev))\n',
+      'BullFVG[1] and wick >= avgFVG * BodySens\n        prev = array.get(TLine, 0)\n        array.unshift(TLine, math.avg(ohlc4, prev))\n        array.pop(TLine)\n',
+    ],
+    [
+      'BearFVG[1] and wick >= avgFVG * BodySens\n        prev = array.get(TLine, 0)\n        array.unshift(TLine, math.avg(ohlc4, prev))\n',
+      'BearFVG[1] and wick >= avgFVG * BodySens\n        prev = array.get(TLine, 0)\n        array.unshift(TLine, math.avg(ohlc4, prev))\n        array.pop(TLine)\n',
+    ],
+    ['        array.unshift(TLine, prev)\n', '        array.unshift(TLine, prev)\n        array.pop(TLine)\n'],
+  ],
   'order-breaker-blocks.pine': [
     [
       '    if showBull > 0\n        for i = 0 to math.min(showBull-1, bullish_ob.size())',

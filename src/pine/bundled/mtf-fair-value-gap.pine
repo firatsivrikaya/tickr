@@ -140,6 +140,7 @@ FVG(l,l2,h,h2,c1,LBack,L2Back,HBack,H2Back,wick,avgFVG,buyVol,sellVol) =>
     if BullFVG and not BullFVG[1] and wick >= avgFVG * BodySens
         prev = array.get(TLine, 0)
         array.unshift(TLine, math.avg(ohlc4, prev))
+        array.pop(TLine)
 
         future = getBarTime(HBack,extendLength)
         b = box.new(H2Back, l, future, h2, bgcolor = Col, border_color = Col, extend = extend.none,xloc = xloc.bar_time)
@@ -158,6 +159,7 @@ FVG(l,l2,h,h2,c1,LBack,L2Back,HBack,H2Back,wick,avgFVG,buyVol,sellVol) =>
     if BearFVG and not BearFVG[1] and wick >= avgFVG * BodySens
         prev = array.get(TLine, 0)
         array.unshift(TLine, math.avg(ohlc4, prev))
+        array.pop(TLine)
 
         future = getBarTime(LBack,extendLength)
         b = box.new(L2Back, l2, future, h, bgcolor = Col, border_color = Col, extend = extend.none,xloc = xloc.bar_time)
@@ -176,6 +178,7 @@ FVG(l,l2,h,h2,c1,LBack,L2Back,HBack,H2Back,wick,avgFVG,buyVol,sellVol) =>
     else
         prev = array.get(TLine, 0)
         array.unshift(TLine, prev)
+        array.pop(TLine)
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~}
 
 // ~~ Main {
