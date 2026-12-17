@@ -18,9 +18,13 @@ export class Drawing<K extends Kind = Kind> {
   }
 
   mutate(): Shape[K] {
+    this.rt.touchedDrawings.add(this);
     if (!this.rt.commit && !this.rt.journal.has(this)) {
       const before = { ...this.shape };
-      this.rt.journal.set(this, () => Object.assign(this.shape, before));
+      this.rt.journal.set(this, () => {
+        Object.assign(this.shape, before);
+        this.rt.touchedDrawings.add(this);
+      });
     }
     return this.shape;
   }
@@ -37,9 +41,13 @@ export class PineTable {
   }
 
   mutate(): ScriptTable {
+    this.rt.touchedDrawings.add(this);
     if (!this.rt.commit && !this.rt.journal.has(this)) {
       const before = { ...this.shape, cells: this.shape.cells.slice(), merges: this.shape.merges.slice() };
-      this.rt.journal.set(this, () => Object.assign(this.shape, before));
+      this.rt.journal.set(this, () => {
+        Object.assign(this.shape, before);
+        this.rt.touchedDrawings.add(this);
+      });
     }
     return this.shape;
   }

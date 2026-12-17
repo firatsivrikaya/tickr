@@ -86,6 +86,9 @@ export interface Study {
   step(c: Candle, commit: boolean, lines?: Lines): StudyBar;
   rays?(): Ray[];
   drawings?(): ScriptDrawings;
+  // What changed since the chart last looked: a count that moves when a list of drawings does, and the drawings
+  // touched. The chart clears the set, and compares only those while the lists hold the same drawings.
+  drawn?(): { lists: number; touched: Set<object> };
   strategy?(): StrategyReport;
   intrabars?(): string[];
 }

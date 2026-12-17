@@ -595,6 +595,7 @@ function createStudy(
         boxes: rt.drawings.box.items,
         tables: rt.drawings.table.items,
       }) as ScriptDrawings,
+    drawn: () => ({ lists: rt.drawn, touched: rt.touchedDrawings }),
     ...(rt.broker && { strategy: () => rt.broker!.report() }),
     intrabars: () => [
       ...[...lower.keys(), ...others.keys()].filter((key) => (lower.get(key) ?? others.get(key)) !== null),

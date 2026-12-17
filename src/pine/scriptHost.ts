@@ -80,6 +80,9 @@ interface Counts {
 interface Hosted {
   runner: StudyRunner;
   sent: ScriptDrawings | null | undefined;
+  // Each drawing sent, to the copy of its shape the chart has, while the lists hold the same drawings.
+  shapes: WeakMap<object, unknown>;
+  lists: number;
   reported: Counts | null;
   markers: number;
   intrabars: Map<string, Candle[]>;
@@ -124,7 +127,7 @@ export class ScriptHost {
       const fed = (msg.fed ?? []).map((on) => (on ? { label: '', color: '', values: [] as number[] } : undefined));
       const upstream = msg.fed ? new Upstream(fed.map((s) => s && { from: { series: [s], settled: Infinity, version: 0 }, line: 0 })) : null;
       const runner = new StudyRunner(def, msg.params, ctx, msg.texts, upstream);
-      this.studies.set(msg.key, { runner, sent: undefined, reported: null, markers: 0, intrabars, reportedAt: -1, fed });
+      this.studies.set(msg.key, { runner, sent: undefined, shapes: new WeakMap(), lists: NaN, reported: null, markers: 0, intrabars, reportedAt: -1, fed });
       return null;
     }
     if (msg.type === 'dispose') {
@@ -163,6 +166,40 @@ export class ScriptHost {
     return this.output(msg.key, hosted, Math.max(0, length - 1), false, true);
   }
 
+  // Comparing every drawing on every tick costs as much as sending them, so while the lists hold the same drawings only
+  // the touched ones are compared.
+  private redrawn(hosted: Hosted, full: boolean) {
+    const { runner } = hosted;
+    const changes = runner.drawn;
+    const touched = changes ? [...changes.touched] : [];
+    changes?.touched.clear();
+    const listsKept = !full && changes !== null && changes.lists === hosted.lists;
+    hosted.lists = changes?.lists ?? NaN;
+    if (listsKept && touched.every((d) => !hosted.shapes.has(d) || same((d as { shape: unknown }).shape, hosted.shapes.get(d)))) {
+      return false;
+    }
+    const live = runner.drawings;
+    const drawings = plainDrawings(live);
+    const redrawn = full || !same(drawings, hosted.sent);
+    if (redrawn) {
+      hosted.sent = structuredClone(drawings);
+    }
+    hosted.shapes = new WeakMap();
+    const sent = hosted.sent;
+    if (live && sent) {
+      const pairs = [
+        [live.lines, sent.lines],
+        [live.labels, sent.labels],
+        [live.boxes, sent.boxes],
+        [live.tables, sent.tables],
+      ] as const;
+      for (const [now, copies] of pairs) {
+        now.forEach((d, i) => hosted.shapes.set(d, copies[i].shape));
+      }
+    }
+    return redrawn;
+  }
+
   private strategy(hosted: Hosted, full: boolean): Pick<StudyOutput, 'strategy' | 'strategyFrom'> {
     const s = hosted.runner.strategy;
     const reported = hosted.reported;
@@ -185,11 +222,7 @@ export class ScriptHost {
       hosted.reportedAt = length;
       strategy = this.strategy(hosted, full);
     }
-    const drawings = plainDrawings(runner.drawings);
-    const redrawn = full || !same(drawings, hosted.sent);
-    if (redrawn) {
-      hosted.sent = structuredClone(drawings);
-    }
+    const redrawn = this.redrawn(hosted, full);
     return {
       key,
       full,
@@ -200,7 +233,7 @@ export class ScriptHost {
       markers,
       tipMarkers: runner.tipMarkers,
       rays: runner.rays,
-      ...(redrawn && { drawings }),
+      ...(redrawn && { drawings: hosted.sent }),
       ...strategy,
       intrabars: runner.intrabars,
       tip,

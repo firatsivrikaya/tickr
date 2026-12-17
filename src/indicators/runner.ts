@@ -145,6 +145,10 @@ export class StudyRunner {
     return this.pending ? (this.kept?.drawings ?? null) : (this.study.drawings?.() ?? null);
   }
 
+  get drawn() {
+    return this.pending ? null : (this.study.drawn?.() ?? null);
+  }
+
   get drawingShift() {
     return this.pending ? this.shift : 0;
   }

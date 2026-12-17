@@ -127,14 +127,19 @@ export class PineArray {
   private summed = 0;
   private before: unknown[] | null = null;
   private appendedFrom = 0;
+  private readonly drawing: boolean;
 
-  constructor(rt: Runtime, items: unknown[]) {
+  constructor(rt: Runtime, items: unknown[], drawing = false) {
     this.rt = rt;
     this.items = items;
+    this.drawing = drawing;
   }
 
   mutate(): unknown[] {
     this.snapshot();
+    if (this.drawing) {
+      this.rt.drawn++;
+    }
     if (!this.rt.commit && this.before === null) {
       this.before = this.items.slice(0, this.appendedFrom);
     }
@@ -144,6 +149,9 @@ export class PineArray {
 
   append(value: unknown) {
     this.snapshot();
+    if (this.drawing) {
+      this.rt.drawn++;
+    }
     this.items.push(value);
   }
 
@@ -180,6 +188,9 @@ export class PineArray {
         this.sum = sum;
         this.count = count;
         this.summed = summed;
+        if (this.drawing) {
+          this.rt.drawn++;
+        }
       });
     }
   }
@@ -282,11 +293,13 @@ export class Runtime {
   // Undone at the start of the next run, not the end of the preview, so the preview's drawings stay up until then.
   readonly journal = new Map<object, () => void>();
   readonly drawings = {
-    line: new PineArray(this, []),
-    label: new PineArray(this, []),
-    box: new PineArray(this, []),
-    table: new PineArray(this, []),
+    line: new PineArray(this, [], true),
+    label: new PineArray(this, [], true),
+    box: new PineArray(this, [], true),
+    table: new PineArray(this, [], true),
   };
+  drawn = 0;
+  readonly touchedDrawings = new Set<object>();
   readonly drawingLimits = { line: 50, label: 50, box: 50 };
   readonly ctx: ComputeContext;
   inputs: unknown[] = [];
