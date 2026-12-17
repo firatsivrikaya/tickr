@@ -342,9 +342,9 @@ const PLOT_STYLES: Record<string, Pick<SeriesStyle, 'style' | 'stepped'>> = {
   'plot.style_linebr': {},
   'plot.style_area': { style: 'area' },
   'plot.style_areabr': { style: 'area' },
-  'plot.style_stepline': { stepped: true },
-  'plot.style_steplinebr': { stepped: true },
-  'plot.style_stepline_diamond': { stepped: true },
+  'plot.style_stepline': { stepped: 'riser' },
+  'plot.style_steplinebr': { stepped: 'riser' },
+  'plot.style_stepline_diamond': { stepped: 'riser' },
   'plot.style_histogram': { style: 'histogram' },
   'plot.style_columns': { style: 'histogram' },
   'plot.style_circles': { style: 'dots' },
@@ -2063,6 +2063,14 @@ class Compiler {
         const { fns } = this.bind(name, ['symbol'], e, scope);
         const symbol = fns[0] ?? fail(`Missing argument 'symbol' for ${name}()`, e.pos);
         return (f) => HEIKIN_ASHI + toText(symbol(f));
+      }
+      case 'ticker.standard': {
+        const { fns } = this.bind(name, ['symbol'], e, scope);
+        const symbol = fns[0];
+        return (f) => {
+          const text = symbol ? toText(symbol(f)) : '';
+          return text.startsWith(HEIKIN_ASHI) ? text.slice(HEIKIN_ASHI.length) : text;
+        };
       }
       case 'plot':
         return this.plot(e, scope);

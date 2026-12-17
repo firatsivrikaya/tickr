@@ -114,6 +114,7 @@ export class WorkerRunner {
       params,
       ...(texts ? { texts } : {}),
       intervalMs: ctx.intervalMs,
+      symbol: ctx.symbol ?? '',
       zone: ctx.zone ?? 'utc',
       regularHours: ctx.regularHours ?? false,
       ...(upstream ? { fed: upstream.feeds.map((f) => f !== undefined) } : {}),

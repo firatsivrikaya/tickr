@@ -230,6 +230,7 @@ export function mcpTools(sources: McpSources): McpTool[] {
     for (let round = 0; ; round++) {
       const runner = new StudyRunner(def, params, {
         intervalMs: intervalMs(interval),
+        symbol,
         sessionOf: marketDay(symbol),
         zone: marketZone(symbol),
         regularHours,

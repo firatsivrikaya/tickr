@@ -37,7 +37,8 @@ export interface SeriesStyle {
   style?: 'line' | 'histogram' | 'dots' | 'area' | 'candles';
   open?: number;
   base?: number;
-  stepped?: boolean;
+  // 'gap' breaks the line where the value changes, as pivot levels do; 'riser' joins it in the middle of the bar, as Pine's step lines do.
+  stepped?: 'gap' | 'riser';
   offset?: number;
   hidden?: boolean;
   width?: number;
@@ -216,6 +217,8 @@ export interface ScriptDrawings {
 
 export interface ComputeContext {
   intervalMs: number;
+  // The chart's symbol, for what a script asks about it (syminfo).
+  symbol?: string;
   sessionOf: (time: number) => number;
   lastBar?: { index: number; time: number };
   derivatives?: (kind: DerivativeKind) => readonly DerivativePoint[] | null;
@@ -1795,7 +1798,7 @@ const LEVELS: IndicatorDef[] = [
     ],
     label: (p) => `Pivots ${PIVOT_TYPES[p.type] ?? ''}`,
     series: (p) =>
-      PIVOT_LEVELS.map((label, k) => ({ label, color: '#fb8c00', stepped: true, hidden: k >= (PIVOT_DEPTH[p.type] ?? 11) })),
+      PIVOT_LEVELS.map((label, k) => ({ label, color: '#fb8c00', stepped: 'gap', hidden: k >= (PIVOT_DEPTH[p.type] ?? 11) })),
     autoscale: false,
     create: (p, ctx) => {
       const pivots = new K.PeriodPivots(pivotPeriod(ctx, p.timeframe), p.type);

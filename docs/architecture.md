@@ -385,6 +385,7 @@ appends the bars it completed, and the forming one is previewed without changing
 | VIX | `fred.ts`, `server/cboe.ts` | Cboe's daily history file | Daily, the same path (`cboe:VIX`) |
 | Gold and silver before the perp | `fred.ts`, `server/ounce.ts` | Alpaca's daily GLD and SLV bars, divided by the metal behind a share | Daily, the same path (`ounce:GOLD`) |
 | DXY, USD/KRW | `fred.ts`, `server/ecb.ts` | ECB reference rates (DXY by ICE's formula) | Daily, the same path (`ecb:DXY`) |
+| Commitments of Traders (`COT2:088691_F_MMP_L`) | `fred.ts`, `cot.ts`, `server/cot.ts` | The CFTC's public reporting service, one column of one contract a request; columns found by their titles, read once a report | Weekly, dated the Friday it's published, the same path (`cot:COT2_088691_F_MMP_L`) |
 | Formulas (`BTCUSDT/ETHUSDT`, `GOLD*2-SILVER`) | `spread.ts`, `spreadFormula.ts` | Other symbols through the composite feed | Combined from the legs' live bars |
 
 **Resampling** (`resample.ts`). A `FeedProfile` gives each provider's native intervals, calendar, time zone and page
@@ -502,7 +503,7 @@ An overlay script declared with `scale = scale.left` or `scale.none` is fitted t
 (`src/scripts.ts`) appends the sources of the libraries a script imports to that script's source. The bundled
 source is what the worker runs and what alerts send to the server. tickr never fetches a library.
 
-**Bundled scripts.** 55 open-licensed community scripts ship in `pine/bundled/`. Each keeps its author's credit and
+**Bundled scripts.** 59 open-licensed community scripts ship in `pine/bundled/`, and one library, TradingView's LibraryCOT, which `bundled.ts` carries after each COT script that imports it. Each keeps its author's credit and
 licence, under a header with its TradingView link and the date of the version copied. `npm run check-scripts` reads each
 link (during development only) and reports the ones whose authors have published a newer version; with `--update` it
 writes the new source byte for byte under the header, for the usual checks and a look on a chart. Scripts run as

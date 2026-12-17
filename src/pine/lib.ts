@@ -1,3 +1,5 @@
+import { cftcCode } from '../data/indices.ts';
+import { resolvePineSymbol } from '../data/pineSymbol.ts';
 import { Sum } from '../indicators/kernels.ts';
 import { fn, site, type Builtin, type BuiltinValue } from './builtins.ts';
 import { PineArray, PineMap, PineRuntimeError, room, type Runtime } from './runtime.ts';
@@ -794,6 +796,7 @@ export const VALUES: Record<string, BuiltinValue> = {
   'syminfo.session': constant('regular'),
   'syminfo.type': constant(''),
   'syminfo.root': constant(''),
+  'syminfo.cftc_code': series((rt) => cftcCode((rt.symbol ? resolvePineSymbol(rt.symbol) : rt.ctx.symbol) ?? '') ?? NA),
   'syminfo.volumetype': constant('base'),
   'timeframe.period': series((rt) => timeframePeriod(rt.ctx.intervalMs)),
   'timeframe.main_period': series((rt) => timeframePeriod(rt.ctx.intervalMs)),

@@ -103,8 +103,9 @@ describe('incremental updates match a full recompute', () => {
   }
 
   it('produces values for every indicator, given the other series it asks for', () => {
+    // A futures market, which has the CFTC's reports the COT scripts read.
     for (const def of ALL.filter((d) => !d.profile)) {
-      const r = new StudyRunner(def, defaultParams(def), { ...ctx, intrabars: () => candles });
+      const r = new StudyRunner(def, defaultParams(def), { ...ctx, symbol: 'INDEX:SPX', intrabars: () => candles });
       r.reset(candles);
       const defined = r.series.some((s) => s.values.some(Number.isFinite)) || r.markers.length > 0 || drew(r);
       expect(defined, def.id).toBe(true);

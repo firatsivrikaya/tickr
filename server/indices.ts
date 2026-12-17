@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { IndexStatus, WireIndexCandle } from '../shared/indices.ts';
 import type { WireBar, WireQuote } from '../shared/stocks.ts';
 import { isPerpIndex, PERP_PROFILE, type HyperliquidStream } from '../src/data/hyperliquid.ts';
+import { cotSeries } from './cot.ts';
 import { INDICES, indexEtf, indexFred, indexHours } from '../src/data/indices.ts';
 import { sessionDay, usStocksTrade } from '../src/data/marketSessions.ts';
 import { tickerOf } from '../src/data/symbols.ts';
@@ -279,7 +280,7 @@ export function createIndexApi(fetchFn?: typeof fetch, rates = new FredRates(fet
       }
       if (route === 'rates') {
         const series = url.searchParams.get('series') ?? '';
-        if (!FRED_SERIES.has(series)) {
+        if (!FRED_SERIES.has(series) && !(series.startsWith('cot:') && cotSeries(series.slice(4)))) {
           throw new HttpError(404, 'Unknown series');
         }
         const end = url.searchParams.has('end') ? Number(url.searchParams.get('end')) : Infinity;

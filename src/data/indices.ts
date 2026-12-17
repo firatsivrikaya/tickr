@@ -1,3 +1,4 @@
+import { cotCode } from './cot.ts';
 import { INDEX_EXCHANGE, parseSymbol, symbolId, type SymbolInfo } from './symbols.ts';
 import type { ExchangeZone } from './types.ts';
 import { spreadOf } from './spreadFormula.ts';
@@ -13,6 +14,8 @@ export interface IndexInfo {
   perp?: string;
   etf?: { symbol: string; scale: number };
   fred?: string;
+  // The CFTC's code for the futures contract this market follows, for its Commitments of Traders reports.
+  cftc?: string;
   monthly?: boolean;
 }
 
@@ -43,8 +46,8 @@ const economy = (ticker: string, name: string, fred: string, keywords: string[],
 });
 
 export const INDICES: readonly IndexInfo[] = [
-  { ...perp('index', 'NDX', 'Nasdaq 100', 'xyz:XYZ100', undefined, 'US100'), fred: 'NASDAQ100' },
-  { ...perp('index', 'SPX', 'S&P 500', 'xyz:SP500', ['spx500'], 'US500'), fred: 'SP500' },
+  { ...perp('index', 'NDX', 'Nasdaq 100', 'xyz:XYZ100', undefined, 'US100'), fred: 'NASDAQ100', cftc: '209742' },
+  { ...perp('index', 'SPX', 'S&P 500', 'xyz:SP500', ['spx500'], 'US500'), fred: 'SP500', cftc: '13874A' },
   {
     ticker: 'XU100',
     alias: 'BIST100',
@@ -69,30 +72,31 @@ export const INDICES: readonly IndexInfo[] = [
     fred: 'bistfund:ZPX30',
     keywords: ['bist', 'bist30', 'borsa', 'istanbul', 'turkey', 'turkiye', 'ziraat', 'etf', 'fon'],
   },
-  { ticker: 'DJI', alias: 'US30', name: 'Dow Jones Industrial Average', kind: 'index', etf: { symbol: 'ARCA:DIA', scale: 100 } },
-  { ticker: 'RUT', alias: 'US2000', name: 'Russell 2000', kind: 'index', etf: { symbol: 'ARCA:IWM', scale: 10 } },
-  { ...perp('index', 'N225', 'Nikkei 225', 'xyz:JP225', undefined, 'JP225'), fred: 'NIKKEI225' },
+  { ticker: 'DJI', alias: 'US30', name: 'Dow Jones Industrial Average', kind: 'index', etf: { symbol: 'ARCA:DIA', scale: 100 }, cftc: '124603' },
+  { ticker: 'RUT', alias: 'US2000', name: 'Russell 2000', kind: 'index', etf: { symbol: 'ARCA:IWM', scale: 10 }, cftc: '239742' },
+  { ...perp('index', 'N225', 'Nikkei 225', 'xyz:JP225', undefined, 'JP225'), fred: 'NIKKEI225', cftc: '240741' },
   perp('index', 'KS200', 'KOSPI 200', 'xyz:KR200', ['kospi', 'korea'], 'KR200'),
-  { ticker: 'VIX', alias: 'VIX', name: 'Cboe Volatility Index', kind: 'index', fred: 'cboe:VIX', keywords: ['volatility', 'fear'] },
+  { ticker: 'VIX', alias: 'VIX', name: 'Cboe Volatility Index', kind: 'index', fred: 'cboe:VIX', cftc: '1170E1', keywords: ['volatility', 'fear'] },
   {
     ticker: 'DXY',
     alias: 'DXY',
     name: 'US Dollar Index',
     kind: 'forex',
     fred: 'ecb:DXY',
+    cftc: '098662',
     keywords: ['dollar', 'dolar', 'usdx'],
   },
   { ...perp('commodity', 'BRENT', 'Brent crude oil', 'xyz:BRENTOIL', ['ukoil', 'oil', 'petrol', 'crude']), fred: 'DCOILBRENTEU' },
-  { ...perp('commodity', 'WTI', 'WTI crude oil', 'xyz:CL', ['usoil', 'oil', 'petrol', 'crude']), fred: 'DCOILWTICO' },
-  { ...perp('commodity', 'HEATOIL', 'Heating oil', 'xyz:HO', ['diesel', 'ulsd']), fred: 'DHOILNYH' },
-  { ...perp('commodity', 'NATGAS', 'Natural gas', 'xyz:NATGAS', ['gas', 'ngas']), fred: 'DHHNGSP' },
-  { ...perp('commodity', 'GOLD', 'Gold', 'xyz:GOLD', ['xauusd', 'xau', 'altin']), fred: 'ounce:GOLD' },
-  { ...perp('commodity', 'SILVER', 'Silver', 'xyz:SILVER', ['xagusd', 'xag', 'gumus']), fred: 'ounce:SILVER' },
-  perp('commodity', 'PLATINUM', 'Platinum', 'xyz:PLATINUM', ['xptusd', 'xpt', 'platin']),
-  perp('commodity', 'PALLADIUM', 'Palladium', 'xyz:PALLADIUM', ['xpdusd', 'xpd']),
-  perp('commodity', 'COPPER', 'Copper', 'xyz:COPPER', ['bakir']),
-  { ...perp('forex', 'EURUSD', 'Euro / US dollar', 'xyz:EUR', ['eur', 'euro', 'fx', 'forex']), fred: 'DEXUSEU' },
-  { ...perp('forex', 'GBPUSD', 'British pound / US dollar', 'xyz:GBP', ['gbp', 'cable', 'sterling', 'fx', 'forex']), fred: 'DEXUSUK' },
+  { ...perp('commodity', 'WTI', 'WTI crude oil', 'xyz:CL', ['usoil', 'oil', 'petrol', 'crude']), fred: 'DCOILWTICO', cftc: '067651' },
+  { ...perp('commodity', 'HEATOIL', 'Heating oil', 'xyz:HO', ['diesel', 'ulsd']), fred: 'DHOILNYH', cftc: '022651' },
+  { ...perp('commodity', 'NATGAS', 'Natural gas', 'xyz:NATGAS', ['gas', 'ngas']), fred: 'DHHNGSP', cftc: '023651' },
+  { ...perp('commodity', 'GOLD', 'Gold', 'xyz:GOLD', ['xauusd', 'xau', 'altin']), fred: 'ounce:GOLD', cftc: '088691' },
+  { ...perp('commodity', 'SILVER', 'Silver', 'xyz:SILVER', ['xagusd', 'xag', 'gumus']), fred: 'ounce:SILVER', cftc: '084691' },
+  { ...perp('commodity', 'PLATINUM', 'Platinum', 'xyz:PLATINUM', ['xptusd', 'xpt', 'platin']), cftc: '076651' },
+  { ...perp('commodity', 'PALLADIUM', 'Palladium', 'xyz:PALLADIUM', ['xpdusd', 'xpd']), cftc: '075651' },
+  { ...perp('commodity', 'COPPER', 'Copper', 'xyz:COPPER', ['bakir']), cftc: '085692' },
+  { ...perp('forex', 'EURUSD', 'Euro / US dollar', 'xyz:EUR', ['eur', 'euro', 'fx', 'forex']), fred: 'DEXUSEU', cftc: '099741' },
+  { ...perp('forex', 'GBPUSD', 'British pound / US dollar', 'xyz:GBP', ['gbp', 'cable', 'sterling', 'fx', 'forex']), fred: 'DEXUSUK', cftc: '096742' },
   { ...perp('forex', 'USDJPY', 'US dollar / Japanese yen', 'xyz:JPY', ['jpy', 'yen', 'fx', 'forex']), fred: 'DEXJPUS' },
   {
     ticker: 'USDKRW',
@@ -128,7 +132,12 @@ export function indexInfo(id: string) {
 
 export const indexEtf = (id: string) => indexInfo(id)?.etf ?? null;
 
-export const indexFred = (id: string) => indexInfo(id)?.fred ?? null;
+export const indexFred = (id: string) => {
+  const { ticker, market } = parseSymbol(id);
+  return indexInfo(id)?.fred ?? (market === 'index' && cotCode(ticker) ? `cot:${ticker}` : null);
+};
+
+export const cftcCode = (id: string) => indexInfo(id)?.cftc ?? cotCode(parseSymbol(id).ticker);
 
 export const indexPerp = (id: string) => indexInfo(id)?.perp ?? null;
 
@@ -159,12 +168,12 @@ export const indexHours = (id: string): MarketHours | undefined => {
   return info?.perp ? MARKET_HOURS[info.ticker] : undefined;
 };
 
-const DAILY_SOURCES: Record<string, string> = { bist: 'Borsa Istanbul', bistfund: 'Borsa Istanbul', cboe: 'Cboe', ecb: 'ECB rates', ounce: 'ETF ounce price' };
+const DAILY_SOURCES: Record<string, string> = { bist: 'Borsa Istanbul', bistfund: 'Borsa Istanbul', cboe: 'Cboe', cot: 'CFTC', ecb: 'ECB rates', ounce: 'ETF ounce price' };
 const dailySource = (i: IndexInfo) => DAILY_SOURCES[i.fred?.split(':')[0] ?? ''] ?? 'FRED';
 
 export const indexSource = (id: string) => {
-  const info = indexInfo(id);
-  return info ? dailySource(info) : 'Daily';
+  const series = indexFred(id);
+  return series ? (DAILY_SOURCES[series.split(':')[0]] ?? 'FRED') : 'Daily';
 };
 
 export const indexNote = (i: IndexInfo) =>

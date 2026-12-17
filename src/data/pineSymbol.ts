@@ -1,3 +1,4 @@
+import { cotCode, cotTicker } from './cot.ts';
 import { INDICES } from './indices.ts';
 import { parseFormula, spreadId, type Node, type Spread } from './spreadFormula.ts';
 import { CRYPTO_EXCHANGE, INDEX_EXCHANGE, symbolId } from './symbols.ts';
@@ -72,6 +73,10 @@ function resolveLeg(name: string): Leg | null {
   const at = text.indexOf(':');
   const prefix = at < 0 ? '' : text.slice(0, at);
   const ticker = text.slice(at + 1);
+  if (/^COT[23]?$/.test(prefix)) {
+    const cot = cotTicker(text);
+    return cotCode(cot) ? { id: symbolId(INDEX_EXCHANGE, cot) } : null;
+  }
   if (prefix === 'ECONOMICS' && Object.hasOwn(ECONOMICS, ticker)) {
     const [index, unit] = ECONOMICS[ticker];
     return { id: symbolId(INDEX_EXCHANGE, index), unit };

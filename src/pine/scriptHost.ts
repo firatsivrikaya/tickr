@@ -15,6 +15,7 @@ export type HostRequest =
       params: Record<string, number>;
       texts?: Record<string, string>;
       intervalMs: number;
+      symbol: string;
       zone: ExchangeZone;
       regularHours: boolean;
       // Which source inputs read another indicator's line.
@@ -90,6 +91,7 @@ export class ScriptHost {
       const intrabars = new Map<string, Candle[]>();
       const ctx = {
         intervalMs: msg.intervalMs,
+        symbol: msg.symbol,
         sessionOf: msg.zone === 'new-york' ? newYorkDay : utcDay,
         zone: msg.zone,
         regularHours: msg.regularHours,

@@ -1,4 +1,10 @@
 import type { IndicatorGroup } from '../indicators/registry.ts';
+import { bundleLibraries } from './link.ts';
+import libraryCot from './bundled/library-cot.pine?raw';
+import cotLegacy from './bundled/cot-legacy.pine?raw';
+import cotDisaggregated from './bundled/cot-disaggregated.pine?raw';
+import cotFinancial from './bundled/cot-financial.pine?raw';
+import cotTotal from './bundled/cot-total.pine?raw';
 import alphatrend from './bundled/alphatrend.pine?raw';
 import buyersSellersProfile from './bundled/buyers-sellers-profile.pine?raw';
 import chandelier from './bundled/chandelier.pine?raw';
@@ -66,6 +72,9 @@ export interface BundledScript {
   group: IndicatorGroup;
   source: string;
 }
+
+// The COT scripts read the CFTC's reports through TradingView's library, carried with each so it compiles anywhere.
+const withCot = (source: string) => bundleLibraries(source, [libraryCot]);
 
 export const BUNDLED_SCRIPTS: BundledScript[] = [
   {
@@ -543,5 +552,41 @@ export const BUNDLED_SCRIPTS: BundledScript[] = [
     about: 'Donchian breakouts in, the shorter channel or a 2× ATR stop out, as the Turtle traders did.',
     group: 'Strategies',
     source: turtleStrategy,
+  },
+  {
+    id: 'cot-legacy',
+    name: 'Commitment of Traders: Legacy Metrics',
+    legend: 'COT Legacy',
+    author: 'TradingView',
+    about: 'The CFTC’s weekly report on futures positions: commercials, large speculators and small traders.',
+    group: 'Derivatives',
+    source: withCot(cotLegacy),
+  },
+  {
+    id: 'cot-disaggregated',
+    name: 'Commitment of Traders: Disaggregated Metrics',
+    legend: 'COT Disagg',
+    author: 'TradingView',
+    about: 'Commodity futures positions of producers, swap dealers, managed money and other large traders.',
+    group: 'Derivatives',
+    source: withCot(cotDisaggregated),
+  },
+  {
+    id: 'cot-financial',
+    name: 'Commitment of Traders: Financial Metrics',
+    legend: 'COT Fin',
+    author: 'TradingView',
+    about: 'Index, currency and rate futures positions of dealers, asset managers, leveraged funds and others.',
+    group: 'Derivatives',
+    source: withCot(cotFinancial),
+  },
+  {
+    id: 'cot-total',
+    name: 'Commitment of Traders: Total',
+    legend: 'COT Total',
+    author: 'TradingView',
+    about: 'A futures market’s open interest, or the positions and traders of all reporting groups together.',
+    group: 'Derivatives',
+    source: withCot(cotTotal),
   },
 ];

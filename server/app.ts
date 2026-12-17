@@ -22,6 +22,7 @@ import { parseSymbol } from '../src/data/symbols.ts';
 import { BistDaily } from './bist.ts';
 import { BistBulletin } from './bistBulletin.ts';
 import { CboeDaily } from './cboe.ts';
+import { CotDaily } from './cot.ts';
 import { EcbRates } from './ecb.ts';
 import { OunceDaily } from './ounce.ts';
 import { join } from 'node:path';
@@ -74,6 +75,7 @@ export function createApp(options: AppOptions) {
       bist: new BistDaily(options.dataDir),
       bistfund: new BistBulletin(options.dataDir),
       cboe: new CboeDaily(),
+      cot: new CotDaily(),
       ecb: new EcbRates(),
       ounce: new OunceDaily((ticker) => stocks.client?.bars(ticker, '1d', undefined, 10_000, false, undefined, false) ?? null),
     },

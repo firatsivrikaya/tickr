@@ -57,6 +57,8 @@ describe('series semantics', () => {
     expect(one('x = if close > 3\n    1\nelse if close > 1\n    2\nelse\n    3\nplot(x)')).toEqual([3, 2, 2, 1, 1, 1, 2, 2, 3, 2]);
     expect(one('y = switch\n    close >= 5 => 50\n    close >= 3 => 30\n    => 0\nplot(y)').slice(0, 5)).toEqual([0, 0, 30, 30, 50]);
     expect(one('m = switch bar_index % 2\n    0 => "even"\n    => "odd"\nplot(m == "even" ? 1 : 0)').slice(0, 3)).toEqual([1, 0, 1]);
+    expect(one('n = 0\nv = switch close > 1\n    true => close\n    => n := 7, -1\nplot(v + n)').slice(0, 2)).toEqual([6, 2]);
+    expect(one('v = switch\n    close < 9 => 1\n    => runtime.error(\n        "never"\n    ), na\nplot(v)')[0]).toBe(1);
     expect(one('s = 0\nfor i = 0 to 10\n    if i % 2 == 0\n        continue\n    if i > 7\n        break\n    s += i\nplot(s)')[0]).toBe(16);
     expect(one('s = 0\nfor i = 6 to 0 by 2\n    s := s * 10 + i\nplot(s)')[0]).toBe(6420);
     expect(one('n = 0\nk = 1\nwhile k < 100\n    k *= 3\n    n += 1\nplot(n)')[0]).toBe(5);
@@ -964,5 +966,21 @@ describe('licence detection', () => {
   it('is reported on the compiled script', () => {
     const r = compile('// This work is licensed under the MIT License\n//@version=5\nindicator("x")\nplot(close)');
     expect(r.ok && r.script.licence).toBe('MIT');
+  });
+});
+
+describe('the chart symbol', () => {
+  const cftc = (source: string, symbol?: string) =>
+    run(script(`${V6}${source}`).def('t'), bars, undefined, { ...ctx, ...(symbol && { symbol }) }).series[0].values[0];
+
+  it("gives a futures market's CFTC code, and na where there is none", () => {
+    const code = 'plot(syminfo.cftc_code == "13874A" ? 1 : na(syminfo.cftc_code) ? 0 : -1)';
+    expect(cftc(code, 'INDEX:SPX')).toBe(1);
+    expect(cftc(code, 'NASDAQ:AAPL')).toBe(0);
+    expect(cftc(code)).toBe(0);
+  });
+
+  it('gives a symbol without the chart type it was asked in', () => {
+    expect(cftc('plot(ticker.standard(ticker.heikinashi("NASDAQ:AAPL")) == "NASDAQ:AAPL" ? 1 : 0)')).toBe(1);
   });
 });

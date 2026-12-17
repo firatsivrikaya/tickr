@@ -10,6 +10,8 @@ import { fixtureCandles } from '../indicators/fixtures/candles';
 // 15 minutes apart.
 const INTRADAY = new Set(['ictkillzones']);
 const QUARTER = 15 * 60_000;
+// The CFTC's reports exist only for futures markets, so those scripts run on a chart that has one.
+const chart = (id: string) => (id.startsWith('cot-') ? { ...ctx, symbol: 'INDEX:SPX' } : ctx);
 
 describe.each(BUNDLED_SCRIPTS)('bundled script $id', ({ id, source }) => {
   it('credits its author and links the original', () => {
@@ -27,7 +29,7 @@ describe.each(BUNDLED_SCRIPTS)('bundled script $id', ({ id, source }) => {
       const intraday = INTRADAY.has(id);
       const loaded = fixtureCandles(fx);
       const candles = intraday ? loaded.map((c, i) => ({ ...c, time: loaded[0].time + i * QUARTER })) : loaded;
-      const given = { ...ctx, intrabars: () => candles };
+      const given = { ...chart(id), intrabars: () => candles };
       const study = result.script.def(`script:${id}`).create({}, intraday ? { ...given, intervalMs: QUARTER } : given) as PineStudy;
       let finite = 0;
       for (const c of candles.slice(0, -1)) {
@@ -56,7 +58,7 @@ describe.each(BUNDLED_SCRIPTS)('bundled script $id', ({ id, source }) => {
     const loaded = fixtureCandles(btc);
     const candles = intraday ? loaded.map((c, i) => ({ ...c, time: loaded[0].time + i * QUARTER })) : loaded;
     for (const n of [2, 10, 30, 100]) {
-      const study = result.script.def(`script:${id}`).create({}, intraday ? { ...ctx, intervalMs: QUARTER } : ctx) as PineStudy;
+      const study = result.script.def(`script:${id}`).create({}, intraday ? { ...ctx, intervalMs: QUARTER } : chart(id)) as PineStudy;
       for (const c of candles.slice(0, n - 1)) {
         study.step(c, true);
       }

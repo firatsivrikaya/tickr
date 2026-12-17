@@ -278,6 +278,7 @@ class Stream {
     }
     const ctx = {
       intervalMs: intervalMs(interval),
+      symbol: this.symbol,
       sessionOf: marketDay(this.symbol),
       zone: marketZone(this.symbol),
       regularHours: this.regularHours,

@@ -493,24 +493,36 @@ class Parser {
     return { kind: 'switch', pos, subject, cases, fallback };
   }
 
+  // `=> runtime.error("…"), na`: statements after commas run in order, and the last one gives the case its value.
   private caseBody(): Block {
     if (this.t.kind === 'newline') {
       return this.block();
     }
+    const first = this.caseStatement();
+    if (this.is(',')) {
+      this.next();
+      return [first, ...this.caseBody()];
+    }
+    const value = first.kind === 'expr' ? first.expr : first.kind === 'assign' ? first.value : null;
+    if (!value || !this.isBlockExpr(value)) {
+      this.endOfStatement();
+    }
+    return [first];
+  }
+
+  private caseStatement(): Stmt {
     const pos = this.t.pos;
     const t = this.t;
     if (t.kind === 'ident' && this.peek(1).kind === 'op' && ASSIGN_OPS.has(this.peek(1).text)) {
       const name = this.next().text;
       const op = this.next().text as AssignOp;
-      return [{ kind: 'assign', pos, name, op, value: this.valueOrBlock() }];
+      return { kind: 'assign', pos, name, op, value: this.expressionOrBlock() };
     }
     if (t.kind === 'kw' && (t.text === 'break' || t.text === 'continue')) {
       this.next();
-      this.endOfStatement();
-      return [{ kind: t.text, pos }];
+      return { kind: t.text, pos };
     }
-    const expr = this.valueOrBlock();
-    return [{ kind: 'expr', pos, expr }];
+    return { kind: 'expr', pos, expr: this.expressionOrBlock() };
   }
 
   expression(): Expr {

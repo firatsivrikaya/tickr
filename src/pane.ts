@@ -396,6 +396,7 @@ export class Pane {
   context(): ComputeContext {
     return {
       intervalMs: isTicks(this.settings.interval) ? this.barMs : intervalMs(this.settings.interval),
+      symbol: this.settings.symbol,
       sessionOf: marketDay(this.settings.symbol),
       calendar: marketZone(this.settings.symbol) === 'new-york' ? NEW_YORK_CALENDAR : UTC_CALENDAR,
       zone: marketZone(this.settings.symbol),

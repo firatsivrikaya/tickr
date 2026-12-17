@@ -177,7 +177,13 @@ function drawLine(v: StudyView, s: RunnerSeries, scale: PriceScale, override: st
       ctx.moveTo(x, y);
       continue;
     }
-    if (pen && !(s.stepped && v !== s.values[i - 1])) {
+    const prev = s.values[i - 1];
+    if (pen && s.stepped === 'riser' && v !== prev) {
+      const mid = x - time.barSpacing / 2;
+      ctx.lineTo(mid, scale.y(prev));
+      ctx.lineTo(mid, y);
+      ctx.lineTo(x, y);
+    } else if (pen && !(s.stepped === 'gap' && v !== prev)) {
       ctx.lineTo(x, y);
     } else {
       ctx.moveTo(x, y);

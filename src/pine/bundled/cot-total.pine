@@ -1,0 +1,156 @@
+// Commitment of Traders: Total by TradingView, published as an open-source script on TradingView:
+// https://www.tradingview.com/script/CQBbeOHQ-Commitment-of-Traders-Total/ (version of 2026-03-26).
+// Bundled with tickr unchanged, with credit to the author; it runs on tickr's own Pine-compatible engine.
+// This Pine Script® code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+// © TradingView
+
+//@version=6
+indicator("Commitment of Traders: Total", "COT Total", format = format.volume)
+
+// Commitment of Traders: Total
+// v6, 2026.03.26
+
+// This code's style is based on the recommendations from the Pine Script User Manual's Style guide:
+//    https://www.tradingview.com/pine-script-docs/writing/style-guide/
+
+
+
+import TradingView/LibraryCOT/6 as cot
+
+
+
+//#region ———————————————————— Constants and inputs
+
+
+// Metric information types
+string IO01 = "Futures"
+string IO02 = "Options"
+string IO03 = "Futures + Options"
+
+// Directions
+string ST01 = "Long"
+string ST02 = "Short"
+string ST03 = "Long + Short"
+string ST04 = "Long - Short"
+string ST05 = "Long %"
+
+// CFTC code selection
+string US01 = "Symbol"
+string US02 = "Custom CFTC code"
+
+// Tooltips
+string TT_OPTIONS = "Determines whether the data includes information for futures, options, or both."
+string TT_DISPLAY = (
+	"Determines the type of information that the indicator displays on the chart:\n "
+    + "• 'Long' shows the total of long positions.\n "
+	+ "• 'Short' shows the total of short positions.\n "
+	+ "• 'Long + Short' shows the sum of long and short positions.\n "
+	+ "• 'Long - Short' shows the difference between long and short positions.\n "
+	+ "• 'Long %' shows the percentage of long positions relative to the sum of long and short positions."
+)
+string TT_SYMBOL = (
+  	"If the selected 'CFTC source' option is 'Symbol', this field specifies the futures instrument for which to "
+  	+ "request COT data. If not empty, the indicator retrieves data using the CFTC code for the instrument referenced "
+  	+ "by the specified symbol. Otherwise, it uses the code for the instrument referenced by the chart's symbol."
+)
+string TT_OVERRIDE = (
+  	"If the selected 'CFTC source' option is 'Custom CFTC code' and this field is not empty, the indicator retrieves "
+  	+ "COT data using the specified CFTC code. If the field is empty, it retrieves data using the CFTC code " 
+  	+ "for the instrument referenced by the chart's symbol."
+)
+
+// Inputs
+string includeOptionsInput = input.string(IO01, "Futures/Options", options = [IO01, IO02, IO03], tooltip = TT_OPTIONS)
+string selectedTypeInput   = input.string(ST01, "Display",         options = [ST01, ST02, ST03, ST04, ST05], tooltip = TT_DISPLAY)
+bool   useSymbolInput      = input.string(US01, "CFTC source",     options = [US01, US02]) == US01
+string userCFTCSymInput    = input.symbol("",   "Symbol",          tooltip = TT_SYMBOL,   active = useSymbolInput)
+string userCFTCCodeInput   = input.string("",   "CFTC code",       tooltip = TT_OVERRIDE, active = not useSymbolInput)
+//#endregion
+
+
+
+//#region ———————————————————— Functions
+
+
+// @function                Requests Legacy CFTC Commitment of Traders (COT) data based on the specified parameters.
+// @param CFTCCode          (string) The CFTC code for the futures instrument. For example, wheat futures (root "ZW")
+//                          have the code `"001602"`.
+// @param metricName        (string) The name of the Legacy metric to request, corresponding to one of the identifiers
+//                          listed in the "LibraryCOT" library (e.g., `"Commercial Positions"`).
+// @param isLong            (bool) If `true`, the function requests data for long positions. Otherwise, it requests
+//                          data for short positions.
+// @returns                 (float) The retrieved COT Legacy metric for futures, options, or futures and options,
+//                          depending on the value of the "Futures/Options" input.
+dataRequest(cftcCode, metricName, isLong) =>
+	string direction = isLong ? "Long" : "Short"
+	float futuresOnly        = cot.requestCommitmentOfTraders("Legacy", cftcCode, false, metricName, direction, "All")
+	float futuresWithOptions = cot.requestCommitmentOfTraders("Legacy", cftcCode, true,  metricName, direction, "All")
+    switch includeOptionsInput
+    	IO01 => futuresOnly
+    	IO02 => futuresWithOptions - futuresOnly
+    	IO03 => futuresWithOptions
+    	=> na
+
+
+// @function 				Retrieves long and short Legacy COT metrics based on the specified CFTC code and metric
+//                          name. The function calculates a final metric based on the selected "Display" option.
+// @param CFTCCode          (string) The CFTC code for the futures instrument. For example, wheat futures (root "ZW")
+//                          have the code `"001602"`.
+// @param metricName        (string) The name of the Legacy metric to request, corresponding to one of the identifiers
+//                          listed in the "LibraryCOT" library (e.g., "Commercial Positions").
+// @returns                 (float) The calculated COT metric based on the "Display" input value:
+//                           - If `"Long"`, returns the total of long positions.
+//                           - If `"Short"`, returns the total of short positions.
+//                           - If `"Long + Short"`, returns the sum of long and short positions.
+//                           - If `"Long - Short"`, returns the difference between long and short positions.
+//                           - If `"Long %"`, returns the percentage of long positions relative to the sum of long and
+//                             short positions.
+metric(cftcCode, metricName) =>
+	float cotLong  = dataRequest(cftcCode, metricName, true)
+	float cotShort = dataRequest(cftcCode, metricName, false)
+	switch selectedTypeInput
+		ST01 => cotLong
+		ST02 => cotShort
+		ST03 => cotLong + cotShort
+		ST04 => cotLong - cotShort
+		ST05 => cotLong / (cotLong + cotShort) * 100
+		=> na
+//#endregion
+
+
+
+//#region ———————————————————— Calculations and display
+
+
+// @variable A string containing the CFTC code for the COT data requests.
+var string cftcCode = switch 
+    useSymbolInput          => cot.getCFTCCode(userCFTCSymInput)
+    userCFTCCodeInput != "" => str.upper(userCFTCCodeInput)
+    => cot.getCFTCCode("")
+	
+// Request COT data for noncommercial, nonreportable, and commercial positions.
+float largeTraders      = metric(cftcCode, "Noncommercial Positions")
+float smallTraders      = metric(cftcCode, "Nonreportable Positions")
+float commercialHedgers = metric(cftcCode, "Commercial Positions")
+
+// Plot the requested data as step lines with diamonds.
+plot(largeTraders,      "Large Traders",      color.red,   style = plot.style_stepline_diamond)
+plot(smallTraders,      "Small Traders",      color.blue,  style = plot.style_stepline_diamond)
+plot(commercialHedgers, "Commercial Hedgers", color.green, style = plot.style_stepline_diamond)
+
+// @variable References a `table` instance that displays symbol and CFTC code information in the bottom-right corner.
+var table symbolDisplay = table.new(position.bottom_right, 1, 1)
+// Populate the `symbolDisplay` table on the first bar.
+if barstate.isfirst
+    color  TEXT_COLOR = color.white
+    color  BG_COLOR   = color.new(color.blue, 50)
+	int    pos        = str.pos(userCFTCSymInput, ":")
+	string ticker     = str.substring(userCFTCSymInput, pos + 1)
+	string symbol     = userCFTCSymInput != "" and useSymbolInput ? ticker : syminfo.ticker
+    string txt = switch 
+    	useSymbolInput or userCFTCCodeInput == "" => str.format(
+				"COT {0} data for {1}\nCFTC code: {2}", includeOptionsInput, symbol, cftcCode
+			)
+    	=> str.format("COT {0} data for CFTC code {1}", includeOptionsInput, cftcCode)
+    table.cell(symbolDisplay, 0, 0, txt, text_halign = text.align_left, text_color = TEXT_COLOR, bgcolor = BG_COLOR)
+//#endregion
