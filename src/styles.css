@@ -2288,6 +2288,70 @@ body.resizing-sidebar {
   text-align: right;
 }
 
+.if-scores {
+  margin: 0;
+  font-size: 13px;
+}
+
+.if-scores > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 0;
+}
+
+.if-scores dt {
+  color: var(--muted);
+}
+
+.if-scores dd {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+}
+
+.if-scores b {
+  min-width: 44px;
+  text-align: right;
+}
+
+.if-tests {
+  margin-top: 4px;
+  font-size: 12px;
+}
+
+.if-tests summary {
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.if-tests p {
+  margin: 6px 0 0;
+  line-height: 1.45;
+}
+
+.if-tests ul {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.if-tests li {
+  display: flex;
+  justify-content: space-between;
+  padding: 2px 0;
+}
+
+.if-scores .up,
+.if-tests .up {
+  color: var(--up);
+}
+
+.if-scores .down,
+.if-tests .down {
+  color: var(--down);
+}
+
 .if-perf {
   display: grid;
   grid-template-columns: repeat(6, 1fr);

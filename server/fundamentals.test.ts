@@ -40,6 +40,11 @@ describe('SEC figures', () => {
     expect(fromGaap(facts).years.map((y) => y.revenue)).toEqual([400]);
   });
 
+  it('lists fiscal years, not the twelve months to each quarter that some quarterly reports add', () => {
+    const rolling = { start: '2025-03-30', end: '2026-03-28', val: 425, filed: '2026-05-01', form: '10-Q' };
+    expect(fromGaap({ NetIncomeLoss: { units: { USD: [...revenue, rolling] } } }).years.map((y) => y.end)).toEqual(['2025-09-27']);
+  });
+
   it('keeps what the filings had said by each filing day, once per change, untouched by a later restatement', () => {
     const restated = [...revenue, { start: '2024-09-29', end: '2025-09-27', val: 410, filed: '2026-11-01', form: '10-K' }];
     const known = fromGaap({ Revenues: { units: { USD: restated } } }).known;

@@ -2,6 +2,7 @@ import type { EarningsRelease, Filing, FundamentalSummary, Fundamentals, Known, 
 import { parseSymbol } from '../src/data/symbols.ts';
 import { HttpError, sendError, sendJson, type Handler } from './http.ts';
 import { PromiseCache } from './cache.ts';
+import { scoresOf } from './scores.ts';
 
 export interface Fact {
   start?: string;
@@ -13,7 +14,7 @@ export interface Fact {
   accn?: string;
 }
 
-type Facts = Record<string, { units?: Record<string, Fact[]> } | undefined>;
+export type Facts = Record<string, { units?: Record<string, Fact[]> } | undefined>;
 
 const DAY = 86_400_000;
 const days = (f: Fact) => (f.start ? (Date.parse(f.end) - Date.parse(f.start)) / DAY : 0);
@@ -48,6 +49,13 @@ export function series(facts: Facts, names: string[], unit = 'USD', filedBy?: st
     }
   }
   return best;
+}
+
+// The days fiscal years ended on. Some companies (Amazon) also give the twelve months to each quarter's end in their
+// quarterly reports, which are as long as a year and aren't one.
+export function yearEnds(facts: Facts, names: string[]): string[] {
+  const years = names.flatMap((name) => Object.values(facts[name]?.units ?? {}).flat()).filter((f) => isYear(f) && !f.form?.startsWith('10-Q'));
+  return [...new Set(years.map((f) => f.end))].sort();
 }
 
 export function trailing(list: Fact[]): number | null {
@@ -93,13 +101,13 @@ export function quarters(list: Fact[]): Map<string, number> {
 
 const latest = (list: Fact[]) => list.at(-1) ?? null;
 
-const REVENUE = [
+export const REVENUE = [
   'RevenueFromContractWithCustomerExcludingAssessedTax',
   'Revenues',
   'SalesRevenueNet',
   'RevenueFromContractWithCustomerIncludingAssessedTax',
 ];
-const NET_INCOME = ['NetIncomeLoss', 'ProfitLoss', 'NetIncomeLossAvailableToCommonStockholdersBasic'];
+export const NET_INCOME = ['NetIncomeLoss', 'ProfitLoss', 'NetIncomeLossAvailableToCommonStockholdersBasic'];
 const EPS = ['EarningsPerShareDiluted', 'EarningsPerShareBasic'];
 const EQUITY = ['StockholdersEquity', 'StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest'];
 
@@ -166,7 +174,7 @@ export function extract(symbol: string, facts: { facts?: { 'us-gaap'?: Facts; de
   });
   const annual = (list: Fact[]) => new Map(list.filter(isYear).map((f) => [f.end, f.val]));
   const [yRevenue, yIncome, yEps] = [annual(revenue), annual(netIncome), annual(eps)];
-  const yearEnds = [...new Set([...yRevenue.keys(), ...yIncome.keys()])].sort().slice(-5);
+  const fiscalYears = yearEnds(gaap, [...REVENUE, ...NET_INCOME]).filter((end) => yRevenue.has(end) || yIncome.has(end)).slice(-5);
 
   return {
     symbol,
@@ -195,8 +203,9 @@ export function extract(symbol: string, facts: { facts?: { 'us-gaap'?: Facts; de
       debt: instant(['LongTermDebt', 'LongTermDebtNoncurrent'])?.val ?? null,
     },
     quarters: quarterEnds.map((end) => period(end, qRevenue, qIncome, qEps)),
-    years: yearEnds.map((end) => period(end, yRevenue, yIncome, yEps)),
+    years: fiscalYears.map((end) => period(end, yRevenue, yIncome, yEps)),
     filings: filingsOf(sub),
+    scores: scoresOf(gaap, Number(sub.sic)),
     known: knownByFiling(gaap, dei, filed),
     earnings: earningsOf(sub, (end) => period(end, qRevenue, qIncome, qEps), [...new Set([...qRevenue.keys(), ...qEps.keys()])]),
   };
@@ -230,6 +239,7 @@ function earningsOf(sub: Submissions, period: (end: string) => Period, ends: str
 export interface Submissions {
   cik: string;
   name?: string;
+  sic?: string;
   sicDescription?: string;
   category?: string;
   fiscalYearEnd?: string;

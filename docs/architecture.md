@@ -566,7 +566,7 @@ development, the same API runs inside Vite as a plugin (`vite.config.ts`), on it
 | `/api/settings` | `settings.ts` | The browser settings every device shares, versioned |
 | `/api/notifiers*` | `notifiers.ts` | Webhook destinations (Telegram, Discord, ntfy, any URL); secrets never reach the browser; editing is local-only |
 | `/api/paper*` | `paper.ts` | The practice account, filled against live prices (`shared/paper.ts`). The Paper trading panel, the chart's order lines and the ladder (`src/ui/ladder.ts`) all place and cancel orders here |
-| `/api/fundamentals` | `fundamentals.ts` | Company figures from SEC EDGAR filings, with what they said as of each filing day for the fundamentals indicators |
+| `/api/fundamentals` | `fundamentals.ts` | Company figures from SEC EDGAR filings, the health scores made from them (`scores.ts`, none for banks, insurers and property companies), and what they said as of each filing day for the fundamentals indicators |
 | `/api/fundamentals/earnings` | `fundamentals.ts` | The last hundred days' earnings releases of up to 100 stocks, for the earnings and dividend calendar (`src/data/stockCalendar.ts`) |
 | `/api/fundamentals/summary` | `fundamentals.ts` | Shares, EPS and dividends of up to 100 stocks, for the watchlist's columns |
 | `/api/funds` | `funds.ts` | A fund's holdings from its latest N-PORT report, and a P/E from every company's last four quarters of EPS (SEC's frames, one request a quarter for all companies), matched by name |

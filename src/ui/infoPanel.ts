@@ -1,4 +1,4 @@
-import type { Fund, Fundamentals, Known, Period } from '../../shared/fundamentals';
+import type { Fund, Fundamentals, Known, Period, Scores } from '../../shared/fundamentals';
 import { formatPrice, pricePrecision } from '../chart/format';
 import { parseSymbol } from '../data/symbols';
 import type { Candle, NewsStory, Ticker } from '../data/types';
@@ -116,6 +116,10 @@ function ago(t: number, now = Date.now()) {
 }
 
 const MARKETS: Record<string, string> = { crypto: 'Crypto', us: 'US stock', index: 'Index & macro', spread: 'Formula' };
+const Z_SAFE = 2.99;
+const Z_DISTRESS = 1.81;
+const M_FLAG = -1.78;
+
 const num = (v: number | null | undefined, fmt: (v: number) => string) => (v === null || v === undefined || !Number.isFinite(v) ? '—' : fmt(v));
 const usd = (v: number | null | undefined) => num(v, formatUsd);
 const pct = (v: number | null | undefined) => num(v, (x) => `${(x * 100).toFixed(1)}%`);
@@ -161,6 +165,8 @@ export class InfoPanel {
   private price: number | undefined;
   private unwatch = () => {};
   private frame = 0;
+  // Kept here, as every live price redraws the panel.
+  private scoresOpen = false;
 
   constructor(root: HTMLElement, opts: InfoPanelOptions) {
     this.opts = opts;
@@ -171,6 +177,12 @@ export class InfoPanel {
     this.top = root.querySelector('.if-top')!;
     this.body = root.querySelector('.if-body')!;
     this.views = root.querySelector('.if-views')!;
+    this.body.addEventListener('click', (e) => {
+      const details = (e.target as HTMLElement).closest('summary')?.parentElement as HTMLDetailsElement | undefined;
+      if (details) {
+        this.scoresOpen = !details.open;
+      }
+    });
     this.views.addEventListener('click', (e) => {
       const view = (e.target as HTMLElement).closest<HTMLElement>('[data-view]')?.dataset.view as View | undefined;
       if (!view || view === this.view) {
@@ -402,6 +414,7 @@ export class InfoPanel {
     return (
       `<div class="if-company"><strong>${escapeHtml(f.name)}</strong><span>${escapeHtml(f.industry)}</span></div>` +
       `<dl class="if-stats">${stats.map(([k, v]) => `<dt>${k}</dt><dd class="num">${v}</dd>`).join('')}</dl>` +
+      this.scores(f.scores, cap) +
       this.quarterChart(f.quarters) +
       this.yearTable(f.years) +
       (f.filings.length
@@ -435,6 +448,53 @@ export class InfoPanel {
       `<p class="if-source">From the fund's <a href="${escapeHtml(f.url)}" target="_blank" rel="noopener">N-PORT report</a> to SEC as of ${asOf}. ` +
       `P/E is its stocks' price over their last four quarters' earnings per share, at the report's prices${moved ? ', moved with the fund since' : ''}; ` +
       'funds and foreign companies filing no US figures are left out.</p>'
+    );
+  }
+
+  private scores(s: Scores | null, cap: number | null) {
+    if (!s) {
+      return '<h4>Financial health</h4><p class="if-note">The health scores aren’t made for banks, insurers and property companies.</p>';
+    }
+    const z = s.z && cap !== null ? s.z.rest + (0.6 * cap) / s.z.liabilities : null;
+    const known = s.f?.filter((t) => t.pass !== null) ?? [];
+    const passed = known.filter((t) => t.pass).length;
+    const share = known.length ? passed / known.length : 0;
+    const rows: [name: string, meaning: string, value: string, verdict: string, tone: string][] = [
+      [
+        'Altman Z-Score',
+        'Risk of bankruptcy within two years. Above 2.99 is safe, below 1.81 is distress. Made for manufacturers, so it can be harsh on others.',
+        num(z, (x) => x.toFixed(1)),
+        z === null ? '' : z > Z_SAFE ? 'Safe' : z < Z_DISTRESS ? 'Distress' : 'In between',
+        z === null ? '' : z > Z_SAFE ? 'up' : z < Z_DISTRESS ? 'down' : '',
+      ],
+      [
+        'Piotroski F-Score',
+        'Nine tests of whether the business got stronger over the last year. 8 or 9 is strong, 2 or less is weak.',
+        known.length ? `${passed} of ${known.length}` : '—',
+        !known.length ? '' : share >= 8 / 9 ? 'Strong' : share <= 2 / 9 ? 'Weak' : 'Average',
+        !known.length ? '' : share >= 8 / 9 ? 'up' : share <= 2 / 9 ? 'down' : '',
+      ],
+      [
+        'Beneish M-Score',
+        'Compares the last two annual reports for patterns seen where earnings were manipulated. Above −1.78 they are there, which fast growth alone can also cause.',
+        num(s.m, (x) => x.toFixed(2)),
+        s.m === null ? '' : s.m > M_FLAG ? 'Worth a look' : 'Nothing unusual',
+        s.m === null ? '' : s.m > M_FLAG ? 'down' : 'up',
+      ],
+    ];
+    const year = s.year ? new Date(s.year).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' }) : '';
+    return (
+      `<h4>Financial health</h4><dl class="if-scores">${rows
+        .map(([name, , value, verdict, tone]) => `<div><dt>${name}</dt><dd><span class="${tone}">${verdict}</span><b class="num">${value}</b></dd></div>`)
+        .join('')}</dl>` +
+      `<details class="if-tests"${this.scoresOpen ? ' open' : ''}><summary>What these mean</summary>` +
+      rows.map(([name, meaning]) => `<p><b>${name}</b> ${meaning}</p>`).join('') +
+      (known.length
+        ? `<p><b>The nine tests</b> for the year to ${year}, against the year before:</p><ul>${s
+            .f!.map((t) => `<li><span>${t.name}</span><span class="${t.pass === null ? '' : t.pass ? 'up' : 'down'}">${t.pass === null ? 'No data' : t.pass ? 'Yes' : 'No'}</span></li>`)
+            .join('')}</ul>`
+        : '') +
+      '</details>'
     );
   }
 
