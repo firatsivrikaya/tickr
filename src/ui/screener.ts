@@ -3,6 +3,7 @@ import type { ScreenerInfo, ScreenerListener, ScreenerMarket, ScreenerRow } from
 import { feedErrorKind, type Candle, type ConnectionState } from '../data/types';
 import { intervalLabel, intervalMs, isInterval, type Interval } from '../data/intervals';
 import { STALE_AFTER_MS } from '../data/stocksScreener';
+import { batches } from '../data/stocks';
 import { showContextMenu, type MenuItem } from './contextMenu';
 import { applyQuery, formatUsd, type ScreenerQuery, type ScreenerSortKey } from './screenerQuery';
 import { escapeHtml } from './html';
@@ -60,7 +61,9 @@ interface Prefs extends ScreenerQuery {
 const RULE_INTERVALS: Interval[] = ['15m', '1h', '4h', '1d', '1w'];
 const RULE_TTL_MS = 120_000;
 const RULE_RETRY_MS = 5000;
-const RULE_CONCURRENCY: Record<Prefs['market'], number> = { crypto: 6, perps: 4, us: 2, list: 4 };
+// Binance answers many requests at once over one connection, and its weight meter turns background ones away before
+// the limit, so a crypto scan isn't held back to a few at a time.
+const RULE_CONCURRENCY: Record<Prefs['market'], number> = { crypto: 64, perps: 32, us: 2, list: 16 };
 const BATCH_CONCURRENCY = 100;
 const RECENT_BARS = 90;
 
@@ -441,7 +444,7 @@ export class Screener {
   private pump() {
     const { market, ruleInterval } = this.prefs;
     const stocks = market === 'us' || (market === 'list' && this.base.every((r) => parseSymbol(r.id).market === 'us'));
-    const limit = stocks && intervalMs(ruleInterval) >= intervalMs('1d') ? BATCH_CONCURRENCY : RULE_CONCURRENCY[market];
+    const limit = stocks && batches(ruleInterval) ? BATCH_CONCURRENCY : RULE_CONCURRENCY[market];
     while (this.inflight < limit && this.queue.length) {
       const id = this.queue.shift()!;
       this.inflight++;

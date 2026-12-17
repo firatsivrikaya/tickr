@@ -39,6 +39,7 @@ async function json<T>(res: Response): Promise<T> {
 
 // Background or batched requests that arrive together go to the server as one.
 const BATCHED = new Set<Interval>(['5m', '1h', '1d', '1w', '1M']);
+export const batches = (interval: Interval) => BATCHED.has(interval);
 const BATCH_WAIT_MS = 30;
 const BATCH_SIZE = 100;
 
