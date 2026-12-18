@@ -72,7 +72,6 @@ describe('monthlyReturns', () => {
 
 describe('riskRatios', () => {
   it('divides the mean excess monthly return by its deviation and by the downside deviation', () => {
-    // Returns 10%, -10%, 10% with a 12% risk-free rate: 1% a month, so the mean excess is 2.333…%.
     const months = [10, -10, 10].map((pct, month) => ({ month, pct }));
     const { sharpe, sortino } = riskRatios(months, 12);
     const excess = 0.1 / 3 - 0.01;
@@ -94,7 +93,6 @@ describe('drawdowns', () => {
 
 describe('distribution', () => {
   it('bins returns on entry value with an edge at zero, the highest in the last bin', () => {
-    // +3%, +1%, -2% on 100, and +1.5 on 50, which is +3% too.
     const bins = distribution([trade(1, 3, 1), trade(1, 1, 1), trade(1, -2, 1), trade(1, 1.5, 1, 50, 1)], 6);
     expect(bins.map((b) => [b.from, b.to, b.count])).toEqual([
       [-2, -1, 1],

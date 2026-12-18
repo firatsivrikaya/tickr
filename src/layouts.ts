@@ -158,7 +158,6 @@ export function planDrop(layout: Layout, target: number, zone: DropZone): DropPl
     if (def.cells.length !== wanted.length) {
       continue;
     }
-    // Past four panes the permutations explode and the grids are uniform, so reading order is the natural fit.
     const orders = wanted.length > 4 ? [readingOrder(wanted)] : permutations(wanted.length);
     for (const order of orders) {
       const cost = order.reduce((sum, item, slot) => sum + mismatch(def.cells[slot], wanted[item]), 0);

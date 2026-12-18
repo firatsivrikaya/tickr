@@ -137,7 +137,6 @@ export class BistDaily {
     };
     if (history.status === 'fulfilled') {
       for (const [t, day] of history.value) {
-        // The official file's close stands once seen; the history's may be rounded differently.
         put(t, this.saved.days[String(t)]?.o !== undefined ? { r: day.r } : day);
       }
     }

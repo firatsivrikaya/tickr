@@ -51,7 +51,6 @@ describe('applyQuery', () => {
     ];
     const pick = (q: Partial<ScreenerQuery>) => applyQuery(us, query({ quote: '', ...q })).map((r) => r.ticker);
     expect(pick({ list: 'active', sort: 'volumeUsd' })).toEqual(['NVDA', 'HODO']);
-    // The $2K penny warrant stays hidden behind the default $1M volume floor.
     expect(pick({ list: 'gainers' })).toEqual(['HODO']);
     expect(pick({ list: 'losers', dir: 1 })).toEqual(['GUTS']);
     expect(pick({ list: '', minVolume: 0 })).toEqual(['TINY', 'HODO', 'NVDA', 'GUTS']);

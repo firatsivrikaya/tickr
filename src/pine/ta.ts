@@ -65,9 +65,6 @@ function replayed(past: number[], end: number, n: number, make: (n: number) => K
   return k;
 }
 
-// A series length can change on any bar, and the answer is still about the last n bars, so a kernel for a new length
-// is brought up to date from what the source has been, and only a closed bar keeps it, since a preview changes nothing.
-// A loop calling this more than once a bar stays on one bar.
 export function rolling(s: Rolling, n: number, x: number, rt: Runtime, make: (n: number) => Kernel) {
   const past = (s.past ??= []);
   const again = s.bar === rt.barIndex;

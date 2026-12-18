@@ -11,7 +11,6 @@ import { money, pct, signed, summary, tone } from './strategySummary';
 export interface ReportFormat {
   price(p: number): string;
   time(t: number): string;
-  // Year * 12 + month (0–11) in the chart's time zone.
   month(t: number): number;
 }
 
@@ -31,7 +30,6 @@ export class StrategyReportDialog {
   private readonly body: HTMLElement;
   private readonly tabs: HTMLElement;
   private tab: Tab = 'overview';
-  // `shown` is the chart's report, or a deep backtest's while one is up.
   private shown: StrategyReport | null = null;
   private onChart: StrategyReport | null = null;
   private deep: { from: string; to: string; note: string } | null = null;
@@ -150,7 +148,6 @@ export class StrategyReportDialog {
     this.running = run;
     this.note('');
     this.progress({ stage: 'bars', done: 0 });
-    // Midday UTC is on the same date in every market's time zone.
     const { dayStart } = source.context.calendar!;
     const midday = (date: string, days = 0) => Date.parse(`${date}T12:00Z`) + days * 86_400_000;
     try {

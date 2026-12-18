@@ -25,7 +25,6 @@ export function listRow(t: Ticker): ScreenerRow {
   };
 }
 
-// The symbols of a watchlist as screener rows, from the prices the watchlist itself follows.
 export function startListScreener(
   subscribe: DataFeed['subscribeTickers'],
   symbols: string[],

@@ -43,7 +43,6 @@ export class JsonFile<T> {
     try {
       return JSON.parse(readFileSync(this.path, 'utf8')) as T;
     } catch (e) {
-      // Moved aside rather than left in place, where the next write would replace it, so it can be recovered by hand.
       const aside = `${this.path}.corrupt-${Date.now()}`;
       try {
         renameSync(this.path, aside);

@@ -101,7 +101,6 @@ plot(session.ispremarket ? 1 : session.ismarket ? 2 : session.ispostmarket ? 3 :
     }).series.map((s) => s.values);
 
   it('marks a US stock’s first and last bars of the day and of regular hours, with extended hours shown', () => {
-    // 04:00 to 19:30 on two days: 11 pre-market bars, 13 regular, 8 after hours.
     const extended = [...day('2026-10-15', '04:00', 32), ...day('2026-10-16', '04:00', 32)];
     const [first, firstRegular, last, lastRegular, part] = runOn(extended, false);
     expect(flagged(first)).toEqual([0, 32]);

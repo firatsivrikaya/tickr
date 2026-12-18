@@ -4,7 +4,6 @@ interface Facts {
   names: Set<string>;
   writes: Set<string>;
   calls: Set<string>;
-  // A request for intrabars gives arrays, which a statement left out could change through another name.
   arrays: boolean;
   opaque: boolean;
 }
@@ -12,9 +11,6 @@ interface Facts {
 const SECURITY = new Set(['security', 'request.security']);
 const LOWER = 'request.security_lower_tf';
 
-// Built-ins that only work with numbers, text and their own call's state. The rest share something between statements:
-// arrays, maps, matrices, objects and drawings can be changed through any name for them, and every math.random() draws
-// from one sequence.
 const isPlain = (name: string) =>
   !name.includes('.') || /^(math|ta|str|color|input|timeframe)\./.test(name) ? !/(^|\.)(random|split)$/.test(name) : false;
 
@@ -68,9 +64,6 @@ function gather(node: unknown, facts: Facts) {
   }
 }
 
-// The top-level statements a script's request.security() calls depend on, themselves included: all a run on another
-// symbol's or timeframe's bars is for. Null when it can't be told, and the whole script has to run. Names are compared
-// without regard to scope, which can only keep a statement that wasn't needed.
 export function securedStatements(script: Script): Set<Stmt> | null {
   const funcs = new Map<string, Block>();
   for (const s of script.body) {
@@ -85,7 +78,6 @@ export function securedStatements(script: Script): Set<Stmt> | null {
     }
     const facts: Facts = { names: new Set(), writes: new Set(), calls: new Set(), arrays: false, opaque: false };
     gather(s, facts);
-    // Sets grow while they're walked, so this follows functions called by functions.
     for (const name of facts.calls) {
       gather(funcs.get(name) ?? [], facts);
     }

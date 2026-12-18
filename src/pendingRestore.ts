@@ -5,7 +5,6 @@ import type { PortfolioAlert } from '../shared/portfolioAlert';
 import type { Portfolio, Trade } from '../shared/trades';
 import { KEYS } from './keys';
 
-// Kept apart from the backup code, which only loads on demand.
 export interface PendingRestore {
   created: number;
   alerts?: Alert[];

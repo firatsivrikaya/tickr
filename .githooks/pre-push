@@ -1,5 +1,4 @@
 #!/bin/sh
-# The checks CI would run, on this machine before anything leaves it. `git push --no-verify` skips them.
 set -e
 echo "pre-push: lint, typecheck, tests, build and startup size"
 npm run --silent lint

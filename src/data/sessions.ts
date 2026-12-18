@@ -48,7 +48,6 @@ export function newYorkTime(date: string, hhmm: string) {
   return local - newYorkOffset(local + 4 * HOUR);
 }
 
-// Stocks trade overnight on Blue Ocean from 8 pm the evening before.
 export function stockSession(day: WireSession): TradingSession {
   const [y, m, d] = day.d.split('-').map(Number);
   const eve = new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);

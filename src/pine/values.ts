@@ -44,8 +44,6 @@ export const rgba = (r: number, g: number, b: number, a = 255) => `#${hex(r)}${h
 
 export const alphaOf = (transp: number) => (Number.isNaN(transp) ? 255 : ((100 - Math.max(0, Math.min(100, transp))) / 100) * 255);
 
-// Scripts set the same few colours thousands of times a bar, so results are cached; a full cache starts over
-// rather than grow.
 const tinted = new Map<string, string>();
 const MAX_TINTED = 4096;
 

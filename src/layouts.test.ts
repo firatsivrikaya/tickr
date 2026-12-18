@@ -11,7 +11,6 @@ describe('layouts', () => {
 
   it('build balanced grids for four charts and up', () => {
     expect(LAYOUTS['4'].template).toBe("'a b' 'c d' / 1fr 1fr");
-    // Three charts over two: six columns, each top chart spanning two and each bottom chart three.
     expect(LAYOUTS['5'].template).toBe("'a a b b c c' 'd d d e e e' / 1fr 1fr 1fr 1fr 1fr 1fr");
     expect(paneCount('9')).toBe(9);
     expect(LAYOUTS['16'].cells.at(-1)).toEqual({ x: 0.75, y: 0.75, w: 0.25, h: 0.25 });
@@ -65,7 +64,6 @@ describe('planClose', () => {
     expect(planClose('2v', 0)).toEqual({ layout: '1', slots: [1] });
     expect(planClose('3', 2)).toEqual({ layout: '2v', slots: [0, 1] });
     expect(planClose('3', 0)).toEqual({ layout: '2h', slots: [1, 2] });
-    // In a 2×2 grid both neighbours of the closed chart fit equally well; the first candidate takes the space.
     expect(planClose('4', 3)).toEqual({ layout: '3r', slots: [0, 1, 2] });
     expect(planClose('4', 0)).toEqual({ layout: '3', slots: [2, 1, 3] });
     expect(planClose('3v', 1)).toEqual({ layout: '2v', slots: [0, 2] });

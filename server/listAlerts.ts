@@ -15,8 +15,6 @@ const MAX_ALERTS = 10_000;
 const MAX_SYMBOLS = 10_000;
 const DAY = 86_400_000;
 const TICK_MS = 60_000;
-// Long timeframes are looked at every half hour rather than once per bar, so a bar that closes off the clock's
-// boundaries (a stock's 4 pm close) is still seen soon after.
 const MAX_STEP = 30 * 60_000;
 // A bar's data takes a moment to settle at its source after it closes.
 const SETTLE_MS = 20_000;
@@ -86,8 +84,6 @@ export function closed(symbol: string, bar: Candle, ms: number, now: number, int
 
 const crosses = (rule: ScreenRule) => rule.op === 'crosses-above' || rule.op === 'crosses-below';
 
-// A symbol's first look only records where it stands, so creating an alert or restarting the server doesn't replay
-// old signals.
 export class ListAlertService {
   private alerts: ListAlert[];
   private readonly file: JsonFile<ListAlert[]>;
@@ -112,7 +108,6 @@ export class ListAlertService {
     this.now = now;
   }
 
-  // A release can remove what a saved alert watches. The rest keep running, and a copy keeps the ones that can't.
   checks(): AlertCheck[] {
     return this.alerts
       .filter((a) => a.active)
@@ -156,7 +151,6 @@ export class ListAlertService {
         this.seen.delete(key);
       }
     }
-    // Paused, edited or newly added to the list: it starts afresh, rather than reporting from before it asked.
     const was = new Map(this.alerts.map((a) => [a.id, a]));
     for (const a of next) {
       const old = was.get(a.id);
@@ -178,7 +172,6 @@ export class ListAlertService {
     return next;
   }
 
-  // A device sends what it changed, so one that hasn't seen another's alert can't erase it.
   change(set: ListAlert[], remove: string[]) {
     const gone = new Set([...remove, ...set.map((a) => a.id)]);
     return this.replace([...this.alerts.filter((a) => !gone.has(a.id)), ...set]);
@@ -188,8 +181,6 @@ export class ListAlertService {
     return Promise.all([this.file.write(this.alerts), this.seenFile.write(Object.fromEntries(this.seen))]);
   }
 
-  // A tick asked for while one runs (an alert just edited) runs once more after it; either way the promise settles
-  // when the alerts are idle again.
   tick(): Promise<void> {
     if (this.run) {
       this.again = true;
@@ -252,7 +243,6 @@ export class ListAlertService {
     }
     const ctx = ruleContext(ms);
     const passes = (bars: Candle[]) => !!evaluateRule(alert.rule, bars, lastOutputs([alert.rule], bars, ctx))?.pass;
-    // Newest first: however many bars closed while the server was off, one alert says so.
     for (let end = candles.length; end >= 3 && candles[end - 1].time > before; end--) {
       const bars = candles.slice(0, end);
       if (passes(bars) && (crosses(alert.rule) || !passes(bars.slice(0, -1)))) {

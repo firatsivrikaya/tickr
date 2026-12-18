@@ -14,7 +14,6 @@ export interface McpTool {
   run(args: Record<string, unknown>, signal: AbortSignal): Promise<unknown> | unknown;
 }
 
-// A mistake the client's model can read and put right, such as an unknown symbol.
 export class ToolError extends Error {}
 
 class RpcError extends Error {

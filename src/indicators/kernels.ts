@@ -235,7 +235,6 @@ class Moments {
     }
   }
 
-  // Re-centre on the latest value and recompute exactly, so rounding error can't accumulate.
   private resync() {
     const n = Math.min(this.count, this.period);
     const start = this.count >= this.period ? this.head : 0;
@@ -426,7 +425,6 @@ export class Lowest extends ExtremeKernel {
   }
 }
 
-// A window of values, as Highest's, but the answer is an offset the script reads back in bars, so gaps count.
 export class BarsSinceExtreme extends ExtremeKernel {
   private readonly barOf: Float64Array;
   private bar = 0;
@@ -611,7 +609,6 @@ export class Cross {
   }
 }
 
-// Pivots only confirm on closed bars, so a forming bar never yields one.
 export class Pivot {
   private readonly win: Window;
   private readonly dir: 1 | -1;
@@ -978,8 +975,6 @@ function pivotLevels(type: number, o: number, h: number, l: number, c: number, o
   }
 }
 
-// Pivot levels for each period from the one before it. The first loaded period is usually cut off, so it can't seed
-// levels.
 export class PeriodPivots {
   private key = NaN;
   private partial = true;

@@ -36,7 +36,6 @@ export function formatPrice(price: number, precision: number) {
   return format.format(price);
 }
 
-// The digits a price step needs, which for 2.5 or 0.25 is one more than its size suggests.
 export function stepPrecision(step: number) {
   for (let digits = 0; digits < 10; digits++) {
     const scaled = step * 10 ** digits;
@@ -115,7 +114,6 @@ export function chooseTimeStep(barSpacing: number, intervalMs: number, minPx = 9
   return STEPS.find((s) => stepMs(s) >= minDuration && stepMs(s) >= intervalMs) ?? STEPS[STEPS.length - 1];
 }
 
-// Runs once per visible bar, so it reads the zone's cached offset and never allocates.
 export function timeBucket(t: number, step: Step, zone: TimeZone) {
   const local = t + zone.offset(t);
   if ('months' in step) {

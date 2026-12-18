@@ -37,9 +37,7 @@ function ticksFor(c: Candle): Candle[] {
   ];
 }
 
-// Futures data for the derivative indicators: a point every 2.5 bars, so some bars get none and some get two.
 const futures = Array.from({ length: 400 }, (_, i) => ({ time: i * 9_000_000, value: Math.sin(i) }));
-// Filings for the fundamental indicators: one every 60 bars, the first a loss, so P/E has bars without a value.
 const filings = Array.from({ length: 12 }, (_, i) => ({
   time: i * 216_000_000,
   revenue: 1000 + 50 * i,
@@ -48,7 +46,6 @@ const filings = Array.from({ length: 12 }, (_, i) => ({
   shares: 100,
   equity: 400 + 10 * i,
 }));
-// Another symbol's bars for the correlation indicator, missing every third hour, so some bars pair with an older one.
 const other = randomCandles(2000, 9).filter((_, i) => i % 3 !== 2);
 const ctx: ComputeContext = {
   intervalMs: 3_600_000,
@@ -72,7 +69,6 @@ describe('incremental updates match a full recompute', () => {
   const candles = randomCandles(700);
 
   for (const def of ALL) {
-    // Community scripts can redraw everything on each tick of the last bar, so fewer bars stream live for them.
     const bundled = BUNDLED.includes(def);
     const start = bundled ? candles.length - 10 : 400;
     it(def.id, { timeout: bundled ? 30_000 : 5_000 }, () => {
@@ -103,7 +99,6 @@ describe('incremental updates match a full recompute', () => {
   }
 
   it('produces values for every indicator, given the other series it asks for', () => {
-    // A futures market, which has the CFTC's reports the COT scripts read.
     for (const def of ALL.filter((d) => !d.profile)) {
       const r = new StudyRunner(def, defaultParams(def), { ...ctx, symbol: 'INDEX:SPX', intrabars: () => candles });
       r.reset(candles);
@@ -129,7 +124,6 @@ describe('history computed in slices', () => {
     expect(sliced.series.every((s) => s.values.length === 0)).toBe(true);
     expect(sliced.drawings).toBeNull();
     let slices = 0;
-    // An expired deadline still moves on by at least one bar; meanwhile live updates are left to the slices.
     while (!sliced.advance(-1)) {
       slices++;
       expect(sliced.series.every((s) => s.values.length === 0)).toBe(true);

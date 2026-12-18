@@ -66,8 +66,6 @@ describe('studyText', () => {
 
 describe('StudyAlerts', () => {
   it('fires on bar close when the closed bar crosses, not on the tick inside it', async () => {
-    // SMA(2) of the closed bars 8, 8 is 8. The forming bar moves to 20: the tick preview is 14 but the alert waits
-    // for the close; once the next bar starts, the closed SMA (8 + 20) / 2 = 14 has crossed up through 10.
     const { push, fired } = await setup([alert()], [bar(0, 8), bar(1, 8), bar(2, 8)]);
     push(bar(2, 20));
     expect(fired).toEqual([]);
@@ -83,8 +81,6 @@ describe('StudyAlerts', () => {
   });
 
   it('compares price with a series', async () => {
-    // Closed 10 and 12; forming 9 gives SMA (12 + 9) / 2 = 10.5 above price 9. A tick to 15 makes SMA 13.5 with
-    // price 15 above it: price crossed up through the average.
     const a = alert({}, { subject: -1, target: 0, value: undefined, onClose: false });
     const { push, fired } = await setup([a], [bar(0, 10), bar(1, 12), bar(2, 9)]);
     push(bar(2, 15));

@@ -1,8 +1,6 @@
 import type { Candle } from '../data/types';
 import { Atr } from '../indicators/kernels';
 
-// Traditional Renko on closes: a brick forms each time the close moves a full box past the last brick, so a reversal
-// takes two boxes. Bricks sit on a grid of whole boxes, which keeps them the same whatever bar the chart starts on.
 export class Renko {
   readonly box: number;
   private top = NaN;
@@ -23,7 +21,6 @@ export class Renko {
     }
     let volume = this.volume + c.volume;
     let k = 0;
-    // Several bricks from one bar get times a millisecond apart, so every brick keeps a distinct, ordered time.
     const brick = (open: number, close: number) => {
       out.push({
         time: c.time + k++,
@@ -61,7 +58,6 @@ export function atrBox(candles: Candle[]) {
     v = atr.step(c, true);
   }
   if (!(v > 0)) {
-    // Too few bars for the ATR. The box has to fit inside the move there has been, or there's no brick to draw.
     const closes = candles.map((c) => c.close);
     const moved = Math.max(...closes) - Math.min(...closes);
     v = Math.min(candles.reduce((n, c) => n + c.high - c.low, 0) / candles.length, moved / 4);

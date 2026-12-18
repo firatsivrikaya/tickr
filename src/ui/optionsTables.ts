@@ -35,7 +35,6 @@ function cell(side: OptionSide | undefined, [key, , , format]: (typeof COLUMNS)[
 
 const heads = (columns: typeof COLUMNS) => columns.map(([, label, title]) => `<th title="${title}">${label}</th>`).join('');
 
-// Strikes either side of the price; a chain has hundreds, most of them never traded.
 export function rowsNear(rows: OptionRow[], price: number | undefined, each: number) {
   if (!each || price === undefined) {
     return rows;
@@ -48,7 +47,6 @@ export function rowsNear(rows: OptionRow[], price: number | undefined, each: num
 export function chainTable(rows: OptionRow[], price: number | undefined, only: 'call' | 'put' | null) {
   const span = only ? PHONE_COLUMNS.length + 1 : COLUMNS.length * 2 + 1;
   const right = [...COLUMNS].reverse();
-  // Mirrored, the quote would read ask before bid.
   [right[0], right[1]] = [right[1], right[0]];
   const head = only
     ? `<tr><th class="op-strike">Strike</th>${heads(PHONE_COLUMNS)}</tr>`

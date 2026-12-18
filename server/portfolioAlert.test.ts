@@ -14,7 +14,6 @@ import type { PriceListener, PriceSource } from './prices.ts';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-// A Friday, 10 am in New York.
 const NOW = Date.parse('2026-11-06T15:00:00Z');
 
 const tempDir = () => mkdtempSync(join(tmpdir(), 'tickr-portfolio-alert-'));

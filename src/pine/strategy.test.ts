@@ -38,7 +38,6 @@ plot(close)`, candles).report;
     strategy.entry("L", strategy.long)
     strategy.exit("x", "L", profit = 1000, loss = 500)
 plot(close)`, gap).report;
-    // mintick is 0.01 at these prices: 500 ticks below the 100 entry is 95, and the bar opens at 90, below it.
     expect(sl.trades[0]).toMatchObject({ exitPrice: 90, profit: -10 });
   });
 
@@ -46,9 +45,7 @@ plot(close)`, gap).report;
     const candles = [
       bar(0, 100, 100.5, 99.5, 100),
       bar(1, 100, 101, 99.5, 101),
-      // Path: 101 → 100.8 → 104 → 103.5. Rising through 102 arms the stop; the best price is then 104, so it sits at 103.
       bar(2, 101, 104, 100.8, 103.5),
-      // Path: 103.5 → 103.8 → 102: falls through 103.
       bar(3, 103.5, 103.8, 102, 102.5),
       bar(4, 102.5, 103, 102, 102.5),
     ];
@@ -81,7 +78,6 @@ plot(close)`).report;
 if bar_index == 1
     strategy.close("L")
 plot(close)`);
-    // 50% of 1000 at 101 is 4.9505 shares; sold at 102 for 1 each: 4.95 gross, less 0.1% of 500 and of 505.
     const qty = 500 / 101;
     expect(r.trades[0].qty).toBeCloseTo(qty, 9);
     expect(r.trades[0].profit).toBeCloseTo(qty - 0.001 * (qty * 101 + qty * 102), 9);
@@ -147,7 +143,6 @@ plot(close)`);
   });
 
   it('cancel a resting order by id alone', () => {
-    // Bar 3 dips to 85, through the limit at 90.
     const dip = Array.from({ length: 6 }, (_, i) => bar(i, 100, 101, i === 3 ? 85 : 99, 100));
     const src = (cancel: string) => `${S()}if bar_index == 0
     strategy.entry("L", strategy.long, limit = 90)
@@ -191,7 +186,6 @@ plot(strategy.position_size)`);
     const drawdown = backtest(always('strategy.risk.max_drawdown(3, strategy.cash)'), falling(8)).report;
     expect(exits(drawdown)).toEqual([[1, 3, 96, 'Max drawdown']]);
     expect(drawdown.open).toHaveLength(0);
-    // Day 1 loses from its 99 open, day 2 too, so day 3 closes out at its open.
     const days = backtest(always('strategy.risk.max_cons_loss_days(2)'), falling(8, 24 * H)).report;
     expect(exits(days)).toEqual([[1, 3, 97, 'Max consecutive loss days']]);
     expect(days.open).toHaveLength(0);

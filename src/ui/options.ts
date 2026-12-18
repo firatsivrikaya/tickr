@@ -162,7 +162,6 @@ export class Options {
     }
   }
 
-  // What is already on screen stays, with a note that it is no longer being refreshed.
   private fail(message: string) {
     if (this.tab === 'chain' ? this.heldChain : this.heldOutlook) {
       this.el('.op-note').textContent = `Couldn’t refresh: ${message}`;
@@ -191,7 +190,6 @@ export class Options {
 
   private setControls(html: string) {
     const controls = this.el('.op-controls');
-    // A select being used is left alone by a refresh that would draw it the same.
     if (controls.dataset.html !== html) {
       controls.dataset.html = html;
       controls.innerHTML = html;
@@ -228,7 +226,6 @@ export class Options {
     }
   }
 
-  // A refresh leaves the table where it was scrolled to; a new one starts with the price in the middle.
   private centre(what: string) {
     if (this.centred === what) {
       return false;

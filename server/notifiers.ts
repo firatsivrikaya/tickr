@@ -12,14 +12,12 @@ export interface Channel {
   id: string;
   kind: ChannelKind;
   enabled: boolean;
-  // Telegram: bot token and chat id. Discord and webhook: the URL. ntfy: server URL, topic and an optional token.
   token?: string;
   chatId?: string;
   url?: string;
   topic?: string;
 }
 
-// What the browser sees: never a token or a full URL, which are secrets.
 export interface ChannelInfo {
   id: string;
   kind: ChannelKind;
@@ -214,7 +212,6 @@ export class Notifiers {
     }
   }
 
-  // A rejected request (a revoked token, a deleted webhook) isn't retried, since sending it again can't succeed.
   notify(event: AlertEvent) {
     return Promise.all(
       this.channels
@@ -239,8 +236,6 @@ export class Notifiers {
   }
 }
 
-// Adding or removing a channel makes the server send requests to an address of the caller's choosing, so like saving
-// API keys it is only accepted from the machine running tickr. Listing, switching and testing are open.
 export function createNotifiersApi(notifiers: Notifiers): Handler {
   return async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');

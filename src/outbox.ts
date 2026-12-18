@@ -21,7 +21,6 @@ export class Outbox<T extends { id: string }> {
     return Object.keys(this.items).length;
   }
 
-  // Another tab can be holding changes of its own, so what's stored is the outbox, not this tab's copy of it.
   change(change: (items: Record<string, T | null>) => void) {
     this.items = read(this.key) ?? this.items;
     change(this.items);
@@ -48,7 +47,6 @@ export class Outbox<T extends { id: string }> {
     });
   }
 
-  // `offer` answers what the server lacks of an item, given what it holds under that id.
   offer(items: T[], theirs: T[], offer: (item: T, held: T | undefined) => T | undefined) {
     const held = new Map(theirs.map((t) => [t.id, t]));
     this.change((outbox) => {

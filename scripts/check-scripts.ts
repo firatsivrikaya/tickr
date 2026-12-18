@@ -1,14 +1,10 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 
-// Development only: the app never calls TradingView.
-
 const DIR = 'src/pine/bundled';
 const HEADER = /^(\/\/ .+ published as an open-source (?:script|library) on TradingView:)\n\/\/ (https:\/\/\S+?)(?: \(version of [\d-]+\))?\.\n(\/\/ Bundled with tickr.*)\n/;
 const AGENT = { 'User-Agent': 'Mozilla/5.0' };
 const update = process.argv.includes('--update');
 
-// tickr's fixes to bundled scripts, applied before comparing and when rewriting, so a fix neither reads as an update
-// nor is lost in one.
 const FIXES: Record<string, [from: string, to: string][]> = {
   'fed-net-liquidity.pine': [
     ['rrp   = request.security("FRED:RRPONTSYD", "D", close)\n', 'rrp   = request.security("FRED:RRPONTSYD", "D", close) * 1000\n'],

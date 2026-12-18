@@ -28,7 +28,6 @@ type View = 'overview' | 'news';
 const BENCHMARK = 'ARCA:SPY';
 const YEAR_OF_DAYS = 252;
 const DAY_MS = 86_400_000;
-// About as long as the server caches news, so refetching sooner would only get the same stories.
 const NEWS_FRESH_MS = 120_000;
 
 
@@ -125,7 +124,6 @@ const usd = (v: number | null | undefined) => num(v, formatUsd);
 const pct = (v: number | null | undefined) => num(v, (x) => `${(x * 100).toFixed(1)}%`);
 const count = (v: number | null | undefined) => num(v, (x) => (x >= 1e9 ? `${(x / 1e9).toFixed(2)}B` : x >= 1e6 ? `${(x / 1e6).toFixed(1)}M` : x.toLocaleString('en-US')));
 const ratio = (a: number | null | undefined, b: number | null | undefined) => (a !== null && a !== undefined && b ? a / b : null);
-// Growth from a loss or from nothing has no meaningful percentage.
 const growth = (now: number | null | undefined, before: number | null | undefined) =>
   now !== null && now !== undefined && before !== null && before !== undefined && before > 0 ? now / before - 1 : null;
 
@@ -143,7 +141,6 @@ function yearApart(known: Known[]): [Known | undefined, Known | undefined] {
   }
   return [now, before];
 }
-// By the month a quarter ends, since fiscal quarters seldom match calendar ones.
 const quarterName = (end: string) => {
   const d = new Date(`${end}T12:00:00Z`);
   return `${d.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' })} ’${String(d.getUTCFullYear()).slice(2)}`;
@@ -165,7 +162,6 @@ export class InfoPanel {
   private price: number | undefined;
   private unwatch = () => {};
   private frame = 0;
-  // Kept here, as every live price redraws the panel.
   private scoresOpen = false;
 
   constructor(root: HTMLElement, opts: InfoPanelOptions) {
@@ -195,7 +191,6 @@ export class InfoPanel {
     });
   }
 
-  // Follows the active chart; cheap to call on every symbol change or tick.
   update() {
     const symbol = this.opts.symbol();
     if (symbol !== this.symbol) {
@@ -233,7 +228,6 @@ export class InfoPanel {
     });
   }
 
-  // A symbol with no company filings may be a fund, which reports its holdings instead.
   private async load(symbol: string) {
     this.cache.set(symbol, { status: 'loading' });
     const q = encodeURIComponent(symbol);
@@ -271,7 +265,6 @@ export class InfoPanel {
 
   private async loadNews(symbol: string) {
     const had = this.news.get(symbol);
-    // A refresh keeps the stories on screen until the new ones arrive.
     if (!had || had.status !== 'ok') {
       this.news.set(symbol, { at: Date.now(), status: 'loading' });
     }
@@ -327,7 +320,6 @@ export class InfoPanel {
     );
   }
 
-  // Only redrawn when the stories change, so ticks don't reset the reader's scroll or hover.
   private renderNews(ticker: string) {
     const news = this.news.get(this.symbol) ?? null;
     if (news === this.shownNews) {
@@ -426,7 +418,6 @@ export class InfoPanel {
     );
   }
 
-  // The P/E is reported at the report's prices; the fund's own move since stands in for its stocks'.
   private fund(f: Fund, price: number | undefined, market: Market | undefined, betaText: string) {
     const then = market ? closeOn(market.daily, f.asOf) : undefined;
     const moved = f.pe !== null && price !== undefined && then !== undefined;

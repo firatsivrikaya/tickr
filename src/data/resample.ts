@@ -25,9 +25,7 @@ export interface FeedProfile {
   natives: readonly Interval[];
   calendar: Calendar;
   zone: ExchangeZone;
-  // The provider builds live bars of any size itself (from trades), so only history needs resampling.
   liveAnyInterval?: boolean;
-  // Latency, not size, dominates a request, so one big page beats several in a row.
   page?: number;
   hours?: (symbol: string) => MarketHours | undefined;
 }
@@ -51,7 +49,6 @@ export function resample(base: Candle[], interval: Interval, calendar: Calendar)
   return out;
 }
 
-// Base history can stop short of the start of a long bar, and only the bar from history still knows how it began.
 function beforeParts(bar: Candle, parts: Iterable<Candle>): Candle {
   let volume = bar.volume;
   for (const c of parts) {
@@ -140,8 +137,6 @@ export class ResamplingFeed implements DataFeed {
     const needed = (limit + 1) * Math.round(intervalMs(interval) / HOUR);
     const { rows, exhausted } = await this.fetchBase(symbol, SESSION_BASE, needed, opts);
     let days = groupBars(rows, this.sessionDayBucket('1d', hours));
-    // The hourly history ends well before the daily one, wherever the fetch stopped, so a chart's days don't depend
-    // on how far back the hourly bars happen to reach today. Daily bars (UTC days) stand in, weekends left out.
     const short = days.length < needed / 24 && this.profile.natives.includes('1d');
     if (short) {
       days = exhausted ? days : days.slice(1);
@@ -171,9 +166,6 @@ export class ResamplingFeed implements DataFeed {
     return base;
   }
 
-  // A provider that keeps a fixed number of bars per size reaches less far back in the small ones a session's open
-  // needs, so where they fall short larger ones carry on, the smallest first, each counted in the session bar its
-  // middle falls in.
   private async fetchSessionRows(symbol: string, interval: Interval, base: Interval, needed: number, opts: CandleRequest) {
     const exact = await this.fetchBase(symbol, base, needed, opts);
     if (!this.profile.hours?.(symbol)) {
@@ -208,8 +200,6 @@ export class ResamplingFeed implements DataFeed {
     const extended = !opts.regularHours;
     const base = await this.regularBaseFor(symbol, interval, opts.endTime ?? Date.now(), extended);
     const factor = Math.max(1, Math.round(ms / intervalMs(base)));
-    // The spare bucket covers an oldest one cut off by the page; bars as long as the base are never cut, and asking
-    // for one more would cost a whole second page.
     const needed = factor === 1 ? limit : (limit + 1) * factor;
     const { rows, exhausted } = await this.fetchSessionRows(symbol, interval, base, needed, opts);
     if (rows.length === 0) {
@@ -356,8 +346,6 @@ export class ResamplingFeed implements DataFeed {
     });
   }
 
-  // Regular-hours bars are built from base bars on the client for history and live alike, so trades in extended
-  // hours never touch them, whatever the provider does with its own live bars.
   private subscribeRegular(
     symbol: string,
     interval: Interval,
@@ -379,7 +367,6 @@ export class ResamplingFeed implements DataFeed {
         symbol,
         base,
         bucketOf: (t) => sessionBucket(t, ms, sessions),
-        // A month of calendar ahead keeps a long-lived chart rolling into new sessions without refetching.
         prepare: async () => {
           const now = Date.now();
           const fresh = await this.sessionsOf(symbol, now - 3 * DAY, now + 30 * DAY, extended);
@@ -441,7 +428,6 @@ export class ResamplingFeed implements DataFeed {
         o.onCandle(bar);
       }
     };
-    // After a reconnect, base bars that closed while offline would otherwise be missing or stale.
     const sync = async () => {
       try {
         await o.prepare?.();
@@ -523,8 +509,6 @@ export class ResamplingFeed implements DataFeed {
     return this.sessionsOf(symbol, from, to);
   }
 
-  // A contract that trades around the clock stands in for a market with hours: while that market is shut, its price
-  // is the session's close, as on the chart, not the contract's.
   subscribeTickers(symbols: string[], onTick: (t: Ticker) => void) {
     const hoursOf = this.profile.hours;
     if (!hoursOf || !symbols.some((s) => hoursOf(s))) {

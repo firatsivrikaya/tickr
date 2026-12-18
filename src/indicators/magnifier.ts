@@ -18,7 +18,6 @@ const PAIRS: [Interval, Interval][] = [
 
 export const MAX_INTRABARS = 200_000;
 
-// A source without the documented size gives the next one up that is still shorter than the chart's bars.
 export function magnifierInterval(chart: Interval, supports: (interval: Interval) => boolean): Interval | null {
   const ms = intervalMs(chart);
   const at = PAIRS.filter(([bar]) => intervalMs(bar) <= ms).length - 1;

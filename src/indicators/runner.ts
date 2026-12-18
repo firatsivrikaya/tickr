@@ -26,9 +26,7 @@ const NO_MARKERS: Marker[] = [];
 
 export interface LineSource {
   readonly series: RunnerSeries[];
-  // Bars whose values are final, or -1 while its history is being worked out.
   readonly settled: number;
-  // Goes up each time its history is worked out afresh.
   readonly version: number;
 }
 
@@ -37,7 +35,6 @@ export interface Feed {
   line: number;
 }
 
-// The lines of other indicators that one reads as its sources.
 export class Upstream {
   readonly feeds: readonly (Feed | undefined)[];
   private readonly lines: (number | undefined)[] = [];
@@ -106,7 +103,6 @@ export class StudyRunner {
   private study: Study;
   private committed = 0;
   private readonly last = { index: -1, time: NaN };
-  // Slices fill these outputs, which replace the visible ones only once the last bar is done.
   private source: Candle[] | null = null;
   private out: { values: number[]; colors?: (string | undefined)[] }[];
   private outMarkers: Marker[] = this.markers;
@@ -166,7 +162,6 @@ export class StudyRunner {
     this.advance(Infinity);
   }
 
-  // Nothing shows until advance() finishes, unless only `prepended` older bars changed: then what was shown stays.
   begin(candles: Candle[], prepended = 0) {
     if (prepended > 0) {
       if (!this.pending) {
@@ -239,7 +234,6 @@ export class StudyRunner {
     }
   }
 
-  // Brings an indicator reading another's line up to the bars that line is final for.
   follow(candles: Candle[]) {
     const to = this.upstream!.settled;
     if (this.pending || to < 0) {

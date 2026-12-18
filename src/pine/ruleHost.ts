@@ -8,7 +8,6 @@ export interface RuleRequest {
   key: number;
   rules: ScreenRule[];
   sources: Record<string, string>;
-  // Six numbers a bar, as scripts' bars travel.
   bars: Float64Array;
   intervalMs: number;
   newYork: boolean;

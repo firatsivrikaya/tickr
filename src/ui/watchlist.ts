@@ -42,7 +42,6 @@ export interface WatchlistOptions {
   lists: WatchlistData[];
   activeId: string;
   onSelect(symbol: string): void;
-  // A row the pointer rests on, or the next ones when stepping through with the keyboard, is likely to be opened.
   prefetch(symbol: string): void;
   onChange(lists: WatchlistData[], activeId: string): void;
   pickSymbol(onPick: (symbol: string) => void): void;
@@ -96,7 +95,6 @@ export const FLAG_COLORS: [name: string, color: string][] = [
   ['Blue', '#2f80ed'],
   ['Purple', '#a26bf2'],
 ];
-// The section that gathers every flagged symbol; it isn't a list of its own, so nothing is saved under it.
 export const FLAGGED = 'flagged';
 const FLAG = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 14V2.5M4 3h7.5l-1.8 3 1.8 3H4" /></svg>';
 const FLASH_UP = 'rgba(8, 153, 129, 0.28)';
@@ -420,7 +418,6 @@ export class Watchlist {
     this.setSort(this.sort?.key !== key ? { key, dir: first } : this.sort.dir === first ? { key, dir: first === 1 ? -1 : 1 } : null);
   }
 
-  // The lists keep their own order; sorting only changes how the rows are shown.
   setSort(sort: Sort | null) {
     this.sort = sort;
     write(KEYS.watchlistSort, sort);
@@ -460,7 +457,6 @@ export class Watchlist {
     void this.loadSummaries();
   }
 
-  // A narrow sidebar leaves out the plain change first, then columns from the right.
   private fitting(): Column[] {
     const width = this.container.clientWidth || this.root.clientWidth;
     const out = this.chosen;
@@ -680,7 +676,6 @@ export class Watchlist {
     button.setAttribute('aria-label', button.title);
   }
 
-  // Collapsed lists don't stream: on plans that cap live symbols, that budget goes to the lists on screen.
   private subscribe() {
     const shown = [...this.lists, this.flagged()].filter((l): l is WatchlistData => !!l && !l.collapsed);
     const symbols = [...new Set(shown.flatMap((l) => l.symbols))];

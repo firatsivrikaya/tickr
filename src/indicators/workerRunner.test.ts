@@ -27,7 +27,6 @@ function bars(n: number): Candle[] {
   });
 }
 
-// The worker, run in this thread: every message is answered at once, after a structured clone like postMessage.
 function syncChannel(host = new ScriptHost()): ScriptChannel & { hold: boolean; release(): void } {
   const listeners = new Map<number, (o: StudyOutput) => void>();
   const held: StudyOutput[] = [];

@@ -30,7 +30,6 @@ export class Drawing<K extends Kind = Kind> {
   }
 }
 
-// Cells are replaced rather than changed, so a preview's snapshot only copies the list of them.
 export class PineTable {
   readonly shape: ScriptTable;
   private readonly rt: Runtime;
@@ -58,7 +57,6 @@ const fail = (message: string): never => {
 };
 
 const color = (v: unknown) => (typeof v === 'string' && v[0] === '#' ? v : null);
-// Lookups are cached, as setters read the same few values on every bar.
 function constants<T extends string>(prefix: string, allowed: readonly T[]) {
   const known = new Map<string, T | null>();
   return (v: unknown): T | null => {
@@ -345,7 +343,6 @@ const position = (v: unknown) => positionOf(v) ?? 'top_right';
 
 const tableOf = (v: unknown) => (isNa(v) ? null : v instanceof PineTable ? v : fail('Expected a table'));
 
-// `undefined` means the argument wasn't given.
 function writeCell(t: PineTable, column: unknown, row: unknown, change: Partial<ScriptCell>) {
   const s = t.shape;
   const c = Math.trunc(num(column));
@@ -403,7 +400,6 @@ export const TABLE: Record<string, Builtin> = {
         cells: new Array<ScriptCell | null>(columns * rows).fill(null),
         merges: [],
       });
-      // The newest table at a position is the one shown, so a table made on every bar doesn't pile up.
       const items = rt.drawings.table.mutate();
       const at = items.findIndex((x) => (x as PineTable).shape.position === t.shape.position);
       if (at >= 0) {

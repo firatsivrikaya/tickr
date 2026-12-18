@@ -2,7 +2,6 @@ export interface AlertCheck {
   id: string;
   kind: 'price' | 'indicator' | 'watchlist' | 'portfolio';
   subject: string;
-  // Null until its first check since the server started.
   checked: number | null;
 }
 

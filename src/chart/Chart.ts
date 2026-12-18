@@ -115,7 +115,6 @@ export type ChartType =
 let drawingRender: DrawingRender | undefined;
 let drawingRenderLoad: Promise<DrawingRender> | undefined;
 
-// Most charts have no drawings, so their renderer stays out of the startup bundle until one does.
 function loadDrawingRender() {
   drawingRenderLoad ??= import('./drawingRender').then(
     (m) => (drawingRender = m),
@@ -258,7 +257,6 @@ interface ActiveIndicator {
 
 interface SubPane {
   ind: ActiveIndicator;
-  // Indicators that read this one's lines and share its scale, like a moving average of the RSI.
   guests: ActiveIndicator[];
   scale: PriceScale;
 }
@@ -293,14 +291,11 @@ const crisp = (v: number) => Math.round(v) + 0.5;
 const sameCandle = (a: Candle, b: Candle) =>
   a.open === b.open && a.high === b.high && a.low === b.low && a.close === b.close && a.volume === b.volume;
 
-// Shared by every chart on the page, so a drawing copied on one pastes on another.
 let copied: Drawing | null = null;
 
 export class Chart {
   private readonly canvas: HTMLCanvasElement;
   private readonly baseCtx: CanvasRenderingContext2D;
-  // Crosshair, its axis tags, time-axis labels and replay shading live on a second canvas stacked on top, so
-  // pointer moves repaint that thin layer instead of every candle and indicator underneath.
   private readonly overlay: HTMLCanvasElement;
   private readonly overlayCtx: CanvasRenderingContext2D;
   private ctx: CanvasRenderingContext2D;
@@ -325,7 +320,6 @@ export class Chart {
 
   private candles: Candle[] = [];
   private ha: Candle[] = [];
-  // On a BUILT chart type, the feed's candles, which callers still read and write; `candles` holds the built bars.
   private raw: Candle[] | null = null;
   private builder: BarBuilder | null = null;
   private builtCommitted = 0;
@@ -355,7 +349,6 @@ export class Chart {
   private readonly main = new PriceScale(0.12, 0.22);
   private overlays: ActiveIndicator[] = [];
   private subs: SubPane[] = [];
-  // Every indicator after the ones it reads.
   private order: ActiveIndicator[] = [];
 
   private drawings: Drawing[] = [];
@@ -387,7 +380,6 @@ export class Chart {
   private selectedAlert: string | null = null;
   private hoverTrade: string | null = null;
   private selectedId: string | null = null;
-  // Drawings selected together, which holds only while the selected one is `lead`.
   private together: { lead: string; ids: Set<string> } | null = null;
   private reportedTogether: typeof this.together = null;
   private reportedSelection: string | null = null;
@@ -415,8 +407,6 @@ export class Chart {
   private announceTimer: ReturnType<typeof setTimeout> | undefined;
   private drag: DragState | null = null;
   private frame = 0;
-  // Studies still working through history continue a slice at a time between frames, so the chart paints first and
-  // stays responsive while a slow script computes.
   private readonly studyQueue = new MessageChannel();
   private studiesQueued = false;
   private readonly history = new History<Drawing[]>(100);
@@ -644,8 +634,6 @@ export class Chart {
     }
   }
 
-  // A fixed box is a price, so one chosen for another market can be thousands of times too small. Every box a price
-  // moves through is a bar, which would run out of memory before anything drew.
   private boxFor(raw: Candle[]) {
     const fixed = this.renkoBox;
     if (fixed === null) {
@@ -674,8 +662,6 @@ export class Chart {
     return out;
   }
 
-  // Older candles change where the first built bars fall, so all are rebuilt on the same box and the view keeps the
-  // bar it was showing.
   private prependRaw(older: Candle[]) {
     const raw = this.raw!;
     const fresh = raw.length ? older.filter((c) => c.time < raw[0].time) : older;
@@ -704,7 +690,6 @@ export class Chart {
     this.invalidate();
   }
 
-  // A forming candle that falls back can take back built bars it had made, so the studies start over.
   private updateRaw(c: Candle) {
     const raw = this.raw!;
     const builder = this.builder;
@@ -796,7 +781,6 @@ export class Chart {
     }
   }
 
-  // Closed bars are never skipped; only a slow study's forming-bar refresh is throttled.
   private tipIndicator(a: ActiveIndicator, c: Candle) {
     const since = performance.now() - (a.tippedAt ?? 0);
     if ((a.tipCost ?? 0) > SLOW_TIP_MS && since < SLOW_TIP_EVERY_MS) {
@@ -945,7 +929,6 @@ export class Chart {
     this.invalidate();
   }
 
-  // Pine scripts run in a worker, so a heavy one can't stall the chart; built-in indicators are cheap enough here.
   private runnerFor(def: IndicatorDef, params: Params, texts: Texts | undefined, upstream: Upstream | null) {
     const context = { ...this.context, intrabars: this.readIntrabars };
     if (def.source && workersAvailable()) {
@@ -1124,7 +1107,6 @@ export class Chart {
     this.invalidate();
   }
 
-  // `ahead` is how many bars of room it wants past the last, which a chart at its end scrolls to when `follow` is set.
   setLayer(layer: ChartLayer | null, ahead = 0, follow = false) {
     this.layer = layer;
     this.time.ahead = ahead;
@@ -1895,7 +1877,6 @@ export class Chart {
     this.invalidate();
   }
 
-  // Runs after each frame rather than on pointer moves, so a pan or zoom under a still mouse also updates the time.
   private reportCrosshair() {
     if (!this.callbacks.onCrosshair || this.candles.length === 0) {
       return;
@@ -1925,7 +1906,6 @@ export class Chart {
     this.callbacks.onViewChange?.(from, to);
   }
 
-  // The resulting span counts as already reported, so charts following each other don't echo it back.
   showTimeRange(from: number, to: number) {
     if (this.candles.length === 0 || this.time.width === 0 || !(to > from)) {
       return;
@@ -2311,7 +2291,6 @@ export class Chart {
     this.updateLegend();
   }
 
-  // Axis text sits on the overlay because labels next to the crosshair's tags are hidden while it moves.
   private drawAxes() {
     const { ctx, theme } = this;
     for (const p of this.priceLabels) {
@@ -2444,7 +2423,6 @@ export class Chart {
     const out: { x: number; label: string }[] = [];
     const dayOf = (t: number) => Math.floor((t + this.zone.offset(t)) / DAY_MS);
     let prevKey = from > 0 ? timeBucket(this.candles[from - 1].time, step, this.zone) : NaN;
-    // Markets that close overnight have no bar at midnight, so the first label of each new day carries the date.
     let labelDay = from > 0 ? dayOf(this.candles[from - 1].time) : NaN;
     let lastX = -Infinity;
     for (let i = from; i <= to; i++) {
@@ -2805,8 +2783,6 @@ export class Chart {
     return tint;
   }
 
-  // One pass, setting the colour only where it changes: a pass per distinct colour was quadratic for gradients, where
-  // every bar can have its own.
   private byColor(colors: (string | undefined)[], from: number, to: number, draw: (i: number) => void) {
     const { ctx } = this;
     let last: string | undefined;
@@ -2931,7 +2907,6 @@ export class Chart {
   private sessionDays() {
     const c = this.candles;
     const cache = this.sessionCache;
-    // New data and older history replace the candle array; live bars only grow it.
     if (cache.candles !== c || cache.days.length > c.length || cache.sessionOf !== this.context.sessionOf) {
       cache.candles = c;
       cache.sessionOf = this.context.sessionOf;
@@ -4193,7 +4168,6 @@ export class Chart {
     const { t, p } = this.snap(x, y);
     const dIdx = this.time.index(x) - drag.startIdx;
     for (const { drawing, orig } of [drag, ...drag.others]) {
-      // A brush's points sit between bars on purpose; everything else stays on bars.
       const exact = isBrush(orig);
       const shift = (time: number) => {
         const i = this.timeToIndex(time) + dIdx;
@@ -4516,7 +4490,6 @@ export class Chart {
     return true;
   }
 
-  // Coalesced so holding an arrow key announces where it stops rather than every bar along the way.
   private announce(index: number) {
     clearTimeout(this.announceTimer);
     this.announceTimer = setTimeout(() => {

@@ -1,8 +1,5 @@
 import type { HostRequest } from './scriptHost';
 
-// What the worker has yet to do. A study starts over each time a series it reads arrives or older bars load, often
-// several times while one run is going, and only the last start counts: it replaces the ones still waiting and the bars
-// that followed them.
 export class Backlog {
   private waiting: HostRequest[] = [];
 

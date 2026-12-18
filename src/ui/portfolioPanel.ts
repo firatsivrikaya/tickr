@@ -139,9 +139,7 @@ export class PortfolioPanel {
   private readonly closes = new Map<string, { at: number; days: number; bars: Candle[] }>();
   private gainView: GainView = GAIN_VIEWS.find((v) => v.key === read<string>(KEYS.gainView))?.key ?? 'all';
   private readonly intraday = new Map<string, { at: number; bars: Candle[] }>();
-  // Redrawing the form asks again, so a failure must not turn that into a loop.
   private readonly closesFailed = new Map<string, number>();
-  // The panel redraws on every live price; asking again each time floods the server with duplicate requests.
   private readonly requests = new Map<string, Promise<void>>();
   private readonly chart: PortfolioChart;
   private range: Range = RANGES.includes(read<Range>(KEYS.portfolioRange) as Range) ? (read<Range>(KEYS.portfolioRange) as Range) : '3M';
@@ -151,7 +149,6 @@ export class PortfolioPanel {
   private side: Trade['side'] = 'buy';
   private editing: Trade | null = null;
   private view = read<string>(KEYS.portfolioShown) ?? ALL;
-  // The portfolio picked in the form.
   private place = FIRST;
   private confirming: { what: string; timer: number } | null = null;
   private suggestions: SymbolInfo[] = [];
@@ -170,7 +167,6 @@ export class PortfolioPanel {
   private frame = 0;
   private visibleFrom: unknown[] = [];
   private visibleTrades: Trade[] = [];
-  // What each list was last drawn from: live prices redraw the panel but change neither.
   private tradesFrom: unknown[] = [];
   private statementFrom: unknown[] = [];
   private readonly periodFrom = new DatePicker({
@@ -386,7 +382,6 @@ export class PortfolioPanel {
     return [first, ...stored.filter((p) => p.id !== FIRST)];
   }
 
-  // The one shown, or null for all of them together.
   private get shown(): Portfolio | null {
     const all = this.portfolios;
     return all.length === 1 ? all[0] : (all.find((p) => p.id === this.view) ?? null);
@@ -474,7 +469,6 @@ export class PortfolioPanel {
     }
   }
 
-  // Its trades stay as they are and count in the first portfolio, so undoing it puts them back.
   private deletePortfolio(portfolio: Portfolio) {
     const count = this.within(this.opts.trades(), portfolio.id).length;
     this.opts.savePortfolios(this.opts.portfolios().filter((p) => p.id !== portfolio.id));
@@ -495,7 +489,6 @@ export class PortfolioPanel {
     ]);
   }
 
-  // Every trade of the symbol goes at once: a purchase can't leave the sales that closed it.
   private move(symbol: string, to: Portfolio) {
     const from = new Map(
       this.visible()
@@ -781,8 +774,6 @@ export class PortfolioPanel {
     download(`tickr-statement-${period}.csv`, new Blob([toCsv(header, rows)], { type: 'text/csv' }));
   }
 
-  // The form refuses a sale larger than what's held, but another device or a program can still leave one by moving or
-  // deleting its purchase.
   private renderShort(shares: Trade[]) {
     const [sale] = ledgerProblems(shares);
     const button = this.root.querySelector<HTMLElement>('.pf-short')!;
@@ -939,7 +930,6 @@ export class PortfolioPanel {
       this.opts
         .bars(symbol, interval, limit)
         .then((bars) => this.intraday.set(key, { at: Date.now(), bars }))
-        // A failure is kept as no bars, so it is asked again only once the minute is up.
         .catch(() => this.intraday.set(key, { at: Date.now(), bars: [] })),
     );
   }
@@ -956,7 +946,6 @@ export class PortfolioPanel {
     return pending;
   }
 
-  // null in the quantity view; undefined while its closes are on their way.
   private gainOf(r: HoldingValue, shares: Trade[]) {
     if (this.gainView === 'all') {
       return r.gain;
@@ -1015,7 +1004,6 @@ export class PortfolioPanel {
     });
   }
 
-  // The day typed in: today keeps the moment it's entered, so the day's trades stay in order; another day is noon.
   private enteredTime(): number | null {
     const value = this.date.value;
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
@@ -1188,7 +1176,6 @@ export class PortfolioPanel {
     return after ? `${cost} · then ${qtyText(after.qty)} @ ${price(after.cost)}` : cost;
   }
 
-  // A sale already short stays editable, so a ledger can be put right.
   private breaks(before: Trade[], after: Trade[]) {
     const already = new Set(ledgerProblems(this.opts.shares(before)).map((t) => t.id));
     return ledgerProblems(this.opts.shares(after)).find((t) => !already.has(t.id)) ?? null;
@@ -1202,7 +1189,6 @@ export class PortfolioPanel {
     }
     const trades = this.opts.trades();
     const id = this.editing?.id ?? newTradeId();
-    // Another device may have moved it since the form opened, so only a portfolio picked here is written.
     const moved = this.place !== (this.editing ? this.placeOf(this.editing) : FIRST);
     const portfolio = moved ? this.place : trades.find((t) => t.id === id)?.portfolio;
     this.opts.save(putTrade(trades, { id, symbol, side: this.side, ...trade, ...(portfolio === undefined ? {} : { portfolio }) }));

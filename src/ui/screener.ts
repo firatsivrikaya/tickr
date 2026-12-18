@@ -46,7 +46,6 @@ export interface ScreenerOptions {
   openHeatmap(market: ScreenerMarket): void;
   watchlists(): WatchlistData[];
   tickers: DataFeed['subscribeTickers'];
-  // Settles once the user's scripts and the bundled ones are compiled.
   scripts(): Promise<void>;
   prefetch(symbol: string): void;
 }
@@ -165,7 +164,6 @@ export class Screener {
   private inflight = 0;
   private scanGen = 0;
   private refilterFrame = 0;
-  // Saved rules that use a script are kept as they are, and run nothing, until the scripts are there to read them.
   private awaitingScripts = this.prefs.rules.some(isScriptRule);
   private readonly scripted = new RuleScan();
   private charts: ScreenerCharts | null = null;

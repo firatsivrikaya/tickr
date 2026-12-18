@@ -33,7 +33,6 @@ describe('indicators on a longer timeframe', () => {
     const all = resample(candles, '4h', UTC_CALENDAR);
     const direct = new StudyRunner(rsi, params, { ...ctx, intervalMs: 4 * HOUR });
     direct.reset(all);
-    // The chart starts 30 four-hour bars in; those 30 come from the fetched history.
     const chart = candles.slice(120);
     const warmed = new StudyRunner(onTimeframe(rsi, '4h'), params, { ...ctx, history: () => all.slice(0, 30) });
     warmed.reset(chart);

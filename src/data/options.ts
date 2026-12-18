@@ -5,7 +5,6 @@ export const OPTIONS_NOTE =
   'Alpaca’s free indicative feed: quotes are derived from the exchanges’, not the real ones, and trades are 15 minutes late.';
 
 const KEPT = 60;
-// As long as the server keeps an answer, so asking sooner would only get the same one.
 const FRESH_MS = 30_000;
 
 async function ask<T>(route: string, params: Record<string, string>): Promise<T | null> {
@@ -41,7 +40,6 @@ class Held<T> {
   }
 }
 
-// What each request last answered stays in memory, to show at once while a fresh answer is on its way.
 export class OptionsData {
   private readonly chains = new Held<OptionChain>();
   private readonly outlooks = new Held<OptionOutlook>();

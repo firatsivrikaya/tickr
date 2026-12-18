@@ -4,7 +4,6 @@ export interface MenuChoice {
   color?: string;
   title?: string;
   disabled?: boolean;
-  // Trusted SVG markup.
   icon?: string;
 }
 

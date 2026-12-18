@@ -12,8 +12,6 @@ export interface BookHeat {
   step: number;
   columns: Map<number, HeatColumn>;
   latest: Map<number, number>;
-  // A high percentile rather than the largest row, so one giant order doesn't wash out the rest; set once per sample,
-  // so colours hold still while the chart pans.
   scale: number;
 }
 

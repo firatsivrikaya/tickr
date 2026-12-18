@@ -4,7 +4,6 @@ import { Chart } from './Chart';
 
 export { flushFrames } from './fakeBrowser';
 
-// Private state is what these tests observe, as a canvas has nothing else to read.
 export type OpenChart = Record<string, any>;
 
 export function chartOn(callbacks = {}) {

@@ -42,7 +42,6 @@ function mergeById(key: 'uid' | 'id', base: Json[], local: Json[], server: Json[
     const mine = l.get(id);
     const theirs = s.get(id);
     if (was !== undefined && (mine === undefined || theirs === undefined)) {
-      // Removed on one side: gone, unless the other side changed it since, so no edit is lost.
       const other = mine ?? theirs;
       if (other !== undefined && !jsonEqual(other, was)) {
         out.push(other);
@@ -54,7 +53,6 @@ function mergeById(key: 'uid' | 'id', base: Json[], local: Json[], server: Json[
   return out;
 }
 
-// Each side's changes carry over field by field and item by item; where both changed a field differently, local wins.
 export function merge3(base: Json, local: Json, server: Json): Json {
   if (jsonEqual(local, server) || jsonEqual(server, base)) {
     return local;

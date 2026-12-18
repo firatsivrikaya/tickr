@@ -25,19 +25,15 @@ type Line = (x: number) => number;
 interface Geometry {
   upper: Line | null;
   lower: Line | null;
-  // How far the price should go once it breaks out.
   reach: number;
   ways: 'up' | 'down' | 'both';
-  // Prices that fail a breakout up and down.
   stopUp: number;
   stopDown: number;
-  // Before the breakout, a price past these ends the pattern: above `ceiling` it never was one, below `floor` it failed.
   ceiling?: number;
   floor?: number;
   score: number;
 }
 
-// A falling pattern is its rising twin upside down, so prices here are multiplied by `flip`.
 export interface FoundPattern extends Geometry {
   kind: PatternKind;
   flip: 1 | -1;
@@ -146,9 +142,7 @@ function bullPennant([start, top, low1, high, low2]: Point[]): Geometry | null {
 interface Rule {
   kind: PatternKind;
   size: number;
-  // The swing whose close is the first that has to stay inside the lines.
   inside: number;
-  // Whether the run starts at a high, before it is turned over; null for a pattern that can start either way.
   startsHigh: boolean | null;
   fit(points: Point[], startsHigh: boolean): Geometry | null;
 }
@@ -181,7 +175,6 @@ export class ChartPatterns {
     return this.highs.length - 1;
   }
 
-  // The forming bar's prices are written over on every tick, and `found` only ever holds what closed bars made of it.
   step(c: Candle, commit: boolean, at: number) {
     this.highs[at] = c.high;
     this.lows[at] = c.low;
@@ -195,7 +188,6 @@ export class ChartPatterns {
       return;
     }
     this.found = this.shown;
-    // The newest swing is replaced while the price keeps going its way, and that can make a pattern as well.
     for (let n = count && pivots[count - 1] !== newest ? count : count + 1; n <= pivots.length; n++) {
       const fresh = this.match(pivots, n, at, false);
       if (fresh.length) {
@@ -245,7 +237,6 @@ export class ChartPatterns {
   }
 
   private staysInside({ upper, lower, reach }: Geometry, flip: number, from: number, to: number) {
-    // A close can sit on a swing a line goes through, where the two differ by rounding alone.
     const slack = reach * 1e-9;
     for (let i = from; i <= to; i++) {
       const close = this.closes[i] * flip;
@@ -256,7 +247,6 @@ export class ChartPatterns {
     return true;
   }
 
-  // What one more bar makes of a pattern: itself if nothing changed, or null if it never was one.
   private advance(p: FoundPattern, i: number): FoundPattern | null {
     if (p.endedAt !== null) {
       return p;
@@ -290,7 +280,6 @@ const first = (p: FoundPattern) => p.points[0].x;
 const last = (p: FoundPattern) => p.points[p.points.length - 1].x;
 const rank = (p: FoundPattern) => (p.status === 'Awaiting' ? 2 : p.status === 'Indefinable' ? 0 : 1);
 
-// Of two patterns of a kind over the same bars, the one still awaited stays, or else the better shaped.
 function withoutOverlaps(all: FoundPattern[]) {
   const kept: FoundPattern[] = [];
   for (const p of all.sort((a, b) => rank(b) - rank(a) || b.score - a.score || last(b) - last(a))) {

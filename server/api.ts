@@ -143,7 +143,6 @@ export function createStocksApi(config: StockConfig | null, client: AlpacaClient
         const limit = Math.max(1, Math.min(10_000, Number(url.searchParams.get('limit')) || 1000));
         const interval = url.searchParams.get('interval') ?? '1d';
         const overnight = url.searchParams.get('hours') !== 'regular';
-        // A browser that moved on to another chart hangs up; the bars only it wanted needn't be fetched.
         const gone = new AbortController();
         res.on('close', () => {
           if (!res.writableFinished) {

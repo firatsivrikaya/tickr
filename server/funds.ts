@@ -67,7 +67,6 @@ export const companyKey = (name: string) =>
 
 const time = (date: string) => Date.parse(date);
 
-// A fourth quarter filed only inside its year is the year less the other three.
 export function lastFourQuarters(facts: Fact[], now: number): number | null {
   const quarters = facts.filter(isQuarter);
   for (const year of facts.filter(isYear)) {

@@ -36,7 +36,6 @@ describe('lineLevel', () => {
   });
 
   it('is straight in log price on log charts', () => {
-    // Halfway between 100 and 400 in log space is 200.
     expect(lineLevel(line({ p2: 400, log: true }), 5 * H, CONTINUOUS)).toBeCloseTo(200, 9);
   });
 
@@ -55,7 +54,6 @@ describe('sessionClock', () => {
     const clock = sessionClock(sessions, false);
     expect(clock.elapsed(H, 23 * H)).toBe(2 * H);
     expect(clock.elapsed(2 * H, 22 * H)).toBe(0);
-    // A line from the first open (100) to the first close (110) rises 5 per trading hour: 115 an hour into day two.
     expect(lineLevel(line({ t2: 2 * H, reach: 'ray' }), 23 * H, clock)).toBe(115);
   });
 
@@ -76,7 +74,6 @@ describe('line alert conditions', () => {
 
   it('enters and exits a channel', () => {
     const channel = alert({ condition: 'exitChannel', line: line({ offset: -4 }) });
-    // At 5h the channel spans 101–105.
     expect(alertTriggered(channel, 103, 106, 5 * H, CONTINUOUS)).toBe(true);
     expect(alertTriggered(channel, 103, 104, 5 * H, CONTINUOUS)).toBe(false);
     expect(alertTriggered({ ...channel, condition: 'enterChannel' }, 99, 102, 5 * H, CONTINUOUS)).toBe(true);
@@ -104,7 +101,6 @@ describe('TradingClocks', () => {
     const a = alert({ line: line({ hours: 'regular' }) });
     expect(clocks.clockFor(a.symbol, a.line!, 0)).toBeNull();
     await vi.waitFor(() => expect(clocks.clockFor(a.symbol, a.line!, 0)).not.toBeNull());
-    // Regular hours only: the 1h–2h window, then wall time past the calendar's end.
     expect(clocks.clockFor(a.symbol, a.line!, 0)!.elapsed(H, 2 * H)).toBe(H);
     expect(clocks.clockFor(a.symbol, a.line!, 0)!.elapsed(H, 3 * H)).toBe(2 * H);
     expect(load).toHaveBeenCalledTimes(1);

@@ -4,7 +4,6 @@ import { averageYear, closestYear, MONTH_STARTS, spanStats, type Span, type Span
 
 const DAY = 86_400_000;
 const KEEP_MS = 10 * 60_000;
-// History comes in rounds of about eight years, so the chart draws at once and fills in backwards.
 const ROUND = 3000;
 const W = 760;
 const H = 360;
@@ -15,9 +14,7 @@ const COLORS = ['#2962ff', '#ff9800', '#089981', '#f23645', '#9c6ade', '#00bcd4'
 
 export interface SeasonalYear {
   year: number;
-  // Day of the year (0 for Jan 1) and the change since the previous year's last close, as a fraction.
   points: [day: number, change: number][];
-  // The first year has no close before it to measure from, only its own first one.
   partial?: boolean;
 }
 
@@ -43,7 +40,6 @@ export function yearsIn(years: SeasonalYear[], cycle: Cycle): SeasonalYear[] {
 
 export const LAST = [5, 10, 20] as const;
 
-// The newest year is the one in progress, so it doesn't count towards the last `n`.
 export const lastYears = (years: SeasonalYear[], n: number) => (n ? years.slice(-n - 1) : years);
 
 const colorAt = (fromNewest: number) =>
@@ -57,7 +53,6 @@ export function seasonalYears(candles: Candle[]): SeasonalYear[] {
   let prev = NaN;
   let current: SeasonalYear | null = null;
   for (const c of candles) {
-    // Daily bars are stamped at the start of their day in the market's zone; noon UTC keeps every zone's day right.
     const t = c.time + DAY / 2;
     const year = new Date(t).getUTCFullYear();
     if (!current || current.year !== year) {
@@ -234,7 +229,6 @@ export class SeasonalsDialog {
         const first = candles[0]?.time ?? Infinity;
         candles = [...older.filter((c) => c.time < first), ...candles];
         this.all = seasonalYears(candles);
-        // A round short of full means the source has nothing older.
         const more = older.length >= ROUND;
         this.show(more);
         if (!more) {
@@ -367,7 +361,6 @@ export class SeasonalsDialog {
       grid += `<text class="ss-axis" x="${x(day + 15).toFixed(1)}" y="${height - 6}" text-anchor="middle">${m}</text>`;
     });
     const latest = this.years.at(-1)?.year;
-    // By place in the list, newest first, so years four apart don't share a colour.
     const colorOf = (year: number) => colorAt(this.years.length - 1 - this.years.findIndex((y) => y.year === year));
     const faint = shown.length > 12 ? 0.45 : 0.75;
     const lines = shown

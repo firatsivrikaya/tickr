@@ -1,6 +1,5 @@
 import type { Candle } from '../data/types.ts';
 
-// Bars cross to and from a worker as flat arrays of six numbers each.
 export const unpack = (a: ArrayLike<number>, i = 0): Candle => ({
   time: a[i],
   open: a[i + 1],

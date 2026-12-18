@@ -32,15 +32,12 @@ const isoDay = (t: number) => new Date(t).toISOString().slice(0, 10);
 const longDay = (day: string) =>
   new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' });
 
-// The same day of the month, or the month's last when it is shorter.
 export function monthsBefore(day: string, months: number) {
   const [y, m, d] = day.split('-').map(Number);
   const last = new Date(Date.UTC(y, m - months, 0)).getUTCDate();
   return isoDay(Date.UTC(y, m - 1 - months, Math.min(d, last)));
 }
 
-// Across the width from 0 to 1: every maturity a step apart, or by its length, where the square root keeps the short
-// ones from piling up at the left.
 export const tenorAt = (i: number, even: boolean) => (even ? i / (TENORS.length - 1) : (Math.sqrt(YEARS[i]) - Math.sqrt(YEARS[0])) / (Math.sqrt(30) - Math.sqrt(YEARS[0])));
 
 export function yieldTicks(low: number, high: number) {
@@ -256,7 +253,6 @@ export class YieldCurveDialog {
       .join('');
     let edge = Infinity;
     let names = '';
-    // From the long end, so a crowded axis loses its shortest bills' names first.
     for (let i = TENORS.length - 1; i >= 0; i--) {
       if (edge - x(i) >= 30) {
         names += `<text x="${x(i).toFixed(1)}" y="${height - 8}" text-anchor="middle">${TENORS[i]}</text>`;

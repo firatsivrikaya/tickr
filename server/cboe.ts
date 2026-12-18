@@ -4,7 +4,6 @@ import { HttpError } from './http.ts';
 const HISTORY_URL = 'https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv';
 const HEADERS = { 'User-Agent': 'Mozilla/5.0 tickr' };
 
-// "10/23/2026,18.29,20.31,17.71,19.03", oldest first.
 export function parseVixHistory(csv: string): WireBar[] {
   const out: WireBar[] = [];
   for (const line of csv.split(/\r?\n/).slice(1)) {

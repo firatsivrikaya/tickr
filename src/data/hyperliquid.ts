@@ -57,7 +57,6 @@ export function parseQuote(ticker: string, data: RawContext): WireQuote | null {
   return p > 0 ? { s: ticker, p, pc: pc > 0 ? pc : p } : null;
 }
 
-// Change is measured against the price 24 hours ago, as for crypto, since the contract never closes.
 export const quoteTicker = (symbol: string, q: WireQuote): Ticker => ({
   symbol,
   price: q.p,

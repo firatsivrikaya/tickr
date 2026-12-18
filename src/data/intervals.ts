@@ -1,7 +1,6 @@
 import { newYorkDayStart, newYorkMonthStart, newYorkWeekStart } from './sessions.ts';
 
 export type Interval = string;
-// T counts trades rather than time.
 type Unit = 'T' | 's' | 'm' | 'h' | 'd' | 'w' | 'M';
 
 const SECOND = 1000;
@@ -44,7 +43,6 @@ const canonical = (count: number, unit: Unit): Interval => {
   return `${count}${unit}`;
 };
 
-// Lowercase "m" is minutes and uppercase "M" is months, as on most charting platforms.
 export function parseInterval(text: string): Interval | null {
   const match = /^\s*(\d*)\s*([a-z]*)\s*$/i.exec(text);
   if (!match) {
@@ -78,7 +76,6 @@ export function pineInterval(tf: string): Interval | null {
 export const isTicks = (interval: Interval) => interval.endsWith('T');
 export const intervalCount = (interval: Interval) => split(interval).count;
 
-// Bars of trades have no length; they count as a second, the shortest there is.
 export function intervalMs(interval: Interval) {
   const { count, unit } = split(interval);
   return unit === 'T' ? SECOND : count * UNIT_MS[unit];
@@ -118,7 +115,6 @@ export const NEW_YORK_CALENDAR: Calendar = {
   monthStart: newYorkMonthStart,
 };
 
-// Midday UTC falls on the same calendar date in every market we serve, so it identifies a day unambiguously.
 const middayOf = (start: number) => Math.floor(start / DAY) * DAY + DAY / 2;
 
 export function periodStart(t: number, interval: Interval, calendar: Calendar) {
@@ -167,7 +163,6 @@ export function baseInterval(interval: Interval, natives: readonly Interval[]): 
   return candidates.sort((a, b) => intervalMs(b) - intervalMs(a))[0] ?? null;
 }
 
-// A day alone means its middle, so the day's own bar is the one centred whatever time zone its bars start in.
 export function parseMoment(text: string) {
   const m = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{2}))?$/.exec(text.trim());
   if (!m) {

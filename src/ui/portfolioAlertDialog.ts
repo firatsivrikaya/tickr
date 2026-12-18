@@ -31,7 +31,6 @@ export class PortfolioAlertDialog {
         message: this.field('message').value.trim() || undefined,
       });
     });
-    // Either field answers "set an amount, a percentage, or both", so typing in one clears the other's complaint too.
     for (const name of ['loss', 'move']) {
       this.field(name).addEventListener('input', () => {
         this.field('loss').setCustomValidity('');

@@ -6,8 +6,6 @@ import { join, relative, resolve } from 'node:path';
 import { build } from 'vite';
 import { newer, pack } from '../server/updates.ts';
 
-// Updates are signed with a key kept outside the repo; installed copies accept no other.
-
 const root = resolve(import.meta.dirname, '..');
 const out = join(root, 'release');
 const cache = join(homedir(), '.cache', 'tickr-release');
@@ -173,7 +171,6 @@ const attempt = (command: string, args: string[]) => {
   }
 };
 
-// The release is a draft until every file is up, so nobody downloads a half-uploaded one.
 function publish(repo: string, version: string, commit: string, assets: string[]) {
   if (attempt('gh', ['repo', 'view', repo, '--json', 'name']) === null) {
     run('gh', ['repo', 'create', repo, '--public', '--add-readme', '--description', 'Downloads of tickr, a market charting app']);

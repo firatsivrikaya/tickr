@@ -39,17 +39,14 @@ import { summary } from './ui/strategySummary';
 
 const PHASES: Record<ExtendedQuote['label'], ExtendedPhase> = { 'Pre-market': 'pre', 'After hours': 'post', Overnight: 'overnight' };
 
-// Enough bars of a longer interval to settle slow indicators on it, like a 200-bar EMA.
 const HIGHER_BARS = 500;
 const RETRY_MIN_MS = 2000;
-// Open interest moves every five minutes and the predicted funding rate continuously; once a minute keeps up.
 const DERIVATIVES_REFRESH_MS = 60_000;
 const WAIT_NOTICE_MS = 3000;
 const MAX_LIQUIDATIONS = 50_000;
 const SLOW_NOTICE_MS = 15_000;
 const RETRY_MAX_MS = 60_000;
 const DAY_MS = 86_400_000;
-// Going to a date loads every bar between it and now, so a far date on a short interval stops here.
 const GO_TO_BARS = 50_000;
 const COMPARE_COLORS = ['#f0883e', '#a78bfa', '#2fa4a9', '#e05fa0', '#f0b429', '#5b8def', '#33c48d'];
 
@@ -257,7 +254,6 @@ export class Pane {
     this.watchLiquidations();
   }
 
-  // Liquidations from when the chart opened, kept per symbol so a timeframe change regroups them.
   private watchLiquidations() {
     const { symbol, interval } = this.settings;
     const shown = this.showLiquidations && !isTicks(interval);
@@ -289,7 +285,6 @@ export class Pane {
     this.watchOrderBook();
   }
 
-  // A new symbol or interval starts the order book heatmap over, since its columns are bars.
   private watchOrderBook() {
     const { symbol, interval } = this.settings;
     const key = this.showOrderBook && !isTicks(interval) ? `${symbol}|${interval}` : '';
@@ -389,7 +384,6 @@ export class Pane {
       }
       return Math.min(time + ms, showExtendedHours ? session.postClose : session.close);
     }
-    // Weeks and months end where the next one starts, which a few days past the bar's nominal length lands in.
     return ms >= 7 * DAY_MS ? periodStart(time + ms + 3 * DAY_MS, interval, this.context().calendar!) : time + ms;
   }
 
@@ -454,7 +448,6 @@ export class Pane {
     this.chart.setRenkoBox(box);
   }
 
-  // An indicator goes with the one it reads.
   setIndicators(all: IndicatorInstance[]) {
     const list = keepSourced(all);
     this.settings.indicators = list;
@@ -698,7 +691,6 @@ export class Pane {
         return;
       }
       this.showWaiting(null);
-      // A cached chart stays up; the live feed's first tick after the gap fetches what is missing.
       if (this.shown) {
         return this.subscribeLive();
       }
@@ -809,8 +801,6 @@ export class Pane {
     }
   }
 
-  // Indicators on a longer timeframe warm up on that timeframe's own bars from before the chart, so they show from the
-  // chart's first bar instead of only once enough of them have been built from the chart's bars.
   private async loadHigher(token: number) {
     const first = this.chart.firstCandle();
     if (!first) {
@@ -929,7 +919,6 @@ export class Pane {
     return this.host.feed.exchangeZone?.(this.settings.symbol) === 'new-york' ? 'New York' : 'UTC';
   }
 
-  // Extended hours only mean something for intraday charts of markets that open and close.
   get extendedHoursApplies() {
     return this.sessions !== null && isIntraday(this.settings.interval);
   }
@@ -947,7 +936,6 @@ export class Pane {
     void this.load();
   }
 
-  // Only past prices change: the latest, and so alerts and trades, are the market's own.
   get dividends() {
     return this.settings.adjustDividends && parseSymbol(this.settings.symbol).market === 'us';
   }
@@ -1030,7 +1018,6 @@ export class Pane {
       void (crypto && missing > PAGE_SIZE - 10 ? this.load() : this.backfill());
       return;
     }
-    // A dividend going ex today lowers the bars already shown.
     if (this.dividends && this.pricedDay !== this.today()) {
       this.pricedDay = this.today();
       void this.backfill();
@@ -1067,7 +1054,6 @@ export class Pane {
       }
       this.renderStrategy();
     } catch {
-      // The next live tick still sees the gap and retries.
     } finally {
       if (token === this.loadToken) {
         this.backfilling = false;
@@ -1189,7 +1175,6 @@ export class Pane {
     );
   }
 
-  // Says what's happening when a chart's first data is slow; the canvas alone would only read "Loading…".
   private showWaiting(stage: 'waiting' | 'slow' | null) {
     if (!stage) {
       this.waitTimers.forEach(clearTimeout);

@@ -8,7 +8,6 @@ const HOUR = 3_600_000;
 const QUARTER = HOUR / 4;
 const V6 = '//@version=6\nindicator("t")\n';
 
-// Four 15-minute bars to each hour, with volumes 1, 2, 3… in order.
 const quarters: Candle[] = Array.from({ length: 24 }, (_, i) => ({ time: i * QUARTER, open: i, high: i + 1, low: i - 1, close: i + 0.5, volume: i + 1 }));
 const hours: Candle[] = Array.from({ length: 6 }, (_, h) => {
   const q = quarters.slice(h * 4, h * 4 + 4);

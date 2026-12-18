@@ -84,7 +84,6 @@ export function monthlyReturns(
   return out;
 }
 
-// As TradingView's strategy report: monthly returns less the risk-free rate, downside deviation over every month.
 export function riskRatios(months: readonly MonthReturn[], riskFreeRate: number) {
   const r = months.map((m) => m.pct / 100).filter(Number.isFinite);
   if (r.length < 2) {
@@ -106,7 +105,6 @@ export function drawdowns(equity: readonly { equity: number }[], initial: number
   });
 }
 
-// The lowest and highest of each of `slots` equal runs, in order, so a line of any length draws as a screen shows it.
 export function outline(values: readonly number[], slots: number): [at: number, value: number][] {
   const step = values.length / slots;
   if (step <= 2) {

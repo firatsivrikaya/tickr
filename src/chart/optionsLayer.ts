@@ -26,7 +26,6 @@ export interface OptionsOverlay {
   deviations: number;
 }
 
-// Saved settings can come from a backup or another version.
 export function overlayOf(saved: Partial<OptionsOverlay> | null | undefined): OptionsOverlay {
   return {
     move: saved?.move === true,
@@ -42,7 +41,6 @@ export interface ExpectedPoint {
   at: number;
   iv: number;
   computed?: true;
-  // The move in price, up or down, and as a fraction of it.
   move: number;
   share: number;
 }
@@ -54,7 +52,6 @@ export const daysTo = (expiry: string, now: number) => newYorkDay(expiryTime(exp
 // day there are only the hours left.
 const timeLeft = (expiry: string, now: number) => daysTo(expiry, now) * DAY || expiryTime(expiry) - now;
 
-// A year's implied volatility scaled to the time left: price × IV × √(time ÷ year), times the standard deviations.
 export const moveShare = (iv: number, ms: number, deviations: number) => iv * Math.sqrt(Math.max(0, ms) / YEAR) * deviations;
 
 export function expectedPoints(outlook: OptionOutlook, price: number, deviations: number, now: number): ExpectedPoint[] {
@@ -70,7 +67,6 @@ export const strikeTotal = (s: StrikeTotals, metric: ProfileMetric): [calls: num
 
 export interface LayerSource {
   price(): number | undefined;
-  // Undefined when the bars have no even time axis to place an expiration on.
   lastTime(): number | undefined;
   intervalMs: number;
   now(): number;
@@ -93,7 +89,6 @@ export class OptionsLayer implements ChartLayer {
     this.widest = metric ? Math.max(0, ...outlook.strikes.flatMap((s) => strikeTotal(s, metric))) : 0;
   }
 
-  // A point sits on the bar its expiration falls in, and of several in one bar only the last is drawn.
   private spots(): Spot[] {
     const last = this.source.lastTime();
     if (this.deviations === null || last === undefined) {
@@ -111,7 +106,6 @@ export class OptionsLayer implements ChartLayer {
     return out.length > 1 && out[0].t === last ? out.slice(1) : out;
   }
 
-  // Bars from the last to the furthest point, and one to clear it.
   get ahead() {
     const spot = this.spots().at(-1);
     return spot ? (spot.t - this.source.lastTime()!) / this.source.intervalMs + 1 : 0;
@@ -163,7 +157,6 @@ export class OptionsLayer implements ChartLayer {
         const b = view.x(spot.t);
         for (let k = 1; k <= CURVE_STEPS; k++) {
           const f = k / CURVE_STEPS;
-          // Variance, not its root, builds up evenly between two expirations.
           const share = Math.sqrt(before.share ** 2 + f * (spot.share ** 2 - before.share ** 2));
           line.lineTo(a + (b - a) * f, view.y(price * (1 + sign * share)));
         }

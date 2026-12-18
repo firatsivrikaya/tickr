@@ -16,7 +16,6 @@ export interface RangeRequest {
   regularHours: boolean;
   dividends?: boolean;
   signal?: AbortSignal;
-  // The newest this many, when the range holds more.
   max?: number;
   onProgress?: (done: number) => void;
   onBusy?: () => void;
@@ -46,7 +45,6 @@ export async function fetchRange(feed: Pick<DataFeed, 'fetchCandles'>, symbol: s
   const ms = intervalMs(interval);
   const from = Math.max(r.from, r.to - (r.max ?? Infinity) * ms + 1);
   const lanes = Math.min(LANES, Math.max(1, Math.ceil((r.to - from) / (LANE_BARS * ms))));
-  // Every intraday bar starts and ends within a UTC day, so a split at midnight never cuts one in two.
   const splits = Array.from({ length: lanes - 1 }, (_, k) => Math.floor((from + ((k + 1) * (r.to - from)) / lanes) / DAY) * DAY);
   const starts = [from, ...new Set(splits.filter((t) => t > from))];
   const done = starts.map(() => 0);

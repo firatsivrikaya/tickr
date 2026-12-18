@@ -19,7 +19,6 @@ describe('footprint', () => {
     scale.height = 500;
     scale.min = 100;
     scale.max = 200;
-    // 5 px per unit of price: a 1-unit level is 5 px, so rows take 5 levels (25 px) as 2 (10 px) is too short.
     expect(rowMultiple(1, scale, 150)).toBe(5);
     expect(rowMultiple(0.01, scale, 150)).toBe(500);
     expect(rowMultiple(10, scale, 150)).toBe(1);

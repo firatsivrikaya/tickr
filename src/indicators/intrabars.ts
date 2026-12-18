@@ -9,11 +9,8 @@ export function mergeIntrabar(list: Candle[], c: Candle) {
   }
 }
 
-// The bars a strategy fills its orders along. The script can't name their timeframe, since it depends on what the source has.
 export const MAGNIFIER = 'magnifier';
 
-// The series a script reads besides the chart's own bars are keyed by name: a shorter timeframe of the chart's symbol
-// ("5"), or another symbol as the script names it, at the chart's timeframe or another ("AMEX:SPY|", "BTCUSDT|D").
 export const symbolSeries = (symbol: string, timeframe: string) => `${symbol}|${timeframe}`;
 
 export function parseSeries(key: string): { symbol: string | null; timeframe: string } {

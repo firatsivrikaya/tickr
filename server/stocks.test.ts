@@ -301,7 +301,6 @@ describe('dividend-adjusted bars', () => {
 });
 
 describe('batched bars across many pages', () => {
-  // As Alpaca pages intraday bars: a page per stock, each waiting on the one before it.
   const pagedByStock = (inFlight = { now: 0, most: 0 }) =>
     vi.fn(async (url: string) => {
       const u = new URL(url);
@@ -450,7 +449,6 @@ describe('trading session check', () => {
   ];
 
   it('covers pre-market through after-hours plus the delayed feed lag, in New York time', () => {
-    // 16 Oct is in daylight time (UTC−4): 04:00 New York is 08:00 UTC, 20:15 is 00:15 UTC the next day.
     expect(inSession(days, Date.parse('2026-10-16T07:59:00Z'))).toBe(false);
     expect(inSession(days, Date.parse('2026-10-16T08:00:00Z'))).toBe(true);
     expect(inSession(days, Date.parse('2026-10-17T00:14:00Z'))).toBe(true);
@@ -458,7 +456,6 @@ describe('trading session check', () => {
   });
 
   it('follows early closes and skips days without a session', () => {
-    // 27 Nov is in standard time (UTC−5): 17:14 New York is 22:14 UTC.
     expect(inSession(days, Date.parse('2026-11-27T22:14:00Z'))).toBe(true);
     expect(inSession(days, Date.parse('2026-11-27T22:15:00Z'))).toBe(false);
     expect(inSession(days, Date.parse('2026-11-26T15:00:00Z'))).toBe(false);
@@ -469,7 +466,6 @@ describe('session part of a trade', () => {
   const days = [{ d: '2026-10-16', pre: '04:00', o: '09:30', c: '16:00', post: '20:00' }];
 
   it('labels pre-market, regular and after-hours trades in New York time', () => {
-    // 16 Oct is in daylight time (UTC−4).
     expect(sessionPart(days, Date.parse('2026-10-16T12:00:00Z'))).toBe('pre');
     expect(sessionPart(days, Date.parse('2026-10-16T13:30:00Z'))).toBe('regular');
     expect(sessionPart(days, Date.parse('2026-10-16T20:00:00Z'))).toBe('post');

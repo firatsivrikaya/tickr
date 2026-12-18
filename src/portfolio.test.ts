@@ -27,7 +27,6 @@ afterEach(() => vi.unstubAllGlobals());
 describe('portfolio', () => {
   it('works out holdings from trades in date order, whatever order they were entered in', () => {
     const trades = [trade('c', 'sell', 15, 200, 5), trade('a', 'buy', 10, 150, 0), trade('b', 'buy', 30, 190, 2)];
-    // First in, first out: the sale closes all 10 bought at 150 and 5 of those at 190.
     expect(holdingsOf(trades)).toEqual([{ symbol: 'NASDAQ:AAPL', qty: 25, cost: 190 }]);
     expect(holdingsOf([...trades, trade('d', 'sell', 99, 210, 6)])).toEqual([]);
     expect(holdingsOf([trade('x', 'sell', 1, 10, 0)])).toEqual([]);
@@ -36,13 +35,11 @@ describe('portfolio', () => {
   });
 
   it("closes the oldest shares first and books each sale's gain, as a broker does", () => {
-    // The sale of 7 closes the two older lots, 2 at 120.50 and 5 at 121: 707 − 846 = −139.
     const trades = [trade('a', 'buy', 2, 120.5, 7), trade('b', 'buy', 5, 121, 7), trade('c', 'buy', 7, 100, 14), trade('d', 'sell', 7, 101, 14), trade('e', 'buy', 3, 90, 22)];
     const [h] = holdingsOf(trades);
     expect(h.qty).toBe(10);
     expect(h.cost).toBeCloseTo(97, 6);
     expect(realisedOf(trades).get('d')).toBeCloseTo(-139, 6);
-    // Fractional leftovers a broker sweeps away close the position rather than lingering as dust.
     const dust = [trade('x', 'buy', 127.165, 25, 0), trade('y', 'sell', 127.164999, 25, 1), trade('z', 'sell', 0.000001, 25, 2)];
     expect(holdingsOf(dust)).toEqual([]);
   });
@@ -82,12 +79,10 @@ describe('portfolio', () => {
   });
 
   it("counts the day's change from the purchase price for shares bought that session", () => {
-    // 7 held from 15 Oct, 3 more bought on Friday 23 Oct at 90; it closed at 89.50, down 1.50 on the day.
     const trades = [trade('a', 'buy', 7, 100, 14), trade('b', 'buy', 3, 90, 22)];
     const friday = Date.UTC(2026, 9, 23, 20);
     const v = valuate(holdingsOf(trades), () => ({ price: 89.5, change: -1.5, time: friday }), lotsOf(trades), friday);
     expect(v.today).toBeCloseTo(7 * -1.5 + 3 * (89.5 - 90), 6);
-    // Without the lots, every share counts as held since the previous close.
     expect(valuate(holdingsOf(trades), () => ({ price: 89.5, change: -1.5 })).today).toBeCloseTo(10 * -1.5, 6);
   });
 

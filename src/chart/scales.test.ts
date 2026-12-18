@@ -88,7 +88,6 @@ describe('ticks and precision', () => {
   });
 
   it('steps and labels in seconds for second bars', () => {
-    // 90px at 8px per 1s bar spans 11.25s, so the next step up is 15s.
     const step = chooseTimeStep(8, 1000, 90);
     expect(step).toEqual({ ms: 15_000 });
     expect(formatTimeTick(new Date(2026, 9, 18, 9, 5, 45).getTime(), step, LOCAL_ZONE)).toBe('09:05:45');

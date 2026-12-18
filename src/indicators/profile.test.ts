@@ -5,7 +5,6 @@ const bar = (open: number, high: number, low: number, close: number, volume: num
 
 describe('volumeProfile', () => {
   it('spreads each bar across the rows it trades through, split by direction', () => {
-    // Range 0–4 in 4 rows of 1. The up bar spans rows 0–1, the down bar spans rows 1–3.
     const p = volumeProfile([bar(0, 2, 0, 2, 20), bar(4, 4, 1, 1, 30)], 0, 1, 4, 70)!;
     expect(p.low).toBe(0);
     expect(p.step).toBe(1);
@@ -22,7 +21,6 @@ describe('volumeProfile', () => {
   });
 
   it('grows the value area from the point of control toward the heavier side', () => {
-    // Row volumes 5, 30, 40, 10, 15 → POC row 2; 70% of 100 = 70 → rows 1–2 (70).
     const rows = [5, 30, 40, 10, 15];
     const candles = rows.map((v, r) => bar(r + 0.2, r + 0.8, r + 0.2, r + 0.8, v));
     candles.push(bar(0, 5, 0, 0, 0));

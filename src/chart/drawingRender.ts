@@ -140,7 +140,6 @@ function positionBox(v: DrawingView, d: Position) {
   return { left: Math.min(xa, xb), right: Math.max(xa, xb), yEntry: v.y(d.entry), yTarget: v.y(d.target), yStop: v.y(d.stop) };
 }
 
-// A fixed-range profile spans its bars' prices whatever height it was dragged to; its handles sit on its middle.
 function profileBox(v: DrawingView, d: TwoPoint) {
   const p = v.profile(d.t1, d.t2);
   if (!p) {

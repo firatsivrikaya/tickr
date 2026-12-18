@@ -9,7 +9,6 @@ export type Earnings = Record<string, EarningsRelease[]>;
 
 export interface StockEvent {
   symbol: string;
-  // The trading day in New York, as YYYY-MM-DD: a dividend's ex-date, or the day earnings were reported.
   day: string;
   dividend?: WireDividend;
   earnings?: { when: 'before' | 'during' | 'after'; quarter: Period | null; early: boolean };
@@ -44,7 +43,6 @@ export function stockEvents(symbols: string[], dividends: Dividends, earnings: E
   };
 }
 
-// The regular dividends of the last twelve months over the price, in %.
 export function dividendYield(list: WireDividend[], price: number, now: number) {
   const [from, to] = [newYorkDate(now - 365 * DAY), newYorkDate(now)];
   const paid = list.filter((d) => !d.special && d.d > from && d.d <= to).reduce((sum, d) => sum + d.a, 0);
@@ -65,7 +63,6 @@ async function inBatches<T>(symbols: string[], size: number, url: (batch: string
   return whole;
 }
 
-// Each answers whether everything could be read; null means stocks aren't connected.
 export async function loadDividends(symbols: string[], onFound: (found: Dividends) => void): Promise<boolean | null> {
   if (!(await stocksConnected())) {
     return null;

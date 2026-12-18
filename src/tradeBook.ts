@@ -51,8 +51,6 @@ export class TradeBook {
     return this.sync();
   }
 
-  // A restore replaces everything in one step on the server, which may be down. Changes made since go after it. A
-  // backup from before portfolios leaves them as they are.
   restore(next: Trade[], portfolios?: Portfolio[]) {
     this.outbox.clear();
     if (portfolios) {
@@ -107,7 +105,6 @@ export class TradeBook {
     }
   }
 
-  // Holdings from before trades had dates are only a starting point, so they fill only an empty store.
   private fill(copy: TradeCopy) {
     const seen = read<number>(KEYS.tradesVersion);
     if (this.restoring || this.store === copy.store || (seen !== null && copy.version >= seen)) {
@@ -154,7 +151,6 @@ export class TradeBook {
       this.restoring = null;
       write(KEYS.tradesRestored, null);
     }
-    // The store changed under this round, so what only this device holds still has to be offered to the new one.
     return sent.store === copy.store ? sent : null;
   }
 

@@ -11,7 +11,6 @@ const day = (d: string, close = '16:00', post = '20:00'): TradingSession => ({
   postClose: newYorkTime(d, post),
 });
 
-// Thanksgiving week 2026: Wednesday normal, Thursday closed, Friday closes early, then Monday.
 const sessions = [day('2026-11-25'), day('2026-11-27', '13:00', '17:00'), day('2026-11-30')];
 const at = (d: string, t: string) => newYorkTime(d, t);
 

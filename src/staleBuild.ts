@@ -1,5 +1,3 @@
-// The entry script a page names. Every build renames it, so a page whose own differs from the one the server now
-// serves was opened before an update.
 export const entryOf = (html: string) => /<script type="module"[^>]*\ssrc="([^"]+)"/.exec(html)?.[1];
 
 export const WORKER_FAILED = 'workerfailed';

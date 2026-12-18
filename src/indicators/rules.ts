@@ -15,7 +15,6 @@ import {
 export type RuleOp = 'above' | 'below' | 'crosses-above' | 'crosses-below';
 export type Operand = { kind: 'price' } | { kind: 'plot'; plot: number } | { kind: 'value'; value: number };
 
-// Both plot operands refer to outputs of the one indicator `id`.
 export interface ScreenRule {
   id: string;
   params: Params;
@@ -48,14 +47,11 @@ export function ruleFor(id: string, params: Partial<Params>, left: Operand, op: 
 
 export const ruleIndicators = (): IndicatorDef[] => INDICATORS.filter((d) => !d.profile && !fromOutside(d) && !d.author && plotsOf(d, defaultParams(d)).length > 0);
 
-// Scripts the screener can run on a symbol's own bars: not strategies, as on TradingView, nor those that ask for
-// another symbol's or a lower timeframe's.
 export const ruleScripts = (): IndicatorDef[] =>
   registeredIndicators().filter((d) => d.source && !d.strategy && !d.intrabars && plotsOf(d, defaultParams(d)).length + signalsOf(d).length > 0);
 
 export const isScriptRule = (r: ScreenRule) => r.id.startsWith('script:');
 
-// What a script's alertcondition() calls watch: each is a hidden output that is 1 on the bars it fires on.
 export const signalsOf = (def: IndicatorDef) => (def.alerts ?? []).map((a) => ({ index: a.seriesIndex, label: a.title }));
 
 export const signalRule = (id: string, params: Params, signal: number): ScreenRule => ({
@@ -147,7 +143,6 @@ function isOperand(o: unknown, plots: number): o is Operand {
   return x.kind === 'plot' && Number.isInteger(x.plot) && (x.plot as number) >= 0 && (x.plot as number) < plots;
 }
 
-// Rules saved before any indicator could be used: { kind: 'rsi' | 'ema' | 'sma' | 'macd', op, value }.
 function fromLegacy(r: { kind?: unknown; op?: unknown; value?: unknown }): ScreenRule | null {
   const op = r.op === 'above' || r.op === 'below' ? r.op : null;
   if (!op || typeof r.value !== 'number' || !Number.isFinite(r.value)) {
@@ -191,8 +186,6 @@ export function readRule(saved: unknown, defs = ruleIndicators()): ScreenRule | 
   return { id: def.id, params, left: r.left, op: r.op!, right: r.right };
 }
 
-// Enough bars for the slowest input to settle: exponential averages take a few times their length to forget their
-// seed, so EMA 200 asks for 1000 bars.
 const SCRIPT_BARS = 500;
 
 export function barsFor(rules: ScreenRule[]) {

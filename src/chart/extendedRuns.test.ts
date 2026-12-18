@@ -4,8 +4,6 @@ import { eachExtendedRun } from './extendedRuns';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-// Two New York days counted in hours from the first midnight: overnight from 20:00 the evening before, 04:00
-// pre-market, 09:30 open, 16:00 close, 20:00 end.
 const SESSIONS: TradingSession[] = [0, 1].map((d) => ({
   nightOpen: d * DAY - 4 * HOUR,
   preOpen: d * DAY + 4 * HOUR,

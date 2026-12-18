@@ -5,15 +5,12 @@ import { FeedError, type Candle, type CandleRequest, type ConnectionState, type 
 
 const MAX_READINGS = 8;
 
-// Markets stamp the same period differently (a stock's day starts at midnight New York time, a crypto day at midnight
-// UTC), so legs are matched by period rather than exact time.
 const periodKey = (time: number, interval: Interval) => periodStart(time, interval, UTC_CALENDAR);
 
 function combine(root: Node, parts: readonly Candle[], time: number): Candle | null {
   const pick = (f: (c: Candle) => number) => evaluate(root, parts.map(f));
   const open = pick((c) => c.open);
   const close = pick((c) => c.close);
-  // With division or subtraction the formula's extreme needn't come from the legs' highs, so all four are tried.
   const points = [open, close, pick((c) => c.high), pick((c) => c.low)];
   if (!points.every(Number.isFinite)) {
     return null;

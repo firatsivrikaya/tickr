@@ -22,7 +22,6 @@ export class DatePicker {
   private readonly popup: HTMLElement;
   private readonly opts: DatePickerOptions;
   private current = '';
-  // Always the 1st of a month: render() lays out the grid from its weekday.
   private month = new Date();
 
   constructor(opts: DatePickerOptions) {
@@ -84,7 +83,6 @@ export class DatePicker {
     const max = this.opts.max?.() ?? '';
     const today = isoDate(new Date());
     const { month } = this;
-    // Monday on or before the 1st: getDay() counts from Sunday, so Monday-first shifts it by six.
     const start = new Date(month.getFullYear(), month.getMonth(), 1 - ((month.getDay() + 6) % 7));
     const cells: string[] = [];
     for (let k = 0; k < 42; k++) {

@@ -23,8 +23,6 @@ describe('TPO', () => {
   });
 
   it('grows the value area from the POC a row at a time toward the busier side', () => {
-    // 20 letters: 70% is 14. From the POC (row 3, 6) add row 2 (4) over row 4 (3), then row 4 (3) over row 1 (2),
-    // then rows 5 and 1 tie at 2 and as near the POC, so the higher, row 5, makes 15.
     const counts = Int32Array.from([1, 2, 4, 6, 3, 2, 2]);
     expect(valueArea(counts)).toEqual({ poc: 3, valueLow: 2, valueHigh: 5 });
   });
@@ -34,12 +32,9 @@ describe('TPO', () => {
   });
 
   it('sizes rows to fit about 80 on the chart, rounded to TradingView’s increments', () => {
-    // An 800-point range in 0.01 ticks: 80,000 ticks over 80 rows is 1,000, a multiple of 500.
     const bars = [bar(0, 1000, 1800)];
     expect(tpoRowSize(bars, 0, 0.01)).toBeCloseTo(10);
-    // 4,000 ticks over 80 rows is 50, a multiple of 5.
     expect(tpoRowSize([bar(0, 0, 40)], 0, 0.01)).toBeCloseTo(0.5);
-    // Under 2.5 ticks a row rounds down to nothing, so it takes one tick.
     expect(tpoRowSize([bar(0, 0, 1)], 0, 0.01)).toBeCloseTo(0.01);
   });
 });

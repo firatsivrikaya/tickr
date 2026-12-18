@@ -4,7 +4,6 @@ import { impliedGreeks } from './blackScholes.ts';
 const YEAR = 365 * 86_400_000;
 
 describe('impliedGreeks', () => {
-  // At the money for a year at 20%: d1 = 0.1, so the call is 100 × (N(0.1) − N(−0.1)) = 7.9656.
   it('finds the volatility behind a price, and its greeks', () => {
     const call = impliedGreeks(true, 100, 100, YEAR, 7.9656)!;
     expect(call.iv).toBeCloseTo(0.2, 4);

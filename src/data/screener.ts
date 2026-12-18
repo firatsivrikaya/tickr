@@ -24,7 +24,6 @@ export interface ScreenerInfo {
   timeZone: string;
 }
 
-// `changed` is null for a full snapshot.
 export type ScreenerListener = (rows: ScreenerRow[], changed: Set<string> | null, info?: ScreenerInfo) => void;
 
 export function rangePosition(price: number, low: number, high: number) {

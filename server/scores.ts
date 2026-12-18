@@ -30,7 +30,6 @@ const combine = (f: (...xs: number[]) => number, ...lists: Values[]): Values =>
 const over = (a: Values, b: Values) => combine((x, y) => x / y, a, b);
 const either = (a: Values, b: Values) => (all(a) ? a : b);
 
-// Banks, insurers and property companies: none of the three models was made for their balance sheets.
 const isFinancial = (sic: number) => sic >= 6000 && sic < 6800;
 
 export function scoresOf(gaap: Facts, sic: number): Scores | null {

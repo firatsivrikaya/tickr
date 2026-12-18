@@ -6,13 +6,11 @@ export type ZonePreference = 'exchange' | 'local' | 'utc';
 
 export interface TimeZone {
   readonly id: ZoneId;
-  // Milliseconds to add to a UTC timestamp to get this zone's wall-clock time, read back with UTC getters.
   offset(t: number): number;
 }
 
 const DAY_MS = 86_400_000;
 
-// Offsets change only on daylight-saving days, so per-bar callers look one up about once a day, not a Date per bar.
 function cachedZone(id: ZoneId, compute: (t: number) => number): TimeZone {
   let day = NaN;
   let value = 0;

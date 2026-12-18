@@ -77,7 +77,6 @@ export function alertTargets(d: Drawing): AlertTarget[] {
 
 export const targetOf = (d: Drawing, part: string | undefined) => alertTargets(d).find((t) => t.part === part);
 
-// Each alert's lines as its drawings now stand; the same array when none moved.
 export function followDrawings(alerts: Alert[], symbol: string, drawings: Drawing[]) {
   const byId = new Map(drawings.map((d) => [d.id, d]));
   const follow = <T extends AlertTerm>(term: T): T => {

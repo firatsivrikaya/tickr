@@ -4,7 +4,6 @@ import { pairOf, parseSymbol } from './symbols.ts';
 
 const DOLLARS = new Set(['USDT', 'USDC', 'FDUSD', 'TUSD', 'BUSD', 'USDP', 'USD1', 'DAI', 'USD']);
 
-// The portfolio and the practice account count in dollars, so they can't hold these at face value.
 export function foreignQuote(symbol: string) {
   const { market, ticker } = parseSymbol(symbol);
   if (market !== 'crypto') {

@@ -27,14 +27,12 @@ const localInput = (t: number) => {
 
 export type AlertResult = Alert | 'delete' | null;
 
-// What a condition can be about: the price when it has neither a line nor a study.
 export interface AlertSource {
   line?: AlertLine;
   study?: AlertStudy;
   signals?: IndicatorAlert[];
 }
 
-// The chart's last price, its timeframe and hours, and what is drawn on it.
 export interface AlertChoices {
   price?: number;
   interval: Interval;

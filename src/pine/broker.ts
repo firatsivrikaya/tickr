@@ -87,7 +87,6 @@ function reach(p: number[], level: number, up: boolean): [number, number] | null
   return null;
 }
 
-// Only closed bars reach the broker, so a preview of the forming bar never trades.
 export class Broker {
   readonly config: StrategyConfig;
   private pending: Order[] = [];
@@ -265,8 +264,6 @@ export class Broker {
     }
   }
 
-  // The chart's bar has the last word: intrabars are held to its range, and whatever part of it they missed (a live bar's
-  // last trades, an official close) follows them.
   private intrabarFills(b: Candle, intrabars: readonly Candle[]) {
     const within = (p: number) => Math.min(b.high, Math.max(b.low, p));
     let { open: at, open: high, open: low } = b;

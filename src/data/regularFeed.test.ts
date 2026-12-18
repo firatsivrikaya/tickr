@@ -61,7 +61,6 @@ describe('regular-hours bars', () => {
       '10-15T09:30', '10-15T10:30', '10-15T11:30', '10-15T12:30', '10-15T13:30', '10-15T14:30', '10-15T15:30',
       '10-16T09:30', '10-16T10:30', '10-16T11:30', '10-16T12:30', '10-16T13:30', '10-16T14:30', '10-16T15:30',
     ]);
-    // 15:30 is the 24th half hour after 04:00 and stands alone, since 16:00 is after hours.
     expect(bars[6]).toEqual({ time: newYorkTime('2026-10-15', '15:30'), open: 23, high: 24, low: 22, close: 23.5, volume: 1 });
     expect(bars[0].volume).toBe(2);
   });

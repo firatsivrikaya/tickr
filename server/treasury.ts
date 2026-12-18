@@ -6,7 +6,6 @@ import { JsonFile } from './jsonFile.ts';
 
 const FIRST_YEAR = 1990;
 const TTL = 60 * 60_000;
-// Within a day a copy is shown while it is read again; an older one could be missing a curve, so the new one is waited for.
 const STALE = 24 * TTL;
 const MAX_DATES = 12;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -71,11 +70,9 @@ export class TreasuryCurves {
     return [...this.years].map(([year, { at }]) => ({ series: `treasury:${year}`, at }));
   }
 
-  // Null before the first curve, in January 1990.
   async on(day: string): Promise<YieldCurve | null> {
     const newest = new Date(this.now()).getUTCFullYear();
     let year = Math.min(Number(day.slice(0, 4)), newest);
-    // New Year's first days fall back on the year before's last curve.
     for (const oldest = Math.max(FIRST_YEAR, year - 1); year >= oldest; year--) {
       const { days } = await this.year(year);
       const found = days.findLast(([d]) => d <= day);
@@ -90,7 +87,6 @@ export class TreasuryCurves {
     return join(this.dir, `treasury-${year}.json`);
   }
 
-  // A year read after it ended never changes; the current one gains a curve each evening.
   private settled(year: number, held: Year) {
     return held.at > Date.UTC(year + 1, 0, 8) || this.now() - held.at < TTL;
   }

@@ -65,7 +65,6 @@ export class PaneGrid {
     return this.list;
   }
 
-  // The active chart; null only while the grid is being rebuilt.
   get activePane() {
     return this.current;
   }

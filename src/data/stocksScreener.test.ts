@@ -17,7 +17,6 @@ const wire = (s: string, p: number, pc: number, h: number, l: number, dv: number
 
 describe('usScreenerRow', () => {
   it('derives change, percent and range position from the snapshot', () => {
-    // 343.46 against 342.00: +1.46, +0.4269%; in a 340.46–347.82 range that is 3.00 / 7.36 ≈ 0.4076 of the way up.
     const row = usScreenerRow(wire('AAPL', 343.46, 342, 347.82, 340.46, 20_700_000_000, ['active']));
     expect(row.id).toBe('NASDAQ:AAPL');
     expect(row.quote).toBe('NASDAQ');

@@ -36,10 +36,8 @@ describe.each(datasets)('indicators match TA-Lib and reference formulas on $name
   const candles: Candle[] = fixtureCandles(fx);
   const ctx = { intervalMs: intervalMs(fx.interval), sessionOf: utcDay };
 
-  // Derivative and fundamental indicators are checked in derivatives.test.ts and fundamentals.test.ts.
   const computed = INDICATORS.filter((d) => !fromOutside(d));
   it.each([...computed, ...bundled].map((d) => [d.id, d] as const))('%s', (id, def) => {
-    // A bundled script is its author's code; a reference is required for built-ins and checked for scripts that have one.
     if (!bundled.includes(def)) {
       expect(reference.sources[id], `no reference for ${id}; add it to scripts/reference/generate.py`).toBeDefined();
     }

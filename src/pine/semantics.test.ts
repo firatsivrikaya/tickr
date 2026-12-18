@@ -232,7 +232,6 @@ describe('ta functions', () => {
     expect(values('ta.percentile_nearest_rank(close, 4, 50)').slice(2, 6)).toEqual([NaN, 2, 3, 4]);
     expect(values('ta.percentile_nearest_rank(close, 4, 100)')[3]).toBe(4);
     expect(values('ta.percentile_nearest_rank(close, 4, 0)')[3]).toBe(1);
-    // Rank p/100 × 4 − ½ of the sorted window, between neighbours: 1.5 of 1 2 3 4 is 2.5.
     expect(values('ta.percentile_linear_interpolation(close, 4, 50)').slice(2, 6)).toEqual([NaN, 2.5, 3.5, 4]);
     expect([25, 75, 10, 100].map((p) => values(`ta.percentile_linear_interpolation(close, 4, ${p})`)[3])).toEqual([1.5, 3.5, 1, 4]);
     expect(values('ta.stdev(close, 2)')[1]).toBe(0.5);
@@ -662,7 +661,6 @@ describe('security', () => {
   });
 
   it('runs the script on a higher timeframe, showing a value once its bar has closed', () => {
-    // Hourly bars from midnight UTC: hours 0–3 make the first 4h bar, which closes with hour 3.
     const closes = candles.map((c) => c.close);
     const [c4, sma4, prev4, daily, lower] = series(
       `${V5}plot(request.security(syminfo.tickerid, "240", close))

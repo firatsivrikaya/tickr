@@ -33,8 +33,6 @@ export interface FundamentalSummary {
   dividendPerShare: number | null;
 }
 
-// Company health from SEC filings: Altman's Z on the latest balance sheet, Piotroski's F and Beneish's M on the last
-// two annual reports. Null where a filing lacks a figure the score needs.
 export interface Scores {
   year: string | null;
   z: { rest: number; liabilities: number } | null;

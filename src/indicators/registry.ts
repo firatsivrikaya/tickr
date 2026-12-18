@@ -22,7 +22,6 @@ export interface Input {
   options?: string[];
   legacyKey?: string;
   text?: string;
-  // Stored as 0xRRGGBBAA, or -1 for none.
   color?: boolean;
   style?: boolean;
   source?: boolean;
@@ -37,7 +36,6 @@ export interface SeriesStyle {
   style?: 'line' | 'histogram' | 'dots' | 'area' | 'candles';
   open?: number;
   base?: number;
-  // 'gap' breaks the line where the value changes, as pivot levels do; 'riser' joins it in the middle of the bar, as Pine's step lines do.
   stepped?: 'gap' | 'riser';
   offset?: number;
   hidden?: boolean;
@@ -79,15 +77,12 @@ export interface StudyBar {
   markers?: BarMarker[];
 }
 
-// What each source input reads from another indicator on this bar, in the inputs' order; undefined where it reads price.
 export type Lines = readonly (number | undefined)[];
 
 export interface Study {
   step(c: Candle, commit: boolean, lines?: Lines): StudyBar;
   rays?(): Ray[];
   drawings?(): ScriptDrawings;
-  // What changed since the chart last looked: a count that moves when a list of drawings does, and the drawings
-  // touched. The chart clears the set, and compares only those while the lists hold the same drawings.
   drawn?(): { lists: number; touched: Set<object> };
   strategy?(): StrategyReport;
   intrabars?(): string[];
@@ -140,11 +135,9 @@ export interface StrategyReport {
   open: readonly StrategyTrade[];
   equity: readonly { time: number; equity: number }[];
   metrics: StrategyMetrics;
-  // Set while the bar magnifier is on: the first bar whose orders filled along smaller ones, null while there's none.
   magnifiedFrom?: number | null;
 }
 
-// x is a bar index, or a time with xloc 'time'.
 export interface ScriptLine {
   x1: number;
   y1: number;
@@ -206,7 +199,6 @@ export interface ScriptTable {
   frameWidth: number;
   borderColor: string | null;
   borderWidth: number;
-  // Row-major: cell (c, r) is at r * columns + c.
   cells: (ScriptCell | null)[];
   merges: { c0: number; r0: number; c1: number; r1: number }[];
 }
@@ -220,14 +212,12 @@ export interface ScriptDrawings {
 
 export interface ComputeContext {
   intervalMs: number;
-  // The chart's symbol, for what a script asks about it (syminfo).
   symbol?: string;
   sessionOf: (time: number) => number;
   lastBar?: { index: number; time: number };
   derivatives?: (kind: DerivativeKind) => readonly DerivativePoint[] | null;
   fundamentals?: () => readonly FundamentalPoint[] | null;
   calendar?: Calendar;
-  // Data rather than a function, so it reaches a script run in a worker.
   zone?: ExchangeZone;
   regularHours?: boolean;
   history?: (interval: Interval) => readonly Candle[] | null;
@@ -271,7 +261,6 @@ export interface IndicatorDef {
   barColors?: number;
   backgrounds?: number[];
   autoscale?: boolean;
-  // Overlaid on the chart but fitted to its own range, as Pine's scale.left and scale.none draw.
   priceScale?: 'left' | 'none';
   profile?: boolean;
   sessions?: boolean;
@@ -286,7 +275,6 @@ export interface IndicatorDef {
   smoothing?: boolean;
   smoothingDefault?: number;
   strategy?: boolean;
-  // The fetch of the code that computes it, or null once it's here; create() works only after.
   load?(): Promise<void> | null;
   create(p: Params, ctx: ComputeContext, texts?: Texts): Study;
 }
@@ -1641,7 +1629,6 @@ function correlationStudy(length: number, key: string, ctx: ComputeContext): Stu
 
 let drawnStudies: typeof import('./drawn.ts').DRAWN | null = null;
 
-// What only draws on the chart comes in a file of its own, fetched when one is first used.
 export async function loadDrawn() {
   drawnStudies ??= (await import('./drawn.ts')).DRAWN;
 }

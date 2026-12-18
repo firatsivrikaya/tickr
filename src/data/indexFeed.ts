@@ -55,8 +55,6 @@ export class IndexFeed implements DataFeed {
     return this.rates;
   }
 
-  // Where the perp's bars start, once they have a daily series before them. The two are different instruments, so their
-  // prices can differ there, and a chart says so rather than adjusting either.
   async sourceChange(symbol: string): Promise<SourceChange | null> {
     if (!indexPerp(symbol) || !indexFred(symbol) || !this.rates) {
       return null;
@@ -81,7 +79,6 @@ export class IndexFeed implements DataFeed {
       throw perpBars.reason;
     }
     const perp = perpBars.value;
-    // The perp's own bars are worth showing without the older series; sourceChange marks where they begin.
     if (older.status === 'rejected' && !perp.length) {
       throw older.reason;
     }

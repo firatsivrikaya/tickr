@@ -3,8 +3,6 @@ import { tickerOf } from '../src/data/symbols.ts';
 import type { DataFeed } from '../src/data/types.ts';
 import type { Listener, StockHub } from './hub.ts';
 
-// The day's change as the browser's portfolio counts it: since the previous regular close for stocks (extended hours
-// included in `price`), over the last 24 hours for crypto. Absent from sources that know only the price.
 export interface DayQuote {
   price: number;
   change: number;

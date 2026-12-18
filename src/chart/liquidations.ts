@@ -4,7 +4,6 @@ import { withAlpha } from './drawings';
 import type { PriceScale, TimeScale } from './scales';
 import type { Theme } from './theme';
 
-// The *Prices fields are dollar-weighted price sums, for placing each side's bubble.
 export interface LiquidationBar {
   long: number;
   short: number;
@@ -39,10 +38,8 @@ export function bucketLiquidations(list: readonly Liquidation[], interval: Inter
   return bars;
 }
 
-// Area, not radius, is proportional to the dollars.
 export const bubbleRadius = (usd: number) => Math.min(14, Math.max(2.5, Math.sqrt(usd) / 30));
 
-// Longs liquidated are forced sells and draw red; shorts liquidated are forced buys and draw green.
 export function drawLiquidations(
   ctx: CanvasRenderingContext2D,
   bars: Liquidations,

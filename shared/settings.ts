@@ -1,6 +1,3 @@
-// The browser settings every device shares (watchlists, charts, indicators, drawings, layouts, templates, scripts),
-// as the browser stores them: key → stored text. Each change raises the version. A change made against an older
-// version is refused with the current copy, for the device to merge its own changes into and send again.
 export interface SettingsCopy {
   version: number;
   entries: Record<string, string>;

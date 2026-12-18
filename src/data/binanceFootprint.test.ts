@@ -5,7 +5,6 @@ import type { Footprint } from './types';
 const T0 = Date.UTC(2026, 9, 20, 12, 0);
 const MINUTE = 60_000;
 
-// Trade i every 100 ms from T0, alternating buyer and seller, over three prices a cent apart.
 const trade = (a: number): AggTrade => ({ a, p: (100 + (a % 3) / 100).toFixed(2), q: '1', T: T0 + a * 100, m: a % 2 === 1 });
 
 function exchange(count: number, make = trade) {
@@ -101,8 +100,6 @@ describe('startFootprint', () => {
     let fp: Footprint | null = null;
     const stop = startFootprint(ex.deps, 'TESTUSDT', '1m', T0 + 20 * MINUTE, (f) => (fp = f));
     await settle();
-    // 15000 trades span 1500 s. The newest page reaches back to trade 14000 (1400 s in), after T0 + 20 min, so eight
-    // more pages go out at once and reach trade 6000 (600 s in); the bar holding it is the partial one.
     expect(fp!.from).toBe(T0 + 10 * MINUTE);
     expect(fp!.loading).toBe(false);
     expect(fp!.start).toBe(T0 + 600_000);

@@ -90,7 +90,6 @@ export class PaperPanel {
     return this.prices.get(symbol) ?? (symbol === this.opts.symbol() ? this.opts.chartPrice() : undefined);
   }
 
-  // Re-renders at most once a frame: live prices arrive many times a second.
   update() {
     this.frame ||= requestAnimationFrame(() => {
       this.frame = 0;

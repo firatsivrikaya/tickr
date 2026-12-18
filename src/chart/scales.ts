@@ -8,7 +8,6 @@ export class TimeScale {
   readonly minSpacing = 0.5;
   maxSpacing = 80;
   readonly rightMargin = 10;
-  // Bars of room wanted past the last, for what is drawn there.
   ahead = 0;
 
   x(i: number) {
@@ -54,7 +53,6 @@ export class PriceScale {
   min = 0;
   max = 1;
   auto = true;
-  // The prices fitted are all above zero, so anything below it is only the bottom margin.
   positive = false;
   mode: ScaleMode = 'linear';
   base = 1;

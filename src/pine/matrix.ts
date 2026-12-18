@@ -78,7 +78,6 @@ function transposed(rt: Runtime, m: PineMatrix) {
 
 const identity = (rt: Runtime, n: number) => fromNumbers(rt, n, n, Array.from({ length: n * n }, (_, k) => (k % (n + 1) === 0 ? 1 : 0)));
 
-// Gaussian elimination with partial pivoting on a copy: the determinant, and the rank to a tolerance.
 function eliminate(m: PineMatrix) {
   const [rows, cols] = [m.rows, m.cols];
   const a = numeric(m);
@@ -151,7 +150,6 @@ function inverse(rt: Runtime, m: PineMatrix): PineMatrix | typeof NA {
   return fromNumbers(rt, n, n, inv);
 }
 
-// The Moore-Penrose inverse of a matrix of full rank, through the normal equations.
 function pseudoInverse(rt: Runtime, m: PineMatrix) {
   const t = transposed(rt, m);
   if (m.rows >= m.cols) {
@@ -162,7 +160,6 @@ function pseudoInverse(rt: Runtime, m: PineMatrix) {
   return inv instanceof PineMatrix ? product(rt, t, inv) : NA;
 }
 
-// Eigenvalues and eigenvectors of a symmetric matrix by Jacobi rotations, largest value first.
 function symmetricEigen(m: PineMatrix) {
   const n = square(m);
   if (!isSymmetric(m)) {
@@ -261,7 +258,6 @@ function median(xs: number[]) {
   return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
 }
 
-// The most frequent value, the smallest of those tied.
 function mode(xs: number[]) {
   const counts = new Map<number, number>();
   let best = NA;

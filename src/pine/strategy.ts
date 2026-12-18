@@ -4,7 +4,6 @@ import type { RiskRules } from './broker.ts';
 import type { Runtime } from './runtime.ts';
 import { NA, isNa, num, toText, truthy } from './values.ts';
 
-// Orders only go in when a bar closes and the script runs as a strategy; previews of the forming bar don't trade.
 const acting = (rt: Runtime, when: unknown) => rt.commit && rt.broker !== null && (when === undefined || truthy(when));
 
 // Pine v4 passes a bool for long, and a script may write it as 0 or 1.

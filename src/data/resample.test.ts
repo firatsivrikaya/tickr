@@ -61,7 +61,6 @@ describe('ResamplingFeed', () => {
   });
 
   it('drops a bucket cut off by the page boundary and keeps the forming one', async () => {
-    // 1001 one-minute bars: the first page (1000 bars) starts at minute 1, inside the 0–2 bucket of 3m bars.
     const history = Array.from({ length: 1001 }, (_, i) => bar(i, 100 + i));
     const { inner } = fakeFeed(history);
     const feed = new ResamplingFeed(inner, { natives, calendar: UTC_CALENDAR, zone: 'utc' });
@@ -71,7 +70,6 @@ describe('ResamplingFeed', () => {
   });
 
   it('pages across market gaps without duplicates or holes', async () => {
-    // 2400 one-minute bars with a 600-minute closed market in the middle, so pages overlap when fetched in parallel.
     const history = Array.from({ length: 2400 }, (_, i) => bar(i < 1200 ? i : i + 600, 50 + (i % 7)));
     const { inner } = fakeFeed(history);
     const feed = new ResamplingFeed(inner, { natives, calendar: UTC_CALENDAR, zone: 'utc' });
@@ -90,7 +88,6 @@ describe('ResamplingFeed', () => {
   });
 
   it('fills in what overlapping pages left short across market gaps', async () => {
-    // Closed for 1500 minutes every 1000 bars, so pages a page-span apart overlap and cover less than asked.
     const history = Array.from({ length: 6000 }, (_, i) => bar(i + Math.floor(i / 1000) * 1500, 50 + (i % 7)));
     const { inner } = fakeFeed(history);
     const feed = new ResamplingFeed(inner, { natives, calendar: UTC_CALENDAR, zone: 'utc' });
@@ -108,7 +105,6 @@ describe('ResamplingFeed', () => {
   });
 
   it('walks providers that return short pages without leaving holes', async () => {
-    // Like Alpaca, this provider answers at most 300 bars per request however many are asked for.
     const history = Array.from({ length: 2000 }, (_, i) => bar(i, 80 + (i % 11)));
     const { inner } = fakeFeed(history);
     const capped: DataFeed = {
@@ -117,7 +113,6 @@ describe('ResamplingFeed', () => {
     };
     const feed = new ResamplingFeed(capped, { natives, calendar: UTC_CALENDAR, zone: 'utc' });
     const bars = await feed.fetchCandles('X', '2m', { limit: 1000 });
-    // 1000 two-minute bars want 2001 base bars, so three pages: 900 one-minute bars, minutes 1100–1999.
     const expected = resample(history.slice(1100), '2m', UTC_CALENDAR);
     expect(expected).toHaveLength(450);
     expect(bars).toEqual(expected);
@@ -163,7 +158,6 @@ describe('ResamplingFeed', () => {
     state('open');
     push(bar(4, 11, 1));
     state('closed');
-    // Minute 4 closed at 12 and minute 5 traded while we were offline.
     history.push(bar(4, 12, 3), bar(5, 14, 2));
     state('open');
     await vi.waitFor(() => expect(seen.at(-1)).toEqual({ time: T0 + 3 * MIN, open: 9, high: 16, low: 7, close: 14, volume: 6 }));

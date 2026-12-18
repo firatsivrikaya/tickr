@@ -10,7 +10,6 @@ export interface LadderRows {
   asks: Float64Array;
 }
 
-// The exchange's price step is the largest number every price in the book is a multiple of.
 export function tickOf(book: OrderBook) {
   let tick = 0;
   for (const side of [book.bids, book.asks]) {
@@ -46,7 +45,6 @@ export const bidLevel = (price: number, step: number) => Math.floor(price / step
 export const askLevel = (price: number, step: number) => Math.ceil(price / step - EPS);
 export const priceAt = (level: number, step: number) => clean(level * step);
 
-// Row i is level `top - i`. A size the snapshot didn't reach is NaN rather than a misleading 0.
 export function fillRows(rows: LadderRows, book: OrderBook, step: number, top: number) {
   const n = rows.bids.length;
   for (let i = 0; i < n; i++) {

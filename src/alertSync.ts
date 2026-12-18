@@ -115,7 +115,6 @@ export class AlertSync {
     }
   }
 
-  // Carries over what this tab changed while it evaluated alone, so an alert is never checked in both places.
   private async useServer(snapshot: Snapshot) {
     this.mode = 'server';
     this.stopLocal();
@@ -252,7 +251,6 @@ export class AlertSync {
     this.changed();
   }
 
-  // Fetched while the server still answers, since the tab evaluates these alerts itself once it doesn't.
   private loadStudies() {
     if (this.studyAlerts || this.loadingStudies || !this.alerts.some(onBars)) {
       return;
@@ -325,8 +323,6 @@ export class AlertSync {
     return alertLevel(term, now, (term.line && this.clocks.clockFor(symbol, term.line, now)) ?? CONTINUOUS);
   }
 
-  // While the server is expected back, the tab asks it first: if it answers, it evaluates from then on and fires
-  // this alert itself, so the two never both fire.
   private fireLocally(alert: Alert, price: number, now: number, level: number) {
     if (this.retryTimer === undefined && !this.connecting) {
       return this.fireNow(alert, price, now, level);

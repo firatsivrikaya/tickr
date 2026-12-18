@@ -19,20 +19,16 @@ export const PAGE_SIZE = 1000;
 const DAY_MS = 86_400_000;
 const JUST_FETCHED_MS = 10_000;
 
-// A daily or monthly series (FRED's) asked for at an interval it doesn't have is read at one it has instead of not at all.
 export const servedInterval = (feed: Pick<DataFeed, 'supportsInterval'>, symbol: string, interval: Interval) =>
   (feed.supportsInterval?.(symbol, interval) ?? true) ? interval : (['1d', '1M'] as const).find((i) => feed.supportsInterval?.(symbol, i));
 
 export const chartKey = (r: ChartRequest) => `${r.symbol}|${r.interval}|${r.regularHours ? 'regular' : 'extended'}${r.dividends ? '|dividends' : ''}`;
 
-// A dividend going ex since the bars were loaded lowers every price before it, which a bar both hold shows.
 export const rescaled = (held: Candle[], fresh: Candle[]) =>
   !!fresh[0] && held.some((c) => c.time === fresh[0].time && Math.abs(c.close / fresh[0].close - 1) > 1e-5);
 
 const maxAge = (interval: Interval) => Math.min(intervalMs(interval) * 100, DAY_MS);
 
-// Only bars the source confirmed on this visit are held or saved as current, so nothing it has since dropped
-// outlives one more visit. Bars from a stand-in source are shown but neither held nor saved.
 export class ChartData {
   private readonly memory: CandleCache;
   private readonly confirmed = new Set<string>();
@@ -45,8 +41,6 @@ export class ChartData {
     this.memory = new CandleCache(undefined, now);
   }
 
-  // Storage is quick but not guaranteed to be, so the chart saved on the last visit is early only if it comes before
-  // the source.
   open(req: ChartRequest, signal?: AbortSignal): { early: Promise<Candle[] | null>; latest: Promise<Candle[]> } {
     const key = chartKey(req);
     const held = this.memory.get(key, maxAge(req.interval));
@@ -115,8 +109,6 @@ export class ChartData {
     return candles;
   }
 
-  // Bars already held only need the ones after them: a short page reaching back past the last held bar, where a full
-  // one cost US stocks nine upstream calls a switch. A page that falls short of it means a gap, so a full one follows.
   private async topUp(req: ChartRequest, held: Candle[], signal?: AbortSignal) {
     const last = held[held.length - 1];
     const limit = Math.ceil((this.now() - last.time) / intervalMs(req.interval)) + 2;
@@ -139,7 +131,6 @@ export class ChartData {
     return joined;
   }
 
-  // Opening a chart can join a prefetch already on its way; if the source declined that one, ask again for real.
   private async fetchOpened(req: ChartRequest, signal?: AbortSignal) {
     try {
       return await this.fetch(req, false, signal);

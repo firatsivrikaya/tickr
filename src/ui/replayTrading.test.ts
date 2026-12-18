@@ -19,7 +19,6 @@ describe('orders along a replayed bar', () => {
   };
 
   it('fill at their own price, in the order the bar’s path reaches them', () => {
-    // 100 → 103 → 94 → 96: the stop at 102 comes first, then the limits from the top down.
     const { fills } = setup({ price: 95 }, { price: 98 }, { type: 'stop', price: 102 });
     expect(fills(bar(1, 100, 103, 94, 96))).toEqual([['buy', 102], ['buy', 98], ['buy', 95]]);
   });
@@ -30,7 +29,6 @@ describe('orders along a replayed bar', () => {
 
   it('let one bar enter and then take one exit, which cancels the other', () => {
     const { acct, fills } = setup({ price: 98, takeProfit: 101, stopLoss: 96 });
-    // 100 → 97 → 102 → 101.5 never reaches the stop; the target closes the trade.
     expect(fills(bar(1, 100, 102, 97, 101.5))).toEqual([['buy', 98], ['sell', 101]]);
     expect(acct.orders).toEqual([]);
     expect(acct.cash).toBe(100_003);

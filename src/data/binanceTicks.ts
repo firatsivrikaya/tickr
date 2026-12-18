@@ -11,20 +11,17 @@ export interface TradeSource extends Pick<FootprintDeps, 'fetch' | 'rest'> {
 }
 
 export interface TickBar {
-  // The bar's trades are numbers index * count up to the next bar's.
   index: number;
   candle: Candle;
 }
 
 interface Edge {
-  // The aggregate holding the bar's first trade.
   agg: number;
   bar: TickBar;
 }
 
 const PAGE = 1000;
 const PARALLEL = 8;
-// What one request for bars may spend: 9 on opening shows a chart in well under a second, and scrolling asks for more.
 const MAX_PAGES = 9;
 const MAX_GAP_PAGES = 40;
 
@@ -47,14 +44,12 @@ export function addTrade(bars: TickBar[], t: CountedTrade, count: number) {
       c.buyVolume! += bought;
       continue;
     }
-    // Several bars can start within a millisecond, and the chart tells bars apart by their time.
     const time = Math.max(t.T, (last?.candle.time ?? 0) + 1);
     bars.push({ index, candle: { time, open: price, high: price, low: price, close: price, volume: quantity, buyVolume: bought } });
   }
 }
 
 export class TickFeed implements DataFeed {
-  // Where the bars before each one handed out carry on, by that bar's time.
   private readonly starts = new Map<string, Map<number, Edge>>();
   private readonly tails = new Map<string, Edge>();
 

@@ -5,13 +5,10 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-// Times are minutes after midnight in New York; a session belongs to the day it closes on.
 export interface MarketHours {
   open: number;
   close: number;
-  // The cash session inside the futures one, where the market has one; extended hours are the rest.
   regular?: { open: number; close: number };
-  // The sessions of a year that close early (the minute they close at) or not at all (null), by trading day.
   holidays: (year: number) => ReadonlyMap<number, number | null>;
 }
 
@@ -19,7 +16,6 @@ const weekday = (day: number) => (day + 4) % 7;
 const trades = (day: number) => weekday(day) !== 0 && weekday(day) !== 6;
 const dateDay = (year: number, month: number, date: number) => Date.UTC(year, month, date) / DAY;
 
-// The nth given weekday (0 is Sunday) of a month, or its last one for n = -1.
 function nthWeekday(year: number, month: number, wanted: number, n: number) {
   if (n < 0) {
     const last = dateDay(year, month + 1, 0);

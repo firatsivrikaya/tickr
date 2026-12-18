@@ -27,7 +27,6 @@ export interface AlertCenterOptions {
   loadFailed(): void;
 }
 
-// Turning an alert back on after its expiry runs it with none, rather than letting it turn straight off again.
 const unexpired = (a: Alert) => (expired(a, Date.now()) ? undefined : a.expires);
 
 export class AlertCenter {
@@ -150,7 +149,6 @@ export class AlertCenter {
     return this.lists.available ? this.lists.list : undefined;
   }
 
-  // The reloaded page may not have heard from the server yet.
   async restoreLists(next: ListAlert[]) {
     await this.lists.start();
     if (!this.lists.available) {
@@ -159,7 +157,6 @@ export class AlertCenter {
     await this.lists.set(next);
   }
 
-  // Null when the server is there and has no rule, so a restore removes one; undefined when it isn't known.
   get portfolioAlert() {
     return this.portfolio.available ? this.portfolio.rule : undefined;
   }

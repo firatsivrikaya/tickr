@@ -209,7 +209,6 @@ export class IndicatorSettings {
     this.dialog.showModal();
   }
 
-  // The help text sits outside the scrolling list, which would clip it, above or below its mark, whichever has room.
   private showTip(target: EventTarget | null) {
     this.tipMark = target instanceof Element ? target.closest<HTMLElement>('.is-tip') : null;
     this.placeTip();

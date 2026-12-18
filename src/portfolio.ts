@@ -13,8 +13,6 @@ export const newTradeId = () => `t${Date.now().toString(36)}${Math.random().toSt
 
 export const isOpening = (t: Trade) => t.id.startsWith('open-');
 
-// Holdings kept before trades had dates each become an opening purchase on the day they're first read, with an id from
-// their symbol, so two devices migrating apart merge to one each.
 export function loadTrades(now = Date.now()): Trade[] {
   const stored = read<Partial<Trade>[]>(TRADES_KEY);
   if (Array.isArray(stored)) {
@@ -35,7 +33,6 @@ export function loadTrades(now = Date.now()): Trade[] {
 
 export const saveTrades = (trades: Trade[]) => write(TRADES_KEY, trades);
 
-// `shares` are the same trades in today's shares, which is what their gains are counted in.
 export function tradeMarks(trades: Trade[], symbol: string, shares = trades): TradeMark[] {
   const realised = realisedOf(shares);
   return trades

@@ -24,7 +24,6 @@ import { PerpHistory } from './perpHistory.ts';
 const FLUSH_MS = 100;
 const FRED_URL = 'https://fred.stlouisfed.org/graph/fredgraph.csv?id=';
 const FRED_TTL = 60 * 60_000;
-// Alerts still wait for a stale series, so a value published since reaches them on time.
 const FRED_STALE = 24 * 60 * 60_000;
 const FRED_SERIES = new Set(INDICES.flatMap((i) => (i.fred ? [i.fred] : [])));
 const MAX_INTERESTS = 64;
@@ -80,7 +79,6 @@ export function streamIndex(stream: HyperliquidStream, interests: string[], send
 // FRED has values for some days these markets were shut. Left in, each adds a bar and shifts every long average past it.
 const US_STOCK_INDEX_SERIES = new Set(['NASDAQ100', 'SP500']);
 
-// Each day opens at the previous close so candles show the day's move instead of a flat dash.
 export function parseFred(csv: string, trades: (t: number) => boolean = () => true): WireBar[] {
   const out: WireBar[] = [];
   let prev = NaN;
@@ -366,7 +364,6 @@ export class IndexPrices implements PriceSource {
         etfs.set(etf.symbol, { id, scale: etf.scale });
       } else if (isPerpIndex(tickerOf(id))) {
         const hours = indexHours(id);
-        // The perp trades around the clock, but the chart shows the market's own sessions, so an alert only sees those.
         this.stops.push(
           this.stream.quotes(tickerOf(id), (q) => {
             if (!hours || Number.isFinite(sessionDay(hours, Date.now()))) {

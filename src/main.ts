@@ -157,7 +157,6 @@ const phone = matchMedia('(max-width: 820px), (hover: none) and (max-height: 500
 const handheld = matchMedia('(hover: none) and (max-width: 600px), (hover: none) and (max-height: 500px)');
 const touchScreen = matchMedia('(hover: none)');
 
-// On a phone an armed drawing tool is otherwise invisible and turns the next pan into a drawing.
 const toolChip = Object.assign(document.createElement('div'), { className: 'tool-chip', hidden: true });
 toolChip.innerHTML = '<span></span><button class="btn">Cancel</button>';
 toolChip.querySelector('button')!.addEventListener('click', () => active().chart.setTool('cursor'));
@@ -324,8 +323,6 @@ const host: PaneHost = {
 
 window.addEventListener('online', () => grid.panes.forEach((p) => p.retryNow()));
 
-// A source went down or came back: charts on it start over from the source now serving them, so bars from two
-// exchanges never join up on one chart.
 feed.onSourceChange(() => {
   for (const p of grid.panes) {
     const { market } = parseSymbol(p.symbol);
@@ -520,7 +517,6 @@ function renderStatus() {
   const pane = active();
   const s = pane.status;
   const el = $('#status');
-  // A stream stays connected over a closed market, but calling it "Live" beside "Closed" reads as a contradiction.
   const idle = s === 'open' && !!pane.sessions && marketState(pane.sessions, Date.now()).phase === 'closed';
   const note = feed.sourceNote(pane.symbol);
   el.className = `status ${s}${idle ? ' idle' : ''}`;
@@ -1375,7 +1371,6 @@ const chartHours = (pane: Pane) => (pane.sessions ? (pane.settings.showExtendedH
 
 function studyDraft(pane: Pane, inst: IndicatorInstance): AlertStudy | null {
   const def = indicatorById(inst.id);
-  // The alert service runs on the server, which has no futures data to compute these from.
   if (!def || isTicks(pane.settings.interval) || (fromOutside(def) && !def.fundamental)) {
     return null;
   }
@@ -1684,7 +1679,6 @@ const symbolSearch = lazy(
     }),
   loadFailed,
 );
-// Search loads with the first use; until then it counts as open, so letters typed meanwhile don't each open it.
 let searchLoading = false;
 const search = {
   get isOpen() {
@@ -1868,7 +1862,6 @@ const sideViews: Record<string, (view?: string) => void> = {
   }),
 };
 
-// Coalesced to one update per frame: the crosshair and live ticks can both ask many times a frame.
 function scheduleDataWindow() {
   if (dataWindowFrame || !dataWindow.current || dataWindowEl.closest('[hidden]')) {
     return;
@@ -2535,7 +2528,6 @@ const settingsSync = new SettingsSync(localStorage, {
   },
 });
 void settingsSync.start();
-// The indicator dialogs' code is prefetched so their first open needn't wait on the network.
 const idle = window.requestIdleCallback ?? ((fn: () => void) => setTimeout(fn, 1500));
 idle(() => {
   void symbolSearch.use(() => {});

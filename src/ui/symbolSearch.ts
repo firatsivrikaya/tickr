@@ -9,7 +9,6 @@ export interface SymbolSearchOptions {
   prefetch(id: string): void;
 }
 
-// Enter picks the highlighted symbol, so its chart is fetched once the highlight rests there a moment.
 const PREFETCH_PAUSE_MS = 100;
 
 const MARKET_LABELS: Record<Market, string> = { crypto: 'Crypto', us: 'US stocks', index: 'Index', spread: 'Formula' };

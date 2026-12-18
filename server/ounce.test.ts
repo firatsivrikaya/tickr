@@ -14,7 +14,6 @@ describe('ounce prices from the metal funds', () => {
     });
     const bars = await source.bars('GOLD');
     expect(asked).toEqual(['GLD']);
-    // 0.1 oz at launch; ten years of a 0.4% fee leave 0.1 × e^-0.04 = 0.0960789 oz.
     expect(bars.map((b) => b.c)).toEqual([440, 1040.81]);
     expect(bars[1]).toMatchObject({ t: Date.UTC(2014, 10, 18), o: 1030.41, h: 1051.22, l: 1020, v: 0 });
   });

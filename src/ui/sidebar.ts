@@ -4,7 +4,6 @@ import { $, press } from './dom';
 const SIDEBAR_MIN = 280;
 const CHART_MIN = 360;
 
-// On a phone the panel is a sheet over the chart, so whether it is open holds for the visit only.
 export class Sidebar {
   private sheetOpen = false;
   private readonly el = $('#watchlist');

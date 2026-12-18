@@ -4,7 +4,6 @@ import { isScriptRule, type RuleResult, type ScreenRule } from '../indicators/ru
 import type { RuleAnswer, RuleRequest } from '../pine/ruleHost';
 import { WORKER_FAILED } from '../staleBuild';
 
-// A script may do a million steps on every bar, so one that takes this long is stopped and its worker replaced.
 const TOO_SLOW_MS = 10_000;
 
 export interface Verdict {
@@ -23,7 +22,6 @@ interface Lane {
   timer?: ReturnType<typeof setTimeout>;
 }
 
-// Runs rules that use scripts in workers, one symbol at a time in each.
 export class RuleScan {
   private readonly size = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
   private readonly lanes: Lane[] = [];

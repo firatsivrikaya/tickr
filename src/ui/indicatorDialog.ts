@@ -42,7 +42,6 @@ export class IndicatorDialog {
   private readonly activeEl: HTMLElement;
   private readonly catalogEl: HTMLElement;
   private folded = !!read(KEYS.onChartFolded);
-  // The line what's added next reads, when the dialog was opened from an indicator's own menu.
   private on: LineRef | null = null;
 
   constructor(
@@ -163,7 +162,6 @@ export class IndicatorDialog {
       return;
     }
     const { uid, key } = el.dataset;
-    // A choice is stored as the index of the option picked, a switch as 1 or 0.
     const value = el instanceof HTMLSelectElement ? Number(el.value) : el.type === 'checkbox' ? Number(el.checked) : el.valueAsNumber;
     if (uid && key && el.dataset.source !== undefined) {
       this.opts.set(this.opts.get().map((i) => (i.uid === uid ? withSource(i, key, el.value) : i)));

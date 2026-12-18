@@ -1,11 +1,11 @@
 import { TRADES_KEY } from '../shared/trades.ts';
 
 export type Scope =
-  | 'synced' // every device, through the server; in backups; merged across tabs
-  | 'local' // this browser's view of things; in backups; merged across tabs
-  | 'copy' // this browser's copy of what the server owns; in backups
-  | 'state' // this browser's sync and restore bookkeeping; never leaves it
-  | 'cache'; // fetched again when missing; dropped to make room when storage is full
+  | 'synced'
+  | 'local'
+  | 'copy'
+  | 'state'
+  | 'cache';
 
 const scopes = new Map<string, Scope>();
 const at =
@@ -83,6 +83,5 @@ export const drawingGroupsKey = (symbol: string) => `tickr:drawing-groups:v1:${s
 export const scopeOf = (key: string): Scope => scopes.get(key) ?? (key.startsWith('tickr:') ? 'synced' : 'state');
 export const isSynced = (key: string) => scopeOf(key) === 'synced';
 export const isBackedUp = (key: string) => ['synced', 'local', 'copy'].includes(scopeOf(key));
-// Read once at start and held in memory, so another tab's change has to be merged in rather than written over.
 export const isHeldByTabs = (key: string) => ['synced', 'local'].includes(scopeOf(key));
 export const cacheKeys = () => [...scopes].filter(([, scope]) => scope === 'cache').map(([key]) => key);

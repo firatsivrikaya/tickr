@@ -9,12 +9,10 @@ type Style = 'candles' | 'bars' | 'line';
 
 export interface ChartGridOptions {
   candles(symbol: string, interval: Interval, limit: number): Promise<Candle[]>;
-  // Bars the screener's rules have already read.
   known(symbol: string, interval: Interval): Candle[] | null;
   onSelect(symbol: string): void;
 }
 
-// Those US stocks' bars come in for many symbols at once.
 const INTERVALS: Interval[] = ['5m', '1h', '4h', '1d', '1w', '1M'];
 const STYLES: [Style, string][] = [
   ['candles', 'Candles'],
@@ -87,7 +85,6 @@ export class ScreenerCharts {
     this.update(rows);
   }
 
-  // Live prices reorder the screener all the time; the charts keep their places until the matches themselves change.
   update(rows: ScreenerRow[]) {
     this.rows = rows;
     const same = rows.length === this.cards.size && rows.every((r) => this.cards.has(r.id));
@@ -188,7 +185,6 @@ export class ScreenerCharts {
       this.load();
       this.draw(card);
     } else {
-      // Hundreds of matches would otherwise hold a drawn canvas each.
       card.canvas.width = 0;
     }
   }

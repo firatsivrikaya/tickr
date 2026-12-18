@@ -45,7 +45,6 @@ describe('an Excel workbook', () => {
     expect(cell(sheet, 'A2')!.textContent).toBe('<b>"& é');
     expect(cell(sheet, 'A3')!.textContent).toBe('1.5');
     expect(cell(sheet, 'C3')!.textContent).toBe('0.25');
-    // 1 January 2026 is day 46023 in Excel's count.
     expect(cell(sheet, 'A4')!.textContent).toBe('46023.5');
     expect(['B3', 'B4', 'C4'].map((at) => cell(sheet, at))).toEqual([null, null, null]);
   });

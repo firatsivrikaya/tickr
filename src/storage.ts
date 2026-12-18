@@ -1,8 +1,6 @@
 import { merge3 } from './jsonMerge';
 import { cacheKeys, isHeldByTabs, scopeOf } from './keys';
 
-// What this tab last read or wrote of each setting. Tabs of one browser share its storage, so a setting holding
-// something else when this tab saves it was changed by another tab, which this tab's copy in memory doesn't show.
 const seen = new Map<string, string | null>();
 
 let stale: (key: string) => void = () => {};
@@ -51,7 +49,6 @@ export function onWriteFailed(listener: () => void) {
   failed = listener;
 }
 
-// A full storage gives up its caches, which are fetched again, before it loses a setting.
 function store(key: string, text: string) {
   try {
     localStorage.setItem(key, text);

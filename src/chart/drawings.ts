@@ -53,10 +53,8 @@ export type ThreePoint = Common & {
   p3: number;
 };
 
-// `points` are flat time, price pairs.
 export type Brush = Common & { kind: 'brush' | 'highlighter'; points: number[] };
 
-// 0 takes as many points as are clicked, and a double click ends it.
 export const SHAPE_POINTS = {
   infoline: 2,
   trendangle: 2,
@@ -117,17 +115,13 @@ export const SHAPE_POINTS = {
 
 export type ShapeKind = keyof typeof SHAPE_POINTS;
 
-// `bars`: a bars pattern's copied bars as open, high, low, close offsets from its first point's price. `src`: an
-// image's picture as a data URL.
 export type Shape = Common & { kind: ShapeKind; points: number[]; bars?: number[]; src?: string };
 
-// A table's rows are its text's lines, with cells split by `|`.
 export type TextNote = Common & { kind: TextKind; t: number; p: number; text: string };
 export type TextKind = 'text' | 'pin' | 'signpost' | 'comment' | 'table' | 'icon';
 const TEXT_KINDS = new Set<string>(['text', 'pin', 'signpost', 'comment', 'table', 'icon']);
 export const isTextKind = (kind: string): kind is TextKind => TEXT_KINDS.has(kind);
 
-// The bubble sits at (bt, bp) and points to (t, p).
 export type Callout = Common & { kind: 'callout'; t: number; p: number; bt: number; bp: number; text: string };
 
 export type Note = TextNote | Callout;
@@ -213,7 +207,6 @@ export interface OutcomeBar {
   low: number;
 }
 
-// When one bar reaches both target and stop, OHLC can't tell which came first, so it counts as the stop.
 export function positionOutcome(bars: ArrayLike<OutcomeBar>, from: number, d: Position): { hit: 'target' | 'stop'; index: number } | null {
   const long = d.kind === 'long';
   for (let i = Math.max(0, from); i < bars.length && bars[i].time <= d.end; i++) {
@@ -254,7 +247,6 @@ export interface DrawingView {
   ticks(change: number): string;
   span(t1: number, t2: number): string;
   outcome(d: Position): { hit: 'target' | 'stop'; time: number } | null;
-  // [from, to] is the part on screen.
   vwap(time: number): { start: number; from: number; to: number; x(i: number): number; y(i: number): number } | null;
   profile(t1: number, t2: number): VolumeProfile | null;
   regression(t1: number, t2: number): { t1: number; p1: number; t2: number; p2: number; deviation: number } | null;
@@ -428,7 +420,6 @@ export function offsetDrawing(d: Drawing, shift: (t: number) => number, dp: numb
   return copy;
 }
 
-// Rec. 709 luma.
 export function inkOn(hex: string) {
   const n = parseInt(hex.slice(1), 16);
   const luma = 0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255);

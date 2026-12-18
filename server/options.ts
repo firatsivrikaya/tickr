@@ -6,7 +6,6 @@ import type { StockConfig } from './config.ts';
 import { HttpError } from './http.ts';
 
 const DAY = 86_400_000;
-// Open interest is counted once a day, and new expirations are listed weeks ahead.
 const CONTRACTS_TTL = 3 * 60 * 60_000;
 const QUOTES_TTL = 30_000;
 const KEPT = 200;
@@ -31,7 +30,6 @@ interface RawSnapshot {
   greeks?: { delta: number; gamma: number; theta: number; vega: number };
 }
 
-// Open interest by strike; a strike is listed whether or not its count is known.
 type Listed = Record<Side, Map<number, number | undefined>>;
 
 interface Contracts {
@@ -71,7 +69,6 @@ const sessionOf = (quoted: Quoted[]) => {
   return latest ? dayOf(Date.parse(latest)) : null;
 };
 
-// A contract's daily bar is from the last day it traded, whichever that was.
 const volumeIn = (session: string | null, raw: RawSnapshot) =>
   raw.dailyBar && dayOf(Date.parse(raw.dailyBar.t)) === session ? raw.dailyBar.v : 0;
 
@@ -98,7 +95,6 @@ function atTheMoney(quoted: Quoted[], price: number) {
 
 const middleOf = ({ latestQuote: q }: RawSnapshot) => (q && q.bp > 0 && q.ap >= q.bp ? (q.bp + q.ap) / 2 : undefined);
 
-// A call less the put beside it is worth the stock less the strike, closest to exactly where the two cost the same.
 function impliedSpot(quoted: Quoted[]) {
   const puts = new Map(quoted.filter((q) => q.side === 'put').map((q) => [q.strike, middleOf(q.raw)]));
   let best: { gap: number; spot: number } | null = null;

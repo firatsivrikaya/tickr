@@ -29,7 +29,6 @@ const amount = (v: number) => {
   return `${c > 0 ? '+' : c < 0 ? '−' : ''}${text}`;
 };
 
-// An order between two points of the bar's path fills at its own price, and one the bar opens past at the open.
 export function fillAlong(acct: PaperAccount, bar: Candle, newId: () => string): PaperFill[] {
   const fills: PaperFill[] = [];
   const [open, ...rest] = barPath(bar);
@@ -54,7 +53,6 @@ export function fillAlong(acct: PaperAccount, bar: Candle, newId: () => string):
 
 type View = Pick<Chart, 'setTradeLines' | 'setTradeMarks' | 'lastCandle'>;
 
-// A practice account of the replay's own: it lives as long as the replay and never reaches the server's paper account.
 export class ReplayTrading {
   private readonly form: HTMLFormElement;
   private account: PaperAccount | null = null;
@@ -180,7 +178,6 @@ export class ReplayTrading {
     this.settle();
   }
 
-  // A market order fills at the price the replay shows, as does any other that price already satisfies.
   private settle() {
     this.fills.push(...onPrice(this.account!, SYMBOL, this.last!.close, this.last!.time, this.newId).fills);
   }

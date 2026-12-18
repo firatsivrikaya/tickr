@@ -206,7 +206,6 @@ describe('callouts', () => {
 });
 
 describe('fixed range volume profile', () => {
-  // Bars between t=100 and t=300 traded from 50 to 150, whatever height the range was dragged at.
   const profiled: DrawingView = {
     ...view,
     profile: () => ({ low: 50, step: 25, up: [1, 2, 3, 4], down: [0, 1, 0, 1], poc: 3, valueLow: 1, valueHigh: 3 }),

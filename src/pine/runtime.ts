@@ -33,7 +33,6 @@ export class Ring {
     }
   }
 
-  // `back` 1 is the latest committed value: `x[1]` on the forming bar.
   get(back: number): unknown {
     if (back < 1 || back > this.count) {
       return NA;
@@ -52,7 +51,6 @@ export interface Layout {
 
 export const newLayout = (): Layout => ({ names: [], isVar: [], depth: [], sites: 0 });
 
-// `var` slots keep their committed value apart from the working one, so previewing a forming bar can't leak.
 export class Frame {
   readonly vals: unknown[];
   readonly sites: unknown[];
@@ -121,7 +119,6 @@ export class Frame {
 export class PineArray {
   items: unknown[];
   private readonly rt: Runtime;
-  // The sum and count of the numbers among the first `summed` items.
   private sum = 0;
   private count = 0;
   private summed = 0;
@@ -155,7 +152,6 @@ export class PineArray {
     this.items.push(value);
   }
 
-  // Scripts average lists that grow by one each bar, so a total goes on from the last one unless an item changed.
   total() {
     if (this.summed === 0) {
       this.sum = 0;
@@ -171,8 +167,6 @@ export class PineArray {
     return { sum: this.sum, count: this.count };
   }
 
-  // Arrays are shared by reference, so a preview's changes are undone before the next run. Scripts mostly push one
-  // item a bar, so until an item changes the undo only cuts the array back: copying it on every tick costs its length.
   private snapshot() {
     if (!this.rt.commit && !this.rt.journal.has(this)) {
       const { sum, count, summed } = this;
@@ -214,7 +208,6 @@ export class PineMap {
   }
 }
 
-// Row-major in `data`.
 export class PineMatrix {
   rows: number;
   cols: number;
@@ -260,8 +253,6 @@ export class PineObject {
   }
 }
 
-// Loop steps plus array elements created, per bar, across the whole script, so nesting cannot multiply the limit
-// and one script cannot stall the chart or the server's alerts.
 export const MAX_WORK = 1_000_000;
 export const MAX_ARRAY_SIZE = 100_000;
 export const TOO_MUCH_WORK = 'The script did too much work on one bar (over 1,000,000 loop steps or array elements)';
@@ -290,7 +281,6 @@ export class Runtime {
   ctl: 0 | 1 | 2 = 0;
   work = 0;
   readonly touched: Frame[] = [];
-  // Undone at the start of the next run, not the end of the preview, so the preview's drawings stay up until then.
   readonly journal = new Map<object, () => void>();
   readonly drawings = {
     line: new PineArray(this, [], true),

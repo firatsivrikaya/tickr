@@ -1,9 +1,6 @@
 import type { Block, Expr, Script, Stmt } from './ast.ts';
 import { PineSyntaxError } from './lexer.ts';
 
-// A script that imports libraries carries their sources after its own, each after a line naming it, so the worker
-// and the server's alerts compile the same thing from one string. tickr never fetches a library: the user saves its
-// source as a script of their own, and an import picks it by the name its library() call gives it.
 const MARKER = '//@tickr-library ';
 
 export const libraryName = (source: string) => /^\s*library\(\s*(?:title\s*=\s*)?["']([^"']+)["']/m.exec(source)?.[1] ?? null;
@@ -72,7 +69,6 @@ const qualifiedType = (t: string, aliases: Set<string>) => {
 const qualified = (object: Expr, name: string, aliases: Set<string>) =>
   object.kind === 'ident' && aliases.has(object.name) ? `${object.name}::${name}` : null;
 
-// Names a function declares itself (parameters and locals) keep their meaning inside it.
 function namespaced(body: Block, prefix: string): Block {
   const kept = body.filter((s) => s.kind === 'func' || s.kind === 'type' || s.kind === 'enum' || s.kind === 'decl' || s.kind === 'tupledecl');
   const top = new Set<string>();

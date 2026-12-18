@@ -9,7 +9,6 @@ const DAY = 24 * HOUR;
 const V6 = '//@version=6\nindicator("t")\n';
 
 const bar = (time: number, close: number): Candle => ({ time, open: close, high: close + 1, low: close - 1, close, volume: 1 });
-// Two days of hourly chart bars, and the other symbol's: its hours closing at 100 + the hour, and its days.
 const chart = Array.from({ length: 48 }, (_, h) => bar(h * HOUR, 1));
 const spyHours = Array.from({ length: 48 }, (_, h) => bar(h * HOUR, 100 + h));
 const spyDays = [bar(0, 123), bar(DAY, 147)];

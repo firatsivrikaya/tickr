@@ -7,7 +7,6 @@ const INDEX_PREFIXES = new Set([
   'TVC', 'SP', 'SPCFD', 'CBOE', 'DJ', 'CRYPTOCAP', 'FX', 'FX_IDC', 'OANDA', 'FOREXCOM', 'PEPPERSTONE', 'CAPITALCOM',
   'ICEUS', 'ICEEUR', 'NYMEX', 'COMEX', 'CME', 'CME_MINI', 'CBOT', 'FRED', 'ECONOMICS', 'INDEX', 'BIST',
 ]);
-// Other crypto exchanges' pairs are read from Binance, quoted in USDT where they're quoted in dollars.
 const CRYPTO_PREFIXES = new Set(['BINANCE', 'BINANCEUS', 'COINBASE', 'BYBIT', 'OKX', 'KRAKEN', 'BITSTAMP', 'BITFINEX', 'KUCOIN']);
 const US_PREFIXES = new Set(['NASDAQ', 'NYSE', 'AMEX', 'ARCA', 'NYSEARCA', 'BATS', 'OTC']);
 const QUOTES = /(USDT|USDC|FDUSD|BUSD|TUSD|BTC|ETH|BNB)(\.P)?$/;

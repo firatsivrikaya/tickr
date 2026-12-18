@@ -259,7 +259,6 @@ export class ObjectTree {
     return pickedItems(this.held, this.list, this.selected);
   }
 
-  // A row acts for the whole selection when it was picked itself, not only through the group it is in.
   private pickedWith(id: string): Picked {
     const picked = this.picked();
     if (picked.groups.includes(id) || picked.drawings.includes(id)) {
@@ -413,7 +412,6 @@ export class ObjectTree {
     this.select(pane.chart.selectedDrawings);
   }
 
-  // The chart can't select what it doesn't show, so a selection of hidden drawings stays the tree's own.
   select(ids: string[]) {
     const left = this.list.filter((d) => d.hidden && this.selected.has(d.id));
     this.selected = new Set(ids.length ? ids : left.length === this.selected.size ? left.map((d) => d.id) : []);

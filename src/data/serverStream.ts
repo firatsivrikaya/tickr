@@ -3,8 +3,6 @@ import type { ConnectionState } from './types';
 type Kind = 'chart' | 'watch' | 'index';
 type Handler = (data: never) => void;
 
-// Their latest price per symbol is kept for late listeners: nothing reconnects for them, and a quiet market may not
-// send another price for minutes.
 const QUOTE_EVENTS: Record<string, Kind[]> = { quotes: ['watch', 'chart'], 'index-quotes': ['index'] };
 
 // Browsers allow six connections per site over HTTP/1.1, so one EventSource per tab carries everything.
@@ -137,7 +135,6 @@ export class ServerStream {
     }
   }
 
-  // A symbol no longer streamed would go stale, so its price is forgotten with it.
   private forget() {
     for (const [event, known] of this.latest) {
       const kinds = QUOTE_EVENTS[event];
@@ -187,8 +184,6 @@ export class ServerStream {
       for (const event of this.handlers.keys()) {
         source.addEventListener(event, this.dispatch);
       }
-      // A deliberate switch keeps reporting "open" until the new stream answers, so changing symbols doesn't flash
-      // a connection warning; only real failures surface.
       if (this.state !== 'open') {
         this.setState('connecting');
       }

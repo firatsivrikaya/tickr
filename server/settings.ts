@@ -3,7 +3,6 @@ import { applySettingsChange, parseSettingsChange, settingsSince, type SettingsC
 import { HttpError, readJson, sendError, sendJson, type Handler } from './http.ts';
 import { JsonFile } from './jsonFile.ts';
 
-// Drawings keep images inline, so a device's settings can run to megabytes.
 const MAX_BODY = 64 * 1024 * 1024;
 
 export class SettingsStore {

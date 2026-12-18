@@ -4,15 +4,11 @@ import type { IndicatorDef, Lines, Study, StudyBar } from './registry.ts';
 
 export const TIMEFRAMES: Interval[] = ['5m', '15m', '30m', '1h', '2h', '4h', '12h', '1d', '1w', '1M'];
 
-// Built-ins only: scripts request other timeframes themselves, and futures data, profiles and drawings are tied to
-// the chart's own bars.
 export const supportsTimeframe = (def: IndicatorDef) =>
   !def.author && !def.id.startsWith('script:') && !def.profile && !def.derivative && !def.otherSymbol && !def.load;
 
 export const timeframesFor = (chartIntervalMs: number) => TIMEFRAMES.filter((tf) => intervalMs(tf) > chartIntervalMs);
 
-// Waiting for the longer bar to close means history never changes once drawn: a forming 4h bar would
-// otherwise repaint every 15m bar inside it.
 export function onTimeframe(def: IndicatorDef, interval: Interval): IndicatorDef {
   return {
     ...def,
@@ -77,5 +73,4 @@ class HigherTimeframe implements Study {
   }
 }
 
-// Studies may reuse the arrays they return, and a closed bar's values are shown for many chart bars after it.
 const copy = (bar: StudyBar): StudyBar => ({ values: [...bar.values], ...(bar.colors ? { colors: [...bar.colors] } : {}) });

@@ -40,7 +40,6 @@ export function allocate(listeners: Iterable<Listener>, limit: number) {
   return { wanted, streamed: new Set(wanted.slice(0, limit)) };
 }
 
-// Paced by the calls a poll made, which include the delayed feeds it adds outside the session.
 export function pollInterval(calls: number) {
   return Math.max(1_000, (calls * 60_000) / POLL_REQUESTS_PER_MINUTE);
 }
@@ -63,7 +62,6 @@ export class StockHub {
   private pollTimer: NodeJS.Timeout | undefined;
   private flushTimer: NodeJS.Timeout | undefined;
   private polling = false;
-  // A listener arrived during a poll, which asked for the symbols wanted before it.
   private pollAgain = false;
   private lastError = '';
   problem: string | null = null;
@@ -101,7 +99,6 @@ export class StockHub {
   }
 
   private sync() {
-    // Nothing keeps these up to date any more, and a paper order or an alert would take an old one as the price.
     const watched = new Set([...this.listeners].flatMap((l) => [...l.watch]));
     for (const s of this.quotes.keys()) {
       if (!watched.has(s)) {

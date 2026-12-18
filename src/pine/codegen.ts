@@ -4,13 +4,8 @@ export type Fn = (f: Frame) => unknown;
 
 export const codegen = { enabled: true, strict: false };
 
-// Writes the JavaScript a closure stands for into the function being generated. It may add statements with
-// `g.line()` and returns an expression for the value, valid right after them.
 export type Emitter = (g: Gen) => string;
 
-// Generates one JavaScript function from a tree of compiled closures: every closure with an emitter is written out in
-// place, so V8 sees one function it can optimise instead of thousands of tiny ones it can't inline; any other is
-// called as it is.
 export class Gen {
   private readonly emitters: Map<Fn, Emitter>;
   private readonly helpers: Record<string, unknown>;
@@ -48,14 +43,12 @@ export class Gen {
     return `E${i}`;
   }
 
-  // The closure's value, held where nothing written after it can change it.
   value(fn: Fn): string {
     const bound = this.bound.get(fn);
     if (bound) {
       return bound;
     }
     const emit = this.emitters.get(fn);
-    // A closure that takes no frame can't reach a slot, so it isn't handed one, and the code around it keeps its locals.
     const expr = emit ? emit(this) : `${this.ref(fn)}(${fn.length ? 'f' : ''})`;
     if (isLiteral(expr)) {
       return expr;
@@ -74,15 +67,11 @@ export class Gen {
     return { code, value };
   }
 
-  // `kept` marks the slots something besides this code reads or writes, which must stay in the frame; the rest become
-  // locals, which V8 keeps in registers instead of boxing every number stored in the frame's mixed array.
   build(root: Fn, kept: boolean[]): Fn | null {
     const { code, value } = this.block(root);
     return this.assemble([`${code}\nreturn ${value};`], kept, false);
   }
 
-  // Steps whose values aren't needed, such as a script's statements, written as a run of functions each small enough
-  // for V8 to optimise fully, rather than one it would only partly optimise.
   buildSteps(steps: Fn[], kept: boolean[]): Fn | null {
     const chunks: string[] = [];
     let chunk: string[] = [];
@@ -156,11 +145,6 @@ const BUILT_MAX = 64;
 const SLOT = /\bV\[(\d+)\]/g;
 const OPAQUE = /\(f[,)]/;
 
-// Each slot that only one of these functions names, and that isn't kept, becomes a local of that function. A slot is
-// written before it is read on every run, as declarations come before use, so a local starting at NaN on each run
-// behaves as the frame's slot reset for each bar. Around a closure handed the frame the locals are written to it and
-// read back, and when there is any such closure each function also writes its locals back as it ends, so one in a
-// later function sees them.
 function localize(units: string[], kept: (slot: number) => boolean, atEnd: boolean): string[] {
   const owner = new Map<number, number>();
   units.forEach((code, i) => {

@@ -8,8 +8,6 @@ import type { Theme } from './theme';
 
 export { atrBox } from './renko';
 
-// `step(c, false, out)` previews a forming candle without changing state. A forming bar keeps its time and open
-// until it completes, so live ticks update it in place.
 export interface BarBuilder {
   readonly box: number;
   step(c: Candle, commit: boolean, out: Candle[]): void;
@@ -73,8 +71,6 @@ interface Open {
   volume: number;
 }
 
-// Only OHLC is known inside a candle, so its path is assumed: open, low, high, close when rising; open, high, low,
-// close when falling.
 export class RangeBars implements BarBuilder {
   readonly box: number;
   private current: Open | null = null;

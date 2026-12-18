@@ -13,7 +13,6 @@ export interface Backup {
   storage: Record<string, string>;
   alerts?: Alert[];
   listAlerts?: ListAlert[];
-  // Null when the server had no rule, so restoring removes one.
   portfolioAlert?: PortfolioAlert | null;
   paper?: PaperAccount;
 }
@@ -41,7 +40,6 @@ export function createBackup(
   for (const key of keys(storage)) {
     data[key] = storage.getItem(key) ?? '';
   }
-  // Said even when there are none, which a backup from before portfolios can't.
   data[KEYS.portfolios] ??= '[]';
   return {
     format: 'tickr-backup',
@@ -100,7 +98,6 @@ function rowsIn<T>(text: string | null | undefined, valid: (row: T) => boolean):
   }
 }
 
-// A backup from before portfolios says nothing of them, so this browser's stay, with its trades in them.
 function withPortfolios(storage: Storage, backup: Backup): Record<string, string> {
   if (backup.storage[KEYS.portfolios] !== undefined) {
     return backup.storage;

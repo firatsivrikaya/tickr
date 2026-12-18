@@ -89,7 +89,6 @@ export interface BinanceScreenerDeps {
 const RETRY_MIN_MS = 2000;
 const RETRY_MAX_MS = 60_000;
 
-// Stream messages that arrive before the snapshot are held and applied on top of it.
 export function startBinanceScreener(deps: BinanceScreenerDeps, onRows: ScreenerListener, onState?: (s: ConnectionState) => void) {
   const later = deps.setTimeout ?? ((fn, ms) => setTimeout(fn, ms));
   const cancel = deps.clearTimeout ?? ((id) => clearTimeout(id as ReturnType<typeof setTimeout>));

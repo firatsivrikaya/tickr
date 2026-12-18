@@ -12,7 +12,6 @@ export interface Candle {
   low: number;
   close: number;
   volume: number;
-  // The part of the volume bought by takers (at the ask), where the source reports it; the rest was sold at the bid.
   buyVolume?: number;
 }
 
@@ -34,8 +33,6 @@ export type ConnectionState = 'connecting' | 'open' | 'closed';
 
 export type ExchangeZone = 'utc' | 'new-york';
 
-// One trading day: extended hours run from preOpen to open and from close to postClose. Overnight trading leading
-// into the day runs from nightOpen to preOpen; where there is none, nightOpen is preOpen.
 export interface TradingSession {
   nightOpen: number;
   preOpen: number;
@@ -66,14 +63,12 @@ export interface CandleRequest {
   endTime?: number;
   limit?: number;
   regularHours?: boolean;
-  // Past prices with the dividends paid since taken out, where the source has them.
   dividends?: boolean;
   background?: boolean;
   batch?: boolean;
   signal?: AbortSignal;
 }
 
-// The funding rate is in % per settlement, open interest in the base asset.
 export type DerivativeKind = 'funding' | 'openInterest' | 'longShort';
 
 export interface DerivativePoint {
@@ -95,7 +90,6 @@ export interface SourceChange {
   lines: string[];
 }
 
-// `ratio` is the shares each one became: 4 for a 4-for-1 split, 0.1 for a 1-for-10 reverse split.
 export interface Split {
   date: string;
   ratio: number;
@@ -118,18 +112,13 @@ export interface NewsStory {
 }
 
 export interface Footprint {
-  // Prices are grouped into levels of this size: level i holds trades at prices nearest i * step.
   step: number;
-  // By bar open time, then by level: volume bought at the ask and sold at the bid.
   bars: Map<number, Map<number, [buy: number, sell: number]>>;
-  // The bar the oldest trade counted falls in: it and later bars have footprints, the first of them possibly partial.
   from: number;
-  // When the oldest trade counted happened; -Infinity once the whole history is in.
   start: number;
   loading: boolean;
 }
 
-// A position the exchange closed out: `long` when a long was liquidated, which sells into the market.
 export interface Liquidation {
   time: number;
   price: number;
@@ -141,24 +130,20 @@ export interface OrderBook {
   bids: Map<number, number>;
   asks: Map<number, number>;
   time: number;
-  // Sizes outside these prices aren't known.
   low: number;
   high: number;
 }
 
-// Asks for every change to a book as it happens, and to hear when it stops being current.
 export interface LiveBook {
   onLost(): void;
 }
 
-// The rate is a fraction per settlement.
 export interface Funding {
   rate: number;
   next: number;
 }
 
 export interface LiveRequest extends Pick<CandleRequest, 'regularHours' | 'dividends'> {
-  // More was missed than can be filled in: the bars have to be loaded again. Nothing more follows.
   onGap?(): void;
 }
 
@@ -182,7 +167,6 @@ export interface DataFeed {
   onSourceChange?(listener: () => void): () => void;
 }
 
-// CompositeFeed asks a market's own source directly, so wrapping feeds (resampling, deferred) don't pass these on.
 export interface MarketExtras {
   screen?(market: ScreenerMarket, onRows: ScreenerListener, onState?: (s: ConnectionState) => void): (() => void) | null;
   footprint?(

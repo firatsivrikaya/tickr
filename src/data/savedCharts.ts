@@ -3,7 +3,6 @@ import type { CachedCandles } from './candleCache';
 const DB = 'tickr';
 const STORE = 'charts';
 const BY_AGE = 'at';
-// A thousand bars take about 100 KB.
 const MAX_SAVED = 60;
 
 function request<T>(req: IDBRequest<T>) {
@@ -17,7 +16,6 @@ let db: Promise<IDBDatabase> | null = null;
 
 function database() {
   db ??= new Promise<IDBDatabase>((resolve, reject) => {
-    // Version 3 keeps each chart under its own key, where one entry held every chart open at the last visit.
     const req = indexedDB.open(DB, 3);
     req.onupgradeneeded = () => {
       if (req.result.objectStoreNames.contains(STORE)) {
@@ -64,6 +62,5 @@ export async function saveChart(key: string, chart: CachedCandles) {
       }
     };
   } catch {
-    // Without storage the next visit loads from the network, as it would have anyway.
   }
 }

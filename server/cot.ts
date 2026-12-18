@@ -10,7 +10,6 @@ const REPORTS = {
 
 type Report = keyof typeof REPORTS;
 
-// Each metric's name in the CFTC's column titles, and the reports that have it.
 const POSITIONS: Record<string, [title: string, reports: Report[]]> = {
   OI: ['Open_Interest', ['', '2', '3']],
   NCP: ['NonComm', ['']],
@@ -48,7 +47,6 @@ const CONCENTRATION = /^CON_(GROSS|NET)_L[TE]_([48])$/;
 export interface CotSeries {
   dataset: string;
   code: string;
-  // The column's title as the CFTC writes it, lower case.
   title: string;
 }
 
@@ -73,7 +71,6 @@ function titleOf(report: Report, metric: string, direction: string | undefined, 
   return positions ? `${name}_Positions_${dir}_${type}` : `Traders_${name}_${dir}_${type}`;
 }
 
-// tickr's name for a COT ticker: "COT2_088691_F_MMP_L" is TradingView's "COT2:088691_F_MMP_L".
 export function cotSeries(ticker: string): CotSeries | null {
   const m = TICKER.exec(ticker);
   if (!m) {

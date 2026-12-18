@@ -6,7 +6,6 @@ const AHEAD = 40 * DAY;
 const RETRY = 60_000;
 const SETTLE_MS = 16 * 60_000;
 
-// Until the calendar has answered no trade counts: a daily bar then waits, which beats taking in after-hours trades.
 export class RegularSessions {
   private sessions: TradingSession[] = [];
   private until = 0;
@@ -40,8 +39,6 @@ export class RegularSessions {
     return this.sessions.flatMap((s) => [s.close, s.postClose]).find((end) => end > t);
   }
 
-  // Extended hours and overnight too, for intraday bars. Without a calendar these still run: a day's bar can wait, a
-  // live chart can't.
   trading(t: number) {
     this.keepUp(t);
     return !this.sessions.length || this.sessions.some((s) => t >= s.nightOpen && t < s.postClose);
@@ -132,7 +129,6 @@ export class TradeAggregator {
       return periodStart(t, this.interval, NEW_YORK_CALENDAR);
     }
     const ms = intervalMs(this.interval);
-    // Anchor to the provider's last bar so intraday buckets keep its alignment.
     const anchor = this.bar ? this.bar.time : 0;
     return anchor + Math.floor((t - anchor) / ms) * ms;
   }

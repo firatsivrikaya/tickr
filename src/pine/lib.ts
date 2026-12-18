@@ -118,7 +118,6 @@ const numbers = (arr: PineArray) => {
   return xs;
 };
 
-// The nth smallest number (or largest, with `sign` -1); the extreme itself needs no sorted copy.
 const ranked = (arr: PineArray, nth: unknown, sign: number) => {
   const k = nth === undefined ? 0 : num(nth);
   if (k !== 0) {
@@ -519,9 +518,6 @@ const local = (rt: Runtime, t: unknown, zone: unknown) => wallClock(t === undefi
 const datePart = (f: (d: Date) => number) =>
   fn(['time', 'timezone'], (a, rt) => (isNa(a[0]) && a[0] !== undefined ? NA : f(local(rt, a[0], a[1]))), { required: 0 });
 
-// Bars back count in chart bars of equal length, which at a market's overnight gap still lands outside the session as
-// the real previous bar does. A longer timeframe's time is when its first chart bar opened, since only the bars show
-// when a market's sessions begin.
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
 const SESSION_BUCKETS = 1_000_000;
@@ -530,7 +526,6 @@ const intraday = (tf: Timeframe) => tf.unit === 'S' || tf.unit === 'm';
 
 const newSession = () => ({ day: NaN, sessionStart: 0 });
 
-// Stored only for a closed bar, so a preview changes nothing.
 function sessionOpen(s: ReturnType<typeof newSession>, rt: Runtime) {
   const day = rt.ctx.sessionOf(rt.bar.time);
   if (day === s.day) {
@@ -543,7 +538,6 @@ function sessionOpen(s: ReturnType<typeof newSession>, rt: Runtime) {
   return rt.bar.time;
 }
 
-// Bars inside a day count from its session's open, so an hour on stocks runs 9:30 to 10:30.
 function frameBucket(frame: Timeframe, time: number, rt: Runtime, open?: number) {
   if (!intraday(frame) || open === undefined) {
     return bucketOf(frame, time, rt.ctx);
@@ -573,9 +567,7 @@ const sessionTime = (end: boolean) =>
         }
         const open = s.opens.get(bucket) ?? time;
         if (rt.commit && back === 0) {
-          // How long before the bar's calendar end the market stopped last time, which is the session's own close.
           if (bucket !== s.bucket && !Number.isNaN(s.bucket) && !intraday(frame)) {
-            // Months end on any weekday, so only the time of day carries over. A half day or a holiday isn't the norm.
             const gap = bucketStart(frame, s.bucket + 1) - s.last;
             const short = frame.unit === 'M' ? gap % DAY : gap;
             if (Number.isNaN(s.shortBy) || Math.abs(short - s.shortBy) <= HOUR) {
@@ -841,7 +833,6 @@ for (const [name, v] of Object.entries(STRATEGY_VALUES)) {
   VALUES[`strategy.${name}`] = v;
 }
 
-// Constants of namespaces that only steer styling or drawings; their exact values never affect the numbers.
 export const STYLE_NAMESPACES = new Set([
   'plot',
   'hline',

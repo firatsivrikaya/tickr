@@ -717,7 +717,6 @@ function loadImage(v: DrawingView, src: string) {
   return img;
 }
 
-// The same wobble on every paint, so the candles hold still.
 const noise = (n: number) => {
   const s = Math.sin(n * 12.9898 + 78.233) * 43758.5453;
   return s - Math.floor(s);

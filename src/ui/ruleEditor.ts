@@ -93,7 +93,6 @@ export class RuleEditor {
     select.value = this.draft.id;
   }
 
-  // The scripts join the list as soon as they have compiled; the built-in indicators don't wait for them.
   editWithScripts(rule: ScreenRule | null, loaded: Promise<void>) {
     const editing = this.edit(rule);
     this.listIndicators(ruleScripts());

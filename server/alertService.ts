@@ -30,8 +30,6 @@ export type AlertBroadcast = (event: 'alerts' | 'fired' | 'log' | 'values', data
 const NO_BARS: BarFeed = { fetchCandles: () => Promise.resolve([]), subscribeCandles: () => () => {} };
 const VALUES_MS = 5000;
 const PRICES_MS = 30_000;
-// A tab that evaluated alerts while the server was down retries every 5 s and then hands over what it fired. Firings
-// in the first seconds after a start wait for that, so an alert the tab already fired doesn't fire twice.
 const HANDOVER_MS = 10_000;
 
 export interface AlertServiceOptions {
@@ -46,7 +44,6 @@ export interface AlertServiceOptions {
 
 export type { SessionLoader };
 
-// A saved file can hold anything, and whatever it holds must not stop the server starting.
 const table = (saved: unknown) => (saved && typeof saved === 'object' && !Array.isArray(saved) ? (saved as Record<string, number>) : {});
 
 export class AlertService {

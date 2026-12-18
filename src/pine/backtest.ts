@@ -13,7 +13,6 @@ export interface BacktestRequest {
   zone: ExchangeZone;
   regularHours: boolean;
   bars: Float64Array;
-  // False while the last bar is still forming: it's only previewed, as on a chart, so it never trades.
   closed: boolean;
   series: [key: string, bars: Float64Array][];
 }
@@ -26,8 +25,6 @@ export type BacktestOutput =
 const PROGRESS_EVERY_MS = 100;
 const HALF_HOUR = 1_800_000;
 
-// Every half hour keeps its lowest, highest and last equity: drawdowns stay exact, and so do monthly returns, since a
-// month starts on a half hour in every time zone charts use.
 export function thinEquity(points: StrategyReport['equity']): StrategyReport['equity'] {
   const out: { time: number; equity: number }[] = [];
   for (let i = 0; i < points.length; ) {

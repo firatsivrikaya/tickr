@@ -8,7 +8,6 @@ import type { Pane } from '../pane';
 
 const REFRESH_MS = 5 * 60_000;
 
-// Draws the expected move and the strikes on each chart that has them turned on, and keeps them fresh.
 export class OverlaySync {
   private readonly wanted = new WeakMap<Pane, string>();
   private readonly room = new WeakMap<Pane, number>();
@@ -57,7 +56,6 @@ export class OverlaySync {
     this.show(pane, outlook ? new OptionsLayer(outlook, source, move ? deviations : null, profile ? metric : null) : null);
   }
 
-  // The chart scrolls only to make room that wasn't there or give back what no longer is, never on a refresh.
   private show(pane: Pane, layer: OptionsLayer | null) {
     const before = this.room.get(pane) ?? 0;
     const ahead = layer?.ahead ?? 0;

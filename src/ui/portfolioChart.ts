@@ -562,7 +562,6 @@ export class PortfolioChart {
   }
 
   private drawGrid(ctx: CanvasRenderingContext2D, l: Layout, theme: Theme) {
-    // Assumes the history has exactly one point per step.
     const { step } = this;
     const origin = this.all[0].t;
     const first = origin + this.view.start * step;

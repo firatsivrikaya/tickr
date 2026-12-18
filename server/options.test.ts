@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { createStocksApi } from './api.ts';
 import { OptionsDesk, parseContract } from './options.ts';
 
-// A Tuesday, 11:35 in New York.
 const NOW = Date.parse('2026-12-15T16:35:00Z');
 const TODAY_BAR = '2026-12-15T05:00:00Z';
 const YESTERDAY_BAR = '2026-12-14T05:00:00Z';

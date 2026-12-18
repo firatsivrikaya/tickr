@@ -18,7 +18,6 @@ export type HostRequest =
       symbol: string;
       zone: ExchangeZone;
       regularHours: boolean;
-      // Which source inputs read another indicator's line.
       fed?: boolean[];
     }
   | { type: 'begin'; key: number; bars: Float64Array; lines?: (Float64Array | undefined)[] }
@@ -38,19 +37,13 @@ export interface StudyOutput {
   markers: Marker[];
   tipMarkers: Marker[];
   rays: Ray[];
-  // Left out when no shape changed since the last report: drawings usually change once a bar, and the chart would
-  // otherwise copy them all on every tick.
   drawings?: ScriptDrawings | null;
-  // Left out of a tip on the same bar as the last report: it walks every bar, and the chart shows it once a bar.
   strategy?: StrategyReport | null;
-  // Set when strategy holds only the trades and equity added since these counts: both lists only ever grow.
   strategyFrom?: Counts;
   intrabars: string[];
-  // Answers a tip; the chart sends the next one only after this, so a slow script never builds a queue.
   tip: boolean;
 }
 
-// Only the shapes cross to the chart: the objects around them belong to the script's runtime.
 function plainDrawings(d: ScriptDrawings | null): ScriptDrawings | null {
   if (!d) {
     return null;
@@ -80,7 +73,6 @@ interface Counts {
 interface Hosted {
   runner: StudyRunner;
   sent: ScriptDrawings | null | undefined;
-  // Each drawing sent, to the copy of its shape the chart has, while the lists hold the same drawings.
   shapes: WeakMap<object, unknown>;
   lists: number;
   reported: Counts | null;
@@ -166,8 +158,6 @@ export class ScriptHost {
     return this.output(msg.key, hosted, Math.max(0, length - 1), false, true);
   }
 
-  // Comparing every drawing on every tick costs as much as sending them, so while the lists hold the same drawings only
-  // the touched ones are compared.
   private redrawn(hosted: Hosted, full: boolean) {
     const { runner } = hosted;
     const changes = runner.drawn;

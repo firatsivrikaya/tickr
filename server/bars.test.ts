@@ -128,7 +128,6 @@ describe('stock bars', () => {
   it('loads coarse intraday history as parallel date windows plus the live tail', async () => {
     const bars = await new AlpacaClient(config).bars('AAPL', '1h', undefined, 1000);
     const sip = calls.filter((u) => u.searchParams.get('feed') === 'sip' && !isListing(u));
-    // 1000 hourly bars at ~11.4 trading hours a day need 88 days: seven 14-day windows, one page each.
     expect(sip).toHaveLength(7);
     expect(sip.every((u) => !u.searchParams.has('page_token'))).toBe(true);
     expect(calls.filter((u) => u.searchParams.get('feed') === 'iex')).toHaveLength(1);

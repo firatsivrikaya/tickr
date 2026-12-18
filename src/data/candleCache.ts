@@ -6,7 +6,6 @@ export interface CachedCandles {
   at: number;
 }
 
-// Bounded by bars held rather than by charts, since one chart may have deep history loaded.
 export class CandleCache {
   private readonly entries = new Map<string, CachedCandles>();
   private readonly inflight = new Map<string, { request: Promise<Candle[]>; interest: Interest }>();
@@ -47,7 +46,6 @@ export class CandleCache {
     }
   }
 
-  // The fetch is given up only once every caller's `signal` has aborted; a caller without one keeps it going.
   fetch(key: string, load: (signal: AbortSignal) => Promise<Candle[]>, signal?: AbortSignal): Promise<Candle[]> {
     const pending = this.inflight.get(key);
     if (pending && !pending.interest.signal.aborted) {

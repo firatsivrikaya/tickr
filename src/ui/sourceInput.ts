@@ -6,7 +6,6 @@ const option = (value: string, text: string, selected: boolean) =>
   `<option value="${escapeHtml(value)}"${selected ? ' selected' : ''}>${escapeHtml(text)}</option>`;
 const valueOf = (s: LineRef) => `${s.uid}:${s.line}`;
 
-// The indicators that read this one, directly or not, aren't offered, so a source can't come round to itself.
 export function sourceOptions(input: Input, value: number, inst: IndicatorInstance, list: IndicatorInstance[]) {
   const read = inst.sources?.[input.key];
   const lines = keepSourced(list.filter((i) => i.uid !== inst.uid)).flatMap((on) => {

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { Candle } from '../data/types';
 import { ZigZag } from './zigzag';
 
-// Highs peak at bar 2 (15) and bar 9 (18); lows bottom at bar 6 (10). With depth 4 a swing needs 2 bars on each side.
 const highs = [11, 12, 15, 13, 12, 12, 11, 12, 13, 18, 14, 13, 13];
 const bars: Candle[] = highs.map((h, i) => ({ time: i, open: h - 0.5, high: h, low: h - 1, close: h - 0.5, volume: 1 }));
 

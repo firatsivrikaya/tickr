@@ -1,4 +1,3 @@
-// Follows TradingView's description of its TPO chart.
 import type { Candle } from '../data/types';
 import { withAlpha } from './drawings';
 import { FONT_FAMILY } from './fonts';
@@ -13,7 +12,6 @@ const IB_BLOCKS = 2;
 const GRADIENT = ['#4c8dff', '#26b67f', '#f0b429', '#ef4f5f'];
 
 export interface Tpo {
-  // Row r covers prices from (base + r) × step up to the next row.
   base: number;
   rows: number;
   counts: Int32Array;
@@ -85,7 +83,6 @@ export function tpoProfile(c: Candle[], from: number, to: number, step: number, 
   return { base, rows, counts, cells, poc, valueLow, valueHigh, ibLow, ibHigh };
 }
 
-// Ties for the most letters go to the row nearest the middle of the profile.
 export function valueArea(counts: Int32Array) {
   const n = counts.length;
   let poc = 0;
@@ -101,7 +98,6 @@ export function valueArea(counts: Int32Array) {
   while (sum < target && (lo > 0 || hi < n - 1)) {
     const above = hi < n - 1 ? counts[hi + 1] : -1;
     const below = lo > 0 ? counts[lo - 1] : -1;
-    // An equal count goes to the row nearer the POC, and failing that to the higher one.
     const up = above > below || (above === below && hi + 1 - poc <= poc - (lo - 1));
     if (up) {
       sum += counts[++hi];
@@ -126,7 +122,6 @@ const mix = (a: string, b: string, t: number) => {
 const COLORS = Array.from({ length: 52 }, (_, k) => (k < 26 ? mix(GRADIENT[0], GRADIENT[1], k / 25) : mix(GRADIENT[2], GRADIENT[3], (k - 26) / 25)));
 const FADED = COLORS.map((c) => withAlpha(c, 0.4));
 
-// Measured at the profile's own prices: on a log scale a row's height depends on where it is.
 export const tpoRowHeight = (main: PriceScale, p: Pick<Tpo, 'base'>, step: number) =>
   Math.abs(main.y(p.base * step) - main.y((p.base + 1) * step));
 

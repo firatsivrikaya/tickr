@@ -212,7 +212,6 @@ function readString(text: string, i: number) {
   return { folded: q + body + text.slice(from, j) + q, breaks, end: j + close.length };
 }
 
-// A wrapped string's breaks move to the end of its line so the lines after it keep their numbers.
 const SPECIAL = /["'\n/]/g;
 
 function foldStrings(source: string) {

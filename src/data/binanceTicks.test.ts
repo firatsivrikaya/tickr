@@ -4,7 +4,6 @@ import type { Candle } from './types';
 
 const SYMBOL = 'BINANCE:AAAUSDT';
 
-// Aggregate `a` stands for trades 3a to 3a + 2, so cuts every 10 trades fall inside aggregates.
 const trade = (a: number): CountedTrade => ({ a, p: String(100 + (a % 7)), q: '3', f: a * 3, l: a * 3 + 2, T: 1_000_000 + Math.floor(a / 5) * 10, m: a % 2 === 0 });
 
 function market(size: number) {

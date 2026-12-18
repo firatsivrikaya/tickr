@@ -3,7 +3,6 @@ import type { WireBar } from '../shared/stocks.ts';
 const DAY = 86_400_000;
 // Late and corrected trades can still change a bar for a day or so after it.
 const SETTLES_AFTER = 2 * DAY;
-// Long enough to hold a trading day whatever the weekend and holidays, so the two stretches can be compared.
 const OVERLAP = 5 * DAY;
 
 interface Held {
@@ -31,14 +30,12 @@ export async function inWindows(start: number, end: number, span: number, fetch:
   return joined(await Promise.all(parts));
 }
 
-// A split, or a dividend where prices are adjusted for those, rescales every bar before it, which a bar in both shows.
 function sameScale(held: WireBar[], fresh: WireBar[]) {
   const closes = new Map(fresh.map((b) => [b.t, b.c]));
   const shared = held.filter((b) => closes.has(b.t));
   return !held.length || (shared.length > 0 && shared.every((b) => Math.abs(b.c / closes.get(b.t)! - 1) < 1e-5));
 }
 
-// Bars already fetched and old enough not to change, so a chart opened again costs its last few days rather than months.
 export class HeldBars {
   private readonly held = new Map<string, Held>();
   private readonly size: number;

@@ -228,7 +228,6 @@ export class Legend {
       const r = button.getBoundingClientRect();
       this.onAction(uid, button.dataset.act as LegendAction, r.left, r.bottom + 4);
     } else if (TOUCH.matches) {
-      // Touch has no hover to reveal a row's buttons, so tapping the row opens its menu.
       const r = row.getBoundingClientRect();
       this.onContextMenu(uid, r.left, r.bottom + 4);
     }
@@ -262,7 +261,6 @@ export class Legend {
   }
 }
 
-// Values change on nearly every crosshair move, so their spans are kept and only their text and colour rewritten.
 function setValues(els: { values: HTMLElement; shown: LegendText[] }, parts: LegendText[]) {
   if (parts.length !== els.shown.length) {
     els.values.replaceChildren(...parts.map(span));

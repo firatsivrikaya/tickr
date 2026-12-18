@@ -22,7 +22,6 @@ export interface Diagnostic {
 export type InputType = 'int' | 'float' | 'bool' | 'source' | 'string' | 'color';
 
 export interface InputSpec {
-  // Named after the input's title, so saved settings follow an input when a script's update adds or reorders some.
   key: string;
   legacyKey: string;
   label: string;
@@ -46,7 +45,6 @@ export interface ShapeSpec {
 export interface Given {
   inputs: unknown[];
   hidden?: ReadonlySet<string>;
-  // Run only what the script's requests need, for a run on another symbol's or timeframe's bars.
   securedOnly?: boolean;
 }
 
@@ -209,7 +207,6 @@ const siteState = (g: Gen, site: number, create: () => object) => {
   return s;
 };
 
-// Almost every sum is of numbers, and `add` sees text too, so V8 can't make a call to it cheap.
 const emitAdd = (a: string, b: string) => `(typeof ${a} === "number" && typeof ${b} === "number" ? ${a} + ${b} : add(${a}, ${b}))`;
 
 const arith = (op: string, a: string, b: string) => (op === '+' ? emitAdd(a, b) : `num(${a}) ${op} num(${b})`);
@@ -267,7 +264,6 @@ const receiverKind = (v: unknown) =>
               ? 'bool'
               : '';
 
-// Code for `receiverKind(v) === kind`, without working out the kind: the value classes are disjoint.
 const KIND_TESTS: Record<string, (v: string) => string> = {
   array: (v) => `${v} instanceof PineArray`,
   map: (v) => `${v} instanceof PineMap`,
@@ -287,7 +283,6 @@ const matrixRows = (rt: Runtime, m: PineMatrix) =>
 
 const LOWER_SECURITY_PARAMS = ['symbol', 'timeframe', 'expression', 'ignore_invalid_symbol', 'currency', 'ignore_invalid_timeframe', 'calc_bars_count'];
 const SECURITY_PARAMS = ['symbol', 'timeframe', 'expression', 'gaps', 'lookahead', 'ignore_invalid_symbol', 'currency', 'calc_bars_count'];
-// The chart's own symbol is the empty string (syminfo.tickerid); heikinashi() of it marks its Heikin Ashi candles.
 const HEIKIN_ASHI = 'heikinashi:';
 const variableLabel = (name: string) => {
   const words = name.replace(/_+/g, ' ').trim();
@@ -297,7 +292,6 @@ const HEIKIN_ASHI_PRICES = new Set(['open', 'high', 'low', 'close', 'hl2', 'hlc3
 
 const FOLDABLE = /^(math\.(?!random|sum)|color\.|str\.|nz$|na$|int$|float$|bool$)/;
 
-// Pure maths written as JavaScript's own, which V8 compiles to a few instructions, rather than called as built-ins.
 const INLINE_MATH: Record<string, (...args: string[]) => string> = {
   ...Object.fromEntries(
     ['abs', 'acos', 'asin', 'atan', 'ceil', 'floor', 'cos', 'sin', 'tan', 'exp', 'log', 'log10', 'sqrt', 'sign'].map((f) => [
@@ -391,7 +385,6 @@ const INPUT_PARAMS: Record<InputType, string[]> = {
   color: ['defval', 'title', 'tooltip', 'inline', 'group', 'confirm', 'display', 'active'],
 };
 
-// A key for saved settings from an input's title: word characters only and at most 24 of them, which alerts accept.
 const inputKey = (text: string) =>
   text
     .replace(/\W+/g, '_')
@@ -404,7 +397,6 @@ function uniqueKey(taken: Map<string, number>, base: string) {
   return seen > 1 ? `${base.slice(0, 21)}_${seen}` : base;
 }
 
-// A script's own input keys never start with an underscore.
 const SHAPE_KEY = '_s_';
 
 const TIMEFRAMES = ['', '1', '3', '5', '15', '30', '45', '60', '120', '180', '240', 'D', 'W', 'M'];
@@ -567,13 +559,10 @@ class Compiler {
     return this.program;
   }
 
-  // Plot offsets are read from the frame after a run, and functions reach the global slots they use through it.
   private keptAtRoot(slot: number) {
     return this.program.offsets.size > 0 || this.root.depth[slot] > 0 || this.root.isVar[slot] || this.shared.has(slot);
   }
 
-  // A closure that only works with its arguments' values, all worked out in order: its code works them out itself, so
-  // the frame isn't handed to a closure.
   private applies(args: Fn[], apply: (...values: unknown[]) => unknown): Fn {
     return this.emits(
       (f) => apply(...args.map((a) => a(f))),
@@ -876,7 +865,6 @@ class Compiler {
     }
     const b = this.declareName(scope, s.name, s.mode !== null, s.pos);
     const slot = b.slot;
-    // A var never reassigned keeps its first value, so one that starts as a constant is that constant on every bar.
     const once = s.mode === null || this.isConst(value);
     if (once && scope.depth === 0 && !scope.inFunction && !this.reassigned.has(s.name)) {
       if (this.isConst(value)) {
@@ -939,7 +927,6 @@ class Compiler {
       const receiver = declared === 'string' ? 'str' : declared;
       this.methods.set(s.name, [...(this.methods.get(s.name) ?? []), { receiver, fn }]);
     }
-    // Compiled after registering, so a function or method can call itself.
     const body = this.seq(s.body, inner);
     fn.body = this.generate(body, layout.names.map((_, slot) => slot < s.params.length || layout.depth[slot] > 0 || layout.isVar[slot]));
   }
@@ -1738,7 +1725,6 @@ class Compiler {
     return alias;
   }
 
-  // The receiver is evaluated once and handed to the call, as in `lines.shift().delete()`.
   private method(object: Expr, method: string, e: CallExpr, scope: Scope): Fn {
     const kinds = METHOD_NAMESPACES.filter((ns) => FUNCTIONS[`${ns}.${method}`]);
     const user = this.methods.get(method) ?? [];
@@ -1757,7 +1743,6 @@ class Compiler {
     for (const m of user) {
       calls.set(m.receiver, this.userCall(m.fn, method, args, scope));
     }
-    // A namespace whose function doesn't take these arguments can't be the one meant: `t.clear(0, 0)` is a table's.
     let mismatch: string | null = null;
     for (const ns of kinds) {
       if (calls.has(ns)) {
@@ -1782,7 +1767,6 @@ class Compiler {
     }
     const fallback = calls.values().next().value;
     const { rt } = this;
-    // With one candidate every receiver ends up calling it, so its kind needn't be worked out on each call.
     const emitCall = (g: Gen, value: string, call: Fn) => {
       g.bound.set(selfFn, value);
       const out = g.block(call);
@@ -1960,7 +1944,6 @@ class Compiler {
         g.line(`let ${out};\ntry {\n${out} = ${g.ref(pure)}(${B}, R);\n} catch (err) {\nthrow locate(err, ${g.ref(pos)});\n}`);
         return out;
       });
-      // A date string is the same instant on every chart, so `timestamp("2024-01-01")` is a constant, as inputs need.
       const date = name === 'timestamp' && fns.filter((a) => a !== null).length === 1;
       if ((FOLDABLE.test(name) || date) && fns.every((a) => a === null || this.isConst(a))) {
         try {
@@ -2282,8 +2265,6 @@ class Compiler {
     return this.applies([fn], (c) => withTransparency(c, transp));
   }
 
-  // Markers carry their own offset per bar, so unlike plot() lines (whose offset is fixed once the inputs are) they
-  // can follow a series offset.
   private markerBack(offset: Fn | null): Fn {
     if (offset === null) {
       return this.konst(0);
@@ -2542,8 +2523,6 @@ class Compiler {
     });
   }
 
-  // `fill(p1, p2, color = x > y ? up : down)` where x and y are what p1 and p2 plot is the one per-bar fill
-  // colouring the chart can draw: one colour while the first line is on top, another while it is below.
   private splitFill(e: Expr, a: Handle, b: Handle, scope: Scope): [string, string] | null {
     if (e.kind !== 'ternary' || e.cond.kind !== 'binary' || a.kind !== 'plot' || b.kind !== 'plot') {
       return null;
@@ -2567,7 +2546,6 @@ class Compiler {
     return null;
   }
 
-  // A lower timeframe gives na, so the rest of the script still runs.
   private security(e: CallExpr, scope: Scope): Fn {
     const { fns, exprs } = this.bind('security', SECURITY_PARAMS, e, scope);
     const [symbol, timeframe, expression] = fns;
@@ -2620,7 +2598,6 @@ class Compiler {
     };
   }
 
-  // Only a timeframe fixed at compile time is known up front (def.intrabars); others are found while running.
   private lowerSecurity(e: CallExpr, scope: Scope): Fn {
     const { fns, exprs } = this.bind('security_lower_tf', LOWER_SECURITY_PARAMS, e, scope);
     const [symbol, timeframe, expression] = fns;
@@ -2645,8 +2622,6 @@ class Compiler {
         sym = '';
       }
       const other = isNa(sym) || sym === '' ? '' : toText(sym);
-      // On the shorter timeframe's own run the timeframe isn't asked again: a script that picks it from the chart's
-      // would pick another there.
       const tf = rt.intrabarRun ? '' : toText(timeframe(f));
       const frame = tf === '' ? null : parseTimeframe(tf);
       if (other && (!frame || frame.ms >= rt.ctx.intervalMs)) {

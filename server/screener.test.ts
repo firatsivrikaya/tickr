@@ -8,13 +8,11 @@ const asset = (s: string, x = 'NASDAQ', n = `${s} Inc.`) => [s, { s, x, n }] as 
 
 describe('buildScreener', () => {
   const snapshots: Record<string, RawSnapshot> = {
-    // Friday: closed at 110 after 100 on Thursday, 2M shares at a volume-weighted 105 → $210M.
     AAA: {
       dailyBar: bar('2026-10-16T04:00:00Z', 101, 112, 99, 110, 2_000_000, 105),
       prevDailyBar: bar('2026-10-15T04:00:00Z', 98, 101, 97, 100, 1_500_000),
       latestTrade: { p: 110, t: '2026-10-16T19:59:59Z' },
     },
-    // No volume-weighted price: dollar volume falls back to the close, 500K × 4 = $2M.
     BBB: {
       dailyBar: bar('2026-10-16T04:00:00Z', 5, 5, 3, 4, 500_000),
       prevDailyBar: bar('2026-10-15T04:00:00Z', 5, 5, 5, 5, 100),

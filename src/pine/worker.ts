@@ -13,7 +13,6 @@ function handle(msg: HostRequest) {
   }
 }
 
-// One request a turn, so the messages that came in during a long run are in the backlog before the next one starts.
 turn.port1.onmessage = () => {
   const msg = backlog.next();
   if (msg) {

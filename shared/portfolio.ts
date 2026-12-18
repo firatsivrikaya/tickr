@@ -2,7 +2,6 @@ import { newYorkDay, newYorkDayStart } from '../src/data/sessions.ts';
 import type { Candle, Split } from '../src/data/types.ts';
 import type { Portfolio, Trade } from './trades.ts';
 
-// `cost` is the average cost per unit.
 export type { Portfolio, Trade };
 export type Splits = ReadonlyMap<string, Split[]>;
 
@@ -14,7 +13,6 @@ export interface Holding {
 
 export interface Quote {
   price?: number;
-  // Since the previous session's close; over the last 24 hours for markets that never close.
   change?: number;
   time?: number;
 }
@@ -43,7 +41,6 @@ export interface Valuation {
   today: number;
 }
 
-// `invested` is purchases less sale proceeds, so a deposit isn't mistaken for a gain.
 export interface HistoryPoint {
   t: number;
   value: number;
@@ -62,13 +59,10 @@ const DAY = 86_400_000;
 
 const localDay = (t: number) => Math.floor((t - new Date(t).getTimezoneOffset() * 60_000) / DAY);
 
-// Trades are dated by the day, and one from an earlier day has no time of its own, so within a day purchases count
-// first: a day's sale is never short of a share bought that day. First in, first out sells the older shares anyway.
 const inDay = (a: Trade, b: Trade) => Number(a.side === 'sell') - Number(b.side === 'sell') || a.time - b.time;
 
 export const inOrder = (a: Trade, b: Trade) => localDay(a.time) - localDay(b.time) || inDay(a, b);
 
-// inOrder works out both days at every comparison; here each trade's is worked out once.
 const sorted = (trades: Trade[]) =>
   trades
     .map((trade) => ({ trade, day: localDay(trade.time) }))
@@ -77,14 +71,11 @@ const sorted = (trades: Trade[]) =>
 
 const DUST = 1e-9;
 
-// A trade whose portfolio was deleted counts in the first one.
 export function inKnownPortfolios(trades: Trade[], portfolios: Portfolio[]): Trade[] {
   const known = new Set(portfolios.map((p) => p.id));
   return trades.map((t) => (!t.portfolio || known.has(t.portfolio) ? t : { ...t, portfolio: '' }));
 }
 
-// Each portfolio is an account of its own: a sale closes only what that portfolio holds, so several together add up to
-// the sum of each.
 function replay(trades: Trade[]) {
   const accounts = new Map<string, Map<string, Lot[]>>();
   const realised = new Map<string, number>();
@@ -142,7 +133,6 @@ function replay(trades: Trade[]) {
   return { holdings, realised, sales, lots, short };
 }
 
-// A list of trades is replaced when it changes, never edited, so what it comes to is worked out once.
 const ledgers = new WeakMap<Trade[], ReturnType<typeof replay>>();
 
 function ledgerOf(trades: Trade[]) {
@@ -164,8 +154,6 @@ export const salesOf = (trades: Trade[]) => ledgerOf(trades).sales;
 
 export const lotsOf = (trades: Trade[]) => ledgerOf(trades).lots;
 
-// Prices are charted in today's shares, so a trade from before a split is counted as the shares it became, at the same
-// total cost. What was recorded stays as it was.
 export function inTodaysShares(trades: Trade[], splits: Splits): Trade[] {
   return trades.map((t) => {
     const dates = splits.get(t.symbol);
@@ -220,7 +208,6 @@ export function closeBefore(bars: Candle[], time: number) {
   return undefined;
 }
 
-// The first point a range's chart shows ends at or after one step before `from`.
 export const rangeOpen = (from: number, step: number) => (Math.ceil((from - step) / step) + 1) * step;
 
 export function rangeBase(intraday: Candle[], daily: Candle[], from: number, step: number) {
@@ -228,7 +215,6 @@ export function rangeBase(intraday: Candle[], daily: Candle[], from: number, ste
   return closeBefore(intraday, cut) ?? closeBefore(daily, cut);
 }
 
-// Holdings without a price yet count at cost, so totals don't jump while prices arrive.
 export function valuate(
   holdings: Holding[],
   quote: (symbol: string) => Quote | undefined,
@@ -266,7 +252,6 @@ export function valuate(
   };
 }
 
-// Counts from the first point, or from nothing when that point's own trades are all that was invested.
 export function rangeResult(points: HistoryPoint[]) {
   const [a, b] = [points[0], points[points.length - 1]];
   const net = (a.flows ?? []).reduce((n, f) => n + (f.side === 'buy' ? f.amount : -f.amount), 0);
@@ -285,7 +270,6 @@ export function rangeResult(points: HistoryPoint[]) {
   return { market: b.value - b.invested - (fromNothing ? 0 : a.value - a.invested), into, out };
 }
 
-// Trades before the first point are what it starts with, not money moved on it.
 export function history(
   trades: Trade[],
   closes: Map<string, Candle[]>,
@@ -308,7 +292,6 @@ export function history(
   let next = 0;
   const yardstick = (benchmark && closes.get(benchmark)) || [];
   let seen = 0;
-  // NaN until the benchmark has a price, and from a trade made before it had one: its worth is then unknown.
   let yardstickPrice = NaN;
   let units = 0;
   const priceYardstick = (through: number) => {

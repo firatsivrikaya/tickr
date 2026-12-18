@@ -55,16 +55,13 @@ describe('periodStart', () => {
   const t = Date.UTC(2024, 6, 17, 13, 47, 31);
 
   it('anchors intraday buckets to the start of the day', () => {
-    // 13:47 is minute 827 of the day; 7-minute buckets start at minute 826.
     expect(periodStart(t, '7m', UTC_CALENDAR)).toBe(Date.UTC(2024, 6, 17, 13, 46));
     expect(periodStart(t, '90m', UTC_CALENDAR)).toBe(Date.UTC(2024, 6, 17, 13, 30));
     expect(periodStart(t, '15s', UTC_CALENDAR)).toBe(Date.UTC(2024, 6, 17, 13, 47, 30));
-    // 13:47 UTC is 09:47 in New York (EDT), so 2-hour buckets from New York midnight start at 08:00 local.
     expect(periodStart(t, '2h', NEW_YORK_CALENDAR)).toBe(Date.UTC(2024, 6, 17, 12));
   });
 
   it('groups days, weeks and months on calendar boundaries', () => {
-    // 17 Jul 2024 is day 19921 since the epoch; 2-day groups start on even days, i.e. 16 Jul.
     expect(periodStart(t, '2d', UTC_CALENDAR)).toBe(Date.UTC(2024, 6, 16));
     expect(periodStart(t, '1w', UTC_CALENDAR)).toBe(Date.UTC(2024, 6, 15));
     expect(periodStart(t, '3M', UTC_CALENDAR)).toBe(Date.UTC(2024, 6, 1));

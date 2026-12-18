@@ -3,13 +3,8 @@ import { merge3 } from './jsonMerge';
 import { isHeldByTabs, isSynced, KEYS } from './keys';
 import { onStale, onWrite } from './storage';
 
-// Each device keeps a fingerprint of every setting as of its last sync, to tell its own changes (including a restore)
-// from another device's, and the setting's text then, so a setting changed on both sides merges field by field.
-// Another device's changes take effect on a reload, since the app reads its settings once at start.
-
 const API = '/api/settings';
 const SEND_DELAY = 1500;
-// Settings longer than this (drawings with images) aren't kept for merging; changed on both sides, this device's wins.
 const MAX_BASE = 256 * 1024;
 
 interface SyncState {
@@ -34,7 +29,6 @@ function mergeText(base: string, local: string, server: string): string | null {
   }
 }
 
-// FNV-1a with the length: enough to notice a changed setting, and cheap on megabytes of drawings.
 export function fingerprint(text: string) {
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) {
@@ -43,8 +37,6 @@ export function fingerprint(text: string) {
   return `${(h >>> 0).toString(36)}.${text.length}`;
 }
 
-// On a first sync the server's copy wins, so a new device doesn't replace a setup with its defaults; afterwards each
-// side's changes carry over, this device's winning a tie.
 export function plan(
   local: Map<string, string>,
   state: SyncState | null,
@@ -165,7 +157,6 @@ export class SettingsSync {
     }
   }
 
-  // A page that isn't being looked at reloads unnoticed; one in use asks first.
   private async catchUp() {
     const hidden = document.hidden;
     this.settle(await this.sync(hidden, this.autosave), hidden);
@@ -229,8 +220,6 @@ export class SettingsSync {
     if (!server || !Number.isInteger(server.version)) {
       return { pending: false };
     }
-    // Versions only rise, so one behind this device means the server lost its settings. What's missing there wasn't
-    // deleted by another device, so this counts as a first sync and fills the server back in.
     const state = known && server.version < known.version ? null : known;
     this.listen();
     const local = this.local();
@@ -269,11 +258,9 @@ export class SettingsSync {
         }
       }
     }
-    // Changes left for later keep the version they came after, so the next sync fetches them again.
     const deferred = taking && !apply;
     const next = deferred ? (state?.version ?? -1) : version;
     const hashes: Record<string, string> = Object.fromEntries([...local].map(([key, value]) => [key, fingerprint(value)]));
-    // Settings not sent keep the fingerprint of what the server holds, so they still count as changed here.
     if (!send) {
       const held = !deferred && server.entries;
       for (const key of [...Object.keys(set), ...remove]) {
@@ -303,7 +290,6 @@ export class SettingsSync {
     return out;
   }
 
-  // What the server holds that no device shares any more is taken by none and removed by the next send.
   private shared(entries: Record<string, string> | undefined) {
     return entries && Object.fromEntries(Object.entries(entries).filter(([key]) => isSynced(key)));
   }

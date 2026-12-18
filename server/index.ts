@@ -45,7 +45,6 @@ interface Asset {
   cache: string;
 }
 
-// Held in memory from startup, so a build that rewrites dist/ never changes what a running server serves.
 async function loadSite(root: string) {
   const site = new Map<string, Asset>();
   const entries = await readdir(root, { recursive: true, withFileTypes: true }).catch(() => []);

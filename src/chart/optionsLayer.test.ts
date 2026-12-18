@@ -20,7 +20,6 @@ describe('the expected move', () => {
   it('is price × volatility × the root of the time left in years', () => {
     expect(moveShare(0.2, 365 * DAY, 1)).toBeCloseTo(0.2);
     expect(moveShare(0.4, (365 / 4) * DAY, 2)).toBeCloseTo(0.4);
-    // 330.5 at 33.3% with 73 days left: √(73 ÷ 365) is 0.4472.
     const [point] = expectedPoints(outlook(['2027-02-26', 0.333]), 330.5, 1, NOW);
     expect(point.move).toBeCloseTo(330.5 * 0.333 * Math.sqrt(73 / 365), 6);
   });

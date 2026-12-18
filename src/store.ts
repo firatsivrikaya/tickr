@@ -82,7 +82,6 @@ export interface Settings {
   timeZone: ZonePreference;
 }
 
-// How this device is looking at things, kept apart from what was built so another device's chart doesn't follow.
 const CHART_FIELDS = ['panes', 'layout', 'activePane', 'currentLayout', 'syncSymbol', 'syncCrosshair', 'syncInterval', 'syncTime', 'sidebar', 'sidebarWidth', 'activeWatchlist', 'drawingsHidden'] as const;
 const CHART = new Set<string>(CHART_FIELDS);
 export type ChartState = Pick<Settings, (typeof CHART_FIELDS)[number]>;
@@ -104,7 +103,6 @@ export interface SavedLayout {
 export interface IndicatorTemplate {
   id: string;
   name: string;
-  // Their ids are there only to say which reads which.
   indicators: (Omit<IndicatorInstance, 'uid'> & { uid?: string })[];
 }
 
@@ -138,7 +136,6 @@ const LEGACY_INDICATORS: Record<string, IndicatorInstance['id'] | [string, Recor
   adx: 'dmi',
 };
 
-// Bundled community scripts were first saved under ids that included their authors' names.
 const RENAMED_SCRIPTS: Record<string, string> = {
   kivancsupertrend: 'supertrend',
   kivancpmax: 'pmax',
@@ -229,13 +226,11 @@ export function loadSettings(): Settings {
   const current = read<StoredSettings>(KEYS.settings);
   const chart = read<Partial<ChartState>>(KEYS.chart);
   const held = chart && typeof chart === 'object' && !Array.isArray(chart) ? chart : null;
-  // Installs from before the chart had its own key kept it with the settings, as an older backup still does.
   const stored: StoredSettings = { ...(current ?? migrateLegacy(read<LegacySettings>(KEYS.legacySettings) ?? {})), ...held };
   const { symbol, interval, chartType, indicators, scaleMode, comparisons, ...rest } = stored;
   const base = defaults();
   const s: Settings = { ...base, ...rest };
   const legacyPane = { symbol, interval, chartType, indicators, scaleMode, comparisons };
-  // Backups and other devices can bring in what this version can't read.
   const panes = Array.isArray(stored.panes) ? stored.panes.filter((p) => p && typeof p === 'object') : [];
   Object.assign(s, fitPanes(s.layout, panes.length ? panes : [legacyPane], s.activePane));
   const lists = Array.isArray(s.watchlists) ? s.watchlists : [];

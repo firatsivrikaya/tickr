@@ -7,14 +7,12 @@ import { packAll } from './pine/bars';
 import { resolveSeries, type SeriesTarget } from './scriptSeries';
 import { WORKER_FAILED } from './staleBuild';
 
-// As many as TradingView's deep backtest reads.
 const MAX_BARS = 2_000_000;
 
 export interface DeepSource {
   feed: DataFeed;
   chart: SeriesTarget;
   context: ComputeContext;
-  // The chart's own run of the strategy, which knows its settings and the other series it reads.
   strategy: { def: { source?: string }; params: Params; texts?: Texts; intrabars: string[]; upstream?: unknown };
 }
 
@@ -119,7 +117,6 @@ export async function deepBacktest(
     regularHours: chart.regularHours,
     closed: last + intervalMs(chart.interval) <= now,
   };
-  // A script may turn to another series only somewhere in the range; it then runs again with that one loaded too.
   for (;;) {
     onProgress({ stage: 'run', done: 0 });
     const given = [...series].map(([key, list]): [string, Float64Array] => [key, list.slice()]);

@@ -20,7 +20,6 @@ export interface Vapid {
   privateJwk: Jwk;
 }
 
-// A push service that doesn't answer can't hold up the other devices' alerts.
 const SEND_MS = 10_000;
 const MAX_SUBSCRIPTIONS = 100;
 const JWT_LIFETIME_S = 12 * 3600;

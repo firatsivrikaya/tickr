@@ -78,8 +78,6 @@ async function update() {
   console.log(`tickr ${latest.version} is ready: it starts the next time you open tickr.`);
 }
 
-// A version newer than the running one is there only if it stopped before it started, so it goes too and is
-// downloaded again.
 async function prune() {
   const names = existsSync(versions) ? await readdir(versions) : [];
   const older = names.filter((name) => VERSION.test(name) && newer(release.version, name)).sort((a, b) => (newer(a, b) ? -1 : 1));

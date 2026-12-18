@@ -5,7 +5,6 @@ import { HeldBars } from './heldBars.ts';
 const DAY = 86_400_000;
 const bar = (t: number, c: number): WireBar => ({ t, o: c, h: c, l: c, c, v: 1 });
 
-// A source with a bar a day, whose prices can be rescaled, and which remembers what it was asked for.
 function source() {
   const asked: [number, number][] = [];
   const state = { scale: 1, revised: new Map<number, number>(), fails: false };

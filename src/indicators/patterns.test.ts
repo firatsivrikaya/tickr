@@ -3,7 +3,6 @@ import type { Candle } from '../data/types';
 import { CandlePatterns } from './patterns';
 
 const candle = (open: number, high: number, low: number, close: number): Candle => ({ time: 0, open, high, low, close, volume: 1 });
-// Ten ordinary candles with bodies of 1, so a body of 4 is long and one of 0.5 short.
 const calm = Array.from({ length: 10 }, () => candle(100, 101.5, 99, 101));
 
 function last(candles: Candle[]) {

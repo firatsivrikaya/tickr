@@ -3,7 +3,6 @@ import { EcbRates } from './ecb.ts';
 import { zipOf } from './zipFixture.ts';
 
 const day = (d: string) => Date.parse(`${d}T00:00:00Z`);
-// The ECB's rates for 2 January 2024, when ICE's DXY closed at 102.20.
 const CSV =
   'Date,USD,JPY,BGN,GBP,SEK,CHF,CAD,KRW,\n' +
   '2024-01-03,1.0919,156.16,1.9558,0.8647,11.1915,0.9322,1.4574,1432.28,\n' +

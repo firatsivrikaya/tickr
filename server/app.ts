@@ -201,7 +201,6 @@ export function createApp(options: AppOptions) {
       cleanups.push(paper.subscribe(send));
     }
     if (url.searchParams.get('trades') === '1') {
-      // Not 'trades': that's the stock feed's event on this same stream.
       send('ledger', { version: trades.current.version, store: trades.current.store });
       cleanups.push(trades.subscribe(({ version, store }) => send('ledger', { version, store })));
     }

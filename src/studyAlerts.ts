@@ -28,7 +28,6 @@ export interface StudyAlertsOptions {
   resolve?(study: AlertStudy): IndicatorDef | undefined;
   now?: () => number;
   retryMs?: number;
-  // The last closed bar each alert was checked on, so bars that closed while nothing was running can be.
   seen?: Map<string, number>;
   filings?(symbol: string): Promise<FundamentalPoint[]>;
   clockFor?: ClockFor;
@@ -37,14 +36,12 @@ export interface StudyAlertsOptions {
 const SEED_BARS = 1000;
 const FILINGS_MS = 3_600_000;
 const FILED = 'filed|';
-// Two timeframes' bars end together but arrive apart, so a check waits this long for the longer one.
 const BEHIND_MS = 10_000;
 
 const streamKey = (symbol: string, s: AlertStudy) => `${symbol}|${s.interval}|${s.hours === 'regular' ? 'rth' : 'all'}`;
 const studyKey = (s: AlertStudy) => `${s.id}|${s.script ?? ''}|${JSON.stringify(s.params)}|${JSON.stringify(s.texts ?? {})}`;
 const builtIn = (s: AlertStudy) => indicatorById(s.id);
 
-// The value the condition watches while it holds, or null.
 function studyTriggered({ condition, study: s }: AlertTerm, prev: number[], cur: number[], pricePrev: number, price: number) {
   const pick = (values: number[], i: number, close: number) => (i < 0 ? close : (values[i] ?? NaN));
   const a0 = pick(prev, s!.subject, pricePrev);
@@ -60,7 +57,6 @@ interface CombinedStudy {
 }
 
 interface Instance {
-  // Every closed bar's values, kept for an alert that combines conditions: it is judged at past bars too.
   past: number[][] | null;
   study: Study;
   closed: number[];
@@ -134,7 +130,6 @@ class Stream {
     return this.rows[i + 1]?.time ?? this.forming!.time;
   }
 
-  // Whether a bar that should have opened by `t` hasn't come yet.
   behind(t: number) {
     return this.forming!.time + intervalMs(this.study.interval) <= t;
   }
@@ -148,7 +143,6 @@ class Stream {
     return !!past && i >= 0 && studyTriggered(term, past[i - 1] ?? [], past[i], this.rows[i - 1]?.close ?? NaN, this.rows[i].close) !== null;
   }
 
-  // Against the last closed bar, as Pine's ta.crossover on a forming one, so a cross that reverses no longer holds.
   holds(term: AlertTerm) {
     const inst = this.instances.get(studyKey(term.study!));
     return !!inst && studyTriggered(term, inst.closed, inst.tip, this.close.now, this.close.tip) !== null;
@@ -228,8 +222,6 @@ class Stream {
     return this.filings?.at(-1)?.time !== before;
   }
 
-  // A filing is read hours after its day, when the bars since were already checked on the old figures, so they are
-  // checked again.
   private rewindToFilings() {
     const latest = this.filings?.at(-1)?.time;
     if (latest === undefined) {
@@ -328,7 +320,6 @@ class Stream {
       this.instances.set(key, inst);
       wanted.push(...(def.intrabars ?? []), ...(inst.study.intrabars?.() ?? []));
     }
-    // A script reading other series runs again once they're here, so its history is computed on them.
     if (await this.loadSeries(wanted)) {
       if (token === this.token && !this.closed) {
         void this.start();
@@ -350,7 +341,6 @@ class Stream {
         this.opts.onFire(alert, hit.price, now, hit.value);
       }
     }
-    // Firing can pause the alert, and with it stop this stream.
     if (token !== this.token || this.closed) {
       return;
     }
@@ -371,7 +361,6 @@ class Stream {
           dropped = true;
           this.ready = false;
         }
-        // Bars that closed while the connection was down never reach us, so rebuild from history.
         if (state === 'open' && dropped && token === this.token) {
           void this.start();
         }
@@ -443,9 +432,6 @@ class Stream {
   }
 }
 
-// An alert whose conditions must hold together, judged once per bar of its shortest timeframe: as that bar closes, or on
-// each tick within it. At a close, a longer timeframe counts as of its last closed bar, so a cross there holds until the
-// next one.
 class Combined {
   upToDate: boolean;
   private readonly alert: Alert;
@@ -487,7 +473,6 @@ class Combined {
       if (now < end + BEHIND_MS && streams.some((s) => s.behind(end))) {
         return;
       }
-      // Newest first: however many bars closed while nothing ran, one alert says so.
       for (let i = last; i > 0 && rows[i].time > since && !missed; i--) {
         const t = lead.startAfter(i);
         if (alert.fired !== undefined && alert.fired >= (onClose ? t : rows[i].time)) {
@@ -519,7 +504,6 @@ class Combined {
     return term.line && this.opts.clockFor ? this.opts.clockFor(this.alert.symbol, term.line) : CONTINUOUS;
   }
 
-  // Null while a line's trading calendar is still loading.
   private held(prev: BarClose, cur: BarClose, studyHolds: (term: AlertTerm) => boolean) {
     let all = true;
     for (const term of termsOf(this.alert)) {
@@ -565,7 +549,6 @@ export class StudyAlerts {
   }
 
   setAlerts(alerts: Alert[]) {
-    // A paused alert starts afresh, rather than reporting what happened while it was meant to be quiet.
     const running = new Set(alerts.filter((a) => a.active).map((a) => a.id));
     for (const key of this.seen.keys()) {
       if (!running.has(key.startsWith(FILED) ? key.slice(FILED.length) : key)) {
@@ -613,7 +596,6 @@ export class StudyAlerts {
     }
   }
 
-  // Firing one replaces the list, so each is looked up again when its turn comes.
   private step(stream: Stream, seeded: boolean) {
     for (const id of [...this.combined.keys()]) {
       const alert = this.combined.get(id);

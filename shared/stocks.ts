@@ -18,18 +18,13 @@ export interface WireQuote {
   s: string;
   p: number;
   pc: number;
-  // Latest regular close and latest trade time, to tell an extended-hours price from the regular one.
   rc?: number;
   t?: number;
   x?: 'pre' | 'post' | 'overnight';
-  // Shares traded on every exchange in the latest session, 15 minutes late on the free plan.
   v?: number;
-  // Set when the price is the full market 15 minutes late rather than IEX live.
   dl?: 1;
 }
 
-// One trading day in New York local time: date, then pre-market start, regular open, regular close and
-// after-hours end as HH:MM.
 export interface WireSession {
   d: string;
   pre: string;
@@ -40,8 +35,6 @@ export interface WireSession {
 
 export type ScreenerList = 'active' | 'gainers' | 'losers';
 
-// A screener row: symbol, exchange, company name, last price, previous close, day high and low, dollar volume, and
-// which of Alpaca's lists (most active, top gainers, top losers) it came from.
 export interface WireScreenerRow {
   s: string;
   x: string;
@@ -86,7 +79,6 @@ export const TIMEFRAMES: Record<string, string> = {
 
 export const TICKER_PATTERN = /^[A-Z][A-Z0-9.\-]{0,9}$/;
 
-// A stock's dividends and splits: ex-dates as YYYY-MM-DD, the cash per share, and a split's shares before and after.
 export interface WireDividend {
   d: string;
   a: number;

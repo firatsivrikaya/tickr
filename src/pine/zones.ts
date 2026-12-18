@@ -30,7 +30,6 @@ function formatter(zone: string) {
   return f;
 }
 
-// Offsets only change on the hour, so they're cached per hour.
 export function zoneOffset(time: number, zone: string) {
   const fixed = FIXED.exec(zone.trim());
   if (fixed) {

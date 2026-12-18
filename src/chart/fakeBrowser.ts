@@ -71,7 +71,6 @@ export class FakeElement {
   getBoundingClientRect() {
     return { left: 0, top: 0, width: 1000, height: 600, bottom: 600, right: 1000 };
   }
-  // One element per selector, so what a test finds is what the code wired up.
   private readonly found = new Map<string, FakeElement>();
   querySelector(selector: string) {
     let element = this.found.get(selector);

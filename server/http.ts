@@ -48,7 +48,6 @@ export function sendJson(res: ServerResponse, status: number, body: unknown) {
     res.writeHead(status, headers).end(text);
     return true;
   }
-  // The fastest level takes a chart's bars to under a third; the slowest saves little more for four times the work.
   gzip(text, { level: 1 }, (failed, packed) => {
     if (failed) {
       res.writeHead(status, headers).end(text);

@@ -1,4 +1,3 @@
-// The golden angle spreads repeat copies of an indicator around the colour wheel without two landing close.
 const STEP = 137.5;
 
 function rgbOf(color: string): [number, number, number, number] | null {

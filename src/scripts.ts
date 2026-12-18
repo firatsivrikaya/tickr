@@ -41,7 +41,6 @@ export class ScriptLibrary {
   all: Promise<void> = new Promise(() => {});
   early: ReadonlySet<string> = new Set();
 
-  // Each compiles in a task of its own, since compiling all of them at once froze the page for ~200 ms on a slow phone.
   ensure(first: ReadonlySet<string> = new Set()) {
     return (this.ready ??= (async () => {
       this.early = first;

@@ -22,15 +22,12 @@ export interface FootprintDeps {
 
 const PAGE = 1000;
 const MAX_PAGES = 150;
-// Every level of a bar costs memory, so a chart left open for days keeps only the newest bars; older ones draw as
-// candles.
 const MAX_BARS = 5000;
 const PARALLEL = 8;
 const MAX_GAP_PAGES = 20;
 const EMIT_MS = 250;
 const RETRY_MS = 5000;
 
-// The decimal places of the finest price in a page: the pair's tick size, near enough.
 export function tickOf(trades: AggTrade[]) {
   let places = 0;
   for (const t of trades) {

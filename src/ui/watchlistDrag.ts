@@ -8,7 +8,6 @@ interface DropTarget {
   before?: { symbol: string; after: boolean };
 }
 
-// Follows one drag, from its start in the watchlist to wherever it ends.
 export function followDrag(watchlist: Watchlist, drag: Drag) {
   const { container } = watchlist;
   const over = new AbortController();
@@ -50,7 +49,6 @@ export function followDrag(watchlist: Watchlist, drag: Drag) {
       transfer(watchlist, drag.symbol, drag.from, target.listId, copying(e, target, drag.from), target.before);
     }
   });
-  // Dropping on a chart ends the drag outside the list, and the row dragged may be gone by then.
   for (const type of ['dragend', 'drop'] as const) {
     window.addEventListener(
       type,

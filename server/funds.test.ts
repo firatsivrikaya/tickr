@@ -30,8 +30,6 @@ describe('fund holdings from N-PORT', () => {
   });
 
   it('prices the stocks it can over their earnings, and leaves out an EPS of another share class', () => {
-    // P&G 2 shares × EPS 6 = 12 of earnings on 300; Alphabet 2 × 7.5 = 15 on 300; Berkshire's class A EPS (400) is
-    // above its 200 price and is left out, as is the company SEC has no EPS for.
     const eps = new Map([
       [companyKey('Procter & Gamble Co'), 6],
       [companyKey('Alphabet Inc'), 7.5],
@@ -53,7 +51,6 @@ describe('earnings over the last four quarters', () => {
   const q = (start: string, end: string, val: number) => ({ start, end, val });
 
   it('works out a fourth quarter filed only inside its year', () => {
-    // Apple: the year to 2026-09-26 (8.98) less its three filed quarters (6.87) leaves 2.11 for the fourth.
     const facts = [q('2025-09-28', '2025-12-27', 2.84), q('2025-12-28', '2026-03-28', 2.01), q('2026-03-29', '2026-06-27', 2.02), q('2025-09-28', '2026-09-26', 8.98)];
     expect(lastFourQuarters(facts, now)).toBeCloseTo(8.98, 10);
   });

@@ -51,7 +51,6 @@ export class TradeStore {
     return this.copy;
   }
 
-  // Answers only once it's on disk, since a device then drops its own copy.
   async change(c: TradeChange) {
     this.copy = applyTradeChange(this.copy, c);
     await this.file.save(this.copy);

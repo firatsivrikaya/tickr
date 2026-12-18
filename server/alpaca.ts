@@ -26,14 +26,11 @@ const SNAPSHOT_BATCH = 200;
 const MAX_BAR_PAGES = 4;
 const ASSET_TTL = 12 * 60 * MINUTE;
 const DAY = 24 * 60 * MINUTE;
-// Requested as parallel date windows of one page each, so a chart costs one round trip instead of a chain.
 const WINDOWED: Record<string, number> = { '15Min': 15 * MINUTE, '30Min': 30 * MINUTE, '1Hour': 60 * MINUTE };
 const WINDOW = 14 * DAY;
 const MAX_WINDOWS = 16;
-// Overnight trading makes fewer bars, so a page of them reaches further.
 const OVERNIGHT_WINDOW = 4 * WINDOW;
 const HELD_SERIES = 120;
-// Extended hours run 4 am to 8 pm, five days a week.
 const TRADING_MS_PER_DAY = (16 * 5 * 60 * MINUTE) / 7;
 const windowsFor = (timeframe: string, limit: number) =>
   Math.max(1, Math.min(MAX_WINDOWS, Math.ceil(limit / ((WINDOW / DAY) * (TRADING_MS_PER_DAY / WINDOWED[timeframe])))));
@@ -41,7 +38,6 @@ const BAR_CACHE_SIZE = 300;
 // Alpaca's free plan allows 200 requests a minute, so excess queues and a 429 waits and retries.
 const MAX_IN_FLIGHT = 6;
 const RATE_LIMIT_RETRIES = 3;
-// Leaves 60 of the plan's 200 calls a minute for charts being opened; price polling stays under 80 (see hub.ts).
 const BACKGROUND_BUDGET = 140;
 const SEARCHABLE_EXCHANGES = new Set(['NASDAQ', 'NYSE', 'ARCA', 'AMEX', 'BATS']);
 const SCREENER_TTL = 30_000;
@@ -53,7 +49,6 @@ const VOLUME_TTL = MINUTE;
 const LAST_BARS_TTL = 10 * 60_000;
 const DELAY_MS = 15 * 60_000;
 const SESSION_BARS = new Set(['1Min', '5Min', '15Min', '30Min', '1Hour']);
-// Blue Ocean, where stocks trade from 8 pm to 4 am New York time.
 const OVERNIGHT_FEED = 'boats';
 const INTRADAY_PER_BAR = DAY / TRADING_MS_PER_DAY;
 // Alpaca chains intraday pages stock by stock: 37 stocks in one chain took 11 s, in chains of 4 side by side 1.7 s.
@@ -219,7 +214,6 @@ export function plainText(html: string) {
     .trim();
 }
 
-// `settled`: history already runs past the regular session, so its close is the official one and IEX's last trade isn't.
 export function mergeRecent(history: WireBar[], recent: WireBar[], settled = false): WireBar[] {
   const out = history.slice();
   const last = out[out.length - 1];
@@ -249,7 +243,6 @@ export function mergeDelayed(live: RawSnapshot, delayed: RawSnapshot | undefined
   return t > liveT ? { p: trade.p, t } : null;
 }
 
-// Over a weekend Friday's move stays on screen; only a trade on a new day measures from the last close.
 export function previousClose(snapshot: RawSnapshot, traded: number) {
   const daily = snapshot.dailyBar;
   if (!daily) {
@@ -345,7 +338,6 @@ export class AlpacaClient {
     this.options = new OptionsDesk(config, (url, background) => this.get(url, background));
   }
 
-  // Whether background work should wait, leaving what is left of the minute's calls to charts being opened.
   get busy() {
     return this.waiting.length > 0 || this.callsLastMinute() >= BACKGROUND_BUDGET;
   }
@@ -453,7 +445,6 @@ export class AlpacaClient {
     return (await this.inSessions(out, timeframe, params.feed === OVERNIGHT_FEED)).slice(0, limit);
   }
 
-  // A bar longer than an hour can straddle a session's edge, and its trades can't be told apart here.
   private async inSessions(bars: WireBar[], timeframe: string, overnight = false) {
     if (!SESSION_BARS.has(timeframe) || !bars.length) {
       return bars;
@@ -484,7 +475,6 @@ export class AlpacaClient {
       this.widestLatest.set(series, limit);
     }
     const key = `${series}|${end ?? ''}|${limit}`;
-    // A load just given up is about to fail; asking again starts a new one rather than joining it.
     if (this.interests.get(key)?.signal.aborted) {
       this.barCache.drop(key);
       this.interests.delete(key);
@@ -503,7 +493,6 @@ export class AlpacaClient {
     return bars;
   }
 
-  // A chart's 1h and 4h both build on 30m bars; asking for them separately would cost every window again.
   private latestWithin(series: string, limit: number) {
     const widest = this.widestLatest.get(series);
     if (widest === undefined || widest < limit) {
@@ -1002,7 +991,6 @@ export class AlpacaClient {
     });
   }
 
-  // The first search would otherwise wait over a second for the asset list.
   warm() {
     void this.assetList().catch(() => {});
     void this.calendar(new Date().getUTCFullYear()).catch(() => {});

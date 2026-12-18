@@ -10,7 +10,6 @@ export interface DrawingGroup {
 
 export interface DrawingGroups {
   groups: DrawingGroup[];
-  // The group each grouped drawing is in, by the drawing's id.
   members: Record<string, string>;
 }
 
@@ -20,7 +19,6 @@ export type TreeRow<T> =
 
 const isText = (v: unknown): v is string => typeof v === 'string' && v !== '';
 
-// Two devices can each put one group into the other, so a merge may hand back a loop. One of its links is cut.
 export function parseGroups(value: unknown): DrawingGroups {
   const stored = (value && typeof value === 'object' ? value : {}) as Partial<DrawingGroups>;
   const groups = new Map<string, DrawingGroup>();
@@ -60,7 +58,6 @@ export function within(held: DrawingGroups, id: string | undefined, group: strin
   return false;
 }
 
-// Rows keep the drawings' order; a group sits where the first drawing in it would, and one with none isn't listed.
 export function treeRows<T extends { id: string }>(held: DrawingGroups, drawings: T[], folded: ReadonlySet<string>): TreeRow<T>[] {
   type Node = { group: DrawingGroup; items: (Node | T)[]; drawings: T[] };
   const top: (Node | T)[] = [];
@@ -108,7 +105,6 @@ export interface Picked {
   drawings: string[];
 }
 
-// What a set of drawings amounts to: the outermost groups picked whole, and the drawings picked besides them.
 export function pickedItems<T extends { id: string }>(held: DrawingGroups, drawings: T[], ids: ReadonlySet<string>): Picked {
   const whole = treeRows(held, drawings, new Set()).flatMap((r) =>
     r.kind === 'group' && r.drawings.every((d) => ids.has(d.id)) ? [r.group.id] : [],
@@ -145,7 +141,6 @@ export function moveItems(held: DrawingGroups, items: Picked, to: string | undef
   };
 }
 
-// The new group goes where everything in it was, or to the top if that was in different places.
 export function groupItems(held: DrawingGroups, items: Picked, name: string, existing: ReadonlySet<string>): DrawingGroups {
   const homes = new Set(homesOf(held, items));
   const parent = homes.size === 1 ? [...homes][0] : undefined;

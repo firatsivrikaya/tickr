@@ -6,8 +6,6 @@ export type AlertCondition = 'cross' | 'crossUp' | 'crossDown' | 'above' | 'belo
 
 export type LineReach = 'segment' | 'ray' | 'extended';
 
-// A drawn line an alert follows. Its level is interpolated in trading time between the two points, the way the
-// chart lays bars out evenly, so it matches the line on screen across nights and weekends.
 export interface AlertLine {
   t1: number;
   p1: number;
@@ -15,7 +13,6 @@ export interface AlertLine {
   p2: number;
   reach: LineReach;
   offset?: number;
-  // The chart was on a log scale, where a straight line is linear in log price.
   log?: boolean;
   hours?: 'regular' | 'extended';
   daily?: boolean;
@@ -40,7 +37,6 @@ export interface Alert extends AlertTerm {
   created: number;
   fired?: number;
   expires?: number;
-  // Conditions that must hold together with the alert's own.
   also?: AlertTerm[];
 }
 
@@ -48,11 +44,8 @@ export const termsOf = (alert: Alert): AlertTerm[] => (alert.also ? [alert, ...a
 
 export const studiesOf = (alert: Alert) => termsOf(alert).flatMap((t) => t.study ?? []);
 
-// One with an indicator among its conditions is judged on bars, and any other on each price.
 export const onBars = (alert: Alert) => termsOf(alert).some((t) => t.study);
 
-// What a tab changed: the alerts it created or edited, and the ids it deleted. The server keeps every other alert as
-// it has it, so a tab that missed a firing can't turn that alert back on by saving another one.
 export interface AlertChange {
   set: Alert[];
   remove: string[];
@@ -64,16 +57,12 @@ export interface AlertStudy {
   texts?: Record<string, string>;
   label: string;
   series: string[];
-  // The series index the condition is about, or -1 for the close price.
   subject: number;
-  // The series index it is compared with, or -1 for `value`.
   target: number;
   value?: number;
   interval: string;
   hours?: 'regular' | 'extended';
   onClose: boolean;
-  // For a user script: the hash of its source. The subject is one of its alertcondition() series, which is 1 on
-  // bars where the condition holds, and the alert fires when it turns on.
   script?: string;
 }
 
@@ -107,8 +96,6 @@ export interface TradingClock {
 
 export const CONTINUOUS: TradingClock = { elapsed: (from, to) => to - from };
 
-// Trading time over a calendar of sessions: milliseconds inside sessions, or whole sessions when every bar is a
-// trading day. Outside the calendar it falls back to wall time, so a line still has a level.
 export function sessionClock(sessions: { start: number; end: number }[], daily: boolean): TradingClock {
   const cum = [0];
   for (const s of sessions) {
@@ -170,7 +157,6 @@ export const REPEAT_COOLDOWN_MS = 60_000;
 
 export const expired = (alert: Alert, now: number) => alert.expires !== undefined && now >= alert.expires;
 
-// Turns off the alerts whose time is up; the same array when there are none.
 export function expire(alerts: Alert[], now: number) {
   return alerts.some((a) => a.active && expired(a, now))
     ? alerts.map((a) => (a.active && expired(a, now) ? { ...a, active: false } : a))
@@ -233,7 +219,6 @@ export function alertTriggered(alert: AlertTerm, prev: number | undefined, price
   return alert.condition === 'enterChannel' ? !was && is : was && !is;
 }
 
-// Touching counts as crossing, as for prices.
 export function seriesTriggered(condition: AlertCondition, a0: number, b0: number, a1: number, b1: number) {
   if (!Number.isFinite(a1) || !Number.isFinite(b1)) {
     return false;
@@ -263,7 +248,6 @@ export interface BarClose {
   close: number;
 }
 
-// A price or line condition over two bars: a cross holds for the whole bar that closed, or stands, on the other side.
 export function barTriggered(term: AlertTerm, prev: BarClose, cur: BarClose, clock: TradingClock) {
   const { line, condition } = term;
   if (!line) {
@@ -281,7 +265,6 @@ export function barTriggered(term: AlertTerm, prev: BarClose, cur: BarClose, clo
   return before !== null && now !== null && before !== now && now === (condition === 'enterChannel');
 }
 
-// "MACD 12 26 9" already names its MACD series, so only add a series name the label doesn't start with.
 function seriesName(study: AlertStudy, index: number) {
   if (index < 0 || study.series.length < 2) {
     return study.label;
@@ -378,7 +361,6 @@ function isAlertLine(value: unknown): value is AlertLine {
 const STUDY_ID = /^[a-z0-9]{1,24}$/;
 const SCRIPT_ID = /^script:[a-z0-9]{1,24}$/;
 const MAX_SERIES = 64;
-// Scripts can have many settings: VuManChu Cipher B has 66.
 const MAX_PARAMS = 256;
 const MAX_TEXT = 500;
 const STUDY_TEXT = /^[\w %.,()+\-\u2212/]{1,40}$/;
@@ -476,15 +458,12 @@ export function isAlert(value: unknown): value is Alert {
   );
 }
 
-// The trading clock a line is measured on, or null while it isn't known yet (a calendar still loading), in which case
-// the alert waits.
 export type ClockFor = (symbol: string, line: AlertLine) => TradingClock | null;
 
 export class AlertEngine {
   private readonly last: Map<string, number>;
   private readonly onFire: (alert: Alert, price: number, now: number, level: number) => void;
 
-  // `seen` is what each symbol last traded at, so a cross while nothing was watching still counts.
   constructor(onFire: (alert: Alert, price: number, now: number, level: number) => void, seen: Record<string, number> = {}) {
     this.onFire = onFire;
     this.last = new Map(Object.entries(seen));
@@ -536,7 +515,6 @@ export interface SessionWindow {
 
 const WEEK = 7 * 86_400_000;
 
-// Loads a symbol's sessions; a market that never closes answers null right away, so its alerts need no wait.
 export type SessionLoader = (symbol: string, from: number, to: number) => Promise<SessionWindow[] | null> | null;
 
 export class TradingClocks {

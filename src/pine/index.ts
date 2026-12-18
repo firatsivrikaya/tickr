@@ -18,9 +18,6 @@ export interface PineError {
   message: string;
 }
 
-// How `def()` keeps each input in tickr's numeric params: int and float as is, bool as 0 or 1, source and any input
-// with options as an index (sources in SOURCE_NAMES order), a colour as the number 0xRRGGBBAA, or -1 for none. A
-// string input without options lives in the instance's texts instead.
 export interface ScriptInput {
   key: string;
   label: string;
@@ -175,7 +172,6 @@ interface Built {
   runtime: Runtime;
 }
 
-// A colour input is a constant of its build, so settings that change one get a build of their own; the last is kept.
 function builder(script: ReturnType<typeof parse>, base: Built) {
   const colors = base.program.inputs.filter((i) => i.type === 'color' && !i.options);
   const defaults = colors.map((i) => colorNumber(i.default));
@@ -197,7 +193,6 @@ function builder(script: ReturnType<typeof parse>, base: Built) {
   };
 }
 
-// An offset like `offset = -rightBars` is worked out by running the script once on a bar of na.
 function seriesAt({ program, runtime }: Built, p: Params) {
   if (program.offsets.size === 0) {
     return program.series;
@@ -227,7 +222,6 @@ function seriesAt({ program, runtime }: Built, p: Params) {
   });
 }
 
-// A script's own input keys never start with an underscore.
 const FILL_ON_CLOSE = '_fill_on_close';
 const MAGNIFY = '_magnify';
 
@@ -294,7 +288,6 @@ const asError = (e: unknown): PineError =>
     ? { line: e.line, column: e.column, message: e.message }
     : { line: 1, column: 1, message: e instanceof Error ? e.message : String(e) };
 
-// The intrabars of each chart bar in turn. Bars from before the list starts, which may begin partway through one, get none.
 function magnifier(ctx: ComputeContext) {
   const chart = parseTimeframe(timeframePeriod(ctx.intervalMs))!;
   let at = 0;
@@ -375,8 +368,6 @@ function higherTimeframe(script: ReturnType<typeof parse>, given: Given, ctx: Co
     if (seen !== step) {
       seen = step;
       const b = bucketOf(frame, bar.time, ctx);
-      // The previous bar is complete once a chart bar of the next one arrives, even as a preview: none of its own
-      // chart bars can change any more.
       if (forming && b !== bucket) {
         run.run(forming, true, formingLines);
         confirmed = run.rt.secured.slice();
@@ -407,7 +398,6 @@ function higherTimeframe(script: ReturnType<typeof parse>, given: Given, ctx: Co
     if (!lookahead && !closing) {
       return gaps && confirmedOn !== bar.time ? NA : confirmed[call];
     }
-    // The developing bar is only read with lookahead or on its closing chart bar, so it is run on demand, once a step.
     if (next) {
       run.run(next, false, lines);
       next = null;
@@ -416,7 +406,6 @@ function higherTimeframe(script: ReturnType<typeof parse>, given: Given, ctx: Co
   };
 }
 
-// Another indicator's line exists only on the chart's own bars, so a run on other bars reads na from it.
 const elsewhere = (lines: Lines | undefined) => lines?.map((v) => (v === undefined ? v : NaN));
 
 function lowerTimeframe(
@@ -437,7 +426,6 @@ function lowerTimeframe(
   let shown: unknown[][] = [];
   let seen = -1;
   const take = (into: unknown[][]) => {
-    // A tuple's array is reused by the next run, so each intrabar keeps a copy.
     run.rt.secured.forEach((v, call) => (into[call] ??= []).push(Array.isArray(v) ? v.slice() : v));
   };
   return (call: number, step: number, bar: Candle, commit: boolean, lines: Lines | undefined) => {
@@ -470,8 +458,6 @@ function lowerTimeframe(
 
 const DAY = 86_400_000;
 
-// When a bar of this timeframe closes. Daily and longer bars count in UTC days, so a stock's day (stamped at New York
-// midnight) lines up with a coin's (stamped at UTC midnight).
 function barEnd(frame: Timeframe, time: number) {
   if (frame.unit === 'M') {
     const d = new Date(time);
@@ -480,7 +466,6 @@ function barEnd(frame: Timeframe, time: number) {
   return frame.ms >= DAY ? Math.floor(time / DAY) * DAY + frame.ms : time + frame.ms;
 }
 
-// A chart bar reads the other symbol's latest bar closed by its own close, so history doesn't repaint.
 function otherSymbol(
   script: ReturnType<typeof parse>,
   given: Given,
@@ -523,7 +508,6 @@ function otherSymbol(
       closing = !!open && barEnd(frame, open.time) <= closes;
       previewed = null;
     }
-    // The bar still open is only read with lookahead or on the chart bar it closes on, so it runs on demand, once a step.
     if (open && (lookahead || closing)) {
       if (!previewed) {
         run.run(open, false, away);

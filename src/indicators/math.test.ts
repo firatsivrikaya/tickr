@@ -28,8 +28,6 @@ import {
 const close = (a: number[], b: number[]) => a.forEach((v, i) => (Number.isNaN(b[i]) ? expect(v).toBeNaN() : expect(v).toBeCloseTo(b[i], 6)));
 
 describe('correlation / beta', () => {
-  // Windows of 3: [1,2,3] with [2,4,6] move together exactly; [2,3,4] with [4,6,9] have covariance 5, variances 2 and
-  // 38/3.
   const a = [1, 2, 3, 4];
   const b = [2, 4, 6, 9];
   it('correlates over the window and is undefined while it fills', () => {
@@ -61,7 +59,6 @@ describe('sma', () => {
 
 describe('rma', () => {
   it("is Wilder's smoothing: (prev × (n−1) + value) / n", () => {
-    // seed = (1+2+3)/3 = 2; next = (2*2 + 6)/3 = 10/3
     close(rma([1, 2, 3, 6], 3), [NaN, NaN, 2, 10 / 3]);
   });
 });
@@ -75,7 +72,6 @@ describe('trueRange / atr', () => {
     const h = [10, 11, 12, 13];
     const l = [9, 10, 11, 12];
     const c = [9.5, 10.5, 11.5, 12.5];
-    // TR = 1, 1.5, 1.5, 1.5; seed = (1 + 1.5) / 2 = 1.25; then (1.25 + 1.5) / 2 = 1.375
     close(atr(h, l, c, 2), [NaN, 1.25, 1.375, 1.4375]);
   });
 });
@@ -121,7 +117,6 @@ describe('crossover / crossunder', () => {
 
 describe('ema', () => {
   it('seeds with the SMA, then smooths', () => {
-    // k = 0.5; seed = (1+2+3)/3 = 2; next = 4*0.5 + 2*0.5 = 3; then 5*0.5 + 3*0.5 = 4
     close(ema([1, 2, 3, 4, 5], 3), [NaN, NaN, 2, 3, 4]);
   });
 
@@ -151,10 +146,8 @@ describe('rsi', () => {
   });
 
   it('matches a hand-computed Wilder value', () => {
-    // Gains/losses over 2 periods: +2, -1 → avgGain 1, avgLoss 0.5 → RS 2 → RSI 66.67
     const r = rsi([10, 12, 11], 2);
     expect(r[2]).toBeCloseTo(66.6667, 3);
-    // Next change +1: avgGain = (1*1 + 1)/2 = 1, avgLoss = (0.5*1 + 0)/2 = 0.25 → RS 4 → 80
     expect(rsi([10, 12, 11, 12], 2)[3]).toBeCloseTo(80, 6);
   });
 });
@@ -242,7 +235,6 @@ describe('dmi', () => {
 describe('periodPivots', () => {
   const H = 3_600_000;
   const day = 86_400_000;
-  // Day 1 opens at 100, ranges 90–120 and closes at 115; day 2 opens at 104.
   const time = [day - 12 * H, day, day + 12 * H, 2 * day, 2 * day + 12 * H];
   const open = [45, 100, 110, 104, 101];
   const high = [50, 110, 120, 105, 101];

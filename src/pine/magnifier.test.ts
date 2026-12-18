@@ -13,8 +13,6 @@ const H = 3_600_000;
 const Q = H / 4;
 const bar = (time: number, open: number, high: number, low: number, close: number): Candle => ({ time, open, high, low, close, volume: 1 });
 
-// Hour 1 falls to 94 in its first half hour and reaches 110 only in its last quarter. Its open is nearer the high
-// (110 - 103 < 103 - 94), so the bar alone is read as going up first.
 const hours = [bar(0, 103, 104, 102, 103), bar(H, 103, 110, 94, 108), bar(2 * H, 108, 109, 107, 108), bar(3 * H, 108, 109, 107, 108)];
 const quarters = [
   ...[0, 1, 2, 3].map((k) => bar(k * Q, 103, k ? 103 : 104, k ? 103 : 102, 103)),
@@ -75,13 +73,11 @@ plot(close)`;
   });
 
   it('trails a stop along the smaller bars', () => {
-    // Trailing 3 behind the best price from 103: 104 arms it at 101, which the first quarter's fall to 100 crosses.
     const src = `${S(', use_bar_magnifier = true')}if bar_index == 0
     strategy.entry("L", strategy.long)
     strategy.exit("t", "L", trail_points = 50, trail_offset = 300)
 plot(close)`;
     expect(backtest(src, quarters).report.trades[0]).toMatchObject({ entryPrice: 103, exitPrice: 101, exitBar: 1 });
-    // The bar alone runs up to 110 first, so the stop sits at 107.
     expect(backtest(src, null).report.trades[0]).toMatchObject({ entryPrice: 103, exitPrice: 107, exitBar: 1 });
   });
 

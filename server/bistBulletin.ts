@@ -4,14 +4,12 @@ import { HttpError } from './http.ts';
 import { JsonFile } from './jsonFile.ts';
 import { unzip } from './zip.ts';
 
-// A day missing is read again on the next request, so a lost bulletin fills itself back in.
 const FUNDS: Record<string, { code: string; listed: number }> = {
   ZPX30: { code: 'ZPX30.F', listed: Date.UTC(2020, 2, 2) },
 };
 const COLUMNS = ['TRADE DATE', 'INSTRUMENT SERIES CODE', 'OPENING PRICE', 'HIGHEST PRICE', 'LOWEST PRICE', 'CLOSING PRICE', 'TOTAL TRADED VOLUME'];
 const DAY = 86_400_000;
 const ISTANBUL = 3 * 60 * 60_000;
-// A weekday without a bulletin is a holiday once this old; a newer one's file may not be out yet.
 const SETTLED = 3 * DAY;
 const PARALLEL = 8;
 const SAVE_EVERY = 50;
@@ -130,7 +128,6 @@ export class BistBulletin {
     }
   }
 
-  // undefined when the day can't be known yet, so it is asked for again.
   private async day(t: number, code: string, today: number): Promise<WireBar | null | undefined> {
     const res = await this.fetchFn(bulletinUrl(t), { headers: { 'User-Agent': 'Mozilla/5.0 tickr' } });
     if (res.status === 404) {

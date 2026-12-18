@@ -22,7 +22,6 @@ interface Live {
   stop: () => void;
 }
 
-// The backup's bars never mix into the primary's, as callers reload on a source change.
 export class FailoverFeed implements DataFeed {
   private onBackup = false;
   private mode: FailoverMode = 'auto';

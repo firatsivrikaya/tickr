@@ -1,6 +1,5 @@
 import { inflateRawSync } from 'node:zlib';
 
-// Only what Borsa Istanbul's and the ECB's files use: stored or deflated entries, no zip64.
 export function unzip(data: Buffer): Map<string, Buffer> {
   const out = new Map<string, Buffer>();
   const end = data.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));

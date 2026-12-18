@@ -5,7 +5,6 @@ import { StudyAlerts, type BarFeed } from './studyAlerts';
 
 const M = 60_000;
 const T0 = Date.UTC(2026, 9, 18, 12);
-// The average of one bar is its close, so a condition on it reads as one on the bar.
 const sma = (interval: string, over: Partial<AlertStudy> = {}): AlertStudy => ({
   id: 'sma',
   params: { length: 1 },

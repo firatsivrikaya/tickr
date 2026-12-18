@@ -66,7 +66,6 @@ const NAMES: Record<PatternKind, [upright: string, flipped: string]> = {
   rectangle: ['Rectangle', 'Rectangle'],
 };
 const STATUS_COLORS: Record<FoundPattern['status'], string> = { Awaiting: ZIGZAG, Reached: PINE_GREEN, Failed: PINE_RED, Indefinable: '#787b86' };
-// Which statuses each choice of the Patterns and Price targets inputs keeps.
 const SHOWN: FoundPattern['status'][][] = [['Awaiting', 'Reached', 'Failed', 'Indefinable'], ['Awaiting', 'Reached'], ['Awaiting'], []];
 
 function drawPattern(p: FoundPattern, at: number, targets: boolean): Pick<ScriptDrawings, 'lines' | 'labels'> {
@@ -83,7 +82,6 @@ function drawPattern(p: FoundPattern, at: number, targets: boolean): Pick<Script
   const end = points[points.length - 1];
   const to = brokenAt ?? (p.status === 'Failed' ? p.endedAt! : end.x);
   if (lower && !upper) {
-    // The neckline runs from where the price came up through it to where it fell back.
     const [a, b] = [from.y - lower(from.x), top.y - lower(top.x)];
     line(from.x + ((top.x - from.x) * a) / (a - b), lower(from.x + ((top.x - from.x) * a) / (a - b)), to, lower(to), NECK, 'solid', 1);
     if (brokenAt !== null) {

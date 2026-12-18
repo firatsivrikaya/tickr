@@ -37,7 +37,6 @@ async function json<T>(res: Response): Promise<T> {
   throw new FeedError(kind, body?.error ?? `US stocks request failed (${res.status})`);
 }
 
-// Background or batched requests that arrive together go to the server as one.
 const BATCHED = new Set<Interval>(['5m', '1h', '1d', '1w', '1M']);
 export const batches = (interval: Interval) => BATCHED.has(interval);
 const BATCH_WAIT_MS = 30;
@@ -87,7 +86,6 @@ export class StocksFeed implements DataFeed, MarketExtras {
     return years.flat().filter((s) => s.postClose >= from && s.preOpen <= to);
   }
 
-  // The current year and later are rechecked on each visit for closures announced since.
   private calendar(year: number) {
     let days = this.calendars.get(year);
     if (!days) {
@@ -234,7 +232,6 @@ export class StocksFeed implements DataFeed, MarketExtras {
     seed?: Candle,
     request?: Pick<CandleRequest, 'dividends'>,
   ) {
-    // Daily and longer bars hold only the regular session, live as in history.
     const calendar = new RegularSessions((from, to) => this.sessions(symbol, from, to));
     const aggregator = new TradeAggregator(interval, seed, (t) => (isIntraday(interval) ? calendar.trading(t) : calendar.has(t)));
     const ticker = tickerOf(symbol);

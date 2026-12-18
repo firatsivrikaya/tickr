@@ -1,7 +1,6 @@
 import { indicatorById, paramsOf, seriesOf, type IndicatorInstance } from './registry.ts';
 import { intervalLabel } from '../data/intervals.ts';
 
-// Each indicator after the ones it reads. Left out are any whose source is gone, or that would read themselves.
 export function sourceOrder(list: IndicatorInstance[]) {
   const placed = new Set<string>();
   const out: IndicatorInstance[] = [];
@@ -58,7 +57,6 @@ export function lineLabel(list: IndicatorInstance[], on: IndicatorInstance, line
   return instanceLabel(list, on) + (series.length > 1 ? `: ${series[line]?.label ?? ''}` : '');
 }
 
-// A strategy's lines can't be a source, as on TradingView, and neither can a series an indicator keeps hidden.
 export function linesOf(inst: IndicatorInstance) {
   const def = indicatorById(inst.id);
   return def && !def.strategy && !def.profile ? seriesOf(def, paramsOf(def, inst.params)).flatMap((s, k) => (s.hidden ? [] : k)) : [];

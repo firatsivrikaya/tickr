@@ -127,7 +127,6 @@ function sharesOf(gaap: Facts, dei: Facts, filedBy?: string) {
   return outstanding?.val ?? diluted?.val ?? null;
 }
 
-// What the filings had said by each day one was filed, so a past bar is measured only by figures already public.
 function knownByFiling(gaap: Facts, dei: Facts, filed: string[]): Known[] {
   const out: Known[] = [];
   let before = '';
@@ -280,7 +279,6 @@ function filingsOf(sub: Submissions): Filing[] {
 const TTL_MS = 12 * 3600_000;
 const MAX_SUMMARY = 100;
 const EARNINGS_DAYS = 100;
-// Later than this, a release is more likely about the next quarter, whose figures aren't filed yet.
 const RESULTS_WITHIN_DAYS = 75;
 // SEC allows 10 requests a second, and each company takes two.
 const SUMMARY_PARALLEL = 4;

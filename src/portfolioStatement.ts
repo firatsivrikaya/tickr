@@ -24,7 +24,6 @@ export function statementPeriods(trades: Trade[]) {
   return months.flatMap((m, i) => (m.slice(0, 4) === months[i - 1]?.slice(0, 4) ? [m] : [m.slice(0, 4), m]));
 }
 
-// `sales` come from the whole ledger, as a sale's cost can lie in a period before this one.
 export function statementOf(trades: Trade[], sales: Map<string, { cost: number; gain: number }>, period: string): Statement {
   const lines = trades
     .filter((t) => inPeriod(t.time, period))

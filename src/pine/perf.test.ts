@@ -5,8 +5,6 @@ import { REALISTIC } from './fixtures/scripts.ts';
 import { compile } from './index.ts';
 import { ctx, randomCandles, script } from './testkit.ts';
 
-// Generous bounds that still catch an accidental per-tick recompute or a quadratic slip; real numbers are far lower.
-// CPU time, not wall time: the suite runs files in parallel, and a busy machine stretched wall time past the bounds.
 declare const process: { cpuUsage(): { user: number; system: number } };
 const cpu = () => {
   const { user, system } = process.cpuUsage();

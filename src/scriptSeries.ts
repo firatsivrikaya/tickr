@@ -8,8 +8,6 @@ import type { Candle, DataFeed, Interval } from './data/types';
 import { MAGNIFIER, mergeIntrabar, parseSeries } from './indicators/intrabars';
 import { MAX_INTRABARS, magnifierInterval } from './indicators/magnifier';
 
-// Pages of shorter-timeframe bars a script's request.security_lower_tf() may load, so one script can't spend a data
-// source's request budget.
 const INTRABAR_PAGES = 20;
 
 export interface SeriesTarget {
@@ -28,7 +26,6 @@ export function resolveSeries(feed: Pick<DataFeed, 'supportsInterval'>, key: str
   const supports = (symbol: string, interval: Interval) => feed.supportsInterval?.(symbol, interval) ?? true;
   if (key === MAGNIFIER) {
     const interval = magnifierInterval(chart.interval, (i) => supports(chart.symbol, i));
-    // A day's own bar covers the regular session alone, whatever hours the chart shows.
     const regularHours = chart.regularHours || !isIntraday(chart.interval);
     return interval ? { ...chart, interval, regularHours, warmup: 0, max: MAX_INTRABARS } : null;
   }
@@ -51,7 +48,6 @@ interface Held {
   bars: Candle[];
 }
 
-// The bars a chart's scripts read besides its own, fetched back to its first bar and streamed live.
 export class ScriptSeries {
   private key = '';
   private readonly held = new Map<string, Held>();

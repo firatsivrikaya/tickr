@@ -36,12 +36,10 @@ const long: Position = { id: 'p', kind: 'long', start: 100, end: 300, entry: 200
 
 describe('position stats', () => {
   it('measures reward, risk and their ratio', () => {
-    // Reward 30 and risk 10 on a 200 entry: 15% and 5%, 3:1.
     expect(positionStats(long)).toEqual({ reward: 30, risk: 10, rewardPct: 15, riskPct: 5, ratio: 3, riskAmount: null, qty: null });
   });
 
   it('sizes the position from account size and risk %', () => {
-    // 1% of 10,000 is 100 at risk; 10 risk per unit gives 10 units.
     const s = positionStats({ ...long, account: 10_000, risk: 1 });
     expect([s.riskAmount, s.qty]).toEqual([100, 10]);
   });
@@ -56,7 +54,6 @@ describe('position outcome', () => {
 
   it('reports the first of target and stop to be touched', () => {
     const bars = [bar(90, 150, 260), bar(100, 195, 205), bar(110, 198, 231), bar(120, 185, 240)];
-    // Bar 0 is before the start; bar 2 reaches the target (high 231 ≥ 230) before bar 3 reaches the stop.
     expect(positionOutcome(bars, 1, long)).toEqual({ hit: 'target', index: 2 });
   });
 

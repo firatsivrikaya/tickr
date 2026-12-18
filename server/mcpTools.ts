@@ -46,13 +46,10 @@ interface SavedPane {
 
 const SCRIPT = 'script:';
 const MAX_BARS = 500;
-// An indicator needs bars before the first one shown to warm up on, as many as alerts give it.
 const WARM_BARS = 1000;
 const MAX_INDICATORS = 10;
 const MAX_FIRINGS = 50;
-// What the user holds isn't shared, and these firings say.
 const PORTFOLIO_ALERT = 'portfolio';
-// A script can ask for another series only after reading one, but never endlessly.
 const SERIES_ROUNDS = 3;
 
 export const MCP_INSTRUCTIONS =
@@ -223,7 +220,6 @@ export function mcpTools(sources: McpSources): McpTool[] {
     return def;
   };
 
-  // Scripts name the other series they read while they run, so one runs again once those are here.
   const compute = async (def: IndicatorDef, params: Params, symbol: string, interval: string, candles: Candle[], regularHours: boolean, signal: AbortSignal) => {
     const series = new Map<string, Candle[]>();
     const filings = def.fundamental ? await sources.filings(symbol).catch(() => []) : null;

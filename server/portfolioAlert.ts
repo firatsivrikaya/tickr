@@ -24,10 +24,7 @@ export interface PortfolioAlertOptions {
 }
 
 const DAY = 86_400_000;
-// Newly watched symbols answer one by one, so the portfolio is looked at once they all have, or after this long.
 const SETTLE_MS = 30_000;
-// Once a condition has fired it says nothing more until its value eases back under this share of its threshold, so
-// a price wobbling on the line says so once.
 const REARM = 0.8;
 
 const allPortfolios = (copy: TradeCopy) => inKnownPortfolios(copy.trades, copy.portfolios ?? []);
@@ -62,7 +59,6 @@ class Edges {
   }
 }
 
-// A server start only records where things stand, so a loss that already stands isn't news.
 export class PortfolioAlertService {
   private rule: PortfolioAlert | null;
   private checked: number | null = null;
@@ -198,7 +194,6 @@ export class PortfolioAlertService {
     this.evaluate();
   }
 
-  // Held symbols are watched while there is a rule, paused or not, so an edit is judged on warm quotes at once.
   private resubscribe(record = false) {
     const watched = this.rule ? this.holdings.map((h) => h.symbol) : [];
     const byMarket: Partial<Record<Market, string[]>> = {};

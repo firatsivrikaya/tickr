@@ -7,13 +7,11 @@ const DAY = 86_400_000;
 
 describe('time zones', () => {
   it('follows New York across the spring daylight-saving switch', () => {
-    // 8 Mar 2026: clocks jump from 02:00 EST to 03:00 EDT at 07:00 UTC.
     expect(formatCrosshairTime(Date.UTC(2026, 2, 8, 6, 59), MIN, NEW_YORK_ZONE)).toBe("Sun 8 Mar '26  01:59");
     expect(formatCrosshairTime(Date.UTC(2026, 2, 8, 7, 0), MIN, NEW_YORK_ZONE)).toBe("Sun 8 Mar '26  03:00");
   });
 
   it('follows New York across the autumn switch, where 01:30 happens twice', () => {
-    // 1 Nov 2026: clocks fall back from 02:00 EDT to 01:00 EST at 06:00 UTC.
     expect(formatCrosshairTime(Date.UTC(2026, 10, 1, 5, 30), MIN, NEW_YORK_ZONE)).toBe("Sun 1 Nov '26  01:30");
     expect(formatCrosshairTime(Date.UTC(2026, 10, 1, 6, 30), MIN, NEW_YORK_ZONE)).toBe("Sun 1 Nov '26  01:30");
   });
@@ -38,7 +36,6 @@ describe('time zones', () => {
   });
 
   it('buckets months in the zone without Date objects', () => {
-    // 1 Jul 2026 00:30 UTC is still 30 June in New York.
     const t = Date.UTC(2026, 6, 1, 0, 30);
     expect(timeBucket(t, { months: 1 }, NEW_YORK_ZONE)).toBe(2026 * 12 + 5);
     expect(timeBucket(t, { months: 1 }, UTC_ZONE)).toBe(2026 * 12 + 6);

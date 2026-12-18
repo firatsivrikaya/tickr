@@ -27,8 +27,6 @@ function price(call: boolean, spot: number, strike: number, years: number, iv: n
   return call ? value : value - spot + strike;
 }
 
-// Black-Scholes with no interest or dividends, which only suits an option with hours left. The volatility is the one
-// that prices the option at `paid`; null when no volatility does. Theta is for a day and vega for one point.
 export function impliedGreeks(call: boolean, spot: number, strike: number, ms: number, paid: number): Greeks | null {
   const years = ms / YEAR;
   const intrinsic = Math.max(0, call ? spot - strike : strike - spot);

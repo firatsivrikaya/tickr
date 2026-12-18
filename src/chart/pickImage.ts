@@ -1,4 +1,3 @@
-// Pictures are kept inside the drawing, so they're shrunk to fit this many pixels a side to stay small enough to save.
 const MAX_SIDE = 640;
 
 export function pickImage(): Promise<{ src: string; aspect: number } | null> {

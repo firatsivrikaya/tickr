@@ -117,7 +117,6 @@ export class Ladder {
     });
   }
 
-  // Only a ladder on screen keeps its stream open.
   private follow() {
     const symbol = this.visible ? this.opts.symbol() : '';
     if (symbol === this.symbol) {
@@ -216,7 +215,6 @@ export class Ladder {
     this.sizes = { bids: new Float64Array(count), asks: new Float64Array(count) };
   }
 
-  // Prices hold still so a click lands where it was aimed; the ladder follows only once the price has left it.
   private keepCentered(last: number) {
     const level = Math.round(last / this.step);
     const seen = this.top !== null && level <= this.top && level > this.top - this.rows.length;

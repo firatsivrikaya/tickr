@@ -65,7 +65,6 @@ export class PaperService {
     this.resubscribe();
   }
 
-  // `quote` is the price the browser shows, used only to check the order until the server's own price arrives.
   place(input: unknown, quote?: number) {
     const order = validateOrder(input);
     if (parseSymbol(order.symbol).market === 'spread') {
@@ -158,7 +157,6 @@ export class PaperService {
     }
   }
 
-  // Only symbols with orders waiting need prices here; the browser values positions from its own feeds.
   private resubscribe() {
     const byMarket: Partial<Record<Market, string[]>> = {};
     for (const symbol of symbolsWatched(this.account)) {
@@ -167,7 +165,6 @@ export class PaperService {
     for (const [market, source] of Object.entries(this.sources) as [Market, PriceSource][]) {
       source.setSymbols(byMarket[market] ?? []);
     }
-    // Nothing keeps a price current once its symbol stops being watched, so it can't stand in for the market later.
     const watched = new Set(Object.values(byMarket).flat());
     for (const symbol of this.last.keys()) {
       if (!watched.has(symbol)) {

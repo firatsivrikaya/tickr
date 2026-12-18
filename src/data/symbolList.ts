@@ -10,7 +10,6 @@ export interface SymbolSection {
   symbols: string[];
 }
 
-// Null when the market couldn't be asked.
 export interface SymbolLookup {
   stocks(tickers: string[]): Promise<Map<string, string> | null>;
   crypto(pair: string): Promise<boolean | null>;
@@ -24,7 +23,6 @@ export interface ResolvedSymbols {
 
 const SECTION = '###';
 
-// A section's name keeps its spaces; between symbols, a space separates as a comma does.
 export function parseSymbolList(text: string): SymbolSection[] {
   const sections: SymbolSection[] = [{ name: null, symbols: [] }];
   for (const part of text.replace(/^﻿/, '').split(/[,;\t\r\n]+/)) {
@@ -60,7 +58,6 @@ export async function resolveSymbols(entries: string[], lookup: SymbolLookup): P
   const stocks = tickers.length ? await lookup.stocks([...new Set(tickers)]) : null;
   const crypto = new Map(await Promise.all(pairs.map(async (pair) => [pair, await lookup.crypto(pair)] as const)));
 
-  // The id as tickr lists it, null when there's no such symbol, undefined when its market couldn't be asked.
   const listed = (id: string): string | null | undefined => {
     const { market, ticker } = parseSymbol(id);
     if (market === 'us') {
@@ -83,7 +80,6 @@ export async function resolveSymbols(entries: string[], lookup: SymbolLookup): P
   for (const [entry, ids] of readings) {
     const answers = ids.map(whole);
     const found = answers.find((id) => id);
-    // With its exchange named, a symbol is taken at its word while that market can't be asked.
     const trusted = ids.length === 1 && answers[0] === undefined && entry.includes(':') ? ids[0] : undefined;
     if (found || trusted) {
       out.ids.set(entry, (found ?? trusted)!);
@@ -94,7 +90,6 @@ export async function resolveSymbols(entries: string[], lookup: SymbolLookup): P
   return out;
 }
 
-// What an entry may mean, likeliest first. A bare ticker is a stock before it's an index or a coin's pair.
 function read(entry: string): string[] {
   const at = entry.startsWith(`${SPREAD_EXCHANGE}:`) ? SPREAD_EXCHANGE.length + 1 : 0;
   const id = resolvePineSymbol(entry.slice(at));

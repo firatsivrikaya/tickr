@@ -6,11 +6,8 @@ import { compile, type PineStudy } from './index';
 import { ctx } from './testkit';
 import { fixtureCandles } from '../indicators/fixtures/candles';
 
-// Scripts that draw only on short timeframes (ICT Killzones hides at 30m and above) run on the fixtures' bars spaced
-// 15 minutes apart.
 const INTRADAY = new Set(['ictkillzones']);
 const QUARTER = 15 * 60_000;
-// The CFTC's reports exist only for futures markets, so those scripts run on a chart that has one.
 const chart = (id: string) => (id.startsWith('cot-') ? { ...ctx, symbol: 'INDEX:SPX' } : ctx);
 
 describe.each(BUNDLED_SCRIPTS)('bundled script $id', ({ id, source }) => {
@@ -41,14 +38,11 @@ describe.each(BUNDLED_SCRIPTS)('bundled script $id', ({ id, source }) => {
       const d = study.drawings!();
       expect(study.error).toBeNull();
       const trades = study.strategy?.().trades.length ?? 0;
-      // Some scripts plot values, others only draw lines, labels or boxes, often just on the last bar, and a strategy
-      // may show nothing but its trades.
       const drawn = d.lines.length + d.labels.length + d.boxes.length > 0;
       expect(finite > fx.rows.length / 2 || drawn || trades > 0).toBe(true);
     }
   }, 20_000);
 
-  // A new listing or a long interval has few bars, and what a script draws on the last bar may find few of anything.
   it('runs on a short history without a runtime error', () => {
     const result = compile(source);
     if (!result.ok) {

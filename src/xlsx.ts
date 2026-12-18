@@ -2,7 +2,6 @@ export type Cell = string | number | undefined | { value: number; as: 'money' | 
 
 export interface Sheet {
   name: string;
-  // The first row is the header. Column widths are in characters.
   widths: number[];
   rows: Cell[][];
 }

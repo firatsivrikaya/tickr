@@ -238,7 +238,6 @@ describe('AlertService', () => {
     s.replace([alert({ condition: 'crossUp', price: 10, study: rsiStudy })]);
     expect(sources.crypto.symbols).toEqual([]);
     await vi.waitFor(() => expect(s.snapshot().values).toEqual({ a1: 8 }));
-    // The forming bar moves to 20: SMA(2) of 8 and 20 is 14, up through 10.
     push(candle(2, 20));
     expect(s.snapshot().log[0]).toMatchObject({ text: 'BTCUSDT SMA 2 crossing up 10.00', price: 20 });
     expect(s.snapshot().alerts[0].active).toBe(false);

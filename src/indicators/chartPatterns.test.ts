@@ -6,7 +6,6 @@ import { StudyRunner } from './runner';
 
 const KINDS: PatternKind[] = ['headShoulders', 'double', 'triple', 'triangle', 'wedge', 'flag', 'pennant', 'rectangle'];
 
-// Prices that go in straight lines through these points, `turned` upside down for the falling twin of a pattern.
 function walk(points: [bar: number, price: number][], turned = false): Candle[] {
   const out: Candle[] = [];
   for (let k = 1; k < points.length; k++) {

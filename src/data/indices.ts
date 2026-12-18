@@ -14,7 +14,6 @@ export interface IndexInfo {
   perp?: string;
   etf?: { symbol: string; scale: number };
   fred?: string;
-  // The CFTC's code for the futures contract this market follows, for its Commitments of Traders reports.
   cftc?: string;
   monthly?: boolean;
 }
@@ -143,8 +142,6 @@ export const indexPerp = (id: string) => indexInfo(id)?.perp ?? null;
 
 export const indexMonthly = (id: string) => !!indexInfo(id)?.monthly;
 
-// The hours of the market a perp stands in for. The perp trades around the clock, but charts follow the market's own
-// sessions, as other platforms chart it, so its bars and indicators match theirs.
 const MARKET_HOURS: Record<string, MarketHours> = {
   NDX: EQUITY_FUTURES_HOURS,
   SPX: EQUITY_FUTURES_HOURS,

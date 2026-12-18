@@ -1,5 +1,3 @@
-// Paper trading stays pure, so the server runs it and tests check it; the browser only shows it.
-
 export type Side = 'buy' | 'sell';
 export type OrderType = 'market' | 'limit' | 'stop' | 'trailing';
 
@@ -61,7 +59,6 @@ const DEFAULT_CASH = 100_000;
 const FILL_HISTORY = 500;
 const MAX_OPEN_ORDERS = 500;
 const SYMBOL_ID = /^[A-Z0-9]{1,12}:[A-Z0-9][A-Z0-9.\-]{0,19}$/;
-// Quantities and prices are kept to this many significant digits, so float dust never leaves a 1e-17 position open.
 const round = (v: number) => Number(v.toPrecision(12));
 
 export class PaperError extends Error {}

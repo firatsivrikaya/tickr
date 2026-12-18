@@ -32,7 +32,7 @@ const parseAlpha = (color: string) => (color.length === 9 && color[0] === '#' ? 
 
 export function bodyWidth(time: TimeScale) {
   const w = Math.max(1, Math.floor(time.barSpacing * 0.72));
-  return w > 2 && w % 2 === 0 ? w - 1 : w; // odd width keeps the wick centered
+  return w > 2 && w % 2 === 0 ? w - 1 : w;
 }
 
 export function drawStudy(v: StudyView, active: Study, scale: PriceScale) {
@@ -326,7 +326,6 @@ function drawFill(v: StudyView, a: RunnerSeries, b: RunnerSeries, fill: Fill, sc
   }
 }
 
-// One path per colour, so a fill that changes colour bar by bar still costs one fill() call per colour.
 function drawColoredFill(
   v: StudyView,
   a: RunnerSeries,
@@ -571,7 +570,6 @@ function drawMarkers(v: StudyView, markers: Marker[], scale: PriceScale, from: n
   }
 }
 
-// One polygon per stretch rather than a shape per bar: thousands of sub-pixel shapes are slow to rasterise.
 function eachRun(
   from: number,
   to: number,
@@ -620,7 +618,6 @@ function seriesRange(v: StudyView, offset: number): [number, number] {
   return [Math.max(0, from), Math.min(n - 1, to)];
 }
 
-// inkOn reads #rrggbb; marker colours can also come as rgb()/rgba() from scripts.
 function toHexColor(color: string) {
   if (/^#[0-9a-f]{6}$/i.test(color)) {
     return color;

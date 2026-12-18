@@ -13,7 +13,6 @@ export interface ScriptChannel {
 
 let shared: ScriptChannel | null = null;
 
-// A script always goes to the same worker, where it is already compiled and V8 has already optimised it.
 function workerChannel(): ScriptChannel {
   if (shared) {
     return shared;
@@ -56,7 +55,6 @@ function workerChannel(): ScriptChannel {
 
 export const workersAvailable = () => typeof Worker !== 'undefined';
 
-// While the worker is busy with one tip, only the newest waits behind it.
 export class WorkerRunner {
   readonly series: RunnerSeries[];
   markers: Marker[] = [];
@@ -83,8 +81,6 @@ export class WorkerRunner {
   private readonly channel: ScriptChannel;
   private readonly stop: () => void;
   private readonly onUpdate: (full: boolean) => void;
-  // The script is set up in the worker only once there are bars to run it on: a chart switching symbol or interval
-  // replaces its runners before the bars arrive, and those never cost the worker anything.
   private create: HostRequest | null;
 
   constructor(
@@ -250,7 +246,6 @@ export class WorkerRunner {
         this.tip(next);
       }
     }
-    // Answers to messages sent before the latest restart are about bars the chart no longer has.
     if (!this.ready && !out.full) {
       return;
     }
