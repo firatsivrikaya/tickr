@@ -6,7 +6,8 @@ import { feedErrorKind, type Candle, type DataFeed } from './types.ts';
 const PAGE = 5000;
 const BUSY_WAIT_MS = 5000;
 const RETRIES = 4;
-const LANES = 4;
+const LANES = 32;
+const LANE_BARS = 1000;
 const DAY = 86_400_000;
 
 export interface RangeRequest {
@@ -35,15 +36,16 @@ const pause = (ms: number, signal?: AbortSignal) =>
   });
 
 // Every page is background work: where the source's request budget is spent it waits for it rather than failing. A market
-// that never closes has a bar for every interval, so its range is split and the parts load side by side. Stocks load in
-// one go: their pages already cost Alpaca up to 17 calls each.
+// that never closes has a bar for every interval, so its range is split into up to LANES parts of about one Binance page
+// each, loaded side by side. Binance serves HTTP/2, so the browser doesn't queue them six at a time. Stocks load in one
+// go: their pages already cost Alpaca up to 17 calls each.
 export async function fetchRange(feed: Pick<DataFeed, 'fetchCandles'>, symbol: string, interval: Interval, r: RangeRequest) {
   if (parseSymbol(symbol).market !== 'crypto' || !isIntraday(interval)) {
     return walk(feed, symbol, interval, r);
   }
   const ms = intervalMs(interval);
   const from = Math.max(r.from, r.to - (r.max ?? Infinity) * ms + 1);
-  const lanes = Math.min(LANES, Math.max(1, Math.ceil((r.to - from) / (PAGE * ms))));
+  const lanes = Math.min(LANES, Math.max(1, Math.ceil((r.to - from) / (LANE_BARS * ms))));
   // Every intraday bar starts and ends within a UTC day, so a split at midnight never cuts one in two.
   const splits = Array.from({ length: lanes - 1 }, (_, k) => Math.floor((from + ((k + 1) * (r.to - from)) / lanes) / DAY) * DAY);
   const starts = [from, ...new Set(splits.filter((t) => t > from))];

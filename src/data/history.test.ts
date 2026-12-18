@@ -34,7 +34,7 @@ describe('a range of history', () => {
     const { feed, asked } = source(5000);
     const whole = { ...range, from: 0, to: 11_999 * MIN };
     expect(await fetchRange(feed, 'BINANCE:BTCUSDT', '1m', whole)).toEqual(all);
-    expect(asked.map((o) => Math.ceil(o.endTime! / MIN))).toEqual([2880, 7200, 11_999]);
+    expect(asked.map((o) => Math.ceil(o.endTime! / MIN))).toEqual([1440, 2880, 4320, 5760, 7200, 8640, 10_080, 11_999]);
     expect(await fetchRange(feed, 'BINANCE:BTCUSDT', '1m', { ...whole, max: 1500 })).toEqual(all.slice(-1500));
     expect(await fetchRange(feed, 'BINANCE:BTCUSDT', '1m', { ...range, from: 5 * MIN, to: 5 * MIN })).toEqual([at(5)]);
   });
