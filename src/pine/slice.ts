@@ -97,7 +97,7 @@ export function securedStatements(script: Script): Set<Stmt> | null {
   for (const s of needed) {
     const { names, calls, opaque } = all.get(s)!;
     const plain = (name: string) =>
-      funcs.has(name) || SECURITY.has(name) || name === LOWER || (isPlain(name) && !written.has(name.split('.')[0]));
+      funcs.has(name) || SECURITY.has(name) || name === LOWER || (isPlain(name) && !(name.includes('.') && written.has(name.split('.')[0])));
     if (opaque || ![...calls].every(plain)) {
       return null;
     }

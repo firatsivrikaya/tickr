@@ -17,6 +17,7 @@ vi.mock('./slice.ts', async (original) => {
 const HOUR = 3_600_000;
 const END = 20_000 * 24 * HOUR;
 const V6 = '//@version=6\nindicator("t")\n';
+const V4_NAMED_LIKE_A_FUNCTION = '//@version=4\nstudy("t")\nrsi = rsi(close, 14)\nheavy = sma(close, 50)\nplot(security(syminfo.tickerid, "D", rsi))\nplot(heavy)';
 
 const barsTo = (n: number, ms: number, seed: number): Candle[] => randomCandles(n, seed).map((c, i) => ({ ...c, time: END - (n - i) * ms }));
 
@@ -63,14 +64,19 @@ describe('running only what a request needs', () => {
     expect(outputs(V6 + body, false)).toEqual(outputs(V6 + body, true));
   });
 
-  it.each(BUNDLED_SCRIPTS.filter((b) => /\brequest\.security/.test(b.source)).map((b) => [b.id, b.source]))('gives what running the whole script gives: %s', (_, source) => {
+  it.each(BUNDLED_SCRIPTS.filter((b) => /\b(request\.)?security\(/.test(b.source)).map((b) => [b.id, b.source]))('gives what running the whole script gives: %s', (_, source) => {
     expect(outputs(source, false)).toEqual(outputs(source, true));
+  });
+
+  it('gives what running the whole script gives: a variable named like a built-in function', () => {
+    expect(outputs(V4_NAMED_LIKE_A_FUNCTION, false)).toEqual(outputs(V4_NAMED_LIKE_A_FUNCTION, true));
   });
 
   it('leaves out what no request needs', () => {
     expect(count(CASES['a chain of variables'])).toBe(4);
     expect(count(CASES['a request inside a function'])).toBe(3);
     expect(count(CASES.intrabars)).toBe(1);
+    expect(securedStatements(parse(V4_NAMED_LIKE_A_FUNCTION))?.size).toBe(2);
     const liquidity = BUNDLED_SCRIPTS.find((b) => b.id === 'global-liquidity')!;
     expect([...securedStatements(parse(liquidity.source))!].some((s) => s.kind === 'expr')).toBe(false);
   });
