@@ -108,8 +108,10 @@
   text-align: center;
 }
 
-.op-table tbody tr:not(.op-price):hover > * {
-  background: var(--hover);
+@media (hover: hover) {
+  .op-table tbody tr:not(.op-price):hover > * {
+    background: var(--hover);
+  }
 }
 
 .op-table .op-strike {

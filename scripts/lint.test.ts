@@ -64,4 +64,14 @@ describe('styleProblems', () => {
     ].join('\n');
     expect(styleProblems('s.css', sheet).map((p) => p.line)).toEqual([10, 11]);
   });
+
+  it('wants hover colours inside a pointer-only media query', () => {
+    const sheet = [
+      '.a:hover {', '  background: var(--hover);', '}',
+      '@media (hover: hover) {', '  .b:hover {', '    color: var(--text);', '  }', '}',
+      '.c:hover .remove {', '  visibility: visible;', '}',
+      '.d:not(:hover) {', '  color: var(--muted);', '}',
+    ].join('\n');
+    expect(styleProblems('s.css', sheet).map((p) => p.line)).toEqual([1]);
+  });
 });

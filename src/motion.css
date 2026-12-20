@@ -8,8 +8,10 @@
   -webkit-user-select: none;
 }
 
-:is(.btn, .icon-btn, .symbol-btn, .group button, .side-tabs button, .draw-tool, .pick-btn, .menu button, .ctx-menu button):hover {
-  transition-duration: 0s, 0s, 0s, var(--t-fast);
+@media (hover: hover) {
+  :is(.btn, .icon-btn, .symbol-btn, .group button, .side-tabs button, .draw-tool, .pick-btn, .menu button, .ctx-menu button):hover {
+    transition-duration: 0s, 0s, 0s, var(--t-fast);
+  }
 }
 
 :is(.btn, .icon-btn, .symbol-btn, .group button, .draw-tool):active:not(:disabled) {
@@ -30,8 +32,10 @@
   -webkit-user-select: none;
 }
 
-:is(.wl-list li, .search li):hover {
-  transition-duration: 0s;
+@media (hover: hover) {
+  :is(.wl-list li, .search li):hover {
+    transition-duration: 0s;
+  }
 }
 
 :is(.wl-list li, .search li):active {

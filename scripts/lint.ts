@@ -131,6 +131,34 @@ export function styleProblems(file: string, text: string): Problem[] {
       problems.push({ file, line: lineOf(text, m.index), message: 'shadows come from --shadow-1, --shadow-2, --shadow-3 or --ring' });
     }
   }
+  problems.push(...hoverProblems(file, text));
+  return problems;
+}
+
+const PAINT = /^(background(-color)?|color|border-color|outline(-offset)?|z-index|transition-duration)$/;
+
+function hoverProblems(file: string, sheet: string): Problem[] {
+  const text = sheet.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '));
+  const problems: Problem[] = [];
+  const open: string[] = [];
+  let from = 0;
+  let leaf = false;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '{') {
+      open.push(text.slice(from, i));
+      from = i + 1;
+      leaf = true;
+    } else if (text[i] === '}') {
+      const selector = open.pop() ?? '';
+      const properties = text.slice(from, i).split(';').filter((d) => d.includes(':')).map((d) => d.split(':')[0].trim());
+      const hovers = /:hover/.test(selector.replace(/:not\([^)]*:hover[^)]*\)/g, ''));
+      if (leaf && hovers && properties.length && properties.every((p) => PAINT.test(p)) && !open.some((o) => o.includes('hover: hover'))) {
+        problems.push({ file, line: lineOf(text, from - 1 - selector.trimStart().length), message: 'a hover colour goes inside @media (hover: hover), so a tap never leaves it stuck' });
+      }
+      from = i + 1;
+      leaf = false;
+    }
+  }
   return problems;
 }
 

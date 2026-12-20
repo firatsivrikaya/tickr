@@ -60,9 +60,14 @@
   cursor: pointer;
 }
 
-.cal-row:hover,
 .cal-row:focus-visible {
   background: var(--hover);
+}
+
+@media (hover: hover) {
+  .cal-row:hover {
+    background: var(--hover);
+  }
 }
 
 .cal-row span,
