@@ -22,7 +22,7 @@
   height: 28px;
   padding: 0 6px;
   border: 1px solid var(--field-border);
-  border-radius: 6px;
+  border-radius: var(--r-m);
   background: var(--bg);
   color: var(--text);
 }

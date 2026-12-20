@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { codeOnly, codeProblems, docProblems } from './lint';
+import { codeOnly, codeProblems, docProblems, styleProblems } from './lint';
 
 const lines = (code: string) => codeProblems('a.ts', code).map((p) => p.message.split(' ')[0]);
 
@@ -52,5 +52,16 @@ describe('the lint', () => {
   it('finds docs naming what doesn’t exist', () => {
     const found = docProblems('d.md', 'See `src/gone.ts` and npm run nothing, then `src/here.ts`.', (p) => p === 'src/here.ts', ['test']);
     expect(found.map((p) => p.message)).toEqual(["src/gone.ts doesn't exist", "there's no npm script called nothing"]);
+  });
+});
+
+describe('styleProblems', () => {
+  it('keeps radii and shadows on the scale', () => {
+    const sheet = [
+      '.a {', '  border-radius: var(--r-m);', '  box-shadow: var(--shadow-2);', '}',
+      '.b {', '  border-radius: var(--r-xl) var(--r-xl) 0 0;', '  box-shadow: inset 2px 0 0 var(--accent);', '}',
+      '.c {', '  border-radius: 7px;', '  box-shadow: 0 4px 12px rgb(0 0 0 / 0.3);', '}',
+    ].join('\n');
+    expect(styleProblems('s.css', sheet).map((p) => p.line)).toEqual([10, 11]);
   });
 });

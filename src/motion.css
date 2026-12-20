@@ -133,7 +133,7 @@ dialog[open]::backdrop {
   font-size: 12px;
   font-weight: 500;
   line-height: 1.35;
-  box-shadow: 0 6px 20px rgb(0 0 0 / 0.35);
+  box-shadow: var(--shadow-2);
   pointer-events: none;
   opacity: 0;
   translate: 0 2px;
@@ -176,7 +176,7 @@ dialog[open]::backdrop {
   position: fixed;
   z-index: 9999;
   background: var(--text);
-  box-shadow: 0 2px 8px rgb(0 0 0 / 0.4);
+  box-shadow: var(--shadow-1);
   pointer-events: none;
   animation: pop-in 110ms var(--ease);
 }

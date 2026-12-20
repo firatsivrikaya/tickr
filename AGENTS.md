@@ -69,6 +69,7 @@ A rule nothing checks gets broken. When a mistake repeats, add a check here rath
 | Tables are read with `Object.hasOwn`, not `in`: `"constructor" in TABLE` is true | `npm run lint` |
 | `localStorage` only through `storage.ts` | `npm run lint` |
 | Storage keys are declared in `src/keys.ts`, with where each lives | `npm run lint` |
+| Corner radii and shadows in stylesheets come from the scale in `src/styles.css` | `npm run lint` |
 | Docs name files and npm scripts that exist | `npm run lint` |
 | `dependencies` stays empty | `npm run lint` |
 | Server code doesn't touch the DOM | `tsc -p server`, which has no DOM types |

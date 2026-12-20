@@ -119,6 +119,21 @@ export function docProblems(file: string, text: string, exists: (path: string) =
   return problems;
 }
 
+export function styleProblems(file: string, text: string): Problem[] {
+  const problems: Problem[] = [];
+  for (const m of text.matchAll(/^\s*border-radius: ([^;]+);/gm)) {
+    if (!m[1].split(' ').every((part) => /^(var\(--r-[a-z]+\)|0|50%|2px)$/.test(part))) {
+      problems.push({ file, line: lineOf(text, m.index), message: `radius ${m[1]} is off the scale: use --r-s, --r-m, --r-l, --r-xl or --r-pill` });
+    }
+  }
+  for (const m of text.matchAll(/^\s*box-shadow: ([^;]+);/gm)) {
+    if (/rgb\(|#[0-9a-f]{3}/i.test(m[1])) {
+      problems.push({ file, line: lineOf(text, m.index), message: 'shadows come from --shadow-1, --shadow-2, --shadow-3 or --ring' });
+    }
+  }
+  return problems;
+}
+
 const SKIP = /(^|\/)(bundled|fixtures|node_modules)(\/|$)/;
 
 function sources(dir: string): string[] {
@@ -132,6 +147,9 @@ if (import.meta.main) {
   const problems = ['src', 'server', 'shared', 'scripts'].flatMap(sources).flatMap((f) => codeProblems(f, readFileSync(f, 'utf8')));
   for (const doc of ['README.md', 'AGENTS.md', 'ROADMAP.md', 'CONTRIBUTING.md', 'SECURITY.md', 'docs/architecture.md', 'docs/limits.md', 'docs/features.md', 'docs/self-hosting.md', 'docs/releasing.md']) {
     problems.push(...docProblems(doc, readFileSync(doc, 'utf8'), existsSync, Object.keys(pkg.scripts)));
+  }
+  for (const sheet of readdirSync('src', { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.css'))) {
+    problems.push(...styleProblems(join('src', sheet), readFileSync(join('src', sheet), 'utf8')));
   }
   if (Object.keys(pkg.dependencies ?? {}).length) {
     problems.push({ file: 'package.json', line: 1, message: 'dependencies stays empty (AGENTS.md rule 4)' });

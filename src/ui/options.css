@@ -141,7 +141,7 @@
 .op-price span {
   display: inline-block;
   padding: 0 8px;
-  border-radius: 9px;
+  border-radius: var(--r-pill);
   background: var(--primary);
   color: #fff;
   font-size: 11px;

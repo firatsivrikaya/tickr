@@ -620,8 +620,11 @@ asks for a fresh download instead. Publishing goes through a draft, so a release
 ### Look and feel
 
 The scales live as variables on `:root` in `styles.css`: surfaces and text (`--bg`, `--panel`, `--border`, `--text`,
-`--muted`, `--hover`, `--active`), three radii (`--r-s`, `--r-m`, `--r-l`), three shadows (`--shadow-1` to `--shadow-3`)
-and the timing (`--t-fast`, `--t`, `--ease`). The light theme overrides the same names. `chart/theme.ts` holds the
+`--muted`, `--hover`, `--active`), the radii (`--r-s`, `--r-m`, `--r-l`, `--r-xl` for dialogs and sheets, `--r-pill`),
+three shadows (`--shadow-1` to `--shadow-3`), the input focus ring (`--ring`) and the timing (`--t-fast`, `--t`,
+`--ease`). `npm run lint` rejects a radius or a shadow that isn't from the scale. A selected control is `--active` with
+`--text`, never an accent outline, and `--field-border` keeps 3:1 contrast against both surfaces so an input's edge
+stays visible. The light theme overrides the same names. `chart/theme.ts` holds the
 canvas's copy of the surface colours, since a canvas can't read CSS variables per frame; the two change together.
 
 `motion.css` holds everything about response. Hover appears at once and fades out, every control has a pressed state,

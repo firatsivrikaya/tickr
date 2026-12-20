@@ -32,7 +32,7 @@
   --active: #26262c;
   --accent: #5aa2ff;
   --primary: #2a64d0;
-  --field-border: #34343b;
+  --field-border: #62626a;
   --up: #089981;
   --down: #f23645;
   --ease: cubic-bezier(0.2, 0, 0, 1);
@@ -41,6 +41,9 @@
   --r-s: 4px;
   --r-m: 6px;
   --r-l: 10px;
+  --r-xl: 12px;
+  --r-pill: 999px;
+  --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
   --shadow-1: 0 1px 2px rgb(0 0 0 / 0.2);
   --shadow-2: 0 0 0 1px rgb(0 0 0 / 0.25), 0 8px 28px -6px rgb(0 0 0 / 0.5);
   --shadow-3: 0 0 0 1px rgb(0 0 0 / 0.3), 0 28px 70px -14px rgb(0 0 0 / 0.65);
@@ -58,7 +61,7 @@
   --active: #e7e7ea;
   --accent: #0064d6;
   --primary: #1f5ad6;
-  --field-border: #cfcfd4;
+  --field-border: #8c8c93;
   --shadow-1: 0 1px 2px rgb(0 0 0 / 0.06);
   --shadow-2: 0 0 0 1px rgb(0 0 0 / 0.06), 0 8px 28px -6px rgb(0 0 0 / 0.16);
   --shadow-3: 0 0 0 1px rgb(0 0 0 / 0.07), 0 28px 70px -14px rgb(0 0 0 / 0.28);
@@ -194,7 +197,7 @@ select {
   height: 30px;
   padding: 0 8px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--r-m);
   background: transparent;
   cursor: pointer;
   white-space: nowrap;
@@ -245,7 +248,7 @@ select:hover {
 #intervals {
   gap: 0;
   padding: 2px;
-  border-radius: 8px;
+  border-radius: var(--r-l);
   background: var(--panel);
   box-shadow: inset 0 0 0 1px var(--border);
 }
@@ -281,7 +284,7 @@ select:hover {
   height: 12px;
   padding: 0;
   border: 0;
-  border-radius: 0 0 6px 0;
+  border-radius: 0 0 var(--r-m) 0;
   background: transparent;
   color: var(--muted);
   cursor: pointer;
@@ -481,7 +484,7 @@ select option {
   max-width: 240px;
   padding: 6px 9px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--r-m);
   background: var(--panel);
   color: var(--text);
   font-size: 12px;
@@ -616,7 +619,7 @@ select option {
   height: 24px;
   padding: 0 6px;
   border: 1px solid var(--border);
-  border-radius: 5px;
+  border-radius: var(--r-s);
   font-size: 12px;
 }
 
@@ -645,8 +648,8 @@ select option {
 }
 
 .ctx-menu .ctx-row button.active {
-  border-color: var(--accent);
-  color: var(--accent);
+  background: var(--active);
+  color: var(--text);
 }
 
 .ctx-menu .ctx-row button:disabled {
@@ -664,7 +667,7 @@ select option {
   min-width: 80px;
   padding: 3px 5px;
   border: 1px dashed var(--accent);
-  border-radius: 4px;
+  border-radius: var(--r-s);
   background: color-mix(in srgb, var(--bg) 85%, transparent);
   outline: none;
   resize: none;
@@ -676,7 +679,7 @@ select option {
 .text-editor.bubble {
   padding: 5px 8px;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--r-s);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent);
 }
 
@@ -740,7 +743,7 @@ select option {
   align-items: center;
   justify-content: center;
   border: 2px solid var(--accent);
-  border-radius: 6px;
+  border-radius: var(--r-m);
   background: color-mix(in srgb, var(--accent) 16%, transparent);
   color: var(--text);
   font-weight: 600;
@@ -809,7 +812,7 @@ select option {
   max-width: min(460px, calc(100% - 32px));
   padding: 16px 18px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--r-l);
   background: var(--panel);
   text-align: center;
 }
@@ -825,7 +828,7 @@ select option {
   max-width: min(460px, calc(100% - 32px));
   padding: 12px 16px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--r-l);
   background: var(--panel);
   color: var(--muted);
   transform: translate(-50%, -50%);
@@ -937,7 +940,7 @@ body.resizing-sidebar {
 .al-count:not(:empty) {
   margin-left: 4px;
   padding: 0 5px;
-  border-radius: 8px;
+  border-radius: var(--r-l);
   background: var(--hover);
   font-size: 11px;
 }
@@ -1101,7 +1104,7 @@ body.resizing-sidebar {
 
 .ot-count {
   padding: 0 5px;
-  border-radius: 8px;
+  border-radius: var(--r-l);
   background: var(--hover);
 }
 
@@ -1463,7 +1466,7 @@ body.resizing-sidebar {
 .pt-sides button {
   height: 30px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--r-m);
   background: none;
   color: var(--muted);
   font: inherit;
@@ -1505,7 +1508,7 @@ body.resizing-sidebar {
   height: 28px;
   padding: 0 6px;
   border: 1px solid var(--field-border);
-  border-radius: 6px;
+  border-radius: var(--r-m);
   background: var(--bg);
   color: var(--text);
   font: inherit;
@@ -1521,7 +1524,7 @@ body.resizing-sidebar {
   flex: 1;
   height: 22px;
   border: 1px solid var(--border);
-  border-radius: 11px;
+  border-radius: var(--r-pill);
   background: none;
   color: var(--muted);
   font-size: 11px;
@@ -1572,7 +1575,7 @@ body.resizing-sidebar {
 
 .pt-count:not(:empty) {
   padding: 0 5px;
-  border-radius: 8px;
+  border-radius: var(--r-l);
   background: var(--hover);
 }
 
@@ -1653,7 +1656,7 @@ body.resizing-sidebar {
   height: 28px;
   padding: 0 6px;
   border: 1px solid var(--field-border);
-  border-radius: 6px;
+  border-radius: var(--r-m);
   background: var(--bg);
   color: var(--text);
   font: inherit;
@@ -1673,9 +1676,9 @@ body.resizing-sidebar {
   width: 248px;
   padding: 8px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--r-l);
   background: var(--bg);
-  box-shadow: 0 6px 18px rgb(0 0 0 / 18%);
+  box-shadow: var(--shadow-2);
   color: var(--text);
 }
 
@@ -1712,7 +1715,7 @@ body.resizing-sidebar {
   height: 30px;
   padding: 0;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: var(--r-m);
   background: none;
   color: var(--text);
   font: inherit;
@@ -1734,8 +1737,8 @@ body.resizing-sidebar {
 }
 
 .date-grid button[aria-pressed='true'] {
-  background: var(--accent);
-  color: #fff;
+  background: var(--text);
+  color: var(--bg);
 }
 
 .date-grid button:disabled {
@@ -1945,7 +1948,7 @@ body.resizing-sidebar {
   height: 30px;
   padding: 0 8px;
   border: 1px solid var(--field-border);
-  border-radius: 6px;
+  border-radius: var(--r-m);
   background: var(--bg);
   color: var(--text);
   font: inherit;
@@ -1964,9 +1967,9 @@ body.resizing-sidebar {
   padding: 4px 0;
   overflow-y: auto;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--r-l);
   background: var(--bg);
-  box-shadow: 0 6px 18px rgb(0 0 0 / 18%);
+  box-shadow: var(--shadow-2);
   list-style: none;
 }
 
@@ -2138,7 +2141,7 @@ body.resizing-sidebar {
   margin: -4px 0 -4px -6px;
   padding: 0 6px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--r-m);
   background: none;
   color: var(--text);
   font: inherit;
@@ -2595,7 +2598,7 @@ body.resizing-sidebar {
   width: 100%;
   padding: 8px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--r-m);
   background: transparent;
   color: var(--text);
   font: inherit;
@@ -2616,7 +2619,7 @@ body.resizing-sidebar {
   min-height: 32px;
   padding: 6px 8px;
   border: 1px solid var(--field-border);
-  border-radius: 6px;
+  border-radius: var(--r-m);
   background: none;
   color: var(--text);
   font: inherit;
@@ -2627,7 +2630,8 @@ body.resizing-sidebar {
 }
 
 .al-term[aria-pressed='true'] {
-  border-color: var(--accent);
+  background: var(--active);
+  color: var(--text);
 }
 
 .al-terms svg {
@@ -2662,7 +2666,7 @@ body.resizing-sidebar {
   height: 32px;
   padding: 0 8px;
   border: 1px solid var(--field-border);
-  border-radius: 6px;
+  border-radius: var(--r-m);
   background-color: var(--bg);
   color: var(--text);
 }
@@ -2798,9 +2802,9 @@ body.resizing-sidebar {
   gap: 8px;
   padding: 6px 8px 6px 14px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--r-l);
   background: var(--panel);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+  box-shadow: var(--shadow-2);
   transform: translateX(-50%);
   width: max-content;
   max-width: calc(100% - 16px);
@@ -2819,7 +2823,7 @@ body.resizing-sidebar {
   max-width: calc(100% - 90px);
   padding: 4px 4px 4px 10px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--r-l);
   background: color-mix(in srgb, var(--panel) 92%, transparent);
   font-size: 12px;
   white-space: nowrap;
@@ -3128,7 +3132,7 @@ body.resizing-sidebar {
   height: 26px;
   padding: 0 6px;
   border: 1px solid var(--field-border);
-  border-radius: 6px;
+  border-radius: var(--r-m);
   background: var(--bg);
   color: var(--text);
   font: inherit;
@@ -3177,7 +3181,7 @@ body.resizing-sidebar {
 
 #replay-btn.active {
   background: var(--active);
-  color: var(--accent);
+  color: var(--text);
 }
 
 .toasts {
@@ -3199,9 +3203,9 @@ body.resizing-sidebar {
   padding: 10px 14px;
   border: 1px solid var(--border);
   border-left: 3px solid #f29b2e;
-  border-radius: 8px;
+  border-radius: var(--r-l);
   background: var(--panel);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+  box-shadow: var(--shadow-2);
   cursor: pointer;
   animation: toast-in 0.18s ease-out;
 }
@@ -3297,7 +3301,7 @@ body.resizing-sidebar {
   height: 26px;
   padding: 0 4px;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--r-s);
   background: none;
   color: var(--muted);
   font-size: 12px;
@@ -3512,7 +3516,7 @@ body.resizing-sidebar {
 }
 
 .wl-list .price {
-  border-radius: 3px;
+  border-radius: var(--r-s);
 }
 
 .wl-list li.stale :is(.price, .cell) {
@@ -3524,7 +3528,7 @@ body.resizing-sidebar {
   height: 18px;
   padding: 0;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--r-s);
   background: none;
   color: var(--muted);
   cursor: pointer;
@@ -3600,7 +3604,7 @@ body.resizing-sidebar {
   height: 28px;
   padding: 0 8px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--r-m);
   background: var(--bg);
   color: var(--text);
   font: inherit;
@@ -3619,7 +3623,7 @@ body.resizing-sidebar {
   height: 22px;
   padding: 0 5px;
   border: 1px solid var(--border);
-  border-radius: 11px;
+  border-radius: var(--r-pill);
   background: none;
   color: var(--muted);
   font-size: 11px;
@@ -3632,9 +3636,9 @@ body.resizing-sidebar {
 }
 
 .sc-quotes button.active {
-  border-color: var(--accent);
+  border-color: transparent;
   background: var(--active);
-  color: var(--accent);
+  color: var(--text);
 }
 
 .sc-rules {
@@ -3650,7 +3654,7 @@ body.resizing-sidebar {
   align-items: center;
   height: 22px;
   border: 1px solid var(--accent);
-  border-radius: 11px;
+  border-radius: var(--r-pill);
   background: var(--active);
   color: var(--accent);
   font-size: 11px;
@@ -3676,7 +3680,7 @@ body.resizing-sidebar {
 .sc-add-rule {
   height: 22px;
   border: 1px dashed var(--border);
-  border-radius: 11px;
+  border-radius: var(--r-pill);
   color: var(--muted);
   font-size: 11px;
   font-weight: 600;
@@ -3948,7 +3952,7 @@ body.resizing-sidebar {
   margin-top: 12vh;
   padding: 0;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--r-xl);
   background: var(--panel);
   color: var(--text);
   box-shadow: var(--shadow-3);
@@ -4026,16 +4030,16 @@ body.resizing-sidebar {
 .search-tabs button {
   padding: 4px 10px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: none;
   font-size: 12px;
   cursor: pointer;
 }
 
 .search-tabs button.active {
-  border-color: var(--accent);
+  border-color: transparent;
   background: var(--active);
-  color: var(--accent);
+  color: var(--text);
 }
 
 .search-note {
@@ -4071,7 +4075,7 @@ body.resizing-sidebar {
 .scale-modes button {
   padding: 1px 4px;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--r-s);
   background: none;
   color: var(--muted);
   font-size: 11px;
@@ -4084,7 +4088,7 @@ body.resizing-sidebar {
 }
 
 .scale-modes button.active {
-  color: var(--accent);
+  color: var(--text);
 }
 
 .legend {
@@ -4139,7 +4143,7 @@ body.resizing-sidebar {
   height: 22px;
   padding: 0 10px 0 6px;
   border: 1px solid transparent;
-  border-radius: 4px;
+  border-radius: var(--r-s);
   pointer-events: auto;
   white-space: nowrap;
 }
@@ -4191,7 +4195,7 @@ body.resizing-sidebar {
   height: 18px;
   padding: 0;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--r-s);
   background: none;
   color: var(--muted);
   cursor: pointer;
@@ -4221,7 +4225,7 @@ body.resizing-sidebar {
   margin: 1px 0 0 6px;
   padding: 0 6px;
   border: 1px solid transparent;
-  border-radius: 4px;
+  border-radius: var(--r-s);
   background: none;
   color: var(--muted);
   font: inherit;
@@ -4268,7 +4272,7 @@ body.resizing-sidebar {
 
 .se-licence {
   padding: 2px 8px;
-  border-radius: 10px;
+  border-radius: var(--r-l);
   font-size: 11px;
   font-weight: 600;
   cursor: help;
@@ -4298,7 +4302,7 @@ body.resizing-sidebar {
   height: 30px;
   padding: 0 8px;
   border: 1px solid var(--field-border);
-  border-radius: 6px;
+  border-radius: var(--r-m);
   background: var(--bg);
   color: var(--text);
 }
@@ -4310,7 +4314,7 @@ body.resizing-sidebar {
   margin: 10px 16px 0;
   padding: 10px 12px;
   border: 1px solid var(--field-border);
-  border-radius: 6px;
+  border-radius: var(--r-m);
   background: var(--bg);
   color: var(--text);
   font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -4343,7 +4347,7 @@ body.resizing-sidebar {
 
 .se-status li {
   padding: 3px 4px;
-  border-radius: 4px;
+  border-radius: var(--r-s);
   cursor: pointer;
 }
 
@@ -4379,6 +4383,10 @@ body.resizing-sidebar {
   max-height: 70vh;
   padding: 4px 16px 12px;
   overflow-y: auto;
+}
+
+.shortcuts-body:focus-visible {
+  outline: none;
 }
 
 .shortcuts-body h4 {
@@ -4421,7 +4429,7 @@ body.resizing-sidebar {
   padding: 1px 5px;
   border: 1px solid var(--border);
   border-bottom-width: 2px;
-  border-radius: 4px;
+  border-radius: var(--r-s);
   font: inherit;
   font-size: 11px;
   text-align: center;
@@ -4492,7 +4500,7 @@ body.resizing-sidebar {
 .rule-preview {
   margin: 4px 0 0;
   padding: 8px 10px;
-  border-radius: 6px;
+  border-radius: var(--r-m);
   background: var(--hover);
   font-size: 12px;
 }
@@ -4513,11 +4521,12 @@ body.resizing-sidebar {
     box-shadow var(--t) var(--ease);
 }
 
-.is-field input[type='number']:focus-visible,
-.is-field select:focus-visible {
+:is(.pt-fields, .alert-dialog, .is-field, .is-cell, .ind-inputs, .prompt, .rp-trade, .pf-symbol, .ld-ticket, .yc-controls)
+  :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']), select, textarea):focus-visible,
+:is(.se-name, .se-code, .date-field):focus-visible {
   border-color: var(--accent);
   outline: none;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+  box-shadow: var(--ring);
 }
 
 .is-field input[type='color'] {
@@ -4525,7 +4534,7 @@ body.resizing-sidebar {
   height: 26px;
   padding: 2px;
   border: 1px solid var(--border);
-  border-radius: 5px;
+  border-radius: var(--r-s);
   background: var(--bg);
   cursor: pointer;
 }
@@ -4574,7 +4583,7 @@ body.resizing-sidebar {
   height: 28px;
   padding: 0 8px;
   border: 1px solid var(--field-border);
-  border-radius: 5px;
+  border-radius: var(--r-s);
   background-color: var(--bg);
 }
 
@@ -4594,7 +4603,7 @@ body.resizing-sidebar {
   height: 26px;
   padding: 2px;
   border: 1px solid var(--border);
-  border-radius: 5px;
+  border-radius: var(--r-s);
   background: var(--bg);
   cursor: pointer;
 }
@@ -4636,9 +4645,9 @@ body.resizing-sidebar {
   margin: 0;
   padding: 8px 10px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--r-m);
   background: var(--bg);
-  box-shadow: 0 6px 20px rgb(0 0 0 / 0.35);
+  box-shadow: var(--shadow-2);
   font-size: 12px;
   line-height: 1.45;
   white-space: pre-line;
@@ -4704,7 +4713,7 @@ body.resizing-sidebar {
   margin-left: -4px;
   padding: 2px 4px;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--r-s);
   background: none;
   color: inherit;
   font: inherit;
@@ -4732,7 +4741,7 @@ body.resizing-sidebar {
   gap: 10px;
   min-height: 36px;
   padding: 2px 4px;
-  border-radius: 6px;
+  border-radius: var(--r-m);
 }
 
 .ind-row:hover {
@@ -4767,7 +4776,7 @@ body.resizing-sidebar {
   height: 24px;
   padding: 0 4px;
   border: 1px solid var(--field-border);
-  border-radius: 4px;
+  border-radius: var(--r-s);
   background: var(--bg);
   font-size: 12px;
 }
@@ -4782,7 +4791,7 @@ body.resizing-sidebar {
   height: 24px;
   padding: 0 6px;
   border: 1px solid var(--field-border);
-  border-radius: 4px;
+  border-radius: var(--r-s);
   background: var(--bg);
 }
 
@@ -4801,7 +4810,7 @@ body.resizing-sidebar {
   width: 100%;
   padding: 7px 8px;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--r-s);
   background: none;
   text-align: left;
   cursor: pointer;
@@ -4834,7 +4843,7 @@ body.resizing-sidebar {
 .ind-templates .tpl {
   display: inline-flex;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--r-m);
   overflow: hidden;
 }
 
@@ -4905,7 +4914,7 @@ body.resizing-sidebar {
   height: 36px;
   padding: 0 10px;
   border: 1px solid var(--field-border);
-  border-radius: 6px;
+  border-radius: var(--r-m);
 }
 
 .prompt-field {
@@ -4959,7 +4968,7 @@ body.resizing-sidebar {
   max-width: 100%;
   margin: auto auto 0;
   padding-bottom: env(safe-area-inset-bottom);
-  border-radius: 12px 12px 0 0;
+  border-radius: var(--r-xl) var(--r-xl) 0 0;
 }
 
 .draw-sheet-head {
@@ -4989,7 +4998,7 @@ body.resizing-sidebar {
   gap: 6px;
   min-height: 64px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--r-l);
   background: none;
   color: var(--text);
   font-size: 12px;
@@ -5225,7 +5234,7 @@ body.resizing-sidebar {
     height: 22px;
   }
   .tabbar [aria-current] {
-    color: var(--accent);
+    color: var(--text);
   }
   .watchlist {
     bottom: calc(53px + env(safe-area-inset-bottom));
@@ -5337,7 +5346,7 @@ body.resizing-sidebar {
   gap: 2px;
   padding: 6px 2px;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--r-s);
   background: none;
   color: var(--muted);
   font-size: 11px;
@@ -5376,7 +5385,7 @@ body.resizing-sidebar {
   align-items: center;
   gap: 6px;
   padding: 3px 6px;
-  border-radius: 4px;
+  border-radius: var(--r-s);
   cursor: pointer;
 }
 
@@ -5397,7 +5406,7 @@ body.resizing-sidebar {
 .ss-tag {
   padding: 0 4px;
   border: 1px solid var(--border);
-  border-radius: 3px;
+  border-radius: var(--r-s);
   color: var(--muted);
   font-size: 10px;
 }
@@ -5458,7 +5467,7 @@ body.resizing-sidebar {
   min-width: 0;
   padding: 6px 8px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--r-m);
   background: none;
   color: var(--text);
   font: inherit;
@@ -5736,8 +5745,8 @@ body.resizing-sidebar {
     min-width: 0;
     max-height: 72vh;
     padding-bottom: calc(6px + env(safe-area-inset-bottom));
-    border-radius: 14px 14px 0 0;
-    box-shadow: 0 -8px 32px rgb(0 0 0 / 0.18);
+    border-radius: var(--r-xl) var(--r-xl) 0 0;
+    box-shadow: var(--shadow-3);
   }
   .ctx-menu .ctx-back {
     color: var(--accent);
@@ -5756,9 +5765,9 @@ body.resizing-sidebar {
   max-width: calc(100% - 32px);
   padding: 4px 4px 4px 14px;
   border: 1px solid var(--border);
-  border-radius: 22px;
+  border-radius: var(--r-pill);
   background: var(--panel);
-  box-shadow: 0 4px 16px rgb(0 0 0 / 0.16);
+  box-shadow: var(--shadow-2);
   font-size: 13px;
   white-space: nowrap;
   transform: translateX(-50%);
@@ -5771,7 +5780,7 @@ body.resizing-sidebar {
 
 .tool-chip .btn {
   min-height: 36px;
-  border-radius: 18px;
+  border-radius: var(--r-pill);
 }
 
 /* Form fields stay at 16px: below that iOS zooms the whole page while one has focus. */
