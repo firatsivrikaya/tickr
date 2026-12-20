@@ -1,5 +1,6 @@
 import { reloadIfUpdated, WORKER_FAILED } from './staleBuild';
 import './styles.css';
+import './motion.css';
 import { studyText, type AlertLine, type AlertStudy } from './alerts';
 import { AlertCenter } from './alertCenter';
 import type { AlertChoices, AlertSource } from './ui/alertDialog';
@@ -2528,6 +2529,8 @@ const settingsSync = new SettingsSync(localStorage, {
   },
 });
 void settingsSync.start();
+void import('./ui/tooltip').then((m) => m.installTooltips(), () => {});
+
 const idle = window.requestIdleCallback ?? ((fn: () => void) => setTimeout(fn, 1500));
 idle(() => {
   void symbolSearch.use(() => {});

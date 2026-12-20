@@ -181,7 +181,7 @@ function defaults(): Settings {
     syncTime: false,
     volume: true,
     theme: matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark',
-    typeface: 'system',
+    typeface: 'inter',
     watchlists: [list],
     activeWatchlist: list.id,
     sidebar: window.innerWidth > 820,
@@ -244,8 +244,8 @@ export function loadSettings(): Settings {
   if (!['auto', 'binance', 'okx'].includes(s.cryptoSource)) {
     s.cryptoSource = 'auto';
   }
-  if (s.typeface !== 'inter') {
-    s.typeface = 'system';
+  if (s.typeface !== 'system') {
+    s.typeface = 'inter';
   }
   delete (s as { font?: unknown }).font;
   if (!Number.isFinite(s.sidebarWidth)) {

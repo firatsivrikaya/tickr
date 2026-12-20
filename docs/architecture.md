@@ -614,6 +614,22 @@ it is installed into `versions/` only if the signature matches the public key in
 and its own `release.json` names the version announced, and starts at the next launch. A release needing a newer Node
 asks for a fresh download instead. Publishing goes through a draft, so a release is never seen half-uploaded.
 
+### Look and feel
+
+The scales live as variables on `:root` in `styles.css`: surfaces and text (`--bg`, `--panel`, `--border`, `--text`,
+`--muted`, `--hover`, `--active`), three radii (`--r-s`, `--r-m`, `--r-l`), three shadows (`--shadow-1` to `--shadow-3`)
+and the timing (`--t-fast`, `--t`, `--ease`). The light theme overrides the same names. `chart/theme.ts` holds the
+canvas's copy of the surface colours, since a canvas can't read CSS variables per frame; the two change together.
+
+`motion.css` holds everything about response. Hover appears at once and fades out, every control has a pressed state,
+and dialogs, menus and side panes ease in over `--t`. Nothing waits on an animation: the action runs on the event and
+the motion follows. `prefers-reduced-motion` sets every duration to zero.
+
+`ui/tooltip.ts` replaces the browser's `title` tooltips. On first hover it moves an element's `title` to `data-tip`
+(keeping an `aria-label` for icon-only buttons), so markup keeps using `title`. A trailing shortcut such as
+`(Alt+A)` is drawn as keycaps. The first tooltip waits 450 ms and the next one within half a second is instant.
+Holding Alt shows each visible Alt shortcut as a keycap on its button.
+
 ### Browser state
 
 - **`localStorage`**, always through `storage.ts`, which survives unavailable storage. Every key is a row in
@@ -714,6 +730,8 @@ src/
   pane.ts            one chart: data loading, live updates, history paging, comparisons, replay
   paneGrid.ts        the charts on screen and the active one; layouts.ts arranges them
   store.ts           settings, watchlists, templates: localStorage with migrations (storage.ts guards access)
+  styles.css         the look: the colour, radius, shadow and timing scales are variables on :root, for both themes
+  motion.css         how controls respond: pressed states, dialog and menu transitions, tooltips, reduced motion
   scripts.ts         the user's scripts and the bundled community ones, compiled and registered as indicators
   alertCenter.ts     alert list, dialogs, firing; alertSync.ts keeps it in step with the server
   portfolio.ts       the trades in this browser; `tradeBook.ts` keeps them and the portfolios with the server, through `outbox.ts`

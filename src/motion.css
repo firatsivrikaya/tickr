@@ -1,0 +1,190 @@
+:is(.btn, .icon-btn, .symbol-btn, .group button, .side-tabs button, .draw-tool, .pick-btn, .menu button, .ctx-menu button) {
+  transition:
+    background-color var(--t) var(--ease),
+    color var(--t) var(--ease),
+    box-shadow var(--t) var(--ease),
+    scale var(--t-fast) var(--ease);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+:is(.btn, .icon-btn, .symbol-btn, .group button, .side-tabs button, .draw-tool, .pick-btn, .menu button, .ctx-menu button):hover {
+  transition-duration: 0s, 0s, 0s, var(--t-fast);
+}
+
+:is(.btn, .icon-btn, .symbol-btn, .group button, .draw-tool):active:not(:disabled) {
+  scale: 0.95;
+}
+
+:is(.btn:not(.primary), .icon-btn, .symbol-btn, .group button, .draw-tool, .menu button, .ctx-menu button):active:not(:disabled) {
+  background: var(--active);
+}
+
+.btn.primary:active:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 76%, var(--bg));
+}
+
+:is(.wl-list li, .search li) {
+  transition: background-color var(--t) var(--ease);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+:is(.wl-list li, .search li):hover {
+  transition-duration: 0s;
+}
+
+:is(.wl-list li, .search li):active {
+  background: color-mix(in srgb, var(--active), var(--text) 6%);
+}
+
+dialog {
+  opacity: 0;
+  translate: 0 -6px;
+  scale: 0.985;
+  transition:
+    opacity var(--t) var(--ease),
+    translate var(--t) var(--ease),
+    scale var(--t) var(--ease),
+    overlay var(--t) allow-discrete,
+    display var(--t) allow-discrete;
+}
+
+dialog[open] {
+  opacity: 1;
+  translate: none;
+  scale: none;
+}
+
+@starting-style {
+  dialog[open] {
+    opacity: 0;
+    translate: 0 -6px;
+    scale: 0.985;
+  }
+}
+
+dialog::backdrop {
+  background: transparent;
+  transition:
+    background-color var(--t) var(--ease),
+    backdrop-filter var(--t) var(--ease),
+    overlay var(--t) allow-discrete,
+    display var(--t) allow-discrete;
+}
+
+dialog[open]::backdrop {
+  background: var(--backdrop);
+  backdrop-filter: blur(1.5px);
+}
+
+@starting-style {
+  dialog[open]::backdrop {
+    background: transparent;
+    backdrop-filter: none;
+  }
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+    translate: 0 -3px;
+  }
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    translate: 0 3px;
+  }
+}
+
+:is(.menu, .ctx-menu):not([hidden]) {
+  transform-origin: top left;
+  animation: pop-in 130ms var(--ease);
+}
+
+.side-pane:not([hidden]) {
+  animation: fade-up 160ms var(--ease);
+}
+
+:is(.wl-sections, .search ul, .is-body, .ind-body, .side-pane, .side-view) {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  transition: scrollbar-color 200ms;
+}
+
+:is(.wl-sections, .search ul, .is-body, .ind-body, .side-pane, .side-view):hover {
+  scrollbar-color: color-mix(in srgb, var(--text) 28%, transparent) transparent;
+}
+
+.tooltip {
+  position: fixed;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 280px;
+  padding: 5px 8px;
+  border-radius: var(--r-m);
+  background: var(--text);
+  color: var(--bg);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.35);
+  pointer-events: none;
+  opacity: 0;
+  translate: 0 2px;
+  transition:
+    opacity 90ms var(--ease),
+    translate 90ms var(--ease);
+}
+
+.tooltip.on {
+  opacity: 1;
+  translate: none;
+}
+
+.tooltip.instant {
+  transition: none;
+}
+
+.tooltip .keys {
+  display: flex;
+  gap: 3px;
+  flex: none;
+}
+
+.tooltip kbd,
+.keycap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: var(--r-s);
+  background: color-mix(in srgb, var(--bg) 14%, transparent);
+  color: var(--bg);
+  font: 600 10.5px/1 var(--font);
+  white-space: nowrap;
+}
+
+.keycap {
+  position: fixed;
+  z-index: 9999;
+  background: var(--text);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.4);
+  pointer-events: none;
+  animation: pop-in 110ms var(--ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::backdrop {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+  }
+}
