@@ -60,5 +60,5 @@ Small follow-ups found along the way.
 - **`ta.vwap` anchor** follows how published scripts use it; the Pine reference wouldn't load to confirm it (2026-11-01).
 - **Untested by machine:** panels other than the portfolio, `main.ts`, and what the portfolio chart draws.
 - **Slowest bundled scripts:** on 20,000 random bars, Cipher B takes ~1.1 s, Divergences ~870 ms and Ranked S/R ~650 ms
-  (2026-10-31). 37 of the 45 stay under 200 ms, and a tick costs under 0.3 ms on all of them. They run off the main
+  (2026-10-31). 37 of the 45 bundled then stayed under 200 ms, and a tick costs under 0.3 ms on all of them. They run off the main
   thread, so the chart stays responsive, and a default chart of 1,000 bars takes about a twentieth of that.

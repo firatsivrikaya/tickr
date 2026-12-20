@@ -130,7 +130,7 @@ function sources(dir: string): string[] {
 if (import.meta.main) {
   const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as { scripts: Record<string, string>; dependencies?: object };
   const problems = ['src', 'server', 'shared', 'scripts'].flatMap(sources).flatMap((f) => codeProblems(f, readFileSync(f, 'utf8')));
-  for (const doc of ['README.md', 'AGENTS.md', 'ROADMAP.md', 'docs/architecture.md', 'docs/limits.md']) {
+  for (const doc of ['README.md', 'AGENTS.md', 'ROADMAP.md', 'CONTRIBUTING.md', 'SECURITY.md', 'docs/architecture.md', 'docs/limits.md', 'docs/features.md', 'docs/self-hosting.md', 'docs/releasing.md']) {
     problems.push(...docProblems(doc, readFileSync(doc, 'utf8'), existsSync, Object.keys(pkg.scripts)));
   }
   if (Object.keys(pkg.dependencies ?? {}).length) {
