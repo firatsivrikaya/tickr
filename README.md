@@ -243,3 +243,7 @@ start falls back to the version before, and one that stops unexpectedly while op
 `~/.config/tickr/release-key.pem`: back it up. A copy only accepts updates signed with it, and the release script
 refuses to publish without it. Releases also stay on one major version of Node: a copy can't update to a release built
 with a newer one, so the script refuses that too. `npm run release` alone builds the downloads in `release/` to try.
+
+## Support
+
+tickr is free and stays free. If it's useful to you, you can [sponsor its development](https://github.com/sponsors/firatsivrikaya) on GitHub, once or monthly.
