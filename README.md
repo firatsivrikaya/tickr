@@ -4,6 +4,12 @@ A fast, self-hosted charting app with its own Canvas 2D chart engine and its own
 
 How it's built: [architecture](docs/architecture.md). What it can't do and why: [limits](docs/limits.md).
 
+## Download
+
+Get tickr for Windows, Mac or Linux from the [latest release](https://github.com/firatsivrikaya/tickr-releases/releases/latest): unzip it and double-click the `tickr` file inside. There's nothing else to install, and it updates itself. The release page has the steps for each system, including the security prompt Windows and macOS show the first time.
+
+To run it from source or in Docker instead, read on.
+
 ## Run
 
 ```sh
