@@ -610,7 +610,9 @@ under the user's `TICKR_HOME/versions/` (or the one it came with) as a child pro
 exits before it reports that it is serving. `desktop.ts` runs the server as its own child process and starts it again
 when it stops unexpectedly after serving (1 s after the first stop, doubling to 30 s while it keeps stopping), so a crash
 doesn't end the alerts until the window is closed. A restart that can't serve at all ends tickr, as does closing the
-window while it waits. It opens the browser (or only that, when tickr is already running),
+window while it waits. It opens tickr (or only that, when tickr is already running): `appWindow.ts` looks for Chrome,
+Edge, Brave or Chromium and starts it with `--app`, which draws the page in a window of its own with no tabs or address
+bar, and falls back to the default browser's tab when none is installed or `TICKR_OPEN=tab` is set. It
 then keeps the running version and the one before it and removes the rest (a newer one there failed to start, so it is
 downloaded again), and checks the releases every 6 hours. An update is the app as one gzipped bundle signed with Ed25519;
 it is installed into `versions/` only if the signature matches the public key in the running version's `release.json`

@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { tabLaunch, windowLaunch } from './appWindow.ts';
 import { newer, unpack } from './updates.ts';
 
 interface Release {
@@ -29,13 +30,14 @@ const versions = join(home, 'versions');
 const url = `http://127.0.0.1:${Number(process.env.PORT) || 8787}`;
 
 function openBrowser() {
-  const [command, args] =
-    process.platform === 'win32'
-      ? ['cmd', ['/c', 'start', '', url]]
-      : [process.platform === 'darwin' ? 'open' : 'xdg-open', [url]];
-  spawn(command, args, { stdio: 'ignore', detached: true })
-    .on('error', () => console.log(`Open ${url} in your browser.`))
-    .unref();
+  const [command, args] = windowLaunch(process.platform, process.env, existsSync, url);
+  const fallback = () => {
+    const [tab, tabArgs] = tabLaunch(process.platform, url);
+    spawn(tab, tabArgs, { stdio: 'ignore', detached: true })
+      .on('error', () => console.log(`Open ${url} in your browser.`))
+      .unref();
+  };
+  spawn(command, args, { stdio: 'ignore', detached: true }).on('error', fallback).unref();
 }
 
 async function running() {

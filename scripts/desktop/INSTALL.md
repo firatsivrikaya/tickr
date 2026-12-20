@@ -12,7 +12,7 @@ Download the zip for your computer from **Assets** below (ignore `latest.json` a
 
 **Linux** (`tickr-linux.zip`, for 64-bit Intel and AMD): unzip it and run `tickr/tickr.sh`.
 
-tickr opens in your browser, and a small terminal window opens with it. Leave that terminal window open (you can minimise it): closing it stops tickr and its alerts. Closing the browser tab is fine. Next time, double-click the same file again.
+tickr opens in a window of its own when Chrome, Edge, Brave or Chromium is installed, and in a tab of your default browser otherwise. A small terminal window opens with it. Leave that terminal window open (you can minimise it): closing it stops tickr and its alerts. Closing tickr's own window or tab is fine. Next time, double-click the same file again.
 
 ## Updates
 
