@@ -5,6 +5,25 @@ import { hostOf, HttpError, readJson, sendError, sendJson, type Handler } from '
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+
+export function gatewayOf(routes: string): string | null {
+  for (const line of routes.split('\n').slice(1)) {
+    const [, destination, gateway] = line.trim().split(/\s+/);
+    if (destination === '00000000' && /^[0-9A-Fa-f]{8}$/.test(gateway ?? '') && gateway !== '00000000') {
+      return [6, 4, 2, 0].map((at) => parseInt(gateway.slice(at, at + 2), 16)).join('.');
+    }
+  }
+  return null;
+}
+
+// A container's published port delivers the host's own requests from the bridge gateway, not from loopback.
+export function trustGateway(routes: string) {
+  const gateway = gatewayOf(routes);
+  if (gateway) {
+    LOOPBACK.add(gateway).add(`::ffff:${gateway}`);
+  }
+  return gateway;
+}
 const TRADING_URLS = ['https://paper-api.alpaca.markets', 'https://api.alpaca.markets'];
 const KEY_PATTERN = /^[A-Za-z0-9]{8,80}$/;
 

@@ -3,6 +3,9 @@ services:
     build: .
     ports:
       - "127.0.0.1:8787:8787"
+    # Lets this computer save API keys and alert channels from the app. Remove it if you publish the port more widely.
+    environment:
+      TICKR_LOCAL_GATEWAY: "1"
     volumes:
       - tickr-data:/data
     restart: unless-stopped

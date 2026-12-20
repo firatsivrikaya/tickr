@@ -190,6 +190,9 @@ tickr is a **single-user, single-tenant** app. The API has **no authentication**
   channels need a loopback socket, a `localhost` `Host` header and a local or absent `Origin` (`isLocalRequest` in
   `keysApi.ts`). That blocks a remote caller from turning the server into an SSRF relay, and blocks DNS rebinding and
   cross-site posts from a page in the user's own browser.
+  In a container the host's own requests arrive from the bridge gateway instead, so `TICKR_LOCAL_GATEWAY=1` (set in
+  `compose.yaml`) adds the default route's gateway to the loopback set. The header checks still apply, and it is only
+  safe while the port is published to the host alone.
 - **Other sites:** every `/api/` request is refused with 403 unless its `Host` is a name only this machine or its
   network uses (an IP address, a name without dots, `*.localhost` or `*.ts.net`) and its `Origin`, when present, equals its `Host`
   (`isTrustedRequest` in `http.ts`). A page the user visits can't reset the paper account or fill the push list with

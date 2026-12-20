@@ -6,6 +6,7 @@ import { gzip } from 'node:zlib';
 import { createApp } from './app.ts';
 import { appOptions, loadEnvFiles } from './config.ts';
 import { flushAll } from './jsonFile.ts';
+import { trustGateway } from './keysApi.ts';
 import { listenForMcp, socketPath } from './mcpProtocol.ts';
 
 const compress = promisify(gzip);
@@ -29,6 +30,9 @@ process.title = 'tickr';
 const home = process.env.TICKR_HOME || resolve(import.meta.dirname, '..');
 loadEnvFiles(home);
 const options = appOptions(process.env, home);
+if (process.env.TICKR_LOCAL_GATEWAY === '1') {
+  trustGateway(await readFile('/proc/net/route', 'utf8').catch(() => ''));
+}
 const config = options.stocks;
 const versionIn = (file: string) =>
   readFile(join(import.meta.dirname, '..', file), 'utf8').then((text) => (JSON.parse(text) as { version?: string }).version, () => undefined);
