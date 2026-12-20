@@ -2,6 +2,8 @@
 
 A fast, self-hosted charting app with its own Canvas 2D chart engine and its own Pine Script–compatible engine: 75 streaming indicators, 61 bundled community scripts, 83 drawing tools, multi-chart layouts, a screener, and alerts that fire with the browser closed. Crypto, US stocks, indices, commodities, forex, yields and US economic data. No runtime dependencies and nothing from TradingView.
 
+![tickr showing the S&P 500 on a daily chart with moving averages, SuperTrend and RSI](docs/screenshot.png)
+
 How it's built: [architecture](docs/architecture.md). What it can't do and why: [limits](docs/limits.md).
 
 ## Download
