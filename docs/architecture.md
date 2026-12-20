@@ -630,8 +630,12 @@ stays visible. The light theme overrides the same names. `chart/theme.ts` holds 
 canvas's copy of the surface colours, since a canvas can't read CSS variables per frame; the two change together.
 
 `motion.css` holds everything about response. Hover appears at once and fades out, every control has a pressed state,
-and dialogs, menus and side panes ease in over `--t`. Nothing waits on an animation: the action runs on the event and
-the motion follows. `prefers-reduced-motion` sets every duration to zero.
+and dialogs and side panes ease in over `--t`. Menus are used too often to animate: they appear at once, and a toolbar
+menu opens on mouse down (`openOnPress` in `ui/contextMenu.ts`), with the click kept for the keyboard and touch. Hover
+colours sit inside `@media (hover: hover)`, which `npm run lint` checks, so a tap never leaves one stuck; a rule that
+reveals something on hover stays outside it and has a touch alternative. Switching theme turns transitions off for
+that frame. Nothing waits on an animation: the action runs on the event and the motion follows.
+`prefers-reduced-motion` sets every duration to zero.
 
 `ui/tooltip.ts` replaces the browser's `title` tooltips. On first hover it moves an element's `title` to `data-tip`
 (keeping an `aria-label` for icon-only buttons), so markup keeps using `title`. A trailing shortcut such as

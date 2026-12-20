@@ -1,6 +1,6 @@
 import type { Tool } from '../chart/drawings';
 import type { ToolGroup } from '../store';
-import { showContextMenu, type MenuItem } from './contextMenu';
+import { openOnPress, showContextMenu, type MenuItem } from './contextMenu';
 import { $, press } from './dom';
 
 interface ToolInfo {
@@ -180,7 +180,7 @@ export class DrawingTools {
       b.addEventListener('click', () => opts.select(b.dataset.tool as Tool));
     }
     for (const pick of this.rail.querySelectorAll<HTMLButtonElement>('[data-pick]')) {
-      pick.addEventListener('click', () => {
+      openOnPress(pick, () => {
         const r = pick.getBoundingClientRect();
         const tools = TOOL_GROUPS[pick.dataset.pick as ToolGroup];
         showContextMenu(

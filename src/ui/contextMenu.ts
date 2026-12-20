@@ -240,6 +240,25 @@ function choiceRow(item: Extract<MenuItem, { choices: MenuChoice[] }>) {
   return row;
 }
 
+export function openOnPress(button: HTMLElement, open: (button: HTMLElement) => void) {
+  let pressed = false;
+  button.addEventListener('mousedown', (e) => {
+    pressed = e.button === 0;
+    if (pressed) {
+      e.preventDefault();
+      button.focus({ preventScroll: true });
+      open(button);
+    }
+  });
+  button.addEventListener('click', (e) => {
+    if (pressed && e.detail !== 0) {
+      pressed = false;
+      return;
+    }
+    open(button);
+  });
+}
+
 export function copyText(text: string) {
   void navigator.clipboard?.writeText(text).catch(() => {});
 }

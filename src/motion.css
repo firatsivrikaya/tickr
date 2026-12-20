@@ -104,9 +104,11 @@ dialog[open]::backdrop {
   }
 }
 
-:is(.menu, .ctx-menu):not([hidden]) {
-  transform-origin: top left;
-  animation: pop-in 130ms var(--ease);
+.theme-switch,
+.theme-switch *,
+.theme-switch *::before,
+.theme-switch *::after {
+  transition: none !important;
 }
 
 .side-pane:not([hidden]) {

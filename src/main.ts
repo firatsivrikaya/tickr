@@ -75,7 +75,7 @@ import {
   type IndicatorTemplate,
   type SavedLayout,
 } from './store';
-import { copyText, showContextMenu, type MenuItem } from './ui/contextMenu';
+import { copyText, openOnPress, showContextMenu, type MenuItem } from './ui/contextMenu';
 import { PhoneTabs } from './ui/phoneTabs';
 import { lazy } from './ui/lazy';
 import { PaperClient } from './paperClient';
@@ -729,8 +729,8 @@ intervalsEl.addEventListener('contextmenu', (e) => {
   showContextMenu(e.clientX, e.clientY, [favoriteItem(button.dataset.interval!)]);
 });
 
-$('#interval-btn').addEventListener('click', (e) => {
-  const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+openOnPress($('#interval-btn'), (button) => {
+  const r = button.getBoundingClientRect();
   const pane = active();
   showContextMenu(r.left, r.bottom + 4, [
     ...INTERVAL_PRESETS.map(
@@ -925,13 +925,13 @@ async function saveToDevices() {
   toast('Saved', 'Your other devices get these changes.');
 }
 
-$('#snapshot-btn').addEventListener('click', (e) => {
-  const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+openOnPress($('#snapshot-btn'), (button) => {
+  const r = button.getBoundingClientRect();
   showContextMenu(r.left, r.bottom + 4, exportItems());
 });
 
-$('#layout-btn').addEventListener('click', (e) => {
-  const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+openOnPress($('#layout-btn'), (button) => {
+  const r = button.getBoundingClientRect();
   const open = currentLayout();
   showContextMenu(r.left, r.bottom + 4, [
     ...savedLayouts.map((l) => ({ label: l.name, checked: l.id === settings.currentLayout, action: () => openLayout(l) })),
@@ -1191,8 +1191,8 @@ function installApp() {
 
 const installItems = (): MenuItem[] => (installPrompt ? ['separator', { label: 'Install tickr app…', action: installApp }] : []);
 
-$('#more-btn').addEventListener('click', (e) => {
-  const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+openOnPress($('#more-btn'), (button) => {
+  const r = button.getBoundingClientRect();
   const pane = active();
   showContextMenu(r.right, r.bottom + 4, [
     { label: 'Draw…', action: () => drawingTools.openSheet() },
@@ -1650,7 +1650,11 @@ const fontItem = (): MenuItem => ({
 });
 
 function applyTheme() {
-  document.documentElement.dataset.theme = settings.theme;
+  const root = document.documentElement;
+  root.classList.add('theme-switch');
+  root.dataset.theme = settings.theme;
+  void getComputedStyle(root).color;
+  requestAnimationFrame(() => root.classList.remove('theme-switch'));
   for (const p of grid.panes) {
     p.chart.setTheme(settings.theme === 'dark' ? darkTheme : lightTheme);
   }
