@@ -15,6 +15,14 @@ Crypto (Binance), commodities, economic data and most indices work with no setup
 
 To use tickr like a desktop or phone app, install it from the browser's address bar or choose **Install tickr app…** in the chart menu. It opens in its own window with its own icon. On a phone held upright, a bar at the bottom switches between the chart, the watchlist, alerts, trading and the other panels (**More**).
 
+### Docker
+
+```sh
+docker compose up -d   # builds the image, then serves tickr on http://127.0.0.1:8787
+```
+
+Charts, settings, alerts and Alpaca keys live in the `tickr-data` volume, so they survive an update: `git pull`, then `docker compose up -d --build`. The port is published to this computer only. tickr has no login, so read [Production](#production) before opening it to anything else.
+
 ## Markets
 
 - **Crypto:** every Binance spot pair and USDⓈ-M perpetual (search `BTCUSDT.P`, listed right after its spot pair), live. When Binance refuses the connection (a region block) or stays down for 30 seconds, spot charts, watchlist prices and alerts switch to the same pair on OKX, shown as **Live via OKX** in the status, and switch back once Binance answers; charts reload on each switch so the two exchanges' bars never mix. Perpetuals, the order book, footprint, liquidations, funding and the screener wait for Binance. **Crypto data** in the chart menu (on a crypto chart) picks the source yourself: **Auto** (this failover), **Binance** always, or **OKX** always for spot pairs. Alerts and paper trading work on both. Perpetual charts mark liquidations as bubbles sized by their dollar value (red for longs closed out, green for shorts), with the bar's totals in the legend. Binance reports them live only, at most one a second per symbol, so they start when the chart opens and undercount busy moves; turn them off under **Liquidations** in the chart menu. The legend also shows a perpetual's live funding rate and the time to the next settlement. On any crypto chart, **Order book heatmap** in the chart menu draws the resting order book behind the bars: each bar shows the average size waiting at each price while it was open, brighter for more, and the book as it stands fills the space right of the newest bar, so walls and pulled orders show at a glance. Binance shares about 1,000 price levels each side for free (a few hundred dollars either side of BTC), live only, so the heatmap builds from when you turn it on.

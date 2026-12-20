@@ -1,0 +1,10 @@
+.git
+.claude
+node_modules
+dist
+data
+data-dev
+release
+.env
+.env.*
+!.env.example

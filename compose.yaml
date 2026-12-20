@@ -1,0 +1,11 @@
+services:
+  tickr:
+    build: .
+    ports:
+      - "127.0.0.1:8787:8787"
+    volumes:
+      - tickr-data:/data
+    restart: unless-stopped
+
+volumes:
+  tickr-data:
