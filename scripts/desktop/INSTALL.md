@@ -26,3 +26,7 @@ Crypto works right away. For US stocks, create a free account at [alpaca.markets
 
 Right-click the chart (on a phone, long-press it and open **Chart settings**): the last line shows the version, such as
 `tickr 0.1.1 · 959c97a`. Click it to copy it, and paste it into your message.
+
+## Support
+
+tickr is free and open source: the code is at [github.com/firatsivrikaya/tickr](https://github.com/firatsivrikaya/tickr). If it's useful to you, you can [sponsor its development](https://github.com/sponsors/firatsivrikaya).
