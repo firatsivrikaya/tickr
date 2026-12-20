@@ -272,4 +272,4 @@ Before you redistribute tickr or build anything commercial on it, read each scri
 
 ## Support
 
-tickr is free and stays free. If it's useful to you, you can [sponsor its development](https://github.com/sponsors/firatsivrikaya) on GitHub, once or monthly.
+tickr is free and stays free. If it's useful to you, you can [sponsor its development](https://github.com/sponsors/firatsivrikaya) on GitHub, once or monthly, or [buy me a coffee](https://buymeacoffee.com/firatsivrikaya) without an account.

@@ -29,4 +29,4 @@ Right-click the chart (on a phone, long-press it and open **Chart settings**): t
 
 ## Support
 
-tickr is free and open source: the code is at [github.com/firatsivrikaya/tickr](https://github.com/firatsivrikaya/tickr). If it's useful to you, you can [sponsor its development](https://github.com/sponsors/firatsivrikaya).
+tickr is free and open source: the code is at [github.com/firatsivrikaya/tickr](https://github.com/firatsivrikaya/tickr). If it's useful to you, you can [sponsor its development](https://github.com/sponsors/firatsivrikaya) on GitHub, or [buy me a coffee](https://buymeacoffee.com/firatsivrikaya) without an account.
