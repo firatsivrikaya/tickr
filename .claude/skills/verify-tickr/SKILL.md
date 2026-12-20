@@ -18,7 +18,7 @@ The server that serves the build is a copy. Editing the checkout changes nothing
 ## Refusals
 
 - Port 8787 is the operator's live server with real data. Port 8790 belongs to another process. The helper refuses both, and `launch()` aborts any browser request to them. Never drive, stop, restart or curl them, and never point a script at them by hand.
-- Never read or write `/home/firat/dev/tickr/data`. Every run has its own `TICKR_HOME`.
+- Never read or write the main checkout's `data/` folder. Every run has its own `TICKR_HOME`.
 - Never kill by name, including `pkill -f`. Only `stop` ends a server. It sends the signal to the recorded PID after checking that the PID's working directory is the run's own.
 - Never add Playwright to `package.json`. AGENTS.md rule 4 forbids it. It lives under `~/.cache/tickr-verify/pw`.
 
