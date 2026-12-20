@@ -244,6 +244,16 @@ start falls back to the version before, and one that stops unexpectedly while op
 refuses to publish without it. Releases also stay on one major version of Node: a copy can't update to a release built
 with a newer one, so the script refuses that too. `npm run release` alone builds the downloads in `release/` to try.
 
+## Licence
+
+tickr's own code is under the [MIT licence](LICENSE). The community scripts in `src/pine/bundled/` are not: each belongs to its author and keeps the terms written in its header.
+
+- **CC BY-NC-SA 4.0** (the LuxAlgo and Zeiierman scripts): free to use and share with credit, but not for commercial use.
+- **MPL 2.0** and **GPL-3.0**: open source, each with its own conditions for copies you change or pass on.
+- **No licence stated**: published by their authors as open-source scripts on TradingView, and bundled with credit.
+
+Before you redistribute tickr or build anything commercial on it, read each script's header, or leave `src/pine/bundled/` out. The Inter font keeps the SIL Open Font License.
+
 ## Support
 
 tickr is free and stays free. If it's useful to you, you can [sponsor its development](https://github.com/sponsors/firatsivrikaya) on GitHub, once or monthly.
