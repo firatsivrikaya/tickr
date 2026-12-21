@@ -24,6 +24,7 @@ import {
   newId,
   setDrawingPrices,
   styleable,
+  typedPrices,
   type DashStyle,
   type Drawing,
   type DrawingKind,
@@ -2128,7 +2129,7 @@ async function editDrawing(pane: Pane, id: string) {
   }
   const values = await promptFields(promptEl, 'Settings', fields);
   if (values) {
-    const typed = values.slice(0, prices.length).map((v) => (v === '' ? NaN : Number(v.replace(/[,\s]/g, ''))));
+    const typed = typedPrices(fields.slice(0, prices.length).map((f) => f.value), values.slice(0, prices.length));
     const chosen = new Map(fields.slice(styled).map((f, i) => [f.label, values[styled + i]]));
     const patch: DrawingStyle = {};
     const picked = chosen.get('Color');

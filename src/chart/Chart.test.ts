@@ -359,6 +359,20 @@ describe('Chart', () => {
     expect(new Set(xs()).size).toBe(count);
   });
 
+  it('adds an undo step only for an edit that changes a drawing', () => {
+    const onDrawingsChange = vi.fn();
+    const chart = chartOn({ onDrawingsChange });
+    chart.setData(bars(100), context());
+    chart.setDrawings([{ id: 'a', kind: 'hline', price: 100.123 }]);
+    chart.updateDrawing('a', (d: { price: number }) => ({ ...d, label: undefined }));
+    expect(chart.history.canUndo).toBe(false);
+    expect(onDrawingsChange).not.toHaveBeenCalled();
+    chart.updateDrawing('a', (d: { price: number }) => ({ ...d, price: 101 }));
+    expect(chart.history.canUndo).toBe(true);
+    chart.undo();
+    expect(chart.drawings[0].price).toBe(100.123);
+  });
+
   it('drops a half-placed drawing when the symbol changes', async () => {
     const added: unknown[] = [];
     const chart = chartOn({ onDrawingAdded: (d: unknown) => added.push(d) });

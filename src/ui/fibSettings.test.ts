@@ -54,7 +54,7 @@ describe('the fib retracement settings dialog', () => {
     dialog().querySelectorAll<HTMLInputElement>('.fib-prices input')[1].value = '1,050.5';
     finish('ok');
     const edit = (await result)!;
-    expect(edit.prices).toEqual([200, 1050.5]);
+    expect(edit.prices).toEqual([NaN, 1050.5]);
     expect(edit.style.width).toBe(2);
     expect(edit.style.fib).toMatchObject({ right: true, left: false, fill: 0, text: 'percent', log: true, trend: true });
     expect(edit.style.fib!.levels).toHaveLength(23);
@@ -74,6 +74,12 @@ describe('the fib retracement settings dialog', () => {
     expect(style.fib!.oneColor).toBe('theme');
     void editFib({ ...fib, style }, PRICES, false);
     expect(named<HTMLInputElement>('themed').checked).toBe(true);
+  });
+
+  it('returns nothing on OK when nothing was changed', async () => {
+    const result = editFib(fib, PRICES, false);
+    finish('ok');
+    expect(await result).toBeNull();
   });
 
   it('returns nothing on Cancel', async () => {

@@ -8,6 +8,7 @@ import {
   moveDrawing,
   offsetDrawing,
   setDrawingPrices,
+  typedPrices,
   type Drawing,
   type DrawingView,
   type FibStyle,
@@ -241,6 +242,10 @@ describe('drawing prices', () => {
     setDrawingPrices(ray, [7]);
     expect(ray).toMatchObject({ time: 1, price: 7 });
     expect(drawingPrices({ id: 'v', kind: 'vline', time: 1 })).toEqual([]);
+  });
+
+  it('takes only the prices that were retyped, so a rounded one shown in a field doesn’t move its point', () => {
+    expect(typedPrices(['45198.08', '46562.54', '1.00'], ['45198.08', '46,600.5', ' '])).toEqual([NaN, 46600.5, NaN]);
   });
 
   it('keeps a position’s target and stop on the right side of its entry', () => {

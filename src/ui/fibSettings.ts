@@ -1,4 +1,4 @@
-import { FIB_SIZES, FIB_SLOTS, FIB_THEME_COLOR, fibName, fibOf, type DrawingStyle, type FibLevel, type TwoPoint } from '../chart/drawings';
+import { FIB_SIZES, FIB_SLOTS, FIB_THEME_COLOR, fibName, fibOf, typedPrices, type DrawingStyle, type FibLevel, type TwoPoint } from '../chart/drawings';
 
 export interface FibEdit {
   prices: number[];
@@ -112,6 +112,33 @@ export function editFib(d: TwoPoint, prices: FibPrice[], logScale: boolean): Pro
   box('log').checked = fib.log;
   box('log').disabled = !logScale && !fib.log;
 
+  const read = (): FibEdit => {
+    const width = field('width').value;
+    const style: DrawingStyle = {
+      dash: field<HTMLSelectElement>('dash').value as DrawingStyle['dash'],
+      fib: {
+        levels: readLevels(rows),
+        trend: box('trend').checked,
+        left: box('left').checked,
+        right: box('right').checked,
+        fill: box('background').checked ? Number(box('fill').value) / 100 : 0,
+        oneColor: !box('one').checked ? undefined : box('themed').checked ? FIB_THEME_COLOR : box('oneColor').value,
+        reverse: box('reverse').checked,
+        prices: box('prices').checked,
+        text: box('levels').checked ? (field('text').value as 'value' | 'percent') : 'none',
+        align: field('align').value as 'left' | 'center' | 'right',
+        rise: field('rise').value as 'top' | 'middle' | 'bottom',
+        size: Number(field('size').value),
+        log: box('log').checked,
+      },
+    };
+    if (width !== 'default') {
+      style.width = Number(width);
+    }
+    return { prices: typedPrices(prices.map((p) => p.value), priceInputs.map((p) => p.input.value)), style };
+  };
+  const opened = JSON.stringify(read());
+
   form.querySelector('[data-cancel]')!.addEventListener('click', () => dialog.close());
   document.body.append(dialog);
   dialog.returnValue = '';
@@ -126,29 +153,8 @@ export function editFib(d: TwoPoint, prices: FibPrice[], logScale: boolean): Pro
           resolve(null);
           return;
         }
-        const width = field('width').value;
-        const style: DrawingStyle = {
-          dash: field<HTMLSelectElement>('dash').value as DrawingStyle['dash'],
-          fib: {
-            levels: readLevels(rows),
-            trend: box('trend').checked,
-            left: box('left').checked,
-            right: box('right').checked,
-            fill: box('background').checked ? Number(box('fill').value) / 100 : 0,
-            oneColor: !box('one').checked ? undefined : box('themed').checked ? FIB_THEME_COLOR : box('oneColor').value,
-            reverse: box('reverse').checked,
-            prices: box('prices').checked,
-            text: box('levels').checked ? (field('text').value as 'value' | 'percent') : 'none',
-            align: field('align').value as 'left' | 'center' | 'right',
-            rise: field('rise').value as 'top' | 'middle' | 'bottom',
-            size: Number(field('size').value),
-            log: box('log').checked,
-          },
-        };
-        if (width !== 'default') {
-          style.width = Number(width);
-        }
-        resolve({ prices: priceInputs.map((p) => (p.input.value.trim() === '' ? NaN : Number(p.input.value.replace(/[,\s]/g, '')))), style });
+        const edit = read();
+        resolve(JSON.stringify(edit) === opened ? null : edit);
       },
       { once: true },
     );

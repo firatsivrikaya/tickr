@@ -503,6 +503,9 @@ export function setDrawingPrices(d: Drawing, prices: readonly number[]) {
   }
 }
 
+export const typedPrices = (shown: readonly string[], typed: readonly string[]) =>
+  typed.map((text, i) => (text.trim() === '' || text === shown[i] ? NaN : Number(text.replace(/[,\s]/g, ''))));
+
 export function offsetDrawing(d: Drawing, shift: (t: number) => number, dp: number): Drawing {
   const copy = { ...structuredClone(d), id: newId(), locked: undefined, hidden: undefined };
   moveDrawing(copy, d, 'body', 0, 0, shift, dp);

@@ -1735,8 +1735,12 @@ export class Chart {
     if (!this.drawings.some((d) => wanted.has(d.id))) {
       return;
     }
+    const changed = this.drawings.map((d) => (wanted.has(d.id) ? change(structuredClone(d)) : d));
+    if (JSON.stringify(changed) === JSON.stringify(this.drawings)) {
+      return;
+    }
     this.record();
-    this.drawings = this.drawings.map((d) => (wanted.has(d.id) ? change(structuredClone(d)) : d));
+    this.drawings = changed;
     if (this.drawings.find((d) => d.id === this.selectedId)?.hidden) {
       this.selectedId = null;
     }
