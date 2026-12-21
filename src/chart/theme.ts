@@ -102,7 +102,7 @@ export function textOn(bg: string) {
   return rgb && luminance(rgb) > 0.5 ? '#131722' : '#fff';
 }
 
-const MIN_CONTRAST = 2.5;
+const MIN_CONTRAST = 1.8;
 const GREY_SPREAD = 24;
 const contrast = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 
