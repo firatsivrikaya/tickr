@@ -1,4 +1,5 @@
 import { deepBacktest, type DeepProgress, type DeepSource } from '../deepBacktest';
+import { FONT_SMALL } from '../chart/fonts';
 import { download } from '../export';
 import type { StrategyReport, StrategyTrade } from '../indicators/registry';
 import { DatePicker, isoDate } from './datePicker';
@@ -309,7 +310,7 @@ export class StrategyReportDialog {
     ctx.fill();
     ctx.globalAlpha = 1;
     ctx.fillStyle = muted;
-    ctx.font = '11px system-ui, sans-serif';
+    ctx.font = FONT_SMALL;
     ctx.textBaseline = 'bottom';
     ctx.fillText(`Drawdown${deepest < 0 ? ` · deepest ${deepest.toFixed(2)}%` : ''}`, 0, top - 3);
   }
@@ -391,7 +392,7 @@ export class StrategyReportDialog {
     const plot = DIST_H - label - 14;
     const most = Math.max(...bins.map((b) => b.count));
     const slot = width / bins.length;
-    ctx.font = '11px system-ui, sans-serif';
+    ctx.font = FONT_SMALL;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
     bins.forEach((b, i) => {

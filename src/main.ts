@@ -1627,13 +1627,13 @@ function lineFrom(pane: Pane, d: Drawing, target: AlertTarget): AlertLine {
 function applyFont() {
   const inter = settings.typeface === 'inter';
   document.documentElement.dataset.font = settings.typeface;
-  setFontFamily(inter ? `Inter, ${SYSTEM_FONTS}` : SYSTEM_FONTS);
+  setFontFamily(inter ? `'Inter Numeric', ${SYSTEM_FONTS}` : SYSTEM_FONTS);
   for (const p of grid.panes) {
     p.chart.refreshFonts();
   }
   // Canvases draw with whatever is loaded; once Inter arrives they're drawn again with it.
   if (inter) {
-    void document.fonts?.load('11px Inter').then(() => grid.panes.forEach((p) => p.chart.refreshFonts()), () => {});
+    void document.fonts?.load("11px 'Inter Numeric'").then(() => grid.panes.forEach((p) => p.chart.refreshFonts()), () => {});
   }
 }
 
