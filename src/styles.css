@@ -662,6 +662,20 @@ select option {
   border: 2px solid transparent;
 }
 
+.ctx-menu .ctx-row button.swatch.any {
+  background: conic-gradient(#ef4f5f, #f0b429, #26b67f, #3fb6c6, #4c8dff, #a78bfa, #ef4f5f);
+}
+
+.color-probe {
+  position: fixed;
+  width: 0;
+  height: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
 .ctx-menu .ctx-row button.active {
   background: var(--active);
   color: var(--text);

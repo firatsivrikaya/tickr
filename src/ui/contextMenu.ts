@@ -10,7 +10,7 @@ export interface MenuChoice {
 export type MenuItem =
   | { label: string; hint?: string; action: () => void; disabled?: boolean; danger?: boolean; checked?: boolean; icon?: string }
   | { heading: string }
-  | { caption: string; choices: MenuChoice[]; selected?: string; pick: (value: string) => void; closes?: boolean }
+  | { caption: string; choices: MenuChoice[]; selected?: string; pick: (value: string) => void; closes?: boolean; anyColor?: boolean }
   | { label: string; submenu: () => MenuItem[]; disabled?: boolean }
   | 'separator';
 
@@ -18,6 +18,24 @@ let menu: HTMLDivElement | null = null;
 let sub: { el: HTMLDivElement; from: HTMLButtonElement } | null = null;
 let restoreFocus: HTMLElement | null = null;
 let hoverTimer: ReturnType<typeof setTimeout> | undefined;
+let colorInput: HTMLInputElement | null = null;
+
+function pickColor(at: DOMRect, from: string, pick: (color: string) => void) {
+  if (!colorInput) {
+    colorInput = document.createElement('input');
+    colorInput.type = 'color';
+    colorInput.className = 'color-probe';
+    colorInput.tabIndex = -1;
+    colorInput.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(colorInput);
+  }
+  const input = colorInput;
+  input.style.left = `${at.left}px`;
+  input.style.top = `${at.bottom}px`;
+  input.value = from;
+  input.onchange = () => pick(input.value);
+  input.click();
+}
 
 function closeSub() {
   clearTimeout(hoverTimer);
@@ -234,6 +252,25 @@ function choiceRow(item: Extract<MenuItem, { choices: MenuChoice[] }>) {
         }
       }
       item.pick(choice.value);
+    });
+    row.appendChild(button);
+  }
+  if (item.anyColor) {
+    const own = !!item.selected && !item.choices.some((choice) => choice.value === item.selected);
+    const button = document.createElement('button');
+    button.setAttribute('role', 'menuitemradio');
+    button.title = 'Custom color…';
+    button.className = 'swatch any';
+    if (own) {
+      button.style.background = item.selected!;
+    }
+    button.classList.toggle('active', own);
+    button.setAttribute('aria-checked', String(own));
+    button.addEventListener('click', () => {
+      const at = button.getBoundingClientRect();
+      const from = /^#[0-9a-f]{6}$/i.test(item.selected ?? '') ? item.selected! : item.choices[0].value;
+      close();
+      pickColor(at, from, item.pick);
     });
     row.appendChild(button);
   }

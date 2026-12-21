@@ -1567,6 +1567,7 @@ function drawingMenu(pane: Pane, d: Drawing): MenuItem[] {
         caption: 'Color',
         choices: DRAWING_COLORS.map((color) => ({ value: color, color })),
         selected: style.color,
+        anyColor: true,
         pick: (color) => restyle(pane, d.id, { color }),
       });
     }
