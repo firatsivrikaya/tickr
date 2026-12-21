@@ -36,6 +36,7 @@ import {
   type TwoPoint,
 } from './drawings';
 import { arrowHead, extend, hitShape, label, renderShape, shapeHandles } from './shapes';
+import { legible } from './theme';
 
 
 const DASHES: Record<DashStyle, number[]> = { solid: [], dashed: [7, 4], dotted: [1, 4] };
@@ -556,7 +557,7 @@ function renderFibExt(v: DrawingView, d: ThreePoint) {
   FIB_EXTENSIONS.forEach((level, k) => {
     const price = fibExtPrice(d, level);
     const y = Math.round(v.y(price)) + 0.5;
-    const color = FIB_COLORS[k % FIB_COLORS.length];
+    const color = legible(FIB_COLORS[k % FIB_COLORS.length], v.theme);
     ctx.strokeStyle = color;
     ctx.beginPath();
     ctx.moveTo(left, y);
@@ -972,7 +973,7 @@ function renderFib(v: DrawingView, d: TwoPoint) {
   const left = fib.left ? 0 : Math.min(x1, x2);
   const right = fib.right ? v.width : Math.max(x1, x2);
   const outside = fib.rise === 'middle';
-  const one = fib.oneColor === FIB_THEME_COLOR ? v.theme.text : fib.oneColor;
+  const one = fib.oneColor === FIB_THEME_COLOR ? v.theme.text : fib.oneColor && legible(fib.oneColor, v.theme);
   const anchor: [number, CanvasTextAlign] =
     fib.align === 'center'
       ? [(left + right) / 2, 'center']
@@ -987,7 +988,7 @@ function renderFib(v: DrawingView, d: TwoPoint) {
     for (let k = 1; k < fib.shown.length; k++) {
       const a = v.y(fibPrice(d, fib.shown[k - 1].value));
       const b = v.y(fibPrice(d, fib.shown[k].value));
-      ctx.fillStyle = withAlpha(one ?? fib.shown[k].color, fib.fill);
+      ctx.fillStyle = withAlpha(one ?? legible(fib.shown[k].color, v.theme), fib.fill);
       ctx.fillRect(left, Math.min(a, b), right - left, Math.abs(b - a));
     }
   }
@@ -997,7 +998,7 @@ function renderFib(v: DrawingView, d: TwoPoint) {
   for (const level of fib.shown) {
     const price = fibPrice(d, level.value);
     const y = Math.round(v.y(price)) + 0.5;
-    const color = one ?? level.color;
+    const color = one ?? legible(level.color, v.theme);
     ctx.strokeStyle = color;
     ctx.beginPath();
     ctx.moveTo(left, y);

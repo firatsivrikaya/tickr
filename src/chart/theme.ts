@@ -85,14 +85,62 @@ export const lightTheme: Theme = {
   overnight: '#8e4fd6',
 };
 
+type Rgb = [number, number, number];
+
+function channels(color: string): Rgb | null {
+  const m = /^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(color);
+  return m ? [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)] : null;
+}
+
+function luminance(rgb: Rgb) {
+  const [r, g, b] = rgb.map((c) => (c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
 export function textOn(bg: string) {
-  const m = /^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(bg);
-  if (!m) {
-    return '#fff';
+  const rgb = channels(bg);
+  return rgb && luminance(rgb) > 0.5 ? '#131722' : '#fff';
+}
+
+const MIN_CONTRAST = 3;
+const GREY_SPREAD = 24;
+const contrast = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+
+function readable(color: string, theme: Theme) {
+  const rgb = channels(color);
+  const back = channels(theme.background);
+  if (!rgb || !back) {
+    return color;
   }
-  const lin = (hex: string) => {
-    const c = parseInt(hex, 16) / 255;
-    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * lin(m[1]) + 0.7152 * lin(m[2]) + 0.0722 * lin(m[3]) > 0.5 ? '#131722' : '#fff';
+  const behind = luminance(back);
+  if (contrast(luminance(rgb), behind) >= MIN_CONTRAST) {
+    return color;
+  }
+  if (Math.max(...rgb) - Math.min(...rgb) < GREY_SPREAD) {
+    return theme.text;
+  }
+  const toward = behind > 0.5 ? 0 : 255;
+  for (let t = 0.05; t < 1; t += 0.05) {
+    const mixed = rgb.map((c) => Math.round(c + (toward - c) * t)) as Rgb;
+    if (contrast(luminance(mixed), behind) >= MIN_CONTRAST) {
+      return `#${mixed.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+    }
+  }
+  return theme.text;
+}
+
+const readables = new WeakMap<Theme, Map<string, string>>();
+
+export function legible(color: string, theme: Theme) {
+  let known = readables.get(theme);
+  if (!known) {
+    known = new Map();
+    readables.set(theme, known);
+  }
+  let seen = known.get(color);
+  if (seen === undefined) {
+    seen = readable(color, theme);
+    known.set(color, seen);
+  }
+  return seen;
 }

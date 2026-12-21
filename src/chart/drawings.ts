@@ -1,5 +1,5 @@
 import type { VolumeProfile } from '../indicators/profile';
-import type { Theme } from './theme';
+import { legible, type Theme } from './theme';
 import { FONT_FAMILY } from './fonts';
 
 export type DashStyle = 'solid' | 'dashed' | 'dotted';
@@ -366,7 +366,7 @@ export function withAlpha(hex: string, alpha: number) {
 }
 
 export function colorOf(theme: Theme, d: Drawing) {
-  return d.style?.color ?? (d.kind === 'text' || d.kind === 'table' ? theme.text : theme.drawing);
+  return d.style?.color ? legible(d.style.color, theme) : d.kind === 'text' || d.kind === 'table' ? theme.text : theme.drawing;
 }
 
 export function textFont(d: Note) {

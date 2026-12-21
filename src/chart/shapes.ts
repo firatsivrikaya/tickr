@@ -1,4 +1,5 @@
 import { FONT_FAMILY } from './fonts';
+import { legible, type Theme } from './theme';
 import { distToSegment, FIB_COLORS, withAlpha, type DrawingView, type Shape, type ShapeKind } from './drawings';
 
 type Poly = number[];
@@ -896,23 +897,24 @@ export function renderShape(v: DrawingView, d: Shape, color: string) {
   }
   ctx.stroke();
   if (g.levels) {
-    renderLevels(ctx, g.levels);
+    renderLevels(ctx, g.levels, v.theme);
   }
   def.decorate?.(p);
 }
 
-function renderLevels(ctx: CanvasRenderingContext2D, levels: Level[]) {
+function renderLevels(ctx: CanvasRenderingContext2D, levels: Level[], theme: Theme) {
   ctx.save();
   ctx.lineWidth = 1;
   ctx.setLineDash([]);
   ctx.font = `11px ${FONT_FAMILY}`;
   for (const l of levels) {
-    ctx.strokeStyle = l.color;
+    const color = legible(l.color, theme);
+    ctx.strokeStyle = color;
     ctx.beginPath();
     trace(ctx, l.line);
     ctx.stroke();
     if (l.text && l.at) {
-      ctx.fillStyle = l.color;
+      ctx.fillStyle = color;
       ctx.textAlign = l.at[2];
       ctx.textBaseline = l.at[3];
       ctx.fillText(l.text, l.at[0], l.at[1]);
