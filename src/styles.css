@@ -2869,7 +2869,10 @@ body.resizing-sidebar {
   font-size: 12px;
 }
 
-.error .btn,
+.error .btn {
+  margin: 8px 4px 0;
+}
+
 .search-note .btn {
   margin-top: 8px;
 }

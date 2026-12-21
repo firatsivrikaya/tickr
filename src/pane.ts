@@ -870,7 +870,10 @@ export class Pane {
       this.showError(
         `${ticker} needs US stock data`,
         problem.message,
-        [{ label: 'Connect US stocks…', run: () => this.host.connectStocks() }],
+        [
+          { label: 'Connect US stocks…', run: () => this.host.connectStocks() },
+          { label: 'Show the S&P 500', run: () => this.setSymbol('INDEX:SPX') },
+        ],
         'setup',
       );
       return;
@@ -1205,9 +1208,9 @@ export class Pane {
     el.innerHTML = '<strong></strong><span></span>';
     el.querySelector('strong')!.textContent = title;
     el.querySelector('span')!.textContent = detail;
-    for (const action of actions) {
+    for (const [i, action] of actions.entries()) {
       const button = document.createElement('button');
-      button.className = 'btn primary';
+      button.className = i === 0 ? 'btn primary' : 'btn';
       button.textContent = action.label;
       button.addEventListener('click', action.run);
       el.append(button);
