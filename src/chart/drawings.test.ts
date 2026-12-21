@@ -3,11 +3,14 @@ import {
   drawingPrices,
   FIB_EXTENSIONS,
   fibExtPrice,
+  fibOf,
+  fibPrice,
   moveDrawing,
   offsetDrawing,
   setDrawingPrices,
   type Drawing,
   type DrawingView,
+  type FibStyle,
   type Shape,
   type TextNote,
   type ThreePoint,
@@ -244,5 +247,37 @@ describe('drawing prices', () => {
     const long: Drawing = { id: 'l', kind: 'long', start: 1, end: 2, entry: 100, stop: 90, target: 120 };
     setDrawingPrices(long, [100, 95, 90]);
     expect(long).toMatchObject({ entry: 100, target: 100, stop: 90 });
+  });
+});
+
+describe('fib retracement settings', () => {
+  const fib = (style?: FibStyle): TwoPoint => ({ id: 'f', kind: 'fib', t1: 0, p1: 200, t2: 1, p2: 100, style: style && { fib: style } });
+
+  it('shows the seven classic levels until told otherwise, with 24 slots to edit', () => {
+    expect(fibOf(fib()).shown.map((l) => l.value)).toEqual([0, 0.236, 0.382, 0.5, 0.618, 0.786, 1]);
+    expect(fibOf(fib()).levels).toHaveLength(24);
+    expect(fibPrice(fib(), 0.618)).toBeCloseTo(161.8);
+  });
+
+  it('shows the levels that are switched on, lowest first', () => {
+    const levels = [
+      { value: 1.618, color: '#112233', on: true },
+      { value: 0.5, color: '#445566', on: false },
+      { value: 0.886, color: '#778899', on: true },
+    ];
+    expect(fibOf(fib({ levels })).shown.map((l) => l.value)).toEqual([0.886, 1.618]);
+  });
+
+  it('measures from the other end when reversed, and by ratio on a log scale', () => {
+    expect(fibPrice(fib({ reverse: true }), 0.25)).toBeCloseTo(175);
+    expect(fibPrice(fib({ log: true }), 0.5)).toBeCloseTo(Math.sqrt(200 * 100));
+    expect(fibPrice({ ...fib({ log: true }), p2: 0 }, 0.5)).toBe(100);
+  });
+
+  it('falls back to the defaults for stored settings it can’t read', () => {
+    const broken = { levels: [{ value: 'x', color: 'red', on: true }, null], fill: 'a lot', size: 999, align: 'up', oneColor: 'blue' } as unknown as FibStyle;
+    const read = fibOf(fib(broken));
+    expect(read.shown).toEqual([]);
+    expect([read.fill, read.size, read.align, read.oneColor]).toEqual([0.08, 11, 'left', undefined]);
   });
 });

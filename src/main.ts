@@ -2091,6 +2091,19 @@ async function editDrawing(pane: Pane, id: string) {
     return;
   }
   const prices = drawingPrices(d);
+  if (d.kind === 'fib') {
+    const { editFib } = await import('./ui/fibSettings');
+    const shown = prices.map(({ label, price }) => ({ label, value: price.toFixed(pricePrecision(price)) }));
+    const edit = await editFib(d, shown, pane.chart.scaleMode === 'log');
+    if (edit) {
+      pane.chart.updateDrawing(id, (x) => {
+        setDrawingPrices(x, edit.prices);
+        return { ...x, style: { ...x.style, ...edit.style } };
+      });
+      rememberStyle(d.kind, edit.style);
+    }
+    return;
+  }
   const fields: PromptField[] = prices.map(({ label, price }) => ({ label, value: price.toFixed(pricePrecision(price)), inputMode: 'decimal' }));
   if (labelable(d.kind)) {
     fields.push(
@@ -2104,9 +2117,7 @@ async function editDrawing(pane: Pane, id: string) {
   const width = d.style?.width === undefined ? 'default' : String(d.style.width);
   const dash = d.style?.dash ?? 'solid';
   if (styleable(d.kind)) {
-    if (d.kind !== 'fib') {
-      fields.push({ label: 'Color', value: color, color: true });
-    }
+    fields.push({ label: 'Color', value: color, color: true });
     fields.push({ label: isNote(d) ? 'Size' : 'Width', value: width, options: d.style?.width === undefined ? ['default', ...WIDTHS] : WIDTHS });
     if (!isNote(d)) {
       fields.push({ label: 'Line', value: dash, options: DASHES });

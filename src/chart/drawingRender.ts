@@ -1,10 +1,12 @@
 import { FONT_FAMILY } from './fonts';
 import {
+  FIB_COLORS,
   FIB_EXTENSIONS,
-  FIB_LEVELS,
   colorOf,
   distToSegment,
   fibExtPrice,
+  fibName,
+  fibOf,
   fibPrice,
   inkOn,
   isNote,
@@ -22,6 +24,8 @@ import {
   type Drawing,
   type DrawingKind,
   type DrawingView,
+  type Fib,
+  type FibRise,
   type Handle,
   type Note,
   type Position,
@@ -30,7 +34,7 @@ import {
   type ThreePoint,
   type TwoPoint,
 } from './drawings';
-import { arrowHead, extend, FIB_COLORS, hitShape, label, renderShape, shapeHandles } from './shapes';
+import { arrowHead, extend, hitShape, label, renderShape, shapeHandles } from './shapes';
 
 
 const DASHES: Record<DashStyle, number[]> = { solid: [], dashed: [7, 4], dotted: [1, 4] };
@@ -297,9 +301,11 @@ export function hitDrawing(v: DrawingView, d: Drawing, x: number, y: number): Ha
     return inside ? 'body' : null;
   }
   if (d.kind === 'fib') {
-    const [left, right] = [Math.min(x1, x2), Math.max(x1, x2)];
-    const onLevel = x >= left && x <= right && FIB_LEVELS.some((l) => Math.abs(y - v.y(fibPrice(d, l))) < 5);
-    return onLevel || distToSegment(x, y, x1, y1, x2, y2) < 5 ? 'body' : null;
+    const fib = fibOf(d);
+    const left = fib.left ? 0 : Math.min(x1, x2);
+    const right = fib.right ? v.width : Math.max(x1, x2);
+    const onLevel = x >= left && x <= right && fib.shown.some((l) => Math.abs(y - v.y(fibPrice(d, l.value))) < 5);
+    return onLevel || (fib.trend && distToSegment(x, y, x1, y1, x2, y2) < 5) ? 'body' : null;
   }
   if (d.kind === 'channel') {
     const q = parallel(v, d);
@@ -947,33 +953,63 @@ export function renderBell(ctx: CanvasRenderingContext2D, x: number, y: number, 
   ctx.fill();
 }
 
+function fibLabel(v: DrawingView, fib: Fib, value: number, price: number) {
+  const level = fib.text === 'value' ? fibName(value) : fib.text === 'percent' ? `${fibName(value * 100)}%` : '';
+  if (!fib.prices) {
+    return level;
+  }
+  return level ? `${level} (${v.price(price)})` : v.price(price);
+}
+
+const FIB_BASELINE: Record<FibRise, CanvasTextBaseline> = { top: 'bottom', middle: 'middle', bottom: 'top' };
+const FIB_LIFT: Record<FibRise, number> = { top: -3, middle: 0, bottom: 3 };
+
 function renderFib(v: DrawingView, d: TwoPoint) {
   const { ctx } = v;
+  const fib = fibOf(d);
   const { x1, y1, x2, y2 } = corners(v, d);
-  const [left, right] = [Math.min(x1, x2), Math.max(x1, x2)];
-  FIB_LEVELS.forEach((level, k) => {
-    if (k === 0) {
-      return;
+  const left = fib.left ? 0 : Math.min(x1, x2);
+  const right = fib.right ? v.width : Math.max(x1, x2);
+  const outside = fib.rise === 'middle';
+  const anchor: [number, CanvasTextAlign] =
+    fib.align === 'center'
+      ? [(left + right) / 2, 'center']
+      : fib.align === 'left'
+        ? outside && !fib.left
+          ? [left - 6, 'right']
+          : [left + 4, 'left']
+        : outside && !fib.right
+          ? [right + 6, 'left']
+          : [right - 4, 'right'];
+  if (fib.fill > 0) {
+    for (let k = 1; k < fib.shown.length; k++) {
+      const a = v.y(fibPrice(d, fib.shown[k - 1].value));
+      const b = v.y(fibPrice(d, fib.shown[k].value));
+      ctx.fillStyle = withAlpha(fib.oneColor ?? fib.shown[k].color, fib.fill);
+      ctx.fillRect(left, Math.min(a, b), right - left, Math.abs(b - a));
     }
-    const a = v.y(fibPrice(d, FIB_LEVELS[k - 1]));
-    const b = v.y(fibPrice(d, level));
-    ctx.fillStyle = withAlpha(FIB_COLORS[k], 0.08);
-    ctx.fillRect(left, Math.min(a, b), right - left, Math.abs(b - a));
-  });
-  ctx.font = `11px ${FONT_FAMILY}`;
-  ctx.textAlign = 'right';
-  ctx.textBaseline = 'middle';
-  FIB_LEVELS.forEach((level, k) => {
-    const price = fibPrice(d, level);
+  }
+  ctx.font = `${fib.size}px ${FONT_FAMILY}`;
+  ctx.textAlign = anchor[1];
+  ctx.textBaseline = FIB_BASELINE[fib.rise];
+  for (const level of fib.shown) {
+    const price = fibPrice(d, level.value);
     const y = Math.round(v.y(price)) + 0.5;
-    ctx.strokeStyle = FIB_COLORS[k];
+    const color = fib.oneColor ?? level.color;
+    ctx.strokeStyle = color;
     ctx.beginPath();
     ctx.moveTo(left, y);
     ctx.lineTo(right, y);
     ctx.stroke();
-    ctx.fillStyle = FIB_COLORS[k];
-    ctx.fillText(`${level} (${v.price(price)})`, left - 6, y);
-  });
+    const text = fibLabel(v, fib, level.value, price);
+    if (text) {
+      ctx.fillStyle = color;
+      ctx.fillText(text, anchor[0], y + FIB_LIFT[fib.rise]);
+    }
+  }
+  if (!fib.trend) {
+    return;
+  }
   ctx.lineWidth = 1;
   ctx.setLineDash([4, 4]);
   ctx.strokeStyle = withAlpha(v.theme.drawing, 0.7);

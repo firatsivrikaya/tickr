@@ -1,5 +1,5 @@
 import { FONT_FAMILY } from './fonts';
-import { distToSegment, withAlpha, type DrawingView, type Shape, type ShapeKind } from './drawings';
+import { distToSegment, FIB_COLORS, withAlpha, type DrawingView, type Shape, type ShapeKind } from './drawings';
 
 type Poly = number[];
 
@@ -32,7 +32,6 @@ interface ShapeDef {
 
 const CURVE_STEPS = 48;
 
-export const FIB_COLORS = ['#8a93a3', '#e0524f', '#e5953a', '#3fae6a', '#2fa3a8', '#4a7fd8', '#8a93a3'];
 const levelColor = (k: number) => FIB_COLORS[k % FIB_COLORS.length];
 const FIB_RATIOS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
 const RADII = [0.236, 0.382, 0.5, 0.618, 0.786, 1];

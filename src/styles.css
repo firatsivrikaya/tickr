@@ -5066,6 +5066,105 @@ body.resizing-sidebar {
   cursor: pointer;
 }
 
+.fib-dialog {
+  width: min(440px, calc(100% - 32px));
+}
+
+.fib-body {
+  display: grid;
+  gap: 8px;
+  max-height: min(70vh, 640px);
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.fib-body .prompt-field + .prompt-field {
+  margin-top: 0;
+}
+
+.fib-line,
+.fib-pair {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.fib-pair {
+  flex: 0 0 60%;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.prompt .fib-pair select {
+  flex: 1;
+  min-width: 0;
+}
+
+.fib-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.prompt .fib-body input[type='checkbox'] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+}
+
+.prompt .fib-body input[type='range'] {
+  flex: 0 0 60%;
+  height: 20px;
+  padding: 0;
+  border: 0;
+}
+
+.fib-levels {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 14px;
+  padding: 8px 0;
+  border-block: 1px solid var(--border);
+}
+
+.fib-level {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.prompt .fib-level input[type='text'] {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+}
+
+.prompt .fib-body input[type='color'] {
+  flex: none;
+  width: 36px;
+  height: 28px;
+  margin-left: 0;
+  padding: 2px;
+  border: 1px solid var(--field-border);
+  border-radius: var(--r-s);
+  background: var(--bg);
+  cursor: pointer;
+}
+
+.fib-body .prompt-field > input[type='color'] {
+  margin-left: auto;
+}
+
+.fib-prices {
+  display: grid;
+  gap: 8px;
+}
+
 .prompt-actions {
   display: flex;
   justify-content: flex-end;

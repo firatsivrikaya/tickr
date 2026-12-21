@@ -1,5 +1,5 @@
 import type { Alert, AlertLine, AlertTerm } from './alerts';
-import { FIB_EXTENSIONS, FIB_LEVELS, fibExtPrice, fibPrice, isPosition, type Drawing } from './chart/drawings';
+import { FIB_EXTENSIONS, fibExtPrice, fibName, fibOf, fibPrice, isPosition, type Drawing } from './chart/drawings';
 
 export type LineShape = Pick<AlertLine, 't1' | 'p1' | 't2' | 'p2' | 'reach' | 'offset'>;
 
@@ -19,8 +19,6 @@ const TWO_POINT_LINES: Partial<Record<Drawing['kind'], string>> = {
   extended: 'extended line',
   arrow: 'arrow',
 };
-
-const fibName = (l: number) => String(Number(l.toFixed(3)));
 
 export function alertTargets(d: Drawing): AlertTarget[] {
   if (d.kind === 'hline') {
@@ -58,7 +56,7 @@ export function alertTargets(d: Drawing): AlertTarget[] {
   }
   const from = Math.min(d.t1, d.t2);
   if (d.kind === 'fib') {
-    return FIB_LEVELS.map((l) => ({ part: `fib:${fibName(l)}`, label: `fib ${fibName(l)}`, shape: level(from, fibPrice(d, l)) }));
+    return fibOf(d).shown.map((l) => ({ part: `fib:${fibName(l.value)}`, label: `fib ${fibName(l.value)}`, shape: level(from, fibPrice(d, l.value)) }));
   }
   if (d.kind === 'rect' || d.kind === 'pricerange') {
     const [lo, hi] = d.p1 < d.p2 ? [d.p1, d.p2] : [d.p2, d.p1];

@@ -29,6 +29,9 @@ describe('alerts on drawings', () => {
     const fib: Drawing = { id: 'f', kind: 'fib', t1: 0, p1: 200, t2: H, p2: 100 };
     expect(alertTargets(fib).map((t) => t.label)).toEqual(['fib 0', 'fib 0.236', 'fib 0.382', 'fib 0.5', 'fib 0.618', 'fib 0.786', 'fib 1']);
     expect(lineLevel(line(fib, 'fib:0.618'), 10 * H, CONTINUOUS)).toBeCloseTo(161.8);
+    const own: Drawing = { ...fib, style: { fib: { levels: [{ value: 0.886, color: '#112233', on: true }, { value: 0.5, color: '#112233', on: false }] } } };
+    expect(alertTargets(own).map((t) => t.label)).toEqual(['fib 0.886']);
+    expect(lineLevel(line(own, 'fib:0.886'), 10 * H, CONTINUOUS)).toBeCloseTo(188.6);
     const long: Drawing = { id: 'l', kind: 'long', start: 0, end: H, entry: 100, stop: 95, target: 110 };
     expect(alertTargets(long).map((t) => t.part)).toEqual(['target', 'stop', 'entry']);
     expect(lineLevel(line(long, 'stop'), 5 * H, CONTINUOUS)).toBe(95);

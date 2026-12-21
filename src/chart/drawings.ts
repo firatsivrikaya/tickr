@@ -4,10 +4,42 @@ import { FONT_FAMILY } from './fonts';
 
 export type DashStyle = 'solid' | 'dashed' | 'dotted';
 
+export interface FibLevel {
+  value: number;
+  color: string;
+  on: boolean;
+}
+
+export type FibText = 'value' | 'percent' | 'none';
+export type FibAlign = 'left' | 'center' | 'right';
+export type FibRise = 'top' | 'middle' | 'bottom';
+
+export interface FibStyle {
+  levels?: FibLevel[];
+  trend?: boolean;
+  left?: boolean;
+  right?: boolean;
+  fill?: number;
+  oneColor?: string;
+  reverse?: boolean;
+  prices?: boolean;
+  text?: FibText;
+  align?: FibAlign;
+  rise?: FibRise;
+  size?: number;
+  log?: boolean;
+}
+
+export interface Fib extends Required<Omit<FibStyle, 'oneColor'>> {
+  oneColor?: string;
+  shown: FibLevel[];
+}
+
 export interface DrawingStyle {
   color?: string;
   width?: number;
   dash?: DashStyle;
+  fib?: FibStyle;
 }
 
 interface Common {
@@ -156,6 +188,16 @@ export type Handle = 'body' | `p${number}`;
 
 export const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
 export const FIB_EXTENSIONS = [0, 0.618, 1, 1.618, 2.618, 3.618, 4.236];
+export const FIB_COLORS = ['#8a93a3', '#e0524f', '#e5953a', '#3fae6a', '#2fa3a8', '#4a7fd8', '#8a93a3'];
+export const FIB_SLOTS = 24;
+export const FIB_SIZES = [10, 11, 12, 14, 16, 20, 24];
+const FIB_SPARE = [1.272, 1.414, 1.618, 2, 2.272, 2.414, 2.618, 3, 3.272, 3.414, 3.618, 4, 4.236, 4.618, 4.764, -0.272, -0.618];
+const FIB_DEFAULT_LEVELS: FibLevel[] = [...FIB_LEVELS, ...FIB_SPARE].map((value, k) => ({
+  value,
+  color: FIB_COLORS[k % FIB_COLORS.length],
+  on: k < FIB_LEVELS.length,
+}));
+const HEX = /^#[0-9a-f]{6}$/i;
 
 export const DRAWING_COLORS = ['#4c8dff', '#26b67f', '#ef4f5f', '#f0b429', '#a78bfa', '#3fb6c6', '#e8833a', '#8a93a3'];
 
@@ -264,8 +306,54 @@ export function distToSegment(px: number, py: number, x1: number, y1: number, x2
 }
 
 export function fibPrice(d: TwoPoint, level: number) {
-  return d.p2 + (d.p1 - d.p2) * level;
+  const fib = d.style?.fib;
+  const [one, zero] = fib?.reverse ? [d.p2, d.p1] : [d.p1, d.p2];
+  return fib?.log && one > 0 && zero > 0 ? zero * (one / zero) ** level : zero + (one - zero) * level;
 }
+
+const oneOf = <T extends string>(value: unknown, allowed: readonly T[], fallback: T) => allowed.find((a) => a === value) ?? fallback;
+
+function readFib(style: FibStyle): Fib {
+  const stored = Array.isArray(style.levels)
+    ? style.levels.filter((l) => l && Number.isFinite(l.value) && HEX.test(l.color)).slice(0, FIB_SLOTS)
+    : FIB_DEFAULT_LEVELS;
+  const levels = stored.map((l) => ({ value: l.value, color: l.color, on: !!l.on }));
+  const fill = Number(style.fill ?? 0.08);
+  return {
+    levels,
+    shown: levels.filter((l) => l.on).sort((a, b) => a.value - b.value),
+    trend: style.trend !== false,
+    left: !!style.left,
+    right: !!style.right,
+    fill: Number.isFinite(fill) ? Math.max(0, Math.min(1, fill)) : 0.08,
+    oneColor: typeof style.oneColor === 'string' && HEX.test(style.oneColor) ? style.oneColor : undefined,
+    reverse: !!style.reverse,
+    prices: style.prices !== false,
+    text: oneOf(style.text, ['value', 'percent', 'none'], 'value'),
+    align: oneOf(style.align, ['left', 'center', 'right'], 'left'),
+    rise: oneOf(style.rise, ['top', 'middle', 'bottom'], 'middle'),
+    size: FIB_SIZES.find((s) => s === style.size) ?? 11,
+    log: !!style.log,
+  };
+}
+
+const PLAIN_FIB = readFib({});
+const fibs = new WeakMap<FibStyle, Fib>();
+
+export function fibOf(d: Drawing): Fib {
+  const style = d.style?.fib;
+  if (!style || typeof style !== 'object') {
+    return PLAIN_FIB;
+  }
+  let fib = fibs.get(style);
+  if (!fib) {
+    fib = readFib(style);
+    fibs.set(style, fib);
+  }
+  return fib;
+}
+
+export const fibName = (value: number) => String(Number(value.toFixed(3)));
 
 export function fibExtPrice(d: ThreePoint, level: number) {
   return d.p3 + (d.p2 - d.p1) * level;

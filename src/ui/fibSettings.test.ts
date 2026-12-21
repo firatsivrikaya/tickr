@@ -1,0 +1,71 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { TwoPoint } from '../chart/drawings';
+import { editFib } from './fibSettings';
+
+const fib: TwoPoint = { id: 'f', kind: 'fib', t1: 0, p1: 200, t2: 1, p2: 100 };
+const PRICES = [
+  { label: '#1 price', value: '200.00' },
+  { label: '#2 price', value: '100.00' },
+];
+
+const dialog = () => document.querySelector<HTMLDialogElement>('.fib-dialog')!;
+const named = <T extends HTMLElement>(name: string) => dialog().querySelector<T>(`[name="${name}"]`)!;
+const levels = () => [...dialog().querySelectorAll('.fib-level')].map((row) => [...row.querySelectorAll('input')]);
+
+function finish(value: string) {
+  dialog().returnValue = value;
+  dialog().dispatchEvent(new Event('close'));
+}
+
+describe('the fib retracement settings dialog', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '';
+    HTMLDialogElement.prototype.showModal = function () {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close = function () {
+      this.dispatchEvent(new Event('close'));
+    };
+  });
+
+  it('opens on the drawing’s current settings', () => {
+    void editFib(fib, PRICES, false);
+    expect(levels()).toHaveLength(24);
+    expect(levels().filter(([on]) => on.checked).map(([, value]) => value.value)).toEqual(['0', '0.236', '0.382', '0.5', '0.618', '0.786', '1']);
+    expect(named<HTMLInputElement>('trend').checked).toBe(true);
+    expect(named<HTMLInputElement>('log').disabled).toBe(true);
+    expect([...dialog().querySelectorAll<HTMLInputElement>('.fib-prices input')].map((i) => i.value)).toEqual(['200.00', '100.00']);
+  });
+
+  it('returns the edited levels and options on OK', async () => {
+    const result = editFib(fib, PRICES, true);
+    const [on, value, color] = levels()[7];
+    on.checked = true;
+    value.value = '0,886';
+    color.value = '#ff00aa';
+    levels()[1][0].checked = false;
+    levels()[23][1].value = 'not a number';
+    named<HTMLInputElement>('right').checked = true;
+    named<HTMLInputElement>('background').checked = false;
+    named<HTMLSelectElement>('text').value = 'percent';
+    named<HTMLSelectElement>('width').value = '2';
+    named<HTMLInputElement>('log').checked = true;
+    dialog().querySelectorAll<HTMLInputElement>('.fib-prices input')[1].value = '1,050.5';
+    finish('ok');
+    const edit = (await result)!;
+    expect(edit.prices).toEqual([200, 1050.5]);
+    expect(edit.style.width).toBe(2);
+    expect(edit.style.fib).toMatchObject({ right: true, left: false, fill: 0, text: 'percent', log: true, trend: true });
+    expect(edit.style.fib!.levels).toHaveLength(23);
+    expect(edit.style.fib!.levels![7]).toEqual({ value: 0.886, color: '#ff00aa', on: true });
+    expect(edit.style.fib!.levels![1].on).toBe(false);
+    expect(document.querySelector('.fib-dialog')).toBeNull();
+  });
+
+  it('returns nothing on Cancel', async () => {
+    const result = editFib(fib, PRICES, false);
+    dialog().querySelector<HTMLButtonElement>('[data-cancel]')!.click();
+    expect(await result).toBeNull();
+  });
+});
