@@ -11,20 +11,15 @@ import { takePendingRestore } from './pendingRestore';
 import { SettingsSync } from './settingsSync';
 import { BOXED, type ChartContextInfo, type ChartType, type TradeLine } from './chart/Chart';
 import {
-  colorOf,
   DRAWING_COLORS,
   drawingPrices,
   labelable,
-  LABEL_H,
-  LABEL_V,
   flipPosition,
   isNote,
   isPointer,
   isPosition,
   newId,
-  setDrawingPrices,
   styleable,
-  typedPrices,
   type DashStyle,
   type Drawing,
   type DrawingKind,
@@ -85,7 +80,7 @@ import { alertTargets, type AlertTarget } from './drawingAlerts';
 import type { Command } from './ui/commandPalette';
 import { timeframesFor } from './indicators/timeframe';
 import { toast, undoToast } from './ui/notify';
-import { promptDialog, promptFields, type PromptField } from './ui/prompt';
+import { promptDialog } from './ui/prompt';
 import { $, press } from './ui/dom';
 import { Sidebar } from './ui/sidebar';
 import { DrawingTools, groupOf, SHORTCUTS, toolInfo, TOOLS } from './ui/drawingTools';
@@ -300,7 +295,7 @@ const host: PaneHost = {
   onAlertBell: (drawingId) => alerts.editBell(drawingId),
   onAlertOpen: (id) => void alerts.edit(id),
   onAlertDelete: (id) => alerts.remove(id),
-  onDrawingEdit: (pane, id) => void editDrawing(pane, id),
+  onDrawingEdit: (pane, id) => editDrawing(pane, id),
   connectStocks: () => void connectStocks.use((d) => d.open()),
   searchSymbol: (query) => search.open(selectSymbol, query),
   closePane: (pane) => grid.close(pane),
@@ -1514,13 +1509,13 @@ function drawingMenu(pane: Pane, d: Drawing): MenuItem[] {
   }
   if (isPosition(d)) {
     items.push(
-      { label: 'Position size…', action: () => void sizePosition(pane, d.id) },
+      { label: 'Position size…', action: () => sizePosition(pane, d.id) },
       { label: `Flip to ${d.kind === 'long' ? 'short' : 'long'}`, action: () => chart.updateDrawing(d.id, (x) => (isPosition(x) ? flipPosition(x) : x)) },
       'separator',
     );
   }
   if ((drawingPrices(d).length || labelable(d.kind) || styleable(d.kind)) && !d.locked) {
-    items.push({ label: 'Settings…', action: () => void editDrawing(pane, d.id) });
+    items.push({ label: 'Settings…', action: () => editDrawing(pane, d.id) });
   }
   items.push(
     { label: 'Clone', action: () => chart.cloneDrawing(d.id) },
@@ -2024,103 +2019,10 @@ function syncAlertLines() {
   }
 }
 
-const WIDTHS = ['1', '2', '3', '4'];
-const DASHES: readonly DashStyle[] = ['solid', 'dashed', 'dotted'];
-
-async function editDrawing(pane: Pane, id: string) {
-  const d = pane.chart.getDrawing(id);
-  if (!d) {
-    return;
-  }
-  const prices = drawingPrices(d);
-  if (d.kind === 'fib') {
-    const { editFib } = await import('./ui/fibSettings');
-    const shown = prices.map(({ label, price }) => ({ label, value: price.toFixed(pricePrecision(price)) }));
-    const edit = await editFib(d, shown, pane.chart.scaleMode === 'log');
-    if (edit) {
-      pane.chart.updateDrawing(id, (x) => {
-        setDrawingPrices(x, edit.prices);
-        return { ...x, style: { ...x.style, ...edit.style } };
-      });
-      rememberStyle(d.kind, { ...edit.style, fib: { ...edit.style.fib, log: false } });
-    }
-    return;
-  }
-  const fields: PromptField[] = prices.map(({ label, price }) => ({ label, value: price.toFixed(pricePrecision(price)), inputMode: 'decimal' }));
-  if (labelable(d.kind)) {
-    fields.push(
-      { label: 'Text', value: d.label ?? '' },
-      { label: 'Horizontal', value: d.labelH ?? 'center', options: LABEL_H },
-      { label: 'Vertical', value: d.labelV ?? 'top', options: LABEL_V },
-    );
-  }
-  const styled = fields.length;
-  const color = colorOf(pane.chart.colors, d);
-  const width = d.style?.width === undefined ? 'default' : String(d.style.width);
-  const dash = d.style?.dash ?? 'solid';
-  if (styleable(d.kind)) {
-    fields.push({ label: 'Color', value: color, color: true });
-    fields.push({ label: isNote(d) ? 'Size' : 'Width', value: width, options: d.style?.width === undefined ? ['default', ...WIDTHS] : WIDTHS });
-    if (!isNote(d)) {
-      fields.push({ label: 'Line', value: dash, options: DASHES });
-    }
-  }
-  if (fields.length === 0) {
-    return;
-  }
-  const values = await promptFields(promptEl, 'Settings', fields);
-  if (values) {
-    const typed = typedPrices(fields.slice(0, prices.length).map((f) => f.value), values.slice(0, prices.length));
-    const chosen = new Map(fields.slice(styled).map((f, i) => [f.label, values[styled + i]]));
-    const patch: DrawingStyle = {};
-    const picked = chosen.get('Color');
-    if (picked && picked !== color) {
-      patch.color = picked;
-    }
-    const wide = chosen.get('Width') ?? chosen.get('Size');
-    if (wide && wide !== width) {
-      patch.width = Number(wide);
-    }
-    const line = DASHES.find((a) => a === chosen.get('Line'));
-    if (line && line !== dash) {
-      patch.dash = line;
-    }
-    const restyled = Object.keys(patch).length > 0;
-    pane.chart.updateDrawing(id, (x) => {
-      setDrawingPrices(x, typed);
-      if (labelable(x.kind)) {
-        const [text, h, vAlign] = values.slice(prices.length);
-        x.label = text || undefined;
-        x.labelH = LABEL_H.find((a) => a === h && a !== 'center');
-        x.labelV = LABEL_V.find((a) => a === vAlign && a !== 'top');
-      }
-      return restyled ? { ...x, style: { ...x.style, ...patch } } : x;
-    });
-    if (restyled) {
-      rememberStyle(d.kind, patch);
-    }
-  }
-}
-
-async function sizePosition(pane: Pane, id: string) {
-  const d = pane.chart.getDrawing(id);
-  if (!d || !isPosition(d)) {
-    return;
-  }
-  const account = await promptDialog(promptEl, 'Account size (0 to clear)', d.account ? String(d.account) : '');
-  if (account === null) {
-    return;
-  }
-  const risk = await promptDialog(promptEl, 'Risk per trade (%)', String(d.risk ?? 1));
-  if (risk === null) {
-    return;
-  }
-  const number = (text: string | null) => {
-    const n = Number(text?.replace(/[,%\s]/g, ''));
-    return Number.isFinite(n) && n > 0 ? n : undefined;
-  };
-  pane.chart.updateDrawing(id, (x) => (isPosition(x) ? { ...x, account: number(account), risk: number(risk) } : x));
-}
+const drawingSettings = lazy(() => import('./ui/drawingSettings'), loadFailed);
+const drawingEditor = (pane: Pane) => ({ chart: pane.chart, dialog: promptEl, remember: rememberStyle });
+const editDrawing = (pane: Pane, id: string) => void drawingSettings.use((m) => m.editDrawing(drawingEditor(pane), id));
+const sizePosition = (pane: Pane, id: string) => void drawingSettings.use((m) => m.sizePosition(drawingEditor(pane), id));
 
 const sideTabs = $('.side-tabs');
 const markTabsOverflow = () => {
@@ -2562,5 +2464,5 @@ void import('./ui/tooltip').then((m) => m.installTooltips(), () => {});
 const idle = window.requestIdleCallback ?? ((fn: () => void) => setTimeout(fn, 1500));
 idle(() => {
   void symbolSearch.use(() => {});
-  idle(() => void Promise.all([import('./ui/indicatorDialog'), import('./ui/indicatorSettings')]).catch(() => {}));
+  idle(() => void Promise.all([import('./ui/indicatorDialog'), import('./ui/indicatorSettings'), import('./ui/drawingSettings')]).catch(() => {}));
 });

@@ -303,7 +303,7 @@ Enforced by measurement; a change that breaks one isn't done.
   calls), and reopening paints the last chart from `localStorage` at once.
 - **Startup JS:** about 145 KB gzipped; `npm run size` fails past 150 KB. The Pine engine, market heatmap, panels and
   drawing renderer are separate chunks. The drawing renderer loads when a chart gets its first drawing or a drawing tool
-  is picked. The TPO and footprint renderers load when a chart switches to that type, and the renderer for a script's
+  is picked. The renderers for TPO, footprint and the shapes that aren't candles or a line (`barRender.ts`: Kagi, point & figure, HLC area, high-low, columns) load when a chart switches to that type, and the renderer for a script's
   lines, boxes and labels when a script first draws one (`lazy` in `src/chart/lazy.ts`; the chart repaints once the
   chunk arrives). The Hyperliquid feed loads only on a deploy with no server.
 
@@ -354,7 +354,7 @@ Pan with candles costs about 0.7 ms of script time per step. TPO adds about 0.1â
 | `scriptRender.ts` | Lines, labels, boxes and tables drawn by Pine scripts |
 | `drawings.ts` | Drawing model (time/price points), kinds, styles, moving and copying |
 | `drawingRender.ts`, `shapes.ts` | Rendering and hit-testing of every drawing tool; `shapes.ts` is the point-list engine most tools share |
-| `priceBars.ts`, `renko.ts`, `tpo.ts`, `footprint.ts` | Chart types built from price movement or order flow: Renko, Kagi, point & figure, line break, range, TPO, footprint |
+| `priceBars.ts`, `barRender.ts`, `renko.ts`, `tpo.ts`, `footprint.ts` | Chart types built from price movement or order flow: Renko, Kagi, point & figure, line break, range, TPO, footprint |
 | `look.ts` | What Chart settings changes (`ChartLook`: colors per theme, lines and labels). `parseLook` checks it as it leaves storage, and `themed` lays it over a theme into the `ChartTheme` the engine draws with, taking text and lines from the other theme when the background has its tone |
 | `legend.ts`, `format.ts`, `theme.ts`, `fonts.ts`, `timeZone.ts` | Legend, number and time formatting, light and dark themes, axis time zones |
 | `layer.ts`, `optionsLayer.ts` | What a feature loaded on demand draws on the price pane (`ChartLayer`): prices to fit on the scale, room past the last bar, tags on the axis. Options' expected move and strikes are the one so far |

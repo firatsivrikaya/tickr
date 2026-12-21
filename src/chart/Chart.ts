@@ -130,10 +130,12 @@ function loadDrawingRender() {
 export const BUILT = new Set<ChartType>(['renko', 'linebreak', 'range', 'kagi', 'pnf']);
 export const BOXED = new Set<ChartType>(['renko', 'range', 'kagi', 'pnf']);
 const CLOSE_LINES = new Set<ChartType>(['line', 'linemarkers', 'stepline', 'area', 'baseline']);
+const SHAPED = new Set<ChartType>(['hlcarea', 'highlow', 'columns', 'kagi', 'pnf']);
 const CLOSE_ONLY = new Set<ChartType>([...CLOSE_LINES, 'columns']);
 
 const MAX_SPACING = 80;
 const tpoLib = lazy(() => import('./tpo'));
+const barLib = lazy(() => import('./barRender'));
 const footprintLib = lazy(() => import('./footprint'));
 const FOOTPRINT_MAX_SPACING = 240;
 const FOOTPRINT_SPACING = 90;
@@ -2497,32 +2499,38 @@ export class Chart {
 
   private drawPriceSeries(from: number, to: number) {
     const type = this.chartType;
-    const c = this.bars();
     if (CLOSE_LINES.has(type)) {
       this.drawCloseLine(from, to);
-    } else if (type === 'hlcarea') {
-      priceBars.drawHlcArea(this.ctx, this.theme, this.main, this.time, c, from, to);
-    } else if (type === 'highlow') {
-      const label = (p: number) => formatPrice(p, this.precision);
-      priceBars.drawHighLow(this.ctx, this.theme, this.main, this.time, c, from, to, studyRender.bodyWidth(this.time), label);
-    } else if (type === 'columns') {
-      priceBars.drawColumns(this.ctx, this.theme, this.main, this.time, c, from, to, studyRender.bodyWidth(this.time));
+    } else if (SHAPED.has(type) && !(type === 'pnf' && this.boxSize <= 0)) {
+      this.drawShaped(from, to);
     } else if (type === 'hollow') {
       this.drawHollow(from, to);
-    } else if (type === 'kagi') {
-      priceBars.drawKagi(this.ctx, this.theme, this.main, this.time, this.candles, this.kagiThick, this.kagiSwitch, from, to);
-    } else if (type === 'pnf') {
-      if (this.boxSize > 0) {
-        priceBars.drawPointFigure(this.ctx, this.theme, this.main, this.time, this.candles, this.boxSize, from, to);
-      } else {
-        this.drawCandles(from, to);
-      }
     } else if (type === 'footprint') {
       this.drawFootprint(from, to);
     } else if (type === 'tpo') {
       this.drawTpo(from, to);
     } else {
       this.drawCandles(from, to);
+    }
+  }
+
+  private drawShaped(from: number, to: number) {
+    const lib = this.lib(barLib);
+    if (!lib) {
+      return;
+    }
+    const { ctx, theme, main, time, chartType: type } = this;
+    if (type === 'kagi') {
+      lib.drawKagi(ctx, theme, main, time, this.candles, this.kagiThick, this.kagiSwitch, from, to);
+    } else if (type === 'pnf') {
+      lib.drawPointFigure(ctx, theme, main, time, this.candles, this.boxSize, from, to);
+    } else if (type === 'hlcarea') {
+      lib.drawHlcArea(ctx, theme, main, time, this.bars(), from, to);
+    } else if (type === 'highlow') {
+      const label = (p: number) => formatPrice(p, this.precision);
+      lib.drawHighLow(ctx, theme, main, time, this.bars(), from, to, studyRender.bodyWidth(time), label);
+    } else {
+      lib.drawColumns(ctx, theme, main, time, this.bars(), from, to, studyRender.bodyWidth(time));
     }
   }
 
