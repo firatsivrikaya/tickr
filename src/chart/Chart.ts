@@ -82,7 +82,8 @@ import { lazy, type Lazy } from './lazy';
 import { editText } from './textEditor';
 import * as studyRender from './studyRender';
 import { heikinAshi } from './transforms';
-import { darkTheme, textOn, type Theme } from './theme';
+import { textOn, type Theme } from './theme';
+import { defaultLook, themed, type CandleColors, type ChartLook, type ChartTheme, type ThemeName } from './look';
 import { drawLiquidations, type Liquidations } from './liquidations';
 import { drawBookHeat, type BookHeat } from './bookHeat';
 import type { ChartLayer } from './layer';
@@ -277,6 +278,7 @@ type DragState =
 
 type Region = { kind: 'plot'; scale: PriceScale } | { kind: 'priceAxis'; scale: PriceScale } | { kind: 'timeAxis' };
 
+const CROSSHAIR_DASH = { solid: [], dashed: [4, 4], dotted: [1, 3] };
 const COMPACT_LEGEND_WIDTH = 480;
 const DAY_MS = 86_400_000;
 const MINUTE_MS = 60_000;
@@ -344,7 +346,8 @@ export class Chart {
   private marketNote: string | null = null;
   private precision = 2;
   private chartType: ChartType = 'candles';
-  private theme: Theme = darkTheme;
+  private look = defaultLook();
+  private theme: ChartTheme = themed('dark', this.look);
   private showVolume = true;
 
   private readonly time = new TimeScale();
@@ -1189,9 +1192,23 @@ export class Chart {
     this.invalidate();
   }
 
-  setTheme(theme: Theme) {
-    this.theme = theme;
+  setLook(name: ThemeName, look: ChartLook) {
+    this.look = look;
+    this.theme = themed(name, look);
+    const { style } = this.container;
+    const own = { '--bg': this.theme.background, '--text': this.theme.text, '--muted': this.theme.textMuted, '--border': this.theme.border };
+    for (const [variable, color] of Object.entries(own)) {
+      if (look.colors[name].background) {
+        style.setProperty(variable, color);
+      } else {
+        style.removeProperty(variable);
+      }
+    }
     this.invalidate();
+  }
+
+  get colors(): Theme {
+    return this.theme;
   }
 
   setFocused(focused: boolean) {
@@ -1216,7 +1233,7 @@ export class Chart {
     }
     const { ctx } = this;
     ctx.strokeStyle = this.theme.crosshair;
-    ctx.setLineDash([4, 4]);
+    ctx.setLineDash(CROSSHAIR_DASH[this.look.crosshair]);
     ctx.beginPath();
     ctx.moveTo(x, 0);
     ctx.lineTo(x, this.plotH);
@@ -2175,14 +2192,16 @@ export class Chart {
     this.drawExtendedHours(from, to);
     const timeTicks = this.timeTicks(from, to);
     this.timeLabels = timeTicks;
-    ctx.strokeStyle = theme.grid;
     ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (const t of timeTicks) {
-      ctx.moveTo(crisp(t.x), 0);
-      ctx.lineTo(crisp(t.x), this.plotH);
+    if (this.look.vertGrid) {
+      ctx.strokeStyle = theme.vertGrid;
+      ctx.beginPath();
+      for (const t of timeTicks) {
+        ctx.moveTo(crisp(t.x), 0);
+        ctx.lineTo(crisp(t.x), this.plotH);
+      }
+      ctx.stroke();
     }
-    ctx.stroke();
 
     const mainTicks = this.mainTicks();
     this.horizontalGrid(this.main, mainTicks.ticks);
@@ -2330,8 +2349,11 @@ export class Chart {
   }
 
   private horizontalGrid(scale: PriceScale, ticks: number[]) {
+    if (!this.look.horzGrid) {
+      return;
+    }
     const { ctx } = this;
-    ctx.strokeStyle = this.theme.grid;
+    ctx.strokeStyle = this.theme.horzGrid;
     ctx.beginPath();
     for (const p of ticks) {
       const y = crisp(scale.y(p));
@@ -2703,14 +2725,19 @@ export class Chart {
     }
     const widest = Math.max(bodyW, Math.min(time.barSpacing - 1, bodyW * 2));
     const { px, one, centered } = this.pixelGrid();
-    const draw = (i: number) => {
+    const draw = (i: number, part?: keyof CandleColors) => {
       const k = c[i];
       const x = px(time.x(i));
       const yh = px(main.y(k.high));
       const yl = px(main.y(k.low));
       const yo = px(main.y(k.open));
       const yc = px(main.y(k.close));
-      ctx.fillRect(x, yh, one, Math.max(one, yl - yh));
+      if (!part || part === 'wick') {
+        ctx.fillRect(x, yh, one, Math.max(one, yl - yh));
+      }
+      if (part === 'wick') {
+        return;
+      }
       if (this.chartType === 'bars') {
         const t = px(tick);
         ctx.fillRect(x - t, yo, t, one);
@@ -2718,21 +2745,35 @@ export class Chart {
       } else {
         const share = meanVolume > 0 ? k.volume / meanVolume : 1;
         const w = centered(Math.max(1, Math.round(Math.min(widest, bodyW * Math.max(0.25, share)))));
-        if (w > one) {
-          ctx.fillRect(x - (w - one) / 2, Math.min(yo, yc), w, Math.max(one, Math.abs(yc - yo)));
+        const h = Math.max(one, Math.abs(yc - yo));
+        const rim = part === 'body' ? one : 0;
+        if (w > 2 * rim && h > 2 * rim && w > one) {
+          ctx.fillRect(x - (w - one) / 2 + rim, Math.min(yo, yc) + rim, w - 2 * rim, h - 2 * rim);
+        }
+      }
+    };
+    const pass = (up: boolean, color: string, part?: keyof CandleColors) => {
+      ctx.fillStyle = color;
+      for (let i = from; i <= to; i++) {
+        if (c[i].close >= c[i].open === up && !tint?.[i] && !(skip && c[i].time >= skip.from && skip.bars.has(c[i].time))) {
+          draw(i, part);
         }
       }
     };
     for (const up of [true, false]) {
-      ctx.fillStyle = up ? theme.up : theme.down;
-      for (let i = from; i <= to; i++) {
-        if (c[i].close >= c[i].open === up && !tint?.[i] && !(skip && c[i].time >= skip.from && skip.bars.has(c[i].time))) {
-          draw(i);
-        }
+      const { body, border, wick } = up ? theme.candleUp : theme.candleDown;
+      if (this.chartType === 'bars' || centered(bodyW) < 3 * one) {
+        pass(up, up ? theme.barUp : theme.barDown);
+      } else if (body === border && body === wick) {
+        pass(up, body);
+      } else {
+        pass(up, wick, 'wick');
+        pass(up, border, 'border');
+        pass(up, body, 'body');
       }
     }
     if (tint) {
-      this.byColor(tint, from, to, draw);
+      this.byColor(tint, from, to, (i) => draw(i));
     }
   }
 
@@ -2761,7 +2802,7 @@ export class Chart {
       }
     };
     for (const up of [true, false]) {
-      const color = up ? theme.up : theme.down;
+      const color = up ? theme.barUp : theme.barDown;
       ctx.fillStyle = color;
       ctx.strokeStyle = color;
       for (let i = from; i <= to; i++) {
@@ -2771,7 +2812,7 @@ export class Chart {
       }
     }
     if (tint) {
-      this.byColor(tint, from, to, draw);
+      this.byColor(tint, from, to, (i) => draw(i));
     }
   }
 
@@ -2966,13 +3007,15 @@ export class Chart {
       return;
     }
     const { ctx } = this;
-    const y = crisp(this.main.y(last.close));
-    ctx.strokeStyle = last.close >= last.open ? this.theme.up : this.theme.down;
     ctx.setLineDash([2, 3]);
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(this.plotW, y);
-    ctx.stroke();
+    if (this.look.priceLine) {
+      const y = crisp(this.main.y(last.close));
+      ctx.strokeStyle = last.close >= last.open ? this.theme.barUp : this.theme.barDown;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(this.plotW, y);
+      ctx.stroke();
+    }
     const ext = this.extendedPrice;
     if (ext) {
       const ey = crisp(this.main.y(ext.price));
@@ -3228,8 +3271,8 @@ export class Chart {
     this.countdownShown = left !== null;
     let pinned: AxisTag | null = null;
     if (last && visible(this.main.y(last.close))) {
-      const bg = last.close >= last.open ? theme.up : theme.down;
-      pinned = { text: this.mainLabel(last.close), y: this.main.y(last.close), bg, sub: left, side: this.symbolLabel || undefined };
+      const bg = last.close >= last.open ? theme.barUp : theme.barDown;
+      pinned = { text: this.mainLabel(last.close), y: this.main.y(last.close), bg, sub: left, side: (this.look.symbolLabel && this.symbolLabel) || undefined };
       tags.push(pinned);
     }
     const ext = this.extendedPrice;
@@ -3332,7 +3375,7 @@ export class Chart {
 
     if (this.pointer === 'cursor' || !this.pointing) {
       ctx.strokeStyle = theme.crosshair;
-      ctx.setLineDash([4, 4]);
+      ctx.setLineDash(CROSSHAIR_DASH[this.look.crosshair]);
       ctx.beginPath();
       ctx.moveTo(x, 0);
       ctx.lineTo(x, this.plotH);
@@ -3422,7 +3465,7 @@ export class Chart {
       return null;
     }
     const prev = this.bars()[idx - 1];
-    const color = c.close >= c.open ? theme.up : theme.down;
+    const color = c.close >= c.open ? theme.barUp : theme.barDown;
     const diff = c.close - (prev ? prev.close : c.open);
     const sign = diff >= 0 ? '+' : '';
     const price = (label: string, v: number) => ({ label, text: formatPrice(v, this.precision), color });
@@ -3492,7 +3535,7 @@ export class Chart {
     const idx = this.hoverIndex();
     const c = this.bars()[idx];
     const prev = this.bars()[idx - 1];
-    const color = c.close >= c.open ? theme.up : theme.down;
+    const color = c.close >= c.open ? theme.barUp : theme.barDown;
     const base = prev ? prev.close : c.open;
     const diff = c.close - base;
     const muted = (text: string) => ({ text, color: theme.textMuted });

@@ -2,6 +2,7 @@ import type { ChartType } from './chart/Chart';
 import type { ZonePreference } from './chart/timeZone';
 import type { CryptoSource } from './data/cryptoFeed';
 import type { ScaleMode } from './chart/scales';
+import { defaultLook, parseLook, type ChartLook } from './chart/look';
 import { newId, type Drawing, type DrawingKind, type DrawingStyle, type Tool } from './chart/drawings';
 import { parseSymbol, qualify } from './data/symbols';
 import { isInterval, type Interval } from './data/intervals';
@@ -59,6 +60,7 @@ export interface Settings {
   syncTime: boolean;
   volume: boolean;
   theme: 'dark' | 'light';
+  look: ChartLook;
   typeface: 'system' | 'inter';
   watchlists: WatchlistData[];
   activeWatchlist: string;
@@ -181,6 +183,7 @@ function defaults(): Settings {
     syncTime: false,
     volume: true,
     theme: matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark',
+    look: defaultLook(),
     typeface: 'inter',
     watchlists: [list],
     activeWatchlist: list.id,
@@ -247,6 +250,7 @@ export function loadSettings(): Settings {
   if (s.typeface !== 'system') {
     s.typeface = 'inter';
   }
+  s.look = parseLook(stored.look);
   delete (s as { font?: unknown }).font;
   if (!Number.isFinite(s.sidebarWidth)) {
     s.sidebarWidth = SIDEBAR_WIDTH;

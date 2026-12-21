@@ -4,7 +4,7 @@ import { withAlpha } from './drawings';
 import { FONT } from './fonts';
 import { Renko } from './renko';
 import type { PriceScale, TimeScale } from './scales';
-import type { Theme } from './theme';
+import type { ChartTheme } from './look';
 
 export { atrBox } from './renko';
 
@@ -257,7 +257,7 @@ export function kagiFrom(c: Candle[], thickness: boolean[], switches: number[], 
 
 export function drawKagi(
   ctx: CanvasRenderingContext2D,
-  theme: Theme,
+  theme: ChartTheme,
   main: PriceScale,
   time: TimeScale,
   c: Candle[],
@@ -267,7 +267,7 @@ export function drawKagi(
   to: number,
 ) {
   const segment = (thick: boolean, x1: number, y1: number, x2: number, y2: number) => {
-    ctx.strokeStyle = thick ? theme.up : theme.down;
+    ctx.strokeStyle = thick ? theme.barUp : theme.barDown;
     ctx.lineWidth = thick ? 3 : 1.25;
     ctx.beginPath();
     ctx.moveTo(x1, y1);
@@ -298,7 +298,7 @@ export function drawKagi(
 
 export function drawPointFigure(
   ctx: CanvasRenderingContext2D,
-  theme: Theme,
+  theme: ChartTheme,
   main: PriceScale,
   time: TimeScale,
   c: Candle[],
@@ -315,7 +315,7 @@ export function drawPointFigure(
     const k = c[i];
     const up = k.close > k.open;
     const x = time.x(i);
-    ctx.strokeStyle = ctx.fillStyle = up ? theme.up : theme.down;
+    ctx.strokeStyle = ctx.fillStyle = up ? theme.barUp : theme.barDown;
     const lo = Math.round(Math.min(k.open, k.close) / b);
     const hi = Math.round(Math.max(k.open, k.close) / b);
     const h = Math.abs(main.y((lo + 1) * b) - main.y(lo * b)) || boxH;
@@ -350,7 +350,7 @@ export function drawPointFigure(
 
 export function drawHlcArea(
   ctx: CanvasRenderingContext2D,
-  theme: Theme,
+  theme: ChartTheme,
   main: PriceScale,
   time: TimeScale,
   c: Candle[],
@@ -375,14 +375,14 @@ export function drawHlcArea(
     path.closePath();
     return path;
   };
-  ctx.fillStyle = withAlpha(theme.up, 0.28);
+  ctx.fillStyle = withAlpha(theme.barUp, 0.28);
   ctx.fill(band('high', 'close'));
-  ctx.fillStyle = withAlpha(theme.down, 0.28);
+  ctx.fillStyle = withAlpha(theme.barDown, 0.28);
   ctx.fill(band('close', 'low'));
   ctx.lineJoin = 'round';
   for (const [field, color, width] of [
-    ['high', theme.up, 1],
-    ['low', theme.down, 1],
+    ['high', theme.barUp, 1],
+    ['low', theme.barDown, 1],
     ['close', theme.textMuted, 2],
   ] as const) {
     ctx.strokeStyle = color;
@@ -394,7 +394,7 @@ export function drawHlcArea(
 
 export function drawHighLow(
   ctx: CanvasRenderingContext2D,
-  theme: Theme,
+  theme: ChartTheme,
   main: PriceScale,
   time: TimeScale,
   c: Candle[],
@@ -424,7 +424,7 @@ export function drawHighLow(
 
 export function drawColumns(
   ctx: CanvasRenderingContext2D,
-  theme: Theme,
+  theme: ChartTheme,
   main: PriceScale,
   time: TimeScale,
   c: Candle[],
@@ -434,7 +434,7 @@ export function drawColumns(
 ) {
   const bottom = main.top + main.height;
   for (const up of [true, false]) {
-    ctx.fillStyle = withAlpha(up ? theme.up : theme.down, 0.5);
+    ctx.fillStyle = withAlpha(up ? theme.barUp : theme.barDown, 0.5);
     for (let i = from; i <= to; i++) {
       if (c[i].close >= (c[i - 1]?.close ?? c[i].open) !== up) {
         continue;

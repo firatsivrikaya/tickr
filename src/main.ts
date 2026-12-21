@@ -33,11 +33,9 @@ import {
 } from './chart/drawings';
 import { formatDuration, formatPrice, pricePrecision } from './chart/format';
 import type { LegendAction } from './chart/legend';
-import { darkTheme, lightTheme } from './chart/theme';
 import { setFontFamily, SYSTEM_FONTS } from './chart/fonts';
-import type { ZonePreference } from './chart/timeZone';
 import { ChartData } from './data/chartData';
-import { failoverMode, type CryptoSource } from './data/cryptoFeed';
+import { failoverMode } from './data/cryptoFeed';
 import { createFeeds } from './data/feeds';
 import type { ScreenerMarket } from './data/screener';
 import { INDICES, indexEtf, indexInfo, indexSymbol } from './data/indices';
@@ -81,6 +79,7 @@ import {
 import { copyText, openOnPress, showContextMenu, type MenuItem } from './ui/contextMenu';
 import { PhoneTabs } from './ui/phoneTabs';
 import { lazy } from './ui/lazy';
+import type { ChartOptions } from './ui/chartSettings';
 import { PaperClient } from './paperClient';
 import { alertTargets, type AlertTarget } from './drawingAlerts';
 import type { Command } from './ui/commandPalette';
@@ -339,7 +338,7 @@ feed.onSourceChange(() => {
 });
 
 function applySharedOptions(pane: Pane) {
-  pane.chart.setTheme(settings.theme === 'dark' ? darkTheme : lightTheme);
+  pane.chart.setLook(settings.theme, settings.look);
   pane.chart.setMagnet(settings.magnet);
   pane.chart.setTouchOffset(settings.touchOffset);
   pane.setCountdown(settings.countdown);
@@ -350,45 +349,6 @@ function applySharedOptions(pane: Pane) {
   pane.chart.setDrawingsVisible(!settings.drawingsHidden);
   pane.chart.setVolumeVisible(settings.volume);
   pane.setTimeZone(settings.timeZone);
-}
-
-function cryptoSourceRow(): MenuItem {
-  return {
-    caption: 'Crypto data',
-    choices: [
-      { value: 'auto', label: 'Auto', title: 'Binance, with OKX standing in while it is down' },
-      { value: 'binance', label: 'Binance', title: 'Always Binance' },
-      { value: 'okx', label: 'OKX', title: 'Spot pairs from OKX; perpetuals stay on Binance' },
-    ],
-    selected: settings.cryptoSource,
-    closes: true,
-    pick: (source) => {
-      settings.cryptoSource = source as CryptoSource;
-      persist();
-      crypto.setMode(failoverMode(settings.cryptoSource));
-      renderStatus();
-    },
-  };
-}
-
-function timeZoneRow(pane: Pane): MenuItem {
-  return {
-    caption: 'Time',
-    choices: [
-      { value: 'exchange', label: `Exchange (${pane.exchangeZoneName})`, title: 'The market’s own clock' },
-      { value: 'local', label: 'Local', title: 'This computer’s time zone' },
-      { value: 'utc', label: 'UTC' },
-    ],
-    selected: settings.timeZone,
-    closes: true,
-    pick: (zone) => {
-      settings.timeZone = zone as ZonePreference;
-      persist();
-      for (const p of grid.panes) {
-        p.setTimeZone(settings.timeZone);
-      }
-    },
-  };
 }
 
 const grid = new PaneGrid({
@@ -528,7 +488,7 @@ function renderStatus() {
     ? 'Connected. Prices update when trading resumes.'
     : note
       ? settings.cryptoSource === 'okx'
-        ? `Prices come ${note}, as chosen under Crypto data in the chart menu.`
+        ? `Prices come ${note}, as chosen in Chart settings.`
         : `The usual source is unreachable, so prices come ${note}, until it answers again.`
       : 'Live data connection';
   el.querySelector('span')!.textContent = idle
@@ -1217,7 +1177,7 @@ openOnPress($('#more-btn'), (button) => {
     { label: 'Export and backup', submenu: exportItems },
     'separator',
     { label: 'Dark theme', checked: settings.theme === 'dark', action: () => $('#theme-btn').click() },
-    timeZoneRow(pane),
+    chartSettingsItem,
     ...installItems(),
   ]);
 });
@@ -1638,25 +1598,6 @@ function applyFont() {
   }
 }
 
-const fontItem = (): MenuItem => ({
-  label: 'Font',
-  submenu: () =>
-    (
-      [
-        ['system', 'System font'],
-        ['inter', 'Inter'],
-      ] as const
-    ).map(([font, label]) => ({
-      label,
-      checked: settings.typeface === font,
-      action: () => {
-        settings.typeface = font;
-        persist();
-        applyFont();
-      },
-    })),
-});
-
 function applyTheme() {
   const root = document.documentElement;
   root.classList.add('theme-switch');
@@ -1664,7 +1605,7 @@ function applyTheme() {
   void getComputedStyle(root).color;
   requestAnimationFrame(() => root.classList.remove('theme-switch'));
   for (const p of grid.panes) {
-    p.chart.setTheme(settings.theme === 'dark' ? darkTheme : lightTheme);
+    p.chart.setLook(settings.theme, settings.look);
   }
 }
 $('#theme-btn').addEventListener('click', () => {
@@ -2114,7 +2055,7 @@ async function editDrawing(pane: Pane, id: string) {
     );
   }
   const styled = fields.length;
-  const color = colorOf(settings.theme === 'dark' ? darkTheme : lightTheme, d);
+  const color = colorOf(pane.chart.colors, d);
   const width = d.style?.width === undefined ? 'default' : String(d.style.width);
   const dash = d.style?.dash ?? 'solid';
   if (styleable(d.kind)) {
@@ -2242,22 +2183,52 @@ document.addEventListener('visibilitychange', () => {
 const resetViewItem = (pane: Pane): MenuItem => ({ label: 'Reset chart view', hint: 'Alt+R', action: () => pane.chart.resetView() });
 const goToDateItem: MenuItem = { label: 'Go to date…', hint: 'Alt+G', action: () => void goToDate() };
 
-function settingItem(
-  label: string,
-  key: 'countdown' | 'orderBook' | 'liquidations' | 'events' | 'touchOffset' | 'holdingLine' | 'tradeMarks',
-  apply: (p: Pane, on: boolean) => void,
-): MenuItem {
-  return {
-    label,
-    checked: settings[key],
-    action: () => {
-      settings[key] = !settings[key];
-      persist();
-      for (const p of grid.panes) {
-        apply(p, settings[key]);
-      }
-    },
-  };
+const chartSettings = lazy(() => import('./ui/chartSettings'), loadFailed);
+
+const chartSettingsItem: MenuItem = { label: 'Chart settings…', action: openChartSettings };
+
+function openChartSettings() {
+  void chartSettings.use(async ({ CHART_OPTIONS, editChartSettings }) => {
+    const current = Object.fromEntries(CHART_OPTIONS.map((k) => [k, settings[k]])) as unknown as ChartOptions;
+    await editChartSettings(current, settings.theme, touchScreen.matches, applyChartOptions);
+    persist();
+  });
+}
+
+function applyChartOptions(next: ChartOptions) {
+  const was = { ...settings };
+  Object.assign(settings, next);
+  const changed = (key: keyof ChartOptions) => was[key] !== next[key];
+  if (changed('typeface')) {
+    applyFont();
+  }
+  if (changed('cryptoSource')) {
+    crypto.setMode(failoverMode(settings.cryptoSource));
+    renderStatus();
+  }
+  if (changed('holdingLine') || changed('tradeMarks')) {
+    syncTradeLines();
+  }
+  for (const p of grid.panes) {
+    if (changed('look')) {
+      p.chart.setLook(settings.theme, settings.look);
+    }
+    if (changed('countdown')) {
+      p.setCountdown(settings.countdown);
+    }
+    if (changed('events')) {
+      p.setEventsShown(settings.events);
+    }
+    if (changed('liquidations')) {
+      p.setLiquidationsShown(settings.liquidations);
+    }
+    if (changed('touchOffset')) {
+      p.chart.setTouchOffset(settings.touchOffset);
+    }
+    if (changed('timeZone')) {
+      p.setTimeZone(settings.timeZone);
+    }
+  }
 }
 
 function showChartMenu(pane: Pane, info: ChartContextInfo) {
@@ -2315,35 +2286,34 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
     }
     items.push({ label: `Copy price ${text}`, action: () => copyText(text.replace(/,/g, '')) }, 'separator');
   }
+  if (info.region === 'priceAxis') {
+    showContextMenu(info.clientX, info.clientY, [...items, chartSettingsItem]);
+    return;
+  }
   const general: MenuItem[] = [];
   general.push({ label: 'Indicators…', hint: '/', action: () => openIndicators() });
   general.push({ label: 'Seasonals…', action: () => openSeasonals(pane) });
-  general.push(timeZoneRow(pane));
   if (pane.extendedHoursApplies) {
     const on = pane.settings.showExtendedHours;
     general.push({ label: 'Extended hours', checked: on, action: () => pane.setExtendedHours(!on) });
   }
-  general.push(settingItem('Countdown to bar close', 'countdown', (p, on) => p.setCountdown(on)));
-  if (holdings.length) {
-    general.push(settingItem('Holding average', 'holdingLine', () => syncTradeLines()));
-    general.push(settingItem('Trade marks', 'tradeMarks', () => syncTradeLines()));
-  }
-  if (touchScreen.matches) {
-    general.push(settingItem('Draw above the finger', 'touchOffset', (p, on) => p.chart.setTouchOffset(on)));
-  }
   if (parseSymbol(pane.symbol).market === 'crypto') {
-    general.push(settingItem('Order book heatmap', 'orderBook', (p, on) => p.setOrderBookShown(on)));
-    general.push(cryptoSourceRow());
-  }
-  if (isPerpetual(parseSymbol(pane.symbol).ticker)) {
-    general.push(settingItem('Liquidations', 'liquidations', (p, on) => p.setLiquidationsShown(on)));
+    general.push({
+      label: 'Order book heatmap',
+      checked: settings.orderBook,
+      action: () => {
+        settings.orderBook = !settings.orderBook;
+        persist();
+        for (const p of grid.panes) {
+          p.setOrderBookShown(settings.orderBook);
+        }
+      },
+    });
   }
   if (parseSymbol(pane.symbol).market === 'us') {
     general.push({ label: 'Adjust for dividends', checked: pane.dividends, action: () => pane.toggleDividends() });
     general.push({ label: 'Options…', action: () => openOptions(pane) });
-    general.push(settingItem('Earnings, dividends and splits', 'events', (p, on) => p.setEventsShown(on)));
   }
-  general.push(fontItem());
   if (grid.panes.length > 1) {
     general.push({ label: 'Close chart', action: () => grid.close(pane) });
   }
@@ -2377,9 +2347,9 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
       action: () => removeIndicators(pane, pane.settings.indicators.map((i) => i.uid)),
     },
   );
-  general.push('separator', { label: `tickr ${__TICKR_VERSION__}`, hint: 'Copy', action: () => copyText(`tickr ${__TICKR_VERSION__}`) });
+  general.push('separator', chartSettingsItem, { label: `tickr ${__TICKR_VERSION__}`, hint: 'Copy', action: () => copyText(`tickr ${__TICKR_VERSION__}`) });
   if (handheld.matches) {
-    items.push({ label: 'Chart settings', submenu: () => general });
+    items.push(chartSettingsItem, { label: 'More', submenu: () => general.filter((i) => i !== chartSettingsItem) });
   } else {
     items.push(...general);
   }
@@ -2456,6 +2426,7 @@ function paletteCommands(query: string): Command[] {
     add('Chart', 'Options…', () => openOptions(pane));
   }
   add('Chart', pane.replaying ? 'Stop bar replay' : 'Bar replay', () => pane.toggleReplay());
+  add('Chart', 'Chart settings…', openChartSettings, undefined, 'candle colors background grid crosshair font time zone countdown');
   add('Chart', 'Reset chart view', () => pane.chart.resetView(), 'Alt+R');
   add('Chart', 'Go to date…', () => void goToDate(), 'Alt+G');
   add('Chart', settings.drawingsHidden ? 'Show all drawings' : 'Hide all drawings', () => setDrawingsVisible(settings.drawingsHidden));
