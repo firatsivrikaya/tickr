@@ -59,7 +59,7 @@ The left rail groups the tools; the small corner arrow on a button opens its gro
 - **Text and notes:** text note, callout, price note, pin, signpost, price label, comment, table, flag mark
 - **Content:** image, icon
 
-Drawings are stored in time and price, so they stay put through zooms, history loads and interval changes, and every chart of the same symbol shares them. Right-click one to restyle, clone, lock or delete it; the color row ends in a swatch that opens the browser's color picker for any color, and a tool remembers the last style you gave it. Or press `Ctrl+C` and then `Ctrl+V` (`Cmd` on a Mac) to paste copies of it, each a little further along, on any chart. A locked drawing can't be moved or removed, including by **Remove all drawings**, until it's unlocked. The magnet snaps to open, high, low and close. Ctrl+Z undoes.
+Drawings are stored in time and price, so they stay put through zooms, history loads and interval changes, and every chart of the same symbol shares them. Right-click one to restyle, clone, lock or delete it; the color row ends in a swatch that opens the browser's color picker for any color, and a tool remembers the last style you gave it. Double-click a drawing, or choose **Settings…** in that menu, to set its prices, label, color, width and line style in one dialog. Or press `Ctrl+C` and then `Ctrl+V` (`Cmd` on a Mac) to paste copies of it, each a little further along, on any chart. A locked drawing can't be moved or removed, including by **Remove all drawings**, until it's unlocked. The magnet snaps to open, high, low and close. Ctrl+Z undoes.
 
 ## Watchlists and screener
 

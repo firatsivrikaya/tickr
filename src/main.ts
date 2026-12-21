@@ -11,6 +11,7 @@ import { takePendingRestore } from './pendingRestore';
 import { SettingsSync } from './settingsSync';
 import { BOXED, type ChartContextInfo, type ChartType, type TradeLine } from './chart/Chart';
 import {
+  colorOf,
   DRAWING_COLORS,
   drawingPrices,
   labelable,
@@ -25,6 +26,7 @@ import {
   styleable,
   type DashStyle,
   type Drawing,
+  type DrawingKind,
   type DrawingStyle,
   type Tool,
 } from './chart/drawings';
@@ -1532,7 +1534,11 @@ function restyle(pane: Pane, id: string, patch: DrawingStyle) {
     return;
   }
   pane.chart.updateDrawing(id, (d) => ({ ...d, style: { ...d.style, ...patch } }));
-  settings.drawingStyles = { ...settings.drawingStyles, [current.kind]: { ...settings.drawingStyles[current.kind], ...patch } };
+  rememberStyle(current.kind, patch);
+}
+
+function rememberStyle(kind: DrawingKind, patch: DrawingStyle) {
+  settings.drawingStyles = { ...settings.drawingStyles, [kind]: { ...settings.drawingStyles[kind], ...patch } };
   persist();
   for (const p of grid.panes) {
     p.chart.setDrawingDefaults(settings.drawingStyles);
@@ -1552,8 +1558,8 @@ function drawingMenu(pane: Pane, d: Drawing): MenuItem[] {
       'separator',
     );
   }
-  if ((drawingPrices(d).length || labelable(d.kind)) && !d.locked) {
-    items.push({ label: labelable(d.kind) ? 'Settings…' : 'Coordinates…', action: () => void editDrawing(pane, d.id) });
+  if ((drawingPrices(d).length || labelable(d.kind) || styleable(d.kind)) && !d.locked) {
+    items.push({ label: 'Settings…', action: () => void editDrawing(pane, d.id) });
   }
   items.push(
     { label: 'Clone', action: () => chart.cloneDrawing(d.id) },
@@ -2076,6 +2082,9 @@ function syncAlertLines() {
   }
 }
 
+const WIDTHS = ['1', '2', '3', '4'];
+const DASHES: readonly DashStyle[] = ['solid', 'dashed', 'dotted'];
+
 async function editDrawing(pane: Pane, id: string) {
   const d = pane.chart.getDrawing(id);
   if (!d) {
@@ -2090,12 +2099,40 @@ async function editDrawing(pane: Pane, id: string) {
       { label: 'Vertical', value: d.labelV ?? 'top', options: LABEL_V },
     );
   }
+  const styled = fields.length;
+  const color = colorOf(settings.theme === 'dark' ? darkTheme : lightTheme, d);
+  const width = d.style?.width === undefined ? 'default' : String(d.style.width);
+  const dash = d.style?.dash ?? 'solid';
+  if (styleable(d.kind)) {
+    if (d.kind !== 'fib') {
+      fields.push({ label: 'Color', value: color, color: true });
+    }
+    fields.push({ label: isNote(d) ? 'Size' : 'Width', value: width, options: d.style?.width === undefined ? ['default', ...WIDTHS] : WIDTHS });
+    if (!isNote(d)) {
+      fields.push({ label: 'Line', value: dash, options: DASHES });
+    }
+  }
   if (fields.length === 0) {
     return;
   }
-  const values = await promptFields(promptEl, labelable(d.kind) ? 'Settings' : 'Coordinates', fields);
+  const values = await promptFields(promptEl, 'Settings', fields);
   if (values) {
     const typed = values.slice(0, prices.length).map((v) => (v === '' ? NaN : Number(v.replace(/[,\s]/g, ''))));
+    const chosen = new Map(fields.slice(styled).map((f, i) => [f.label, values[styled + i]]));
+    const patch: DrawingStyle = {};
+    const picked = chosen.get('Color');
+    if (picked && picked !== color) {
+      patch.color = picked;
+    }
+    const wide = chosen.get('Width') ?? chosen.get('Size');
+    if (wide && wide !== width) {
+      patch.width = Number(wide);
+    }
+    const line = DASHES.find((a) => a === chosen.get('Line'));
+    if (line && line !== dash) {
+      patch.dash = line;
+    }
+    const restyled = Object.keys(patch).length > 0;
     pane.chart.updateDrawing(id, (x) => {
       setDrawingPrices(x, typed);
       if (labelable(x.kind)) {
@@ -2104,8 +2141,11 @@ async function editDrawing(pane: Pane, id: string) {
         x.labelH = LABEL_H.find((a) => a === h && a !== 'center');
         x.labelV = LABEL_V.find((a) => a === vAlign && a !== 'top');
       }
-      return x;
+      return restyled ? { ...x, style: { ...x.style, ...patch } } : x;
     });
+    if (restyled) {
+      rememberStyle(d.kind, patch);
+    }
   }
 }
 

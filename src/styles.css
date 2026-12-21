@@ -5055,6 +5055,17 @@ body.resizing-sidebar {
   margin-left: auto;
 }
 
+.prompt-field input[type='color'] {
+  flex: none;
+  width: 44px;
+  height: 28px;
+  padding: 2px;
+  border: 1px solid var(--field-border);
+  border-radius: var(--r-s);
+  background: var(--bg);
+  cursor: pointer;
+}
+
 .prompt-actions {
   display: flex;
   justify-content: flex-end;

@@ -3,13 +3,16 @@ export interface PromptField {
   value: string;
   inputMode?: 'decimal';
   options?: readonly string[];
+  color?: boolean;
 }
 
 export function promptFields(dialog: HTMLDialogElement, title: string, fields: readonly PromptField[]): Promise<string[] | null> {
   dialog.querySelector('h3')!.textContent = title;
   const rows = fields.map((f) => {
     const input = f.options ? choice(f.options) : document.createElement('input');
-    if (input instanceof HTMLInputElement) {
+    if (input instanceof HTMLInputElement && f.color) {
+      input.type = 'color';
+    } else if (input instanceof HTMLInputElement) {
       Object.assign(input, { type: 'text', autocomplete: 'off', spellcheck: false });
       if (f.inputMode) {
         input.inputMode = f.inputMode;
