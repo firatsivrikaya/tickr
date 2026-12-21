@@ -7,12 +7,16 @@ import {
   LABEL_H,
   LABEL_V,
   labelable,
+  LINE_ENDS,
+  LINE_STATS,
+  lineEnds,
   setDrawingPrices,
   styleable,
   typedPrices,
   type DashStyle,
   type DrawingKind,
   type DrawingStyle,
+  type LineEnd,
 } from '../chart/drawings';
 import { pricePrecision } from '../chart/format';
 import { editFib } from './fibSettings';
@@ -64,6 +68,15 @@ export async function editDrawing({ chart, dialog, remember }: DrawingEditor, id
       fields.push({ label: 'Line', value: dash, options: DASHES });
     }
   }
+  const ends = lineEnds(d);
+  const stats = LINE_STATS.filter((s) => d.style?.stats?.includes(s)).join();
+  if (ends) {
+    fields.push(
+      { label: '#1 end', value: ends[0], options: LINE_ENDS },
+      { label: '#2 end', value: ends[1], options: LINE_ENDS },
+      { label: 'Stats', value: stats, checks: LINE_STATS },
+    );
+  }
   if (fields.length === 0) {
     return;
   }
@@ -83,6 +96,16 @@ export async function editDrawing({ chart, dialog, remember }: DrawingEditor, id
     const line = DASHES.find((a) => a === chosen.get('Line'));
     if (line && line !== dash) {
       patch.dash = line;
+    }
+    if (ends) {
+      const picked = [chosen.get('#1 end'), chosen.get('#2 end')] as [LineEnd, LineEnd];
+      if (picked.join() !== ends.join()) {
+        patch.ends = picked;
+      }
+      const shown = chosen.get('Stats')!;
+      if (shown !== stats) {
+        patch.stats = LINE_STATS.filter((s) => shown.split(',').includes(s));
+      }
     }
     const restyled = Object.keys(patch).length > 0;
     chart.updateDrawing(id, (x) => {

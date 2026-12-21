@@ -17,7 +17,7 @@ import {
   type ThreePoint,
   type TwoPoint,
 } from './drawings';
-import { channelOffsetAt, hitDrawing } from './drawingRender';
+import { channelOffsetAt, hitDrawing, renderDrawing } from './drawingRender';
 import { darkTheme } from './theme';
 
 const ctx = { font: '', measureText: (t: string) => ({ width: t.length * 7 }) } as unknown as CanvasRenderingContext2D;
@@ -43,6 +43,57 @@ const view: DrawingView = {
 };
 
 const channel: TwoPoint = { id: 'c', kind: 'channel', t1: 0, p1: 100, t2: 200, p2: 200, offset: 50 };
+
+describe('a line’s ends and stats', () => {
+  const line = (kind: 'trend' | 'ray' | 'extended' | 'arrow', style?: TwoPoint['style']): TwoPoint => ({ id: 'l', kind, t1: 300, p1: 100, t2: 500, p2: 200, style });
+  const reaches = (d: TwoPoint) => [hitDrawing(view, d, 200, 450), hitDrawing(view, d, 600, 250)].map((hit) => hit === 'body');
+
+  function drawn(d: TwoPoint) {
+    const texts: string[] = [];
+    let heads = 0;
+    const pen = new Proxy({ font: '' } as Record<string, unknown>, {
+      get: (t, k: string) =>
+        k in t ? t[k] : k === 'measureText' ? (s: string) => ({ width: s.length * 7 }) : k === 'fillText' ? (s: string) => texts.push(s) : k === 'closePath' ? () => heads++ : () => {},
+    });
+    renderDrawing({ ...view, ctx: pen as unknown as CanvasRenderingContext2D, span: () => '20 bars, 1d' }, d, 'normal');
+    return { texts, heads };
+  }
+
+  it('run on where they are extended, as the ray and the extended line always did', () => {
+    expect(['trend', 'ray', 'extended', 'arrow'].map((k) => reaches(line(k as 'trend')))).toEqual([[false, false], [false, true], [true, true], [false, false]]);
+    expect(reaches(line('trend', { ends: ['extend', 'plain'] }))).toEqual([true, false]);
+    expect(reaches(line('ray', { ends: ['plain', 'plain'] }))).toEqual([false, false]);
+  });
+
+  it('carry an arrow on either end or both', () => {
+    expect(drawn(line('trend')).heads).toBe(0);
+    expect(drawn(line('arrow')).heads).toBe(1);
+    expect(drawn(line('trend', { ends: ['arrow', 'arrow'] })).heads).toBe(2);
+  });
+
+  it('keep the stats off the line, whichever way it runs', () => {
+    const boxes: number[][] = [];
+    const pen = new Proxy({ font: '' } as Record<string, unknown>, {
+      get: (t, k: string) => (k in t ? t[k] : k === 'measureText' ? (s: string) => ({ width: s.length * 7 }) : k === 'roundRect' ? (...box: number[]) => boxes.push(box) : () => {}),
+    });
+    for (const [t1, p1, t2, p2] of [[300, 100, 500, 200], [300, 200, 500, 100], [500, 200, 300, 100], [500, 100, 300, 200]]) {
+      const d: TwoPoint = { id: 'l', kind: 'extended', t1, p1, t2, p2, style: { stats: ['percent', 'angle'] } };
+      renderDrawing({ ...view, ctx: pen as unknown as CanvasRenderingContext2D }, d, 'normal');
+      const [left, top, w, h] = boxes.pop()!;
+      const inside = Array.from({ length: 101 }, (_, i) => left + (w * i) / 100).filter((x) => {
+        const y = 500 - (p1 + ((x - t1) / (t2 - t1)) * (p2 - p1));
+        return y >= top && y <= top + h;
+      });
+      expect(inside).toEqual([]);
+    }
+  });
+
+  it('show only the stats picked', () => {
+    expect(drawn(line('trend')).texts).toEqual([]);
+    expect(drawn(line('trend', { stats: ['price', 'percent', 'bars', 'angle'] })).texts).toEqual(['+100.00 (+100.00%)', '20 bars, 1d', '26.6°']);
+    expect(drawn(line('trend', { stats: ['angle', 'percent'] })).texts).toEqual(['+100.00%', '26.6°']);
+  });
+});
 
 describe('parallel channel', () => {
   it('measures the offset from the base line at the cursor', () => {

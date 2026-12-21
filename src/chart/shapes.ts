@@ -1,6 +1,6 @@
 import { FONT_FAMILY } from './fonts';
 import { legible, type Theme } from './theme';
-import { distToSegment, FIB_COLORS, withAlpha, type DrawingView, type Shape, type ShapeKind } from './drawings';
+import { distToSegment, FIB_COLORS, LINE_STATS, withAlpha, type DrawingView, type LineStat, type Shape, type ShapeKind } from './drawings';
 
 type Poly = number[];
 
@@ -44,10 +44,10 @@ const ratio = (r: number) => (r >= 1 ? `${r}/1` : `1/${Math.round(1 / r)}`);
 const fibText = (l: number) => String(Number(l.toFixed(3)));
 const PHI = (1 + Math.sqrt(5)) / 2;
 
-export function extend(x1: number, y1: number, x2: number, y2: number, back: boolean) {
+export function extend(x1: number, y1: number, x2: number, y2: number, back: boolean, ahead = true) {
   const far = 1e5 / Math.max(1e-9, Math.hypot(x2 - x1, y2 - y1));
   const [dx, dy] = [(x2 - x1) * far, (y2 - y1) * far];
-  return back ? [x1 - dx, y1 - dy, x2 + dx, y2 + dy] : [x1, y1, x2 + dx, y2 + dy];
+  return [back ? x1 - dx : x1, back ? y1 - dy : y1, ahead ? x2 + dx : x2, ahead ? y2 + dy : y2];
 }
 
 export function label(v: DrawingView, text: string[], x: number, y: number, bg: string, align: 'left' | 'center') {
@@ -80,13 +80,31 @@ export function arrowHead(ctx: CanvasRenderingContext2D, x1: number, y1: number,
   ctx.fill();
 }
 
-const signed = (v: DrawingView, from: number, to: number) => {
-  const change = to - from;
-  const pct = from ? (change / from) * 100 : 0;
-  return `${change >= 0 ? '+' : ''}${v.price(change)} (${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%)`;
+const priceChange = (v: DrawingView, from: number, to: number) => `${to >= from ? '+' : ''}${v.price(to - from)}`;
+const percentChange = (from: number, to: number) => {
+  const pct = from ? ((to - from) / from) * 100 : 0;
+  return `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`;
 };
+const signed = (v: DrawingView, from: number, to: number) => `${priceChange(v, from, to)} (${percentChange(from, to)})`;
 
 const degrees = (x1: number, y1: number, x2: number, y2: number) => (Math.atan2(y1 - y2, x2 - x1) * 180) / Math.PI;
+
+// Clears the bell of an alert on the line, which sits 12 px right of the same point.
+const STATS_GAP = 24;
+
+export function lineStats(v: DrawingView, stats: readonly LineStat[], [t1, p1, t2, p2]: readonly number[], color: string) {
+  const on = new Set(stats);
+  const [x1, y1, x2, y2] = [v.x(t1), v.y(p1), v.x(t2), v.y(p2)];
+  const text = [
+    on.has('price') && on.has('percent') ? signed(v, p1, p2) : on.has('price') ? priceChange(v, p1, p2) : on.has('percent') ? percentChange(p1, p2) : '',
+    on.has('bars') ? v.span(t1, t2) : '',
+    on.has('angle') ? `${degrees(x1, y1, x2, y2).toFixed(1)}°` : '',
+  ].filter(Boolean);
+  if (text.length) {
+    const risesRight = (y2 - y1) * (x2 - x1) < 0;
+    label(v, text, x2 + STATS_GAP, risesRight ? y2 + 8 : y2 - text.length * 15 - 14, withAlpha(color, 0.85), 'left');
+  }
+}
 
 function polyline({ x, y }: Pts, from = 0, to = x.length - 1): Poly {
   const out: Poly = [];
@@ -181,11 +199,7 @@ function fatArrow(x1: number, y1: number, x2: number, y2: number, head: number):
 const SHAPES: Record<ShapeKind, ShapeDef> = {
   infoline: {
     geometry: (p) => ({ lines: [polyline(p)] }),
-    decorate: ({ v, d, x, y, color }) => {
-      const [t1, p1, t2, p2] = d.points;
-      const text = [signed(v, p1, p2), v.span(t1, t2), `${degrees(x[0], y[0], x[1], y[1]).toFixed(1)}°`];
-      label(v, text, x[1] + 8, y[1] - (y[1] < y[0] ? 54 : -8), withAlpha(color, 0.85), 'left');
-    },
+    decorate: ({ v, d, color }) => lineStats(v, LINE_STATS, d.points, color),
   },
   trendangle: {
     geometry: (p) => ({ lines: [polyline(p)] }),

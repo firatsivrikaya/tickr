@@ -1,5 +1,5 @@
 import type { Alert, AlertLine, AlertTerm } from './alerts';
-import { FIB_EXTENSIONS, fibExtPrice, fibName, fibOf, fibPrice, isPosition, type Drawing } from './chart/drawings';
+import { FIB_EXTENSIONS, fibExtPrice, fibName, fibOf, fibPrice, isPosition, lineEnds, type Drawing } from './chart/drawings';
 
 export type LineShape = Pick<AlertLine, 't1' | 'p1' | 't2' | 'p2' | 'reach' | 'offset'>;
 
@@ -69,8 +69,12 @@ export function alertTargets(d: Drawing): AlertTarget[] {
   if (!label || d.t1 === d.t2) {
     return [];
   }
-  const reach = d.kind === 'ray' ? 'ray' : d.kind === 'extended' ? 'extended' : 'segment';
-  return [{ label, shape: { t1: d.t1, p1: d.p1, t2: d.t2, p2: d.p2, reach } }];
+  const [back, ahead] = (lineEnds(d) ?? []).map((end) => end === 'extend');
+  const { t1, p1, t2, p2 } = d;
+  if (back && !ahead) {
+    return [{ label, shape: { t1: t2, p1: p2, t2: t1, p2: p1, reach: 'ray' } }];
+  }
+  return [{ label, shape: { t1, p1, t2, p2, reach: back ? 'extended' : ahead ? 'ray' : 'segment' } }];
 }
 
 export const targetOf = (d: Drawing, part: string | undefined) => alertTargets(d).find((t) => t.part === part);

@@ -17,6 +17,7 @@ import {
   isThreePoint,
   isTwoPoint,
   labelable,
+  lineEnds,
   positionStats,
   textFont,
   withAlpha,
@@ -35,7 +36,7 @@ import {
   type ThreePoint,
   type TwoPoint,
 } from './drawings';
-import { arrowHead, extend, hitShape, label, renderShape, shapeHandles } from './shapes';
+import { arrowHead, extend, hitShape, label, lineStats, renderShape, shapeHandles } from './shapes';
 import { legible } from './theme';
 
 
@@ -96,13 +97,8 @@ function parallel(v: DrawingView, d: TwoPoint) {
 
 function segment(v: DrawingView, d: TwoPoint) {
   const { x1, y1, x2, y2 } = corners(v, d);
-  if (d.kind === 'ray') {
-    return extend(x1, y1, x2, y2, false);
-  }
-  if (d.kind === 'extended') {
-    return extend(x1, y1, x2, y2, true);
-  }
-  return [x1, y1, x2, y2];
+  const ends = lineEnds(d);
+  return extend(x1, y1, x2, y2, ends?.[0] === 'extend', ends?.[1] === 'extend');
 }
 
 export function textBox(v: DrawingView, d: Note) {
@@ -438,8 +434,15 @@ export function renderDrawing(v: DrawingView, d: Drawing, state: 'normal' | 'hov
     ctx.moveTo(x1, y1);
     ctx.lineTo(x2, y2);
     ctx.stroke();
-    if (d.kind === 'arrow') {
+    const ends = lineEnds(d);
+    if (ends?.[0] === 'arrow') {
+      arrowHead(ctx, x2, y2, x1, y1, color, ctx.lineWidth);
+    }
+    if (ends?.[1] === 'arrow') {
       arrowHead(ctx, x1, y1, x2, y2, color, ctx.lineWidth);
+    }
+    if (d.style?.stats?.length) {
+      lineStats(v, d.style.stats, [d.t1, d.p1, d.t2, d.p2], color);
     }
   }
   ctx.setLineDash([]);

@@ -36,10 +36,19 @@ export interface Fib extends Required<Omit<FibStyle, 'oneColor'>> {
   shown: FibLevel[];
 }
 
+export const LINE_ENDS = ['plain', 'arrow', 'extend'] as const;
+export type LineEnd = (typeof LINE_ENDS)[number];
+export type LineEnds = [LineEnd, LineEnd];
+
+export const LINE_STATS = ['price', 'percent', 'bars', 'angle'] as const;
+export type LineStat = (typeof LINE_STATS)[number];
+
 export interface DrawingStyle {
   color?: string;
   width?: number;
   dash?: DashStyle;
+  ends?: LineEnds;
+  stats?: LineStat[];
   fib?: FibStyle;
 }
 
@@ -216,6 +225,14 @@ export const isNote = (d: Drawing): d is Note => d.kind === 'callout' || isTextK
 export const isBrush = (d: Drawing): d is Brush => d.kind === 'brush' || d.kind === 'highlighter';
 export const isShapeKind = (kind: string): kind is ShapeKind => Object.hasOwn(SHAPE_POINTS, kind);
 export const isShape = (d: Drawing): d is Shape => isShapeKind(d.kind);
+
+const KIND_ENDS: Partial<Record<DrawingKind, LineEnds>> = {
+  trend: ['plain', 'plain'],
+  ray: ['plain', 'extend'],
+  extended: ['extend', 'extend'],
+  arrow: ['plain', 'arrow'],
+};
+export const lineEnds = (d: Drawing): LineEnds | null => (KIND_ENDS[d.kind] ? (d.style?.ends ?? KIND_ENDS[d.kind]!) : null);
 
 const LINE_KINDS = new Set<string>(['hline', 'hray', 'vline', 'trend', 'ray', 'extended', 'arrow']);
 export const labelable = (kind: DrawingKind) => LINE_KINDS.has(kind);

@@ -5076,6 +5076,22 @@ body.resizing-sidebar {
   margin-left: auto;
 }
 
+.prompt-checks {
+  display: flex;
+  flex-wrap: wrap;
+  flex: 0 0 60%;
+  gap: 6px 12px;
+  margin-left: auto;
+}
+
+.prompt .prompt-checks input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+}
+
 .prompt-field input[type='color'] {
   flex: none;
   width: 44px;

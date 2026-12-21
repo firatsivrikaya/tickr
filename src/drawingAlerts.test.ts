@@ -15,6 +15,15 @@ describe('alerts on drawings', () => {
     expect(lineLevel(line(hray), 5 * H, CONTINUOUS)).toBeNaN();
   });
 
+  it('reaches as far as the line does, whichever end is extended', () => {
+    const trend = (ends?: ['plain' | 'arrow' | 'extend', 'plain' | 'arrow' | 'extend']): Drawing => ({ id: 't', kind: 'trend', t1: 10 * H, p1: 100, t2: 20 * H, p2: 200, style: { ends } });
+    const at = (d: Drawing) => [0, 15, 30].map((h) => lineLevel(line(d), h * H, CONTINUOUS));
+    expect(at(trend())).toEqual([NaN, 150, NaN]);
+    expect(at(trend(['plain', 'extend']))).toEqual([NaN, 150, 300]);
+    expect(at(trend(['extend', 'arrow']))).toEqual([0, 150, NaN]);
+    expect(at(trend(['extend', 'extend']))).toEqual([0, 150, 300]);
+  });
+
   it('turns a rectangle into a zone that runs on to the right', () => {
     const rect: Drawing = { id: 'r', kind: 'rect', t1: 10 * H, p1: 120, t2: 0, p2: 100 };
     const zone = line(rect);
