@@ -300,14 +300,13 @@ export class IndicatorDialog {
       g,
       matches.filter((d) => d.group === g),
     ]);
-    if (!q) {
-      sections.unshift(['Popular', POPULAR.map(indicatorById).filter((d) => d !== undefined && fits(d)) as IndicatorDef[]]);
-      const community = catalog.filter((d) => d.author);
-      if (community.length) {
-        sections.unshift(['Community scripts', community]);
-      }
-    }
-    const loading = !q && !this.opts.scripts.loaded() ? '<h4>Community scripts</h4><p class="ind-empty">Loading…</p>' : '';
+    const section = ([title, defs]: [string, IndicatorDef[]]) =>
+      defs.length ? `<h4>${title}</h4>${defs.map((d) => (d.author ? this.community(d) : this.item(d))).join('')}` : '';
+    const popular = POPULAR.map(indicatorById).filter((d) => d !== undefined && fits(d)) as IndicatorDef[];
+    const community = this.opts.scripts.loaded()
+      ? section(['Community scripts', catalog.filter((d) => d.author)])
+      : '<h4>Community scripts</h4><p class="ind-empty">Loading…</p>';
+    const featured = q ? '' : section(['Popular', popular]) + community;
     const scripts = this.opts.scripts.list().filter((s) => (!q || s.name.toLowerCase().includes(q)) && (!this.on || !!indicatorById(s.indicatorId)?.inputs.some((i) => i.source)));
     const mine =
       !q || scripts.length
@@ -325,15 +324,7 @@ export class IndicatorDialog {
         : '';
     this.catalogEl.innerHTML =
       matches.length || mine
-        ? loading +
-          mine +
-          sections
-            .map(
-              ([title, defs]) =>
-                `<h4>${title}</h4>` +
-                defs.map((d) => (d.author ? this.community(d) : this.item(d))).join(''),
-            )
-            .join('')
+        ? mine + featured + sections.map(section).join('')
         : '<p class="ind-empty">No matches</p>';
   }
 }
