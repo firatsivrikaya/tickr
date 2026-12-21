@@ -2100,7 +2100,7 @@ async function editDrawing(pane: Pane, id: string) {
         setDrawingPrices(x, edit.prices);
         return { ...x, style: { ...x.style, ...edit.style } };
       });
-      rememberStyle(d.kind, edit.style);
+      rememberStyle(d.kind, { ...edit.style, fib: { ...edit.style.fib, log: false } });
     }
     return;
   }
