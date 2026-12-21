@@ -25,7 +25,9 @@ describe('a drawing color on a theme', () => {
     for (const color of PRESETS) {
       expect(legible(color, darkTheme), color).toBe(color);
     }
-    expect(legible('#ef4f5f', lightTheme)).toBe('#ef4f5f');
+    for (const color of ['#4c8dff', '#26b67f', '#ef4f5f', '#a78bfa', '#e8833a', '#8a93a3']) {
+      expect(legible(color, lightTheme), color).toBe(color);
+    }
     expect(legible('rgba(1, 2, 3, 0.5)', lightTheme)).toBe('rgba(1, 2, 3, 0.5)');
   });
 
@@ -35,12 +37,13 @@ describe('a drawing color on a theme', () => {
     expect(legible('#ffffff', darkTheme)).toBe('#ffffff');
   });
 
-  it('darkens a pale color on the light theme until it reads, keeping its hue', () => {
+  it('darkens a pale color on the light theme until it reads, keeping it vivid', () => {
     for (const color of [...PRESETS, '#f0e442']) {
       const shown = legible(color, lightTheme);
-      expect(contrast(shown, lightTheme.background), color).toBeGreaterThanOrEqual(3);
+      expect(contrast(shown, lightTheme.background), color).toBeGreaterThanOrEqual(2.5);
     }
     const [r, g, b] = [1, 3, 5].map((i) => parseInt(legible('#f0b429', lightTheme).slice(i, i + 2), 16));
     expect(r > g && g > b).toBe(true);
+    expect(r - b).toBeGreaterThanOrEqual(0xf0 - 0x29);
   });
 });

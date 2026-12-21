@@ -102,7 +102,7 @@ export function textOn(bg: string) {
   return rgb && luminance(rgb) > 0.5 ? '#131722' : '#fff';
 }
 
-const MIN_CONTRAST = 3;
+const MIN_CONTRAST = 2.5;
 const GREY_SPREAD = 24;
 const contrast = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 
@@ -119,11 +119,11 @@ function readable(color: string, theme: Theme) {
   if (Math.max(...rgb) - Math.min(...rgb) < GREY_SPREAD) {
     return theme.text;
   }
-  const toward = behind > 0.5 ? 0 : 255;
-  for (let t = 0.05; t < 1; t += 0.05) {
-    const mixed = rgb.map((c) => Math.round(c + (toward - c) * t)) as Rgb;
-    if (contrast(luminance(mixed), behind) >= MIN_CONTRAST) {
-      return `#${mixed.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+  const step = behind > 0.5 ? -6 : 6;
+  for (let shift = step; Math.abs(shift) < 256; shift += step) {
+    const shifted = rgb.map((c) => Math.min(255, Math.max(0, c + shift))) as Rgb;
+    if (contrast(luminance(shifted), behind) >= MIN_CONTRAST) {
+      return `#${shifted.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
     }
   }
   return theme.text;
