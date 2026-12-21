@@ -2220,7 +2220,7 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
     }
     items.push({ label: `Copy price ${text}`, action: () => copyText(text.replace(/,/g, '')) }, 'separator');
   }
-  if (info.region === 'priceAxis') {
+  if (info.region === 'priceAxis' || drawing || alert) {
     showContextMenu(info.clientX, info.clientY, [...items, chartSettingsItem]);
     return;
   }
