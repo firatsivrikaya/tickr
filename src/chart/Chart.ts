@@ -3856,6 +3856,15 @@ export class Chart {
   private placeText(x: number, y: number, t: number, p: number) {
     const render = drawingRender;
     if (!render) {
+      const { tool } = this;
+      loadDrawingRender().then(
+        () => {
+          if (this.tool === tool) {
+            this.placeText(x, y, t, p);
+          }
+        },
+        () => {},
+      );
       return;
     }
     const note =
@@ -3890,9 +3899,6 @@ export class Chart {
   }
 
   private place(x: number, y: number, transient: boolean) {
-    if (!drawingRender) {
-      return;
-    }
     const { t, p } = this.snap(x, y);
     if (this.draft) {
       this.moveDraft(this.draft, x, y);
