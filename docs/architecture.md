@@ -301,9 +301,11 @@ Enforced by measurement; a change that breaks one isn't done.
 - **Loading many symbols:** one request, with upstream pages fetched in parallel. Measured: the portfolio chart's daily
   bars for 37 stocks went from 3.7 s (a request per stock, ~110 Alpaca calls) to ~0.4 s (one request, 5 parallel
   calls), and reopening paints the last chart from `localStorage` at once.
-- **Startup JS:** about 142 KB gzipped; `npm run size` fails past 150 KB. The Pine engine, market heatmap, panels and
+- **Startup JS:** about 145 KB gzipped; `npm run size` fails past 150 KB. The Pine engine, market heatmap, panels and
   drawing renderer are separate chunks. The drawing renderer loads when a chart gets its first drawing or a drawing tool
-  is picked.
+  is picked. The TPO and footprint renderers load when a chart switches to that type, and the renderer for a script's
+  lines, boxes and labels when a script first draws one (`lazy` in `src/chart/lazy.ts`; the chart repaints once the
+  chunk arrives). The Hyperliquid feed loads only on a deploy with no server.
 
 ## Known limitations and risks
 

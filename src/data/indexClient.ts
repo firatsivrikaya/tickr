@@ -1,9 +1,8 @@
 import type { IndexStatus, WireIndexCandle } from '../../shared/indices';
 import type { WireBar, WireQuote } from '../../shared/stocks';
-import { HyperliquidFeed, quoteTicker } from './hyperliquid';
 import { DeferredFeed } from './deferredFeed';
 import { serverStream, type ServerStream } from './serverStream';
-import { tickerOf } from './symbols';
+import { quoteTicker, tickerOf } from './symbols';
 import {
   FeedError,
   type Candle,
@@ -104,6 +103,6 @@ export function perpIndexFeed(base = '/api/index'): DataFeed {
     const status = await fetch(`${base}/status`)
       .then((r) => (r.ok ? (r.json() as Promise<IndexStatus>) : null))
       .catch(() => null);
-    return status?.live ? new ServerIndexFeed(base) : new HyperliquidFeed();
+    return status?.live ? new ServerIndexFeed(base) : new (await import('./hyperliquid')).HyperliquidFeed();
   });
 }

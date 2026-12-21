@@ -1,7 +1,7 @@
 import type { WireQuote } from '../../shared/stocks.ts';
 import { intervalMs, type Interval } from './intervals.ts';
 import { INDICES } from './indices.ts';
-import { tickerOf } from './symbols.ts';
+import { quoteTicker, tickerOf } from './symbols.ts';
 import { FeedError, type Candle, type CandleRequest, type ConnectionState, type DataFeed, type Ticker } from './types.ts';
 
 const INFO_URL = 'https://api.hyperliquid.xyz/info';
@@ -56,13 +56,6 @@ export function parseQuote(ticker: string, data: RawContext): WireQuote | null {
   const pc = Number(data.ctx?.prevDayPx);
   return p > 0 ? { s: ticker, p, pc: pc > 0 ? pc : p } : null;
 }
-
-export const quoteTicker = (symbol: string, q: WireQuote): Ticker => ({
-  symbol,
-  price: q.p,
-  change: q.p - q.pc,
-  changePct: q.pc ? ((q.p - q.pc) / q.pc) * 100 : 0,
-});
 
 export async function perpCandles(
   ticker: string,

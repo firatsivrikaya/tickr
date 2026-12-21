@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HyperliquidStream, perpCandles, quoteTicker } from './hyperliquid';
+import { HyperliquidStream, perpCandles } from './hyperliquid';
+import { quoteTicker } from './symbols';
 
 const raw = { t: 1792343460000, T: 1792343519999, s: 'xyz:XYZ100', i: '1m', o: '29027.0', c: '29022.0', h: '29027.5', l: '29021.0', v: '1.198', n: 22 };
 

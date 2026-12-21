@@ -14,7 +14,8 @@ import { gradient } from '../pine/values';
 import { inkOn, withAlpha } from './drawings';
 import { FONT } from './fonts';
 import type { PriceScale, TimeScale } from './scales';
-import { drawScriptDrawings, type ScriptView } from './scriptRender';
+import { lazy } from './lazy';
+import type { ScriptView } from './scriptRender';
 
 export type StudyView = ScriptView;
 export interface Study {
@@ -22,6 +23,7 @@ export interface Study {
   runner: StudyRunner | WorkerRunner;
 }
 
+export const scriptLib = lazy(() => import('./scriptRender'));
 const OVERBOUGHT = '#4CAF50';
 const OVERSOLD = '#F23645';
 
@@ -97,9 +99,10 @@ export function drawStudy(v: StudyView, active: Study, scale: PriceScale) {
   drawMarkers(v, active.runner.markers, scale, from, to);
   drawMarkers(v, active.runner.tipMarkers, scale, from, to);
   const drawings = active.runner.drawings;
-  if (drawings) {
+  const script = scriptLib.get();
+  if (drawings && script) {
     const shift = active.runner.drawingShift;
-    drawScriptDrawings(shift ? { ...v, shift } : v, drawings, scale);
+    script.drawScriptDrawings(shift ? { ...v, shift } : v, drawings, scale);
   }
 }
 

@@ -77,10 +77,10 @@ import type { BarBuilder } from './priceBars';
 type DrawingRender = typeof import('./drawingRender');
 import { AnchoredVwap } from './avwap';
 import { pickImage } from './pickImage';
-import * as tpo from './tpo';
+import type { Tpo } from './tpo';
+import { lazy, type Lazy } from './lazy';
 import { editText } from './textEditor';
 import * as studyRender from './studyRender';
-import * as footprintRender from './footprint';
 import { heikinAshi } from './transforms';
 import { darkTheme, textOn, type Theme } from './theme';
 import { drawLiquidations, type Liquidations } from './liquidations';
@@ -132,6 +132,8 @@ const CLOSE_LINES = new Set<ChartType>(['line', 'linemarkers', 'stepline', 'area
 const CLOSE_ONLY = new Set<ChartType>([...CLOSE_LINES, 'columns']);
 
 const MAX_SPACING = 80;
+const tpoLib = lazy(() => import('./tpo'));
+const footprintLib = lazy(() => import('./footprint'));
 const FOOTPRINT_MAX_SPACING = 240;
 const FOOTPRINT_SPACING = 90;
 const DEFAULT_SPACING = 6;
@@ -367,7 +369,7 @@ export class Chart {
   private comparisons: Comparison[] = [];
   private readonly profiles = new Map<string, { key: string; profile: VolumeProfile | null }>();
   private readonly sessionProfiles = new Map<string, VolumeProfile | null>();
-  private readonly tpoProfiles = new Map<string, tpo.Tpo | null>();
+  private readonly tpoProfiles = new Map<string, Tpo | null>();
   private readonly sessionCache: { candles: Candle[] | null; sessionOf: ((t: number) => number) | null; days: number[] } = {
     candles: null,
     sessionOf: null,
@@ -2583,16 +2585,28 @@ export class Chart {
   }
 
 
+  private lib<T>(source: Lazy<T>) {
+    const lib = source.get();
+    if (!lib) {
+      void source.load().then((loaded) => loaded && this.invalidate());
+    }
+    return lib;
+  }
+
   private footprintShown() {
     const fp = this.footprint;
-    return this.chartType === 'footprint' && !!fp && fp.step > 0 && this.time.barSpacing >= footprintRender.MIN_SPACING;
+    if (this.chartType !== 'footprint' || !fp || fp.step <= 0) {
+      return false;
+    }
+    const lib = this.lib(footprintLib);
+    return !!lib && this.time.barSpacing >= lib.MIN_SPACING;
   }
 
   private drawFootprint(from: number, to: number) {
     const fp = this.footprint;
     const wide = this.footprintShown();
     if (wide) {
-      footprintRender.drawFootprints(this.ctx, fp!, this.candles, from, to, this.time, this.main, this.theme);
+      footprintLib.get()!.drawFootprints(this.ctx, fp!, this.candles, from, to, this.time, this.main, this.theme);
     }
     this.drawCandles(from, to, wide ? fp : null);
     const note = this.footprintNote || (fp ? (wide ? this.footprintCoverage(fp, from) : 'Zoom in to see the volume at each price') : '');
@@ -2619,6 +2633,10 @@ export class Chart {
       ctx.fillText('TPO needs an intraday interval', 8, main.top + main.height - 6);
       return;
     }
+    const tpo = this.lib(tpoLib);
+    if (!tpo) {
+      return;
+    }
     const days = this.sessionDays();
     const block = Math.max(tpo.TPO_BLOCK_MS, interval);
     const step = tpo.tpoRowSize(c, to, 10 ** -this.precision);
@@ -2632,7 +2650,7 @@ export class Chart {
       while (end + 1 < c.length && days[end + 1] === days[start]) {
         end++;
       }
-      const p = this.tpoSession(start, end, step, block);
+      const p = this.tpoSession(tpo, start, end, step, block);
       if (p) {
         tpo.drawTpo(ctx, theme, main, p, step, time.x(start) - time.barSpacing / 2, cellW);
       }
@@ -2640,7 +2658,7 @@ export class Chart {
     }
   }
 
-  private tpoSession(start: number, end: number, step: number, block: number) {
+  private tpoSession(tpo: typeof import('./tpo'), start: number, end: number, step: number, block: number) {
     const c = this.candles;
     const last = c[end];
     const key = `tpo|${c[start].time}|${end - start}|${step}|${block}${end === c.length - 1 ? `|${last.high}|${last.low}` : ''}`;
@@ -2825,6 +2843,9 @@ export class Chart {
     } else if (def.profile) {
       this.drawProfile(active);
     } else {
+      if (active.runner.drawings) {
+        this.lib(studyRender.scriptLib);
+      }
       studyRender.drawStudy(this.studyView(), active, scale);
     }
   }

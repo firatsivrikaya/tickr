@@ -1,3 +1,6 @@
+import type { WireQuote } from '../../shared/stocks.ts';
+import type { Ticker } from './types.ts';
+
 export type Market = 'crypto' | 'us' | 'index' | 'spread';
 
 export interface SymbolInfo {
@@ -35,3 +38,10 @@ export const pairOf = (ticker: string) => (isPerpetual(ticker) ? ticker.slice(0,
 export const tickerOf = (id: string) => parseSymbol(id).ticker;
 
 export const qualify = (id: string) => (id.includes(':') ? id : symbolId(CRYPTO_EXCHANGE, id));
+
+export const quoteTicker = (symbol: string, q: WireQuote): Ticker => ({
+  symbol,
+  price: q.p,
+  change: q.p - q.pc,
+  changePct: q.pc ? ((q.p - q.pc) / q.pc) * 100 : 0,
+});
