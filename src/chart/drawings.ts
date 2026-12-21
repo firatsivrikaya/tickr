@@ -190,6 +190,7 @@ export const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
 export const FIB_EXTENSIONS = [0, 0.618, 1, 1.618, 2.618, 3.618, 4.236];
 export const FIB_COLORS = ['#8a93a3', '#e0524f', '#e5953a', '#3fae6a', '#2fa3a8', '#4a7fd8', '#8a93a3'];
 export const FIB_SLOTS = 24;
+export const FIB_THEME_COLOR = 'theme';
 export const FIB_SIZES = [10, 11, 12, 14, 16, 20, 24];
 const FIB_SPARE = [1.272, 1.414, 1.618, 2, 2.272, 2.414, 2.618, 3, 3.272, 3.414, 3.618, 4, 4.236, 4.618, 4.764, -0.272, -0.618];
 const FIB_DEFAULT_LEVELS: FibLevel[] = [...FIB_LEVELS, ...FIB_SPARE].map((value, k) => ({
@@ -326,7 +327,7 @@ function readFib(style: FibStyle): Fib {
     left: !!style.left,
     right: !!style.right,
     fill: Number.isFinite(fill) ? Math.max(0, Math.min(1, fill)) : 0.08,
-    oneColor: typeof style.oneColor === 'string' && HEX.test(style.oneColor) ? style.oneColor : undefined,
+    oneColor: typeof style.oneColor === 'string' && (style.oneColor === FIB_THEME_COLOR || HEX.test(style.oneColor)) ? style.oneColor : undefined,
     reverse: !!style.reverse,
     prices: style.prices !== false,
     text: oneOf(style.text, ['value', 'percent', 'none'], 'value'),

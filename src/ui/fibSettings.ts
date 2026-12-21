@@ -1,4 +1,4 @@
-import { FIB_SIZES, FIB_SLOTS, fibName, fibOf, type DrawingStyle, type FibLevel, type TwoPoint } from '../chart/drawings';
+import { FIB_SIZES, FIB_SLOTS, FIB_THEME_COLOR, fibName, fibOf, type DrawingStyle, type FibLevel, type TwoPoint } from '../chart/drawings';
 
 export interface FibEdit {
   prices: number[];
@@ -20,7 +20,7 @@ const BODY =
   `<select name="width" aria-label="Width">${option('default', 'Default')}${[1, 2, 3, 4].map((w) => option(String(w), String(w))).join('')}</select>` +
   `<select name="dash" aria-label="Line">${option('solid', 'Solid')}${option('dashed', 'Dashed')}${option('dotted', 'Dotted')}</select></span></div>` +
   `<div class="fib-levels"></div>` +
-  `<div class="prompt-field">${check('one', 'Use one color')}<input type="color" name="oneColor" aria-label="The one color" /></div>` +
+  `<div class="prompt-field">${check('one', 'Use one color')}${check('themed', 'Black or white, with the theme')}<input type="color" name="oneColor" aria-label="The one color" /></div>` +
   `<div class="prompt-field">${check('background', 'Background')}<input type="range" name="fill" min="1" max="100" aria-label="Background opacity" /></div>` +
   `<div class="fib-line">${check('reverse', 'Reverse')}${check('prices', 'Prices')}</div>` +
   `<div class="prompt-field">${check('levels', 'Levels')}<select name="text" aria-label="Level text">${option('value', 'Values')}${option('percent', 'Percents')}</select></div>` +
@@ -89,8 +89,17 @@ export function editFib(d: TwoPoint, prices: FibPrice[], logScale: boolean): Pro
   box('right').checked = fib.right;
   field('width').value = d.style?.width === undefined ? 'default' : String(d.style.width);
   field('dash').value = d.style?.dash ?? 'solid';
+  const themed = fib.oneColor === FIB_THEME_COLOR;
   box('one').checked = !!fib.oneColor;
-  box('oneColor').value = fib.oneColor ?? fib.levels[0]?.color ?? '#8a93a3';
+  box('themed').checked = themed;
+  box('oneColor').value = (themed ? undefined : fib.oneColor) ?? fib.levels[0]?.color ?? '#8a93a3';
+  const syncOne = () => {
+    box('themed').disabled = !box('one').checked;
+    box('oneColor').disabled = !box('one').checked || box('themed').checked;
+  };
+  box('one').addEventListener('change', syncOne);
+  box('themed').addEventListener('change', syncOne);
+  syncOne();
   box('background').checked = fib.fill > 0;
   box('fill').value = String(Math.round((fib.fill || 0.08) * 100));
   box('reverse').checked = fib.reverse;
@@ -126,7 +135,7 @@ export function editFib(d: TwoPoint, prices: FibPrice[], logScale: boolean): Pro
             left: box('left').checked,
             right: box('right').checked,
             fill: box('background').checked ? Number(box('fill').value) / 100 : 0,
-            oneColor: box('one').checked ? box('oneColor').value : undefined,
+            oneColor: !box('one').checked ? undefined : box('themed').checked ? FIB_THEME_COLOR : box('oneColor').value,
             reverse: box('reverse').checked,
             prices: box('prices').checked,
             text: box('levels').checked ? (field('text').value as 'value' | 'percent') : 'none',

@@ -5160,6 +5160,11 @@ body.resizing-sidebar {
   margin-left: auto;
 }
 
+.fib-body input:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 .fib-prices {
   display: grid;
   gap: 8px;

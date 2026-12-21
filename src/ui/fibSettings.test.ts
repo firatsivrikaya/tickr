@@ -63,6 +63,19 @@ describe('the fib retracement settings dialog', () => {
     expect(document.querySelector('.fib-dialog')).toBeNull();
   });
 
+  it('can make every line black or white with the theme', async () => {
+    const result = editFib(fib, PRICES, false);
+    expect(named<HTMLInputElement>('themed').disabled).toBe(true);
+    named<HTMLInputElement>('one').click();
+    named<HTMLInputElement>('themed').click();
+    expect(named<HTMLInputElement>('oneColor').disabled).toBe(true);
+    finish('ok');
+    const style = (await result)!.style;
+    expect(style.fib!.oneColor).toBe('theme');
+    void editFib({ ...fib, style }, PRICES, false);
+    expect(named<HTMLInputElement>('themed').checked).toBe(true);
+  });
+
   it('returns nothing on Cancel', async () => {
     const result = editFib(fib, PRICES, false);
     dialog().querySelector<HTMLButtonElement>('[data-cancel]')!.click();

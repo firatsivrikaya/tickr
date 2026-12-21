@@ -2,6 +2,7 @@ import { FONT_FAMILY } from './fonts';
 import {
   FIB_COLORS,
   FIB_EXTENSIONS,
+  FIB_THEME_COLOR,
   colorOf,
   distToSegment,
   fibExtPrice,
@@ -971,6 +972,7 @@ function renderFib(v: DrawingView, d: TwoPoint) {
   const left = fib.left ? 0 : Math.min(x1, x2);
   const right = fib.right ? v.width : Math.max(x1, x2);
   const outside = fib.rise === 'middle';
+  const one = fib.oneColor === FIB_THEME_COLOR ? v.theme.text : fib.oneColor;
   const anchor: [number, CanvasTextAlign] =
     fib.align === 'center'
       ? [(left + right) / 2, 'center']
@@ -985,7 +987,7 @@ function renderFib(v: DrawingView, d: TwoPoint) {
     for (let k = 1; k < fib.shown.length; k++) {
       const a = v.y(fibPrice(d, fib.shown[k - 1].value));
       const b = v.y(fibPrice(d, fib.shown[k].value));
-      ctx.fillStyle = withAlpha(fib.oneColor ?? fib.shown[k].color, fib.fill);
+      ctx.fillStyle = withAlpha(one ?? fib.shown[k].color, fib.fill);
       ctx.fillRect(left, Math.min(a, b), right - left, Math.abs(b - a));
     }
   }
@@ -995,7 +997,7 @@ function renderFib(v: DrawingView, d: TwoPoint) {
   for (const level of fib.shown) {
     const price = fibPrice(d, level.value);
     const y = Math.round(v.y(price)) + 0.5;
-    const color = fib.oneColor ?? level.color;
+    const color = one ?? level.color;
     ctx.strokeStyle = color;
     ctx.beginPath();
     ctx.moveTo(left, y);
