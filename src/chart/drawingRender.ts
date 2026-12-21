@@ -954,7 +954,7 @@ export function renderBell(ctx: CanvasRenderingContext2D, x: number, y: number, 
 }
 
 function fibLabel(v: DrawingView, fib: Fib, value: number, price: number) {
-  const level = fib.text === 'value' ? fibName(value) : fib.text === 'percent' ? `${fibName(value * 100)}%` : '';
+  const level = fib.text === 'value' ? fibName(value) : fib.text === 'percent' ? `${(value * 100).toFixed(2)}%` : '';
   if (!fib.prices) {
     return level;
   }
