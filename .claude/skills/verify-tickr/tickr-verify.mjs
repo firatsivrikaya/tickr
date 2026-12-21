@@ -9,7 +9,7 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
 import { parseArgs, parseEnv } from 'node:util';
 
-const FORBIDDEN_PORTS = new Set([8787, 8790]);
+const LIVE_PORT = 8787;
 const FIRST_PORT = 8800;
 const LAST_PORT = 8899;
 const READY_MS = 30_000;
@@ -75,8 +75,8 @@ const portFree = (port) =>
 
 async function choosePort(wanted) {
   if (wanted !== undefined) {
-    if (FORBIDDEN_PORTS.has(wanted)) {
-      die(`refusing port ${wanted}: it belongs to a server that is not ours`);
+    if (wanted === LIVE_PORT) {
+      die(`refusing port ${wanted}: it belongs to the live server`);
     }
     return (await portFree(wanted)) ? wanted : die(`port ${wanted} is in use`);
   }
@@ -395,7 +395,7 @@ export async function launch({ id, profile = 'desktop', gpu = false, seedTrades 
 
   const newPage = async () => {
     const context = await browser.newContext({ ...options, baseURL: run.url });
-    await context.route(/:(8787|8790)(\/|$)/, (route) => route.abort());
+    await context.route(new RegExp(`:${LIVE_PORT}(/|$)`), (route) => route.abort());
     if (seedTrades) {
       await context.addInitScript((trades) => {
         if (localStorage.getItem('tickr:portfolio:trades:v1') === null) {

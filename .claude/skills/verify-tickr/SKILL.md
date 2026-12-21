@@ -17,7 +17,7 @@ The server that serves the build is a copy. Editing the checkout changes nothing
 
 ## Refusals
 
-- Port 8787 is the operator's live server with real data. Port 8790 belongs to another process. The helper refuses both, and `launch()` aborts any browser request to them. Never drive, stop, restart or curl them, and never point a script at them by hand.
+- Port 8787 is the operator's live server with real data. The helper refuses it, and `launch()` aborts any browser request to it. Never drive, stop, restart or curl it, and never point a script at it by hand.
 - Never read or write the main checkout's `data/` folder. Every run has its own `TICKR_HOME`.
 - Never kill by name, including `pkill -f`. Only `stop` ends a server. It sends the signal to the recorded PID after checking that the PID's working directory is the run's own.
 - Never add Playwright to `package.json`. AGENTS.md rule 4 forbids it. It lives under `~/.cache/tickr-verify/pw`.
@@ -83,7 +83,7 @@ await driver.close();                      // writes console.log
 | --- | --- |
 | `profile` | `desktop` is `/usr/bin/chromium` at 1440×900. `phone` is WebKit as iPhone 15, 393×659, touch, no hover |
 | `seedTrades` | Trades placed in `localStorage` key `tickr:portfolio:trades:v1` before the first load. A browser new to the server uploads them |
-| `gpu` | `true` adds the GPU flags. Required for any timing, because software canvas gives false slow frames. Confirm the WebGL renderer names the RTX 3070, not SwiftShader |
+| `gpu` | `true` adds the GPU flags. Required for any timing, because software canvas gives false slow frames. Confirm the WebGL renderer names the machine's GPU, not SwiftShader |
 | `id` | Needed when several runs exist |
 
 `driver.problems` collects page errors and console errors. A journey asserts it is empty, since the product allows no console noise. It leaves out WebKit's `access control checks` errors within a second of a navigation, because WebKit raises one for each fetch a navigation cuts off.
