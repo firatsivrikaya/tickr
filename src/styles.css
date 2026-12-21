@@ -3264,7 +3264,6 @@ body.resizing-sidebar {
   max-width: 340px;
   padding: 10px 14px;
   border: 1px solid var(--border);
-  border-left: 3px solid #f29b2e;
   border-radius: var(--r-l);
   background: var(--panel);
   box-shadow: var(--shadow-2);
@@ -3282,8 +3281,6 @@ body.resizing-sidebar {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  border-left-width: 1px;
-  border-left-color: var(--border);
   cursor: default;
 }
 
