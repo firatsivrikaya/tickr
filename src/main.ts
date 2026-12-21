@@ -73,6 +73,8 @@ import {
 } from './store';
 import { copyText, openOnPress, showContextMenu, type MenuItem } from './ui/contextMenu';
 import { PhoneTabs } from './ui/phoneTabs';
+import { framesLabel, shownOn, type Frames } from './frames';
+import { framesItem } from './ui/framesMenu';
 import { lazy } from './ui/lazy';
 import type { ChartOptions } from './ui/chartSettings';
 import { PaperClient } from './paperClient';
@@ -1286,6 +1288,7 @@ function indicatorMenu(pane: Pane, uid: string): MenuItem[] {
   return [
     { label: 'Settings…', action: () => void indicatorSettings.use((d) => d.open(inst)) },
     { label: inst.hidden ? 'Show' : 'Hide', action: () => updateIndicator(pane, uid, (i) => ({ ...i, hidden: !i.hidden })) },
+    framesFor(pane, inst.frames, 'Indicator', (frames) => updateIndicator(pane, uid, (i) => ({ ...i, frames }))),
     ...(linesOf(inst).length ? [{ label: 'Add indicator on this…', action: () => openIndicators(uid) }] : []),
     { label: 'Duplicate', action: () => pane.setIndicators(withInstance(list, { ...structuredClone(inst), uid: newId() })) },
     ...(def.overlay
@@ -1315,6 +1318,7 @@ function indicatorMenu(pane: Pane, uid: string): MenuItem[] {
           levels: undefined,
           fills: undefined,
           hidden: false,
+          frames: undefined,
           size: undefined,
           texts: undefined,
           sources: undefined,
@@ -1501,6 +1505,29 @@ function rememberStyle(kind: DrawingKind, patch: DrawingStyle) {
   }
 }
 
+function framesFor(pane: Pane, current: Frames | undefined, what: string, set: (frames: Frames | undefined) => void) {
+  const { interval } = pane.settings;
+  const apply = (frames: Frames | undefined) => {
+    set(frames);
+    if (!shownOn(frames, interval)) {
+      toast(`${what} hidden on ${intervalLabel(interval)}`, 'The Chart tab’s Objects list still has it.');
+    }
+  };
+  const custom = () =>
+    void framesDialog.use(async ({ askFrames }) => {
+      const answer = await askFrames(promptEl, interval, current);
+      if (answer) {
+        apply(answer.frames);
+      }
+    });
+  return framesItem(interval, current, apply, custom);
+}
+
+const drawingFrames = (pane: Pane, ids: string[]) =>
+  framesFor(pane, pane.chart.getDrawing(ids[0])?.frames, ids.length > 1 ? 'Drawings' : 'Drawing', (frames) =>
+    pane.chart.updateDrawings(ids, (d) => ({ ...d, frames })),
+  );
+
 function drawingMenu(pane: Pane, d: Drawing): MenuItem[] {
   const { chart } = pane;
   const items: MenuItem[] = [];
@@ -1520,6 +1547,7 @@ function drawingMenu(pane: Pane, d: Drawing): MenuItem[] {
   items.push(
     { label: 'Clone', action: () => chart.cloneDrawing(d.id) },
     { label: d.locked ? 'Unlock' : 'Lock', action: () => chart.updateDrawing(d.id, (x) => ({ ...x, locked: !x.locked || undefined })) },
+    drawingFrames(pane, [d.id]),
   );
   if (styleable(d.kind)) {
     const style = d.style ?? {};
@@ -1780,6 +1808,8 @@ const objectTree = lazy(async () => {
         removeIndicators(pane, [uid]);
       }
     },
+    onIndicatorMenu: (uid, x, y) => showContextMenu(x, y, indicatorMenu(active(), uid)),
+    framesItem: (ids) => drawingFrames(active(), ids),
     pane: active,
     prompt: (title, initial) => promptDialog(promptEl, title, initial),
     onReorderIndicators: (uids) => reorderIndicators(active(), uids),
@@ -1835,6 +1865,7 @@ function refreshObjects() {
       uid: i.uid,
       label: indicatorName(pane, i.uid),
       hidden: !!i.hidden,
+      away: pane.chart.onTimeframe(i) ? '' : framesLabel(i.frames),
     })),
     drawingsHidden: settings.drawingsHidden,
   });
@@ -2019,6 +2050,7 @@ function syncAlertLines() {
   }
 }
 
+const framesDialog = lazy(() => import('./ui/framesDialog'), loadFailed);
 const drawingSettings = lazy(() => import('./ui/drawingSettings'), loadFailed);
 const drawingEditor = (pane: Pane) => ({ chart: pane.chart, dialog: promptEl, remember: rememberStyle });
 const editDrawing = (pane: Pane, id: string) => void drawingSettings.use((m) => m.editDrawing(drawingEditor(pane), id));

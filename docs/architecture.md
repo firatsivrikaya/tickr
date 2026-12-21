@@ -373,6 +373,7 @@ appends the bars it completed, and the forming one is previewed without changing
 - Every tool stores points as `(time, price)`.
 - Tools with fixed-size geometry, such as the fixed Gann square, compute it in pixels at render time.
 - Text notes, tables and images keep their content inside the drawing. Images are shrunk to 640 px and stored as WebP.
+- A drawing or an indicator can carry `frames` (`src/frames.ts`), the timeframes it shows on. The chart skips what is off its own, leaving indicators out of the computation as well; the saved lists keep everything.
 - Hit-testing works per kind and returns `body` or a handle (`p1`, `p2`…).
 
 ### Data layer (`src/data/`)

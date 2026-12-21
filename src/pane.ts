@@ -651,6 +651,7 @@ export class Pane {
     this.higherLoading = new Set();
     clearInterval(this.derivativeTimer);
     this.derivativeTimer = undefined;
+    this.chart.setInterval(interval);
     this.chart.setData([], this.context());
     this.chart.setDrawings(loadDrawings(symbol));
     this.host.onObjectsChange(this);

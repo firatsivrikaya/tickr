@@ -1,3 +1,4 @@
+import type { Frames } from '../frames';
 import type { VolumeProfile } from '../indicators/profile';
 import { legible, type Theme } from './theme';
 import { FONT_FAMILY } from './fonts';
@@ -47,6 +48,7 @@ interface Common {
   style?: DrawingStyle;
   locked?: boolean;
   hidden?: boolean;
+  frames?: Frames;
   label?: string;
   labelH?: LabelH;
   labelV?: LabelV;

@@ -14,7 +14,8 @@ import {
 } from '../indicators/registry';
 import { shiftHue } from '../indicators/hue';
 import { onTimeframe, supportsTimeframe } from '../indicators/timeframe';
-import { intervalMs } from '../data/intervals';
+import { intervalMs, type Interval } from '../data/intervals';
+import { shownOn, type Frames } from '../frames';
 import { sourceLabel, sourceOrder } from '../indicators/sources';
 import { StudyRunner, Upstream, type LineSource, type RunnerSeries } from '../indicators/runner';
 import { WORKER_FAILED } from '../staleBuild';
@@ -343,6 +344,7 @@ export class Chart {
   private readonly corner: HTMLDivElement;
   private cornerKey = '';
   private context: ComputeContext = { intervalMs: 3_600_000, sessionOf: utcDay };
+  private interval: Interval = '1h';
   private instances: IndicatorInstance[] = [];
   private title = '';
   private marketNote: string | null = null;
@@ -583,6 +585,18 @@ export class Chart {
     window.removeEventListener('keydown', this.onKeyDown);
     this.canvas.remove();
     this.overlay.remove();
+  }
+
+  setInterval(interval: Interval) {
+    this.interval = interval;
+  }
+
+  onTimeframe(item: { frames?: Frames }) {
+    return shownOn(item.frames, this.interval);
+  }
+
+  private unseen(d: Drawing) {
+    return !!d.hidden || !this.onTimeframe(d);
   }
 
   setData(candles: Candle[], context: ComputeContext) {
@@ -874,6 +888,9 @@ export class Chart {
     const homes = new Map<string, string>();
     this.order = [];
     for (const inst of sourceOrder(instances)) {
+      if (!this.onTimeframe(inst)) {
+        continue;
+      }
       const base = indicatorById(inst.id);
       const sources = Object.entries(inst.sources ?? {});
       const loading = base?.load?.();
@@ -1721,7 +1738,7 @@ export class Chart {
 
   selectDrawings(ids: string[]) {
     const wanted = new Set(ids);
-    const lead = this.showDrawings ? this.drawings.filter((d) => wanted.has(d.id) && !d.hidden).at(-1) : undefined;
+    const lead = this.showDrawings ? this.drawings.filter((d) => wanted.has(d.id) && !this.unseen(d)).at(-1) : undefined;
     this.selectedId = lead?.id ?? null;
     this.together = lead && wanted.size > 1 ? { lead: lead.id, ids: wanted } : null;
     this.invalidate();
@@ -1760,7 +1777,8 @@ export class Chart {
     }
     this.record();
     this.drawings = changed;
-    if (this.drawings.find((d) => d.id === this.selectedId)?.hidden) {
+    const selected = this.drawings.find((d) => d.id === this.selectedId);
+    if (selected && this.unseen(selected)) {
       this.selectedId = null;
     }
     this.emitDrawings();
@@ -3182,7 +3200,7 @@ export class Chart {
     }
     const view = this.drawingView();
     for (const d of this.drawings) {
-      const at = d.hidden ? null : this.bellAt(view, d);
+      const at = this.unseen(d) ? null : this.bellAt(view, d);
       if (at && Math.hypot(x - at[0], y - at[1]) <= 9) {
         return d.id;
       }
@@ -3201,7 +3219,7 @@ export class Chart {
       return;
     }
     for (const d of this.drawings) {
-      if (d.hidden) {
+      if (this.unseen(d)) {
         continue;
       }
       const bell = this.bells.get(d.id);
@@ -3220,7 +3238,7 @@ export class Chart {
     }
     const view = this.drawingView();
     for (const d of this.showDrawings ? this.drawings : []) {
-      if (d.hidden) {
+      if (this.unseen(d)) {
         continue;
       }
       const state = this.isSelected(d.id) ? 'active' : this.hoverHit?.drawing.id === d.id ? 'hover' : 'normal';
@@ -3242,7 +3260,7 @@ export class Chart {
     const tags: AxisTag[] = [];
     const visible = (y: number) => y >= this.main.top && y <= this.main.top + this.main.height;
     for (const d of this.showDrawings ? this.drawings : []) {
-      if (d.hidden) {
+      if (this.unseen(d)) {
         continue;
       }
       if (d.kind === 'vline') {
@@ -3783,7 +3801,7 @@ export class Chart {
     }
     const view = this.drawingView();
     for (let k = this.drawings.length - 1; k >= 0; k--) {
-      if (this.drawings[k].hidden) {
+      if (this.unseen(this.drawings[k])) {
         continue;
       }
       const handle = render.hitDrawing(view, this.drawings[k], x, y);

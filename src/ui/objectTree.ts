@@ -17,6 +17,7 @@ import {
   type TreeRow,
 } from '../drawingGroups';
 import type { Pane } from '../pane';
+import { framesLabel } from '../frames';
 import { showContextMenu, type MenuItem } from './contextMenu';
 import { toolIcon, toolInfo } from './drawingTools';
 
@@ -24,6 +25,7 @@ export interface TreeIndicator {
   uid: string;
   label: string;
   hidden: boolean;
+  away: string;
 }
 
 export interface ObjectTreeState {
@@ -37,6 +39,8 @@ export interface ObjectTreeOptions {
   pane(): Pick<Pane, 'symbol' | 'chart' | 'describeTime'>;
   prompt(title: string, initial: string): Promise<string | null>;
   onIndicator(uid: string, act: IndicatorAct): void;
+  onIndicatorMenu(uid: string, x: number, y: number): void;
+  framesItem(ids: string[]): MenuItem;
   onReorderIndicators(uids: string[]): void;
   onRemoveDrawings(): void;
   onShowDrawings(): void;
@@ -148,6 +152,13 @@ export class ObjectTree {
         return opts.onIndicator(id, act === 'toggle' || act === 'remove' ? act : 'settings');
       }
       this.onDrawingRow(id, act, e);
+    });
+    this.indicators.addEventListener('contextmenu', (e) => {
+      const uid = (e.target as HTMLElement).closest<HTMLElement>('li[data-id]')?.dataset.id;
+      if (uid) {
+        e.preventDefault();
+        opts.onIndicatorMenu(uid, e.clientX, e.clientY);
+      }
     });
     this.drawings.addEventListener('contextmenu', (e) => {
       const id = (e.target as HTMLElement).closest<HTMLElement>('li[data-id]')?.dataset.id;
@@ -295,7 +306,8 @@ export class ObjectTree {
       const group = groupById(this.held, g)!;
       return group.parent === undefined ? group.name : `${path(group.parent)} / ${group.name}`;
     };
-    const targets = treeRows(this.held, this.list, new Set()).flatMap((r) =>
+    const everything = treeRows(this.held, this.list, new Set());
+    const targets = everything.flatMap((r) =>
       r.kind === 'group' && !items.groups.some((g) => within(this.held, r.group.id, g)) ? [r.group.id] : [],
     );
     const menu: MenuItem[] = [{ label: 'New group…', action: () => void this.createGroup(items) }];
@@ -312,6 +324,10 @@ export class ObjectTree {
         menu.push({ label: path(to), checked: homes.size === 1 && homes.has(to), action: move(to) });
       }
       menu.push({ label: 'No group', checked: homes.size === 1 && homes.has(undefined), action: move(undefined) });
+    }
+    const ids = [...items.drawings, ...everything.flatMap((r) => (r.kind === 'group' && items.groups.includes(r.group.id) ? this.idsOf(r) : []))];
+    if (ids.length) {
+      menu.push('separator', this.opts.framesItem(ids));
     }
     showContextMenu(x, y, menu);
   }
@@ -360,14 +376,14 @@ export class ObjectTree {
     this.indicatorCount.textContent = String(state.indicators.length);
     this.indicators.replaceChildren(
       ...state.indicators.map((ind) => {
-        const li = this.row(ind.uid, ind.hidden, false);
+        const li = this.row(ind.uid, ind.hidden || !!ind.away, false);
         li.draggable = true;
         li.innerHTML =
           '<span class="ot-name"></span>' +
           button('toggle', ind.hidden ? 'Show' : 'Hide', ind.hidden ? 'hidden' : 'eye', ind.hidden) +
           button('settings', 'Settings', 'settings') +
           button('remove', 'Remove', 'remove');
-        li.querySelector('.ot-name')!.textContent = ind.label;
+        li.querySelector('.ot-name')!.textContent = ind.away ? `${ind.label} · ${ind.away}` : ind.label;
         return li;
       }),
     );
@@ -390,7 +406,7 @@ export class ObjectTree {
         const all = group ? r.drawings : [r.drawing];
         const hidden = all.every((d) => d.hidden);
         const locked = all.every((d) => d.locked);
-        const li = this.row(group ? r.group.id : r.drawing.id, hidden, false);
+        const li = this.row(group ? r.group.id : r.drawing.id, all.every((d) => d.hidden || !pane.chart.onTimeframe(d)), false);
         li.draggable = true;
         li.style.setProperty('--depth', String(r.depth));
         const lead = group
@@ -404,7 +420,9 @@ export class ObjectTree {
           button('remove', locked ? 'Unlock it to delete' : 'Delete', 'remove', false, locked);
         li.classList.toggle('ot-group', group);
         li.querySelector('.ot-name span')!.textContent = group ? r.group.name : drawingName(r.drawing);
-        li.querySelector('.ot-name small')!.textContent = group ? String(all.length) : drawingDetail(r.drawing, (time) => pane.describeTime(time));
+        li.querySelector('.ot-name small')!.textContent = group
+          ? String(all.length)
+          : (r.drawing.frames ? `${framesLabel(r.drawing.frames)} · ` : '') + drawingDetail(r.drawing, (time) => pane.describeTime(time));
         return li;
       }),
     );
@@ -413,7 +431,7 @@ export class ObjectTree {
   }
 
   select(ids: string[]) {
-    const left = this.list.filter((d) => d.hidden && this.selected.has(d.id));
+    const left = this.list.filter((d) => (d.hidden || !this.opts.pane().chart.onTimeframe(d)) && this.selected.has(d.id));
     this.selected = new Set(ids.length ? ids : left.length === this.selected.size ? left.map((d) => d.id) : []);
     this.markSelected();
   }

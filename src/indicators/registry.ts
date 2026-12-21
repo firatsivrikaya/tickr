@@ -1,3 +1,4 @@
+import type { Frames } from '../frames';
 import type { Calendar, Interval } from '../data/intervals.ts';
 import type { Candle, DerivativeKind, DerivativePoint, ExchangeZone, FundamentalPoint } from '../data/types.ts';
 import { repeatHue } from './hue.ts';
@@ -2102,6 +2103,7 @@ export interface IndicatorInstance {
   id: string;
   params: Params;
   hidden?: boolean;
+  frames?: Frames;
   styles?: SeriesOverride[];
   levels?: LevelOverride[];
   fills?: FillOverrides;

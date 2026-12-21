@@ -373,6 +373,27 @@ describe('Chart', () => {
     expect(chart.drawings[0].price).toBe(100.123);
   });
 
+  it('shows drawings and indicators only on their timeframes, and keeps them all', async () => {
+    const chart = chartOn();
+    const line = { id: 'a', kind: 'hline', price: 100, frames: { from: '1d' } };
+    const openOn = (interval: string) => {
+      chart.setInterval(interval);
+      chart.setData(bars(100), context());
+      chart.setDrawings([line]);
+      chart.setIndicators([{ uid: 'r', id: 'rsi', params: {}, frames: { to: '1h' } }]);
+      flushFrames();
+    };
+    openOn('1d');
+    await vi.waitFor(() => expect(chart.hitTest(300, chart.main.y(100))).toBeTruthy());
+    expect(chart.subs).toHaveLength(0);
+    openOn('1h');
+    expect(chart.hitTest(300, chart.main.y(100))).toBeNull();
+    chart.selectDrawings(['a']);
+    expect(chart.selectedDrawings).toEqual([]);
+    expect(chart.subs).toHaveLength(1);
+    expect(chart.listDrawings()).toEqual([line]);
+  });
+
   it('drops a half-placed drawing when the symbol changes', async () => {
     const added: unknown[] = [];
     const chart = chartOn({ onDrawingAdded: (d: unknown) => added.push(d) });
