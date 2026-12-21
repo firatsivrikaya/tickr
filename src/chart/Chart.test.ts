@@ -113,6 +113,21 @@ describe('Chart', () => {
     expect(tags.mock.calls.map((c) => c[0])).toContain(chart.mainLabel(price));
   });
 
+  it('gives a horizontal line’s price tag the line’s own color, selected or not', () => {
+    const chart = chartOn();
+    chart.setData(bars(300), context());
+    flushFrames();
+    const price = (chart.main.min + chart.main.max) / 2;
+    chart.setDrawings([{ id: 'line', kind: 'hline', price, style: { color: '#ff00aa' } }]);
+    const tags = vi.spyOn(chart, 'axisTag');
+    for (const selected of [null, 'line']) {
+      tags.mockClear();
+      chart.selectedId = selected;
+      chart.axisMarkers();
+      expect(tags.mock.calls.find((c) => c[0] === chart.mainLabel(price))?.[2]).toBe('#ff00aa');
+    }
+  });
+
   it('gives an overlay declared on the left scale its own axis left of the plot, and keeps pointers on the plot', () => {
     const result = compile('//@version=5\nindicator("Left", overlay = true, scale = scale.left)\nplot(close * 1000)');
     if (!result.ok) {

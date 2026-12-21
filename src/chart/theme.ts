@@ -20,7 +20,6 @@ export interface Theme {
   drawing: string;
   holding: string;
   holdingLine: string;
-  drawingSelected: string;
   levels: string;
   alert: string;
   preMarket: string;
@@ -50,7 +49,6 @@ export const darkTheme: Theme = {
   drawing: '#4c8dff',
   holding: '#ffeb3b',
   holdingLine: '#ffeb3b',
-  drawingSelected: '#f0b429',
   levels: 'rgba(160, 174, 192, 0.35)',
   alert: '#f29b2e',
   preMarket: '#ff9800',
@@ -80,7 +78,6 @@ export const lightTheme: Theme = {
   drawing: '#2563eb',
   holding: '#fbc02d',
   holdingLine: '#b8860b',
-  drawingSelected: '#d97706',
   levels: 'rgba(42, 49, 64, 0.3)',
   alert: '#d97706',
   preMarket: '#ff9800',

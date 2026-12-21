@@ -3170,14 +3170,14 @@ export class Chart {
         continue;
       }
       if (d.kind === 'vline') {
-        this.timeTag(d.time, this.isSelected(d.id) ? theme.drawingSelected : theme.drawing);
+        this.timeTag(d.time, colorOf(theme, d));
       }
       if (d.kind !== 'hline' && d.kind !== 'hray') {
         continue;
       }
       const y = this.main.y(d.price);
       if (visible(y)) {
-        tags.push({ text: this.mainLabel(d.price), y, bg: this.isSelected(d.id) ? theme.drawingSelected : theme.drawing });
+        tags.push({ text: this.mainLabel(d.price), y, bg: colorOf(theme, d) });
       }
     }
     for (const a of this.alertLines) {
@@ -3261,7 +3261,7 @@ export class Chart {
     const left = Math.max(0, Math.min(this.plotW - w, x - w / 2));
     ctx.fillStyle = bg;
     ctx.fillRect(left, this.plotH + 1, w, TIME_AXIS_H - 1);
-    ctx.fillStyle = '#fff';
+    ctx.fillStyle = textOn(bg);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(text, left + w / 2, this.plotH + TIME_AXIS_H / 2);
