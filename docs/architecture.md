@@ -418,6 +418,7 @@ size, and optionally the market hours of what a 24/7 perpetual stands in for. Fr
 **Server stream** (`serverStream.ts`).
 - Each tab opens one `EventSource`, carrying alerts, stock trades and quotes, index bars and the paper account.
 - Interests are reference-counted, and the stream reconnects with the new set after a short batching delay.
+- Past four open tabs, hidden ones close theirs until they are looked at again (`streamTabs.ts`), so the browser's six connections to a site never run out.
 - Failures back off and recover on their own. A lost connection is retried by the browser; an error answer, such as a
   proxy's 502 while tickr restarts, ends an `EventSource` for good, so the tab opens a new one after 1 s, doubling to 30 s.
 

@@ -32,6 +32,8 @@ import { setFontFamily, SYSTEM_FONTS } from './chart/fonts';
 import { ChartData } from './data/chartData';
 import { failoverMode } from './data/cryptoFeed';
 import { createFeeds } from './data/feeds';
+import { serverStream } from './data/serverStream';
+import { shareConnections } from './data/streamTabs';
 import type { ScreenerMarket } from './data/screener';
 import { INDICES, indexEtf, indexInfo, indexSymbol } from './data/indices';
 import { ScriptLibrary, scriptIndicatorId, type UserScript } from './scripts';
@@ -2488,6 +2490,7 @@ const settingsSync = new SettingsSync(localStorage, {
   },
 });
 void settingsSync.start();
+shareConnections(serverStream);
 void import('./ui/tooltip').then((m) => m.installTooltips(), () => {});
 
 const idle = window.requestIdleCallback ?? ((fn: () => void) => setTimeout(fn, 1500));

@@ -58,6 +58,19 @@ describe('ServerStream', () => {
     expect(open()).toHaveLength(0);
   });
 
+  it('lets go of its connection while paused and takes back everything wanted by then', () => {
+    stream.want('watch', ['AAPL']);
+    vi.advanceTimersByTime(25);
+    stream.pause();
+    stream.want('watch', ['MSFT']);
+    vi.advanceTimersByTime(60_000);
+    expect(open()).toHaveLength(0);
+    stream.resume();
+    vi.advanceTimersByTime(25);
+    expect(open()).toHaveLength(1);
+    expect(decodeURIComponent(open()[0].url)).toBe('/api/stream?watch=AAPL,MSFT');
+  });
+
   it('routes events to handlers registered before or after connecting', () => {
     const early = vi.fn();
     stream.on('quotes', early);

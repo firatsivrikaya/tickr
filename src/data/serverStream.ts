@@ -24,6 +24,7 @@ export class ServerStream {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private state: ConnectionState = 'closed';
   private failures = 0;
+  private paused = false;
   private readonly url: string;
   private readonly create: (url: string) => EventSource;
 
@@ -146,12 +147,28 @@ export class ServerStream {
     }
   }
 
+  pause() {
+    this.paused = true;
+    clearTimeout(this.timer);
+    this.source?.close();
+    this.source = null;
+    this.query = '';
+  }
+
+  resume() {
+    this.paused = false;
+    this.schedule();
+  }
+
   private schedule() {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.reconnect(), 20);
   }
 
   private reconnect() {
+    if (this.paused) {
+      return;
+    }
     const params = new URLSearchParams();
     if (this.counts.alerts > 0) {
       params.set('alerts', '1');
