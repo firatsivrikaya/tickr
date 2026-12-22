@@ -478,7 +478,20 @@ select option {
   flex: none;
 }
 
+/* On a narrow window what doesn't fit wraps out of sight, the extended-hours price first, so the buttons stay. */
+@media (min-width: 821px) {
+  .market {
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    min-width: 0;
+    height: 20px;
+    line-height: 20px;
+    overflow: hidden;
+  }
+}
+
 .market i {
+  flex: none;
   width: 7px;
   height: 7px;
   border-radius: 50%;
