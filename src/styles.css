@@ -5137,6 +5137,10 @@ body.resizing-sidebar {
   min-width: 0;
 }
 
+.fib-part {
+  display: contents;
+}
+
 .fib-check {
   display: inline-flex;
   align-items: center;

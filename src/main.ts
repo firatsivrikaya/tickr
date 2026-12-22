@@ -1552,7 +1552,7 @@ function drawingMenu(pane: Pane, d: Drawing): MenuItem[] {
   if (styleable(d.kind)) {
     const style = d.style ?? {};
     items.push('separator');
-    if (d.kind !== 'fib') {
+    if (d.kind !== 'fib' && d.kind !== 'fibext') {
       items.push({
         caption: 'Color',
         choices: DRAWING_COLORS.map((color) => ({ value: color, color })),

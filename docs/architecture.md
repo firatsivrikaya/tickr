@@ -373,6 +373,7 @@ appends the bars it completed, and the forming one is previewed without changing
 - Every tool stores points as `(time, price)`.
 - Tools with fixed-size geometry, such as the fixed Gann square, compute it in pixels at render time.
 - Text notes, tables and images keep their content inside the drawing. Images are shrunk to 640 px and stored as WebP.
+- Every Fib tool with levels is a row in `FIB_TOOLS` (`drawings.ts`): its usual levels and the options its dialog offers. `fibOf` lays a drawing's own settings over that row, and rendering, hit-testing, alerts and the dialog all read the result.
 - A drawing or an indicator can carry `frames` (`src/frames.ts`), the timeframes it shows on. The chart skips what is off its own, leaving indicators out of the computation as well; the saved lists keep everything.
 - Hit-testing works per kind and returns `body` or a handle (`p1`, `p2`…).
 

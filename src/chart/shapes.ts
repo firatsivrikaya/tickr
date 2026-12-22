@@ -1,6 +1,21 @@
 import { FONT_FAMILY } from './fonts';
 import { legible, type Theme } from './theme';
-import { distToSegment, FIB_COLORS, LINE_STATS, withAlpha, type DrawingView, type LineStat, type Shape, type ShapeKind } from './drawings';
+import {
+  distToSegment,
+  FIB_COLORS,
+  fibName,
+  fibOf,
+  fibOneColor,
+  fibText,
+  fibTool,
+  LINE_STATS,
+  withAlpha,
+  type DashStyle,
+  type DrawingView,
+  type LineStat,
+  type Shape,
+  type ShapeKind,
+} from './drawings';
 
 type Poly = number[];
 
@@ -34,14 +49,10 @@ interface ShapeDef {
 const CURVE_STEPS = 48;
 
 const levelColor = (k: number) => FIB_COLORS[k % FIB_COLORS.length];
-const FIB_RATIOS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
-const RADII = [0.236, 0.382, 0.5, 0.618, 0.786, 1];
+export const DASHES: Record<DashStyle, number[]> = { solid: [], dashed: [7, 4], dotted: [1, 4] };
 const SPEED = [0, 0.25, 0.382, 0.5, 0.618, 0.75, 1];
-const FIB_TIME = [0, 0.382, 0.5, 0.618, 1, 1.382, 1.618, 2, 2.382, 2.618, 3, 3.618, 4.236];
-const FIB_ZONES = [0, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89];
 const GANN = [8, 4, 3, 2, 1, 1 / 2, 1 / 3, 1 / 4, 1 / 8];
 const ratio = (r: number) => (r >= 1 ? `${r}/1` : `1/${Math.round(1 / r)}`);
-const fibText = (l: number) => String(Number(l.toFixed(3)));
 const PHI = (1 + Math.sqrt(5)) / 2;
 
 export function extend(x1: number, y1: number, x2: number, y2: number, back: boolean, ahead = true) {
@@ -134,16 +145,25 @@ function ray(x1: number, y1: number, x2: number, y2: number): Poly {
   return extend(x1, y1, x2, y2, false);
 }
 
-function verticals(v: DrawingView, xs: number[], texts: string[]): Level[] {
-  return xs.map((x, k) => ({ line: [x, v.top, x, v.bottom], color: levelColor(k), text: texts[k], at: [x + 3, v.bottom - 4, 'left', 'bottom'] }));
+function fibLevels({ v, d }: Pts) {
+  const fib = fibOf(d);
+  const one = fibOneColor(fib, v.theme);
+  return fib.shown.map(({ value, color }) => ({ value, color: one ?? color, text: fibText(fib, value) }));
+}
+type FibLine = ReturnType<typeof fibLevels>[number];
+
+function verticals(v: DrawingView, levels: FibLine[], at: (value: number) => number): Level[] {
+  return levels
+    .map(({ value, color, text }): Level => ({ line: [at(value), v.top, at(value), v.bottom], color, text, at: [at(value) + 3, v.bottom - 4, 'left', 'bottom'] }))
+    .filter((l) => Math.abs(l.line[0]) < 1e5);
 }
 
-function rings(cx: number, cy: number, r: number, levels: number[], from: number, sweep: number, angle: number): Level[] {
-  return levels.map((l, k) => ({
-    line: arcAround(cx, cy, r * l, from, sweep),
-    color: levelColor(k + 1),
-    text: fibText(l),
-    at: [cx + r * l * Math.cos(angle) + 3, cy + r * l * Math.sin(angle) - 2, 'left', 'bottom'],
+function rings(cx: number, cy: number, r: number, levels: FibLine[], from: number, sweep: number, angle: number): Level[] {
+  return levels.map(({ value, color, text }) => ({
+    line: arcAround(cx, cy, r * value, from, sweep),
+    color,
+    text,
+    at: [cx + r * value * Math.cos(angle) + 3, cy + r * value * Math.sin(angle) - 2, 'left', 'bottom'],
   }));
 }
 
@@ -377,71 +397,67 @@ const SHAPES: Record<ShapeKind, ShapeDef> = {
     }),
   },
   fibchannel: {
-    geometry: ({ x, y }) => {
+    geometry: (p) => {
+      const { x, y } = p;
       const along = x[1] === x[0] ? 0 : (x[2] - x[0]) / (x[1] - x[0]);
       const width = y[2] - (y[0] + (y[1] - y[0]) * along);
-      const levels = FIB_RATIOS.map((l, k): Level => ({
+      const levels = fibLevels(p).map(({ value: l, color, text }): Level => ({
         line: [x[0], y[0] + width * l, x[1], y[1] + width * l],
-        color: levelColor(k),
-        text: fibText(l),
+        color,
+        text,
         at: [Math.min(x[0], x[1]) - 4, (x[0] < x[1] ? y[0] : y[1]) + width * l, 'right', 'middle'],
       }));
-      return { lines: [], levels, fills: [[x[0], y[0], x[1], y[1], x[1], y[1] + width, x[0], y[0] + width]], alpha: 0.06 };
+      return { lines: [], levels, fills: [[x[0], y[0], x[1], y[1], x[1], y[1] + width, x[0], y[0] + width]], alpha: fibOf(p.d).fill };
     },
   },
   fibtimezone: {
-    geometry: ({ v, x }) => {
-      const step = x[1] - x[0];
-      const zones = FIB_ZONES.filter((n) => Math.abs(x[0] + n * step) < 1e5);
-      return { lines: [], levels: verticals(v, zones.map((n) => x[0] + n * step), zones.map(String)) };
-    },
+    geometry: (p) => ({ lines: [], levels: verticals(p.v, fibLevels(p), (l) => p.x[0] + l * (p.x[1] - p.x[0])) }),
   },
   fibtime: {
-    geometry: ({ v, x, y }) => ({
-      lines: [],
-      levels: [
-        ...verticals(v, FIB_TIME.map((l) => x[2] + (x[1] - x[0]) * l), FIB_TIME.map(fibText)),
-        { line: [x[0], y[0], x[1], y[1], x[2], y[2]], color: withAlpha(v.theme.drawing, 0.7) },
-      ],
-    }),
+    geometry: (p) => {
+      const { v, x, y } = p;
+      const levels = verticals(v, fibLevels(p), (l) => x[2] + (x[1] - x[0]) * l);
+      if (fibOf(p.d).trend) {
+        levels.push({ line: [x[0], y[0], x[1], y[1], x[2], y[2]], color: withAlpha(v.theme.drawing, 0.7) });
+      }
+      return { lines: [], levels };
+    },
   },
   fibfan: {
-    geometry: ({ x, y }) => {
+    geometry: (p) => {
+      const { x, y } = p;
       const [dx, dy] = [x[1] - x[0], y[1] - y[0]];
-      const levels: Level[] = [];
-      SPEED.forEach((l, k) => {
-        if (l === 0) {
-          return;
-        }
-        levels.push(
-          { line: ray(x[0], y[0], x[1], y[0] + dy * l), color: levelColor(k), text: fibText(l), at: [x[1] + 3, y[0] + dy * l, 'left', 'middle'] },
-          { line: ray(x[0], y[0], x[0] + dx * l, y[1]), color: levelColor(k), text: fibText(l), at: [x[0] + dx * l, y[1] + (dy > 0 ? 3 : -3), 'center', dy > 0 ? 'top' : 'bottom'] },
-        );
-      });
+      const levels = fibLevels(p).flatMap(({ value: l, color, text }): Level[] => [
+        { line: ray(x[0], y[0], x[1], y[0] + dy * l), color, text, at: [x[1] + 3, y[0] + dy * l, 'left', 'middle'] },
+        { line: ray(x[0], y[0], x[0] + dx * l, y[1]), color, text, at: [x[0] + dx * l, y[1] + (dy > 0 ? 3 : -3), 'center', dy > 0 ? 'top' : 'bottom'] },
+      ]);
       return { lines: [[x[0], y[0], x[1], y[0], x[1], y[1], x[0], y[1], x[0], y[0]]], levels };
     },
   },
   fibcircles: {
-    geometry: ({ x, y }) => {
+    geometry: (p) => {
+      const { x, y } = p;
       const r = Math.hypot(x[1] - x[0], y[1] - y[0]);
-      return { lines: [[x[0], y[0], x[1], y[1]]], levels: rings(x[0], y[0], r, [...RADII, 1.618, 2.618], 0, 2 * Math.PI, -Math.PI / 4) };
+      return { lines: fibOf(p.d).trend ? [polyline(p)] : [], levels: rings(x[0], y[0], r, fibLevels(p), 0, 2 * Math.PI, -Math.PI / 4) };
     },
   },
   fibarcs: {
-    geometry: ({ x, y }) => {
+    geometry: (p) => {
+      const { x, y } = p;
       const r = Math.hypot(x[1] - x[0], y[1] - y[0]);
       const toward = Math.atan2(y[1] - y[0], x[1] - x[0]);
-      return { lines: [[x[0], y[0], x[1], y[1]]], levels: rings(x[0], y[0], r, RADII, toward - Math.PI / 2, Math.PI, toward) };
+      return { lines: fibOf(p.d).trend ? [polyline(p)] : [], levels: rings(x[0], y[0], r, fibLevels(p), toward - Math.PI / 2, Math.PI, toward) };
     },
   },
   fibwedge: {
-    geometry: ({ x, y }) => {
+    geometry: (p) => {
+      const { x, y } = p;
       const r = Math.hypot(x[1] - x[0], y[1] - y[0]);
       const a = Math.atan2(y[1] - y[0], x[1] - x[0]);
       const b = Math.atan2(y[2] - y[0], x[2] - x[0]);
       const sweep = ((b - a + 3 * Math.PI) % (2 * Math.PI)) - Math.PI;
       const edge = [x[0], y[0], x[0] + r * Math.cos(b), y[0] + r * Math.sin(b)];
-      return { lines: [[x[0], y[0], x[1], y[1]], edge], levels: rings(x[0], y[0], r, RADII, a, sweep, a) };
+      return { lines: [[x[0], y[0], x[1], y[1]], edge], levels: rings(x[0], y[0], r, fibLevels(p), a, sweep, a) };
     },
   },
   fibspiral: {
@@ -457,11 +473,11 @@ const SHAPES: Record<ShapeKind, ShapeDef> = {
     },
   },
   pitchfan: {
-    geometry: ({ x, y }) => ({
+    geometry: ({ x, y, ...p }) => ({
       lines: [[x[1], y[1], x[2], y[2]]],
-      levels: SPEED.map((l, k): Level => {
+      levels: fibLevels({ x, y, ...p }).map(({ value: l, color, text }): Level => {
         const [tx, ty] = [x[1] + (x[2] - x[1]) * l, y[1] + (y[2] - y[1]) * l];
-        return { line: ray(x[0], y[0], tx, ty), color: levelColor(k), text: fibText(l), at: [tx + 4, ty, 'left', 'middle'] };
+        return { line: ray(x[0], y[0], tx, ty), color, text, at: [tx + 4, ty, 'left', 'middle'] };
       }),
     }),
   },
@@ -471,8 +487,8 @@ const SHAPES: Record<ShapeKind, ShapeDef> = {
       SPEED.forEach((l, k) => {
         const [gx, gy] = [x[0] + (x[1] - x[0]) * l, y[0] + (y[1] - y[0]) * l];
         levels.push(
-          { line: [gx, y[0], gx, y[1]], color: levelColor(k), text: fibText(l), at: [gx, Math.min(y[0], y[1]) - 3, 'center', 'bottom'] },
-          { line: [x[0], gy, x[1], gy], color: levelColor(k), text: fibText(l), at: [Math.min(x[0], x[1]) - 4, gy, 'right', 'middle'] },
+          { line: [gx, y[0], gx, y[1]], color: levelColor(k), text: fibName(l), at: [gx, Math.min(y[0], y[1]) - 3, 'center', 'bottom'] },
+          { line: [x[0], gy, x[1], gy], color: levelColor(k), text: fibName(l), at: [Math.min(x[0], x[1]) - 4, gy, 'right', 'middle'] },
         );
       });
       return { lines: [], levels, fills: [[x[0], y[0], x[1], y[0], x[1], y[1], x[0], y[1]]], alpha: 0.05 };
@@ -911,16 +927,17 @@ export function renderShape(v: DrawingView, d: Shape, color: string) {
   }
   ctx.stroke();
   if (g.levels) {
-    renderLevels(ctx, g.levels, v.theme);
+    renderLevels(ctx, g.levels, v.theme, d);
   }
   def.decorate?.(p);
 }
 
-function renderLevels(ctx: CanvasRenderingContext2D, levels: Level[], theme: Theme) {
+function renderLevels(ctx: CanvasRenderingContext2D, levels: Level[], theme: Theme, d: Shape) {
+  const own = fibTool(d.kind) ? d.style : undefined;
   ctx.save();
-  ctx.lineWidth = 1;
-  ctx.setLineDash([]);
-  ctx.font = `11px ${FONT_FAMILY}`;
+  ctx.lineWidth = own?.width ?? 1;
+  ctx.setLineDash(DASHES[own?.dash ?? 'solid']);
+  ctx.font = `${own ? fibOf(d).size : 11}px ${FONT_FAMILY}`;
   for (const l of levels) {
     const color = legible(l.color, theme);
     ctx.strokeStyle = color;

@@ -2,6 +2,7 @@ import type { Chart } from '../chart/Chart';
 import {
   colorOf,
   drawingPrices,
+  fibTool,
   isNote,
   isPosition,
   LABEL_H,
@@ -37,9 +38,9 @@ export async function editDrawing({ chart, dialog, remember }: DrawingEditor, id
     return;
   }
   const prices = drawingPrices(d);
-  if (d.kind === 'fib') {
+  if (fibTool(d.kind)) {
     const shown = prices.map(({ label, price }) => ({ label, value: price.toFixed(pricePrecision(price)) }));
-    const edit = await editFib(d, shown, chart.scaleMode === 'log');
+    const edit = await editFib(d, shown, chart.scaleMode === 'log', colorOf(chart.colors, d));
     if (edit) {
       chart.updateDrawing(id, (x) => {
         setDrawingPrices(x, edit.prices);

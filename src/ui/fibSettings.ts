@@ -1,4 +1,4 @@
-import { FIB_SIZES, FIB_SLOTS, FIB_THEME_COLOR, fibName, fibOf, typedPrices, type DrawingStyle, type FibLevel, type TwoPoint } from '../chart/drawings';
+import { FIB_SIZES, FIB_SLOTS, FIB_THEME_COLOR, fibName, fibOf, fibTool, typedPrices, type Drawing, type DrawingStyle, type FibLevel, type FibOption } from '../chart/drawings';
 
 export interface FibEdit {
   prices: number[];
@@ -13,22 +13,25 @@ export interface FibPrice {
 const option = (value: string, label: string) => `<option value="${value}">${label}</option>`;
 const check = (name: string, label: string) => `<label class="fib-check"><input type="checkbox" name="${name}" />${label}</label>`;
 
+const part = (option: FibOption, html: string) => `<span class="fib-part" data-for="${option}">${html}</span>`;
+
 const BODY =
-  `<h3>Fib retracement</h3><div class="fib-body">` +
-  `<div class="fib-line">${check('trend', 'Trend line')}${check('left', 'Extend left')}${check('right', 'Extend right')}</div>` +
+  `<h3></h3><div class="fib-body">` +
+  `<div class="fib-line">${part('trend', check('trend', 'Trend line'))}${part('extend', check('left', 'Extend left') + check('right', 'Extend right'))}</div>` +
+  `<div class="prompt-field" data-for="color">Base color<input type="color" name="color" aria-label="Base color" /></div>` +
   `<div class="prompt-field">Levels line<span class="fib-pair">` +
   `<select name="width" aria-label="Width">${option('default', 'Default')}${[1, 2, 3, 4].map((w) => option(String(w), String(w))).join('')}</select>` +
   `<select name="dash" aria-label="Line">${option('solid', 'Solid')}${option('dashed', 'Dashed')}${option('dotted', 'Dotted')}</select></span></div>` +
   `<div class="fib-levels"></div>` +
   `<div class="prompt-field">${check('one', 'Use one color')}${check('themed', 'Black or white, with the theme')}<input type="color" name="oneColor" aria-label="The one color" /></div>` +
-  `<div class="prompt-field">${check('background', 'Background')}<input type="range" name="fill" min="1" max="100" aria-label="Background opacity" /></div>` +
-  `<div class="fib-line">${check('reverse', 'Reverse')}${check('prices', 'Prices')}</div>` +
+  `<div class="prompt-field" data-for="fill">${check('background', 'Background')}<input type="range" name="fill" min="1" max="100" aria-label="Background opacity" /></div>` +
+  `<div class="fib-line">${part('reverse', check('reverse', 'Reverse'))}${part('prices', check('prices', 'Prices'))}</div>` +
   `<div class="prompt-field">${check('levels', 'Levels')}<select name="text" aria-label="Level text">${option('value', 'Values')}${option('percent', 'Percents')}</select></div>` +
-  `<div class="prompt-field">Labels<span class="fib-pair">` +
+  `<div class="prompt-field" data-for="place">Labels<span class="fib-pair">` +
   `<select name="align" aria-label="Across">${option('left', 'Left')}${option('center', 'Center')}${option('right', 'Right')}</select>` +
   `<select name="rise" aria-label="Up and down">${option('top', 'Top')}${option('middle', 'Middle')}${option('bottom', 'Bottom')}</select></span></div>` +
   `<div class="prompt-field">Font size<select name="size">${FIB_SIZES.map((s) => option(String(s), String(s))).join('')}</select></div>` +
-  `<div class="fib-line">${check('log', 'Fib levels based on log scale')}</div>` +
+  `<div class="fib-line" data-for="log">${check('log', 'Fib levels based on log scale')}</div>` +
   `<div class="fib-prices"></div></div>` +
   `<div class="prompt-actions"><button class="btn" type="button" data-cancel>Cancel</button><button class="btn primary" value="ok">OK</button></div>`;
 
@@ -60,14 +63,19 @@ function readLevels(rows: HTMLElement[]): FibLevel[] {
   return levels;
 }
 
-export function editFib(d: TwoPoint, prices: FibPrice[], logScale: boolean): Promise<FibEdit | null> {
+export function editFib(d: Drawing, prices: FibPrice[], logScale: boolean, color: string): Promise<FibEdit | null> {
   const fib = fibOf(d);
+  const { title, options } = fibTool(d.kind)!;
   const dialog = document.createElement('dialog');
   dialog.className = 'search prompt fib-dialog';
-  dialog.setAttribute('aria-label', 'Fib retracement settings');
+  dialog.setAttribute('aria-label', `${title} settings`);
   const form = document.createElement('form');
   form.method = 'dialog';
   form.innerHTML = BODY;
+  form.querySelector('h3')!.textContent = title;
+  for (const el of form.querySelectorAll<HTMLElement>('[data-for]')) {
+    el.hidden = !options.includes(el.dataset.for as FibOption);
+  }
   dialog.append(form);
   const field = <T extends HTMLInputElement | HTMLSelectElement>(name: string) => form.elements.namedItem(name) as T;
   const box = (name: string) => field<HTMLInputElement>(name);
@@ -84,6 +92,7 @@ export function editFib(d: TwoPoint, prices: FibPrice[], logScale: boolean): Pro
   });
   form.querySelector('.fib-prices')!.append(...priceInputs.map((p) => p.row));
 
+  box('color').value = color;
   box('trend').checked = fib.trend;
   box('left').checked = fib.left;
   box('right').checked = fib.right;
@@ -135,11 +144,15 @@ export function editFib(d: TwoPoint, prices: FibPrice[], logScale: boolean): Pro
     if (width !== 'default') {
       style.width = Number(width);
     }
+    if (box('color').value !== color) {
+      style.color = box('color').value;
+    }
     return { prices: typedPrices(prices.map((p) => p.value), priceInputs.map((p) => p.input.value)), style };
   };
   const opened = JSON.stringify(read());
 
   form.querySelector('[data-cancel]')!.addEventListener('click', () => dialog.close());
+  [...form.querySelectorAll('input')].find((input) => !input.closest('[hidden]'))!.autofocus = true;
   document.body.append(dialog);
   dialog.returnValue = '';
   dialog.showModal();

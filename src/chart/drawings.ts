@@ -1,4 +1,4 @@
-import type { Frames } from '../frames';
+import type { Frames } from '../frames.ts';
 import type { VolumeProfile } from '../indicators/profile';
 import { legible, type Theme } from './theme';
 import { FONT_FAMILY } from './fonts';
@@ -197,18 +197,52 @@ export type Pointer = 'cursor' | 'dot' | 'arrowcursor' | 'demo';
 export type Tool = Pointer | 'eraser' | 'zoom' | DrawingKind;
 export type Handle = 'body' | `p${number}`;
 
-export const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
-export const FIB_EXTENSIONS = [0, 0.618, 1, 1.618, 2.618, 3.618, 4.236];
+const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
+const FIB_EXTENSIONS = [0, 0.618, 1, 1.618, 2.618, 3.618, 4.236];
 export const FIB_COLORS = ['#8a93a3', '#e0524f', '#e5953a', '#3fae6a', '#2fa3a8', '#4a7fd8', '#8a93a3'];
 export const FIB_SLOTS = 24;
 export const FIB_THEME_COLOR = 'theme';
 export const FIB_SIZES = [10, 11, 12, 14, 16, 20, 24];
 const FIB_SPARE = [1.272, 1.414, 1.618, 2, 2.272, 2.414, 2.618, 3, 3.272, 3.414, 3.618, 4, 4.236, 4.618, 4.764, -0.272, -0.618];
-const FIB_DEFAULT_LEVELS: FibLevel[] = [...FIB_LEVELS, ...FIB_SPARE].map((value, k) => ({
-  value,
-  color: FIB_COLORS[k % FIB_COLORS.length],
-  on: k < FIB_LEVELS.length,
-}));
+const FIB_POOL = [...FIB_LEVELS, ...FIB_SPARE];
+const FIB_SPEED = [0, 0.25, 0.382, 0.5, 0.618, 0.75, 1];
+const FIB_RADII = [0.236, 0.382, 0.5, 0.618, 0.786, 1];
+
+export type FibOption = 'trend' | 'extend' | 'fill' | 'reverse' | 'prices' | 'place' | 'log' | 'color';
+
+export interface FibTool {
+  title: string;
+  levels: number[];
+  off?: number;
+  tint?: number;
+  spare?: number[];
+  fill?: number;
+  rise?: FibRise;
+  options: readonly FibOption[];
+}
+
+const FULL: readonly FibOption[] = ['trend', 'extend', 'fill', 'reverse', 'prices', 'place', 'log'];
+const FIB_TOOLS: Partial<Record<DrawingKind, FibTool>> = {
+  fib: { title: 'Fib retracement', levels: FIB_LEVELS, fill: 0.08, options: FULL },
+  fibext: { title: 'Fib extension', levels: FIB_EXTENSIONS, rise: 'top', options: FULL },
+  fibchannel: { title: 'Fib channel', levels: FIB_LEVELS, fill: 0.06, options: ['fill', 'color'] },
+  fibfan: { title: 'Fib speed resistance fan', levels: FIB_SPEED, off: 0, options: ['color'] },
+  fibtime: { title: 'Trend-based fib time', levels: [0, 0.382, 0.5, 0.618, 1, 1.382, 1.618, 2, 2.382, 2.618, 3, 3.618, 4.236], options: ['trend'] },
+  fibtimezone: { title: 'Fib time zone', levels: [0, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89], spare: [], options: [] },
+  fibcircles: { title: 'Fib circles', levels: [...FIB_RADII, 1.618, 2.618], tint: 1, options: ['trend', 'color'] },
+  fibarcs: { title: 'Fib speed resistance arcs', levels: FIB_RADII, tint: 1, options: ['trend', 'color'] },
+  fibwedge: { title: 'Fib wedge', levels: FIB_RADII, tint: 1, options: ['color'] },
+  pitchfan: { title: 'Pitchfan', levels: FIB_SPEED, options: ['color'] },
+};
+export const fibTool = (kind: DrawingKind) => FIB_TOOLS[kind];
+
+function defaultLevels({ levels, off, tint = 0, spare = FIB_POOL.filter((l) => !levels.includes(l)) }: FibTool): FibLevel[] {
+  return [...levels, ...spare].slice(0, FIB_SLOTS).map((value, k) => ({
+    value,
+    color: FIB_COLORS[(k + tint) % FIB_COLORS.length],
+    on: k < levels.length && value !== off,
+  }));
+}
 const HEX = /^#[0-9a-f]{6}$/i;
 
 export const DRAWING_COLORS = ['#4c8dff', '#26b67f', '#ef4f5f', '#f0b429', '#a78bfa', '#3fb6c6', '#e8833a', '#8a93a3'];
@@ -333,50 +367,57 @@ export function fibPrice(d: TwoPoint, level: number) {
 
 const oneOf = <T extends string>(value: unknown, allowed: readonly T[], fallback: T) => allowed.find((a) => a === value) ?? fallback;
 
-function readFib(style: FibStyle): Fib {
+function readFib(style: FibStyle, tool: FibTool): Fib {
   const stored = Array.isArray(style.levels)
     ? style.levels.filter((l) => l && Number.isFinite(l.value) && HEX.test(l.color)).slice(0, FIB_SLOTS)
-    : FIB_DEFAULT_LEVELS;
+    : defaultLevels(tool);
   const levels = stored.map((l) => ({ value: l.value, color: l.color, on: !!l.on }));
-  const fill = Number(style.fill ?? 0.08);
+  const usual = tool.fill ?? 0;
+  const fill = Number(style.fill ?? usual);
   return {
     levels,
     shown: levels.filter((l) => l.on).sort((a, b) => a.value - b.value),
     trend: style.trend !== false,
     left: !!style.left,
     right: !!style.right,
-    fill: Number.isFinite(fill) ? Math.max(0, Math.min(1, fill)) : 0.08,
+    fill: Number.isFinite(fill) ? Math.max(0, Math.min(1, fill)) : usual,
     oneColor: typeof style.oneColor === 'string' && (style.oneColor === FIB_THEME_COLOR || HEX.test(style.oneColor)) ? style.oneColor : undefined,
     reverse: !!style.reverse,
     prices: style.prices !== false,
     text: oneOf(style.text, ['value', 'percent', 'none'], 'value'),
     align: oneOf(style.align, ['left', 'center', 'right'], 'left'),
-    rise: oneOf(style.rise, ['top', 'middle', 'bottom'], 'middle'),
+    rise: oneOf(style.rise, ['top', 'middle', 'bottom'], tool.rise ?? 'middle'),
     size: FIB_SIZES.find((s) => s === style.size) ?? 11,
     log: !!style.log,
   };
 }
 
-const PLAIN_FIB = readFib({});
-const fibs = new WeakMap<FibStyle, Fib>();
+const PLAIN: FibStyle = {};
+const fibs = new Map<FibTool, WeakMap<FibStyle, Fib>>();
 
 export function fibOf(d: Drawing): Fib {
-  const style = d.style?.fib;
-  if (!style || typeof style !== 'object') {
-    return PLAIN_FIB;
+  const tool = FIB_TOOLS[d.kind] ?? FIB_TOOLS.fib!;
+  const own = d.style?.fib;
+  const style = own && typeof own === 'object' ? own : PLAIN;
+  let read = fibs.get(tool);
+  if (!read) {
+    fibs.set(tool, (read = new WeakMap()));
   }
-  let fib = fibs.get(style);
+  let fib = read.get(style);
   if (!fib) {
-    fib = readFib(style);
-    fibs.set(style, fib);
+    read.set(style, (fib = readFib(style, tool)));
   }
   return fib;
 }
 
 export const fibName = (value: number) => String(Number(value.toFixed(3)));
+export const fibText = (fib: Fib, value: number) => (fib.text === 'value' ? fibName(value) : fib.text === 'percent' ? `${(value * 100).toFixed(2)}%` : '');
+export const fibOneColor = (fib: Fib, theme: Theme) => (fib.oneColor === FIB_THEME_COLOR ? theme.text : fib.oneColor && legible(fib.oneColor, theme));
 
 export function fibExtPrice(d: ThreePoint, level: number) {
-  return d.p3 + (d.p2 - d.p1) * level;
+  const fib = d.style?.fib;
+  const reach = fib?.reverse ? -level : level;
+  return fib?.log && d.p1 > 0 && d.p2 > 0 && d.p3 > 0 ? d.p3 * (d.p2 / d.p1) ** reach : d.p3 + (d.p2 - d.p1) * reach;
 }
 
 export function withAlpha(hex: string, alpha: number) {

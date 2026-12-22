@@ -24,6 +24,16 @@ describe('alerts on drawings', () => {
     expect(at(trend(['extend', 'extend']))).toEqual([0, 150, 300]);
   });
 
+  it('offers the levels shown on a fib extension', () => {
+    const levels = [
+      { value: 1, color: '#ff0000', on: true },
+      { value: 2, color: '#ff0000', on: false },
+      { value: 3, color: '#ff0000', on: true },
+    ];
+    const ext: Drawing = { id: 'e', kind: 'fibext', t1: 0, p1: 100, t2: H, p2: 110, t3: 2 * H, p3: 105, style: { fib: { levels } } };
+    expect(alertTargets(ext).map((t) => [t.label, t.shape.p1])).toEqual([['fib extension 1', 115], ['fib extension 3', 135]]);
+  });
+
   it('turns a rectangle into a zone that runs on to the right', () => {
     const rect: Drawing = { id: 'r', kind: 'rect', t1: 10 * H, p1: 120, t2: 0, p2: 100 };
     const zone = line(rect);

@@ -1,14 +1,12 @@
 import { FONT_FAMILY } from './fonts';
 import {
-  FIB_COLORS,
-  FIB_EXTENSIONS,
-  FIB_THEME_COLOR,
   colorOf,
   distToSegment,
   fibExtPrice,
-  fibName,
+  fibOneColor,
   fibOf,
   fibPrice,
+  fibText,
   inkOn,
   isNote,
   isBrush,
@@ -22,7 +20,6 @@ import {
   textFont,
   withAlpha,
   type Callout,
-  type DashStyle,
   type Drawing,
   type DrawingKind,
   type DrawingView,
@@ -36,11 +33,10 @@ import {
   type ThreePoint,
   type TwoPoint,
 } from './drawings';
-import { arrowHead, extend, hitShape, label, lineStats, renderShape, shapeHandles } from './shapes';
+import { arrowHead, DASHES, extend, hitShape, label, lineStats, renderShape, shapeHandles } from './shapes';
 import { legible } from './theme';
 
 
-const DASHES: Record<DashStyle, number[]> = { solid: [], dashed: [7, 4], dotted: [1, 4] };
 const DEFAULT_WIDTH = 1.5;
 const PIN_HEIGHT = 22;
 const POST_HEIGHT = 46;
@@ -74,7 +70,8 @@ function pitchfork(v: DrawingView, d: ThreePoint) {
 
 function fibExtSpan(v: DrawingView, d: ThreePoint) {
   const { x1, x2, x3 } = points3(v, d);
-  return [x3, x3 + Math.max(40, Math.abs(x2 - x1))];
+  const { left, right } = fibOf(d);
+  return [left ? 0 : x3, right ? v.width : x3 + Math.max(40, Math.abs(x2 - x1))];
 }
 
 function nearPath(x: number, y: number, xs: (i: number) => number, ys: (i: number) => number, from: number, to: number) {
@@ -332,8 +329,8 @@ function hitThreePoint(v: DrawingView, d: ThreePoint, x: number, y: number) {
   }
   if (d.kind === 'fibext') {
     const [left, right] = fibExtSpan(v, d);
-    const onLevel = x >= left && x <= right && FIB_EXTENSIONS.some((l) => Math.abs(y - v.y(fibExtPrice(d, l))) < 5);
-    return onLevel || distToSegment(x, y, x1, y1, x2, y2) < 5 || distToSegment(x, y, x2, y2, x3, y3) < 5;
+    const onLevel = x >= left && x <= right && fibOf(d).shown.some((l) => Math.abs(y - v.y(fibExtPrice(d, l.value))) < 5);
+    return onLevel || (fibOf(d).trend && (distToSegment(x, y, x1, y1, x2, y2) < 5 || distToSegment(x, y, x2, y2, x3, y3) < 5));
   }
   const f = pitchfork(v, d);
   return (
@@ -551,33 +548,9 @@ function renderThreePoint(v: DrawingView, d: ThreePoint, color: string) {
 }
 
 function renderFibExt(v: DrawingView, d: ThreePoint) {
-  const { ctx } = v;
   const { x1, y1, x2, y2, x3, y3 } = points3(v, d);
   const [left, right] = fibExtSpan(v, d);
-  ctx.font = `11px ${FONT_FAMILY}`;
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'bottom';
-  FIB_EXTENSIONS.forEach((level, k) => {
-    const price = fibExtPrice(d, level);
-    const y = Math.round(v.y(price)) + 0.5;
-    const color = legible(FIB_COLORS[k % FIB_COLORS.length], v.theme);
-    ctx.strokeStyle = color;
-    ctx.beginPath();
-    ctx.moveTo(left, y);
-    ctx.lineTo(right, y);
-    ctx.stroke();
-    ctx.fillStyle = color;
-    ctx.fillText(`${level} (${v.price(price)})`, left + 2, y - 2);
-  });
-  ctx.lineWidth = 1;
-  ctx.setLineDash([4, 4]);
-  ctx.strokeStyle = withAlpha(v.theme.drawing, 0.7);
-  ctx.beginPath();
-  ctx.moveTo(x1, y1);
-  ctx.lineTo(x2, y2);
-  ctx.lineTo(x3, y3);
-  ctx.stroke();
-  ctx.setLineDash([]);
+  renderFibLevels(v, fibOf(d), (level) => fibExtPrice(d, level), left, right, [x1, y1, x2, y2, x3, y3]);
 }
 
 function renderProfile(v: DrawingView, d: TwoPoint) {
@@ -959,7 +932,7 @@ export function renderBell(ctx: CanvasRenderingContext2D, x: number, y: number, 
 }
 
 function fibLabel(v: DrawingView, fib: Fib, value: number, price: number) {
-  const level = fib.text === 'value' ? fibName(value) : fib.text === 'percent' ? `${(value * 100).toFixed(2)}%` : '';
+  const level = fibText(fib, value);
   if (!fib.prices) {
     return level;
   }
@@ -970,13 +943,17 @@ const FIB_BASELINE: Record<FibRise, CanvasTextBaseline> = { top: 'bottom', middl
 const FIB_LIFT: Record<FibRise, number> = { top: -3, middle: 0, bottom: 3 };
 
 function renderFib(v: DrawingView, d: TwoPoint) {
-  const { ctx } = v;
   const fib = fibOf(d);
   const { x1, y1, x2, y2 } = corners(v, d);
   const left = fib.left ? 0 : Math.min(x1, x2);
   const right = fib.right ? v.width : Math.max(x1, x2);
+  renderFibLevels(v, fib, (level) => fibPrice(d, level), left, right, [x1, y1, x2, y2]);
+}
+
+function renderFibLevels(v: DrawingView, fib: Fib, priceAt: (level: number) => number, left: number, right: number, trend: number[]) {
+  const { ctx } = v;
   const outside = fib.rise === 'middle';
-  const one = fib.oneColor === FIB_THEME_COLOR ? v.theme.text : fib.oneColor && legible(fib.oneColor, v.theme);
+  const one = fibOneColor(fib, v.theme);
   const anchor: [number, CanvasTextAlign] =
     fib.align === 'center'
       ? [(left + right) / 2, 'center']
@@ -989,8 +966,8 @@ function renderFib(v: DrawingView, d: TwoPoint) {
           : [right - 4, 'right'];
   if (fib.fill > 0) {
     for (let k = 1; k < fib.shown.length; k++) {
-      const a = v.y(fibPrice(d, fib.shown[k - 1].value));
-      const b = v.y(fibPrice(d, fib.shown[k].value));
+      const a = v.y(priceAt(fib.shown[k - 1].value));
+      const b = v.y(priceAt(fib.shown[k].value));
       ctx.fillStyle = withAlpha(one ?? legible(fib.shown[k].color, v.theme), fib.fill);
       ctx.fillRect(left, Math.min(a, b), right - left, Math.abs(b - a));
     }
@@ -999,7 +976,7 @@ function renderFib(v: DrawingView, d: TwoPoint) {
   ctx.textAlign = anchor[1];
   ctx.textBaseline = FIB_BASELINE[fib.rise];
   for (const level of fib.shown) {
-    const price = fibPrice(d, level.value);
+    const price = priceAt(level.value);
     const y = Math.round(v.y(price)) + 0.5;
     const color = one ?? legible(level.color, v.theme);
     ctx.strokeStyle = color;
@@ -1020,8 +997,9 @@ function renderFib(v: DrawingView, d: TwoPoint) {
   ctx.setLineDash([4, 4]);
   ctx.strokeStyle = withAlpha(v.theme.drawing, 0.7);
   ctx.beginPath();
-  ctx.moveTo(x1, y1);
-  ctx.lineTo(x2, y2);
+  for (let i = 0; i < trend.length; i += 2) {
+    ctx.lineTo(trend[i], trend[i + 1]);
+  }
   ctx.stroke();
   ctx.setLineDash([]);
 }

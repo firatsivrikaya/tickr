@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   drawingPrices,
-  FIB_EXTENSIONS,
   fibExtPrice,
   fibOf,
   fibPrice,
@@ -155,7 +154,7 @@ describe('three-point tools', () => {
   it('a fib extension projects the first leg from the third point', () => {
     const ext: ThreePoint = { id: 'e', kind: 'fibext', t1: 0, p1: 100, t2: 50, p2: 150, t3: 80, p3: 120 };
     const expected = [120, 150.9, 170, 200.9, 250.9, 300.9, 331.8];
-    FIB_EXTENSIONS.forEach((l, i) => expect(fibExtPrice(ext, l)).toBeCloseTo(expected[i]));
+    expect(fibOf(ext).shown.map((l) => Number(fibExtPrice(ext, l.value).toFixed(2)))).toEqual(expected);
     expect(hitDrawing(view, ext, 100, 500 - 170)).toBe('body');
     expect(hitDrawing(view, ext, 200, 500 - 170)).toBeNull();
   });

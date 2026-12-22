@@ -1,5 +1,5 @@
 import type { Alert, AlertLine, AlertTerm } from './alerts';
-import { FIB_EXTENSIONS, fibExtPrice, fibName, fibOf, fibPrice, isPosition, lineEnds, type Drawing } from './chart/drawings';
+import { fibExtPrice, fibName, fibOf, fibPrice, isPosition, lineEnds, type Drawing } from './chart/drawings';
 
 export type LineShape = Pick<AlertLine, 't1' | 'p1' | 't2' | 'p2' | 'reach' | 'offset'>;
 
@@ -42,7 +42,7 @@ export function alertTargets(d: Drawing): AlertTarget[] {
     return [{ label: 'pitchfork median', shape: { t1: d.t1, p1: d.p1, t2: mid.t, p2: mid.p, reach: 'ray' } }];
   }
   if (d.kind === 'fibext') {
-    return FIB_EXTENSIONS.map((l) => ({ part: `fib:${fibName(l)}`, label: `fib extension ${fibName(l)}`, shape: level(d.t3, fibExtPrice(d, l)) }));
+    return fibOf(d).shown.map((l) => ({ part: `fib:${fibName(l.value)}`, label: `fib extension ${fibName(l.value)}`, shape: level(d.t3, fibExtPrice(d, l.value)) }));
   }
   if ((d.kind === 'infoline' || d.kind === 'trendangle') && d.points[0] !== d.points[2]) {
     const [t1, p1, t2, p2] = d.points;
