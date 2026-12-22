@@ -93,6 +93,7 @@ export function editChartSettings(current: ChartOptions, theme: ThemeName, touch
   dialog.addEventListener('keydown', (e) => e.stopPropagation());
 
   show();
+  swatches[0].autofocus = true;
   document.body.append(dialog);
   dialog.returnValue = '';
   dialog.showModal();
