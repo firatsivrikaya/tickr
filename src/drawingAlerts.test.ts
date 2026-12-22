@@ -24,6 +24,12 @@ describe('alerts on drawings', () => {
     expect(at(trend(['extend', 'extend']))).toEqual([0, 150, 300]);
   });
 
+  it('offers a level once when two rows of a fib share its ratio', () => {
+    const at = (value: number, color: string) => ({ value, color, on: true });
+    const fib: Drawing = { id: 'f', kind: 'fib', t1: 0, p1: 200, t2: H, p2: 100, style: { fib: { levels: [at(0.5, '#ff0000'), at(0.5, '#00ff00'), at(1, '#ff0000')] } } };
+    expect(alertTargets(fib).map((t) => t.label)).toEqual(['fib 0.5', 'fib 1']);
+  });
+
   it('offers the levels shown on a fib extension', () => {
     const levels = [
       { value: 1, color: '#ff0000', on: true },

@@ -20,6 +20,8 @@ const TWO_POINT_LINES: Partial<Record<Drawing['kind'], string>> = {
   arrow: 'arrow',
 };
 
+const fibLevels = (d: Drawing) => [...new Map(fibOf(d).shown.map((l) => [fibName(l.value), l.value])).values()];
+
 export function alertTargets(d: Drawing): AlertTarget[] {
   if (d.kind === 'hline') {
     return [{ label: 'horizontal line', shape: { ...level(0, d.price), reach: 'extended' } }];
@@ -42,7 +44,7 @@ export function alertTargets(d: Drawing): AlertTarget[] {
     return [{ label: 'pitchfork median', shape: { t1: d.t1, p1: d.p1, t2: mid.t, p2: mid.p, reach: 'ray' } }];
   }
   if (d.kind === 'fibext') {
-    return fibOf(d).shown.map((l) => ({ part: `fib:${fibName(l.value)}`, label: `fib extension ${fibName(l.value)}`, shape: level(d.t3, fibExtPrice(d, l.value)) }));
+    return fibLevels(d).map((l) => ({ part: `fib:${fibName(l)}`, label: `fib extension ${fibName(l)}`, shape: level(d.t3, fibExtPrice(d, l)) }));
   }
   if ((d.kind === 'infoline' || d.kind === 'trendangle') && d.points[0] !== d.points[2]) {
     const [t1, p1, t2, p2] = d.points;
@@ -56,7 +58,7 @@ export function alertTargets(d: Drawing): AlertTarget[] {
   }
   const from = Math.min(d.t1, d.t2);
   if (d.kind === 'fib') {
-    return fibOf(d).shown.map((l) => ({ part: `fib:${fibName(l.value)}`, label: `fib ${fibName(l.value)}`, shape: level(from, fibPrice(d, l.value)) }));
+    return fibLevels(d).map((l) => ({ part: `fib:${fibName(l)}`, label: `fib ${fibName(l)}`, shape: level(from, fibPrice(d, l)) }));
   }
   if (d.kind === 'rect' || d.kind === 'pricerange') {
     const [lo, hi] = d.p1 < d.p2 ? [d.p1, d.p2] : [d.p2, d.p1];
