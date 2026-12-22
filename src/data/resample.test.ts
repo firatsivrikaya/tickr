@@ -364,6 +364,28 @@ describe('ResamplingFeed with market hours', () => {
     expect(days.map((b) => new Date(b.time).getUTCDay())).not.toContain(0);
   });
 
+  it('fills a cash-session page from a feed that trades all day, and pages back past a night and a weekend', async () => {
+    const monday = Date.UTC(2026, 9, 12);
+    const minutes = Array.from({ length: 1440 * 9 }, (_, i): Candle => ({ time: monday + i * MIN, open: 1, high: 1, low: 1, close: 1, volume: 1 }));
+    const perp: DataFeed = {
+      ...inner,
+      fetchCandles: async (_s, interval, opts = {}) => {
+        const rows = interval === '1m' ? minutes : [];
+        return rows.filter((c) => opts.endTime === undefined || c.time <= opts.endTime).slice(-(opts.limit ?? 1000));
+      },
+    };
+    const live = new ResamplingFeed(perp, { natives: ['1m', '5m', '1h', '1d'], calendar: UTC_CALENDAR, zone: 'utc', hours: () => EQUITY_FUTURES_HOURS });
+    const cashOpen = (day: number) => Date.UTC(2026, 9, day, 13, 30);
+
+    const untilTuesdayOpen = await live.fetchCandles('US100', '1m', { regularHours: true, limit: 300, endTime: cashOpen(20) + 19 * MIN });
+    expect(untilTuesdayOpen).toHaveLength(300);
+    expect(untilTuesdayOpen.at(-1)!.time).toBe(cashOpen(20) + 19 * MIN);
+    expect(untilTuesdayOpen[0].time).toBeLessThan(Date.UTC(2026, 9, 19, 21));
+
+    const overWeekend = await live.fetchCandles('US100', '1m', { regularHours: true, limit: 5, endTime: cashOpen(19) - 1 });
+    expect(overWeekend.map((b) => b.time)).toEqual([10, 11, 12, 13, 14].map((m) => Date.UTC(2026, 9, 16, 20, m)));
+  });
+
   it('carries a session chart back with the usual bars where the ones lined up with its open run out', async () => {
     const QUARTER = 15 * 60_000;
     const recent = Date.UTC(2026, 9, 21);

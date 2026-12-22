@@ -164,7 +164,7 @@ export class ResamplingFeed implements DataFeed {
     if (!base) {
       throw new FeedError('not-found', `${intervalLabel(interval)} regular-hours bars aren't available for this market.`);
     }
-    return base;
+    return { base, sessionMs: session.close - session.open };
   }
 
   private async fetchSessionRows(symbol: string, interval: Interval, base: Interval, needed: number, opts: CandleRequest) {
@@ -199,15 +199,26 @@ export class ResamplingFeed implements DataFeed {
     const ms = intervalMs(interval);
     const limit = opts.limit ?? PAGE;
     const extended = !opts.regularHours;
-    const base = await this.regularBaseFor(symbol, interval, opts.endTime ?? Date.now(), extended);
+    const { base, sessionMs } = await this.regularBaseFor(symbol, interval, opts.endTime ?? Date.now(), extended);
     const factor = Math.max(1, Math.round(ms / intervalMs(base)));
-    const needed = factor === 1 ? limit : (limit + 1) * factor;
-    const { rows, exhausted } = await this.fetchSessionRows(symbol, interval, base, needed, opts);
-    if (rows.length === 0) {
-      return [];
-    }
-    const sessions = (await this.sessionsOf(symbol, rows[0].time - DAY, rows[rows.length - 1].time + DAY, extended)) ?? [];
-    let bars = resampleRegular(rows, ms, sessions);
+    const inSession = factor === 1 ? limit : (limit + 1) * factor;
+    // A feed with its own hours returns every hour of the day, and only the session's rows make bars.
+    let needed = this.profile.hours?.(symbol) ? Math.ceil((inSession * DAY) / sessionMs) : inSession;
+    let endTime = opts.endTime;
+    let rows: Candle[];
+    let exhausted: boolean;
+    let sessions: TradingSession[];
+    let bars: Candle[];
+    do {
+      ({ rows, exhausted } = await this.fetchSessionRows(symbol, interval, base, needed, { ...opts, endTime }));
+      if (rows.length === 0) {
+        return [];
+      }
+      sessions = (await this.sessionsOf(symbol, rows[0].time - DAY, rows[rows.length - 1].time + DAY, extended)) ?? [];
+      bars = resampleRegular(rows, ms, sessions);
+      endTime = rows[0].time - 1;
+      needed = MAX_ROWS;
+    } while (bars.length === 0 && !exhausted);
     const firstRegular = rows.find((r) => !Number.isNaN(sessionBucket(r.time, ms, sessions)));
     if (!exhausted && bars.length && firstRegular && bars[0].time < firstRegular.time) {
       bars = bars.slice(1);
@@ -385,7 +396,7 @@ export class ResamplingFeed implements DataFeed {
     if (cached) {
       start(cached.base);
     } else {
-      void this.regularBaseFor(symbol, interval, Date.now(), extended).then(start, () => {});
+      void this.regularBaseFor(symbol, interval, Date.now(), extended).then((found) => start(found.base), () => {});
     }
     return () => {
       closed = true;
