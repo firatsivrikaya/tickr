@@ -52,7 +52,6 @@
   --hover: #1a1a1e;
   --active: #26262c;
   --accent: #5aa2ff;
-  --primary: #2a64d0;
   --field-border: #62626a;
   --up: #089981;
   --down: #f23645;
@@ -81,7 +80,6 @@
   --hover: #f1f1f3;
   --active: #e7e7ea;
   --accent: #0064d6;
-  --primary: #1f5ad6;
   --field-border: #8c8c93;
   --shadow-1: 0 1px 2px rgb(0 0 0 / 0.06);
   --shadow-2: 0 0 0 1px rgb(0 0 0 / 0.06), 0 8px 28px -6px rgb(0 0 0 / 0.16);
@@ -136,6 +134,10 @@ select,
 input {
   font: inherit;
   color: inherit;
+}
+
+input {
+  background-color: transparent;
 }
 
 svg {
@@ -406,7 +408,7 @@ select {
 select {
   appearance: none;
   padding: 0 24px 0 10px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%237a8394' stroke-width='1.4'/%3E%3C/svg%3E")
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238f8f98' stroke-width='1.4'/%3E%3C/svg%3E")
     no-repeat right 8px center / 9px 6px;
 }
 
@@ -587,10 +589,8 @@ select option {
 .ctx-heading {
   padding: 8px 10px 4px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
 .ctx-menu button.with-icon > span {
@@ -1000,7 +1000,7 @@ body.resizing-sidebar {
 
 .side-tabs button {
   flex: none;
-  padding: 6px 7px;
+  padding: 6px;
   border: 0;
   border-bottom: 2px solid transparent;
   background: none;
@@ -1040,15 +1040,13 @@ body.resizing-sidebar {
 .al-log-head {
   border-top: 1px solid var(--border);
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
-  text-transform: uppercase;
 }
 
 .al-log-head .btn {
   height: 22px;
   font-size: 11px;
-  text-transform: none;
 }
 
 .al-list,
@@ -1157,9 +1155,8 @@ body.resizing-sidebar {
   min-height: 34px;
   padding: 4px 10px 4px 12px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
-  text-transform: uppercase;
 }
 
 .ot-head + .ot-list + .ot-head {
@@ -1170,7 +1167,6 @@ body.resizing-sidebar {
   height: 22px;
   margin-left: auto;
   font-size: 11px;
-  text-transform: none;
 }
 
 .ot-head .btn[data-act='group'] + .btn:not([hidden]) {
@@ -1541,12 +1537,16 @@ body.resizing-sidebar {
 .pt-sides {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 4px;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--r-l);
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--border);
 }
 
 .pt-sides button {
-  height: 30px;
-  border: 1px solid var(--border);
+  height: 28px;
+  border: 0;
   border-radius: var(--r-m);
   background: none;
   color: var(--muted);
@@ -1555,15 +1555,22 @@ body.resizing-sidebar {
   cursor: pointer;
 }
 
+@media (hover: hover) {
+  .pt-sides button:hover {
+    color: var(--text);
+  }
+}
+
+.pt-sides button.active {
+  background: var(--active);
+  box-shadow: var(--shadow-1);
+}
+
 .pt-sides [data-side='buy'].active {
-  border-color: var(--up);
-  background: color-mix(in srgb, var(--up) 14%, transparent);
   color: var(--up);
 }
 
 .pt-sides [data-side='sell'].active {
-  border-color: var(--down);
-  background: color-mix(in srgb, var(--down) 14%, transparent);
   color: var(--down);
 }
 
@@ -1635,14 +1642,26 @@ body.resizing-sidebar {
 }
 
 .pt-ticket .btn.pt-submit {
+  justify-content: center;
   height: 32px;
+}
+
+.pt-ticket .btn.pt-submit.buy {
   background: var(--up);
-  border-color: var(--up);
 }
 
 .pt-ticket .btn.pt-submit.sell {
   background: var(--down);
-  border-color: var(--down);
+}
+
+@media (hover: hover) {
+  .pt-ticket .btn.pt-submit.buy:hover {
+    background: color-mix(in srgb, var(--up) 88%, var(--bg));
+  }
+
+  .pt-ticket .btn.pt-submit.sell:hover {
+    background: color-mix(in srgb, var(--down) 88%, var(--bg));
+  }
 }
 
 #trade section h4 {
@@ -1651,9 +1670,8 @@ body.resizing-sidebar {
   margin: 0;
   padding: 10px 12px 4px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
-  text-transform: uppercase;
 }
 
 .pt-count:not(:empty) {
@@ -2088,7 +2106,6 @@ body.resizing-sidebar {
 .pf-side {
   margin-left: 4px;
   font-size: 11px;
-  font-weight: 500;
 }
 
 .pf-side.buy {
@@ -2175,7 +2192,6 @@ body.resizing-sidebar {
   gap: 6px;
   color: var(--text);
   font-size: 12px;
-  text-transform: none;
 }
 
 .pf-section.collapsed .wl-toggle svg {
@@ -2317,9 +2333,8 @@ body.resizing-sidebar {
 #info h4 {
   margin: 8px 0 0;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
-  text-transform: uppercase;
 }
 
 #info .num {
@@ -2348,7 +2363,7 @@ body.resizing-sidebar {
 }
 
 .if-views button.active {
-  border-bottom-color: var(--accent);
+  border-bottom-color: var(--text);
   color: var(--text);
 }
 
@@ -2567,7 +2582,7 @@ body.resizing-sidebar {
 
 .if-chart text {
   fill: var(--muted);
-  font-size: 9px;
+  font-size: 11px;
 }
 
 .if-chart .if-zero {
@@ -2592,7 +2607,6 @@ body.resizing-sidebar {
   width: 9px;
   height: 9px;
   margin: 0 4px 0 6px;
-  border-radius: 2px;
   vertical-align: -1px;
 }
 
@@ -2612,7 +2626,7 @@ body.resizing-sidebar {
 
 .if-years th {
   color: var(--muted);
-  font-weight: 500;
+  font-weight: 400;
   text-align: right;
 }
 
@@ -2814,7 +2828,6 @@ body.resizing-sidebar {
   height: 15px;
   margin: 0;
   padding: 0;
-  accent-color: var(--accent);
 }
 
 .nf-list .btn {
@@ -3055,7 +3068,6 @@ body.resizing-sidebar {
 .sr-progress progress {
   flex: 1 1 120px;
   max-width: 260px;
-  accent-color: var(--accent);
 }
 
 .sr-note:empty {
@@ -3125,7 +3137,7 @@ body.resizing-sidebar {
   top: 0;
   background: var(--panel);
   color: var(--muted);
-  font-weight: 500;
+  font-weight: 400;
 }
 
 .sr-table td:nth-child(-n + 2),
@@ -3793,12 +3805,20 @@ body.resizing-sidebar {
 }
 
 .sc-add-rule {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   height: 22px;
   border: 1px dashed var(--border);
   border-radius: var(--r-pill);
   color: var(--muted);
   font-size: 11px;
   font-weight: 600;
+}
+
+.sc-add-rule svg {
+  width: 12px;
+  height: 12px;
 }
 
 @media (hover: hover) {
@@ -4105,7 +4125,7 @@ body.resizing-sidebar {
   padding: 8px 10px;
   border-radius: var(--r-m);
   cursor: pointer;
-  font-weight: 550;
+  font-weight: 600;
 }
 
 .search li.active {
@@ -4230,7 +4250,7 @@ body.resizing-sidebar {
   flex-direction: column;
   align-items: flex-start;
   pointer-events: none;
-  font: 11px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font: 11px var(--font);
   font-variant-numeric: tabular-nums;
 }
 
@@ -4531,10 +4551,8 @@ body.resizing-sidebar {
 .shortcuts-body h4 {
   margin: 12px 0 6px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .shortcuts-body dl {
@@ -4681,10 +4699,8 @@ body.resizing-sidebar {
 .is-group {
   margin: 8px 0 0;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .is-group:first-child {
@@ -4806,9 +4822,6 @@ body.resizing-sidebar {
   cursor: pointer;
 }
 
-.is-check input {
-  accent-color: var(--accent);
-}
 
 .is-footer {
   display: flex;
@@ -4846,10 +4859,8 @@ body.resizing-sidebar {
 
 .ind-body h4 {
   margin: 12px 4px 4px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   color: var(--muted);
 }
 
@@ -4864,8 +4875,6 @@ body.resizing-sidebar {
   background: none;
   color: inherit;
   font: inherit;
-  letter-spacing: inherit;
-  text-transform: inherit;
   cursor: pointer;
 }
 
@@ -4901,7 +4910,7 @@ body.resizing-sidebar {
 
 .ind-name {
   flex: none;
-  width: 150px;
+  width: 128px;
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4925,10 +4934,11 @@ body.resizing-sidebar {
 
 .ind-inputs select {
   height: 24px;
-  padding: 0 4px;
+  padding: 0 16px 0 6px;
+  background-position: right 5px center;
   border: 1px solid var(--field-border);
   border-radius: var(--r-s);
-  background: var(--bg);
+  background-color: var(--bg);
   font-size: 12px;
 }
 
@@ -4951,9 +4961,6 @@ body.resizing-sidebar {
   cursor: pointer;
 }
 
-.ind-volume input {
-  accent-color: var(--accent);
-}
 
 .ind-item {
   display: flex;
@@ -5402,7 +5409,7 @@ body.resizing-sidebar {
     display: none;
   }
   .al-list.empty::after {
-    content: 'No alerts. Long-press the chart, or tap + New alert.';
+    content: 'No alerts. Long-press the chart, or tap New alert.';
   }
 }
 
@@ -5573,7 +5580,7 @@ body.resizing-sidebar {
     border: 0;
     background: none;
     color: var(--muted);
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 600;
     cursor: pointer;
   }
@@ -5755,7 +5762,6 @@ body.resizing-sidebar {
 .ss-swatch {
   width: 10px;
   height: 10px;
-  border-radius: 2px;
 }
 
 .ss-tag {
@@ -5763,7 +5769,7 @@ body.resizing-sidebar {
   border: 1px solid var(--border);
   border-radius: var(--r-s);
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .ss-value {
@@ -5794,7 +5800,7 @@ body.resizing-sidebar {
 }
 
 .heatmap-dialog {
-  --hm-flat: #4a4e5a;
+  --hm-flat: #505057;
   width: min(1100px, calc(100% - 32px));
   margin-top: 4vh;
 }
@@ -6184,5 +6190,66 @@ body {
     min-height: 26px;
     padding: 0 6px;
     font-size: 12px;
+  }
+}
+
+:root {
+  accent-color: var(--text);
+}
+
+input[type='number'] {
+  appearance: textfield;
+}
+
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+:root input[type='checkbox'] {
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--field-border);
+  border-radius: var(--r-s);
+  background: var(--bg);
+  cursor: pointer;
+}
+
+:root input[type='checkbox']::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  background: var(--bg);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1.5 5.2 4 7.7l4.5-5.4' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  opacity: 0;
+}
+
+:root input[type='checkbox']:checked {
+  border-color: var(--text);
+  background: var(--text);
+}
+
+:root input[type='checkbox']:checked::before {
+  opacity: 1;
+}
+
+:root input[type='checkbox']:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* High contrast repaints backgrounds in the page's own color, which would hide the tick. */
+@media (forced-colors: active) {
+  :root input[type='checkbox']::before {
+    forced-color-adjust: none;
+    background: CanvasText;
   }
 }

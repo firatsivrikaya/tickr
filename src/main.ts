@@ -714,7 +714,7 @@ openOnPress($('#interval-btn'), (button) => {
 
 async function goToDate() {
   const pane = active();
-  const text = await promptDialog(promptEl, 'Go to date, e.g. 2026-03-14 or 2026-03-14 15:30', '');
+  const text = await promptDialog(promptEl, 'Go to date, e.g. 2026-03-14 or 2026-03-14 15:30', '', 'Go');
   if (!text) {
     return;
   }
@@ -734,7 +734,7 @@ async function goToDate() {
 
 async function askInterval(initial: string) {
   const pane = active();
-  const answer = promptDialog(promptEl, 'Interval, e.g. 7m, 90s, 2h, 3D, 100T', initial);
+  const answer = promptDialog(promptEl, 'Interval, e.g. 7m, 90s, 2h, 3D, 100T', initial, 'Apply');
   promptEl.querySelector('input')!.setSelectionRange(initial.length, initial.length);
   const text = await answer;
   if (!text) {
@@ -752,7 +752,7 @@ async function askInterval(initial: string) {
 
 async function askBoxSize(pane: Pane) {
   const current = pane.settings.renkoBox;
-  const text = await promptDialog(promptEl, 'Box size, or ATR to size it by the 14-bar ATR', String(current ?? 'ATR'));
+  const text = await promptDialog(promptEl, 'Box size, or ATR to size it by the 14-bar ATR', String(current ?? 'ATR'), 'Apply');
   if (text === null) {
     return;
   }
@@ -1745,7 +1745,7 @@ const watchlist = new Watchlist($('#watchlist'), feed, {
     persist();
   },
   pickSymbol: (onPick) => search.open(onPick),
-  prompt: (title, initial) => promptDialog(promptEl, title, initial),
+  prompt: (title, initial, action) => promptDialog(promptEl, title, initial, action),
   undo: undoToast,
 });
 
@@ -1810,7 +1810,7 @@ const objectTree = lazy(async () => {
     onIndicatorMenu: (uid, x, y) => showContextMenu(x, y, indicatorMenu(active(), uid)),
     framesItem: (ids) => drawingFrames(active(), ids),
     pane: active,
-    prompt: (title, initial) => promptDialog(promptEl, title, initial),
+    prompt: (title, initial, action) => promptDialog(promptEl, title, initial, action),
     onReorderIndicators: (uids) => reorderIndicators(active(), uids),
     onRemoveDrawings: () => clearDrawings(active()),
     onShowDrawings: () => setDrawingsVisible(true),
@@ -1884,7 +1884,7 @@ const paperPanel = lazy(async () => {
     chartPrice: () => active().chart.lastCandle()?.close,
     watch: (symbols, onTick) => feed.subscribeTickers(symbols, onTick),
     onSelect: (symbol) => selectSymbol(symbol),
-    prompt: (title, initial) => promptDialog(promptEl, title, initial),
+    prompt: (title, initial, action) => promptDialog(promptEl, title, initial, action),
   });
 }, loadFailed);
 
@@ -1944,7 +1944,7 @@ const portfolioPanel = lazy(async () => {
     save: (next) => void tradeBook.save(next),
     portfolios: () => tradeBook.portfolios,
     savePortfolios: (next) => void tradeBook.savePortfolios(next),
-    prompt: (title, initial) => promptDialog(promptEl, title, initial),
+    prompt: (title, initial, action) => promptDialog(promptEl, title, initial, action),
     symbol: () => active().symbol,
     chartPrice: () => active().chart.lastCandle()?.close,
     watch: (symbols, onTick) => feed.subscribeTickers(symbols, onTick),

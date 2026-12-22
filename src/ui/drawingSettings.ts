@@ -130,11 +130,11 @@ export async function sizePosition({ chart, dialog }: DrawingEditor, id: string)
   if (!d || !isPosition(d)) {
     return;
   }
-  const account = await promptDialog(dialog, 'Account size (0 to clear)', d.account ? String(d.account) : '');
+  const account = await promptDialog(dialog, 'Account size (0 to clear)', d.account ? String(d.account) : '', 'Next');
   if (account === null) {
     return;
   }
-  const risk = await promptDialog(dialog, 'Risk per trade (%)', String(d.risk ?? 1));
+  const risk = await promptDialog(dialog, 'Risk per trade (%)', String(d.risk ?? 1), 'Apply');
   if (risk === null) {
     return;
   }

@@ -33,7 +33,7 @@ const BODY =
   `<div class="prompt-field">Font size<select name="size">${FIB_SIZES.map((s) => option(String(s), String(s))).join('')}</select></div>` +
   `<div class="fib-line" data-for="log">${check('log', 'Fib levels based on log scale')}</div>` +
   `<div class="fib-prices"></div></div>` +
-  `<div class="prompt-actions"><button class="btn" type="button" data-cancel>Cancel</button><button class="btn primary" value="ok">OK</button></div>`;
+  `<div class="prompt-actions"><button class="btn" type="button" data-cancel>Cancel</button><button class="btn primary" value="ok">Save</button></div>`;
 
 const number = (text: string) => Number(text.trim().replace(',', '.'));
 

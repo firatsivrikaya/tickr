@@ -13,7 +13,7 @@ export interface PaperPanelOptions {
   chartPrice(): number | undefined;
   watch(symbols: string[], onTick: (t: Ticker) => void): () => void;
   onSelect(symbol: string): void;
-  prompt(title: string, initial: string): Promise<string | null>;
+  prompt(title: string, initial: string, action?: string): Promise<string | null>;
 }
 
 const price = (v: number) => formatPrice(v, pricePrecision(v));
@@ -183,6 +183,7 @@ export class PaperPanel {
     this.root.querySelector('.pt-cost')!.textContent = `${Number.isFinite(cost) ? `≈ ${formatUsd(cost)} · ` : ''}Buying power ${formatUsd(power)}`;
     const submit = this.root.querySelector<HTMLButtonElement>('.pt-submit')!;
     submit.textContent = `${this.side === 'buy' ? 'Buy' : 'Sell'} ${order ? qtyText(order.qty) : ''} ${tickerOf(symbol)}`.replace(/\s+/g, ' ');
+    submit.classList.toggle('buy', this.side === 'buy');
     submit.classList.toggle('sell', this.side === 'sell');
     submit.disabled = this.busy || !order;
   }
@@ -310,7 +311,7 @@ export class PaperPanel {
 
   private async reset() {
     const account = this.opts.client.account;
-    const answer = await this.opts.prompt('Start over with this much cash', String(account?.initialCash ?? 100000));
+    const answer = await this.opts.prompt('Start over with this much cash', String(account?.initialCash ?? 100000), 'Start over');
     if (answer === null) {
       return;
     }

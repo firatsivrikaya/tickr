@@ -45,7 +45,7 @@ export interface PortfolioPanelOptions {
   save(trades: Trade[]): void;
   portfolios(): Portfolio[];
   savePortfolios(portfolios: Portfolio[]): void;
-  prompt(title: string, initial?: string): Promise<string | null>;
+  prompt(title: string, initial?: string, action?: string): Promise<string | null>;
   symbol(): string;
   chartPrice(): number | undefined;
   watch(symbols: string[], onTick: (t: Ticker) => void): () => void;
@@ -454,7 +454,7 @@ export class PortfolioPanel {
   }
 
   private async create() {
-    const name = await this.opts.prompt('Name the new portfolio');
+    const name = await this.opts.prompt('Name the new portfolio', '', 'Create');
     if (name) {
       const id = newTradeId();
       this.putPortfolio({ id, name: name.slice(0, MAX_NAME) });
@@ -1105,7 +1105,6 @@ export class PortfolioPanel {
     setText(this.root.querySelector('.pt-cost')!, this.note(symbol, place, held, trade, broken, available, id));
     const submit = this.root.querySelector<HTMLButtonElement>('.pt-submit')!;
     setText(submit, this.editing ? 'Save trade' : `Record ${selling ? 'sale' : 'purchase'}${trade ? ` of ${qtyText(trade.qty)} ${ticker}` : ''}`);
-    submit.classList.toggle('sell', selling);
     submit.disabled = !trade || tooMany || foreignQuote(symbol) !== null;
     setText(this.root.querySelector('[data-section=form] .pf-sec-title')!, this.editing ? `Edit ${ticker} trade` : 'Record a trade');
     this.root.querySelector<HTMLElement>('[data-act=cancel]')!.hidden = !this.editing;

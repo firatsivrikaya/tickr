@@ -137,7 +137,7 @@ dialog[open]::backdrop {
   background: var(--text);
   color: var(--bg);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 400;
   line-height: 1.35;
   box-shadow: var(--shadow-2);
   pointer-events: none;

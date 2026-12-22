@@ -513,12 +513,12 @@ export class InfoPanel {
             return '';
           }
           const [a, b] = [y(Math.max(v, 0)), y(Math.min(v, 0))];
-          return `<rect class="${cls}" x="${x.toFixed(1)}" y="${a.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, b - a).toFixed(1)}" rx="1.5"><title>${quarterName(q.end)}: ${usd(v)}</title></rect>`;
+          return `<rect class="${cls}" x="${x.toFixed(1)}" y="${a.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, b - a).toFixed(1)}"><title>${quarterName(q.end)}: ${usd(v)}</title></rect>`;
         };
         return (
           rect(q.revenue, cx - bw - 1, 'if-rev') +
           rect(q.netIncome, cx + 1, q.netIncome !== null && q.netIncome < 0 ? 'if-loss' : 'if-inc') +
-          `<text x="${cx.toFixed(1)}" y="${H - 6}" text-anchor="middle">${quarterName(q.end)}</text>`
+          ((shown.length - i) % 2 ? `<text x="${cx.toFixed(1)}" y="${H - 6}" text-anchor="middle">${quarterName(q.end)}</text>` : '')
         );
       })
       .join('');

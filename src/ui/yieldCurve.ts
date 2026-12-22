@@ -1,3 +1,4 @@
+import { REMOVE_ICON } from './icons';
 import { TENORS, type YieldCurve } from '../../shared/yields';
 import { escapeHtml } from './html';
 import './yieldCurve.css';
@@ -211,7 +212,7 @@ export class YieldCurveDialog {
       .map(
         ({ on, label, color, curve }) =>
           `<li><span class="yc-swatch" style="background:${color}"></span>${label ? `${escapeHtml(label)} <small>${longDay(curve.day)}</small>` : longDay(curve.day)}` +
-          (on === this.today ? '' : `<button class="icon-btn" data-remove="${on}" aria-label="Remove ${longDay(curve.day)}">×</button>`) +
+          (on === this.today ? '' : `<button class="icon-btn" data-remove="${on}" aria-label="Remove ${longDay(curve.day)}">${REMOVE_ICON}</button>`) +
           '</li>',
       )
       .join('');

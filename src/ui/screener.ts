@@ -7,6 +7,7 @@ import { batches } from '../data/stocks';
 import { showContextMenu, type MenuItem } from './contextMenu';
 import { applyQuery, formatUsd, type ScreenerQuery, type ScreenerSortKey } from './screenerQuery';
 import { escapeHtml } from './html';
+import { PLUS_ICON, REMOVE_ICON } from './icons';
 import { RuleEditor } from './ruleEditor';
 import { KEYS } from '../keys';
 import { read, write } from '../storage';
@@ -509,10 +510,10 @@ export class Screener {
         .map(
           ({ r, i }) =>
             `<span class="sc-rule"><button data-rule="${i}" title="Edit this rule">${escapeHtml(describeRule(r))}</button>` +
-            `<button data-remove="${i}" title="Remove" aria-label="Remove ${escapeHtml(describeRule(r))}">×</button></span>`,
+            `<button data-remove="${i}" title="Remove" aria-label="Remove ${escapeHtml(describeRule(r))}">${REMOVE_ICON}</button></span>`,
         )
         .join('') +
-      '<button class="sc-add-rule" data-add-rule title="Only show rows whose indicators or scripts pass a rule">+ Indicator</button>' +
+      `<button class="sc-add-rule" data-add-rule title="Only show rows whose indicators or scripts pass a rule">${PLUS_ICON}Indicator</button>` +
       (this.awaitingScripts ? '<span class="sc-waiting">Loading scripts…</span>' : '') +
       (rules.length ? `<select class="sc-rule-tf" aria-label="Timeframe the rules check">${options}</select>` : '');
     this.root.querySelector('.sc-grid')!.classList.toggle('rules', rules.length > 0);

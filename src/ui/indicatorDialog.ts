@@ -16,6 +16,7 @@ import { KEYS } from '../keys';
 import { read, write } from '../storage';
 import { instanceLabel, lineLabel, linesOf } from '../indicators/sources';
 import { escapeHtml } from './html';
+import { REMOVE_ICON } from './icons';
 import { sourceOptions, withSource } from './sourceInput';
 
 export interface IndicatorDialogOptions {
@@ -214,7 +215,7 @@ export class IndicatorDialog {
         `<div class="ind-row" data-uid="${uid}">` +
           `<span class="ind-name" data-label="${uid}"></span>` +
           `<span class="ind-inputs">${inputs}</span>` +
-          `<button class="icon-btn" data-remove="${uid}" title="Remove" aria-label="Remove">×</button>` +
+          `<button class="icon-btn" data-remove="${uid}" title="Remove" aria-label="Remove">${REMOVE_ICON}</button>` +
           '</div>',
       ];
     });
@@ -243,7 +244,7 @@ export class IndicatorDialog {
       chip.className = 'tpl';
       const apply = Object.assign(document.createElement('button'), { textContent: t.name, title: `Apply ${t.name}` });
       apply.dataset.template = t.id;
-      const forget = Object.assign(document.createElement('button'), { textContent: '×', title: `Delete ${t.name}` });
+      const forget = Object.assign(document.createElement('button'), { innerHTML: REMOVE_ICON, title: `Delete ${t.name}` });
       forget.dataset.forgetTemplate = t.id;
       forget.setAttribute('aria-label', `Delete template ${t.name}`);
       chip.append(apply, forget);

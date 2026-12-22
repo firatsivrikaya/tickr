@@ -37,7 +37,7 @@ export type IndicatorAct = 'toggle' | 'settings' | 'remove';
 
 export interface ObjectTreeOptions {
   pane(): Pick<Pane, 'symbol' | 'chart' | 'describeTime'>;
-  prompt(title: string, initial: string): Promise<string | null>;
+  prompt(title: string, initial: string, action?: string): Promise<string | null>;
   onIndicator(uid: string, act: IndicatorAct): void;
   onIndicatorMenu(uid: string, x: number, y: number): void;
   framesItem(ids: string[]): MenuItem;
@@ -285,7 +285,7 @@ export class ObjectTree {
 
   private async createGroup(items: Picked) {
     const { symbol } = this.opts.pane();
-    const name = (await this.opts.prompt('New group', newName(this.held)))?.trim();
+    const name = (await this.opts.prompt('New group', newName(this.held), 'Create'))?.trim();
     if (name && symbol === this.opts.pane().symbol) {
       this.change(groupItems(loadGroups(symbol), items, name, new Set(this.list.map((d) => d.id))));
     }

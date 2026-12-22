@@ -7,8 +7,12 @@ export interface PromptField {
   checks?: readonly string[];
 }
 
-export function promptFields(dialog: HTMLDialogElement, title: string, fields: readonly PromptField[]): Promise<string[] | null> {
+export function promptFields(dialog: HTMLDialogElement, title: string, fields: readonly PromptField[], action = 'Save'): Promise<string[] | null> {
   dialog.querySelector('h3')!.textContent = title;
+  const submit = dialog.querySelector('[value=ok]');
+  if (submit) {
+    submit.textContent = action;
+  }
   const rows = fields.map((f) => {
     if (f.checks) {
       return checkRow(f.label ?? '', f.checks, f.value.split(','));
@@ -70,5 +74,5 @@ function choice(options: readonly string[]) {
   return select;
 }
 
-export const promptDialog = (dialog: HTMLDialogElement, title: string, initial = '') =>
-  promptFields(dialog, title, [{ value: initial }]).then((values) => values?.[0] || null);
+export const promptDialog = (dialog: HTMLDialogElement, title: string, initial = '', action?: string) =>
+  promptFields(dialog, title, [{ value: initial }], action).then((values) => values?.[0] || null);

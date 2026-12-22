@@ -107,7 +107,7 @@
 
 .yc-table thead th {
   color: var(--muted);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .yc-table tr > :first-child {
@@ -115,7 +115,7 @@
   left: 0;
   padding-left: 16px;
   background: var(--panel);
-  font-weight: 500;
+  font-weight: 600;
   text-align: left;
 }
 

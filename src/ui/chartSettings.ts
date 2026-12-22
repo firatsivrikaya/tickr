@@ -41,7 +41,7 @@ const body = (touch: boolean) =>
   select('cryptoSource', 'Crypto data', [['auto', 'Auto'], ['binance', 'Binance'], ['okx', 'OKX']]) +
   (touch ? check('touchOffset', 'Draw above the finger') : '') +
   '</div><div class="prompt-actions"><button class="btn" type="button" data-reset>Reset look</button><span class="spacer"></span>' +
-  '<button class="btn" type="button" data-cancel>Cancel</button><button class="btn primary" value="ok">OK</button></div>';
+  '<button class="btn" type="button" data-cancel>Cancel</button><button class="btn primary" value="ok">Save</button></div>';
 
 export function editChartSettings(current: ChartOptions, theme: ThemeName, touch: boolean, apply: (options: ChartOptions) => void): Promise<void> {
   const dialog = document.createElement('dialog');

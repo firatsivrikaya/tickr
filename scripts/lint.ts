@@ -131,6 +131,21 @@ export function styleProblems(file: string, text: string): Problem[] {
       problems.push({ file, line: lineOf(text, m.index), message: 'shadows come from --shadow-1, --shadow-2, --shadow-3 or --ring' });
     }
   }
+  for (const m of text.matchAll(/^\s*font-size: ([\d.]+)px;/gm)) {
+    if (Number(m[1]) < 11) {
+      problems.push({ file, line: lineOf(text, m.index), message: `${m[1]}px text is too small to read: 11px is the smallest` });
+    }
+  }
+  for (const m of text.matchAll(/^\s*font-weight: (\d+);/gm)) {
+    if (!['400', '600', '650'].includes(m[1])) {
+      problems.push({ file, line: lineOf(text, m.index), message: `weight ${m[1]} is off the scale: use 400, 600 or 650` });
+    }
+  }
+  for (const m of text.matchAll(/([^{}]*)\{[^{}]*?\n\s*text-transform: uppercase;/g)) {
+    if (!/\binput\b/.test(m[1])) {
+      problems.push({ file, line: lineOf(text, m.index + m[0].length), message: 'labels are written in sentence case, not capitals' });
+    }
+  }
   problems.push(...hoverProblems(file, text));
   return problems;
 }

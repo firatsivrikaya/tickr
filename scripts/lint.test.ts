@@ -65,6 +65,16 @@ describe('styleProblems', () => {
     expect(styleProblems('s.css', sheet).map((p) => p.line)).toEqual([10, 11]);
   });
 
+  it('keeps type on the scale and labels out of capitals', () => {
+    const sheet = [
+      '.a {', '  font-size: 11px;', '  font-weight: 600;', '}',
+      '.b {', '  font-size: 10px;', '  font-weight: 500;', '}',
+      '.c {', '  text-transform: uppercase;', '}',
+      '.ticker input {', '  text-transform: uppercase;', '}',
+    ].join('\n');
+    expect(styleProblems('s.css', sheet).map((p) => p.line).sort((a, b) => a - b)).toEqual([6, 7, 10]);
+  });
+
   it('wants hover colours inside a pointer-only media query', () => {
     const sheet = [
       '.a:hover {', '  background: var(--hover);', '}',

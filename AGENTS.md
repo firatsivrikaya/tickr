@@ -70,6 +70,7 @@ A rule nothing checks gets broken. When a mistake repeats, add a check here rath
 | `localStorage` only through `storage.ts` | `npm run lint` |
 | Storage keys are declared in `src/keys.ts`, with where each lives | `npm run lint` |
 | Corner radii and shadows in stylesheets come from the scale in `src/styles.css` | `npm run lint` |
+| Text is at least 11 px, in weight 400, 600 or 650, and labels are in sentence case | `npm run lint` |
 | Hover colours sit inside `@media (hover: hover)` | `npm run lint` |
 | Docs name files and npm scripts that exist | `npm run lint` |
 | `dependencies` stays empty | `npm run lint` |

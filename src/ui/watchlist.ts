@@ -1,3 +1,4 @@
+import { REMOVE_ICON } from './icons';
 import { newId } from '../chart/drawings';
 import { formatPrice, pricePrecision } from '../chart/format';
 import { indexInfo, indexNote, type IndexInfo } from '../data/indices';
@@ -45,7 +46,7 @@ export interface WatchlistOptions {
   prefetch(symbol: string): void;
   onChange(lists: WatchlistData[], activeId: string): void;
   pickSymbol(onPick: (symbol: string) => void): void;
-  prompt(title: string, initial?: string): Promise<string | null>;
+  prompt(title: string, initial?: string, action?: string): Promise<string | null>;
   undo(title: string, restore: () => void): void;
   alertOnList(list: WatchlistData): void;
   columns: string[];
@@ -399,7 +400,7 @@ export class Watchlist {
   }
 
   async newList(symbol?: string, from: WatchlistData | null = null) {
-    const name = await this.opts.prompt(symbol ? `New watchlist with ${parseSymbol(symbol).ticker}` : 'New watchlist', '');
+    const name = await this.opts.prompt(symbol ? `New watchlist with ${parseSymbol(symbol).ticker}` : 'New watchlist', '', 'Create');
     if (!name) {
       return;
     }
@@ -590,7 +591,7 @@ export class Watchlist {
     el.innerHTML =
       `<button class="flag" data-act="flag">${FLAG}</button>` +
       `<span class="sym"></span>${this.shown.map((c) => `<span class="${c === 'price' ? 'price">—' : 'cell">'}</span>`).join('')}` +
-      '<button class="remove" data-act="remove">×</button>';
+      `<button class="remove" data-act="remove">${REMOVE_ICON}</button>`;
     const { ticker, exchange, market } = parseSymbol(symbol);
     el.querySelector('.sym')!.innerHTML = '<span class="ticker"></span><i class="ext-dot" hidden></i>';
     const index = indexInfo(symbol);
