@@ -150,6 +150,15 @@ export function styleProblems(file: string, text: string): Problem[] {
   return problems;
 }
 
+export function undefinedTokens(sheets: { file: string; text: string }[], code: string): Problem[] {
+  const defined = new Set([...sheets.map((s) => s.text), code].flatMap((text) => [...text.matchAll(/(--[\w-]+)['"]?\s*[:,)]/g)].filter((m) => text.slice(m.index - 4, m.index) !== 'var(').map((m) => m[1])));
+  return sheets.flatMap(({ file, text }) =>
+    [...text.matchAll(/var\((--[\w-]+)\)/g)]
+      .filter((m) => !defined.has(m[1]))
+      .map((m) => ({ file, line: lineOf(text, m.index), message: `${m[1]} isn't defined anywhere, so the whole line is ignored` })),
+  );
+}
+
 const PAINT = /^(background(-color)?|color|border-color|outline(-offset)?|z-index|transition-duration)$/;
 
 function hoverProblems(file: string, sheet: string): Problem[] {
@@ -191,9 +200,11 @@ if (import.meta.main) {
   for (const doc of ['README.md', 'AGENTS.md', 'ROADMAP.md', 'CONTRIBUTING.md', 'SECURITY.md', 'docs/architecture.md', 'docs/limits.md', 'docs/features.md', 'docs/self-hosting.md', 'docs/releasing.md']) {
     problems.push(...docProblems(doc, readFileSync(doc, 'utf8'), existsSync, Object.keys(pkg.scripts)));
   }
-  for (const sheet of readdirSync('src', { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.css'))) {
-    problems.push(...styleProblems(join('src', sheet), readFileSync(join('src', sheet), 'utf8')));
-  }
+  const sheets = readdirSync('src', { recursive: true, encoding: 'utf8' })
+    .filter((f) => f.endsWith('.css'))
+    .map((f) => ({ file: join('src', f), text: readFileSync(join('src', f), 'utf8') }));
+  const styled = [...sources('src'), 'index.html'].map((f) => readFileSync(f, 'utf8')).join('\n');
+  problems.push(...sheets.flatMap((s) => styleProblems(s.file, s.text)), ...undefinedTokens(sheets, styled));
   if (Object.keys(pkg.dependencies ?? {}).length) {
     problems.push({ file: 'package.json', line: 1, message: 'dependencies stays empty (AGENTS.md rule 4)' });
   }

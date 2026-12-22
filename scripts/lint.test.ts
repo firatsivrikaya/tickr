@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { codeOnly, codeProblems, docProblems, styleProblems } from './lint';
+import { codeOnly, codeProblems, docProblems, styleProblems, undefinedTokens } from './lint';
 
 const lines = (code: string) => codeProblems('a.ts', code).map((p) => p.message.split(' ')[0]);
 
@@ -83,5 +83,15 @@ describe('styleProblems', () => {
       '.d:not(:hover) {', '  color: var(--muted);', '}',
     ].join('\n');
     expect(styleProblems('s.css', sheet).map((p) => p.line)).toEqual([1]);
+  });
+});
+
+describe('undefinedTokens', () => {
+  it('finds a colour no stylesheet or script defines, unless it has a fallback', () => {
+    const sheets = [
+      { file: 'a.css', text: ':root {\n  --bg: #fff;\n}\n.x {\n  color: var(--primary);\n  background: var(--bg);\n}' },
+      { file: 'b.css', text: '.y {\n  width: var(--wide, 10px);\n  height: var(--tall);\n}' },
+    ];
+    expect(undefinedTokens(sheets, "el.style.setProperty('--tall', '3px')").map((p) => `${p.file}:${p.line}`)).toEqual(['a.css:5']);
   });
 });
