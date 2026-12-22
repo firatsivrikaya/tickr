@@ -18,6 +18,34 @@ describe('Chart', () => {
     expect(chart.candles).toHaveLength(200);
   });
 
+  it('keeps the candles filling the scale while a script climbs to the price from 0', () => {
+    const line = (id: string, value: string) => {
+      const result = compile(`//@version=6\nindicator("${id}", overlay = true)\n${value}`);
+      if (!result.ok) {
+        throw new Error(result.errors[0]?.message);
+      }
+      registerIndicator(result.script.def(id));
+    };
+    line('climbing', 'float a = 0\na := nz(a[1]) + 0.05 * (close - nz(a[1]))\nplot(a)');
+    line('near', 'plot(close * 0.8)');
+    const heightWith = (ids: string[], count: number) => {
+      const chart = chartOn();
+      chart.setIndicators(ids.map((id) => ({ uid: id, id, params: {} })));
+      chart.setData(bars(count), context());
+      flushFrames();
+      chart.resetView();
+      flushFrames();
+      return chart.main.max - chart.main.min;
+    };
+    for (const count of [27, 150]) {
+      const alone = heightWith([], count);
+      expect(heightWith(['climbing'], count)).toBeLessThan(alone * 1.5);
+      expect(heightWith(['near'], count)).toBeGreaterThan(alone * 1.5);
+    }
+    unregisterIndicator('climbing');
+    unregisterIndicator('near');
+  });
+
   it('finds a moment on the bars and back, across a gap in them', () => {
     const chart = chartOn();
     const data = bars(50);

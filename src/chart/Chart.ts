@@ -356,6 +356,7 @@ export class Chart {
   private theme: ChartTheme = themed('dark', this.look);
   private showVolume = true;
 
+  private readonly reached = new WeakMap<RunnerSeries, { values: number[]; start: number; length: number; at: number }>();
   private readonly time = new TimeScale();
   private readonly main = new PriceScale(0.12, 0.22);
   private overlays: ActiveIndicator[] = [];
@@ -2142,7 +2143,7 @@ export class Chart {
         }
         o.runner.series.forEach((s, k) => {
           if (!studyRender.styleOf(o, k).hidden) {
-            [lo, hi] = extend(s, from, to, lo, hi);
+            [lo, hi] = extend(s, Math.max(from, this.reachedPrice(s, c)), to, lo, hi);
           }
         });
       }
@@ -2182,6 +2183,18 @@ export class Chart {
       }
       sub.scale.fit(lo, hi);
     }
+  }
+
+  private reachedPrice(s: RunnerSeries, c: Candle[]) {
+    const known = this.reached.get(s);
+    if (known && known.values === s.values && known.start === c[0].time && (known.at < Infinity || known.length === c.length)) {
+      return known.at;
+    }
+    const at = reachesPrice(s, c);
+    if (at !== null) {
+      this.reached.set(s, { values: s.values, start: c[0].time, length: c.length, at });
+    }
+    return at ?? 0;
   }
 
   private renderBase() {
@@ -4637,6 +4650,29 @@ function lastFinite(values: ArrayLike<number>) {
     }
   }
   return NaN;
+}
+
+const FAR_FROM_PRICE = 0.4;
+
+// Some scripts start an average at 0, so it climbs to the price over its first bars. Fitting that climb would flatten
+// the candles, so such a line counts from the bar where it first meets the price. Null while nothing is computed yet.
+export function reachesPrice(s: Pick<RunnerSeries, 'values' | 'offset'>, c: Candle[]): number | null {
+  const off = s.offset ?? 0;
+  const first = s.values.findIndex(Number.isFinite);
+  const bar = c[clamp(first + off, 0, c.length - 1)];
+  if (first < 0 || !bar) {
+    return null;
+  }
+  if (Math.abs(s.values[first] - bar.close) <= FAR_FROM_PRICE * Math.abs(bar.close)) {
+    return 0;
+  }
+  const below = s.values[first] < bar.close;
+  for (let i = Math.max(first, -off); i < s.values.length && i + off < c.length; i++) {
+    if (below ? s.values[i] >= c[i + off].low : s.values[i] <= c[i + off].high) {
+      return i + off;
+    }
+  }
+  return Infinity;
 }
 
 function extend(s: RunnerSeries, from: number, to: number, lo: number, hi: number): [number, number] {
