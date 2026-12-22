@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ScreenerRow } from '../data/screener';
-import { heatmapRows, squarify, tileColor } from './heatmap';
+import { heatmapRows, squarify, tileColor, tileText } from './heatmap';
 
 const row = (ticker: string, base: string, quote: string, volumeUsd: number, lists?: string[]): ScreenerRow => ({
   id: `X:${ticker}`,
@@ -100,5 +100,20 @@ describe('tileColor', () => {
     expect(tileColor(0)).toBe('color-mix(in srgb, var(--up) 0%, var(--hm-flat))');
     expect(tileColor(-3)).toBe('color-mix(in srgb, var(--down) 100%, var(--hm-flat))');
     expect(tileColor(10)).toBe('color-mix(in srgb, var(--up) 100%, var(--hm-flat))');
+  });
+});
+
+describe('tileText', () => {
+  it('shows only the lines that fit, none of them under 11 px', () => {
+    expect(tileText(200, 200)).toEqual({ font: 28, lines: 3 });
+    for (let w = 10; w <= 300; w += 7) {
+      for (let h = 10; h <= 300; h += 7) {
+        const { font, lines } = tileText(w, h);
+        const used = [font, Math.max(11, font * 0.75), Math.max(11, font * 0.6)].slice(0, lines).reduce((sum, size) => sum + size * 1.1, 0) + font * 0.1 * Math.max(0, lines - 1);
+        expect(used, `${w}x${h}`).toBeLessThanOrEqual(h);
+        expect(font).toBeGreaterThanOrEqual(11);
+      }
+    }
+    expect(tileText(30, 100).lines).toBe(0);
   });
 });

@@ -99,6 +99,16 @@ export function tileColor(changePct: number) {
   return `color-mix(in srgb, var(${changePct >= 0 ? '--up' : '--down'}) ${weight}%, var(--hm-flat))`;
 }
 
+// How many of a tile's lines fit (name, change, price) and how large, with none under 11 px.
+export function tileText(width: number, height: number): { font: number; lines: number } {
+  const font = Math.min(width / 4, height / 3, 28);
+  if (font >= 14) {
+    return { font, lines: height >= font * 1.3 + 32 ? 3 : 2 };
+  }
+  const name = Math.min(width / 4, height / 1.5, 14);
+  return name >= 11 ? { font: name, lines: 1 } : { font: 11, lines: 0 };
+}
+
 const percent = (v: number) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`;
 
 export class HeatmapDialog {
@@ -272,9 +282,9 @@ export class HeatmapDialog {
       }
       const r = rects[i];
       tile.style.cssText = `left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px`;
-      const size = Math.min(r.w / 4, r.h / 2.6, 28);
-      tile.style.fontSize = `${Math.max(10, size)}px`;
-      tile.dataset.size = r.w < 36 || r.h < 22 ? 'none' : r.h < 40 || size < 12 ? 'name' : 'full';
+      const { font, lines } = tileText(r.w, r.h);
+      tile.style.fontSize = `${font}px`;
+      tile.dataset.size = String(lines);
       tile.dataset.text = '';
     });
   }
@@ -290,12 +300,7 @@ export class HeatmapDialog {
     tile.dataset.text = text;
     tile.title = `${row.ticker}  ${price}  ${pct}`;
     tile.setAttribute('aria-label', `${row.base} ${pct}`);
-    if (tile.dataset.size === 'none') {
-      tile.innerHTML = '';
-    } else if (tile.dataset.size === 'name') {
-      tile.innerHTML = `<b>${escapeHtml(row.base)}</b>`;
-    } else {
-      tile.innerHTML = `<b>${escapeHtml(row.base)}</b><span>${escapeHtml(pct)}</span><small>${escapeHtml(price)}</small>`;
-    }
+    const lines = [`<b>${escapeHtml(row.base)}</b>`, `<span>${escapeHtml(pct)}</span>`, `<small>${escapeHtml(price)}</small>`];
+    tile.innerHTML = lines.slice(0, Number(tile.dataset.size)).join('');
   }
 }
