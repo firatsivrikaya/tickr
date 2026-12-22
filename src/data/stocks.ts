@@ -1,7 +1,7 @@
 import type { FundamentalSummary, Fundamentals } from '../../shared/fundamentals';
 import type { StockStatus, WireActions, WireAsset, WireBar, WireQuote, WireSession, WireTrade } from '../../shared/stocks';
 import { isIntraday } from './regularHours';
-import { RegularSessions, TradeAggregator, settleDays } from './aggregate';
+import { LiveBar, RegularSessions, TradeAggregator, settleDays } from './aggregate';
 import { serverStream, type ServerStream } from './serverStream';
 import { marketEvents } from './events';
 import type { ScreenerListener, ScreenerMarket } from './screener';
@@ -240,24 +240,34 @@ export class StocksFeed implements DataFeed, MarketExtras {
     const calendar = new RegularSessions((from, to) => this.sessions(symbol, from, to));
     const aggregator = new TradeAggregator(interval, seed, (t) => (isIntraday(interval) ? calendar.trading(t) : calendar.has(t)));
     const ticker = tickerOf(symbol);
-    const unsubscribe = this.stream('chart', [ticker], onState, {
-      trades: (trades: WireTrade[]) => {
-        let latest: Candle | null = null;
-        for (const t of trades) {
-          if (t.s === ticker) {
-            latest = aggregator.add(t.p, t.v, t.t) ?? latest;
-          }
+    const latest = async () =>
+      (await this.fetchCandles(symbol, interval, { limit: 1, regularHours: true, dividends: request?.dividends })).at(-1);
+    const live = new LiveBar(aggregator, latest, onCandle);
+    if (!seed) {
+      live.catchUp();
+    }
+    let opened = false;
+    const onStream = (state: ConnectionState) => {
+      if (state === 'open') {
+        if (opened) {
+          live.catchUp();
         }
-        if (latest) {
-          onCandle(latest);
-        }
-      },
+        opened = true;
+      }
+      onState?.(state);
+    };
+    const stopStream = this.stream('chart', [ticker], onStream, {
+      trades: (trades: WireTrade[]) => live.trades(trades.filter((t) => t.s === ticker)),
     });
+    const unsubscribe = () => {
+      live.stop();
+      stopStream();
+    };
     if (isIntraday(interval)) {
       return unsubscribe;
     }
     const stopSettling = settleDays(calendar, async (live) => {
-      const bar = (await this.fetchCandles(symbol, interval, { limit: 1, dividends: request?.dividends })).at(-1);
+      const bar = await latest();
       if (bar && live()) {
         aggregator.settled(bar);
         onCandle(bar);

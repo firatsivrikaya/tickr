@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { RegularSessions, TradeAggregator, settleDays } from './aggregate';
+import { LiveBar, RegularSessions, TradeAggregator, settleDays } from './aggregate';
 import { parseSymbol, qualify } from './symbols';
 
 const t = (s: string) => Date.parse(s);
@@ -36,6 +36,64 @@ describe('TradeAggregator', () => {
   it('starts fresh when there is no seed', () => {
     expect(new TradeAggregator('5m').add(1, 2, t('2026-10-16T14:07:00Z'))?.time).toBe(t('2026-10-16T14:05:00Z'));
     expect(new TradeAggregator('1h').add(1, 2, t('2026-10-16T14:07:00Z'))?.time).toBe(14 * H + t('2026-10-16T00:00:00Z'));
+  });
+});
+
+describe('LiveBar', () => {
+  const open = t('2026-10-16T13:30:00Z');
+  const soFar = { time: open, open: 345, high: 346, low: 343, close: 344, volume: 48_000 };
+  const setup = (seed?: typeof soFar) => {
+    let answer: (bar?: typeof soFar) => void = () => {};
+    const onCandle = vi.fn();
+    const live = new LiveBar(new TradeAggregator('30m', seed), () => new Promise((resolve) => (answer = resolve)), onCandle);
+    return { live, onCandle, answer: async (bar?: typeof soFar) => (answer(bar), await new Promise((r) => setTimeout(r))) };
+  };
+
+  it('adds trades to the bar so far instead of starting one mid-way', async () => {
+    const { live, onCandle, answer } = setup();
+    live.catchUp();
+    live.trades([{ p: 343.8, v: 100, t: open + 5 * 60_000 }]);
+    expect(onCandle).not.toHaveBeenCalled();
+    await answer(soFar);
+    expect(onCandle).toHaveBeenCalledExactlyOnceWith({ ...soFar, close: 343.8, volume: 48_100 });
+  });
+
+  it('starts from the trades when there is no bar yet', async () => {
+    const { live, onCandle, answer } = setup();
+    live.catchUp();
+    live.trades([{ p: 345, v: 10, t: open + 1000 }]);
+    await answer();
+    expect(onCandle).toHaveBeenCalledExactlyOnceWith({ time: open, open: 345, high: 345, low: 345, close: 345, volume: 10 });
+  });
+
+  it('takes in what traded while the connection was down', async () => {
+    const { live, onCandle, answer } = setup({ ...soFar, high: 345.5, volume: 20_000 });
+    live.catchUp();
+    await answer(soFar);
+    live.trades([{ p: 344.2, v: 5, t: open + 10 * 60_000 }]);
+    expect(onCandle).toHaveBeenLastCalledWith({ ...soFar, close: 344.2, volume: 48_005 });
+  });
+
+  it('shows prices anyway when the bar so far is slow to come, and mends the bar once it does', async () => {
+    vi.useFakeTimers();
+    const { live, onCandle, answer } = setup();
+    live.catchUp();
+    live.trades([{ p: 343.8, v: 100, t: open + 5 * 60_000 }]);
+    vi.advanceTimersByTime(3000);
+    expect(onCandle).toHaveBeenCalledOnce();
+    vi.useRealTimers();
+    await answer(soFar);
+    live.trades([{ p: 343.9, v: 1, t: open + 6 * 60_000 }]);
+    expect(onCandle).toHaveBeenLastCalledWith({ ...soFar, close: 343.9, volume: 48_001 });
+  });
+
+  it('is silent once stopped', async () => {
+    const { live, onCandle, answer } = setup();
+    live.catchUp();
+    live.trades([{ p: 343.8, v: 100, t: open }]);
+    live.stop();
+    await answer(soFar);
+    expect(onCandle).not.toHaveBeenCalled();
   });
 });
 

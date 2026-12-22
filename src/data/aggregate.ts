@@ -105,6 +105,21 @@ export class TradeAggregator {
     }
   }
 
+  resume(bar: Candle) {
+    const own = this.bar;
+    if (own?.time !== bar.time) {
+      this.settled(bar);
+      return;
+    }
+    this.bar = {
+      ...own,
+      open: bar.open,
+      high: Math.max(own.high, bar.high),
+      low: Math.min(own.low, bar.low),
+      volume: Math.max(own.volume, bar.volume),
+    };
+  }
+
   add(price: number, size: number, time: number): Candle | null {
     const bar = this.bar;
     if ((bar && time < bar.time) || this.counts?.(time) === false) {
@@ -131,5 +146,70 @@ export class TradeAggregator {
     const ms = intervalMs(this.interval);
     const anchor = this.bar ? this.bar.time : 0;
     return anchor + Math.floor((t - anchor) / ms) * ms;
+  }
+}
+
+interface Trade {
+  p: number;
+  v: number;
+  t: number;
+}
+
+const HOLD_MS = 3000;
+
+// Trades say nothing of the part of the bar that passed before they were followed, or while the connection was down.
+// So they wait for the bar so far, or a bar begun mid-way would replace the whole one on the chart.
+export class LiveBar {
+  private held: Trade[] | null = null;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private stopped = false;
+  private readonly aggregator: TradeAggregator;
+  private readonly load: () => Promise<Candle | undefined>;
+  private readonly onCandle: (c: Candle) => void;
+
+  constructor(aggregator: TradeAggregator, load: () => Promise<Candle | undefined>, onCandle: (c: Candle) => void) {
+    this.aggregator = aggregator;
+    this.load = load;
+    this.onCandle = onCandle;
+  }
+
+  catchUp() {
+    this.held ??= [];
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.release(), HOLD_MS);
+    void this.load()
+      .then((bar) => {
+        if (bar) {
+          this.aggregator.resume(bar);
+        }
+      })
+      .catch(() => {})
+      .then(() => this.release());
+  }
+
+  trades(trades: Trade[]) {
+    if (this.held) {
+      this.held.push(...trades);
+      return;
+    }
+    let latest: Candle | null = null;
+    for (const t of trades) {
+      latest = this.aggregator.add(t.p, t.v, t.t) ?? latest;
+    }
+    if (latest && !this.stopped) {
+      this.onCandle(latest);
+    }
+  }
+
+  stop() {
+    this.stopped = true;
+    clearTimeout(this.timer);
+  }
+
+  private release() {
+    clearTimeout(this.timer);
+    const held = this.held ?? [];
+    this.held = null;
+    this.trades(held);
   }
 }

@@ -1,5 +1,5 @@
 import { TIMEFRAMES, type WireTrade } from '../shared/stocks.ts';
-import { RegularSessions, TradeAggregator, settleDays } from '../src/data/aggregate.ts';
+import { LiveBar, RegularSessions, TradeAggregator, settleDays } from '../src/data/aggregate.ts';
 import { isIntraday } from '../src/data/regularHours.ts';
 import { BINANCE_INTERVALS } from '../src/data/binance.ts';
 import { HyperliquidFeed, PERP_PROFILE, type HyperliquidStream } from '../src/data/hyperliquid.ts';
@@ -49,19 +49,17 @@ export class AlpacaBars implements DataFeed {
   ) {
     const calendar = new RegularSessions((from, to) => this.sessions(symbol, from, to));
     const aggregator = new TradeAggregator(interval, seed, (t) => (isIntraday(interval) ? calendar.trading(t) : calendar.has(t)));
+    const latest = async () => (await this.fetchCandles(symbol, interval, { limit: 1, regularHours: true })).at(-1);
+    const live = new LiveBar(aggregator, latest, onCandle);
+    if (!seed) {
+      live.catchUp();
+    }
     const listener: Listener = {
       chart: new Set([tickerOf(symbol)]),
       watch: new Set(),
       send: (event, data) => {
-        if (event !== 'trades') {
-          return;
-        }
-        let latest: Candle | null = null;
-        for (const t of data as WireTrade[]) {
-          latest = aggregator.add(t.p, t.v, t.t) ?? latest;
-        }
-        if (latest) {
-          onCandle(latest);
+        if (event === 'trades') {
+          live.trades(data as WireTrade[]);
         }
       },
     };
@@ -70,7 +68,7 @@ export class AlpacaBars implements DataFeed {
     const stopSettling = isIntraday(interval)
       ? () => {}
       : settleDays(calendar, async (live) => {
-          const bar = (await this.fetchCandles(symbol, interval, { limit: 1 })).at(-1);
+          const bar = await latest();
           if (bar && live()) {
             aggregator.settled(bar);
             onCandle(bar);
@@ -78,6 +76,7 @@ export class AlpacaBars implements DataFeed {
         });
     return () => {
       stopSettling();
+      live.stop();
       this.hub.remove(listener);
     };
   }
