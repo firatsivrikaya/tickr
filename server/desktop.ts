@@ -147,7 +147,9 @@ if (process.env.TICKR_SERVER === '1') {
     process.exit(0);
   }
   // The terminal sends these to the server too, which saves and stops; this process waits for it.
+  let quitting = false;
   const quit = () => {
+    quitting = true;
     if (!serving) {
       process.exit(0);
     }
@@ -159,7 +161,7 @@ if (process.env.TICKR_SERVER === '1') {
   for (;;) {
     const since = Date.now();
     const { ready, code } = await serve();
-    if (code === 0 || !up || !ready) {
+    if (quitting || code === 0 || !up || !ready) {
       process.exit(code);
     }
     delay = Date.now() - since > 60_000 ? 1000 : Math.min(delay * 2, 30_000);
