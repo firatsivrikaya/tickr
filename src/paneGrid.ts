@@ -26,7 +26,8 @@ export class PaneGrid {
   constructor(private readonly opts: PaneGridOptions) {
     this.el.parentElement!.append(this.preview);
     document.addEventListener('dragstart', (e) => {
-      this.dragged = (e.target as HTMLElement).closest<HTMLElement>('[data-symbol]')?.dataset.symbol ?? null;
+      const from = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-symbol]') : null;
+      this.dragged = from?.dataset.symbol ?? null;
     });
     document.addEventListener('dragend', () => {
       this.dragged = null;

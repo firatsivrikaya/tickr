@@ -31,6 +31,18 @@ describe('Chart', () => {
     expect(chart.indexToTime(55)).toBe(gap[49].time + 6 * 3_600_000);
   });
 
+  it('survives getting narrower while scrolled into the room past the newest bar', () => {
+    const chart = chartOn();
+    chart.setData(bars(50), context());
+    flushFrames();
+    chart.time.pan(-1e6);
+    chart.time.constrain(50);
+    chart.container.getBoundingClientRect = () => ({ left: 0, top: 0, width: 300, height: 600 });
+    expect(() => chart.resize()).not.toThrow();
+    const [from, to] = chart.time.visibleRange(50);
+    expect(from).toBeLessThanOrEqual(to);
+  });
+
   it('survives being asked to show a time past its data, as a synced chart can be over a weekend', () => {
     const chart = chartOn();
     const data = bars(500);

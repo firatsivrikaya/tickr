@@ -2067,7 +2067,10 @@ export class Chart {
     this.leftW = this.leftScale ? axisWidth(leftValue, pricePrecision(leftValue)) : 0;
     this.plotW = Math.max(0, this.width - this.leftW - this.axisW);
     this.plotH = Math.max(0, this.height - TIME_AXIS_H);
-    this.time.width = this.plotW;
+    if (this.time.width !== this.plotW) {
+      this.time.width = this.plotW;
+      this.time.constrain(this.candles.length);
+    }
 
     let shown = 0;
     for (const s of this.subs) {

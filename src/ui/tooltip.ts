@@ -75,7 +75,7 @@ export function installTooltips() {
   };
 
   document.addEventListener('pointerover', (e) => {
-    const el = e.pointerType === 'mouse' ? (e.target as Element).closest<HTMLElement>('[title], [data-tip]') : null;
+    const el = e.pointerType === 'mouse' && e.target instanceof Element ? e.target.closest<HTMLElement>('[title], [data-tip]') : null;
     if (!el) {
       hide();
       return;
