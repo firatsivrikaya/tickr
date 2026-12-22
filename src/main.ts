@@ -1688,6 +1688,14 @@ const connectStocks = lazy(async () => {
 }, loadFailed);
 const openKeys = () => void connectStocks.use((d) => d.open());
 
+openOnPress($('#status'), (button) => {
+  const r = button.getBoundingClientRect();
+  showContextMenu(r.left, r.bottom + 4, [
+    { label: 'Alpaca keys…', action: openKeys },
+    { label: 'Server health', action: openHealth },
+  ]);
+});
+
 const health = lazy(async () => new (await import('./ui/health')).HealthDialog($<HTMLDialogElement>('#health')), loadFailed);
 const openHealth = () => void health.use((d) => d.open());
 
@@ -2128,7 +2136,7 @@ const chartSettingsItem: MenuItem = { label: 'Chart settings…', action: openCh
 function openChartSettings() {
   void chartSettings.use(async ({ CHART_OPTIONS, editChartSettings }) => {
     const current = Object.fromEntries(CHART_OPTIONS.map((k) => [k, settings[k]])) as unknown as ChartOptions;
-    await editChartSettings(current, settings.theme, touchScreen.matches, applyChartOptions);
+    await editChartSettings(current, settings.theme, touchScreen.matches, applyChartOptions, openKeys);
     persist();
   });
 }

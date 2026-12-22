@@ -39,11 +39,18 @@ const body = (touch: boolean) =>
   `<h4>General</h4>${select('timeZone', 'Time zone', [['exchange', 'Exchange'], ['local', 'Local'], ['utc', 'UTC']])}` +
   select('typeface', 'Font', [['inter', 'Inter'], ['system', 'System font']]) +
   select('cryptoSource', 'Crypto data', [['auto', 'Auto'], ['binance', 'Binance'], ['okx', 'OKX']]) +
+  row('US stock data', '<button class="btn" type="button" data-keys>Alpaca keys…</button>') +
   (touch ? check('touchOffset', 'Draw above the finger') : '') +
   '</div><div class="prompt-actions"><button class="btn" type="button" data-reset>Reset look</button><span class="spacer"></span>' +
   '<button class="btn" type="button" data-cancel>Cancel</button><button class="btn primary" value="ok">Save</button></div>';
 
-export function editChartSettings(current: ChartOptions, theme: ThemeName, touch: boolean, apply: (options: ChartOptions) => void): Promise<void> {
+export function editChartSettings(
+  current: ChartOptions,
+  theme: ThemeName,
+  touch: boolean,
+  apply: (options: ChartOptions) => void,
+  openKeys: () => void,
+): Promise<void> {
   const dialog = document.createElement('dialog');
   dialog.className = 'search prompt chart-settings';
   dialog.setAttribute('aria-label', 'Chart settings');
@@ -89,6 +96,7 @@ export function editChartSettings(current: ChartOptions, theme: ThemeName, touch
   form.querySelector('[data-reset]')!.addEventListener('click', () =>
     change({ ...draft, look: { ...defaultLook(), colors: { ...draft.look.colors, [theme]: {} } } }),
   );
+  form.querySelector('[data-keys]')!.addEventListener('click', openKeys);
   form.querySelector('[data-cancel]')!.addEventListener('click', () => dialog.close());
   dialog.addEventListener('keydown', (e) => e.stopPropagation());
 

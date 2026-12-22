@@ -33,6 +33,7 @@ function finish(value: string) {
 
 describe('chart settings', () => {
   const apply = vi.fn<(o: ChartOptions) => void>();
+  const openKeys = vi.fn();
   const last = () => apply.mock.lastCall![0];
 
   beforeEach(() => {
@@ -47,7 +48,7 @@ describe('chart settings', () => {
   });
 
   it('shows a picked color on the chart at once, for the theme in use only', () => {
-    void editChartSettings(options(), 'dark', false, apply);
+    void editChartSettings(options(), 'dark', false, apply, openKeys);
     expect(color('bodyUp').value).toBe(darkTheme.up);
     pick(color('bodyUp'), '#3366ff');
     expect(last().look.colors).toEqual({ dark: { bodyUp: '#3366ff' }, light: {} });
@@ -56,13 +57,13 @@ describe('chart settings', () => {
 
   it('keeps the changes on OK and puts everything back on Cancel', async () => {
     const before = options();
-    const kept = editChartSettings(before, 'dark', false, apply);
+    const kept = editChartSettings(before, 'dark', false, apply, openKeys);
     find<HTMLInputElement>('[name=vertGrid]').click();
     pick(find<HTMLSelectElement>('[name=timeZone]'), 'utc');
     finish('ok');
     await kept;
     expect(last()).toMatchObject({ timeZone: 'utc', look: { vertGrid: false } });
-    const dropped = editChartSettings(before, 'dark', false, apply);
+    const dropped = editChartSettings(before, 'dark', false, apply, openKeys);
     find<HTMLInputElement>('[name=countdown]').click();
     expect(last().countdown).toBe(false);
     find('[data-cancel]').click();
@@ -75,17 +76,17 @@ describe('chart settings', () => {
     const custom = options();
     custom.look = { ...defaultLook(), horzGrid: false, colors: { dark: { background: '#101820' }, light: { bodyUp: '#000000' } } };
     custom.timeZone = 'local';
-    void editChartSettings(custom, 'dark', false, apply);
+    void editChartSettings(custom, 'dark', false, apply, openKeys);
     find('[data-reset]').click();
     expect(last()).toEqual({ ...custom, look: { ...defaultLook(), colors: { dark: {}, light: { bodyUp: '#000000' } } } });
     expect(color('background').value).toBe(darkTheme.background);
   });
 
   it('offers drawing above the finger only on touch screens', () => {
-    void editChartSettings(options(), 'dark', false, apply);
+    void editChartSettings(options(), 'dark', false, apply, openKeys);
     expect(find('[name=touchOffset]')).toBeNull();
     finish('ok');
-    void editChartSettings(options(), 'dark', true, apply);
+    void editChartSettings(options(), 'dark', true, apply, openKeys);
     expect(find('[name=touchOffset]')).not.toBeNull();
   });
 });

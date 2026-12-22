@@ -449,10 +449,22 @@ select option {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-m);
+  background: none;
   color: var(--muted);
   font-size: 12px;
-  margin-right: 4px;
+  cursor: pointer;
   flex: none;
+}
+
+@media (hover: hover) {
+  .status:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
 }
 
 .status i {
@@ -5287,6 +5299,13 @@ body.resizing-sidebar {
 .prompt .cs-controls select {
   flex: none;
   width: 128px;
+}
+
+.cs-controls .btn {
+  justify-content: center;
+  width: 128px;
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--text);
 }
 
 @media (max-width: 820px) {
