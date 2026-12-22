@@ -58,6 +58,18 @@ describe('FailoverFeed', () => {
     expect((await failover.fetchCandles('BINANCE:ETHUSDT.P', '1h'))[0].close).toBe(100);
   });
 
+  it('moves to the backup while the primary limits or bans this address', async () => {
+    primary.feed.fetchCandles.mockRejectedValueOnce(new FeedError('busy', 'Binance asked for a pause.', 429));
+    expect((await failover.fetchCandles('BINANCE:ETHUSDT', '1h'))[0].close).toBe(101);
+    expect(failover.usingBackup).toBe(true);
+  });
+
+  it('stays put when only a background request was skipped', async () => {
+    primary.feed.fetchCandles.mockRejectedValueOnce(new FeedError('busy', 'Skipped while Binance requests are busy.'));
+    await expect(failover.fetchCandles('BINANCE:ETHUSDT', '1h')).rejects.toThrow('Skipped');
+    expect(failover.usingBackup).toBe(false);
+  });
+
   it('passes other failures through without switching', async () => {
     primary.feed.fetchCandles.mockRejectedValueOnce(new FeedError('unavailable', 'Binance: HTTP 503', 503));
     await expect(failover.fetchCandles('BINANCE:ETHUSDT', '1h')).rejects.toThrow('503');

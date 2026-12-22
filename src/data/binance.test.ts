@@ -92,5 +92,9 @@ describe('BinanceFeed rate limits', () => {
     const second = await feed.fetchCandles('BINANCE:LTCUSDT.P', '1m').catch((e: unknown) => e);
     expect(feedErrorKind(second)).toBe('busy');
     expect(calls).toHaveLength(1);
+    await expect(feed.fetchCandles('BINANCE:LTCUSDT.P', '1m')).rejects.toMatchObject({ status: 429 });
+    feed.subscribeTickers(['BINANCE:LTCUSDT.P'], () => {});
+    await new Promise((r) => setTimeout(r));
+    expect(calls).toHaveLength(1);
   });
 });

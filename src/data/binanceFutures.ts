@@ -15,9 +15,11 @@ const STATS: Record<Exclude<DerivativeKind, 'funding'>, { path: string; field: s
   longShort: { path: '/futures/data/globalLongShortAccountRatio', field: 'longShortRatio' },
 };
 
-async function get<T>(path: string, params: Record<string, string | number>): Promise<T | null> {
+type Get = (url: string) => Promise<Response>;
+
+async function get<T>(ask: Get, path: string, params: Record<string, string | number>): Promise<T | null> {
   const query = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)]));
-  const res = await fetch(`${FAPI}${path}?${query}`);
+  const res = await ask(`${FAPI}${path}?${query}`);
   // An unknown symbol: the pair has no perpetual on Binance.
   if (res.status === 400) {
     return null;
@@ -34,11 +36,11 @@ export function statsPeriod(interval: Interval) {
   return STATS_PERIODS.filter((p) => intervalMs(p) <= ms).pop() ?? STATS_PERIODS[0];
 }
 
-async function funding(pair: string, from: number, to: number, now: number): Promise<DerivativePoint[]> {
+async function funding(ask: Get, pair: string, from: number, to: number, now: number): Promise<DerivativePoint[]> {
   const out: DerivativePoint[] = [];
   let start = from;
   for (let page = 0; page < MAX_PAGES; page++) {
-    const rows = await get<{ fundingTime: number; fundingRate: string }[]>('/fapi/v1/fundingRate', {
+    const rows = await get<{ fundingTime: number; fundingRate: string }[]>(ask, '/fapi/v1/fundingRate', {
       symbol: pair,
       startTime: start,
       endTime: to,
@@ -56,7 +58,7 @@ async function funding(pair: string, from: number, to: number, now: number): Pro
     start = rows[rows.length - 1].fundingTime + 1;
   }
   if (to >= now - HOUR) {
-    const next = await get<{ lastFundingRate: string; time: number }>('/fapi/v1/premiumIndex', { symbol: pair });
+    const next = await get<{ lastFundingRate: string; time: number }>(ask, '/fapi/v1/premiumIndex', { symbol: pair });
     const settled = out[out.length - 1]?.time ?? 0;
     if (next && next.time > settled) {
       out.push({ time: next.time, value: Number(next.lastFundingRate) * 100 });
@@ -67,6 +69,7 @@ async function funding(pair: string, from: number, to: number, now: number): Pro
 
 // The statistics endpoints return the newest points in a range, so pages walk backwards from the end.
 async function stats(
+  ask: Get,
   kind: keyof typeof STATS,
   pair: string,
   interval: Interval,
@@ -79,7 +82,7 @@ async function stats(
   const pages: DerivativePoint[][] = [];
   let end = to;
   for (let page = 0; page < MAX_PAGES && end > oldest; page++) {
-    const rows = await get<({ timestamp: number } & Record<string, string | number>)[]>(path, {
+    const rows = await get<({ timestamp: number } & Record<string, string | number>)[]>(ask, path, {
       symbol: pair,
       period: statsPeriod(interval),
       startTime: oldest,
@@ -105,6 +108,7 @@ export function fetchFutures(
   from: number,
   to: number,
   now = Date.now(),
+  ask: Get = (url) => fetch(url),
 ) {
-  return kind === 'funding' ? funding(pair, from, to, now) : stats(kind, pair, interval, from, to, now);
+  return kind === 'funding' ? funding(ask, pair, from, to, now) : stats(ask, kind, pair, interval, from, to, now);
 }

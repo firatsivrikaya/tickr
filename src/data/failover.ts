@@ -15,7 +15,8 @@ export interface FailoverOptions {
   checkMs?: number;
 }
 
-const REFUSED = new Set([403, 451]);
+// A rate limit (429) and the ban that follows it (418) refuse everything from this address for a while too.
+const REFUSED = new Set([403, 418, 429, 451]);
 
 interface Live {
   start(onBackup: boolean): () => void;

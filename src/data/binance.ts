@@ -55,6 +55,8 @@ type Stream = <T>(name: string, onMessage: (data: T) => void, onState?: (s: Conn
 const MINUTE = 60_000;
 const LOAD_RETRY_MS = 5000;
 
+const limited = () => new FeedError('busy', 'Binance asked for a pause. Retrying shortly.', 429);
+
 // Binance's own weight count is in a header browsers can't read, so it's tallied here. After a 429 or 418
 // everything waits, since asking on regardless gets the IP banned.
 export class WeightMeter {
@@ -72,7 +74,7 @@ export class WeightMeter {
   take(weight: number, background: boolean) {
     const now = this.now();
     if (now < this.pausedUntil) {
-      throw new FeedError('busy', 'Binance asked for a pause. Retrying shortly.');
+      throw limited();
     }
     const minute = Math.floor(now / MINUTE);
     if (minute !== this.minute) {
@@ -99,6 +101,7 @@ interface Venue {
   ticker: (pair: string) => string;
   tradesWeight: number;
   depthWeight: number;
+  allTickersWeight: number;
   footprintPages: number;
 }
 
@@ -118,6 +121,7 @@ const SPOT: Venue = {
   ticker: (pair) => pair,
   tradesWeight: 4,
   depthWeight: 50,
+  allTickersWeight: 80,
   footprintPages: 150,
 };
 
@@ -132,6 +136,7 @@ const FUTURES: Venue = {
   ticker: perpetualTicker,
   tradesWeight: 20,
   depthWeight: 20,
+  allTickersWeight: 40,
   footprintPages: 40,
 };
 
@@ -170,7 +175,7 @@ interface FuturesContract {
 
 // Delisted perpetuals keep a ticker for a while, and dated futures share the exchange.
 async function perpetualContracts() {
-  const { symbols } = await getJson<{ symbols: FuturesContract[] }>(`${FUTURES.rest}/exchangeInfo`);
+  const { symbols } = await getJson<{ symbols: FuturesContract[] }>(FUTURES, 'exchangeInfo', 1);
   const out = new Map<string, { tradfi: boolean }>();
   for (const c of symbols) {
     if (c.status === 'TRADING' && (c.contractType === 'PERPETUAL' || c.contractType === 'TRADIFI_PERPETUAL')) {
@@ -180,8 +185,8 @@ async function perpetualContracts() {
   return out;
 }
 
-async function getJson<T>(url: string) {
-  const res = await fetch(url);
+async function getJson<T>(venue: Venue, path: string, weight: number) {
+  const res = await metered(venue, weight, false)(`${venue.rest}/${path}`);
   if (!res.ok) {
     throw new Error(`Binance ${res.status}`);
   }
@@ -227,7 +232,7 @@ export class BinanceFeed implements DataFeed, MarketExtras {
     }
     const res = await metered(venue, venue.klinesWeight(limit), !!opts.background)(`${venue.rest}/klines?${params}`);
     if (res.status === 429 || res.status === 418) {
-      throw new FeedError('busy', 'Binance asked for a pause. Retrying shortly.');
+      throw limited();
     }
     if (!res.ok) {
       const body = (await res.json().catch(() => null)) as { msg?: string } | null;
@@ -280,7 +285,7 @@ export class BinanceFeed implements DataFeed, MarketExtras {
     }
     // Futures' 24-hour ticker takes one symbol per request (or all at forty times the weight).
     for (const pair of futures) {
-      void getJson<{ lastPrice: string; openPrice: string; volume: string }>(`${FUTURES.rest}/ticker/24hr?symbol=${pair}`).then(
+      void getJson<{ lastPrice: string; openPrice: string; volume: string }>(FUTURES, `ticker/24hr?symbol=${pair}`, 1).then(
         (t) => emit([ticker(symbolId(CRYPTO_EXCHANGE, perpetualTicker(pair)), +t.lastPrice, +t.openPrice, +t.volume)]),
         () => {},
       );
@@ -303,7 +308,7 @@ export class BinanceFeed implements DataFeed, MarketExtras {
     }
     const venue = market === 'perps' ? FUTURES : SPOT;
     const deps = {
-      fetch: (url: string) => fetch(url),
+      fetch: metered(venue, venue.allTickersWeight, false),
       stream: venue.stream,
       rest: venue.rest,
       ticker: venue.ticker,
@@ -359,7 +364,7 @@ export class BinanceFeed implements DataFeed, MarketExtras {
   }
 
   fetchDerivatives(symbol: string, kind: DerivativeKind, interval: Interval, from: number, to: number) {
-    return fetchFutures(pairFor(symbol), kind, interval, from, to);
+    return fetchFutures(pairFor(symbol), kind, interval, from, to, Date.now(), metered(FUTURES, 1, false));
   }
 
   async stockTokens(): Promise<string[]> {
@@ -393,8 +398,8 @@ export class BinanceFeed implements DataFeed, MarketExtras {
 
   private async listTickers() {
     const [spot, futures] = await Promise.allSettled([
-      getJson<{ symbol: string }[]>(`${SPOT.rest}/ticker/price`),
-      getJson<{ symbol: string }[]>(`${FUTURES.rest}/ticker/price`),
+      getJson<{ symbol: string }[]>(SPOT, 'ticker/price', 4),
+      getJson<{ symbol: string }[]>(FUTURES, 'ticker/price', 2),
     ]);
     if (spot.status === 'rejected') {
       throw spot.reason;
@@ -405,7 +410,9 @@ export class BinanceFeed implements DataFeed, MarketExtras {
 
   private async spotSnapshot(pairs: string[]) {
     const rows = await getJson<{ symbol: string; lastPrice: string; openPrice: string; volume: string }[]>(
-      `${SPOT.rest}/ticker/24hr?symbols=${encodeURIComponent(JSON.stringify(pairs))}`,
+      SPOT,
+      `ticker/24hr?symbols=${encodeURIComponent(JSON.stringify(pairs))}`,
+      pairs.length <= 20 ? 2 : pairs.length <= 100 ? 40 : 80,
     );
     return rows.map((r) => ticker(symbolId(CRYPTO_EXCHANGE, r.symbol), +r.lastPrice, +r.openPrice, +r.volume));
   }
