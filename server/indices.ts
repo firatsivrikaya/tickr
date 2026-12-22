@@ -303,12 +303,14 @@ export function createIndexApi(fetchFn?: typeof fetch, rates = new FredRates(fet
           throw new HttpError(400, 'Invalid end');
         }
         const limit = Math.max(1, Math.min(5000, Number(url.searchParams.get('limit')) || 1000));
-        const request = history.candles(ticker, interval, { endTime: end, limit, background: url.searchParams.get('background') === '1' });
-        if (!request) {
+        const bars = await history.ask(ticker, interval, { endTime: end, limit, background: url.searchParams.get('background') === '1' });
+        if (!bars) {
           res.writeHead(204).end();
           return true;
         }
-        const bars = await request;
+        if (!Array.isArray(bars)) {
+          return sendJson(res, 202, bars);
+        }
         return sendJson(
           res,
           200,

@@ -58,6 +58,76 @@ describe('index perp history', () => {
     expect(clock.now - NOW).toBeGreaterThanOrEqual(60_000);
   });
 
+  describe('asked for by a page', () => {
+    function slow() {
+      const clock = { now: NOW };
+      const coins: string[] = [];
+      const wake: (() => void)[] = [];
+      const fetchFn = (async (_url: string, init: RequestInit) => {
+        coins.push(JSON.parse(String(init.body)).req.coin);
+        return new Response('[]');
+      }) as unknown as typeof fetch;
+      const history = new PerpHistory(fetchFn, () => clock.now, () => new Promise<void>((resolve) => wake.push(resolve)));
+      const settle = () => new Promise((r) => setTimeout(r));
+      const pass = async (ms: number) => {
+        clock.now += ms;
+        wake.splice(0).forEach((resolve) => resolve());
+        await settle();
+      };
+      const spend = () => Promise.all(Array.from({ length: 9 }, (_, i) => history.candles(PERPS[i], '1h', { limit: 5000 })));
+      return { history, coins, pass, spend, settle };
+    }
+
+    it('answers when to come back while the budget is spent, and with the bars once there are some', async () => {
+      const { history, coins, pass, spend } = slow();
+      await spend();
+      const answer = await history.ask(PERPS[10], '1h', { limit: 5000 });
+      expect(answer).toEqual({ retryMs: 4000 });
+      expect(await history.ask(PERPS[10], '1h', { limit: 5000 })).toEqual({ retryMs: 4000 });
+      const before = coins.length;
+      await history.ask(PERPS[10], '1h', { limit: 5000 });
+      await pass(61_000);
+      expect(coins.length).toBe(before);
+      const again = await history.ask(PERPS[10], '1h', { limit: 5000 });
+      expect(again).toEqual([]);
+      expect(coins.length).toBe(before + 1);
+    });
+
+    it('keeps the place of a chart that keeps asking', async () => {
+      const { history, coins, pass, spend } = slow();
+      await spend();
+      const before = coins.length;
+      let answer = await history.ask(PERPS[10], '1h', { limit: 5000 });
+      for (let i = 0; i < 7 && !Array.isArray(answer); i++) {
+        await pass(9_000);
+        answer = await history.ask(PERPS[10], '1h', { limit: 5000 });
+      }
+      expect(answer).toEqual([]);
+      expect(coins.length).toBe(before + 1);
+    });
+
+    it('gives up the turn of a chart nobody asks about any more, but not of an alert waiting for its bars', async () => {
+      const { history, coins, pass, spend } = slow();
+      await spend();
+      await history.ask(PERPS[10], '1h', { limit: 5000 });
+      const alert = history.candles(PERPS[11], '1h', { limit: 5000 });
+      const before = coins.length;
+      await pass(61_000);
+      await alert;
+      expect(coins.length).toBe(before + 1);
+    });
+  });
+
+  it('asks once for bars that had to wait longer than they are kept', async () => {
+    const { history, calls } = fake();
+    await Promise.all(Array.from({ length: 9 }, (_, i) => history.candles(PERPS[i], '1h', { limit: 5000 })));
+    const late = history.candles(PERPS[10], '1h', { limit: 5000 });
+    await late;
+    const before = calls.length;
+    await history.candles(PERPS[10], '1h', { limit: 5000 });
+    expect(calls).toHaveLength(before);
+  });
+
   it('declines background requests while the budget is busy', async () => {
     const { history } = fake();
     expect(await history.candles(PERPS[11], '1h', { limit: 100, background: true })).toHaveLength(100);

@@ -14,16 +14,23 @@ const CACHE_SIZE = 300;
 
 export const candleWeight = (limit: number) => 20 + Math.ceil(limit / 60);
 
+const UNWANTED_MS = 15_000;
+const MAX_RETRY_MS = 4000;
+
 interface Entry {
   until: number;
   limit: number;
   bars: Promise<Candle[]>;
+  askedAt: number;
+  awaited: boolean;
 }
 
 export class PerpHistory {
   private readonly cache = new Map<string, Entry>();
   private readonly spent: { at: number; weight: number }[] = [];
   private queue: Promise<void> = Promise.resolve();
+  private stalledUntil = 0;
+  private readonly onStall = new Set<() => void>();
   private readonly fetchFn: typeof fetch;
   private readonly now: () => number;
   private readonly sleep: (ms: number) => Promise<void>;
@@ -39,26 +46,68 @@ export class PerpHistory {
   }
 
   candles(ticker: string, interval: Interval, opts: CandleRequest = {}): Promise<Candle[]> | null {
+    const entry = this.entry(ticker, interval, opts);
+    if (!entry) {
+      return null;
+    }
+    entry.awaited = true;
+    return this.latest(entry, opts);
+  }
+
+  // For a page, which must not wait on an open connection: a browser has six for a whole site, and a few charts queued
+  // for the budget would leave none for anything else. While the queue stands still this answers when to ask again, and
+  // a request no page has asked about lately gives up its turn.
+  async ask(ticker: string, interval: Interval, opts: CandleRequest = {}): Promise<Candle[] | { retryMs: number } | null> {
+    const entry = this.entry(ticker, interval, opts);
+    if (!entry) {
+      return null;
+    }
+    entry.askedAt = this.now();
+    let stalled = () => {};
+    const stall = new Promise<{ retryMs: number }>((resolve) => {
+      stalled = () => resolve({ retryMs: Math.min(MAX_RETRY_MS, Math.max(500, this.stalledUntil - this.now())) });
+    });
+    if (this.stalledUntil > this.now()) {
+      stalled();
+    }
+    this.onStall.add(stalled);
+    try {
+      return await Promise.race([this.latest(entry, opts), stall]);
+    } finally {
+      this.onStall.delete(stalled);
+    }
+  }
+
+  private latest(entry: Entry, { limit = 1000 }: CandleRequest) {
+    return entry.limit > limit ? entry.bars.then((b) => b.slice(-limit)) : entry.bars;
+  }
+
+  private entry(ticker: string, interval: Interval, opts: CandleRequest): Entry | null {
     const now = this.now();
     const limit = opts.limit ?? 1000;
     const latest = opts.endTime === undefined;
     const key = latest ? `${ticker}|${interval}` : `${ticker}|${interval}|${opts.endTime}|${limit}`;
     const cached = this.cache.get(key);
     if (cached && cached.until > now && cached.limit >= limit) {
-      return latest && cached.limit > limit ? cached.bars.then((b) => b.slice(-limit)) : cached.bars;
+      return cached;
     }
     if (opts.background && this.used(now) >= BACKGROUND_WEIGHT) {
       return null;
     }
-    const bars = perpCandles(ticker, interval, { endTime: opts.endTime, limit }, this.budgeted(candleWeight(limit)));
+    const entry: Entry = { until: Infinity, limit, bars: Promise.resolve([]), askedAt: now, awaited: false };
+    const wanted = () => entry.awaited || this.now() - entry.askedAt <= UNWANTED_MS;
+    entry.bars = perpCandles(ticker, interval, { endTime: opts.endTime, limit }, this.budgeted(candleWeight(limit), wanted));
     const settled = !latest && opts.endTime! < now - intervalMs(interval);
     this.cache.delete(key);
-    this.cache.set(key, { until: now + (settled ? SETTLED_TTL : LATEST_TTL), limit, bars });
-    bars.catch(() => this.cache.get(key)?.bars === bars && this.cache.delete(key));
+    this.cache.set(key, entry);
+    entry.bars.then(
+      () => (entry.until = this.now() + (settled ? SETTLED_TTL : LATEST_TTL)),
+      () => this.cache.get(key) === entry && this.cache.delete(key),
+    );
     while (this.cache.size > CACHE_SIZE) {
       this.cache.delete(this.cache.keys().next().value!);
     }
-    return bars;
+    return entry;
   }
 
   private used(now: number) {
@@ -68,10 +117,10 @@ export class PerpHistory {
     return this.spent.reduce((sum, s) => sum + s.weight, 0);
   }
 
-  private budgeted(weight: number): typeof fetch {
+  private budgeted(weight: number, wanted: () => boolean): typeof fetch {
     return async (url, init) => {
       for (let attempt = 0; ; attempt++) {
-        await this.reserve(weight);
+        await this.reserve(weight, wanted);
         const res = await this.fetchFn(url, init);
         if (res.status !== 429 || attempt === RATE_LIMIT_RETRIES) {
           return res;
@@ -82,14 +131,20 @@ export class PerpHistory {
     };
   }
 
-  private reserve(weight: number) {
+  private reserve(weight: number, wanted: () => boolean) {
     const turn = this.queue.then(async () => {
-      while (this.used(this.now()) + weight > WEIGHT_PER_MINUTE && this.spent.length) {
-        await this.sleep(this.spent[0].at + MINUTE - this.now() + 10);
+      while (wanted() && this.used(this.now()) + weight > WEIGHT_PER_MINUTE && this.spent.length) {
+        const wait = this.spent[0].at + MINUTE - this.now() + 10;
+        this.stalledUntil = this.now() + wait;
+        this.onStall.forEach((stalled) => stalled());
+        await this.sleep(wait);
+      }
+      if (!wanted()) {
+        throw busy();
       }
       this.spent.push({ at: this.now(), weight });
     });
-    this.queue = turn;
+    this.queue = turn.catch(() => {});
     return turn;
   }
 }

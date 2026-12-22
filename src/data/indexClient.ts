@@ -13,6 +13,22 @@ import {
   type Ticker,
 } from './types';
 
+const pause = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    const abort = () => {
+      clearTimeout(timer);
+      reject(signal!.reason as Error);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', abort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', abort, { once: true });
+    if (signal?.aborted) {
+      abort();
+    }
+  });
+
 class ServerIndexFeed implements DataFeed {
   private readonly base: string;
   private readonly events: ServerStream;
@@ -30,7 +46,12 @@ class ServerIndexFeed implements DataFeed {
     if (opts.background) {
       params.set('background', '1');
     }
-    const res = await fetch(`${this.base}/bars?${params}`);
+    let res = await fetch(`${this.base}/bars?${params}`, { signal: opts.signal });
+    while (res.status === 202) {
+      const { retryMs } = (await res.json()) as { retryMs: number };
+      await pause(retryMs, opts.signal);
+      res = await fetch(`${this.base}/bars?${params}`, { signal: opts.signal });
+    }
     if (res.status === 204) {
       throw new FeedError('busy', 'Skipped while index data is busy.');
     }
