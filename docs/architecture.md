@@ -385,7 +385,7 @@ appends the bars it completed, and the forming one is previewed without changing
 | Market | Feed | Source | Live |
 |---|---|---|---|
 | Crypto spot and perpetuals | `binance.ts`, `binanceStreams.ts` | Binance REST, keyless | Binance WebSocket, batched subscriptions (≤1,000 streams per connection, ≤5 messages/s) |
-| Crypto spot, while Binance is down | `failover.ts`, `okx.ts`, `cryptoFeed.ts` | OKX REST, keyless | OKX WebSocket. `FailoverFeed` moves to it when Binance refuses (403/451) or its stream or requests fail for 30 s, and back when Binance answers, unless the **Crypto data** setting pins one (`setMode`); `sourceNote` names it in the status, and `ChartData` neither holds nor saves its bars |
+| Crypto spot, while Binance is down | `failover.ts`, `okx.ts`, `cryptoFeed.ts` | OKX REST, keyless | OKX WebSocket. `FailoverFeed` moves to it when Binance refuses (403/451) or limits this address (429/418) or its stream or requests fail for 30 s, and back when Binance answers, unless the **Crypto data** setting pins one (`setMode`); `sourceNote` names it in the status, and `ChartData` neither holds nor saves its bars |
 | US stocks and ETFs | `stocks.ts` | tickr server → Alpaca (IEX on the free plan), with overnight bars (8 pm to 4 am) from Blue Ocean's `boats` feed | Server SSE: trades from the hub, 30 streamed symbols, the rest polled every second; overnight, the chart's symbol gets its 15-minute-late overnight price as a trade |
 | Indices, commodities, forex | `indexFeed.ts`, `hyperliquid.ts`, `indexClient.ts` | Hyperliquid perpetuals through the server, with FRED daily history before them | Server SSE (one upstream connection for every tab and for alerts) |
 | Rates and macro | `fred.ts` | FRED, daily or monthly | Re-checked every 30 minutes |
