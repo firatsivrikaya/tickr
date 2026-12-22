@@ -83,7 +83,7 @@ import { PaperClient } from './paperClient';
 import { alertTargets, type AlertTarget } from './drawingAlerts';
 import type { Command } from './ui/commandPalette';
 import { timeframesFor } from './indicators/timeframe';
-import { toast, undoToast } from './ui/notify';
+import { forgetUndo, toast, undoToast } from './ui/notify';
 import { promptDialog } from './ui/prompt';
 import { $, press } from './ui/dom';
 import { Sidebar } from './ui/sidebar';
@@ -230,6 +230,7 @@ const host: PaneHost = {
     }
   },
   onHistoryChange: (pane) => {
+    forgetUndo();
     if (pane === active()) {
       renderUndo();
     }
@@ -586,6 +587,7 @@ setInterval(() => {
 
 function renderUndo() {
   $<HTMLButtonElement>('#undo').disabled = !active().canUndo;
+  $<HTMLButtonElement>('#clear-drawings').disabled = active().chart.removableDrawings() === 0;
   $<HTMLButtonElement>('#redo').disabled = !active().canRedo;
 }
 
@@ -1625,7 +1627,7 @@ function applyTheme() {
   const root = document.documentElement;
   root.classList.add('theme-switch');
   root.dataset.theme = settings.theme;
-  void getComputedStyle(root).color;
+  $<HTMLMetaElement>('[name=theme-color]').content = getComputedStyle(root).getPropertyValue('--bg').trim();
   requestAnimationFrame(() => root.classList.remove('theme-switch'));
   for (const p of grid.panes) {
     p.chart.setLook(settings.theme, settings.look);
@@ -2225,7 +2227,8 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
   }
   if (price !== undefined) {
     const text = formatPrice(price, info.precision);
-    if (info.mainPane) {
+    const underZero = price <= 0 && (chart.lastCandle()?.low ?? 0) > 0;
+    if (info.mainPane && !underZero) {
       items.push(
         { label: `Add alert at ${text}`, hint: 'Alt+A', action: () => void createAlert(price) },
         { label: `Add horizontal line at ${text}`, action: () => chart.addHorizontalLine(price) },

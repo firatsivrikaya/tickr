@@ -16,6 +16,9 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="theme-color" content="#0a0a0b" />
+    <script>
+      document.querySelector('[name=theme-color]').content = document.documentElement.dataset.theme === 'light' ? '#ffffff' : '#0a0a0b';
+    </script>
     <link
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='2' y='5' width='3' height='7' fill='%2326b67f'/%3E%3Crect x='3' y='2' width='1' height='12' fill='%2326b67f'/%3E%3Crect x='9' y='4' width='3' height='6' fill='%23ef4f5f'/%3E%3Crect x='10' y='2' width='1' height='11' fill='%23ef4f5f'/%3E%3C/svg%3E"
@@ -290,7 +293,7 @@
       </button>
     </nav>
 
-    <dialog id="search" class="search">
+    <dialog id="search" class="search" aria-label="Symbol search">
       <input
         type="text"
         role="combobox"
@@ -313,8 +316,8 @@
       <p class="search-note" hidden></p>
     </dialog>
 
-    <dialog id="indicators" class="search ind-dialog">
-      <input type="search" placeholder="Search indicators, e.g. supertrend, kama, rsi" autocomplete="off" spellcheck="false" />
+    <dialog id="indicators" class="search ind-dialog" aria-label="Indicators">
+      <input type="search" aria-label="Search indicators" placeholder="Search indicators, e.g. supertrend, kama, rsi" autocomplete="off" spellcheck="false" />
       <div class="ind-body">
         <div class="ind-active"></div>
         <div class="ind-catalog"></div>
@@ -325,8 +328,8 @@
       </footer>
     </dialog>
 
-    <dialog id="ind-settings" class="search is-dialog">
-      <h3 class="is-title"></h3>
+    <dialog id="ind-settings" class="search is-dialog" aria-labelledby="ind-settings-title">
+      <h3 id="ind-settings-title" class="is-title"></h3>
       <p class="is-origin"></p>
       <div class="is-tabs" role="tablist">
         <button role="tab" data-tab="inputs">Inputs</button>
@@ -342,9 +345,9 @@
       </footer>
     </dialog>
 
-    <dialog id="alert-dialog" class="search prompt alert-dialog">
+    <dialog id="alert-dialog" class="search prompt alert-dialog" aria-labelledby="alert-title">
       <form>
-        <h3></h3>
+        <h3 id="alert-title"></h3>
         <ul class="al-terms" aria-label="Conditions" hidden></ul>
         <p class="al-all-note al-note" hidden></p>
         <label class="al-source" hidden>Condition on<select name="source"></select></label>
@@ -373,9 +376,9 @@
       </form>
     </dialog>
 
-    <dialog id="portfolio-alert-dialog" class="search prompt alert-dialog">
+    <dialog id="portfolio-alert-dialog" class="search prompt alert-dialog" aria-labelledby="portfolio-alert-title">
       <form>
-        <h3>Alert on the portfolio</h3>
+        <h3 id="portfolio-alert-title">Alert on the portfolio</h3>
         <p class="al-line-note">Judged on the server from your trades and live prices, so it fires with the browser closed. Leave a check empty to skip it.</p>
         <label>Day loss over ($)<input name="loss" type="number" step="any" min="0" inputmode="decimal" placeholder="500" /></label>
         <label>Any holding moves (%)<input name="move" type="number" step="any" min="0" inputmode="decimal" placeholder="5" /></label>
@@ -388,9 +391,9 @@
       </form>
     </dialog>
 
-    <dialog id="connect-stocks" class="search prompt alert-dialog connect-dialog">
+    <dialog id="connect-stocks" class="search prompt alert-dialog connect-dialog" aria-labelledby="connect-title">
       <form>
-        <h3></h3>
+        <h3 id="connect-title"></h3>
         <p class="connect-state" role="status"></p>
         <ol class="connect-steps">
           <li>Create a free account at <a href="https://alpaca.markets" target="_blank" rel="noopener">alpaca.markets</a>. No deposit is needed.</li>
@@ -409,9 +412,9 @@
       </form>
     </dialog>
 
-    <dialog id="notifiers" class="search prompt alert-dialog connect-dialog notify-dialog">
+    <dialog id="notifiers" class="search prompt alert-dialog connect-dialog notify-dialog" aria-labelledby="notifiers-title">
       <form>
-        <h3>Send alerts to…</h3>
+        <h3 id="notifiers-title">Send alerts to…</h3>
         <p class="menu-note">The server sends every fired alert to these as well, even with the browser closed.</p>
         <ul class="nf-list"></ul>
         <div class="nf-add">
@@ -453,14 +456,14 @@
     </dialog>
 
     <dialog id="palette" class="search palette" aria-label="Command palette">
-      <input type="text" placeholder="Search or run a command" autocomplete="off" spellcheck="false"
+      <input type="text" aria-label="Search or run a command" placeholder="Search or run a command" autocomplete="off" spellcheck="false"
         aria-controls="palette-list" />
       <ul id="palette-list" class="cp-list" role="listbox"></ul>
     </dialog>
 
-    <dialog id="prompt" class="search prompt">
+    <dialog id="prompt" class="search prompt" aria-labelledby="prompt-title">
       <form method="dialog">
-        <h3></h3>
+        <h3 id="prompt-title"></h3>
         <div class="prompt-fields"></div>
         <div class="prompt-actions">
           <button class="btn" type="button" data-cancel>Cancel</button>

@@ -28,6 +28,7 @@ export function promptFields(dialog: HTMLDialogElement, title: string, fields: r
     }
     input.value = f.value;
     if (!f.label) {
+      input.setAttribute('aria-label', title);
       return { row: input, input, read: () => input.value.trim() };
     }
     const row = document.createElement('label');

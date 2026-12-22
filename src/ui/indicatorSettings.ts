@@ -55,7 +55,7 @@ function control(i: Input, value: number, text?: string, choices?: Choices) {
   }
   if (i.color) {
     return (
-      `<span class="is-color"><input type="color" data-color="${key}" value="${colorHex(value)}" />` +
+      `<span class="is-color"><input type="color" data-color="${key}" aria-label="${escapeHtml(i.label)} color" value="${colorHex(value)}" />` +
       `<input type="number" data-color="${key}" value="${colorOpacity(value)}" min="0" max="100" step="1" aria-label="Opacity" title="Opacity, %" /></span>`
     );
   }
@@ -415,8 +415,8 @@ export class IndicatorSettings {
             return (
               `<div class="is-field is-style"><label class="is-check"><input type="checkbox" data-series="${k}" data-field="hidden" ` +
               `${o?.hidden ? '' : 'checked'} /><span>${escapeHtml(s.label)}</span></label>` +
-              `<input type="color" data-series="${k}" data-field="color" value="${toHex(o?.color ?? (draft.hue ? shiftHue(s.color, draft.hue) : s.color))}" />` +
-              (s.style && s.style !== 'line' ? '<span></span>' : `<select data-series="${k}" data-field="width">${widths}</select>`) +
+              `<input type="color" data-series="${k}" data-field="color" aria-label="${escapeHtml(s.label)} color" value="${toHex(o?.color ?? (draft.hue ? shiftHue(s.color, draft.hue) : s.color))}" />` +
+              (s.style && s.style !== 'line' ? '<span></span>' : `<select data-series="${k}" data-field="width" aria-label="${escapeHtml(s.label)} width">${widths}</select>`) +
               '</div>'
             );
           })
@@ -445,8 +445,8 @@ export class IndicatorSettings {
         ({ g, k }) =>
           '<div class="is-field is-style">' +
           check(`data-level="${k}" data-field="hidden"`, !g.hidden, name(g.value, g.mid)) +
-          `<input type="color" data-level="${k}" data-field="color" value="${toHex(g.color ?? LEVEL_COLOR)}" />` +
-          `<input type="number" data-level="${k}" data-field="value" value="${g.value}" step="any" />` +
+          `<input type="color" data-level="${k}" data-field="color" aria-label="${escapeHtml(name(g.value, g.mid))} color" value="${toHex(g.color ?? LEVEL_COLOR)}" />` +
+          `<input type="number" data-level="${k}" data-field="value" aria-label="${escapeHtml(name(g.value, g.mid))} level" value="${g.value}" step="any" />` +
           '</div>',
       )
       .join('');
@@ -458,7 +458,7 @@ export class IndicatorSettings {
       levels +
       '<div class="is-field is-style">' +
       check('data-fill="band"', !band?.hidden, 'Background') +
-      `<input type="color" data-fill="band" value="${toHex(band?.color ?? def.zone.band)}" /><span></span></div>` +
+      `<input type="color" data-fill="band" aria-label="Background color" value="${toHex(band?.color ?? def.zone.band)}" /><span></span></div>` +
       (def.zone.gradient
         ? `<div class="is-field is-style">${check('data-fill="gradient"', !draft.fills?.gradientHidden, 'Overbought and oversold fills')}<span></span><span></span></div>`
         : '')

@@ -24,6 +24,22 @@ export function toast(title: string, body: string, onClick?: () => void) {
   });
 }
 
+let newest: { el: HTMLElement; undo: () => void } | null = null;
+
+export const forgetUndo = () => {
+  newest = null;
+};
+
+function undoNewest(e: KeyboardEvent) {
+  const typing = (e.target as HTMLElement).closest?.('input, textarea, select, [contenteditable]');
+  if (e.key.toLowerCase() !== 'z' || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || typing || !newest?.el.isConnected) {
+    return;
+  }
+  e.preventDefault();
+  e.stopPropagation();
+  newest.undo();
+}
+
 export function undoToast(title: string, undo: () => void, latestOnly = false) {
   if (latestOnly) {
     dismissLatest?.();
@@ -35,10 +51,14 @@ export function undoToast(title: string, undo: () => void, latestOnly = false) {
   const button = document.createElement('button');
   button.className = 'btn';
   button.textContent = 'Undo';
-  button.addEventListener('click', () => {
+  const run = () => {
+    newest = null;
     undo();
     dismiss();
-  });
+  };
+  button.addEventListener('click', run);
+  newest = { el, undo: run };
+  document.addEventListener('keydown', undoNewest, true);
   el.append(button);
 }
 

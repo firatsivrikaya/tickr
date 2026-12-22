@@ -186,11 +186,14 @@ export class SeasonalsDialog {
         this.pick(this.span?.from === span.from && this.span.until === span.until ? null : span);
       }
     });
-    new ResizeObserver(() => {
-      if (this.dialog.open && this.years.length) {
-        this.draw(null);
-      }
-    }).observe(svg);
+    // Drawing resizes what is observed, which the browser reports as an error unless it waits for the next frame.
+    new ResizeObserver(() =>
+      requestAnimationFrame(() => {
+        if (this.dialog.open && this.years.length) {
+          this.draw(null);
+        }
+      }),
+    ).observe(svg);
   }
 
   async open(symbol: string, name: string) {
