@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Uses tickr at random and reports crashes, hangs, nonsense on screen and buttons without a name.
 //   SEED=1 STEPS=500 PROFILE=desktop|phone FAULTS=1 node monkey.mjs
-// Binance is answered here with made-up bars: a few runs against the real one got this address banned.
+// Binance is answered here with made-up bars, as it bans an address that sends too many requests.
 import { launch } from './tickr-verify.mjs';
 
 const seed = Number(process.env.SEED || 1);

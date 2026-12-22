@@ -105,7 +105,7 @@ Read `features/README.md`, then the feature's file, before writing a journey.
 SEED=1 STEPS=500 node .claude/skills/verify-tickr/monkey.mjs            # PROFILE=phone, FAULTS=1 for a failing network and server
 ```
 
-It clicks, types, draws and switches at random on a running copy, and exits 1 on a crash, a step that hangs for 6 s, `NaN` or `undefined` on the page or the chart, or a button without a name. Run a few seeds after changing the chart, the panes or the feeds. Binance is answered with made-up bars, because runs against the real one got the address banned on 2026-12-22, for the live server too. Never point repeated or parallel runs at a real data source. Settings carry over between runs of one copy, so measure speed on a fresh one.
+It clicks, types, draws and switches at random on a running copy, and exits 1 on a crash, a step that hangs for 6 s, `NaN` or `undefined` on the page or the chart, or a button without a name. Run a few seeds after changing the chart, the panes or the feeds. Binance is answered with made-up bars, because it bans an address that sends too many requests, and with it every tickr on that network. Never point repeated or parallel runs at a real data source. Settings carry over between runs of one copy, so measure speed on a fresh one.
 
 ## Evidence
 
