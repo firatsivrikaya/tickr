@@ -36,3 +36,21 @@ describe('a color row that takes any color', () => {
     expect(buttons.slice(0, 2).map((b) => b.getAttribute('aria-checked'))).toEqual(['false', 'false']);
   });
 });
+
+describe('scrolling', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '';
+    window.matchMedia = () => ({ matches: false }) as MediaQueryList;
+  });
+
+  it('inside a menu longer than the window keeps it open, and behind it closes it', () => {
+    showContextMenu(10, 10, [{ label: 'Chart type', submenu: () => [{ label: 'Kagi', action: () => {} }] }]);
+    document.querySelector<HTMLButtonElement>('.ctx-menu button')!.click();
+    for (const menu of document.querySelectorAll('.ctx-menu')) {
+      menu.dispatchEvent(new Event('scroll'));
+    }
+    expect(document.querySelectorAll('.ctx-menu')).toHaveLength(2);
+    document.body.dispatchEvent(new Event('scroll'));
+    expect(document.querySelector('.ctx-menu')).toBeNull();
+  });
+});

@@ -58,13 +58,14 @@ function close() {
   window.removeEventListener('keydown', onKey, true);
   window.removeEventListener('resize', close);
   window.removeEventListener('blur', close);
-  document.removeEventListener('scroll', close, true);
+  document.removeEventListener('scroll', onOutside, true);
   restoreFocus?.focus({ preventScroll: true });
 }
 
-function onOutside(e: PointerEvent) {
-  const target = e.target as Node;
-  if (menu && !menu.contains(target) && !sub?.el.contains(target)) {
+const isOutside = (e: Event) => !!menu && !menu.contains(e.target as Node) && !sub?.el.contains(e.target as Node);
+
+function onOutside(e: Event) {
+  if (isOutside(e)) {
     close();
   }
 }
@@ -218,7 +219,7 @@ export function showContextMenu(x: number, y: number, items: MenuItem[]) {
   window.addEventListener('keydown', onKey, true);
   window.addEventListener('resize', close);
   window.addEventListener('blur', close);
-  document.addEventListener('scroll', close, true);
+  document.addEventListener('scroll', onOutside, true);
 }
 
 function choiceRow(item: Extract<MenuItem, { choices: MenuChoice[] }>) {
