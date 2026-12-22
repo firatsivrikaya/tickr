@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { extendedQuote, marketState } from './marketHours';
+import { extendedQuote, headline, marketState } from './marketHours';
 import { newYorkTime } from './sessions';
-import type { TradingSession } from './types';
+import type { Ticker, TradingSession } from './types';
 
 const day = (d: string, close = '16:00', post = '20:00'): TradingSession => ({
   nightOpen: newYorkTime(d, '04:00'),
@@ -106,5 +106,25 @@ describe('overnight prices', () => {
   it('shows overnight trades against the regular close', () => {
     const t = { symbol: 'NASDAQ:X', price: 101, change: 0, changePct: 0, regularClose: 100, time: at('2026-11-25', '22:00'), extended: 'overnight' as const, delayed: true };
     expect(extendedQuote(sessions, t, at('2026-11-25', '22:20'))).toEqual({ label: 'Overnight', price: 101, change: 1, changePct: 1, delayed: true });
+  });
+});
+
+describe('the price and change in the tab’s title', () => {
+  const quote = (price: number, previous: number, extended?: 'pre' | 'post' | 'overnight') =>
+    ({ symbol: 'NASDAQ:AAPL', price, change: price - previous, changePct: (price / previous - 1) * 100, extended }) as Ticker;
+
+  it('measures the last close against the day before, during the session and after it', () => {
+    expect(headline(342.01, quote(342.01, 337.76)).changePct).toBeCloseTo(1.258, 2);
+    expect(headline(342.01, quote(342.5, 337.76, 'post'))).toMatchObject({ price: 342.01, changePct: expect.closeTo(1.258, 2) });
+  });
+
+  it('shows the pre-market or overnight price with its own change, not the last close against itself', () => {
+    for (const part of ['pre', 'overnight'] as const) {
+      expect(headline(341.91, quote(344.07, 342.01, part))).toEqual({ price: 344.07, changePct: expect.closeTo(0.602, 2) });
+    }
+  });
+
+  it('shows no change until there is a quote', () => {
+    expect(headline(100, null)).toEqual({ price: 100, changePct: NaN });
   });
 });

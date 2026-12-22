@@ -37,7 +37,7 @@ import { INDICES, indexEtf, indexInfo, indexSymbol } from './data/indices';
 import { ScriptLibrary, scriptIndicatorId, type UserScript } from './scripts';
 import { hashScript } from '../shared/scripts';
 import type { Split, Ticker } from './data/types';
-import { extendedQuote, marketState } from './data/marketHours';
+import { extendedQuote, headline, marketState } from './data/marketHours';
 import { intervalLabel, intervalMs, intervalName, isTicks, parseInterval, parseMoment, type Interval } from './data/intervals';
 import { INDEX_EXCHANGE, isPerpetual, parseSymbol, qualify, symbolId } from './data/symbols';
 import {
@@ -511,12 +511,9 @@ function renderTitle() {
   if (!pane || !Number.isFinite(titleClose)) {
     return;
   }
-  const price = formatPrice(titleClose, pricePrecision(titleClose));
-  const t = marketTicker?.symbol === pane.symbol ? marketTicker : null;
-  const previous = t ? t.price - t.change : NaN;
-  const pct = previous > 0 ? (titleClose / previous - 1) * 100 : NaN;
+  const { price, changePct: pct } = headline(titleClose, marketTicker?.symbol === pane.symbol ? marketTicker : null);
   const change = Number.isFinite(pct) ? ` ${pct >= 0 ? '▲' : '▼'} ${pct >= 0 ? '+' : '−'}${Math.abs(pct).toFixed(2)}%` : '';
-  document.title = `${parseSymbol(pane.symbol).ticker} ${price}${change} · tickr`;
+  document.title = `${parseSymbol(pane.symbol).ticker} ${formatPrice(price, pricePrecision(price))}${change} · tickr`;
 }
 let marketTickerSymbol = '';
 let unwatchMarketTicker = () => {};

@@ -73,3 +73,12 @@ function sinceClose(label: ExtendedQuote['label'], ticker: Ticker): ExtendedQuot
   const change = ticker.price - ticker.regularClose;
   return { label, price: ticker.price, change, changePct: (change / ticker.regularClose) * 100, delayed: ticker.delayed };
 }
+
+// A pre-market or overnight price already counts towards the next day, so its change isn't the last bar's.
+export function headline(close: number, ticker: Ticker | null) {
+  if (ticker?.extended === 'pre' || ticker?.extended === 'overnight') {
+    return { price: ticker.price, changePct: ticker.changePct };
+  }
+  const previous = ticker ? ticker.price - ticker.change : NaN;
+  return { price: close, changePct: previous > 0 ? (close / previous - 1) * 100 : NaN };
+}
