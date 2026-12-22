@@ -8,13 +8,15 @@ import { perpIndexFeed } from './indexClient';
 import { PERP_PROFILE } from './perpProfile';
 import { IndexFeed } from './indexFeed';
 import { NEW_YORK_CALENDAR, UTC_CALENDAR } from './intervals';
+import { okxInstrument } from './okxInstrument';
 import { ResamplingFeed, type FeedProfile } from './resample';
 import { SpreadFeed } from './spread';
 import { dividendAdjusted, StocksFeed } from './stocks';
 
 export function createFeeds() {
   const binance = new BinanceFeed();
-  const crypto = binanceWithBackup(binance);
+  const okx = new DeferredFeed(async () => new (await import('./okx')).OkxFeed());
+  const crypto = binanceWithBackup(binance, Object.assign(okx, { covers: (symbol: string) => okxInstrument(symbol) !== null }));
   const stocks = new StocksFeed();
   const profile: FeedProfile = {
     natives: Object.keys(TIMEFRAMES),

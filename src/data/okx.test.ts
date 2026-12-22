@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { OkxFeed, okxInstrument } from './okx';
+import { OkxFeed } from './okx';
+import { okxInstrument } from './okxInstrument';
 
 const row = (t: number) => [String(t), '1', '2', '0.5', '1.5', '10', '15', '15', '1'];
 

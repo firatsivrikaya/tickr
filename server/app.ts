@@ -9,6 +9,7 @@ import { createKeysApi } from './keysApi.ts';
 import { FeedPrices, HubPrices, type PriceListener } from './prices.ts';
 import { BinanceFeed } from '../src/data/binance.ts';
 import { binanceWithBackup } from '../src/data/cryptoFeed.ts';
+import { OkxFeed } from '../src/data/okx.ts';
 import { PushService } from './push.ts';
 import { createNotifiersApi, Notifiers } from './notifiers.ts';
 import { createPaperApi, PaperService } from './paper.ts';
@@ -67,7 +68,7 @@ export function createApp(options: AppOptions) {
   let stocks = stocksFor(options.stocks);
   const usPrices = (hub: StockHub | null) => (hub ? (onPrice: PriceListener) => new HubPrices(hub, onPrice) : null);
   const indexStream = new HyperliquidStream();
-  const crypto = binanceWithBackup(new BinanceFeed());
+  const crypto = binanceWithBackup(new BinanceFeed(), new OkxFeed());
   const rates = new FredRates(
     undefined,
     undefined,

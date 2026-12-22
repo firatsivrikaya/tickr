@@ -1,4 +1,5 @@
-import { CRYPTO_EXCHANGE, isPerpetual, symbolId, tickerOf } from './symbols.ts';
+import { okxInstrument } from './okxInstrument.ts';
+import { CRYPTO_EXCHANGE, symbolId, tickerOf } from './symbols.ts';
 import { FeedError, type Candle, type ConnectionState, type DataFeed, type Interval, type Ticker } from './types.ts';
 
 const REST = 'https://www.okx.com/api/v5/market';
@@ -10,8 +11,6 @@ const IDLE_CLOSE_MS = 60_000;
 // The recent-candles endpoint gives 300 bars a page; older ones come from the history endpoint, 100 a page.
 const RECENT_PAGE = 300;
 const HISTORY_PAGE = 100;
-const QUOTES = ['USDT', 'USDC', 'FDUSD', 'BTC', 'ETH', 'EUR', 'TRY'];
-
 // Binance's intervals as OKX names them; days and longer, and 6h and 12h, counted in UTC as Binance counts them
 // (OKX's plain ones follow Hong Kong time). OKX has no 8h or 3d bars.
 const BARS: Partial<Record<Interval, string>> = {
@@ -38,15 +37,6 @@ interface RawTicker {
   last: string;
   open24h: string;
   vol24h: string;
-}
-
-export function okxInstrument(symbol: string): string | null {
-  const ticker = tickerOf(symbol);
-  if (isPerpetual(ticker)) {
-    return null;
-  }
-  const quote = QUOTES.find((q) => ticker.endsWith(q) && ticker.length > q.length);
-  return quote ? `${ticker.slice(0, -quote.length)}-${quote}` : null;
 }
 
 export const parseOkxCandle = (r: RawCandle): Candle => ({

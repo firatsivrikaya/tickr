@@ -1,7 +1,6 @@
 import { BinanceStreams } from './binanceStreams.ts';
 import { fetchFutures } from './binanceFutures.ts';
 import { FormingBar } from './formingBar.ts';
-import { startBinanceScreener } from './binanceScreener.ts';
 import type { ScreenerListener, ScreenerMarket } from './screener.ts';
 import {
   CRYPTO_EXCHANGE,
@@ -311,7 +310,10 @@ export class BinanceFeed implements DataFeed, MarketExtras {
       ...(venue === FUTURES ? { contracts: perpetualContracts } : {}),
     };
     onState?.('connecting');
-    return startBinanceScreener(deps, onRows, onState);
+    return whenLoaded(
+      () => import('./binanceScreener.ts'),
+      ({ startBinanceScreener }) => startBinanceScreener(deps, onRows, onState),
+    );
   }
 
   trades(symbol: string) {

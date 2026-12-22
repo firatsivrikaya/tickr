@@ -305,7 +305,8 @@ Enforced by measurement; a change that breaks one isn't done.
   drawing renderer are separate chunks. The drawing renderer loads when a chart gets its first drawing or a drawing tool
   is picked. The renderers for TPO, footprint and the shapes that aren't candles or a line (`barRender.ts`: Kagi, point & figure, HLC area, high-low, columns) load when a chart switches to that type, and the renderer for a script's
   lines, boxes and labels when a script first draws one (`lazy` in `src/chart/lazy.ts`; the chart repaints once the
-  chunk arrives). The Hyperliquid feed loads only on a deploy with no server.
+  chunk arrives). The Hyperliquid feed loads only on a deploy with no server, OKX's only once Binance is down or OKX is picked, and the
+  crypto screener's with the screener.
 
 ## Known limitations and risks
 
