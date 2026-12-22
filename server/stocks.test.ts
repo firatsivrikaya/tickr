@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { AlpacaClient, inSession, marketTrade, mergeDelayed, newYorkYears, overnightOpen, quotePart, sessionBars, mergeRecent, plainText, previousClose, sessionPart, withOvernight } from './alpaca.ts';
+import { AlpacaClient, inSession, marketTrade, mergeDelayed, newYorkYears, overnightOpen, quotePart, sessionBars, mergeRecent, officialPreviousClose, plainText, previousClose, sessionPart, withOvernight } from './alpaca.ts';
 import { allocate, pollInterval, type Listener } from './hub.ts';
 
 const alpaca = () =>
@@ -192,6 +192,21 @@ describe('previous close', () => {
 
   it('uses the prior day when today has traded', () => {
     expect(previousClose({ dailyBar: daily('2026-10-16T04:00:00Z', 101), prevDailyBar: daily('2026-10-15T04:00:00Z', 100) }, now)).toBe(100);
+  });
+
+  it("takes the full market's close over IEX's, whether its 15-minute-late day is yesterday's or today's", () => {
+    const live = { dailyBar: daily('2026-10-16T04:00:00Z', 101), prevDailyBar: daily('2026-10-15T04:00:00Z', 99.9) };
+    const stillYesterday = { dailyBar: daily('2026-10-15T04:00:00Z', 100), prevDailyBar: daily('2026-10-14T04:00:00Z', 95) };
+    const today = { dailyBar: daily('2026-10-16T04:00:00Z', 101), prevDailyBar: daily('2026-10-15T04:00:00Z', 100) };
+    expect(officialPreviousClose(live, stillYesterday, now)).toBe(100);
+    expect(officialPreviousClose(live, today, now)).toBe(100);
+    expect(officialPreviousClose(live, undefined, now)).toBe(99.9);
+  });
+
+  it("never measures a stock IEX hasn't traded today against today's price", () => {
+    const live = { dailyBar: daily('2026-10-15T04:00:00Z', 99.9), prevDailyBar: daily('2026-10-14T04:00:00Z', 95) };
+    const whole = { dailyBar: daily('2026-10-16T04:00:00Z', 120), prevDailyBar: daily('2026-10-15T04:00:00Z', 100) };
+    expect(officialPreviousClose(live, whole, Date.parse('2026-10-15T19:00:00Z'))).toBe(95);
   });
 
   it("keeps the last session's change over a weekend, until a new session trades", () => {

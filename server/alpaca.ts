@@ -45,7 +45,8 @@ const ACTIONS_TTL = 24 * 60 * MINUTE;
 const NEWS_TTL = 2 * MINUTE;
 const DIVIDENDS_TTL = 6 * 60 * MINUTE;
 const DELAYED_TTL = 10_000;
-const VOLUME_TTL = MINUTE;
+const WHOLE_MARKET_TTL = MINUTE;
+const WHOLE_MARKET_KEEP = 5 * MINUTE;
 const LAST_BARS_TTL = 10 * 60_000;
 const DELAY_MS = 15 * 60_000;
 const SESSION_BARS = new Set(['1Min', '5Min', '15Min', '30Min', '1Hour']);
@@ -252,6 +253,13 @@ export function previousClose(snapshot: RawSnapshot, traded: number) {
   return sameSession ? (snapshot.prevDailyBar?.c ?? daily.o) : daily.c;
 }
 
+// The full market's snapshot comes 15 minutes late, so it can still be on the day before, but never on a later day than
+// a live trade. A stock IEX hasn't traded today is, and then only IEX's own days match its price.
+export function officialPreviousClose(live: RawSnapshot, whole: RawSnapshot | undefined, traded: number) {
+  const day = whole?.dailyBar && newYorkDay(Date.parse(whole.dailyBar.t));
+  return previousClose(whole && day && day <= newYorkDay(traded) ? whole : live, traded);
+}
+
 export interface ScreenerLists {
   active: string[];
   gainers: string[];
@@ -312,8 +320,8 @@ export class AlpacaClient {
   private readonly calendars = new PromiseCache<WireSession[]>(BAR_CACHE_SIZE);
   private readonly lastBars = new PromiseCache<Record<string, RawBar[]>>(BAR_CACHE_SIZE);
   private readonly dividendCache = new PromiseCache<WireDividend[]>(BAR_CACHE_SIZE);
-  private readonly volumes = new Map<string, number>();
-  private readonly volumeCache = new PromiseCache<void>(BAR_CACHE_SIZE);
+  private readonly wholeMarket = new Map<string, { at: number; snap: RawSnapshot }>();
+  private readonly wholeMarketCache = new PromiseCache<void>(BAR_CACHE_SIZE);
   private calendarDays: WireSession[] = [];
   private readonly barCache = new PromiseCache<WireBar[]>(BAR_CACHE_SIZE);
   private readonly heldBars = new HeldBars(HELD_SERIES);
@@ -706,7 +714,7 @@ export class AlpacaClient {
     for (let i = 0; i < tickers.length; i += SNAPSHOT_BATCH) {
       const symbols = tickers.slice(i, i + SNAPSHOT_BATCH).join(',');
       if (feed === 'iex') {
-        this.refreshVolumes(symbols, spent);
+        this.refreshWholeMarket(symbols, spent);
       }
       const [snapshots, delayed, night] = await Promise.all([
         this.snapshots(symbols, feed, spent),
@@ -728,8 +736,10 @@ export class AlpacaClient {
         }
         const rc = late ? (delayed?.[s]?.dailyBar?.c ?? snap.dailyBar?.c) : snap.dailyBar?.c;
         const x = nightTrade && sessionPart(this.calendarDays, nightTrade.t) === null ? 'overnight' : quotePart(days, t, now);
-        const v = feed === 'iex' ? this.volumes.get(s) : snap.dailyBar?.v;
-        out.push({ s, p, pc: previousClose(snap, t ?? now), rc, t, x, v, ...(late || nightTrade ? { dl: 1 as const } : {}) });
+        const kept = feed === 'iex' ? this.wholeMarket.get(s) : undefined;
+        const whole = kept && kept.at > now - WHOLE_MARKET_KEEP ? kept.snap : undefined;
+        const v = feed === 'iex' ? whole?.dailyBar?.v : snap.dailyBar?.v;
+        out.push({ s, p, pc: officialPreviousClose(snap, whole, t ?? now), rc, t, x, v, ...(late || nightTrade ? { dl: 1 as const } : {}) });
       }
     }
     return out;
@@ -763,16 +773,14 @@ export class AlpacaClient {
     return this.get<Record<string, RawSnapshot>>(`${this.config.dataUrl}/v2/stocks/snapshots?${new URLSearchParams({ symbols, feed })}`);
   }
 
-  // IEX's own volume is a few percent of the market's. Nothing waits for this: the next poll carries what it found.
-  private refreshVolumes(symbols: string, spent: { calls: number }) {
+  // IEX's own volume is a few percent of the market's, and its last trade of a day isn't the official close. Nothing waits for this: the next poll carries what it found.
+  private refreshWholeMarket(symbols: string, spent: { calls: number }) {
     const load = async () => {
       for (const [s, snap] of Object.entries((await this.snapshots(symbols, 'delayed_sip', spent)) ?? {})) {
-        if (snap.dailyBar) {
-          this.volumes.set(s, snap.dailyBar.v);
-        }
+        this.wholeMarket.set(s, { at: Date.now(), snap });
       }
     };
-    void this.volumeCache.get(symbols, VOLUME_TTL, load).catch(() => {});
+    void this.wholeMarketCache.get(symbols, WHOLE_MARKET_TTL, load).catch(() => {});
   }
 
   private delayedSnapshots(symbols: string, feed: string, spent: { calls: number }) {
