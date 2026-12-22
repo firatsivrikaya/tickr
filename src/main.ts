@@ -300,7 +300,7 @@ const host: PaneHost = {
   onAlertOpen: (id) => void alerts.edit(id),
   onAlertDelete: (id) => alerts.remove(id),
   onDrawingEdit: (pane, id) => editDrawing(pane, id),
-  connectStocks: () => void connectStocks.use((d) => d.open()),
+  connectStocks: () => openKeys(),
   searchSymbol: (query) => search.open(selectSymbol, query),
   closePane: (pane) => grid.close(pane),
   onStrategy: (pane, open) => {
@@ -1650,7 +1650,7 @@ const symbolSearch = lazy(
         });
       },
       stocksProblem: () => stocks.problem(),
-      onConnect: () => void connectStocks.use((d) => d.open()),
+      onConnect: () => openKeys(),
       prefetch: (id) => active().prefetch(id),
     }),
   loadFailed,
@@ -1675,13 +1675,18 @@ const connectStocks = lazy(async () => {
   const { ConnectStocksDialog } = await import('./ui/connectStocks');
   return new ConnectStocksDialog(
     $<HTMLDialogElement>('#connect-stocks'),
-    (keyId, secret) => stocks.connect(keyId, secret),
-    () => {
-      toast('US stocks connected', 'Reloading with live stock data…');
-      setTimeout(() => location.reload(), 800);
+    {
+      status: () => stocks.status(true),
+      connect: (keyId, secret) => stocks.connect(keyId, secret),
+      disconnect: () => stocks.disconnect(),
+      onChanged: (connected) => {
+        toast(connected ? 'US stocks connected' : 'Alpaca keys removed', connected ? 'Reloading with live stock data…' : 'Reloading…');
+        setTimeout(() => location.reload(), 800);
+      },
     },
   );
 }, loadFailed);
+const openKeys = () => void connectStocks.use((d) => d.open());
 
 const health = lazy(async () => new (await import('./ui/health')).HealthDialog($<HTMLDialogElement>('#health')), loadFailed);
 const openHealth = () => void health.use((d) => d.open());
@@ -2254,6 +2259,7 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
   if (!handheld.matches) {
     general.push({ label: 'Keyboard shortcuts', hint: '?', action: () => shortcutsEl.showModal() });
   }
+  general.push({ label: 'Alpaca keys…', action: openKeys });
   general.push({ label: 'Server health', action: openHealth });
   general.push(...installItems());
   general.push(
@@ -2372,6 +2378,7 @@ function paletteCommands(query: string): Command[] {
   add('App', 'Back up everything…', () => void backUp());
   add('App', 'Restore from backup…', () => pickBackup());
   add('App', 'Keyboard shortcuts', () => shortcutsEl.showModal(), '?');
+  add('App', 'Alpaca keys…', openKeys, undefined, 'api key connect us stocks replace reset remove disconnect');
   add('App', 'Server health', openHealth, undefined, 'status alerts alpaca disk');
   if (installPrompt) {
     add('App', 'Install tickr app…', installApp);

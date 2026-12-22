@@ -7,7 +7,7 @@ import type { Listener, StockHub } from './hub.ts';
 
 const MAX_SYMBOLS = 2000;
 const NOT_CONFIGURED =
-  'US stocks are not configured. Add ALPACA_KEY_ID and ALPACA_SECRET_KEY to .env.local and restart the server.';
+  'US stocks are not connected. Add your Alpaca keys in tickr.';
 
 export function tickers(url: URL, key: string) {
   const raw = (url.searchParams.get(key) ?? '').toUpperCase().split(',');

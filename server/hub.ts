@@ -179,7 +179,7 @@ export class StockHub {
     } else if (m.T === 'error') {
       this.warn(`stream error ${m.code}: ${m.msg}`);
       if (m.code === 402) {
-        this.problem = 'Alpaca rejected the API keys. Check ALPACA_KEY_ID and ALPACA_SECRET_KEY.';
+        this.problem = 'Alpaca no longer accepts your keys. Paste new ones.';
       }
       if (m.code === 409) {
         this.problem = `Your Alpaca plan does not include the "${this.config.feed}" feed. Set ALPACA_FEED=iex.`;

@@ -2898,6 +2898,17 @@ body.resizing-sidebar {
   color: var(--accent);
 }
 
+.connect-state {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.connect-state:empty,
+.connect-dialog.removing :is(.connect-steps, label, .menu-note, [type='submit']) {
+  display: none;
+}
+
 .connect-error {
   margin: 0;
   color: var(--down);

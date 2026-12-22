@@ -390,7 +390,8 @@
 
     <dialog id="connect-stocks" class="search prompt alert-dialog connect-dialog">
       <form>
-        <h3>Connect US stocks</h3>
+        <h3></h3>
+        <p class="connect-state" role="status"></p>
         <ol class="connect-steps">
           <li>Create a free account at <a href="https://alpaca.markets" target="_blank" rel="noopener">alpaca.markets</a>. No deposit is needed.</li>
           <li>In the Alpaca dashboard, open <strong>API Keys</strong> and generate a key. Paper-trading keys work.</li>
@@ -401,6 +402,7 @@
         <p class="connect-error" role="alert" hidden></p>
         <p class="menu-note">tickr checks the keys with Alpaca and saves them only in <code>.env.local</code> on this computer.</p>
         <div class="prompt-actions">
+          <button class="btn danger-text al-delete" type="button" data-remove hidden>Remove…</button>
           <button class="btn" type="button" data-cancel>Cancel</button>
           <button class="btn primary" type="submit">Connect</button>
         </div>

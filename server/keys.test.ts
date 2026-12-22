@@ -1,9 +1,10 @@
 import { mkdtemp, readFile, stat, writeFile } from 'node:fs/promises';
-import type { IncomingMessage } from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { Readable } from 'node:stream';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { gatewayOf, isLocalRequest, trustGateway, updateEnvFile } from './keysApi.ts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createKeysApi, gatewayOf, isLocalRequest, trustGateway, updateEnvFile } from './keysApi.ts';
 
 const request = (remoteAddress: string, host: string, origin?: string) =>
   ({ socket: { remoteAddress }, headers: { host, ...(origin ? { origin } : {}) } }) as unknown as IncomingMessage;
@@ -58,5 +59,72 @@ describe('updateEnvFile', () => {
     const path = join(await mkdtemp(join(tmpdir(), 'tickr-env-')), '.env.local');
     await updateEnvFile(path, { ALPACA_KEY_ID: 'K', GONE: null });
     expect(await readFile(path, 'utf8')).toBe('ALPACA_KEY_ID=K\n');
+  });
+});
+
+describe('changing saved keys', () => {
+  const OLD = 'ALPACA_KEY_ID=OLDKEY01\nALPACA_SECRET_KEY=OLDSECRET\nOTHER=1\n';
+  const send = async (method: string, body?: unknown) => {
+    const path = join(await mkdtemp(join(tmpdir(), 'tickr-env-')), '.env.local');
+    await writeFile(path, OLD);
+    const apply = vi.fn();
+    const req = Object.assign(Readable.from(body ? [Buffer.from(JSON.stringify(body))] : []), {
+      method,
+      url: '/api/us/keys',
+      socket: { remoteAddress: '127.0.0.1' },
+      headers: { host: 'localhost:8787', 'content-type': 'application/json' },
+    }) as unknown as IncomingMessage;
+    let status = 0;
+    let text = '';
+    const res = {
+      setHeader: () => res,
+      writeHead: (code: number) => {
+        status = code;
+        return res;
+      },
+      end: (data?: unknown) => {
+        text = String(data ?? '');
+        return res;
+      },
+    };
+    await createKeysApi(path, () => null, apply)(req, res as unknown as ServerResponse);
+    return { status, text, apply, file: await readFile(path, 'utf8') };
+  };
+  const NEW = { keyId: 'NEWKEY01', secret: 'NEWSECRET' };
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('replaces them once Alpaca accepts the new ones', async () => {
+    vi.stubGlobal('fetch', async () => new Response('{}'));
+    const { status, apply, file } = await send('POST', NEW);
+    expect(status).toBe(200);
+    expect(apply).toHaveBeenCalledOnce();
+    expect(file).toContain('ALPACA_KEY_ID=NEWKEY01\nALPACA_SECRET_KEY=NEWSECRET\nOTHER=1\n');
+  });
+
+  it('keeps the old ones when Alpaca refuses the new ones', async () => {
+    vi.stubGlobal('fetch', async () => new Response('{}', { status: 401 }));
+    const { status, text, apply, file } = await send('POST', NEW);
+    expect(status).toBe(400);
+    expect(text).toContain('rejected these keys');
+    expect(apply).not.toHaveBeenCalled();
+    expect(file).toBe(OLD);
+  });
+
+  it('keeps the old ones, and does not blame the new ones, when Alpaca cannot be reached', async () => {
+    vi.stubGlobal('fetch', async () => {
+      throw new TypeError('fetch failed');
+    });
+    const { status, text, file } = await send('POST', NEW);
+    expect(status).toBe(502);
+    expect(text).toContain('Could not reach Alpaca');
+    expect(file).toBe(OLD);
+  });
+
+  it('leaves them blank when removed, so a .env file cannot bring its own back', async () => {
+    const { status, apply, file } = await send('DELETE');
+    expect(status).toBe(200);
+    expect(apply).toHaveBeenCalledWith(null);
+    expect(file).toBe('ALPACA_KEY_ID=\nALPACA_SECRET_KEY=\nOTHER=1\n');
   });
 });

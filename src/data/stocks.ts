@@ -137,6 +137,11 @@ export class StocksFeed implements DataFeed, MarketExtras {
     this.statusRequest = null;
   }
 
+  async disconnect() {
+    await json(await fetch(`${this.base}/keys`, { method: 'DELETE' }));
+    this.statusRequest = null;
+  }
+
   async fetchCandles(
     symbol: string,
     interval: Interval,

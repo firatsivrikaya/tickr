@@ -62,11 +62,16 @@ export async function updateEnvFile(path: string, values: Record<string, string 
 
 async function tradingUrlFor(keyId: string, secret: string) {
   const headers = { 'APCA-API-KEY-ID': keyId, 'APCA-API-SECRET-KEY': secret };
+  let refused = false;
   for (const base of TRADING_URLS) {
     const res = await fetch(`${base}/v2/account`, { headers }).catch(() => null);
     if (res?.ok) {
       return base;
     }
+    refused ||= res?.status === 401 || res?.status === 403;
+  }
+  if (!refused) {
+    throw new HttpError(502, 'Could not reach Alpaca to check these keys. Try again in a moment.');
   }
   throw new HttpError(400, 'Alpaca rejected these keys. Check that you copied both the key ID and the secret key.');
 }
@@ -85,7 +90,8 @@ export function createKeysApi(
         throw new HttpError(403, 'API keys can only be changed from the computer running tickr.');
       }
       if (req.method === 'DELETE') {
-        await updateEnvFile(envFile, { ALPACA_KEY_ID: null, ALPACA_SECRET_KEY: null, ALPACA_TRADING_URL: null });
+        // Left blank rather than deleted: `.env` is read after this file and would bring its own keys back.
+        await updateEnvFile(envFile, { ALPACA_KEY_ID: '', ALPACA_SECRET_KEY: '', ALPACA_TRADING_URL: null });
         apply(null);
         return sendJson(res, 200, { configured: false });
       }
