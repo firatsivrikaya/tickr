@@ -154,7 +154,8 @@ export class ResamplingFeed implements DataFeed {
 
   private async regularBaseFor(symbol: string, interval: Interval, around: number, extended: boolean) {
     const recent = await this.sessionsOf(symbol, around - 14 * DAY, around + DAY, extended);
-    const session = recent?.[recent.length - 1];
+    // The longest session, as a holiday's early close at 13:15 would ask every other day for 15m bars too.
+    const session = recent?.reduce<TradingSession | undefined>((full, s) => (full && full.close - full.open > s.close - s.open ? full : s), undefined);
     if (!session) {
       throw new FeedError('unavailable', 'The trading calendar is unavailable right now.');
     }

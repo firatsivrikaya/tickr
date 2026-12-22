@@ -253,6 +253,29 @@ describe('ResamplingFeed with market hours', () => {
     expect(monday[5].close).toBe(hourly.find((c) => c.time === Date.UTC(2026, 9, 19, 20))!.close);
   });
 
+  it.each([
+    ['an ordinary week', Date.UTC(2026, 9, 26)],
+    ['the days before an early close at 13:15', Date.UTC(2026, 11, 22, 6)],
+    ['a day after one', Date.UTC(2026, 10, 28, 6)],
+  ])('builds 4h bars from the hourly ones in %s', async (_when, now) => {
+    vi.useFakeTimers({ toFake: ['Date'], now });
+    const asked: string[] = [];
+    const source: DataFeed = {
+      ...inner,
+      fetchCandles: async (symbol, interval, opts) => {
+        asked.push(interval);
+        return inner.fetchCandles(symbol, interval, opts);
+      },
+    };
+    const futures = new ResamplingFeed(source, { natives: ['15m', '1h', '1d'], calendar: UTC_CALENDAR, zone: 'utc', hours: () => FUTURES_HOURS });
+    try {
+      await futures.fetchCandles('US100', '4h', { regularHours: true });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(new Set(asked)).toEqual(new Set(['1h']));
+  });
+
   it('builds one daily bar per session, dated by the day it closes on', async () => {
     const bars = await feed.fetchCandles('US100', '1d', { regularHours: true });
     const days = bars.map((b) => new Date(b.time).toISOString().slice(0, 10));
