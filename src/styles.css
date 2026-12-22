@@ -349,7 +349,7 @@ select {
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  width: 44px;
+  width: 52px;
   padding: 6px 0;
   border-right: 1px solid var(--border);
   background: var(--bg);
@@ -359,8 +359,13 @@ select {
 }
 
 .rail .icon-btn {
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
+}
+
+.rail .icon-btn svg {
+  width: 18px;
+  height: 18px;
 }
 
 .rail svg .rail-up,
