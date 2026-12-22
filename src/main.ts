@@ -387,7 +387,8 @@ function scheduleWarmUp() {
     const nearest = [...settings.favoriteIntervals].sort((a, b) => span(a) - span(b));
     const intervals = servable(pane.symbol) ? nearest.map((iv) => [pane.symbol, iv] as const) : [];
     const symbols = [...new Set(settings.watchlists.flatMap((l) => l.symbols))].filter(servable).slice(0, WARM_UP_LIMIT);
-    const queue = [...symbols.map((s) => [s, pane.settings.interval] as const), ...intervals];
+    // The chart's own timeframes first: a long watchlist can use up what the server allows for background loading.
+    const queue = [...intervals, ...symbols.map((s) => [s, pane.settings.interval] as const)];
     const worker = async () => {
       for (let next = queue.shift(); next && run === warmUpRun; next = queue.shift()) {
         await pane.prefetch(...next);
