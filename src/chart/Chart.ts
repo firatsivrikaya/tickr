@@ -149,6 +149,8 @@ const MARGIN_BOTTOM = 0.1;
 const COLLAPSED_SUB_H = 24;
 const AXIS_DRAG_SLOP = 6;
 const PAN_UNLOCK_SLOP = 12;
+const SAME_SPOT = 4;
+const NAVIGATING = new Set(['Tab', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End']);
 const COLLAPSED_SUB_H_COMPACT = 32;
 const MIN_SUB_H = 40;
 const MIN_MAIN_SHARE = 0.25;
@@ -3976,6 +3978,9 @@ export class Chart {
 
   private place(x: number, y: number, transient: boolean) {
     const { t, p } = this.snap(x, y);
+    if (this.draft && this.draftOrigin && Math.hypot(x - this.draftOrigin.x, y - this.draftOrigin.y) < SAME_SPOT) {
+      return;
+    }
     if (this.draft) {
       this.moveDraft(this.draft, x, y);
       this.advanceDraft();
@@ -4053,6 +4058,7 @@ export class Chart {
   }
 
   private onPointerDown = (e: PointerEvent) => {
+    this.canvas.classList.add('by-pointer');
     if (e.button !== 0 || this.candles.length === 0) {
       return;
     }
@@ -4549,6 +4555,9 @@ export class Chart {
   };
 
   private navigate(e: KeyboardEvent) {
+    if (NAVIGATING.has(e.key)) {
+      this.canvas.classList.remove('by-pointer');
+    }
     const n = this.candles.length;
     if (document.activeElement !== this.canvas || n === 0 || e.altKey || e.ctrlKey || e.metaKey) {
       return false;

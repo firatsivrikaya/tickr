@@ -865,6 +865,10 @@ select option {
   inset: 0;
 }
 
+.chart-canvas.by-pointer {
+  outline: none;
+}
+
 .chart-canvas {
   display: block;
   touch-action: none;

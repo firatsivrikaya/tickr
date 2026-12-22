@@ -371,6 +371,29 @@ describe('Chart', () => {
     expect(new Set(xs()).size).toBe(count);
   });
 
+  it('starts a line on a double click instead of leaving one with no length', () => {
+    const chart = chartOn();
+    chart.setData(bars(100), context());
+    flushFrames();
+    for (const tool of ['trend', 'rect', 'fibfan', 'path']) {
+      chart.setTool(tool);
+      for (let i = 0; i < 2; i++) {
+        chart.onPointerDown(press(300, 200));
+        chart.onPointerUp(press(300, 200));
+      }
+      expect(chart.listDrawings()).toEqual([]);
+      expect(chart.draft).not.toBeNull();
+      chart.setTool('cursor');
+    }
+    chart.setTool('trend');
+    for (const [x, y] of [[300, 200], [300, 200], [450, 260]]) {
+      chart.onPointerDown(press(x, y));
+      chart.onPointerUp(press(x, y));
+    }
+    expect(chart.listDrawings()).toHaveLength(1);
+    expect(chart.listDrawings()[0].t2).toBeGreaterThan(chart.listDrawings()[0].t1);
+  });
+
   it('adds an undo step only for an edit that changes a drawing', () => {
     const onDrawingsChange = vi.fn();
     const chart = chartOn({ onDrawingsChange });
