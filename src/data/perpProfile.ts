@@ -9,4 +9,6 @@ export const PERP_PROFILE: FeedProfile = {
   calendar: UTC_CALENDAR,
   zone: 'utc',
   hours: indexHours,
+  // One request for all of them costs about half the rate limit of five smaller ones.
+  page: 5000,
 };

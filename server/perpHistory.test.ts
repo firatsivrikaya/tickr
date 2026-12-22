@@ -49,6 +49,22 @@ describe('index perp history', () => {
     expect(calls).toHaveLength(3);
   });
 
+  it('reads a shorter page of older bars from a longer one up to the same moment', async () => {
+    const { history, calls } = fake();
+    const endTime = NOW - 200 * HOUR;
+    const long = await history.candles('SPX', '1h', { limit: 500, endTime });
+    const short = await history.candles('SPX', '1h', { limit: 100, endTime });
+    expect(calls).toHaveLength(1);
+    expect(short).toEqual(long!.slice(-100));
+  });
+
+  it('counts only the bars that came back, so short answers leave room for more in the background', async () => {
+    const history = new PerpHistory((async () => new Response('[]')) as unknown as typeof fetch, () => NOW);
+    for (let i = 0; i < 10; i++) {
+      expect(await history.candles('SPX', '1h', { limit: 5000, endTime: NOW - i * HOUR, background: true })).toEqual([]);
+    }
+  });
+
   it('waits instead of going over the weight budget', async () => {
     const { history, calls, clock } = fake();
     const per = candleWeight(5000);
@@ -64,8 +80,10 @@ describe('index perp history', () => {
       const coins: string[] = [];
       const wake: (() => void)[] = [];
       const fetchFn = (async (_url: string, init: RequestInit) => {
-        coins.push(JSON.parse(String(init.body)).req.coin);
-        return new Response('[]');
+        const { coin, startTime, endTime } = JSON.parse(String(init.body)).req;
+        coins.push(coin);
+        const count = Math.round((endTime - startTime) / HOUR);
+        return Response.json(Array.from({ length: count }, (_, i) => ({ t: startTime + i * HOUR, o: '1', h: '1', l: '1', c: '1', v: '1' })));
       }) as unknown as typeof fetch;
       const history = new PerpHistory(fetchFn, () => clock.now, () => new Promise<void>((resolve) => wake.push(resolve)));
       const settle = () => new Promise((r) => setTimeout(r));
@@ -89,7 +107,7 @@ describe('index perp history', () => {
       await pass(61_000);
       expect(coins.length).toBe(before);
       const again = await history.ask(PERPS[10], '1h', { limit: 5000 });
-      expect(again).toEqual([]);
+      expect(again).toHaveLength(5000);
       expect(coins.length).toBe(before + 1);
     });
 
@@ -102,7 +120,7 @@ describe('index perp history', () => {
         await pass(9_000);
         answer = await history.ask(PERPS[10], '1h', { limit: 5000 });
       }
-      expect(answer).toEqual([]);
+      expect(answer).toHaveLength(5000);
       expect(coins.length).toBe(before + 1);
     });
 

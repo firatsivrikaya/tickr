@@ -500,11 +500,12 @@ export class ResamplingFeed implements DataFeed {
   }
 
   private async formingBars(symbol: string, base: Interval, bucketOf: (t: number) => number, regularHours?: boolean) {
-    let rows = await this.inner.fetchCandles(symbol, base, { limit: this.page, regularHours });
+    const limit = Math.min(this.page, PAGE);
+    let rows = await this.inner.fetchCandles(symbol, base, { limit, regularHours });
     const starts = () => rows.map((c) => bucketOf(c.time)).filter((t) => !Number.isNaN(t));
     const bucket = Math.max(...starts());
     while (rows.length < MAX_ROWS && rows.length && !starts().some((t) => t < bucket)) {
-      const older = await this.inner.fetchCandles(symbol, base, { endTime: rows[0].time - 1, limit: this.page, regularHours });
+      const older = await this.inner.fetchCandles(symbol, base, { endTime: rows[0].time - 1, limit, regularHours });
       if (!older.length) {
         break;
       }
