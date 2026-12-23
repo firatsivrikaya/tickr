@@ -3,7 +3,7 @@ import type { CachedCandles } from './candleCache';
 const DB = 'tickr';
 const STORE = 'charts';
 const BY_AGE = 'at';
-const MAX_SAVED = 60;
+const MAX_SAVED = 250;
 
 function request<T>(req: IDBRequest<T>) {
   return new Promise<T>((resolve, reject) => {

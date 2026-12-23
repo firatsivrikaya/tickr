@@ -18,6 +18,8 @@ export interface ChartStorage {
 export const PAGE_SIZE = 1000;
 const DAY_MS = 86_400_000;
 const JUST_FETCHED_MS = 10_000;
+// Shown until the newest bars arrive, so a long weekend or a holiday still opens at once.
+const SHOWN_FOR_MS = 10 * DAY_MS;
 
 export const servedInterval = (feed: Pick<DataFeed, 'supportsInterval'>, symbol: string, interval: Interval) =>
   (feed.supportsInterval?.(symbol, interval) ?? true) ? interval : (['1d', '1M'] as const).find((i) => feed.supportsInterval?.(symbol, i));
@@ -43,14 +45,14 @@ export class ChartData {
 
   open(req: ChartRequest, signal?: AbortSignal): { early: Promise<Candle[] | null>; latest: Promise<Candle[]> } {
     const key = chartKey(req);
-    const held = this.memory.get(key, maxAge(req.interval));
+    const held = this.memory.get(key, SHOWN_FOR_MS);
     if (held) {
       const fresh = this.now() - held.at < JUST_FETCHED_MS;
       const latest = fresh ? Promise.resolve(held.candles) : this.topUp(req, held.candles, signal);
       return { early: Promise.resolve(held.candles), latest };
     }
     const latest = this.fetchOpened(req, signal);
-    return { early: Promise.race([this.saved(key, maxAge(req.interval)), latest.then(() => null, () => null)]), latest };
+    return { early: Promise.race([this.saved(key, SHOWN_FOR_MS), latest.then(() => null, () => null)]), latest };
   }
 
   keep(req: ChartRequest, candles: Candle[]) {
@@ -60,11 +62,15 @@ export class ChartData {
     }
   }
 
-  async prefetch(req: ChartRequest) {
+  // False when the source had no room for background work, so the caller can try again later.
+  async prefetch(req: ChartRequest): Promise<boolean> {
     if (isTicks(req.interval) || this.memory.has(chartKey(req), maxAge(req.interval)) || !(this.feed.supportsInterval?.(req.symbol, req.interval) ?? true)) {
-      return;
+      return true;
     }
-    await this.fetch(req, true).catch(() => {});
+    return this.fetch(req, true).then(
+      () => true,
+      (e) => feedErrorKind(e) !== 'busy',
+    );
   }
 
   save(req: ChartRequest, candles: Candle[]) {
@@ -118,7 +124,7 @@ export class ChartData {
     const fresh = await this.feed.fetchCandles(req.symbol, req.interval, { limit, regularHours: req.regularHours, dividends: req.dividends, signal });
     const first = fresh[0];
     const key = chartKey(req);
-    const stale = !!req.dividends && rescaled(held, fresh);
+    const stale = (!!req.dividends || this.now() - last.time > DAY_MS) && rescaled(held, fresh);
     if (stale) {
       this.memory.forget((k) => k === key);
     }

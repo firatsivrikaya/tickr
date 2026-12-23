@@ -591,7 +591,7 @@ export class Pane {
 
   prefetch(symbol: string, interval = this.settings.interval) {
     const req = this.request(symbol, interval);
-    return this.shown && chartKey(this.shown) === chartKey(req) ? Promise.resolve() : this.host.data.prefetch(req);
+    return this.shown && chartKey(this.shown) === chartKey(req) ? Promise.resolve(true) : this.host.data.prefetch(req);
   }
 
   async load(retrying = false) {
@@ -843,7 +843,7 @@ export class Pane {
 
   private catchUp(recent: Candle[], token: number) {
     const last = this.chart.lastCandle();
-    if (!last || recent[0].time > last.time || isTicks(this.settings.interval) || (this.dividends && rescaled(this.chart.candlesSnapshot(), recent))) {
+    if (!last || recent[0].time > last.time || isTicks(this.settings.interval) || rescaled(this.chart.candlesSnapshot(), recent)) {
       return this.show(recent, token);
     }
     for (const c of recent) {

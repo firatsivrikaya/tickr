@@ -51,7 +51,7 @@ than fail. They're the reason some things load in the background:
 
 - **Alpaca:** 200 requests a minute. Opening a chart costs one or two, and an intraday one from 15m up to about 20 the first time,
   as Alpaca ends a page after some 17 days of 30m bars however many were asked for, and more stocks in a request don't help. The server keeps the bars that can no
-  longer change (older than two days) for the 120 series used last, so opening it again costs three; a cold watchlist, the screener and indicator
+  longer change (older than two days) and keeps them on disk, so opening it again costs three, after a restart too; a cold watchlist, the screener and indicator
   rules over many US stocks use the most. Price polling for symbols beyond the streamed ones stays under 80 a minute,
   delayed feeds included. Background work (prefetching, screener rules) stops at 140, keeping 60 for charts being
   opened. The whole market's volume, for the watchlist's column, adds one call a minute per 200 symbols.

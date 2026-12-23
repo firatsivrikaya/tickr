@@ -324,7 +324,7 @@ export class AlpacaClient {
   private readonly wholeMarketCache = new PromiseCache<void>(BAR_CACHE_SIZE);
   private calendarDays: WireSession[] = [];
   private readonly barCache = new PromiseCache<WireBar[]>(BAR_CACHE_SIZE);
-  private readonly heldBars = new HeldBars(HELD_SERIES);
+  private readonly heldBars: HeldBars;
   private readonly interests = new Map<string, Interest>();
   private readonly widestLatest = new Map<string, number>();
   private readonly screenerCache = new PromiseCache<WireScreener>(1);
@@ -340,8 +340,9 @@ export class AlpacaClient {
   private readonly calls: { at: number; what: string; background: boolean; refused: boolean }[] = [];
   private readonly sleep: (ms: number) => Promise<void>;
 
-  constructor(config: StockConfig, sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))) {
+  constructor(config: StockConfig, sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)), barsDir: string | null = null) {
     this.config = config;
+    this.heldBars = new HeldBars(HELD_SERIES, barsDir);
     this.sleep = sleep;
     this.options = new OptionsDesk(config, (url, background) => this.get(url, background));
   }

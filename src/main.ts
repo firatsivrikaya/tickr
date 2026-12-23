@@ -370,7 +370,8 @@ const grid = new PaneGrid({
 });
 
 const WARM_UP_DELAY_MS = 1500;
-const WARM_UP_LIMIT = 30;
+const WARM_UP_RETRY_MS = 15_000;
+const WARM_UP_TRIES = 20;
 const SAVE_CHARTS_MS = 10_000;
 let warmUpTimer: ReturnType<typeof setTimeout> | undefined;
 let warmUpRun = 0;
@@ -387,12 +388,18 @@ function scheduleWarmUp() {
     const span = (iv: Interval) => Math.abs(Math.log(intervalMs(iv) / intervalMs(pane.settings.interval)));
     const nearest = [...settings.favoriteIntervals].sort((a, b) => span(a) - span(b));
     const intervals = servable(pane.symbol) ? nearest.map((iv) => [pane.symbol, iv] as const) : [];
-    const symbols = [...new Set(settings.watchlists.flatMap((l) => l.symbols))].filter(servable).slice(0, WARM_UP_LIMIT);
+    const symbols = [...new Set(settings.watchlists.flatMap((l) => l.symbols))].filter(servable);
     // The chart's own timeframes first: a long watchlist can use up what the server allows for background loading.
     const queue = [...intervals, ...symbols.map((s) => [s, pane.settings.interval] as const)];
     const worker = async () => {
+      let tries = 0;
       for (let next = queue.shift(); next && run === warmUpRun; next = queue.shift()) {
-        await pane.prefetch(...next);
+        if (await pane.prefetch(...next)) {
+          tries = 0;
+        } else if (++tries <= WARM_UP_TRIES) {
+          queue.unshift(next);
+          await new Promise((resolve) => setTimeout(resolve, WARM_UP_RETRY_MS));
+        }
       }
     };
     void Promise.all([worker(), worker()]);

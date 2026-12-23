@@ -58,8 +58,25 @@ describe('ChartData', () => {
     expect(await early).toBe(saved);
   });
 
-  it('skips a saved chart older than a hundred bars', async () => {
-    const { data } = setup(new Map([[chartKey(req), { candles: bars(0, 10), at: NOW - 101 * HOUR }]]));
+  it('opens a chart saved before a long weekend at once, on short intervals too', async () => {
+    const minutes = { ...req, interval: '1m' as const };
+    const saved = bars(NOW - 100 * HOUR, 10);
+    const { data } = setup(new Map([[chartKey(minutes), { candles: saved, at: NOW - 90 * HOUR }]]));
+    expect(await data.open(minutes).early).toBe(saved);
+  });
+
+  it('tells a prefetch the source had no room for from one that is done', async () => {
+    const { data, answer } = setup();
+    answer(async () => {
+      throw new FeedError('busy', 'busy');
+    });
+    expect(await data.prefetch(req)).toBe(false);
+    answer(async () => bars(NOW - 10 * HOUR, 10));
+    expect(await data.prefetch(req)).toBe(true);
+  });
+
+  it('skips a saved chart older than ten days', async () => {
+    const { data } = setup(new Map([[chartKey(req), { candles: bars(0, 10), at: NOW - 241 * HOUR }]]));
     const { early, latest } = data.open(req);
     expect(await early).toBeNull();
     expect((await latest)[0].close).toBe(2);

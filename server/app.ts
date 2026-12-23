@@ -52,8 +52,8 @@ export interface AppOptions {
   version?: string;
 }
 
-function stocksFor(config: StockConfig | null) {
-  const client = config ? new AlpacaClient(config) : null;
+function stocksFor(config: StockConfig | null, dataDir: string) {
+  const client = config ? new AlpacaClient(config, undefined, join(dataDir, 'bars')) : null;
   client?.warm();
   const hub = client && config ? new StockHub(client, config) : null;
   return { config, client, hub, api: createStocksApi(config, client, hub) };
@@ -65,7 +65,7 @@ const sessionsFrom =
     client && (parseSymbol(symbol).market === 'us' || indexEtf(symbol)) ? calendarSessions(client, from, to) : null;
 
 export function createApp(options: AppOptions) {
-  let stocks = stocksFor(options.stocks);
+  let stocks = stocksFor(options.stocks, options.dataDir);
   const usPrices = (hub: StockHub | null) => (hub ? (onPrice: PriceListener) => new HubPrices(hub, onPrice) : null);
   const indexStream = new HyperliquidStream();
   const crypto = binanceWithBackup(new BinanceFeed(), new OkxFeed());
@@ -140,7 +140,7 @@ export function createApp(options: AppOptions) {
     () => stocks.config,
     (config) => {
       stocks.hub?.close();
-      stocks = stocksFor(config);
+      stocks = stocksFor(config, options.dataDir);
       alerts.setSource('us', usPrices(stocks.hub));
       alerts.setSource('index', indexPrices(stocks.hub));
       paper.setSource('us', usPrices(stocks.hub));

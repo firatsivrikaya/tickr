@@ -412,7 +412,10 @@ size, and optionally the market hours of what a 24/7 perpetual stands in for. Fr
 
 **Caching** (`chartData.ts`, `candleCache.ts`, `savedCharts.ts`).
 - Memory holds charts seen or prefetched on this visit.
-- IndexedDB holds the 60 charts loaded last, prefetched ones included, each under its own key, for an instant reopen.
+- IndexedDB holds the 250 charts loaded last, prefetched ones included, each under its own key. One up to ten days old
+  shows at once and catches up when the newest bars arrive.
+- Prefetching waits and tries again when the server has no room for background calls, so a long watchlist is all loaded in the end.
+- The server keeps stock bars older than two days in `data/bars/` (`heldBars.ts`), so after a restart a chart costs three calls to Alpaca, not twenty.
 - Only bars the source confirmed on this visit are kept or saved as current.
 - Stale responses are ignored through load tokens.
 

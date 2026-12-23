@@ -1,4 +1,7 @@
-import { expect, it } from 'vitest';
+import { mkdtemp, readdir, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { expect, it, vi } from 'vitest';
 import type { WireBar } from '../shared/stocks.ts';
 import { HeldBars } from './heldBars.ts';
 
@@ -73,4 +76,18 @@ it('keeps what it has when the source fails, and holds only the series used last
   asked.length = 0;
   await held.range('a', 100 * DAY, 201 * DAY, 20 * DAY, fetch);
   expect(asked).toHaveLength(6);
+});
+
+it('remembers bars across a restart, and starts over from a damaged copy', async () => {
+  const dir = join(await mkdtemp(join(tmpdir(), 'tickr-bars-')), 'bars');
+  const { asked, fetch } = source();
+  const first = await new HeldBars(5, dir).range('AAPL|30Min|sip', 100 * DAY, 200 * DAY, 20 * DAY, fetch);
+  await vi.waitFor(async () => expect((await readdir(dir)).filter((f) => f.endsWith('.json'))).toHaveLength(1));
+  asked.length = 0;
+  expect(await new HeldBars(5, dir).range('AAPL|30Min|sip', 100 * DAY, 200 * DAY, 20 * DAY, fetch)).toEqual(first);
+  expect(asked).toEqual([[193, 200]]);
+  await writeFile(join(dir, (await readdir(dir))[0]), '{"from":1,"to":2,"bars":[{}]}');
+  asked.length = 0;
+  expect(await new HeldBars(5, dir).range('AAPL|30Min|sip', 100 * DAY, 200 * DAY, 20 * DAY, fetch)).toEqual(first);
+  expect(asked).toHaveLength(5);
 });
