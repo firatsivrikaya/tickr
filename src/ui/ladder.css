@@ -142,7 +142,7 @@
   padding: 8px 12px;
   border-top: 1px solid var(--border);
   background: var(--panel);
-  color: var(--down);
+  color: var(--down-text);
 }
 
 .ld-ticket label {

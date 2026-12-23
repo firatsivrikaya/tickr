@@ -55,6 +55,8 @@
   --field-border: #62626a;
   --up: #089981;
   --down: #f23645;
+  --up-text: var(--up);
+  --down-text: var(--down);
   --ease: cubic-bezier(0.2, 0, 0, 1);
   --t-fast: 80ms;
   --t: 150ms;
@@ -87,6 +89,8 @@
   --backdrop: rgb(0 0 0 / 0.22);
   --up: #089981;
   --down: #f23645;
+  --up-text: #067462;
+  --down-text: #c22b37;
   color-scheme: light;
 }
 
@@ -662,7 +666,7 @@ select option {
 }
 
 .ctx-menu .danger:not(:disabled) {
-  color: var(--down);
+  color: var(--down-text);
 }
 
 .ctx-row {
@@ -935,7 +939,7 @@ select option {
 .error strong {
   display: block;
   margin-bottom: 4px;
-  color: var(--down);
+  color: var(--down-text);
 }
 
 .error.setup strong {
@@ -943,11 +947,11 @@ select option {
 }
 
 .up {
-  color: var(--up);
+  color: var(--up-text);
 }
 
 .down {
-  color: var(--down);
+  color: var(--down-text);
 }
 
 .watchlist {
@@ -1586,11 +1590,11 @@ body.resizing-sidebar {
 }
 
 .pt-sides [data-side='buy'].active {
-  color: var(--up);
+  color: var(--up-text);
 }
 
 .pt-sides [data-side='sell'].active {
-  color: var(--down);
+  color: var(--down-text);
 }
 
 .pt-fields {
@@ -1657,7 +1661,7 @@ body.resizing-sidebar {
 }
 
 .pt-error {
-  color: var(--down);
+  color: var(--down-text);
 }
 
 .pt-offline {
@@ -1988,11 +1992,11 @@ body.resizing-sidebar {
 }
 
 .pf-readout .up {
-  color: var(--up);
+  color: var(--up-text);
 }
 
 .pf-readout .down {
-  color: var(--down);
+  color: var(--down-text);
 }
 
 .pf-plot {
@@ -2133,11 +2137,11 @@ body.resizing-sidebar {
 }
 
 .pf-side.buy {
-  color: var(--up);
+  color: var(--up-text);
 }
 
 .pf-side.sell {
-  color: var(--down);
+  color: var(--down-text);
 }
 
 .pf-section .pf-sec-head {
@@ -2241,7 +2245,7 @@ body.resizing-sidebar {
 }
 
 .pf-links .btn.pf-warn:not(.danger) {
-  color: var(--down);
+  color: var(--down-text);
 }
 
 .side-views {
@@ -2255,7 +2259,7 @@ body.resizing-sidebar {
   border: 0;
   border-bottom: 1px solid var(--border);
   background: none;
-  color: var(--down);
+  color: var(--down-text);
   font: inherit;
   font-size: 12px;
   text-align: left;
@@ -2341,11 +2345,11 @@ body.resizing-sidebar {
 }
 
 #trade .up {
-  color: var(--up);
+  color: var(--up-text);
 }
 
 #trade .down {
-  color: var(--down);
+  color: var(--down-text);
 }
 
 #info {
@@ -2544,12 +2548,12 @@ body.resizing-sidebar {
 
 .if-scores .up,
 .if-tests .up {
-  color: var(--up);
+  color: var(--up-text);
 }
 
 .if-scores .down,
 .if-tests .down {
-  color: var(--down);
+  color: var(--down-text);
 }
 
 .if-perf {
@@ -2871,11 +2875,11 @@ body.resizing-sidebar {
 }
 
 .nf-status.up {
-  color: var(--up);
+  color: var(--up-text);
 }
 
 .nf-status.down {
-  color: var(--down);
+  color: var(--down-text);
 }
 
 .nf-add {
@@ -2930,7 +2934,7 @@ body.resizing-sidebar {
 
 .connect-error {
   margin: 0;
-  color: var(--down);
+  color: var(--down-text);
   font-size: 12px;
 }
 
@@ -3030,13 +3034,13 @@ body.resizing-sidebar {
 .ss-figures b.up,
 .sr-metric b.up,
 .sr-table .up {
-  color: var(--up);
+  color: var(--up-text);
 }
 
 .ss-figures b.down,
 .sr-metric b.down,
 .sr-table .down {
-  color: var(--down);
+  color: var(--down-text);
 }
 
 .prompt.sr-dialog {
@@ -3294,11 +3298,11 @@ body.resizing-sidebar {
 }
 
 .rp-trade .rp-buy {
-  color: var(--up);
+  color: var(--up-text);
 }
 
 .rp-trade .rp-sell {
-  color: var(--down);
+  color: var(--down-text);
 }
 
 .rp-position {
@@ -3315,17 +3319,17 @@ body.resizing-sidebar {
 }
 
 .rp-position b.up {
-  color: var(--up);
+  color: var(--up-text);
 }
 
 .rp-position b.down {
-  color: var(--down);
+  color: var(--down-text);
 }
 
 .rp-error {
   flex-basis: 100%;
   margin: 0;
-  color: var(--down);
+  color: var(--down-text);
   white-space: normal;
 }
 
@@ -4480,7 +4484,7 @@ body.resizing-sidebar {
 
 .se-licence.ok {
   background: color-mix(in srgb, var(--up) 15%, transparent);
-  color: var(--up);
+  color: var(--up-text);
 }
 
 .se-licence.warn {
@@ -4536,7 +4540,7 @@ body.resizing-sidebar {
 }
 
 .se-status .se-head.error {
-  color: var(--down);
+  color: var(--down-text);
 }
 
 .se-status ul {
@@ -4567,7 +4571,7 @@ body.resizing-sidebar {
 }
 
 .btn.danger-text {
-  color: var(--down);
+  color: var(--down-text);
 }
 
 .al-delete {
@@ -4620,7 +4624,7 @@ body.resizing-sidebar {
 }
 
 .health-body dd.bad {
-  color: var(--down);
+  color: var(--down-text);
 }
 
 .shortcuts-body kbd {
@@ -5451,7 +5455,7 @@ body.resizing-sidebar {
 }
 
 .draw-actions .btn.danger {
-  color: var(--down);
+  color: var(--down-text);
 }
 
 .phone-only {
@@ -5777,12 +5781,12 @@ body.resizing-sidebar {
 
 .ss-span .up,
 .ss-months .up {
-  color: var(--up);
+  color: var(--up-text);
 }
 
 .ss-span .down,
 .ss-months .down {
-  color: var(--down);
+  color: var(--down-text);
 }
 
 .ss-months {
@@ -5875,11 +5879,11 @@ body.resizing-sidebar {
 }
 
 .ss-value.up {
-  color: var(--up);
+  color: var(--up-text);
 }
 
 .ss-value.down {
-  color: var(--down);
+  color: var(--down-text);
 }
 
 .ss-note {

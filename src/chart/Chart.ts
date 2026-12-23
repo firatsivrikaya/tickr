@@ -3509,7 +3509,7 @@ export class Chart {
       return null;
     }
     const prev = this.bars()[idx - 1];
-    const color = c.close >= c.open ? theme.barUp : theme.barDown;
+    const color = barInk(theme, c.close >= c.open);
     const diff = c.close - (prev ? prev.close : c.open);
     const sign = diff >= 0 ? '+' : '';
     const price = (label: string, v: number) => ({ label, text: formatPrice(v, this.precision), color });
@@ -3555,7 +3555,7 @@ export class Chart {
     const left = f.next - Date.now();
     return [
       { text: 'Funding', color: theme.textMuted },
-      { text: `${(f.rate * 100).toFixed(4)}%`, color: f.rate >= 0 ? theme.up : theme.down },
+      { text: `${(f.rate * 100).toFixed(4)}%`, color: f.rate >= 0 ? theme.upText : theme.downText },
       ...(left > 0 ? [{ text: formatDuration(left), color: theme.textMuted }] : []),
     ];
   }
@@ -3568,8 +3568,8 @@ export class Chart {
     const { theme } = this;
     return [
       { text: 'Liq', color: theme.textMuted },
-      ...(bar.long ? [{ text: `L $${formatVolume(bar.long)}`, color: theme.down }] : []),
-      ...(bar.short ? [{ text: `S $${formatVolume(bar.short)}`, color: theme.up }] : []),
+      ...(bar.long ? [{ text: `L $${formatVolume(bar.long)}`, color: theme.downText }] : []),
+      ...(bar.short ? [{ text: `S $${formatVolume(bar.short)}`, color: theme.upText }] : []),
     ];
   }
 
@@ -3579,7 +3579,7 @@ export class Chart {
     const idx = this.hoverIndex();
     const c = this.bars()[idx];
     const prev = this.bars()[idx - 1];
-    const color = c.close >= c.open ? theme.barUp : theme.barDown;
+    const color = barInk(theme, c.close >= c.open);
     const base = prev ? prev.close : c.open;
     const diff = c.close - base;
     const muted = (text: string) => ({ text, color: theme.textMuted });
@@ -4650,6 +4650,12 @@ function lastFinite(values: ArrayLike<number>) {
     }
   }
   return NaN;
+}
+
+// The candles' own green and red are too pale for small text on white. A colour the user picked stays as picked.
+function barInk(theme: ChartTheme, up: boolean) {
+  const bar = up ? theme.barUp : theme.barDown;
+  return bar === (up ? theme.up : theme.down) ? (up ? theme.upText : theme.downText) : bar;
 }
 
 const FAR_FROM_PRICE = 0.4;

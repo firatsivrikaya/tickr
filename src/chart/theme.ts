@@ -9,6 +9,8 @@ export interface Theme {
   textMuted: string;
   up: string;
   down: string;
+  upText: string;
+  downText: string;
   upVolume: string;
   downVolume: string;
   line: string;
@@ -38,6 +40,8 @@ export const darkTheme: Theme = {
   textMuted: '#85858e',
   up: '#089981',
   down: '#f23645',
+  upText: '#089981',
+  downText: '#f23645',
   upVolume: 'rgba(8, 153, 129, 0.3)',
   downVolume: 'rgba(242, 54, 69, 0.3)',
   line: '#4c8dff',
@@ -67,6 +71,8 @@ export const lightTheme: Theme = {
   textMuted: '#6b6b73',
   up: '#089981',
   down: '#f23645',
+  upText: '#067462',
+  downText: '#c22b37',
   upVolume: 'rgba(8, 153, 129, 0.25)',
   downVolume: 'rgba(242, 54, 69, 0.25)',
   line: '#2563eb',
