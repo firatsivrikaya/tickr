@@ -1,6 +1,6 @@
 {
   "name": "tickr",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "private": true,
   "license": "MIT",
   "description": "A self-hosted market charting app with a from-scratch canvas chart engine",
