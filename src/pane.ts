@@ -162,6 +162,8 @@ export class Pane {
   private historyLoad: Promise<void> | null = null;
   private backfilling = false;
   private waiting: Candle | null = null;
+  // The interval picked before a symbol that doesn't have it, such as the daily-only VIX, put another in its place.
+  private picked: Interval | null = null;
   private pricedDay = 0;
   private barMs = 1000;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -410,11 +412,14 @@ export class Pane {
       this.chart.cancelDraft();
     }
     this.settings.symbol = symbol;
+    this.settings.interval = this.picked ?? this.settings.interval;
+    this.picked = null;
     this.host.persist();
     void this.load();
   }
 
   setInterval(interval: Interval) {
+    this.picked = null;
     this.settings.interval = interval;
     this.host.persist();
     void this.load();
@@ -609,6 +614,7 @@ export class Pane {
     }
     const served = servedInterval(this.host.feed, this.settings.symbol, this.settings.interval);
     if (served && served !== this.settings.interval) {
+      this.picked ??= this.settings.interval;
       this.settings.interval = served;
       this.host.persist();
     }

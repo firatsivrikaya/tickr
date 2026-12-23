@@ -144,6 +144,20 @@ describe('a pane', () => {
     expect(live.map((l) => l.symbol)).toEqual(['BINANCE:BBB']);
   });
 
+  it('goes back to the picked interval after a symbol that only has daily bars', async () => {
+    const { pane } = harness();
+    const feed = (pane as unknown as { host: PaneHost }).host.feed as unknown as { supportsInterval(s: string, i: string): boolean };
+    feed.supportsInterval = (symbol, interval) => symbol !== 'INDEX:VIX' || interval === '1d';
+    pane.setSymbol('INDEX:VIX');
+    expect(pane.settings.interval).toBe('1d');
+    pane.setSymbol('BINANCE:BBB');
+    expect(pane.settings.interval).toBe('1h');
+    pane.setSymbol('INDEX:VIX');
+    pane.setInterval('1d');
+    pane.setSymbol('BINANCE:BBB');
+    expect(pane.settings.interval).toBe('1d');
+  });
+
   it('stops the old live feed when the symbol changes', async () => {
     const { pane, live, answer } = harness();
     void pane.load();
