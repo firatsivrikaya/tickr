@@ -366,6 +366,9 @@ export function paramsOf(def: IndicatorDef, saved: Params): Params {
     if (i.legacyKey !== undefined && saved[i.key] === undefined && saved[i.legacyKey] !== undefined) {
       p[i.key] = saved[i.legacyKey];
     }
+    if (i.min !== undefined && p[i.key] < i.min) {
+      p[i.key] = i.value;
+    }
   }
   return p;
 }
@@ -1974,6 +1977,7 @@ function averageOf(type: number, length: number): (x: number, volume: number, co
 
 function withCommonInputs(def: IndicatorDef): IndicatorDef {
   const plots = seriesOf(def, defaultParams(def)).length > 0 && !def.profile;
+  const movable = plots && !def.inputs.some((i) => i.key === 'shift');
   if (def.priceSource === undefined && !def.smoothing && !plots) {
     return def;
   }
@@ -1988,7 +1992,7 @@ function withCommonInputs(def: IndicatorDef): IndicatorDef {
       num('maMult', 'Smoothing BB StdDev', 2, 0.1),
     );
   }
-  if (plots) {
+  if (movable) {
     inputs.push({ key: 'shift', label: 'Offset', value: 0, min: -500, max: 500, step: 1 });
   }
   return {
@@ -2003,7 +2007,7 @@ function withCommonInputs(def: IndicatorDef): IndicatorDef {
           out.push({ label: 'Upper band', color: SMOOTHING_BANDS }, { label: 'Lower band', color: SMOOTHING_BANDS });
         }
       }
-      return p.shift ? out.map((s) => ({ ...s, offset: (s.offset ?? 0) + p.shift })) : out;
+      return movable && p.shift ? out.map((s) => ({ ...s, offset: (s.offset ?? 0) + p.shift })) : out;
     },
     create: (p, ctx, texts) => {
       const inner = def.create(p, ctx, texts);

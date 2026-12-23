@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Candle } from '../data/types';
 import { ema, rma, rsi, sma } from './math';
-import { defaultParams, indicatorById, seriesOf, type Params } from './registry';
+import { defaultParams, INDICATORS, indicatorById, paramsOf, seriesOf, type Params } from './registry';
 
 const candles: Candle[] = Array.from({ length: 80 }, (_, i) => {
   const close = 100 + 10 * Math.sin(i / 5) + i / 4;
@@ -20,6 +20,21 @@ const column = (rows: number[][], k: number) => rows.map((r) => r[k]);
 const near = (a: number[], b: number[]) => a.forEach((v, i) => (Number.isNaN(b[i]) ? expect(v).toBeNaN() : expect(v).toBeCloseTo(b[i], 9)));
 
 describe('settings shared by built-in indicators', () => {
+  it('gives every setting a name of its own', () => {
+    for (const def of INDICATORS) {
+      const keys = def.inputs.map((i) => i.key);
+      expect(new Set(keys).size, def.id).toBe(keys.length);
+    }
+  });
+
+  it('draws the Ichimoku cloud ahead of the price and its lagging line behind, also where 0 was saved', () => {
+    const def = indicatorById('ichimoku')!;
+    for (const saved of [{}, { shift: 0 }] as Params[]) {
+      expect(seriesOf(def, paramsOf(def, saved)).map((s) => s.offset)).toEqual([undefined, undefined, -25, 25, 25]);
+    }
+    expect(seriesOf(def, paramsOf(def, { shift: 10 }))[3].offset).toBe(9);
+  });
+
   it('reads another price as the source', () => {
     const { out, label } = run('sma', { length: 5, source: 2 });
     near(column(out, 0), sma(candles.map((c) => c.high), 5));
