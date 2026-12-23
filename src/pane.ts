@@ -46,6 +46,7 @@ const WAIT_NOTICE_MS = 3000;
 const MAX_LIQUIDATIONS = 50_000;
 const SLOW_NOTICE_MS = 15_000;
 const RETRY_MAX_MS = 60_000;
+const GAP_RETRY_MS = 15_000;
 const DAY_MS = 86_400_000;
 const GO_TO_BARS = 50_000;
 const COMPARE_COLORS = ['#f0883e', '#a78bfa', '#2fa4a9', '#e05fa0', '#f0b429', '#5b8def', '#33c48d'];
@@ -160,6 +161,7 @@ export class Pane {
   private historyDone = false;
   private historyLoad: Promise<void> | null = null;
   private backfilling = false;
+  private waiting: Candle | null = null;
   private pricedDay = 0;
   private barMs = 1000;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -626,6 +628,7 @@ export class Pane {
     this.historyBusy = false;
     this.historyDone = false;
     this.backfilling = false;
+    this.waiting = null;
     this.showError(null);
     this.sessions = null;
     this.renderMarketNote();
@@ -1012,21 +1015,29 @@ export class Pane {
   }
 
   private onLiveCandle(c: Candle) {
-    if (this.replaying || this.backfilling) {
+    if (this.replaying) {
+      return;
+    }
+    if (this.backfilling) {
+      this.waiting = c;
       return;
     }
     const last = this.chart.lastCandle();
     const missing = last ? (c.time - last.time) / intervalMs(this.settings.interval) : 0;
     if (!['M', 'T'].includes(intervalUnit(this.settings.interval)) && missing > 1.5) {
       const crypto = parseSymbol(this.settings.symbol).market === 'crypto';
-      void (crypto && missing > PAGE_SIZE - 10 ? this.load() : this.backfill());
+      void (crypto && missing > PAGE_SIZE - 10 ? this.load() : this.backfill(c));
       return;
     }
     if (this.dividends && this.pricedDay !== this.today()) {
       this.pricedDay = this.today();
-      void this.backfill();
+      void this.backfill(c);
       return;
     }
+    this.showLive(c);
+  }
+
+  private showLive(c: Candle) {
     this.chart.update(c);
     this.host.onTitle(this, c);
     this.renderStrategy();
@@ -1036,9 +1047,11 @@ export class Pane {
     return marketDay(this.settings.symbol)(Date.now());
   }
 
-  private async backfill() {
+  // The live price is shown whatever the history says: just after the open it has no bar for the new day yet.
+  private async backfill(live: Candle) {
     const token = this.loadToken;
     this.backfilling = true;
+    this.waiting = live;
     try {
       const recent = await this.host.feed.fetchCandles(this.settings.symbol, this.settings.interval, {
         limit: PAGE_SIZE,
@@ -1056,11 +1069,22 @@ export class Pane {
       for (const c of recent) {
         this.chart.update(c);
       }
-      this.renderStrategy();
     } catch {
+      if (token === this.loadToken) {
+        clearTimeout(this.retryTimer);
+        this.retryTimer = setTimeout(() => {
+          this.host.data.forget(this.settings.symbol);
+          this.shown = null;
+          void this.load();
+        }, GAP_RETRY_MS);
+      }
     } finally {
       if (token === this.loadToken) {
         this.backfilling = false;
+        if (this.waiting) {
+          this.showLive(this.waiting);
+          this.waiting = null;
+        }
       }
     }
   }

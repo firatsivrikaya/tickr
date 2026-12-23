@@ -100,6 +100,38 @@ describe('a pane', () => {
     await vi.waitFor(() => expect(chart.candles[0].close).toBeCloseTo(before[0].close * 0.9));
   });
 
+  describe('at the open, before history has a bar for the new day', () => {
+    const opened = async () => {
+      const h = harness();
+      void h.pane.load();
+      const yesterday = bars(10);
+      await h.answer('BINANCE:AAA', yesterday);
+      await vi.waitFor(() => expect(h.live).toHaveLength(1));
+      const today = { ...yesterday[9], time: yesterday[9].time + 18 * 3_600_000, open: 153, high: 154, low: 152, close: 153 };
+      h.live[0].candle(today);
+      h.live[0].candle({ ...today, close: 153.5 });
+      return { ...h, yesterday, today };
+    };
+
+    it('shows the live price at once, and does not ask for history again on every trade', async () => {
+      const { answer, asked, live, chart, yesterday, today } = await opened();
+      await answer('BINANCE:AAA', yesterday);
+      expect(chart.candles).toHaveLength(11);
+      expect(closeOf(chart)).toBe(153.5);
+      const before = asked.length;
+      live[0].candle({ ...today, close: 153.7 });
+      expect(closeOf(chart)).toBe(153.7);
+      expect(asked).toHaveLength(before);
+    });
+
+    it('shows it even when history cannot be reached', async () => {
+      const { asked, chart } = await opened();
+      const i = asked.findIndex((a) => a.symbol === 'BINANCE:AAA' && a.endTime === undefined);
+      asked.splice(i, 1)[0].reject(new FeedError('network', 'offline'));
+      await vi.waitFor(() => expect(closeOf(chart)).toBe(153.5));
+    });
+  });
+
   it('ignores a slow answer for the symbol it has left', async () => {
     const { pane, live, answer, chart } = harness();
     void pane.load();

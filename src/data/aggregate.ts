@@ -156,12 +156,15 @@ interface Trade {
 }
 
 const HOLD_MS = 3000;
+// History publishes a minute's trades once the minute is over.
+const PUBLISHED_MS = 75_000;
 
 // Trades say nothing of the part of the bar that passed before they were followed, or while the connection was down.
 // So they wait for the bar so far, or a bar begun mid-way would replace the whole one on the chart.
 export class LiveBar {
   private held: Trade[] | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private recheck: ReturnType<typeof setTimeout> | undefined;
   private stopped = false;
   private readonly aggregator: TradeAggregator;
   private readonly load: () => Promise<Candle | undefined>;
@@ -177,14 +180,20 @@ export class LiveBar {
     this.held ??= [];
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.release(), HOLD_MS);
-    void this.load()
-      .then((bar) => {
+    void this.resume().then(() => this.release());
+    clearTimeout(this.recheck);
+    this.recheck = setTimeout(() => void this.resume(), PUBLISHED_MS);
+  }
+
+  private resume() {
+    return this.load().then(
+      (bar) => {
         if (bar) {
           this.aggregator.resume(bar);
         }
-      })
-      .catch(() => {})
-      .then(() => this.release());
+      },
+      () => {},
+    );
   }
 
   trades(trades: Trade[]) {
@@ -204,6 +213,7 @@ export class LiveBar {
   stop() {
     this.stopped = true;
     clearTimeout(this.timer);
+    clearTimeout(this.recheck);
   }
 
   private release() {

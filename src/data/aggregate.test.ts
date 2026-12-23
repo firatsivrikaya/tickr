@@ -87,6 +87,21 @@ describe('LiveBar', () => {
     expect(onCandle).toHaveBeenLastCalledWith({ ...soFar, close: 343.9, volume: 48_001 });
   });
 
+  it('takes in the first minute once history publishes it', async () => {
+    vi.useFakeTimers();
+    const onCandle = vi.fn();
+    const load = vi.fn<() => Promise<typeof soFar | undefined>>().mockResolvedValueOnce(undefined).mockResolvedValue(soFar);
+    const live = new LiveBar(new TradeAggregator('30m'), load, onCandle);
+    live.catchUp();
+    await vi.advanceTimersByTimeAsync(0);
+    live.trades([{ p: 344.5, v: 10, t: open + 20_000 }]);
+    await vi.advanceTimersByTimeAsync(80_000);
+    live.trades([{ p: 344.6, v: 5, t: open + 100_000 }]);
+    expect(onCandle).toHaveBeenLastCalledWith({ ...soFar, close: 344.6, volume: 48_005 });
+    live.stop();
+    vi.useRealTimers();
+  });
+
   it('is silent once stopped', async () => {
     const { live, onCandle, answer } = setup();
     live.catchUp();
