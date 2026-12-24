@@ -18,7 +18,8 @@ the same answers. Nothing here touches the running tickr, its data, or the `tick
 | Pine compiler, machine, library, drawings, libraries, requests, scripts as indicators | `compile.ts`, `runtime.ts`, `lib.ts`, `ta.ts`, `drawings.ts`, `strategy.ts`, `link.ts`, `slice.ts`, `index.ts` | Done in `pine/`: 543 scripts give the same, all 62 bundled ones among them |
 | Alerts, paper trading, portfolio, trades, settings | `shared/` | Done in `shared/`: 379 answers and 963 steps of a paper account |
 | HTTP, WebSockets, event streams, gzip and zip | Node's own | Done in `net/`: against gzip, zipfile, Node and the real Binance |
-| Server, feeds, push, MCP | `server/`, `src/data/` feeds | Not started |
+| Feeds: Binance, OKX, Hyperliquid, failover, resampling, indices, formulas | `src/data/` | Done in `feed/`: 1,224 loads and 28 live bars give the same, and the real exchanges answer |
+| Server, push, MCP | `server/` | In progress |
 | Chart and painter | `src/chart/` | Not started |
 | Desktop app | `src/ui/`, `main.ts`, `pane.ts` | Not started |
 

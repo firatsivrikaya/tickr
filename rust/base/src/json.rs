@@ -63,6 +63,16 @@ impl Json {
         }
     }
 
+    /// Takes the value under `key` out, leaving null.
+    pub fn take(&mut self, key: &str) -> Json {
+        match self {
+            Json::Object(entries) => {
+                entries.iter_mut().find(|(k, _)| k == key).map_or(Json::Null, |(_, v)| std::mem::take(v))
+            }
+            _ => Json::Null,
+        }
+    }
+
     pub fn is_null(&self) -> bool {
         matches!(self, Json::Null)
     }

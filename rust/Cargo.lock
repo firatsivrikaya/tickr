@@ -255,6 +255,15 @@ name = "tickr-base"
 version = "0.1.0"
 
 [[package]]
+name = "tickr-feed"
+version = "0.1.0"
+dependencies = [
+ "tickr-base",
+ "tickr-market",
+ "tickr-net",
+]
+
+[[package]]
 name = "tickr-market"
 version = "0.1.0"
 dependencies = [

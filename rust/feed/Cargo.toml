@@ -1,0 +1,13 @@
+[package]
+name = "tickr-feed"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+tickr-base = { path = "../base" }
+tickr-market = { path = "../market" }
+tickr-net = { path = "../net" }
+
+[lints]
+workspace = true
