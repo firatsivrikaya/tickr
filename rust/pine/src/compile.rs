@@ -2,7 +2,7 @@ use crate::ast::*;
 use crate::broker::{Commission, Config, Quantity};
 use crate::builtins::{Builtin, Does, Named};
 use crate::color::{PALETTE, with_transparency};
-use crate::library::{FUNCTIONS, VALUES, constant};
+use crate::library::{FUNCTIONS, VALUES, constant, power, sign};
 use crate::machine::{Function, Kind, MAX_HISTORY, NOWHERE, Op as Code, Reg, Request, Shape, binary, unary};
 use crate::runtime::{BOXES, LABELS, LINES, Runtime, Source};
 use crate::shapes::{POINT_FIELDS, POINT_KIND};
@@ -15,6 +15,7 @@ use std::rc::Rc;
 use std::sync::LazyLock;
 use tickr_base::date::HOUR;
 use tickr_base::interval::Zone;
+use tickr_base::number::{larger, smaller};
 use tickr_study::color::Color;
 use tickr_study::def::{Fill, Line, PriceScale, ScriptAlert, Setup, Shape as SeriesShape, Stepped};
 
@@ -169,7 +170,8 @@ struct Layout {
 }
 
 struct Loop {
-    out: Reg,
+    /// Where its value goes, when anything wants it.
+    out: Option<Reg>,
     breaks: Vec<usize>,
     continues: Vec<usize>,
 }
@@ -196,6 +198,8 @@ struct Compiler<'a> {
     input_of: HashMap<Reg, Value>,
     reassigned: HashSet<String>,
     declaring: Option<(Pos, String)>,
+    /// Set for the expression about to be compiled when nothing wants its value.
+    unused: bool,
     extras: Vec<(usize, f64)>,
     warned: HashSet<String>,
     types: HashMap<String, usize>,
@@ -715,6 +719,12 @@ impl Compiler<'_> {
             Code::Jump(to)
             | Code::Unless { to, .. }
             | Code::When { to, .. }
+            | Code::UnlessLess { to, .. }
+            | Code::UnlessGreater { to, .. }
+            | Code::UnlessLessOrEqual { to, .. }
+            | Code::UnlessGreaterOrEqual { to, .. }
+            | Code::UnlessEqual { to, .. }
+            | Code::UnlessKind { to, .. }
             | Code::WhenNa { to, .. }
             | Code::WhenBegun { to, .. }
             | Code::ForBegin { end: to, .. }
@@ -723,6 +733,30 @@ impl Compiler<'_> {
             | Code::EachNext { end: to, .. } => *to = here,
             _ => {}
         }
+    }
+
+    /// Jumps when a value isn't true, in one instruction with the comparison that made it where there was one.
+    fn unless(&mut self, a: Reg) -> usize {
+        let layout = self.layout();
+        let fresh = a & PASSING != 0 && layout.done.code.len() > layout.label;
+        let joined = layout.done.code.last().filter(|_| fresh).and_then(|op| match *op {
+            Code::Less { to, a: x, b } if to == a => Some(Code::UnlessLess { a: x, b, to: 0 }),
+            Code::Greater { to, a: x, b } if to == a => Some(Code::UnlessGreater { a: x, b, to: 0 }),
+            Code::Equal { to, a: x, b } if to == a => Some(Code::UnlessEqual { a: x, b, to: 0 }),
+            Code::Binary { op: Op::LessOrEqual, to, a: x, b } if to == a => {
+                Some(Code::UnlessLessOrEqual { a: x, b, to: 0 })
+            }
+            Code::Binary { op: Op::GreaterOrEqual, to, a: x, b } if to == a => {
+                Some(Code::UnlessGreaterOrEqual { a: x, b, to: 0 })
+            }
+            _ => None,
+        });
+        let Some(op) = joined else {
+            return self.put(Code::Unless { a, to: 0 });
+        };
+        let last = layout.done.code.len() - 1;
+        layout.done.code[last] = op;
+        last
     }
 
     /// Takes back everything emitted since `mark`.
@@ -916,7 +950,9 @@ impl Compiler<'_> {
                     return refuse(format!("{word} can only be used inside a loop"), pos);
                 };
                 let na = self.na();
-                self.put(Code::Move { to: out, a: na });
+                if let Some(to) = out {
+                    self.put(Code::Move { to, a: na });
+                }
                 let jump = self.put(Code::Jump(0));
                 if let Some(l) = self.loops.last_mut() {
                     if leaves { &mut l.breaks } else { &mut l.continues }.push(jump);
@@ -1003,6 +1039,7 @@ impl Compiler<'_> {
             Op::Multiply => Code::Multiply { to, a, b },
             Op::Less => Code::Less { to, a, b },
             Op::Greater => Code::Greater { to, a, b },
+            Op::Equal => Code::Equal { to, a, b },
             op => Code::Binary { op, to, a, b },
         });
         to
@@ -1089,15 +1126,16 @@ impl Compiler<'_> {
             let slot = self.slot(false);
             self.bind_name(scope, &p.name, slot, pos)?;
         }
-        let a = self.sequence(&f.body, scope)?;
+        let a = self.sequence(&f.body, scope, true)?;
         self.put(Code::Return { a });
         Ok(())
     }
 
-    /// Runs statements in order and gives the value of the last.
-    fn sequence(&mut self, body: &Block, scope: usize) -> Read<Reg> {
+    /// Runs statements in order and gives the value of the last, when it is wanted.
+    fn sequence(&mut self, body: &Block, scope: usize, wanted: bool) -> Read<Reg> {
         let mut last = None;
-        for s in body {
+        for (k, s) in body.iter().enumerate() {
+            self.unused = matches!(s.kind, StmtKind::Run(_)) && !(wanted && k + 1 == body.len());
             last = self.statement(s, scope)?.or(last);
         }
         Ok(last.unwrap_or_else(|| self.na()))
@@ -1118,6 +1156,7 @@ impl Compiler<'_> {
     }
 
     fn expr(&mut self, e: &Expr, scope: usize) -> Read<Reg> {
+        let wanted = !std::mem::take(&mut self.unused);
         Ok(match &e.kind {
             ExprKind::Number { value, .. } => self.constant(Value::Number(*value)),
             ExprKind::Text(t) => self.constant(Value::text(t.as_str())),
@@ -1153,62 +1192,120 @@ impl Compiler<'_> {
                 to
             }
             ExprKind::If(condition, then, otherwise) => {
-                let a = self.expr(condition, scope)?;
-                let out = self.passing();
-                let skip = self.put(Code::Unless { a, to: 0 });
+                let skips = self.unless_holds(condition, scope)?;
+                let out = wanted.then(|| self.passing());
                 self.branch(then, out, scope)?;
+                if otherwise.is_none() && out.is_none() {
+                    skips.into_iter().for_each(|jump| self.land(jump));
+                    return Ok(self.na());
+                }
                 let done = self.put(Code::Jump(0));
-                self.land(skip);
-                match otherwise {
-                    Some(body) => self.branch(body, out, scope)?,
-                    None => {
-                        let na = self.na();
-                        self.put(Code::Move { to: out, a: na });
-                    }
+                skips.into_iter().for_each(|jump| self.land(jump));
+                match (otherwise, out) {
+                    (Some(body), _) => self.branch(body, out, scope)?,
+                    (None, Some(to)) => self.blank(to),
+                    (None, None) => {}
                 }
                 self.land(done);
-                out
+                out.unwrap_or_else(|| self.na())
             }
-            ExprKind::For(l) => return self.for_loop(l, e.pos, scope),
-            ExprKind::ForIn(l) => return self.for_in(l, e.pos, scope),
+            ExprKind::For(l) => return self.for_loop(l, e.pos, scope, wanted),
+            ExprKind::ForIn(l) => return self.for_in(l, e.pos, scope, wanted),
             ExprKind::While(condition, body) => {
                 let inner = self.child(scope);
-                let out = self.begin_loop();
+                let out = self.begin_loop(wanted);
                 let start = self.here();
-                let a = self.expr(condition, inner)?;
-                let done = self.put(Code::Unless { a, to: 0 });
-                let v = self.sequence(body, inner)?;
-                self.store(out, v);
-                self.end_turn();
+                let ends = self.unless_holds(condition, inner)?;
+                self.turn(body, out, inner)?;
                 self.emit(Code::Toil, e.pos);
                 self.put(Code::Jump(start));
-                self.land(done);
+                ends.into_iter().for_each(|jump| self.land(jump));
                 self.end_loop();
-                out
+                out.unwrap_or_else(|| self.na())
             }
-            ExprKind::Switch(s) => return self.switch(s, scope),
+            ExprKind::Switch(s) => return self.switch(s, scope, wanted),
         })
     }
 
-    fn branch(&mut self, body: &Block, out: Reg, scope: usize) -> Read<()> {
+    fn branch(&mut self, body: &Block, out: Option<Reg>, scope: usize) -> Read<()> {
         let inner = self.child(scope);
-        let v = self.sequence(body, inner)?;
-        self.store(out, v);
+        self.run_into(body, out, inner)
+    }
+
+    fn run_into(&mut self, body: &Block, out: Option<Reg>, scope: usize) -> Read<()> {
+        let v = self.sequence(body, scope, out.is_some())?;
+        if let Some(out) = out {
+            self.store(out, v);
+        }
         Ok(())
     }
 
-    fn begin_loop(&mut self) -> Reg {
-        let out = self.passing();
-        let na = self.na();
-        self.put(Code::Move { to: out, a: na });
+    /// One turn of a loop, up to where `continue` leads.
+    fn turn(&mut self, body: &Block, out: Option<Reg>, scope: usize) -> Read<()> {
+        self.run_into(body, out, scope)?;
+        let jumps = self.loops.last_mut().map(|l| std::mem::take(&mut l.continues)).unwrap_or_default();
+        jumps.into_iter().for_each(|jump| self.land(jump));
+        Ok(())
+    }
+
+    fn blank(&mut self, to: Reg) {
+        let a = self.na();
+        self.put(Code::Move { to, a });
+    }
+
+    fn begin_loop(&mut self, wanted: bool) -> Option<Reg> {
+        let out = wanted.then(|| self.passing());
+        out.iter().for_each(|out| self.blank(*out));
         self.loops.push(Loop { out, breaks: Vec::new(), continues: Vec::new() });
         out
     }
 
-    /// Where `continue` leads.
-    fn end_turn(&mut self) {
-        let jumps = self.loops.last_mut().map(|l| std::mem::take(&mut l.continues)).unwrap_or_default();
-        jumps.into_iter().for_each(|jump| self.land(jump));
+    /// Whether the right side of an `and` or `or` may be left out when the left settles it. Before v6 both sides always
+    /// run, which can only be told where something in it keeps count of its runs.
+    fn may_skip(&self, e: &Expr, scope: usize) -> bool {
+        let counts = |e: &Expr| match &e.kind {
+            ExprKind::Call(call) => !dotted(&call.callee)
+                .and_then(|name| if self.function(&name, scope).is_some() { None } else { resolve(&name) })
+                .is_some_and(|name| is_foldable(&name)),
+            ExprKind::Index(object, _) => !matches!(object.kind, ExprKind::Name(_)),
+            ExprKind::Name(_) | ExprKind::Member(..) => {
+                let name = dotted(e).unwrap_or_default();
+                let known = VALUES.get(&name).or_else(|| VALUES.get(&format!("ta.{name}")));
+                matches!(known, Some(Named::Kept(_)))
+            }
+            ExprKind::If(..) | ExprKind::For(_) | ExprKind::ForIn(_) | ExprKind::While(..) | ExprKind::Switch(_) => {
+                true
+            }
+            _ => false,
+        };
+        self.version >= 6 || !any(e, counts)
+    }
+
+    /// Jumps to be taken when a condition doesn't hold, straight from the comparisons in it.
+    fn unless_holds(&mut self, e: &Expr, scope: usize) -> Read<Vec<usize>> {
+        self.leave_if(e, false, scope)
+    }
+
+    fn leave_if(&mut self, e: &Expr, when: bool, scope: usize) -> Read<Vec<usize>> {
+        match &e.kind {
+            ExprKind::Unary(Sign::Not, of) => self.leave_if(of, !when, scope),
+            ExprKind::Binary(op @ (Op::And | Op::Or), left, right) if self.may_skip(right, scope) => {
+                // `and` is settled by a side that is false, `or` by one that is true.
+                let settles = *op == Op::Or;
+                let mut out = self.leave_if(left, settles, scope)?;
+                if when == settles {
+                    out.extend(self.leave_if(right, when, scope)?);
+                    return Ok(out);
+                }
+                let leaves = self.leave_if(right, when, scope)?;
+                out.into_iter().for_each(|jump| self.land(jump));
+                Ok(leaves)
+            }
+            _ => {
+                let a = self.expr(e, scope)?;
+                Ok(vec![if when { self.put(Code::When { a, to: 0 }) } else { self.unless(a) }])
+            }
+        }
     }
 
     /// Where `break` leads.
@@ -1218,8 +1315,11 @@ impl Compiler<'_> {
     }
 
     fn ternary(&mut self, parts: &[Expr; 3], scope: usize) -> Read<Reg> {
+        let mark = self.mark();
         let a = self.expr(&parts[0], scope)?;
-        if let Some(chosen) = self.known(a).map(Value::is_true) {
+        let known = self.known(a).map(Value::is_true);
+        self.forget(mark);
+        if let Some(chosen) = known {
             // Both are read, so that what is wrong with either is told.
             let mark = self.mark();
             let then = self.expr(&parts[1], scope)?;
@@ -1233,47 +1333,47 @@ impl Compiler<'_> {
             }
             return Ok(if chosen { then } else { otherwise });
         }
+        let skips = self.unless_holds(&parts[0], scope)?;
         let out = self.passing();
-        let skip = self.put(Code::Unless { a, to: 0 });
         let v = self.expr(&parts[1], scope)?;
         self.store(out, v);
         let done = self.put(Code::Jump(0));
-        self.land(skip);
+        skips.into_iter().for_each(|jump| self.land(jump));
         let v = self.expr(&parts[2], scope)?;
         self.store(out, v);
         self.land(done);
         Ok(out)
     }
 
-    fn switch(&mut self, s: &Switch, scope: usize) -> Read<Reg> {
+    fn switch(&mut self, s: &Switch, scope: usize, wanted: bool) -> Read<Reg> {
         let subject = match &s.subject {
             Some(e) => Some(self.expr(e, scope)?),
             None => None,
         };
-        let out = self.passing();
+        let out = wanted.then(|| self.passing());
         let mut done = Vec::new();
-        for (wanted, body) in &s.cases {
-            let mut a = self.expr(wanted, scope)?;
-            if let Some(subject) = subject {
-                a = self.combine(Op::Equal, subject, a);
-            }
-            let skip = self.put(Code::Unless { a, to: 0 });
+        for (case, body) in &s.cases {
+            let skips = if let Some(subject) = subject {
+                let a = self.expr(case, scope)?;
+                let a = self.combine(Op::Equal, subject, a);
+                vec![self.unless(a)]
+            } else {
+                self.unless_holds(case, scope)?
+            };
             self.branch(body, out, scope)?;
             done.push(self.put(Code::Jump(0)));
-            self.land(skip);
+            skips.into_iter().for_each(|jump| self.land(jump));
         }
-        match &s.fallback {
-            Some(body) => self.branch(body, out, scope)?,
-            None => {
-                let na = self.na();
-                self.put(Code::Move { to: out, a: na });
-            }
+        match (&s.fallback, out) {
+            (Some(body), _) => self.branch(body, out, scope)?,
+            (None, Some(to)) => self.blank(to),
+            (None, None) => {}
         }
         done.into_iter().for_each(|jump| self.land(jump));
-        Ok(out)
+        Ok(out.unwrap_or_else(|| self.na()))
     }
 
-    fn for_loop(&mut self, l: &For, pos: Pos, scope: usize) -> Read<Reg> {
+    fn for_loop(&mut self, l: &For, pos: Pos, scope: usize, wanted: bool) -> Read<Reg> {
         let mut bounds = vec![self.expr(&l.from, scope)?, self.expr(&l.to, scope)?];
         if let Some(by) = &l.by {
             bounds.push(self.expr(by, scope)?);
@@ -1282,22 +1382,20 @@ impl Compiler<'_> {
         let slot = self.slot(false);
         self.bind_name(inner, &l.name, slot, pos)?;
         let at = self.places(3);
-        let out = self.begin_loop();
+        let out = self.begin_loop(wanted);
         let bounds = self.list(bounds);
         let nothing = self.emit(Code::ForBegin { at, bounds, end: 0 }, pos);
         let start = self.here();
         let done = self.put(Code::ForTest { at, slot, end: 0 });
-        let v = self.sequence(&l.body, inner)?;
-        self.store(out, v);
-        self.end_turn();
+        self.turn(&l.body, out, inner)?;
         self.emit(Code::ForNext { at, back: start }, pos);
         self.land(nothing);
         self.land(done);
         self.end_loop();
-        Ok(out)
+        Ok(out.unwrap_or_else(|| self.na()))
     }
 
-    fn for_in(&mut self, l: &ForIn, pos: Pos, scope: usize) -> Read<Reg> {
+    fn for_in(&mut self, l: &ForIn, pos: Pos, scope: usize, wanted: bool) -> Read<Reg> {
         let a = self.expr(&l.list, scope)?;
         let inner = self.child(scope);
         let mut index = NOWHERE;
@@ -1308,18 +1406,16 @@ impl Compiler<'_> {
         let item = self.slot(false);
         self.bind_name(inner, &l.item, item, pos)?;
         let at = self.places(3);
-        let out = self.begin_loop();
+        let out = self.begin_loop(wanted);
         let nothing = self.emit(Code::EachBegin { at, a, end: 0 }, pos);
         let start = self.here();
         let done = self.emit(Code::EachNext { at, index, item, end: 0 }, pos);
-        let v = self.sequence(&l.body, inner)?;
-        self.store(out, v);
-        self.end_turn();
+        self.turn(&l.body, out, inner)?;
         self.put(Code::Jump(start));
         self.land(nothing);
         self.land(done);
         self.end_loop();
-        Ok(out)
+        Ok(out.unwrap_or_else(|| self.na()))
     }
 
     fn binary(&mut self, op: Op, left: &Expr, right: &Expr, scope: usize) -> Read<Reg> {
@@ -1650,9 +1746,8 @@ impl Compiler<'_> {
             let mark = self.mark();
             let skip = (!only).then(|| {
                 self.out.kinds.push(wanted.clone());
-                let (to, kind) = (self.passing(), self.out.kinds.len() - 1);
-                self.put(Code::IsKind { to, a: receiver, kind });
-                self.put(Code::Unless { a: to, to: 0 })
+                let kind = self.out.kinds.len() - 1;
+                self.put(Code::UnlessKind { a: receiver, kind, to: 0 })
             });
             let body = self.here();
             let v = match user {
@@ -1784,7 +1879,15 @@ impl Compiler<'_> {
             };
         }
         let regs = regs.into_iter().enumerate();
-        let regs: Vec<Reg> = regs.map(|(k, reg)| reg.unwrap_or_else(|| self.constant(b.default(k)))).collect();
+        let other = |k: usize| if name == "nz" { Value::Number(0.0) } else { b.default(k) };
+        let regs: Vec<Reg> = regs.map(|(k, reg)| reg.unwrap_or_else(|| self.constant(other(k)))).collect();
+        if given == regs.len() || name == "nz" {
+            let to = self.passing();
+            if let Some(op) = shortcut(name, to, &regs) {
+                self.emit(op, pos);
+                return Ok(to);
+            }
+        }
         let builtin = *self.builtin_places.entry(name.to_string()).or_insert_with(|| {
             self.out.builtins.push(b);
             self.out.builtins.len() - 1
@@ -2564,6 +2667,41 @@ impl Compiler<'_> {
     }
 }
 
+/// The instruction of its own that a built-in has, for the ones scripts call most.
+fn shortcut(name: &str, to: Reg, args: &[Reg]) -> Option<Code> {
+    match *args {
+        [a] => {
+            let f: fn(f64) -> f64 = match name {
+                "na" => return Some(Code::IsNa { to, a }),
+                "array.size" => return Some(Code::ArraySize { to, a }),
+                "math.abs" => f64::abs,
+                "math.sqrt" => f64::sqrt,
+                "math.floor" => f64::floor,
+                "math.ceil" => f64::ceil,
+                "math.log" => f64::ln,
+                "math.exp" => f64::exp,
+                "math.sign" => sign,
+                "int" => f64::trunc,
+                "float" => |v| v,
+                _ => return None,
+            };
+            Some(Code::Apply { to, a, f })
+        }
+        [a, b] => {
+            let f: fn(f64, f64) -> f64 = match name {
+                "nz" => return Some(Code::Nz { to, a, b }),
+                "array.get" => return Some(Code::ArrayGet { to, a, index: b }),
+                "math.max" => larger,
+                "math.min" => smaller,
+                "math.pow" => power,
+                _ => return None,
+            };
+            Some(Code::Apply2 { to, a, b, f })
+        }
+        _ => None,
+    }
+}
+
 fn resolve(name: &str) -> Option<String> {
     if FUNCTIONS.contains_key(name) {
         return Some(name.to_string());
@@ -2587,6 +2725,13 @@ fn goal(op: &mut Code) -> Option<&mut Reg> {
         | Code::Multiply { to, .. }
         | Code::Less { to, .. }
         | Code::Greater { to, .. }
+        | Code::Equal { to, .. }
+        | Code::Nz { to, .. }
+        | Code::IsNa { to, .. }
+        | Code::Apply { to, .. }
+        | Code::Apply2 { to, .. }
+        | Code::ArrayGet { to, .. }
+        | Code::ArraySize { to, .. }
         | Code::DivideWhole { to, .. }
         | Code::Unary { to, .. }
         | Code::Source { to, .. }
@@ -2613,8 +2758,15 @@ fn each_reg(op: &mut Code, f: &mut dyn FnMut(&mut Reg)) {
         | Code::Truth { to, a }
         | Code::Field { to, a, .. }
         | Code::CopyRecord { to, a }
-        | Code::IsKind { to, a, .. }
+        | Code::IsNa { to, a }
+        | Code::Apply { to, a, .. }
+        | Code::ArraySize { to, a }
         | Code::Wrap { to, a, .. } => [to, a].into_iter().for_each(f),
+        Code::UnlessLess { a, b, .. }
+        | Code::UnlessGreater { a, b, .. }
+        | Code::UnlessLessOrEqual { a, b, .. }
+        | Code::UnlessGreaterOrEqual { a, b, .. }
+        | Code::UnlessEqual { a, b, .. } => [a, b].into_iter().for_each(f),
         Code::LoadRoot { to, slot } => [to, slot].into_iter().for_each(f),
         Code::StoreRoot { slot, a } => [slot, a].into_iter().for_each(f),
         Code::Binary { to, a, b, .. }
@@ -2622,10 +2774,15 @@ fn each_reg(op: &mut Code, f: &mut dyn FnMut(&mut Reg)) {
         | Code::Multiply { to, a, b }
         | Code::Less { to, a, b }
         | Code::Greater { to, a, b }
+        | Code::Equal { to, a, b }
+        | Code::Nz { to, a, b }
+        | Code::Apply2 { to, a, b, .. }
+        | Code::ArrayGet { to, a, index: b }
         | Code::DivideWhole { to, a, b } => [to, a, b].into_iter().for_each(f),
         Code::Unless { a, .. }
         | Code::When { a, .. }
         | Code::WhenNa { a, .. }
+        | Code::UnlessKind { a, .. }
         | Code::Untuple { a, .. }
         | Code::Secure { a, .. }
         | Code::Show { a, .. }
@@ -2677,6 +2834,7 @@ impl Layout {
         };
         f.code.iter_mut().for_each(|op| each_reg(op, &mut settle));
         f.lists.iter_mut().flatten().for_each(settle);
+        f.kept = (0..f.slots).filter(|slot| f.depths[*slot] > 0).collect();
         f
     }
 }
@@ -2746,6 +2904,7 @@ pub fn build(script: &Script, given: Option<&Given>) -> Program {
         input_of: HashMap::new(),
         reassigned: reassigned(&script.body),
         declaring: None,
+        unused: false,
         extras: Vec::new(),
         warned: HashSet::new(),
         types: HashMap::new(),

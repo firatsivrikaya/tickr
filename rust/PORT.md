@@ -15,7 +15,7 @@ the same answers. Nothing here touches the running tickr, its data, or the `tick
 | Pine number formats, colours, timeframes, time zones, sessions, dates | `values.ts`, `zones.ts`, `timeframes.ts` | Done in `pine/`: 4,495 answers |
 | Pine's strategy broker | `broker.ts` | Done in `pine/`: 48 random games, 4,450 trades, every fill and metric |
 | Pine values, the heap they live in, matrix algebra | `values.ts`, `runtime.ts`, `matrix.ts` | Done in `pine/`: 367 matrix answers, tests of undoing a tick and of collecting |
-| Pine compiler, runtime, library | `compile.ts`, `runtime.ts`, `lib.ts`, `ta.ts`, `matrix.ts`, `drawings.ts`, `strategy.ts`, `link.ts`, `index.ts` | Designed below, not started |
+| Pine compiler, machine, library, drawings, libraries, requests, scripts as indicators | `compile.ts`, `runtime.ts`, `lib.ts`, `ta.ts`, `drawings.ts`, `strategy.ts`, `link.ts`, `slice.ts`, `index.ts` | Done in `pine/`: 543 scripts give the same, all 62 bundled ones among them |
 | Alerts, paper trading, portfolio, trades, settings | `shared/` | Not started |
 | Server, feeds, push, MCP | `server/`, `src/data/` feeds | Not started |
 | Chart and painter | `src/chart/` | Not started |
@@ -42,22 +42,19 @@ the same answers. Nothing here touches the running tickr, its data, or the `tick
 - What a study needs beyond the chart's bars comes through the `Outside` trait.
 - Colours are `Color(u32)`, red first and strength last.
 
-## The Pine engine, as decided
+## The Pine engine
 
-- Scripts compile to flat instructions over registers, not to a tree of closures. The Blood port measured a tree 4.2 times
-  slower than today's generated JavaScript on loops and flat instructions 1.4 times slower.
-- `Value` is `Na`, `Number`, `Bool`, `Text`, `Color` or a handle to an array, map, matrix, object or drawing. Colours stop
-  being text, as they are in TypeScript, so functions that tell them apart by type need care: `str.tostring(color)`,
-  comparing a colour with a text, and `typeof c === 'string'` in plots.
-- Handles point into an arena owned by the runtime. `Study` must be `Send`, which rules out `Rc`, and undoing a live tick
-  is one journal over the arena. Arrays made on every bar need collecting: mark from the frames and `var` slots, and sweep
-  every so many bars.
-- What must stay the same: a call site keeps its own state; `var` is undone after a live tick and `varip` isn't handled
-  apart from it today; history is a ring per slot, at most 5,000 deep; at most 1,000,000 loop steps or array elements a bar
-  and 100,000 elements an array.
-- The check to build first: every bundled script and small ones for each function, over made-up bars, with a preview before
-  each close, comparing every plotted value, colour, mark and drawing. `tickr-blood/blood/run.mjs`, `shown.mjs` and
-  `values.mjs` do this and can be adapted.
+- `compile.rs` turns a script into flat instructions over registers, `machine.rs` runs them. Each place a function or a
+  built-in is called from keeps its own state in the frame it is called in.
+- A `Value` is 16 bytes. Arrays, maps, matrices, objects and drawings are handles into `heap.rs`, which puts back what a live
+  tick changed from one journal and drops what it made. `Study` must be `Send`, so there is no `Rc`.
+- The heap is collected between bars, from the variables, their histories and what requests hold. What a built-in keeps
+  inside itself (`ta.valuewhen` of a line) is pinned, as a collection can't see it.
+- A request for other bars runs the script again over them in a heap of its own, with only the statements it needs, and
+  copies the answer over.
+- `node bench/scripts.mjs` (built by `rolldown`, see its first line) races every bundled script against today's. Over 20,000
+  bars on an i7-11700K, Rust was faster on 51 of 62 and in total, 10.6 s against 11.5 s, on a machine doing other work. The
+  slowest against today is the Gaussian channel strategy, at 1.6 times as long. Worth another pass at the end.
 
 ## Found in today's tickr
 

@@ -390,12 +390,11 @@ fn same(a: &Json, b: &Json) -> bool {
 
 /// Where two answers first differ, going into lists.
 fn differs(got: &Json, want: &Json, at: String) -> String {
-    if let (Json::List(a), Json::List(b)) = (got, want) {
-        if a.len() == b.len() {
-            if let Some(k) = (0..a.len()).find(|k| !same(&a[*k], &b[*k])) {
-                return differs(&a[k], &b[k], format!("{at}[{k}]"));
-            }
-        }
+    if let (Json::List(a), Json::List(b)) = (got, want)
+        && a.len() == b.len()
+        && let Some(k) = (0..a.len()).find(|k| !same(&a[*k], &b[*k]))
+    {
+        return differs(&a[k], &b[k], format!("{at}[{k}]"));
     }
     let cut = |v: &Json| v.to_string().chars().take(260).collect::<String>();
     format!("{at}\n    got  {}\n    want {}", cut(got), cut(want))

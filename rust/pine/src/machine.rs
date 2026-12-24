@@ -5,9 +5,9 @@ use crate::builtins::{Builtin, Does, Named, Site};
 use crate::color::{self, with_transparency};
 use crate::compile::Program;
 use crate::heap::{Object, Record};
-use crate::library::items;
+use crate::library::{items, place};
 use crate::matrices;
-use crate::runtime::{Ask, Fail, Ring, Runtime, Source, fail};
+use crate::runtime::{Ask, Fail, MAX_WORK, Ring, Runtime, Source, fail};
 use crate::timeframe::{Timeframe, period};
 use crate::value::Value;
 use tickr_study::color::Color;
@@ -60,6 +60,67 @@ pub enum Op {
         to: Reg,
         a: Reg,
         b: Reg,
+    },
+    Equal {
+        to: Reg,
+        a: Reg,
+        b: Reg,
+    },
+    /// Goes on elsewhere unless the comparison holds.
+    UnlessLess {
+        a: Reg,
+        b: Reg,
+        to: usize,
+    },
+    UnlessGreater {
+        a: Reg,
+        b: Reg,
+        to: usize,
+    },
+    UnlessLessOrEqual {
+        a: Reg,
+        b: Reg,
+        to: usize,
+    },
+    UnlessGreaterOrEqual {
+        a: Reg,
+        b: Reg,
+        to: usize,
+    },
+    UnlessEqual {
+        a: Reg,
+        b: Reg,
+        to: usize,
+    },
+    /// The built-ins scripts call most, without the way round a general call takes.
+    Nz {
+        to: Reg,
+        a: Reg,
+        b: Reg,
+    },
+    IsNa {
+        to: Reg,
+        a: Reg,
+    },
+    Apply {
+        to: Reg,
+        a: Reg,
+        f: fn(f64) -> f64,
+    },
+    Apply2 {
+        to: Reg,
+        a: Reg,
+        b: Reg,
+        f: fn(f64, f64) -> f64,
+    },
+    ArrayGet {
+        to: Reg,
+        a: Reg,
+        index: Reg,
+    },
+    ArraySize {
+        to: Reg,
+        a: Reg,
     },
     /// Up to v5, dividing two whole constants leaves out what is behind the point.
     DivideWhole {
@@ -189,10 +250,10 @@ pub enum Op {
         to: Reg,
         a: Reg,
     },
-    IsKind {
-        to: Reg,
+    UnlessKind {
         a: Reg,
         kind: usize,
+        to: usize,
     },
     Drawings {
         to: Reg,
@@ -327,6 +388,8 @@ pub struct Function {
     pub vars: Vec<usize>,
     /// How far back each variable is asked for.
     pub depths: Vec<usize>,
+    /// The variables that are asked for on earlier bars.
+    pub kept: Vec<usize>,
     pub sites: usize,
 }
 
@@ -389,12 +452,13 @@ impl Frame {
             return;
         }
         if commit {
-            for (slot, ring) in self.rings.iter_mut().enumerate() {
-                if let Some(ring) = ring {
+            let f = &program.functions[self.function];
+            for &slot in &f.kept {
+                if let Some(ring) = &mut self.rings[slot] {
                     ring.push(self.regs[slot].clone());
                 }
             }
-            for &slot in &program.functions[self.function].vars {
+            for &slot in &f.vars {
                 self.saved[slot] = self.regs[slot].clone();
                 self.begun_before[slot] = self.begun[slot];
             }
@@ -463,6 +527,10 @@ pub fn binary(op: ast::Op, a: &Value, b: &Value) -> Value {
     }
 }
 
+fn equal(a: &Value, b: &Value) -> bool {
+    if let (Value::Number(a), Value::Number(b)) = (a, b) { a == b } else { a.equals(b) }
+}
+
 pub fn unary(sign: ast::Sign, a: &Value) -> Value {
     match sign {
         ast::Sign::Minus => Value::Number(-a.number()),
@@ -518,14 +586,24 @@ enum Asked {
 }
 
 impl Machine<'_> {
+    #[inline(always)]
+    fn element(&self, f: &Frame, array: Reg, index: Reg) -> Option<&Value> {
+        let Value::Ref(h) = f.regs[array as usize] else {
+            return None;
+        };
+        let k = f.regs[index as usize].number();
+        let at = k as usize;
+        if at as f64 == k { self.rt.heap.array(h)?.items().get(at) } else { None }
+    }
+
     fn run(&mut self, f: &mut Frame, mut root: Option<&mut Frame>) -> Result<Value, Stop> {
         let program = self.program;
         let function = &program.functions[f.function];
         let mut at = 0;
         loop {
-            let op = function.code[at];
+            let op = &function.code[at];
             at += 1;
-            match op {
+            match *op {
                 Op::Move { to, a } => f.regs[to as usize] = f.regs[a as usize].clone(),
                 Op::Subtract { to, a, b } => {
                     let v = f.regs[a as usize].number() - f.regs[b as usize].number();
@@ -542,6 +620,38 @@ impl Machine<'_> {
                 Op::Greater { to, a, b } => {
                     let v = f.regs[a as usize].number() > f.regs[b as usize].number();
                     f.regs[to as usize] = Value::Bool(v);
+                }
+                Op::Equal { to, a, b } => {
+                    f.regs[to as usize] = Value::Bool(equal(&f.regs[a as usize], &f.regs[b as usize]));
+                }
+                Op::UnlessLess { a, b, to } => {
+                    at = if f.regs[a as usize].number() < f.regs[b as usize].number() { at } else { to };
+                }
+                Op::UnlessGreater { a, b, to } => {
+                    at = if f.regs[a as usize].number() > f.regs[b as usize].number() { at } else { to };
+                }
+                Op::UnlessLessOrEqual { a, b, to } => {
+                    at = if f.regs[a as usize].number() <= f.regs[b as usize].number() { at } else { to };
+                }
+                Op::UnlessGreaterOrEqual { a, b, to } => {
+                    at = if f.regs[a as usize].number() >= f.regs[b as usize].number() { at } else { to };
+                }
+                Op::UnlessEqual { a, b, to } => {
+                    if !equal(&f.regs[a as usize], &f.regs[b as usize]) {
+                        at = to;
+                    }
+                }
+                Op::Nz { to, a, b } => {
+                    let v = if f.regs[a as usize].is_na() { b } else { a };
+                    f.regs[to as usize] = f.regs[v as usize].clone();
+                }
+                Op::IsNa { to, a } => f.regs[to as usize] = Value::Bool(f.regs[a as usize].is_na()),
+                Op::Apply { to, a, f: does } => {
+                    f.regs[to as usize] = Value::Number(does(f.regs[a as usize].number()));
+                }
+                Op::Apply2 { to, a, b, f: does } => {
+                    let v = does(f.regs[a as usize].number(), f.regs[b as usize].number());
+                    f.regs[to as usize] = Value::Number(v);
                 }
                 Op::Binary { op, to, a, b } => {
                     f.regs[to as usize] = binary(op, &f.regs[a as usize], &f.regs[b as usize]);
@@ -621,8 +731,35 @@ impl Machine<'_> {
                     f.sites[site] = State::Frame(child);
                     f.regs[to as usize] = v?;
                 }
+                Op::UnlessKind { a, kind, to } => {
+                    if !is_kind(&f.regs[a as usize], &program.kinds[kind], self.rt) {
+                        at = to;
+                    }
+                }
+                Op::Input { to, input } => f.regs[to as usize] = self.rt.inputs[input].clone(),
+                Op::ForTest { at: base, slot, end } => {
+                    let part = |k: usize| f.regs[base as usize + k].number();
+                    let (i, last, step) = (part(0), part(1), part(2));
+                    if if step > 0.0 { i > last } else { i < last } {
+                        at = end;
+                    } else {
+                        f.regs[slot as usize] = Value::Number(i);
+                    }
+                }
+                Op::ForNext { at: base, back } if self.rt.work < MAX_WORK => {
+                    self.rt.work += 1;
+                    let base = base as usize;
+                    f.regs[base] = Value::Number(f.regs[base].number() + f.regs[base + 2].number());
+                    at = back;
+                }
+                // Whole and inside, as nearly every one is; the rest take the longer way.
+                Op::ArrayGet { to, a, index } if self.element(f, a, index).is_some() => {
+                    if let Some(v) = self.element(f, a, index).cloned() {
+                        f.regs[to as usize] = v;
+                    }
+                }
                 Op::Return { a } => return Ok(f.regs[a as usize].clone()),
-                other => {
+                ref other => {
                     let pos = function.places[at - 1];
                     match self.step(other, f, function) {
                         Ok(Some(to)) => at = to,
@@ -637,10 +774,15 @@ impl Machine<'_> {
     }
 
     /// The rarer instructions. Gives where to go on when it isn't the next one.
-    fn step(&mut self, op: Op, f: &mut Frame, function: &Function) -> Result<Option<usize>, Fail> {
+    fn step(&mut self, op: &Op, f: &mut Frame, function: &Function) -> Result<Option<usize>, Fail> {
         let program = self.program;
         let rt = &mut *self.rt;
-        let made = match op {
+        let made = match *op {
+            Op::ArrayGet { to, a, index } => {
+                let all = items(&f.regs[a as usize], rt)?;
+                (to, all[place(f.regs[index as usize].number(), all.len())?].clone())
+            }
+            Op::ArraySize { to, a } => (to, Value::Number(items(&f.regs[a as usize], rt)?.len() as f64)),
             Op::Builtin { to, builtin, args, site } => {
                 self.args.clear();
                 self.args.extend(function.lists[args].iter().map(|a| f.regs[*a as usize].clone()));
@@ -696,21 +838,7 @@ impl Machine<'_> {
                 }
                 return Ok(None);
             }
-            Op::ForTest { at, slot, end } => {
-                let part = |k: usize| f.regs[at as usize + k].number();
-                let (i, last, step) = (part(0), part(1), part(2));
-                if if step > 0.0 { i > last } else { i < last } {
-                    return Ok(Some(end));
-                }
-                (slot, Value::Number(i))
-            }
-            Op::ForNext { at, back } => {
-                rt.toil(1)?;
-                let at = at as usize;
-                f.regs[at] = Value::Number(f.regs[at].number() + f.regs[at + 2].number());
-                return Ok(Some(back));
-            }
-            Op::Toil => {
+            Op::Toil | Op::ForNext { .. } => {
                 rt.toil(1)?;
                 return Ok(None);
             }
@@ -774,12 +902,10 @@ impl Machine<'_> {
                 let copy = record(&f.regs[a as usize], rt).cloned();
                 (to, copy.map_or(Value::Na, |r| rt.heap.add(Object::Record(r)).into()))
             }
-            Op::IsKind { to, a, kind } => (to, is_kind(&f.regs[a as usize], &program.kinds[kind], rt).into()),
             Op::Drawings { to, list } => (
                 to,
                 rt.drawings.get(list).map_or_else(|| rt.heap.add(Object::Array(Default::default())), |h| *h).into(),
             ),
-            Op::Input { to, input } => (to, rt.inputs.get(input).cloned().unwrap_or_default()),
             Op::InputSource { to, input, line } => {
                 let fed = rt.lines.get(line).copied().flatten();
                 let chosen = || rt.inputs.get(input).and_then(Value::as_text).and_then(Source::named);

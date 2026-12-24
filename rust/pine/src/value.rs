@@ -6,7 +6,7 @@ use tickr_study::color::Color;
 
 /// What a script's variable holds. Kept at 16 bytes, as the engine copies them for every instruction; a number that is
 /// NaN is `na` as well.
-#[derive(Clone, Debug, Default)]
+#[derive(Debug, Default)]
 pub enum Value {
     #[default]
     Na,
@@ -23,6 +23,27 @@ pub enum Value {
 }
 
 const _: () = assert!(size_of::<Value>() == 16);
+
+/// Written out so that numbers, which nearly every copy is of, are told apart first.
+impl Clone for Value {
+    #[inline(always)]
+    fn clone(&self) -> Value {
+        if let Value::Number(v) = self { Value::Number(*v) } else { copied(self) }
+    }
+}
+
+fn copied(v: &Value) -> Value {
+    match v {
+        Value::Na => Value::Na,
+        Value::Number(v) => Value::Number(*v),
+        Value::Bool(v) => Value::Bool(*v),
+        Value::Color(v) => Value::Color(*v),
+        Value::Text(v) => Value::Text(v.clone()),
+        Value::Ref(v) => Value::Ref(*v),
+        Value::Tuple(v) => Value::Tuple(v.clone()),
+        Value::Omitted => Value::Omitted,
+    }
+}
 
 impl Value {
     pub fn text(text: impl Into<Box<str>>) -> Value {

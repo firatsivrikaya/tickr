@@ -105,12 +105,15 @@ fn source_and_length(a: &[Value], rt: &Runtime, side: Side) -> (f64, Option<usiz
 }
 
 macro_rules! extreme {
-    ($side:expr, $sign:expr, $make:expr) => {
+    ($side:expr, $of:expr, $make:expr) => {
         kept(&["source", "length"], || {
             let mut k = Rolling::new($make);
             Box::new(move |a, rt| {
                 let (x, len) = source_and_length(a, rt, $side);
-                len.map_or(NA, |len| n($sign * k.step(len, x, rt)))
+                len.map_or(NA, |len| {
+                    let of: fn(f64) -> f64 = $of;
+                    n(of(k.step(len, x, rt)))
+                })
             })
         })
         .needs(1)
@@ -646,10 +649,10 @@ pub const FUNCTIONS: &[(&str, Builtin)] = &[
         })
         .or(&[(2, Value::Bool(true))]),
     ),
-    ("highest", extreme!(Side::High, 1.0, |n| Box::new(Extremum::highest(n)))),
-    ("lowest", extreme!(Side::Low, 1.0, |n| Box::new(Extremum::lowest(n)))),
-    ("highestbars", extreme!(Side::High, -1.0, |n| Box::new(BarsSinceExtreme::new(n, Side::High)))),
-    ("lowestbars", extreme!(Side::Low, -1.0, |n| Box::new(BarsSinceExtreme::new(n, Side::Low)))),
+    ("highest", extreme!(Side::High, |v| v, |n| Box::new(Extremum::highest(n)))),
+    ("lowest", extreme!(Side::Low, |v| v, |n| Box::new(Extremum::lowest(n)))),
+    ("highestbars", extreme!(Side::High, |v| 0.0 - v, |n| Box::new(BarsSinceExtreme::new(n, Side::High)))),
+    ("lowestbars", extreme!(Side::Low, |v| 0.0 - v, |n| Box::new(BarsSinceExtreme::new(n, Side::Low)))),
     (
         "change",
         kept(&["source", "length"], || {

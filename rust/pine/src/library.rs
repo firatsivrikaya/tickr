@@ -41,7 +41,7 @@ macro_rules! math {
 }
 
 /// JavaScript's `Math.sign`, which leaves zero and NaN as they are.
-fn sign(x: f64) -> f64 {
+pub fn sign(x: f64) -> f64 {
     if x > 0.0 {
         1.0
     } else if x < 0.0 {
@@ -51,7 +51,7 @@ fn sign(x: f64) -> f64 {
     }
 }
 
-fn power(base: f64, exponent: f64) -> f64 {
+pub fn power(base: f64, exponent: f64) -> f64 {
     // JavaScript gives NaN for 1 to the power of NaN or infinity; C, and so Rust, gives 1.
     if exponent.is_nan() || (base.abs() == 1.0 && exponent.is_infinite()) { NAN } else { base.powf(exponent) }
 }
@@ -134,7 +134,7 @@ fn change<'a>(v: &Value, rt: &'a mut Runtime) -> Result<&'a mut Vec<Value>, Fail
 }
 
 /// Where an index points, counting from the end when it is negative.
-fn place(index: f64, size: usize) -> Result<usize, Fail> {
+pub fn place(index: f64, size: usize) -> Result<usize, Fail> {
     let from = index.trunc();
     let k = if from < 0.0 { from + size as f64 } else { from };
     if k >= 0.0 && k < size as f64 {
@@ -1173,8 +1173,8 @@ pub fn constant(name: &str) -> Option<Value> {
         "dayofweek.saturday" => 7.0,
         "math.pi" => consts::PI,
         "math.e" => consts::E,
-        "math.phi" => 1.618_033_988_749_895,
-        "math.rphi" => 0.618_033_988_749_894_9,
+        "math.phi" => f64::midpoint(1.0, 5.0_f64.sqrt()),
+        "math.rphi" => f64::midpoint(-1.0, 5.0_f64.sqrt()),
         _ => NAN,
     };
     if !number.is_nan() {
