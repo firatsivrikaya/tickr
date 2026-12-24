@@ -1,0 +1,13 @@
+[package]
+name = "tickr-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+tickr-base = { path = "../base" }
+tickr-marks = { path = "../marks" }
+tickr-paint = { path = "../paint" }
+
+[lints]
+workspace = true

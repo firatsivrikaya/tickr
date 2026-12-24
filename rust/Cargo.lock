@@ -687,6 +687,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "tickr-ui"
+version = "0.1.0"
+dependencies = [
+ "tickr-base",
+ "tickr-marks",
+ "tickr-paint",
+]
+
+[[package]]
 name = "tinyvec"
 version = "1.13.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
