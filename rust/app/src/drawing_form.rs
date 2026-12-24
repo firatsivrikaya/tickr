@@ -8,7 +8,7 @@ use crate::widgets::{View, button, check, dialog, foot, input, labelled, primary
 use tickr_base::color::Color;
 use tickr_base::number::{fixed, number_text, price_precision};
 use tickr_chart::drawing::{
-    Across, Choice, Down, Drawing, FIB_SIZES, FIB_SLOTS, Fib, FibLevel, FibOption, FibStyle, FibText, Kind, LineEnd,
+    Across, Choice, Down, Drawing, FIB_SIZES, FIB_SLOTS, Fib, FibLevel, FibOption, FibStyle, FibText, LineEnd,
     OneColor, Stat, Style, fib_name, fib_tool,
 };
 use tickr_chart::look::Dash;
@@ -154,7 +154,34 @@ struct FibEdit {
     dash: Dash,
     /// Which one colour levels would have, even while they have their own.
     single: Color,
+    /// How levels would be named, even while they aren't.
+    text: FibText,
     fill: f64,
+}
+
+impl FibEdit {
+    fn style(&self) -> FibStyle {
+        let read = |s: &Slot| {
+            let value = s.value.trim().replace(',', ".").parse::<f64>().ok().filter(|v| v.is_finite())?;
+            Some(FibLevel { value, color: s.color, on: s.is_on })
+        };
+        let f = &self.fib;
+        FibStyle {
+            levels: Some(self.slots.iter().filter_map(read).collect()),
+            trend: Some(f.trend),
+            left: Some(f.left),
+            right: Some(f.right),
+            fill: Some(f.fill),
+            one_color: f.one_color,
+            reverse: Some(f.reverse),
+            prices: Some(f.prices),
+            text: Some(f.text),
+            align: Some(f.align),
+            rise: Some(f.rise),
+            size: Some(f.size),
+            log: Some(f.log),
+        }
+    }
 }
 
 pub struct FibDialog {
@@ -183,6 +210,7 @@ impl FibDialog {
             width: drawing.style.width,
             dash: drawing.style.dash.unwrap_or(Dash::Solid),
             single,
+            text: if fib.text == FibText::None { FibText::Value } else { fib.text },
             fill: if fib.fill > 0.0 { fib.fill } else { 0.08 },
             fib,
         };
@@ -197,29 +225,11 @@ impl FibDialog {
     fn save(&mut self, app: &mut App) {
         app.close_dialog();
         let (e, was) = (&self.edit, &self.was);
-        if e == was {
+        let fib = e.style();
+        if fib == was.style() && (&e.prices, e.color, e.width, e.dash) == (&was.prices, was.color, was.width, was.dash)
+        {
             return;
         }
-        let read = |s: &Slot| {
-            let value = s.value.trim().replace(',', ".").parse::<f64>().ok().filter(|v| v.is_finite())?;
-            Some(FibLevel { value, color: s.color, on: s.is_on })
-        };
-        let f = &e.fib;
-        let fib = FibStyle {
-            levels: Some(e.slots.iter().filter_map(read).collect()),
-            trend: Some(f.trend),
-            left: Some(f.left),
-            right: Some(f.right),
-            fill: Some(f.fill),
-            one_color: f.one_color,
-            reverse: Some(f.reverse),
-            prices: Some(f.prices),
-            text: Some(f.text),
-            align: Some(f.align),
-            rise: Some(f.rise),
-            size: Some(f.size),
-            log: Some(f.log),
-        };
         let prices: Vec<Option<f64>> = was.prices.iter().zip(&e.prices).map(|(s, t)| typed_price(s, t)).collect();
         let color = (e.color != was.color).then_some(e.color);
         let (width, dash) = (e.width, e.dash);
@@ -321,24 +331,22 @@ impl Dialog for FibDialog {
             labelled(p, "Base color", 110.0, row().child(color))
         });
         let is_themed = f.one_color == Some(OneColor::Theme);
-        let single = row().gap(12.0).child(tick("Use one color", f.one_color.is_some(), |e, on| {
-            e.fib.one_color = on.then_some(OneColor::Own(e.single));
-        }));
-        let single = if f.one_color.is_some() {
-            let own = color_button(p, e.single, |app, color| {
-                app.with(|d: &mut FibDialog, _| {
-                    d.edit.single = color;
-                    d.edit.fib.one_color = Some(OneColor::Own(color));
-                });
+        let own_color = color_button(p, e.single, |app, color| {
+            app.with(|d: &mut FibDialog, _| {
+                d.edit.single = color;
+                d.edit.fib.one_color = Some(OneColor::Own(color));
             });
-            single
-                .child(tick("Black or white, with the theme", is_themed, |e, on| {
-                    e.fib.one_color = Some(if on { OneColor::Theme } else { OneColor::Own(e.single) });
-                }))
-                .maybe((!is_themed).then_some(own))
-        } else {
-            single
-        };
+        });
+        let themed = tick("Black or white, with the theme", is_themed, |e, on| {
+            e.fib.one_color = Some(if on { OneColor::Theme } else { OneColor::Own(e.single) });
+        });
+        let single = row()
+            .gap(12.0)
+            .child(tick("Use one color", f.one_color.is_some(), |e, on| {
+                e.fib.one_color = on.then_some(OneColor::Own(e.single));
+            }))
+            .child(usable(themed, f.one_color.is_some()))
+            .child(usable(own_color, f.one_color.is_some() && !is_themed));
         let fill = self.has(FibOption::Fill).then(|| {
             let is_on = f.fill > 0.0;
             let shown = tick("Background", is_on, |e, on| e.fib.fill = if on { e.fill } else { 0.0 });
@@ -356,16 +364,19 @@ impl Dialog for FibDialog {
             .gap(16.0)
             .maybe(self.has(FibOption::Reverse).then(|| tick("Reverse", f.reverse, |e, on| e.fib.reverse = on)))
             .maybe(self.has(FibOption::Prices).then(|| tick("Prices", f.prices, |e, on| e.fib.prices = on)));
+        let words = vec![(FibText::Value, "Values".to_string()), (FibText::Percent, "Percents".to_string())];
+        let words = select(p, "fib:text", words, &e.text, |app, text| {
+            app.with(|d: &mut FibDialog, _| {
+                d.edit.text = text;
+                if d.edit.fib.text != FibText::None {
+                    d.edit.fib.text = text;
+                }
+            });
+        });
         let told = row().gap(12.0).child(tick("Levels", f.text != FibText::None, |e, on| {
-            e.fib.text = if on { FibText::Value } else { FibText::None };
+            e.fib.text = if on { e.text } else { FibText::None };
         }));
-        let told = told.maybe((f.text != FibText::None).then(|| {
-            let all = vec![(FibText::Value, "Values".to_string()), (FibText::Percent, "Percents".to_string())];
-            select(p, "fib:text", all, &f.text, |app, text| {
-                app.with(|d: &mut FibDialog, _| d.edit.fib.text = text);
-            })
-            .width(120.0)
-        }));
+        let told = told.child(usable(words.width(120.0), f.text != FibText::None));
         let place = self.has(FibOption::Place).then(|| {
             let across = [(Across::Left, "Left"), (Across::Center, "Center"), (Across::Right, "Right")];
             let down = [(Down::Top, "Top"), (Down::Middle, "Middle"), (Down::Bottom, "Bottom")];
@@ -411,11 +422,10 @@ impl Dialog for FibDialog {
             .child(separator(p))
             .children(names.iter().enumerate().map(price));
         let save = on(|d: &mut FibDialog, app| d.save(app));
-        let name = if self.drawing.kind == Kind::Fib { "Fibonacci retracement" } else { self.drawing.kind.title() };
         dialog(p, 520.0)
             .pad(16.0)
             .gap(12.0)
-            .child(title(name))
+            .child(title(self.drawing.kind.title()))
             .child(column().most_height((app.size.1 - 220.0).max(200.0)).child(scroll("fib", body)))
             .child(foot(None, vec![button(p, "Cancel", act(App::close_dialog)), primary(p, "Save", save)]))
     }

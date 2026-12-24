@@ -96,9 +96,9 @@ pub fn small_icon(p: &Palette, markup: &'static str, hint: impl Into<String>, on
 
 /// A button that can't be pressed now.
 pub fn disabled(view: View) -> View {
-    row()
+    column()
         .alpha(0.35)
-        .child(view.grow())
+        .child(view)
         .child(row().over().press(act(|_| {})).unfocusable().cursor(tickr_ui::Cursor::Arrow))
 }
 
@@ -180,7 +180,7 @@ pub fn check(p: &Palette, label: impl Into<String>, is_on: bool, on: impl Fn(&mu
         if is_on { own.back(p.accent).color(p.back).child(pic(icons::CHECK).height(12.0)) } else { own.ring(p.field) };
     let label: String = label.into();
     let words = (!label.is_empty()).then(|| text(label));
-    row().gap(8.0).child(own).maybe(words).press(act(move |app| on(app, !is_on)))
+    row().gap(8.0).child(own).maybe(words).ticked(is_on).press(act(move |app| on(app, !is_on)))
 }
 
 /// Something with its name in front of it.

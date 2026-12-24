@@ -8,24 +8,20 @@ use crate::scripts::script_of;
 use crate::widgets::{View, button, check, dialog, foot, input, number_input, primary, select, tabs, title};
 use tickr_base::color::Color;
 use tickr_base::interval::Interval;
-use tickr_study::def::{Def, Input, InputKind, Needs, Params, Profile, Shape};
+use tickr_study::def::{Def, Input, InputKind, Params, Shape};
 use tickr_study::instance::{self, Defs, Instance, LevelStyle, LineStyle, Source};
+use tickr_study::timeframe;
 use tickr_ui::{Palette, column, row, scroll, text};
 
 pub struct StudyForm {
     pane: u64,
     uid: String,
     before: Instance,
-    is_style: bool,
+    pub is_style: bool,
 }
 
-const FRAMES: [&str; 10] = ["5m", "15m", "30m", "1h", "2h", "4h", "12h", "1d", "1w", "1M"];
 const WIDTHS: [f64; 5] = [1.0, 1.5, 2.0, 3.0, 4.0];
 const LEVEL: Color = Color::rgb(0x787b86);
-
-fn takes_frame(def: &Def) -> bool {
-    script_of(&def.id).is_none() && def.profile == Profile::No && def.needs == Needs::Bars
-}
 
 /// A colour among numbers: its red, green and blue times 256, and how strong it is. Negative for none.
 fn color_of(n: f64) -> (Color, f64) {
@@ -90,6 +86,33 @@ pub fn source_field(
         set(app, next);
     })
     .height(28.0)
+}
+
+/// Inputs under the headings of their groups, each where the first of its group is.
+fn sections<'a>(inputs: impl Iterator<Item = &'a Input>) -> Vec<(&'a str, Vec<&'a Input>)> {
+    let mut out: Vec<(&str, Vec<&Input>)> = Vec::new();
+    for i in inputs {
+        let group = i.group.as_deref().unwrap_or("");
+        let last = out.len().wrapping_sub(1);
+        let own = out.iter().position(|(name, _)| *name == group).filter(|_| !group.is_empty());
+        match own.or_else(|| out.get(last).filter(|(name, _)| *name == group).map(|_| last)) {
+            Some(k) => out[k].1.push(i),
+            None => out.push((group, vec![i])),
+        }
+    }
+    out
+}
+
+/// Those that belong in one line together, where the first of them is.
+fn gathered(all: Vec<&Input>) -> Vec<Vec<&Input>> {
+    let mut out: Vec<Vec<&Input>> = Vec::new();
+    for i in all {
+        match out.iter_mut().find(|row| i.inline.is_some() && row[0].inline == i.inline) {
+            Some(row) => row.push(i),
+            None => out.push(vec![i]),
+        }
+    }
+    out
 }
 
 impl StudyForm {
@@ -157,40 +180,37 @@ impl StudyForm {
             });
             out.push(self.line(p, "Timeframe", chosen.height(28.0).width(FIELD), None));
         }
-        let mut group = "";
-        let shown: Vec<&Input> = def.inputs.iter().filter(|i| !i.style).collect();
-        let mut done: Vec<&str> = Vec::new();
-        for i in &shown {
-            if done.contains(&i.key.as_str()) {
-                continue;
-            }
-            let own_group = i.group.as_deref().unwrap_or("");
-            if own_group != group && !own_group.is_empty() {
-                let words = text(own_group.to_string()).size(12.0).bold().color(p.muted);
+        let rows = sections(def.inputs.iter().filter(|i| !i.style)).into_iter().flat_map(|(group, all)| {
+            let heading = (!group.is_empty()).then_some(group);
+            gathered(all).into_iter().enumerate().map(move |(k, row)| (heading.filter(|_| k == 0), row))
+        });
+        for (heading, together) in rows {
+            if let Some(words) = heading {
+                let words = text(words.to_string()).size(12.0).bold().color(p.muted);
                 out.push(row().pads(8.0, 0.0, 0.0, 0.0).child(words));
             }
-            group = own_group;
-            // Those that belong in one line are told of together.
-            let same = |o: &&&Input| o.inline.is_some() && o.inline == i.inline && o.group == i.group;
-            let together: Vec<&Input> =
-                if i.inline.is_some() { shown.iter().filter(same).copied().collect() } else { vec![i] };
-            done.extend(together.iter().map(|o| o.key.as_str()));
             let tip = together.iter().rev().find_map(|o| o.tooltip.clone());
             if let [one] = together[..]
                 && one.inline.is_none()
             {
                 let field = self.field(app, own, all, def, one, &params);
-                let field = if matches!(one.kind, InputKind::Toggle) { field } else { field.width(FIELD) };
-                out.push(self.line(p, &one.label, field, tip));
+                out.push(if matches!(one.kind, InputKind::Toggle) {
+                    let name = text(one.label.trim().to_string()).grow().shrink();
+                    row().gap(8.0).child(field).child(name).child(self.tip(p, tip))
+                } else {
+                    self.line(p, &one.label, field.width(FIELD), tip)
+                });
                 continue;
             }
             let cell = |o: &Input| {
+                // Scripts pad the names of those in one line with spaces.
+                let label = o.label.trim();
                 let field = self.field(app, own, all, def, o, &params);
                 let field = match o.kind {
                     InputKind::Number | InputKind::Text(_) => field.width(72.0),
                     _ => field,
                 };
-                let name = (!o.label.is_empty()).then(|| text(o.label.clone()));
+                let name = (!label.is_empty()).then(|| text(label.to_string()));
                 if matches!(o.kind, InputKind::Toggle) {
                     row().gap(8.0).child(field).maybe(name)
                 } else {
@@ -211,16 +231,16 @@ impl StudyForm {
     }
 
     fn line(&self, p: &Palette, name: &str, field: View, tip: Option<String>) -> View {
-        let name = text(name.to_string()).grow().shrink();
+        let name = text(name.trim().to_string()).grow().shrink();
         row().gap(10.0).child(name).child(field).child(self.tip(p, tip))
     }
 
     fn frames(&self, app: &App, def: &Def) -> Vec<Interval> {
-        if !takes_frame(def) {
+        if !timeframe::is_supported(def) {
             return Vec::new();
         }
         let own = app.pane(self.pane).map_or(0, |p| p.settings.interval.ms());
-        FRAMES.iter().filter_map(|t| Interval::exact(t)).filter(|t| t.ms() > own).collect()
+        timeframe::choices(own).collect()
     }
 
     fn looks(&self, app: &App, own: &Instance, def: &Def) -> Vec<View> {

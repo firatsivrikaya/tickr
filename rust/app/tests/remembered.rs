@@ -1,6 +1,9 @@
 //! Stored settings, layouts, groups, alerts on drawings and changes on two devices, as today's app sees them.
 
-use std::collections::{BTreeMap, HashSet};
+mod common;
+
+use common::plain;
+use std::collections::HashSet;
 use tickr_app::drawing_alerts::{Target, follow_drawings, targets};
 use tickr_app::groups::{Groups, Picked, Row};
 use tickr_app::layouts::{Layout, Plan, Zone, plan_close, plan_drop, zone_at};
@@ -21,19 +24,6 @@ fn texts(v: &Json) -> Entries {
 
 fn words(v: &Json) -> Vec<String> {
     v.list().iter().filter_map(|v| v.text().map(str::to_string)).collect()
-}
-
-/// In one order, without what stands for nothing, so that only what is said is compared.
-fn plain(v: &Json) -> Json {
-    match v {
-        Json::Object(all) => {
-            let all: BTreeMap<String, Json> =
-                all.iter().filter(|(_, v)| !v.is_null()).map(|(k, v)| (k.clone(), plain(v))).collect();
-            Json::Object(all.into_iter().collect())
-        }
-        Json::List(all) => Json::List(all.iter().map(plain).collect()),
-        other => other.clone(),
-    }
 }
 
 fn plan_json(plan: Option<Plan>, count: usize) -> Json {

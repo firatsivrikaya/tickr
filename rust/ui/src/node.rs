@@ -203,6 +203,8 @@ pub(crate) struct On<M> {
     pub cursor: Option<Cursor>,
     /// Whether it can be reached with the Tab key.
     pub is_focusable: bool,
+    /// Whether it is ticked, where it is something to tick.
+    pub is_ticked: Option<bool>,
 }
 
 impl<M> Default for On<M> {
@@ -218,6 +220,7 @@ impl<M> Default for On<M> {
             hint: None,
             cursor: None,
             is_focusable: false,
+            is_ticked: None,
         }
     }
 }
@@ -465,6 +468,10 @@ impl<M> Node<M> {
 
     pub fn hint(self, hint: impl Into<Cow<'static, str>>) -> Node<M> {
         self.with(|on| on.hint = Some(hint.into()))
+    }
+
+    pub fn ticked(self, is_on: bool) -> Node<M> {
+        self.with(|on| on.is_ticked = Some(is_on))
     }
 
     pub fn cursor(self, cursor: Cursor) -> Node<M> {

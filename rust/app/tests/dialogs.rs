@@ -1,10 +1,10 @@
 //! Escape closes every dialog, whatever else its keys do.
 
-use std::path::PathBuf;
-use std::sync::Arc;
-use tickr_app::app::{App, Places};
+mod common;
+
+use common::shell;
+use tickr_app::app::App;
 use tickr_app::shell::Shell;
-use tickr_paint::Fonts;
 use tickr_ui::Key;
 
 type Open = fn(&mut App);
@@ -22,16 +22,6 @@ const DIALOGS: [(&str, Open); 11] = [
     ("options", |app| app.open_options(app.active_id())),
     ("a question", |app| app.ask_words("Name", "", "Save", |_, _| {})),
 ];
-
-fn shell(name: &str) -> (Shell, PathBuf) {
-    let home = std::env::temp_dir().join(format!("tickr-{name}-{}", std::process::id()));
-    // Nothing listens there, so nothing is asked of anyone.
-    let places =
-        Places { data: home.join("data"), cache: home.join("cache"), server: "http://127.0.0.1:1".to_string() };
-    let mut shell = Shell::new(App::new(&places, Arc::new(Fonts::new()), true, Arc::new(|| {})));
-    shell.resize((1200, 800), 1.0);
-    (shell, home)
-}
 
 #[test]
 fn what_an_input_method_makes_shows_before_it_is_sure() {

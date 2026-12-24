@@ -8,6 +8,7 @@ mod layout;
 mod node;
 mod palette;
 mod state;
+mod told;
 
 pub use field::{Field, FieldKind};
 pub use icon::Icon;
@@ -18,3 +19,4 @@ pub use node::{
 };
 pub use palette::{Palette, mixed};
 pub use state::{Button, Edit, Frame, Key, Mods, Ui};
+pub use told::Told;
