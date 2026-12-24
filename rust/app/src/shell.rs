@@ -298,7 +298,7 @@ impl Shell {
         let Some((id, cx, cy)) = on_chart else { return };
         self.app.activate(id);
         self.app.finish_note();
-        self.app.panels.has_watch_keys = false;
+        self.app.leave_lists();
         let with_shift = self.mods.shift;
         let Some(pane) = self.app.pane_mut(id) else { return };
         match button {

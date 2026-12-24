@@ -174,7 +174,9 @@ impl App {
     }
 
     /// Another panel is open, or the open one is of something else now.
-    pub fn panel_shown(&mut self) {}
+    pub fn panel_shown(&mut self) {
+        self.keep_screening();
+    }
 
     pub fn sidebar(&self) -> Option<View> {
         if !self.settings.has_sidebar {
@@ -223,6 +225,7 @@ impl App {
             }
             Tab::Watch => self.watch_view(),
             Tab::Alerts => self.alerts_view(),
+            Tab::Screen => self.screener_view(),
             Tab::Chart => {
                 let chosen = usize::from(self.panels.shows_data);
                 let views = tabs(p, &["Objects", "Data window"], chosen, |app, k| app.open_chart_tab(k == 1));

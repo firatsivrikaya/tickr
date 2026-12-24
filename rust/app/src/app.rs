@@ -9,6 +9,7 @@ use crate::menu::Menu;
 use crate::objects::Objects;
 use crate::pane::{Pane, Reached};
 use crate::panels::Panels;
+use crate::screener::Screener;
 use crate::scripts::Library;
 use crate::settings::{PaneSettings, SavedLayout, Settings, Template, load_layouts, load_templates, save_layouts};
 use crate::store::{self, Store};
@@ -123,6 +124,7 @@ pub struct App {
     pub unsaved: usize,
     pub watch: Watch,
     pub objects: Objects,
+    pub screener: Screener,
     pub menu: Option<Menu>,
     pub toasts: Vec<Toast>,
     pub wants: Vec<Want>,
@@ -195,6 +197,7 @@ impl App {
             panels: Panels::load(&store),
             watch: Watch::load(&store),
             objects: Objects::default(),
+            screener: Screener::load(&store, &*scripts),
             layouts: load_layouts(&store),
             templates: load_templates(&store),
             store,

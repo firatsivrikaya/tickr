@@ -779,6 +779,16 @@ impl App {
         }
     }
 
+    /// Drags a symbol from another list, which only charts take.
+    pub fn drag_to_chart(&mut self, symbol: &str, d: Drag) {
+        let at = (d.area.x + d.x, d.area.y + d.y);
+        if d.phase == DragPhase::Move {
+            self.dropping = self.pane_under(at).map(|(id, zone)| (symbol.to_string(), id, zone));
+        } else if let Some((symbol, id, zone)) = self.dropping.take().filter(|_| d.phase == DragPhase::End) {
+            self.drop_symbol(&symbol, id, zone);
+        }
+    }
+
     /// The chart at a place, and which part of it.
     fn pane_under(&self, (x, y): (f64, f64)) -> Option<(u64, crate::layouts::Zone)> {
         let (id, area) = self.pane_areas().into_iter().find(|(_, area)| area.holds((x, y)))?;

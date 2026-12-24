@@ -441,6 +441,9 @@ impl App {
         if mods.shift && *key == Key::Right && self.active().is_replaying() {
             return self.step_replay(id);
         }
+        if self.is_tab_open(Tab::Screen) && self.screen_key(key) {
+            return;
+        }
         if self.panels.has_watch_keys && self.is_tab_open(Tab::Watch) && matches!(key, Key::Up | Key::Down) {
             return self.step_watch(if *key == Key::Down { 1 } else { -1 });
         }
