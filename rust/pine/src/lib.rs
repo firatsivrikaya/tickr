@@ -1,15 +1,31 @@
 pub mod algebra;
 pub mod ast;
 pub mod broker;
+mod builtins;
 pub mod color;
+mod compile;
 pub mod format;
 pub mod heap;
 mod lexer;
+mod library;
+mod licence;
+mod link;
+mod machine;
+mod matrices;
+mod orders;
 mod parser;
+mod requests;
+mod runtime;
+pub mod script;
+mod shapes;
+mod slice;
+mod ta;
 pub mod timeframe;
 pub mod value;
+mod walk;
 pub mod zone;
 
+pub use link::{bundle, library_name};
 pub use parser::parse;
 use std::fmt;
 

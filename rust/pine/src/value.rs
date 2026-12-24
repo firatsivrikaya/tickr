@@ -16,6 +16,10 @@ pub enum Value {
     Text(Arc<Box<str>>),
     /// Something in the heap: an array, a map, a matrix, an object or a drawing.
     Ref(Handle),
+    /// What a function that ends in `[a, b]` gives.
+    Tuple(Arc<Vec<Value>>),
+    /// An argument that wasn't given, which some built-ins tell apart from `na`.
+    Omitted,
 }
 
 const _: () = assert!(size_of::<Value>() == 16);
@@ -27,7 +31,7 @@ impl Value {
 
     pub fn is_na(&self) -> bool {
         match self {
-            Value::Na => true,
+            Value::Na | Value::Omitted => true,
             Value::Number(v) => v.is_nan(),
             _ => false,
         }
@@ -58,6 +62,14 @@ impl Value {
         if let Value::Color(c) = self { Some(*c) } else { None }
     }
 
+    pub fn is_omitted(&self) -> bool {
+        matches!(self, Value::Omitted)
+    }
+
+    pub fn tuple(items: Vec<Value>) -> Value {
+        Value::Tuple(Arc::new(items))
+    }
+
     pub fn handle(&self) -> Option<Handle> {
         if let Value::Ref(h) = self { Some(*h) } else { None }
     }
@@ -69,7 +81,7 @@ impl Value {
             Value::Bool(b) => b.to_string(),
             Value::Text(t) => t.to_string(),
             Value::Color(c) => color::text(*c),
-            Value::Na | Value::Ref(_) => "NaN".to_string(),
+            _ => "NaN".to_string(),
         }
     }
 
@@ -145,7 +157,7 @@ impl Hash for Key {
     fn hash<H: Hasher>(&self, state: &mut H) {
         match &self.0 {
             v if v.is_na() => 0_u8.hash(state),
-            Value::Na => {}
+            Value::Na | Value::Omitted | Value::Tuple(_) => {}
             // Zero and minus zero are one key.
             Value::Number(v) => (v + 0.0).to_bits().hash(state),
             Value::Bool(b) => b.hash(state),

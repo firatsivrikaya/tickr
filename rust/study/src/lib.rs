@@ -10,6 +10,7 @@ pub mod kernels;
 mod levels;
 mod momentum;
 mod outside;
+pub mod report;
 mod text;
 mod trend;
 mod volatility;

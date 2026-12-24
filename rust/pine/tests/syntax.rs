@@ -50,6 +50,7 @@ fn expr(e: &Expr) -> String {
         ExprKind::Bool(b) => ("bool", b.to_string()),
         ExprKind::Na => return format!("(na {})", at(e.pos)),
         ExprKind::Name(n) => ("ident", n.clone()),
+        ExprKind::Held(at) => ("compiled", at.to_string()),
         ExprKind::Tuple(items) => ("tuple", list(items, expr)),
         ExprKind::Member(o, n) => ("member", format!("{} {n}", expr(o))),
         ExprKind::Index(o, i) => ("index", format!("{} {}", expr(o), expr(i))),

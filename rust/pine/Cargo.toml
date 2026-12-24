@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 tickr-base = { path = "../base" }
+tickr-market = { path = "../market" }
 tickr-study = { path = "../study" }
 
 [lints]

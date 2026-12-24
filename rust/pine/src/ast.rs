@@ -54,6 +54,8 @@ pub enum ExprKind {
     ForIn(Box<ForIn>),
     While(Box<Expr>, Block),
     Switch(Box<Switch>),
+    /// Something the compiler has worked out already, by where it is kept.
+    Held(u32),
 }
 
 #[derive(Clone, Debug, PartialEq)]

@@ -82,3 +82,12 @@ pub fn round(v: f64) -> f64 {
     let down = v.floor();
     if v - down >= 0.5 { down + 1.0 } else { down }
 }
+
+/// How many decimals a price of this size is shown with.
+pub fn price_precision(price: f64) -> usize {
+    match price.abs() {
+        p if p == 0.0 || !p.is_finite() || p >= 10.0 => 2,
+        p if p >= 1.0 => 4,
+        p => ((-p.log10()).ceil() as usize + 3).min(10),
+    }
+}

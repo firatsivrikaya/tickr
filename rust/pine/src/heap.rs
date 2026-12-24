@@ -3,7 +3,6 @@
 
 use crate::value::{Key, Value};
 use std::collections::HashMap;
-use std::sync::Arc;
 use tickr_study::def::{DrawnBox, DrawnLabel, DrawnLine, DrawnTable};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -114,7 +113,8 @@ pub struct Matrix {
 /// An object of a type the script declares, or a chart point.
 #[derive(Clone, Debug)]
 pub struct Record {
-    pub kind: Arc<str>,
+    /// Which of the script's types, by its place among them.
+    pub kind: usize,
     pub fields: Vec<Value>,
 }
 
@@ -160,6 +160,7 @@ struct Slot {
     /// Where in the journal its undoing is, when this tick changed it.
     undo: Option<usize>,
     marked: bool,
+    pinned: bool,
 }
 
 #[derive(Debug, Default)]
@@ -173,6 +174,8 @@ pub struct Heap {
     made: Vec<Handle>,
     live: usize,
     collect_at: usize,
+    /// Held by built-ins between bars, where a collection can't see them.
+    pinned: Vec<Handle>,
 }
 
 const FIRST_COLLECTION: usize = 4096;
@@ -209,7 +212,7 @@ impl Heap {
     }
 
     pub fn add(&mut self, object: Object) -> Handle {
-        let slot = Slot { object: Some(object), undo: None, marked: false };
+        let slot = Slot { object: Some(object), undo: None, marked: false, pinned: false };
         let handle = if let Some(place) = self.free.pop() {
             self.slots[place as usize] = slot;
             Handle(place)
@@ -292,6 +295,18 @@ impl Heap {
         true
     }
 
+    /// Keeps something for good.
+    pub fn pin(&mut self, value: &Value) {
+        let mut found = Vec::new();
+        reach(value, &mut found);
+        for handle in found {
+            let slot = &mut self.slots[handle.0 as usize];
+            if !std::mem::replace(&mut slot.pinned, true) {
+                self.pinned.push(handle);
+            }
+        }
+    }
+
     /// Whether enough has been made since the last collection to make another worthwhile. Only between bars.
     pub fn is_full(&self) -> bool {
         !self.trying && self.live >= self.collect_at
@@ -299,7 +314,8 @@ impl Heap {
 
     /// Drops everything that can't be reached from `roots`.
     pub fn collect<'a>(&mut self, roots: impl Iterator<Item = &'a Value>) {
-        let mut waiting: Vec<Handle> = roots.filter_map(Value::handle).collect();
+        let mut waiting = self.pinned.clone();
+        roots.for_each(|v| reach(v, &mut waiting));
         while let Some(handle) = waiting.pop() {
             let Some(slot) = self.slots.get_mut(handle.0 as usize) else {
                 continue;
@@ -308,7 +324,7 @@ impl Heap {
                 continue;
             }
             if let Some(object) = &slot.object {
-                waiting.extend(object.values().filter_map(Value::handle));
+                object.values().for_each(|v| reach(v, &mut waiting));
             }
         }
         for place in 0..self.slots.len() {
@@ -318,6 +334,14 @@ impl Heap {
             }
         }
         self.collect_at = (2 * self.live).max(FIRST_COLLECTION);
+    }
+}
+
+fn reach(value: &Value, into: &mut Vec<Handle>) {
+    match value {
+        Value::Ref(handle) => into.push(*handle),
+        Value::Tuple(items) => items.iter().for_each(|v| reach(v, into)),
+        _ => {}
     }
 }
 

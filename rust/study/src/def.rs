@@ -1,4 +1,5 @@
 use crate::color::Color;
+use crate::report::Report;
 use std::sync::Arc;
 use tickr_base::bar::Bar;
 use tickr_base::date::{DAY, Time};
@@ -252,6 +253,26 @@ pub trait Study: Send {
     fn asks(&self) -> Vec<String> {
         Vec::new()
     }
+
+    /// Why it stopped, when it did.
+    fn problem(&self) -> Option<Stopped> {
+        None
+    }
+
+    fn report(&self) -> Option<Report> {
+        None
+    }
+
+    /// Told of the chart's last bar before it is stepped through the ones up to it.
+    fn expect(&mut self, _last_index: usize, _last_time: Time) {}
+}
+
+/// Where a script stopped and why.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Stopped {
+    pub message: String,
+    pub line: u32,
+    pub column: u32,
 }
 
 /// A study that only turns bars into values.
@@ -569,6 +590,8 @@ pub struct Def {
     pub overlay: bool,
     pub inputs: Vec<Input>,
     pub label: LabelOf,
+    /// With every setting, where the usual one leaves some out.
+    pub full_label: Option<LabelOf>,
     pub lines: LinesOf,
     pub range: Option<(f64, f64)>,
     pub levels: Vec<f64>,
@@ -603,6 +626,7 @@ impl Def {
             overlay: false,
             inputs: Vec::new(),
             label: Arc::new(move |_, _| label.clone()),
+            full_label: None,
             lines: Arc::new(|_| Vec::new()),
             range: None,
             levels: Vec::new(),
@@ -653,7 +677,7 @@ impl Def {
 
     /// The name with the settings after it, as the list and the settings window show it.
     pub fn full_name(&self, p: &Params, texts: &Texts) -> String {
-        let title = self.title(p, texts);
+        let title = self.full_label.as_ref().unwrap_or(&self.label)(p, texts);
         let title = title.trim();
         let short = title.split(' ').next().unwrap_or("");
         if title.starts_with(&self.name) {
