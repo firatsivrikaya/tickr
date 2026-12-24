@@ -45,7 +45,6 @@ fn times_are_as_today() {
     assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong[..wrong.len().min(20)].join("\n"));
 }
 
-
 #[test]
 fn json_survives_a_round_trip() {
     let text = r#"{"a":[1,-2.5,1e+300,true,null],"b":"line\nquote\" \\ é 😀","c":{}}"#;

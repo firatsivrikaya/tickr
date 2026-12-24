@@ -703,9 +703,9 @@ impl Kernel for Fractal {
         if !(0..n).all(|k| at(k) < center) {
             return NAN;
         }
-        let found = (0..=4).take_while(|equal| 2 * n + equal < count).any(|equal| {
-            (1..=n + equal).all(|k| if k <= equal { at(n + k) <= center } else { at(n + k) < center })
-        });
+        let found = (0..=4)
+            .take_while(|equal| 2 * n + equal < count)
+            .any(|equal| (1..=n + equal).all(|k| if k <= equal { at(n + k) <= center } else { at(n + k) < center }));
         if found { *sign * center } else { NAN }
     }
 }

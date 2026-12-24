@@ -1,3 +1,4 @@
 ts	phase	decision	why	evidence	result
 2026-12-24T05:23:16Z	base	calendars, intervals, JSON and number text in Rust	lowest layer, everything else needs it	rust/base/tests/times.json	2260 answers match, a deliberate break in summer time is caught
 2026-12-24T05:25:32Z	study	every indicator kernel in Rust	indicators, Pine and alerts all stand on these	rust/study/tests/kernels.json	48 of 48 match over 1300 bars, live and closed
+2026-12-24T05:33:32Z	study	built-in indicators in Rust, all but the four that draw shapes	studies write into one reused buffer so a tick allocates nothing	rust/study/tests/catalog.json	7980 of 7980 match; price text now rounds the written number, not the binary one
