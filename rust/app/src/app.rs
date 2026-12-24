@@ -56,6 +56,8 @@ pub enum Want {
     /// Takes the keys away from what is typed in.
     Blur,
     ScrollTo(&'static str, f64),
+    /// Gives the keys to a field.
+    Focus(&'static str),
     /// Puts the caret of a field at a line and a column, both from one.
     CaretTo(&'static str, usize, usize),
     /// Everything has to be painted anew.
@@ -125,6 +127,9 @@ pub struct App {
     pub watch: Watch,
     pub objects: Objects,
     pub screener: Screener,
+    pub paper_form: crate::paper_form::PaperForm,
+    pub ladder: crate::ladder::Ladder,
+    pub portfolio: crate::portfolio::PortfolioPanel,
     pub menu: Option<Menu>,
     pub toasts: Vec<Toast>,
     pub wants: Vec<Want>,
@@ -198,6 +203,9 @@ impl App {
             watch: Watch::load(&store),
             objects: Objects::default(),
             screener: Screener::load(&store, &*scripts),
+            paper_form: Default::default(),
+            ladder: Default::default(),
+            portfolio: crate::portfolio::PortfolioPanel::load(&store),
             layouts: load_layouts(&store),
             templates: load_templates(&store),
             store,
@@ -594,6 +602,8 @@ impl App {
             return;
         }
         self.panel_shown();
+        let symbol = self.active().settings.symbol.clone();
+        self.portfolio_symbol_changed(&symbol);
         self.follow_quotes();
         self.after("warm", WARM_UP, App::warm_up);
     }

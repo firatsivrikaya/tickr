@@ -153,7 +153,7 @@ impl Shell {
     fn draw_nodes(&mut self) {
         let (w, h) = self.app.size;
         self.ui.palette = self.app.palette;
-        if !self.ui.is_typing() {
+        if self.app.typed.as_ref().is_some_and(|(id, _)| !self.ui.is_typing_in(id)) {
             self.app.typed = None;
         }
         let before = self.frame.take();
@@ -192,6 +192,7 @@ impl Shell {
         // Charts may have told something only now that they are drawn.
         self.app.work();
         self.is_stale = false;
+        self.do_own_wants();
         self.draw_nodes();
         self.draw_charts();
         let mut layers = vec![&self.back];
@@ -445,27 +446,30 @@ impl Shell {
         self.frame.as_ref().map_or(Cursor::Arrow, |f| self.ui.cursor(f))
     }
 
-    /// What the app wants of the window. What only concerns the nodes is done here.
-    pub fn take_wants(&mut self) -> Vec<Want> {
-        let edits = self.ui.take_edits();
-        let mut out: Vec<Want> = Vec::new();
+    /// Does what the app wants of the nodes, and leaves what it wants of the window.
+    fn do_own_wants(&mut self) {
         for want in std::mem::take(&mut self.app.wants) {
             match want {
                 Want::Blur => self.ui.blur(),
                 Want::CaretTo(id, line, column) => self.ui.caret_to(id, line, column),
                 Want::Repaint => self.forget_pixels(),
+                // A field that has just come takes the keys with the next picture.
                 Want::CaretToEnd => self.wants_end = true,
+                Want::Focus(id) => self.ui.focus(id),
                 Want::ScrollTo(id, at) => self.ui.scroll_to(id, at),
-                other => out.push(other),
+                other => self.app.wants.push(other),
             }
         }
-        for edit in edits {
-            match edit {
-                Edit::Copy(words) => out.push(Want::Copy(words)),
-                Edit::Paste => out.push(Want::PasteHere),
-            }
-        }
-        out
+    }
+
+    /// What the app wants of the window.
+    pub fn take_wants(&mut self) -> Vec<Want> {
+        self.do_own_wants();
+        let edits = self.ui.take_edits().into_iter().map(|edit| match edit {
+            Edit::Copy(words) => Want::Copy(words),
+            Edit::Paste => Want::PasteHere,
+        });
+        std::mem::take(&mut self.app.wants).into_iter().chain(edits).collect()
     }
 
     pub fn area(&self, id: &str) -> Option<Rect> {

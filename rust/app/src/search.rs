@@ -164,6 +164,9 @@ impl App {
     /// Opens the search for a symbol to show on the active chart.
     pub fn search_symbol(&mut self, words: &str) {
         self.pick_symbol(words, |app, id| app.select_symbol(id));
+        if !words.is_empty() {
+            self.wants.push(Want::CaretToEnd);
+        }
     }
 
     pub fn compare_symbol(&mut self) {

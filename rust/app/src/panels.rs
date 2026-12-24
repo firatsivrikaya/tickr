@@ -95,6 +95,7 @@ impl App {
         wanted.extend(self.panes.iter().map(|p| p.settings.symbol.clone()));
         wanted.extend(self.books.ledger.holdings.iter().map(|h| h.symbol.clone()));
         wanted.extend(self.books.paper.iter().flat_map(|a| &a.positions).map(|p| p.symbol.clone()));
+        wanted.extend(self.portfolio_symbols());
         if wanted == self.panels.followed {
             return;
         }
@@ -176,6 +177,9 @@ impl App {
     /// Another panel is open, or the open one is of something else now.
     pub fn panel_shown(&mut self) {
         self.keep_screening();
+        self.paper_symbol_changed();
+        self.follow_ladder();
+        self.portfolio_shown();
     }
 
     pub fn sidebar(&self) -> Option<View> {
@@ -221,7 +225,12 @@ impl App {
                 let names = ["Portfolio", "Paper trading", "Ladder"];
                 let all = [TradeTab::Portfolio, TradeTab::Paper, TradeTab::Ladder];
                 let views = tabs(p, &names, chosen, move |app, k| app.open_trade_tab(all[k]));
-                column().child(row().pads(4.0, 8.0, 4.0, 4.0).child(views))
+                let own = column().child(row().pads(4.0, 8.0, 4.0, 4.0).child(views));
+                own.child(match self.panels.trade {
+                    TradeTab::Portfolio => self.portfolio_view(),
+                    TradeTab::Paper => self.paper_view(),
+                    TradeTab::Ladder => self.ladder_view(),
+                })
             }
             Tab::Watch => self.watch_view(),
             Tab::Alerts => self.alerts_view(),

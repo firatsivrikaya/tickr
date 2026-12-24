@@ -138,10 +138,25 @@ fn own_fonts() -> Database {
     db
 }
 
-/// Every font of this computer with Inter among them, and the name of the one it uses for everything.
-static OTHERS: OnceLock<(Database, Option<String>)> = OnceLock::new();
+/// Every font of this computer after Inter's own, so that those keep their numbers.
+struct Others {
+    db: Database,
+    /// The one this computer uses for everything.
+    system_name: Option<String>,
+    /// One that is ready, as making it takes longer than a picture may.
+    spare: Mutex<Option<FontSystem>>,
+}
 
-fn find_others() -> (Database, Option<String>) {
+static OTHERS: OnceLock<Others> = OnceLock::new();
+
+/// What texts here are likely to need another font for.
+const WARM_UP: &str = "≈→▲⌘日한";
+
+fn system_of(db: Database) -> FontSystem {
+    FontSystem::new_with_locale_and_db("en-US".to_string(), db)
+}
+
+fn find_others() -> Others {
     let mut found = Database::new();
     found.load_system_fonts();
     let monospace = found.family_name(&Family::Monospace).to_string();
@@ -165,7 +180,14 @@ fn find_others() -> (Database, Option<String>) {
     if let Some(code) = code {
         db.set_monospace_family(code);
     }
-    (db, sans)
+    let mut spare = system_of(db.clone());
+    for family in [Family::Name(FAMILY), Family::Monospace] {
+        for weight in [Weight::Regular, Weight::Bold] {
+            let attrs = AttrsList::new(&Attrs::new().family(family).weight(heft(weight)));
+            cosmic_text::ShapeLine::new(&mut spare, WARM_UP, &attrs, Shaping::Advanced, 4);
+        }
+    }
+    Others { db, system_name: sans, spare: Mutex::new(Some(spare)) }
 }
 
 impl Inner {
@@ -184,13 +206,13 @@ impl Inner {
         if std::mem::replace(&mut self.has_others, true) {
             return;
         }
-        let (db, system_name) = OTHERS.get_or_init(find_others).clone();
-        self.system = FontSystem::new_with_locale_and_db("en-US".to_string(), db);
-        self.system_name = system_name;
-        // Lines shaped without them may have had letters missing, and letters are known by their font's number.
-        self.lines.clear();
-        self.letters.clear();
-        self.count = 0;
+        let others = OTHERS.get_or_init(find_others);
+        let spare = others.spare.lock().unwrap_or_else(|e| e.into_inner()).take();
+        self.system = spare.unwrap_or_else(|| system_of(others.db.clone()));
+        self.system_name = others.system_name.clone();
+        // Some lines were shaped without them and miss letters.
+        self.lines.values_mut().for_each(|own| own.retain(|_, line| line.glyphs.iter().all(|g| g.id != 0)));
+        self.count = self.lines.values().map(HashMap::len).sum();
     }
 
     fn line(&mut self, text: &str, font: Font) -> Arc<Line> {
@@ -277,7 +299,7 @@ fn key_of(g: &Glyph, size: f32, x: SubpixelBin, y: SubpixelBin) -> CacheKey {
 
 impl Fonts {
     pub fn new() -> Fonts {
-        let system = FontSystem::new_with_locale_and_db("en-US".to_string(), own_fonts());
+        let system = system_of(own_fonts());
         let (lines, letters) = (HashMap::new(), HashMap::new());
         let inner = Inner {
             system,

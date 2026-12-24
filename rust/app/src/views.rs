@@ -12,6 +12,7 @@ impl App {
         let (w, h) = self.size;
         let width = (w - RAIL - self.sidebar_width()).max(0.0);
         self.charts_area = Rect { x: RAIL, y: TOOLBAR, w: width, h: (h - TOOLBAR).max(0.0) };
+        self.lay_out_ladder();
     }
 
     fn toasts_view(&self) -> Option<View> {

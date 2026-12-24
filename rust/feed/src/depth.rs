@@ -19,6 +19,12 @@ const RETRY: Duration = Duration::from_secs(5);
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Side(BTreeMap<u64, f64>);
 
+impl FromIterator<(f64, f64)> for Side {
+    fn from_iter<I: IntoIterator<Item = (f64, f64)>>(levels: I) -> Side {
+        Side(levels.into_iter().map(|(price, size)| (price.to_bits(), size)).collect())
+    }
+}
+
 impl Side {
     fn apply(&mut self, levels: &Json) {
         for level in levels.list() {

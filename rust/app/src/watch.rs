@@ -4,6 +4,7 @@ use crate::act::act;
 use crate::app::App;
 use crate::menu::{Item, item, sub};
 use crate::panels::Tab;
+use crate::portfolio::{FORM_AT, TOP_AT, TRADES_AT};
 use crate::settings::Watchlist;
 use crate::store::{FLAGS, Store, WATCHLIST_FUNDAMENTALS, WATCHLIST_PRICES, WATCHLIST_SORT};
 use crate::widgets::{View, icons, pic, small_icon};
@@ -266,6 +267,9 @@ pub fn section_name(list: &str) -> String {
 
 impl App {
     pub fn wanted_spots(&self) -> Vec<String> {
+        if self.is_tab_open(Tab::Trade) {
+            return [crate::ladder::ROWS, TOP_AT, FORM_AT, TRADES_AT].map(str::to_string).to_vec();
+        }
         if !self.is_tab_open(Tab::Watch) {
             return Vec::new();
         }

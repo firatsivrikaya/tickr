@@ -457,7 +457,7 @@ impl Dialog for AlertForm {
         let repeats = select(p, "alert:repeat", repeats, &self.repeats, |app, repeats| {
             app.with(|d: &mut AlertForm, _| d.repeats = repeats);
         });
-        let expires = date_field(p, "alert:expires", &self.expires, true, |app, change| {
+        let expires = date_field(p, "alert:expires", &self.expires, true, 32.0, |app, change| {
             app.with(|d: &mut AlertForm, _| change(&mut d.expires));
         });
         let message = input(p, "alert:message", &self.message, |app, words| {

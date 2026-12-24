@@ -96,7 +96,10 @@ pub fn small_icon(p: &Palette, markup: &'static str, hint: impl Into<String>, on
 
 /// A button that can't be pressed now.
 pub fn disabled(view: View) -> View {
-    row().alpha(0.35).child(view).child(row().over().press(act(|_| {})).unfocusable().cursor(tickr_ui::Cursor::Arrow))
+    row()
+        .alpha(0.35)
+        .child(view.grow())
+        .child(row().over().press(act(|_| {})).unfocusable().cursor(tickr_ui::Cursor::Arrow))
 }
 
 pub fn usable(view: View, is_usable: bool) -> View {
@@ -236,4 +239,40 @@ pub fn number_input(app: &App, id: &str, value: f64, set: impl Fn(&mut App, f64)
         }
     });
     typed.height(28.0).figures()
+}
+
+/// A field with its name above it, as forms in the panels have them.
+pub fn stacked(p: &Palette, label: &'static str, view: View) -> View {
+    column().gap(2.0).grow().child(text(label).size(11.0).color(p.muted)).child(view.height(28.0).size(12.0))
+}
+
+/// Buying or selling, side by side in a well.
+pub fn sides(
+    p: &Palette,
+    names: [&'static str; 2],
+    is_buy: bool,
+    on: impl Fn(&mut App, bool) + Clone + 'static,
+) -> View {
+    let side = |k: usize| {
+        let (on, buys) = (on.clone(), k == 0);
+        let color = if is_buy != buys { p.muted } else { p.change(if buys { 1.0 } else { -1.0 }) };
+        let own = row().height(28.0).centered().round(6.0).grow().color(color);
+        let own = if is_buy == buys { own.back(p.active) } else { own.hover_color(p.text) };
+        own.child(text(names[k]).bold()).press(act(move |app| on(app, buys)))
+    };
+    row().gap(2.0).pad(2.0).round(10.0).back(p.panel).ring(p.border).child(side(0)).child(side(1))
+}
+
+/// The button a form in a panel is for.
+pub fn wide(back: Color, front: Color, label: impl Into<String>, on: Act) -> View {
+    let own = row().height(32.0).centered().round(6.0).back(back).color(front);
+    own.child(text(label.into()).bold()).press(on)
+}
+
+/// A figure with what it is above it and maybe more to it below.
+pub fn stated(p: &Palette, label: &'static str, amount: String, color: Option<Color>, below: String) -> View {
+    let small = |words: String| text(words).size(11.0);
+    let more = (!below.is_empty()).then(|| small(below).color(color.unwrap_or(p.muted)));
+    let amount = text(amount).size(14.0).bold().color(color.unwrap_or(p.text));
+    column().figures().child(small(label.to_string()).color(p.muted)).child(amount).maybe(more)
 }

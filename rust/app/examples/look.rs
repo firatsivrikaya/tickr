@@ -27,6 +27,9 @@ impl Desk {
                 let start = Instant::now();
                 self.shell.paint(&mut self.pixels);
                 let spent = start.elapsed().as_secs_f64() * 1000.0;
+                if spent > 8.0 {
+                    println!("a picture took {spent:.1} ms, at {what}");
+                }
                 if spent > self.slowest.0 {
                     self.slowest = (spent, what.to_string());
                 }

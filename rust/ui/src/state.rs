@@ -60,7 +60,7 @@ pub enum Edit {
 }
 
 /// Which children lead to a node, from the window down.
-type Path = Vec<u32>;
+pub(crate) type Path = Vec<u32>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Focus {
@@ -98,10 +98,14 @@ pub struct Ui<M> {
     held: Option<Held<M>>,
     opened: Option<Opened>,
     seen_fields: HashSet<u64>,
+    /// The field that is to have the keys once it is there.
+    wants_focus: Option<u64>,
     resting: Option<(Path, Instant)>,
     hint_until: Option<Instant>,
     last_press: Option<(Instant, (f64, f64), u32)>,
     edits: Vec<Edit>,
+    /// What opened under something, to be drawn once the rest of its layer is.
+    pub(crate) late: std::cell::RefCell<Vec<(Path, crate::draw::Above)>>,
 }
 
 /// The window as it is shown: what was built, laid out.
@@ -127,10 +131,12 @@ impl<M: Clone + 'static> Ui<M> {
             held: None,
             opened: None,
             seen_fields: HashSet::new(),
+            wants_focus: None,
             resting: None,
             hint_until: None,
             last_press: None,
             edits: Vec::new(),
+            late: std::cell::RefCell::default(),
         }
     }
 
@@ -166,11 +172,12 @@ impl<M: Clone + 'static> Ui<M> {
     /// Gives the keys to a field that asks for them when it first shows, and forgets those that are gone.
     fn keep_fields(&mut self, frame: &Frame<M>) {
         let mut now = HashSet::new();
+        let asked = self.wants_focus.take();
         let mut wanted = None;
         let mut value = None;
         frame.roots[0].each_field(&mut |id, f| {
             now.insert(id);
-            if f.takes_focus && !self.seen_fields.contains(&id) {
+            if f.takes_focus && !self.seen_fields.contains(&id) || asked == Some(id) {
                 wanted = Some((id, f.value.clone()));
             }
             if self.typing.as_ref().is_some_and(|(own, _)| *own == id) {
@@ -293,6 +300,15 @@ impl<M: Clone + 'static> Ui<M> {
     /// Whether a field has the keys.
     pub fn is_typing(&self) -> bool {
         self.typing.is_some()
+    }
+
+    pub fn is_typing_in(&self, id: &str) -> bool {
+        self.typing.as_ref().is_some_and(|(own, _)| *own == crate::node::id_of(id))
+    }
+
+    /// Gives the keys to a field, with all that is in it selected.
+    pub fn focus(&mut self, id: &str) {
+        self.wants_focus = Some(crate::node::id_of(id));
     }
 
     /// Whether a list of choices is open.
@@ -446,7 +462,11 @@ impl<M: Clone + 'static> Ui<M> {
             self.held = Some(held);
             return;
         }
-        (self.focus, self.typing) = (None, None);
+        // What opened under a field belongs to it, and would go with its keys.
+        let is_under = |n: usize| frame.node(&path[..n]).is_some_and(|n| n.style.place == Some(Place::Under));
+        if !(1..=path.len()).any(is_under) {
+            (self.focus, self.typing) = (None, None);
+        }
         let drag = (0..=path.len()).rev().find_map(|n| {
             let node = frame.node(&path[..n])?;
             // What is pressed inside something that is dragged is still pressed.
@@ -850,6 +870,11 @@ impl<M> Node<M> {
         // What floats may be outside of what it hangs from, and nothing else shows there.
         let is_in = self.area.holds(at);
         for (k, c) in self.children.iter().enumerate().rev() {
+            path.push(k as u32);
+            if path.len() == 2 && c.under_at(at, path) {
+                return true;
+            }
+            path.pop();
             let floats = c.style.place.is_some_and(Place::floats);
             if is_in || floats || matches!(self.kind, Kind::Box) {
                 path.push(k as u32);
@@ -860,6 +885,18 @@ impl<M> Node<M> {
             }
         }
         is_in && self.catches()
+    }
+
+    /// What opened under something in this layer is over the rest of it.
+    fn under_at(&self, at: (f64, f64), path: &mut Path) -> bool {
+        self.children.iter().enumerate().rev().any(|(k, c)| {
+            path.push(k as u32);
+            let is_there = c.style.place == Some(Place::Under) && c.path_at(at, path) || c.under_at(at, path);
+            if !is_there {
+                path.pop();
+            }
+            is_there
+        })
     }
 
     pub(crate) fn find(&self, id: u64) -> Option<&Node<M>> {

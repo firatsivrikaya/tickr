@@ -81,6 +81,7 @@ pub fn date_field(
     id: &str,
     own: &DateField,
     allows_future: bool,
+    height: f64,
     change: impl Fn(&mut App, Change) + 'static,
 ) -> View {
     let change = Rc::new(change);
@@ -98,8 +99,10 @@ pub fn date_field(
     });
     let hint = if allows_future { "2026-03-14 15:30" } else { "2026-03-14" };
     let open = small_icon(p, CALENDAR, "Pick a day", does(Rc::new(DateField::toggle)));
-    let open = open.place(Place::Inset([None, Some(4.0), Some(4.0), None]));
-    let field = column().child(typed.placeholder(hint).figures()).child(open);
+    let open = open.place(Place::Inset([None, Some(4.0), Some((height - 24.0) / 2.0), None]));
+    let field = column()
+        .child(typed.placeholder(hint).figures().height(height).size(if height < 30.0 { 12.0 } else { 13.0 }))
+        .child(open);
     let Some(month) = own.month else { return field };
     let first = Date { year: month.0, month: month.1, day: 1 }.days();
     // Weeks begin on Monday.

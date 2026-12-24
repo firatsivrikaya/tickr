@@ -10,7 +10,7 @@ use tickr_paint::{Fonts, row_drop};
 
 /// What a node takes over from the one it is in.
 #[derive(Clone, Copy)]
-struct Above {
+pub(crate) struct Above {
     font: Font,
     color: Color,
     hovered: bool,
@@ -126,7 +126,15 @@ impl<M: Clone + 'static> Ui<M> {
         }
         for (k, child) in node.children.iter().enumerate() {
             path.push(k as u32);
-            self.draw_node(child, path, own, if is_scroll { seen } else { clip }, c);
+            if child.style.place == Some(crate::node::Place::Under) {
+                self.late.borrow_mut().push((path.clone(), own));
+            } else {
+                self.draw_node(child, path, own, if is_scroll { seen } else { clip }, c);
+            }
+            // What opened under something is over all of its layer, but not over the next one.
+            if path.len() == 2 {
+                self.draw_late(node, c);
+            }
             path.pop();
         }
         if is_scroll {
@@ -140,6 +148,15 @@ impl<M: Clone + 'static> Ui<M> {
             c.stroke();
         }
         c.pen.alpha = before;
+    }
+
+    fn draw_late(&self, root: &Node<M>, c: &mut Canvas) {
+        while let Some((mut path, above)) = { self.late.borrow_mut().pop() } {
+            let found = path[1..].iter().try_fold(root, |own, k| own.children.get(*k as usize));
+            if let Some(node) = found {
+                self.draw_node(node, &mut path, above, node.area, c);
+            }
+        }
     }
 
     fn draw_box(&self, node: &Node<M>, back: Option<Color>, c: &mut Canvas) {
