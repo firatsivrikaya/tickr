@@ -10,7 +10,7 @@ the same answers. Nothing here touches the running tickr, its data, or the `tick
 | Symbols, formulas, indices, trading hours, bar building | `src/data/` | Done in `market/`: 577 answers |
 | Indicator formulas | `src/indicators/kernels.ts` | Done in `study/`: 48 kernels, live and closed |
 | Indicator catalog | `src/indicators/registry.ts`, `drawn.ts`, `patterns.ts`, `chartPatterns.ts`, `zigzag.ts` | Done in `study/`: every indicator with every setting changed in turn, 627 cases |
-| Runner, higher timeframes, volume profile, screener rules, instances | `src/indicators/` | Not started |
+| Runner, higher timeframes, volume profile, screener rules, instances | `src/indicators/`, `src/frames.ts` | Done in `study/`: 62 runs, live, on longer bars and fed by one another |
 | Pine lexer and parser | `src/pine/lexer.ts`, `parser.ts` | Done in `pine/`: 469 scripts, 176 of them refused with the same message |
 | Pine number formats, colours, timeframes, time zones, sessions, dates | `values.ts`, `zones.ts`, `timeframes.ts` | Done in `pine/`: 4,495 answers |
 | Pine's strategy broker | `broker.ts` | Done in `pine/`: 48 random games, 4,450 trades, every fill and metric |
