@@ -38,6 +38,8 @@ pub mod screener;
 pub mod script_form;
 pub mod scripts;
 pub mod search;
+mod seasonal_stats;
+pub mod seasonals;
 pub mod services;
 pub mod settings;
 pub mod shell;

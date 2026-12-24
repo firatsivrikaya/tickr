@@ -159,7 +159,7 @@ pub struct ColorDialog {
     done: OnColor,
 }
 
-fn of_hue(hue: f64, strength: f64, value: f64) -> Color {
+pub fn of_hue(hue: f64, strength: f64, value: f64) -> Color {
     let part = |n: f64| {
         let k = (n + hue / 60.0) % 6.0;
         let v = value - value * strength * k.min(4.0 - k).clamp(0.0, 1.0);

@@ -1,7 +1,6 @@
 use crate::app::App;
 
 impl App {
-    pub fn open_seasonals(&mut self, _id: u64) {}
     pub fn open_options(&mut self, _id: u64) {}
     pub fn sync_options(&mut self, _id: u64) {}
     pub fn open_yields(&mut self) {}

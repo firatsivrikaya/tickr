@@ -266,14 +266,19 @@ pub fn section_name(list: &str) -> String {
 }
 
 impl App {
+    /// The names of what something has to know the place of.
     pub fn wanted_spots(&self) -> Vec<String> {
-        if self.is_tab_open(Tab::Trade) {
-            return [crate::ladder::ROWS, TOP_AT, FORM_AT, TRADES_AT].map(str::to_string).to_vec();
+        let mut out: Vec<String> = Vec::new();
+        if self.is_tab_open(Tab::Watch) {
+            out.extend(self.settings.watchlists.iter().map(|l| section_name(&l.id)));
+            out.push(section_name(FLAGGED));
+        } else if self.is_tab_open(Tab::Trade) {
+            out.extend([crate::ladder::ROWS, TOP_AT, FORM_AT, TRADES_AT].map(str::to_string));
         }
-        if !self.is_tab_open(Tab::Watch) {
-            return Vec::new();
+        if self.is_open::<crate::seasonals::Seasonals>() {
+            out.push(crate::seasonals::CHART.to_string());
         }
-        self.settings.watchlists.iter().map(|l| section_name(&l.id)).chain([section_name(FLAGGED)]).collect()
+        out
     }
 
     /// Which rows of something that scrolls are in sight or nearly so, judged by where it was last.
