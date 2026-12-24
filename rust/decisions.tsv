@@ -4,3 +4,4 @@ ts	phase	decision	why	evidence	result
 2026-12-24T05:33:32Z	study	built-in indicators in Rust, all but the four that draw shapes	studies write into one reused buffer so a tick allocates nothing	rust/study/tests/catalog.json	7980 of 7980 match; price text now rounds the written number, not the binary one
 2026-12-24T05:33:46Z	study	zigzag, auto Fibonacci, candlestick and chart patterns in Rust	finishes the indicator catalog	rust/study/tests/catalog.json	all 627 settings of every indicator match
 2026-12-24T05:36:43Z	market	symbols, formulas, indices, trading hours and bar building in Rust	feeds, server and chart all read these	rust/market/tests/market.json	577 of 577 match, a shifted Good Friday is caught
+2026-12-24T05:39:45Z	pine	Pine lexer and parser in Rust	everything a script does starts from its tree	rust/pine/tests/syntax.json	469 of 469 read or refused the same; nesting past 150 levels is refused so it can't overflow the stack

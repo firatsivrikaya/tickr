@@ -14,6 +14,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "tickr-pine"
+version = "0.1.0"
+dependencies = [
+ "tickr-base",
+]
+
+[[package]]
 name = "tickr-study"
 version = "0.1.0"
 dependencies = [
