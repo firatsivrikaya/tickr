@@ -1,7 +1,7 @@
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::process::{Command, Stdio};
-use std::sync::mpsc::Sender;
+use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tickr_base::object;
@@ -218,10 +218,10 @@ fn events_stream_until_someone_leaves() {
     let told: Arc<Mutex<Option<Sender<Told>>>> = Arc::default();
     let kept = told.clone();
     let at = start(move |_| {
-        let (to, answer) = Answer::events();
+        let (to, from) = channel();
         to.send(("hello", "1".into())).unwrap();
         *kept.lock().unwrap() = Some(to);
-        answer
+        Answer::Events(from, Box::new(()))
     });
     let mut socket = TcpStream::connect(&at).unwrap();
     socket.write_all(b"GET / HTTP/1.1\r\nHost: a\r\n\r\n").unwrap();

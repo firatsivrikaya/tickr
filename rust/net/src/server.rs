@@ -5,7 +5,7 @@ use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{IpAddr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 use tickr_base::{json::Json, object};
 
@@ -43,8 +43,8 @@ pub enum Answer {
         headers: Vec<(&'static str, String)>,
         body: Arc<[u8]>,
     },
-    /// Sends events for as long as someone listens and the sender is kept.
-    Events(Receiver<Told>),
+    /// Sends events for as long as someone listens and the sender is kept, then drops what was to last until then.
+    Events(Receiver<Told>, Box<dyn Send>),
 }
 
 impl Answer {
@@ -68,12 +68,6 @@ impl Answer {
 
     pub fn error(e: &HttpError) -> Answer {
         Answer::json(e.status, &object! { "error" => e.message.as_str() })
-    }
-
-    /// An event stream, and where to put what it is to say.
-    pub fn events() -> (Sender<Told>, Answer) {
-        let (to, from) = channel();
-        (to, Answer::Events(from))
     }
 }
 
@@ -220,7 +214,7 @@ fn attend(socket: TcpStream, handler: &Handler) -> io::Result<()> {
         let keep = !closes && matches!(asked.body, Body::Read);
         let socket = connection.get_mut();
         match answer.unwrap_or_else(|_| Answer::text(500, "Something went wrong")) {
-            Answer::Events(events) => return stream_events(socket, &events),
+            Answer::Events(events, _until) => return stream_events(socket, &events),
             Answer::Whole { status, headers, body } => {
                 Reply { keep, packs, head_only }.send(socket, status, headers, &body)?;
             }

@@ -290,6 +290,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "tickr-server"
+version = "0.1.0"
+dependencies = [
+ "aws-lc-rs",
+ "tickr-base",
+ "tickr-feed",
+ "tickr-market",
+ "tickr-net",
+ "tickr-pine",
+ "tickr-shared",
+ "tickr-study",
+]
+
+[[package]]
 name = "tickr-shared"
 version = "0.1.0"
 dependencies = [

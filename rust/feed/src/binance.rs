@@ -27,6 +27,19 @@ pub static NATIVES: [Interval; 16] = [
     Interval::new(1, Unit::Month),
 ];
 pub const QUOTES: [&str; 7] = ["USDT", "USDC", "FDUSD", "BTC", "ETH", "EUR", "TRY"];
+/// Everything pairs trade against.
+#[rustfmt::skip]
+const MONEY: [&str; 31] = [
+    "USDT", "USDC", "FDUSD", "TUSD", "BUSD", "USDP", "USD1", "DAI", "BTC", "ETH", "BNB", "SOL", "XRP", "DOGE", "TRX",
+    "EUR", "EURI", "TRY", "BRL", "ARS", "MXN", "COP", "JPY", "GBP", "AUD", "PLN", "RON", "CZK", "UAH", "ZAR", "IDR",
+];
+
+/// The coin and what it trades against, which is empty when that isn't known.
+pub fn split_pair(pair: &str) -> (&str, &str) {
+    let quotes = MONEY.iter().filter(|q| pair.len() > q.len() && pair.ends_with(**q));
+    pair.split_at(pair.len() - quotes.map(|q| q.len()).max().unwrap_or(0))
+}
+
 /// Trades come far faster than they need drawing.
 const FLUSH: Duration = Duration::from_millis(100);
 
