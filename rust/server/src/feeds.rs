@@ -1,6 +1,6 @@
 //! Every market's bars and prices in one place.
 
-use crate::alpaca::{Alpaca, NATIVES as STOCK_NATIVES};
+use crate::alpaca::Alpaca;
 use crate::config::StockConfig;
 use crate::daily::Daily;
 use crate::hub::{Hub, HubNews};
@@ -18,7 +18,7 @@ use tickr_feed::perps::Perps;
 use tickr_feed::resample::{Profile, Resampling};
 use tickr_feed::sources::Sources;
 use tickr_feed::spread::Spreads;
-use tickr_feed::stocks::StockFeed;
+use tickr_feed::stocks::{NATIVES as STOCK_NATIVES, StockFeed};
 use tickr_feed::time::{every, now};
 use tickr_feed::{Ask, Bars, Feed, FeedError, Following, Link, Live, OnLive, OnTicker, Start, Trouble, lock, since};
 use tickr_market::indices::{daily_series, index_hours, index_info};

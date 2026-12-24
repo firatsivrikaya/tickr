@@ -97,6 +97,8 @@ pub struct Ask {
     pub dividends: bool,
     /// Left undone when the source is busy.
     pub background: bool,
+    /// One of several asked for at once, which the source may answer together.
+    pub batch: bool,
     pub unwanted: Unwanted,
 }
 

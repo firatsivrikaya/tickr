@@ -6,11 +6,19 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tickr_base::bar::Bar;
 use tickr_base::date::{DAY, Date, MINUTE, Time};
-use tickr_base::interval::{Interval, Zone};
+use tickr_base::interval::{Interval, Unit, Zone};
 use tickr_base::session::Session;
 use tickr_market::bars::is_intraday;
 use tickr_market::symbol::{Listing, ticker_of};
 use tickr_market::trades::Aggregator;
+
+/// The lengths stocks' bars come in.
+#[rustfmt::skip]
+pub static NATIVES: [Interval; 8] = [
+    Interval::new(1, Unit::Minute), Interval::new(5, Unit::Minute), Interval::new(15, Unit::Minute),
+    Interval::new(30, Unit::Minute), Interval::new(1, Unit::Hour), Interval::new(1, Unit::Day),
+    Interval::new(1, Unit::Week), Interval::new(1, Unit::Month),
+];
 
 /// Trading days to know ahead.
 const AHEAD: Time = 40 * DAY;
@@ -42,8 +50,6 @@ pub trait StockSource: Send + Sync {
     fn quotes(&self, symbols: &[String], on: OnTicker) -> Following;
 
     fn search(&self, query: &str) -> Result<Vec<Listing>, FeedError>;
-
-    fn natives(&self) -> &[Interval];
 }
 
 pub enum Traded<'a> {
@@ -248,7 +254,7 @@ impl Feed for StockFeed {
     }
 
     fn supports(&self, _symbol: &str, interval: Interval) -> bool {
-        self.0.natives().contains(&interval)
+        NATIVES.contains(&interval)
     }
 
     fn has_sessions(&self) -> bool {

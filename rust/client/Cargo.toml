@@ -1,0 +1,16 @@
+[package]
+name = "tickr-client"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+tickr-base = { path = "../base" }
+tickr-chart = { path = "../chart" }
+tickr-feed = { path = "../feed" }
+tickr-market = { path = "../market" }
+tickr-net = { path = "../net" }
+tickr-study = { path = "../study" }
+
+[lints]
+workspace = true

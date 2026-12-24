@@ -15,18 +15,11 @@ use tickr_base::interval::{Interval, Unit};
 use tickr_base::json::Json;
 use tickr_base::object;
 use tickr_feed::cache::Cache;
+use tickr_feed::stocks::NATIVES;
 use tickr_feed::time::{apart, now};
 use tickr_feed::{lock, together};
 use tickr_net::server::HttpError;
 use tickr_net::url::escape;
-
-/// The intervals Alpaca has bars of.
-#[rustfmt::skip]
-pub static NATIVES: [Interval; 8] = [
-    Interval::new(1, Unit::Minute), Interval::new(5, Unit::Minute), Interval::new(15, Unit::Minute),
-    Interval::new(30, Unit::Minute), Interval::new(1, Unit::Hour), Interval::new(1, Unit::Day),
-    Interval::new(1, Unit::Week), Interval::new(1, Unit::Month),
-];
 
 const SNAPSHOT_BATCH: usize = 200;
 /// Alpaca pages bars by a stretch of time, not by count. A few pages keep loads within the free plan's rate.

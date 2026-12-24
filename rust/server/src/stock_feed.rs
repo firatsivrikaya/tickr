@@ -1,6 +1,6 @@
 //! Alpaca's stocks as a feed.
 
-use crate::alpaca::{Alpaca, BarAsk, NATIVES, Quote};
+use crate::alpaca::{Alpaca, BarAsk, Quote};
 use crate::hub::{Hub, HubNews, StockTrade};
 use crate::line::{For, Gone};
 use crate::stock_time::TradingDay;
@@ -83,10 +83,6 @@ impl StockSource for AlpacaStocks {
                 quotes.iter().filter_map(|q| Some(ticker(ids.get(&q.ticker)?, q))).for_each(|t| on(t));
             }
         })
-    }
-
-    fn natives(&self) -> &[Interval] {
-        &NATIVES
     }
 
     fn search(&self, query: &str) -> Result<Vec<Listing>, FeedError> {

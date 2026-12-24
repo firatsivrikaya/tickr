@@ -3,6 +3,7 @@
 pub mod client;
 pub mod deflate;
 pub mod encode;
+pub mod events;
 pub mod server;
 mod stream;
 pub mod url;
