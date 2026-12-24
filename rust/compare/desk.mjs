@@ -6,7 +6,8 @@ import { join } from 'node:path';
 const { open, tape, print } = await import(`${process.env.LOOK_WORK}/mock.mjs`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ahead = Math.round((Date.parse('2026-12-22T16:07:20Z') - Date.now()) / 1000) * 1000;
-await open(8903, ahead);
+const isLive = process.env.LIVE === '1';
+if (!isLive) await open(8903, ahead);
 tape.greet = (s, m) => {
   if (m.action === 'auth') s.send([{ T: 'success', msg: 'authenticated' }]);
   if (m.trades) { m.trades.forEach((t) => s.trades.add(t)); s.send([{ T: 'subscription', trades: m.trades }]); }
@@ -34,6 +35,7 @@ await sleep(400);
 const socket = readdirSync(run).find((f) => f.startsWith('sway-ipc') && f.includes(`.${sway.pid}.`));
 const desk = { ...seat, WAYLAND_DISPLAY: screen, SWAYSOCK: join(run, socket) };
 const env = { ...desk, HOME: base, PORT: '8902', TICKR_UPSTREAM: 'http://127.0.0.1:8903', TICKR_AHEAD: String(ahead), ALPACA_KEY_ID: 'KEYKEYKEY', ALPACA_SECRET_KEY: 'SECRET', TICKR_TRACE: process.env.TICKR_TRACE ?? '' };
+if (isLive) for (const k of ['TICKR_UPSTREAM', 'TICKR_AHEAD', 'ALPACA_KEY_ID', 'ALPACA_SECRET_KEY']) delete env[k];
 const tickr = join(import.meta.dirname, '../target/release/tickr');
 for (let i = 0; i < Number(process.env.TIMES ?? 0); i++) console.log(spawnSync(tickr, ['timing'], { env, encoding: 'utf8' }).stdout.trim());
 const app = spawn(tickr, [], { env, stdio: ['ignore', 'inherit', 'inherit'] });
