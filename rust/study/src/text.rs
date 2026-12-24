@@ -74,36 +74,12 @@ pub fn price_text(v: f64) -> String {
     plain(v < 0.0, &digits, power)
 }
 
-fn hundredths(v: f64) -> String {
-    let written = format!("{}", v.abs());
-    let (whole, part) = written.split_once('.').unwrap_or((&written, ""));
-    let part = format!("{part:0<3}");
-    let whole: f64 = whole.parse().unwrap_or(0.0);
-    let cents: f64 = part[..2].parse().unwrap_or(0.0);
-    let up = part.as_bytes()[2] >= b'5';
-    let total = whole * 100.0 + cents + if up { 1.0 } else { 0.0 };
-    crate::common::text(total / 100.0)
-}
-
-/// `1.23K`, `45.6M`.
-pub fn compact(v: f64) -> String {
-    let sign = if v < 0.0 { "-" } else { "" };
-    let mut size = v.abs();
-    let names = ["", "K", "M", "B", "T"];
-    let mut k = 0;
-    while k + 1 < names.len() && (size * 100.0).round() / 100.0 >= 1000.0 {
-        size /= 1000.0;
-        k += 1;
-    }
-    format!("{sign}{}{}", hundredths(size), names[k])
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{compact, price_text};
+    use super::price_text;
 
     #[test]
-    fn prices_and_volumes_read_as_people_write_them() {
+    fn prices_read_as_people_write_them() {
         let prices = [
             (0.0, "0"),
             (1.0, "1"),
@@ -120,11 +96,6 @@ mod tests {
         ];
         for (v, want) in prices {
             assert_eq!(price_text(v), want);
-        }
-        for (v, want) in
-            [(0.0, "0"), (999.0, "999"), (1234.0, "1.23K"), (45_600_000.0, "45.6M"), (999_999.0, "1M"), (2.5e9, "2.5B")]
-        {
-            assert_eq!(compact(v), want);
         }
     }
 }

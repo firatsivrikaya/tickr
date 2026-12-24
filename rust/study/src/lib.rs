@@ -22,4 +22,4 @@ mod volatility;
 mod volume;
 pub mod zigzag;
 
-pub use text::{compact, price_text};
+pub use text::price_text;

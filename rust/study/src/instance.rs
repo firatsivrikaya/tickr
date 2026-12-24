@@ -169,7 +169,7 @@ pub fn label(defs: &dyn Defs, all: &[Instance], one: &Instance) -> String {
 }
 
 /// ` (EMA 20)` for one that reads that line.
-fn reads(defs: &dyn Defs, all: &[Instance], one: &Instance) -> String {
+pub fn reads(defs: &dyn Defs, all: &[Instance], one: &Instance) -> String {
     let name = |s: &Source| all.iter().find(|i| i.uid == s.uid).map(|on| line_label(defs, all, on, s.line));
     let names: Vec<String> = one.sources.iter().filter_map(name).collect();
     if names.is_empty() { String::new() } else { format!(" ({})", names.join(", ")) }

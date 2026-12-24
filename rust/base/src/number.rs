@@ -123,6 +123,36 @@ pub fn fixed(v: f64, digits: usize) -> String {
     String::from_utf8(out).unwrap_or_default()
 }
 
+/// Writes a number the way JavaScript's `Intl.NumberFormat` does, but for the commas: rounding the shortest decimal that
+/// names it, so that 1.005 becomes 1.01 although the number itself is a little less.
+pub fn rounded(v: f64, digits: usize) -> String {
+    let text = format!("{v}");
+    let past = text.len() - text.find('.').map_or(text.len(), |at| at + 1);
+    if past <= digits || !text[..text.len() - past + digits + 1].ends_with('5') {
+        return format!("{v:.digits$}");
+    }
+    // What is cut off begins with a 5, so it goes up. A little more than it is makes sure of that.
+    format!("{:.digits$}", v + (0.01 * 10_f64.powi(-(digits as i32))).copysign(v))
+}
+
+/// A count in thousands or more, with at most so many digits after the point.
+pub fn compact(n: f64, digits: usize) -> String {
+    let mut n = n;
+    for unit in ["", "K", "M", "B"] {
+        let text = rounded(n, digits);
+        if text.parse::<f64>().is_ok_and(|n| n.abs() < 1000.0) {
+            return trimmed(&text).to_string() + unit;
+        }
+        n /= 1000.0;
+    }
+    trimmed(&rounded(n, digits)).to_string() + "T"
+}
+
+/// Digits without the zeros at their end that say nothing.
+pub fn trimmed(text: &str) -> &str {
+    if text.contains('.') { text.trim_end_matches('0').trim_end_matches('.') } else { text }
+}
+
 /// The nearest whole number, halves going up as in JavaScript's `Math.round`.
 pub fn round(v: f64) -> f64 {
     let down = v.floor();
@@ -158,12 +188,21 @@ pub fn format_price(price: f64, digits: usize) -> String {
         return "—".to_string();
     }
     let is_nothing = price.abs() < 0.5 * 10_f64.powi(-(digits as i32));
-    grouped(&fixed(if is_nothing { 0.0 } else { price }, digits))
+    grouped(&rounded(if is_nothing { 0.0 } else { price }, digits))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn halves_are_told_by_the_shortest_decimal() {
+        let all = [(1.005, 2), (102.535, 2), (-1.005, 2), (2.5, 0), (3.5, 0), (999.995, 2), (0.45, 1), (12.0, 2)];
+        let texts = ["1.01", "102.54", "-1.01", "3", "4", "1000.00", "0.5", "12.00"];
+        assert_eq!(all.map(|(v, digits)| rounded(v, digits)), texts);
+        assert_eq!([0.0, 950.0, 999.96, 1450.0, 1.26e6].map(|v| compact(v, 1)), ["0", "950", "1K", "1.5K", "1.3M"]);
+        assert_eq!([1234.0, 45_600_000.0, 999_999.0, 2.5e9].map(|v| compact(v, 2)), ["1.23K", "45.6M", "1M", "2.5B"]);
+    }
 
     #[test]
     fn the_quick_ways_write_what_the_careful_one_does() {

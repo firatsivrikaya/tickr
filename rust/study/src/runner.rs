@@ -1,7 +1,7 @@
 //! Runs an indicator over a chart's bars and keeps what it shows at each.
 
 use crate::color::Color;
-use crate::def::{Def, Drawings, Fill, Line, Mark, Params, Ray, Setup, Shown, Stopped, Study, Texts};
+use crate::def::{Def, Drawings, Fill, Line, Mark, Params, Ray, Setup, Shown, Stopped, Study, Texts, study};
 use crate::report::Report;
 use std::sync::Arc;
 use std::time::Instant;
@@ -107,8 +107,8 @@ pub struct Runner {
 const STRETCH: usize = 64;
 
 impl Runner {
+    /// It shows nothing until it has begun.
     pub fn new(def: Def, params: Params, setup: Setup, texts: Texts) -> Runner {
-        let study = (def.create)(&params, &setup, &texts);
         Runner {
             showing: Showing::new((def.lines)(&params), 0),
             fills: (def.fills)(&params),
@@ -116,8 +116,8 @@ impl Runner {
             params,
             texts,
             setup,
-            study,
-            next: None,
+            study: study(|_, _, _| {}),
+            next: Some(Showing::default()),
             committed: 0,
             moved: 0,
             feeds: Vec::new(),
@@ -129,6 +129,10 @@ impl Runner {
 
     pub fn def(&self) -> &Def {
         &self.def
+    }
+
+    pub fn texts(&self) -> &Texts {
+        &self.texts
     }
 
     pub fn params(&self) -> &Params {
@@ -154,17 +158,23 @@ impl Runner {
 
     /// Starts over on all bars, `older` of which came in front of those it knew.
     pub fn begin(&mut self, bars: &[Bar], older: usize) {
+        self.hold(older);
+        self.study = (self.def.create)(&self.params, &self.setup, &self.texts);
+        self.next = Some(Showing::new((self.def.lines)(&self.params), bars.len()));
+        self.committed = 0;
+    }
+
+    /// Only shows what it has, `older` bars further along, until another runner takes its place.
+    pub fn hold(&mut self, older: usize) {
         let lines = (self.def.lines)(&self.params);
         if older > 0 {
             self.showing.move_along(older);
             self.moved += older;
         } else {
-            self.showing = Showing::new(lines.clone(), 0);
+            self.showing = Showing::new(lines, 0);
             self.moved = 0;
         }
-        self.study = (self.def.create)(&self.params, &self.setup, &self.texts);
-        self.next = Some(Showing::new(lines, bars.len()));
-        self.committed = 0;
+        self.next = Some(Showing::default());
     }
 
     /// Goes on with a run until it is done or the time is up. True when there is nothing left to do.

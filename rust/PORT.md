@@ -20,7 +20,8 @@ the same answers. Nothing here touches the running tickr, its data, or the `tick
 | HTTP, WebSockets, event streams, gzip and zip | Node's own | Done in `net/`: against gzip, zipfile, Node and the real Binance |
 | Feeds: Binance, OKX, Hyperliquid, failover, resampling, indices, formulas | `src/data/` | Done in `feed/`: 1,224 loads and 28 live bars give the same, and the real exchanges answer |
 | Server: stocks, alerts, paper account, portfolio, settings, push, channels, MCP | `server/` | Done in `server/`: 1,565 comparisons with today's server on made-up sources, in `compare/` |
-| Chart and painter | `src/chart/` | Not started |
+| Chart: drawing it, drawings on it, pointer, touch and keys, legend | `src/chart/` | Done in `chart/`: 810 scenes, 424,406 marks, legend and data window, in `compare/draws.sh` |
+| Painter: marks to pixels, text | the browser's canvas | Not started |
 | Desktop app | `src/ui/`, `main.ts`, `pane.ts` | Not started |
 
 ## Rules of the port
@@ -72,6 +73,15 @@ the same answers. Nothing here touches the running tickr, its data, or the `tick
 - `f64`'s `Display` never writes an exponent. `number::push_number` writes what `String(n)` does.
 - A method's or exported statement's position is where its name starts, not its keyword.
 - A script nested thousands deep would overflow the stack, so the parser refuses more than 150 levels.
+
+## The chart
+
+- `Chart` holds what is shown and is told of the pointer and keys. It never waits: what others have to do comes out of
+  `take_news`, and studies that take longer than 10 ms go on in a thread and call `wake`.
+- It draws on two `Canvas`es that write marks down: one that moves with the bars, one that follows the pointer. A painter
+  makes pixels of them.
+- Every kind of drawing is one `Drawing` with a list of points. `Drawing::read` and `json` keep the saved form of today's.
+- `compare/draws.sh [part of a name]` plays the same scenes on both charts and compares every mark.
 
 ## The server against today's
 

@@ -66,3 +66,10 @@ impl std::fmt::Display for Date {
 pub fn weekday(days: i64) -> i64 {
     (days + 4).rem_euclid(7)
 }
+
+/// A moment as `2026-12-24T10:20:30.000Z`.
+pub fn iso_text(t: Time) -> String {
+    let past = t.rem_euclid(DAY);
+    let (h, m, s) = (past / HOUR, past % HOUR / MINUTE, past % MINUTE / SECOND);
+    format!("{}T{h:02}:{m:02}:{s:02}.{:03}Z", Date::of(t), past % SECOND)
+}

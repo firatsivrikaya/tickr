@@ -4,10 +4,11 @@ use crate::color::{BLUE, Color, DOWN, NEUTRAL, PINE_GREEN, PINE_RED, UP};
 use crate::common::{choice, least, number, titled, toggle};
 use crate::def::*;
 use crate::kernels::Atr;
-use crate::text::{compact, price_text};
+use crate::text::price_text;
 use crate::zigzag::{Swing, ZigZag};
 use std::sync::{Arc, OnceLock};
 use tickr_base::bar::Bar;
+use tickr_base::number::compact;
 use tickr_base::number::number_text;
 
 const SWINGS_DRAWN: usize = 300;
@@ -58,7 +59,7 @@ fn swing_label(b: &Swing, before: Option<&Swing>) -> DrawnLabel {
         let diff = b.price - before.price;
         text += &format!(" ({}{})", if diff > 0.0 { "+" } else { "" }, price_text(diff));
         if b.volume > before.volume {
-            text += &format!("\n{}", compact(b.volume - before.volume));
+            text += &format!("\n{}", compact(b.volume - before.volume, 2));
         }
     }
     DrawnLabel {
