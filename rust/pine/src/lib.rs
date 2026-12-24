@@ -1,6 +1,10 @@
 pub mod ast;
+pub mod color;
+pub mod format;
 mod lexer;
 mod parser;
+pub mod timeframe;
+pub mod zone;
 
 pub use parser::parse;
 use std::fmt;

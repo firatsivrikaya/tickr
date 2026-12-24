@@ -18,6 +18,7 @@ name = "tickr-pine"
 version = "0.1.0"
 dependencies = [
  "tickr-base",
+ "tickr-study",
 ]
 
 [[package]]

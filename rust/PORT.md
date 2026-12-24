@@ -12,6 +12,7 @@ the same answers. Nothing here touches the running tickr, its data, or the `tick
 | Indicator catalog | `src/indicators/registry.ts`, `drawn.ts`, `patterns.ts`, `chartPatterns.ts`, `zigzag.ts` | Done in `study/`: every indicator with every setting changed in turn, 627 cases |
 | Runner, higher timeframes, volume profile, screener rules, instances | `src/indicators/` | Not started |
 | Pine lexer and parser | `src/pine/lexer.ts`, `parser.ts` | Done in `pine/`: 469 scripts, 176 of them refused with the same message |
+| Pine number formats, colours, timeframes, time zones, sessions, dates | `values.ts`, `zones.ts`, `timeframes.ts` | Done in `pine/`: 4,495 answers |
 | Pine compiler, runtime, library, strategies | `src/pine/` | Designed below, not started |
 | Alerts, paper trading, portfolio, trades, settings | `shared/` | Not started |
 | Server, feeds, push, MCP | `server/`, `src/data/` feeds | Not started |
@@ -55,6 +56,11 @@ the same answers. Nothing here touches the running tickr, its data, or the `tick
 - The check to build first: every bundled script and small ones for each function, over made-up bars, with a preview before
   each close, comparing every plotted value, colour, mark and drawing. `tickr-blood/blood/run.mjs`, `shown.mjs` and
   `values.mjs` do this and can be adapted.
+
+## Found in today's tickr
+
+- Pine's `timestamp("01 Jul 2021 13:30 GMT-5")` ignores the `-5`: `parseDate` in `src/pine/zones.ts` doesn't see a zone there
+  and adds ` UTC` after it. The Rust one counts the offset. Not fixed on `master`.
 
 ## Learned
 

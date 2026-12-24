@@ -43,3 +43,42 @@ pub fn larger(a: f64, b: f64) -> f64 {
 pub fn smaller(a: f64, b: f64) -> f64 {
     if a.is_nan() || b.is_nan() { f64::NAN } else { a.min(b) }
 }
+
+/// Writes a number the way JavaScript's `toFixed` does: from its exact value, halves going away from zero.
+pub fn fixed(v: f64, digits: usize) -> String {
+    if !v.is_finite() || v.abs() >= 1e21 {
+        return number_text(v);
+    }
+    let v = if v == 0.0 { 0.0 } else { v };
+    // A half that is exact ends right after its 5, so a few more digits tell it from one that only looks like it.
+    let longer = format!("{v:.*}", digits + 30);
+    let (kept, rest) = longer.split_at(longer.len() - 30);
+    if !(rest.starts_with('5') && rest[1..].bytes().all(|b| b == b'0')) {
+        return format!("{v:.digits$}");
+    }
+    let mut out: Vec<u8> = kept.trim_end_matches('.').bytes().collect();
+    let first = usize::from(out[0] == b'-');
+    let mut i = out.len();
+    loop {
+        if i == first {
+            out.insert(first, b'1');
+            break;
+        }
+        i -= 1;
+        match out[i] {
+            b'9' => out[i] = b'0',
+            b'.' => {}
+            _ => {
+                out[i] += 1;
+                break;
+            }
+        }
+    }
+    String::from_utf8(out).unwrap_or_default()
+}
+
+/// The nearest whole number, halves going up as in JavaScript's `Math.round`.
+pub fn round(v: f64) -> f64 {
+    let down = v.floor();
+    if v - down >= 0.5 { down + 1.0 } else { down }
+}

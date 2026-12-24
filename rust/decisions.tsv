@@ -5,3 +5,4 @@ ts	phase	decision	why	evidence	result
 2026-12-24T05:33:46Z	study	zigzag, auto Fibonacci, candlestick and chart patterns in Rust	finishes the indicator catalog	rust/study/tests/catalog.json	all 627 settings of every indicator match
 2026-12-24T05:36:43Z	market	symbols, formulas, indices, trading hours and bar building in Rust	feeds, server and chart all read these	rust/market/tests/market.json	577 of 577 match, a shifted Good Friday is caught
 2026-12-24T05:39:45Z	pine	Pine lexer and parser in Rust	everything a script does starts from its tree	rust/pine/tests/syntax.json	469 of 469 read or refused the same; nesting past 150 levels is refused so it can't overflow the stack
+2026-12-24T05:42:25Z	pine	Pine's number formats, colours, timeframes, time zones, sessions and dates	the compiler and library stand on them	rust/pine/tests/values.json	4495 of 4495 match; one difference kept on purpose, GMT-5 in timestamp(), where today's is wrong
