@@ -6,6 +6,8 @@ use crate::shell::Shell;
 use crate::store::WINDOW;
 use crate::update;
 use arboard::{Clipboard, ImageData};
+use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
+use signal_hook::iterator::Signals;
 use std::collections::VecDeque;
 use std::num::NonZeroU32;
 use std::process::ExitCode;
@@ -52,7 +54,11 @@ struct Desktop {
     has_ime: bool,
     /// When something was done in the window that hasn't been shown yet, to tell how long that takes.
     touched: Option<Instant>,
+    /// When a key or a button was last pressed.
+    pressed: Instant,
     is_traced: bool,
+    /// The symbol whose chart was told of last.
+    told: String,
 }
 
 struct Program {
@@ -158,6 +164,8 @@ impl Desktop {
             clipboard: None,
             has_ime: false,
             touched: None,
+            pressed: program.start,
+            told: String::new(),
             is_traced: std::env::var("TICKR_TRACE").is_ok_and(|v| !v.is_empty()),
         };
         own.fit();
@@ -223,19 +231,38 @@ impl Desktop {
         self.window.pre_present_notify();
         buffer.present_with_damage(&damage)?;
         if !std::mem::replace(&mut self.has_shown, true) {
-            self.begin_updates();
+            self.watch_outside();
         }
-        if let Some(at) = self.touched.take().filter(|_| self.is_traced) {
-            let ms = |t: Instant| t.elapsed().as_secs_f64() * 1000.0;
-            println!("shown {:.2} ms after it was done, painted in {:.2}", ms(at), ms(start));
+        if self.is_traced {
+            self.trace(start);
         }
         Ok(())
     }
 
-    /// Now that the window is there, looks for newer versions.
-    fn begin_updates(&self) {
+    /// Tells how long the last picture took, and when another symbol's chart is on it.
+    fn trace(&mut self, start: Instant) {
+        let ms = |t: Instant| t.elapsed().as_secs_f64() * 1000.0;
+        if let Some(at) = self.touched.take() {
+            println!("shown {:.2} ms after it was done, painted in {:.2}", ms(at), ms(start));
+        }
+        let chart = self.shell.app.active().open_chart();
+        if let Some((of, _)) = chart.filter(|(of, bars)| of.symbol != self.told && !bars.is_empty()) {
+            println!("chart {} {:.2}", of.symbol, ms(self.pressed));
+            self.told = of.symbol.clone();
+        }
+    }
+
+    /// Now that the window is there, looks for newer versions, and closes it properly when tickr is told to stop.
+    fn watch_outside(&self) {
         update::started_well();
         let mail = self.shell.app.mail.clone();
+        if let Ok(mut signals) = Signals::new([SIGTERM, SIGINT, SIGHUP]) {
+            let mail = mail.clone();
+            std::thread::spawn(move || {
+                signals.forever().next();
+                mail.post(|app: &mut App| app.wants.push(Want::Quit));
+            });
+        }
         update::keep_looking(move |version| {
             mail.post(move |app: &mut App| {
                 app.toast(&format!("tickr {version} is ready"), "It starts the next time you open tickr.");
@@ -346,6 +373,15 @@ impl ApplicationHandler for Program {
         let (x, y) = own.pointer;
         if own.is_traced && !matches!(event, WindowEvent::RedrawRequested) {
             own.touched.get_or_insert_with(Instant::now);
+            let is_press = |state| state == ElementState::Pressed;
+            let is_pressed = match &event {
+                WindowEvent::KeyboardInput { event, .. } => is_press(event.state),
+                WindowEvent::MouseInput { state, .. } => is_press(*state),
+                _ => false,
+            };
+            if is_pressed {
+                own.pressed = Instant::now();
+            }
         }
         match event {
             WindowEvent::CloseRequested => return events.exit(),

@@ -12,6 +12,7 @@ path = "src/main.rs"
 aws-lc-rs = "1"
 arboard = { version = "3", default-features = false, features = ["image-data", "wayland-data-control"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+signal-hook = { version = "0.3", default-features = false, features = ["iterator"] }
 softbuffer = { version = "0.4", default-features = false, features = ["wayland", "wayland-dlopen", "x11", "x11-dlopen"] }
 tickr-base = { path = "../base" }
 tickr-chart = { path = "../chart" }

@@ -1966,6 +1966,7 @@ dependencies = [
  "arboard",
  "aws-lc-rs",
  "image",
+ "signal-hook",
  "softbuffer",
  "tickr-base",
  "tickr-chart",
