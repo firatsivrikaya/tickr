@@ -82,6 +82,11 @@ impl Unwanted {
         self.0.store(true, Ordering::Relaxed);
     }
 
+    /// Whether giving up on one is giving up on the other.
+    pub fn is_same(&self, other: &Unwanted) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+
     pub fn is_given_up(&self) -> bool {
         self.0.load(Ordering::Relaxed)
     }

@@ -17,7 +17,8 @@ use tickr_chart::chart::{BarClose, Chart, CompanyEvent, Comparison, ExtendedPric
 use tickr_chart::drawing::Drawing;
 use tickr_chart::layers::{Footprint, Liquidation, Liquidations, OrderBook, add_liquidation};
 use tickr_chart::price_bars::Style;
-use tickr_client::charts::{ChartOf, load_range};
+use tickr_client::charts::{ChartOf, Charts, Limits, load_range};
+use tickr_client::markets::Markets;
 use tickr_feed::depth::{DepthNews, follow_depth};
 use tickr_feed::futures::derivatives;
 use tickr_feed::prints::{follow_funding, follow_liquidations, follow_prints};
@@ -46,7 +47,7 @@ const MOST_LIQUIDATIONS: usize = 50_000;
 const MOST_TO_DATE: usize = 50_000;
 const MOST_INSIDE: usize = 200_000;
 const INSIDE_PAGES: usize = 20;
-const MAGNIFIER: &str = "magnifier";
+pub(crate) const MAGNIFIER: &str = "magnifier";
 const COMPARE_COLORS: [u32; 7] = [0xf0883e, 0xa78bfa, 0x2fa4a9, 0xe05fa0, 0xf0b429, 0x5b8def, 0x33c48d];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -128,11 +129,11 @@ fn merge(list: &mut Vec<Bar>, bar: Bar) {
 
 /// Bars a script asks for beside those of the chart.
 #[derive(Clone, Debug, PartialEq)]
-struct Asked {
-    of: ChartOf,
+pub(crate) struct Asked {
+    pub(crate) of: ChartOf,
     /// How much further back than the chart it has to begin.
-    warm_up: Time,
-    most: usize,
+    pub(crate) warm_up: Time,
+    pub(crate) most: usize,
 }
 
 struct Gathered {
@@ -404,8 +405,8 @@ const MAGNIFIED: [(&str, &str); 12] = [
 ];
 
 /// Which bars a script means by a key: a shorter interval of the chart, or another symbol.
-fn asked_for(app: &App, key: &str, chart: &ChartOf) -> Option<Asked> {
-    let supports = |symbol: &str, interval: Interval| app.markets.supports(symbol, interval);
+pub(crate) fn asked_for(markets: &Markets, charts: &Charts, key: &str, chart: &ChartOf) -> Option<Asked> {
+    let supports = |symbol: &str, interval: Interval| markets.supports(symbol, interval);
     let ms = chart.interval.ms();
     if key == MAGNIFIER {
         let pairs = MAGNIFIED.map(|(bar, inside)| (Interval::exact(bar), Interval::exact(inside)));
@@ -425,7 +426,7 @@ fn asked_for(app: &App, key: &str, chart: &ChartOf) -> Option<Asked> {
         return fits.then_some(Asked { of, warm_up: 0, most });
     };
     let symbol = pine_symbol(symbol)?;
-    let interval = app.charts.served(&symbol, asked);
+    let interval = charts.served(&symbol, asked);
     supports(&symbol, interval).then_some(())?;
     let warm_up = PAGE as Time * interval.ms();
     Some(Asked { of: ChartOf { symbol, interval, ..chart.clone() }, warm_up, most })
@@ -455,7 +456,8 @@ fn older_inside(feed: &dyn Feed, asked: &Asked, range: (Time, Time), held: usize
     if most == 0 {
         return Vec::new();
     }
-    load_range(feed, &asked.of, (from, range.1), unwanted, &|_| {}).unwrap_or_default()
+    load_range(feed, &asked.of, (from, range.1), &Limits { most: None, unwanted: unwanted.clone() }, &|_| {})
+        .unwrap_or_default()
 }
 
 impl App {
@@ -1237,8 +1239,10 @@ impl App {
         let Some(first) = pane.chart.bars().first().map(|c| c.time) else { return };
         let (of, turn) = (pane.of(), pane.turn);
         let keys: HashSet<String> = pane.chart.running().all.iter().flat_map(|a| a.runner.asks()).collect();
-        let mut wanted: Vec<(String, Asked)> =
-            keys.into_iter().filter_map(|key| Some((key.clone(), asked_for(self, &key, &of)?))).collect();
+        let mut wanted: Vec<(String, Asked)> = keys
+            .into_iter()
+            .filter_map(|key| Some((key.clone(), asked_for(&self.markets, &self.charts, &key, &of)?)))
+            .collect();
         wanted.sort_by(|a, b| a.0.cmp(&b.0));
         let key = wanted.iter().map(|(key, _)| key.as_str()).collect::<Vec<&str>>().join(",");
         let Some(pane) = self.pane_mut(id) else { return };

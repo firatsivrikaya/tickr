@@ -5,12 +5,14 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use tickr_base::bar::Bar;
 use tickr_base::date::{DAY, Time};
 use tickr_base::interval::{Interval, Unit};
 use tickr_feed::cache::Cache;
 use tickr_feed::time::now;
 use tickr_feed::{Ask, Bars, Feed, FeedError, PAGE, Trouble, Unwanted, lock};
+use tickr_market::symbol::{Market, market_of};
 
 /// What a chart shows.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -288,13 +290,80 @@ fn read_file(path: &Path) -> Option<(Time, Vec<Bar>)> {
     Some((Time::from_le_bytes(*at), rows.iter().map(bar).collect()))
 }
 
-/// Every bar between two times, asked for page by page in the background. `tell` hears how far along it is.
+/// How far along loading a range is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Reach {
+    Share(f64),
+    /// The source's budget is spent, and it waits for more.
+    Busy,
+}
+
+/// Which bars a range has at most, and who gives up on them.
+#[derive(Clone, Default)]
+pub struct Limits {
+    pub most: Option<usize>,
+    pub unwanted: Unwanted,
+}
+
+/// Every bar between two times, loaded in the background. A market that never closes has a bar for every interval, so its
+/// range is split into parts of about a page each, side by side. Stocks load in one go, as each of their pages costs
+/// several calls already.
 pub fn load_range(
     feed: &dyn Feed,
     of: &ChartOf,
     (from, to): (Time, Time),
+    limits: &Limits,
+    tell: &(dyn Fn(Reach) + Sync),
+) -> Bars {
+    const LANES: i64 = 32;
+    const LANE_BARS: i64 = 1000;
+    let ms = of.interval.ms();
+    let from = limits.most.map_or(from, |most| from.max(to - most as i64 * ms + 1));
+    let unwanted = &limits.unwanted;
+    if market_of(&of.symbol) != Market::Crypto || ms >= DAY {
+        return walk_range(feed, of, (from, to), unwanted, &|reach| tell(reach));
+    }
+    let lanes = ((to - from) as f64 / (LANE_BARS * ms) as f64).ceil().clamp(1.0, LANES as f64) as i64;
+    let mut starts = vec![from];
+    for k in 1..lanes {
+        let start = (from + k * (to - from) / lanes).div_euclid(DAY) * DAY;
+        if start > starts[starts.len() - 1] {
+            starts.push(start);
+        }
+    }
+    let done = Mutex::new(vec![0.0; starts.len()]);
+    let lane = |k: usize| {
+        let end = starts.get(k + 1).map_or(to, |next| next - 1);
+        let (range, done) = ((starts[k], end), &done);
+        move || {
+            walk_range(feed, of, range, unwanted, &|reach| match reach {
+                Reach::Busy => tell(reach),
+                Reach::Share(share) => {
+                    let mut done = lock(done);
+                    done[k] = share;
+                    tell(Reach::Share(done.iter().sum::<f64>() / done.len() as f64));
+                }
+            })
+        }
+    };
+    let parts = tickr_feed::together((0..starts.len()).map(lane).collect());
+    Ok(parts.into_iter().collect::<Result<Vec<Vec<Bar>>, FeedError>>()?.concat())
+}
+
+/// Waits, but not for something that nobody wants any more.
+fn wait(time: Duration, unwanted: &Unwanted) {
+    let end = Instant::now() + time;
+    while Instant::now() < end && !unwanted.is_given_up() {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+fn walk_range(
+    feed: &dyn Feed,
+    of: &ChartOf,
+    (from, to): (Time, Time),
     unwanted: &Unwanted,
-    tell: &(dyn Fn(f64) + Sync),
+    tell: &dyn Fn(Reach),
 ) -> Bars {
     const LONG_PAGE: usize = 5000;
     const PATIENCE: u32 = 4;
@@ -321,13 +390,16 @@ pub fn load_range(
                     break;
                 };
                 end = first.time - 1;
-                tell(((to - end) as f64 / (to - from).max(1) as f64).min(1.0));
+                tell(Reach::Share(((to - end) as f64 / (to - from).max(1) as f64).min(1.0)));
                 pages.push(kept.into_iter().filter(|c| c.time >= from).collect());
             }
-            Err(e) if e.kind == Trouble::Busy => std::thread::sleep(std::time::Duration::from_secs(5)),
+            Err(e) if e.kind == Trouble::Busy => {
+                tell(Reach::Busy);
+                wait(Duration::from_secs(5), unwanted);
+            }
             Err(e) if e.kind == Trouble::NotFound || failures == PATIENCE => return Err(e),
             Err(_) => {
-                std::thread::sleep(std::time::Duration::from_secs(1 << failures));
+                wait(Duration::from_secs(1 << failures), unwanted);
                 failures += 1;
             }
         }

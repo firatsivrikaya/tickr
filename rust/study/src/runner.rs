@@ -143,6 +143,11 @@ impl Runner {
         self.next.is_some()
     }
 
+    /// How many bars its run has closed so far.
+    pub fn reached(&self) -> usize {
+        self.committed
+    }
+
     pub fn asks(&self) -> Vec<String> {
         self.study.asks()
     }
