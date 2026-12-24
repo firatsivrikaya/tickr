@@ -130,6 +130,8 @@ pub struct App {
     pub paper_form: crate::paper_form::PaperForm,
     pub ladder: crate::ladder::Ladder,
     pub info: crate::info::Info,
+    pub options: crate::options::OptionsHeld,
+    pub yields: crate::yields::YieldsHeld,
     /// The years that were hidden in a symbol's seasonals.
     pub hidden_years: HashMap<String, std::collections::HashSet<i64>>,
     pub portfolio: crate::portfolio::PortfolioPanel,
@@ -210,6 +212,8 @@ impl App {
             ladder: Default::default(),
             info: crate::info::Info::load(&store),
             hidden_years: HashMap::new(),
+            options: Default::default(),
+            yields: Default::default(),
             portfolio: crate::portfolio::PortfolioPanel::load(&store),
             layouts: load_layouts(&store),
             templates: load_templates(&store),

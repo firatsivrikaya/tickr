@@ -170,7 +170,10 @@ mod tests {
             bar("2026-01-02", 60.0),
         ];
         let years = years_of(&all);
-        assert_eq!(years.iter().map(|y| (y.year, y.is_partial)).collect::<Vec<_>>(), [(2024, true), (2025, false), (2026, false)]);
+        assert_eq!(
+            years.iter().map(|y| (y.year, y.is_partial)).collect::<Vec<_>>(),
+            [(2024, true), (2025, false), (2026, false)]
+        );
         assert_eq!(years[0].points, [(364, 0.0), (365, 100.0 / 90.0 - 1.0)]);
         assert_eq!(years[1].points.iter().map(|p| p.0).collect::<Vec<_>>(), [0, 59]);
         assert_eq!(years[2].points, [(1, -0.25)]);
@@ -178,9 +181,25 @@ mod tests {
 
     #[test]
     fn a_span_goes_from_the_close_before_it_to_its_last() {
-        let y = whole(2025, |d| if d < 31 { 0.25 } else if d < 59 { 0.5 } else { 1.0 });
+        let y = whole(2025, |d| {
+            if d < 31 {
+                0.25
+            } else if d < 59 {
+                0.5
+            } else {
+                1.0
+            }
+        });
         assert!(is_near(y.over(month(0)), 0.25) && is_near(y.over(month(1)), 1.5 / 1.25 - 1.0));
-        let leap = whole(2024, |d| if d == 59 { 0.5 } else if d > 59 { 0.8 } else { 0.0 });
+        let leap = whole(2024, |d| {
+            if d == 59 {
+                0.5
+            } else if d > 59 {
+                0.8
+            } else {
+                0.0
+            }
+        });
         assert!(is_near(leap.over(month(1)), 0.5) && is_near(leap.over(month(2)), 1.8 / 1.5 - 1.0));
     }
 

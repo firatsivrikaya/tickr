@@ -168,7 +168,7 @@ pub struct Pane {
     /// Which strategy is told of under the chart, by its study.
     pub strategy: Option<String>,
     /// Goes up with each load, so that answers to an earlier one are told apart.
-    turn: u64,
+    pub(crate) turn: u64,
     unwanted: Unwanted,
     followed: Followed,
     beside: Arc<Beside>,
@@ -468,7 +468,7 @@ impl App {
     }
 
     /// Does something with a pane if it still shows what it did at that turn.
-    fn at_turn(&mut self, id: u64, turn: u64) -> Option<&mut Pane> {
+    pub(crate) fn at_turn(&mut self, id: u64, turn: u64) -> Option<&mut Pane> {
         self.pane_mut(id).filter(|p| p.turn == turn)
     }
 

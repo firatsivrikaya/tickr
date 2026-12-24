@@ -223,7 +223,8 @@ impl Seasonals {
             let phase = CYCLES.iter().enumerate().find(|(_, c)| c.1 == Some(own % 4));
             let phase = phase.filter(|(k, _)| *k != self.cycle).map(|(_, c)| tag(c.0, p.muted).hint(c.2));
             let like = self.closest.filter(|(year, _)| *year == own).map(|(_, r)| {
-                let hint = format!("Moved most like {latest} over its last 60 trading days (correlation {})", fixed(r, 2));
+                let hint =
+                    format!("Moved most like {latest} over its last 60 trading days (correlation {})", fixed(r, 2));
                 tag("Closest", p.text).hint(hint)
             });
             let v = match day {
@@ -283,7 +284,8 @@ impl Seasonals {
             let average = s.as_ref().map_or("—".to_string(), |s| percent(s.average));
             let color = s.as_ref().map_or(p.text, |s| p.change(s.average));
             let below = s.as_ref().map_or("no data".to_string(), |s| format!("{} of {} up", s.up, s.count));
-            let own = column().grow().gap(2.0).pad_xy(2.0, 6.0).round(4.0).size(11.0).color(p.muted).hover_back(p.hover);
+            let own =
+                column().grow().gap(2.0).pad_xy(2.0, 6.0).round(4.0).size(11.0).color(p.muted).hover_back(p.hover);
             own.ring(if is_on { p.text } else { p.border })
                 .when(is_on, |n| n.back(p.hover))
                 .child(text(MONTHS[k]).to_middle())
@@ -322,7 +324,8 @@ impl Dialog for Seasonals {
     fn view(&self, app: &App) -> View {
         let p = &app.palette;
         let width = (app.size.0 - 32.0).min(980.0);
-        let name = index_info(&self.symbol).map_or_else(|| ticker_of(&self.symbol).to_string(), |i| i.alias.to_string());
+        let name =
+            index_info(&self.symbol).map_or_else(|| ticker_of(&self.symbol).to_string(), |i| i.alias.to_string());
         let cycles = tabs(p, &CYCLES.map(|c| c.0), self.cycle, |app, k| {
             app.with(|d: &mut Seasonals, _| {
                 d.cycle = k;
@@ -341,9 +344,14 @@ impl Dialog for Seasonals {
             let chart = self.chart(p).height(height).grow();
             column()
                 .gap(8.0)
-                .child(row().gap(12.0).height(height).across(tickr_ui::Across::Start).child(chart).child(
-                    self.legend(p).height(height),
-                ))
+                .child(
+                    row()
+                        .gap(12.0)
+                        .height(height)
+                        .across(tickr_ui::Across::Start)
+                        .child(chart)
+                        .child(self.legend(p).height(height)),
+                )
                 .child(column().least_height(36.0).child(self.told(p)))
                 .child(self.month_buttons(p))
         });

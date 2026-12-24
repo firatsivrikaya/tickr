@@ -10,6 +10,7 @@ use crate::watch::dollars;
 use crate::widgets::{View, icons, note, pic, tabs};
 use std::collections::HashMap;
 use std::sync::Arc;
+use tickr_base::bar::Bar;
 use tickr_base::color::Color;
 use tickr_base::date::{DAY, Date, Time};
 use tickr_base::interval::{Interval, Unit};
@@ -20,7 +21,6 @@ use tickr_client::company::{Story, day_text};
 use tickr_feed::time::now;
 use tickr_feed::{Ask, Feed};
 use tickr_market::symbol::{Market, Symbol, market_of, ticker_of};
-use tickr_base::bar::Bar;
 use tickr_marks::{Align, Canvas, Font};
 use tickr_study::kernels::Pair;
 use tickr_ui::{Across, Rect, Span, column, drawing, row, scroll, spans, text};
@@ -70,7 +70,7 @@ fn close_on(bars: &[Bar], day: Date) -> Option<f64> {
     bars[..bars.partition_point(|b| b.time < end)].last().map(|b| b.close)
 }
 
-fn months_before(day: Date, months: i64) -> Date {
+pub fn months_before(day: Date, months: i64) -> Date {
     let of = |k: i64| Date { year: k.div_euclid(12), month: k.rem_euclid(12) + 1, day: 1 };
     let k = day.year * 12 + day.month - 1 - months;
     let last = Date::from_days(of(k + 1).days() - 1);
@@ -192,14 +192,14 @@ fn scores_of(s: &Json, cap: Option<f64>) -> [Score; 3] {
     let passed = known.iter().filter(|p| **p).count();
     let m = s.get("m").number();
     let part = (!known.is_empty()).then(|| passed as f64 / known.len() as f64);
-    let judged = |v: Option<f64>, is_good: &dyn Fn(f64) -> bool, is_bad: &dyn Fn(f64) -> bool, words: [&'static str; 3]| {
-        match v {
+    let judged =
+        |v: Option<f64>, is_good: &dyn Fn(f64) -> bool, is_bad: &dyn Fn(f64) -> bool, words: [&'static str; 3]| match v
+        {
             None => ("", None),
             Some(v) if is_good(v) => (words[0], Some(true)),
             Some(v) if is_bad(v) => (words[1], Some(false)),
             Some(_) => (words[2], None),
-        }
-    };
+        };
     let (z_says, z_good) = judged(z, &|v| v > 2.99, &|v| v < 1.81, ["Safe", "Distress", "In between"]);
     let (f_says, f_good) = judged(part, &|v| v >= 8.0 / 9.0, &|v| v <= 2.0 / 9.0, ["Strong", "Weak", "Average"]);
     let (m_says, m_good) = judged(m, &|v| v <= -1.78, &|v| v > -1.78, ["Nothing unusual", "Worth a look", ""]);
@@ -334,7 +334,13 @@ impl App {
         let p = &self.palette;
         let span = |(name, change): (&'static str, Option<f64>)| {
             let words = shown(change, |v| {
-                let sign = if v > 0.0 { "+" } else if v < 0.0 { "−" } else { "" };
+                let sign = if v > 0.0 {
+                    "+"
+                } else if v < 0.0 {
+                    "−"
+                } else {
+                    ""
+                };
                 format!("{sign}{}%", fixed((v * 100.0).abs(), 1))
             });
             let color = change.map_or(p.text, |v| self.signed(v));
@@ -391,7 +397,8 @@ impl App {
         let equity = n("balance", "equity").filter(|v| *v > 0.0);
         let free = t("operatingCashFlow").zip(t("capex")).map(|(a, b)| a - b);
         let (last, before) = year_apart(f.get("known").list());
-        let grown = |key: &str| growth(last.and_then(|k| k.get(key).number()), before.and_then(|k| k.get(key).number()));
+        let grown =
+            |key: &str| growth(last.and_then(|k| k.get(key).number()), before.and_then(|k| k.get(key).number()));
         let multiple = |v: Option<f64>| shown(v, |v| fixed(v, 1));
         let positive = |v: Option<f64>| v.filter(|v| *v > 0.0);
         let yielded = t("dividendPerShare").filter(|v| *v != 0.0);
@@ -522,7 +529,9 @@ impl App {
 
     fn quarters_view(&self, quarters: &[Json]) -> Option<View> {
         let p = &self.palette;
-        let read = |q: &Json| (quarter_name(q.get("end").text().unwrap_or("")), q.get("revenue").number(), q.get("netIncome").number());
+        let read = |q: &Json| {
+            (quarter_name(q.get("end").text().unwrap_or("")), q.get("revenue").number(), q.get("netIncome").number())
+        };
         let shown: Vec<_> = quarters.iter().map(read).filter(|q| q.1.is_some() || q.2.is_some()).collect();
         if shown.len() < 2 {
             return None;
@@ -571,7 +580,8 @@ impl App {
         let key = |color: Color, name: &'static str| {
             row().gap(4.0).child(row().width(9.0).height(9.0).back(color)).child(text(name))
         };
-        let legend = row().gap(10.0).size(12.0).color(p.muted).child(key(revenue, "Revenue")).child(key(p.up, "Net income"));
+        let legend =
+            row().gap(10.0).size(12.0).color(p.muted).child(key(revenue, "Revenue")).child(key(p.up, "Net income"));
         let own = column().gap(6.0).child(self.heading("Quarterly revenue and net income"));
         Some(own.child(drawing(draw).height(126.0)).child(legend))
     }
@@ -737,10 +747,7 @@ mod tests {
             on("2026-11-11", 190.0),
         ];
         let found = spans_of(&daily, 200.0, now).map(|s| s.1);
-        assert_eq!(
-            found,
-            [200.0 / 250.0 - 1.0, 200.0 / 160.0 - 1.0, 200.0 / 125.0 - 1.0, 1.0, 1.5, 3.0].map(Some)
-        );
+        assert_eq!(found, [200.0 / 250.0 - 1.0, 200.0 / 160.0 - 1.0, 200.0 / 125.0 - 1.0, 1.0, 1.5, 3.0].map(Some));
         assert_eq!(spans_of(&daily[5..], 200.0, now)[1].1, None);
         let days = [bar(now - 400 * DAY, 10.0, 1.0, 500.0), bar(now - DAY, 100.0, 90.0, 130.0)];
         assert_eq!((year_range(&days, 120.0, now), year_range(&days, 140.0, now)), ((90.0, 130.0), (90.0, 140.0)));

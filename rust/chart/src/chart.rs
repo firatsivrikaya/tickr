@@ -892,6 +892,11 @@ impl Chart {
         self.spoil();
     }
 
+    /// How many bars past the last the options reach.
+    pub fn options_ahead(&self) -> f64 {
+        self.time.ahead
+    }
+
     pub fn set_footprint(&mut self, footprint: Option<Footprint>, note: &str) {
         (self.footprint, self.footprint_note) = (footprint, note.to_string());
         if self.style == Style::Footprint {
