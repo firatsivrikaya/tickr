@@ -180,6 +180,7 @@ impl App {
         self.paper_symbol_changed();
         self.follow_ladder();
         self.portfolio_shown();
+        self.follow_info();
     }
 
     pub fn sidebar(&self) -> Option<View> {
@@ -241,7 +242,7 @@ impl App {
                 let own = column().child(row().pads(4.0, 8.0, 4.0, 4.0).child(views));
                 own.child(if self.panels.shows_data { self.data_view() } else { self.objects_view() })
             }
-            _ => column(),
+            Tab::Info => self.info_view(),
         }
     }
 }

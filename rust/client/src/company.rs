@@ -76,8 +76,11 @@ fn split(s: &Json) -> Option<CompanyEvent> {
 pub struct Story {
     pub time: Time,
     pub headline: String,
+    pub summary: String,
     pub source: String,
     pub address: String,
+    /// What else it is about, by its tickers.
+    pub symbols: Vec<String>,
 }
 
 /// By how much a share was split, and when.
@@ -145,7 +148,14 @@ impl Markets {
         let story = |s: &Json| {
             let word = |key: &str| s.get(key).text().unwrap_or("").to_string();
             let time = s.get("t").number()? as Time;
-            Some(Story { time, headline: word("headline"), source: word("source"), address: word("url") })
+            Some(Story {
+                time,
+                headline: word("headline"),
+                summary: word("summary"),
+                source: word("source"),
+                address: word("url"),
+                symbols: s.get("symbols").list().iter().filter_map(|s| Some(s.text()?.to_string())).collect(),
+            })
         };
         Ok(found.list().iter().filter_map(story).collect())
     }
