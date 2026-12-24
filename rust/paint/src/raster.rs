@@ -46,7 +46,7 @@ pub struct Raster {
 }
 
 /// The pixels something may be drawn on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct Bounds {
     pub left: i32,
     pub top: i32,
@@ -57,6 +57,22 @@ pub struct Bounds {
 impl Bounds {
     pub fn is_empty(&self) -> bool {
         self.right <= self.left || self.bottom <= self.top
+    }
+
+    /// The least that holds both.
+    pub fn with(&self, other: Bounds) -> Bounds {
+        if self.is_empty() {
+            return other;
+        }
+        if other.is_empty() {
+            return *self;
+        }
+        Bounds {
+            left: self.left.min(other.left),
+            top: self.top.min(other.top),
+            right: self.right.max(other.right),
+            bottom: self.bottom.max(other.bottom),
+        }
     }
 
     pub fn within(&self, other: Bounds) -> Bounds {

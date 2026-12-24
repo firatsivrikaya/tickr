@@ -1,27 +1,56 @@
 //! Puts layers over one another. The display is cut into tiles, and only tiles that show something else than they did are
 //! painted again, by several threads when there is much to do.
 
-use crate::layer::{Ink, Layer, Part, Quad, Shade, TILE, mix};
+use crate::layer::{Ink, Layer, Part, Quad, Shade, TILE, most_threads};
 use crate::raster::{Bounds, Cover};
 use std::ops::Range;
 use std::sync::Mutex;
 use tickr_base::color::Color;
 
-/// More changed tiles than this are shared between threads.
-const FEW: usize = 64;
+/// More changed pixels than this are shared between threads.
+const FEW: usize = 64 * TILE * TILE;
 
-/// What each tile of a picture shows.
+/// What each tile of a picture shows: of every part in it a hash, and the area that holds it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Shown {
     size: (usize, usize),
-    tiles: Vec<u64>,
+    /// For each tile, where its parts end in `parts`.
+    ends: Vec<u32>,
+    parts: Vec<(u64, Bounds)>,
 }
 
 impl Shown {
-    /// The tiles that aren't the same as before.
-    fn others(&self, before: &Shown) -> Vec<usize> {
-        let is_same = |k: usize| before.size == self.size && before.tiles.get(k) == Some(&self.tiles[k]);
-        (0..self.tiles.len()).filter(|k| !is_same(*k)).collect()
+    fn of(parts: &[&Part], size: (usize, usize)) -> Shown {
+        let (columns, rows) = (size.0.div_ceil(TILE), size.1.div_ceil(TILE));
+        let mut own = Shown { size, ends: Vec::with_capacity(columns * rows), parts: Vec::new() };
+        for k in 0..columns * rows {
+            own.parts.extend(parts.iter().filter_map(|p| p.tiles.held(k % columns, k / columns)));
+            own.ends.push(own.parts.len() as u32);
+        }
+        own
+    }
+
+    fn tile(&self, k: usize) -> &[(u64, Bounds)] {
+        let start = if k == 0 { 0 } else { self.ends[k - 1] };
+        &self.parts[start as usize..self.ends[k] as usize]
+    }
+
+    /// The tiles that aren't the same as before, and where in them. Only what is in the parts that differ can look otherwise.
+    fn others(&self, before: &Shown) -> Vec<(usize, Bounds)> {
+        let columns = self.size.0.div_ceil(TILE);
+        let differing = |k: usize| {
+            let whole = tile_bounds(k % columns, k / columns, self.size);
+            if before.size != self.size {
+                return whole;
+            }
+            let (now, was) = (self.tile(k), before.tile(k));
+            let start = now.iter().zip(was).take_while(|(a, b)| a == b).count();
+            let (now, was) = (&now[start..], &was[start..]);
+            let end = now.iter().rev().zip(was.iter().rev()).take_while(|(a, b)| a == b).count();
+            let own = now[..now.len() - end].iter().chain(&was[..was.len() - end]);
+            own.fold(Bounds::default(), |all, (_, area)| all.with(area.within(whole)))
+        };
+        (0..self.ends.len()).map(|k| (k, differing(k))).filter(|(_, area)| !area.is_empty()).collect()
     }
 
     /// Which areas aren't the same as before.
@@ -30,35 +59,43 @@ impl Shown {
     }
 }
 
+fn tile_bounds(column: usize, row: usize, (width, height): (usize, usize)) -> Bounds {
+    Bounds {
+        left: (column * TILE) as i32,
+        top: (row * TILE) as i32,
+        right: ((column + 1) * TILE).min(width) as i32,
+        bottom: ((row + 1) * TILE).min(height) as i32,
+    }
+}
+
 /// Paints layers, the first undermost, on pixels that show `before`. Returns what they show now and the areas that
 /// changed.
 pub fn paint(layers: &[&Layer], pixels: &mut [u32], size: (usize, usize), before: &Shown) -> (Shown, Vec<Bounds>) {
-    let (width, height) = size;
-    let (columns, rows) = (width.div_ceil(TILE), height.div_ceil(TILE));
+    let width = size.0;
+    let (columns, rows) = (width.div_ceil(TILE), size.1.div_ceil(TILE));
     let parts: Vec<&Part> = layers.iter().flat_map(|l| &l.parts).collect();
-    let own = |k: usize| parts.iter().map(move |p| p.tiles.hash(k % columns, k / columns));
-    let hash = |k: usize| own(k).filter(|own| *own != 0).fold(0, mix);
-    let now = Shown { size, tiles: (0..columns * rows).map(hash).collect() };
+    let now = Shown::of(&parts, size);
     let changed = now.others(before);
     if changed.is_empty() {
         return (now, Vec::new());
     }
     let bands = pixels.chunks_mut(width * TILE).enumerate();
-    let mut work: Vec<(usize, &mut [u32], &[usize])> = Vec::new();
+    let mut work: Vec<(usize, &mut [u32], &[(usize, Bounds)])> = Vec::new();
     let mut rest = &changed[..];
     for (row, band) in bands.take(rows) {
-        let count = rest.iter().take_while(|k| **k / columns == row).count();
+        let count = rest.iter().take_while(|(k, _)| k / columns == row).count();
         let (own, more) = rest.split_at(count);
         rest = more;
         if !own.is_empty() {
             work.push((row, band, own));
         }
     }
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get() / 2).clamp(1, 8).min(work.len());
-    let paint = |(row, band, tiles): (usize, &mut [u32], &[usize])| {
-        tiles.iter().for_each(|k| paint_tile(&parts, (k % columns, row), band, size));
+    let threads = most_threads().min(work.len());
+    let paint = |(row, band, tiles): (usize, &mut [u32], &[(usize, Bounds)])| {
+        tiles.iter().for_each(|(k, area)| paint_tile(&parts, (k % columns, row), *area, band, width));
     };
-    if changed.len() <= FEW || threads == 1 {
+    let area = |b: &Bounds| (b.right - b.left) as usize * (b.bottom - b.top) as usize;
+    if changed.iter().map(|(_, b)| area(b)).sum::<usize>() <= FEW || threads == 1 {
         work.into_iter().for_each(paint);
     } else {
         let work = Mutex::new(work);
@@ -76,15 +113,10 @@ pub fn paint(layers: &[&Layer], pixels: &mut [u32], size: (usize, usize), before
     (now, damage(&changed, columns, size))
 }
 
-fn paint_tile(parts: &[&Part], (column, row): (usize, usize), band: &mut [u32], (width, height): (usize, usize)) {
-    let (left, top) = ((column * TILE) as i32, (row * TILE) as i32);
-    let bounds = Bounds {
-        left,
-        top,
-        right: (left + TILE as i32).min(width as i32),
-        bottom: (top + TILE as i32).min(height as i32),
-    };
-    // All under something that hides the whole tile needn't be painted.
+/// Paints what lies within `bounds` in one tile.
+fn paint_tile(parts: &[&Part], (column, row): (usize, usize), bounds: Bounds, band: &mut [u32], width: usize) {
+    let top = (row * TILE) as i32;
+    // All under something that hides all of it needn't be painted.
     let hides = |q: &Quad| {
         let is_solid = matches!(q.ink, Ink::Flat(color) if color.alpha() == 255) && q.cover == Cover::Even(255);
         is_solid && q.area.within(bounds) == bounds
@@ -102,17 +134,17 @@ fn paint_tile(parts: &[&Part], (column, row): (usize, usize), band: &mut [u32], 
 }
 
 /// Changed tiles as areas, joining those beside one another.
-fn damage(changed: &[usize], columns: usize, (width, height): (usize, usize)) -> Vec<Bounds> {
+fn damage(changed: &[(usize, Bounds)], columns: usize, (width, height): (usize, usize)) -> Vec<Bounds> {
     let area = |row: usize, across: Range<usize>| Bounds {
         left: (across.start * TILE) as i32,
         top: (row * TILE) as i32,
         right: (across.end * TILE).min(width) as i32,
         bottom: ((row + 1) * TILE).min(height) as i32,
     };
-    let runs = changed.chunk_by(|a, b| a + 1 == *b && a / columns == b / columns);
+    let runs = changed.chunk_by(|(a, _), (b, _)| a + 1 == *b && a / columns == b / columns);
     let mut out: Vec<Bounds> = Vec::new();
     for run in runs {
-        let (row, start) = (run[0] / columns, run[0] % columns);
+        let (row, start) = (run[0].0 / columns, run[0].0 % columns);
         let own = area(row, start..start + run.len());
         let above = |b: &&mut Bounds| b.bottom == own.top && (b.left, b.right) == (own.left, own.right);
         match out.iter_mut().rev().find(above) {

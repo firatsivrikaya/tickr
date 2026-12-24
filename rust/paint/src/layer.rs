@@ -6,6 +6,7 @@ use cosmic_text::Command;
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
+use std::sync::OnceLock;
 use tickr_base::color::Color;
 use tickr_marks::{Align, Canvas, Letters, Line, Mark, Paint, Shape, Verb};
 
@@ -86,7 +87,8 @@ pub(crate) struct Tiles {
     /// For each tile, where its quads are in `order`.
     starts: Vec<u32>,
     order: Vec<u32>,
-    hashes: Vec<u64>,
+    /// What each tile shows, and the least area that holds all of it, which may go beyond the tile.
+    held: Vec<(u64, Bounds)>,
 }
 
 impl Tiles {
@@ -117,13 +119,13 @@ impl Tiles {
         }
         self.order.clear();
         self.order.resize(sum as usize, 0);
-        self.hashes.clear();
-        self.hashes.resize(count, 0);
+        self.held.clear();
+        self.held.resize(count, (0, Bounds::default()));
         // Each start moves to the next as its tile fills, so they are all one tile on in the end.
         each(&mut |tile, k| {
-            let mut mix = Mix(self.hashes[tile]);
-            mix.add(quads[k].hash);
-            self.hashes[tile] = mix.0;
+            let (hash, area) = &mut self.held[tile];
+            *hash = mix(*hash, quads[k].hash);
+            *area = area.with(quads[k].area);
             self.order[self.starts[tile] as usize] = k as u32;
             self.starts[tile] += 1;
         });
@@ -143,13 +145,14 @@ impl Tiles {
         self.index(column, row).map_or(&[], |k| &self.order[self.starts[k] as usize..self.starts[k + 1] as usize])
     }
 
-    pub fn hash(&self, column: usize, row: usize) -> u64 {
-        self.index(column, row).map_or(0, |k| self.hashes[k])
+    /// A hash of what is in a tile and the area that holds it. None where there is nothing.
+    pub fn held(&self, column: usize, row: usize) -> Option<(u64, Bounds)> {
+        self.index(column, row).map(|k| self.held[k]).filter(|(_, area)| !area.is_empty())
     }
 }
 
-/// Mixes one tile's content into what is under it.
-pub(crate) fn mix(under: u64, over: u64) -> u64 {
+/// Mixes what lies over something into its hash.
+fn mix(under: u64, over: u64) -> u64 {
     let mut mix = Mix(under);
     mix.add(over);
     mix.0
@@ -157,7 +160,12 @@ pub(crate) fn mix(under: u64, over: u64) -> u64 {
 
 /// How many corners of paths, and letters, are worth a thread of their own.
 const ENOUGH: usize = 1500;
-const MOST_THREADS: usize = 8;
+
+/// How many threads painting may take. Asking the system reads files each time, which takes longer than a small picture.
+pub(crate) fn most_threads() -> usize {
+    static COUNT: OnceLock<usize> = OnceLock::new();
+    *COUNT.get_or_init(|| std::thread::available_parallelism().map_or(1, |n| n.get() / 2).clamp(1, 8))
+}
 
 fn hash_of(value: impl Hash) -> u64 {
     let mut hasher = DefaultHasher::new();
@@ -211,8 +219,8 @@ impl Layer {
             _ => 1,
         };
         let whole: usize = canvas.marks.iter().map(size).sum();
-        let threads = std::thread::available_parallelism().map_or(1, |n| n.get() / 2).min(MOST_THREADS);
-        let count = (whole / ENOUGH).clamp(1, threads.max(1));
+        let threads = most_threads();
+        let count = (whole / ENOUGH).clamp(1, threads);
         self.parts.resize_with(count, Part::default);
         // Cut where each part has as much to do as another.
         let (mut cuts, mut sum) = (vec![0], 0);

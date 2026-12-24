@@ -191,3 +191,52 @@ fn pictures_are_stretched_and_letters_measured() {
     assert_eq!(digits("111.1"), digits("888.8"));
     assert!(digits("漢") > 6.0, "a letter Inter doesn't have is found elsewhere");
 }
+
+#[test]
+fn painting_over_an_older_picture_gives_what_painting_it_all_does() {
+    let fonts = Arc::new(Fonts::new());
+    let mut seed = 5_u64;
+    let mut below = |n: u64| {
+        seed = seed * 48_271 % 2_147_483_647;
+        seed % n
+    };
+    let mut layers: [Layer; 3] = Default::default();
+    // Three pictures that take turns, each with what it last showed, as a window's do.
+    let mut buffers = vec![(vec![0; SIZE * SIZE], Shown::default()); 3];
+    for turn in 0..400 {
+        for (k, layer) in layers.iter_mut().enumerate() {
+            if turn > 0 && below(3) == 0 {
+                continue;
+            }
+            let mut c = Canvas::new(fonts.clone());
+            if k == 0 {
+                c.fill_with(Color::rgb(0x102030));
+                c.rect(0.0, 0.0, 200.0, 200.0);
+            }
+            for _ in 0..below(4) {
+                let (x, y) = (below(400) as f64 / 2.0, below(400) as f64 / 2.0);
+                let color = Color((below(1 << 24) as u32) << 8 | [255, 90][below(2) as usize]);
+                c.fill_with(color);
+                (c.pen.stroke, c.pen.width) = (color, 1.0);
+                match below(5) {
+                    0 => c.line(x, 0.0, x, 200.0),
+                    1 => c.rect(x, y, 70.0, 9.5),
+                    2 => c.write("132.14", x, y),
+                    3 => c.shadow(x, y, 40.0, 20.0, 12.0, color),
+                    _ => {
+                        c.begin();
+                        c.circle(x, y, 30.0);
+                        c.fill();
+                    }
+                }
+            }
+            layer.set(&c, Spot { bounds: ALL, x: 0.0, y: 0.0, scale: 1.0 }, &fonts, &Pictures::new());
+        }
+        let layers = [&layers[0], &layers[1], &layers[2]];
+        let (pixels, shown) = &mut buffers[turn % 3];
+        *shown = paint(&layers, pixels, (SIZE, SIZE), shown).0;
+        let mut whole = vec![0; SIZE * SIZE];
+        paint(&layers, &mut whole, (SIZE, SIZE), &Shown::default());
+        assert!(*pixels == whole, "picture {turn}");
+    }
+}
