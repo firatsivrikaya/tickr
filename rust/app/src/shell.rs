@@ -158,6 +158,13 @@ impl Shell {
         let root = views::window(&self.app, &area_of);
         self.canvas.clear(h);
         self.frame = Some(self.ui.frame(root, (w, h), &mut self.canvas, Instant::now()));
+        if let Some(frame) = &self.frame {
+            let names = self.app.wanted_spots();
+            let spots = names.into_iter().filter_map(|name| Some((name.clone(), frame.area(&name)?))).collect();
+            // What was built for where things were has to be built again for where they are.
+            self.is_stale = self.app.spots != spots;
+            self.app.spots = spots;
+        }
         if std::mem::take(&mut self.wants_end) {
             self.ui.caret_to_end();
         }
@@ -288,6 +295,7 @@ impl Shell {
         let Some((id, cx, cy)) = on_chart else { return };
         self.app.activate(id);
         self.app.finish_note();
+        self.app.panels.has_watch_keys = false;
         let with_shift = self.mods.shift;
         let Some(pane) = self.app.pane_mut(id) else { return };
         match button {
@@ -377,6 +385,7 @@ impl Shell {
 
     pub fn set_mods(&mut self, mods: Mods) {
         self.mods = mods;
+        self.app.mods = mods;
     }
 
     pub fn key(&mut self, key: &Key) {

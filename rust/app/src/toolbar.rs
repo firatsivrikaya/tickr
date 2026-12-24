@@ -29,7 +29,7 @@ use tickr_ui::{Icon, Place, Side, column, row, scroll, scroll_across, text};
 pub const RAIL: f64 = 52.0;
 pub const TOOLBAR: f64 = 44.0;
 /// Narrower than this, buttons go without their words.
-const NARROW: f64 = 1280.0;
+const NARROW: f64 = 1400.0;
 
 const INTERVALS: [(&str, &[&str]); 5] = [
     ("Trades", &["10T", "100T", "1000T"]),

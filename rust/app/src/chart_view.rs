@@ -12,9 +12,9 @@ use tickr_base::color::Color;
 use tickr_base::date::Time;
 use tickr_base::json::Json;
 use tickr_base::number::fixed;
-use tickr_chart::chart::Region;
 use tickr_chart::drawing::{Drawing, Kind};
 use tickr_chart::format::{Clock, format_moment};
+use tickr_chart::scales::Mode;
 use tickr_chart::tell::{LegendRow, RowOf, Word};
 use tickr_market::symbol::ticker_of;
 use tickr_marks::Canvas;
@@ -55,7 +55,7 @@ pub fn legend_marks(pane: &Pane, fonts: &Arc<Fonts>, p: &Palette) -> Canvas {
     let mut ui: tickr_ui::Ui<Act> = tickr_ui::Ui::new(fonts.clone(), *p);
     let (w, h, _) = pane.chart.size();
     c.clear(h);
-    ui.frame(legend(p, pane, None, None), (w, h), &mut c, std::time::Instant::now());
+    ui.frame(legend(p, pane, None), (w, h), &mut c, std::time::Instant::now());
     c
 }
 
@@ -122,7 +122,7 @@ fn legend_row(p: &Palette, id: u64, own: LegendRow, is_hovered: bool) -> View {
         .double(act(move |app| app.open_legend(id, &double)))
 }
 
-fn legend(p: &Palette, pane: &Pane, hovered: Option<&str>, _app: Option<&App>) -> View {
+fn legend(p: &Palette, pane: &Pane, hovered: Option<&str>) -> View {
     let id = pane.id;
     let told = pane.chart.legend();
     let mut header = words(told.header);
@@ -351,6 +351,43 @@ impl App {
         Some(own.lets_through().place(Place::Near(spot, tickr_ui::Side::Right)))
     }
 
+    /// How the price scale is, in the corner where the scales meet.
+    fn scale_view(&self, pane: &Pane) -> View {
+        let p = &self.palette;
+        let id = pane.id;
+        let paper = pane.chart.paper();
+        let one = |name: &'static str, hint: &'static str, is_on: bool, job: fn(&mut App, u64)| {
+            let own = row().height(24.0).least_width(24.0).pad_xy(4.0, 0.0).centered().round(4.0).size(11.0);
+            let own = own.color(if is_on { p.text } else { p.muted }).hover_color(p.text).hover_back(p.hover);
+            own.child(text(name)).hint(hint).press(act(move |app| job(app, id))).unfocusable()
+        };
+        let mode = pane.chart.mode();
+        let extended = pane.has_extended_hours().then(|| {
+            const HINT: &str = "Extended hours: show pre-market and after-hours trading";
+            one("ext", HINT, pane.settings.extended_hours, |app, id| {
+                let is_on = app.pane(id).is_some_and(|p| p.settings.extended_hours);
+                app.set_extended_hours(id, !is_on);
+            })
+        });
+        let own = row().centered().gap(2.0).least_width(paper.axis_w).height(paper.height - paper.plot_h).back(p.back);
+        own.maybe(extended)
+            .child(one("auto", "Auto-fit the price scale", pane.chart.is_auto(), |app, id| {
+                if let Some(pane) = app.pane_mut(id) {
+                    pane.chart.auto_scale(None);
+                }
+            }))
+            .child(one("log", "Logarithmic scale", mode == Mode::Log, |app, id| app.toggle_mode(id, Mode::Log)))
+            .child(one("%", "Percent scale", mode == Mode::Percent, |app, id| app.toggle_mode(id, Mode::Percent)))
+            .place(Place::Inset([None, None, Some(0.0), Some(0.0)]))
+    }
+
+    pub fn toggle_mode(&mut self, id: u64, mode: Mode) {
+        if let Some(pane) = self.pane_mut(id) {
+            let next = if pane.chart.mode() == mode { Mode::Linear } else { mode };
+            pane.chart.set_mode(next);
+        }
+    }
+
     /// A chart and all that lies over it.
     pub fn chart_view(&self, pane: &Pane, area: Rect) -> View {
         let p = &self.palette;
@@ -402,7 +439,8 @@ impl App {
             .hover(|_| None)
             .cursor(Cursor::Arrow)
             .child(sheet)
-            .child(legend(p, pane, hovered, Some(self)))
+            .child(legend(p, pane, hovered))
+            .child(self.scale_view(pane))
             .maybe(self.strategy_view(pane))
             .maybe(replay)
             .maybe(self.failure_view(pane))
@@ -418,11 +456,6 @@ impl App {
             pane.chart.reset_view();
         }
     }
-}
-
-/// Whether a menu was asked for on the price axis.
-pub fn is_on_axis(region: Region) -> bool {
-    matches!(region, Region::PriceAxis(_))
 }
 
 /// A list under a heading that scrolls when it is long.

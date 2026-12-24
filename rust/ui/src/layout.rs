@@ -172,6 +172,13 @@ impl<M> Node<M> {
         (w, h)
     }
 
+    /// No wider than what is in it, whatever of that would fill all the room there is.
+    fn fitted(&self, fonts: &Fonts, above: Font, room: f64) -> (f64, f64) {
+        let natural = self.measure(fonts, above, f64::INFINITY).0.min(room);
+        self.measured.set(None);
+        (natural, self.measure(fonts, above, natural).1)
+    }
+
     fn content(&self, fonts: &Fonts, font: Font, inner: f64) -> (f64, f64) {
         let s = &self.style;
         match &self.kind {
@@ -189,8 +196,9 @@ impl<M> Node<M> {
                 (h * icon.aspect(), h)
             }
             Kind::Field(f) => f.size(fonts, font, inner),
-            Kind::Choice { options, .. } => {
-                let widest = options.iter().map(|o| fonts.width(&o.0, font)).fold(0.0, f64::max);
+            Kind::Choice { options, chosen } => {
+                let shown = chosen.and_then(|k| options.get(k)).map_or("", |o| o.0.as_str());
+                let widest = fonts.width(shown, font);
                 ((widest + 34.0).min(inner), FIELD_HEIGHT)
             }
             Kind::List { count, row, .. } => (if inner.is_finite() { inner } else { 0.0 }, *count as f64 * row),
@@ -393,25 +401,29 @@ impl<M> Node<M> {
                 Place::Inset([left, top, right, bottom]) => {
                     let between = |a: Option<f64>, b: Option<f64>, whole: f64| a.zip(b).map(|(a, b)| whole - a - b);
                     let w = between(left, right, area.w);
-                    let (natural, _) = c.measure(room.fonts, font, w.unwrap_or(area.w));
-                    let w = w.unwrap_or(natural);
+                    let w = w.unwrap_or_else(|| c.fitted(room.fonts, font, area.w).0);
                     let h = between(top, bottom, area.h).unwrap_or_else(|| c.measure(room.fonts, font, w).1);
                     let x = left.or(right.map(|r| area.w - r - w)).unwrap_or(0.0);
                     let y = top.or(bottom.map(|b| area.h - b - h)).unwrap_or(0.0);
                     Rect { x: area.x + x, y: area.y + y, w, h }
                 }
+                Place::Sticky => {
+                    let h = c.measure(room.fonts, font, area.w).1;
+                    let y = clip.y.max(area.y).min((area.bottom() - h).max(area.y));
+                    Rect { x: area.x, y, w: area.w, h }
+                }
                 Place::Middle(down) => {
-                    let (w, h) = c.measure(room.fonts, font, area.w - 32.0);
+                    let (w, h) = c.fitted(room.fonts, font, area.w - 32.0);
                     let h = h.min(area.h - 32.0);
                     let y = down.map_or((area.h - h) / 2.0, |down| down.min(area.h - h - 16.0).max(16.0));
                     Rect { x: area.x + ((area.w - w) / 2.0).round(), y: area.y + y.round(), w, h }
                 }
                 Place::Near(by, side) => {
-                    let (w, h) = c.measure(room.fonts, font, window.w - 2.0 * EDGE);
+                    let (w, h) = c.fitted(room.fonts, font, window.w - 2.0 * EDGE);
                     beside(by, side, (w, h.min(window.h - 2.0 * EDGE)), window)
                 }
                 Place::At(x, y) => {
-                    let (w, h) = c.measure(room.fonts, font, window.w - 2.0 * EDGE);
+                    let (w, h) = c.fitted(room.fonts, font, window.w - 2.0 * EDGE);
                     let h = h.min(window.h - 2.0 * EDGE);
                     let x = if x + w > window.right() - EDGE { (x - w).max(EDGE) } else { x };
                     let y = y.min(window.bottom() - EDGE - h).max(EDGE);

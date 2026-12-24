@@ -13,8 +13,10 @@ use crate::settings::{PaneSettings, SavedLayout, Settings, Template, load_layout
 use crate::store::{self, Store};
 use crate::sync::{SettingsSync, Synced};
 use crate::trades::TradeBook;
+use crate::watch::Watch;
 use crate::widgets::View;
 use std::any::Any;
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
@@ -106,12 +108,17 @@ pub struct App {
     pub panels: Panels,
     pub sync: Arc<SettingsSync>,
     pub unsaved: usize,
+    pub watch: Watch,
     pub menu: Option<Menu>,
     pub toasts: Vec<Toast>,
     pub wants: Vec<Want>,
     /// How large the window is, and where charts are in it.
     pub size: (f64, f64),
     pub charts_area: Rect,
+    /// What is held down besides the pointer.
+    pub mods: Mods,
+    /// Where the nodes are that something has to know the place of, by their names.
+    pub spots: HashMap<String, Rect>,
     /// The indicator the pointer is on in a chart's legend.
     pub legend_at: Option<(u64, String)>,
     pub writing: Option<crate::chart_view::Writing>,
@@ -169,6 +176,7 @@ impl App {
             alerting: Alerting::load(&store),
             books: Books::new(trades, &store),
             panels: Panels::load(&store),
+            watch: Watch::load(&store),
             layouts: load_layouts(&store),
             templates: load_templates(&store),
             store,
@@ -186,6 +194,8 @@ impl App {
             wants: Vec::new(),
             size: (1280.0, 800.0),
             charts_area: Rect::default(),
+            mods: Mods::default(),
+            spots: HashMap::new(),
             legend_at: None,
             writing: None,
             dropping: None,
@@ -229,6 +239,10 @@ impl App {
     pub fn after(&mut self, name: &'static str, wait: Duration, job: impl FnOnce(&mut App) + 'static) {
         self.timers.retain(|t| t.name != name);
         self.timers.push(Timer { at: Instant::now() + wait, name, job: Box::new(job) });
+    }
+
+    pub fn has_timer(&self, name: &str) -> bool {
+        self.timers.iter().any(|t| t.name == name)
     }
 
     pub fn cancel_timer(&mut self, name: &'static str) {
@@ -349,6 +363,7 @@ impl App {
         self.settings = next;
         self.layouts = load_layouts(&self.store);
         self.templates = load_templates(&self.store);
+        self.watch = std::mem::take(&mut self.watch).with_flags(&self.store);
         self.palette = Palette::new(self.settings.is_dark);
         self.markets.crypto.set_mode(self.settings.crypto_source);
         if !is_same_desk {

@@ -53,6 +53,8 @@ pub struct Panels {
     pub warm_turn: u64,
     /// What was last fetched because the pointer was on it.
     pub fetched: Option<(String, Option<Interval>)>,
+    /// Whether the arrow keys go through the watchlist, as after something was chosen there.
+    pub has_watch_keys: bool,
     /// What the window is called.
     pub title: String,
     /// How wide the panel was when its edge was taken.
@@ -89,6 +91,7 @@ impl App {
     pub fn follow_quotes(&mut self) {
         let mut wanted: BTreeSet<String> =
             self.settings.watchlists.iter().flat_map(|l| l.symbols.iter().cloned()).collect();
+        wanted.extend(self.watch.flags.keys().cloned());
         wanted.extend(self.panes.iter().map(|p| p.settings.symbol.clone()));
         wanted.extend(self.books.ledger.holdings.iter().map(|h| h.symbol.clone()));
         wanted.extend(self.books.paper.iter().flat_map(|a| &a.positions).map(|p| p.symbol.clone()));
@@ -98,9 +101,15 @@ impl App {
         let symbols: Vec<String> = wanted.iter().cloned().collect();
         self.panels.followed = wanted;
         let heard = self.mail.gather(|app, all: Vec<Ticker>| {
+            let mut moved = Vec::new();
             for ticker in all {
-                app.panels.quotes.insert(ticker.symbol.clone(), ticker);
+                let (symbol, price) = (ticker.symbol.clone(), ticker.price);
+                let before = app.panels.quotes.insert(symbol.clone(), ticker);
+                if let Some(before) = before.filter(|b| b.price != price) {
+                    moved.push((symbol, price > before.price));
+                }
             }
+            app.watch_quotes(moved);
             app.quotes_changed();
         });
         let next = self.markets.tickers(&symbols, Arc::new(heard));
@@ -206,6 +215,7 @@ impl App {
                 let views = tabs(p, &names, chosen, move |app, k| app.open_trade_tab(all[k]));
                 column().child(row().pads(4.0, 8.0, 4.0, 4.0).child(views))
             }
+            Tab::Watch => self.watch_view(),
             _ => column(),
         }
     }

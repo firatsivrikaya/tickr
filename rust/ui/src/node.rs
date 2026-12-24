@@ -47,6 +47,8 @@ pub enum Place {
     Near(Rect, Side),
     /// With its corner here, if there is room.
     At(f64, f64),
+    /// Along the top of its parent, or of what is in sight of that when it scrolls.
+    Sticky,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

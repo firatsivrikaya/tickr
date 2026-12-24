@@ -1,5 +1,4 @@
 use crate::app::App;
-use crate::menu::Item;
 use crate::studies::AlertSource;
 
 impl App {
@@ -24,9 +23,7 @@ impl App {
     pub fn report_changed(&mut self, _id: u64) {}
     pub fn back_up(&mut self) {}
     pub fn ask_backup(&mut self) {}
-    pub fn watch_items(&self, _symbol: &str) -> Vec<Item> {
-        Vec::new()
-    }
+    pub fn edit_list_alert(&mut self, _list: &str, _id: Option<&str>) {}
     pub fn drawings_selected(&mut self, _ids: Vec<String>) {}
     pub fn rebuild_scripts(&mut self) {}
     pub fn portfolio_changed(&mut self) {}

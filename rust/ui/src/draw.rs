@@ -83,7 +83,7 @@ impl<M: Clone + 'static> Ui<M> {
         let own = Above {
             font: node.font(above.font),
             color: hover(s.color, s.hover_color).unwrap_or(above.color),
-            hovered: above.hovered || is_hovered,
+            hovered: if node.on.is_some() { is_hovered } else { above.hovered },
         };
         if s.is_dimmed_until_hover && !above.hovered && !is_hovered {
             return;

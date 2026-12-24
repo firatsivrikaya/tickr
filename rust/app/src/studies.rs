@@ -609,13 +609,7 @@ impl App {
         }
         if is_axis && is_main {
             let mode = pane.chart.mode();
-            let toggle = move |own: Mode| {
-                move |app: &mut App| {
-                    if let Some(pane) = app.pane_mut(id) {
-                        pane.chart.set_mode(if mode == own { Mode::Linear } else { own });
-                    }
-                }
-            };
+            let toggle = move |own: Mode| move |app: &mut App| app.toggle_mode(id, own);
             let fit = move |app: &mut App| {
                 if let Some(pane) = app.pane_mut(id) {
                     pane.chart.auto_scale(None);
