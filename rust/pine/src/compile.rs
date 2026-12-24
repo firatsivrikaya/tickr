@@ -730,7 +730,7 @@ impl Compiler<'_> {
             | Code::ForBegin { end: to, .. }
             | Code::ForTest { end: to, .. }
             | Code::EachBegin { end: to, .. }
-            | Code::EachNext { end: to, .. } => *to = here,
+            | Code::EachNext { end: to, .. } => *to = here as u32,
             _ => {}
         }
     }
@@ -773,6 +773,9 @@ impl Compiler<'_> {
 
     /// Puts a value somewhere, straight from the instruction that makes it when nothing else can lead there.
     fn store(&mut self, to: Reg, a: Reg) {
+        if to == a {
+            return;
+        }
         let named = self.handle_of.contains_key(&a) || self.input_of.contains_key(&a);
         let layout = self.layout();
         let last = layout.done.code.len();
@@ -902,7 +905,7 @@ impl Compiler<'_> {
                     into.push(slot);
                 }
                 let into = self.list(into);
-                self.emit(Code::Untuple { a, into }, pos);
+                self.emit(Code::Untuple { a, into: into as u32 }, pos);
                 Ok(Some(self.na()))
             }
             StmtKind::Assign { name, op, value } => self.assign(name, *op, value, pos, scope).map(Some),
@@ -939,7 +942,7 @@ impl Compiler<'_> {
                 let a = self.steady(a, [value].into_iter());
                 let value = self.expr(value, scope)?;
                 let name = self.name_place(field);
-                self.emit(Code::SetField { a, name, op: *op, value }, pos);
+                self.emit(Code::SetField { a, name: name as u32, op: *op, value }, pos);
                 Ok(Some(self.na()))
             }
             StmtKind::Import { .. } => refuse("Libraries can only be imported at the top of a script", pos),
@@ -975,7 +978,7 @@ impl Compiler<'_> {
         self.declaring = Some((value.pos, name.to_string()));
         let slot = self.slot(is_var);
         let begun = is_var.then(|| self.put(Code::WhenBegun { slot, to: 0 }));
-        let a = match self.expr(value, scope) {
+        let a = match self.expr_into(value, scope, slot) {
             Ok(a) => a,
             Err(problem) => {
                 // Later lines that use it shouldn't be refused as well.
@@ -1020,7 +1023,8 @@ impl Compiler<'_> {
         };
         let before = op.map(|_| self.read_slot(slot, layout));
         let before = before.map(|a| self.steady(a, [value].into_iter()));
-        let mut a = self.expr(value, scope)?;
+        let is_own = op.is_none() && layout == self.current;
+        let mut a = if is_own { self.expr_into(value, scope, slot)? } else { self.expr(value, scope)? };
         if let (Some(op), Some(before)) = (op, before) {
             a = self.combine(op, before, a);
         }
@@ -1179,7 +1183,7 @@ impl Compiler<'_> {
                 to
             }
             ExprKind::Binary(op, a, b) => return self.binary(*op, a, b, scope),
-            ExprKind::Ternary(parts) => return self.ternary(parts, scope),
+            ExprKind::Ternary(parts) => return self.ternary(parts, scope, None),
             ExprKind::Tuple(items) => {
                 let mut regs = Vec::new();
                 for (k, item) in items.iter().enumerate() {
@@ -1188,7 +1192,7 @@ impl Compiler<'_> {
                 }
                 let items = self.list(regs);
                 let to = self.passing();
-                self.put(Code::Tuple { to, items });
+                self.put(Code::Tuple { to, items: items as u32 });
                 to
             }
             ExprKind::If(condition, then, otherwise) => {
@@ -1218,7 +1222,7 @@ impl Compiler<'_> {
                 let ends = self.unless_holds(condition, inner)?;
                 self.turn(body, out, inner)?;
                 self.emit(Code::Toil, e.pos);
-                self.put(Code::Jump(start));
+                self.put(Code::Jump(start as u32));
                 ends.into_iter().for_each(|jump| self.land(jump));
                 self.end_loop();
                 out.unwrap_or_else(|| self.na())
@@ -1314,7 +1318,16 @@ impl Compiler<'_> {
         jumps.into_iter().for_each(|jump| self.land(jump));
     }
 
-    fn ternary(&mut self, parts: &[Expr; 3], scope: usize) -> Read<Reg> {
+    /// Finds a value that is to go to `to`. One that comes from branches is put there by each of them, which spares it the
+    /// way through a place of its own at every branch it is in. Nothing is read after a branch has put its value.
+    fn expr_into(&mut self, e: &Expr, scope: usize, to: Reg) -> Read<Reg> {
+        match &e.kind {
+            ExprKind::Ternary(parts) => self.ternary(parts, scope, Some(to)),
+            _ => self.expr(e, scope),
+        }
+    }
+
+    fn ternary(&mut self, parts: &[Expr; 3], scope: usize, to: Option<Reg>) -> Read<Reg> {
         let mark = self.mark();
         let a = self.expr(&parts[0], scope)?;
         let known = self.known(a).map(Value::is_true);
@@ -1334,12 +1347,12 @@ impl Compiler<'_> {
             return Ok(if chosen { then } else { otherwise });
         }
         let skips = self.unless_holds(&parts[0], scope)?;
-        let out = self.passing();
-        let v = self.expr(&parts[1], scope)?;
+        let out = to.unwrap_or_else(|| self.passing());
+        let v = self.expr_into(&parts[1], scope, out)?;
         self.store(out, v);
         let done = self.put(Code::Jump(0));
         skips.into_iter().for_each(|jump| self.land(jump));
-        let v = self.expr(&parts[2], scope)?;
+        let v = self.expr_into(&parts[2], scope, out)?;
         self.store(out, v);
         self.land(done);
         Ok(out)
@@ -1384,11 +1397,11 @@ impl Compiler<'_> {
         let at = self.places(3);
         let out = self.begin_loop(wanted);
         let bounds = self.list(bounds);
-        let nothing = self.emit(Code::ForBegin { at, bounds, end: 0 }, pos);
+        let nothing = self.emit(Code::ForBegin { at, bounds: bounds as u32, end: 0 }, pos);
         let start = self.here();
         let done = self.put(Code::ForTest { at, slot, end: 0 });
         self.turn(&l.body, out, inner)?;
-        self.emit(Code::ForNext { at, back: start }, pos);
+        self.emit(Code::ForNext { at, back: start as u32 }, pos);
         self.land(nothing);
         self.land(done);
         self.end_loop();
@@ -1411,7 +1424,7 @@ impl Compiler<'_> {
         let start = self.here();
         let done = self.emit(Code::EachNext { at, index, item, end: 0 }, pos);
         self.turn(&l.body, out, inner)?;
-        self.put(Code::Jump(start));
+        self.put(Code::Jump(start as u32));
         self.land(nothing);
         self.land(done);
         self.end_loop();
@@ -1504,13 +1517,13 @@ impl Compiler<'_> {
         });
         let site = if matches!(named, Named::Kept(_)) { self.site() } else { 0 };
         let to = self.passing();
-        self.put(Code::Named { to, named: place, site });
+        self.put(Code::Named { to, named: place as u32, site: site as u32 });
         Some(to)
     }
 
     fn field(&mut self, a: Reg, name: &str) -> Reg {
         let (to, name) = (self.passing(), self.name_place(name));
-        self.put(Code::Field { to, a, name });
+        self.put(Code::Field { to, a, name: name as u32 });
         to
     }
 
@@ -1549,7 +1562,7 @@ impl Compiler<'_> {
                 _ => usize::MAX,
             };
             let to = self.passing();
-            self.put(Code::Drawings { to, list });
+            self.put(Code::Drawings { to, list: list as u32 });
             return Ok(to);
         }
         if is_drawing || space == "input" || STYLE_SPACES.contains(&space.as_str()) {
@@ -1696,7 +1709,7 @@ impl Compiler<'_> {
         }
         let fields = self.list(regs.into_iter().flatten().collect());
         let to = self.passing();
-        self.emit(Code::New { to, kind, fields }, pos);
+        self.emit(Code::New { to, kind: kind as u32, fields: fields as u32 }, pos);
         Ok(to)
     }
 
@@ -1747,7 +1760,7 @@ impl Compiler<'_> {
             let skip = (!only).then(|| {
                 self.out.kinds.push(wanted.clone());
                 let kind = self.out.kinds.len() - 1;
-                self.put(Code::UnlessKind { a: receiver, kind, to: 0 })
+                self.put(Code::UnlessKind { a: receiver, kind: kind as u32, to: 0 })
             });
             let body = self.here();
             let v = match user {
@@ -1778,7 +1791,7 @@ impl Compiler<'_> {
         }
         match first {
             Some(body) if !only => {
-                self.put(Code::Jump(body));
+                self.put(Code::Jump(body as u32));
             }
             Some(_) => {}
             None => {
@@ -1849,7 +1862,7 @@ impl Compiler<'_> {
             });
         }
         let (args, site, to) = (self.list(args), self.site(), self.passing());
-        self.emit(Code::Call { to, function: f.layout, args, site }, pos);
+        self.emit(Code::Call { to, function: f.layout as u32, args: args as u32, site: site as u32 }, pos);
         Ok(to)
     }
 
@@ -1894,7 +1907,7 @@ impl Compiler<'_> {
         });
         let site = if matches!(b.does, Does::Kept(_)) { self.site() } else { 0 };
         let (args, to) = (self.list(regs), self.passing());
-        self.emit(Code::Builtin { to, builtin, args, site }, pos);
+        self.emit(Code::Builtin { to, builtin: builtin as u32, args: args as u32, site: site as u32 }, pos);
         Ok(to)
     }
 
@@ -2005,7 +2018,7 @@ impl Compiler<'_> {
                 self.nothing()
             }
             "iff" => match call.args.as_slice() {
-                [a, b, c] => self.ternary(&[a.clone(), b.clone(), c.clone()], scope).map(Some),
+                [a, b, c] => self.ternary(&[a.clone(), b.clone(), c.clone()], scope, None).map(Some),
                 _ => refuse("iff() takes 3 arguments", pos),
             },
             "input" => self.input(name, call, pos, scope).map(Some),
@@ -2147,13 +2160,13 @@ impl Compiler<'_> {
                 None => line.hidden = true,
             }
             self.out.series.push(line);
-            self.put(Code::Show { series: index, a });
+            self.put(Code::Show { series: index as u32, a });
         } else {
             line.color = tint(self.color_hint(args.exprs[2].as_ref(), scope).unwrap_or(DEFAULT_COLOR));
             self.out.series.push(line);
             self.out.dynamic_colors = true;
             let (color, transparency) = (regs[2].unwrap_or(a), self.transparency(transp));
-            self.put(Code::ShowColored { series: index, a, color, transparency });
+            self.put(Code::ShowColored { series: index as u32, a, color, transparency });
         }
         let source = args.exprs[0].as_ref().and_then(|e| match &e.kind {
             ExprKind::Name(name) => Some(name.clone()),
@@ -2224,7 +2237,7 @@ impl Compiler<'_> {
         let transparency = self.transparency(transp.filter(|_| regs[4].is_some()));
         let look = self.list(vec![color, text, offset, transparency]);
         self.out.marks.push(mark_shape);
-        self.put(Code::Mark { shape: self.out.marks.len() - 1, a: series, look });
+        self.put(Code::Mark { shape: (self.out.marks.len() - 1) as u32, a: series, look: look as u32 });
         self.land(skip);
         Ok(self.na())
     }
@@ -2248,7 +2261,7 @@ impl Compiler<'_> {
         let transp = self.known_number(&regs, 13);
         let transparency = self.transparency(transp);
         let look = self.list(vec![up, down, offset, transparency]);
-        self.put(Code::Arrow { a, look });
+        self.put(Code::Arrow { a, look: look as u32 });
         Ok(self.na())
     }
 
@@ -2270,7 +2283,7 @@ impl Compiler<'_> {
         let color = self.known_arg(&regs, 2).and_then(Value::as_color).unwrap_or(GRAY);
         let index = self.hidden_series(&title, color);
         self.out.series[index].hidden = hidden;
-        self.put(Code::Show { series: index, a });
+        self.put(Code::Show { series: index as u32, a });
         self.handles.push((Handle::Level { price: f64::NAN, series: Some(index) }, None));
         Ok(self.shown(self.handles.len() - 1))
     }
@@ -2334,7 +2347,7 @@ impl Compiler<'_> {
     fn paint_series(&mut self, series: usize, color: Reg, transp: Option<f64>) {
         self.out.dynamic_colors = true;
         let transparency = self.transparency(transp);
-        self.put(Code::Paint { series, color, transparency });
+        self.put(Code::Paint { series: series as u32, color, transparency });
     }
 
     fn gradient(&mut self, a: usize, b: usize, regs: &[Option<Reg>]) -> Reg {
@@ -2345,7 +2358,7 @@ impl Compiler<'_> {
             self.out.dynamic_colors = true;
             self.out.fills.push(Fill { gradient: Some((top, bottom)), ..Fill::new(a, b, DEFAULT_COLOR) });
             let ends = self.list(ends);
-            self.put(Code::Gradient { series: top, ends });
+            self.put(Code::Gradient { series: top as u32, ends: ends as u32 });
         }
         self.na()
     }
@@ -2439,7 +2452,7 @@ impl Compiler<'_> {
         let request = self.out.requests.len();
         self.out.requests.push(Request { call, lookahead, gaps, own: 0, heikin_ashi: 0, tuple: 0 });
         let out = self.passing();
-        self.emit(Code::Request { to: out, request, symbol, timeframe }, pos);
+        self.emit(Code::Request { to: out, request: request as u32, symbol, timeframe }, pos);
         let made = self.put(Code::Jump(0));
         self.out.requests[request].own = self.here();
         let v = self.expr(expression, scope)?;
@@ -2454,13 +2467,13 @@ impl Compiler<'_> {
         };
         if let Some(price) = price {
             let site = self.site();
-            self.put(Code::HeikinAshi { to: out, price, site });
+            self.put(Code::HeikinAshi { to: out, price, site: site as u32 });
         } else {
             let na = self.na();
             self.put(Code::Move { to: out, a: na });
         }
         self.land(own);
-        self.put(Code::Secure { call, a: out });
+        self.put(Code::Secure { call: call as u32, a: out });
         self.land(made);
         Ok(out)
     }
@@ -2492,12 +2505,12 @@ impl Compiler<'_> {
         let request = self.out.requests.len();
         self.out.requests.push(Request { call, lookahead: false, gaps: false, own: 0, heikin_ashi: 0, tuple });
         let out = self.passing();
-        self.emit(Code::RequestAll { to: out, request, symbol: named, timeframe: frame }, pos);
+        self.emit(Code::RequestAll { to: out, request: request as u32, symbol: named, timeframe: frame }, pos);
         let made = self.put(Code::Jump(0));
         self.out.requests[request].own = self.here();
         let a = self.expr(expression, scope)?;
-        self.put(Code::Secure { call, a });
-        self.put(Code::Wrap { to: out, a, tuple });
+        self.put(Code::Secure { call: call as u32, a });
+        self.put(Code::Wrap { to: out, a, tuple: tuple as u32 });
         self.land(made);
         Ok(out)
     }
@@ -2512,7 +2525,7 @@ impl Compiler<'_> {
         let message = self.known_text(&regs, 2).unwrap_or_default();
         let series = self.hidden_series(&title, GRAY);
         self.out.alerts.push(ScriptAlert { title, message, series });
-        self.put(Code::ShowTruth { series, a });
+        self.put(Code::ShowTruth { series: series as u32, a });
         Ok(self.na())
     }
 
@@ -2599,9 +2612,9 @@ impl Compiler<'_> {
         let to = self.passing();
         if kind == InputKind::Source {
             let line = self.out.inputs.iter().filter(|i| i.kind == InputKind::Source).count() - 1;
-            self.put(Code::InputSource { to, input: k, line });
+            self.put(Code::InputSource { to, input: k as u32, line: line as u32 });
         } else {
-            self.put(Code::Input { to, input: k });
+            self.put(Code::Input { to, input: k as u32 });
             self.input_of.insert(to, fallback);
         }
         Ok(to)
@@ -2936,7 +2949,7 @@ pub fn build(script: &Script, given: Option<&Given>) -> Program {
     }
     for (series, price) in std::mem::take(&mut c.extras) {
         let a = c.constant(Value::Number(price));
-        c.put(Code::Show { series, a });
+        c.put(Code::Show { series: series as u32, a });
     }
     let a = c.na();
     c.put(Code::Return { a });

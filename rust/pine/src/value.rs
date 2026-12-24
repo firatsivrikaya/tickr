@@ -45,6 +45,29 @@ fn copied(v: &Value) -> Value {
     }
 }
 
+/// Values are written field by field: one that is made in passing and then copied whole makes the processor wait for the
+/// parts it was made of, which is most of what an instruction takes.
+impl Value {
+    #[inline(always)]
+    pub fn put(&mut self, v: f64) {
+        if let Value::Number(own) = self { *own = v } else { *self = Value::Number(v) }
+    }
+
+    #[inline(always)]
+    pub fn put_truth(&mut self, v: bool) {
+        if let Value::Bool(own) = self { *own = v } else { *self = Value::Bool(v) }
+    }
+
+    #[inline(always)]
+    pub fn set(&mut self, v: Value) {
+        match v {
+            Value::Number(v) => self.put(v),
+            Value::Bool(v) => self.put_truth(v),
+            v => *self = v,
+        }
+    }
+}
+
 impl Value {
     pub fn text(text: impl Into<Box<str>>) -> Value {
         Value::Text(Arc::new(text.into()))

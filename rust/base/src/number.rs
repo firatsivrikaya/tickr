@@ -96,6 +96,9 @@ pub fn fixed(v: f64, digits: usize) -> String {
         return number_text(v);
     }
     let v = if v == 0.0 { 0.0 } else { v };
+    if let Some(quick) = fixed_quickly(v, digits) {
+        return quick;
+    }
     // A half that is exact ends right after its 5, so a few more digits tell it from one that only looks like it.
     let longer = format!("{v:.*}", digits + 30);
     let (kept, rest) = longer.split_at(longer.len() - 30);
@@ -121,6 +124,29 @@ pub fn fixed(v: f64, digits: usize) -> String {
         }
     }
     String::from_utf8(out).unwrap_or_default()
+}
+
+/// The same for all but the largest numbers and the longest fractions, by counting in units of the last digit. What the
+/// multiplication rounds away is known exactly, so a half is told from what only looks like one.
+fn fixed_quickly(v: f64, digits: usize) -> Option<String> {
+    const POWERS: [f64; 13] = [1.0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12];
+    let power = *POWERS.get(digits)?;
+    let size = v.abs();
+    let units = size * power;
+    // Under this every quarter has a number of its own, and so has the difference to a half.
+    if units >= 1e15 || size < 1e-200 && size > 0.0 {
+        return None;
+    }
+    let lost = size.mul_add(power, -units);
+    let whole = units.floor();
+    let past_half = (units - whole - 0.5) + lost;
+    let count = whole as u64 + u64::from(past_half >= 0.0);
+    let sign = if v < 0.0 { "-" } else { "" };
+    if digits == 0 {
+        return Some(format!("{sign}{count}"));
+    }
+    let unit = power as u64;
+    Some(format!("{sign}{}.{:0digits$}", count / unit, count % unit))
 }
 
 /// Writes a number the way JavaScript's `Intl.NumberFormat` does, but for the commas: rounding the shortest decimal that
@@ -220,5 +246,50 @@ mod tests {
                 assert_eq!(number_text(v), format!("{v}"));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod quick_tests {
+    use super::*;
+
+    /// The long way, digit by digit from the exact value.
+    fn slowly(v: f64, digits: usize) -> String {
+        let longer = format!("{v:.*}", digits + 60);
+        let (kept, rest) = longer.split_at(longer.len() - 60);
+        let is_half = rest.starts_with('5') && rest[1..].bytes().all(|b| b == b'0');
+        let up = v + 0.25 * 10_f64.powi(-(digits as i32)) * v.signum();
+        if is_half {
+            format!("{up:.digits$}")
+        } else {
+            drop(kept.to_string());
+            format!("{v:.digits$}")
+        }
+    }
+
+    #[test]
+    fn the_quick_way_gives_the_same_digits() {
+        let mut seed = 7_u64;
+        let mut next = || {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            seed >> 11
+        };
+        for k in 0..200_000 {
+            let v = match k % 4 {
+                0 => (next() % 2_000_001) as f64 / 1000.0,
+                1 => (next() % 100_000) as f64 / 8.0,
+                2 => next() as f64 / (1_u64 << (next() % 53)) as f64,
+                _ => -((next() % 1_000_000) as f64) * 0.005,
+            };
+            for digits in [0, 1, 2, 4, 8] {
+                if let Some(quick) = fixed_quickly(v, digits) {
+                    assert_eq!(quick, slowly(v, digits), "{v} with {digits}");
+                }
+            }
+        }
+        assert_eq!(
+            (fixed(1.005, 2), fixed(2.5, 0), fixed(-1.5, 0), fixed(-0.001, 2)),
+            ("1.00".into(), "3".into(), "-2".into(), "-0.00".into())
+        );
     }
 }
