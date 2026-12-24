@@ -14,6 +14,7 @@ the same answers. Nothing here touches the running tickr, its data, or the `tick
 | Pine lexer and parser | `src/pine/lexer.ts`, `parser.ts` | Done in `pine/`: 469 scripts, 176 of them refused with the same message |
 | Pine number formats, colours, timeframes, time zones, sessions, dates | `values.ts`, `zones.ts`, `timeframes.ts` | Done in `pine/`: 4,495 answers |
 | Pine's strategy broker | `broker.ts` | Done in `pine/`: 48 random games, 4,450 trades, every fill and metric |
+| Pine values, the heap they live in, matrix algebra | `values.ts`, `runtime.ts`, `matrix.ts` | Done in `pine/`: 367 matrix answers, tests of undoing a tick and of collecting |
 | Pine compiler, runtime, library | `compile.ts`, `runtime.ts`, `lib.ts`, `ta.ts`, `matrix.ts`, `drawings.ts`, `strategy.ts`, `link.ts`, `index.ts` | Designed below, not started |
 | Alerts, paper trading, portfolio, trades, settings | `shared/` | Not started |
 | Server, feeds, push, MCP | `server/`, `src/data/` feeds | Not started |

@@ -1,10 +1,13 @@
+pub mod algebra;
 pub mod ast;
 pub mod broker;
 pub mod color;
 pub mod format;
+pub mod heap;
 mod lexer;
 mod parser;
 pub mod timeframe;
+pub mod value;
 pub mod zone;
 
 pub use parser::parse;
