@@ -4,7 +4,7 @@
 use crate::act::Act;
 use crate::app::{App, Want};
 use crate::views;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use std::time::Instant;
 use tickr_chart::chart::Stale;
@@ -23,6 +23,9 @@ struct Drawn {
     area: Option<(Rect, u64)>,
 }
 
+/// How many pictures back pixels may be from.
+const MOST_BEHIND: usize = 4;
+
 pub struct Shell {
     pub app: App,
     ui: Ui<Act>,
@@ -33,7 +36,8 @@ pub struct Shell {
     front: Layer,
     drawn: HashMap<u64, Drawn>,
     pictures: Pictures,
-    shown: Shown,
+    /// What the last pictures were made of, newest first.
+    shown: VecDeque<Shown>,
     size: (usize, usize),
     scale: f64,
     /// Whether the app's own nodes have to be built again.
@@ -62,7 +66,7 @@ impl Shell {
             front: Layer::default(),
             drawn: HashMap::new(),
             pictures: Pictures::default(),
-            shown: Shown::default(),
+            shown: VecDeque::new(),
             size: (0, 0),
             scale: 1.0,
             is_stale: true,
@@ -82,13 +86,13 @@ impl Shell {
         }
         (self.size, self.scale) = (size, scale);
         self.app.size = (size.0 as f64 / scale, size.1 as f64 / scale);
-        self.shown = Shown::default();
+        self.shown.clear();
         self.is_stale = true;
     }
 
     /// The pixels can't be trusted to be what was painted.
     pub fn forget_pixels(&mut self) {
-        self.shown = Shown::default();
+        self.shown.clear();
     }
 
     /// Does what has come and what is due. Whether the window has to be painted.
@@ -184,8 +188,9 @@ impl Shell {
         self.back.set(&self.ground, spot, &fonts, &self.pictures);
     }
 
-    /// Paints what changed over pixels as they were left the last time. Tells which areas did.
-    pub fn paint(&mut self, pixels: &mut [u32]) -> Vec<Bounds> {
+    /// Paints what changed over pixels as they were left so many pictures ago, or nothing of them is known when that is
+    /// none. Tells which areas aren't as in the last picture.
+    pub fn paint(&mut self, pixels: &mut [u32], age: usize) -> Vec<Bounds> {
         self.app.lay_out();
         self.learn_pictures();
         self.draw_charts();
@@ -202,8 +207,12 @@ impl Shell {
             }
         }
         layers.push(&self.front);
-        let (shown, changed) = paint(&layers, pixels, self.size, &self.shown);
-        self.shown = shown;
+        let nothing = Shown::default();
+        let before = age.checked_sub(1).and_then(|k| self.shown.get(k)).unwrap_or(&nothing);
+        let (shown, _) = paint(&layers, pixels, self.size, before);
+        let changed = shown.since(self.shown.front().unwrap_or(&nothing));
+        self.shown.push_front(shown);
+        self.shown.truncate(MOST_BEHIND);
         changed
     }
 

@@ -17,6 +17,19 @@ pub struct Shown {
     tiles: Vec<u64>,
 }
 
+impl Shown {
+    /// The tiles that aren't the same as before.
+    fn others(&self, before: &Shown) -> Vec<usize> {
+        let is_same = |k: usize| before.size == self.size && before.tiles.get(k) == Some(&self.tiles[k]);
+        (0..self.tiles.len()).filter(|k| !is_same(*k)).collect()
+    }
+
+    /// Which areas aren't the same as before.
+    pub fn since(&self, before: &Shown) -> Vec<Bounds> {
+        damage(&self.others(before), self.size.0.div_ceil(TILE), self.size)
+    }
+}
+
 /// Paints layers, the first undermost, on pixels that show `before`. Returns what they show now and the areas that
 /// changed.
 pub fn paint(layers: &[&Layer], pixels: &mut [u32], size: (usize, usize), before: &Shown) -> (Shown, Vec<Bounds>) {
@@ -26,8 +39,7 @@ pub fn paint(layers: &[&Layer], pixels: &mut [u32], size: (usize, usize), before
     let own = |k: usize| parts.iter().map(move |p| p.tiles.hash(k % columns, k / columns));
     let hash = |k: usize| own(k).filter(|own| *own != 0).fold(0, mix);
     let now = Shown { size, tiles: (0..columns * rows).map(hash).collect() };
-    let is_same = |k: usize| before.size == size && before.tiles.get(k) == Some(&now.tiles[k]);
-    let changed: Vec<usize> = (0..columns * rows).filter(|k| !is_same(*k)).collect();
+    let changed = now.others(before);
     if changed.is_empty() {
         return (now, Vec::new());
     }

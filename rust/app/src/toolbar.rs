@@ -298,11 +298,7 @@ impl App {
         let sidebar = icon_button(p, icons::SIDEBAR, "Toggle watchlist", act(App::toggle_sidebar));
         let left = row()
             .gap(4.0)
-            .child(
-                row()
-                    .pads(0.0, 8.0, 0.0, 0.0)
-                    .child(text("tickr").size(14.0).heavy().hint(self.version.clone())),
-            )
+            .child(row().pads(0.0, 8.0, 0.0, 0.0).child(text("tickr").size(14.0).heavy().hint(self.version.clone())))
             .child(search)
             .child(spaced(line()))
             .child(self.intervals_view())

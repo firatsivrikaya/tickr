@@ -8,7 +8,6 @@ use crate::update;
 use arboard::{Clipboard, ImageData};
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 use signal_hook::iterator::Signals;
-use std::collections::VecDeque;
 use std::num::NonZeroU32;
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -32,8 +31,6 @@ const LEAST: (f64, f64) = (480.0, 360.0);
 const USUAL: (f64, f64) = (1360.0, 860.0);
 /// How far a notch of the wheel goes, in the app's pixels.
 const NOTCH: f64 = 100.0;
-/// How many pictures back a buffer that comes round again may be.
-const MOST_BEHIND: usize = 4;
 
 type Screen = softbuffer::Surface<Arc<Window>, Arc<Window>>;
 
@@ -41,11 +38,7 @@ struct Desktop {
     window: Arc<Window>,
     screen: Screen,
     shell: Shell,
-    /// Everything as it was painted last. The screen's own buffers take turns and are behind by a picture or more.
-    pixels: Vec<u32>,
     size: (usize, usize),
-    /// What changed with each of the last pictures, newest first.
-    changed: VecDeque<Vec<Bounds>>,
     has_shown: bool,
     pointer: (f64, f64),
     cursor: Option<Cursor>,
@@ -154,9 +147,7 @@ impl Desktop {
             window,
             screen,
             shell: Shell::new(app),
-            pixels: Vec::new(),
             size: (0, 0),
-            changed: VecDeque::new(),
             has_shown: false,
             pointer: (0.0, 0.0),
             cursor: None,
@@ -178,8 +169,6 @@ impl Desktop {
         let next = (size.width as usize, size.height as usize);
         if next != self.size && self.screen.resize(w, h).is_ok() {
             self.size = next;
-            self.pixels = vec![0; next.0 * next.1];
-            self.changed.clear();
             self.shell.forget_pixels();
         }
         self.shell.resize(self.size, self.window.scale_factor());
@@ -191,33 +180,15 @@ impl Desktop {
         (p.x / scale, p.y / scale)
     }
 
-    /// Paints what changed and brings the screen's buffer up to it.
+    /// Paints what changed since the picture that is in the screen's next buffer.
     fn paint(&mut self) -> Result<(), softbuffer::SoftBufferError> {
-        if self.pixels.is_empty() {
+        if self.size.0 == 0 {
             return Ok(());
         }
         let start = Instant::now();
-        let changed = self.shell.paint(&mut self.pixels);
-        if changed.is_empty() {
-            return Ok(());
-        }
-        self.changed.push_front(changed);
-        self.changed.truncate(MOST_BEHIND);
         let mut buffer = self.screen.buffer_mut()?;
-        let (width, height) = self.size;
-        let behind = usize::from(buffer.age());
-        let whole = [Bounds { left: 0, top: 0, right: width as i32, bottom: height as i32 }];
-        if behind == 0 || behind > self.changed.len() {
-            buffer.copy_from_slice(&self.pixels);
-        } else {
-            for b in self.changed.iter().take(behind).flatten() {
-                for y in b.top as usize..b.bottom as usize {
-                    let line = y * width + b.left as usize..y * width + b.right as usize;
-                    buffer[line.clone()].copy_from_slice(&self.pixels[line]);
-                }
-            }
-        }
-        let told = if behind == 0 { &whole[..] } else { &self.changed[0][..] };
+        let age = usize::from(buffer.age());
+        let changed = self.shell.paint(&mut buffer, age);
         let rect = |b: &Bounds| {
             let side = |from: i32, to: i32| NonZeroU32::new((to - from).max(0) as u32);
             Some(softbuffer::Rect {
@@ -227,7 +198,9 @@ impl Desktop {
                 height: side(b.top, b.bottom)?,
             })
         };
-        let damage: Vec<softbuffer::Rect> = told.iter().filter_map(rect).collect();
+        // One that is the same has to be shown too: pictures are told apart by how many were shown since.
+        let least = Bounds { left: 0, top: 0, right: 1, bottom: 1 };
+        let damage: Vec<softbuffer::Rect> = changed.iter().chain([&least]).filter_map(rect).collect();
         self.window.pre_present_notify();
         buffer.present_with_damage(&damage)?;
         if !std::mem::replace(&mut self.has_shown, true) {
@@ -394,7 +367,6 @@ impl ApplicationHandler for Program {
                 if let Err(e) = own.paint() {
                     eprintln!("tickr couldn’t show a picture: {e}");
                     own.shell.forget_pixels();
-                    own.changed.clear();
                 }
                 if std::mem::take(&mut self.is_timed) {
                     println!("shown after {:.1} ms", self.start.elapsed().as_secs_f64() * 1000.0);

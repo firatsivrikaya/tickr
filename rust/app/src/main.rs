@@ -49,6 +49,6 @@ fn main() -> ExitCode {
                 Err(e) => failed(&e),
             }
         }
-        _ => failed(HELP)
+        _ => failed(HELP),
     }
 }

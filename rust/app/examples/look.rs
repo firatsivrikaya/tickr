@@ -25,7 +25,7 @@ impl Desk {
         loop {
             if self.shell.work() {
                 let start = Instant::now();
-                self.shell.paint(&mut self.pixels);
+                self.shell.paint(&mut self.pixels, 1);
                 let spent = start.elapsed().as_secs_f64() * 1000.0;
                 if spent > 8.0 {
                     println!("a picture took {spent:.1} ms, at {what}");
@@ -138,7 +138,7 @@ fn main() {
     shell.resize(size, scale);
     let out = PathBuf::from(read("LOOK_OUT", "/tmp/look"));
     let mut desk = Desk { shell, pixels: vec![0; size.0 * size.1], size, out, slowest: Default::default() };
-    desk.shell.paint(&mut desk.pixels);
+    desk.shell.paint(&mut desk.pixels, 0);
     println!("first picture after {:.1} ms", start.elapsed().as_secs_f64() * 1000.0);
     desk.shell.app.start();
     desk.settle(Duration::from_millis(1500), "start");
