@@ -387,6 +387,14 @@ impl Shell {
         }
     }
 
+    pub fn mods(&self) -> Mods {
+        self.mods
+    }
+
+    pub fn is_typing(&self) -> bool {
+        self.ui.is_typing()
+    }
+
     pub fn set_mods(&mut self, mods: Mods) {
         self.mods = mods;
         self.app.mods = mods;

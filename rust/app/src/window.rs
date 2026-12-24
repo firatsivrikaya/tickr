@@ -1,0 +1,441 @@
+//! The window on the desktop: what is done in it goes to the shell, and the pixels it paints go out.
+
+use crate::app::{App, Want};
+use crate::launch;
+use crate::shell::Shell;
+use crate::store::WINDOW;
+use arboard::{Clipboard, ImageData};
+use std::collections::VecDeque;
+use std::num::NonZeroU32;
+use std::process::ExitCode;
+use std::sync::Arc;
+use std::time::Instant;
+use tickr_base::json::Json;
+use tickr_base::object;
+use tickr_chart::touch::Phase;
+use tickr_paint::{Bounds, Fonts};
+use tickr_ui::{Button, Cursor, Key, Mods};
+use winit::application::ApplicationHandler;
+use winit::dpi::{LogicalSize, PhysicalPosition};
+use winit::event::{ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta, TouchPhase, WindowEvent};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
+use winit::keyboard::{Key as Pressed, NamedKey};
+use winit::platform::wayland::WindowAttributesExtWayland;
+use winit::platform::x11::WindowAttributesExtX11;
+use winit::window::{CursorIcon, Icon, Theme, Window, WindowId};
+
+pub const ICON: &[u8] = include_bytes!("../assets/icon.png");
+const LEAST: (f64, f64) = (480.0, 360.0);
+const USUAL: (f64, f64) = (1360.0, 860.0);
+/// How far a notch of the wheel goes, in the app's pixels.
+const NOTCH: f64 = 100.0;
+/// How many pictures back a buffer that comes round again may be.
+const MOST_BEHIND: usize = 4;
+
+type Screen = softbuffer::Surface<Arc<Window>, Arc<Window>>;
+
+struct Desktop {
+    window: Arc<Window>,
+    screen: Screen,
+    shell: Shell,
+    /// Everything as it was painted last. The screen's own buffers take turns and are behind by a picture or more.
+    pixels: Vec<u32>,
+    size: (usize, usize),
+    /// What changed with each of the last pictures, newest first.
+    changed: VecDeque<Vec<Bounds>>,
+    pointer: (f64, f64),
+    cursor: Option<Cursor>,
+    is_hidden: bool,
+    clipboard: Option<Clipboard>,
+    has_ime: bool,
+    /// When something was done in the window that hasn't been shown yet, to tell how long that takes.
+    touched: Option<Instant>,
+    is_traced: bool,
+}
+
+struct Program {
+    proxy: EventLoopProxy<()>,
+    fonts: Arc<Fonts>,
+    server: Option<std::thread::JoinHandle<std::io::Result<()>>>,
+    desktop: Option<Desktop>,
+    start: Instant,
+    /// Says how long it took to open and closes again, for measuring that.
+    is_timed: bool,
+}
+
+fn key_of(event: &KeyEvent, mods: Mods) -> Option<Key> {
+    let named = match &event.logical_key {
+        Pressed::Named(name) => match name {
+            NamedKey::Enter => Some(Key::Enter),
+            NamedKey::Escape => Some(Key::Escape),
+            NamedKey::Tab => Some(Key::Tab),
+            NamedKey::Backspace => Some(Key::Backspace),
+            NamedKey::Delete => Some(Key::Delete),
+            NamedKey::ArrowLeft => Some(Key::Left),
+            NamedKey::ArrowRight => Some(Key::Right),
+            NamedKey::ArrowUp => Some(Key::Up),
+            NamedKey::ArrowDown => Some(Key::Down),
+            NamedKey::Home => Some(Key::Home),
+            NamedKey::End => Some(Key::End),
+            NamedKey::PageUp => Some(Key::PageUp),
+            NamedKey::PageDown => Some(Key::PageDown),
+            _ => None,
+        },
+        _ => None,
+    };
+    if named.is_some() {
+        return named;
+    }
+    let letter = || if let Pressed::Character(c) = &event.logical_key { Some(c.to_string()) } else { None };
+    let typed =
+        if mods.ctrl || mods.alt { letter() } else { event.text.as_ref().map(ToString::to_string).or_else(letter) };
+    typed.filter(|t| !t.chars().any(char::is_control)).map(Key::Text)
+}
+
+fn icon_of(cursor: Cursor) -> Option<CursorIcon> {
+    Some(match cursor {
+        Cursor::Arrow => CursorIcon::Default,
+        Cursor::Hand => CursorIcon::Pointer,
+        Cursor::Text => CursorIcon::Text,
+        Cursor::Cross => CursorIcon::Crosshair,
+        Cursor::Grab => CursorIcon::Grab,
+        Cursor::Grabbing => CursorIcon::Grabbing,
+        Cursor::Move => CursorIcon::Move,
+        Cursor::Sideways => CursorIcon::EwResize,
+        Cursor::UpDown => CursorIcon::NsResize,
+        Cursor::ZoomIn => CursorIcon::ZoomIn,
+        Cursor::Hidden => return None,
+    })
+}
+
+fn window_icon() -> Option<Icon> {
+    let image = image::load_from_memory(ICON).ok()?.thumbnail(128, 128).into_rgba8();
+    Icon::from_rgba(image.as_raw().clone(), image.width(), image.height()).ok()
+}
+
+impl Desktop {
+    fn open(events: &ActiveEventLoop, program: &mut Program) -> Result<Desktop, String> {
+        let store = crate::store::Store::open(&launch::places().data.join("settings.json"));
+        let saved = store.read(WINDOW);
+        let side = |key: &str, least: f64, usual: f64| saved.get(key).number().filter(|v| *v >= least).unwrap_or(usual);
+        let size = LogicalSize::new(side("width", LEAST.0, USUAL.0), side("height", LEAST.1, USUAL.1));
+        let wanted = Window::default_attributes()
+            .with_title("tickr")
+            .with_inner_size(size)
+            .with_min_inner_size(LogicalSize::new(LEAST.0, LEAST.1))
+            .with_maximized(saved.get("maximized").bool() == Some(true))
+            .with_window_icon(window_icon());
+        let wanted = WindowAttributesExtWayland::with_name(wanted, "tickr", "tickr");
+        let wanted = WindowAttributesExtX11::with_name(wanted, "tickr", "tickr");
+        let window = Arc::new(events.create_window(wanted).map_err(|e| e.to_string())?);
+        let context = softbuffer::Context::new(window.clone()).map_err(|e| e.to_string())?;
+        let screen = softbuffer::Surface::new(&context, window.clone()).map_err(|e| e.to_string())?;
+        let served = program.server.take().map(|s| s.join().unwrap_or(Ok(())));
+        let proxy = program.proxy.clone();
+        let wake = Arc::new(move || {
+            // Nobody is there to be woken once the window closes.
+            let _ = proxy.send_event(());
+        });
+        let is_dark = window.theme().unwrap_or(Theme::Dark) == Theme::Dark;
+        let mut app = App::new(&launch::places(), program.fonts.clone(), is_dark, wake);
+        if let Some(Err(e)) = served {
+            app.toast("tickr’s server didn’t start", &e.to_string());
+        }
+        app.start();
+        let mut own = Desktop {
+            window,
+            screen,
+            shell: Shell::new(app),
+            pixels: Vec::new(),
+            size: (0, 0),
+            changed: VecDeque::new(),
+            pointer: (0.0, 0.0),
+            cursor: None,
+            is_hidden: false,
+            clipboard: None,
+            has_ime: false,
+            touched: None,
+            is_traced: std::env::var("TICKR_TRACE").is_ok_and(|v| !v.is_empty()),
+        };
+        own.fit();
+        Ok(own)
+    }
+
+    fn fit(&mut self) {
+        let size = self.window.inner_size();
+        let (Some(w), Some(h)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else { return };
+        let next = (size.width as usize, size.height as usize);
+        if next != self.size && self.screen.resize(w, h).is_ok() {
+            self.size = next;
+            self.pixels = vec![0; next.0 * next.1];
+            self.changed.clear();
+            self.shell.forget_pixels();
+        }
+        self.shell.resize(self.size, self.window.scale_factor());
+        self.window.request_redraw();
+    }
+
+    fn at(&self, p: PhysicalPosition<f64>) -> (f64, f64) {
+        let scale = self.window.scale_factor();
+        (p.x / scale, p.y / scale)
+    }
+
+    /// Paints what changed and brings the screen's buffer up to it.
+    fn paint(&mut self) -> Result<(), softbuffer::SoftBufferError> {
+        if self.pixels.is_empty() {
+            return Ok(());
+        }
+        let start = Instant::now();
+        let changed = self.shell.paint(&mut self.pixels);
+        if changed.is_empty() {
+            return Ok(());
+        }
+        self.changed.push_front(changed);
+        self.changed.truncate(MOST_BEHIND);
+        let mut buffer = self.screen.buffer_mut()?;
+        let (width, height) = self.size;
+        let behind = usize::from(buffer.age());
+        let whole = [Bounds { left: 0, top: 0, right: width as i32, bottom: height as i32 }];
+        if behind == 0 || behind > self.changed.len() {
+            buffer.copy_from_slice(&self.pixels);
+        } else {
+            for b in self.changed.iter().take(behind).flatten() {
+                for y in b.top as usize..b.bottom as usize {
+                    let line = y * width + b.left as usize..y * width + b.right as usize;
+                    buffer[line.clone()].copy_from_slice(&self.pixels[line]);
+                }
+            }
+        }
+        let told = if behind == 0 { &whole[..] } else { &self.changed[0][..] };
+        let rect = |b: &Bounds| {
+            let side = |from: i32, to: i32| NonZeroU32::new((to - from).max(0) as u32);
+            Some(softbuffer::Rect {
+                x: b.left as u32,
+                y: b.top as u32,
+                width: side(b.left, b.right)?,
+                height: side(b.top, b.bottom)?,
+            })
+        };
+        let damage: Vec<softbuffer::Rect> = told.iter().filter_map(rect).collect();
+        self.window.pre_present_notify();
+        buffer.present_with_damage(&damage)?;
+        if let Some(at) = self.touched.take().filter(|_| self.is_traced) {
+            let ms = |t: Instant| t.elapsed().as_secs_f64() * 1000.0;
+            println!("shown {:.2} ms after it was done, painted in {:.2}", ms(at), ms(start));
+        }
+        Ok(())
+    }
+
+    fn clipboard(&mut self) -> Option<&mut Clipboard> {
+        if self.clipboard.is_none() {
+            self.clipboard = Clipboard::new().ok();
+        }
+        self.clipboard.as_mut()
+    }
+
+    /// Does what the app wants of the window. False when it wants to close.
+    fn do_wants(&mut self) -> bool {
+        for want in self.shell.take_wants() {
+            let mut failed = None;
+            match want {
+                Want::Title(title) => self.window.set_title(&title),
+                Want::Copy(words) => failed = Some(self.clipboard().is_some_and(|c| c.set_text(words).is_ok())),
+                Want::CopyPicture { width, height, pixels } => {
+                    let bytes = pixels.iter().flat_map(|p| [(p >> 16) as u8, (p >> 8) as u8, *p as u8, 255]);
+                    let image = ImageData { width, height, bytes: bytes.collect::<Vec<u8>>().into() };
+                    failed = Some(self.clipboard().is_some_and(|c| c.set_image(image).is_ok()));
+                }
+                Want::Paste(then) => {
+                    let words = self.clipboard().and_then(|c| c.get_text().ok()).unwrap_or_default();
+                    then(&mut self.shell.app, words);
+                }
+                Want::PasteHere => {
+                    if let Some(words) = self.clipboard().and_then(|c| c.get_text().ok()) {
+                        self.shell.paste(&words);
+                    }
+                }
+                Want::Quit => return false,
+                _ => {}
+            }
+            if failed == Some(false) {
+                self.shell.app.toast("Couldn’t copy", "The desktop’s clipboard didn’t take it.");
+            }
+        }
+        true
+    }
+
+    fn show_cursor(&mut self) {
+        let wanted = self.shell.cursor();
+        if self.cursor == Some(wanted) {
+            return;
+        }
+        self.cursor = Some(wanted);
+        let icon = icon_of(wanted);
+        self.window.set_cursor_visible(icon.is_some());
+        if let Some(icon) = icon {
+            self.window.set_cursor(icon);
+        }
+    }
+
+    /// Asks for what has to be painted, and how long nothing has to be done.
+    fn settle(&mut self) -> ControlFlow {
+        if self.shell.work() && !self.is_hidden {
+            self.window.request_redraw();
+        } else {
+            // Nothing came of it that can be seen.
+            self.touched = None;
+        }
+        self.show_cursor();
+        let is_typing = self.shell.is_typing();
+        if std::mem::replace(&mut self.has_ime, is_typing) != is_typing {
+            self.window.set_ime_allowed(is_typing);
+        }
+        self.shell.next().map_or(ControlFlow::Wait, ControlFlow::WaitUntil)
+    }
+
+    fn close(&mut self) {
+        let is_maximized = self.window.is_maximized();
+        let size: LogicalSize<f64> = self.window.inner_size().to_logical(self.window.scale_factor());
+        let store = &self.shell.app.store;
+        let mut next = if is_maximized { store.read(WINDOW) } else { Json::default() };
+        if !matches!(next, Json::Object(_)) {
+            next = object! { "width" => size.width.round(), "height" => size.height.round() };
+        }
+        next.set("maximized", is_maximized);
+        store.write(WINDOW, &next);
+        self.shell.app.close();
+    }
+}
+
+impl ApplicationHandler for Program {
+    fn resumed(&mut self, events: &ActiveEventLoop) {
+        if self.desktop.is_some() {
+            return;
+        }
+        match Desktop::open(events, self) {
+            Ok(own) => self.desktop = Some(own),
+            Err(e) => {
+                eprintln!("tickr couldn’t open its window: {e}");
+                events.exit();
+            }
+        }
+    }
+
+    /// Another thread has something for the app, which `about_to_wait` takes.
+    fn user_event(&mut self, _: &ActiveEventLoop, (): ()) {}
+
+    fn window_event(&mut self, events: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+        let Some(own) = &mut self.desktop else { return };
+        let (x, y) = own.pointer;
+        if own.is_traced && !matches!(event, WindowEvent::RedrawRequested) {
+            own.touched.get_or_insert_with(Instant::now);
+        }
+        match event {
+            WindowEvent::CloseRequested => return events.exit(),
+            WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => own.fit(),
+            WindowEvent::Occluded(is_hidden) => {
+                own.is_hidden = is_hidden;
+                own.window.request_redraw();
+            }
+            WindowEvent::RedrawRequested => {
+                if let Err(e) = own.paint() {
+                    eprintln!("tickr couldn’t show a picture: {e}");
+                    own.shell.forget_pixels();
+                    own.changed.clear();
+                }
+                if std::mem::take(&mut self.is_timed) {
+                    println!("shown after {:.1} ms", self.start.elapsed().as_secs_f64() * 1000.0);
+                    return events.exit();
+                }
+            }
+            WindowEvent::CursorMoved { position, .. } => {
+                own.pointer = own.at(position);
+                own.shell.motion(own.pointer.0, own.pointer.1);
+            }
+            WindowEvent::CursorLeft { .. } => own.shell.leave(),
+            WindowEvent::MouseInput { state, button, .. } => {
+                let button = match button {
+                    MouseButton::Left => Button::Left,
+                    MouseButton::Right => Button::Right,
+                    MouseButton::Middle => Button::Middle,
+                    _ => return,
+                };
+                if state == ElementState::Pressed {
+                    own.shell.press(x, y, button);
+                } else {
+                    own.shell.release(x, y, button);
+                }
+            }
+            WindowEvent::MouseWheel { delta, .. } => {
+                let (dx, dy) = match delta {
+                    MouseScrollDelta::LineDelta(dx, dy) => (f64::from(dx) * NOTCH, f64::from(dy) * NOTCH),
+                    MouseScrollDelta::PixelDelta(p) => own.at(p),
+                };
+                own.shell.wheel(x, y, -dx, -dy);
+            }
+            WindowEvent::ModifiersChanged(mods) => {
+                let state = mods.state();
+                own.shell.set_mods(Mods {
+                    ctrl: state.control_key() || state.super_key(),
+                    shift: state.shift_key(),
+                    alt: state.alt_key(),
+                });
+            }
+            WindowEvent::KeyboardInput { event, is_synthetic: false, .. } if event.state == ElementState::Pressed => {
+                if let Some(key) = key_of(&event, own.shell.mods()) {
+                    own.shell.key(&key);
+                }
+            }
+            WindowEvent::Ime(Ime::Commit(words)) => own.shell.paste(&words),
+            WindowEvent::Touch(touch) => {
+                let (x, y) = own.at(touch.location);
+                let phase = match touch.phase {
+                    TouchPhase::Started => Phase::Down,
+                    TouchPhase::Moved => Phase::Move,
+                    TouchPhase::Ended | TouchPhase::Cancelled => Phase::Up,
+                };
+                own.shell.touch(touch.id, phase, x, y);
+            }
+            _ => return,
+        }
+        if !own.do_wants() {
+            events.exit();
+        }
+    }
+
+    fn about_to_wait(&mut self, events: &ActiveEventLoop) {
+        let Some(own) = &mut self.desktop else { return };
+        let next = own.settle();
+        if !own.do_wants() {
+            events.exit();
+        }
+        events.set_control_flow(next);
+    }
+
+    fn exiting(&mut self, _: &ActiveEventLoop) {
+        if let Some(own) = &mut self.desktop {
+            own.close();
+        }
+    }
+}
+
+/// Opens tickr's window and stays until it closes.
+pub fn run(start: Instant, is_timed: bool) -> ExitCode {
+    let server = Some(std::thread::spawn(launch::start_server));
+    let events = match EventLoop::new() {
+        Ok(events) => events,
+        Err(e) => {
+            eprintln!("tickr needs a desktop to open on: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let (proxy, fonts) = (events.create_proxy(), Arc::new(Fonts::new()));
+    let mut program = Program { proxy, fonts, server, desktop: None, start, is_timed };
+    match events.run_app(&mut program) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("tickr stopped: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}

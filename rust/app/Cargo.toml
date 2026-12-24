@@ -9,7 +9,9 @@ name = "tickr"
 path = "src/main.rs"
 
 [dependencies]
+arboard = { version = "3", default-features = false, features = ["image-data", "wayland-data-control"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+softbuffer = { version = "0.4", default-features = false, features = ["wayland", "wayland-dlopen", "x11", "x11-dlopen"] }
 tickr-base = { path = "../base" }
 tickr-chart = { path = "../chart" }
 tickr-client = { path = "../client" }
@@ -23,6 +25,7 @@ tickr-server = { path = "../server" }
 tickr-shared = { path = "../shared" }
 tickr-study = { path = "../study" }
 tickr-ui = { path = "../ui" }
+winit = { version = "0.30", default-features = false, features = ["rwh_06", "wayland", "wayland-dlopen", "x11"] }
 
 [lints]
 workspace = true

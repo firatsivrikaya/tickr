@@ -1,75 +1,7 @@
-use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
-use signal_hook::iterator::Signals;
-use std::net::TcpListener;
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::sync::Arc;
-use tickr_net::server::{Asked, Handler, serve};
-use tickr_server::app::App;
-use tickr_server::config::{Env, Options};
-use tickr_server::site::Site;
-use tickr_server::{keys, mcp};
 
 fn main() -> ExitCode {
     let home = std::env::var("TICKR_HOME").map(PathBuf::from).or_else(|_| std::env::current_dir()).unwrap_or_default();
-    let env = Env::load(&home);
-    let options = Options::of(&env, &home);
-    let socket = mcp::socket_path(&options.data);
-    match std::env::args().nth(1).as_deref() {
-        None => {}
-        Some("mcp") => {
-            if mcp::join(&socket).is_ok() {
-                return ExitCode::SUCCESS;
-            }
-            // Only messages of the protocol may go to the output itself.
-            eprintln!("tickr isn’t running. Start it, then connect again.");
-            return ExitCode::FAILURE;
-        }
-        Some(other) => {
-            eprintln!("tickr-server takes nothing, or `mcp` to answer an AI client. It doesn't know {other}.");
-            return ExitCode::FAILURE;
-        }
-    }
-    if env.get("TICKR_LOCAL_GATEWAY") == Some("1") {
-        keys::trust_gateway();
-    }
-    let host = env.get("HOST").unwrap_or("127.0.0.1");
-    let port: u16 = env.get("PORT").and_then(|p| p.parse().ok()).unwrap_or(8787);
-    let listener = match TcpListener::bind((host, port)) {
-        Ok(listener) => listener,
-        Err(e) => {
-            eprintln!("tickr could not start on port {port}: {e}");
-            return ExitCode::FAILURE;
-        }
-    };
-    let feed = options.stocks.as_ref().map_or("not configured".to_string(), |s| format!("Alpaca {}", s.feed()));
-    let site = Site::load(&home.join(env.get("TICKR_SITE").unwrap_or("dist")));
-    let app = App::start(options);
-    mcp::listen(app.mcp.clone(), &socket);
-    println!("tickr on http://{host}:{port} (US stocks: {feed})");
-
-    let answering = app.clone();
-    let answer = move |asked: &mut Asked| {
-        if asked.path.starts_with("/api/") { answering.answer(asked) } else { site.answer(asked) }
-    };
-    let handler: Arc<Handler> = Arc::new(answer);
-    std::thread::spawn(move || serve(&listener, &handler));
-
-    // Until it is told to stop. A second signal ends it at once, whatever still waits for the disk.
-    let Ok(mut signals) = Signals::new([SIGTERM, SIGINT, SIGHUP]) else {
-        eprintln!("tickr can't listen for signals");
-        return ExitCode::FAILURE;
-    };
-    signals.forever().next();
-    println!("tickr stopping");
-    let (done, stopped) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        app.close();
-        let _ = done.send(ExitCode::SUCCESS);
-    });
-    std::thread::spawn(move || {
-        signals.forever().next();
-        std::process::exit(1);
-    });
-    stopped.recv_timeout(std::time::Duration::from_secs(5)).unwrap_or(ExitCode::FAILURE)
+    tickr_server::program::run(home, std::env::args().nth(1).as_deref())
 }

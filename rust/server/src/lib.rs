@@ -27,6 +27,7 @@ pub mod options;
 pub mod paper;
 pub mod portfolio_alert;
 pub mod prices;
+pub mod program;
 pub mod push;
 mod scores;
 pub mod scripts;
