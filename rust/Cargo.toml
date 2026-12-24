@@ -1,0 +1,20 @@
+[workspace]
+resolver = "3"
+members = ["base"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+unused_must_use = "deny"
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+panic = "unwind"
+
+[profile.dev]
+opt-level = 1

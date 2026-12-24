@@ -1,0 +1,2 @@
+ts	phase	decision	why	evidence	result
+2026-12-24T05:23:16Z	base	calendars, intervals, JSON and number text in Rust	lowest layer, everything else needs it	rust/base/tests/times.json	2260 answers match, a deliberate break in summer time is caught
