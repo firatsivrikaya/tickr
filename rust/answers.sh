@@ -2,6 +2,7 @@
 # Rewrites the answer files from today's TypeScript. `./answers.sh times` does one.
 set -eu
 cd "$(dirname "$0")/.."
+export TZ=Europe/Istanbul
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 for file in rust/answers/*.mjs; do

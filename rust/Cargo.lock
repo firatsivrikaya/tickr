@@ -23,6 +23,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "tickr-shared"
+version = "0.1.0"
+dependencies = [
+ "tickr-base",
+ "tickr-market",
+]
+
+[[package]]
 name = "tickr-study"
 version = "0.1.0"
 dependencies = [

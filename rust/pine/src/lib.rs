@@ -23,7 +23,7 @@ mod ta;
 pub mod timeframe;
 pub mod value;
 mod walk;
-pub mod zone;
+pub use tickr_base::zone;
 
 pub use link::{bundle, library_name};
 pub use parser::parse;

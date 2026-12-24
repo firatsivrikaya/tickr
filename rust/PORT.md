@@ -16,7 +16,7 @@ the same answers. Nothing here touches the running tickr, its data, or the `tick
 | Pine's strategy broker | `broker.ts` | Done in `pine/`: 48 random games, 4,450 trades, every fill and metric |
 | Pine values, the heap they live in, matrix algebra | `values.ts`, `runtime.ts`, `matrix.ts` | Done in `pine/`: 367 matrix answers, tests of undoing a tick and of collecting |
 | Pine compiler, machine, library, drawings, libraries, requests, scripts as indicators | `compile.ts`, `runtime.ts`, `lib.ts`, `ta.ts`, `drawings.ts`, `strategy.ts`, `link.ts`, `slice.ts`, `index.ts` | Done in `pine/`: 543 scripts give the same, all 62 bundled ones among them |
-| Alerts, paper trading, portfolio, trades, settings | `shared/` | Not started |
+| Alerts, paper trading, portfolio, trades, settings | `shared/` | Done in `shared/`: 379 answers and 963 steps of a paper account |
 | Server, feeds, push, MCP | `server/`, `src/data/` feeds | Not started |
 | Chart and painter | `src/chart/` | Not started |
 | Desktop app | `src/ui/`, `main.ts`, `pane.ts` | Not started |
@@ -60,6 +60,8 @@ the same answers. Nothing here touches the running tickr, its data, or the `tick
 
 - Pine's `timestamp("01 Jul 2021 13:30 GMT-5")` ignores the `-5`: `parseDate` in `src/pine/zones.ts` doesn't see a zone there
   and adds ` UTC` after it. The Rust one counts the offset. Not fixed on `master`.
+- When one price reaches two exits of a paper position, today's `onPrice` (`shared/paper.ts`) fills the second only on the next
+  price: `tidyExits` puts copies in the list, and the loop then doesn't find the order it holds. Kept as it is, for parity.
 
 ## Learned
 
