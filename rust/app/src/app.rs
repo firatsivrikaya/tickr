@@ -6,6 +6,7 @@ use crate::alerting::Alerting;
 use crate::books::Books;
 use crate::layouts::{Cell, Layout, Zone as DropZone, plan_close, plan_drop};
 use crate::menu::Menu;
+use crate::objects::Objects;
 use crate::pane::{Pane, Reached};
 use crate::panels::Panels;
 use crate::scripts::Library;
@@ -31,7 +32,10 @@ use tickr_feed::time::now;
 use tickr_feed::{Feed, Following};
 use tickr_market::symbol::{Market, market_of, ticker_of};
 use tickr_paint::Fonts;
-use tickr_ui::{Key, Mods, Palette, Rect};
+use tickr_ui::{Key, Mods, Palette, Place, Rect};
+
+/// What is done with the clipboard's words.
+pub type OnPaste = Box<dyn FnOnce(&mut App, String)>;
 
 /// Something the window is to do.
 pub enum Want {
@@ -42,7 +46,7 @@ pub enum Want {
         pixels: Vec<u32>,
     },
     /// The clipboard's words, for whoever asked.
-    Paste(Box<dyn FnOnce(&mut App, String)>),
+    Paste(OnPaste),
     Title(String),
     /// The same, for the field that has the keys.
     PasteHere,
@@ -51,6 +55,10 @@ pub enum Want {
     /// Takes the keys away from what is typed in.
     Blur,
     ScrollTo(&'static str, f64),
+    /// Puts the caret of a field at a line and a column, both from one.
+    CaretTo(&'static str, usize, usize),
+    /// Everything has to be painted anew.
+    Repaint,
     Quit,
 }
 
@@ -66,6 +74,11 @@ pub trait Dialog: Any {
     /// How far down it is. None for the middle.
     fn top(&self) -> Option<f64> {
         Some(72.0)
+    }
+
+    /// Where it is, when that isn't the middle.
+    fn place(&self) -> Option<Place> {
+        None
     }
 
     fn closed(&mut self, _app: &mut App) {}
@@ -109,12 +122,15 @@ pub struct App {
     pub sync: Arc<SettingsSync>,
     pub unsaved: usize,
     pub watch: Watch,
+    pub objects: Objects,
     pub menu: Option<Menu>,
     pub toasts: Vec<Toast>,
     pub wants: Vec<Want>,
     /// How large the window is, and where charts are in it.
     pub size: (f64, f64),
     pub charts_area: Rect,
+    /// The words in the field for a number that is being typed in, and its name.
+    pub typed: Option<(String, String)>,
     /// What is held down besides the pointer.
     pub mods: Mods,
     /// Where the nodes are that something has to know the place of, by their names.
@@ -171,12 +187,14 @@ impl App {
         let trades = TradeBook::new(store.clone(), markets.stream.clone(), server, on_trades);
         let moved = mail.clone();
         let sources = markets.on_source_change(Arc::new(move || moved.post(App::source_changed)));
+        fonts.use_system(settings.has_system_font);
         let mut app = App {
             palette: Palette::new(settings.is_dark),
             alerting: Alerting::load(&store),
             books: Books::new(trades, &store),
             panels: Panels::load(&store),
             watch: Watch::load(&store),
+            objects: Objects::default(),
             layouts: load_layouts(&store),
             templates: load_templates(&store),
             store,
@@ -194,6 +212,7 @@ impl App {
             wants: Vec::new(),
             size: (1280.0, 800.0),
             charts_area: Rect::default(),
+            typed: None,
             mods: Mods::default(),
             spots: HashMap::new(),
             legend_at: None,
@@ -212,6 +231,7 @@ impl App {
 
     /// Begins to follow what the server knows. Charts have begun already.
     pub fn start(&mut self) {
+        tickr_feed::time::apart(Fonts::prepare);
         self.connect_alerts();
         self.connect_paper();
         self.books.trades.sync();
@@ -401,7 +421,7 @@ impl App {
     }
 
     /// Gives a chart what all of them share.
-    fn prepare(&mut self, id: u64) {
+    pub fn prepare(&mut self, id: u64) {
         let s = self.settings.clone();
         let Some(pane) = self.pane_mut(id) else { return };
         let zone = pane.zone(s.zone);
@@ -818,6 +838,11 @@ impl App {
         }
     }
 
+    /// Pressed beside a dialog, which is the same as Escape.
+    pub fn shut_dialog(&mut self) {
+        self.dialog_key(&Key::Escape, Mods::default());
+    }
+
     pub fn dialog_key(&mut self, key: &Key, mods: Mods) -> bool {
         let Some(own) = self.dialogs.last_mut() else { return false };
         let id = own.id;
@@ -834,8 +859,12 @@ impl App {
         true
     }
 
-    pub fn dialog_views(&self) -> Vec<(View, Option<f64>)> {
-        self.dialogs.iter().filter_map(|o| o.dialog.as_ref()).map(|d| (d.view(self), d.top())).collect()
+    pub fn dialog_views(&self) -> Vec<View> {
+        let placed = |d: &dyn Dialog| {
+            let top = d.top().map(|t| t.min(self.size.1 * 0.12));
+            d.view(self).place(d.place().unwrap_or(Place::Middle(top)))
+        };
+        self.dialogs.iter().filter_map(|o| o.dialog.as_deref()).map(placed).collect()
     }
 }
 

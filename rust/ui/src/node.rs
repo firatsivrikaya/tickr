@@ -47,8 +47,17 @@ pub enum Place {
     Near(Rect, Side),
     /// With its corner here, if there is room.
     At(f64, f64),
+    /// Under its parent, over everything else.
+    Under,
     /// Along the top of its parent, or of what is in sight of that when it scrolls.
     Sticky,
+}
+
+impl Place {
+    /// Whether it may be outside of what it hangs from.
+    pub(crate) fn floats(self) -> bool {
+        matches!(self, Place::Near(..) | Place::At(..) | Place::Under)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

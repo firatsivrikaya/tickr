@@ -153,6 +153,9 @@ impl Shell {
     fn draw_nodes(&mut self) {
         let (w, h) = self.app.size;
         self.ui.palette = self.app.palette;
+        if !self.ui.is_typing() {
+            self.app.typed = None;
+        }
         let before = self.frame.take();
         let area_of = |id: &str| before.as_ref().and_then(|f| f.area(id));
         let root = views::window(&self.app, &area_of);
@@ -449,6 +452,8 @@ impl Shell {
         for want in std::mem::take(&mut self.app.wants) {
             match want {
                 Want::Blur => self.ui.blur(),
+                Want::CaretTo(id, line, column) => self.ui.caret_to(id, line, column),
+                Want::Repaint => self.forget_pixels(),
                 Want::CaretToEnd => self.wants_end = true,
                 Want::ScrollTo(id, at) => self.ui.scroll_to(id, at),
                 other => out.push(other),

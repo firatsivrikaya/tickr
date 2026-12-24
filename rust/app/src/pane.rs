@@ -435,7 +435,7 @@ fn asked_for(app: &App, key: &str, chart: &ChartOf) -> Option<Asked> {
 fn load_inside(feed: &dyn Feed, asked: &Asked, from: Time, unwanted: &Unwanted) -> Vec<Bar> {
     let of = &asked.of;
     let span = ((now() - from) / of.interval.ms()) as usize + 2;
-    let limit = span.max(PAGE).min(INSIDE_PAGES * PAGE).min(asked.most);
+    let limit = span.clamp(PAGE, INSIDE_PAGES * PAGE).min(asked.most);
     let (regular_hours, dividends, unwanted) = (of.regular_hours, of.dividends, unwanted.clone());
     let ask = Ask { limit: Some(limit), regular_hours, dividends, unwanted, ..Ask::default() };
     let bars = feed.bars(&of.symbol, of.interval, &ask).unwrap_or_default();

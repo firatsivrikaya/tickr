@@ -18,12 +18,11 @@ struct Above {
 
 /// The room around the text of a field: top, right, bottom and left.
 pub(crate) fn field_pads<M>(node: &Node<M>, field: &Field<M>, font: Font) -> [f64; 4] {
-    if node.style.pad != [0.0; 4] {
-        return node.style.pad;
-    }
-    let step = line_step(font);
-    let top = if field.kind == FieldKind::Lines { FIELD_PAD } else { ((node.area.h - step) / 2.0).max(0.0) };
-    [top, FIELD_PAD, top, FIELD_PAD]
+    let is_lines = field.kind == FieldKind::Lines;
+    let own = node.style.pad;
+    let own = if own == [0.0; 4] { [FIELD_PAD; 4] } else { own };
+    let middle = ((node.area.h - line_step(font)) / 2.0).max(0.0);
+    if is_lines { own } else { [middle, own[1], middle, own[3]] }
 }
 
 /// As much of a line as there is room for, with dots where it is cut off.
@@ -72,7 +71,7 @@ impl<M: Clone + 'static> Ui<M> {
     fn draw_node(&self, node: &Node<M>, path: &mut Vec<u32>, above: Above, clip: Rect, c: &mut Canvas) {
         let s = &node.style;
         let area = node.area;
-        let floats = matches!(s.place, Some(crate::node::Place::Near(..) | crate::node::Place::At(..)));
+        let floats = s.place.is_some_and(crate::node::Place::floats);
         let clip = if floats { Rect { x: 0.0, y: 0.0, w: 1e5, h: 1e5 } } else { clip };
         let seen = area.within(clip);
         if (seen.w <= 0.0 || seen.h <= 0.0) && !node.children.iter().any(|n| n.style.place.is_some()) {

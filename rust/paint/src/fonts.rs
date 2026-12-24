@@ -6,7 +6,7 @@ use cosmic_text::{
     SubpixelBin, SwashCache, SwashContent, Weight as Heft, Wrap,
 };
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use tickr_marks::{Face, Font, Measure, Weight};
 
 const LATIN: &[u8] = include_bytes!("../fonts/inter-latin.ttf");
@@ -101,6 +101,9 @@ struct Inner {
     count: usize,
     letters: HashMap<CacheKey, Arc<Letter>>,
     has_others: bool,
+    /// The font this computer uses for everything, once it was looked for.
+    system_name: Option<String>,
+    uses_system: bool,
 }
 
 /// Every font there is. Inter is always here; the others are looked for once a text needs them.
@@ -127,44 +130,66 @@ fn premultiplied(rgba: &[u8]) -> u32 {
     u32::from(rgba[3]) << 24 | part(0) << 16 | part(1) << 8 | part(2)
 }
 
+fn own_fonts() -> Database {
+    let mut db = Database::new();
+    db.load_font_data(LATIN.to_vec());
+    db.load_font_data(LATIN_MORE.to_vec());
+    db.set_sans_serif_family(FAMILY);
+    db
+}
+
+/// Every font of this computer with Inter among them, and the name of the one it uses for everything.
+static OTHERS: OnceLock<(Database, Option<String>)> = OnceLock::new();
+
+fn find_others() -> (Database, Option<String>) {
+    let mut found = Database::new();
+    found.load_system_fonts();
+    let monospace = found.family_name(&Family::Monospace).to_string();
+    let usual = found.family_name(&Family::SansSerif).to_string();
+    let sources: Vec<Source> = found.faces().map(|f| f.source.clone()).collect();
+    let mut db = own_fonts();
+    let mut seen = std::collections::HashSet::new();
+    for source in sources {
+        if let Source::File(path) | Source::SharedFile(path, _) = &source
+            && seen.insert(path.clone())
+        {
+            // One that can't be read is one less to fall back on.
+            let _ = db.load_font_file(path);
+        }
+    }
+    let has = |name: &str| db.faces().any(|f| f.families.iter().any(|(own, _)| own == name));
+    let known = ["JetBrainsMono Nerd Font", "JetBrains Mono", "Noto Sans Mono", "DejaVu Sans Mono", "Liberation Mono"];
+    let code = [monospace.as_str()].into_iter().chain(known).find(|name| has(name)).map(str::to_string);
+    let sans = [usual.as_str(), "Noto Sans", "DejaVu Sans", "Liberation Sans", "Cantarell", "Ubuntu"];
+    let sans = sans.into_iter().find(|name| has(name)).map(str::to_string);
+    if let Some(code) = code {
+        db.set_monospace_family(code);
+    }
+    (db, sans)
+}
+
 impl Inner {
-    fn attrs(face: Face, weight: Weight) -> Attrs<'static> {
+    fn attrs(&self, face: Face, weight: Weight) -> Attrs<'_> {
         let mut features = FontFeatures::new();
         if face == Face::Figures {
             features.enable(FeatureTag::new(b"tnum"));
         }
-        let family = if face == Face::Code { Family::Monospace } else { Family::Name(FAMILY) };
+        let own = self.system_name.as_deref().filter(|_| self.uses_system).unwrap_or(FAMILY);
+        let family = if face == Face::Code { Family::Monospace } else { Family::Name(own) };
         Attrs::new().family(family).weight(heft(weight)).font_features(features)
     }
 
-    /// Looks for the fonts of this computer, for letters that Inter doesn't have.
+    /// Takes over the fonts of this computer, for letters that Inter doesn't have.
     fn load_others(&mut self) {
         if std::mem::replace(&mut self.has_others, true) {
             return;
         }
-        let mut found = Database::new();
-        found.load_system_fonts();
-        let monospace = found.family_name(&Family::Monospace).to_string();
-        let sources: Vec<Source> = found.faces().map(|f| f.source.clone()).collect();
-        let db = self.system.db_mut();
-        let mut seen = std::collections::HashSet::new();
-        for source in sources {
-            if let Source::File(path) | Source::SharedFile(path, _) = &source
-                && seen.insert(path.clone())
-            {
-                // One that can't be read is one less to fall back on.
-                let _ = db.load_font_file(path);
-            }
-        }
-        let has = |name: &str| db.faces().any(|f| f.families.iter().any(|(own, _)| own == name));
-        let known =
-            ["JetBrainsMono Nerd Font", "JetBrains Mono", "Noto Sans Mono", "DejaVu Sans Mono", "Liberation Mono"];
-        let code = [monospace.as_str()].into_iter().chain(known).find(|name| has(name)).map(str::to_string);
-        if let Some(code) = code {
-            db.set_monospace_family(code);
-        }
-        // Lines shaped without them may have had letters missing.
+        let (db, system_name) = OTHERS.get_or_init(find_others).clone();
+        self.system = FontSystem::new_with_locale_and_db("en-US".to_string(), db);
+        self.system_name = system_name;
+        // Lines shaped without them may have had letters missing, and letters are known by their font's number.
         self.lines.clear();
+        self.letters.clear();
         self.count = 0;
     }
 
@@ -192,7 +217,7 @@ impl Inner {
     }
 
     fn shape(&mut self, text: &str, font: Font) -> Line {
-        let attrs = AttrsList::new(&Inner::attrs(font.face, font.weight));
+        let attrs = AttrsList::new(&self.attrs(font.face, font.weight));
         let shaped = cosmic_text::ShapeLine::new(&mut self.system, text, &attrs, Shaping::Advanced, 4);
         let laid = shaped.layout(MEASURED, None, Wrap::None, None, None, cosmic_text::Hinting::Disabled);
         let glyph = |g: &cosmic_text::LayoutGlyph| Glyph {
@@ -252,18 +277,39 @@ fn key_of(g: &Glyph, size: f32, x: SubpixelBin, y: SubpixelBin) -> CacheKey {
 
 impl Fonts {
     pub fn new() -> Fonts {
-        let mut db = Database::new();
-        db.load_font_data(LATIN.to_vec());
-        db.load_font_data(LATIN_MORE.to_vec());
-        db.set_sans_serif_family(FAMILY);
-        let system = FontSystem::new_with_locale_and_db("en-US".to_string(), db);
+        let system = FontSystem::new_with_locale_and_db("en-US".to_string(), own_fonts());
         let (lines, letters) = (HashMap::new(), HashMap::new());
-        let inner = Inner { system, drawn: SwashCache::new(), lines, count: 0, letters, has_others: false };
+        let inner = Inner {
+            system,
+            drawn: SwashCache::new(),
+            lines,
+            count: 0,
+            letters,
+            has_others: false,
+            system_name: None,
+            uses_system: false,
+        };
         Fonts { inner: Mutex::new(inner) }
+    }
+
+    /// Looks for the fonts of this computer now, which takes a while, so that they are there when a letter needs them.
+    pub fn prepare() {
+        OTHERS.get_or_init(find_others);
     }
 
     fn lock(&self) -> MutexGuard<'_, Inner> {
         self.inner.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Writes everything in the font this computer uses, or in Inter again.
+    pub fn use_system(&self, is_on: bool) {
+        let mut inner = self.lock();
+        if is_on {
+            inner.load_others();
+        }
+        inner.uses_system = is_on;
+        inner.lines.clear();
+        inner.count = 0;
     }
 
     pub fn line(&self, text: &str, font: Font) -> Arc<Line> {

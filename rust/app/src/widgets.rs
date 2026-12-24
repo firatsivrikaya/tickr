@@ -221,3 +221,19 @@ pub fn change_color(p: &Palette, by: f64) -> Color {
 pub fn text_badge(p: &Palette, words: impl Into<String>) -> View {
     row().pad_xy(5.0, 1.0).round(8.0).back(p.hover).child(text(words.into()).size(11.0))
 }
+
+/// A field for a number. What is typed stays as it is written while it is being typed.
+pub fn number_input(app: &App, id: &str, value: f64, set: impl Fn(&mut App, f64) + 'static) -> View {
+    let usual = tickr_base::number::number_text(value);
+    let words = app.typed.as_ref().filter(|(own, _)| own == id).map_or(usual, |(_, words)| words.clone());
+    let name = id.to_string();
+    let typed = input(&app.palette, id, words, move |app, words| {
+        app.typed = Some((name.clone(), words.to_string()));
+        if let Ok(v) = words.trim().replace(',', ".").parse::<f64>()
+            && v.is_finite()
+        {
+            set(app, v);
+        }
+    });
+    typed.height(28.0).figures()
+}

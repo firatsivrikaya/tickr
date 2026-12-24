@@ -76,7 +76,7 @@ pub fn guides(def: &Def, levels: &[LevelStyle]) -> Vec<Guide> {
 
 impl Frames {
     /// Bars of trades have no length, so they come by count before one second, the shortest bar that has one.
-    fn rank(interval: Interval) -> f64 {
+    pub fn rank(interval: Interval) -> f64 {
         if interval.is_ticks() { interval.count as f64 / 100.0 } else { interval.ms() as f64 }
     }
 

@@ -51,17 +51,19 @@ pub struct Library {
     own: Mutex<Own>,
 }
 
+type LabelOf = Arc<dyn Fn(&Params, &Texts) -> String + Send + Sync>;
+
 /// Names a script's study by what the legend is to call it, keeping the settings after it.
 fn renamed(def: Def, name: &str, short: &str) -> Def {
     let (label, full) = (def.label.clone(), def.full_label.clone());
-    let rename = |of: Arc<dyn Fn(&Params, &Texts) -> String + Send + Sync>| {
+    let rename = |of: LabelOf| {
         let (name, short) = (name.to_string(), short.to_string());
         move |p: &Params, t: &Texts| {
             let own = of(p, t);
             format!("{name}{}", own.strip_prefix(short.as_str()).unwrap_or(""))
         }
     };
-    let full = full.map(|full| Arc::new(rename(full)) as Arc<dyn Fn(&Params, &Texts) -> String + Send + Sync>);
+    let full = full.map(|full| Arc::new(rename(full)) as LabelOf);
     Def { label: Arc::new(rename(label)), full_label: full, ..def }
 }
 

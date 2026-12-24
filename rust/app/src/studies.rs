@@ -4,7 +4,7 @@ use crate::app::App;
 use crate::drawing_alerts::{Target, targets};
 use crate::menu::{Item, item, pick, sub};
 use crate::pane::Pane;
-use crate::prompt::{COLORS, Value, hex};
+use crate::prompt::{COLORS, Value};
 use crate::scripts::script_of;
 use std::rc::Rc;
 use tickr_base::color::Color;
@@ -13,7 +13,7 @@ use tickr_base::interval::Interval;
 use tickr_base::number::{format_price, price_precision};
 use tickr_chart::chart::{MenuAt, Pane as Part};
 use tickr_chart::drawing::{Drawing, Family, Kind, Style as DrawnStyle, new_id};
-use tickr_chart::look::Dash;
+use tickr_chart::look::{Dash, hex_text};
 use tickr_chart::price_bars::Style;
 use tickr_chart::scales::Mode;
 use tickr_market::symbol::{Market, market_of};
@@ -30,21 +30,6 @@ pub struct AlertSource {
     pub signals: Vec<ScriptAlert>,
 }
 
-/// Bars of trades have no length, so they rank by count under the shortest bar that has one.
-pub fn frame_rank(i: Interval) -> f64 {
-    if i.is_ticks() { i.count as f64 / 100.0 } else { i.ms() as f64 }
-}
-
-pub fn frames_text(f: &Frames) -> String {
-    match (f.from, f.to) {
-        (Some(from), Some(to)) if frame_rank(from) == frame_rank(to) => format!("{} only", from.label()),
-        (Some(from), Some(to)) => format!("{} to {}", from.label(), to.label()),
-        (Some(from), None) => format!("{} and longer", from.label()),
-        (None, Some(to)) => format!("{} and shorter", to.label()),
-        (None, None) => "All timeframes".to_string(),
-    }
-}
-
 const COMMON: [&str; 18] =
     ["1s", "5s", "15s", "30s", "1m", "3m", "5m", "15m", "30m", "45m", "1h", "2h", "4h", "1d", "1w", "1M", "3M", "12M"];
 
@@ -57,7 +42,7 @@ fn ask_frames(app: &mut App, own: Interval, current: &Frames, set: SetFrames) {
             all.push(i);
         }
     }
-    all.sort_by(|a, b| frame_rank(*a).total_cmp(&frame_rank(*b)));
+    all.sort_by(|a, b| Frames::rank(*a).total_cmp(&Frames::rank(*b)));
     let names: Vec<String> = std::iter::once("any".to_string()).chain(all.iter().map(|i| i.label())).collect();
     let at = |i: Option<Interval>| i.and_then(|i| all.iter().position(|own| *own == i)).map_or(0, |k| k + 1);
     let fields = vec![
@@ -67,7 +52,7 @@ fn ask_frames(app: &mut App, own: Interval, current: &Frames, set: SetFrames) {
     app.ask_fields("Show on timeframes", fields, "Save", "", move |app, answers| {
         let chosen = |v: &Value| v.at().checked_sub(1).map(|k| all[k]);
         let (mut from, mut to) = (chosen(&answers[0]), chosen(&answers[1]));
-        if from.zip(to).is_some_and(|(from, to)| frame_rank(from) > frame_rank(to)) {
+        if from.zip(to).is_some_and(|(from, to)| Frames::rank(from) > Frames::rank(to)) {
             std::mem::swap(&mut from, &mut to);
         }
         set(app, Frames { from, to });
@@ -76,7 +61,7 @@ fn ask_frames(app: &mut App, own: Interval, current: &Frames, set: SetFrames) {
 
 /// Offers on which intervals something shows.
 pub fn frames_item(own: Interval, current: &Frames, set: impl Fn(&mut App, Frames) + 'static) -> Item {
-    let (current, set): (Frames, SetFrames) = (current.clone(), Rc::new(set));
+    let (current, set): (Frames, SetFrames) = (*current, Rc::new(set));
     sub("Show on", move |_| {
         let quick = [
             Frames::default(),
@@ -84,19 +69,19 @@ pub fn frames_item(own: Interval, current: &Frames, set: impl Fn(&mut App, Frame
             Frames { from: Some(own), to: None },
             Frames { from: None, to: Some(own) },
         ];
-        let chosen = frames_text(&current);
-        let is_quick = quick.iter().any(|f| frames_text(f) == chosen);
+        let chosen = current.label();
+        let is_quick = quick.iter().any(|f| f.label() == chosen);
         let one = |f: &Frames| -> Item {
-            let (f, set) = (f.clone(), set.clone());
-            let label = frames_text(&f);
+            let (f, set) = (*f, set.clone());
+            let label = f.label();
             let is_on = label == chosen;
-            item(label, move |app| set(app, f.clone())).checked(is_on).into()
+            item(label, move |app| set(app, f)).checked(is_on).into()
         };
         let mut out: Vec<Item> = quick.iter().map(one).collect();
         if !is_quick {
             out.push(item(chosen, |_| {}).checked(true).into());
         }
-        let (current, set) = (current.clone(), set.clone());
+        let (current, set) = (current, set.clone());
         out.push(Item::Line);
         out.push(item("Custom range…", move |app| ask_frames(app, own, &current, set.clone())).into());
         out
@@ -285,7 +270,7 @@ impl App {
 
     /// Says so when something won't show any more where it was changed.
     fn set_frames(&mut self, what: &str, own: Interval, frames: &Frames) {
-        let probe = Instance { frames: frames.clone(), ..Instance::default() };
+        let probe = Instance { frames: *frames, ..Instance::default() };
         if !probe.frames.shows(own) {
             let title = format!("{what} hidden on {}", own.label());
             self.toast(&title, "The Chart tab’s Objects list still has it.");
@@ -381,7 +366,7 @@ impl App {
         Some(frames_item(interval, &first.frames.clone(), move |app, frames| {
             app.set_frames(what, interval, &frames);
             if let Some(pane) = app.pane_mut(id) {
-                pane.chart.change_drawings(&drawings, |d| d.frames = frames.clone());
+                pane.chart.change_drawings(&drawings, |d| d.frames = frames);
             }
         }))
     }
@@ -477,7 +462,9 @@ impl App {
             let own = d.style.color;
             let choice = |rgb: u32| {
                 let color = Color::rgb(rgb);
-                pick("", own == Some(color), set(Rc::new(move |s| s.color = Some(color)))).color(color).hint(hex(color))
+                pick("", own == Some(color), set(Rc::new(move |s| s.color = Some(color))))
+                    .color(color)
+                    .hint(hex_text(color))
             };
             let mut all: Vec<_> = COLORS.into_iter().map(choice).collect();
             let is_other = own.is_some_and(|own| !COLORS.iter().any(|c| Color::rgb(*c) == own));

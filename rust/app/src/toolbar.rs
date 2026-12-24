@@ -328,8 +328,8 @@ impl App {
     pub fn toggle_theme(&mut self) {
         self.settings.is_dark = !self.settings.is_dark;
         self.palette = tickr_ui::Palette::new(self.settings.is_dark);
-        let (is_dark, look) = (self.settings.is_dark, self.settings.look.clone());
-        self.panes.iter_mut().for_each(|p| p.chart.set_look(is_dark, look.clone()));
+        let (is_dark, look) = (self.settings.is_dark, self.settings.look);
+        self.panes.iter_mut().for_each(|p| p.chart.set_look(is_dark, look));
         self.persist();
     }
 

@@ -118,6 +118,12 @@ impl App {
         drop(before);
     }
 
+    /// Follows them anew, as when their source is another one now.
+    pub fn refollow_quotes(&mut self) {
+        self.panels.followed.clear();
+        self.follow_quotes();
+    }
+
     fn quotes_changed(&mut self) {
         self.tell_title();
     }
@@ -216,6 +222,13 @@ impl App {
                 column().child(row().pads(4.0, 8.0, 4.0, 4.0).child(views))
             }
             Tab::Watch => self.watch_view(),
+            Tab::Alerts => self.alerts_view(),
+            Tab::Chart => {
+                let chosen = usize::from(self.panels.shows_data);
+                let views = tabs(p, &["Objects", "Data window"], chosen, |app, k| app.open_chart_tab(k == 1));
+                let own = column().child(row().pads(4.0, 8.0, 4.0, 4.0).child(views));
+                own.child(if self.panels.shows_data { self.data_view() } else { self.objects_view() })
+            }
             _ => column(),
         }
     }

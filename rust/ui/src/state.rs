@@ -307,6 +307,19 @@ impl<M: Clone + 'static> Ui<M> {
         }
     }
 
+    /// Puts the caret of the field that has the keys at a line and a column of it, both from one.
+    pub fn caret_to(&mut self, id: &str, line: usize, column: usize) {
+        let id = crate::node::id_of(id);
+        let Some((_, typing)) = self.typing.as_mut().filter(|(own, _)| *own == id) else {
+            return;
+        };
+        let before: usize = typing.text.split('\n').take(line.saturating_sub(1)).map(|l| l.len() + 1).sum();
+        let own = typing.text.split('\n').nth(line.saturating_sub(1)).unwrap_or("");
+        let within = own.char_indices().nth(column.saturating_sub(1)).map_or(own.len(), |(k, _)| k);
+        typing.caret = (before + within).min(typing.text.len());
+        typing.anchor = typing.caret;
+    }
+
     /// Gives the keys back to the window.
     pub fn blur(&mut self) {
         (self.focus, self.typing, self.opened) = (None, None, None);
@@ -837,7 +850,7 @@ impl<M> Node<M> {
         // What floats may be outside of what it hangs from, and nothing else shows there.
         let is_in = self.area.holds(at);
         for (k, c) in self.children.iter().enumerate().rev() {
-            let floats = matches!(c.style.place, Some(Place::Near(..) | Place::At(..)));
+            let floats = c.style.place.is_some_and(Place::floats);
             if is_in || floats || matches!(self.kind, Kind::Box) {
                 path.push(k as u32);
                 if c.path_at(at, path) {

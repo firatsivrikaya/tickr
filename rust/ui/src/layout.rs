@@ -418,6 +418,10 @@ impl<M> Node<M> {
                     let y = down.map_or((area.h - h) / 2.0, |down| down.min(area.h - h - 16.0).max(16.0));
                     Rect { x: area.x + ((area.w - w) / 2.0).round(), y: area.y + y.round(), w, h }
                 }
+                Place::Under => {
+                    let (w, h) = c.fitted(room.fonts, font, window.w - 2.0 * EDGE);
+                    beside(area, Side::Below, (w, h.min(window.h - 2.0 * EDGE)), window)
+                }
                 Place::Near(by, side) => {
                     let (w, h) = c.fitted(room.fonts, font, window.w - 2.0 * EDGE);
                     beside(by, side, (w, h.min(window.h - 2.0 * EDGE)), window)
@@ -431,7 +435,7 @@ impl<M> Node<M> {
                 }
             };
             // What floats isn't cut off by what it hangs from.
-            let clip = if matches!(place, Place::Near(..) | Place::At(..)) { window } else { clip };
+            let clip = if place.floats() { window } else { clip };
             c.arrange(room, font, own, clip);
         }
     }

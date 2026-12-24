@@ -44,10 +44,10 @@ pub fn window(app: &App, area_of: &dyn Fn(&str) -> Option<Rect>) -> View {
     let below = row().across(tickr_ui::Across::Stretch).grow().shrink();
     let below = below.child(app.rail()).child(column().grow().shrink()).maybe(app.sidebar());
     let mut root = column().color(p.text).children(shown).child(app.toolbar()).child(below);
-    for (view, top) in app.dialog_views() {
-        let shut = row().over().back(p.backdrop).press(act(App::close_dialog)).unfocusable().cursor(Cursor::Arrow);
-        let own = view.place(Place::Middle(top.map(|t| t.min(app.size.1 * 0.12))));
-        root = root.child(column().over().child(shut).child(own));
+    for view in app.dialog_views() {
+        let shut = row().over().press(act(App::shut_dialog)).unfocusable().cursor(Cursor::Arrow);
+        let shut = if app.is_trying_looks() { shut } else { shut.back(p.backdrop) };
+        root = root.child(column().over().child(shut).child(view));
     }
     let root = root.maybe(app.toasts_view());
     root.children(app.menu_view(area_of))

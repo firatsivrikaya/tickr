@@ -6,7 +6,8 @@ use crate::menu::any_color;
 use crate::widgets::{View, button, check, dialog, foot, input, labelled, note, primary, select, title};
 use std::rc::Rc;
 use tickr_base::color::Color;
-use tickr_ui::{DragPhase, Key, Mods, Palette, Rect, column, drawing, row, text};
+use tickr_chart::look::hex_text as hex;
+use tickr_ui::{DragPhase, Palette, Rect, column, drawing, row, text};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
@@ -42,6 +43,8 @@ impl Value {
 }
 
 type Done = Rc<dyn Fn(&mut App, &[Value])>;
+type OnColor = Rc<dyn Fn(&mut App, Color)>;
+type OnFile = Rc<dyn Fn(&mut App, &std::path::Path)>;
 
 pub struct Prompt {
     title: String,
@@ -116,10 +119,6 @@ impl Dialog for Prompt {
             .children(self.fields.iter().enumerate().map(field))
             .child(foot(None, buttons))
     }
-
-    fn key(&mut self, _app: &mut App, _key: &Key, _mods: Mods) -> bool {
-        false
-    }
 }
 
 impl App {
@@ -157,7 +156,7 @@ pub struct ColorDialog {
     value: f64,
     digits: String,
     recent: Vec<Color>,
-    done: Rc<dyn Fn(&mut App, Color)>,
+    done: OnColor,
 }
 
 fn of_hue(hue: f64, strength: f64, value: f64) -> Color {
@@ -183,10 +182,6 @@ fn to_hue(color: Color) -> (f64, f64, f64) {
         60.0 * ((r - g) / span + 4.0)
     };
     (hue, if most == 0.0 { 0.0 } else { span / most }, most)
-}
-
-pub fn hex(color: Color) -> String {
-    format!("#{:06x}", color.0 >> 8)
 }
 
 pub fn read_color(text: &str) -> Option<Color> {
@@ -333,7 +328,7 @@ pub struct FileDialog {
     kinds: &'static [&'static str],
     typed: String,
     entries: Vec<(String, bool)>,
-    done: Rc<dyn Fn(&mut App, &std::path::Path)>,
+    done: OnFile,
 }
 
 fn entries(folder: &std::path::Path, kinds: &[&str]) -> Vec<(String, bool)> {
