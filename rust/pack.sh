@@ -12,6 +12,7 @@ if [ $# -eq 2 ]; then
   tar -C target/release-files -cJf "target/release-files/tickr-$1-rust-linux-x64.tar.xz" tickr
   ls -l target/release-files
 else
-  cp target/release/tickr target/tickr
+  # Moved into place, as one that is running cannot be written over.
+  cp target/release/tickr target/tickr.new && mv target/tickr.new target/tickr
   ls -l target/tickr
 fi
