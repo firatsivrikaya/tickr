@@ -3,10 +3,34 @@
 use tickr_base::bar::Bar;
 use tickr_base::date::{DAY, Date, Time};
 use tickr_base::json::Json;
+use tickr_base::number::push_number;
 use tickr_base::object;
 
 pub fn bar_json(b: &Bar) -> Json {
     object! { "t" => b.time, "o" => b.open, "h" => b.high, "l" => b.low, "c" => b.close, "v" => b.volume }
+}
+
+/// The same as `bars_json`, written without making it first: there are thousands of these in an answer.
+pub fn bars_text(bars: &[Bar]) -> String {
+    let mut out = String::with_capacity(bars.len() * 90 + 2);
+    out.push('[');
+    for (k, b) in bars.iter().enumerate() {
+        out.push_str(if k > 0 { ",{\"t\":" } else { "{\"t\":" });
+        push_number(&mut out, b.time as f64);
+        let parts =
+            [(",\"o\":", b.open), (",\"h\":", b.high), (",\"l\":", b.low), (",\"c\":", b.close), (",\"v\":", b.volume)];
+        for (name, value) in parts {
+            out.push_str(name);
+            if value.is_finite() {
+                push_number(&mut out, value);
+            } else {
+                out.push_str("null");
+            }
+        }
+        out.push('}');
+    }
+    out.push(']');
+    out
 }
 
 pub fn bars_json(bars: &[Bar]) -> Json {
@@ -63,6 +87,13 @@ pub fn day_text(t: Time) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bars_are_written_the_same_both_ways() {
+        let bar = Bar { time: 5, open: 1.5, high: -2.0, low: f64::NAN, close: 0.0, volume: 1e22, bought: 1.0 };
+        assert_eq!(bars_text(&[bar, bar]), bars_json(&[bar, bar]).to_string());
+        assert_eq!(bars_text(&[]), "[]");
+    }
 
     #[test]
     fn times_are_read_and_written() {

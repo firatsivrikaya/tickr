@@ -72,3 +72,17 @@ the same answers. Nothing here touches the running tickr, its data, or the `tick
 - `f64`'s `Display` never writes an exponent. `number::push_number` writes what `String(n)` does.
 - A method's or exported statement's position is where its name starts, not its keyword.
 - A script nested thousands deep would overflow the stack, so the parser refuses more than 150 levels.
+
+## The server against today's
+
+Five runs each in turn on made-up sources, on an i7-11700K with other work going on. Middle values, from `compare/serve.sh bench`.
+
+| | Today | Rust |
+|---|---|---|
+| Start to first answer | 359 ms | 31 ms |
+| Processor time to start | 680 ms | 120 ms |
+| Memory once running | 164 MB | 24 MB |
+| Memory after 9,000 requests | 267 MB | 27 MB |
+| Processor time for 1,000 bars | 0.89 ms | 0.49 ms |
+| Wait for 1,000 bars | 1.26 ms | 0.56 ms |
+| Processor time for 100 KB of settings | 1.01 ms | 0.82 ms |

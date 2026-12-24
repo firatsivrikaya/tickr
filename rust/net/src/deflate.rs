@@ -152,34 +152,61 @@ fn packed(bits: &mut Bits, out: &mut Vec<u8>, literals: &Codes, distances: &Code
 
 struct Writer {
     out: Vec<u8>,
-    held: u32,
+    held: u64,
     count: u32,
 }
 
+/// Codes go in from their highest bit, unlike everything else, so they are turned around beforehand: each with its length.
+const SYMBOLS: [(u16, u8); 288] = {
+    let mut symbols = [(0, 0); 288];
+    let mut s = 0;
+    while s < 288 {
+        let (code, n) = match s {
+            0..144 => (0x30 + s, 8),
+            144..256 => (0x190 + s - 144, 9),
+            256..280 => (s - 256, 7),
+            _ => (0xC0 + s - 280, 8),
+        };
+        symbols[s] = ((code as u16).reverse_bits() >> (16 - n), n);
+        s += 1;
+    }
+    symbols
+};
+
 impl Writer {
+    /// Up to 32 bits at a time.
     fn put(&mut self, value: u32, n: u32) {
-        self.held |= value << self.count;
+        self.held |= u64::from(value) << self.count;
         self.count += n;
-        while self.count >= 8 {
-            self.out.push(self.held as u8);
-            self.held >>= 8;
-            self.count -= 8;
+        if self.count >= 32 {
+            self.out.extend_from_slice(&(self.held as u32).to_le_bytes());
+            self.held >>= 32;
+            self.count -= 32;
         }
     }
 
-    /// Codes go in from their highest bit, unlike everything else.
-    fn code(&mut self, code: u32, n: u32) {
-        self.put(code.reverse_bits() >> (32 - n), n);
+    fn symbol(&mut self, s: usize) {
+        let (code, n) = SYMBOLS[s];
+        self.put(u32::from(code), u32::from(n));
     }
 
-    fn symbol(&mut self, s: u32) {
-        match s {
-            0..=143 => self.code(0x30 + s, 8),
-            144..=255 => self.code(0x190 + s - 144, 9),
-            256..=279 => self.code(s - 256, 7),
-            _ => self.code(0xC0 + s - 280, 8),
+    fn finish(mut self) -> Vec<u8> {
+        self.out.extend_from_slice(&self.held.to_le_bytes()[..self.count.div_ceil(8) as usize]);
+        self.out
+    }
+}
+
+/// How many bytes two places have in common, up to the end of the later one.
+fn shared(a: &[u8], b: &[u8]) -> usize {
+    let (a_eights, b_eights) = (a.as_chunks::<8>().0, b.as_chunks::<8>().0);
+    for (k, (x, y)) in a_eights.iter().zip(b_eights).enumerate() {
+        let differs = u64::from_le_bytes(*x) ^ u64::from_le_bytes(*y);
+        if differs != 0 {
+            return 8 * k + (differs.trailing_zeros() / 8) as usize;
         }
     }
+    let whole = 8 * a_eights.len().min(b_eights.len());
+    whole + a[whole..].iter().zip(&b[whole..]).take_while(|(x, y)| x == y).count()
 }
 
 const WINDOW: usize = 32_768;
@@ -187,42 +214,44 @@ const LONGEST: usize = 258;
 
 /// Packs quickly rather than tightly: a repeat is looked for in one place only.
 pub fn deflate(data: &[u8]) -> Vec<u8> {
-    let mut w = Writer { out: Vec::with_capacity(data.len() / 3), held: 0, count: 0 };
+    let mut w = Writer { out: Vec::with_capacity(data.len() / 2), held: 0, count: 0 };
     w.put(0b011, 3);
-    let mut seen = vec![usize::MAX; 1 << 15];
+    let mut seen = vec![0_u32; 1 << 15];
     let mut i = 0;
     while i < data.len() {
         let (mut length, mut distance) = (0, 0);
         if i + 4 <= data.len() {
             let four = u32::from_le_bytes([data[i], data[i + 1], data[i + 2], data[i + 3]]);
             let place = (four.wrapping_mul(0x9E37_79B1) >> 17) as usize;
-            let before = std::mem::replace(&mut seen[place], i);
-            if before != usize::MAX && i - before <= WINDOW {
+            // Counted from one, as nothing was seen where it says zero.
+            let before = std::mem::replace(&mut seen[place], i as u32 + 1) as usize;
+            if before > 0 && i + 1 - before <= WINDOW {
+                let before = before - 1;
                 let most = LONGEST.min(data.len() - i);
-                length = (0..most).take_while(|k| data[before + k] == data[i + k]).count();
+                length = shared(&data[before..before + most], &data[i..i + most]);
                 distance = i - before;
             }
         }
         if length < 4 {
-            w.symbol(u32::from(data[i]));
+            w.symbol(usize::from(data[i]));
             i += 1;
             continue;
         }
         let k = LENGTHS.partition_point(|(base, _)| *base <= length) - 1;
-        w.symbol(257 + k as u32);
+        w.symbol(257 + k);
         w.put((length - LENGTHS[k].0) as u32, LENGTHS[k].1);
         let k = DISTANCES.partition_point(|(base, _)| *base <= distance) - 1;
-        w.code(k as u32, 5);
+        w.put((k as u32).reverse_bits() >> 27, 5);
         w.put((distance - DISTANCES[k].0) as u32, DISTANCES[k].1);
         i += length;
     }
     w.symbol(256);
-    w.put(0, 7);
-    w.out
+    w.finish()
 }
 
-const CRC: [u32; 256] = {
-    let mut table = [0; 256];
+/// What each byte does to the sum, on its own and with up to seven zeros after it, so that eight go in at once.
+const CRC: [[u32; 256]; 8] = {
+    let mut tables = [[0; 256]; 8];
     let mut n = 0;
     while n < 256 {
         let mut c = n as u32;
@@ -231,14 +260,30 @@ const CRC: [u32; 256] = {
             c = if c & 1 == 1 { 0xEDB8_8320 ^ (c >> 1) } else { c >> 1 };
             k += 1;
         }
-        table[n] = c;
+        tables[0][n] = c;
         n += 1;
     }
-    table
+    let mut k = 1;
+    while k < 8 {
+        n = 0;
+        while n < 256 {
+            let c = tables[k - 1][n];
+            tables[k][n] = tables[0][(c & 0xff) as usize] ^ (c >> 8);
+            n += 1;
+        }
+        k += 1;
+    }
+    tables
 };
 
 pub fn crc32(data: &[u8]) -> u32 {
-    !data.iter().fold(u32::MAX, |c, b| CRC[((c ^ u32::from(*b)) & 0xff) as usize] ^ (c >> 8))
+    let mut c = u32::MAX;
+    let (eights, rest) = data.as_chunks::<8>();
+    for eight in eights {
+        let v = u64::from_le_bytes(*eight) ^ u64::from(c);
+        c = (0..8).fold(0, |c, k| c ^ CRC[7 - k][(v >> (8 * k) & 0xff) as usize]);
+    }
+    !rest.iter().fold(c, |c, b| CRC[0][((c ^ u32::from(*b)) & 0xff) as usize] ^ (c >> 8))
 }
 
 pub fn gzip(data: &[u8]) -> Vec<u8> {

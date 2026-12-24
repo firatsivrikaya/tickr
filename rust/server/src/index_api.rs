@@ -2,7 +2,7 @@ use crate::cot;
 use crate::feeds::Markets;
 use crate::stock_api::{end, limit};
 use crate::web::{Reply, from_feed, ok, refuse, wrong_method};
-use crate::wire::bars_json;
+use crate::wire::bars_text;
 use std::collections::BTreeMap;
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
@@ -42,7 +42,7 @@ pub fn answer(markets: &Markets, asked: &mut Asked) -> Reply {
             let end = end(query)?;
             let bars = markets.daily.bars(series, true)?;
             let count = bars.partition_point(|b| end.is_none_or(|end| b.time <= end));
-            ok(bars_json(&bars[count.saturating_sub(limit(query, 1000, 20_000))..count]))
+            Ok(Answer::json_text(200, bars_text(&bars[count.saturating_sub(limit(query, 1000, 20_000))..count])))
         }
         "bars" => {
             let symbol = format!("INDEX:{}", query.get("symbol").unwrap_or(""));
@@ -55,7 +55,7 @@ pub fn answer(markets: &Markets, asked: &mut Asked) -> Reply {
             let background = query.get("background") == Some("1");
             let ask = Ask { end: end(query)?, background, ..Ask::latest(limit(query, 1000, 5000)) };
             match markets.perps.ask(&symbol, interval, &ask) {
-                Ok(Perp::Bars(bars)) => ok(bars_json(&bars)),
+                Ok(Perp::Bars(bars)) => Ok(Answer::json_text(200, bars_text(&bars))),
                 Ok(Perp::Later(wait)) => Ok(Answer::json(202, &object! { "retryMs" => wait })),
                 Err(e) if e.kind == Trouble::Busy && background => Ok(Answer::empty(204)),
                 Err(e) => Err(from_feed(e)),

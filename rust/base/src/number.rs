@@ -15,6 +15,21 @@ pub fn push_number(out: &mut String, n: f64) {
         return;
     }
     let size = n.abs();
+    // Whole numbers are most of what is written, and need none of the care that others do.
+    if size < 1e15 && n.fract() == 0.0 {
+        push_whole(out, n as i64);
+        return;
+    }
+    // Any two numbers of at most fifteen digits are apart as floats too, so one that comes back whole from four decimals
+    // is written by those, less the zeros at their end.
+    let scaled = (size * 1e4).round();
+    if size >= 1e-3 && scaled < 1e15 && scaled / 1e4 == size {
+        if n < 0.0 {
+            out.push('-');
+        }
+        push_scaled(out, scaled as u64);
+        return;
+    }
     if (1e-6..1e21).contains(&size) {
         let _ = write!(out, "{n}");
         return;
@@ -25,6 +40,37 @@ pub fn push_number(out: &mut String, n: f64) {
             let _ = write!(out, "{digits}e+{power}");
         }
         _ => out.push_str(&text),
+    }
+}
+
+fn push_whole(out: &mut String, n: i64) {
+    let mut digits = [0; 16];
+    let (mut at, mut left) = (digits.len(), n.unsigned_abs());
+    while left > 0 {
+        at -= 1;
+        digits[at] = b'0' + (left % 10) as u8;
+        left /= 10;
+    }
+    if n < 0 {
+        out.push('-');
+    }
+    out.extend(digits[at..].iter().map(|d| char::from(*d)));
+}
+
+/// Writes ten-thousandths.
+fn push_scaled(out: &mut String, n: u64) {
+    if n < 10_000 {
+        out.push('0');
+    } else {
+        push_whole(out, (n / 10_000) as i64);
+    }
+    out.push('.');
+    let mut left = n % 10_000;
+    let mut unit = 1000;
+    while left > 0 {
+        out.push(char::from(b'0' + (left / unit) as u8));
+        left %= unit;
+        unit /= 10;
     }
 }
 
@@ -113,4 +159,27 @@ pub fn format_price(price: f64, digits: usize) -> String {
     }
     let is_nothing = price.abs() < 0.5 * 10_f64.powi(-(digits as i32));
     grouped(&fixed(if is_nothing { 0.0 } else { price }, digits))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_quick_ways_write_what_the_careful_one_does() {
+        let mut seed = 9_u64;
+        for k in 0..2_000_000 {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            let whole = (seed >> 20) as f64;
+            let v = match k % 4 {
+                0 => whole / 10_f64.powi((seed % 13) as i32),
+                1 => ((seed >> 40) as f64 / 1e4) * if seed & 1 == 0 { 1.0 } else { -1.0 },
+                2 => (seed >> 44) as f64 / 100.0 + 1.37,
+                _ => f64::from((seed >> 33) as u32),
+            };
+            if (1e-6..1e21).contains(&v.abs()) {
+                assert_eq!(number_text(v), format!("{v}"));
+            }
+        }
+    }
 }

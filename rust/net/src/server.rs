@@ -49,8 +49,13 @@ pub enum Answer {
 
 impl Answer {
     pub fn json(status: u16, body: &Json) -> Answer {
+        Answer::json_text(status, body.to_string())
+    }
+
+    /// JSON that is written already.
+    pub fn json_text(status: u16, body: String) -> Answer {
         let headers = vec![("Content-Type", "application/json".to_string()), ("Cache-Control", "no-store".to_string())];
-        Answer::Whole { status, headers, body: body.to_string().into_bytes().into() }
+        Answer::Whole { status, headers, body: body.into_bytes().into() }
     }
 
     pub fn ok(body: &Json) -> Answer {

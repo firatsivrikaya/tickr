@@ -6,7 +6,8 @@ use crate::options::Desk;
 use crate::stock_facts::{Asset, dividends_json};
 use crate::stock_time::TradingDay;
 use crate::web::{Reply, ok, refuse, wrong_method};
-use crate::wire::bars_json;
+use crate::wire::bars_text;
+use tickr_base::bar::Bar;
 use tickr_base::date::Time;
 use tickr_base::interval::{Interval, Unit};
 use tickr_base::json::Json;
@@ -58,8 +59,9 @@ fn interval(query: &Query) -> Result<Interval, HttpError> {
     Interval::exact(text).ok_or_else(|| HttpError::new(400, format!("Unsupported interval {text}")))
 }
 
-fn table_json(table: &BarTable) -> Json {
-    Json::Object(table.iter().map(|(ticker, bars)| (ticker.clone(), bars_json(bars))).collect())
+fn table_text(table: &BarTable) -> String {
+    let one = |(ticker, bars): (&String, &Vec<Bar>)| format!("\"{ticker}\":{}", bars_text(bars));
+    format!("{{{}}}", table.iter().map(one).collect::<Vec<String>>().join(","))
 }
 
 fn list_json(assets: &[Asset]) -> Reply {
@@ -139,7 +141,7 @@ pub fn answer(stocks: Option<&Stocks>, asked: &mut Asked) -> Reply {
             }
             let dividends = query.get("adjust") == Some("dividends");
             let bars = alpaca.bars_many(&symbols, interval(query)?, limit(query, 250, 1000), dividends, who)?;
-            Ok(bars.map_or_else(|| Answer::empty(204), |bars| Answer::ok(&table_json(&bars))))
+            Ok(bars.map_or_else(|| Answer::empty(204), |bars| Answer::json_text(200, table_text(&bars))))
         }
         "bars" => {
             let ticker = one_ticker(query)?;
@@ -153,7 +155,7 @@ pub fn answer(stocks: Option<&Stocks>, asked: &mut Asked) -> Reply {
                 dividends: query.get("adjust") == Some("dividends"),
             };
             let bars = if who.background { alpaca.bars_for_later(&ask, who) } else { Some(alpaca.bars(&ask, who)) };
-            bars.map_or_else(|| Ok(Answer::empty(204)), |bars| ok(bars_json(&bars?)))
+            bars.map_or_else(|| Ok(Answer::empty(204)), |bars| Ok(Answer::json_text(200, bars_text(&bars?))))
         }
         _ => refuse(404, "Not found"),
     }
