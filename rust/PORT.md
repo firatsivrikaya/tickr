@@ -21,7 +21,7 @@ the same answers. Nothing here touches the running tickr, its data, or the `tick
 | Feeds: Binance, OKX, Hyperliquid, failover, resampling, indices, formulas | `src/data/` | Done in `feed/`: 1,224 loads and 28 live bars give the same, and the real exchanges answer |
 | Server: stocks, alerts, paper account, portfolio, settings, push, channels, MCP | `server/` | Done in `server/`: 1,565 comparisons with today's server on made-up sources, in `compare/` |
 | Chart: drawing it, drawings on it, pointer, touch and keys, legend | `src/chart/` | Done in `chart/`: 810 scenes, 424,406 marks, legend and data window, in `compare/draws.sh` |
-| Painter: marks to pixels, text | the browser's canvas | Not started |
+| Painter: marks to pixels, text | the browser's canvas | Done in `marks/` and `paint/`: areas held against ones worked out by hand |
 | Desktop app | `src/ui/`, `main.ts`, `pane.ts` | Not started |
 
 ## Rules of the port
@@ -33,7 +33,7 @@ the same answers. Nothing here touches the running tickr, its data, or the `tick
   fail.
 - `decisions.tsv` has a row for each finished unit.
 - Crates only for what is unsafe or wasteful to write by hand: TLS, windows and GPU, font shaping, cryptography for Web
-  Push. JSON, HTTP, Pine, the chart and the indicators stay ours. So far there are none.
+  Push. JSON, HTTP, Pine, the chart and the indicators stay ours. So far: `rustls` with `aws-lc-rs`, and `cosmic-text`.
 - `unsafe` is denied.
 - The branch is local. It hasn't been pushed.
 
@@ -82,6 +82,26 @@ the same answers. Nothing here touches the running tickr, its data, or the `tick
   makes pixels of them.
 - Every kind of drawing is one `Drawing` with a list of points. `Drawing::read` and `json` keep the saved form of today's.
 - `compare/draws.sh [part of a name]` plays the same scenes on both charts and compares every mark.
+
+## The painter
+
+- `marks/` is the `Canvas` that writes marks down, `paint/` makes pixels of them on the processor. A graphics card would
+  have cost 90 ms and 100 MB before the first picture, measured with `wgpu` on an RTX 3070.
+- `raster.rs` cuts a path into strips of four rows and works out coverage only where its edges pass. `layer.rs` makes quads of
+  marks on several threads. `surface.rs` cuts the display into tiles of 64 pixels, and paints only those whose content
+  changed, so nobody has to say what did.
+- `cargo run --release -p tickr-paint --example frames -- 2560 1440 1.25 picture.ppm` times it and saves the picture.
+
+Finished pixels for 20,000 bars and ten indicators, on an i7-11700K, middle values. Today's and Blood's are from Blood's
+`PORT.md`, taken the same way on the same computer:
+
+| | Today | Blood | Rust |
+|---|---|---|---|
+| Opening it, 1100 × 800 | 22 ms | 9.5 ms | 0.8 ms, the very first 8 ms |
+| A step of panning, 1100 × 800 | 4.8 ms | 1.1 ms | 1.0 ms |
+| The same, 2560 × 1440 | | 3.7 ms | 1.9 ms |
+| The same, 3840 × 2160 | | 7.6 ms | 4.0 ms |
+| Moving the crosshair, 1100 × 800 | 0.17 ms | 0.06 ms | 0.30 ms |
 
 ## The server against today's
 

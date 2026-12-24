@@ -125,7 +125,7 @@ fn is_box(kind: Kind) -> bool {
 
 pub fn note_font(d: &Drawing) -> Font {
     let width = d.style.width.unwrap_or(1.0);
-    Font { size: if d.kind == Kind::Icon { 16.0 + 8.0 * width } else { 10.0 + 3.0 * width }, bold: false }
+    Font::new(if d.kind == Kind::Icon { 16.0 + 8.0 * width } else { 10.0 + 3.0 * width })
 }
 
 /// The box a note's words are in.
@@ -486,7 +486,7 @@ fn draw_label(c: &mut Canvas, v: &Sheet, d: &Drawing, color: Color) {
     c.save();
     c.move_by((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0);
     c.turn(if is_upside_down { angle + PI } else { angle });
-    c.pen.font = Font { size: 12.0 + 2.0 * d.style.width.unwrap_or(1.0), bold: false };
+    c.pen.font = Font::new(12.0 + 2.0 * d.style.width.unwrap_or(1.0));
     c.fill_with(color);
     let (align, x) = match d.label_across {
         Across::Left => (Align::Left, 4.0 - half),
@@ -797,7 +797,7 @@ fn draw_fib(c: &mut Canvas, v: &Sheet, d: &Drawing) {
             c.rect(left, a.min(b), right - left, (b - a).abs());
         }
     }
-    c.pen.font = Font { size: fib.size, bold: false };
+    c.pen.font = Font::new(fib.size);
     let (baseline, lift) = match fib.rise {
         Down::Top => (Baseline::Bottom, -3.0),
         Down::Middle => (Baseline::Middle, 0.0),

@@ -2,7 +2,6 @@
 
 mod bars;
 mod candles;
-pub mod canvas;
 pub mod chart;
 pub mod drawing;
 pub mod format;
@@ -23,3 +22,5 @@ pub mod studies;
 mod tags;
 pub mod tell;
 pub mod touch;
+
+pub use tickr_marks as canvas;

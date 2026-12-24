@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 use std::sync::Arc;
-use tickr_study::color::Color;
+use tickr_base::color::Color;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Verb {
@@ -115,16 +115,53 @@ pub enum Baseline {
     Bottom,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Weight {
+    #[default]
+    Regular,
+    Bold,
+    Heavy,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Face {
+    /// Digits all as wide as one another, as everything on a chart is written.
+    #[default]
+    Figures,
+    Text,
+    /// Every letter as wide as another.
+    Code,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Font {
     pub size: f64,
-    pub bold: bool,
+    pub weight: Weight,
+    pub face: Face,
 }
 
-pub const FONT: Font = Font { size: 12.0, bold: false };
-pub const FONT_BOLD: Font = Font { size: 12.0, bold: true };
-pub const FONT_SMALL: Font = Font { size: 11.0, bold: false };
-pub const MARK_FONT: Font = Font { size: 10.0, bold: true };
+impl Font {
+    pub const fn new(size: f64) -> Font {
+        Font { size, weight: Weight::Regular, face: Face::Figures }
+    }
+
+    pub const fn bold(self) -> Font {
+        Font { weight: Weight::Bold, ..self }
+    }
+
+    pub const fn heavy(self) -> Font {
+        Font { weight: Weight::Heavy, ..self }
+    }
+
+    pub const fn face(self, face: Face) -> Font {
+        Font { face, ..self }
+    }
+}
+
+pub const FONT: Font = Font::new(12.0);
+pub const FONT_BOLD: Font = Font::new(12.0).bold();
+pub const FONT_SMALL: Font = Font::new(11.0);
+pub const MARK_FONT: Font = Font::new(10.0).bold();
 
 /// Tells how wide text is.
 pub trait Measure: Send + Sync {
@@ -182,6 +219,12 @@ pub enum Shape {
         w: f64,
         h: f64,
         alpha: f64,
+    },
+    /// The soft shadow of a box.
+    Shadow {
+        area: [f64; 4],
+        blur: f64,
+        color: Color,
     },
 }
 
@@ -442,6 +485,12 @@ impl Canvas {
     pub fn outline(&mut self, text: &str, x: f64, y: f64) {
         let Pen { stroke, width, .. } = self.pen;
         self.letters(text, x, y, stroke, Some(width));
+    }
+
+    /// The soft shadow of a box, fading over `blur`.
+    pub fn shadow(&mut self, x: f64, y: f64, w: f64, h: f64, blur: f64, color: Color) {
+        let area = [x + self.pen.x, y + self.pen.y, w, h];
+        self.put(Shape::Shadow { area, blur, color: faded(color, self.pen.alpha) });
     }
 
     pub fn picture(&mut self, source: &str, x: f64, y: f64, w: f64, h: f64) {

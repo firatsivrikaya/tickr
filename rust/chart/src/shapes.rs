@@ -805,7 +805,7 @@ impl<'a> Shape<'a> {
         c.save();
         c.pen.width = style.width.filter(|_| is_fib).unwrap_or(1.0);
         c.pen.dash = style.dash.filter(|_| is_fib).unwrap_or(Dash::Solid).pattern();
-        c.pen.font = Font { size, bold: false };
+        c.pen.font = Font::new(size);
         for l in levels {
             let color = legible(l.color, self.v.theme);
             c.pen.stroke = color;

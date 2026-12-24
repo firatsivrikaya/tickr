@@ -58,7 +58,7 @@ pub fn footprints(c: &mut Canvas, fp: &Footprint, p: &Plot) {
     };
     let multiple = row_multiple(fp.step, main, last.close);
     let half = time.spacing * 0.46;
-    c.pen.font = Font { size: 10.0, bold: false };
+    c.pen.font = Font::new(10.0);
     c.pen.baseline = Baseline::Middle;
     let mut rows: Vec<(f64, f64)> = Vec::new();
     for (i, bar) in bars.iter().enumerate().take(to + 1).skip(from) {
@@ -265,7 +265,7 @@ pub fn tpo(c: &mut Canvas, theme: &Theme, main: &PriceScale, p: &Tpo, step: f64,
     let has_letters = cell >= 7.0 && row_height >= 8.0;
     let top = |r: usize| main.y((p.base + r as f64 + 1.0) * step);
     if has_letters {
-        c.pen.font = Font { size: row_height.min(cell * 1.4) * 0.85, bold: false };
+        c.pen.font = Font::new(row_height.min(cell * 1.4) * 0.85);
         (c.pen.align, c.pen.baseline) = (Align::Center, Baseline::Middle);
     }
     let gap = if row_height > 3.0 { 1.0 } else { 0.0 };

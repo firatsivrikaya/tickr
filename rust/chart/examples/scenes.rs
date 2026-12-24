@@ -10,7 +10,7 @@ use tickr_base::json::Json;
 use tickr_base::number::{number_text, round};
 use tickr_base::session::Session;
 use tickr_base::zone::Zone;
-use tickr_chart::canvas::{Align, Baseline, Canvas, Cap, Font, Measure, Paint, Shape, Verb};
+use tickr_chart::canvas::{Align, Baseline, Canvas, Cap, Font, Measure, Paint, Shape, Verb, Weight};
 use tickr_chart::chart::{
     AlertLine, Bell, Chart, CompanyEvent, Comparison, EventKind, ExtendedPrice, Funding, SourceChange, Tone, TradeLine,
     TradeMark,
@@ -114,12 +114,12 @@ fn dump(c: &Canvas, out: &mut String) {
                     Baseline::Alphabetic => "alphabetic",
                     Baseline::Bottom => "bottom",
                 };
-                let (color, size, bold) = (rgba(l.color), n(l.font.size), l.font.bold);
+                let (color, size, bold) = (rgba(l.color), n(l.font.size), l.font.weight != Weight::Regular);
                 let (at, angle) = ([l.x, l.y].map(n).join(" "), n(l.angle));
                 let words = quoted(&c.text[text.clone()]);
                 writeln!(out, "{kind} {clip} {color} {size} {bold} {align} {baseline} {at} {angle} {words}")
             }
-            Shape::Picture { .. } => Ok(()),
+            Shape::Picture { .. } | Shape::Shadow { .. } => Ok(()),
         };
     }
 }

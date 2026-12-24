@@ -91,7 +91,7 @@ fn draw_table(c: &mut Canvas, v: &View, t: &DrawnTable, scale: &PriceScale) {
             continue;
         };
         let size = font_size(cell.size);
-        c.pen.font = Font { size, bold: false };
+        c.pen.font = Font::new(size);
         let w = cell.text.split('\n').map(|l| c.width_of(l)).fold(0.0, f64::max);
         let count = cell.text.split('\n').count() as f64;
         widths[column] = widths[column].max(w + 2.0 * PAD_X);
@@ -138,7 +138,7 @@ fn draw_table(c: &mut Canvas, v: &View, t: &DrawnTable, scale: &PriceScale) {
             continue;
         };
         let size = font_size(cell.size);
-        c.pen.font = Font { size, bold: false };
+        c.pen.font = Font::new(size);
         c.fill_with(color);
         (c.pen.align, c.pen.baseline) = (across(cell.across), Baseline::Top);
         let tall = cell.text.split('\n').count() as f64 * (size + 3.0) - 3.0;
@@ -185,7 +185,7 @@ fn draw_box(c: &mut Canvas, v: &View, b: &DrawnBox, scale: &PriceScale) {
     let Some(color) = b.text_color.filter(|_| !b.text.is_empty()) else {
         return;
     };
-    c.pen.font = Font { size: font_size(b.text_size), bold: false };
+    c.pen.font = Font::new(font_size(b.text_size));
     c.fill_with(color);
     c.pen.align = across(b.across);
     let x = match b.across {
@@ -269,7 +269,7 @@ fn draw_label(c: &mut Canvas, v: &View, l: &DrawnLabel, scale: &PriceScale) {
     };
     let (x, y) = (v.time.x(i), scale.y(price));
     let size = font_size(l.size);
-    c.pen.font = Font { size, bold: false };
+    c.pen.font = Font::new(size);
     let lines: Vec<&str> = if l.text.is_empty() { Vec::new() } else { l.text.split('\n').collect() };
     let text_w = lines.iter().map(|t| c.width_of(t)).fold(0.0, f64::max);
     let line_h = size + 3.0;

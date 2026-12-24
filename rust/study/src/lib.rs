@@ -2,7 +2,7 @@ mod averages;
 mod candle_patterns;
 pub mod catalog;
 mod chart_patterns;
-pub mod color;
+pub use tickr_base::color;
 mod common;
 pub mod def;
 mod drawn;
