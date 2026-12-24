@@ -7,9 +7,6 @@ use tickr_study::catalog;
 use tickr_study::color::Color;
 use tickr_study::def::*;
 
-/// Indicators that draw shapes and aren't written yet.
-const LATER: [&str; 4] = ["patterns", "chartpatterns", "zigzag", "autofib"];
-
 struct Made {
     points: Arc<Vec<Point>>,
     facts: Arc<Vec<Fundamentals>>,
@@ -240,9 +237,6 @@ fn the_catalog_is_as_today() {
     let mut checked = 0;
     for row in answers.get("rows").list() {
         let id = row.get("id").text().unwrap();
-        if LATER.contains(&id) {
-            continue;
-        }
         let d = catalog::find(id).unwrap_or_else(|| panic!("no {id}"));
         let mut p = d.defaults();
         for (key, value) in row.get("change").entries() {
@@ -261,6 +255,10 @@ fn the_catalog_is_as_today() {
             }
         }
     }
+    let ids: Vec<&str> = catalog::built_in().iter().map(|d| d.id.as_str()).collect();
+    let mut wanted: Vec<&str> = answers.get("rows").list().iter().map(|r| r.get("id").text().unwrap()).collect();
+    wanted.dedup();
+    assert_eq!(ids, wanted);
     assert!(wrong.is_empty(), "{} of {checked} wrong:\n{}", wrong.len(), wrong[..wrong.len().min(25)].join("\n"));
     assert!(checked > 3000, "only {checked}");
 }

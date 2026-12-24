@@ -148,7 +148,7 @@ impl Study for Floor {
 
 pub fn all() -> Vec<Def> {
     let level = |id: &str, name: &str| Def::new(id, name, Group::Levels).overlay(true).autoscale(false);
-    vec![
+    let mut all = vec![
         level("swings", "Swing Pivots → Support/Resistance")
             .inputs(vec![
                 number("left", "Left bars", 10.0),
@@ -204,5 +204,7 @@ pub fn all() -> Vec<Def> {
                     index: 0,
                 })
             }),
-    ]
+    ];
+    all.splice(2..2, crate::drawn::all());
+    all
 }
