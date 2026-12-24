@@ -121,16 +121,16 @@ the same answers. Nothing here touches the running tickr, its data, or the `tick
   random pictures over older ones and holds each against one painted whole.
 - `cargo run --release -p tickr-paint --example frames -- 2560 1440 1.25 picture.ppm` times it and saves the picture.
 
-Finished pixels for 20,000 bars and ten indicators, on an i7-11700K, middle values. Today's and Blood's are from Blood's
-`PORT.md`, taken the same way on the same computer:
+Finished pixels for 20,000 bars and ten indicators, on an i7-11700K, middle values. All three
+run in turn on 24 December 2026, Blood at `6f7f692`:
 
 | | Today | Blood | Rust |
 |---|---|---|---|
-| Opening it, 1100 × 800 | 22 ms | 9.5 ms | 0.8 ms, the very first 8 ms |
-| A step of panning, 1100 × 800 | 4.8 ms | 1.1 ms | 1.0 ms |
-| The same, 2560 × 1440 | | 3.7 ms | 1.9 ms |
-| The same, 3840 × 2160 | | 7.6 ms | 4.0 ms |
-| Moving the crosshair, 1100 × 800 | 0.17 ms | 0.06 ms | 0.14 ms |
+| Opening it, 1040 × 776, indicators worked out | 26 ms | 9.4 ms | 6.5 ms |
+| A step of panning, 1040 × 776 | 5.0 ms | 1.2 ms | 0.9 ms |
+| The same, 2560 × 1440 | | 3.8 ms | 1.9 ms |
+| The same, 3840 × 2160 | | 7.6 ms | 3.7 ms |
+| Moving the crosshair, 1040 × 776 | 0.18 ms | 0.06 ms | 0.14 ms |
 
 ## The app
 
@@ -148,16 +148,16 @@ Finished pixels for 20,000 bars and ten indicators, on an i7-11700K, middle valu
 
 ## The whole app, measured
 
-`compare/race.sh 3` on an i7-11700K: today's tickr as Node and a Chromium window, Blood's as its two programs, the Rust one
-starting its own server, the same made-up markets, taking turns. Middle of three runs, 1360 × 820.
+`compare/race.sh 5` on an i7-11700K: today's tickr as Node and a Chromium window, Blood's as its two programs, the Rust one
+starting its own server, the same made-up markets, taking turns. Middle of five runs, 1360 × 820.
 
 | | Today | Blood | Rust |
 |---|---|---|---|
-| From nothing to a chart on screen | 915 ms | 238 ms | 154 ms |
-| The window opened again, the server still up | 317 ms | 257 ms | 11 ms |
-| Key pressed to another symbol's chart, fetched ahead by all | 9.8 ms | 1.4 ms | 2.2 ms |
-| Memory of the window | 338 MB | 162 MB | 33 MB |
-| Memory of the server | 109 MB | 34 MB | 22 MB |
+| From nothing to a chart on screen | 924 ms | 243 ms | 160 ms |
+| The window opened again, the server still up | 324 ms | 259 ms | 11 ms |
+| Key pressed to another symbol's chart, fetched ahead by all | 9.8 ms | 1.5 ms | 2.3 ms |
+| Memory of the window | 442 MB | 140 MB | 34 MB |
+| Memory of the server | 105 MB | 35 MB | 19 MB |
 | Processor at rest, window and server | 0.2% and 0.1% | 0.3% and 0.2% | 0.1% and 0.1% |
 
 The first line is mostly the made-up sources answering. The Rust time for a switch ends when the picture was handed over.

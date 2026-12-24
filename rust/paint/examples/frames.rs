@@ -70,11 +70,13 @@ impl Desk {
 
     fn time(&mut self, name: &str, rounds: usize, mut step: impl FnMut(&mut Chart, usize)) {
         self.spent.iter_mut().for_each(Vec::clear);
-        for k in 0..rounds {
+        let one = |k| {
+            let start = Instant::now();
             step(&mut self.chart, k);
             self.paint();
-        }
-        let mut whole: Vec<f64> = (0..rounds).map(|k| self.spent.iter().map(|all| all[k]).sum()).collect();
+            start.elapsed().as_secs_f64() * 1000.0
+        };
+        let mut whole: Vec<f64> = (0..rounds).map(one).collect();
         whole.sort_by(f64::total_cmp);
         let middle = |all: &Vec<f64>| {
             let mut all = all.clone();
