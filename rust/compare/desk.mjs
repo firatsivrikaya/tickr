@@ -1,6 +1,6 @@
 // Opens the app on an invisible desktop against made-up markets and does what a file says. See desk.sh.
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 const { open, tape, print } = await import(`${process.env.LOOK_WORK}/mock.mjs`);
@@ -35,7 +35,7 @@ for (let i = 0; i < 60 && !screen; i++) { await sleep(50); screen = screens().fi
 await sleep(400);
 const socket = readdirSync(run).find((f) => f.startsWith('sway-ipc') && f.includes(`.${sway.pid}.`));
 const desk = { ...seat, WAYLAND_DISPLAY: screen, SWAYSOCK: join(run, socket) };
-const env = { ...desk, HOME: base, PORT: '8902', TICKR_UPSTREAM: 'http://127.0.0.1:8903', TICKR_AHEAD: String(ahead), ALPACA_KEY_ID: 'KEYKEYKEY', ALPACA_SECRET_KEY: 'SECRET', TICKR_TRACE: process.env.TICKR_TRACE ?? '' };
+const env = { ...desk, HOME: base, PORT: '8902', TICKR_UPSTREAM: 'http://127.0.0.1:8903', TICKR_AHEAD: String(ahead), ALPACA_KEY_ID: 'KEYKEYKEY', ALPACA_SECRET_KEY: 'SECRET', TICKR_TRACE: process.env.TICKR_TRACE ?? '', ...(process.env.WAYLAND_DEBUG && { WAYLAND_DEBUG: process.env.WAYLAND_DEBUG }) };
 if (isLive) for (const k of ['TICKR_UPSTREAM', 'TICKR_AHEAD', 'ALPACA_KEY_ID', 'ALPACA_SECRET_KEY']) delete env[k];
 // The older way in, through Xwayland.
 if (process.env.X11 === '1') {
@@ -44,6 +44,17 @@ if (process.env.X11 === '1') {
   env.DISPLAY = `:${shown().find((f) => !known.includes(f))?.slice(1)}`;
   delete env.WAYLAND_DISPLAY;
   console.log('X11 display', env.DISPLAY);
+}
+// A real input method of its own, as `IME=pinyin` or any other that Fcitx knows.
+if (process.env.IME) {
+  const own = join(base, '.config/fcitx5'), method = process.env.IME;
+  mkdirSync(own, { recursive: true });
+  writeFileSync(join(own, 'profile'), `[Groups/0]\nName=Default\nDefault Layout=us\nDefaultIM=${method}\n\n[Groups/0/Items/0]\nName=${method}\nLayout=\n\n[GroupOrder]\n0=Default\n`);
+  spawn('dbus-run-session', ['fcitx5', '--disable', 'notificationitem,cloudpinyin,xcb'], { env: { ...desk, HOME: base }, stdio: 'ignore' });
+  // A keyboard that stays, or the focus goes with each one that types.
+  const still = spawn('wtype', ['-s', '600000', '-k', 'Shift_L'], { env: desk, stdio: 'ignore' });
+  process.on('exit', () => still.kill());
+  await sleep(1500);
 }
 const tickr = join(import.meta.dirname, '../target/release/tickr');
 for (let i = 0; i < Number(process.env.TIMES ?? 0); i++) console.log(spawnSync(tickr, ['timing'], { env, encoding: 'utf8' }).stdout.trim());
@@ -75,4 +86,5 @@ does('swaymsg', 'kill');
 await sleep(500);
 spawnSync('pkill', ['-f', `${tickr} serve`]);
 sway.kill();
+await sleep(300);
 process.exit(0);
