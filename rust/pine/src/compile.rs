@@ -725,6 +725,7 @@ impl Compiler<'_> {
             | Code::UnlessGreaterOrEqual { to, .. }
             | Code::UnlessEqual { to, .. }
             | Code::UnlessKind { to, .. }
+            | Code::Receive { to, .. }
             | Code::WhenNa { to, .. }
             | Code::WhenBegun { to, .. }
             | Code::ForBegin { end: to, .. }
@@ -1039,8 +1040,12 @@ impl Compiler<'_> {
     fn combine(&mut self, op: Op, a: Reg, b: Reg) -> Reg {
         let to = self.passing();
         self.put(match op {
+            Op::Add => Code::Add { to, a, b },
             Op::Subtract => Code::Subtract { to, a, b },
             Op::Multiply => Code::Multiply { to, a, b },
+            Op::Divide => Code::Divide { to, a, b },
+            Op::And => Code::And { to, a, b },
+            Op::Or => Code::Or { to, a, b },
             Op::Less => Code::Less { to, a, b },
             Op::Greater => Code::Greater { to, a, b },
             Op::Equal => Code::Equal { to, a, b },
@@ -1742,11 +1747,14 @@ impl Compiler<'_> {
         let held = Expr { pos, kind: ExprKind::Held(receiver) };
         let call = Call { args: [held].into_iter().chain(call.args.iter().cloned()).collect(), ..call.clone() };
         let out = self.passing();
-        let na = self.na();
-        self.put(Code::Move { to: out, a: na });
-        let nothing = self.put(Code::WhenNa { a: receiver, to: 0 });
-
         let only = own.len() + spaces.len() == 1 && method != "copy";
+        let is_told_apart = !only && own.len() + spaces.len() > 0;
+        let nothing = (!is_told_apart).then(|| {
+            let na = self.na();
+            self.put(Code::Move { to: out, a: na });
+            self.put(Code::WhenNa { a: receiver, to: 0 })
+        });
+        let mut receive = None;
         let mut done = Vec::new();
         let mut first = None;
         let mut mismatch = None;
@@ -1759,8 +1767,12 @@ impl Compiler<'_> {
             let mark = self.mark();
             let skip = (!only).then(|| {
                 self.out.kinds.push(wanted.clone());
-                let kind = self.out.kinds.len() - 1;
-                self.put(Code::UnlessKind { a: receiver, kind: kind as u32, to: 0 })
+                let kind = self.out.kinds.len() as u32 - 1;
+                self.put(if receive.is_none() {
+                    Code::Receive { a: receiver, kind, to: 0, out, end: 0 }
+                } else {
+                    Code::UnlessKind { a: receiver, kind, to: 0 }
+                })
             });
             let body = self.here();
             let v = match user {
@@ -1777,6 +1789,7 @@ impl Compiler<'_> {
             self.store(out, v);
             done.push(self.put(Code::Jump(0)));
             skip.into_iter().for_each(|jump| self.land(jump));
+            receive = receive.or(skip);
             first.get_or_insert(body);
             taken.push(wanted);
         }
@@ -1799,7 +1812,11 @@ impl Compiler<'_> {
                 self.emit(Code::Fail { text }, pos);
             }
         }
-        done.into_iter().chain([nothing]).for_each(|jump| self.land(jump));
+        done.into_iter().chain(nothing).for_each(|jump| self.land(jump));
+        let here = self.here() as u32;
+        if let Some(Code::Receive { end, .. }) = receive.map(|k| &mut self.layout().done.code[k]) {
+            *end = here;
+        }
         Ok(out)
     }
 
@@ -2711,6 +2728,7 @@ fn shortcut(name: &str, to: Reg, args: &[Reg]) -> Option<Code> {
             };
             Some(Code::Apply2 { to, a, b, f })
         }
+        [a, index, value] if name == "array.set" => Some(Code::ArraySet { to, a, index, value }),
         _ => None,
     }
 }
@@ -2734,6 +2752,10 @@ fn goal(op: &mut Code) -> Option<&mut Reg> {
         Code::Move { to, .. }
         | Code::LoadRoot { to, .. }
         | Code::Binary { to, .. }
+        | Code::Add { to, .. }
+        | Code::Divide { to, .. }
+        | Code::And { to, .. }
+        | Code::Or { to, .. }
         | Code::Subtract { to, .. }
         | Code::Multiply { to, .. }
         | Code::Less { to, .. }
@@ -2744,6 +2766,7 @@ fn goal(op: &mut Code) -> Option<&mut Reg> {
         | Code::Apply { to, .. }
         | Code::Apply2 { to, .. }
         | Code::ArrayGet { to, .. }
+        | Code::ArraySet { to, .. }
         | Code::ArraySize { to, .. }
         | Code::DivideWhole { to, .. }
         | Code::Unary { to, .. }
@@ -2780,9 +2803,15 @@ fn each_reg(op: &mut Code, f: &mut dyn FnMut(&mut Reg)) {
         | Code::UnlessLessOrEqual { a, b, .. }
         | Code::UnlessGreaterOrEqual { a, b, .. }
         | Code::UnlessEqual { a, b, .. } => [a, b].into_iter().for_each(f),
+        Code::Receive { a, out, .. } => [a, out].into_iter().for_each(f),
+        Code::ArraySet { to, a, index, value } => [to, a, index, value].into_iter().for_each(f),
         Code::LoadRoot { to, slot } => [to, slot].into_iter().for_each(f),
         Code::StoreRoot { slot, a } => [slot, a].into_iter().for_each(f),
         Code::Binary { to, a, b, .. }
+        | Code::Add { to, a, b }
+        | Code::Divide { to, a, b }
+        | Code::And { to, a, b }
+        | Code::Or { to, a, b }
         | Code::Subtract { to, a, b }
         | Code::Multiply { to, a, b }
         | Code::Less { to, a, b }

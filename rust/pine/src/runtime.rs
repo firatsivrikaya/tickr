@@ -1,6 +1,7 @@
 use crate::Pos;
 use crate::broker::Broker;
 use crate::heap::{Array, Handle, Heap, Matrix, Object};
+use crate::timeframe::{Timeframe, period};
 use crate::value::Value;
 use crate::zone::Zone;
 use std::borrow::Cow;
@@ -52,13 +53,14 @@ impl Ring {
     }
 
     /// 1 is the newest.
-    pub fn get(&self, back: usize) -> Value {
+    #[inline]
+    pub fn get(&self, back: usize) -> &Value {
         let count = self.items.len();
         if back == 0 || back > count {
-            return Value::Na;
+            return &Value::Na;
         }
         let i = self.head + count - back;
-        self.items[if i >= count { i - count } else { i }].clone()
+        &self.items[if i >= count { i - count } else { i }]
     }
 
     pub fn items(&self) -> &[Value] {
@@ -154,6 +156,7 @@ pub struct Runtime {
     pub broker: Option<Broker>,
     /// The symbol this run is for, when it isn't the chart's.
     pub symbol: String,
+    pub own_timeframe: Option<Timeframe>,
     /// Runs over the smaller bars inside the chart's.
     pub within_bars: bool,
     pub mintick: f64,
@@ -176,8 +179,10 @@ impl Runtime {
             interval::Zone::NewYork => "America/New_York",
         });
         let nan = f64::NAN;
+        let own_timeframe = Timeframe::read(&period(setup.interval_ms));
         Runtime {
             setup,
+            own_timeframe,
             zone,
             bar: Bar { time: 0, open: nan, high: nan, low: nan, close: nan, volume: nan, bought: nan },
             commit: true,

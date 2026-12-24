@@ -69,6 +69,16 @@ impl Value {
 }
 
 impl Value {
+    /// Becomes what `v` is, without a copy of it in passing for what is no more than a number.
+    #[inline(always)]
+    pub fn copy_from(&mut self, v: &Value) {
+        match v {
+            Value::Number(v) => self.put(*v),
+            Value::Bool(v) => self.put_truth(*v),
+            v => *self = v.clone(),
+        }
+    }
+
     pub fn text(text: impl Into<Box<str>>) -> Value {
         Value::Text(Arc::new(text.into()))
     }
@@ -148,8 +158,24 @@ impl Value {
         if self.is_na() || other.is_na() {
             return Value::Na;
         }
-        Value::text(self.written(None) + &other.written(None))
+        let mut out = String::new();
+        if let (Value::Text(a), Value::Text(b)) = (self, other) {
+            // With no more room than it takes, or it would be moved to where there isn't.
+            out.reserve_exact(a.len() + b.len());
+        }
+        for v in [self, other] {
+            if let Value::Text(t) = v { out.push_str(t) } else { out.push_str(&v.written(None)) }
+        }
+        Value::text(out)
     }
+}
+
+/// A number that is whole, not negative, and not beyond any array.
+#[inline(always)]
+pub fn whole(v: f64) -> Option<usize> {
+    // Telling it this way takes less than half as long as rounding does.
+    let k = v as u32;
+    (f64::from(k) == v).then_some(k as usize)
 }
 
 impl From<f64> for Value {

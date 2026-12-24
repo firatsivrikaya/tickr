@@ -10,6 +10,9 @@ use tickr_base::color::Color;
 /// More changed pixels than this are shared between threads.
 const FEW: usize = 64 * TILE * TILE;
 
+/// Tiles by their number, and what is to be painted in each.
+type Changed = [(usize, Bounds)];
+
 /// What each tile of a picture shows: of every part in it a hash, and the area that holds it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Shown {
@@ -80,7 +83,7 @@ pub fn paint(layers: &[&Layer], pixels: &mut [u32], size: (usize, usize), before
         return (now, Vec::new());
     }
     let bands = pixels.chunks_mut(width * TILE).enumerate();
-    let mut work: Vec<(usize, &mut [u32], &[(usize, Bounds)])> = Vec::new();
+    let mut work: Vec<(usize, &mut [u32], &Changed)> = Vec::new();
     let mut rest = &changed[..];
     for (row, band) in bands.take(rows) {
         let count = rest.iter().take_while(|(k, _)| k / columns == row).count();
@@ -91,7 +94,7 @@ pub fn paint(layers: &[&Layer], pixels: &mut [u32], size: (usize, usize), before
         }
     }
     let threads = most_threads().min(work.len());
-    let paint = |(row, band, tiles): (usize, &mut [u32], &[(usize, Bounds)])| {
+    let paint = |(row, band, tiles): (usize, &mut [u32], &Changed)| {
         tiles.iter().for_each(|(k, area)| paint_tile(&parts, (k % columns, row), *area, band, width));
     };
     let area = |b: &Bounds| (b.right - b.left) as usize * (b.bottom - b.top) as usize;
@@ -134,7 +137,7 @@ fn paint_tile(parts: &[&Part], (column, row): (usize, usize), bounds: Bounds, ba
 }
 
 /// Changed tiles as areas, joining those beside one another.
-fn damage(changed: &[(usize, Bounds)], columns: usize, (width, height): (usize, usize)) -> Vec<Bounds> {
+fn damage(changed: &Changed, columns: usize, (width, height): (usize, usize)) -> Vec<Bounds> {
     let area = |row: usize, across: Range<usize>| Bounds {
         left: (across.start * TILE) as i32,
         top: (row * TILE) as i32,

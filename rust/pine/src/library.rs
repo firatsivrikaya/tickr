@@ -2,7 +2,7 @@ use crate::builtins::{Builtin, Named, Site, kept, plain};
 use crate::heap::{Array, Handle, Map, Object};
 use crate::runtime::{Fail, Made, Runtime, fail};
 use crate::timeframe::{Timeframe, period};
-use crate::value::Value;
+use crate::value::{Value, whole};
 use crate::zone::{Clock, Zone, format_time, in_session, parse_date};
 use crate::{algebra, color, format, matrices, orders, shapes, ta};
 use std::cmp::Ordering;
@@ -135,6 +135,9 @@ fn change<'a>(v: &Value, rt: &'a mut Runtime) -> Result<&'a mut Vec<Value>, Fail
 
 /// Where an index points, counting from the end when it is negative.
 pub fn place(index: f64, size: usize) -> Result<usize, Fail> {
+    if let Some(k) = whole(index).filter(|k| *k < size) {
+        return Ok(k);
+    }
     let from = index.trunc();
     let k = if from < 0.0 { from + size as f64 } else { from };
     if k >= 0.0 && k < size as f64 {

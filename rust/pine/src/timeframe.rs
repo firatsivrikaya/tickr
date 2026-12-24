@@ -21,14 +21,14 @@ const LONGEST: i64 = 1_000_000_000;
 
 impl Timeframe {
     pub fn read(text: &str) -> Option<Timeframe> {
-        let text = text.trim().to_uppercase();
+        let text = text.trim();
         let split = text.find(|c: char| !c.is_ascii_digit()).unwrap_or(text.len());
-        let unit = match &text[split..] {
-            "" => Unit::Minutes,
-            "S" => Unit::Seconds,
-            "D" => Unit::Days,
-            "W" => Unit::Weeks,
-            "M" => Unit::Months,
+        let unit = match &text.as_bytes()[split..] {
+            b"" => Unit::Minutes,
+            b"S" | b"s" => Unit::Seconds,
+            b"D" | b"d" => Unit::Days,
+            b"W" | b"w" => Unit::Weeks,
+            b"M" | b"m" => Unit::Months,
             _ => return None,
         };
         let count = match &text[..split] {

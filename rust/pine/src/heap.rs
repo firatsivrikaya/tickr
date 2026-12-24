@@ -1,7 +1,7 @@
 //! Where a script's arrays, maps, matrices, objects and drawings live. A live tick changes them only until the next one:
 //! what it changed is put back and what it made is dropped.
 
-use crate::value::{Key, Value};
+use crate::value::{Key, Value, whole};
 use std::collections::HashMap;
 use tickr_study::def::{DrawnBox, DrawnLabel, DrawnLine, DrawnTable};
 
@@ -267,6 +267,22 @@ impl Heap {
     pub fn array_mut(&mut self, handle: Handle) -> Option<&mut Array> {
         self.array(handle)?;
         if let Some(Object::Array(a)) = self.get_mut(handle) { Some(a) } else { None }
+    }
+
+    /// Puts something in an array where that needs nothing kept. False where there is more to it.
+    #[inline(always)]
+    pub fn set_item(&mut self, array: &Value, index: &Value, value: &Value) -> bool {
+        let (Value::Ref(handle), Some(at), false) = (array, whole(index.number()), self.trying) else {
+            return false;
+        };
+        let Some(Slot { object: Some(Object::Array(a)), .. }) = self.slots.get_mut(handle.0 as usize) else {
+            return false;
+        };
+        let Some(item) = a.items_mut().get_mut(at) else {
+            return false;
+        };
+        item.copy_from(value);
+        true
     }
 
     /// The sum of an array's numbers and how many there are.
