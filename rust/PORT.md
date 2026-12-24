@@ -1,0 +1,65 @@
+# Porting all of tickr to Rust
+
+The goal is tickr with no TypeScript at runtime: a native Linux desktop app, its server and everything between them, the
+same scope as the Blood port on the `blood` branch. Today's TypeScript is the answer key. A layer is done when it gives
+the same answers. Nothing here touches the running tickr, its data, or the `tickr-blood` worktree.
+
+| Layer | From | State |
+|---|---|---|
+| Dates, New York time, intervals, JSON, number text | `src/data/sessions.ts`, `intervals.ts` | Done in `base/`: 2,260 answers |
+| Symbols, formulas, indices, trading hours, bar building | `src/data/` | Done in `market/`: 577 answers |
+| Indicator formulas | `src/indicators/kernels.ts` | Done in `study/`: 48 kernels, live and closed |
+| Indicator catalog | `src/indicators/registry.ts`, `drawn.ts`, `patterns.ts`, `chartPatterns.ts`, `zigzag.ts` | Done in `study/`: every indicator with every setting changed in turn, 627 cases |
+| Runner, higher timeframes, volume profile, screener rules, instances | `src/indicators/` | Not started |
+| Pine lexer and parser | `src/pine/lexer.ts`, `parser.ts` | Done in `pine/`: 469 scripts, 176 of them refused with the same message |
+| Pine compiler, runtime, library, strategies | `src/pine/` | Designed below, not started |
+| Alerts, paper trading, portfolio, trades, settings | `shared/` | Not started |
+| Server, feeds, push, MCP | `server/`, `src/data/` feeds | Not started |
+| Chart and painter | `src/chart/` | Not started |
+| Desktop app | `src/ui/`, `main.ts`, `pane.ts` | Not started |
+
+## Rules of the port
+
+- `cargo` comes from `mise` (`mise exec -- cargo test`). `mise.toml` is in this folder.
+- Before a commit: `cargo fmt`, `cargo clippy --all-targets` without warnings, `cargo test`.
+- `./answers.sh [name]` runs `answers/<name>.mjs`, which asks today's TypeScript and writes `<crate>/tests/<name>.json`.
+  The Rust test of the same name asks the same questions. After a check first passes, break the code on purpose and see it
+  fail.
+- `decisions.tsv` has a row for each finished unit.
+- Crates only for what is unsafe or wasteful to write by hand: TLS, windows and GPU, font shaping, cryptography for Web
+  Push. JSON, HTTP, Pine, the chart and the indicators stay ours. So far there are none.
+- `unsafe` is denied.
+- The branch is local. It hasn't been pushed.
+
+## Shapes
+
+- Times are `i64` milliseconds (`date::Time`), prices `f64`, a missing number is NaN.
+- `Interval` is a count and a unit, copied freely. Its text form is for people and files only.
+- A `Study` writes into one reused `Shown`, so a tick allocates nothing. `commit` closes a bar; without it nothing changes.
+- What a study needs beyond the chart's bars comes through the `Outside` trait.
+- Colours are `Color(u32)`, red first and strength last.
+
+## The Pine engine, as decided
+
+- Scripts compile to flat instructions over registers, not to a tree of closures. The Blood port measured a tree 4.2 times
+  slower than today's generated JavaScript on loops and flat instructions 1.4 times slower.
+- `Value` is `Na`, `Number`, `Bool`, `Text`, `Color` or a handle to an array, map, matrix, object or drawing. Colours stop
+  being text, as they are in TypeScript, so functions that tell them apart by type need care: `str.tostring(color)`,
+  comparing a colour with a text, and `typeof c === 'string'` in plots.
+- Handles point into an arena owned by the runtime. `Study` must be `Send`, which rules out `Rc`, and undoing a live tick
+  is one journal over the arena. Arrays made on every bar need collecting: mark from the frames and `var` slots, and sweep
+  every so many bars.
+- What must stay the same: a call site keeps its own state; `var` is undone after a live tick and `varip` isn't handled
+  apart from it today; history is a ring per slot, at most 5,000 deep; at most 1,000,000 loop steps or array elements a bar
+  and 100,000 elements an array.
+- The check to build first: every bundled script and small ones for each function, over made-up bars, with a preview before
+  each close, comparing every plotted value, colour, mark and drawing. `tickr-blood/blood/run.mjs`, `shown.mjs` and
+  `values.mjs` do this and can be adapted.
+
+## Learned
+
+- `Math.max` and `Math.min` give NaN when either side is NaN; `f64::max` drops it. Use `number::larger` and `smaller`.
+- `toLocaleString` rounds the number as written, not its binary value: 138.8725 becomes 138.873.
+- `f64`'s `Display` never writes an exponent. `number::push_number` writes what `String(n)` does.
+- A method's or exported statement's position is where its name starts, not its keyword.
+- A script nested thousands deep would overflow the stack, so the parser refuses more than 150 levels.
