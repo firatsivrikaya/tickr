@@ -198,6 +198,11 @@ impl Chart {
         }
     }
 
+    /// How wide and high it is, and how many of the display's pixels go in one of its own.
+    pub fn size(&self) -> (f64, f64, f64) {
+        (self.paper.width, self.paper.height, self.paper.ratio)
+    }
+
     pub fn fold_legend(&mut self, is_folded: bool) {
         self.paper.is_legend_folded = is_folded;
         self.spoil();

@@ -170,6 +170,8 @@ pub(crate) struct Style {
     pub is_right: bool,
     pub is_centered: bool,
     pub is_dimmed_until_hover: bool,
+    /// Lets the pointer through to what is under it, unless something in it wants it.
+    pub is_open: bool,
 }
 
 pub(crate) type OnDrag<M> = Rc<dyn Fn(Drag) -> Option<M>>;
@@ -359,6 +361,7 @@ styled! {
     to_right() |s| s.is_right = true,
     to_middle() |s| s.is_centered = true,
     dim_until_hover() |s| s.is_dimmed_until_hover = true,
+    lets_through() |s| s.is_open = true,
 }
 
 impl<M> Node<M> {

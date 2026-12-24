@@ -4,7 +4,7 @@ use crate::canvas::Measure;
 use crate::drawing::{Drawing, Kind, Pointer, Style as DrawnStyle, Tool};
 use crate::format::Clock;
 use crate::hand::Hand;
-use crate::layers::{BookHeat, Footprint, Liquidations, Tpo};
+use crate::layers::{BookHeat, Footprint, Liquidation, Liquidations, OrderBook, Tpo, add_liquidation};
 use crate::look::{Look, Theme};
 use crate::moments::{Vwap, align_closes, first_at};
 use crate::options::OptionsLayer;
@@ -1074,6 +1074,32 @@ impl Chart {
 }
 
 /// Setters that only have the chart drawn again.
+impl Chart {
+    /// Takes in positions closed by force since.
+    pub fn add_liquidations(&mut self, all: &[Liquidation]) {
+        let bars = self.liquidations.get_or_insert_default();
+        all.iter().for_each(|l| add_liquidation(bars, l, self.interval));
+        self.spoil();
+    }
+
+    /// Looks at the order book once more.
+    pub fn add_book(&mut self, book: &OrderBook) {
+        self.book_heat.get_or_insert_default().add(book, self.interval);
+        self.spoil();
+    }
+
+    /// Works the forming bar out again, as when bars scripts read beside it moved.
+    pub fn retip(&mut self) {
+        self.studies.tip(&self.bars);
+        self.spoil();
+    }
+
+    /// When indicators that are slow to follow a price are due.
+    pub fn next_tip(&self) -> Option<std::time::Instant> {
+        self.studies.next_tip()
+    }
+}
+
 macro_rules! shown {
     ($($set:ident $field:ident $kind:ty),* $(,)?) => {
         impl Chart {

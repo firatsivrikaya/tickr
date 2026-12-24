@@ -9,6 +9,7 @@ name = "tickr"
 path = "src/main.rs"
 
 [dependencies]
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 tickr-base = { path = "../base" }
 tickr-chart = { path = "../chart" }
 tickr-client = { path = "../client" }
@@ -18,6 +19,7 @@ tickr-marks = { path = "../marks" }
 tickr-net = { path = "../net" }
 tickr-paint = { path = "../paint" }
 tickr-pine = { path = "../pine" }
+tickr-server = { path = "../server" }
 tickr-shared = { path = "../shared" }
 tickr-study = { path = "../study" }
 tickr-ui = { path = "../ui" }

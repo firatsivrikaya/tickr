@@ -9,6 +9,9 @@ struct Part {
     /// Its own colour, by name, for the few that have one.
     tint: Option<Tint>,
     dash: [f64; 2],
+    /// How wide its lines are for those of others, and how strong.
+    width: f64,
+    alpha: f64,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -56,6 +59,13 @@ impl Icon {
                     let r = n("r").unwrap_or(0.0);
                     path.circle(n("cx").unwrap_or(0.0), n("cy").unwrap_or(0.0), r);
                 }
+                "ellipse" => {
+                    let at = |name| n(name).unwrap_or(0.0);
+                    let (from, to) = (0.0, std::f64::consts::TAU);
+                    let (x, y, rx, ry) = (at("cx"), at("cy"), at("rx"), at("ry"));
+                    path.0.push(Verb::Move(x + rx, y));
+                    path.0.push(Verb::Arc { x, y, rx, ry, from, to, is_back: false });
+                }
                 "rect" => {
                     let at = |name| n(name).unwrap_or(0.0);
                     path.0.push(Verb::Round(at("x"), at("y"), at("width"), at("height"), at("rx")));
@@ -66,7 +76,8 @@ impl Icon {
             let dashes = attribute(tag, "stroke-dasharray").unwrap_or("");
             let mut dashes = dashes.split_whitespace().filter_map(|d| d.parse().ok());
             let dash = [dashes.next().unwrap_or(0.0), dashes.next().unwrap_or(0.0)];
-            icon.parts.push(Part { path, is_filled: class.contains("fill"), tint, dash });
+            let (width, alpha) = (n("stroke-width").map_or(1.0, |w| w / 1.4), n("stroke-opacity").unwrap_or(1.0));
+            icon.parts.push(Part { path, is_filled: class.contains("fill"), tint, dash, width, alpha });
         }
         icon
     }
@@ -100,15 +111,16 @@ impl Icon {
             }
         };
         c.save();
-        (c.pen.width, c.pen.cap, c.pen.round_joins) = (width, Cap::Round, true);
+        (c.pen.cap, c.pen.round_joins) = (Cap::Round, true);
         for part in &self.parts {
+            c.pen.width = width * part.width;
             c.begin();
             part.path.0.iter().for_each(|v| c.add(moved(v)));
             match part.tint {
                 Some(tint) => c.fill_with(if tint == Tint::Up { tints[0] } else { tints[1] }.faded(0.45)),
                 None => c.fill_with(color),
             }
-            c.pen.stroke = color;
+            c.pen.stroke = color.faded(part.alpha);
             c.pen.dash = part.dash.map(|d| d * scale);
             if part.is_filled || part.tint.is_some() {
                 c.fill();

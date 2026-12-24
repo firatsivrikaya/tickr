@@ -169,6 +169,21 @@ impl Request {
         Ok(Request { symbol: symbol.to_string(), side, kind, qty: round(qty), take_profit, stop_loss, reduce_only })
     }
 
+    pub fn json(&self) -> Json {
+        let trail = if let Kind::Trailing { by, .. } = self.kind { Some(by.into()) } else { None };
+        object(vec![
+            ("symbol", Some(self.symbol.as_str().into())),
+            ("side", Some(self.side.text().into())),
+            ("type", Some(self.kind.text().into())),
+            ("qty", Some(self.qty.into())),
+            ("price", self.kind.price().filter(|p| p.is_finite()).map(Json::from)),
+            ("trail", trail),
+            ("takeProfit", self.take_profit.map(Json::from)),
+            ("stopLoss", self.stop_loss.map(Json::from)),
+            ("reduceOnly", self.reduce_only.then(|| true.into())),
+        ])
+    }
+
     fn check_bracket(&self, entry: f64) -> Result<(), Refused> {
         let (gain, loss) = if self.side == Side::Buy { ("above", "below") } else { ("below", "above") };
         if self.take_profit.is_some_and(|p| (p - entry) * self.side.sign() <= 0.0) {
@@ -194,22 +209,13 @@ impl Order {
     }
 
     pub fn json(&self) -> Json {
-        let r = &self.request;
-        let trail = if let Kind::Trailing { by, .. } = r.kind { Some(by.into()) } else { None };
-        object(vec![
-            ("symbol", Some(r.symbol.as_str().into())),
-            ("side", Some(r.side.text().into())),
-            ("type", Some(r.kind.text().into())),
-            ("qty", Some(r.qty.into())),
-            ("price", r.kind.price().map(Json::from)),
-            ("trail", trail),
-            ("takeProfit", r.take_profit.map(Json::from)),
-            ("stopLoss", r.stop_loss.map(Json::from)),
-            ("reduceOnly", r.reduce_only.then(|| true.into())),
-            ("id", Some(self.id.as_str().into())),
-            ("oco", self.other.clone().map(Json::from)),
-            ("created", Some(self.created.into())),
-        ])
+        let mut out = self.request.json();
+        out.set("id", self.id.as_str());
+        if let Some(other) = &self.other {
+            out.set("oco", other.as_str());
+        }
+        out.set("created", self.created);
+        out
     }
 
     fn read(v: &Json) -> Option<Order> {

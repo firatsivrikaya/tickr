@@ -1,10 +1,34 @@
 //! The desktop app: what it remembers, what it shows, and what a person does with it.
 
+pub mod act;
+pub mod alerting;
+pub mod app;
+pub mod books;
+mod bundled;
+pub mod chart_view;
+pub mod commands;
 pub mod drawing_alerts;
+pub mod drawing_form;
 pub mod groups;
 pub mod layouts;
+pub mod menu;
 pub mod merge;
+pub mod money;
+pub mod pane;
+pub mod panels;
+pub mod pictures;
+pub mod prompt;
+pub mod replay;
+pub mod scripts;
+pub mod search;
 pub mod settings;
+pub mod shell;
 pub mod store;
+mod stubs;
+pub mod studies;
 pub mod sync;
+pub mod toolbar;
+pub mod tools;
 pub mod trades;
+pub mod views;
+pub mod widgets;

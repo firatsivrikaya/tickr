@@ -246,6 +246,14 @@ impl<M: Clone + 'static> Ui<M> {
             .filter(|at| *at > Instant::now())
     }
 
+    /// Whether what the pointer rests on is to tell of itself now, and doesn't yet.
+    pub fn is_hint_due(&self, frame: &Frame<M>) -> bool {
+        let is_shown = frame.roots.len() > 1 + usize::from(self.opened.is_some());
+        let rests =
+            self.resting.as_ref().is_some_and(|(path, since)| *path == self.hovered && since.elapsed() >= HINT_AFTER);
+        self.held.is_none() && !is_shown && rests && frame.with_hint(&self.hovered).is_some()
+    }
+
     pub fn pointer(&self) -> Option<(f64, f64)> {
         self.pointer
     }
@@ -290,6 +298,13 @@ impl<M: Clone + 'static> Ui<M> {
     /// Whether a list of choices is open.
     pub fn is_choosing(&self) -> bool {
         self.opened.is_some()
+    }
+
+    /// Has what is typed next go after what the field shows.
+    pub fn caret_to_end(&mut self) {
+        if let Some((_, typing)) = &mut self.typing {
+            typing.go(Move::End, false);
+        }
     }
 
     /// Gives the keys back to the window.
@@ -661,7 +676,8 @@ impl<M: Clone + 'static> Ui<M> {
             Key::End => typing.go(if by_word { Move::End } else { Move::LineEnd }, mods.shift),
             Key::Up if is_lines => typing.go(Move::Up, mods.shift),
             Key::Down if is_lines => typing.go(Move::Down, mods.shift),
-            Key::Enter if is_lines && !mods.ctrl => {
+            // One that is sent with this key goes on in the next line with Shift.
+            Key::Enter if is_lines && !mods.ctrl && (mods.shift || field.submit.is_none()) => {
                 // The next line begins as far in as this one.
                 let start = typing.text[..typing.caret].rfind('\n').map_or(0, |k| k + 1);
                 let line = &typing.text[start..typing.caret];
@@ -771,6 +787,19 @@ impl<M> Frame<M> {
         self.node(path)?.on.as_ref()?.hover.as_ref()
     }
 
+    /// Where the first node is that shows these words.
+    pub fn find_words(&self, words: &str) -> Option<Rect> {
+        fn find<M>(node: &Node<M>, words: &str) -> Option<Rect> {
+            if let Kind::Text(spans, _) = &node.kind
+                && spans.iter().map(|s| s.text.as_ref()).collect::<String>() == words
+            {
+                return Some(node.area);
+            }
+            node.children.iter().find_map(|c| find(c, words))
+        }
+        self.roots.iter().rev().find_map(|r| find(r, words))
+    }
+
     /// What leads to the uppermost node at a place.
     fn path_at(&self, at: (f64, f64)) -> Path {
         for (k, root) in self.roots.iter().enumerate().rev() {
@@ -801,7 +830,7 @@ impl<M> Frame<M> {
 impl<M> Node<M> {
     /// Whether the pointer stops here rather than going on to what is under it.
     fn catches(&self) -> bool {
-        self.on.is_some() || self.style.back.is_some() || !matches!(self.kind, Kind::Box)
+        self.on.is_some() || !self.style.is_open && (self.style.back.is_some() || !matches!(self.kind, Kind::Box))
     }
 
     fn path_at(&self, at: (f64, f64), path: &mut Path) -> bool {
