@@ -11,7 +11,7 @@ use tickr_chart::chart::Stale;
 use tickr_chart::hand::{self, Cursor as ChartCursor};
 use tickr_chart::touch::Phase;
 use tickr_feed::time::now;
-use tickr_marks::Canvas;
+use tickr_marks::{Canvas, Mark, Shape};
 use tickr_paint::{Bounds, Fonts, Layer, Pictures, Shown, Spot, paint};
 use tickr_ui::{Button, Cursor, Edit, Frame, Key, Mods, Rect, Ui};
 
@@ -436,7 +436,26 @@ impl Shell {
         self.app.work();
     }
 
-    /// Words from the clipboard, or made by an input method.
+    /// What an input method is making, shown in the field until it is sure.
+    pub fn compose(&mut self, words: &str) {
+        self.ui.compose(words);
+        self.is_stale = true;
+    }
+
+    /// What an input method made.
+    pub fn commit(&mut self, words: &str) {
+        let Some(frame) = &self.frame else { return };
+        let mut out = Vec::new();
+        self.ui.commit(frame, words, &mut out);
+        self.is_stale = true;
+        self.act(out);
+    }
+
+    pub fn caret_area(&self) -> Option<Rect> {
+        self.ui.caret_area()
+    }
+
+    /// Words from the clipboard.
     pub fn paste(&mut self, words: &str) {
         let Some(frame) = &self.frame else { return };
         let mut out = Vec::new();
@@ -491,6 +510,19 @@ impl Shell {
 
     pub fn area(&self, id: &str) -> Option<Rect> {
         self.frame.as_ref().and_then(|f| f.area(id))
+    }
+
+    /// Every piece of text that is drawn beside the charts, for a comparison with today's app.
+    pub fn words(&self) -> Vec<String> {
+        let c = &self.canvas;
+        let word = |m: &Mark| {
+            let Shape::Text { text, letters } = &m.shape else { return None };
+            let [left, top, right, bottom] =
+                c.clips[m.clip].bounds.unwrap_or([0.0, 0.0, self.app.size.0, self.app.size.1]);
+            let is_in = letters.x >= left - 1.0 && letters.x <= right + 1.0 && letters.y >= top && letters.y <= bottom;
+            is_in.then(|| c.text[text.clone()].to_string())
+        };
+        c.marks.iter().filter_map(word).collect()
     }
 
     /// Where the words are that a node shows, for a test that presses them.

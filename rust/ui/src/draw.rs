@@ -42,6 +42,7 @@ fn cut<'a>(fonts: &Fonts, words: &'a str, font: Font, room: f64) -> std::borrow:
 impl<M: Clone + 'static> Ui<M> {
     pub(crate) fn draw(&mut self, frame: &Frame<M>, c: &mut Canvas) {
         self.keep_caret_in_sight(frame);
+        self.caret_area.set(None);
         let above = Above { font: BASE_FONT, color: self.palette.text, hovered: false };
         for (k, root) in frame.roots.iter().enumerate() {
             self.draw_node(root, &mut vec![k as u32], above, frame.window, c);
@@ -273,6 +274,8 @@ impl<M: Clone + 'static> Ui<M> {
         let room = Rect { x: area.x + left, y: area.y + top, w: area.w - left - right, h: area.h - top - bottom };
         let step = line_step(own.font);
         let typing = self.typing.as_ref().filter(|(id, _)| node.id == Some(*id) && has_focus).map(|t| &t.1);
+        let made = typing.filter(|_| !self.composing.is_empty()).map(|t| t.with(&self.composing));
+        let typing = made.as_ref().or(typing);
         let words = typing.map_or(field.value.as_str(), |t| t.text.as_str());
         let scrolled = typing.map_or((0.0, 0.0), |t| t.scrolled);
         c.save();
@@ -302,7 +305,13 @@ impl<M: Clone + 'static> Ui<M> {
             let (x, line) = caret_at(&self.fonts, own.font, field.kind, words, t.caret);
             c.fill_with(own.color);
             let y = room.y + line as f64 * step - scrolled.1;
-            c.rect((room.x + x - scrolled.0).round(), y + 1.0, 1.0, step - 2.0);
+            let caret = Rect { x: (room.x + x - scrolled.0).round(), y: y + 1.0, w: 1.0, h: step - 2.0 };
+            c.rect(caret.x, caret.y, caret.w, caret.h);
+            self.caret_area.set(Some(caret));
+            if made.is_some() {
+                let from = caret_at(&self.fonts, own.font, field.kind, words, t.caret - self.composing.len()).0;
+                c.rect(room.x + from - scrolled.0, y + step - 1.0, x - from, 1.0);
+            }
         }
         c.restore();
     }

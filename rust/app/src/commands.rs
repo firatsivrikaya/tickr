@@ -124,7 +124,10 @@ impl Dialog for CommandList {
         let rows = scroll("palette:list", column().pad_xy(0.0, 4.0).child(list(count, ROW, line)));
         let rows = rows.reveal(from, from + ROW + 8.0, at as u64 + 1);
         let none = (count == 0).then(|| row().pad_xy(14.0, 8.0).child(text("Nothing matches.").color(p.muted)));
-        dialog(&p, 560.0).child(field).maybe(none).child(column().most_height(420.0).child(rows))
+        dialog(&p, 560.0)
+            .child(field)
+            .maybe(none)
+            .child(column().most_height((app.size.1 * 0.6).clamp(160.0, 420.0)).child(rows))
     }
 
     fn key(&mut self, app: &mut App, key: &Key, _mods: Mods) -> bool {
@@ -159,7 +162,7 @@ const SHORTCUTS: [(&str, &[(&str, &str)]); 4] = [
             ("Scroll", "Zoom"),
             ("Drag the price or time axis", "Scale"),
             ("Double-click an axis", "Auto-fit it"),
-            ("← →", "Step through bars (Shift for ten)"),
+            ("← → on the chart", "Step through bars (Shift for ten)"),
             ("↑ ↓, Home End", "Zoom, jump to first or last bar"),
             ("Alt R", "Reset chart view"),
             ("Alt G", "Go to a date"),
@@ -196,18 +199,18 @@ impl Dialog for Shortcuts {
         let p = &app.palette;
         let section = |(name, all): &(&'static str, &'static [(&'static str, &'static str)])| {
             let line = |(keys, what): &(&'static str, &'static str)| {
-                let keys = text(*keys).width(150.0);
+                let keys = text(*keys).width(168.0);
                 row().gap(14.0).child(keys).child(text(*what).flows().color(p.muted).grow().shrink())
             };
             let head = text(*name).size(12.0).bold().color(p.muted);
-            column().gap(6.0).width(332.0).child(head).children(all.iter().map(line))
+            column().gap(6.0).width(350.0).child(head).children(all.iter().map(line))
         };
         let halves = [&SHORTCUTS[..2], &SHORTCUTS[2..]];
         let half = |all: &[(&'static str, &'static [(&'static str, &'static str)])]| {
             column().gap(16.0).children(all.iter().map(section))
         };
         let done = primary(p, "Done", act(App::close_dialog));
-        dialog(p, 720.0)
+        dialog(p, 756.0)
             .pad(16.0)
             .gap(12.0)
             .child(title("Keyboard shortcuts"))
@@ -216,10 +219,11 @@ impl Dialog for Shortcuts {
     }
 
     fn key(&mut self, app: &mut App, key: &Key, _mods: Mods) -> bool {
-        if *key == Key::Enter {
+        let is_enter = *key == Key::Enter;
+        if is_enter {
             app.close_dialog();
         }
-        true
+        is_enter
     }
 
     fn top(&self) -> Option<f64> {

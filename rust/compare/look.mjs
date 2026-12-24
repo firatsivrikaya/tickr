@@ -32,6 +32,17 @@ const [w, h] = size.split(',').map(Number); await cdp('Emulation.setDeviceMetric
 await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `{const base='http://127.0.0.1:8903';const to=(url)=>{const u=new URL(String(url),location.href);return u.hostname==='127.0.0.1'?String(u):base+'/'+u.host+u.pathname+u.search};const {fetch:real,WebSocket:Socket,Date:Clock}=globalThis;globalThis.fetch=(url,init)=>real(to(url.url??url),init);globalThis.WebSocket=class extends Socket{constructor(url,p){super(to(url).replace(/^http/,'ws'),p)}};const ahead=${ahead};globalThis.Date=class extends Clock{constructor(...a){if(a.length)super(...a);else super(Clock.now()+ahead)}static now(){return Clock.now()+ahead}}}` });
 await cdp('Page.navigate', { url: 'http://127.0.0.1:8902/' + (process.env.QUERY ?? '') }); await sleep(3000);
 const mouse = (type, x, y, button = 'left', clickCount = 1) => cdp('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : button, clickCount });
+// Every piece of text a person can see: what is under its own middle is it, or holds it.
+const seen = `() => {
+  const out = [], put = (words, r, el) => { words = words.replace(/\\s+/g, ' ').trim(); if (!words || !r.width) return; const x = r.x + r.width / 2, y = r.y + r.height / 2, top = document.elementFromPoint(x, y); if (top && (top === el || el.contains(top) || top.contains(el))) out.push({ words, x, y }); };
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    if (n.nodeType === 3) { const el = n.parentElement; if (['SCRIPT', 'STYLE', 'OPTION', 'TITLE'].includes(el.tagName)) continue; const range = document.createRange(); range.selectNodeContents(n); const all = range.getClientRects(); if (all.length) put(n.data, all[0], el); }
+    else if (n.tagName === 'SELECT') put(n.selectedOptions[0]?.text ?? '', n.getBoundingClientRect(), n);
+    else if (n.tagName === 'INPUT' && !['checkbox', 'radio', 'color', 'range', 'file'].includes(n.type) || n.tagName === 'TEXTAREA') put(n.value || n.placeholder, n.getBoundingClientRect(), n);
+  }
+  return out;
+}`;
 const doing = {
   click: async (x, y) => { await mouse('mouseMoved', x, y); await mouse('mousePressed', x, y); await mouse('mouseReleased', x, y); },
   right: async (x, y) => { await mouse('mouseMoved', x, y); await mouse('mousePressed', x, y, 'right'); await mouse('mouseReleased', x, y, 'right'); },
@@ -40,9 +51,13 @@ const doing = {
   type: (...t) => cdp('Input.insertText', { text: t.join(' ') }),
   key: async (k, mods = 0) => { const codes = { Enter: 13, Escape: 27, Tab: 9, ArrowDown: 40, ArrowUp: 38, ArrowLeft: 37, ArrowRight: 39, Delete: 46, Backspace: 8 }; const p = { key: k, code: k.length === 1 ? 'Key' + k.toUpperCase() : k, windowsVirtualKeyCode: codes[k] ?? k.toUpperCase().charCodeAt(0), modifiers: Number(mods), text: k.length === 1 && !Number(mods) ? k : undefined }; await cdp('Input.dispatchKeyEvent', { type: 'keyDown', ...p }); await cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...p }); },
   wait: (ms) => sleep(ms),
+  // The same as the Rust one's: presses what shows these words, runs a command by its name, and lists all words in sight.
+  press: async (...t) => { const at = await cdp('Runtime.evaluate', { expression: `(${seen})().find((w) => w.words === ${JSON.stringify(t.join(' '))})`, returnByValue: true }); const w = at.result?.value; if (!w) return console.log(`nothing says ${JSON.stringify(t.join(' '))}`); await doing.click(w.x, w.y); await sleep(60); },
+  do: async (...t) => { await doing.key('k', 2); await sleep(500); await doing.type(...t); await sleep(400); await doing.key('Enter'); await sleep(700); },
+  words: async (name) => { const r = await cdp('Runtime.evaluate', { expression: `(${seen})().map((w) => w.words)`, returnByValue: true }); writeFileSync(`${out}/${name}.words`, (r.result?.value ?? []).join('\n')); },
   js: async (...t) => { const r = await cdp('Runtime.evaluate', { expression: t.join(' '), awaitPromise: true, returnByValue: true }); console.log(r.result?.value ?? r.exceptionDetails?.exception?.description ?? ''); },
   css: async (sel) => { await doing.js(`(()=>{const b=document.querySelector(${JSON.stringify(sel)});b?.scrollIntoView?.({block:'nearest'});b?.click();return b?'clicked':'none '+${JSON.stringify(sel)}})()`); },
   shot: async (name) => { const r = await cdp('Page.captureScreenshot', { format: 'png' }); writeFileSync(`${out}/${name}.png`, Buffer.from(r.data, 'base64')); },
 };
-for (const line of readFileSync(steps, 'utf8').split('\n').filter((l) => l && !l.startsWith('#'))) { const [name, ...rest] = line.split(' '); await doing[name](...(['type', 'js', 'css', 'shot', 'key'].includes(name) ? (name === 'css' ? [rest.join(' ')] : rest) : rest.map(Number))); }
+for (const line of readFileSync(steps, 'utf8').split('\n').filter((l) => l && !l.startsWith('#'))) { const [name, ...rest] = line.split(' '); await doing[name](...(['type', 'js', 'css', 'shot', 'key', 'press', 'do', 'words'].includes(name) ? (name === 'css' ? [rest.join(' ')] : rest) : rest.map(Number))); }
 chrome.kill(); server.kill(); await sleep(200); process.exit(0);

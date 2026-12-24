@@ -16,9 +16,9 @@ use tickr_base::json::Json;
 use tickr_base::object;
 use tickr_chart::touch::Phase;
 use tickr_paint::{Bounds, Fonts};
-use tickr_ui::{Button, Cursor, Key, Mods};
+use tickr_ui::{Button, Cursor, Key, Mods, Rect};
 use winit::application::ApplicationHandler;
-use winit::dpi::{LogicalSize, PhysicalPosition};
+use winit::dpi::{LogicalPosition, LogicalSize, PhysicalPosition};
 use winit::event::{ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta, TouchPhase, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::{Key as Pressed, NamedKey};
@@ -45,6 +45,8 @@ struct Desktop {
     is_hidden: bool,
     clipboard: Option<Clipboard>,
     has_ime: bool,
+    /// Where the input method was told the caret is.
+    caret: Option<Rect>,
     /// When something was done in the window that hasn't been shown yet, to tell how long that takes.
     touched: Option<Instant>,
     /// When a key or a button was last pressed.
@@ -154,6 +156,7 @@ impl Desktop {
             is_hidden: false,
             clipboard: None,
             has_ime: false,
+            caret: None,
             touched: None,
             pressed: program.start,
             told: String::new(),
@@ -307,6 +310,11 @@ impl Desktop {
         if std::mem::replace(&mut self.has_ime, is_typing) != is_typing {
             self.window.set_ime_allowed(is_typing);
         }
+        let caret = self.shell.caret_area().filter(|c| self.caret != Some(*c));
+        if let Some(c) = caret {
+            self.caret = Some(c);
+            self.window.set_ime_cursor_area(LogicalPosition::new(c.x, c.y), LogicalSize::new(c.w, c.h));
+        }
         self.shell.next().map_or(ControlFlow::Wait, ControlFlow::WaitUntil)
     }
 
@@ -411,7 +419,8 @@ impl ApplicationHandler for Program {
                     own.shell.key(&key);
                 }
             }
-            WindowEvent::Ime(Ime::Commit(words)) => own.shell.paste(&words),
+            WindowEvent::Ime(Ime::Preedit(words, _)) => own.shell.compose(&words),
+            WindowEvent::Ime(Ime::Commit(words)) => own.shell.commit(&words),
             WindowEvent::Touch(touch) => {
                 let (x, y) = own.at(touch.location);
                 let phase = match touch.phase {

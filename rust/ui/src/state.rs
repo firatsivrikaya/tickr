@@ -105,6 +105,10 @@ pub struct Ui<M> {
     last_press: Option<(Instant, (f64, f64), u32)>,
     edits: Vec<Edit>,
     /// What opened under something, to be drawn once the rest of its layer is.
+    /// What an input method is still making, shown where it will go.
+    pub(crate) composing: String,
+    /// Where the caret was drawn, for the input method's own window.
+    pub(crate) caret_area: std::cell::Cell<Option<Rect>>,
     pub(crate) late: std::cell::RefCell<Vec<(Path, crate::draw::Above)>>,
 }
 
@@ -136,6 +140,8 @@ impl<M: Clone + 'static> Ui<M> {
             hint_until: None,
             last_press: None,
             edits: Vec::new(),
+            composing: String::new(),
+            caret_area: std::cell::Cell::default(),
             late: std::cell::RefCell::default(),
         }
     }
@@ -339,6 +345,7 @@ impl<M: Clone + 'static> Ui<M> {
     /// Gives the keys back to the window.
     pub fn blur(&mut self) {
         (self.focus, self.typing, self.opened) = (None, None, None);
+        self.composing.clear();
     }
 
     pub fn take_edits(&mut self) -> Vec<Edit> {
@@ -730,6 +737,28 @@ impl<M: Clone + 'static> Ui<M> {
     }
 
     /// Puts text from the clipboard, or an input method, in the field that has the keys.
+    /// What an input method is making and hasn't finished.
+    pub fn compose(&mut self, words: &str) {
+        self.composing = if self.typing.is_some() { words.to_string() } else { String::new() };
+    }
+
+    /// Where the caret of the field that has the keys is.
+    pub fn caret_area(&self) -> Option<Rect> {
+        self.caret_area.get()
+    }
+
+    /// Takes what an input method made, exactly as it is: a space may be all of it.
+    pub fn commit(&mut self, frame: &Frame<M>, words: &str, out: &mut Vec<M>) {
+        self.composing.clear();
+        let Some((id, typing)) = &mut self.typing else {
+            return;
+        };
+        if let Some(Kind::Field(field)) = frame.roots.iter().find_map(|r| r.find(*id)).map(|n| &n.kind) {
+            typing.insert(words);
+            out.push((field.change)(typing.text.clone()));
+        }
+    }
+
     pub fn paste(&mut self, frame: &Frame<M>, words: &str, out: &mut Vec<M>) {
         let Some((id, typing)) = &mut self.typing else {
             return;

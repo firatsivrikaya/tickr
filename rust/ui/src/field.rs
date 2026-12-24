@@ -77,6 +77,13 @@ pub(crate) struct Typing {
 const MOST_UNDONE: usize = 200;
 
 impl Typing {
+    /// How it is with more words where the caret is, for as long as those aren't sure.
+    pub fn with(&self, words: &str) -> Typing {
+        let mut out = self.clone();
+        out.insert(words);
+        out
+    }
+
     pub fn new(text: &str, takes_all: bool) -> Typing {
         let anchor = if takes_all { 0 } else { text.len() };
         Typing { text: text.to_string(), caret: text.len(), anchor, ..Typing::default() }

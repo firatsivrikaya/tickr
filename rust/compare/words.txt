@@ -1,0 +1,111 @@
+wait 1500
+words main
+do Chart settings
+words chart-settings
+key Escape
+do Keyboard shortcuts
+words shortcuts
+key Escape
+do Server health
+words health
+key Escape
+do Alpaca keys
+words keys
+key Escape
+do Send alerts to
+words notifiers
+key Escape
+do Portfolio alert
+words portfolio-alert
+key Escape
+do New alert
+words alert
+key Escape
+do Seasonals
+wait 800
+words seasonals
+key Escape
+do Options…
+wait 1200
+words options
+key Escape
+do Yield curve
+wait 600
+words yields
+key Escape
+do Earnings and dividends
+wait 1200
+words calendar
+key Escape
+do Market heatmap
+wait 800
+words heatmap
+key Escape
+do Go to date
+words date
+key Escape
+do Indicators…
+words indicators
+key Escape
+press Alerts
+wait 300
+words panel-alerts
+press Screener
+wait 1000
+words panel-screener
+press Trade
+wait 500
+words panel-portfolio
+press Paper trading
+wait 500
+words panel-paper
+press Ladder
+wait 500
+words panel-ladder
+press Info
+wait 1200
+words panel-info
+press News
+wait 800
+words panel-news
+press Chart
+wait 400
+words panel-objects
+press Data window
+wait 300
+words panel-data
+do Compare symbol
+wait 400
+words compare
+key Escape
+do Hide sidebar
+words no-sidebar
+do Show sidebar
+do Bar replay
+wait 700
+words replay
+do Stop bar replay
+wait 500
+do SuperTrend Strategy
+wait 900
+key Escape
+press Report
+wait 500
+words report-overview
+press Performance
+wait 200
+words report-performance
+press List of trades
+wait 200
+words report-trades
+key Escape
+right 500 500
+wait 300
+words chart-menu
+key Escape
+press Watchlist
+wait 300
+right 1300 200
+wait 300
+words watch-menu
+key Escape

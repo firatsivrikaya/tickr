@@ -102,7 +102,7 @@ impl Dialog for Keys {
             .child(labelled(p, "Key ID", 90.0, id.focused().submit(send())))
             .child(labelled(p, "Secret key", 90.0, secret.secret().submit(send())))
             .maybe(error)
-            .child(note(p, "tickr checks the keys with Alpaca and saves them only on this computer."))
+            .child(note(p, "tickr checks the keys with Alpaca and saves them only in .env.local on this computer."))
             .child(foot(remove, buttons))
     }
 }

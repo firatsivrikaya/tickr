@@ -108,6 +108,18 @@ impl Desk {
                 self.shell.key(&key);
                 self.shell.set_mods(Mods::default());
             }
+            "do" => {
+                self.run("key k ctrl");
+                self.run(&format!("type {rest}"));
+                self.settle(Duration::from_millis(100), "do");
+                self.run("key Enter");
+                self.settle(Duration::from_millis(700), "do");
+            }
+            "words" => {
+                self.settle(Duration::from_millis(80), "words");
+                let path = self.out.join(format!("{rest}.words"));
+                std::fs::write(path, self.shell.words().join("\n")).expect("a file");
+            }
             "wait" => self.settle(Duration::from_millis(n[0] as u64), "wait"),
             "shot" => {
                 self.settle(Duration::from_millis(80), "shot");

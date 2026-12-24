@@ -25,7 +25,7 @@ the same answers. Nothing here touches the running tickr, its data, or the `tick
 | Window toolkit | the browser's own | Done in `ui/`: nodes laid out, drawn and asked what is under the pointer |
 | What the app asks of the server and the markets | `src/data/`, `paperClient.ts` | Done in `client/` |
 | What the app remembers, settings, sync between devices, trades | `src/store.ts`, `settingsSync.ts`, `tradeBook.ts` | Done in `app/`: 2,548 answers |
-| The app: charts, panels, dialogs, menus, keys, commands, replay, reports | `src/main.ts`, `pane.ts`, `src/ui/` | Done in `app/`: 55 unit tests, and every screen looked at with `compare/look.sh` |
+| The app: charts, panels, dialogs, menus, keys, commands, replay, reports | `src/main.ts`, `pane.ts`, `src/ui/` | Done in `app/`: unit tests, and `compare/words.sh` plays the same steps to both apps and compares every word on 28 screens |
 | The window, starting the server, updates, packing | `server/desktop.ts`, `updates.ts`, `scripts/release.ts` | Done in `app/`: driven on a hidden desktop with `compare/desk.sh`, a whole update with `compare/updates.sh` |
 
 ## Running it
@@ -42,7 +42,9 @@ the same answers. Nothing here touches the running tickr, its data, or the `tick
 - Linux only, on Wayland and X11. No phone layout. The server serves today's web app when it finds one built in `dist`.
 - It has run against made-up markets, and by hand against the real Binance, Hyperliquid and OKX. No real Alpaca key and no
   real AI client has been tried.
-- Text that an input method is still composing isn't shown until it is done.
+- Text an input method is composing shows in the field. That is tested without a real input method.
+- The words `compare/words.sh` still lists are wording that names the browser, dates written as `2026-12-22`, how many rows of
+  a list fit, and figures that move with the clock.
 - Volatilities the app works out itself are grey in the options table, where today's are in italics.
 - Settings changed on another device apply by themselves, where the browser asks first.
 
