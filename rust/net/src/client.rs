@@ -1,8 +1,9 @@
 use crate::deflate::gunzip;
-use crate::stream::Stream;
+use crate::stream::{Stream, route};
 use crate::url::Url;
 use std::collections::HashMap;
 use std::io::{self, BufRead, BufReader, Read, Write};
+use std::net::TcpStream;
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 use tickr_base::json::Json;
@@ -96,8 +97,15 @@ static KEPT: LazyLock<Mutex<Idle>> = LazyLock::new(Mutex::default);
 fn kept(origin: &str) -> Option<Connection> {
     let mut all = KEPT.lock().ok()?;
     let waiting = all.get_mut(origin)?;
-    waiting.retain(|(since, _)| since.elapsed() < IDLE);
+    waiting.retain(|(since, c)| since.elapsed() < IDLE && is_quiet(c.get_ref().socket()));
     waiting.pop().map(|(_, c)| c)
+}
+
+/// Whether nothing has come over a connection nobody is using. Anything there would be its end, or out of turn.
+fn is_quiet(socket: &TcpStream) -> bool {
+    let nothing = |e: io::Error| e.kind() == io::ErrorKind::WouldBlock;
+    let is_quiet = socket.set_nonblocking(true).is_ok() && socket.peek(&mut [0]).is_err_and(nothing);
+    is_quiet && socket.set_nonblocking(false).is_ok()
 }
 
 fn keep(origin: String, connection: Connection) {
@@ -130,7 +138,7 @@ impl Request {
 
     /// Asks, following redirects.
     pub fn send(&self) -> Result<Response, Failed> {
-        let mut url = Url::parse(&self.url).ok_or(Failed::BadAddress)?;
+        let mut url = route(Url::parse(&self.url).ok_or(Failed::BadAddress)?);
         let mut method = self.method;
         for _ in 0..=MAX_REDIRECTS {
             let response = self.send_to(&url, method)?;

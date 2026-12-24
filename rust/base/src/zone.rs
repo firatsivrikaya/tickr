@@ -215,6 +215,16 @@ impl Zone {
         zone
     }
 
+    /// This machine's.
+    pub fn local() -> Zone {
+        let named = std::env::var("TZ").ok().filter(|name| !name.is_empty());
+        let linked = || {
+            let path = std::fs::read_link("/etc/localtime").ok()?;
+            path.to_str()?.split_once("zoneinfo/").map(|(_, name)| name.to_string())
+        };
+        Zone::named(named.or_else(linked).unwrap_or_default().trim_start_matches(':'))
+    }
+
     /// How far its clock is ahead of UTC at a moment.
     pub fn offset(&self, t: Time) -> Time {
         match self {

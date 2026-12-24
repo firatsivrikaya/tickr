@@ -68,7 +68,7 @@ fn note_failure(path: &Path, e: &io::Error) {
 }
 
 /// Writes beside the file and puts it in place whole, so that a crash leaves the old one or the new one.
-fn replace(path: &Path, text: &str, is_secret: bool) -> io::Result<()> {
+pub fn replace(path: &Path, text: &str, is_secret: bool) -> io::Result<()> {
     let folder = path.parent().unwrap_or(Path::new("."));
     fs::create_dir_all(folder)?;
     let mut name = path.as_os_str().to_owned();

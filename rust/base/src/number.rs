@@ -91,3 +91,26 @@ pub fn price_precision(price: f64) -> usize {
         p => ((-p.log10()).ceil() as usize + 3).min(10),
     }
 }
+
+/// Digits before the point in groups of three.
+pub fn grouped(text: &str) -> String {
+    let (sign, digits) = text.strip_prefix('-').map_or(("", text), |rest| ("-", rest));
+    let (whole, rest) = digits.split_at(digits.find('.').unwrap_or(digits.len()));
+    let mut out = sign.to_string();
+    for (k, c) in whole.chars().enumerate() {
+        if k > 0 && (whole.len() - k).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out + rest
+}
+
+/// A price with so many digits after the point.
+pub fn format_price(price: f64, digits: usize) -> String {
+    if !price.is_finite() {
+        return "—".to_string();
+    }
+    let is_nothing = price.abs() < 0.5 * 10_f64.powi(-(digits as i32));
+    grouped(&fixed(if is_nothing { 0.0 } else { price }, digits))
+}

@@ -5,8 +5,12 @@ use std::sync::{Arc, Condvar, LazyLock, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tickr_base::date::Time;
 
+/// For tests: how far the clock runs ahead.
+static AHEAD: LazyLock<Time> =
+    LazyLock::new(|| std::env::var("TICKR_AHEAD").ok().and_then(|ms| ms.parse().ok()).unwrap_or(0));
+
 pub fn now() -> Time {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as Time)
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as Time) + *AHEAD
 }
 
 type Job = Box<dyn FnOnce() + Send>;

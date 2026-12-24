@@ -1,6 +1,6 @@
 use crate::read::{number, object, optional, short_text};
 use tickr_base::json::Json;
-use tickr_base::number::{number_text, round};
+use tickr_base::number::{grouped, number_text, round};
 
 /// Tells of a bad day: the whole portfolio down by so many dollars, or any holding moved by so many percent.
 #[derive(Clone, Debug, PartialEq)]
@@ -48,15 +48,8 @@ impl PortfolioAlert {
 
 /// `−$1,235`, in whole dollars.
 pub fn dollars(v: f64) -> String {
-    let whole = number_text(round(v).abs());
-    let mut out = String::new();
-    for (k, c) in whole.chars().enumerate() {
-        if k > 0 && (whole.len() - k).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(c);
-    }
-    format!("{}${out}", if v < 0.0 { "−" } else { "" })
+    let whole = grouped(&number_text(round(v).abs()));
+    format!("{}${whole}", if v < 0.0 { "−" } else { "" })
 }
 
 pub fn signed_dollars(v: f64) -> String {

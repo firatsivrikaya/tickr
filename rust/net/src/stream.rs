@@ -23,21 +23,23 @@ pub enum Stream {
     Tls(Box<StreamOwned<ClientConnection, TcpStream>>),
 }
 
-/// An address that answers for every other in tests. The sources made up there are told apart by the `Host`.
-fn stand_in() -> Option<String> {
-    std::env::var("TICKR_UPSTREAM").ok().filter(|a| !a.is_empty())
-}
+/// For tests: a server that answers for every other, each under a folder of its name.
+static STAND_IN: LazyLock<Option<Url>> = LazyLock::new(|| Url::parse(&std::env::var("TICKR_UPSTREAM").ok()?));
 
-fn is_local(host: &str) -> bool {
-    matches!(host, "localhost" | "127.0.0.1" | "::1")
+/// Where a request really goes.
+pub fn route(url: Url) -> Url {
+    match &*STAND_IN {
+        Some(to) if !matches!(url.host.as_str(), "localhost" | "127.0.0.1" | "::1") => {
+            Url { path: format!("/{}{}", url.host, url.path), ..to.clone() }
+        }
+        _ => url,
+    }
 }
 
 impl Stream {
     pub fn connect(url: &Url, wait: Duration) -> io::Result<Stream> {
-        let stand_in = stand_in().filter(|_| !is_local(&url.host));
-        let secure = url.secure && stand_in.is_none();
         let host = if url.host.contains(':') { format!("[{}]", url.host) } else { url.host.clone() };
-        let address = stand_in.unwrap_or_else(|| format!("{host}:{}", url.port));
+        let address = format!("{host}:{}", url.port);
         let mut failed = io::Error::new(io::ErrorKind::NotFound, "no address found");
         for address in address.to_socket_addrs()? {
             match TcpStream::connect_timeout(&address, wait) {
@@ -45,7 +47,7 @@ impl Stream {
                     socket.set_nodelay(true)?;
                     socket.set_read_timeout(Some(wait))?;
                     socket.set_write_timeout(Some(wait))?;
-                    return if secure { Stream::secured(url, socket) } else { Ok(Stream::Plain(socket)) };
+                    return if url.secure { Stream::secured(url, socket) } else { Ok(Stream::Plain(socket)) };
                 }
                 Err(e) => failed = e,
             }

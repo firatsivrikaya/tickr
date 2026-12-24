@@ -1,20 +1,21 @@
 //! US stocks' trading days, and what of their prices counts at which hour.
 
-use crate::wire::{read_time, time_text};
+use crate::wire::read_time;
 use tickr_base::bar::Bar;
-use tickr_base::date::{DAY, Date, HOUR, MINUTE, Time};
+use tickr_base::date::{DAY, Date, MINUTE, Time};
 use tickr_base::json::Json;
 use tickr_base::object;
-use tickr_base::session::{Session, new_york_day, new_york_offset, new_york_time};
+use tickr_base::session::{Session, from_new_york, new_york_day, new_york_offset};
 
-/// A day the market trades, with New York times: when trading starts, opens, closes and ends.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// A day the market trades, counted from 1970, with when trading starts, opens, closes and ends in minutes of the day in
+/// New York. Lists of them are in order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TradingDay {
-    pub date: String,
-    pub pre: String,
-    pub open: String,
-    pub close: String,
-    pub post: String,
+    pub day: i64,
+    pub pre: i64,
+    pub open: i64,
+    pub close: i64,
+    pub post: i64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,90 +30,90 @@ pub const DELAY: Time = 15 * MINUTE;
 const OVERNIGHT_OPEN: i64 = 20 * 60;
 const OVERNIGHT_CLOSE: i64 = 4 * 60;
 
-fn minutes(clock: &str) -> i64 {
-    let (h, m) = clock.split_once(':').unwrap_or((clock, "0"));
-    h.parse::<i64>().unwrap_or(0) * 60 + m.parse::<i64>().unwrap_or(0)
+/// What a New York calendar and clock show: the day, and the minutes since midnight.
+fn new_york_clock(t: Time) -> (i64, i64) {
+    let local = t + new_york_offset(t);
+    (local.div_euclid(DAY), local.rem_euclid(DAY) / MINUTE)
 }
 
-/// What a New York calendar and clock show: the date, and the minutes since midnight.
-fn new_york_clock(t: Time) -> (String, i64) {
-    let local = t + new_york_offset(t);
-    (Date::of(local).to_string(), local.rem_euclid(DAY) / MINUTE)
+/// Reads `0930` or `09:30`.
+fn read_clock(v: &Json) -> Option<i64> {
+    let digits = v.text()?.replace(':', "");
+    Some(digits.get(..2)?.parse::<i64>().ok()? * 60 + digits.get(2..4)?.parse::<i64>().ok()?)
+}
+
+fn clock_text(minutes: i64) -> String {
+    format!("{:02}:{:02}", minutes / 60, minutes % 60)
 }
 
 impl TradingDay {
-    /// As Alpaca writes it: `0930` or `09:30`.
+    /// As Alpaca writes it.
     pub fn read(v: &Json) -> Option<TradingDay> {
-        let clock = |key| {
-            let t = v.get(key).text()?;
-            Some(if t.contains(':') { t.to_string() } else { format!("{}:{}", t.get(..2)?, t.get(2..)?) })
-        };
-        let date = v.get("date").text()?.to_string();
+        let clock = |key| read_clock(v.get(key));
+        let day = Date::parse(v.get("date").text()?)?.days();
         let (pre, post) = (clock("session_open")?, clock("session_close")?);
-        Some(TradingDay { date, pre, open: clock("open")?, close: clock("close")?, post })
+        Some(TradingDay { day, pre, open: clock("open")?, close: clock("close")?, post })
     }
 
     pub fn json(&self) -> Json {
         object! {
-            "d" => self.date.as_str(), "pre" => self.pre.as_str(), "o" => self.open.as_str(),
-            "c" => self.close.as_str(), "post" => self.post.as_str(),
+            "d" => Date::from_days(self.day).to_string(), "pre" => clock_text(self.pre), "o" => clock_text(self.open),
+            "c" => clock_text(self.close), "post" => clock_text(self.post),
         }
     }
 
-    pub fn session(&self) -> Option<Session> {
-        let at = |clock: &str| new_york_time(&self.date, clock);
-        let before = Date::from_days(Date::parse(&self.date)?.days() - 1).to_string();
-        Some(Session {
-            night_open: new_york_time(&before, "20:00")?,
-            pre_open: at(&self.pre)?,
-            open: at(&self.open)?,
-            close: at(&self.close)?,
-            post_close: at(&self.post)?,
-        })
+    /// When a New York clock shows so many minutes that day.
+    pub fn at(&self, minutes: i64) -> Time {
+        from_new_york(self.day * DAY + minutes * MINUTE)
     }
 
-    pub fn at(&self, clock: &str) -> Time {
-        new_york_time(&self.date, clock).unwrap_or(0)
+    pub fn session(&self) -> Session {
+        Session {
+            night_open: from_new_york((self.day - 1) * DAY + OVERNIGHT_OPEN * MINUTE),
+            pre_open: self.at(self.pre),
+            open: self.at(self.open),
+            close: self.at(self.close),
+            post_close: self.at(self.post),
+        }
     }
 }
 
+fn find_day(days: &[TradingDay], day: i64) -> Option<&TradingDay> {
+    days.binary_search_by_key(&day, |d| d.day).ok().map(|k| &days[k])
+}
+
 fn day_at(days: &[TradingDay], t: Time) -> Option<(&TradingDay, i64)> {
-    let (date, minute) = new_york_clock(t);
-    days.iter().find(|d| d.date == date).map(|d| (d, minute))
+    let (day, minute) = new_york_clock(t);
+    find_day(days, day).map(|d| (d, minute))
 }
 
 /// Whether the market trades. The late feed of the whole market keeps it going for as long as it lags.
 pub fn in_session(days: &[TradingDay], t: Time) -> bool {
-    let is_within = |(day, minute): (&TradingDay, i64)| minutes(&day.pre) <= minute && minute < minutes(&day.post) + 15;
-    day_at(days, t).is_some_and(is_within)
+    day_at(days, t).is_some_and(|(day, minute)| day.pre <= minute && minute < day.post + DELAY / MINUTE)
 }
 
 pub fn session_part(days: &[TradingDay], t: Time) -> Option<Part> {
     let (day, minute) = day_at(days, t)?;
-    if minute < minutes(&day.pre) || minute >= minutes(&day.post) {
-        return None;
-    }
-    let is_early = minute < minutes(&day.open);
-    Some(if is_early {
-        Part::Pre
-    } else if minute < minutes(&day.close) {
-        Part::Regular
+    if minute < day.pre || minute >= day.post {
+        None
+    } else if minute < day.open {
+        Some(Part::Pre)
+    } else if minute < day.close {
+        Some(Part::Regular)
     } else {
-        Part::Post
-    })
+        Some(Part::Post)
+    }
 }
 
 /// Whether a trade is of an overnight session. One stamped outside, such as on Friday night, is a late report.
 pub fn overnight_open(days: &[TradingDay], t: Time) -> bool {
-    let (date, minute) = new_york_clock(t);
-    let leads_into = if minute >= OVERNIGHT_OPEN {
-        new_york_clock(t + 12 * HOUR).0
-    } else if minute < OVERNIGHT_CLOSE {
-        date
-    } else {
-        return false;
+    let (day, minute) = new_york_clock(t);
+    let leads_into = match minute {
+        OVERNIGHT_OPEN.. => day + 1,
+        ..OVERNIGHT_CLOSE => day,
+        _ => return false,
     };
-    days.is_empty() || days.iter().any(|d| d.date == leads_into)
+    days.is_empty() || find_day(days, leads_into).is_some()
 }
 
 /// The hours outside the regular ones that a moment is in.
@@ -220,8 +221,7 @@ pub fn market_trade(snapshot: Snapshot, days: &[TradingDay], last_bar: Option<Ba
     let stand_in = match (last_bar, snapshot.day) {
         (Some(bar), _) => Trade { price: bar.close, time: bar.time },
         (None, Some(DayBar { bar, .. })) => {
-            let (date, _) = new_york_clock(bar.time);
-            let close = days.iter().find(|d| d.date == date).map_or(bar.time, |d| d.at(&d.close));
+            let close = day_at(days, bar.time).map_or(bar.time, |(d, _)| d.at(d.close));
             Trade { price: bar.close, time: close.min(trade.time) }
         }
         (None, None) => return snapshot,
@@ -256,9 +256,4 @@ pub fn new_york_years(bars: &[Bar]) -> Vec<i64> {
     years.sort_unstable();
     years.dedup();
     years
-}
-
-/// As Alpaca reads a moment.
-pub fn iso(t: Time) -> String {
-    time_text(t)
 }

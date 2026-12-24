@@ -26,15 +26,15 @@ fn same(a: &Json, b: &Json) -> bool {
 
 /// Where two answers part, to be read.
 fn parting(a: &Json, b: &Json, at: &str) -> String {
-    if let (Json::Object(x), Json::Object(_)) = (a, b) {
-        for (k, v) in x.iter().filter(|(k, v)| !same(v, b.get(k))) {
-            return parting(v, b.get(k), &format!("{at}.{k}"));
-        }
+    if let (Json::Object(x), Json::Object(_)) = (a, b)
+        && let Some((k, v)) = x.iter().find(|(k, v)| !same(v, b.get(k)))
+    {
+        return parting(v, b.get(k), &format!("{at}.{k}"));
     }
-    if let (Json::List(x), Json::List(y)) = (a, b) {
-        for (i, (v, w)) in x.iter().zip(y).enumerate().filter(|(_, (v, w))| !same(v, w)) {
-            return parting(v, w, &format!("{at}[{i}]"));
-        }
+    if let (Json::List(x), Json::List(y)) = (a, b)
+        && let Some((i, (v, w))) = x.iter().zip(y).enumerate().find(|(_, (v, w))| !same(v, w))
+    {
+        return parting(v, w, &format!("{at}[{i}]"));
     }
     let short = |j: &Json| j.to_string().chars().take(300).collect::<String>();
     format!("{at}: {} for {}", short(a), short(b))

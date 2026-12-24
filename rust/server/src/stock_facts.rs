@@ -1,0 +1,438 @@
+//! What Alpaca knows of stocks besides their prices: news, dividends, splits, which there are, and which move.
+
+use crate::alpaca::{Alpaca, query};
+use crate::config::DATA_URL;
+use crate::line::For;
+use crate::stock_time::{DayBar, Snapshot, previous_close};
+use crate::wire::{day_text, read_time};
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
+use tickr_base::date::{DAY, HOUR, MINUTE, SECOND, Time};
+use tickr_base::json::Json;
+use tickr_base::object;
+use tickr_feed::cache::Cache;
+use tickr_feed::time::now;
+use tickr_feed::together;
+use tickr_net::server::HttpError;
+
+const EXCHANGES: [&str; 5] = ["NASDAQ", "NYSE", "ARCA", "AMEX", "BATS"];
+const KEPT: usize = 300;
+const MOST_PAGES: usize = 20;
+const BATCH: usize = 100;
+const SNAPSHOT_BATCH: usize = 200;
+const MOST_FOUND: usize = 50;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Asset {
+    pub ticker: String,
+    pub name: String,
+    pub exchange: String,
+}
+
+impl Asset {
+    pub fn json(&self) -> Json {
+        object! { "s" => self.ticker.as_str(), "n" => self.name.as_str(), "x" => self.exchange.as_str() }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Dividend {
+    pub ex_date: String,
+    pub amount: f64,
+    pub paid: Option<String>,
+    pub is_special: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct StockSplit {
+    pub date: String,
+    pub from: f64,
+    pub to: f64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Actions {
+    pub dividends: Vec<Dividend>,
+    pub splits: Vec<StockSplit>,
+}
+
+impl Dividend {
+    fn read(v: &Json) -> Option<Dividend> {
+        Some(Dividend {
+            ex_date: v.get("ex_date").text()?.to_string(),
+            amount: v.get("rate").number()?,
+            paid: v.get("payable_date").text().map(str::to_string),
+            is_special: v.get("special").bool() == Some(true),
+        })
+    }
+
+    fn json(&self) -> Json {
+        let mut out = object! { "d" => self.ex_date.as_str(), "a" => self.amount };
+        if let Some(paid) = &self.paid {
+            out.set("pay", paid.as_str());
+        }
+        if self.is_special {
+            out.set("special", true);
+        }
+        out
+    }
+}
+
+pub fn dividends_json(all: &[Dividend]) -> Json {
+    Json::List(all.iter().map(Dividend::json).collect())
+}
+
+impl Actions {
+    pub fn splits_json(&self) -> Json {
+        let split = |s: &StockSplit| object! { "d" => s.date.as_str(), "from" => s.from, "to" => s.to };
+        Json::List(self.splits.iter().map(split).collect())
+    }
+
+    pub fn json(&self) -> Json {
+        object! { "dividends" => dividends_json(&self.dividends), "splits" => self.splits_json() }
+    }
+}
+
+/// Something of each of several stocks.
+pub type ByTicker<T> = Vec<(String, Arc<T>)>;
+
+type Read<T> = Cache<Arc<T>, HttpError>;
+
+pub(crate) struct Kept {
+    assets: Read<Vec<Asset>>,
+    actions: Read<Actions>,
+    dividends: Read<Vec<Dividend>>,
+    news: Cache<Json, HttpError>,
+    screener: Cache<Json, HttpError>,
+}
+
+impl Default for Kept {
+    fn default() -> Kept {
+        Kept {
+            assets: Cache::new(1),
+            actions: Cache::new(KEPT),
+            dividends: Cache::new(KEPT),
+            news: Cache::new(KEPT),
+            screener: Cache::new(1),
+        }
+    }
+}
+
+/// Text without the marks of a web page.
+pub fn plain_text(html: &str) -> String {
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(at) = rest.find(['<', '&']) {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let is_tag = rest.starts_with('<');
+        let end = rest.find(if is_tag { '>' } else { ';' });
+        match end {
+            Some(end) if is_tag => rest = &rest[end + 1..],
+            Some(end) if entity(&rest[1..end]).is_some() => {
+                out.extend(entity(&rest[1..end]));
+                rest = &rest[end + 1..];
+            }
+            _ => {
+                out.push_str(&rest[..1]);
+                rest = &rest[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out.split_whitespace().collect::<Vec<&str>>().join(" ")
+}
+
+fn entity(name: &str) -> Option<char> {
+    let lower = name.to_ascii_lowercase();
+    match lower.as_str() {
+        "amp" => Some('&'),
+        "lt" => Some('<'),
+        "gt" => Some('>'),
+        "quot" => Some('"'),
+        "apos" => Some('\''),
+        "nbsp" => Some(' '),
+        _ => {
+            let code = lower.strip_prefix('#')?;
+            let code = match code.strip_prefix('x') {
+                Some(hex) => u32::from_str_radix(hex, 16).ok()?,
+                None => code.parse().ok()?,
+            };
+            char::from_u32(code).filter(|c| *c != '\0')
+        }
+    }
+}
+
+fn story(v: &Json) -> Option<Json> {
+    let headline = v.get("headline").text().filter(|h| !h.is_empty())?;
+    let url = v.get("url").text().filter(|u| u.starts_with("http://") || u.starts_with("https://"))?;
+    let source = v.get("source").text().unwrap_or("");
+    let first = source.chars().next().map(|c| c.to_uppercase().collect::<String>()).unwrap_or_default();
+    let source = first + source.get(1..).unwrap_or("");
+    let symbols: Vec<Json> = v.get("symbols").list().to_vec();
+    Some(object! {
+        "id" => v.get("id").clone(), "t" => v.get("created_at").text().and_then(read_time),
+        "headline" => plain_text(headline), "summary" => plain_text(v.get("summary").text().unwrap_or("")),
+        "source" => source, "url" => url, "symbols" => symbols,
+    })
+}
+
+const LISTS: [&str; 3] = ["active", "gainers", "losers"];
+
+/// The rows of the screener and the time of the newest trade in them.
+pub fn screener_rows(
+    lists: &[Vec<String>; 3],
+    snapshots: &HashMap<String, Snapshot>,
+    assets: &HashMap<&str, &Asset>,
+    now: Time,
+) -> (Vec<Json>, Time) {
+    let mut tags: Vec<(&String, Vec<&str>)> = Vec::new();
+    let mut places: HashMap<&String, usize> = HashMap::new();
+    for (list, name) in lists.iter().zip(LISTS) {
+        for ticker in list {
+            let k = *places.entry(ticker).or_insert_with(|| {
+                tags.push((ticker, Vec::new()));
+                tags.len() - 1
+            });
+            if !tags[k].1.contains(&name) {
+                tags[k].1.push(name);
+            }
+        }
+    }
+    let mut as_of = 0;
+    let mut row = |(ticker, lists): (&String, Vec<&str>)| {
+        let snap = snapshots.get(ticker)?;
+        let asset = assets.get(ticker.as_str())?;
+        let DayBar { bar, average } = snap.day?;
+        let traded = snap.trade.map_or(bar.time, |t| t.time);
+        as_of = as_of.max(traded);
+        Some(object! {
+            "s" => ticker.as_str(), "x" => asset.exchange.as_str(), "n" => asset.name.as_str(),
+            "p" => snap.trade.map_or(bar.close, |t| t.price),
+            "pc" => previous_close(snap, snap.trade.map_or(now, |t| t.time)),
+            "h" => bar.high, "l" => bar.low, "dv" => bar.volume * average.unwrap_or(bar.close), "lists" => lists,
+        })
+    };
+    let rows = tags.into_iter().filter_map(&mut row).collect();
+    (rows, as_of)
+}
+
+impl Alpaca {
+    pub fn assets(&self) -> Result<Arc<Vec<Asset>>, HttpError> {
+        self.reads.assets.get("", 12 * HOUR, || {
+            let url = format!("{}/v2/assets?status=active&asset_class=us_equity", self.config.trading_url);
+            let asset = |v: &Json| {
+                let text = |key: &str| v.get(key).text().map(str::to_string);
+                let exchange = text("exchange").filter(|x| EXCHANGES.contains(&x.as_str()))?;
+                let is_tradable = v.get("tradable").bool() == Some(true);
+                is_tradable.then_some(Asset { ticker: text("symbol")?, name: text("name")?, exchange })
+            };
+            Ok(Arc::new(self.line.get(&url, &For::SOMEONE)?.list().iter().filter_map(asset).collect()))
+        })
+    }
+
+    pub fn search(&self, words: &str) -> Result<Vec<Asset>, HttpError> {
+        let words = words.to_uppercase();
+        let assets = self.assets()?;
+        let rank = |a: &Asset| {
+            let name = a.name.to_uppercase();
+            if a.ticker == words {
+                Some(0)
+            } else if a.ticker.starts_with(&words) {
+                Some(1)
+            } else if name.starts_with(&words) {
+                Some(2)
+            } else {
+                name.contains(&words).then_some(3)
+            }
+        };
+        let mut found: Vec<(i32, &Asset)> = assets.iter().filter_map(|a| Some((rank(a)?, a))).collect();
+        found.sort_by_key(|(rank, a)| (*rank, a.ticker.len(), a.ticker.clone()));
+        Ok(found.into_iter().take(MOST_FOUND).map(|(_, a)| a.clone()).collect())
+    }
+
+    pub fn listed(&self, tickers: &[String]) -> Result<Vec<Asset>, HttpError> {
+        Ok(self.assets()?.iter().filter(|a| tickers.contains(&a.ticker)).cloned().collect())
+    }
+
+    pub fn news(&self, ticker: &str) -> Result<Json, HttpError> {
+        self.reads.news.get(ticker, 2 * MINUTE, || {
+            let pairs = [("symbols", ticker), ("limit", "40"), ("sort", "desc")];
+            let body = self.line.get(&format!("{DATA_URL}/v1beta1/news?{}", query(&pairs)), &For::SOMEONE)?;
+            Ok(Json::List(body.get("news").list().iter().filter_map(story).collect()))
+        })
+    }
+
+    /// Goes through the pages of corporate actions.
+    fn corporate_actions(&self, pairs: &[(&str, &str)], mut read: impl FnMut(&Json)) -> Result<(), HttpError> {
+        let base = format!("{DATA_URL}/v1/corporate-actions?{}", query(pairs));
+        let mut url = base.clone();
+        for _ in 0..MOST_PAGES {
+            let body = self.line.get(&url, &For::LATER)?;
+            read(body.get("corporate_actions"));
+            let Some(token) = body.get("next_page_token").text() else {
+                break;
+            };
+            url = format!("{base}&{}", query(&[("page_token", token)]));
+        }
+        Ok(())
+    }
+
+    /// Dividends of the last year and a bit, with those declared for up to a year ahead: without an end date Alpaca
+    /// leaves out the ones not yet paid.
+    pub fn dividends(&self, tickers: &[String]) -> Result<ByTicker<Vec<Dividend>>, HttpError> {
+        let kept = &self.reads.dividends;
+        let missing: Vec<&String> = tickers.iter().filter(|t| !kept.has(t)).collect();
+        for batch in missing.chunks(BATCH) {
+            let mut found = self.load_dividends(batch)?;
+            for ticker in batch {
+                let own = Arc::new(found.remove(*ticker).unwrap_or_default());
+                let _ = kept.get(ticker, 6 * HOUR, || Ok(own));
+            }
+        }
+        let one = |t: &String| Ok((t.clone(), kept.held(t).unwrap_or_else(|| Ok(Arc::default()))?));
+        tickers.iter().map(one).collect()
+    }
+
+    fn load_dividends(&self, tickers: &[&String]) -> Result<HashMap<String, Vec<Dividend>>, HttpError> {
+        let symbols = tickers.iter().map(|t| t.as_str()).collect::<Vec<&str>>().join(",");
+        let (start, end) = (day_text(now() - 400 * DAY), day_text(now() + 365 * DAY));
+        let pairs = [
+            ("symbols", symbols.as_str()),
+            ("types", "cash_dividend"),
+            ("start", &start),
+            ("end", &end),
+            ("limit", "1000"),
+        ];
+        let mut out: HashMap<String, Vec<Dividend>> = HashMap::new();
+        self.corporate_actions(&pairs, |found| {
+            for v in found.get("cash_dividends").list() {
+                if let (Some(ticker), Some(dividend)) = (v.get("symbol").text(), Dividend::read(v)) {
+                    out.entry(ticker.to_string()).or_default().push(dividend);
+                }
+            }
+        })?;
+        Ok(out)
+    }
+
+    pub fn actions(&self, ticker: &str) -> Result<Arc<Actions>, HttpError> {
+        let load =
+            || self.load_actions(&[ticker.to_string()]).map(|mut all| Arc::new(all.remove(ticker).unwrap_or_default()));
+        self.reads.actions.get(ticker, DAY, load)
+    }
+
+    /// Those of several stocks, without the ones that can't be had.
+    pub fn actions_many(&self, tickers: &[String]) -> ByTicker<Actions> {
+        let kept = &self.reads.actions;
+        let missing: Vec<String> = tickers.iter().filter(|t| !kept.has(t)).cloned().collect();
+        for batch in missing.chunks(BATCH) {
+            let Ok(mut found) = self.load_actions(batch) else {
+                continue;
+            };
+            for ticker in batch {
+                let own = Arc::new(found.remove(ticker).unwrap_or_default());
+                let _ = kept.get(ticker, DAY, || Ok(own));
+            }
+        }
+        tickers.iter().filter_map(|t| Some((t.clone(), kept.held(t)?.ok()?))).collect()
+    }
+
+    /// When each ticker's stock began to trade, by the month.
+    fn listings(&self, tickers: &[String]) -> Result<HashMap<String, Time>, HttpError> {
+        let symbols = tickers.join(",");
+        let pairs = [
+            ("symbols", symbols.as_str()),
+            ("timeframe", "1Month"),
+            ("start", "2015-01-01T00:00:00Z"),
+            ("limit", "10000"),
+            ("sort", "asc"),
+            ("feed", "sip"),
+        ];
+        let base = format!("{DATA_URL}/v2/stocks/bars?{}", query(&pairs));
+        let (mut out, mut url) = (HashMap::new(), base.clone());
+        loop {
+            let body = self.line.get(&url, &For::LATER)?;
+            for (ticker, bars) in body.get("bars").entries() {
+                if let Some(first) = bars.at(0).get("t").text().and_then(read_time) {
+                    out.entry(ticker.clone()).or_insert(first);
+                }
+            }
+            let Some(token) = body.get("next_page_token").text() else {
+                return Ok(out);
+            };
+            url = format!("{base}&{}", query(&[("page_token", token)]));
+        }
+    }
+
+    fn load_actions(&self, tickers: &[String]) -> Result<BTreeMap<String, Actions>, HttpError> {
+        let (symbols, start) = (tickers.join(","), day_text(now() - 3650 * DAY));
+        let types = "cash_dividend,forward_split,reverse_split";
+        let pairs = [("symbols", symbols.as_str()), ("types", types), ("start", &start), ("limit", "1000")];
+        let mut out: BTreeMap<String, Actions> = tickers.iter().map(|t| (t.clone(), Actions::default())).collect();
+        let (listed, found) = std::thread::scope(|s| {
+            let listed = s.spawn(|| self.listings(tickers).unwrap_or_default());
+            let found = self.corporate_actions(&pairs, |found| {
+                for v in found.get("cash_dividends").list() {
+                    let own = v.get("symbol").text().and_then(|t| out.get_mut(t));
+                    if let (Some(own), Some(dividend)) = (own, Dividend::read(v)) {
+                        own.dividends.push(dividend);
+                    }
+                }
+                for v in [found.get("forward_splits"), found.get("reverse_splits")].into_iter().flat_map(Json::list) {
+                    let own = v.get("symbol").text().and_then(|t| out.get_mut(t));
+                    let (from, to) = (v.get("old_rate").number(), v.get("new_rate").number());
+                    if let (Some(own), Some(from), Some(to), Some(date)) = (own, from, to, v.get("ex_date").text()) {
+                        own.splits.push(StockSplit { date: date.to_string(), from, to });
+                    }
+                }
+            });
+            (listed.join().unwrap_or_default(), found)
+        });
+        found?;
+        // Corporate actions go by ticker, so a reused one brings an earlier stock's.
+        for (ticker, own) in &mut out {
+            let since = day_text(listed.get(ticker).copied().unwrap_or(0));
+            own.dividends.retain(|d| d.ex_date >= since);
+            own.dividends.sort_by(|a, b| a.ex_date.cmp(&b.ex_date));
+            own.splits.retain(|s| s.date >= since);
+            own.splits.sort_by(|a, b| a.date.cmp(&b.date));
+        }
+        Ok(out)
+    }
+
+    pub fn screener(&self) -> Result<Json, HttpError> {
+        self.reads.screener.get("", 30 * SECOND, || self.load_screener())
+    }
+
+    fn load_screener(&self) -> Result<Json, HttpError> {
+        let paths = ["most-actives?by=volume&top=100", "most-actives?by=trades&top=100", "movers?top=50"];
+        let load = |path| self.line.get(&format!("{DATA_URL}/v1beta1/screener/stocks/{path}"), &For::SOMEONE);
+        let (lists, assets) = std::thread::scope(|s| {
+            let assets = s.spawn(|| self.assets());
+            let lists = together(paths.map(|path| move || load(path)).into());
+            (lists, assets.join().unwrap_or_else(|_| crate::web::refuse(500, "Something went wrong")))
+        });
+        let assets = assets?;
+        let lists = lists.into_iter().collect::<Result<Vec<Json>, HttpError>>()?;
+        let names = |k: usize, key: &str| -> Vec<String> {
+            let name = |v: &Json| v.get("symbol").text().map(str::to_string);
+            lists[k].get(key).list().iter().filter_map(name).collect()
+        };
+        let active = [names(0, "most_actives"), names(1, "most_actives")].concat();
+        let lists = [active, names(2, "gainers"), names(2, "losers")];
+        let by_ticker: HashMap<&str, &Asset> = assets.iter().map(|a| (a.ticker.as_str(), a)).collect();
+        let mut tickers: Vec<String> = lists.concat();
+        tickers.retain(|t| by_ticker.contains_key(t.as_str()));
+        let tickers = crate::held_bars::unique(tickers);
+        // The live feed of one exchange sees only a few percent of what is traded.
+        let feed = if self.config.is_sip { "sip" } else { "delayed_sip" };
+        let mut snapshots = HashMap::new();
+        for batch in tickers.chunks(SNAPSHOT_BATCH) {
+            let found = self.snapshots(&batch.join(","), feed, &For::SOMEONE)?;
+            snapshots.extend(found.iter().map(|(s, snap)| (s.clone(), *snap)));
+        }
+        let (rows, as_of) = screener_rows(&lists, &snapshots, &by_ticker, now());
+        let delay = if self.config.is_sip { 0.0 } else { 15.0 };
+        Ok(object! { "asOf" => as_of, "delayedMinutes" => delay, "rows" => rows })
+    }
+}

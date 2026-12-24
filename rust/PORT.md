@@ -19,7 +19,7 @@ the same answers. Nothing here touches the running tickr, its data, or the `tick
 | Alerts, paper trading, portfolio, trades, settings | `shared/` | Done in `shared/`: 379 answers and 963 steps of a paper account |
 | HTTP, WebSockets, event streams, gzip and zip | Node's own | Done in `net/`: against gzip, zipfile, Node and the real Binance |
 | Feeds: Binance, OKX, Hyperliquid, failover, resampling, indices, formulas | `src/data/` | Done in `feed/`: 1,224 loads and 28 live bars give the same, and the real exchanges answer |
-| Server, push, MCP | `server/` | In progress |
+| Server: stocks, alerts, paper account, portfolio, settings, push, channels, MCP | `server/` | Done in `server/`: 1,565 comparisons with today's server on made-up sources, in `compare/` |
 | Chart and painter | `src/chart/` | Not started |
 | Desktop app | `src/ui/`, `main.ts`, `pane.ts` | Not started |
 

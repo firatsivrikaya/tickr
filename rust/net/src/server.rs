@@ -3,9 +3,9 @@ use crate::deflate::gzip;
 use crate::url::{Query, split_port};
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{IpAddr, Shutdown, SocketAddr, TcpListener, TcpStream};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use tickr_base::{json::Json, object};
 
@@ -125,6 +125,10 @@ impl Asked<'_> {
         read.ok_or_else(|| HttpError::new(400, "Invalid JSON"))
     }
 
+    pub fn presence(&self) -> Presence {
+        Presence(Mutex::new(self.connection.get_ref().try_clone().ok()))
+    }
+
     /// Whether it comes from this machine or its network rather than from a web page elsewhere. Any page can send a form
     /// or a plain-text fetch here without asking, and a site whose domain is pointed at this machine can read the
     /// answers. Browsers name that page in Origin and that domain in Host.
@@ -135,6 +139,16 @@ impl Asked<'_> {
             rest.is_some_and(|rest| rest.eq_ignore_ascii_case(host))
         };
         split_port(host).is_some_and(|(name, _)| is_private(name)) && self.header("origin").is_none_or(is_own)
+    }
+}
+
+/// Tells whether whoever asked still waits for the answer.
+pub struct Presence(Mutex<Option<TcpStream>>);
+
+impl Presence {
+    pub fn is_gone(&self) -> bool {
+        let socket = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        socket.as_ref().is_some_and(|socket| has_left(socket).unwrap_or(true))
     }
 }
 

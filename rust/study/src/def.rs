@@ -492,16 +492,24 @@ pub struct Setup {
     pub symbol: String,
     pub zone: Zone,
     pub regular_hours: bool,
+    /// Which trading day a moment belongs to, where the market's day isn't its zone's.
+    pub day_of: Option<DayOf>,
     pub outside: Arc<dyn Outside>,
 }
 
+pub type DayOf = Arc<dyn Fn(Time) -> i64 + Send + Sync>;
+
 impl Setup {
     pub fn new(interval_ms: Time, zone: Zone) -> Setup {
-        Setup { interval_ms, symbol: String::new(), zone, regular_hours: false, outside: Arc::new(Nothing) }
+        let outside = Arc::new(Nothing);
+        Setup { interval_ms, symbol: String::new(), zone, regular_hours: false, day_of: None, outside }
     }
 
     /// Which trading day a moment belongs to.
     pub fn session(&self, t: Time) -> i64 {
+        if let Some(day_of) = &self.day_of {
+            return day_of(t);
+        }
         match self.zone {
             Zone::Utc => t.div_euclid(DAY),
             Zone::NewYork => new_york_day(t),

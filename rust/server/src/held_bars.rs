@@ -153,7 +153,7 @@ impl HeldBars {
         };
         let changed = |f: std::fs::DirEntry| Some((f.metadata().ok()?.modified().ok()?, f.path()));
         let mut files: Vec<_> = files.flatten().filter_map(changed).collect();
-        files.sort_by(|a, b| b.0.cmp(&a.0));
+        files.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
         for (_, path) in files.iter().skip(MOST_FILES) {
             let _ = std::fs::remove_file(path);
         }

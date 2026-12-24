@@ -33,14 +33,16 @@ struct Source {
     followers: Mutex<Vec<Follower>>,
 }
 
-const PLAIN: Source = Source {
-    gaps: false,
-    span: None,
-    begin: BEGIN,
-    zone: Zone::Utc,
-    sessions: false,
-    followers: Mutex::new(Vec::new()),
-};
+fn plain() -> Source {
+    Source {
+        gaps: false,
+        span: None,
+        begin: BEGIN,
+        zone: Zone::Utc,
+        sessions: false,
+        followers: Mutex::new(Vec::new()),
+    }
+}
 
 fn made(symbol: &str, interval: Interval, begin: Time, gaps: bool, zone: Zone, time: Time) -> Option<Bar> {
     let wave = |t: Time| 100.0 + ((t.div_euclid(60_000) * 7919 + symbol.len() as i64 * 31) % 997) as f64 / 8.0;
@@ -126,13 +128,13 @@ fn resampled(source: Arc<Source>, profile: Profile) -> Arc<dyn Feed> {
 const PROFILE: Profile = Profile::new(&NATIVES, Zone::Utc);
 
 fn source(name: &str) -> Source {
-    let new_york = Source { zone: Zone::NewYork, sessions: true, span: Some(5 * DAY), ..PLAIN };
+    let new_york = Source { zone: Zone::NewYork, sessions: true, span: Some(5 * DAY), ..plain() };
     match name {
-        "gaps" => Source { gaps: true, ..PLAIN },
-        "young" => Source { begin: END - 40 * DAY - 12_345, ..PLAIN },
+        "gaps" => Source { gaps: true, ..plain() },
+        "young" => Source { begin: END - 40 * DAY - 12_345, ..plain() },
         "stocks" => new_york,
-        "perps" => Source { begin: END - 100 * DAY, ..PLAIN },
-        _ => PLAIN,
+        "perps" => Source { begin: END - 100 * DAY, ..plain() },
+        _ => plain(),
     }
 }
 
@@ -141,7 +143,7 @@ fn feed(name: &str) -> Arc<dyn Feed> {
         "stocks" => resampled(Arc::new(source(name)), Profile::new(&NATIVES, Zone::NewYork)),
         "perps" => resampled(Arc::new(source(name)), Profile { page: 1500, ..PERPS }),
         "index" => {
-            let rates = Arc::new(Source { begin: BEGIN - 300 * DAY, ..PLAIN });
+            let rates = Arc::new(Source { begin: BEGIN - 300 * DAY, ..plain() });
             Arc::new(Indices { perps: feed("perps"), stocks: Some(feed("stocks")), rates })
         }
         _ => resampled(Arc::new(source(name)), PROFILE),

@@ -2,7 +2,7 @@
 
 use crate::client::{Failed, header, read_headers, read_line};
 use crate::encode::{base64, random_bytes, sha1};
-use crate::stream::Stream;
+use crate::stream::{Stream, route};
 use crate::url::Url;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::time::Duration;
@@ -36,7 +36,7 @@ pub struct WebSocket {
 
 impl WebSocket {
     pub fn connect(address: &str, headers: &[(&str, &str)], wait: Duration) -> Result<WebSocket, Failed> {
-        let url = Url::parse(address).ok_or(Failed::BadAddress)?;
+        let url = route(Url::parse(address).ok_or(Failed::BadAddress)?);
         let mut stream = BufReader::new(Stream::connect(&url, wait)?);
         let key = base64(&random_bytes::<16>());
         let mut head = format!(
