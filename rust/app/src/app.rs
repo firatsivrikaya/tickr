@@ -108,6 +108,7 @@ struct Timer {
 }
 
 pub struct App {
+    pub version: String,
     pub store: Store,
     pub settings: Settings,
     pub fonts: Arc<Fonts>,
@@ -201,6 +202,7 @@ impl App {
         let sources = markets.on_source_change(Arc::new(move || moved.post(App::source_changed)));
         fonts.use_system(settings.has_system_font);
         let mut app = App {
+            version: format!("tickr {}", crate::update::version()),
             palette: Palette::new(settings.is_dark),
             alerting: Alerting::load(&store),
             books: Books::new(trades, &store),

@@ -1,11 +1,13 @@
 //! Where tickr keeps its things, and the server that has to run for it.
 
 use crate::app::Places;
+use crate::update;
 use std::net::{SocketAddr, TcpStream};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::time::{Duration, Instant};
+use tickr_net::client::Request;
 
 const PATIENCE: Duration = Duration::from_secs(5);
 const LOOK_EVERY: Duration = Duration::from_millis(1);
@@ -39,11 +41,31 @@ fn is_answering() -> bool {
     TcpStream::connect_timeout(&SocketAddr::from(([127, 0, 0, 1], port())), Duration::from_millis(200)).is_ok()
 }
 
+/// Has a server of an older version make way, when it is this app's own.
+fn retire_older() {
+    let asked = Request::get(format!("http://127.0.0.1:{}/api/about", port())).within(Duration::from_secs(1)).send();
+    let Some(about) = asked.ok().and_then(|r| r.json()) else { return };
+    let is_older = about.get("version").text().is_some_and(|v| update::is_newer(&update::version(), v));
+    let pid = about.get("pid").number().filter(|_| about.get("program").text() == Some("tickr-rust") && is_older);
+    let Some(pid) = pid else { return };
+    let _ = Command::new("kill").arg(pid.to_string()).status();
+    let start = Instant::now();
+    while start.elapsed() < PATIENCE && is_answering() {
+        std::thread::sleep(LOOK_EVERY);
+    }
+}
+
 /// Starts the server unless one runs already, and waits until it answers. It goes on after the window closes, so that
 /// alerts still fire.
 pub fn start_server() -> std::io::Result<()> {
-    if var("TICKR_SERVER").is_some() || is_answering() {
+    if var("TICKR_SERVER").is_some() {
         return Ok(());
+    }
+    if is_answering() {
+        retire_older();
+        if is_answering() {
+            return Ok(());
+        }
     }
     let home = home();
     std::fs::create_dir_all(&home)?;

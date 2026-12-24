@@ -4,6 +4,7 @@ use crate::app::{App, Want};
 use crate::launch;
 use crate::shell::Shell;
 use crate::store::WINDOW;
+use crate::update;
 use arboard::{Clipboard, ImageData};
 use std::collections::VecDeque;
 use std::num::NonZeroU32;
@@ -43,6 +44,7 @@ struct Desktop {
     size: (usize, usize),
     /// What changed with each of the last pictures, newest first.
     changed: VecDeque<Vec<Bounds>>,
+    has_shown: bool,
     pointer: (f64, f64),
     cursor: Option<Cursor>,
     is_hidden: bool,
@@ -149,6 +151,7 @@ impl Desktop {
             pixels: Vec::new(),
             size: (0, 0),
             changed: VecDeque::new(),
+            has_shown: false,
             pointer: (0.0, 0.0),
             cursor: None,
             is_hidden: false,
@@ -219,11 +222,25 @@ impl Desktop {
         let damage: Vec<softbuffer::Rect> = told.iter().filter_map(rect).collect();
         self.window.pre_present_notify();
         buffer.present_with_damage(&damage)?;
+        if !std::mem::replace(&mut self.has_shown, true) {
+            self.begin_updates();
+        }
         if let Some(at) = self.touched.take().filter(|_| self.is_traced) {
             let ms = |t: Instant| t.elapsed().as_secs_f64() * 1000.0;
             println!("shown {:.2} ms after it was done, painted in {:.2}", ms(at), ms(start));
         }
         Ok(())
+    }
+
+    /// Now that the window is there, looks for newer versions.
+    fn begin_updates(&self) {
+        update::started_well();
+        let mail = self.shell.app.mail.clone();
+        update::keep_looking(move |version| {
+            mail.post(move |app: &mut App| {
+                app.toast(&format!("tickr {version} is ready"), "It starts the next time you open tickr.");
+            });
+        });
     }
 
     fn clipboard(&mut self) -> Option<&mut Clipboard> {

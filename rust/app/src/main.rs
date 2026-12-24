@@ -1,24 +1,54 @@
+use std::os::unix::process::CommandExt;
+use std::path::Path;
 use std::process::ExitCode;
 use std::time::Instant;
-use tickr_app::{launch, window};
+use tickr_app::{launch, update, window};
 
 const HELP: &str = "tickr            opens the app, and starts its server when none runs
 tickr serve      runs just the server
 tickr mcp        answers an AI client
 tickr install    puts tickr among the desktop’s apps
+tickr update     fetches a newer version, which starts next time
 tickr timing     says how long the window takes to open, and closes it";
+
+fn said(words: &str) -> ExitCode {
+    println!("{words}");
+    ExitCode::SUCCESS
+}
+
+fn failed(words: &str) -> ExitCode {
+    eprintln!("{words}");
+    ExitCode::FAILURE
+}
 
 fn main() -> ExitCode {
     let start = Instant::now();
-    match std::env::args().nth(1).as_deref() {
-        None => window::run(start, false),
-        Some("timing") => window::run(start, true),
-        Some("serve") => tickr_server::program::run(launch::home(), None),
-        Some("mcp") => tickr_server::program::run(launch::home(), Some("mcp")),
-        Some("install") => launch::install(),
-        Some(_) => {
-            println!("{HELP}");
-            ExitCode::FAILURE
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    match args[..] {
+        [] => {
+            if let Some(newer) = update::newer() {
+                // Only comes back when that one can’t be started.
+                let e = std::process::Command::new(newer).exec();
+                eprintln!("the newer tickr didn’t start: {e}");
+            }
+            window::run(start, false)
         }
+        ["timing"] => window::run(start, true),
+        ["serve"] => tickr_server::program::run(launch::home(), None, &update::version()),
+        ["mcp"] => tickr_server::program::run(launch::home(), Some("mcp"), &update::version()),
+        ["install"] => launch::install(),
+        ["update"] => match update::update() {
+            Ok(Some(version)) => said(&format!("tickr {version} starts next time.")),
+            Ok(None) => said("This is the newest tickr."),
+            Err(e) => failed(&format!("No update: {e}.")),
+        },
+        ["release", version, updates, key, out] => {
+            match update::release(version, updates, Path::new(key), Path::new(out)) {
+                Ok(()) => said(&format!("tickr {version} is in {out}.")),
+                Err(e) => failed(&e),
+            }
+        }
+        _ => failed(HELP)
     }
 }

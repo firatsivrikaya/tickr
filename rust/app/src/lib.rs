@@ -59,6 +59,7 @@ pub mod sync;
 pub mod toolbar;
 pub mod tools;
 pub mod trades;
+pub mod update;
 pub mod views;
 pub mod watch;
 pub mod widgets;

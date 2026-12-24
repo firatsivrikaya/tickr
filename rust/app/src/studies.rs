@@ -633,7 +633,7 @@ impl App {
         out.extend(self.general_items(id, pane));
         out.push(Item::Line);
         out.push(settings);
-        let version = format!("tickr {}", env!("CARGO_PKG_VERSION"));
+        let version = format!("tickr {}", crate::update::version());
         let own = version.clone();
         out.push(item(version, move |app| app.wants.push(crate::app::Want::Copy(own.clone()))).hint("Copy").into());
         out

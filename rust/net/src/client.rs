@@ -147,6 +147,10 @@ impl Request {
                 return Ok(response);
             };
             let next = url.join(location).ok_or(Failed::Broken)?;
+            // Never on to a place without a lock.
+            if url.secure && !next.secure {
+                return Err(Failed::Broken);
+            }
             // A secret in a header was meant for the first place only.
             if next.origin() != url.origin() && self.headers.iter().any(|(k, _)| is_secret(k)) {
                 return Ok(response);

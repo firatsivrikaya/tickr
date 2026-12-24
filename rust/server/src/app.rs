@@ -54,6 +54,7 @@ pub struct App {
     stock_tokens: Cache<Json, HttpError>,
     pub mcp: Arc<Mcp>,
     started: Time,
+    version: String,
 }
 
 /// Which coins are tokenized stocks, which only Binance's own product list says.
@@ -129,6 +130,7 @@ impl App {
             funds: Funds::new(sec_contact.as_deref()),
             stock_tokens: Cache::new(1),
             started: now(),
+            version: version.clone(),
             data,
             env_file,
             markets,
@@ -264,9 +266,15 @@ impl App {
                 "yields" => self.curves.answer(asked),
                 "crypto/stock-tokens" => ok(self.stock_tokens.get("", 6 * HOUR, stock_tokens)?),
                 "health" => App::get(asked, || ok(self.health())),
+                "about" => App::get(asked, || ok(self.about())),
                 _ => refuse(404, "Not found"),
             },
         }
+    }
+
+    /// For the desktop app, which has a server of an older version make way.
+    fn about(&self) -> Json {
+        object! { "program" => "tickr-rust", "version" => self.version.as_str(), "pid" => f64::from(std::process::id()) }
     }
 
     /// Answers a request to `/api/`.

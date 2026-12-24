@@ -15,6 +15,7 @@ unused_must_use = "deny"
 lto = "thin"
 codegen-units = 4
 panic = "unwind"
+strip = true
 
 [profile.dev]
 opt-level = 1

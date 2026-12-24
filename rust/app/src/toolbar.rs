@@ -301,7 +301,7 @@ impl App {
             .child(
                 row()
                     .pads(0.0, 8.0, 0.0, 0.0)
-                    .child(text("tickr").size(14.0).heavy().hint(format!("tickr {}", env!("CARGO_PKG_VERSION")))),
+                    .child(text("tickr").size(14.0).heavy().hint(self.version.clone())),
             )
             .child(search)
             .child(spaced(line()))

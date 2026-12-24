@@ -13,9 +13,9 @@ use std::sync::Arc;
 use tickr_net::server::{Asked, Handler, serve};
 
 /// Runs the server until it is told to stop, or answers an AI client when `asked` says `mcp`.
-pub fn run(home: PathBuf, asked: Option<&str>) -> ExitCode {
+pub fn run(home: PathBuf, asked: Option<&str>, version: &str) -> ExitCode {
     let env = Env::load(&home);
-    let options = Options::of(&env, &home);
+    let options = Options { version: version.to_string(), ..Options::of(&env, &home) };
     let socket = mcp::socket_path(&options.data);
     match asked {
         None => {}
