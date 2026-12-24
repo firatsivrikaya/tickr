@@ -1,4 +1,5 @@
 pub mod ast;
+pub mod broker;
 pub mod color;
 pub mod format;
 mod lexer;
