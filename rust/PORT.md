@@ -25,7 +25,7 @@ the same answers. Nothing here touches the running tickr, its data, or the `tick
 | Window toolkit | the browser's own | Done in `ui/`: nodes laid out, drawn and asked what is under the pointer |
 | What the app asks of the server and the markets | `src/data/`, `paperClient.ts` | Done in `client/` |
 | What the app remembers, settings, sync between devices, trades | `src/store.ts`, `settingsSync.ts`, `tradeBook.ts` | Done in `app/`: 2,548 answers |
-| The app: charts, panels, dialogs, menus, keys, commands, replay, reports | `src/main.ts`, `pane.ts`, `src/ui/` | Done in `app/`: unit tests, and `compare/words.sh` plays the same steps to both apps and compares every word on 28 screens |
+| The app: charts, panels, dialogs, menus, keys, commands, replay, reports | `src/main.ts`, `pane.ts`, `src/ui/` | Done in `app/`: unit tests, and `compare/words.sh` plays the same steps to both apps and compares every word on 32 screens. Settings of every indicator, bundled script and drawing tool: 317 windows, each field changed alone, in `tests/windows.rs` |
 | The window, starting the server, updates, packing | `server/desktop.ts`, `updates.ts`, `scripts/release.ts` | Done in `app/`: driven on a hidden desktop with `compare/desk.sh`, a whole update with `compare/updates.sh` |
 
 ## Running it
@@ -40,9 +40,9 @@ the same answers. Nothing here touches the running tickr, its data, or the `tick
 ## What isn't the same, or isn't known
 
 - Linux only, on Wayland and X11. No phone layout. The server serves today's web app when it finds one built in `dist`.
-- It has run against made-up markets, and by hand against the real Binance, Hyperliquid and OKX. No real Alpaca key and no
-  real AI client has been tried.
-- Text an input method is composing shows in the field. That is tested without a real input method.
+- It has run against made-up markets, and by hand against the real Binance, Hyperliquid and OKX. No real Alpaca key has
+  been tried.
+- A position's account size and risk are asked for in one window, where today's asks one after the other.
 - The words `compare/words.sh` still lists are wording that names the browser, dates written as `2026-12-22`, how many rows of
   a list fit, and figures that move with the clock.
 - Volatilities the app works out itself are grey in the options table, where today's are in italics.
@@ -81,10 +81,11 @@ the same answers. Nothing here touches the running tickr, its data, or the `tick
 - A request for other bars runs the script again over them in a heap of its own, with only the statements it needs, and
   copies the answer over.
 - `node bench/scripts.mjs` (built by `rolldown`, see its first line) races every bundled script against today's, whose
-  engine Node has compiled by then. Over 20,000 bars on an i7-11700K, Rust is faster on 51 of 62 and in total, 7.3 s against
-  8.4 s. The slowest against today take 1.2 times as long.
+  engine Node has compiled by then. Over 20,000 bars on an i7-11700K, all of them take 5.9 s against 8.5 s today. Rust is
+  faster on 60 to 62 of 62 from run to run: `cipher-b` and `smart-money-concepts` are level.
 - A value is written field by field (`Value::put`). One made in passing and copied whole makes the processor wait for the
-  parts it was just made of, which took most of the time an instruction needs. Sampling the machine code showed it.
+  parts it was just made of, which took most of the time an instruction needs. `Value::copy_from` takes one from where it lives for the same reason:
+  it halved scripts that read many fields of objects. Sampling the machine code showed both.
 
 ## Found in today's tickr
 
@@ -116,7 +117,8 @@ the same answers. Nothing here touches the running tickr, its data, or the `tick
   have cost 90 ms and 100 MB before the first picture, measured with `wgpu` on an RTX 3070.
 - `raster.rs` cuts a path into strips of four rows and works out coverage only where its edges pass. `layer.rs` makes quads of
   marks on several threads. `surface.rs` cuts the display into tiles of 64 pixels, and paints only those whose content
-  changed, so nobody has to say what did.
+  changed, so nobody has to say what did. Within a tile it paints the area that holds what differs. A test paints 400
+  random pictures over older ones and holds each against one painted whole.
 - `cargo run --release -p tickr-paint --example frames -- 2560 1440 1.25 picture.ppm` times it and saves the picture.
 
 Finished pixels for 20,000 bars and ten indicators, on an i7-11700K, middle values. Today's and Blood's are from Blood's
@@ -128,7 +130,7 @@ Finished pixels for 20,000 bars and ten indicators, on an i7-11700K, middle valu
 | A step of panning, 1100 × 800 | 4.8 ms | 1.1 ms | 1.0 ms |
 | The same, 2560 × 1440 | | 3.7 ms | 1.9 ms |
 | The same, 3840 × 2160 | | 7.6 ms | 4.0 ms |
-| Moving the crosshair, 1100 × 800 | 0.17 ms | 0.06 ms | 0.30 ms |
+| Moving the crosshair, 1100 × 800 | 0.17 ms | 0.06 ms | 0.14 ms |
 
 ## The app
 
@@ -141,7 +143,8 @@ Finished pixels for 20,000 bars and ten indicators, on an i7-11700K, middle valu
 - Pixels go straight into the screen's own buffers, which take turns. `Shell::paint` is told how many pictures old one is and
   paints what differs from that picture. Copying from a buffer of our own took longer than painting.
 - `compare/look.sh rust|today steps.txt` plays steps to either app without a window and takes pictures. `compare/desk.sh` does
-  it to the real window under a hidden sway. `LIVE=1` goes to the real markets, `X11=1` through Xwayland.
+  it to the real window under a hidden sway. `IME=pinyin` types through Fcitx, tried with
+  Pinyin and Hangul. `LIVE=1` goes to the real markets, `X11=1` through Xwayland.
 
 ## The whole app, measured
 
@@ -150,12 +153,12 @@ starting its own server, the same made-up markets, taking turns. Middle of three
 
 | | Today | Blood | Rust |
 |---|---|---|---|
-| From nothing to a chart on screen | 893 ms | 231 ms | 158 ms |
-| The window opened again, the server still up | 313 ms | 250 ms | 11 ms |
-| Key pressed to another symbol's chart, fetched ahead by all | 7.7 ms | 1.9 ms | 2.3 ms |
-| Memory of the window | 447 MB | 165 MB | 37 MB |
-| Memory of the server | 110 MB | 34 MB | 20 MB |
-| Processor at rest, window and server | 0.2% and 0.1% | 0.3% and 0.3% | 0.2% and 0.1% |
+| From nothing to a chart on screen | 915 ms | 238 ms | 154 ms |
+| The window opened again, the server still up | 317 ms | 257 ms | 11 ms |
+| Key pressed to another symbol's chart, fetched ahead by all | 9.8 ms | 1.4 ms | 2.2 ms |
+| Memory of the window | 338 MB | 162 MB | 33 MB |
+| Memory of the server | 109 MB | 34 MB | 22 MB |
+| Processor at rest, window and server | 0.2% and 0.1% | 0.3% and 0.2% | 0.1% and 0.1% |
 
 The first line is mostly the made-up sources answering. The Rust time for a switch ends when the picture was handed over.
 A step of panning in the real window, everything included, takes 1.4 ms at 1360 × 820, 2.2 ms at 2560 × 1440 and 3.6 ms at
