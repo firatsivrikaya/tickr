@@ -33,3 +33,13 @@ pub fn number_text(n: f64) -> String {
     push_number(&mut out, n);
     out
 }
+
+/// The larger of two, or NaN when either is, unlike `f64::max`.
+pub fn larger(a: f64, b: f64) -> f64 {
+    if a.is_nan() || b.is_nan() { f64::NAN } else { a.max(b) }
+}
+
+/// The smaller of two, or NaN when either is, unlike `f64::min`.
+pub fn smaller(a: f64, b: f64) -> f64 {
+    if a.is_nan() || b.is_nan() { f64::NAN } else { a.min(b) }
+}

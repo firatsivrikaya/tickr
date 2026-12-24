@@ -1,2 +1,3 @@
 ts	phase	decision	why	evidence	result
 2026-12-24T05:23:16Z	base	calendars, intervals, JSON and number text in Rust	lowest layer, everything else needs it	rust/base/tests/times.json	2260 answers match, a deliberate break in summer time is caught
+2026-12-24T05:25:32Z	study	every indicator kernel in Rust	indicators, Pine and alerts all stand on these	rust/study/tests/kernels.json	48 of 48 match over 1300 bars, live and closed

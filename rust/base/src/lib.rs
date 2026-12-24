@@ -1,3 +1,4 @@
+pub mod bar;
 pub mod date;
 pub mod interval;
 pub mod json;

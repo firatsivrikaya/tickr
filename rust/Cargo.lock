@@ -5,3 +5,10 @@ version = 4
 [[package]]
 name = "tickr-base"
 version = "0.1.0"
+
+[[package]]
+name = "tickr-study"
+version = "0.1.0"
+dependencies = [
+ "tickr-base",
+]
