@@ -6,13 +6,19 @@
 
 pub mod binance;
 pub mod cache;
+pub mod depth;
 pub mod failover;
+pub mod futures;
 pub mod hyperliquid;
 pub mod index;
 pub mod okx;
 pub mod perps;
+pub mod prints;
 pub mod resample;
+pub mod screen;
+pub mod sources;
 pub mod spread;
+pub mod stocks;
 pub mod time;
 pub mod wire;
 
@@ -122,6 +128,8 @@ pub enum Link {
 pub enum Live {
     Bar(Bar),
     State(Link),
+    /// Too much was missed to go on from, so the history has to be asked for again.
+    Gap,
 }
 
 pub type OnLive = Arc<dyn Fn(Live) + Send + Sync>;

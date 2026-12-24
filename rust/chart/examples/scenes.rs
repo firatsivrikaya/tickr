@@ -270,7 +270,7 @@ fn footprint(v: &Json) -> Option<Footprint> {
         let n = |k: usize| l.at(k).number().unwrap_or(0.0);
         (n(0) as i64, (n(1), n(2)))
     };
-    let of = |b: &Json| (b.at(0).number().unwrap_or(0.0) as Time, b.at(1).list().iter().map(level).collect());
+    let of = |b: &Json| (b.at(0).number().unwrap_or(0.0) as Time, Arc::new(b.at(1).list().iter().map(level).collect()));
     Some(Footprint {
         step: v.get("step").number()?,
         bars: v.get("bars").list().iter().map(of).collect(),

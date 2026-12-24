@@ -344,6 +344,7 @@ impl Resampling {
         }
         let hear = move |live| match live {
             Live::Bar(bar) => lock(&follower).hear(bar),
+            Live::Gap => on(Live::Gap),
             Live::State(link) => {
                 on(Live::State(link));
                 if link != Link::Open {

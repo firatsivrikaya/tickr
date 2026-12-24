@@ -6,11 +6,15 @@ use crate::canvas::{Align, Baseline, Canvas, Font, Path};
 use crate::look::Theme;
 use crate::scales::{PriceScale, TimeScale};
 use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 use tickr_base::bar::Bar;
 use tickr_base::date::{MINUTE, Time};
 use tickr_base::interval::{Interval, Zone};
 use tickr_base::number::{fixed, round};
 use tickr_study::color::Color;
+
+/// Bought and sold at each level of a bar.
+pub type Levels = BTreeMap<i64, (f64, f64)>;
 
 /// What was bought and sold in each bar, by price level.
 #[derive(Clone, Debug, Default)]
@@ -18,7 +22,7 @@ pub struct Footprint {
     /// How far apart levels are.
     pub step: f64,
     /// Bought and sold at each level, by the bar's time.
-    pub bars: HashMap<Time, BTreeMap<i64, (f64, f64)>>,
+    pub bars: HashMap<Time, Arc<Levels>>,
     /// The first bar there are trades for, and the moment they begin, infinite while that isn't known.
     pub from: Time,
     pub start: f64,
@@ -79,7 +83,7 @@ pub fn footprints(c: &mut Canvas, fp: &Footprint, p: &Plot) {
         let count = (((high / multiple).floor() - lowest) as usize + 1).min(MOST_ROWS);
         rows.clear();
         rows.resize(count, (0.0, 0.0));
-        for (level, (bought, sold)) in levels {
+        for (level, (bought, sold)) in levels.iter() {
             let row = ((*level as f64 / multiple).floor() - lowest).clamp(0.0, count as f64 - 1.0) as usize;
             rows[row].0 += bought;
             rows[row].1 += sold;

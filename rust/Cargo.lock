@@ -610,6 +610,7 @@ dependencies = [
  "tickr-base",
  "tickr-market",
  "tickr-net",
+ "tickr-study",
 ]
 
 [[package]]

@@ -522,6 +522,8 @@ fn seeded<H: Host>(host: &mut H, key: &str, token: u64, seed: Seed, wants_filing
         StudyAlerts::later(&actor, move |host: &mut H| match live {
             Live::Bar(bar) => hear_bar(host, &name, token, bar),
             Live::State(link) => hear_link(host, &name, token, link),
+            // Only bars of trades have gaps, and alerts don't run on those.
+            Live::Gap => {}
         });
     };
     let begin = Start { seed: Some(*forming), regular_hours: stream.regular_hours, dividends: false };

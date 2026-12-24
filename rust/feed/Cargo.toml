@@ -8,6 +8,7 @@ license.workspace = true
 tickr-base = { path = "../base" }
 tickr-market = { path = "../market" }
 tickr-net = { path = "../net" }
+tickr-study = { path = "../study" }
 
 [lints]
 workspace = true

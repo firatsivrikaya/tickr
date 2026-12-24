@@ -7,11 +7,16 @@ use tickr_base::bar::Bar;
 use tickr_base::interval::{Interval, Unit};
 use tickr_feed::binance::Meter;
 use tickr_feed::cache::Cache;
+use tickr_feed::depth::{DepthNews, follow_depth};
 use tickr_feed::failover::{Failover, Mode, crypto};
+use tickr_feed::futures::derivatives;
 use tickr_feed::hyperliquid::Hyperliquid;
 use tickr_feed::perps::Perps;
+use tickr_feed::prints::{Prints, TickBars, follow_funding, follow_prints};
+use tickr_feed::screen::{Screened, follow_crypto};
 use tickr_feed::time::{after, every, now};
 use tickr_feed::{Ask, Bars, Feed, FeedError, Following, Link, Live, OnLive, Start, Trouble};
+use tickr_study::def::Derivative;
 
 const MINUTE: Interval = Interval::new(1, Unit::Minute);
 
@@ -216,4 +221,78 @@ fn real_exchanges_answer() {
         until("a price", Duration::from_secs(20), || (*prices.lock().unwrap() / last.close - 1.0).abs() < 0.05);
     }
     assert_eq!(crypto.search("btc").unwrap()[0].ticker, "BTCUSDT");
+}
+
+#[test]
+#[ignore = "needs the internet"]
+fn binance_tells_more_than_bars() {
+    let wait = Duration::from_secs(30);
+    for symbol in ["BINANCE:BTCUSDT", "BINANCE:BTCUSDT.P"] {
+        let spread = Arc::new(Mutex::new(None));
+        let own = spread.clone();
+        let hear = move |news: DepthNews| {
+            if let DepthNews::Book(book) = news {
+                *own.lock().unwrap() = book.bids.highest().zip(book.asks.lowest());
+            }
+        };
+        let _depth = follow_depth(symbol, true, Arc::new(hear));
+        until("a book", wait, || spread.lock().unwrap().is_some_and(|(bid, ask)| bid < ask && ask / bid < 1.001));
+
+        let minute = Interval::new(1, Unit::Minute);
+        let since = now() - 5 * 60_000;
+        let prints = Arc::new(Mutex::new(None));
+        let own = prints.clone();
+        let hear = move |p: &Prints| *own.lock().unwrap() = Some(p.clone());
+        let _prints = follow_prints(symbol, minute, since, Arc::new(hear));
+        until("prints", wait, || prints.lock().unwrap().as_ref().is_some_and(|p: &Prints| !p.is_loading));
+        let prints = prints.lock().unwrap().clone().unwrap();
+        // The minute before this one is whole, so it adds up to what Binance says of it.
+        let bars = crypto().bars(symbol, minute, &Ask::latest(3)).unwrap();
+        let whole = bars[1];
+        let sum = |k: usize| prints.bars[&whole.time].values().map(|v| [v.0, v.1][k]).sum::<f64>();
+        assert!(
+            ((sum(0) + sum(1)) / whole.volume - 1.0).abs() < 1e-6,
+            "{symbol}: {} of {}",
+            sum(0) + sum(1),
+            whole.volume
+        );
+        assert!((sum(0) - whole.bought).abs() <= whole.volume * 1e-6, "{symbol}");
+
+        let ticks = TickBars::default();
+        let hundred = Interval::new(100, Unit::Tick);
+        let bars = ticks.bars(symbol, hundred, &Ask::latest(50)).unwrap();
+        assert!(bars.len() == 50 && bars.windows(2).all(|w| w[0].time < w[1].time && w[0].volume > 0.0));
+        let older = ticks.bars(symbol, hundred, &Ask { end: Some(bars[0].time - 1), ..Ask::latest(50) }).unwrap();
+        assert!(older.len() == 50 && older[49].time < bars[0].time);
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let own = seen.clone();
+        let start = Start { seed: bars.last().copied(), ..Start::default() };
+        let _ticking = ticks.follow(symbol, hundred, start, Arc::new(move |live| own.lock().unwrap().push(live)));
+        until("a bar of trades", wait, || seen.lock().unwrap().iter().any(|l| matches!(l, Live::Bar(_))));
+        assert!(!seen.lock().unwrap().contains(&Live::Gap));
+
+        let rows = Arc::new(Mutex::new((0, false)));
+        let own = rows.clone();
+        let hear = move |s: Screened| {
+            if let Screened::Rows(all, changed, _) = s {
+                let dollars = all.values().filter(|r| r.dollar_volume > 0.0).count();
+                *own.lock().unwrap() = (dollars, changed.is_some());
+            }
+        };
+        let _screen = follow_crypto(symbol.ends_with(".P"), Arc::new(hear));
+        until("a screener", wait, || rows.lock().unwrap().0 > 300 && rows.lock().unwrap().1);
+    }
+    let hour = Interval::new(1, Unit::Hour);
+    for kind in [Derivative::Funding, Derivative::OpenInterest, Derivative::LongShort] {
+        let range = (now() - 5 * 86_400_000, now());
+        let points = derivatives("BINANCE:BTCUSDT", kind, hour, range, now()).unwrap();
+        assert!(points.len() > 10 && points.windows(2).all(|w| w[0].time < w[1].time), "{kind:?}: {}", points.len());
+    }
+    let paid = Arc::new(Mutex::new(None));
+    let own = paid.clone();
+    let _funding = follow_funding("BINANCE:BTCUSDT.P", move |rate, next| *own.lock().unwrap() = Some((rate, next)));
+    until("funding", wait, || {
+        paid.lock().unwrap().is_some_and(|(rate, next): (f64, i64)| rate.abs() < 0.1 && next > now())
+    });
+    assert!(follow_funding("BINANCE:BTCUSDT", |_, _| {}).is_none());
 }

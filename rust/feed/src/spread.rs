@@ -137,6 +137,7 @@ impl Feed for Spreads {
                             tell(Live::Bar(bar));
                         }
                     }
+                    Live::Gap => tell(Live::Gap),
                     Live::State(link) => {
                         legs.links[i] = link;
                         tell(Live::State(legs.link()));

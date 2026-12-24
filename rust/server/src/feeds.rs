@@ -5,24 +5,24 @@ use crate::config::StockConfig;
 use crate::daily::Daily;
 use crate::hub::{Hub, HubNews};
 use crate::prices::{OnPrice, PriceFeed, PriceFeeds, Priced};
-use crate::stock_feed::{StockFeed, feed_error};
+use crate::stock_feed::{AlpacaStocks, feed_error};
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, PoisonError, RwLock, Weak};
 use std::time::Duration;
-use tickr_base::date::Time;
 use tickr_base::interval::{Interval, Unit, Zone};
-use tickr_base::session::Session;
 use tickr_feed::binance::NATIVES as CRYPTO_NATIVES;
 use tickr_feed::hyperliquid::{Hyperliquid, coin, prices};
 use tickr_feed::index::{Indices, PERPS};
 use tickr_feed::perps::Perps;
 use tickr_feed::resample::{Profile, Resampling};
+use tickr_feed::sources::Sources;
 use tickr_feed::spread::Spreads;
+use tickr_feed::stocks::StockFeed;
 use tickr_feed::time::{every, now};
 use tickr_feed::{Ask, Bars, Feed, FeedError, Following, Link, Live, OnLive, OnTicker, Start, Trouble, lock, since};
 use tickr_market::indices::{daily_series, index_hours, index_info};
-use tickr_market::symbol::{Listing, Market, market_of, ticker_of};
+use tickr_market::symbol::{Market, ticker_of};
 
 const DAY: Interval = Interval::new(1, Unit::Day);
 const DAILY_EVERY: Duration = Duration::from_secs(3600);
@@ -152,7 +152,8 @@ impl Markets {
     fn set_of(stocks: Option<Stocks>, perps: &Arc<Perps>, daily: &Arc<Daily>) -> Set {
         let us = stocks.clone().map(|Stocks { alpaca, hub }| -> Arc<dyn Feed> {
             let profile = Profile { live_any_interval: true, ..Profile::new(&STOCK_NATIVES, Zone::NewYork) };
-            Arc::new(Resampling::new(Arc::new(StockFeed { alpaca, hub }), profile))
+            let source = StockFeed(Arc::new(AlpacaStocks { alpaca, hub }));
+            Arc::new(Resampling::new(Arc::new(source), profile))
         });
         let rates = Resampling::new(Arc::new(DailyFeed(daily.clone())), Profile::new(&[DAY], Zone::Utc));
         let perps = Resampling::new(Arc::new(Hyperliquid { history: perps.clone() }), PERPS);
@@ -169,23 +170,6 @@ impl Markets {
         let before = std::mem::replace(&mut *self.set.write().unwrap_or_else(PoisonError::into_inner), next);
         if let Some(stocks) = before.stocks {
             stocks.hub.close();
-        }
-    }
-
-    fn feed(&self, market: Market) -> Option<Arc<dyn Feed>> {
-        match market {
-            Market::Crypto => Some(self.crypto.clone()),
-            Market::Us => self.set.read().unwrap_or_else(PoisonError::into_inner).us.clone(),
-            Market::Index => Some(self.set.read().unwrap_or_else(PoisonError::into_inner).index.clone()),
-            Market::Spread => None,
-        }
-    }
-
-    /// Does something with the feed of a symbol.
-    fn with<T>(&self, symbol: &str, or: T, job: impl FnOnce(&dyn Feed) -> T) -> T {
-        match market_of(symbol) {
-            Market::Spread => job(&self.spreads),
-            market => self.feed(market).map_or(or, |feed| job(&*feed)),
         }
     }
 
@@ -267,76 +251,17 @@ fn index_prices(hub: Option<Arc<Hub>>, daily: Arc<Daily>) -> PriceFeed {
     })
 }
 
-fn not_connected() -> FeedError {
-    FeedError::new(Trouble::Unavailable, "US stocks are not connected")
-}
-
-impl Feed for Markets {
-    fn bars(&self, symbol: &str, interval: Interval, ask: &Ask) -> Bars {
-        self.with(symbol, Err(not_connected()), |feed| feed.bars(symbol, interval, ask))
-    }
-
-    fn follow(&self, symbol: &str, interval: Interval, start: Start, on: OnLive) -> Following {
-        self.with(symbol, Following::none(), |feed| feed.follow(symbol, interval, start, on))
-    }
-
-    fn tickers(&self, symbols: &[String], on: OnTicker) -> Following {
-        let mut by_market: HashMap<Market, Vec<String>> = HashMap::new();
-        symbols.iter().for_each(|s| by_market.entry(market_of(s)).or_default().push(s.clone()));
-        let follow = |(_, symbols): (Market, Vec<String>)| {
-            self.with(&symbols[0], Following::none(), |feed| feed.tickers(&symbols, on.clone()))
-        };
-        Following::all(by_market.into_iter().map(follow).collect())
-    }
-
-    fn supports(&self, symbol: &str, interval: Interval) -> bool {
-        self.with(symbol, true, |feed| feed.supports(symbol, interval))
-    }
-
-    fn has_sessions(&self) -> bool {
-        true
-    }
-
-    fn sessions(&self, symbol: &str, from: Time, to: Time) -> Result<Option<Vec<Session>>, FeedError> {
-        self.with(symbol, Err(not_connected()), |feed| feed.sessions(symbol, from, to))
-    }
-
-    fn zone(&self, symbol: &str) -> Zone {
-        self.with(symbol, tickr_market::indices::market_zone(symbol), |feed| feed.zone(symbol))
-    }
-
-    fn search(&self, query: &str) -> Result<Vec<Listing>, FeedError> {
-        let feeds = [Market::Index, Market::Us, Market::Crypto].map(|market| self.feed(market));
-        let search = |feed: Option<Arc<dyn Feed>>| move || feed.map_or(Ok(Vec::new()), |feed| feed.search(query));
-        let mut found = tickr_feed::together(feeds.map(search).into());
-        if query.contains(['-', '+', '*', '/', '(', ')']) {
-            found.push(self.spreads.search(query));
+impl Sources for Markets {
+    fn feed(&self, market: Market) -> Option<Arc<dyn Feed>> {
+        match market {
+            Market::Crypto => Some(self.crypto.clone()),
+            Market::Us => self.set.read().unwrap_or_else(PoisonError::into_inner).us.clone(),
+            Market::Index => Some(self.set.read().unwrap_or_else(PoisonError::into_inner).index.clone()),
+            Market::Spread => None,
         }
-        let mut out: Vec<Listing> = found.into_iter().flatten().flatten().collect();
-        let words = query.trim().to_uppercase();
-        let rank = |s: &Listing| {
-            let is_index = s.market == Market::Index;
-            if s.ticker == words || s.alias.as_deref() == Some(&words) {
-                if is_index { 0 } else { 1 }
-            } else if is_index {
-                2
-            } else {
-                if s.ticker.starts_with(&words) { 3 } else { 4 }
-            }
-        };
-        out.sort_by_key(rank);
-        Ok(out)
     }
 
-    fn source_note(&self, symbol: &str) -> Option<String> {
-        self.with(symbol, None, |feed| feed.source_note(symbol))
-    }
-
-    fn on_source_change(&self, on: Arc<dyn Fn() + Send + Sync>) -> Following {
-        self.crypto.on_source_change(on)
-    }
-
-    fn source_change(&self, symbol: &str) -> Result<Option<(Time, Vec<String>)>, FeedError> {
-        self.with(symbol, Ok(None), |feed| feed.source_change(symbol))
+    fn spreads(&self) -> &Spreads {
+        &self.spreads
     }
 }
