@@ -1,0 +1,26 @@
+[package]
+name = "tickr-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "tickr"
+path = "src/main.rs"
+
+[dependencies]
+tickr-base = { path = "../base" }
+tickr-chart = { path = "../chart" }
+tickr-client = { path = "../client" }
+tickr-feed = { path = "../feed" }
+tickr-market = { path = "../market" }
+tickr-marks = { path = "../marks" }
+tickr-net = { path = "../net" }
+tickr-paint = { path = "../paint" }
+tickr-pine = { path = "../pine" }
+tickr-shared = { path = "../shared" }
+tickr-study = { path = "../study" }
+tickr-ui = { path = "../ui" }
+
+[lints]
+workspace = true

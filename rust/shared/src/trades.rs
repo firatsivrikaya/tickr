@@ -81,7 +81,7 @@ impl Trade {
     }
 
     /// A device from before there were several portfolios sends trades without saying whose they are.
-    fn keeping_portfolio(self, held: Option<&Trade>) -> Trade {
+    pub fn keeping_portfolio(self, held: Option<&Trade>) -> Trade {
         let portfolio = self.portfolio.or_else(|| held.and_then(|h| h.portfolio.clone()));
         Trade { portfolio, ..self }
     }

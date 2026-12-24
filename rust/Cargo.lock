@@ -589,6 +589,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "tickr-app"
+version = "0.1.0"
+dependencies = [
+ "tickr-base",
+ "tickr-chart",
+ "tickr-client",
+ "tickr-feed",
+ "tickr-market",
+ "tickr-marks",
+ "tickr-net",
+ "tickr-paint",
+ "tickr-pine",
+ "tickr-shared",
+ "tickr-study",
+ "tickr-ui",
+]
+
+[[package]]
 name = "tickr-base"
 version = "0.1.0"
 
