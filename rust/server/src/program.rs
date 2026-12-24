@@ -3,7 +3,7 @@
 use crate::app::App;
 use crate::config::{Env, Options};
 use crate::site::Site;
-use crate::{keys, mcp};
+use crate::{keys, mcp, moving};
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 use signal_hook::iterator::Signals;
 use std::net::TcpListener;
@@ -51,8 +51,10 @@ pub fn run(home: PathBuf, asked: Option<&str>, version: &str) -> ExitCode {
     println!("tickr on http://{host}:{port} (US stocks: {feed})");
 
     let answering = app.clone();
-    let answer = move |asked: &mut Asked| {
-        if asked.path.starts_with("/api/") { answering.answer(asked) } else { site.answer(asked) }
+    let answer = move |asked: &mut Asked| match asked.path.as_str() {
+        path if path.starts_with("/api/") => answering.answer(asked),
+        "/move" => moving::page(),
+        _ => site.answer(asked),
     };
     let handler: Arc<Handler> = Arc::new(answer);
     std::thread::spawn(move || serve(&listener, &handler));

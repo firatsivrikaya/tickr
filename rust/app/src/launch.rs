@@ -37,6 +37,13 @@ pub fn places() -> Places {
     Places { data: home().join("desktop"), cache, server }
 }
 
+/// Looks before the server starts, which writes files of its own.
+pub fn mark_first_start() {
+    if var("TICKR_SERVER").is_none() {
+        crate::moving::mark_first_start(&home().join("data"), &places().data);
+    }
+}
+
 fn is_answering() -> bool {
     TcpStream::connect_timeout(&SocketAddr::from(([127, 0, 0, 1], port())), Duration::from_millis(200)).is_ok()
 }

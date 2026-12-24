@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>tickr</title>
+<style>
+  :root { color-scheme: light dark }
+  body { display: grid; place-content: center; height: 100vh; margin: 0; font: 15px/1.5 system-ui, sans-serif; text-align: center }
+</style>
+<p id="says">Handing your charts to the tickr app…</p>
+<script>
+  const says = (words) => { document.getElementById('says').textContent = words; };
+  const entries = Object.fromEntries(Object.keys(localStorage).filter((k) => k.startsWith('tickr')).map((k) => [k, localStorage[k]]));
+  const hasAny = 'tickr-chart' in entries || 'tickr:settings:v2' in entries;
+  if (!hasAny && location.hostname === '127.0.0.1') {
+    // The browser keeps what was saved under this name apart.
+    location.replace(`http://localhost:${location.port}/move`);
+  } else {
+    fetch('/api/move', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ entries: hasAny ? entries : {} }) })
+      .then((r) => {
+        if (!r.ok) throw new Error(r.status);
+        says(hasAny ? 'Your charts are in the tickr app now. You can close this.' : 'There are no tickr charts in this browser. You can close this.');
+        window.close();
+      })
+      .catch(() => says('The tickr app didn’t take your charts. Open it, then load this page again.'));
+  }
+</script>
+</html>

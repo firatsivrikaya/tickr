@@ -55,6 +55,8 @@ pub const STOCK_CALENDAR: &str = "tickr-stock-calendar";
 pub const SPLITS: &str = "tickr-portfolio-splits";
 pub const PORTFOLIO_HISTORY: &str = "tickr:portfolio:history";
 pub const WINDOW: &str = "tickr-window";
+/// There until what the browser remembers was taken over.
+pub const MOVING: &str = "tickr-moving";
 
 /// Whose something remembered is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

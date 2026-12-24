@@ -35,6 +35,10 @@ the same answers. Nothing here touches the running tickr, its data, or the `tick
 - The server goes on when the window closes, so that alerts still fire. It keeps its data where today's downloads do, in
   `~/.local/share/tickr`, and the app its own in `desktop/` there. `TICKR_HOME`, `PORT` and `TICKR_SERVER` change that.
 - A tickr that already runs on that port is used as it is, today's as well.
+- Started for the first time beside an earlier tickr's `data/`, the app opens `/move` in the browser that one used. The page
+  sends everything the browser remembers for that address, and the app takes it as it is, sync state too, and starts anew
+  (`app/src/moving.rs`, `server/src/moving.rs`). `tickr-moving` stays until that is done, so a crash only does it again. The
+  server's own data and `.env.local` are where they were. `compare/moving.sh` checks it with today's tickr in Chromium.
 - `./pack.sh 0.2.0 key.pem` makes a signed release. Nothing has been published.
 
 ## What isn't the same, or isn't known

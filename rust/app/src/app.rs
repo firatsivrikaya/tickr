@@ -62,6 +62,8 @@ pub enum Want {
     CaretTo(&'static str, usize, usize),
     /// Everything has to be painted anew.
     Repaint,
+    /// Starts anew with what is in the file, without writing what is remembered now over it.
+    Restart,
     Quit,
 }
 
@@ -263,6 +265,7 @@ impl App {
         self.save_bars();
         self.panel_shown();
         self.follow_quotes();
+        self.move_if_due();
     }
 
     pub fn new_id(&mut self) -> u64 {

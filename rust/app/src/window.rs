@@ -274,6 +274,12 @@ impl Desktop {
                         self.shell.paste(&words);
                     }
                 }
+                Want::Restart => {
+                    match std::env::current_exe().and_then(|own| std::process::Command::new(own).spawn()) {
+                        Ok(_) => std::process::exit(0),
+                        Err(e) => self.shell.app.toast("tickr couldn’t start anew", &format!("Open it again: {e}")),
+                    }
+                }
                 Want::Quit => return false,
                 _ => {}
             }
@@ -455,6 +461,7 @@ impl ApplicationHandler for Program {
 
 /// Opens tickr's window and stays until it closes.
 pub fn run(start: Instant, is_timed: bool) -> ExitCode {
+    launch::mark_first_start();
     let server = Some(std::thread::spawn(launch::start_server));
     let events = match EventLoop::new() {
         Ok(events) => events,

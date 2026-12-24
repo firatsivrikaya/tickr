@@ -10,6 +10,7 @@ use crate::hub::{HubNews, StockTrade};
 use crate::list_alerts::ListAlerts;
 use crate::mcp::Mcp;
 use crate::mcp_tools::{INSTRUCTIONS, Sources, tools};
+use crate::moving::Moving;
 use crate::notifiers::Notifiers;
 use crate::paper::Paper;
 use crate::portfolio_alert::{LoadSplits, PortfolioAlerts};
@@ -53,6 +54,7 @@ pub struct App {
     curves: Arc<Curves>,
     stock_tokens: Cache<Json, HttpError>,
     pub mcp: Arc<Mcp>,
+    moving: Moving,
     started: Time,
     version: String,
 }
@@ -129,6 +131,7 @@ impl App {
             curves: Curves::new(&data),
             funds: Funds::new(sec_contact.as_deref()),
             stock_tokens: Cache::new(1),
+            moving: Moving::default(),
             started: now(),
             version: version.clone(),
             data,
@@ -266,6 +269,7 @@ impl App {
                 "yields" => self.curves.answer(asked),
                 "crypto/stock-tokens" => ok(self.stock_tokens.get("", 6 * HOUR, stock_tokens)?),
                 "health" => App::get(asked, || ok(self.health())),
+                "move" => self.moving.answer(asked),
                 "about" => App::get(asked, || ok(self.about())),
                 _ => refuse(404, "Not found"),
             },

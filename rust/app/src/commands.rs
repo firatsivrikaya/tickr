@@ -369,6 +369,7 @@ impl App {
         does("App", side, App::toggle_sidebar, none);
         does("App", "Back up everything…", App::back_up, none);
         does("App", "Restore from backup…", App::ask_backup, none);
+        does("App", "Bring charts from the browser", App::move_from_browser, none);
         does("App", "Keyboard shortcuts", App::open_shortcuts, ["?", "", ""]);
         let words = ["", "api key connect us stocks replace reset remove disconnect", ""];
         does("App", "Alpaca keys…", App::open_keys, words);
