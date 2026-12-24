@@ -240,3 +240,13 @@ fn painting_over_an_older_picture_gives_what_painting_it_all_does() {
         assert!(*pixels == whole, "picture {turn}");
     }
 }
+
+#[test]
+fn the_system_font_is_the_one_this_computer_is_set_to() {
+    let Ok(said) = std::process::Command::new("fc-match").args(["-f", "%{family[0]}", "sans-serif"]).output() else {
+        return;
+    };
+    let fonts = Fonts::new();
+    fonts.use_system(true);
+    assert_eq!(fonts.system_name().as_deref(), Some(String::from_utf8_lossy(&said.stdout).trim()));
+}

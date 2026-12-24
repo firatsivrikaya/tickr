@@ -156,11 +156,17 @@ fn system_of(db: Database) -> FontSystem {
     FontSystem::new_with_locale_and_db("en-US".to_string(), db)
 }
 
+/// The font this computer is set to use for a kind of text. Its rules are too many to follow here, so it is asked.
+fn chosen(kind: &str) -> Option<String> {
+    let said = std::process::Command::new("fc-match").args(["-f", "%{family[0]}", kind]).output().ok()?;
+    String::from_utf8(said.stdout).ok().filter(|name| said.status.success() && !name.is_empty())
+}
+
 fn find_others() -> Others {
     let mut found = Database::new();
     found.load_system_fonts();
-    let monospace = found.family_name(&Family::Monospace).to_string();
-    let usual = found.family_name(&Family::SansSerif).to_string();
+    let monospace = chosen("monospace").unwrap_or_else(|| found.family_name(&Family::Monospace).to_string());
+    let usual = chosen("sans-serif").unwrap_or_else(|| found.family_name(&Family::SansSerif).to_string());
     let sources: Vec<Source> = found.faces().map(|f| f.source.clone()).collect();
     let mut db = own_fonts();
     let mut seen = std::collections::HashSet::new();
@@ -332,6 +338,11 @@ impl Fonts {
         inner.uses_system = is_on;
         inner.lines.clear();
         inner.count = 0;
+    }
+
+    /// The font this computer uses, once it was looked for.
+    pub fn system_name(&self) -> Option<String> {
+        self.lock().system_name.clone()
     }
 
     pub fn line(&self, text: &str, font: Font) -> Arc<Line> {
