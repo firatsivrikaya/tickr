@@ -40,6 +40,8 @@ export class SymbolSearch {
   private market: Market | '' = '';
   private active = 0;
   private request = 0;
+  private asked = '';
+  private enterDue = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private prefetchTimer: ReturnType<typeof setTimeout> | undefined;
   private onPick: (id: string) => void = () => {};
@@ -60,6 +62,7 @@ export class SymbolSearch {
     this.tabs = dialog.querySelector('.search-tabs')!;
 
     this.input.addEventListener('input', () => {
+      this.enterDue = false;
       clearTimeout(this.timer);
       this.timer = setTimeout(() => void this.query(), 120);
     });
@@ -71,9 +74,14 @@ export class SymbolSearch {
         this.render();
       } else if (e.key === 'Enter') {
         e.preventDefault();
-        const pick = this.visible()[this.active];
-        if (pick) {
-          this.pick(pick.id);
+        const fresh = this.input.value === this.asked;
+        if (fresh && !this.searching) {
+          this.pickActive();
+          return;
+        }
+        this.enterDue = true;
+        if (!fresh) {
+          void this.query();
         }
       }
     });
@@ -108,6 +116,7 @@ export class SymbolSearch {
 
   open(onPick: (id: string) => void, initial = '') {
     this.onPick = onPick;
+    this.enterDue = false;
     this.input.value = initial;
     this.dialog.showModal();
     this.input.focus();
@@ -134,7 +143,9 @@ export class SymbolSearch {
   }
 
   private async query() {
+    clearTimeout(this.timer);
     const id = ++this.request;
+    this.asked = this.input.value;
     this.active = 0;
     if (!this.input.value.trim()) {
       this.searching = false;
@@ -156,11 +167,22 @@ export class SymbolSearch {
     this.searching = false;
     this.outcome = outcome;
     this.render();
+    if (this.enterDue && this.dialog.open) {
+      this.enterDue = false;
+      this.pickActive();
+    }
   }
 
   private visible() {
     const view = searchView(this.outcome, this.market);
     return view.kind === 'results' ? view.results : [];
+  }
+
+  private pickActive() {
+    const chosen = this.visible()[this.active];
+    if (chosen) {
+      this.pick(chosen.id);
+    }
   }
 
   private pick(id: string) {
