@@ -22,7 +22,29 @@ the same answers. Nothing here touches the running tickr, its data, or the `tick
 | Server: stocks, alerts, paper account, portfolio, settings, push, channels, MCP | `server/` | Done in `server/`: 1,565 comparisons with today's server on made-up sources, in `compare/` |
 | Chart: drawing it, drawings on it, pointer, touch and keys, legend | `src/chart/` | Done in `chart/`: 810 scenes, 424,406 marks, legend and data window, in `compare/draws.sh` |
 | Painter: marks to pixels, text | the browser's canvas | Done in `marks/` and `paint/`: areas held against ones worked out by hand |
-| Desktop app | `src/ui/`, `main.ts`, `pane.ts` | Not started |
+| Window toolkit | the browser's own | Done in `ui/`: nodes laid out, drawn and asked what is under the pointer |
+| What the app asks of the server and the markets | `src/data/`, `paperClient.ts` | Done in `client/` |
+| What the app remembers, settings, sync between devices, trades | `src/store.ts`, `settingsSync.ts`, `tradeBook.ts` | Done in `app/`: 2,548 answers |
+| The app: charts, panels, dialogs, menus, keys, commands, replay, reports | `src/main.ts`, `pane.ts`, `src/ui/` | Done in `app/`: 55 unit tests, and every screen looked at with `compare/look.sh` |
+| The window, starting the server, updates, packing | `server/desktop.ts`, `updates.ts`, `scripts/release.ts` | Done in `app/`: driven on a hidden desktop with `compare/desk.sh`, a whole update with `compare/updates.sh` |
+
+## Running it
+
+- `./pack.sh` builds `target/tickr`, one program of 25 MB that needs nothing beside it. `target/tickr` opens the app, and
+  starts the server when none answers on port 8787. `tickr serve`, `mcp`, `install` and `update` do what they say.
+- The server goes on when the window closes, so that alerts still fire. It keeps its data where today's downloads do, in
+  `~/.local/share/tickr`, and the app its own in `desktop/` there. `TICKR_HOME`, `PORT` and `TICKR_SERVER` change that.
+- A tickr that already runs on that port is used as it is, today's as well.
+- `./pack.sh 0.2.0 key.pem` makes a signed release. Nothing has been published.
+
+## What isn't the same, or isn't known
+
+- Linux only, on Wayland and X11. No phone layout. The server serves today's web app when it finds one built in `dist`.
+- It has run against made-up markets, and by hand against the real Binance, Hyperliquid and OKX. No real Alpaca key and no
+  real AI client has been tried.
+- Text that an input method is still composing isn't shown until it is done.
+- Volatilities the app works out itself are grey in the options table, where today's are in italics.
+- Settings changed on another device apply by themselves, where the browser asks first.
 
 ## Rules of the port
 
@@ -33,7 +55,8 @@ the same answers. Nothing here touches the running tickr, its data, or the `tick
   fail.
 - `decisions.tsv` has a row for each finished unit.
 - Crates only for what is unsafe or wasteful to write by hand: TLS, windows and GPU, font shaping, cryptography for Web
-  Push. JSON, HTTP, Pine, the chart and the indicators stay ours. So far: `rustls` with `aws-lc-rs`, and `cosmic-text`.
+  Push. JSON, HTTP, Pine, the chart and the indicators stay ours. They are
+  `rustls` with `aws-lc-rs`, `cosmic-text`, `image`, `winit`, `softbuffer`, `arboard` for the clipboard and `signal-hook`.
 - `unsafe` is denied.
 - The branch is local. It hasn't been pushed.
 
@@ -55,9 +78,11 @@ the same answers. Nothing here touches the running tickr, its data, or the `tick
   inside itself (`ta.valuewhen` of a line) is pinned, as a collection can't see it.
 - A request for other bars runs the script again over them in a heap of its own, with only the statements it needs, and
   copies the answer over.
-- `node bench/scripts.mjs` (built by `rolldown`, see its first line) races every bundled script against today's. Over 20,000
-  bars on an i7-11700K, Rust was faster on 51 of 62 and in total, 10.6 s against 11.5 s, on a machine doing other work. The
-  slowest against today is the Gaussian channel strategy, at 1.6 times as long. Worth another pass at the end.
+- `node bench/scripts.mjs` (built by `rolldown`, see its first line) races every bundled script against today's, whose
+  engine Node has compiled by then. Over 20,000 bars on an i7-11700K, Rust is faster on 51 of 62 and in total, 7.3 s against
+  8.4 s. The slowest against today take 1.2 times as long.
+- A value is written field by field (`Value::put`). One made in passing and copied whole makes the processor wait for the
+  parts it was just made of, which took most of the time an instruction needs. Sampling the machine code showed it.
 
 ## Found in today's tickr
 
@@ -103,16 +128,48 @@ Finished pixels for 20,000 bars and ten indicators, on an i7-11700K, middle valu
 | The same, 3840 × 2160 | | 7.6 ms | 4.0 ms |
 | Moving the crosshair, 1100 × 800 | 0.17 ms | 0.06 ms | 0.30 ms |
 
+## The app
+
+- `App` holds everything and never touches a window. `Shell` turns input into changes of it and paints pixels. What needs a
+  real window goes out as a `Want`. Tests, `examples/look.rs` and the window drive the same `Shell`.
+- Every event builds the window's nodes anew (`views.rs`). A node carries an `Act`, a change to the app. Dialogs are
+  `Dialog` objects in a stack, reached by their type with `App::with`.
+- Other threads reach the app through `Mail` alone: `ask` finds something out elsewhere and goes on here, `gather` hands over
+  what came too often to look at each. Everything asked for a chart carries the chart's `turn`, so late answers are dropped.
+- Pixels go straight into the screen's own buffers, which take turns. `Shell::paint` is told how many pictures old one is and
+  paints what differs from that picture. Copying from a buffer of our own took longer than painting.
+- `compare/look.sh rust|today steps.txt` plays steps to either app without a window and takes pictures. `compare/desk.sh` does
+  it to the real window under a hidden sway. `LIVE=1` goes to the real markets, `X11=1` through Xwayland.
+
+## The whole app, measured
+
+`compare/race.sh 3` on an i7-11700K: today's tickr as Node and a Chromium window, Blood's as its two programs, the Rust one
+starting its own server, the same made-up markets, taking turns. Middle of three runs, 1360 × 820.
+
+| | Today | Blood | Rust |
+|---|---|---|---|
+| From nothing to a chart on screen | 893 ms | 231 ms | 158 ms |
+| The window opened again, the server still up | 313 ms | 250 ms | 11 ms |
+| Key pressed to another symbol's chart, fetched ahead by all | 7.7 ms | 1.9 ms | 2.3 ms |
+| Memory of the window | 447 MB | 165 MB | 37 MB |
+| Memory of the server | 110 MB | 34 MB | 20 MB |
+| Processor at rest, window and server | 0.2% and 0.1% | 0.3% and 0.3% | 0.2% and 0.1% |
+
+The first line is mostly the made-up sources answering. The Rust time for a switch ends when the picture was handed over.
+A step of panning in the real window, everything included, takes 1.4 ms at 1360 × 820, 2.2 ms at 2560 × 1440 and 3.6 ms at
+3840 × 2160.
+
 ## The server against today's
 
 Five runs each in turn on made-up sources, on an i7-11700K with other work going on. Middle values, from `compare/serve.sh bench`.
 
 | | Today | Rust |
 |---|---|---|
-| Start to first answer | 359 ms | 31 ms |
-| Processor time to start | 680 ms | 120 ms |
-| Memory once running | 164 MB | 24 MB |
-| Memory after 9,000 requests | 267 MB | 27 MB |
-| Processor time for 1,000 bars | 0.89 ms | 0.49 ms |
-| Wait for 1,000 bars | 1.26 ms | 0.56 ms |
-| Processor time for 100 KB of settings | 1.01 ms | 0.82 ms |
+| Start to first answer | 368 ms | 31 ms |
+| Processor time to start | 740 ms | 130 ms |
+| Memory once running | 168 MB | 22 MB |
+| Memory after 9,000 requests | 278 MB | 25 MB |
+| Processor time for 1,000 bars | 0.87 ms | 0.48 ms |
+| Wait for 1,000 bars | 1.25 ms | 0.56 ms |
+| Processor time for 100 KB of settings | 0.99 ms | 0.79 ms |
+| Processor use while only watching | under 0.1% of a core | 0.1% |

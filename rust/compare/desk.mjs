@@ -25,9 +25,10 @@ setInterval(() => {
 }, 400);
 const base = mkdtempSync(join(tmpdir(), 'tickr-desk-')), run = `/run/user/${process.env.DESK_UID}`;
 const conf = join(base, 'sway.conf');
-writeFileSync(conf, `output HEADLESS-1 resolution ${process.env.SCREEN ?? '1360x820'} position 0 0 scale ${process.env.DPR ?? 1}\ndefault_border none\nseat * hide_cursor 0\n`);
+writeFileSync(conf, `output HEADLESS-1 resolution ${process.env.SCREEN ?? '1360x820'} position 0 0 scale ${process.env.DPR ?? 1}\ndefault_border none\nseat * hide_cursor 0\nxwayland enable\n`);
 const screens = () => readdirSync(run).filter((f) => /^wayland-\d+$/.test(f)), old = screens();
 const seat = { PATH: process.env.PATH, HOME: process.env.HOME, XDG_RUNTIME_DIR: run, WLR_BACKENDS: 'headless', WLR_LIBINPUT_NO_DEVICES: '1' };
+if (process.env.X11 === '1') process.env.X11_KNOWN = JSON.stringify(readdirSync('/tmp/.X11-unix'));
 const sway = spawn('sway', ['-c', conf], { env: seat, stdio: 'ignore' });
 let screen;
 for (let i = 0; i < 60 && !screen; i++) { await sleep(50); screen = screens().find((f) => !old.includes(f)); }
@@ -36,6 +37,14 @@ const socket = readdirSync(run).find((f) => f.startsWith('sway-ipc') && f.includ
 const desk = { ...seat, WAYLAND_DISPLAY: screen, SWAYSOCK: join(run, socket) };
 const env = { ...desk, HOME: base, PORT: '8902', TICKR_UPSTREAM: 'http://127.0.0.1:8903', TICKR_AHEAD: String(ahead), ALPACA_KEY_ID: 'KEYKEYKEY', ALPACA_SECRET_KEY: 'SECRET', TICKR_TRACE: process.env.TICKR_TRACE ?? '' };
 if (isLive) for (const k of ['TICKR_UPSTREAM', 'TICKR_AHEAD', 'ALPACA_KEY_ID', 'ALPACA_SECRET_KEY']) delete env[k];
+// The older way in, through Xwayland.
+if (process.env.X11 === '1') {
+  const shown = () => readdirSync('/tmp/.X11-unix').filter((f) => /^X\d+$/.test(f)), known = JSON.parse(process.env.X11_KNOWN ?? '[]');
+  for (let i = 0; i < 40 && !shown().some((f) => !known.includes(f)); i++) await sleep(50);
+  env.DISPLAY = `:${shown().find((f) => !known.includes(f))?.slice(1)}`;
+  delete env.WAYLAND_DISPLAY;
+  console.log('X11 display', env.DISPLAY);
+}
 const tickr = join(import.meta.dirname, '../target/release/tickr');
 for (let i = 0; i < Number(process.env.TIMES ?? 0); i++) console.log(spawnSync(tickr, ['timing'], { env, encoding: 'utf8' }).stdout.trim());
 const app = spawn(tickr, [], { env, stdio: ['ignore', 'inherit', 'inherit'] });
