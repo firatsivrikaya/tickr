@@ -1,0 +1,3 @@
+# Tests compare them byte by byte, on Windows too.
+*.pine -text
+*.json -text

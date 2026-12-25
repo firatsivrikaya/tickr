@@ -15,7 +15,8 @@ let bad = 0;
 const check = (what, is) => { console.log(is ? 'ok ' : 'NOT', what); bad += !is; };
 const ahead = Math.round((Date.parse('2026-12-22T16:07:20Z') - Date.now()) / 1000) * 1000;
 await open(8903, ahead);
-tape.greet = (s, m) => { if (m.action === 'auth') s.send([{ T: 'success', msg: 'authenticated' }]); if (m.trades) s.send([{ T: 'subscription', trades: m.trades }]); };
+tape.greet = (s, m) => { if (m.action === 'auth') s.send([{ T: 'success', msg: 'authenticated' }]); if (m.trades) { m.trades.forEach((t) => s.trades.add(t)); s.send([{ T: 'subscription', trades: m.trades }]); } };
+setInterval(() => { for (const s of tape.sockets) if (s.path.includes('alpaca') && s.trades.has('MSFT')) s.send([{ T: 't', S: 'MSFT', p: 243, s: 5, t: new Date(Date.now() + ahead).toISOString() }]); }, 1000);
 mkdirSync(out, { recursive: true });
 const SHOOT = 'Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $s=[Windows.Forms.SystemInformation]::VirtualScreen; $b=New-Object Drawing.Bitmap $s.Width,$s.Height; [Drawing.Graphics]::FromImage($b).CopyFromScreen($s.Location,[Drawing.Point]::Empty,$s.Size); $b.Save($env:SHOT)';
 const shoot = (name) => { const to = join(out, `${name}.png`), r = isMac ? spawnSync('screencapture', ['-x', to]) : spawnSync('powershell', ['-NoProfile', '-Command', SHOOT], { env: { ...process.env, SHOT: to } }); if (r.status) console.log('no picture:', String(r.stderr).slice(0, 300)); };
@@ -50,6 +51,9 @@ check('an earlier tickr was used in Chrome', await until(() => isLeft, 90000));
 // Browsers write what a page keeps some seconds later.
 await sleep(8000);
 earlier.closeAllConnections(); earlier.close();
+// Its window is in the way of the pictures.
+if (isMac) spawnSync('osascript', ['-e', 'quit app "Google Chrome"']); else spawnSync('taskkill', ['/IM', 'chrome.exe']);
+await sleep(3000);
 
 const env = { ...process.env, TICKR_UPSTREAM: 'http://127.0.0.1:8903', TICKR_AHEAD: String(ahead), TICKR_TRACE: '1' };
 const start = () => { const kid = spawn(installed, [], { env }); kid.said = ''; for (const o of [kid.stdout, kid.stderr]) o.on('data', (d) => (kid.said += d)); kid.on('error', (e) => (kid.said += e)); return kid; };

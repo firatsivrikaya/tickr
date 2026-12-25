@@ -22,7 +22,14 @@ const TARGET: &str = if cfg!(windows) {
 } else {
     "linux-x64"
 };
-const PROGRAM: &str = if cfg!(windows) { "tickr.exe" } else { "tickr" };
+/// Where the program is in a version's folder. A Mac shows one that isn't in an app without its name and icon.
+const PROGRAM: &str = if cfg!(windows) {
+    "tickr.exe"
+} else if cfg!(target_os = "macos") {
+    "tickr.app/Contents/MacOS/tickr"
+} else {
+    "tickr"
+};
 /// There while a version is started for the first time. One that never got to its window is passed over from then on.
 const STARTING: &str = "starting";
 const MOST: usize = 1 << 28;
@@ -78,10 +85,8 @@ pub fn newer() -> Option<PathBuf> {
 
 /// The window is open, so this version may be started next time too.
 pub fn started_well() {
-    if let Some(folder) = own_folder() {
-        // It is only there for a version that was fetched.
-        let _ = std::fs::remove_file(folder.join(STARTING));
-    }
+    // It is only there for a version that was fetched.
+    let _ = std::fs::remove_file(versions().join(version()).join(STARTING));
 }
 
 /// What is signed: the program, and which version it is, so that an old one can't be passed off as new.
@@ -125,12 +130,36 @@ pub fn update() -> Result<Option<String>, String> {
     let partial = versions().join(format!("{next}.partial"));
     let _ = std::fs::remove_dir_all(&partial);
     std::fs::create_dir_all(&partial).map_err(failed)?;
-    write_program(&partial.join(PROGRAM), &program).map_err(failed)?;
     let mut release = own;
     release.set("version", next.as_str());
     std::fs::write(partial.join(RELEASE), release.to_string()).map_err(failed)?;
+    #[cfg(target_os = "macos")]
+    make_app(&partial, &next).map_err(failed)?;
+    write_program(&partial.join(PROGRAM), &program).map_err(failed)?;
+    #[cfg(target_os = "macos")]
+    sign(&partial.join("tickr.app")).map_err(failed)?;
     std::fs::rename(&partial, &target).map_err(failed)?;
     Ok(Some(next))
+}
+
+/// Lays out an app like the one this runs from, with another version's number and no program yet.
+#[cfg(target_os = "macos")]
+fn make_app(folder: &Path, version: &str) -> std::io::Result<()> {
+    let own = own_folder().and_then(|f| f.parent().map(Path::to_path_buf)).ok_or(std::io::ErrorKind::NotFound)?;
+    let contents = folder.join("tickr.app/Contents");
+    std::fs::create_dir_all(contents.join("MacOS"))?;
+    std::fs::create_dir_all(contents.join("Resources"))?;
+    std::fs::copy(own.join("Resources/tickr.icns"), contents.join("Resources/tickr.icns"))?;
+    std::fs::copy(folder.join(RELEASE), contents.join("Resources").join(RELEASE))?;
+    let list = std::fs::read_to_string(own.join("Info.plist"))?;
+    std::fs::write(contents.join("Info.plist"), list.replace(&crate::update::version(), version))
+}
+
+/// Macs with Apple's own processors run nothing that isn't signed, if only by whoever put it there.
+#[cfg(target_os = "macos")]
+fn sign(app: &Path) -> std::io::Result<()> {
+    let done = std::process::Command::new("codesign").args(["--force", "--deep", "--sign", "-"]).arg(app).status()?;
+    if done.success() { Ok(()) } else { Err(std::io::Error::other("it couldn’t be signed")) }
 }
 
 fn write_program(path: &Path, program: &[u8]) -> std::io::Result<()> {

@@ -124,6 +124,12 @@ impl Desktop {
         let saved = store.read(WINDOW);
         let side = |key: &str, least: f64, usual: f64| saved.get(key).number().filter(|v| *v >= least).unwrap_or(usual);
         let size = LogicalSize::new(side("width", LEAST.0, USUAL.0), side("height", LEAST.1, USUAL.1));
+        // No larger than the screen, less what the desktop has there itself.
+        let screen = events.primary_monitor().or_else(|| events.available_monitors().next());
+        let size = screen.map_or(size, |m| {
+            let most: LogicalSize<f64> = m.size().to_logical(m.scale_factor());
+            LogicalSize::new(size.width.min(most.width * 0.95), size.height.min(most.height * 0.9))
+        });
         let wanted = Window::default_attributes()
             .with_title("tickr")
             .with_inner_size(size)
