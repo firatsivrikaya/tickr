@@ -1,0 +1,13 @@
+#!/bin/sh
+# Builds tickr.exe on Linux with llvm-mingw, which is in $MINGW: ./windows.sh [cargo's arguments]
+set -eu
+cd "$(dirname "$0")"
+MINGW=${MINGW:-$HOME/.cache/tickr-verify/win/llvm-mingw}
+triple=x86_64-pc-windows-gnullvm
+export PATH=$MINGW/bin:$PATH AWS_LC_SYS_PREBUILT_NASM=1
+export CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER=x86_64-w64-mingw32-clang
+export CC_x86_64_pc_windows_gnullvm=x86_64-w64-mingw32-clang CXX_x86_64_pc_windows_gnullvm=x86_64-w64-mingw32-clang++
+export AR_x86_64_pc_windows_gnullvm=llvm-ar
+# The unwinder goes into the program, which then needs nothing beside it.
+export CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_RUSTFLAGS="-C target-feature=+crt-static"
+exec mise exec -- cargo "${@:-build}" --release --target $triple -p tickr-app

@@ -5,7 +5,6 @@ use crate::drawing_alerts::follow_drawings;
 use crate::settings::Watchlist;
 use crate::store;
 use std::collections::{HashMap, HashSet};
-use std::process::{Command, Stdio};
 use std::time::Duration;
 use tickr_base::date::Time;
 use tickr_base::json::Json;
@@ -217,7 +216,7 @@ impl App {
         } else {
             self.toast_opening(&event.text, &body, move |app| app.select_symbol(&symbol));
         }
-        notify(&event.text, &body);
+        tickr_base::system::notify(&event.text, &body);
         self.alerts_changed();
     }
 
@@ -434,19 +433,4 @@ impl App {
         self.set_portfolio_alert(None);
         self.undo_toast("Deleted the portfolio alert", move |app| app.set_portfolio_alert(Some(removed.clone())));
     }
-}
-
-/// Runs something and forgets it.
-pub fn run_apart(program: &str, args: &[&str]) {
-    let mut command = Command::new(program);
-    command.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    if let Ok(mut child) = command.spawn() {
-        std::thread::spawn(move || child.wait());
-    }
-}
-
-/// Tells it on the desktop, with a sound.
-fn notify(title: &str, body: &str) {
-    run_apart("notify-send", &["--app-name=tickr", "--icon=tickr", title, body]);
-    run_apart("canberra-gtk-play", &["--id=message-new-instant"]);
 }

@@ -43,7 +43,9 @@ the same answers. Nothing here touches the running tickr, its data, or the `tick
 
 ## What isn't the same, or isn't known
 
-- Linux only, on Wayland and X11. No phone layout. The server serves today's web app when it finds one built in `dist`.
+- Linux, on Wayland and X11, and Windows, which only Wine has run so far (`compare/wine.sh`). What Wine can't show is untried:
+  notifications, the move from the browser, and an update. The Mac has its code in `base/src/system.rs`, never built. No phone
+  layout. The server serves today's web app when it finds one built in `dist`.
 - It has run against made-up markets, and by hand against the real Binance, Hyperliquid and OKX. No real Alpaca key has
   been tried.
 - A position's account size and risk are asked for in one window, where today's asks one after the other.
@@ -65,6 +67,12 @@ the same answers. Nothing here touches the running tickr, its data, or the `tick
   `rustls` with `aws-lc-rs`, `cosmic-text`, `image`, `winit`, `softbuffer`, `arboard` for the clipboard and `signal-hook`.
 - `unsafe` is denied.
 - The branch is local. It hasn't been pushed.
+
+## Windows
+
+- `./windows.sh build` makes `tickr.exe` on Linux with llvm-mingw. It is one file and needs only what Windows has.
+- What differs between systems is in `base/src/system.rs`, `server/src/line_in.rs` (the way in for AI clients) and `zones.bin`.
+- `POST /api/stop` ends the server, as Windows has no signal for a program without a terminal. Linux uses it for updates too.
 
 ## Shapes
 

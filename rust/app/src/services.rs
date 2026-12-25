@@ -69,7 +69,7 @@ impl Dialog for Keys {
             let saved = "tickr is using your saved keys. Paste new ones to replace them.".to_string();
             note(p, self.status.error.clone().unwrap_or(saved))
         });
-        let site = act(|_| crate::alerting::run_apart("xdg-open", &["https://alpaca.markets"]));
+        let site = act(|_| tickr_base::system::open("https://alpaca.markets"));
         let first = row()
             .gap(4.0)
             .size(12.0)

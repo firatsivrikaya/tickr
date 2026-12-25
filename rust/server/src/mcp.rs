@@ -2,11 +2,10 @@
 //! over a socket in the file system that only this person's own programs can open. Unlike an address on the network, no
 //! web page, other machine or proxy in front of tickr can reach it. `tickr-server mcp` joins a client to it.
 
+use crate::line_in::{Listener, Socket, connect};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::Shutdown;
-use std::os::unix::fs::PermissionsExt;
-use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -240,7 +239,7 @@ pub fn socket_path(data: &Path) -> PathBuf {
 }
 
 /// Answers a client, each request on a thread of its own, until it leaves.
-fn attend(mcp: &Arc<Mcp>, socket: UnixStream) -> std::io::Result<()> {
+fn attend(mcp: &Arc<Mcp>, socket: Socket) -> std::io::Result<()> {
     let session = Arc::new(Session::default());
     let to = Arc::new(Mutex::new(socket.try_clone()?));
     let mut from = BufReader::new(socket);
@@ -272,20 +271,11 @@ fn attend(mcp: &Arc<Mcp>, socket: UnixStream) -> std::io::Result<()> {
 
 /// Lets clients connect for as long as the program runs.
 pub fn listen(mcp: Arc<Mcp>, path: &Path) {
-    if UnixStream::connect(path).is_ok() {
+    if connect(path).is_ok() {
         eprintln!("Another tickr already answers AI clients on {}", path.display());
         return;
     }
-    let _ = std::fs::remove_file(path);
-    // Made under another name first, so that it is never there for others to open.
-    let beside = path.with_extension("new");
-    let _ = std::fs::remove_file(&beside);
-    let opened = UnixListener::bind(&beside).and_then(|listener| {
-        std::fs::set_permissions(&beside, std::fs::Permissions::from_mode(0o600))?;
-        std::fs::rename(&beside, path)?;
-        Ok(listener)
-    });
-    let listener = match opened {
+    let listener = match Listener::open(path) {
         Ok(listener) => listener,
         Err(e) => {
             eprintln!("AI clients can't connect: {e}");
@@ -294,7 +284,12 @@ pub fn listen(mcp: Arc<Mcp>, path: &Path) {
     };
     let count = Arc::new(AtomicUsize::new(0));
     apart(move || {
-        for socket in listener.incoming().flatten() {
+        loop {
+            let Ok(socket) = listener.next() else {
+                // Not for long when there are too many open files.
+                std::thread::sleep(std::time::Duration::from_millis(5));
+                continue;
+            };
             if count.load(Ordering::Relaxed) >= MOST_CLIENTS {
                 continue;
             }
@@ -310,7 +305,7 @@ pub fn listen(mcp: Arc<Mcp>, path: &Path) {
 
 /// Joins this program's input and output to a running tickr.
 pub fn join(path: &Path) -> std::io::Result<()> {
-    let socket = UnixStream::connect(path)?;
+    let socket = connect(path)?;
     let mut to = socket.try_clone()?;
     std::thread::spawn(move || {
         let _ = std::io::copy(&mut std::io::stdin(), &mut to);

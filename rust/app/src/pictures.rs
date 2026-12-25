@@ -1,7 +1,6 @@
 //! Pictures: those put on charts, and those taken of them.
 
 use crate::app::App;
-use crate::prompt::user_folder;
 use image::{ImageFormat, RgbaImage};
 use std::io::Cursor;
 use std::path::Path;
@@ -63,7 +62,7 @@ pub struct Taken {
 
 impl App {
     pub fn choose_picture(&mut self, id: u64, drawing: Drawing) {
-        let folder = user_folder("XDG_PICTURES_DIR", "Pictures");
+        let folder = tickr_base::system::pictures();
         self.ask_file("Choose a picture", PICTURES, folder, move |app, path| {
             let (path, drawing) = (path.to_path_buf(), drawing.clone());
             app.mail.ask(

@@ -1,4 +1,5 @@
-use std::os::unix::process::CommandExt;
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
 use std::path::Path;
 use std::process::ExitCode;
 use std::time::Instant;
@@ -29,7 +30,7 @@ fn main() -> ExitCode {
         [] => {
             if let Some(newer) = update::newer() {
                 // Only comes back when that one can’t be started.
-                let e = std::process::Command::new(newer).exec();
+                let e = tickr_base::system::become_program(&newer);
                 eprintln!("the newer tickr didn’t start: {e}");
             }
             window::run(start, false)

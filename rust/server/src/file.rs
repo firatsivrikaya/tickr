@@ -1,11 +1,11 @@
 use std::collections::HashMap;
-use std::fs::{self, File, OpenOptions, Permissions};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::{Condvar, LazyLock, Mutex};
 use tickr_base::date::Time;
 use tickr_base::json::Json;
+use tickr_base::system::make_private;
 use tickr_feed::lock;
 use tickr_feed::time::{apart, now};
 
@@ -74,8 +74,13 @@ pub fn replace(path: &Path, text: &str, is_secret: bool) -> io::Result<()> {
     let mut name = path.as_os_str().to_owned();
     name.push(format!(".{}.tmp", std::process::id()));
     let beside = PathBuf::from(name);
-    let mode = if is_secret { 0o600 } else { 0o644 };
-    let mut file = OpenOptions::new().write(true).create(true).truncate(true).mode(mode).open(&beside)?;
+    let mut options = OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, if is_secret { 0o600 } else { 0o644 });
+    #[cfg(not(unix))]
+    let _ = is_secret;
+    let mut file = options.open(&beside)?;
     file.write_all(text.as_bytes())?;
     file.sync_all()?;
     fs::rename(&beside, path)?;
@@ -100,7 +105,7 @@ impl JsonFile {
     pub fn secret(folder: &Path, name: &str) -> JsonFile {
         let path = folder.join(name);
         if path.exists() {
-            let _ = fs::set_permissions(&path, Permissions::from_mode(0o600));
+            let _ = make_private(&path);
         }
         JsonFile { path, is_secret: true }
     }

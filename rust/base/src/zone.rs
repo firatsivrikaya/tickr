@@ -2,7 +2,41 @@ use crate::date::{DAY, Date, HOUR, MINUTE, SECOND, Time, weekday};
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex};
 
-const FOLDER: &str = "/usr/share/zoneinfo";
+/// The compiled table of a zone, by a name that is safe to look for.
+#[cfg(not(windows))]
+fn table_of(name: &str) -> Option<Vec<u8>> {
+    std::fs::read(format!("/usr/share/zoneinfo/{name}")).ok()
+}
+
+/// Windows has none, so every zone comes along, as `zones.sh` lays them out.
+#[cfg(any(windows, test))]
+fn bundled(name: &str) -> Option<Vec<u8>> {
+    let mut rest: &[u8] = include_bytes!("../zones.bin");
+    loop {
+        let (own, after) = rest.split_at_checked(1 + usize::from(*rest.first()?))?;
+        let (size, after) = after.split_first_chunk::<2>()?;
+        let (table, after) = after.split_at_checked(usize::from(u16::from_be_bytes(*size)))?;
+        if &own[1..] == name.as_bytes() {
+            return Some(table.to_vec());
+        }
+        rest = after;
+    }
+}
+
+#[cfg(windows)]
+use bundled as table_of;
+
+#[cfg(windows)]
+fn local_name() -> Option<String> {
+    iana_time_zone::get_timezone().ok()
+}
+
+#[cfg(not(windows))]
+fn local_name() -> Option<String> {
+    let path = std::fs::read_link("/etc/localtime").ok()?;
+    path.to_str()?.split_once("zoneinfo/").map(|(_, name)| name.to_string())
+}
+
 const MONTHS: [&str; 12] = [
     "January",
     "February",
@@ -206,7 +240,7 @@ impl Zone {
         let plain = name
             .split('/')
             .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_alphanumeric() || b"_-+".contains(&b)));
-        let table = if plain { std::fs::read(format!("{FOLDER}/{name}")).ok() } else { None };
+        let table = if plain { table_of(name) } else { None };
         let zone =
             table.and_then(|file| Table::read(&file)).map_or(Zone::Fixed(0), |table| Zone::Listed(Arc::new(table)));
         if listed.len() < 1000 {
@@ -218,11 +252,7 @@ impl Zone {
     /// This machine's.
     pub fn local() -> Zone {
         let named = std::env::var("TZ").ok().filter(|name| !name.is_empty());
-        let linked = || {
-            let path = std::fs::read_link("/etc/localtime").ok()?;
-            path.to_str()?.split_once("zoneinfo/").map(|(_, name)| name.to_string())
-        };
-        Zone::named(named.or_else(linked).unwrap_or_default().trim_start_matches(':'))
+        Zone::named(named.or_else(local_name).unwrap_or_default().trim_start_matches(':'))
     }
 
     /// How far its clock is ahead of UTC at a moment.
@@ -471,4 +501,22 @@ fn iso_date(text: &str) -> Option<Time> {
         })?,
     };
     Some(date.start() + clock_time(&rest[..end])? - zone)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_zones_that_come_along_are_those_of_this_computer() {
+        for name in ["Europe/Istanbul", "America/New_York", "Asia/Kolkata", "Australia/Lord_Howe", "UTC"] {
+            let own = bundled(name).and_then(|t| Table::read(&t)).expect(name);
+            let zone = Zone::named(name);
+            for k in 0..1000 {
+                let t = k * 20 * DAY;
+                assert_eq!(own.offset(t), zone.offset(t), "{name} {t}");
+            }
+        }
+        assert!(bundled("Nowhere").is_none());
+    }
 }

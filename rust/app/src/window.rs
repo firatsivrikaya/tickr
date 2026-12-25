@@ -6,7 +6,9 @@ use crate::shell::Shell;
 use crate::store::WINDOW;
 use crate::update;
 use arboard::{Clipboard, ImageData};
+#[cfg(unix)]
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
+#[cfg(unix)]
 use signal_hook::iterator::Signals;
 use std::num::NonZeroU32;
 use std::process::ExitCode;
@@ -22,8 +24,8 @@ use winit::dpi::{LogicalPosition, LogicalSize, PhysicalPosition};
 use winit::event::{ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta, TouchPhase, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::{Key as Pressed, NamedKey};
-use winit::platform::wayland::WindowAttributesExtWayland;
-use winit::platform::x11::WindowAttributesExtX11;
+#[cfg(target_os = "linux")]
+use winit::platform::{wayland::WindowAttributesExtWayland, x11::WindowAttributesExtX11};
 use winit::window::{CursorIcon, Icon, Theme, Window, WindowId};
 
 pub const ICON: &[u8] = include_bytes!("../assets/icon.png");
@@ -128,7 +130,9 @@ impl Desktop {
             .with_min_inner_size(LogicalSize::new(LEAST.0, LEAST.1))
             .with_maximized(saved.get("maximized").bool() == Some(true))
             .with_window_icon(window_icon());
+        #[cfg(target_os = "linux")]
         let wanted = WindowAttributesExtWayland::with_name(wanted, "tickr", "tickr");
+        #[cfg(target_os = "linux")]
         let wanted = WindowAttributesExtX11::with_name(wanted, "tickr", "tickr");
         let window = Arc::new(events.create_window(wanted).map_err(|e| e.to_string())?);
         let context = softbuffer::Context::new(window.clone()).map_err(|e| e.to_string())?;
@@ -232,6 +236,7 @@ impl Desktop {
     fn watch_outside(&self) {
         update::started_well();
         let mail = self.shell.app.mail.clone();
+        #[cfg(unix)]
         if let Ok(mut signals) = Signals::new([SIGTERM, SIGINT, SIGHUP]) {
             let mail = mail.clone();
             std::thread::spawn(move || {

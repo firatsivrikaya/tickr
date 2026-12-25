@@ -23,8 +23,8 @@ use crate::treasury::Curves;
 use crate::web::{Reply, ok, refuse, wrong_method};
 use crate::{alpaca::Quote, file, index_api, keys, stock_api};
 use std::path::PathBuf;
-use std::sync::Arc;
-use std::sync::mpsc::channel;
+use std::sync::mpsc::{Sender, channel};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tickr_base::date::{HOUR, Time};
 use tickr_base::json::Json;
@@ -32,6 +32,7 @@ use tickr_base::object;
 use tickr_feed::Feed;
 use tickr_feed::cache::Cache;
 use tickr_feed::failover;
+use tickr_feed::lock;
 use tickr_feed::time::now;
 use tickr_market::symbol::ticker_of;
 use tickr_net::server::{Answer, Asked, HttpError};
@@ -55,6 +56,8 @@ pub struct App {
     stock_tokens: Cache<Json, HttpError>,
     pub mcp: Arc<Mcp>,
     moving: Moving,
+    /// Told to have the program end.
+    stop: Mutex<Sender<()>>,
     started: Time,
     version: String,
 }
@@ -76,7 +79,8 @@ fn copies_json(copies: Vec<(String, Time)>) -> Vec<Json> {
 }
 
 impl App {
-    pub fn start(options: Options) -> Arc<App> {
+    /// Tells `stop` when it is asked to end.
+    pub fn start(options: Options, stop: Sender<()>) -> Arc<App> {
         let Options { stocks, data, env_file, push_contact, public_url, sec_contact, version } = options;
         let stocks = stocks.map(|config| Stocks::connect(config, &data));
         let markets = Markets::new(Arc::new(failover::crypto()), stocks, &data);
@@ -132,6 +136,7 @@ impl App {
             funds: Funds::new(sec_contact.as_deref()),
             stock_tokens: Cache::new(1),
             moving: Moving::default(),
+            stop: Mutex::new(stop),
             started: now(),
             version: version.clone(),
             data,
@@ -270,10 +275,24 @@ impl App {
                 "crypto/stock-tokens" => ok(self.stock_tokens.get("", 6 * HOUR, stock_tokens)?),
                 "health" => App::get(asked, || ok(self.health())),
                 "move" => self.moving.answer(asked),
+                "stop" => self.end(asked),
                 "about" => App::get(asked, || ok(self.about())),
                 _ => refuse(404, "Not found"),
             },
         }
+    }
+
+    /// The app has it end where no signal can, and before it starts a newer one.
+    fn end(&self, asked: &Asked) -> Reply {
+        if asked.method != "POST" {
+            return wrong_method();
+        }
+        if !keys::is_local(asked) {
+            return refuse(403, "Only from this computer");
+        }
+        // The answer goes out while everything is saved.
+        let _ = lock(&self.stop).send(());
+        ok(object! { "ok" => true })
     }
 
     /// For the desktop app, which has a server of an older version make way.

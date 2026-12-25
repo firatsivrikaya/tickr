@@ -12,7 +12,17 @@ use tickr_net::encode::{base64, from_base64};
 
 /// What a release says of itself, in a file beside the program.
 pub const RELEASE: &str = "release.json";
-const LATEST: &str = "latest-rust-linux-x64.json";
+/// Which computers this program is for.
+const TARGET: &str = if cfg!(windows) {
+    "windows-x64"
+} else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+    "mac-arm64"
+} else if cfg!(target_os = "macos") {
+    "mac-x64"
+} else {
+    "linux-x64"
+};
+const PROGRAM: &str = if cfg!(windows) { "tickr.exe" } else { "tickr" };
 /// There while a version is started for the first time. One that never got to its window is passed over from then on.
 const STARTING: &str = "starting";
 const MOST: usize = 1 << 28;
@@ -61,7 +71,7 @@ pub fn newer() -> Option<PathBuf> {
     let best = all.into_iter().max_by_key(|name| read_version(name))?;
     let folder = versions().join(best);
     std::fs::write(folder.join(STARTING), "").ok()?;
-    Some(folder.join("tickr"))
+    Some(folder.join(PROGRAM))
 }
 
 /// The window is open, so this version may be started next time too.
@@ -74,7 +84,7 @@ pub fn started_well() {
 
 /// What is signed: the program, and which version it is, so that an old one can't be passed off as new.
 fn signed(version: &str, packed: &[u8]) -> Vec<u8> {
-    [format!("tickr {version} linux-x64\n").as_bytes(), packed].concat()
+    [format!("tickr {version} {TARGET}\n").as_bytes(), packed].concat()
 }
 
 fn fetch(url: &str) -> Result<Vec<u8>, String> {
@@ -97,7 +107,7 @@ pub fn update() -> Result<Option<String>, String> {
     let own = own_folder().and_then(|f| release_in(&f)).ok_or("this tickr isn’t from a release")?;
     let word = |v: &Json, key: &str| v.get(key).text().unwrap_or("").to_string();
     let updates = word(&own, "updates");
-    let page = fetch(&format!("{updates}/latest/download/{LATEST}"))?;
+    let page = fetch(&format!("{updates}/latest/download/{}", latest_name()))?;
     let news = Json::parse(&String::from_utf8_lossy(&page)).map_err(|_| "the release can’t be read")?;
     let next = word(&news, "version");
     if read_version(&next).is_none() {
@@ -122,10 +132,9 @@ pub fn update() -> Result<Option<String>, String> {
 }
 
 fn write_program(folder: &Path, program: &[u8]) -> std::io::Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-    let path = folder.join("tickr");
+    let path = folder.join(PROGRAM);
     std::fs::write(&path, program)?;
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))
+    tickr_base::system::make_program(&path)
 }
 
 /// Leaves the running version and the one before it.
@@ -157,8 +166,12 @@ pub fn keep_looking(tell: impl Fn(String) + Send + 'static) {
     });
 }
 
+fn latest_name() -> String {
+    format!("latest-rust-{TARGET}.json")
+}
+
 fn file_name(version: &str) -> String {
-    format!("tickr-{version}-rust-linux-x64.gz")
+    format!("tickr-{version}-rust-{TARGET}.gz")
 }
 
 /// Makes what a release has: the program with its own description to download, and the update for those who have one.
@@ -181,7 +194,7 @@ pub fn release(version: &str, updates: &str, key_file: &Path, out: &Path) -> Res
     write_program(&folder, &program).map_err(failed)?;
     std::fs::write(folder.join(RELEASE), own.to_string()).map_err(failed)?;
     std::fs::write(out.join(file_name(version)), packed).map_err(failed)?;
-    std::fs::write(out.join(LATEST), news.to_string()).map_err(failed)
+    std::fs::write(out.join(latest_name()), news.to_string()).map_err(failed)
 }
 
 #[cfg(test)]

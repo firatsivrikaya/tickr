@@ -10,7 +10,6 @@ path = "src/main.rs"
 
 [dependencies]
 aws-lc-rs = "1"
-signal-hook = { version = "0.3", default-features = false, features = ["iterator"] }
 tickr-base = { path = "../base" }
 tickr-feed = { path = "../feed" }
 tickr-market = { path = "../market" }
@@ -18,6 +17,9 @@ tickr-net = { path = "../net" }
 tickr-pine = { path = "../pine" }
 tickr-shared = { path = "../shared" }
 tickr-study = { path = "../study" }
+
+[target.'cfg(unix)'.dependencies]
+signal-hook = { version = "0.3", default-features = false, features = ["iterator"] }
 
 [lints]
 workspace = true

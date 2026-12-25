@@ -3,10 +3,10 @@
 use crate::app::Places;
 use crate::update;
 use std::net::{SocketAddr, TcpStream};
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::time::{Duration, Instant};
+use tickr_base::system;
 use tickr_net::client::Request;
 
 const PATIENCE: Duration = Duration::from_secs(5);
@@ -16,14 +16,9 @@ fn var(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|v| !v.is_empty())
 }
 
-fn folder(name: &str, usual: &str) -> PathBuf {
-    let home = var("HOME").map_or_else(|| PathBuf::from("/"), PathBuf::from);
-    var(name).map_or_else(|| home.join(usual), PathBuf::from)
-}
-
 /// The folder the server's data is in too, where the downloads of today's tickr keep theirs.
 pub fn home() -> PathBuf {
-    var("TICKR_HOME").map_or_else(|| folder("XDG_DATA_HOME", ".local/share").join("tickr"), PathBuf::from)
+    var("TICKR_HOME").map_or_else(|| system::data().join("tickr"), PathBuf::from)
 }
 
 fn port() -> u16 {
@@ -33,8 +28,7 @@ fn port() -> u16 {
 /// `TICKR_SERVER` names one that runs elsewhere.
 pub fn places() -> Places {
     let server = var("TICKR_SERVER").unwrap_or_else(|| format!("http://127.0.0.1:{}", port()));
-    let cache = folder("XDG_CACHE_HOME", ".cache").join("tickr");
-    Places { data: home().join("desktop"), cache, server }
+    Places { data: home().join("desktop"), cache: system::cache(), server }
 }
 
 /// Looks before the server starts, which writes files of its own.
@@ -48,14 +42,21 @@ fn is_answering() -> bool {
     TcpStream::connect_timeout(&SocketAddr::from(([127, 0, 0, 1], port())), Duration::from_millis(200)).is_ok()
 }
 
+/// Has the server on this computer save and stop, with its alerts.
+pub fn stop_server() {
+    // One that is gone already needs no telling.
+    let _ = Request::post(format!("http://127.0.0.1:{}/api/stop", port()), String::new()).within(PATIENCE).send();
+}
+
 /// Has a server of an older version make way, when it is this app's own.
 fn retire_older() {
     let asked = Request::get(format!("http://127.0.0.1:{}/api/about", port())).within(Duration::from_secs(1)).send();
     let Some(about) = asked.ok().and_then(|r| r.json()) else { return };
     let is_older = about.get("version").text().is_some_and(|v| update::is_newer(&update::version(), v));
-    let pid = about.get("pid").number().filter(|_| about.get("program").text() == Some("tickr-rust") && is_older);
-    let Some(pid) = pid else { return };
-    let _ = Command::new("kill").arg(pid.to_string()).status();
+    if about.get("program").text() != Some("tickr-rust") || !is_older {
+        return;
+    }
+    stop_server();
     let start = Instant::now();
     while start.elapsed() < PATIENCE && is_answering() {
         std::thread::sleep(LOOK_EVERY);
@@ -79,7 +80,8 @@ pub fn start_server() -> std::io::Result<()> {
     let log = std::fs::File::create(home.join("server.log"))?;
     let mut server = Command::new(std::env::current_exe()?);
     server.arg("serve").env("TICKR_HOME", &home).current_dir(&home).stdin(Stdio::null());
-    let mut child = server.stdout(log.try_clone()?).stderr(log).process_group(0).spawn()?;
+    system::outlive(&mut server);
+    let mut child = server.stdout(log.try_clone()?).stderr(log).spawn()?;
     let start = Instant::now();
     while start.elapsed() < PATIENCE && !is_answering() {
         if child.try_wait()?.is_some() {
@@ -99,9 +101,9 @@ fn write(path: &Path, content: &[u8]) -> std::io::Result<()> {
     std::fs::write(path, content)
 }
 
-/// Puts tickr among the desktop's apps.
+/// Puts tickr among the desktop's apps, which only a Linux desktop needs telling.
 pub fn install() -> ExitCode {
-    let data = folder("XDG_DATA_HOME", ".local/share");
+    let data = system::data();
     let done = std::env::current_exe().and_then(|own| {
         let entry = format!("{ENTRY}Exec=\"{}\"\n", own.display());
         write(&data.join("applications/tickr.desktop"), entry.as_bytes())?;

@@ -4,5 +4,8 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+iana-time-zone = "0.1"
+
 [lints]
 workspace = true

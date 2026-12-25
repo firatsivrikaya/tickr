@@ -417,22 +417,6 @@ impl Dialog for FileDialog {
     }
 }
 
-/// A folder of the person's own, as the desktop names it.
-pub fn user_folder(name: &str, usual: &str) -> std::path::PathBuf {
-    let home = std::path::PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/".to_string()));
-    if let Ok(path) = std::env::var(name) {
-        return path.into();
-    }
-    let config = std::env::var("XDG_CONFIG_HOME").map_or_else(|_| home.join(".config"), Into::into);
-    let all = std::fs::read_to_string(config.join("user-dirs.dirs")).unwrap_or_default();
-    let line = all.lines().find_map(|l| l.strip_prefix(name)?.strip_prefix("=\"")?.strip_suffix('"'));
-    let named = line.map(|l| l.strip_prefix("$HOME/").map_or_else(|| l.into(), |rest| home.join(rest)));
-    named.filter(|path: &std::path::PathBuf| path.is_dir()).unwrap_or_else(|| {
-        let folder = home.join(usual);
-        if folder.is_dir() { folder } else { home }
-    })
-}
-
 impl App {
     pub fn ask_file(
         &mut self,
@@ -448,7 +432,7 @@ impl App {
 
     /// Puts a file with the person's downloads and says where it is.
     pub fn save_file(&mut self, name: &str, content: Vec<u8>) {
-        let folder = user_folder("XDG_DOWNLOAD_DIR", "Downloads");
+        let folder = tickr_base::system::downloads();
         let (stem, end) = name.rsplit_once('.').map_or((name, String::new()), |(a, b)| (a, format!(".{b}")));
         let numbered = |n: usize| folder.join(if n == 0 { name.to_string() } else { format!("{stem} ({n}){end}") });
         let path = (0..).map(numbered).find(|path| !path.exists()).unwrap_or_else(|| numbered(0));
@@ -459,7 +443,7 @@ impl App {
                     let folder = path.parent().map(|f| f.to_string_lossy().to_string()).unwrap_or_default();
                     let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
                     app.toast_opening(&format!("Saved {name}"), &format!("In {folder}"), move |_| {
-                        crate::alerting::run_apart("xdg-open", &[&folder]);
+                        tickr_base::system::open(&folder);
                     });
                 }
                 Err(e) => app.toast("Couldn’t save the file", &e),

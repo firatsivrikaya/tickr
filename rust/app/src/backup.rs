@@ -1,7 +1,6 @@
 //! Everything a person has in tickr as one file, and putting it back.
 
 use crate::app::App;
-use crate::prompt::user_folder;
 use crate::store::{self, Entries, PORTFOLIOS, RESTORE_UNDO, Scope, TRADES, scope_of};
 use crate::trades::{all_json, read_all};
 use tickr_base::json::Json;
@@ -112,7 +111,7 @@ impl App {
     }
 
     pub fn ask_backup(&mut self) {
-        let folder = user_folder("XDG_DOWNLOAD_DIR", "Downloads");
+        let folder = tickr_base::system::downloads();
         self.ask_file("Restore from backup", &["json"], folder, |app, path| {
             let path = path.to_path_buf();
             app.mail.ask(

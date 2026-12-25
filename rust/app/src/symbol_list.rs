@@ -2,7 +2,6 @@
 
 use crate::act::act;
 use crate::app::{App, Dialog};
-use crate::prompt::user_folder;
 use crate::settings::Watchlist;
 use crate::widgets::{View, dialog, foot, note, primary, title};
 use std::collections::{HashMap, HashSet};
@@ -209,7 +208,7 @@ impl App {
     }
 
     pub fn import_lists(&mut self) {
-        let folder = user_folder("XDG_DOWNLOAD_DIR", "Downloads");
+        let folder = tickr_base::system::downloads();
         self.ask_file("Import watchlists", &["txt", "csv"], folder, |app, path| {
             let (path, markets) = (path.to_path_buf(), app.markets.clone());
             let name = path.file_stem().map_or("Imported".to_string(), |n| n.to_string_lossy().to_string());

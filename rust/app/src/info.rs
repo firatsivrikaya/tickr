@@ -1,7 +1,6 @@
 //! What the symbol is: how it did, a company's figures from its filings, a fund's holdings, and the news.
 
 use crate::act::act;
-use crate::alerting::run_apart;
 use crate::app::App;
 use crate::books::price_text;
 use crate::panels::Tab;
@@ -465,7 +464,7 @@ impl App {
         let report = f.get("url").text().map(|address| {
             let address = address.to_string();
             let own = text("Open the fund’s N-PORT report").size(12.0).color(p.accent);
-            row().child(own.press(act(move |_| run_apart("xdg-open", &[&address]))))
+            row().child(own.press(act(move |_| tickr_base::system::open(&address))))
         });
         let moved = if moved.is_some() { ", moved with the fund since" } else { "" };
         let words = format!(
@@ -609,7 +608,7 @@ impl App {
         let filing = |f: &Json| {
             let word = |key: &str| f.get(key).text().unwrap_or("").to_string();
             let address = word("url");
-            let name = text(word("form")).color(p.accent).press(act(move |_| run_apart("xdg-open", &[&address])));
+            let name = text(word("form")).color(p.accent).press(act(move |_| tickr_base::system::open(&address)));
             row().child(name).child(row().grow()).child(text(word("date")).color(p.muted))
         };
         let list = column().gap(2.0).size(12.0).figures().children(filings.iter().map(filing));
@@ -672,7 +671,7 @@ impl App {
                 .maybe(short)
                 .child(text(from.join(" · ")).size(11.0).color(p.muted))
                 .hover_color(p.accent)
-                .press(act(move |_| run_apart("xdg-open", &[&address])))
+                .press(act(move |_| tickr_base::system::open(&address)))
         };
         let credit = row().pads(8.0, 0.0, 0.0, 0.0).child(note(p, "News from Benzinga through Alpaca."));
         column().children(stories.iter().map(story)).child(credit)

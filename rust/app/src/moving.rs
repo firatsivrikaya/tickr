@@ -1,7 +1,6 @@
 //! Takes over what the tickr in the browser remembers, on the first start beside an earlier tickr's data.
 
 use crate::act::act;
-use crate::alerting::run_apart;
 use crate::app::{App, Dialog, Want};
 use crate::store::{Entries, MOVING, WINDOW};
 use crate::widgets::{View, button, dialog, foot, note, primary, title};
@@ -10,6 +9,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tickr_base::json::Json;
+use tickr_base::system::{open, run_apart};
 use tickr_client::server::Server;
 
 /// How long a browser may take to open and answer.
@@ -32,21 +32,40 @@ pub struct Moving {
     is_over: Arc<AtomicBool>,
 }
 
-/// The browsers the earlier tickr opened itself in, in its order: one with windows for single pages, then the usual one.
-fn browsers() -> Vec<(PathBuf, bool)> {
-    let known = [
-        "google-chrome-stable",
-        "google-chrome",
-        "chromium",
-        "chromium-browser",
-        "microsoft-edge-stable",
-        "microsoft-edge",
-        "brave-browser",
-        "brave",
-    ];
-    let folders: Vec<PathBuf> = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).collect();
-    let found = known.iter().flat_map(|name| folders.iter().map(move |f| f.join(name))).find(|path| path.exists());
-    found.map(|path| (path, true)).into_iter().chain([(PathBuf::from("xdg-open"), false)]).collect()
+/// The browser the earlier tickr opened itself in, the first there is of those with windows for single pages.
+fn window_browser() -> Option<PathBuf> {
+    let folders = |name: &str| -> Vec<PathBuf> {
+        std::env::var_os(name).map(|v| std::env::split_paths(&v).collect()).unwrap_or_default()
+    };
+    let (names, folders): (&[&str], Vec<PathBuf>) = if cfg!(windows) {
+        let names = &[
+            "Google/Chrome/Application/chrome.exe",
+            "Microsoft/Edge/Application/msedge.exe",
+            "BraveSoftware/Brave-Browser/Application/brave.exe",
+        ];
+        (names, ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"].into_iter().flat_map(folders).collect())
+    } else if cfg!(target_os = "macos") {
+        let names = &[
+            "Google Chrome.app/Contents/MacOS/Google Chrome",
+            "Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+            "Brave Browser.app/Contents/MacOS/Brave Browser",
+            "Chromium.app/Contents/MacOS/Chromium",
+        ];
+        (names, vec!["/Applications".into(), tickr_base::system::home().join("Applications")])
+    } else {
+        let names = &[
+            "google-chrome-stable",
+            "google-chrome",
+            "chromium",
+            "chromium-browser",
+            "microsoft-edge-stable",
+            "microsoft-edge",
+            "brave-browser",
+            "brave",
+        ];
+        (names, folders("PATH"))
+    };
+    names.iter().flat_map(|name| folders.iter().map(move |f| f.join(name))).find(|path| path.exists())
 }
 
 /// Waits for what a browser gives. None when nothing came.
@@ -70,9 +89,12 @@ fn ask_browsers(server: &Server, is_over: &AtomicBool) -> Result<Entries, Stage>
         return Err(Stage::OldRuns);
     }
     let page = server.address("/move");
-    for (browser, has_windows) in browsers() {
-        let asked = if has_windows { format!("--app={page}") } else { page.clone() };
-        run_apart(&browser.to_string_lossy(), &[&asked]);
+    // Then the usual one.
+    for browser in window_browser().map(Some).into_iter().chain([None]) {
+        match browser {
+            Some(browser) => run_apart(browser, &[&format!("--app={page}")]),
+            None => open(&page),
+        }
         if let Some(given) = wait(server, PATIENCE, is_over).filter(|given| !given.is_empty()) {
             return Ok(given);
         }
