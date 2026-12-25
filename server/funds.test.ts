@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { companyKey, lastFourQuarters, parseReport, summarize } from './funds.ts';
+import { companyKey, FundService, lastFourQuarters, parseReport, summarize } from './funds.ts';
 
 const holding = (name: string, balance: number, value: number, cat = 'EC', units = 'NS') =>
   `<invstOrSec><name>${name}</name><balance>${balance}</balance><units>${units}</units><valUSD>${value}</valUSD><assetCat>${cat}</assetCat></invstOrSec>`;
@@ -43,6 +43,28 @@ describe('fund holdings from N-PORT', () => {
       { name: 'Procter & Gamble Co/The', weight: 0.3 },
       { name: 'Alphabet Inc.', weight: 0.3 },
     ]);
+  });
+});
+
+describe('the fund service', () => {
+  it('asks SEC for its filing list with a count SEC takes, and reads the newest report', async () => {
+    const send = (async (input: string | URL | Request) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('company_tickers_mf.json')) {
+        return Response.json({ data: [[1, 'S1', 'C1', 'TEST']] });
+      }
+      if (url.pathname === '/cgi-bin/browse-edgar') {
+        const taken = ['10', '20', '30', '40', '50', '60', '70', '80', '90', '100', '500'].includes(url.searchParams.get('count') ?? '');
+        const filing = (n: number) => `<filing-href>https://www.sec.gov/Archives/edgar/data/1/${n}/${n}-index.htm</filing-href>`;
+        return taken ? new Response(filing(2) + filing(1)) : new Response('Invalid count', { status: 400 });
+      }
+      if (url.pathname.startsWith('/api/xbrl/frames/')) {
+        return Response.json({ data: [] });
+      }
+      return url.pathname === '/Archives/edgar/data/1/2/primary_doc.xml' ? new Response(REPORT) : new Response('', { status: 404 });
+    }) as typeof fetch;
+    const fund = await new FundService(undefined, send).get('ARCA:TEST');
+    expect(fund?.count).toBe(5);
   });
 });
 

@@ -221,7 +221,7 @@ export class FundService {
     if (!series) {
       return null;
     }
-    const atom = await (await this.fetch(`https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${series}&type=NPORT-P&owner=include&count=1&output=atom`))?.text();
+    const atom = await (await this.fetch(`https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${series}&type=NPORT-P&owner=include&count=10&output=atom`))?.text();
     const url = atom ? /<filing-href>([^<]+)<\/filing-href>/.exec(atom)?.[1] : undefined;
     if (!url) {
       return null;
