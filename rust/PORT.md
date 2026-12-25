@@ -43,9 +43,7 @@ the same answers. Nothing here touches the running tickr, its data, or the `tick
 
 ## What isn't the same, or isn't known
 
-- Linux, on Wayland and X11, and Windows, which only Wine has run so far (`compare/wine.sh`). What Wine can't show is untried:
-  notifications, the move from the browser, and an update. The Mac has its code in `base/src/system.rs`, never built. No phone
-  layout. The server serves today's web app when it finds one built in `dist`.
+- Linux, on Wayland and X11, Windows and the Mac. Not signed for either, so both warn on the first start. No phone layout.
 - It has run against made-up markets, and by hand against the real Binance, Hyperliquid and OKX. No real Alpaca key has
   been tried.
 - A position's account size and risk are asked for in one window, where today's asks one after the other.
@@ -66,9 +64,14 @@ the same answers. Nothing here touches the running tickr, its data, or the `tick
   Push. JSON, HTTP, Pine, the chart and the indicators stay ours. They are
   `rustls` with `aws-lc-rs`, `cosmic-text`, `image`, `winit`, `softbuffer`, `arboard` for the clipboard and `signal-hook`.
 - `unsafe` is denied.
-- The branch is local. It hasn't been pushed.
+- The branch is `rust` on GitHub.
 
-## Windows
+## Windows and the Mac
+
+- `compare/real.mjs` uses the app as a person would on a real one: charts from Chrome, keys, an alert, an update. It passed on
+  GitHub's Windows Server 2025 and an Intel Mac, with `compare/real.yml`. On Apple's own processors, an earlier build passed
+  all of it but the alert, which the check itself read wrong.
+- `./mac.sh` builds `tickr.app` on a Mac, for both kinds of processor in one.
 
 - `./windows.sh build` makes `tickr.exe` on Linux with llvm-mingw. It is one file and needs only what Windows has.
 - What differs between systems is in `base/src/system.rs`, `server/src/line_in.rs` (the way in for AI clients) and `zones.bin`.

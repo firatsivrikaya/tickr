@@ -1,4 +1,4 @@
-# Runs once by hand of whoever pushes; GitHub Actions are off otherwise.
+# How the check on real systems ran on 25 December 2026. To run it again, put it in .github/workflows and switch Actions on.
 name: Desktop apps on real systems
 on:
   push:
