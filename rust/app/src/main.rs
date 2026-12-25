@@ -44,8 +44,9 @@ fn main() -> ExitCode {
             Ok(None) => said("This is the newest tickr."),
             Err(e) => failed(&format!("No update: {e}.")),
         },
-        ["release", version, updates, key, out] => {
-            match update::release(version, updates, Path::new(key), Path::new(out)) {
+        ["release", version, updates, key, out, ref other @ ..] if matches!(other.len(), 0 | 2) => {
+            let other = other.first_chunk::<2>().map(|[target, program]| (*target, Path::new(*program)));
+            match update::release(version, updates, Path::new(key), Path::new(out), other) {
                 Ok(()) => said(&format!("tickr {version} is in {out}.")),
                 Err(e) => failed(&e),
             }

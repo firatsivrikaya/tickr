@@ -44,6 +44,9 @@ fn is_answering() -> bool {
 
 /// Has the server on this computer save and stop, with its alerts.
 pub fn stop_server() {
+    if var("TICKR_SERVER").is_some() {
+        return;
+    }
     // One that is gone already needs no telling.
     let _ = Request::post(format!("http://127.0.0.1:{}/api/stop", port()), String::new()).within(PATIENCE).send();
 }

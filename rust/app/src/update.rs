@@ -83,8 +83,8 @@ pub fn started_well() {
 }
 
 /// What is signed: the program, and which version it is, so that an old one can't be passed off as new.
-fn signed(version: &str, packed: &[u8]) -> Vec<u8> {
-    [format!("tickr {version} {TARGET}\n").as_bytes(), packed].concat()
+fn signed(version: &str, target: &str, packed: &[u8]) -> Vec<u8> {
+    [format!("tickr {version} {target}\n").as_bytes(), packed].concat()
 }
 
 fn fetch(url: &str) -> Result<Vec<u8>, String> {
@@ -95,7 +95,7 @@ fn fetch(url: &str) -> Result<Vec<u8>, String> {
 /// Takes a program out of an update, once it is sure that who made this one made that one.
 fn unpack(version: &str, packed: &[u8], signature: &str, key: &str) -> Result<Vec<u8>, String> {
     let (key, signature) = from_base64(key).zip(from_base64(signature)).ok_or("the update has no signature")?;
-    let is_ours = UnparsedPublicKey::new(&ED25519, key).verify(&signed(version, packed), &signature).is_ok();
+    let is_ours = UnparsedPublicKey::new(&ED25519, key).verify(&signed(version, TARGET, packed), &signature).is_ok();
     if !is_ours {
         return Err("the update isn’t signed by tickr".to_string());
     }
@@ -107,7 +107,7 @@ pub fn update() -> Result<Option<String>, String> {
     let own = own_folder().and_then(|f| release_in(&f)).ok_or("this tickr isn’t from a release")?;
     let word = |v: &Json, key: &str| v.get(key).text().unwrap_or("").to_string();
     let updates = word(&own, "updates");
-    let page = fetch(&format!("{updates}/latest/download/{}", latest_name()))?;
+    let page = fetch(&format!("{updates}/latest/download/{}", latest_name(TARGET)))?;
     let news = Json::parse(&String::from_utf8_lossy(&page)).map_err(|_| "the release can’t be read")?;
     let next = word(&news, "version");
     if read_version(&next).is_none() {
@@ -117,13 +117,13 @@ pub fn update() -> Result<Option<String>, String> {
     if !is_newer(&next, &word(&own, "version")) || target.exists() {
         return Ok(None);
     }
-    let packed = fetch(&format!("{updates}/download/v{next}/{}", file_name(&next)))?;
+    let packed = fetch(&format!("{updates}/download/v{next}/{}", file_name(&next, TARGET)))?;
     let program = unpack(&next, &packed, &word(&news, "signature"), &word(&own, "publicKey"))?;
     let failed = |e: std::io::Error| format!("the update couldn’t be written: {e}");
     let partial = versions().join(format!("{next}.partial"));
     let _ = std::fs::remove_dir_all(&partial);
     std::fs::create_dir_all(&partial).map_err(failed)?;
-    write_program(&partial, &program).map_err(failed)?;
+    write_program(&partial.join(PROGRAM), &program).map_err(failed)?;
     let mut release = own;
     release.set("version", next.as_str());
     std::fs::write(partial.join(RELEASE), release.to_string()).map_err(failed)?;
@@ -131,10 +131,9 @@ pub fn update() -> Result<Option<String>, String> {
     Ok(Some(next))
 }
 
-fn write_program(folder: &Path, program: &[u8]) -> std::io::Result<()> {
-    let path = folder.join(PROGRAM);
-    std::fs::write(&path, program)?;
-    tickr_base::system::make_program(&path)
+fn write_program(path: &Path, program: &[u8]) -> std::io::Result<()> {
+    std::fs::write(path, program)?;
+    tickr_base::system::make_program(path)
 }
 
 /// Leaves the running version and the one before it.
@@ -166,35 +165,45 @@ pub fn keep_looking(tell: impl Fn(String) + Send + 'static) {
     });
 }
 
-fn latest_name() -> String {
-    format!("latest-rust-{TARGET}.json")
+fn latest_name(target: &str) -> String {
+    format!("latest-rust-{target}.json")
 }
 
-fn file_name(version: &str) -> String {
-    format!("tickr-{version}-rust-{TARGET}.gz")
+fn file_name(version: &str, target: &str) -> String {
+    format!("tickr-{version}-rust-{target}.gz")
 }
 
 /// Makes what a release has: the program with its own description to download, and the update for those who have one.
-pub fn release(version: &str, updates: &str, key_file: &Path, out: &Path) -> Result<(), String> {
+/// `other` is a program for another system, by that system's name.
+pub fn release(
+    version: &str,
+    updates: &str,
+    key_file: &Path,
+    out: &Path,
+    other: Option<(&str, &Path)>,
+) -> Result<(), String> {
     let failed = |e: std::io::Error| e.to_string();
     read_version(version).ok_or("a version is three numbers")?;
     let pem = std::fs::read_to_string(key_file).map_err(failed)?;
     let inside: String = pem.lines().filter(|l| !l.starts_with("-----")).collect();
     let key = from_base64(&inside).ok_or("the key can’t be read")?;
     let key = Ed25519KeyPair::from_pkcs8(&key).map_err(|e| e.to_string())?;
-    let program = std::env::current_exe().and_then(std::fs::read).map_err(failed)?;
+    let own = std::env::current_exe().map_err(failed)?;
+    let (target, program) = other.unwrap_or((TARGET, &own));
+    let name = if target.starts_with("windows") { "tickr.exe" } else { "tickr" };
+    let program = std::fs::read(program).map_err(failed)?;
     let packed = gzip(&program);
-    let signature = base64(key.sign(&signed(version, &packed)).as_ref());
+    let signature = base64(key.sign(&signed(version, target, &packed)).as_ref());
     let own = object! {
         "version" => version, "updates" => updates, "publicKey" => base64(key.public_key().as_ref()),
     };
     let news = object! { "version" => version, "signature" => signature };
     let folder = out.join("tickr");
     std::fs::create_dir_all(&folder).map_err(failed)?;
-    write_program(&folder, &program).map_err(failed)?;
+    write_program(&folder.join(name), &program).map_err(failed)?;
     std::fs::write(folder.join(RELEASE), own.to_string()).map_err(failed)?;
-    std::fs::write(out.join(file_name(version)), packed).map_err(failed)?;
-    std::fs::write(out.join(latest_name()), news.to_string()).map_err(failed)
+    std::fs::write(out.join(file_name(version, target)), packed).map_err(failed)?;
+    std::fs::write(out.join(latest_name(target)), news.to_string()).map_err(failed)
 }
 
 #[cfg(test)]
@@ -211,7 +220,7 @@ mod tests {
     fn only_what_is_signed_for_its_version_is_taken() {
         let key = Ed25519KeyPair::generate().expect("a key");
         let (packed, public) = (gzip(b"a program"), base64(key.public_key().as_ref()));
-        let signature = base64(key.sign(&signed("1.2.3", &packed)).as_ref());
+        let signature = base64(key.sign(&signed("1.2.3", TARGET, &packed)).as_ref());
         assert_eq!(unpack("1.2.3", &packed, &signature, &public), Ok(b"a program".to_vec()));
         assert!(unpack("1.2.4", &packed, &signature, &public).is_err());
         assert!(unpack("1.2.3", &gzip(b"another"), &signature, &public).is_err());

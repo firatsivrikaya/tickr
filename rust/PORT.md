@@ -39,7 +39,7 @@ the same answers. Nothing here touches the running tickr, its data, or the `tick
   sends everything the browser remembers for that address, and the app takes it as it is, sync state too, and starts anew
   (`app/src/moving.rs`, `server/src/moving.rs`). `tickr-moving` stays until that is done, so a crash only does it again. The
   server's own data and `.env.local` are where they were. `compare/moving.sh` checks it with today's tickr in Chromium.
-- `./pack.sh 0.2.0 key.pem` makes a signed release. Nothing has been published.
+- `./pack.sh 0.2.0 key.pem` makes a signed release for Linux and Windows. Nothing has been published.
 
 ## What isn't the same, or isn't known
 

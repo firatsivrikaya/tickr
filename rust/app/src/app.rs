@@ -387,6 +387,19 @@ impl App {
         }
     }
 
+    /// Ends the server too, which goes on when only the window closes.
+    pub fn quit(&mut self) {
+        let stop = |app: &mut App| {
+            app.mail.ask(crate::launch::stop_server, |app, ()| app.wants.push(Want::Quit));
+        };
+        if self.alerting.alerts.iter().any(|a| a.active) {
+            let note = "Your alerts don’t fire until you open tickr again. Close only the window to keep them going.";
+            self.ask_sure("Quit tickr?", note, "Quit", stop);
+        } else {
+            stop(self);
+        }
+    }
+
     fn synced(&mut self, news: Synced) {
         match news {
             Synced::Unsaved(count) => self.unsaved = count,

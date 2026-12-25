@@ -247,7 +247,7 @@ impl Funds {
             return Ok(None);
         };
         let list = format!(
-            "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={series}&type=NPORT-P&owner=include&count=1\
+            "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={series}&type=NPORT-P&owner=include&count=10\
              &output=atom"
         );
         let atom = self.sec.get(&list)?.map(|r| r.text()).unwrap_or_default();

@@ -20,6 +20,8 @@ pub struct Search {
     /// Nothing could be asked.
     is_offline: bool,
     is_searching: bool,
+    /// Enter was pressed before what was typed was found.
+    is_enter_due: bool,
     at: usize,
     turn: u64,
     problem: Option<Problem>,
@@ -53,6 +55,16 @@ pub fn pills(p: &Palette, names: &[&'static str], at: usize, on: impl Fn(&mut Ap
 impl Search {
     fn shown(&self) -> Vec<&Listing> {
         self.found.iter().filter(|l| self.market.is_none_or(|m| l.market == m)).collect()
+    }
+
+    fn take(&mut self, app: &mut App, found: Result<Vec<Listing>, FeedError>) {
+        self.is_searching = false;
+        self.is_offline = found.is_err();
+        self.found = found.unwrap_or_default();
+        self.go(app, 0);
+        if std::mem::take(&mut self.is_enter_due) {
+            self.choose(app, 0);
+        }
     }
 
     fn choose(&mut self, app: &mut App, k: usize) {
@@ -153,6 +165,13 @@ impl Dialog for Search {
         match key {
             Key::Down => self.go(app, (self.at + 1).min(last)),
             Key::Up => self.go(app, self.at.saturating_sub(1)),
+            Key::Enter if self.is_searching => {
+                self.is_enter_due = true;
+                if app.has_timer("search") {
+                    app.cancel_timer("search");
+                    app.ask_search(self.words.clone(), self.turn);
+                }
+            }
             Key::Enter => self.choose(app, self.at),
             _ => return false,
         }
@@ -183,6 +202,7 @@ impl App {
             found: Vec::new(),
             is_offline: false,
             is_searching: false,
+            is_enter_due: false,
             at: 0,
             turn: 0,
             problem: None,
@@ -214,42 +234,73 @@ impl App {
 
     pub fn search_for(&mut self, words: &str) {
         let suggestions = words.trim().is_empty().then(|| self.suggestions());
-        let is_first = self.with(|d: &mut Search, _| {
-            let is_first = d.words.is_empty();
+        let turn = self.with(|d: &mut Search, _| {
             d.words = words.to_string();
             d.turn += 1;
-            (d.at, d.is_offline) = (0, false);
+            (d.at, d.is_offline, d.is_enter_due) = (0, false, false);
             d.is_searching = suggestions.is_none();
             if let Some(all) = suggestions {
                 d.found = all;
                 return None;
             }
-            Some((d.turn, is_first))
+            Some(d.turn)
         });
         self.wants.push(Want::ScrollTo("search:list", 0.0));
-        let Some(Some((turn, _))) = is_first else { return };
+        let Some(Some(turn)) = turn else { return };
         let words = words.to_string();
-        self.after("search", PAUSE, move |app| {
-            let feed = app.markets.clone();
-            app.mail.ask(
-                move || feed.search(&words),
-                move |app, found: Result<Vec<Listing>, FeedError>| {
-                    app.with(|d: &mut Search, app| {
-                        if d.turn != turn {
-                            return;
-                        }
-                        d.is_searching = false;
-                        d.is_offline = found.is_err();
-                        d.found = found.unwrap_or_default();
-                        d.go(app, 0);
-                    });
-                },
-            );
-        });
+        self.after("search", PAUSE, move |app| app.ask_search(words, turn));
+    }
+
+    fn ask_search(&mut self, words: String, turn: u64) {
+        let feed = self.markets.clone();
+        self.mail.ask(
+            move || feed.search(&words),
+            move |app, found: Result<Vec<Listing>, FeedError>| {
+                app.with(|d: &mut Search, app| {
+                    if d.turn == turn {
+                        d.take(app, found);
+                    }
+                });
+            },
+        );
     }
 }
 
 /// Where a list under a field goes.
 pub fn under(area: Rect) -> tickr_ui::Place {
     tickr_ui::Place::Near(area, tickr_ui::Side::Below)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::Places;
+    use std::cell::RefCell;
+    use std::sync::Arc;
+    use tickr_ui::Mods;
+
+    #[test]
+    fn enter_waits_for_what_was_typed() {
+        let home = std::env::temp_dir().join(format!("tickr-search-{}", std::process::id()));
+        let places = Places { data: home.join("d"), cache: home.join("c"), server: "http://127.0.0.1:1".to_string() };
+        let mut app = App::new(&places, Arc::new(tickr_paint::Fonts::new()), true, Arc::new(|| {}));
+        let picked: Rc<RefCell<Vec<String>>> = Rc::default();
+        let into = picked.clone();
+        app.pick_symbol("", move |_, id| into.borrow_mut().push(id.to_string()));
+        let found = || Ok(vec![listing_of("NASDAQ:MSFT")]);
+        let enter = |app: &mut App| app.dialog_key(&Key::Enter, Mods::default());
+
+        app.search_for("msft");
+        enter(&mut app);
+        assert!(picked.borrow().is_empty(), "what was found before isn't what was typed");
+        app.search_for("msftx");
+        app.with(|d: &mut Search, app| d.take(app, found()));
+        assert!(picked.borrow().is_empty(), "more was typed since");
+        app.search_for("msft");
+        enter(&mut app);
+        app.with(|d: &mut Search, app| d.take(app, found()));
+        assert_eq!(*picked.borrow(), ["NASDAQ:MSFT"]);
+        assert!(!app.has_dialog());
+        let _ = std::fs::remove_dir_all(home);
+    }
 }

@@ -478,6 +478,8 @@ impl App {
             Item::Line,
             item("Back up everything…", App::back_up).into(),
             item("Restore from backup…", App::ask_backup).into(),
+            Item::Line,
+            item("Quit tickr", App::quit).hint("Alerts stop too").into(),
         ]
     }
 
