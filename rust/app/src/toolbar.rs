@@ -30,6 +30,8 @@ pub const RAIL: f64 = 52.0;
 pub const TOOLBAR: f64 = 44.0;
 /// Narrower than this, buttons go without their words.
 const NARROW: f64 = 1400.0;
+/// Less wide than this there is no room for when the market closes either.
+const TIGHT: f64 = 1200.0;
 
 const INTERVALS: [(&str, &[&str]); 5] = [
     ("Trades", &["10T", "100T", "1000T"]),
@@ -155,6 +157,8 @@ impl App {
             Phase::Closed => "Closed",
         };
         let detail = match (state.phase, state.changes_at, state.next_open) {
+            // Its place is needed for buttons, and the hint tells it too.
+            _ if self.size.0 < TIGHT => String::new(),
             (Phase::Open, Some(at), _) => format!(" · closes in {}", until(at)),
             (_, _, Some(at)) if state.phase != Phase::Open => format!(" · opens in {}", until(at)),
             _ => String::new(),

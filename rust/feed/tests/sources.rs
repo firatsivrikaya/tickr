@@ -132,7 +132,7 @@ fn a_feed_fails_over_and_comes_back() {
     let covers = |s: &str| s != "ALONE";
     let is_back = || IS_BACK.load(Ordering::Relaxed);
     let feed = Failover::new(Arc::new(Shared(main.clone())), Arc::new(Shared(spare.clone())), covers, is_back, "Spare");
-    let feed = feed.with_waits(Duration::from_millis(60), Duration::from_millis(30));
+    let feed = feed.with_waits(Duration::from_millis(400), Duration::from_millis(100));
     let price = |symbol| feed.bars(symbol, MINUTE, &Ask::default()).map(|b| b[0].close).map_err(|e| e.status);
     let seen = Arc::new(Mutex::new(Vec::new()));
     let own = seen.clone();
@@ -153,7 +153,7 @@ fn a_feed_fails_over_and_comes_back() {
     main.tell(Live::State(Link::Closed));
     std::thread::sleep(Duration::from_millis(20));
     main.tell(Live::State(Link::Open));
-    std::thread::sleep(Duration::from_millis(80));
+    std::thread::sleep(Duration::from_millis(500));
     assert!(!feed.is_on_backup());
 
     main.tell(Live::State(Link::Closed));

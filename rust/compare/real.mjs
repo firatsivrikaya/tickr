@@ -23,7 +23,7 @@ const shoot = (name) => { const to = join(out, `${name}.png`), r = isMac ? spawn
 
 const home = isMac ? join(homedir(), 'Library/Application Support/tickr') : join(process.env.LOCALAPPDATA, 'tickr');
 if (existsSync(home)) throw new Error(`${home} is somebody's`);
-const base = mkdtempSync(join(tmpdir(), 'tickr-real-')), name = isMac ? 'tickr' : 'tickr.exe';
+const base = mkdtempSync(join(tmpdir(), 'tickr-real-')), name = isMac ? 'tickr' : 'tickr.exe', newer = join(home, 'desktop/versions/0.3.0', isMac ? 'tickr.app/Contents/MacOS/tickr' : name);
 const key = join(base, 'key.pem');
 writeFileSync(key, generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }));
 for (const [version, folder] of [['0.2.0', 'old'], ['0.3.0', 'new']]) { const r = spawnSync(program, ['release', version, 'http://127.0.0.1:9100/releases', key, join(base, folder)], { encoding: 'utf8' }); console.log(r.stdout, r.stderr); }
@@ -52,7 +52,7 @@ check('an earlier tickr was used in Chrome', await until(() => isLeft, 90000));
 await sleep(8000);
 earlier.closeAllConnections(); earlier.close();
 // Its window is in the way of the pictures.
-if (isMac) spawnSync('osascript', ['-e', 'quit app "Google Chrome"']); else spawnSync('taskkill', ['/IM', 'chrome.exe']);
+if (isMac) spawnSync('osascript', ['-e', 'tell application "System Events" to set visible of process "Google Chrome" to false']); else spawnSync('taskkill', ['/IM', 'chrome.exe']);
 await sleep(3000);
 
 const env = { ...process.env, TICKR_UPSTREAM: 'http://127.0.0.1:8903', TICKR_AHEAD: String(ahead), TICKR_TRACE: '1' };
@@ -82,11 +82,11 @@ line.stdin.end();
 
 const alert = { id: 'a1', symbol: 'NASDAQ:MSFT', condition: 'above', price: 1, repeat: false, active: true, created: Date.now() + ahead, message: 'It works & "quotes" $(whoami) stay words' };
 await get('/api/alerts', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ set: [alert], remove: [] }) });
-check('an alert fires', await until(async () => (await get('/api/alerts/log'))?.log?.length > 0));
-await sleep(4000);
+check('an alert fires', await until(async () => (await get('/api/alerts/log'))?.length > 0));
+await sleep(2500);
 shoot('3-alert');
 
-check('a newer version is fetched', await until(() => existsSync(join(home, 'desktop/versions/0.3.0', name))));
+check('a newer version is fetched', await until(() => existsSync(newer)));
 shoot('4-newer-version');
 await stop();
 check('it all ends', !running());
@@ -94,7 +94,7 @@ app = start();
 check('and the newer one starts next time', await until(async () => (await get('/api/about'))?.version === '0.3.0'));
 await sleep(6000);
 shoot('5-newer-started');
-check('its window opened', existsSync(join(home, 'desktop/versions/0.3.0', name)) && !existsSync(join(home, 'desktop/versions/0.3.0/starting')));
+check('its window opened', existsSync(newer) && !existsSync(join(home, 'desktop/versions/0.3.0/starting')));
 if (bad) { console.log(app.said.slice(-2000)); for (const f of [join(home, 'server.log')]) if (existsSync(f)) console.log(readFileSync(f, 'utf8').slice(-2000)); console.log(existsSync(home) && readdirSync(home, { recursive: true }).slice(0, 60).join('\n')); }
 await stop();
 console.log(bad ? `${bad} wrong` : 'all right');
