@@ -72,6 +72,7 @@ The port is published to this computer only, and `compose.yaml` tells tickr to t
 - [Architecture](docs/architecture.md): how it's built.
 - [Contributing](CONTRIBUTING.md): how to report, propose and send changes.
 - [Releasing](docs/releasing.md): how the downloads are built and published.
+- [Desktop app](rust/README.md): tickr in Rust, with a window of its own. In preparation.
 
 ## Licence
 

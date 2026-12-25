@@ -44,8 +44,8 @@ the same answers. Nothing here touches the running tickr, its data, or the `tick
 ## What isn't the same, or isn't known
 
 - Linux, on Wayland and X11, Windows and the Mac. Not signed for either, so both warn on the first start. No phone layout.
-- It has run against made-up markets, and by hand against the real Binance, Hyperliquid and OKX. No real Alpaca key has
-  been tried.
+- It has run against made-up markets, and by hand against the real Binance, Hyperliquid and OKX. A real Alpaca key loads
+  charts and prices. Whether two tickrs at once both get its live prices isn't known.
 - A position's account size and risk are asked for in one window, where today's asks one after the other.
 - The words `compare/words.sh` still lists are wording that names the browser, dates written as `2026-12-22`, how many rows of
   a list fit, and figures that move with the clock.
@@ -72,7 +72,8 @@ the same answers. Nothing here touches the running tickr, its data, or the `tick
   GitHub's Windows Server 2025 and an Intel Mac, with `compare/real.yml`. On Apple's own processors, an earlier build passed
   all of it but the alert, which the check itself read wrong.
 - `./mac.sh` builds `tickr.app` on a Mac, for both kinds of processor in one.
-
+- `./linux.sh` builds for Linux systems with glibc 2.31 or later. Plain `cargo build` makes one for the system it runs on:
+  here that needs glibc 2.43, which Debian 12 refused.
 - `./windows.sh build` makes `tickr.exe` on Linux with llvm-mingw. It is one file and needs only what Windows has.
 - What differs between systems is in `base/src/system.rs`, `server/src/line_in.rs` (the way in for AI clients) and `zones.bin`.
 - `POST /api/stop` ends the server, as Windows has no signal for a program without a terminal. Linux uses it for updates too.

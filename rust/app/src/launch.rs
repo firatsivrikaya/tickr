@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::time::{Duration, Instant};
 use tickr_base::system;
+use tickr_client::server::Server;
 use tickr_net::client::Request;
 
 const PATIENCE: Duration = Duration::from_secs(5);
@@ -75,7 +76,9 @@ pub fn start_server() -> std::io::Result<()> {
     if is_answering() {
         retire_older();
         if is_answering() {
-            return Ok(());
+            let is_tickr = Server::at(&format!("http://127.0.0.1:{}", port())).is_up();
+            let other = || std::io::Error::other(format!("another program uses port {}", port()));
+            return if is_tickr { Ok(()) } else { Err(other()) };
         }
     }
     let home = home();

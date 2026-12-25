@@ -1,6 +1,6 @@
 # Releasing
 
-How the downloads are built and published. `npm run release patch` (or `minor`, `major`) releases
+How the web version's downloads are built and published. The desktop app has [its own steps](../rust/README.md#make-a-release). `npm run release patch` (or `minor`, `major`) releases
 the next version:
 
 1. bumps the version in `package.json` (0.1.0 → 0.1.1), commits it as "Release 0.1.1" and tags that commit `v0.1.1`;

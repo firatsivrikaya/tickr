@@ -29,4 +29,6 @@ npm run build
 npm run size
 ```
 
+For a change in `rust/`, run the checks in [its README](rust/README.md) as well.
+
 A bundled script must keep its author's name, a link to the original and any licence notice.
