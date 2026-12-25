@@ -1,3 +1,4 @@
+# Runs once by hand of whoever pushes; GitHub Actions are off otherwise.
 name: Desktop apps on real systems
 on:
   push:
