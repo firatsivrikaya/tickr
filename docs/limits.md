@@ -42,7 +42,7 @@ daily bars. Set an indicator's **Timeframe** to 1 day to see daily averages on a
 | US stock options | Alpaca's indicative feed, not the consolidated quote (OPRA). Alpaca [describes it](https://docs.alpaca.markets/us/docs/historical-option-data) as "a free derivative of the original OPRA feed: the quotes are not actual OPRA quotes, they're just indicative derivatives", with trades "delayed by 15 minutes" | OPRA needs a paid Alpaca plan and a signed agreement. Don't price an order from it. Implied volatility and greeks are Alpaca's own (Black-Scholes); it leaves out contracts with no bid and many deep in the money, shown as a dash. On 2026-12-15 every expiration of AAPL, RDDT and KO had them at the money. It has none on the day options expire (SPY that day), so tickr works those out from the middle of the quote with Black-Scholes, without interest or dividends, and shows them in italics. Open interest is dated: that Tuesday it was Friday's count. |
 | US Treasury yield curve | One curve per business day, from 1990-01-02 | Treasury's estimates from closing bid prices, not live yields. Maturities it wasn't publishing on a day are left out of that day's curve |
 | Crypto | No practical limit | Binance allows 1,024 streams per connection, and tickr opens more connections as needed. Binance sends a forming bar only every 2 seconds (spot), so a chart's bar also follows each trade in between, shown within 100 ms, and the first trade after a bar settles starts the next; volume updates with Binance's own bar. |
-| Indices, commodities, forex | 1,000 subscriptions | Hyperliquid's limit per IP; the server holds one upstream connection for every tab and for alerts. |
+| Indices, commodities, forex | 1,000 subscriptions | Hyperliquid's limit per IP; the server holds one upstream connection for every chart and for alerts. |
 
 ## Request budgets
 
@@ -84,10 +84,8 @@ than fail. They're the reason some things load in the background:
   that is spent. A year of US bars costs about 26 Alpaca calls on 15m to 1h, which come two weeks at a time, and a call for each
   5,000 bars on 1m and 5m. A strategy whose source is another indicator's line runs on the chart's bars only.
 - **Replay trading:** one practice account of 100,000 for each replay, gone when it ends.
-- **Alerts:** no limit on how many. The log keeps the last 100 firings, and a notification shows each firing still in it. After downtime, indicator and watchlist alerts check the bars they missed and fire once, for the newest hit: watchlist alerts look back up to 200 bars, indicator alerts over the 1,000 they load. Price alerts compare the last price saved with the first one after. Notifications with the browser closed need
-  the server running and a secure (HTTPS) address; on an iPhone, tickr must also be added to the Home Screen, as iOS
-  only allows web push for installed apps.
-- **Renko and range bars:** a fixed box that would build more than 50,000 bars is passed over for the automatic one, since every box a price moves through is a bar and that many wouldn't fit in memory on a phone.
+- **Alerts:** no limit on how many. The log keeps the last 100 firings, and a notification shows each firing still in it. After downtime, indicator and watchlist alerts check the bars they missed and fire once, for the newest hit: watchlist alerts look back up to 200 bars, indicator alerts over the 1,000 they load. Price alerts compare the last price saved with the first one after.
+- **Renko and range bars:** a fixed box that would build more than 50,000 bars is passed over for the automatic one, since every box a price moves through is a bar and that many would take too much memory.
 - **Screen:** up to 16 charts in a layout, and 50 tiles on the heatmap, which is as many as stay readable.
 - **Formulas:** up to 6 symbols, each a live feed to keep open.
 - **AI clients (MCP):** 60 tool calls a minute across all clients, 500 bars and 10 indicators a call. Their bars come from the server's caches, and a miss is background work for Alpaca, so charts go first.
@@ -95,7 +93,6 @@ than fail. They're the reason some things load in the background:
 - **Settings sync:** a setting changed on two devices at once merges field by field, indicators by their id, so
   both changes are kept. Only when both changed the very same field (one line's colour to two different colours) does
   the device saving last win. Drawings with images over 256 KB per symbol aren't merged; the last save wins there. A
-  change from another device shows in an open tab once you reload it (tickr offers to); until then the tab keeps
-  working on its older copy, and what you change there still merges in.
+  change from another computer shows in an open window by itself.
 - **Screens and devices:** no cap on bars or indicators; the performance budgets in `AGENTS.md` are set for 20,000
   loaded bars and 10 indicators on a mid-range laptop, and well past that it depends on the device.

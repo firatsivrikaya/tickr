@@ -1,6 +1,6 @@
 # Security
 
-tickr runs on your own computer and has no login, so its safety rests on who can reach it. [Self-hosting](docs/self-hosting.md) explains how to keep it private.
+tickr runs on your own computer and has no login, so its safety rests on who can reach it. Its server listens only on this computer, unless you set `HOST`.
 
 ## Reporting a problem
 

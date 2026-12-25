@@ -1,8 +1,7 @@
 #!/bin/sh
 set -e
-echo "pre-push: lint, typecheck, tests, build and startup size"
-npm run --silent lint
-npm run --silent typecheck
-npx vitest run --silent
-npx vite build --logLevel warn
-npm run --silent size
+echo "pre-push: format, clippy and tests"
+cargo="mise exec -- cargo"
+$cargo fmt --check
+$cargo clippy --quiet --all-targets -- -D warnings
+$cargo test --quiet
