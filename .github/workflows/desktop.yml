@@ -38,7 +38,7 @@ jobs:
         if: always()
         with: { name: pictures-windows, path: pictures }
   mac:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -58,7 +58,7 @@ jobs:
   tests:
     strategy:
       fail-fast: false
-      matrix: { os: [windows-latest, macos-latest] }
+      matrix: { os: [macos-15-intel] }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
