@@ -40,8 +40,10 @@ pub fn is_newer(a: &str, b: &str) -> bool {
     read_version(a).zip(read_version(b)).is_some_and(|(a, b)| a > b)
 }
 
+/// Beside the program, or where a Mac's app has what isn't a program.
 fn release_in(folder: &Path) -> Option<Json> {
-    Json::parse(&std::fs::read_to_string(folder.join(RELEASE)).ok()?).ok()
+    let text = std::fs::read_to_string(folder.join(RELEASE));
+    Json::parse(&text.or_else(|_| std::fs::read_to_string(folder.join("../Resources").join(RELEASE))).ok()?).ok()
 }
 
 fn own_folder() -> Option<PathBuf> {

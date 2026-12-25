@@ -10,7 +10,7 @@ export CC_x86_64_pc_windows_gnullvm=x86_64-w64-mingw32-clang CXX_x86_64_pc_windo
 export AR_x86_64_pc_windows_gnullvm=llvm-ar
 # What Explorer shows of the program.
 mkdir -p target/windows
-magick app/assets/icon.png -define icon:auto-resize=256,64,48,32,16 target/windows/tickr.ico
+cp app/assets/tickr.ico target/windows/
 version=$(sed -nE '/^\[workspace.package\]/,/^$/s/^version = "(.*)"/\1/p' Cargo.toml)
 cat >target/windows/tickr.rc <<RC
 1 ICON "tickr.ico"
@@ -27,4 +27,4 @@ RC
 (cd target/windows && x86_64-w64-mingw32-windres tickr.rc tickr.o)
 # The unwinder goes into the program, which then needs nothing beside it.
 export CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_RUSTFLAGS="-C target-feature=+crt-static -C link-arg=$PWD/target/windows/tickr.o"
-exec mise exec -- cargo "${@:-build}" --release --target $triple -p tickr-app
+exec ${CARGO:-mise exec -- cargo} "${@:-build}" --release --target $triple -p tickr-app

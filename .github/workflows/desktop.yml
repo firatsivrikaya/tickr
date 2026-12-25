@@ -1,0 +1,68 @@
+name: Desktop apps on real systems
+on:
+  push:
+    branches: [rust]
+permissions:
+  contents: read
+jobs:
+  windows-program:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.100.1 --profile minimal && rustup default 1.100.1 && rustup target add x86_64-pc-windows-gnullvm
+      - name: Build tickr.exe
+        working-directory: rust
+        run: |
+          curl -sLO https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/llvm-mingw-20261215-ucrt-ubuntu-22.04-x86_64.tar.xz
+          echo "7f4e94c4c3a22644d55d161c15c3c0cb4aae2373a83af87e460bb8c0af7058be  llvm-mingw-20261215-ucrt-ubuntu-22.04-x86_64.tar.xz" | sha256sum -c
+          mkdir "$RUNNER_TEMP/mingw" && tar xf llvm-mingw-*.tar.xz -C "$RUNNER_TEMP/mingw" --strip-components=1
+          MINGW=$RUNNER_TEMP/mingw CARGO=cargo ./windows.sh build
+      - uses: actions/upload-artifact@v4
+        with: { name: tickr-windows, path: rust/target/x86_64-pc-windows-gnullvm/release/tickr.exe }
+  windows:
+    needs: windows-program
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 26 }
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v4
+        with: { name: tickr-windows, path: program }
+      - run: npx rolldown rust/compare/mock/upstream.mjs --platform node --format esm --no-codeSplitting -o mock.mjs
+      - run: node rust/compare/real.mjs mock.mjs program/tickr.exe pictures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: pictures-windows, path: pictures }
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 26 }
+      - run: rustup toolchain install 1.100.1 --profile minimal && rustup default 1.100.1 && rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - run: npm ci --ignore-scripts
+      - run: ./mac.sh && ditto -c -k --keepParent target/mac/tickr.app target/mac/tickr-mac.zip
+        working-directory: rust
+      - uses: actions/upload-artifact@v4
+        with: { name: tickr-mac, path: rust/target/mac/tickr-mac.zip }
+      - run: npx rolldown rust/compare/mock/upstream.mjs --platform node --format esm --no-codeSplitting -o mock.mjs
+      - run: node rust/compare/real.mjs mock.mjs rust/target/mac/tickr.app/Contents/MacOS/tickr pictures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: pictures-mac, path: pictures }
+  tests:
+    strategy:
+      fail-fast: false
+      matrix: { os: [windows-latest, macos-latest] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.100.1 --profile minimal && rustup default 1.100.1
+      - run: cargo test --no-fail-fast
+        working-directory: rust
+        env: { TZ: Europe/Istanbul }
