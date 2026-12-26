@@ -518,6 +518,7 @@
             <dt><kbd>↑</kbd> <kbd>↓</kbd>, <kbd>Home</kbd> <kbd>End</kbd></dt><dd>Zoom, jump to first or last bar</dd>
             <dt><kbd>Alt</kbd> <kbd>R</kbd></dt><dd>Reset chart view</dd>
             <dt><kbd>Alt</kbd> <kbd>G</kbd></dt><dd>Go to a date</dd>
+            <dt><kbd>Alt</kbd> <kbd>Enter</kbd></dt><dd>Maximize a chart, or show all charts again</dd>
             <dt>Right-click, long-press</dt><dd>Chart menu</dd>
           </dl>
         </section>
@@ -593,6 +594,9 @@
     <template id="pane-template">
       <div class="pane">
         <div class="chart"></div>
+        <button class="icon-btn pane-max" title="Maximize chart (Alt+Enter)" aria-label="Maximize chart">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 3.5h3v3M6.5 12.5h-3v-3M12.5 3.5l-3.5 3.5M3.5 12.5l3.5-3.5" /></svg>
+        </button>
         <button class="icon-btn pane-close" title="Close chart" aria-label="Close chart">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>
         </button>

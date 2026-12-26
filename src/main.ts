@@ -129,6 +129,7 @@ const persist = () => {
 function captureLayout(target: SavedLayout) {
   target.updated = Date.now();
   target.layout = settings.layout;
+  target.splits = settings.splits && [...settings.splits];
   target.activePane = settings.activePane;
   target.syncSymbol = settings.syncSymbol;
   target.syncCrosshair = settings.syncCrosshair;
@@ -306,6 +307,7 @@ const host: PaneHost = {
   connectStocks: () => openKeys(),
   searchSymbol: (query) => search.open(selectSymbol, query),
   closePane: (pane) => grid.close(pane),
+  maximizePane: (pane) => grid.toggleMaximized(pane),
   onStrategy: (pane, open) => {
     const strategy = pane.strategyReport();
     if (!strategy) {
@@ -411,6 +413,7 @@ function scheduleWarmUp() {
 function applyWorkingSet(source: SavedLayout, layoutId: string | null) {
   settings.currentLayout = layoutId;
   settings.layout = source.layout;
+  settings.splits = source.splits && [...source.splits];
   settings.activePane = source.activePane;
   settings.syncSymbol = source.syncSymbol;
   settings.syncCrosshair = source.syncCrosshair;
@@ -446,7 +449,7 @@ async function saveLayoutAs() {
   if (!name) {
     return;
   }
-  const layout: SavedLayout = { id: newId(), name, updated: 0, layout: '1', activePane: 0, syncSymbol: false, syncCrosshair: true, syncInterval: false, syncTime: false, panes: [] };
+  const layout: SavedLayout = { id: newId(), name, updated: 0, layout: '1', splits: null, activePane: 0, syncSymbol: false, syncCrosshair: true, syncInterval: false, syncTime: false, panes: [] };
   captureLayout(layout);
   savedLayouts = [...savedLayouts, layout];
   settings.currentLayout = layout.id;
@@ -2417,6 +2420,9 @@ function paletteCommands(query: string): Command[] {
   add('Chart', pane.replaying ? 'Stop bar replay' : 'Bar replay', () => pane.toggleReplay());
   add('Chart', 'Chart settings…', openChartSettings, undefined, 'candle colors background grid crosshair font time zone countdown');
   add('Chart', 'Reset chart view', () => pane.chart.resetView(), 'Alt+R');
+  if (grid.panes.length > 1 && !phone.matches) {
+    add('Layout', grid.maximized ? 'Show all charts' : 'Maximize chart', () => grid.toggleMaximized(pane), 'Alt+Enter');
+  }
   add('Chart', 'Go to date…', () => void goToDate(), 'Alt+G');
   add('Chart', settings.drawingsHidden ? 'Show all drawings' : 'Hide all drawings', () => setDrawingsVisible(settings.drawingsHidden));
   add('Chart', 'Remove all drawings', () => clearDrawings(pane));
@@ -2465,6 +2471,11 @@ window.addEventListener('keydown', (e) => {
   if (e.altKey && e.code === 'KeyR') {
     e.preventDefault();
     pane.chart.resetView();
+    return;
+  }
+  if (e.altKey && e.key === 'Enter' && grid.panes.length > 1 && !phone.matches) {
+    e.preventDefault();
+    grid.toggleMaximized(pane);
     return;
   }
   if (e.altKey && e.code === 'KeyG') {

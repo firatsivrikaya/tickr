@@ -93,6 +93,7 @@ export interface PaneHost {
   connectStocks(): void;
   searchSymbol(query: string): void;
   closePane(pane: Pane): void;
+  maximizePane(pane: Pane): void;
   onStrategy(pane: Pane, open: boolean): void;
   toast(title: string, body: string): void;
 }
@@ -209,6 +210,7 @@ export class Pane {
       this.renderStrategy(true);
     });
     this.root.addEventListener('pointerdown', () => host.activate(this), true);
+    this.root.querySelector('.pane-max')!.addEventListener('click', () => host.maximizePane(this));
     this.root.querySelector('.pane-close')!.addEventListener('click', () => host.closePane(this));
     this.chart = new Chart(this.root.querySelector<HTMLElement>('.chart')!, {
       onNeedHistory: () => void this.loadHistory(),

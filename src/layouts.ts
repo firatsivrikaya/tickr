@@ -7,69 +7,47 @@ export interface Rect {
 
 interface LayoutDef {
   label: string;
-  template: string;
   cells: Rect[];
 }
 
-const AREAS = 'abcdefghijklmnop';
 const r = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h });
 const third = 1 / 3;
 
 const FIXED = {
-  '1': { label: 'Single chart', template: "'a' / 1fr", cells: [r(0, 0, 1, 1)] },
-  '2v': { label: 'Two side by side', template: "'a b' / 1fr 1fr", cells: [r(0, 0, 0.5, 1), r(0.5, 0, 0.5, 1)] },
-  '2h': { label: 'Two stacked', template: "'a' 'b' / 1fr", cells: [r(0, 0, 1, 0.5), r(0, 0.5, 1, 0.5)] },
+  '1': { label: 'Single chart', cells: [r(0, 0, 1, 1)] },
+  '2v': { label: 'Two side by side', cells: [r(0, 0, 0.5, 1), r(0.5, 0, 0.5, 1)] },
+  '2h': { label: 'Two stacked', cells: [r(0, 0, 1, 0.5), r(0, 0.5, 1, 0.5)] },
   '3': {
     label: 'Three, large left',
-    template: "'a b' 'a c' / 3fr 2fr",
     cells: [r(0, 0, 0.6, 1), r(0.6, 0, 0.4, 0.5), r(0.6, 0.5, 0.4, 0.5)],
   },
   '3r': {
     label: 'Three, large right',
-    template: "'a b' 'c b' / 2fr 3fr",
     cells: [r(0, 0, 0.4, 0.5), r(0.4, 0, 0.6, 1), r(0, 0.5, 0.4, 0.5)],
   },
   '3t': {
     label: 'Three, large top',
-    template: "'a a' 3fr 'b c' 2fr / 1fr 1fr",
     cells: [r(0, 0, 1, 0.6), r(0, 0.6, 0.5, 0.4), r(0.5, 0.6, 0.5, 0.4)],
   },
   '3b': {
     label: 'Three, large bottom',
-    template: "'a b' 2fr 'c c' 3fr / 1fr 1fr",
     cells: [r(0, 0, 0.5, 0.4), r(0.5, 0, 0.5, 0.4), r(0, 0.4, 1, 0.6)],
   },
   '3v': {
     label: 'Three columns',
-    template: "'a b c' / 1fr 1fr 1fr",
     cells: [r(0, 0, third, 1), r(third, 0, third, 1), r(2 * third, 0, third, 1)],
   },
   '3h': {
     label: 'Three rows',
-    template: "'a' 'b' 'c' / 1fr",
     cells: [r(0, 0, 1, third), r(0, third, 1, third), r(0, 2 * third, 1, third)],
   },
 } satisfies Record<string, LayoutDef>;
 
-const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
-
 function grid(count: number): LayoutDef {
   const rows = count <= 8 ? 2 : count <= 12 ? 3 : 4;
   const perRow = Array.from({ length: rows }, (_, i) => Math.floor(count / rows) + (i < count % rows ? 1 : 0));
-  const columns = perRow.reduce((a, b) => (a * b) / gcd(a, b));
-  let next = 0;
-  const areas: string[] = [];
-  const cells: Rect[] = [];
-  perRow.forEach((n, row) => {
-    const span = columns / n;
-    const names = Array.from({ length: n }, (_, i) => {
-      cells.push(r(i / n, row / rows, 1 / n, 1 / rows));
-      return Array(span).fill(AREAS[next++]).join(' ');
-    });
-    areas.push(`'${names.join(' ')}'`);
-  });
-  // The grid-template shorthand rejects repeat() once areas are named, so columns are spelled out.
-  return { label: `${count} charts`, template: `${areas.join(' ')} / ${Array(columns).fill('1fr').join(' ')}`, cells };
+  const cells = perRow.flatMap((n, row) => Array.from({ length: n }, (_, i) => r(i / n, row / rows, 1 / n, 1 / rows)));
+  return { label: `${count} charts`, cells };
 }
 
 const GRIDS = Object.fromEntries(Array.from({ length: 13 }, (_, i) => [String(i + 4), grid(i + 4)])) as Record<
@@ -81,8 +59,74 @@ export const LAYOUTS: Record<keyof typeof FIXED | keyof typeof GRIDS, LayoutDef>
 export type Layout = keyof typeof LAYOUTS;
 export const isLayout = (value: unknown): value is Layout => typeof value === 'string' && Object.hasOwn(LAYOUTS, value);
 export const paneCount = (layout: Layout) => LAYOUTS[layout].cells.length;
-export const areaName = (index: number) => AREAS[index];
-export const MAX_PANES = AREAS.length;
+export const MAX_PANES = 16;
+
+// A straight line between charts. Moving it resizes every chart that touches it.
+export interface Divider {
+  axis: 'x' | 'y';
+  at: number;
+  before: number[];
+  after: number[];
+}
+
+const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+const SIDES = { x: ['x', 'w', 'y', 'h'], y: ['y', 'h', 'x', 'w'] } as const;
+
+export function dividers(layout: Layout): Divider[] {
+  const { cells } = LAYOUTS[layout];
+  const found: Divider[] = [];
+  for (const axis of ['x', 'y'] as const) {
+    const [start, size, across, length] = SIDES[axis];
+    const places = cells.map((c) => c[start]).filter((v, i, all) => v > 0 && all.findIndex((o) => near(o, v)) === i);
+    for (const at of places.sort((a, b) => a - b)) {
+      const touching = cells
+        .map((c, i) => ({ c, i, after: near(c[start], at) }))
+        .filter(({ c, after }) => after || near(c[start] + c[size], at))
+        .sort((a, b) => a.c[across] - b.c[across]);
+      let end = -1;
+      for (const { c, i, after } of touching) {
+        if (c[across] > end + 1e-6) {
+          found.push({ axis, at, before: [], after: [] });
+        }
+        found[found.length - 1][after ? 'after' : 'before'].push(i);
+        end = Math.max(end, c[across] + c[length]);
+      }
+    }
+  }
+  return found;
+}
+
+export function placeCells(layout: Layout, splits: readonly number[] | null, lines = dividers(layout)): Rect[] {
+  const cells = LAYOUTS[layout].cells.map(() => ({ x: 0, y: 0, x2: 1, y2: 1 }));
+  lines.forEach((line, i) => {
+    const at = splits?.[i] ?? line.at;
+    line.after.forEach((k) => (cells[k][line.axis] = at));
+    line.before.forEach((k) => (cells[k][line.axis === 'x' ? 'x2' : 'y2'] = at));
+  });
+  return cells.map((c) => r(c.x, c.y, c.x2 - c.x, c.y2 - c.y));
+}
+
+export function parseSplits(raw: unknown, layout: Layout): number[] | null {
+  const lines = dividers(layout);
+  if (!Array.isArray(raw) || raw.length !== lines.length || !raw.every(Number.isFinite)) {
+    return null;
+  }
+  return placeCells(layout, raw, lines).every((c) => c.w > 0.01 && c.h > 0.01) ? raw : null;
+}
+
+export function moveDivider(layout: Layout, splits: readonly number[] | null, index: number, to: number, least: number): number[] {
+  const lines = dividers(layout);
+  const cells = placeCells(layout, splits, lines);
+  const { axis, before, after } = lines[index];
+  const [start, size] = SIDES[axis];
+  const low = Math.max(...before.map((k) => cells[k][start])) + least;
+  const high = Math.min(...after.map((k) => cells[k][start] + cells[k][size])) - least;
+  const next = lines.map((line, i) => splits?.[i] ?? line.at);
+  if (low <= high) {
+    next[index] = Math.min(high, Math.max(low, to));
+  }
+  return next;
+}
 
 export function layoutIcon(layout: Layout) {
   const rects = LAYOUTS[layout].cells

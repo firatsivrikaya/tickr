@@ -6,7 +6,7 @@ import { defaultLook, parseLook, type ChartLook } from './chart/look';
 import { newId, type Drawing, type DrawingKind, type DrawingStyle, type Tool } from './chart/drawings';
 import { parseSymbol, qualify } from './data/symbols';
 import { isInterval, type Interval } from './data/intervals';
-import { isLayout, paneCount, type Layout } from './layouts';
+import { isLayout, paneCount, parseSplits, type Layout } from './layouts';
 import type { Alert, AlertEvent } from './alerts';
 import type { OptionsOverlay } from './chart/optionsLayer';
 import type { IndicatorInstance } from './indicators/registry';
@@ -54,6 +54,7 @@ export type { Layout };
 export interface Settings {
   panes: PaneSettings[];
   layout: Layout;
+  splits: number[] | null;
   activePane: number;
   syncSymbol: boolean;
   syncCrosshair: boolean;
@@ -85,7 +86,7 @@ export interface Settings {
   timeZone: ZonePreference;
 }
 
-const CHART_FIELDS = ['panes', 'layout', 'activePane', 'currentLayout', 'syncSymbol', 'syncCrosshair', 'syncInterval', 'syncTime', 'sidebar', 'sidebarWidth', 'activeWatchlist', 'drawingsHidden'] as const;
+const CHART_FIELDS = ['panes', 'layout', 'splits', 'activePane', 'currentLayout', 'syncSymbol', 'syncCrosshair', 'syncInterval', 'syncTime', 'sidebar', 'sidebarWidth', 'activeWatchlist', 'drawingsHidden'] as const;
 const CHART = new Set<string>(CHART_FIELDS);
 export type ChartState = Pick<Settings, (typeof CHART_FIELDS)[number]>;
 export type Preferences = Omit<Settings, keyof ChartState>;
@@ -95,6 +96,7 @@ export interface SavedLayout {
   name: string;
   updated: number;
   layout: Layout;
+  splits: number[] | null;
   activePane: number;
   syncSymbol: boolean;
   syncCrosshair: boolean;
@@ -178,6 +180,7 @@ function defaults(): Settings {
   return {
     panes: [paneSettings()],
     layout: '1',
+    splits: null,
     activePane: 0,
     syncSymbol: false,
     syncCrosshair: true,
@@ -238,6 +241,7 @@ export function loadSettings(): Settings {
   const legacyPane = { symbol, interval, chartType, indicators, scaleMode, comparisons };
   const panes = Array.isArray(stored.panes) ? stored.panes.filter((p) => p && typeof p === 'object') : [];
   Object.assign(s, fitPanes(s.layout, panes.length ? panes : [legacyPane], s.activePane));
+  s.splits = parseSplits(stored.splits, s.layout);
   const lists = Array.isArray(s.watchlists) ? s.watchlists : [];
   s.watchlists = lists.filter((w) => typeof w?.id === 'string' && Array.isArray(w.symbols)).map((w) => ({ ...w, symbols: w.symbols.map(qualify) }));
   if (s.watchlists.length === 0) {
@@ -302,6 +306,7 @@ export function loadLayouts(): SavedLayout[] {
   return stored
     .filter((l) => typeof l?.id === 'string' && typeof l.name === 'string' && Array.isArray(l.panes) && l.panes.length)
     .map((l) => ({
+      splits: parseSplits(l.splits, isLayout(l.layout) ? l.layout : '1'),
       id: l.id!,
       name: l.name!,
       updated: l.updated ?? 0,

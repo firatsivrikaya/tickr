@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LAYOUTS, paneCount, planClose, planDrop, zoneAt, type Layout } from './layouts';
+import { dividers, LAYOUTS, moveDivider, paneCount, parseSplits, placeCells, planClose, planDrop, zoneAt, type Layout } from './layouts';
 
 describe('layouts', () => {
   it('have cells that tile the unit square', () => {
@@ -10,10 +10,53 @@ describe('layouts', () => {
   });
 
   it('build balanced grids for four charts and up', () => {
-    expect(LAYOUTS['4'].template).toBe("'a b' 'c d' / 1fr 1fr");
-    expect(LAYOUTS['5'].template).toBe("'a a b b c c' 'd d d e e e' / 1fr 1fr 1fr 1fr 1fr 1fr");
+    expect(LAYOUTS['5'].cells.map((c) => c.y)).toEqual([0, 0, 0, 0.5, 0.5]);
     expect(paneCount('9')).toBe(9);
     expect(LAYOUTS['16'].cells.at(-1)).toEqual({ x: 0.75, y: 0.75, w: 0.25, h: 0.25 });
+  });
+});
+
+describe('dividers', () => {
+  const names = Object.keys(LAYOUTS) as Layout[];
+
+  it('rebuild every layout from its own lines', () => {
+    for (const name of names) {
+      placeCells(name, null).forEach((c, i) => {
+        const plain = LAYOUTS[name].cells[i];
+        for (const k of ['x', 'y', 'w', 'h'] as const) {
+          expect(c[k], `${name} ${i} ${k}`).toBeCloseTo(plain[k], 9);
+        }
+      });
+    }
+  });
+
+  it('join lines that run through the whole grid and split those that do not', () => {
+    expect(dividers('1')).toEqual([]);
+    expect(dividers('4')).toHaveLength(2);
+    expect(dividers('3')).toHaveLength(2);
+    expect(dividers('5').map((d) => d.axis)).toEqual(['x', 'x', 'x', 'y']);
+  });
+
+  it('keep the charts tiled and no smaller than asked while a line moves', () => {
+    for (const name of names) {
+      dividers(name).forEach((_, i) => {
+        for (const to of [-1, 0.3, 2]) {
+          const splits = moveDivider(name, null, i, to, 0.05);
+          const cells = placeCells(name, splits);
+          expect(cells.reduce((sum, c) => sum + c.w * c.h, 0), name).toBeCloseTo(1, 9);
+          expect(Math.min(...cells.flatMap((c) => [c.w, c.h]))).toBeGreaterThan(0.049);
+          expect(parseSplits(splits, name)).toEqual(splits);
+        }
+      });
+    }
+  });
+
+  it('drop stored places that do not fit the layout', () => {
+    expect(parseSplits([0.4], '2v')).toEqual([0.4]);
+    expect(parseSplits([0.4, 0.2], '2v')).toBeNull();
+    expect(parseSplits([1.4], '2v')).toBeNull();
+    expect(parseSplits(['a'], '2v')).toBeNull();
+    expect(parseSplits(undefined, '2v')).toBeNull();
   });
 });
 

@@ -3406,7 +3406,7 @@ export class Chart {
     for (const l of this.refLines) {
       const y = this.main.y(l.price);
       if (visible(y)) {
-        tags.push({ text: this.mainLabel(l.price), y, bg: theme.levels, side: l.label });
+        tags.push({ text: this.mainLabel(l.price), y, bg: theme.border, side: l.label });
       }
     }
     const last = this.lastCandle();

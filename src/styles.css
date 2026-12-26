@@ -802,7 +802,8 @@ select option {
   min-height: 0;
 }
 
-.pane-close {
+.pane-close,
+.pane-max {
   position: absolute;
   top: 4px;
   right: 4px;
@@ -816,13 +817,22 @@ select option {
 }
 
 @media (hover: hover) {
-  .pane-close:hover {
+  .pane-close:hover,
+  .pane-max:hover {
     color: var(--text);
   }
 }
 
-.panes.multi .pane:hover .pane-close,
-.panes.multi .pane:focus-within .pane-close {
+.pane-max {
+  right: 32px;
+}
+
+.panes.maximized .pane-max {
+  color: var(--text);
+}
+
+.panes.multi .pane:hover :is(.pane-close, .pane-max),
+.panes.multi .pane:focus-within :is(.pane-close, .pane-max) {
   display: inline-flex;
 }
 
@@ -860,10 +870,59 @@ select option {
 .panes {
   position: absolute;
   inset: 0;
-  display: grid;
-  gap: 1px;
-  background: var(--border);
-  grid-template-areas: 'a';
+}
+
+.panes > .pane {
+  position: absolute;
+  inset: 0;
+  border: 0 solid var(--border);
+}
+
+.panes > .pane:not(.at-left) {
+  border-left-width: 1px;
+}
+
+.panes > .pane:not(.at-top) {
+  border-top-width: 1px;
+}
+
+.panes.maximized > .pane {
+  inset: 0 !important;
+  border: 0;
+}
+
+.panes.maximized > .pane:not(.active),
+.panes.maximized > .pane-split,
+.panes.maximized > .pane.active::after {
+  display: none;
+}
+
+.pane-split {
+  position: absolute;
+  z-index: 6;
+  touch-action: none;
+}
+
+.pane-split.x {
+  width: 7px;
+  margin-left: -3px;
+  cursor: col-resize;
+}
+
+.pane-split.y {
+  height: 7px;
+  margin-top: -3px;
+  cursor: row-resize;
+}
+
+.pane-split:active {
+  background: color-mix(in srgb, var(--accent) 40%, transparent);
+}
+
+@media (hover: hover) {
+  .pane-split:hover {
+    background: color-mix(in srgb, var(--accent) 25%, transparent);
+  }
 }
 
 .pane {
@@ -5645,11 +5704,12 @@ body.resizing-sidebar {
   .side-tabs {
     margin-right: 52px;
   }
-  .panes[data-layout] {
-    grid-template: 'a' / 1fr !important;
-  }
   .panes > .pane {
-    grid-area: a !important;
+    inset: 0 !important;
+    border: 0;
+  }
+  .panes > .pane-split {
+    display: none;
   }
   .panes:has(> .active) > .pane:not(.active),
   .pane.active::after {
