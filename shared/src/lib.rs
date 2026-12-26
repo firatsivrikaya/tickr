@@ -1,6 +1,7 @@
 //! What the app and its server both work with: alerts, paper trading, the portfolio and its trades, and settings.
 
 pub mod alerts;
+pub mod journal;
 pub mod paper;
 pub mod portfolio;
 pub mod portfolio_alert;

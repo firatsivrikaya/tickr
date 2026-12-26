@@ -8,13 +8,14 @@ globalThis.addEventListener = () => {};
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
 globalThis.innerWidth = 1400;
 const L = await import('../ts/src/layouts.ts');
+const Plans = await import('../ts/src/layoutPlans.ts');
 const { merge3 } = await import('../ts/src/jsonMerge.ts');
 const S = await import('../ts/src/settingsSync.ts');
 const G = await import('../ts/src/drawingGroups.ts');
 const A = await import('../ts/src/drawingAlerts.ts');
 const T = await import('../ts/src/store.ts');
 const { Outbox } = await import('../ts/src/outbox.ts');
-const { keepPortfolio } = await import('../ts/shared/trades.ts');
+const { keepKnown } = await import('../ts/shared/trades.ts');
 const rows = [], add = (...r) => rows.push(JSON.parse(JSON.stringify(r)));
 let seed = 7;
 const r = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
@@ -23,8 +24,8 @@ const pick = (a) => a[Math.floor(r() * a.length)];
 for (const [name, l] of Object.entries(L.LAYOUTS)) {
   add('layout', name, l.label ?? l.name, l.cells.map((c) => [c.x, c.y, c.w, c.h]));
   for (let i = 0; i < l.cells.length; i++) {
-    for (const z of ['center', 'left', 'right', 'top', 'bottom']) add('drop', name, i, z, L.planDrop(name, i, z));
-    add('close', name, i, L.planClose(name, i));
+    for (const z of ['center', 'left', 'right', 'top', 'bottom']) add('drop', name, i, z, Plans.planDrop(name, i, z));
+    add('close', name, i, Plans.planClose(name, i));
   }
 }
 for (let i = 0; i < 60; i++) { const x = r(), y = r(); add('zone', x, y, L.zoneAt(x, y)); }
@@ -85,7 +86,7 @@ const trade = (id, qty = 1, portfolio) => ({ id, symbol: 'NYSE:KO', side: 'buy',
 const some = () => ['a', 'b', 'c', 'd'].filter(() => r() < 0.7).map((id) => trade(id, 1 + Math.floor(r() * 2), pick([undefined, 'p', 'q'])));
 for (let i = 0; i < 150; i++) {
   held.clear();
-  const box = new Outbox('o', keepPortfolio), a = some(), b = some(), c = some(), theirs = some();
+  const box = new Outbox('o', keepKnown), a = some(), b = some(), c = some(), theirs = some();
   box.record(b, a);
   const first = { ...box.items }, sent = box.sending();
   box.record(c, b);

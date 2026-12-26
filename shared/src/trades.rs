@@ -3,6 +3,29 @@ use crate::read::{list, number, object, optional, text};
 use std::collections::HashSet;
 use tickr_base::json::Json;
 
+pub const MOST_NOTE: usize = 2000;
+pub const MOST_TAGS: usize = 10;
+pub const MOST_TAG: usize = 30;
+
+/// How long a text is as browsers count it.
+fn length(text: &str) -> usize {
+    text.encode_utf16().count()
+}
+
+/// As much of a text from its start as may be kept.
+pub fn cut(text: &str, most: usize) -> String {
+    let mut units = 0;
+    let fits = |c: &char| {
+        units += c.len_utf16();
+        units <= most
+    };
+    text.chars().take_while(fits).collect()
+}
+
+fn tag(v: &Json) -> Option<String> {
+    text(v).filter(|t| !t.is_empty() && length(t) <= MOST_TAG)
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Trade {
     pub id: String,
@@ -14,6 +37,9 @@ pub struct Trade {
     pub fee: Option<f64>,
     /// None for one kept before there were several portfolios, which is told apart from the main one's empty name.
     pub portfolio: Option<String>,
+    /// What the person wrote about it. None where it isn't known whether anything was, as for the portfolio.
+    pub note: Option<String>,
+    pub tags: Option<Vec<String>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -64,6 +90,8 @@ impl Trade {
             time: positive("time")? as i64,
             fee: optional(v, "fee", |v| number(v).filter(|n| *n >= 0.0))?,
             portfolio: text(v.get("portfolio")),
+            note: text(v.get("note")).filter(|n| length(n) <= MOST_NOTE),
+            tags: list(v.get("tags"), tag).filter(|all| all.len() <= MOST_TAGS),
         })
     }
 
@@ -77,13 +105,17 @@ impl Trade {
             ("time", Some(self.time.into())),
             ("fee", self.fee.map(Json::from)),
             ("portfolio", self.portfolio.clone().map(Json::from)),
+            ("note", self.note.clone().map(Json::from)),
+            ("tags", self.tags.clone().map(Json::from)),
         ])
     }
 
-    /// A device from before there were several portfolios sends trades without saying whose they are.
-    pub fn keeping_portfolio(self, held: Option<&Trade>) -> Trade {
-        let portfolio = self.portfolio.or_else(|| held.and_then(|h| h.portfolio.clone()));
-        Trade { portfolio, ..self }
+    /// A device with an older version sends trades without what it doesn't know.
+    pub fn keeping_known(self, held: Option<&Trade>) -> Trade {
+        let Some(held) = held else { return self };
+        let portfolio = self.portfolio.or_else(|| held.portfolio.clone());
+        let (note, tags) = (self.note.or_else(|| held.note.clone()), self.tags.or_else(|| held.tags.clone()));
+        Trade { portfolio, note, tags, ..self }
     }
 }
 
@@ -161,7 +193,7 @@ impl TradeCopy {
             let whole = r.portfolios.is_some();
             for t in r.trades {
                 let before = held.iter().find(|h| h.id == t.id).filter(|_| !whole);
-                put(&mut self.trades, t.keeping_portfolio(before), |t| &t.id);
+                put(&mut self.trades, t.keeping_known(before), |t| &t.id);
             }
             self.removed.extend(held.into_iter().map(|t| t.id));
             let kept: HashSet<&String> = self.trades.iter().map(|t| &t.id).collect();
@@ -176,7 +208,7 @@ impl TradeCopy {
             }
             if !self.removed.contains(&t.id) {
                 let held = self.trades.iter().find(|h| h.id == t.id);
-                let t = t.keeping_portfolio(held);
+                let t = t.keeping_known(held);
                 put(&mut self.trades, t, |t| &t.id);
             }
         }

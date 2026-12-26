@@ -140,6 +140,7 @@ pub struct App {
     /// The years that were hidden in a symbol's seasonals.
     pub hidden_years: HashMap<String, std::collections::HashSet<i64>>,
     pub portfolio: crate::portfolio::PortfolioPanel,
+    pub journal: crate::journal::Journal,
     pub menu: Option<Menu>,
     pub toasts: Vec<Toast>,
     pub wants: Vec<Want>,
@@ -227,6 +228,7 @@ impl App {
             options: Default::default(),
             yields: Default::default(),
             portfolio: crate::portfolio::PortfolioPanel::load(&store),
+            journal: crate::journal::Journal::load(&store),
             layouts: load_layouts(&store),
             templates: load_templates(&store),
             store,

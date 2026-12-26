@@ -18,11 +18,14 @@ pub struct Holding {
     pub cost: f64,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Lot {
     pub qty: f64,
     pub price: f64,
     pub time: Time,
+    /// The trade it was bought with, and what that cost in fees for each.
+    pub id: String,
+    pub fee: f64,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -32,10 +35,19 @@ pub struct Quote {
     pub time: Option<Time>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// What a sale brought.
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Sale {
+    /// How many of what was sold had been held.
+    pub qty: f64,
     pub cost: f64,
     pub gain: f64,
+    /// Its own, and its share of those paid to buy.
+    pub fees: f64,
+    /// How long what was sold had been held, on average.
+    pub days: f64,
+    /// The trades it was bought with.
+    pub buys: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -54,7 +66,7 @@ pub struct Ledger {
     pub short: Vec<String>,
 }
 
-fn local_day(t: Time, zone: &Zone) -> i64 {
+pub(crate) fn local_day(t: Time, zone: &Zone) -> i64 {
     (t + zone.offset(t)).div_euclid(DAY)
 }
 
@@ -96,24 +108,36 @@ impl Ledger {
             });
             let lots = &mut open[at].1;
             if t.side == Side::Buy {
-                lots.push_back(Lot { qty: t.qty, price: t.price, time: t.time });
+                lots.push_back(Lot {
+                    qty: t.qty,
+                    price: t.price,
+                    time: t.time,
+                    id: t.id.clone(),
+                    fee: t.fee.unwrap_or(0.0) / t.qty,
+                });
                 continue;
             }
-            let (mut left, mut sold, mut cost) = (t.qty, 0.0, 0.0);
+            let mut left = t.qty;
+            let mut sale = Sale { fees: t.fee.unwrap_or(0.0), ..Sale::default() };
             while left > DUST {
                 let Some(lot) = lots.front_mut() else {
                     break;
                 };
                 let part = left.min(lot.qty);
-                sold += part;
-                cost += part * lot.price;
+                sale.qty += part;
+                sale.cost += part * lot.price;
+                sale.fees += part * lot.fee;
+                sale.days += part * (local_day(t.time, zone) - local_day(lot.time, zone)) as f64;
+                sale.buys.push(lot.id.clone());
                 lot.qty -= part;
                 left -= part;
                 if lot.qty <= DUST {
                     lots.pop_front();
                 }
             }
-            out.sales.insert(t.id.clone(), Sale { cost, gain: sold * t.price - cost });
+            sale.gain = sale.qty * t.price - sale.cost;
+            sale.days = if sale.qty > 0.0 { sale.days / sale.qty } else { 0.0 };
+            out.sales.insert(t.id.clone(), sale);
             if left > DUST {
                 out.short.push(t.id.clone());
             }
@@ -128,8 +152,8 @@ impl Ledger {
         for account in accounts {
             for ((_, symbol), lots) in open.iter().filter(|((a, _), _)| *a == account) {
                 match out.lots.iter_mut().find(|(s, _)| s == symbol) {
-                    Some((_, held)) => held.extend(lots),
-                    None => out.lots.push((symbol.to_string(), lots.iter().copied().collect())),
+                    Some((_, held)) => held.extend(lots.iter().cloned()),
+                    None => out.lots.push((symbol.to_string(), lots.iter().cloned().collect())),
                 }
             }
         }
@@ -165,9 +189,9 @@ pub fn fees(trades: &[Trade]) -> f64 {
 
 /// How many were held just before a moment, leaving one trade out.
 pub fn held_before(trades: &[Trade], symbol: &str, time: Time, except: Option<&str>, zone: &Zone) -> f64 {
-    let (fee, portfolio) = (None, None);
     let (id, symbol) = (String::new(), symbol.to_string());
-    let sale = Trade { id, symbol, side: Side::Sell, qty: 0.0, price: 0.0, time, fee, portfolio };
+    let (fee, portfolio, note, tags) = (None, None, None, None);
+    let sale = Trade { id, symbol, side: Side::Sell, qty: 0.0, price: 0.0, time, fee, portfolio, note, tags };
     let before = |t: &&Trade| {
         t.symbol == sale.symbol && in_order(t, &sale, zone) != Ordering::Greater && Some(t.id.as_str()) != except
     };

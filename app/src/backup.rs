@@ -147,7 +147,7 @@ impl App {
             let held = self.books.trades.trades();
             let place = |t: Trade| {
                 let before = held.iter().find(|h| h.id == t.id).filter(|_| portfolios.is_none());
-                t.keeping_portfolio(before)
+                t.keeping_known(before)
             };
             let trades = trades.into_iter().map(place).collect();
             self.books.trades.restore(trades, portfolios);

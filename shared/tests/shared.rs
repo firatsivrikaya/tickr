@@ -8,7 +8,7 @@ use tickr_shared::portfolio::*;
 use tickr_shared::portfolio_alert::{PortfolioAlert, dollars, signed_dollars};
 use tickr_shared::settings::{SettingsChange, SettingsCopy};
 use tickr_shared::trades::{self, Trade, TradeChange, TradeCopy};
-use tickr_shared::{hash_script, paper};
+use tickr_shared::{hash_script, journal, paper};
 
 fn n(v: &Json) -> f64 {
     v.number().unwrap_or(f64::NAN)
@@ -168,7 +168,7 @@ fn summary(m: &Market, zone: &Zone) -> Json {
     let before = [10, 40, 80].map(|d| held_before(trades, "NYSE:KO", m.start + d * DAY, Some("t3"), zone).into());
     tickr_base::object! {
         "holdings" => list(ledger.holdings.iter().map(|h| list([h.symbol.as_str().into(), h.qty.into(), h.cost.into()]))),
-        "sales" => list(sales.iter().map(|(id, s)| list([id.as_str().into(), s.cost.into(), s.gain.into()]))),
+        "sales" => list(sales.iter().map(|(id, s)| list([id.as_str().into(), s.qty.into(), s.cost.into(), s.gain.into(), s.fees.into(), s.days.into(), s.buys.clone().into()]))),
         "short" => ledger.short.clone(),
         "fees" => fees(trades),
         "value" => vec![v.value, v.cost, v.gain, v.gain_percent, v.today],
@@ -195,6 +195,37 @@ fn told_history(q: &[Json], m: &Market, zone: &Zone) -> Json {
     list([(points.len() as f64).into(), list(some), vec![z.market, z.put_in, z.taken_out].into()])
 }
 
+fn told_journal(trades: &Json, period: Option<&str>, zone: &Zone) -> Json {
+    let trades: Vec<Trade> = trades.list().iter().map(|t| Trade::read(t).unwrap()).collect();
+    let ledger = Ledger::of(&trades, zone);
+    let exits = journal::exits(&trades, &ledger, period, zone);
+    let exit = |e: &journal::Exit| {
+        let buys = list(e.buys.iter().map(|b| b.id.as_str().into()));
+        list([e.trade.id.as_str().into(), e.net.into(), e.percent.into(), e.tags.clone().into(), buys])
+    };
+    let figures = |r: &journal::Results| {
+        let own =
+            [r.net, r.win_rate, r.average, r.average_win, r.average_loss, r.profit_factor, r.days_won, r.days_lost];
+        list(
+            [Json::from(r.count as f64)]
+                .into_iter()
+                .chain(own.map(|v| if v.is_finite() { v.into() } else { Json::Null })),
+        )
+    };
+    let grouped = |(by, ..): &(journal::By, &str, &str)| {
+        let mut all = journal::groups(&exits, *by, zone);
+        all.sort_by(|a, b| a.0.cmp(&b.0));
+        list(all.iter().map(|(name, own)| list([name.as_str().into(), figures(own)])))
+    };
+    list([
+        list(exits.iter().map(exit)),
+        figures(&journal::results(&exits)),
+        list(journal::GROUPINGS.iter().map(grouped)),
+        journal::lesson(&exits).into(),
+        list(journal::open_buys(&trades, &ledger).iter().map(|t| t.id.as_str().into())),
+    ])
+}
+
 fn answer(q: &[Json], m: &Market, zone: &Zone) -> Json {
     let text = |k: usize| q[k].text().unwrap();
     match text(0) {
@@ -213,6 +244,11 @@ fn answer(q: &[Json], m: &Market, zone: &Zone) -> Json {
         "account" => Account::read(&q[1], 1.0).map_or(Json::Null, |a| a.json()),
         "order" => Request::read(&q[1]).unwrap_err().into(),
         "history" => told_history(q, m, zone),
+        "journal" => told_journal(&q[1], q[2].text(), zone),
+        "tags" => {
+            let known: Vec<String> = q[2].list().iter().filter_map(|t| Some(t.text()?.to_string())).collect();
+            journal::read_tags(text(1), &known).into()
+        }
         "readable" => TradeChange::read(&q[1]).is_some().into(),
         "portfolio alert" => PortfolioAlert::read(&q[1]).map_or(Json::Null, |a| list([a.json(), a.describe().into()])),
         "dollars" => list([dollars(n(&q[1])).into(), signed_dollars(n(&q[1])).into()]),

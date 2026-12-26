@@ -1,6 +1,7 @@
 #!/bin/sh
 # Plays a script against the real window on a desktop nobody sees: `./desk.sh steps.txt`. Steps are `move x y`, `click`,
-# `right`, `drag x y x y`, `wheel N`, `type words`, `key Name`, `chord ctrl k`, `wait ms`, `shot name`, `idle seconds`. `LIVE=1` goes to the
+# `right`, `drag x y x y`, `wheel N`, `type words`, `key Name`, `chord ctrl k`, `wait ms`, `shot name`, `post /api/path file`,
+# `idle seconds`. `LIVE=1` goes to the
 # real markets instead of made-up ones, and `IME=pinyin` types through a real input method.
 set -eu
 cd "$(dirname "$0")/.."

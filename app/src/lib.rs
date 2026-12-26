@@ -18,6 +18,7 @@ pub mod drawing_form;
 pub mod groups;
 pub mod heatmap;
 pub mod info;
+pub mod journal;
 pub mod ladder;
 pub mod launch;
 pub mod layouts;

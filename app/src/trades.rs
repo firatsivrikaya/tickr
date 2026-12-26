@@ -42,7 +42,7 @@ impl Kept for Trade {
     }
 
     fn keeping(self, held: Option<&Trade>) -> Trade {
-        self.keeping_portfolio(held)
+        self.keeping_known(held)
     }
 }
 
@@ -311,7 +311,7 @@ impl TradeBook {
         }
         let Own { trades, portfolios, trades_out, portfolios_out, .. } = &mut *own;
         trades_out.offer(trades, &copy.trades, |t, held| match held {
-            Some(held) => Some(held.clone().keeping_portfolio(Some(t))).filter(|placed| placed != held),
+            Some(held) => Some(held.clone().keeping_known(Some(t))).filter(|placed| placed != held),
             None => Some(t.clone()).filter(|t| copy.trades.is_empty() || !is_opening(t)),
         });
         let theirs = copy.portfolios.as_deref().unwrap_or(&[]);

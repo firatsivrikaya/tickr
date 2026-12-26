@@ -42,6 +42,8 @@ fn splits_json(all: &HashMap<String, Vec<Split>>) -> Json {
     Json::Object(out)
 }
 
+const MARK_NOTE: usize = 80;
+
 /// Bought and sold things as marks on a chart, with what each sale gained.
 pub fn trade_marks(trades: &[Trade], ledger: &Ledger, symbol: &str) -> Vec<TradeMark> {
     let zone = Zone::local();
@@ -51,8 +53,13 @@ pub fn trade_marks(trades: &[Trade], ledger: &Ledger, symbol: &str) -> Vec<Trade
         let is_buy = t.side == Side::Buy;
         let verb = if is_buy { "Bought" } else { "Sold" };
         let head = format!("{verb} {} · {}", quantity(t.qty), format_time(t.time, "MMM d, yyyy", &zone));
+        let note = t.note.as_ref().filter(|n| !n.is_empty()).map(|n| {
+            let short: String = n.chars().take(MARK_NOTE).collect();
+            if short.len() < n.len() { short + "…" } else { short }
+        });
+        let lines = |second: String| [head, second].into_iter().chain(note).collect();
         if is_buy {
-            return TradeMark { time: t.time, is_buy, lines: vec![head, money(t.price)] };
+            return TradeMark { time: t.time, is_buy, lines: lines(money(t.price)) };
         }
         let gain = ledger.sales.get(&t.id).map_or(0.0, |s| s.gain);
         let cost = t.qty * t.price - gain;
@@ -60,7 +67,7 @@ pub fn trade_marks(trades: &[Trade], ledger: &Ledger, symbol: &str) -> Vec<Trade
         let sign = if gain >= 0.0 { "+" } else { "−" };
         let share = if cost > 0.0 { format!(" ({sign}{}%)", fixed(share, 1)) } else { String::new() };
         let gained = format!("{} · gain {}{share}", money(t.price), signed_money(gain));
-        TradeMark { time: t.time, is_buy, lines: vec![head, gained] }
+        TradeMark { time: t.time, is_buy, lines: lines(gained) }
     };
     own.into_iter().map(mark).collect()
 }

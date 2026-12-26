@@ -4,6 +4,7 @@ import * as A from '../ts/shared/alerts.ts';
 import * as P from '../ts/shared/paper.ts';
 import * as F from '../ts/shared/portfolio.ts';
 import { applyTradeChange, parseTradeChange } from '../ts/shared/trades.ts';
+import * as J from '../ts/src/journal.ts';
 import { applySettingsChange, parseSettingsChange } from '../ts/shared/settings.ts';
 import { describePortfolioAlert, dollars, parsePortfolioAlert, signedDollars } from '../ts/shared/portfolioAlert.ts';
 import { hashScript } from '../ts/shared/scripts.ts';
@@ -68,7 +69,7 @@ const closes = Object.fromEntries(['NASDAQ:AAPL', 'NYSE:KO', 'AMEX:SPY'].map((s)
 const bars = new Map(Object.entries(closes).map(([s, b]) => [s, b.map(([time, close]) => ({ time, close }))]));
 const quote = (s) => (s === 'NYSE:KO' ? undefined : { price: 111, change: 2, time: now - day });
 const v = F.valuate(F.holdingsOf(trades), quote, F.lotsOf(trades), now), splits = { 'NASDAQ:AAPL': [{ date: '2026-10-15', ratio: 4 }, { date: '2026-11-20', ratio: 0.5 }] };
-add('trades', trades, plain({ holdings: F.holdingsOf(trades).map((h) => [h.symbol, h.qty, h.cost]), sales: [...F.salesOf(trades)].map(([id, s]) => [id, s.cost, s.gain]).sort(), short: F.ledgerProblems(trades).map((t) => t.id), fees: F.feesOf(trades),
+add('trades', trades, plain({ holdings: F.holdingsOf(trades).map((h) => [h.symbol, h.qty, h.cost]), sales: [...F.salesOf(trades)].map(([id, s]) => [id, s.qty, s.cost, s.gain, s.fees, s.days, s.buys]).sort(), short: F.ledgerProblems(trades).map((t) => t.id), fees: F.feesOf(trades),
   value: [v.value, v.cost, v.gain, v.gainPct, v.today], rows: v.rows.map((x) => [x.symbol, x.price, x.value, x.gain, x.gainPct, x.today, x.share]), before: [10, 40, 80].map((d) => F.heldBefore(trades, 'NYSE:KO', t0 + d * day, 't3')),
   splits: F.inTodaysShares(trades, new Map(Object.entries(splits))).map((t) => [t.qty, t.price]), known: F.inKnownPortfolios(trades, [{ id: 'p1', name: 'x' }]).map((t) => t.portfolio ?? null) }), { now, t0, closes, splits });
 const live = { 'NASDAQ:AAPL': 99, 'AMEX:SPY': 70 };
@@ -76,9 +77,16 @@ for (const [step, from, lv, bench] of [[day, null, live, 'AMEX:SPY'], [day, t0 +
   const h = F.history(trades, bars, now, step, from ?? -Infinity, new Map(Object.entries(lv)), bench ?? undefined), z = F.rangeResult(h);
   add('history', step, from, lv, bench, [h.length, h.filter((_, i) => i % 10 === 0 || i === h.length - 1).map((p) => [p.t, p.value, p.invested, p.benchmark ?? null, (p.flows ?? []).map((x) => [x.symbol, x.side, x.amount])]), [z.market, z.into, z.out]]);
 }
+const written = trades.map((t, i) => ({ ...t, ...(i % 4 ? {} : { tags: [['Gap'], ['News', 'Gap'], []][(i / 4) % 3] }), ...(i % 5 ? {} : { note: `n${i}` }) }));
+const figures = (g) => ['count', 'net', 'winRate', 'average', 'averageWin', 'averageLoss', 'profitFactor', 'daysWon', 'daysLost'].map((k) => nan(g[k]));
+for (const period of [null, '2026', '2026-10', '2025']) {
+  const exits = J.exitsOf(written, written, period);
+  add('journal', written, period, [exits.map((e) => [e.trade.id, e.net, e.pct, e.tags, e.buys.map((b) => b.id)]), figures(J.resultsOf(exits)), ['symbol', 'tag', 'weekday', 'held'].map((by) => J.groupsOf(exits, by).map((g) => [g.name, figures(g.results)]).sort()), J.lessonOf(exits), J.openBuys(written, written).map((t) => t.id)]);
+}
+for (const [text, known] of [[' Gap up,  gap  UP , , news', []], ['news,GAP,news ', ['Gap']], ['ş,Ş,' + 'uzun '.repeat(9), []], [Array.from({ length: 14 }, (_, i) => `t${i}`).join(), []], ['', ['a']]]) add('tags', text, known, J.readTags(text, known));
 let copy = { store: 's', version: 3, trades: trades.slice(0, 6), removed: ['x'] };
 const start = plain(copy), changes = [];
-for (const c of [{ set: [{ ...trades[1], qty: 5 }, { ...trades[8], portfolio: 4 }], remove: ['t2'] }, { set: [trades[2]], remove: [], portfolios: { set: [{ id: 'p1', name: 'Long' }, { id: 'p2', name: 'Short' }], remove: [] } }, { set: [{ ...trades[4], portfolio: undefined }], remove: [], replace: { id: 'r1', trades: [trades[2], { ...trades[4], portfolio: undefined }] } }, { set: [], remove: [], replace: { id: 'r1', trades: [] } }, { set: [trades[0]], remove: ['t4'], replace: { id: 'r2', trades: trades.slice(3, 9), portfolios: [{ id: 'z', name: 'Z' }] }, portfolios: { set: [], remove: ['z'] } }, { set: [], remove: ['t5', 't5', 'nope'] }].map(plain)) { copy = applyTradeChange(copy, parseTradeChange(c)); changes.push([c, plain(copy)]); }
+for (const c of [{ set: [{ ...trades[1], qty: 5 }, { ...trades[8], portfolio: 4 }], remove: ['t2'] }, { set: [trades[2]], remove: [], portfolios: { set: [{ id: 'p1', name: 'Long' }, { id: 'p2', name: 'Short' }], remove: [] } }, { set: [{ ...trades[4], portfolio: undefined }], remove: [], replace: { id: 'r1', trades: [trades[2], { ...trades[4], portfolio: undefined }] } }, { set: [], remove: [], replace: { id: 'r1', trades: [] } }, { set: [trades[0]], remove: ['t4'], replace: { id: 'r2', trades: trades.slice(3, 9), portfolios: [{ id: 'z', name: 'Z' }] }, portfolios: { set: [], remove: ['z'] } }, { set: [], remove: ['t5', 't5', 'nope'] }, { set: [{ ...trades[6], note: 'Gap up', tags: ['Gap', 'News'] }], remove: [] }, { set: [{ ...trades[6], qty: 9 }], remove: [] }, { set: [{ ...trades[6], note: '', tags: [] }, { ...trades[7], note: 5, tags: ['x'.repeat(31)] }], remove: [] }].map(plain)) { copy = applyTradeChange(copy, parseTradeChange(c)); changes.push([c, plain(copy)]); }
 add('changes', start, changes);
 for (const c of [{}, null, { set: [{}], remove: [] }, { set: [], remove: [3] }, { set: [{ ...trades[0], fee: -1 }], remove: [] }, { set: [{ ...trades[0], qty: 0 }], remove: [] }, { set: [], remove: [], replace: {} }, { set: [], remove: [], portfolios: { set: [{ id: 'a', name: '' }], remove: [] } }, { set: [], remove: [] }]) add('readable', c, !!parseTradeChange(c));
 let sc = { version: 1, entries: { 'tickr:a': '1', 'tickr:b': '2' } };

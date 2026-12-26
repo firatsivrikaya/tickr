@@ -158,7 +158,20 @@ impl App {
     fn as_trade(&self, id: &str, symbol: &str, e: Entered) -> Trade {
         let own = &self.portfolio.form;
         let (id, symbol, portfolio) = (id.to_string(), symbol.to_string(), Some(own.place.clone()));
-        Trade { id, symbol, side: own.side, qty: e.qty, price: e.price, time: e.time, fee: e.fee, portfolio }
+        let held = own.editing.as_ref();
+        let (note, tags) = (held.and_then(|t| t.note.clone()), held.and_then(|t| t.tags.clone()));
+        Trade {
+            id,
+            symbol,
+            side: own.side,
+            qty: e.qty,
+            price: e.price,
+            time: e.time,
+            fee: e.fee,
+            portfolio,
+            note,
+            tags,
+        }
     }
 
     /// A sale that has less to sell after a change than it had before it.

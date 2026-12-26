@@ -76,6 +76,7 @@ for (const line of readFileSync(process.argv[2], 'utf8').split('\n').filter((l) 
   else if (what === 'type') does('wtype', '-s', '60', a.join(' '));
   else if (what === 'key') does('wtype', '-s', '60', '-k', a[0]);
   else if (what === 'chord') does('wtype', '-s', '60', '-M', a[0], ...(a[1].length > 1 ? ['-k', a[1]] : [a[1]]), '-m', a[0]);
+  else if (what === 'post') console.log(a[0], (await fetch(`http://127.0.0.1:8902${a[0]}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: readFileSync(a[1], 'utf8') })).status);
   else if (what === 'wait') await sleep(Number(a[0]));
   else if (what === 'shot') { await sleep(200); does('grim', join(process.env.LOOK_OUT, `${a[0]}.png`)); }
   else if (what === 'copied') console.log('clipboard:', spawnSync('wl-paste', ['-n'], { env: desk, encoding: 'utf8' }).stdout);

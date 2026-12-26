@@ -337,6 +337,7 @@ impl App {
         does("Show", "Objects on the chart", |app| app.open_chart_tab(false), none);
         does("Show", "Data window", |app| app.open_chart_tab(true), none);
         does("Show", "Portfolio", |app| app.open_trade_tab(TradeTab::Portfolio), none);
+        does("Show", "Trading journal", |app| app.open_trade_tab(TradeTab::Journal), none);
         does("Show", "Paper trading", |app| app.open_trade_tab(TradeTab::Paper), none);
         does("Show", "Depth-of-market ladder", |app| app.open_trade_tab(TradeTab::Ladder), none);
         does("Show", "Symbol info and fundamentals", |app| app.open_tab(Tab::Info), none);

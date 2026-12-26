@@ -44,10 +44,10 @@ pub fn periods(trades: &[Trade], zone: &Zone) -> Vec<String> {
 
 pub fn statement(trades: &[Trade], sales: &HashMap<String, Sale>, period: &str, zone: &Zone) -> Statement {
     let is_in = |t: &&Trade| month_of(t.time, zone).starts_with(period);
-    let line = |t: &Trade| Line { trade: t.clone(), amount: t.qty * t.price, sale: sales.get(&t.id).copied() };
+    let line = |t: &Trade| Line { trade: t.clone(), amount: t.qty * t.price, sale: sales.get(&t.id).cloned() };
     let mut lines: Vec<Line> = trades.iter().filter(is_in).map(line).collect();
     lines.sort_by_key(|l| -l.trade.time);
-    let realised: f64 = lines.iter().filter_map(|l| l.sale).map(|s| s.gain).sum();
+    let realised: f64 = lines.iter().filter_map(|l| l.sale.as_ref()).map(|s| s.gain).sum();
     let fees: f64 = lines.iter().filter_map(|l| l.trade.fee).sum();
     Statement { lines, realised, fees, net: realised - fees }
 }
@@ -62,7 +62,18 @@ mod tests {
     fn trade(id: &str, side: Side, qty: f64, price: f64, day: (i64, i64, i64), fee: f64) -> Trade {
         let time = Date { year: day.0, month: day.1, day: day.2 }.start() + DAY / 2;
         let fee = Some(fee).filter(|f| *f > 0.0);
-        Trade { id: id.into(), symbol: "NASDAQ:AAA".into(), side, qty, price, time, fee, portfolio: None }
+        Trade {
+            id: id.into(),
+            symbol: "NASDAQ:AAA".into(),
+            side,
+            qty,
+            price,
+            time,
+            fee,
+            portfolio: None,
+            note: None,
+            tags: None,
+        }
     }
 
     #[test]
@@ -77,7 +88,8 @@ mod tests {
         let sales = Ledger::of(&all, &zone).sales;
         let of = |period: &str| statement(&all, &sales, period, &zone);
         let march = of("2026-03");
-        assert_eq!((march.lines[0].amount, march.lines[0].sale), (4500.0, Some(Sale { cost: 2000.0, gain: 2500.0 })));
+        let sold = march.lines[0].sale.as_ref().map(|s| (s.cost, s.gain));
+        assert_eq!((march.lines[0].amount, sold), (4500.0, Some((2000.0, 2500.0))));
         assert_eq!((march.realised, march.fees, march.net), (2500.0, 3.0, 2497.0));
         let year = of("2026");
         assert_eq!(year.lines.iter().map(|l| l.trade.id.as_str()).collect::<Vec<_>>(), ["d", "c", "b"]);

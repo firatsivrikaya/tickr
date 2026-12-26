@@ -230,6 +230,10 @@ impl PortfolioPanel {
 }
 
 fn percent(v: f64) -> String {
+    percent_words(v, 2)
+}
+
+pub fn percent_words(v: f64, digits: usize) -> String {
     let sign = if v > 0.0 {
         "+"
     } else if v < 0.0 {
@@ -237,7 +241,7 @@ fn percent(v: f64) -> String {
     } else {
         ""
     };
-    format!("{sign}{}%", fixed(v.abs(), 2))
+    format!("{sign}{}%", fixed(v.abs(), digits))
 }
 
 /// The day a trade was made on, as a heading.
@@ -363,6 +367,7 @@ impl App {
         }
         own.counted = Counted { trades, shares, ledger };
         self.draw_history();
+        self.journal_changed();
     }
 
     pub fn portfolio_shown(&mut self) {
@@ -370,6 +375,7 @@ impl App {
             self.portfolio_changed();
         } else {
             self.cancel_timer("portfolio");
+            self.journal_changed();
         }
     }
 
@@ -509,7 +515,7 @@ impl App {
 
     // What is chosen
 
-    fn write_word(&mut self, key: &str, word: &str) {
+    pub fn write_word(&mut self, key: &str, word: &str) {
         self.store.write(key, &Json::from(word));
         self.save_soon();
     }
@@ -1057,8 +1063,8 @@ impl App {
             let fee = t.fee.map_or(String::new(), |fee| format!(" · fee {}", money(fee)));
             let day = format_time(t.time, "MMM d", &zone);
             let below = format!("{day} · {} × {}{fee}", quantity(t.qty), price_text(t.price));
-            let cost = l.sale.map(|s| format!("Cost {}", money(s.cost)));
-            self.trade_row(t, below, l.amount, l.sale.map(|s| s.gain), cost)
+            let cost = l.sale.as_ref().map(|s| format!("Cost {}", money(s.cost)));
+            self.trade_row(t, below, l.amount, l.sale.as_ref().map(|s| s.gain), cost)
         };
         let sums = row()
             .gap(12.0)

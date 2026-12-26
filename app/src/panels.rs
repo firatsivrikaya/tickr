@@ -36,6 +36,7 @@ const TABS: [(Tab, &str, &str); 6] = [
 pub enum TradeTab {
     #[default]
     Portfolio,
+    Journal,
     Paper,
     Ladder,
 }
@@ -72,6 +73,7 @@ impl Panels {
     pub fn load(store: &Store) -> Panels {
         Panels {
             trade: match word(store, store::TRADE_TAB).as_str() {
+                "journal" => TradeTab::Journal,
                 "paper" => TradeTab::Paper,
                 "ladder" => TradeTab::Ladder,
                 _ => TradeTab::Portfolio,
@@ -141,6 +143,7 @@ impl App {
         self.panels.trade = tab;
         let name = match tab {
             TradeTab::Portfolio => "portfolio",
+            TradeTab::Journal => "journal",
             TradeTab::Paper => "paper",
             TradeTab::Ladder => "ladder",
         };
@@ -223,12 +226,13 @@ impl App {
         match self.panels.tab {
             Tab::Trade => {
                 let chosen = self.panels.trade as usize;
-                let names = ["Portfolio", "Paper trading", "Ladder"];
-                let all = [TradeTab::Portfolio, TradeTab::Paper, TradeTab::Ladder];
+                let names = ["Portfolio", "Journal", "Paper trading", "Ladder"];
+                let all = [TradeTab::Portfolio, TradeTab::Journal, TradeTab::Paper, TradeTab::Ladder];
                 let views = tabs(p, &names, chosen, move |app, k| app.open_trade_tab(all[k]));
                 let own = column().child(row().pads(4.0, 8.0, 4.0, 4.0).child(views));
                 own.child(match self.panels.trade {
                     TradeTab::Portfolio => self.portfolio_view(),
+                    TradeTab::Journal => self.journal_view(),
                     TradeTab::Paper => self.paper_view(),
                     TradeTab::Ladder => self.ladder_view(),
                 })
