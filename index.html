@@ -417,6 +417,13 @@
         <h3 id="notifiers-title">Send alerts to…</h3>
         <p class="menu-note">The server sends every fired alert to these as well, even with the browser closed.</p>
         <ul class="nf-list"></ul>
+        <fieldset class="nf-quiet">
+          <label class="nf-name"><input type="checkbox" name="quiet" /> Quiet hours</label>
+          <input type="time" name="quietFrom" value="22:00" aria-label="Quiet from" />
+          <span>to</span>
+          <input type="time" name="quietTo" value="07:00" aria-label="Quiet until" />
+          <p class="menu-note">Alerts still fire and go in the log, without sounds or messages. One summary arrives when the quiet ends. Webhooks are always sent.</p>
+        </fieldset>
         <div class="nf-add">
           <label>New channel
             <select name="kind">

@@ -578,7 +578,7 @@ development, the same API runs inside Vite as a plugin (`vite.config.ts`), on it
 | `/api/portfolio-alert` | `portfolioAlert.ts` | The one rule on the portfolio (`shared/portfolioAlert.ts`): the day's loss over an amount, any holding past a percentage, judged on live day quotes |
 | `/api/push/*` | `push.ts` | VAPID keys and subscriptions; Web Push encryption with Node's crypto |
 | `/api/settings` | `settings.ts` | The browser settings every device shares, versioned |
-| `/api/notifiers*` | `notifiers.ts` | Webhook destinations (Telegram, Discord, ntfy, any URL); secrets never reach the browser; editing is local-only |
+| `/api/notifiers*` | `notifiers.ts` | Webhook destinations (Telegram, Discord, ntfy, any URL); secrets never reach the browser; editing is local-only. `quietHours.ts` holds messages and pushes during quiet hours (`shared/quiet.ts`) and sends one summary after |
 | `/api/paper*` | `paper.ts` | The practice account, filled against live prices (`shared/paper.ts`). The Paper trading panel, the chart's order lines and the ladder (`src/ui/ladder.ts`) all place and cancel orders here |
 | `/api/fundamentals` | `fundamentals.ts` | Company figures from SEC EDGAR filings, the health scores made from them (`scores.ts`, none for banks, insurers and property companies), and what they said as of each filing day for the fundamentals indicators |
 | `/api/fundamentals/earnings` | `fundamentals.ts` | The last hundred days' earnings releases of up to 100 stocks, for the earnings and dividend calendar (`src/data/stockCalendar.ts`) |
@@ -592,7 +592,7 @@ settings. Only `server/index.ts` opens the socket, so the dev server doesn't.
 
 **State.**
 - **On disk:** JSON files under `TICKR_DATA_DIR` (default `data/`, git-ignored): `alerts.json`, `alert-log.json`,
-  `alert-prices.json`, `list-alerts.json`, `list-alert-seen.json`, `study-alert-seen.json`, `portfolio-alert.json`, `settings.json`, `trades.json`, `scripts.json`, `bist.json`, `bist-ZPX30.json`, `paper.json`, `notifiers.json`, `push-subscriptions.json`,
+  `alert-prices.json`, `list-alerts.json`, `list-alert-seen.json`, `study-alert-seen.json`, `portfolio-alert.json`, `settings.json`, `trades.json`, `scripts.json`, `bist.json`, `bist-ZPX30.json`, `paper.json`, `notifiers.json`, `quiet-hours.json`, `push-subscriptions.json`,
   `vapid.json`.
 - **Writes:** go through `jsonFile.ts`.
 - **Request sharing:** `cache.ts` shares concurrent requests and briefly remembers the answers.

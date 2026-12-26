@@ -36,6 +36,7 @@ export interface AlertServiceOptions {
   dataDir: string;
   sources: Partial<Record<Market, (onPrice: PriceListener) => PriceSource>>;
   notify?: (event: AlertEvent) => Promise<unknown>;
+  quiet?: () => boolean;
   sessions?: SessionLoader;
   bars?: BarFeed;
   filings?: StudyAlertsOptions['filings'];
@@ -59,6 +60,7 @@ export class AlertService {
   private readonly sources: Partial<Record<Market, PriceSource>> = {};
   private readonly listeners = new Set<AlertBroadcast>();
   private readonly notify?: (event: AlertEvent) => Promise<unknown>;
+  private readonly quiet: () => boolean;
   private watched = new Set<string>();
   private spreads: { id: string; spread: Spread }[] = [];
   private readonly legPrices = new Map<string, number>();
@@ -82,6 +84,7 @@ export class AlertService {
     const log: unknown = this.logFile.read([]);
     this.log = Array.isArray(log) ? (log as AlertEvent[]) : [];
     this.notify = options.notify;
+    this.quiet = options.quiet ?? (() => false);
     this.pricesFile = new JsonFile(join(options.dataDir, 'alert-prices.json'));
     this.engine = new AlertEngine((alert, price, now, level) => this.fire(alert, price, now, level), table(this.pricesFile.read({})));
     this.pricesTimer = setInterval(() => this.savePrices(), PRICES_MS);
@@ -188,11 +191,11 @@ export class AlertService {
   record(event: AlertEvent) {
     this.log = [event, ...this.log].slice(0, ALERT_LOG_LIMIT);
     void this.logFile.write(this.log);
-    this.broadcast('fired', event);
+    this.announce(event);
     void this.notify?.(event);
   }
 
-    clearLog() {
+  clearLog() {
     this.log = [];
     void this.logFile.write(this.log);
     this.broadcast('log', this.log);
@@ -261,10 +264,14 @@ export class AlertService {
     this.log = [fired.event, ...this.log].slice(0, ALERT_LOG_LIMIT);
     void this.alertsFile.write(this.alerts);
     void this.logFile.write(this.log);
-    this.broadcast('fired', fired.event);
+    this.announce(fired.event);
     this.broadcast('alerts', this.alerts);
     this.resubscribe();
     void this.notify?.(fired.event);
+  }
+
+  private announce(event: AlertEvent) {
+    this.broadcast('fired', this.quiet() ? { ...event, quiet: true } : event);
   }
 
   private watchValues() {

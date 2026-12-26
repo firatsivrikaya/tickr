@@ -73,6 +73,7 @@ export interface AlertEvent {
   price: number;
   time: number;
   message?: string;
+  quiet?: true;
 }
 
 export const CONDITIONS: Record<AlertCondition, string> = {

@@ -356,6 +356,9 @@ export class AlertCenter {
     const body = event.message ?? `Price ${formatPrice(event.price, pricePrecision(event.price))}`;
     const open = event.symbol ? () => this.options.openSymbol(event.symbol) : undefined;
     toast(event.text, body, open);
+    if (event.quiet) {
+      return;
+    }
     if (!this.sync.pushActive) {
       desktopNotify(event.text, body, open);
     }

@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import type { AlertEvent } from '../shared/alerts.ts';
 import { formatPrice, pricePrecision } from '../src/chart/format.ts';
+import { parseQuiet } from '../shared/quiet.ts';
+import type { QuietGate } from './quietHours.ts';
 import { HttpError, readJson, sendError, sendJson, type Handler } from './http.ts';
 import { JsonFile } from './jsonFile.ts';
 import { isLocalRequest } from './keysApi.ts';
@@ -185,7 +187,7 @@ export class Notifiers {
   }
 
   private link(symbol: string) {
-    return this.publicUrl ? `${this.publicUrl}/?symbol=${encodeURIComponent(symbol)}` : null;
+    return this.publicUrl && symbol ? `${this.publicUrl}/?symbol=${encodeURIComponent(symbol)}` : this.publicUrl;
   }
 
   private async deliver(c: Channel, event: AlertEvent) {
@@ -212,10 +214,10 @@ export class Notifiers {
     }
   }
 
-  notify(event: AlertEvent) {
+  notify(event: AlertEvent, to: 'everyone' | 'people' | 'programs' = 'everyone') {
     return Promise.all(
       this.channels
-        .filter((c) => c.enabled)
+        .filter((c) => c.enabled && (to === 'everyone' || (to === 'programs') === (c.kind === 'webhook')))
         .map(async (c) => {
           for (let attempt = 0; ; attempt++) {
             try {
@@ -236,7 +238,7 @@ export class Notifiers {
   }
 }
 
-export function createNotifiersApi(notifiers: Notifiers): Handler {
+export function createNotifiersApi(notifiers: Notifiers, quiet: QuietGate): Handler {
   return async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
     const path = url.pathname;
@@ -246,7 +248,7 @@ export function createNotifiersApi(notifiers: Notifiers): Handler {
     try {
       if (path === '/api/notifiers') {
         if (req.method === 'GET') {
-          return sendJson(res, 200, { channels: notifiers.list(), canEdit: isLocalRequest(req) });
+          return sendJson(res, 200, { channels: notifiers.list(), canEdit: isLocalRequest(req), quiet: quiet.hours });
         }
         if (req.method === 'POST') {
           if (!isLocalRequest(req)) {
@@ -255,6 +257,18 @@ export function createNotifiersApi(notifiers: Notifiers): Handler {
           return sendJson(res, 201, await notifiers.add(parseChannel(await readJson(req, 8192))));
         }
         throw new HttpError(405, 'Method not allowed');
+      }
+      if (path === '/api/notifiers/quiet') {
+        if (req.method !== 'PUT') {
+          throw new HttpError(405, 'Method not allowed');
+        }
+        const body = await readJson(req, 1024);
+        const hours = parseQuiet(body);
+        if (body !== null && !hours) {
+          throw new HttpError(400, 'Quiet hours need a start and an end that differ.');
+        }
+        await quiet.set(hours);
+        return sendJson(res, 200, { quiet: hours });
       }
       const match = /^\/api\/notifiers\/([0-9a-f-]{36})(\/test)?$/.exec(path);
       if (!match) {

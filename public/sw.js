@@ -2,6 +2,7 @@ self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
 
 const SHOWN = new Request('/alerts-shown');
+const MANY = 5;
 const tagOf = (e) => `alert-${e.alertId}-${e.symbol}-${e.time}`;
 
 // A push carries no text and several can arrive as one, so the log says what's new: everything since the last one
@@ -41,6 +42,11 @@ self.addEventListener('push', (event) => {
         return;
       }
       // A push must show something, so one that finds its alert already shown shows it again in place.
+      if (events.length > MANY) {
+        const names = events.map((e) => e.text).slice(0, MANY);
+        await self.registration.showNotification(`${events.length} alerts fired`, { body: `${names.join('\n')}\n…`, tag: 'tickr-alerts', data: { symbol: null } });
+        return;
+      }
       await Promise.all((events.length ? [...events].reverse() : log.slice(0, 1)).map(show));
     })(),
   );

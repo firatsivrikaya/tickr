@@ -12,6 +12,7 @@ import { binanceWithBackup } from '../src/data/cryptoFeed.ts';
 import { OkxFeed } from '../src/data/okx.ts';
 import { PushService } from './push.ts';
 import { createNotifiersApi, Notifiers } from './notifiers.ts';
+import { QuietGate } from './quietHours.ts';
 import { createPaperApi, PaperService } from './paper.ts';
 import { alpacaSplits, createPortfolioAlertApi, PortfolioAlertService } from './portfolioAlert.ts';
 import { createFundamentalsApi, FundamentalsService } from './fundamentals.ts';
@@ -90,6 +91,7 @@ export function createApp(options: AppOptions) {
     new IndexPrices(indexStream, hub, onPrice, rates);
   const push = new PushService(options.dataDir, options.pushContact);
   const notifiers = new Notifiers(options.dataDir, options.publicUrl);
+  const quiet = new QuietGate(options.dataDir, (event) => Promise.all([push.notify(), notifiers.notify(event, 'people')]));
   const initialUs = usPrices(stocks.hub);
   const fundamentals = new FundamentalsService(options.secContact);
   const filings = async (symbol: string) =>
@@ -101,7 +103,8 @@ export function createApp(options: AppOptions) {
       ...(initialUs ? { us: initialUs } : {}),
       index: indexPrices(stocks.hub),
     },
-    notify: (event) => Promise.all([push.notify(), notifiers.notify(event)]),
+    notify: (event) => (quiet.hold(event) ? notifiers.notify(event, 'programs') : Promise.all([push.notify(), notifiers.notify(event)])),
+    quiet: () => quiet.quiet,
     sessions: sessionsFrom(stocks.client),
     bars: serverBarFeed(stocks, indexStream, rates, perps, crypto),
     filings,
@@ -166,7 +169,7 @@ export function createApp(options: AppOptions) {
   );
   const alertsApi = createAlertsApi(alerts, push);
   const listAlertsApi = createListAlertsApi(listAlerts);
-  const notifiersApi = createNotifiersApi(notifiers);
+  const notifiersApi = createNotifiersApi(notifiers, quiet);
   const cryptoApi = createCryptoApi();
   const started = Date.now();
   const healthApi = createHealthApi(() => {
@@ -245,6 +248,7 @@ export function createApp(options: AppOptions) {
     mcp,
     close: () => {
       alerts.close();
+      quiet.close();
       listAlerts.close();
       portfolioAlert.close();
       paper.shutdown();

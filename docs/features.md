@@ -30,8 +30,10 @@ Candles, hollow candles, Heikin Ashi, bars, line, area and baseline, plus five b
 
 - **Candles:** colors for the body, borders and wicks of rising and falling candles. Borders and wicks follow the body until you give them their own. Volume, the last price and the legend take the body's color; gains, losses and trades keep theirs.
 - **Canvas:** the background, vertical and horizontal grid lines (each on or off, with a color), and the crosshair's line and color.
-- **Price scale:** the last price's line, the symbol's name beside it and the countdown to the bar's close.
+- **Price scale:** the last price's line, the symbol's name beside it, the countdown to the bar's close, a line at the previous day's close, lines at the highest and lowest price on screen, and the plus button at the crosshair.
 - **On the chart and General:** earnings marks, your holding average and trade marks, liquidations, the time zone, the font and the source of crypto data.
+
+Right-click the price scale to make it logarithmic, show percent or an index where the first bar on screen is 100, or flip it upside down. The **+** beside the crosshair's price adds an alert or a line there, or fills in a paper order: a limit or a stop, whichever fits that side of the price.
 
 Colors are kept apart for the dark and the light theme. **Cancel** puts everything back, and **Reset look** returns the current theme's colors, the lines and the labels to tickr's own.
 
@@ -119,15 +121,19 @@ The account lives on tickr's server (`data/paper.json`), so resting orders fill 
 
 ## Layouts and sync
 
-Drag a symbol from the watchlist onto a chart: drop it in the middle to switch that chart, or near an edge to split off a new chart on that side (up to 16 charts, with the layout chosen to match). The layout menu syncs the symbol, interval, date range and crosshair across charts. Save any chart setup (layout, symbols, intervals, indicators and sync options) from the layout menu and switch between as many as you like. The open layout saves itself as you work. Reopening tickr shows your charts at once as you left them, from the browser's own storage, while their newest bars load.
+Drag a symbol from the watchlist onto a chart: drop it in the middle to switch that chart, or near an edge to split off a new chart on that side (up to 16 charts, with the layout chosen to match). Drag the border between charts to resize them; a double click puts it back. The arrows button in a chart's corner, or `Alt+Enter`, gives one chart the whole space and brings the others back. The layout menu syncs the symbol, interval, date range and crosshair across charts. Save any chart setup (layout, symbols, intervals, indicators and sync options) from the layout menu and switch between as many as you like. The open layout saves itself as you work. Reopening tickr shows your charts at once as you left them, from the browser's own storage, while their newest bars load.
 
 ## Finding things
+
+Changing the interval while scrolled back keeps the same date in the middle of the chart. When that takes more than 20,000 bars of the new interval, the chart shows the newest ones and says so.
 
 **Go to date…** (`Alt+G`, the chart's right-click menu or the command palette) centres the chart on a day, typed as `2026-03-14`, or on a time of day as `2026-03-14 15:30`, loading the history between there and now. A date far back on a short interval stops at 50,000 bars and says so; a longer interval reaches further.
 
 Press `Ctrl+K` (`Cmd+K` on a Mac) for the command palette: one search box for symbols, intervals, chart types, indicators, drawing tools, layouts and app actions. The sidebar's **Chart** tab has two views. **Objects** lists every indicator and drawing on the active chart, to hide, lock, select or remove each one. Put drawings in named groups, and groups inside groups, with the folder button on a row, its right-click menu, or by dragging one onto a group; Ctrl- or Shift-click selects several rows for the **Group** button above the list. A group hides, locks and deletes everything in it at once (locked drawings stay), and clicking one selects its drawings, so dragging any of them on the chart moves them all. Groups sync with the drawings. Drag indicators there to reorder them (overlays stack in that order, panes line up in it), or use **Visual order** and **Move pane up/down** in an indicator's menu. **Data window** shows every value under the crosshair.
 
 ## Company figures and news
+
+Write a note on any symbol at the top of the sidebar's **Info** tab. It saves itself, follows you to every device, and the watchlist underlines symbols that have one; hover over the name to read it.
 
 The sidebar's **Info** tab shows what the chart's symbol is, how its price has moved over the last week, month, 3 and 6 months, year to date and year, and where it sits in its 52-week range, for every market. For US stocks it adds the company's figures from its SEC filings: market cap, P/E, P/S and P/B at the live price, trailing-twelve-month revenue, earnings, margins and cash flow, revenue and EPS growth over a year, return on equity, the Altman Z, Piotroski F and Beneish M health scores, dividend yield, beta over the last year against SPY, shares, cash, debt and equity, a quarterly revenue and net income chart, five fiscal years, and links to recent filings. For a fund (QQQ, QQQM, VOO, SCHD…) it shows the holdings from the fund's latest N-PORT report to SEC: the top ten by weight, how many it holds, and a P/E worked out from its stocks' earnings over their last four quarters, moved with the fund's price since the report and with how much of the fund it covers. Stocks and funds both get their beta over the last year against SPY. tickr's server fetches these from SEC EDGAR (free, no key) and keeps them for 12 hours; SPY files no N-PORT report, so it has none. **Market cap, P/E and yield** in a watchlist's menu adds those columns to its stocks, at the live price; on a narrow sidebar Chg and then Div % make room. SEC asks every client for a contact address: set `TICKR_SEC_CONTACT` (otherwise `TICKR_PUSH_CONTACT` is used).
 
@@ -137,7 +143,7 @@ Stock charts mark **E** for each earnings release (from the SEC filing, with tha
 
 **Options…** in a US stock's chart menu (or the command palette) opens three views, from Alpaca's free indicative feed: quotes derived from the exchanges' real ones, and trades 15 minutes late.
 
-- **Chain:** one expiration at a time, calls left and puts right of the strikes, with bid, ask, last trade, volume, open interest, implied volatility and the greeks. The line marks the stock's price, and contracts in the money are shaded. It refreshes every minute while open.
+- **Chain:** one expiration at a time, calls left and puts right of the strikes, with bid, ask, last trade, volume, open interest, implied volatility and the greeks. The line marks the stock's price, and contracts in the money are shaded. Above the table is the expiration's max pain, the price at which its open contracts would pay their holders the least, with how far that is from the price, and the put/call ratio of open interest. The max pain strike is outlined. It refreshes every minute while open.
 - **Expected move:** how far options price the stock to go by each expiration, as price × implied volatility × √(days ÷ 365), for one, two or three standard deviations. **Draw on the chart** adds it as a cone from the latest price, with both ends on the price axis.
 - **By strike:** volume or open interest at each strike, added up over the expirations within the time you pick. **Draw on the chart** puts it beside the price axis, calls in blue and puts in red.
 
@@ -185,6 +191,8 @@ Indicators get alerts too: open an indicator's menu (its legend **⋯** or a rig
 **Several conditions in one alert:** **+ Add condition** in the alert dialog adds another that must hold together with the first: the price, an indicator or drawing on the chart, or on US stocks a financial metric, each indicator on its own timeframe. The alert is judged once per bar of the shortest timeframe among them, as the bar closes or on every tick. At a close, a longer timeframe counts as of its last closed bar, so a crossing on 4h holds until the next 4h bar closes. Set to **Every time**, it fires again on each such bar while everything still holds. With no indicator in it, it is judged on every price like a plain price alert, and a crossing counts only at the moment it happens.
 
 Fired alerts can also go to Telegram, Discord, ntfy or any webhook: open the Alerts tab, choose **Send to…** and add a channel, then press **Test**. The server sends them, so they arrive with every browser closed. Channels can only be added or removed on the computer running tickr, since they make the server send requests to the address you enter. Set `TICKR_PUBLIC_URL` to the address you reach tickr at, and each message links to the chart.
+
+**Quiet hours**, in the same dialog, stop sounds, notifications and messages between two times of day. Alerts still fire and go in the log. When the quiet ends you get one summary of what fired. Webhooks are always sent, since programs read them.
 
 On a static deploy without the server, alerts still work while a tickr tab is open.
 

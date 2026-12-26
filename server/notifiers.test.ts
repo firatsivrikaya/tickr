@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { AlertEvent } from '../shared/alerts.ts';
+import { QuietGate } from './quietHours.ts';
 import { createNotifiersApi, Notifiers, parseChannel, type Channel } from './notifiers.ts';
 
 const tempDir = () => mkdtempSync(join(tmpdir(), 'tickr-notify-'));
@@ -105,7 +106,7 @@ describe('notifiers API', () => {
 
   async function start() {
     const notifiers = new Notifiers(tempDir(), null, fetch, []);
-    const api = createNotifiersApi(notifiers);
+    const api = createNotifiersApi(notifiers, new QuietGate(tempDir(), () => {}));
     server = createServer((req, res) => void api(req, res));
     await new Promise<void>((r) => server!.listen(0, '127.0.0.1', r));
     return `http://127.0.0.1:${(server!.address() as AddressInfo).port}`;
@@ -117,7 +118,12 @@ describe('notifiers API', () => {
     expect(post.status).toBe(201);
     const { id } = (await post.json()) as { id: string };
     const list = (await (await fetch(`${base}/api/notifiers`)).json()) as { channels: unknown[]; canEdit: boolean };
-    expect(list).toEqual({ channels: [{ id, kind: 'ntfy', enabled: true, label: 'ntfy · x on ntfy.sh' }], canEdit: true });
+    expect(list).toEqual({ channels: [{ id, kind: 'ntfy', enabled: true, label: 'ntfy · x on ntfy.sh' }], canEdit: true, quiet: null });
+    const night = { from: '22:00', to: '07:00', zone: 'UTC' };
+    const setQuiet = (body: unknown) => fetch(`${base}/api/notifiers/quiet`, { method: 'PUT', body: JSON.stringify(body) });
+    expect((await setQuiet({ ...night, to: '22:00' })).status).toBe(400);
+    expect(await (await setQuiet(night)).json()).toEqual({ quiet: night });
+    expect(await (await setQuiet(null)).json()).toEqual({ quiet: null });
     const patch = await fetch(`${base}/api/notifiers/${id}`, { method: 'PATCH', body: JSON.stringify({ enabled: false }) });
     expect(((await patch.json()) as { enabled: boolean }).enabled).toBe(false);
     expect((await fetch(`${base}/api/notifiers/${id}`, { method: 'DELETE' })).status).toBe(200);

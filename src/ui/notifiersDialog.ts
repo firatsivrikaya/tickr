@@ -1,3 +1,5 @@
+import type { QuietHours } from '../../shared/quiet';
+
 interface ChannelInfo {
   id: string;
   kind: string;
@@ -23,6 +25,7 @@ export class NotifiersDialog {
   private readonly add: HTMLElement;
   private readonly submit: HTMLButtonElement;
   private readonly kind: HTMLSelectElement;
+  private readonly quiet: HTMLFieldSetElement;
 
   constructor(private readonly dialog: HTMLDialogElement) {
     this.form = dialog.querySelector('form')!;
@@ -36,6 +39,8 @@ export class NotifiersDialog {
       e.preventDefault();
       void this.create();
     });
+    this.quiet = dialog.querySelector('.nf-quiet')!;
+    this.quiet.addEventListener('change', () => void this.saveQuiet());
     dialog.querySelector('[data-cancel]')!.addEventListener('click', () => dialog.close());
     this.list.addEventListener('click', (e) => {
       const target = e.target as HTMLElement;
@@ -64,6 +69,20 @@ export class NotifiersDialog {
     void this.refresh();
   }
 
+  private quietField(name: string) {
+    return this.quiet.querySelector<HTMLInputElement>(`[name=${name}]`)!;
+  }
+
+  private saveQuiet() {
+    const hours: QuietHours = {
+      from: this.quietField('quietFrom').value,
+      to: this.quietField('quietTo').value,
+      zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    };
+    const body = JSON.stringify(this.quietField('quiet').checked ? hours : null);
+    return this.run(() => call(`${API}/quiet`, { method: 'PUT', body }));
+  }
+
   private showKind() {
     for (const el of this.add.querySelectorAll<HTMLElement>('[data-kind]')) {
       el.hidden = el.dataset.kind !== this.kind.value;
@@ -86,16 +105,23 @@ export class NotifiersDialog {
   }
 
   private async refresh() {
-    let data: { channels: ChannelInfo[]; canEdit: boolean };
+    let data: { channels: ChannelInfo[]; canEdit: boolean; quiet: QuietHours | null };
     try {
       data = await call(API);
     } catch {
       this.list.replaceChildren();
       this.add.hidden = true;
+      this.quiet.hidden = true;
       this.submit.hidden = true;
       return this.fail(new Error('Sending alerts elsewhere needs the tickr server, which isn’t reachable.'));
     }
     this.add.hidden = !data.canEdit;
+    this.quiet.hidden = false;
+    this.quietField('quiet').checked = data.quiet !== null;
+    if (data.quiet) {
+      this.quietField('quietFrom').value = data.quiet.from;
+      this.quietField('quietTo').value = data.quiet.to;
+    }
     this.submit.hidden = !data.canEdit;
     this.dialog.querySelector<HTMLElement>('.nf-remote')!.hidden = data.canEdit;
     this.list.replaceChildren(
