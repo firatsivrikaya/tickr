@@ -1,0 +1,11 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+indicator("Choppiness Index", "CHOP")
+length = input.int(14, "Length", minval=2)
+span = ta.highest(length) - ta.lowest(length)
+upper = hline(61.8, "Choppy", #787b86)
+hline(50, "Middle", color.new(#787b86, 50))
+lower = hline(38.2, "Trending", #787b86)
+fill(upper, lower, color.rgb(33, 150, 243, 90))
+plot(100 * math.log10(math.sum(ta.tr(true), length) / span) / math.log10(length), "CHOP", #2962ff)

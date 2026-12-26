@@ -1,0 +1,8 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+indicator("Ease of Movement", "EOM")
+length = input.int(14, "Length", minval=1)
+divisor = input.int(10000, "Divisor", minval=1)
+plot(ta.sma(volume == 0 ? 0 : divisor * ta.change(hl2) * (high - low) / volume, length), "EOM", #43a047)
+hline(0, "Zero", #787b86)

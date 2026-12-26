@@ -1,0 +1,8 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+indicator("Price Volume Trend", "PVT", format=format.volume)
+signalLength = input.int(21, "Average length", minval=1)
+pvt = ta.cum(nz(ta.change(close) / close[1] * volume))
+plot(pvt, "PVT", #2962ff)
+plot(ta.ema(pvt, signalLength), "Average", #ff6d00)

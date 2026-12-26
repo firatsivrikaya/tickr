@@ -1,0 +1,16 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+strategy("RSI Strategy", "RSI Strategy", default_qty_type=strategy.percent_of_equity, default_qty_value=100)
+length = input.int(14, "Length", minval=1)
+oversold = input.int(30, "Oversold", minval=1, maxval=99)
+overbought = input.int(70, "Overbought", minval=1, maxval=99)
+rsi = ta.rsi(close, length)
+if ta.crossover(rsi, oversold)
+    strategy.entry("Long", strategy.long)
+if ta.crossunder(rsi, overbought)
+    strategy.entry("Short", strategy.short)
+upper = hline(70, "Overbought", #787b86)
+lower = hline(30, "Oversold", #787b86)
+fill(upper, lower, color.rgb(126, 87, 194, 90))
+plot(rsi, "RSI", #7e57c2)

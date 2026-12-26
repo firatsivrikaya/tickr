@@ -1,0 +1,18 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+indicator("Percentage Price Oscillator", "PPO")
+src = input.source(close, "Source")
+fast = input.int(12, "Fast length", minval=1)
+slow = input.int(26, "Slow length", minval=1)
+smooth = input.int(9, "Signal length", minval=1)
+slowMa = ta.ema(src, slow)
+ppo = 100 * (ta.ema(src, fast) - slowMa) / slowMa
+signal = ta.ema(ppo, smooth)
+hist = ppo - signal
+plot(hist, "Histogram", hist >= 0 ? (hist >= hist[1] ? #26a69a : #b2dfdb) : (hist >= hist[1] ? #ffcdd2 : #ff5252), style=plot.style_columns)
+plot(ppo, "PPO", #2962ff)
+plot(signal, "Signal", #ff6d00)
+hline(0, "Zero", #787b86)
+alertcondition(ta.crossover(ppo, signal), "PPO crosses above its signal")
+alertcondition(ta.crossunder(ppo, signal), "PPO crosses below its signal")

@@ -1,0 +1,13 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+indicator("Envelope", "Env", overlay=true)
+src = input.source(close, "Source")
+length = input.int(20, "Length", minval=1)
+percent = input.float(10.0, "Percent", minval=0.01, step=0.5)
+exponential = input.bool(false, "Exponential average")
+basis = exponential ? ta.ema(src, length) : ta.sma(src, length)
+plot(basis, "Basis", #ff6d00)
+upper = plot(basis * (1 + percent / 100), "Upper", #2962ff)
+lower = plot(basis * (1 - percent / 100), "Lower", #2962ff)
+fill(upper, lower, color.rgb(33, 150, 243, 95))

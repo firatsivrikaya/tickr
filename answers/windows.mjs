@@ -85,10 +85,11 @@ for (const def of INDICATORS) study({ uid: 'u', id: def.id, params: defaultParam
 const rsi = indicatorById('rsi'), ema = indicatorById('ema');
 study({ uid: 'u', id: 'rsi', params: { ...defaultParams(rsi), length: 9 }, hue: 90, styles: [{ color: '#ff0000', width: 2.5 }, { hidden: true }], levels: [{ value: 80, color: '#00ff00' }, { hidden: true }], fills: { band: { color: '#0000ff', hidden: true }, gradientHidden: true } });
 study({ uid: 'u', id: 'ema', params: defaultParams(ema), timeframe: '4h', sources: { source: { uid: 'm', line: 1 } } });
-const LIST = readFileSync('ts/src/pine/bundled.ts', 'utf8');
+const OWN = readFileSync('ts/src/pine/own.ts', 'utf8'), LIST = readFileSync('ts/src/pine/bundled.ts', 'utf8') + OWN;
 const files = Object.fromEntries([...LIST.matchAll(/^import (\w+) from '.\/bundled\/(.+?)\?raw';/gm)].map((m) => [m[1], readFileSync(`ts/src/pine/bundled/${m[2]}`, 'utf8')]));
 const body = /export const BUNDLED_SCRIPTS: BundledScript\[\] = (\[[\s\S]*?\n\]);/.exec(LIST)[1];
-const BUNDLED = new Function(...Object.keys(files), 'withCot', `return ${body}`)(...Object.values(files), (s) => bundleLibraries(s, [files.libraryCot]));
+const own = /export const OWN_SCRIPTS: BundledScript\[\] = (\[[\s\S]*?\n\]);/.exec(OWN)[1];
+const BUNDLED = new Function(...Object.keys(files), 'withCot', `const own = (id, name, legend, group, about, source) => ({ id, name, legend: legend || undefined, author: 'tickr', about, group, source }), OWN_SCRIPTS = ${own}; return ${body}`)(...Object.values(files), (s) => bundleLibraries(s, [files.libraryCot]));
 for (const b of BUNDLED) {
   const made = compile(b.source);
   if (!made.ok) throw new Error(b.id);

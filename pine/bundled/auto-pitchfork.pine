@@ -1,0 +1,57 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+indicator("Auto Pitchfork", "Auto Pitchfork", overlay=true)
+depth = input.int(10, "Bars around a swing", minval=2)
+deviation = input.float(3.0, "Smallest swing, in ATRs", minval=0, step=0.5)
+kind = input.string("Original", "Type", options=["Original", "Schiff", "Modified Schiff", "Inside"])
+// Swings in turn: a high and a low are kept when enough bars on both sides don't pass them and the move is large enough.
+type Swing
+    int bar
+    float price
+    bool top
+var swings = array.new<Swing>()
+int side = math.max(1, math.floor(depth / 2))
+float top_ = ta.pivothigh(high, side, side)
+float bottom_ = ta.pivotlow(low, side, side)
+float reach = deviation * ta.atr(10)
+take(int bar, float price, bool top) =>
+    int n = array.size(swings)
+    if n > 0 and array.last(swings).top == top
+        Swing own = array.last(swings)
+        if top ? price > own.price : price < own.price
+            own.bar := bar
+            own.price := price
+    else if n == 0 or math.abs(price - array.last(swings).price) >= nz(reach)
+        array.push(swings, Swing.new(bar, price, top))
+        if array.size(swings) > 10
+            array.shift(swings)
+if not na(top_)
+    take(bar_index - side, top_, true)
+if not na(bottom_)
+    take(bar_index - side, bottom_, false)
+prong(float px, float py, float slope, int span, color shade) =>
+    line.new(math.round(px), py, math.round(px) + span, py + slope * span, extend=extend.right, color=shade)
+var parts = array.new<line>()
+if barstate.islast and array.size(swings) >= 3
+    for l in parts
+        line.delete(l)
+    array.clear(parts)
+    int n = array.size(swings)
+    Swing a = array.get(swings, n - 3)
+    Swing b = array.get(swings, n - 2)
+    Swing c = array.get(swings, n - 1)
+    float x = kind == "Modified Schiff" or kind == "Inside" ? (a.bar + b.bar) / 2.0 : a.bar
+    float y = kind == "Original" ? a.price : (a.price + b.price) / 2
+    float toX = kind == "Inside" ? c.bar : (b.bar + c.bar) / 2.0
+    float toY = kind == "Inside" ? c.price : (b.price + c.price) / 2
+    if toX > x
+        float slope = (toY - y) / (toX - x)
+        int startX = math.round(x)
+        int span = math.max(bar_index - startX, 10)
+        array.push(parts, prong(x, y, slope, span, #ef5350))
+        array.push(parts, prong(b.bar, b.price, slope, span, #2962ff))
+        array.push(parts, prong(c.bar, c.price, slope, span, #2962ff))
+        array.push(parts, prong((b.bar + toX) / 2, (b.price + toY) / 2, slope, span, color.new(#26a69a, 40)))
+        array.push(parts, prong((c.bar + toX) / 2, (c.price + toY) / 2, slope, span, color.new(#26a69a, 40)))
+        array.push(parts, line.new(b.bar, b.price, c.bar, c.price, color=#ef5350))

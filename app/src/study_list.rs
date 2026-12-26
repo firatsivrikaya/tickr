@@ -153,6 +153,9 @@ impl StudyList {
     }
 
     fn bundled(&self, app: &App, b: &'static Bundled) -> View {
+        if b.is_own() {
+            return self.item(app, study_id(b.id), b.name, String::new(), b.about, None);
+        }
         let copy = act(move |app: &mut App| {
             let mine = app.scripts.put(None, &format!("{} (my copy)", b.name), b.source);
             app.changed_settings();
@@ -191,15 +194,16 @@ impl StudyList {
             }
         }
         let built_in = || catalog::built_in().iter().filter(|d| self.fits(d));
-        // Whether a script reads a line is only known once it is read, so all are offered.
-        let bundled = || BUNDLED.iter();
+        // Whether someone's script reads a line is only known once it is read, so all are offered when searched for.
+        let bundled =
+            || BUNDLED.iter().filter(|b| self.on.is_none() || !b.is_own() || b.source.contains("input.source("));
         if !is_searching {
             out.push(head("Popular"));
             let popular = POPULAR.iter().filter_map(|id| catalog::find(id)).filter(|d| self.fits(d));
             out.extend(popular.map(|d| self.built_in(app, d)));
             if self.on.is_none() {
                 out.push(head("Community scripts"));
-                out.extend(bundled().map(|b| self.bundled(app, b)));
+                out.extend(bundled().filter(|b| !b.is_own()).map(|b| self.bundled(app, b)));
             }
         }
         let mut groups: Vec<&'static str> = Vec::new();
@@ -211,10 +215,9 @@ impl StudyList {
         for group in groups {
             let own = built_in().filter(|d| d.group.name() == group && matches(d, &words));
             let mut rows: Vec<View> = own.map(|d| self.built_in(app, d)).collect();
-            if self.on.is_none() || is_searching {
-                let own = bundled().filter(|b| b.group.name() == group && matches_bundled(b, &words));
-                rows.extend(own.map(|b| self.bundled(app, b)));
-            }
+            let own = bundled().filter(|b| b.group.name() == group && matches_bundled(b, &words));
+            let own = own.filter(|b| self.on.is_none() || is_searching || b.is_own());
+            rows.extend(own.map(|b| self.bundled(app, b)));
             if !rows.is_empty() {
                 out.push(head(group));
                 out.extend(rows);

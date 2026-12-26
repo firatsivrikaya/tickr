@@ -13,8 +13,15 @@ pub struct Bundled {
     pub source: &'static str,
 }
 
+impl Bundled {
+    /// Whether tickr wrote it, so it stands with the built-in ones.
+    pub fn is_own(&self) -> bool {
+        self.author == TICKR
+    }
+}
+
 macro_rules! script {
-    ($id:literal, $name:literal, $legend:literal, $author:literal, $about:literal, $group:expr, $file:literal) => {
+    ($id:literal, $name:literal, $legend:literal, $author:expr, $about:literal, $group:expr, $file:literal) => {
         Bundled {
             id: $id,
             name: $name,
@@ -26,6 +33,9 @@ macro_rules! script {
         }
     };
 }
+
+/// The author of those tickr wrote itself, which are listed with the built-in indicators.
+pub const TICKR: &str = "tickr";
 
 /// The library those on the CFTC's reports are built on.
 pub const COT: &str = include_str!("../../pine/bundled/library-cot.pine");
@@ -93,4 +103,55 @@ pub static BUNDLED: &[Bundled] = &[
     script!("cot-disaggregated", "Commitment of Traders: Disaggregated Metrics", "COT Disagg", "TradingView", "Commodity futures positions of producers, swap dealers, managed money and other large traders.", Group::Derivatives, "cot-disaggregated"),
     script!("cot-financial", "Commitment of Traders: Financial Metrics", "COT Fin", "TradingView", "Index, currency and rate futures positions of dealers, asset managers, leveraged funds and others.", Group::Derivatives, "cot-financial"),
     script!("cot-total", "Commitment of Traders: Total", "COT Total", "TradingView", "A futures market’s open interest, or the positions and traders of all reporting groups together.", Group::Derivatives, "cot-total"),
+    script!("technical-ratings", "Technical Ratings", "Ratings", TICKR, "Fifteen averages and eleven oscillators vote; their mean reads from strong sell to strong buy.", Group::Trend, "technical-ratings"),
+    script!("key-levels", "Key Levels", "", TICKR, "Yesterday’s high, low and close, today’s open, and last week’s and month’s highs and lows.", Group::Levels, "key-levels"),
+    script!("higher-candles", "Higher Timeframe Candles", "HTF Candles", TICKR, "Candles of a longer timeframe drawn behind the chart’s own.", Group::Levels, "higher-candles"),
+    script!("trading-sessions", "Trading Sessions", "Sessions", TICKR, "Tokyo, London and New York hours boxed with their range. Hours and colors can be changed.", Group::Levels, "trading-sessions"),
+    script!("gaps", "Gaps", "", TICKR, "Price gaps, kept until price has crossed them.", Group::Levels, "gaps"),
+    script!("year-high-low", "52-Week High and Low", "52W", TICKR, "The highest and lowest price of the last 52 weeks.", Group::Levels, "year-high-low"),
+    script!("auto-fib-extension", "Auto Fib Extension", "", TICKR, "Fibonacci targets measured from the last three swings.", Group::Levels, "auto-fib-extension"),
+    script!("auto-pitchfork", "Auto Pitchfork", "", TICKR, "A pitchfork through the last three swings: original, Schiff, modified Schiff or inside.", Group::Levels, "auto-pitchfork"),
+    script!("rsi-divergence", "RSI Divergence", "RSI Div", TICKR, "RSI with labels where it and price turn in opposite directions. Hidden divergences are optional.", Group::Momentum, "rsi-divergence"),
+    script!("ppo", "Percentage Price Oscillator (PPO)", "PPO", TICKR, "MACD as a percent of the price, so it can be compared across symbols.", Group::Momentum, "ppo"),
+    script!("pmo", "Price Momentum Oscillator (PMO)", "PMO", TICKR, "The rate of change smoothed twice, with a signal line.", Group::Momentum, "pmo"),
+    script!("smi", "Stochastic Momentum Index (SMI)", "SMI", TICKR, "Where the close stands from the middle of its recent range, from -100 to 100.", Group::Momentum, "smi"),
+    script!("smi-ergodic", "SMI Ergodic", "", TICKR, "True strength over short lengths, with its signal and their difference.", Group::Momentum, "smi-ergodic"),
+    script!("tsi", "True Strength Index (TSI)", "TSI", TICKR, "Momentum smoothed twice and set against its own size.", Group::Momentum, "tsi"),
+    script!("connors-rsi", "Connors RSI", "CRSI", TICKR, "The mean of a short RSI, the RSI of the up or down streak, and the rank of today’s change.", Group::Momentum, "connors-rsi"),
+    script!("rank-correlation", "Rank Correlation Index (RCI)", "RCI", TICKR, "How closely price rises or falls in step with time, over three lengths.", Group::Momentum, "rank-correlation"),
+    script!("trend-strength", "Trend Strength Index", "Trend Strength", TICKR, "The correlation of price with time: 1 is a straight climb, -1 a straight fall.", Group::Momentum, "trend-strength"),
+    script!("aroon-oscillator", "Aroon Oscillator", "Aroon Osc", TICKR, "Aroon up less Aroon down, in one line.", Group::Momentum, "aroon-oscillator"),
+    script!("dpo", "Detrended Price Oscillator (DPO)", "DPO", TICKR, "Price less an average from half a length ago, to show cycles without the trend.", Group::Momentum, "dpo"),
+    script!("bull-bear-power", "Bull Bear Power", "", TICKR, "How far highs and lows reach past an average.", Group::Momentum, "bull-bear-power"),
+    script!("balance-of-power", "Balance of Power", "BOP", TICKR, "Where each bar closed from its open, against its range.", Group::Momentum, "balance-of-power"),
+    script!("rvgi", "Relative Vigor Index", "RVGI", TICKR, "How strongly bars close in their own direction, smoothed, with a signal.", Group::Momentum, "rvgi"),
+    script!("woodies-cci", "Woodies CCI", "", TICKR, "A fast and a slow CCI, with bars colored once one side has held for six of them.", Group::Momentum, "woodies-cci"),
+    script!("special-k", "Pring’s Special K", "Special K", TICKR, "Short, middle and long rates of change in one curve. Needs about 725 bars.", Group::Momentum, "special-k"),
+    script!("volume-delta", "Volume Delta", "", TICKR, "Buying less selling in each bar, judged from the smaller bars inside it. Works for stocks too.", Group::Volume, "volume-delta"),
+    script!("relative-volume", "Relative Volume at Time (RVOL)", "RVOL", TICKR, "The day’s volume so far against what past days had traded by the same time.", Group::Volume, "relative-volume"),
+    script!("net-volume", "Net Volume", "", TICKR, "Each bar’s volume, up or down with its close.", Group::Volume, "net-volume"),
+    script!("chaikin-oscillator", "Chaikin Oscillator", "Chaikin Osc", TICKR, "A fast less a slow average of the accumulation line.", Group::Volume, "chaikin-oscillator"),
+    script!("ease-of-movement", "Ease of Movement", "EOM", TICKR, "How far price moves for the volume it takes.", Group::Volume, "ease-of-movement"),
+    script!("force-index", "Elder’s Force Index", "EFI", TICKR, "Each change in price times its volume, averaged.", Group::Volume, "force-index"),
+    script!("price-volume-trend", "Price Volume Trend", "PVT", TICKR, "Volume added up in proportion to each percent change.", Group::Volume, "price-volume-trend"),
+    script!("negative-volume", "Negative Volume Index (NVI)", "NVI", TICKR, "Price followed only on bars with less volume than the one before.", Group::Volume, "negative-volume"),
+    script!("positive-volume", "Positive Volume Index (PVI)", "PVI", TICKR, "Price followed only on bars with more volume than the one before.", Group::Volume, "positive-volume"),
+    script!("average-day-range", "Average Daily Range (ADR)", "ADR", TICKR, "How far a usual day goes, and how much of it today has used.", Group::Volatility, "average-day-range"),
+    script!("choppiness", "Choppiness Index", "CHOP", TICKR, "High when price goes sideways, low when it trends.", Group::Volatility, "choppiness"),
+    script!("relative-volatility", "Relative Volatility Index", "RVI", TICKR, "RSI worked out from deviation instead of price changes.", Group::Volatility, "relative-volatility"),
+    script!("mass-index", "Mass Index", "", TICKR, "Widening ranges, which often come before a turn.", Group::Volatility, "mass-index"),
+    script!("ulcer-index", "Ulcer Index", "", TICKR, "How deep and how long price stays below its recent high.", Group::Volatility, "ulcer-index"),
+    script!("bbtrend", "BBTrend", "", TICKR, "Trend strength from a short and a long pair of Bollinger Bands.", Group::Volatility, "bbtrend"),
+    script!("volatility-stop", "Volatility Stop", "VStop", TICKR, "An ATR trailing stop that turns once price closes past it.", Group::Trend, "volatility-stop"),
+    script!("chande-kroll", "Chande Kroll Stop", "CKS", TICKR, "Stops for long and short positions from recent extremes and ATR.", Group::Trend, "chande-kroll"),
+    script!("envelope", "Envelope", "Env", TICKR, "Lines a set percent above and below an average.", Group::Trend, "envelope"),
+    script!("median", "Median", "", TICKR, "The middle price of the last bars, with an average and ATR bands.", Group::Trend, "median"),
+    script!("regression-channel", "Linear Regression Channel", "LinReg", TICKR, "The straight line that fits the last bars best, with lines two deviations either side.", Group::Trend, "regression-channel"),
+    script!("twap", "Time Weighted Average Price (TWAP)", "TWAP", TICKR, "The mean price since the session, week, month, quarter or year began.", Group::MovingAverages, "twap"),
+    script!("macd-strategy", "MACD Strategy", "", TICKR, "Long when MACD crosses above its signal, short when below.", Group::Strategies, "macd-strategy"),
+    script!("rsi-strategy", "RSI Strategy", "", TICKR, "Long as RSI leaves oversold, short as it leaves overbought.", Group::Strategies, "rsi-strategy"),
+    script!("bollinger-strategy", "Bollinger Bands Strategy", "", TICKR, "Trades price coming back inside its bands.", Group::Strategies, "bollinger-strategy"),
+    script!("ma-cross-strategy", "Moving Average Cross Strategy", "", TICKR, "Long when the fast average crosses above the slow one, short when below.", Group::Strategies, "ma-cross-strategy"),
+    script!("breakout-strategy", "Channel Breakout Strategy", "", TICKR, "Buys a new high and sells a new low of the last bars.", Group::Strategies, "breakout-strategy"),
+    script!("inside-bar-strategy", "Inside Bar Strategy", "", TICKR, "Follows the close of a bar that stays inside the one before.", Group::Strategies, "inside-bar-strategy"),
 ];

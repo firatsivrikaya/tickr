@@ -1,0 +1,6 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+indicator("Net Volume", "Net Vol", format=format.volume)
+net = close > close[1] ? volume : close < close[1] ? -volume : 0
+plot(net, "Net volume", net >= 0 ? color.new(#26a69a, 40) : color.new(#ef5350, 40), style=plot.style_columns)

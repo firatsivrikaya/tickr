@@ -1,0 +1,18 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+strategy("Bollinger Bands Strategy", "BB Strategy", overlay=true, default_qty_type=strategy.percent_of_equity, default_qty_value=100)
+length = input.int(20, "Length", minval=1)
+mult = input.float(2.0, "Deviations", minval=0.001, step=0.1)
+[basis, upper, lower] = ta.bb(close, length, mult)
+if ta.crossover(close, lower)
+    strategy.entry("Long", strategy.long, stop=lower, oca_name="Bands", oca_type=strategy.oca.cancel)
+else
+    strategy.cancel("Long")
+if ta.crossunder(close, upper)
+    strategy.entry("Short", strategy.short, stop=upper, oca_name="Bands", oca_type=strategy.oca.cancel)
+else
+    strategy.cancel("Short")
+plot(basis, "Basis", #ff6d00)
+plot(upper, "Upper", #2962ff)
+plot(lower, "Lower", #2962ff)

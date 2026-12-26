@@ -1,0 +1,14 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+indicator("Pring's Special K", "Special K")
+src = input.source(close, "Source")
+signalLength = input.int(100, "Signal length", minval=1)
+part(int back, int smooth, float weight) => weight * ta.sma(ta.roc(src, back), smooth)
+short = part(10, 10, 1) + part(15, 10, 2) + part(20, 10, 3) + part(30, 15, 4)
+middle = part(40, 50, 1) + part(65, 65, 2) + part(75, 75, 3) + part(100, 100, 4)
+long = part(195, 130, 1) + part(265, 130, 2) + part(390, 130, 3) + part(530, 195, 4)
+special = short + middle + long
+plot(special, "Special K", #2962ff)
+plot(ta.sma(special, signalLength), "Signal", #ff6d00)
+hline(0, "Zero", #787b86)

@@ -1,0 +1,59 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+indicator("Auto Fib Extension", "Auto Fib Ext", overlay=true)
+depth = input.int(10, "Bars around a swing", minval=2)
+deviation = input.float(3.0, "Smallest swing, in ATRs", minval=0, step=0.5)
+stretch = input.bool(true, "Extend to the right")
+// Swings in turn: a high and a low are kept when enough bars on both sides don't pass them and the move is large enough.
+type Swing
+    int bar
+    float price
+    bool top
+var swings = array.new<Swing>()
+int side = math.max(1, math.floor(depth / 2))
+float top_ = ta.pivothigh(high, side, side)
+float bottom_ = ta.pivotlow(low, side, side)
+float reach = deviation * ta.atr(10)
+take(int bar, float price, bool top) =>
+    int n = array.size(swings)
+    if n > 0 and array.last(swings).top == top
+        Swing own = array.last(swings)
+        if top ? price > own.price : price < own.price
+            own.bar := bar
+            own.price := price
+    else if n == 0 or math.abs(price - array.last(swings).price) >= nz(reach)
+        array.push(swings, Swing.new(bar, price, top))
+        if array.size(swings) > 10
+            array.shift(swings)
+if not na(top_)
+    take(bar_index - side, top_, true)
+if not na(bottom_)
+    take(bar_index - side, bottom_, false)
+var float[] levels = array.from(0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.272, 1.618, 2.618)
+var color[] colors = array.from(#787b86, #f44336, #81c784, #4caf50, #009688, #64b5f6, #787b86, #81c784, #2962ff, #f44336)
+var lines = array.new<line>()
+var names = array.new<label>()
+var leg = array.new<line>()
+if barstate.islast and array.size(swings) >= 3
+    for l in lines
+        line.delete(l)
+    for l in names
+        label.delete(l)
+    for l in leg
+        line.delete(l)
+    array.clear(lines)
+    array.clear(names)
+    array.clear(leg)
+    int n = array.size(swings)
+    Swing a = array.get(swings, n - 3)
+    Swing b = array.get(swings, n - 2)
+    Swing c = array.get(swings, n - 1)
+    array.push(leg, line.new(a.bar, a.price, b.bar, b.price, color=#787b86, style=line.style_dashed))
+    array.push(leg, line.new(b.bar, b.price, c.bar, c.price, color=#787b86, style=line.style_dashed))
+    for i = 0 to array.size(levels) - 1
+        float at = array.get(levels, i)
+        float price = c.price + (b.price - a.price) * at
+        color shade = array.get(colors, i)
+        array.push(lines, line.new(c.bar, price, bar_index, price, extend=stretch ? extend.right : extend.none, color=shade))
+        array.push(names, label.new(c.bar, price, str.tostring(at) + " (" + str.tostring(price, format.mintick) + ")", style=label.style_label_right, color=color.new(shade, 100), textcolor=shade, size=size.small))

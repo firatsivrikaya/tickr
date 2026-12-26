@@ -1,0 +1,36 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+indicator("Linear Regression Channel", "LinReg", overlay=true, max_bars_back=5000)
+src = input.source(close, "Source")
+length = input.int(100, "Length", minval=2, maxval=5000)
+factor = input.float(2.0, "Deviations", minval=0.1, step=0.1)
+stretch = input.bool(true, "Extend to the right")
+end = ta.linreg(src, length, 0)
+start = ta.linreg(src, length, length - 1)
+fit = ta.correlation(src, bar_index, length)
+var line middle = na
+var line upper = na
+var line lower = na
+var label strength = na
+if barstate.islast and not na(start)
+    float sum = 0
+    for i = 0 to length - 1
+        sum += math.pow(src[i] - (end + (start - end) * i / (length - 1)), 2)
+    float away = factor * math.sqrt(sum / length)
+    int from = bar_index - length + 1
+    if na(middle)
+        ext = stretch ? extend.right : extend.none
+        middle := line.new(from, start, bar_index, end, extend=ext, color=#ff6d00)
+        upper := line.new(from, start + away, bar_index, end + away, extend=ext, color=#2962ff)
+        lower := line.new(from, start - away, bar_index, end - away, extend=ext, color=#ef5350)
+        linefill.new(upper, lower, color.rgb(33, 150, 243, 92))
+        strength := label.new(from, start - away, "", style=label.style_label_up, color=color.new(#787b86, 100), textcolor=#787b86, size=size.small)
+    line.set_xy1(middle, from, start)
+    line.set_xy2(middle, bar_index, end)
+    line.set_xy1(upper, from, start + away)
+    line.set_xy2(upper, bar_index, end + away)
+    line.set_xy1(lower, from, start - away)
+    line.set_xy2(lower, bar_index, end - away)
+    label.set_xy(strength, from, start - away)
+    label.set_text(strength, "R " + str.tostring(fit, "#.##"))

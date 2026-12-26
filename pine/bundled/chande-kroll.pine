@@ -1,0 +1,10 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+indicator("Chande Kroll Stop", "CKS", overlay=true)
+length = input.int(10, "ATR length", minval=1)
+factor = input.float(1.0, "ATR factor", minval=0.1, step=0.1)
+smooth = input.int(9, "Stop length", minval=1)
+reach = factor * ta.atr(length)
+plot(ta.lowest(ta.lowest(low, length) + reach, smooth), "Stop long", #2962ff)
+plot(ta.highest(ta.highest(high, length) - reach, smooth), "Stop short", #ff6d00)

@@ -1,0 +1,19 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+indicator("Price Momentum Oscillator", "PMO")
+src = input.source(close, "Source")
+first = input.int(35, "First smoothing", minval=2)
+second = input.int(20, "Second smoothing", minval=2)
+smooth = input.int(10, "Signal length", minval=1)
+damp(float x, int n) =>
+    float y = na
+    y := na(y[1]) ? x : y[1] + (x - y[1]) * 2 / n
+    y
+pmo = damp(10 * damp(ta.roc(src, 1), first), second)
+signal = ta.ema(pmo, smooth)
+plot(pmo, "PMO", #2962ff)
+plot(signal, "Signal", #ff6d00)
+hline(0, "Zero", #787b86)
+alertcondition(ta.crossover(pmo, signal), "PMO crosses above its signal")
+alertcondition(ta.crossunder(pmo, signal), "PMO crosses below its signal")

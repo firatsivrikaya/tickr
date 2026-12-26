@@ -1,0 +1,16 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+indicator("Median", "Median", overlay=true)
+src = input.source(hl2, "Source")
+length = input.int(3, "Length", minval=1)
+atrLength = input.int(14, "ATR length", minval=1)
+factor = input.float(2.0, "ATR factor", minval=0, step=0.25)
+median = ta.median(src, length)
+average = ta.ema(median, length)
+reach = factor * ta.atr(atrLength)
+one = plot(median, "Median", #e91e63)
+two = plot(average, "Average", color.new(#2962ff, 100))
+plot(median + reach, "Upper", #00bcd4)
+plot(median - reach, "Lower", #00bcd4)
+fill(one, two, median > average ? color.new(#26a69a, 75) : color.new(#9c27b0, 75))

@@ -1,0 +1,15 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+strategy("MACD Strategy", "MACD Strategy", default_qty_type=strategy.percent_of_equity, default_qty_value=100)
+fast = input.int(12, "Fast length", minval=1)
+slow = input.int(26, "Slow length", minval=1)
+smooth = input.int(9, "Signal length", minval=1)
+[macd, signal, hist] = ta.macd(close, fast, slow, smooth)
+if ta.crossover(macd, signal)
+    strategy.entry("Long", strategy.long)
+if ta.crossunder(macd, signal)
+    strategy.entry("Short", strategy.short)
+plot(hist, "Histogram", hist >= 0 ? #26a69a : #ef5350, style=plot.style_columns)
+plot(macd, "MACD", #2962ff)
+plot(signal, "Signal", #ff6d00)

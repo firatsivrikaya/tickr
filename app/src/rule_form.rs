@@ -109,8 +109,9 @@ fn usable(library: &Library, with_scripts: bool) -> Vec<(String, String)> {
     }
     out.extend(rules::indicators().map(|d| (d.id.clone(), d.name.clone())));
     if with_scripts {
-        let bundled = BUNDLED.iter().map(|b| (study_id(b.id), format!("{} by {}", b.name, b.author)));
-        out.extend(bundled);
+        let (own, others): (Vec<_>, Vec<_>) = BUNDLED.iter().partition(|b| b.is_own());
+        out.extend(own.iter().map(|b| (study_id(b.id), b.name.to_string())));
+        out.extend(others.iter().map(|b| (study_id(b.id), format!("{} by {}", b.name, b.author))));
     }
     out
 }

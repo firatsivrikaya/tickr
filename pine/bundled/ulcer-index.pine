@@ -1,0 +1,9 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+indicator("Ulcer Index", "Ulcer")
+src = input.source(close, "Source")
+length = input.int(14, "Length", minval=1)
+top = ta.highest(src, length)
+fall = 100 * (src - top) / top
+plot(math.sqrt(ta.sma(fall * fall, length)), "Ulcer index", #f44336)

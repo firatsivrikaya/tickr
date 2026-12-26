@@ -1,0 +1,16 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+indicator("Connors RSI", "CRSI")
+src = input.source(close, "Source")
+rsiLength = input.int(3, "RSI length", minval=1)
+streakLength = input.int(2, "Streak length", minval=1)
+rankLength = input.int(100, "Rank length", minval=1)
+var int streak = 0
+streak := src == src[1] ? 0 : src > src[1] ? math.max(streak, 0) + 1 : math.min(streak, 0) - 1
+crsi = (ta.rsi(src, rsiLength) + ta.rsi(streak, streakLength) + ta.percentrank(ta.roc(src, 1), rankLength)) / 3
+upper = hline(70, "Upper", #787b86)
+hline(50, "Middle", color.new(#787b86, 50))
+lower = hline(30, "Lower", #787b86)
+fill(upper, lower, color.rgb(33, 150, 243, 90))
+plot(crsi, "CRSI", #2962ff)

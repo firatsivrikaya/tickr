@@ -1,0 +1,15 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+strategy("Moving Average Cross Strategy", "MA Cross Strategy", overlay=true, default_qty_type=strategy.percent_of_equity, default_qty_value=100)
+fast = input.int(9, "Fast length", minval=1)
+slow = input.int(18, "Slow length", minval=1)
+exponential = input.bool(false, "Exponential averages")
+one = exponential ? ta.ema(close, fast) : ta.sma(close, fast)
+two = exponential ? ta.ema(close, slow) : ta.sma(close, slow)
+if ta.crossover(one, two)
+    strategy.entry("Long", strategy.long)
+if ta.crossunder(one, two)
+    strategy.entry("Short", strategy.short)
+plot(one, "Fast", #2962ff)
+plot(two, "Slow", #ff6d00)

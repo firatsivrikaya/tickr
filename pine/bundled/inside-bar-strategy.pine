@@ -1,0 +1,9 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+strategy("Inside Bar Strategy", "Inside Bar", overlay=true, default_qty_type=strategy.percent_of_equity, default_qty_value=100)
+if high < high[1] and low > low[1]
+    if close > open
+        strategy.entry("Long", strategy.long)
+    if close < open
+        strategy.entry("Short", strategy.short)

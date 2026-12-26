@@ -1,0 +1,18 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+indicator("Stochastic Momentum Index", "SMI")
+length = input.int(10, "%K length", minval=1)
+smooth = input.int(3, "%D length", minval=1)
+signalLength = input.int(3, "Signal length", minval=1)
+top = ta.highest(high, length)
+bottom = ta.lowest(low, length)
+twice(float x) => ta.ema(ta.ema(x, smooth), smooth)
+smi = 200 * twice(close - (top + bottom) / 2) / twice(top - bottom)
+signal = ta.ema(smi, signalLength)
+upper = hline(40, "Overbought", #787b86)
+lower = hline(-40, "Oversold", #787b86)
+hline(0, "Middle", color.new(#787b86, 50))
+fill(upper, lower, color.rgb(33, 150, 243, 92))
+plot(smi, "SMI", #2962ff)
+plot(signal, "Signal", #ff6d00)

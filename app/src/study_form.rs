@@ -366,6 +366,7 @@ impl Dialog for StudyForm {
         let found = all.iter().find(|i| i.uid == self.uid).and_then(|i| Some((i, app.scripts.find(&i.id)?)));
         let Some((own, def)) = found else { return dialog(p, 420.0) };
         let origin = match (&def.author, script_of(&def.id)) {
+            (Some(author), _) if author == crate::bundled::TICKR => def.about.clone().unwrap_or_default(),
             (Some(author), _) => format!("By {author}"),
             (None, Some(_)) => "Your script".to_string(),
             _ => "Built into tickr".to_string(),

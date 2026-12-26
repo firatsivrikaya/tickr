@@ -1,0 +1,8 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+indicator("Detrended Price Oscillator", "DPO")
+src = input.source(close, "Source")
+length = input.int(21, "Length", minval=1)
+plot(src - ta.sma(src, length)[math.floor(length / 2) + 1], "DPO", #43a047)
+hline(0, "Zero", #787b86)

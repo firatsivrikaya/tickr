@@ -1,0 +1,7 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+indicator("Balance of Power", "BOP")
+smooth = input.int(1, "Smoothing", minval=1)
+plot(ta.sma(high == low ? 0 : (close - open) / (high - low), smooth), "BOP", #f23645)
+hline(0, "Zero", #787b86)

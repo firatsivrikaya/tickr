@@ -1,0 +1,37 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+indicator("Rank Correlation Index", "RCI")
+src = input.source(close, "Source")
+one = input.int(10, "Short length", minval=2, maxval=200)
+two = input.int(30, "Middle length", minval=2, maxval=200)
+three = input.int(50, "Long length", minval=2, maxval=200)
+// Spearman's rank correlation of price and time. Equal prices share the mean of their ranks.
+rci(float x, int n) =>
+    float out = na
+    if not na(x[n - 1])
+        window = array.new_float(n)
+        for i = 0 to n - 1
+            array.set(window, i, x[i])
+        order = array.sort_indices(window)
+        float sum = 0
+        int i = 0
+        while i < n
+            int j = i
+            float value = array.get(window, array.get(order, i))
+            while j + 1 < n and array.get(window, array.get(order, math.min(j + 1, n - 1))) == value
+                j += 1
+            float rank = (i + j) / 2.0
+            for k = i to j
+                float d = rank - (n - 1 - array.get(order, k))
+                sum += d * d
+            i := j + 1
+        out := 100 * (1 - 6 * sum / (n * (n * n - 1)))
+    out
+upper = hline(80, "Upper", #787b86)
+hline(0, "Middle", color.new(#787b86, 50))
+lower = hline(-80, "Lower", #787b86)
+fill(upper, lower, color.rgb(33, 150, 243, 92))
+plot(rci(src, one), "Short", #2962ff)
+plot(rci(src, two), "Middle", #ff6d00)
+plot(rci(src, three), "Long", #26a69a)

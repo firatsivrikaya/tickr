@@ -1,0 +1,13 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+indicator("True Strength Index", "TSI")
+src = input.source(close, "Source")
+long = input.int(25, "Long length", minval=1)
+short = input.int(13, "Short length", minval=1)
+signalLength = input.int(13, "Signal length", minval=1)
+tsi = 100 * ta.tsi(src, short, long)
+signal = ta.ema(tsi, signalLength)
+plot(tsi, "TSI", #2962ff)
+plot(signal, "Signal", #e91e63)
+hline(0, "Zero", #787b86)

@@ -1,0 +1,8 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+indicator("Chaikin Oscillator", "Chaikin Osc", format=format.volume)
+fast = input.int(3, "Fast length", minval=1)
+slow = input.int(10, "Slow length", minval=1)
+plot(ta.ema(ta.accdist, fast) - ta.ema(ta.accdist, slow), "Oscillator", #ec407a)
+hline(0, "Zero", #787b86)

@@ -1,0 +1,38 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+indicator("RSI Divergence", "RSI Div")
+src = input.source(close, "Source")
+length = input.int(14, "RSI length", minval=1)
+left = input.int(5, "Bars left of a turn", minval=1)
+right = input.int(5, "Bars right of a turn", minval=1)
+nearest = input.int(5, "Fewest bars between turns", minval=1)
+farthest = input.int(60, "Most bars between turns", minval=1)
+hidden = input.bool(false, "Hidden divergences")
+rsi = ta.rsi(src, length)
+upper = hline(70, "Overbought", #787b86)
+hline(50, "Middle", color.new(#787b86, 50))
+lower = hline(30, "Oversold", #787b86)
+fill(upper, lower, color.rgb(126, 87, 194, 90))
+plot(rsi, "RSI", #7e57c2)
+turnLow = not na(ta.pivotlow(rsi, left, right))
+turnHigh = not na(ta.pivothigh(rsi, left, right))
+lowRsi = ta.valuewhen(turnLow, rsi[right], 1)
+lowPrice = ta.valuewhen(turnLow, low[right], 1)
+lowBar = ta.valuewhen(turnLow, bar_index, 1)
+highRsi = ta.valuewhen(turnHigh, rsi[right], 1)
+highPrice = ta.valuewhen(turnHigh, high[right], 1)
+highBar = ta.valuewhen(turnHigh, bar_index, 1)
+near(int from) => bar_index - from >= nearest and bar_index - from <= farthest
+bull = turnLow and near(lowBar) and low[right] < lowPrice and rsi[right] > lowRsi
+bear = turnHigh and near(highBar) and high[right] > highPrice and rsi[right] < highRsi
+hiddenBull = hidden and turnLow and near(lowBar) and low[right] > lowPrice and rsi[right] < lowRsi
+hiddenBear = hidden and turnHigh and near(highBar) and high[right] < highPrice and rsi[right] > highRsi
+plotshape(bull ? rsi[right] : na, "Bullish", shape.labelup, location.absolute, #26a69a, -right, "Bull", color.white, size=size.tiny)
+plotshape(bear ? rsi[right] : na, "Bearish", shape.labeldown, location.absolute, #ef5350, -right, "Bear", color.white, size=size.tiny)
+plotshape(hiddenBull ? rsi[right] : na, "Hidden bullish", shape.labelup, location.absolute, color.new(#26a69a, 40), -right, "H Bull", color.white, size=size.tiny)
+plotshape(hiddenBear ? rsi[right] : na, "Hidden bearish", shape.labeldown, location.absolute, color.new(#ef5350, 40), -right, "H Bear", color.white, size=size.tiny)
+alertcondition(bull, "Bullish divergence")
+alertcondition(bear, "Bearish divergence")
+alertcondition(hiddenBull, "Hidden bullish divergence")
+alertcondition(hiddenBear, "Hidden bearish divergence")
