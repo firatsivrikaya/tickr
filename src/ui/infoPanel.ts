@@ -14,6 +14,8 @@ export interface InfoPanelOptions {
   watch(symbols: string[], onTick: (t: Ticker) => void): () => void;
   news(symbol: string): Promise<NewsStory[]>;
   daily(symbol: string): Promise<Candle[]>;
+  readNote(symbol: string): string;
+  writeNote(symbol: string, note: string): void;
 }
 
 type State =
@@ -29,6 +31,7 @@ const BENCHMARK = 'ARCA:SPY';
 const YEAR_OF_DAYS = 252;
 const DAY_MS = 86_400_000;
 const NEWS_FRESH_MS = 120_000;
+const NOTE_SAVE_MS = 400;
 
 
 function closeOn(daily: readonly Candle[], date: string) {
@@ -152,6 +155,8 @@ export class InfoPanel {
   private readonly top: HTMLElement;
   private readonly body: HTMLElement;
   private readonly views: HTMLElement;
+  private readonly note: HTMLTextAreaElement;
+  private noteTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly opts: InfoPanelOptions;
   private readonly cache = new Map<string, State>();
   private readonly news = new Map<string, NewsState>();
@@ -167,11 +172,17 @@ export class InfoPanel {
   constructor(root: HTMLElement, opts: InfoPanelOptions) {
     this.opts = opts;
     root.innerHTML =
-      '<div class="if-top"></div><div class="if-views" role="tablist">' +
+      '<div class="if-top"></div><textarea class="if-own" rows="1" maxlength="5000" placeholder="Add a note…"></textarea><div class="if-views" role="tablist">' +
       '<button role="tab" data-view="overview">Overview</button><button role="tab" data-view="news">News</button></div>' +
       '<div class="if-body"></div>';
     this.top = root.querySelector('.if-top')!;
     this.body = root.querySelector('.if-body')!;
+    this.note = root.querySelector('.if-own')!;
+    this.note.addEventListener('input', () => {
+      clearTimeout(this.noteTimer);
+      this.noteTimer = setTimeout(() => this.keepNote(), NOTE_SAVE_MS);
+    });
+    this.note.addEventListener('blur', () => this.keepNote());
     this.views = root.querySelector('.if-views')!;
     this.body.addEventListener('click', (e) => {
       const details = (e.target as HTMLElement).closest('summary')?.parentElement as HTMLDetailsElement | undefined;
@@ -194,6 +205,7 @@ export class InfoPanel {
   update() {
     const symbol = this.opts.symbol();
     if (symbol !== this.symbol) {
+      this.keepNote();
       this.symbol = symbol;
       this.price = undefined;
       this.unwatch();
@@ -219,6 +231,28 @@ export class InfoPanel {
       }
     }
     this.schedule();
+  }
+
+  focusNote() {
+    this.update();
+    this.showNote();
+    this.note.focus();
+  }
+
+  private showNote() {
+    this.note.setAttribute('aria-label', `Note on ${parseSymbol(this.symbol).ticker}`);
+    if (document.activeElement !== this.note) {
+      this.note.value = this.opts.readNote(this.symbol);
+    }
+  }
+
+  private keepNote() {
+    clearTimeout(this.noteTimer);
+    if (this.noteTimer === undefined) {
+      return;
+    }
+    this.noteTimer = undefined;
+    this.opts.writeNote(this.symbol, this.note.value.trim());
   }
 
   private schedule() {
@@ -287,6 +321,7 @@ export class InfoPanel {
       `<header class="if-head"><strong>${escapeHtml(ticker)}</strong><span>${escapeHtml(exchange)} · ${MARKETS[market] ?? market}</span>` +
       (price !== undefined ? `<span class="if-price num">${formatPrice(price, pricePrecision(price))}</span>` : '') +
       '</header>';
+    this.showNote();
     for (const b of this.views.querySelectorAll<HTMLElement>('[data-view]')) {
       const on = b.dataset.view === this.view;
       b.classList.toggle('active', on);

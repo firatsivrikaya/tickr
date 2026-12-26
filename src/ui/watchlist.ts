@@ -8,7 +8,7 @@ import type { FundamentalSummary } from '../../shared/fundamentals';
 import type { DataFeed, MarketExtras, Ticker } from '../data/types';
 import { KEYS } from '../keys';
 import { read, write } from '../storage';
-import { loadFlags, saveFlags, WATCHLIST_COLUMNS, type Flags, type WatchlistColumn, type WatchlistData } from '../store';
+import { loadFlags, loadNote, saveFlags, WATCHLIST_COLUMNS, type Flags, type WatchlistColumn, type WatchlistData } from '../store';
 import type { MenuItem } from './contextMenu';
 import { lazy } from './lazy';
 import { formatUsd } from './screenerQuery';
@@ -668,6 +668,10 @@ export class Watchlist {
   }
 
   private paintFlag(row: Row, symbol: string) {
+    const note = loadNote(symbol);
+    const name = row.el.querySelector<HTMLElement>('.ticker')!;
+    name.classList.toggle('noted', !!note);
+    name.title = note;
     const flag = this.flags[symbol];
     const button = row.el.querySelector<HTMLElement>('.flag')!;
     row.el.classList.toggle('flagged', flag !== undefined);

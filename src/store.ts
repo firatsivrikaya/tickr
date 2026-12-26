@@ -10,7 +10,7 @@ import { isLayout, paneCount, parseSplits, type Layout } from './layouts';
 import type { Alert, AlertEvent } from './alerts';
 import type { OptionsOverlay } from './chart/optionsLayer';
 import type { IndicatorInstance } from './indicators/registry';
-import { drawingsKey, KEYS } from './keys';
+import { drawingsKey, KEYS, noteKey } from './keys';
 import { read, write } from './storage';
 
 export interface WatchlistData {
@@ -338,4 +338,9 @@ export const loadDrawings = (symbol: string) =>
   read<Drawing[]>(drawingsKey(symbol)) ??
   (parseSymbol(symbol).market === 'crypto' ? read<Drawing[]>(drawingsKey(parseSymbol(symbol).ticker)) : null) ??
   [];
+export function loadNote(symbol: string) {
+  const note = read(noteKey(symbol));
+  return typeof note === 'string' ? note : '';
+}
+export const saveNote = (symbol: string, note: string) => write(noteKey(symbol), note);
 export const saveDrawings = (symbol: string, d: Drawing[]) => write(drawingsKey(symbol), d);

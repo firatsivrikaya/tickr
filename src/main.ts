@@ -64,10 +64,12 @@ import { TradeBook } from './tradeBook';
 import { onWriteFailed, read, write } from './storage';
 import {
   loadLayouts,
+  loadNote,
   loadSettings,
   loadTemplates,
   saveDrawings,
   saveLayouts,
+  saveNote,
   saveSettings,
   saveTemplates,
   type Layout,
@@ -2043,6 +2045,11 @@ const infoPanel = lazy(async () => {
     watch: (symbols, onTick) => feed.subscribeTickers(symbols, onTick),
     news: (symbol) => feed.fetchNews(symbol),
     daily: (symbol) => feed.fetchCandles(symbol, '1d', { limit: 370, batch: true }),
+    readNote: loadNote,
+    writeNote: (symbol, note) => {
+      saveNote(symbol, note);
+      watchlist.render();
+    },
   });
 }, loadFailed);
 
@@ -2392,6 +2399,10 @@ function paletteCommands(query: string): Command[] {
       add('Layout', LAYOUTS[layout].label, () => grid.setLayout(layout));
     }
   }
+  add('Chart', `Note on ${parseSymbol(pane.symbol).ticker}`, () => {
+    showTab('info');
+    void infoPanel.use((p) => p.focusNote());
+  });
   const tab = (name: string, pane: string, view?: string) =>
     add('Show', name, () => {
       showTab(pane, view);
