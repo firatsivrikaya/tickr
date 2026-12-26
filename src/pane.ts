@@ -24,7 +24,6 @@ import {
   type TradingSession,
 } from './data/types';
 import { addLiquidation, bucketLiquidations, type Liquidations } from './chart/liquidations';
-import { addBookSample, newBookHeat } from './chart/bookHeat';
 import { indicatorById, type ComputeContext, type IndicatorInstance } from './indicators/registry';
 import { keepSourced } from './indicators/sources';
 import { supportsTimeframe } from './indicators/timeframe';
@@ -314,12 +313,17 @@ export class Pane {
     if (!key) {
       return;
     }
-    const heat = newBookHeat();
-    const stop = this.host.feed.orderBook(symbol, (book) => {
-      addBookSample(heat, book, interval);
-      this.chart.setBookHeat(heat);
-    });
-    this.stopOrderBook = stop ?? (() => {});
+    void import('./chart/bookHeat').then(({ addBookSample, newBookHeat }) => {
+      if (key !== this.orderBookKey) {
+        return;
+      }
+      const heat = newBookHeat();
+      const stop = this.host.feed.orderBook(symbol, (book) => {
+        addBookSample(heat, book, interval);
+        this.chart.setBookHeat(heat);
+      });
+      this.stopOrderBook = stop ?? (() => {});
+    }, () => (this.orderBookKey = ''));
   }
 
   private watchFunding() {
@@ -589,6 +593,7 @@ export class Pane {
     this.stopFootprint();
     this.stopLiquidations();
     this.stopFunding();
+    this.orderBookKey = '';
     this.stopOrderBook();
     this.series.current?.stop();
     this.unsubscribeComparisons.forEach((u) => u());

@@ -308,7 +308,7 @@ const host: PaneHost = {
   onDrawingEdit: (pane, id) => editDrawing(pane, id),
   connectStocks: () => openKeys(),
   searchSymbol: (query) => search.open(selectSymbol, query),
-  closePane: (pane) => grid.close(pane),
+  closePane: (pane) => void grid.close(pane),
   maximizePane: (pane) => grid.toggleMaximized(pane),
   onStrategy: (pane, open) => {
     const strategy = pane.strategyReport();
@@ -373,6 +373,7 @@ const grid = new PaneGrid({
     infoPanel.current?.update();
   },
   selectSymbol: (symbol) => selectSymbol(symbol),
+  loadFailed: () => loadFailed(),
 });
 
 const WARM_UP_DELAY_MS = 1500;

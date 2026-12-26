@@ -87,7 +87,7 @@ import { heikinAshi } from './transforms';
 import { textOn, type Theme } from './theme';
 import { defaultLook, themed, type CandleColors, type ChartLook, type ChartTheme, type ThemeName } from './look';
 import { drawLiquidations, type Liquidations } from './liquidations';
-import { drawBookHeat, type BookHeat } from './bookHeat';
+import type { BookHeat } from './bookHeat';
 import type { ChartLayer } from './layer';
 import { mergeIntrabar } from '../indicators/intrabars';
 import { FONT, FONT_BOLD, FONT_FAMILY, FONT_SMALL } from './fonts';
@@ -138,6 +138,7 @@ const CLOSE_ONLY = new Set<ChartType>([...CLOSE_LINES, 'columns']);
 const MAX_SPACING = 80;
 const tpoLib = lazy(() => import('./tpo'));
 const barLib = lazy(() => import('./barRender'));
+const heatLib = lazy(() => import('./bookHeat'));
 const footprintLib = lazy(() => import('./footprint'));
 const FOOTPRINT_MAX_SPACING = 240;
 const FOOTPRINT_SPACING = 90;
@@ -2288,7 +2289,7 @@ export class Chart {
         this.drawBackgrounds(o, this.main, from, to);
       }
       if (this.bookHeat && !BUILT.has(this.chartType)) {
-        drawBookHeat(ctx, this.bookHeat, this.candles, from, to, this.time, this.main, this.plotW);
+        this.lib(heatLib)?.drawBookHeat(ctx, this.bookHeat, this.candles, from, to, this.time, this.main, this.plotW);
       }
       if (this.showVolume && !this.footprintShown()) {
         this.drawVolume(from, to);

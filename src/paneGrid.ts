@@ -1,4 +1,4 @@
-import { MAX_PANES, dividers, moveDivider, paneCount, placeCells, planClose, planDrop, zoneAt, type DropZone, type Layout } from './layouts';
+import { MAX_PANES, dividers, moveDivider, paneCount, placeCells, zoneAt, type DropZone, type Layout } from './layouts';
 import { parseSymbol } from './data/symbols';
 import { Pane, type PaneHost } from './pane';
 import { paneSettings, type Settings } from './store';
@@ -17,6 +17,7 @@ export interface PaneGridOptions {
   prepare(pane: Pane): void;
   onActivate(pane: Pane): void;
   selectSymbol(symbol: string): void;
+  loadFailed(): void;
 }
 
 export class PaneGrid {
@@ -62,7 +63,7 @@ export class PaneGrid {
         return;
       }
       e.preventDefault();
-      this.drop(symbol, target.index, target.zone);
+      void this.drop(symbol, this.list[target.index], target.zone);
     });
   }
 
@@ -152,10 +153,14 @@ export class PaneGrid {
     this.opts.onActivate(pane);
   }
 
-  close(pane: Pane) {
+  async close(pane: Pane) {
     const { settings } = this.opts;
+    const plans = await this.plans();
+    if (!plans) {
+      return;
+    }
     const index = this.list.indexOf(pane);
-    const plan = planClose(settings.layout, index);
+    const plan = plans.planClose(settings.layout, index);
     if (!plan) {
       return;
     }
@@ -173,6 +178,10 @@ export class PaneGrid {
       void restored.load();
       this.rearrange(before.layout, before.order.map((p) => (p === pane ? restored : p)), restored, before.splits);
     });
+  }
+
+  private plans() {
+    return import('./layoutPlans').catch(() => this.opts.loadFailed());
   }
 
   private create(settings: Pane['settings']) {
@@ -275,10 +284,14 @@ export class PaneGrid {
     this.opts.persist();
   }
 
-  private drop(symbol: string, index: number, zone: DropZone) {
+  private async drop(symbol: string, source: Pane, zone: DropZone) {
     const { settings } = this.opts;
-    const source = this.list[index];
-    const plan = planDrop(settings.layout, index, zone);
+    const plans = await this.plans();
+    if (!plans) {
+      return;
+    }
+    const index = this.list.indexOf(source);
+    const plan = plans.planDrop(settings.layout, index, zone);
     if (!plan) {
       this.activate(source);
       this.opts.selectSymbol(symbol);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { dividers, LAYOUTS, moveDivider, paneCount, parseSplits, placeCells, planClose, planDrop, zoneAt, type Layout } from './layouts';
+import { dividers, LAYOUTS, moveDivider, paneCount, parseSplits, placeCells, zoneAt, type Layout } from './layouts';
+import { planClose, planDrop } from './layoutPlans';
 
 describe('layouts', () => {
   it('have cells that tile the unit square', () => {
