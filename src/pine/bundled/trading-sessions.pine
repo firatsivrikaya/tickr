@@ -1,0 +1,35 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+indicator("Trading Sessions", "Sessions", overlay=true, max_boxes_count=500, max_labels_count=500)
+showOne = input.bool(true, "Show", inline="1", group="Tokyo")
+hoursOne = input.session("0900-1500", "", inline="1", group="Tokyo")
+colorOne = input.color(#9c27b0, "", inline="1", group="Tokyo")
+showTwo = input.bool(true, "Show", inline="2", group="London")
+hoursTwo = input.session("0800-1630", "", inline="2", group="London")
+colorTwo = input.color(#2962ff, "", inline="2", group="London")
+showThree = input.bool(true, "Show", inline="3", group="New York")
+hoursThree = input.session("0930-1600", "", inline="3", group="New York")
+colorThree = input.color(#ff9800, "", inline="3", group="New York")
+names = input.bool(true, "Names")
+session_(bool show, string hours, string zone, string name, color shade) =>
+    var box area = na
+    var label title = na
+    bool inside = show and timeframe.isintraday and not na(time(timeframe.period, hours, zone))
+    if inside and not inside[1]
+        area := box.new(bar_index, high, bar_index, low, border_color=color.new(shade, 60), bgcolor=color.new(shade, 92))
+        if names
+            title := label.new(bar_index, high, name, style=label.style_label_down, color=color.new(shade, 100), textcolor=shade, size=size.small)
+    else if inside and not na(area)
+        box.set_right(area, bar_index)
+        box.set_top(area, math.max(box.get_top(area), high))
+        box.set_bottom(area, math.min(box.get_bottom(area), low))
+        if names
+            label.set_xy(title, math.floor((box.get_left(area) + bar_index) / 2), box.get_top(area))
+    inside
+one = session_(showOne, hoursOne, "Asia/Tokyo", "Tokyo", colorOne)
+two = session_(showTwo, hoursTwo, "Europe/London", "London", colorTwo)
+three = session_(showThree, hoursThree, "America/New_York", "New York", colorThree)
+alertcondition(one and not one[1], "Tokyo opens")
+alertcondition(two and not two[1], "London opens")
+alertcondition(three and not three[1], "New York opens")

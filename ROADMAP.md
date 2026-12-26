@@ -12,6 +12,62 @@ The next work, in order. What's finished leaves this list; git keeps the history
 3. **One socket class.** OKX and Hyperliquid share 52 identical lines, and OKX still has no dead-socket check.
 4. **Delete migrations.** Old settings, portfolio and trade formats, once no install still holds them.
 
+## Next, from TradingView
+
+Compared with TradingView's plans, feature pages and all 2,500 help articles on 2026-12-26. Everything its plans sell
+is in tickr but the four below; these are the smaller things its help pages describe and tickr lacks, the most useful
+first. Each goes into the web version and the Rust one.
+
+**Charts**
+
+1. Invert the price scale, index it to 100, and lock price to bars.
+2. Price-scale lines and labels: high and low on screen, yesterday's close, bid and ask, extended-hours price as is.
+3. A + on the price scale at the crosshair: alert, line or order at that price.
+4. Table view of the chart's bars with every indicator's value.
+5. Notes on a symbol, shown in the Info tab, the watchlist and a list of all notes.
+6. Drag the borders between charts in a layout, and maximize one with a double click.
+7. Select several drawings on the chart itself; named style templates for drawing tools.
+8. Keep the chart's place in time when the interval changes; weekday on the time axis; a symbol watermark; text size of the scales.
+
+**Alerts**
+
+9. Quiet hours: when notifications may come, for each alert or all.
+10. Alerts on a new earnings report and on news about a symbol.
+11. Presets for an alert's settings.
+
+**Watchlists and screener**
+
+12. A table view of a watchlist: performance over a week to a year, volatility, technical rating, average volume.
+13. Movers as lists beside the watchlists: gainers, losers, gaps, unusual volume.
+14. Saved screens, and columns of one's own in the screener.
+15. Heatmap by sector, for the S&P 500 and a watchlist, colored over a day to a year.
+
+**Options**
+
+16. A strategy builder: any legs from the chain, profit and loss at expiry and before, breakevens, greeks.
+17. Max pain for each expiration, on the chart and in **By strike**.
+18. A finder: strategies ranked for a price range by a date.
+
+**Portfolio and practice**
+
+19. A trading journal: notes and tags on trades, win rate, average win and loss, by symbol, weekday and tag.
+20. Portfolio analysis: beta, Sharpe and Sortino ratios, sectors, dividends received and expected.
+21. Paper trading: reverse, close part of a position, add a take profit and stop to one, order presets, commission.
+
+**Companies**
+
+22. Fundamental graphs: any figures of several companies over the years on one chart.
+23. Insider trades, from SEC's Form 4 filings.
+24. A news page for the whole watchlist.
+
+**Scripts and replay**
+
+25. `log.*` output, a profiler and earlier versions of a script in the editor.
+26. Replay every chart of a layout together, and start at a random bar.
+
+Left out on purpose: social features, contests, broker connections, widgets, a marketplace, coins outside Binance,
+on-chain statistics (paid vendors), IPO and economic calendars (no free source), bonds.
+
 ## Paid-plan features left out
 
 tickr has what TradingView's plans up to Ultimate include (compared 2026-12-15), apart from these:

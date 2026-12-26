@@ -280,6 +280,9 @@ export interface IndicatorDef {
   create(p: Params, ctx: ComputeContext, texts?: Texts): Study;
 }
 
+// The author of the indicators tickr wrote itself in Pine, which are listed with the built-in ones.
+export const TICKR = 'tickr';
+
 export const PINE_GREEN = '#4caf50';
 export const PINE_RED = '#f23645';
 const LIGHT_BLUE_FILL = 'rgba(33, 150, 243, 0.05)';

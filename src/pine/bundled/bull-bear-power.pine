@@ -1,0 +1,9 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+indicator("Bull Bear Power", "BBP")
+src = input.source(close, "Source")
+length = input.int(13, "Length", minval=1)
+average = ta.ema(src, length)
+power = high + low - 2 * average
+plot(power, "Power", power >= 0 ? #26a69a : #ef5350, style=plot.style_columns)

@@ -1,0 +1,11 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+indicator("Trend Strength Index", "TSI (trend)")
+src = input.source(close, "Source")
+length = input.int(14, "Length", minval=2)
+strength = ta.correlation(src, bar_index, length)
+hline(1, "Up", #787b86)
+hline(0, "None", color.new(#787b86, 50))
+hline(-1, "Down", #787b86)
+plot(strength, "Strength", strength >= 0 ? #26a69a : #ef5350, 2)

@@ -1,0 +1,24 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+indicator("Volatility Stop", "VStop", overlay=true)
+src = input.source(close, "Source")
+length = input.int(20, "Length", minval=2)
+factor = input.float(2.0, "Factor", minval=0.25, step=0.25)
+reach = nz(ta.atr(length) * factor, ta.tr(true))
+var bool rising = true
+var float top = src
+var float bottom = src
+var float stop = na
+bool was = rising
+top := math.max(top, src)
+bottom := math.min(bottom, src)
+stop := nz(rising ? math.max(stop, top - reach) : math.min(stop, bottom + reach), src)
+rising := src >= stop
+if rising != was
+    top := src
+    bottom := src
+    stop := rising ? src - reach : src + reach
+plot(stop, "Stop", rising ? #26a69a : #ef5350, style=plot.style_cross)
+alertcondition(rising and not was, "Volatility stop turns up")
+alertcondition(not rising and was, "Volatility stop turns down")

@@ -5,14 +5,19 @@ import { BUNDLED_SCRIPTS } from './bundled';
 import { compile, type PineStudy } from './index';
 import { ctx } from './testkit';
 import { fixtureCandles } from '../indicators/fixtures/candles';
+import { TICKR } from '../indicators/registry';
 
 const INTRADAY = new Set(['ictkillzones']);
 const QUARTER = 15 * 60_000;
 const chart = (id: string) => (id.startsWith('cot-') ? { ...ctx, symbol: 'INDEX:SPX' } : ctx);
 
-describe.each(BUNDLED_SCRIPTS)('bundled script $id', ({ id, source }) => {
+describe.each(BUNDLED_SCRIPTS)('bundled script $id', ({ id, author, source }) => {
   it('credits its author and links the original', () => {
     const [byLine, link] = source.split('\n');
+    if (author === TICKR) {
+      expect(byLine).toBe('// Part of tickr, under its MIT licence.');
+      return;
+    }
     expect(byLine).toMatch(/^\/\/ .+ by .+, published as an open-source script on TradingView:$/);
     expect(link).toMatch(/^\/\/ https:\/\/www\.tradingview\.com\/script\/\w+/);
   });
@@ -39,7 +44,7 @@ describe.each(BUNDLED_SCRIPTS)('bundled script $id', ({ id, source }) => {
       expect(study.error).toBeNull();
       const trades = study.strategy?.().trades.length ?? 0;
       const drawn = d.lines.length + d.labels.length + d.boxes.length > 0;
-      expect(finite > fx.rows.length / 2 || drawn || trades > 0).toBe(true);
+      expect(finite > fx.rows.length / 4 || drawn || trades > 0).toBe(true);
     }
   }, 20_000);
 

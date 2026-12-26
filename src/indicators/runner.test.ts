@@ -66,7 +66,7 @@ const drew = (r: StudyRunner) => {
 };
 
 describe('incremental updates match a full recompute', () => {
-  const candles = randomCandles(700);
+  const candles = randomCandles(800);
 
   for (const def of ALL) {
     const bundled = BUNDLED.includes(def);

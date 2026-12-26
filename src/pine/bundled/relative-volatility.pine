@@ -1,0 +1,16 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+indicator("Relative Volatility Index", "RVI")
+src = input.source(close, "Source")
+length = input.int(10, "Deviation length", minval=1)
+smooth = input.int(14, "Smoothing", minval=1)
+deviation = ta.stdev(src, length)
+move = ta.change(src)
+up = ta.ema(move <= 0 ? 0 : deviation, smooth)
+down = ta.ema(move > 0 ? 0 : deviation, smooth)
+upper = hline(80, "Upper", #787b86)
+hline(50, "Middle", color.new(#787b86, 50))
+lower = hline(20, "Lower", #787b86)
+fill(upper, lower, color.rgb(126, 87, 194, 90))
+plot(100 * up / (up + down), "RVI", #7e57c2)

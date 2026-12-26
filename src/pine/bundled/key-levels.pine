@@ -1,0 +1,44 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+indicator("Key Levels", "Levels", overlay=true)
+showDay = input.bool(true, "Yesterday: high, low and close")
+showOpen = input.bool(true, "Today's open")
+showWeek = input.bool(true, "Last week: high and low")
+showMonth = input.bool(false, "Last month: high and low")
+period(string size) =>
+    var float o = open
+    var float h = high
+    var float l = low
+    var float ph = na
+    var float pl = na
+    var float pc = na
+    bool anew = timeframe.change(size)
+    if anew
+        ph := h
+        pl := l
+        pc := close[1]
+        o := open
+        h := high
+        l := low
+    else
+        h := math.max(h, high)
+        l := math.min(l, low)
+    [o, ph, pl, pc, anew]
+[dayOpen, dayHigh, dayLow, dayClose, newDay] = period("1D")
+[weekOpen, weekHigh, weekLow, weekClose, newWeek] = period("1W")
+[monthOpen, monthHigh, monthLow, monthClose, newMonth] = period("1M")
+bool intraday = timeframe.isintraday
+bool daily = intraday or timeframe.isdaily
+plot(showDay and intraday and not newDay ? dayHigh : na, "Yesterday's high", #26a69a, style=plot.style_linebr)
+plot(showDay and intraday and not newDay ? dayLow : na, "Yesterday's low", #ef5350, style=plot.style_linebr)
+plot(showDay and intraday and not newDay ? dayClose : na, "Yesterday's close", #787b86, style=plot.style_linebr)
+plot(showOpen and intraday and not newDay ? dayOpen : na, "Today's open", #ff9800, style=plot.style_linebr)
+plot(showWeek and daily and not newWeek ? weekHigh : na, "Last week's high", #2962ff, style=plot.style_linebr)
+plot(showWeek and daily and not newWeek ? weekLow : na, "Last week's low", #2962ff, style=plot.style_linebr)
+plot(showMonth and not timeframe.ismonthly and not newMonth ? monthHigh : na, "Last month's high", #9c27b0, style=plot.style_linebr)
+plot(showMonth and not timeframe.ismonthly and not newMonth ? monthLow : na, "Last month's low", #9c27b0, style=plot.style_linebr)
+alertcondition(intraday and ta.crossover(close, dayHigh), "Price passes yesterday's high")
+alertcondition(intraday and ta.crossunder(close, dayLow), "Price falls below yesterday's low")
+alertcondition(daily and ta.crossover(close, weekHigh), "Price passes last week's high")
+alertcondition(daily and ta.crossunder(close, weekLow), "Price falls below last week's low")

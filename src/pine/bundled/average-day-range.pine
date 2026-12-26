@@ -1,0 +1,17 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+indicator("Average Daily Range", "ADR")
+length = input.int(14, "Days", minval=1)
+asPercent = input.bool(false, "As a percent of the price")
+// Yesterday's value, so that the day under way doesn't move what it is measured against.
+usual = request.security(syminfo.tickerid, "1D", ta.sma(high - low, length)[1], lookahead=barmerge.lookahead_on)
+var float top = high
+var float bottom = low
+bool anew = timeframe.change("1D") or timeframe.isdwm
+top := anew ? high : math.max(top, high)
+bottom := anew ? low : math.min(bottom, low)
+range_ = top - bottom
+plot(asPercent ? 100 * usual / close : usual, "Average day", #2962ff)
+plot(asPercent ? 100 * range_ / close : range_, "This day so far", range_ > usual ? #ff6d00 : color.new(#787b86, 40), style=plot.style_columns)
+alertcondition(ta.crossover(range_, usual), "The day moved more than usual")

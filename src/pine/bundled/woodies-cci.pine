@@ -1,0 +1,18 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+indicator("Woodies CCI", "Woodies CCI")
+turboLength = input.int(6, "Turbo length", minval=2)
+length = input.int(14, "CCI length", minval=2)
+turbo = ta.cci(hlc3, turboLength)
+cci = ta.cci(hlc3, length)
+above = ta.barssince(cci < 0)
+below = ta.barssince(cci > 0)
+var int trend = 0
+trend := above >= 5 ? 1 : below >= 5 ? -1 : trend
+plot(cci, "Histogram", trend > 0 ? color.new(#26a69a, 40) : trend < 0 ? color.new(#ef5350, 40) : color.new(#787b86, 40), style=plot.style_columns)
+plot(turbo, "Turbo", #2962ff)
+plot(cci, "CCI", #ff6d00, 2)
+hline(100, "Upper", #787b86)
+hline(0, "Zero", #787b86)
+hline(-100, "Lower", #787b86)

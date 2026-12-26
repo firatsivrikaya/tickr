@@ -1,0 +1,38 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+indicator("Relative Volume at Time", "RVOL")
+days = input.int(10, "Days to compare", minval=1, maxval=50)
+alarm = input.float(2.0, "Mark from", minval=0.1, step=0.1)
+// On an intraday chart, the day's volume so far over what past days had traded by the same bar. On longer ones, this bar's
+// volume over the average of the bars before it.
+type Day
+    float[] sums
+var history = array.new<Day>()
+bool newDay = timeframe.change("1D")
+if timeframe.isintraday and (barstate.isfirst or newDay)
+    array.unshift(history, Day.new(array.new<float>()))
+    if array.size(history) > days + 1
+        array.pop(history)
+float relative = na
+if timeframe.isintraday
+    Day now = array.get(history, 0)
+    int at = array.size(now.sums)
+    float sum = (at > 0 ? array.last(now.sums) : 0) + volume
+    array.push(now.sums, sum)
+    float usual = 0
+    int count = 0
+    int kept = array.size(history)
+    if kept > 1
+        for i = 1 to kept - 1
+            Day old = array.get(history, i)
+            int n = array.size(old.sums)
+            if n > 0
+                usual += array.get(old.sums, math.min(at, n - 1))
+                count += 1
+    relative := count > 0 and usual > 0 ? sum / (usual / count) : na
+else
+    relative := volume / ta.sma(volume, days)[1]
+plot(relative, "Relative volume", relative >= alarm ? #ff6d00 : relative >= 1 ? #26a69a : color.new(#787b86, 40), style=plot.style_columns)
+hline(1, "Usual", #787b86)
+alertcondition(ta.crossover(relative, alarm), "Relative volume passes the mark")

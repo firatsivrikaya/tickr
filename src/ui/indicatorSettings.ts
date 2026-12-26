@@ -10,6 +10,7 @@ import {
   type Input,
   type LevelOverride,
   type SeriesOverride,
+  TICKR,
 } from '../indicators/registry';
 import { supportsTimeframe } from '../indicators/timeframe';
 import { intervalName, type Interval } from '../data/intervals';
@@ -133,6 +134,9 @@ export function inputsHtml(inputs: Input[], params: Record<string, number>, text
 }
 
 export function originOf(def: IndicatorDef) {
+  if (def.author === TICKR) {
+    return def.about ?? '';
+  }
   if (def.author) {
     return `By ${def.author}`;
   }

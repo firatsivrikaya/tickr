@@ -707,6 +707,197 @@ def volume_profile(o, h, l, c, v, rows, value_area):
     return {'rows': rows, 'valueArea': value_area, 'low': lo, 'step': step, 'up': up.tolist(), 'down': down.tolist(), 'poc': poc, 'valueLow': a, 'valueHigh': b}
 
 
+# tickr's own indicators written in Pine (src/pine/bundled, author tickr), each from its published formula as a direct loop.
+def tickr_scripts(t, o, h, l, c, v, day_ms):
+    n = len(c)
+    hl2, hlc3 = (h + l) / 2, (h + l + c) / 3
+    change = np.concatenate([[nan], np.diff(c)])
+    prev = lag(c, 1)
+    roc = lambda k, x=c: 100 * (x - lag(x, k)) / lag(x, k)
+    hh = lambda x, k: rolling(x, k, np.max)
+    ll = lambda x, k: rolling(x, k, np.min)
+    total = lambda x, k: rolling(x, k, np.sum)
+    atr = lambda k: rma(tr_pine(h, l, c), k)
+    swma = lambda x: rolling(x, 4, lambda w: (w[0] + 2 * w[1] + 2 * w[2] + w[3]) / 6)
+
+    def rsi(x, k):
+        d = np.concatenate([[nan], np.diff(x)])
+        up, down = rma(np.where(np.isnan(d), nan, np.maximum(d, 0)), k), rma(np.where(np.isnan(d), nan, np.maximum(-d, 0)), k)
+        return np.where(down == 0, 100, np.where(up == 0, 0, 100 - 100 / (1 + up / np.where(down == 0, 1, down))))
+
+    def cci(x, k):
+        return rolling(x, k, lambda w: 0 if np.abs(w - w.mean()).mean() == 0 else (w[-1] - w.mean()) / (0.015 * np.abs(w - w.mean()).mean()))
+
+    def damped(x, k):
+        out, y = np.full(n, nan), nan
+        for i in range(n):
+            y = x[i] if math.isnan(y) else y + (x[i] - y) * 2 / k
+            out[i] = y
+        return out
+
+    def tsi(short, long):
+        twice = lambda x: ema(ema(x, long), short)
+        return twice(change) / twice(np.abs(change))
+
+    def running(start, step):
+        out, y = np.empty(n), start
+        for i in range(n):
+            y = step(y, i)
+            out[i] = y
+        return out
+
+    out = {}
+    ppo = 100 * (ema(c, 12) - ema(c, 26)) / ema(c, 26)
+    out['ppo'] = [ppo - ema(ppo, 9), ppo, ema(ppo, 9)]
+    pmo = damped(10 * damped(roc(1), 35), 20)
+    out['pmo'] = [pmo, ema(pmo, 10)]
+    middle = (hh(h, 10) + ll(l, 10)) / 2
+    smi = 100 * ema(ema(c - middle, 3), 3) / (ema(ema(hh(h, 10) - ll(l, 10), 3), 3) / 2)
+    out['smi'] = [None, None, smi, ema(smi, 3)]
+    erg = tsi(5, 20)
+    out['smi-ergodic'] = [erg - ema(erg, 5), erg, ema(erg, 5)]
+    out['tsi'] = [100 * tsi(13, 25), ema(100 * tsi(13, 25), 13)]
+    rvgi = total(swma(c - o), 10) / total(swma(h - l), 10)
+    out['rvgi'] = [rvgi, swma(rvgi)]
+    dev = rolling(c, 10, np.std)
+    up = ema(np.array([0 if change[i] <= 0 else dev[i] for i in range(n)]), 14)
+    down = ema(np.array([0 if change[i] > 0 else dev[i] for i in range(n)]), 14)
+    out['relative-volatility'] = [None, None, 100 * up / (up + down)]
+    out['dpo'] = [c - lag(sma(c, 21), 11)]
+    streak = np.zeros(n)
+    for i in range(1, n):
+        streak[i] = 0 if c[i] == c[i - 1] else max(streak[i - 1], 0) + 1 if c[i] > c[i - 1] else min(streak[i - 1], 0) - 1
+    r1, rank = roc(1), np.full(n, nan)
+    for i in range(101, n):
+        rank[i] = 100 * np.sum(r1[i - 100:i] <= r1[i]) / 100
+    out['connors-rsi'] = [None, None, (rsi(c, 3) + rsi(streak, 2) + rank) / 3]
+    out['bull-bear-power'] = [(h - ema(c, 13)) + (l - ema(c, 13))]
+    out['balance-of-power'] = [np.array([0 if h[i] == l[i] else (c[i] - o[i]) / (h[i] - l[i]) for i in range(n)])]
+
+    def spearman(k):
+        time = np.arange(k, dtype=float)
+        def f(w):
+            ranks = np.array([np.sum(w < x) + (np.sum(w == x) - 1) / 2 for x in w])
+            return 100 * (1 - 6 * np.sum((ranks - time) ** 2) / (k * (k * k - 1)))
+        return rolling(c, k, f)
+    out['rank-correlation'] = [None, None, spearman(10), spearman(30), spearman(50)]
+    out['trend-strength'] = [rolling(c, 14, lambda w: np.corrcoef(w, np.arange(14))[0, 1])]
+    out['woodies-cci'] = [cci(hlc3, 14), cci(hlc3, 6), cci(hlc3, 14)]
+    special = sum(weight * sma(roc(back), smooth) for back, smooth, weight in [
+        (10, 10, 1), (15, 10, 2), (20, 10, 3), (30, 15, 4), (40, 50, 1), (65, 65, 2), (75, 75, 3), (100, 100, 4),
+        (195, 130, 1), (265, 130, 2), (390, 130, 3), (530, 195, 4)])
+    out['special-k'] = [special, sma(special, 100)]
+    since = lambda x, best: rolling(x, 15, lambda w: 14 - (len(w) - 1 - np.argmax((w == best(w))[::-1])))
+    out['aroon-oscillator'] = [100 * (since(l, np.min) - since(h, np.max)) / 14]
+    bands = lambda k: (sma(c, k), sma(c, k) + 2 * rolling(c, k, np.std), sma(c, k) - 2 * rolling(c, k, np.std))
+    (sb, su, sl), (_, lu, lo) = bands(20), bands(50)
+    out['bbtrend'] = [100 * (np.abs(sl - lo) - np.abs(su - lu)) / sb]
+    out['rsi-divergence'] = [None, None, rsi(c, 14)]
+    flow = np.cumsum(np.array([0 if h[i] == l[i] else ((c[i] - l[i]) - (h[i] - c[i])) / (h[i] - l[i]) * v[i] for i in range(n)]))
+    out['chaikin-oscillator'] = [ema(flow, 3) - ema(flow, 10)]
+    out['ease-of-movement'] = [sma(np.array([nan if i == 0 and v[i] else 0 if v[i] == 0 else 10000 * (hl2[i] - hl2[i - 1]) * (h[i] - l[i]) / v[i] for i in range(n)]), 14)]
+    out['force-index'] = [ema(change * v, 13)]
+    pvt = running(0, lambda y, i: y if i == 0 else y + (c[i] - c[i - 1]) / c[i - 1] * v[i])
+    out['price-volume-trend'] = [pvt, ema(pvt, 21)]
+    for name, picks in [('negative-volume', lambda i: v[i] < v[i - 1]), ('positive-volume', lambda i: v[i] > v[i - 1])]:
+        index = running(1000, lambda y, i, picks=picks: y * c[i] / c[i - 1] if i and picks(i) else y)
+        out[name] = [index, ema(index, 255)]
+    out['net-volume'] = [np.array([0 if i == 0 else np.sign(c[i] - c[i - 1]) * v[i] for i in range(n)])]
+    days = t // day_ms
+    if day_ms > t[1] - t[0]:
+        rvol, sums = np.full(n, nan), {}
+        for i in range(n):
+            own = sums.setdefault(days[i], [])
+            own.append((own[-1] if own else 0) + v[i])
+            past = [sums[d] for d in sorted(sums)[:-1][-10:]]
+            if past:
+                rvol[i] = own[-1] / np.mean([p[min(len(own) - 1, len(p) - 1)] for p in past])
+    else:
+        rvol = v / lag(sma(v, 10), 1)
+    out['relative-volume'] = [rvol]
+    ohlc4, twap = (o + h + l + c) / 4, np.empty(n)
+    for i in range(n):
+        same = days[:i + 1] == days[i]
+        twap[i] = np.mean(ohlc4[:i + 1][same])
+    out['twap'] = [twap]
+    out['choppiness'] = [None, None, 100 * np.log10(total(tr_pine(h, l, c), 14) / (hh(h, 14) - ll(l, 14))) / math.log10(14)]
+    one = ema(h - l, 9)
+    out['mass-index'] = [total(one / ema(one, 9), 10)]
+    fall = 100 * (c - hh(c, 14)) / hh(c, 14)
+    out['ulcer-index'] = [np.sqrt(sma(fall ** 2, 14))]
+
+    a, tr, stop = atr(20), tr_pine(h, l, c), np.empty(n)
+    rising, top, bottom, s = True, c[0], c[0], nan
+    for i in range(n):
+        reach = tr[i] if math.isnan(a[i]) else 2 * a[i]
+        top, bottom = max(top, c[i]), min(bottom, c[i])
+        s = c[i] if math.isnan(s) else max(s, top - reach) if rising else min(s, bottom + reach)
+        now = c[i] >= s
+        if now != rising:
+            top = bottom = c[i]
+            s = c[i] - reach if now else c[i] + reach
+        rising, stop[i] = now, s
+    out['volatility-stop'] = [stop]
+    out['chande-kroll'] = [ll(ll(l, 10) + atr(10), 9), hh(hh(h, 10) - atr(10), 9)]
+    out['envelope'] = [sma(c, 20), sma(c, 20) * 1.1, sma(c, 20) * 0.9]
+    med = rolling(hl2, 3, np.median)
+    out['median'] = [med, ema(med, 3), med + 2 * atr(14), med - 2 * atr(14)]
+
+    e = lambda k: ema(c, k)
+    mids = lambda k: (hh(h, k) + ll(l, k)) / 2
+    conv, base = mids(9), mids(26)
+    span_a, span_b = (conv + base) / 2, mids(52)
+    hull = wma(2 * wma(c, 4) - wma(c, 9), 3)
+    averages = [sma(c, k) for k in (10, 20, 30, 50, 100, 200)] + [e(k) for k in (10, 20, 30, 50, 100, 200)] + [hull, sma(c * v, 20) / sma(v, 20)]
+    osc_rsi, stoch = rsi(c, 14), lambda x, top, low, k: 100 * (x - ll(low, k)) / (hh(top, k) - ll(low, k))
+    k1 = np.round(sma(stoch(c, h, l, 14), 3), 6)
+    d1 = np.round(sma(k1, 3), 6)
+    k2 = np.round(sma(stoch(osc_rsi, osc_rsi, osc_rsi, 14), 3), 6)
+    d2 = np.round(sma(k2, 3), 6)
+    cci20, ao, mom = cci(c, 20), sma(hl2, 5) - sma(hl2, 34), c - lag(c, 10)
+    macd = e(12) - e(26)
+    signal, wpr = ema(macd, 9), stoch(c, h, l, 14) - 100
+    plus_m = np.array([0] + [h[i] - h[i - 1] if h[i] - h[i - 1] > max(l[i - 1] - l[i], 0) else 0 for i in range(1, n)], dtype=float)
+    minus_m = np.array([0] + [l[i - 1] - l[i] if l[i - 1] - l[i] > max(h[i] - h[i - 1], 0) else 0 for i in range(1, n)], dtype=float)
+    plus_m[0] = minus_m[0] = nan
+    true = tr_pine(h, l, c)
+    true[0] = nan
+    plus, minus = 100 * rma(plus_m, 14) / rma(true, 14), 100 * rma(minus_m, 14) / rma(true, 14)
+    adx = 100 * rma(np.abs(plus - minus) / np.where(plus + minus == 0, 1, plus + minus), 14)
+    lows = np.array([l[0]] + [min(l[i], c[i - 1]) for i in range(1, n)])
+    full = tr_pine(h, l, c)
+    share = lambda k: total(c - lows, k) / total(full, k)
+    uo = 100 * (4 * share(7) + 2 * share(14) + share(28)) / 7
+    bull, bear, rising = h - e(13), l - e(13), c > e(50)
+    ratings = np.full(n, nan)
+    for i in range(n):
+        sides = [np.sign(c[i] - x[i]) for x in averages if not math.isnan(x[i])]
+        if not math.isnan(span_b[i]):
+            order = [span_b[i], span_a[i], base[i], conv[i], c[i]]
+            sides.append(1 if all(a < b for a, b in zip(order, order[1:])) else -1 if all(a > b for a, b in zip(order, order[1:])) else 0)
+        votes = []
+        def vote(known, buy, sell):
+            if not math.isnan(known):
+                votes.append(1 if buy else -1 if sell else 0)
+        turned = lambda x: x[i] > x[i - 1]
+        fell = lambda x: x[i] < x[i - 1]
+        vote(osc_rsi[i], osc_rsi[i] < 30 and turned(osc_rsi), osc_rsi[i] > 70 and fell(osc_rsi))
+        vote(d1[i], k1[i] < 20 and d1[i] < 20 and k1[i] > d1[i], k1[i] > 80 and d1[i] > 80 and k1[i] < d1[i])
+        vote(cci20[i], cci20[i] < -100 and turned(cci20), cci20[i] > 100 and fell(cci20))
+        vote(adx[i], adx[i] > 20 and turned(adx) and plus[i] > minus[i], adx[i] > 20 and turned(adx) and plus[i] < minus[i])
+        vote(ao[i], ao[i] > 0 >= ao[i - 1] or (ao[i] > 0 and turned(ao) and ao[i - 2] > ao[i - 1]), ao[i] < 0 <= ao[i - 1] or (ao[i] < 0 and fell(ao) and ao[i - 2] < ao[i - 1]))
+        vote(mom[i], turned(mom), fell(mom))
+        vote(signal[i], macd[i] > signal[i], macd[i] < signal[i])
+        vote(d2[i], not rising[i] and k2[i] < 20 and d2[i] < 20 and k2[i] > d2[i], rising[i] and k2[i] > 80 and d2[i] > 80 and k2[i] < d2[i])
+        vote(wpr[i], wpr[i] < -80 and turned(wpr), wpr[i] > -20 and fell(wpr))
+        vote(bear[i], rising[i] and bear[i] < 0 and turned(bear), not rising[i] and bull[i] > 0 and fell(bull))
+        vote(uo[i], uo[i] > 70, uo[i] < 30)
+        if sides and votes:
+            ratings[i] = (np.mean(sides) + np.mean(votes)) / 2
+    out['technical-ratings'] = [ratings]
+    return {f'script:{k}': ('Python loop of the published formula', s) for k, s in out.items()}
+
+
 def references(name, interval_ms, t, o, h, l, c, v, bv):
     hl2, hlc3 = (h + l) / 2, (h + l + c) / 3
     up, mid, lo = talib.BBANDS(c, 20, 2, 2)
@@ -849,6 +1040,7 @@ def references(name, interval_ms, t, o, h, l, c, v, bv):
         'hv': ('Python HV (numpy std)', [hv_scale * rolling(logret, 10, np.std)]),
         'floor': ('Python Traditional pivot points, Auto period', traditional_pivots(t, h, l, c, pivot_period)),
     }
+    refs.update(tickr_scripts(t, o, h, l, c, v, DAY))
     return refs, {
         'zigzag': ('Python loop of TradingView ZigZag, 5% and depth 10', zigzag_lines(h, l)),
         'chartpatterns': ('Python search of TradingView help page rules for chart patterns', chart_patterns(h, l, c)),

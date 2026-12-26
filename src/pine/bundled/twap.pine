@@ -1,0 +1,18 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+indicator("Time Weighted Average Price", "TWAP", overlay=true)
+anchor = input.string("Session", "Starts over each", options=["Session", "Week", "Month", "Quarter", "Year"])
+src = input.source(ohlc4, "Source")
+string size = switch anchor
+    "Session" => "1D"
+    "Week" => "1W"
+    "Month" => "1M"
+    "Quarter" => "3M"
+    => "12M"
+var float sum = 0
+var int count = 0
+bool anew = timeframe.change(size)
+sum := anew ? src : sum + src
+count := anew ? 1 : count + 1
+plot(sum / count, "TWAP", #2962ff)

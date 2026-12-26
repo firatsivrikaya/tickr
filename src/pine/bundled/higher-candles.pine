@@ -1,0 +1,39 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+indicator("Higher Timeframe Candles", "HTF Candles", overlay=true, max_boxes_count=500, max_lines_count=500)
+size = input.timeframe("", "Timeframe")
+up = input.color(color.rgb(38, 166, 154, 85), "Rising")
+down = input.color(color.rgb(239, 83, 80, 85), "Falling")
+wicks = input.bool(true, "Wicks")
+int seconds = timeframe.in_seconds()
+string auto = seconds < 60 ? "120" : seconds < 86400 ? "1D" : seconds < 604800 ? "1W" : seconds < 2419200 ? "1M" : seconds < 7776000 ? "3M" : "12M"
+string longer = size == "" ? auto : size
+var box body = na
+var line wick = na
+var float first = na
+var float top = na
+var float bottom = na
+var int from = 0
+if timeframe.change(longer) or barstate.isfirst
+    first := open
+    top := high
+    bottom := low
+    from := bar_index
+    body := box.new(bar_index, open, bar_index, close, border_width=1)
+    if wicks
+        wick := line.new(bar_index, high, bar_index, low, width=1)
+top := math.max(top, high)
+bottom := math.min(bottom, low)
+color shade = close >= first ? up : down
+color edge = color.new(shade, 40)
+box.set_right(body, bar_index)
+box.set_top(body, math.max(first, close))
+box.set_bottom(body, math.min(first, close))
+box.set_bgcolor(body, shade)
+box.set_border_color(body, edge)
+if wicks
+    int middle = math.floor((from + bar_index) / 2)
+    line.set_xy1(wick, middle, top)
+    line.set_xy2(wick, middle, bottom)
+    line.set_color(wick, edge)

@@ -1,4 +1,4 @@
-import { defaultParams, indicatorById, type IndicatorDef, type Params } from '../indicators/registry';
+import { TICKR, defaultParams, indicatorById, type IndicatorDef, type Params } from '../indicators/registry';
 import { intervalLabel, type Interval } from '../data/intervals';
 import { escapeHtml } from './html';
 import { inputField } from './indicatorSettings';
@@ -79,11 +79,11 @@ export class RuleEditor {
   private listIndicators(scripts: IndicatorDef[]) {
     const groups = new Map<string, IndicatorDef[]>();
     const add = (group: string, d: IndicatorDef) => groups.set(group, [...(groups.get(group) ?? []), d]);
-    for (const d of scripts) {
-      add(d.author ? 'Community scripts' : 'My scripts', d);
-    }
     for (const d of ruleIndicators()) {
       add(d.group, d);
+    }
+    for (const d of scripts) {
+      add(d.author === TICKR ? d.group : d.author ? 'Community scripts' : 'My scripts', d);
     }
     const select = this.dialog.querySelector<HTMLSelectElement>('[data-field=id]')!;
     select.innerHTML = [...groups]

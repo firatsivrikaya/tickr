@@ -1,0 +1,9 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+indicator("Relative Vigor Index", "RVGI", precision=4)
+length = input.int(10, "Length", minval=1)
+rvgi = math.sum(ta.swma(close - open), length) / math.sum(ta.swma(high - low), length)
+plot(rvgi, "RVGI", #008000)
+plot(ta.swma(rvgi), "Signal", #ff0000)
+hline(0, "Zero", #787b86)

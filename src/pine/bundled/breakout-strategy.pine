@@ -1,0 +1,12 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+strategy("Channel Breakout Strategy", "Breakout Strategy", overlay=true, default_qty_type=strategy.percent_of_equity, default_qty_value=100)
+length = input.int(20, "Length", minval=1)
+top = ta.highest(high, length)
+bottom = ta.lowest(low, length)
+if not na(close[length])
+    strategy.entry("Long", strategy.long, stop=top + syminfo.mintick)
+    strategy.entry("Short", strategy.short, stop=bottom - syminfo.mintick)
+plot(top, "High", #2962ff)
+plot(bottom, "Low", #2962ff)

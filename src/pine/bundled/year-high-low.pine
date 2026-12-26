@@ -1,0 +1,10 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+indicator("52-Week High and Low", "52W", overlay=true)
+weeks = input.int(52, "Weeks", minval=1)
+[top, bottom] = request.security(syminfo.tickerid, "1W", [ta.highest(high, weeks), ta.lowest(low, weeks)])
+plot(top, "High", #26a69a)
+plot(bottom, "Low", #ef5350)
+alertcondition(high > top[1], "New high")
+alertcondition(low < bottom[1], "New low")

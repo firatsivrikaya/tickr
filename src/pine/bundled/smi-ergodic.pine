@@ -1,0 +1,13 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+indicator("SMI Ergodic Indicator", "SMII", precision=4)
+src = input.source(close, "Source")
+long = input.int(20, "Long length", minval=1)
+short = input.int(5, "Short length", minval=1)
+signalLength = input.int(5, "Signal length", minval=1)
+ergodic = ta.tsi(src, short, long)
+signal = ta.ema(ergodic, signalLength)
+plot(ergodic - signal, "Oscillator", #f77c80, style=plot.style_columns)
+plot(ergodic, "Ergodic", #2962ff)
+plot(signal, "Signal", #ff6d00)

@@ -1,0 +1,83 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+indicator("Technical Ratings", "Ratings", precision=2)
+show = input.string("All", "Rating", options=["All", "Moving averages", "Oscillators"])
+panel = input.bool(true, "Table")
+// Fifteen averages and eleven oscillators each say buy (1), sell (-1) or nothing (0). A rating is their mean.
+side(float average) => na(average) ? na : average < close ? 1 : average > close ? -1 : 0
+vote(bool buy, bool sell) => buy ? 1 : sell ? -1 : 0
+var float[] averages = array.new<float>(15)
+var float[] oscillators = array.new<float>(11)
+array.set(averages, 0, side(ta.sma(close, 10)))
+array.set(averages, 1, side(ta.sma(close, 20)))
+array.set(averages, 2, side(ta.sma(close, 30)))
+array.set(averages, 3, side(ta.sma(close, 50)))
+array.set(averages, 4, side(ta.sma(close, 100)))
+array.set(averages, 5, side(ta.sma(close, 200)))
+array.set(averages, 6, side(ta.ema(close, 10)))
+array.set(averages, 7, side(ta.ema(close, 20)))
+array.set(averages, 8, side(ta.ema(close, 30)))
+array.set(averages, 9, side(ta.ema(close, 50)))
+array.set(averages, 10, side(ta.ema(close, 100)))
+array.set(averages, 11, side(ta.ema(close, 200)))
+array.set(averages, 12, side(ta.hma(close, 9)))
+array.set(averages, 13, side(ta.vwma(close, 20)))
+middle(int n) => (ta.highest(n) + ta.lowest(n)) / 2
+conversion = middle(9)
+base = middle(26)
+spanA = (conversion + base) / 2
+spanB = middle(52)
+array.set(averages, 14, na(spanB) ? na : vote(spanA > spanB and base > spanA and conversion > base and close > conversion, spanA < spanB and base < spanA and conversion < base and close < conversion))
+rsi = ta.rsi(close, 14)
+array.set(oscillators, 0, na(rsi) ? na : vote(rsi < 30 and rsi > rsi[1], rsi > 70 and rsi < rsi[1]))
+// Rounded, since two lines resting on 0 or 100 would otherwise differ by the last digit alone and seem to cross.
+k = math.round(ta.sma(ta.stoch(close, high, low, 14), 3), 6)
+d = math.round(ta.sma(k, 3), 6)
+array.set(oscillators, 1, na(d) ? na : vote(k < 20 and d < 20 and k > d, k > 80 and d > 80 and k < d))
+cci = ta.cci(close, 20)
+array.set(oscillators, 2, na(cci) ? na : vote(cci < -100 and cci > cci[1], cci > 100 and cci < cci[1]))
+[plus, minus, adx] = ta.dmi(14, 14)
+array.set(oscillators, 3, na(adx) ? na : vote(adx > 20 and adx > adx[1] and plus > minus, adx > 20 and adx > adx[1] and plus < minus))
+ao = ta.sma(hl2, 5) - ta.sma(hl2, 34)
+bool aoUp = ta.crossover(ao, 0)
+bool aoDown = ta.crossunder(ao, 0)
+array.set(oscillators, 4, na(ao) ? na : vote(aoUp or (ao > 0 and ao > ao[1] and ao[2] > ao[1]), aoDown or (ao < 0 and ao < ao[1] and ao[2] < ao[1])))
+momentum = ta.mom(close, 10)
+array.set(oscillators, 5, na(momentum) ? na : vote(momentum > momentum[1], momentum < momentum[1]))
+[macd, signal, hist] = ta.macd(close, 12, 26, 9)
+array.set(oscillators, 6, na(signal) ? na : vote(macd > signal, macd < signal))
+rising = close > ta.ema(close, 50)
+sk = math.round(ta.sma(ta.stoch(rsi, rsi, rsi, 14), 3), 6)
+sd = math.round(ta.sma(sk, 3), 6)
+array.set(oscillators, 7, na(sd) ? na : vote(not rising and sk < 20 and sd < 20 and sk > sd, rising and sk > 80 and sd > 80 and sk < sd))
+wpr = ta.wpr(14)
+array.set(oscillators, 8, na(wpr) ? na : vote(wpr < -80 and wpr > wpr[1], wpr > -20 and wpr < wpr[1]))
+trend = ta.ema(close, 13)
+bull = high - trend
+bear = low - trend
+array.set(oscillators, 9, na(bear) ? na : vote(rising and bear < 0 and bear > bear[1], not rising and bull > 0 and bull < bull[1]))
+float bought = close - math.min(low, nz(close[1], low))
+float whole = ta.tr(true)
+part(int n) => math.sum(bought, n) / math.sum(whole, n)
+uo = 100 * (4 * part(7) + 2 * part(14) + part(28)) / 7
+array.set(oscillators, 10, na(uo) ? na : vote(uo > 70, uo < 30))
+ma = array.avg(averages)
+osc = array.avg(oscillators)
+rating = show == "All" ? (ma + osc) / 2 : show == "Oscillators" ? osc : ma
+word(float r) => na(r) ? "–" : r > 0.5 ? "Strong buy" : r > 0.1 ? "Buy" : r >= -0.1 ? "Neutral" : r >= -0.5 ? "Sell" : "Strong sell"
+shade(float r) => na(r) ? #787b86 : r > 0.1 ? #26a69a : r >= -0.1 ? #787b86 : #ef5350
+plot(rating, "Rating", color.new(shade(rating), rating > 0.5 or rating < -0.5 ? 0 : 40), style=plot.style_columns)
+hline(0.5, "Strong buy", color.new(#26a69a, 50))
+hline(0, "Neutral", color.new(#787b86, 50))
+hline(-0.5, "Strong sell", color.new(#ef5350, 50))
+var table view = table.new(position.top_right, 2, 3)
+row(int at, string name, float r) =>
+    table.cell(view, 0, at, name, text_color=#787b86, text_halign=text.align_left, text_size=size.small)
+    table.cell(view, 1, at, word(r), text_color=shade(r), text_halign=text.align_left, text_size=size.small)
+if panel and barstate.islast
+    row(0, "Averages", ma)
+    row(1, "Oscillators", osc)
+    row(2, "All", (ma + osc) / 2)
+alertcondition(rating > 0.5 and rating[1] <= 0.5, "Rating turns to strong buy")
+alertcondition(rating < -0.5 and rating[1] >= -0.5, "Rating turns to strong sell")

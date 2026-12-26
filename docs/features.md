@@ -43,6 +43,16 @@ Press `/` or **Indicators** to add any of them, as many times as you like; a sec
 
 **Candlestick Patterns** labels engulfing, harami, hammer, hanging man, inverted hammer, shooting star, morning and evening star, piercing and dark cloud (and doji, off by default) as TA-Lib defines them, bullish below the bar and bearish above. **Zig Zag** joins swings at least a set percentage apart with their prices, moves and volume, **Auto Fib Retracement** draws Fibonacci levels over the latest swing three ATRs deep, and **Pivot Points Standard** draws Traditional, Fibonacci, Woodie, Classic, DM or Camarilla pivots for the period that suits the chart. All three work as TradingView's built-ins do, with the same defaults.
 
+The rest of what a technical analyst expects is there too, among them:
+
+- **Technical Ratings** lets fifteen averages and eleven oscillators vote, from strong sell to strong buy, with an alert when the rating turns strong.
+- **Key Levels** marks yesterday's high, low and close, today's open and last week's range; **Trading Sessions** boxes Tokyo, London and New York; **Higher Timeframe Candles** draws the longer candles behind the chart's own; **Gaps** keeps each gap until price has crossed it.
+- **Relative Volume at Time** holds the day's volume so far against what past days had traded by the same time. **Volume Delta** splits each bar into buying and selling from the smaller bars inside it, for stocks too.
+- **RSI Divergence**, **Auto Pitchfork**, **Auto Fib Extension** and **Linear Regression Channel** draw themselves.
+- PPO, PMO, SMI, TSI, Connors RSI, RCI, Choppiness, Mass and Ulcer indices, Chaikin Oscillator, Force Index, NVI and PVI, Chande Kroll and Volatility stops, TWAP, Envelope and more, and six simple strategies to backtest or start your own from.
+
+They work in alerts, the screener and templates like any other.
+
 **Auto Chart Patterns** finds head and shoulders, double and triple tops and bottoms, triangles, wedges, flags, pennants and rectangles in the last 600 bars, from swings with five bars either side. A pattern's dotted line marks how far the breakout should carry the price, and its label says whether it is still **Awaiting**, was **Reached** or **Failed** (or is **Indefinable**, when one bar touched both). A pattern is confirmed by a close beyond its line. Pick which kinds and statuses to show, or turn on **In progress** to see tops and bottoms still forming. The rules follow TradingView's help pages; how much the swings may differ isn't published there, so those tolerances are tickr's and the two can disagree. It draws only, so there are no alerts on it.
 
 ## Scripts

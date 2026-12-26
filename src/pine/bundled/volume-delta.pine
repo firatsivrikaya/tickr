@@ -1,0 +1,22 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+indicator("Volume Delta", "Vol Delta", format=format.volume)
+// Each smaller bar inside the chart's counts as bought when it closes up and as sold when it closes down.
+int inside = timeframe.in_seconds() / 60
+string auto = timeframe.isdwm ? (timeframe.isdaily ? "15" : "60") : inside >= 60 ? "5" : "1"
+string size = input.timeframe("", "Smaller bars")
+float[] parts = request.security_lower_tf(syminfo.tickerid, size == "" ? auto : size, close > open ? volume : close < open ? -volume : 0)
+float up = 0
+float down = 0
+for part in parts
+    if part > 0
+        up += part
+    else
+        down += part
+bool known = array.size(parts) > 0
+delta = up + down
+plot(known ? up : na, "Up", color.new(#26a69a, 70), style=plot.style_columns)
+plot(known ? down : na, "Down", color.new(#ef5350, 70), style=plot.style_columns)
+plot(known ? delta : na, "Delta", delta >= 0 ? #26a69a : #ef5350, 2, plot.style_histogram)
+hline(0, "Zero", #787b86)

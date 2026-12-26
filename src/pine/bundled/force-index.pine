@@ -1,0 +1,7 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+indicator("Elder's Force Index", "EFI", format=format.volume)
+length = input.int(13, "Length", minval=1)
+plot(ta.ema(ta.change(close) * volume, length), "EFI", #f44336)
+hline(0, "Zero", #787b86)

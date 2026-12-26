@@ -1,0 +1,7 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+indicator("Mass Index", "Mass")
+length = input.int(10, "Length", minval=1)
+one = ta.ema(high - low, 9)
+plot(math.sum(one / ta.ema(one, 9), length), "Mass index", #2962ff)

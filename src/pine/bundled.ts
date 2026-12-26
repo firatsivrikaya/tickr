@@ -1,5 +1,6 @@
 import type { IndicatorGroup } from '../indicators/registry.ts';
 import { bundleLibraries } from './link.ts';
+import { OWN_SCRIPTS } from './own.ts';
 import libraryCot from './bundled/library-cot.pine?raw';
 import cotLegacy from './bundled/cot-legacy.pine?raw';
 import cotDisaggregated from './bundled/cot-disaggregated.pine?raw';
@@ -589,4 +590,5 @@ export const BUNDLED_SCRIPTS: BundledScript[] = [
     group: 'Derivatives',
     source: withCot(cotTotal),
   },
+  ...OWN_SCRIPTS,
 ];

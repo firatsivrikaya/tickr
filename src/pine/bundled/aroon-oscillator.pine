@@ -1,0 +1,10 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+indicator("Aroon Oscillator", "Aroon Osc")
+length = input.int(14, "Length", minval=1)
+oscillator = 100 * (ta.highestbars(high, length + 1) - ta.lowestbars(low, length + 1)) / length
+hline(90, "Upper", #787b86)
+hline(0, "Zero", #787b86)
+hline(-90, "Lower", #787b86)
+plot(oscillator, "Oscillator", oscillator >= 0 ? #26a69a : #ef5350)

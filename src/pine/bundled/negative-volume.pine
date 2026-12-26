@@ -1,0 +1,10 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+indicator("Negative Volume Index", "NVI")
+length = input.int(255, "Average length", minval=1)
+var float index = 1000
+if volume < volume[1]
+    index += index * (close - close[1]) / close[1]
+plot(index, "NVI", #2962ff)
+plot(ta.ema(index, length), "Average", #ff6d00)

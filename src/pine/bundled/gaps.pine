@@ -1,0 +1,36 @@
+// Part of tickr, under its MIT licence.
+
+//@version=6
+indicator("Gaps", "Gaps", overlay=true, max_boxes_count=500)
+smallest = input.float(0.5, "Smallest gap, %", minval=0, step=0.1)
+most = input.int(15, "Open gaps to keep", minval=1, maxval=200)
+type Gap
+    box shape
+    bool up
+var open_ = array.new<Gap>()
+bool up = low > high[1] and 100 * (low - high[1]) / high[1] >= smallest
+bool down = high < low[1] and 100 * (low[1] - high) / low[1] >= smallest
+// A gap shrinks as price comes back into it, and goes once it is crossed.
+for i = array.size(open_) - 1 to 0
+    if array.size(open_) == 0
+        break
+    Gap g = array.get(open_, i)
+    float t = box.get_top(g.shape)
+    float b = box.get_bottom(g.shape)
+    if g.up ? low <= b : high >= t
+        box.delete(g.shape)
+        array.remove(open_, i)
+    else
+        box.set_right(g.shape, bar_index)
+        if g.up and low < t
+            box.set_top(g.shape, low)
+        if not g.up and high > b
+            box.set_bottom(g.shape, high)
+if up or down
+    color shade = up ? #26a69a : #ef5350
+    array.push(open_, Gap.new(box.new(bar_index - 1, up ? low : low[1], bar_index, up ? high[1] : high, border_color=color.new(shade, 50), bgcolor=color.new(shade, 85)), up))
+    if array.size(open_) > most
+        Gap old = array.shift(open_)
+        box.delete(old.shape)
+alertcondition(up, "Gap up")
+alertcondition(down, "Gap down")
