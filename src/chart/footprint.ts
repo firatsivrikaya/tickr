@@ -23,7 +23,8 @@ function accumulate(cell: [number, number], level: number) {
   sells[row] += cell[1];
 }
 
-const rowTop = (r: number) => Math.round(scanMain!.y(((scanLow + r + 1) * scanMultiple - 0.5) * scanStep));
+// The edge between a row and the one above it in price.
+const rowEdge = (r: number) => Math.round(scanMain!.y(((scanLow + r + 1) * scanMultiple - 0.5) * scanStep));
 
 export function shortVolume(v: number) {
   if (v >= 1e6) {
@@ -116,8 +117,8 @@ export function drawFootprints(
     const mid = Math.round((cells + right) / 2);
 
     for (let r = 0; r < scanRows; r++) {
-      const top = rowTop(r);
-      const h = Math.max(1, rowTop(r - 1) - top - 1);
+      const top = Math.min(rowEdge(r), rowEdge(r - 1));
+      const h = Math.max(1, Math.abs(rowEdge(r - 1) - rowEdge(r)) - 1);
       ctx.fillStyle = theme.down;
       ctx.globalAlpha = max ? 0.08 + 0.5 * (sells[r] / max) : 0.08;
       ctx.fillRect(cells, top, mid - cells - 1, h);
@@ -128,7 +129,7 @@ export function drawFootprints(
     ctx.globalAlpha = 1;
 
     for (let r = 0; r < scanRows; r++) {
-      const y = (rowTop(r) + rowTop(r - 1)) / 2;
+      const y = (rowEdge(r) + rowEdge(r - 1)) / 2;
       const sellHeavy = r < scanRows - 1 && sells[r] > 0 && sells[r] >= IMBALANCE * buys[r + 1];
       const buyHeavy = r > 0 && buys[r] > 0 && buys[r] >= IMBALANCE * sells[r - 1];
       ctx.textAlign = 'right';
@@ -141,8 +142,8 @@ export function drawFootprints(
 
     ctx.strokeStyle = theme.text;
     ctx.lineWidth = 1;
-    const pocTop = rowTop(poc);
-    ctx.strokeRect(cells + 0.5, pocTop + 0.5, right - cells - 1, rowTop(poc - 1) - pocTop - 2);
+    const pocTop = Math.min(rowEdge(poc), rowEdge(poc - 1));
+    ctx.strokeRect(cells + 0.5, pocTop + 0.5, right - cells - 1, Math.abs(rowEdge(poc - 1) - rowEdge(poc)) - 2);
 
     const up = c.close >= c.open;
     ctx.fillStyle = up ? theme.up : theme.down;
@@ -150,12 +151,12 @@ export function drawFootprints(
     const yl = Math.round(main.y(c.low));
     const yo = Math.round(main.y(c.open));
     const yc = Math.round(main.y(c.close));
-    ctx.fillRect(left + 2, yh, 1, Math.max(1, yl - yh));
+    ctx.fillRect(left + 2, Math.min(yh, yl), 1, Math.max(1, Math.abs(yl - yh)));
     ctx.fillRect(left, Math.min(yo, yc), 5, Math.max(1, Math.abs(yc - yo)));
 
     ctx.textAlign = 'center';
     ctx.fillStyle = delta >= 0 ? theme.up : theme.down;
-    ctx.fillText(`${delta >= 0 ? '+' : '−'}${shortVolume(Math.abs(delta))}`, (cells + right) / 2, rowTop(-1) + 9);
+    ctx.fillText(`${delta >= 0 ? '+' : '−'}${shortVolume(Math.abs(delta))}`, (cells + right) / 2, Math.max(rowEdge(-1), rowEdge(scanRows - 1)) + 9);
   }
   ctx.textAlign = 'left';
 }

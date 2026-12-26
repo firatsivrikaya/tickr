@@ -129,7 +129,7 @@ export function drawTpo(ctx: CanvasRenderingContext2D, theme: Theme, main: Price
   const rowH = tpoRowHeight(main, p, step);
   const letters = cellW >= 7 && rowH >= 8;
   const size = Math.min(rowH, cellW * 1.4) * 0.85;
-  const top = (r: number) => main.y((p.base + r + 1) * step);
+  const top = (r: number) => main.topOf((p.base + r) * step, (p.base + r + 1) * step);
   if (letters) {
     ctx.font = `${size}px ${FONT_FAMILY}`;
     ctx.textAlign = 'center';
@@ -164,8 +164,8 @@ export function drawTpo(ctx: CanvasRenderingContext2D, theme: Theme, main: Price
   ctx.lineTo(left + p.counts[p.poc] * cellW, y);
   if (p.ibHigh >= p.ibLow) {
     const x = Math.round(left - 2) + 0.5;
-    ctx.moveTo(x, top(p.ibHigh));
-    ctx.lineTo(x, top(p.ibLow) + rowH);
+    ctx.moveTo(x, Math.min(top(p.ibHigh), top(p.ibLow)));
+    ctx.lineTo(x, Math.max(top(p.ibHigh), top(p.ibLow)) + rowH);
   }
   ctx.stroke();
 }

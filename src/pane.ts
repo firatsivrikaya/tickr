@@ -49,6 +49,7 @@ const RETRY_MAX_MS = 60_000;
 const GAP_RETRY_MS = 15_000;
 const DAY_MS = 86_400_000;
 const GO_TO_BARS = 50_000;
+const KEEP_PLACE_BARS = 20_000;
 const COMPARE_COLORS = ['#f0883e', '#a78bfa', '#2fa4a9', '#e05fa0', '#f0b429', '#5b8def', '#33c48d'];
 
 export type PaneStatus = ConnectionState | 'unavailable';
@@ -76,6 +77,7 @@ export interface PaneHost {
   onDrawingAdded(pane: Pane, drawing: Drawing): void;
   onObjectsChange(pane: Pane): void;
   onSelectionChange(pane: Pane, drawingIds: string[]): void;
+  onPricePlus(pane: Pane, price: number, x: number, y: number): void;
   onAlertMove(id: string, price: number): void;
   onTradeMove(id: string, price: number): void;
   onAlertBell(drawingId: string): void;
@@ -165,6 +167,8 @@ export class Pane {
   // The interval picked before a symbol that doesn't have it, such as the daily-only VIX, put another in its place.
   private picked: Interval | null = null;
   private pricedDay = 0;
+  // The time to come back to once an interval picked while scrolled back has loaded.
+  private place: number | null = null;
   private barMs = 1000;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private retryDelay = RETRY_MIN_MS;
@@ -221,6 +225,11 @@ export class Pane {
         this.settings.scaleMode = mode;
         host.persist();
       },
+      onScaleFlip: (flipped) => {
+        this.settings.scaleFlipped = flipped;
+        host.persist();
+      },
+      onPricePlus: (price, x, y) => host.onPricePlus(this, price, x, y),
       onAlertMove: (id, price) => host.onAlertMove(id, price),
       onTradeMove: (id, price) => (this.replaying ? this.replay.current?.trading.move(id, price) : host.onTradeMove(id, price)),
       onAlertBell: (drawingId) => host.onAlertBell(drawingId),
@@ -245,6 +254,7 @@ export class Pane {
     this.chart.setRenkoBox(settings.renkoBox);
     this.chart.setChartType(settings.chartType);
     this.chart.setScaleMode(settings.scaleMode);
+    this.chart.setScaleFlipped(settings.scaleFlipped);
     this.chart.setLegendCollapsed(settings.legendCollapsed);
     this.chart.setIndicators(settings.indicators);
   }
@@ -406,6 +416,7 @@ export class Pane {
   }
 
   setSymbol(symbol: string) {
+    this.place = null;
     if (symbol !== this.settings.symbol) {
       this.settings.renkoBox = null;
       this.chart.setRenkoBox(null);
@@ -420,6 +431,9 @@ export class Pane {
 
   setInterval(interval: Interval) {
     this.picked = null;
+    if (this.shown) {
+      this.place = this.replaying ? null : this.chart.heldTime;
+    }
     this.settings.interval = interval;
     this.host.persist();
     void this.load();
@@ -695,6 +709,7 @@ export class Pane {
       } else if (recent !== early) {
         this.catchUp(recent, token);
       }
+      this.place = null;
       this.subscribeLive();
     } catch (err) {
       if (token !== this.loadToken) {
@@ -725,6 +740,9 @@ export class Pane {
     this.barMs = Math.max(1000, (candles[candles.length - 1].time - candles[0].time) / candles.length);
     this.chart.setData(candles, this.context());
     this.shown = this.request();
+    if (this.place !== null) {
+      void this.keepPlace(this.place, token);
+    }
     this.pricedDay = this.today();
     this.host.onTitle(this, candles[candles.length - 1]);
     this.host.onShown(this);
@@ -912,7 +930,9 @@ export class Pane {
     }
     this.settings.comparisons = [...this.settings.comparisons, { id }];
     this.host.persist();
-    this.chart.setScaleMode('percent');
+    if (this.chart.scaleMode !== 'indexed') {
+      this.chart.setScaleMode('percent');
+    }
     void this.loadComparisons();
   }
 
@@ -1153,6 +1173,23 @@ export class Pane {
     }
     this.chart.showTime(Math.max(t, starts()));
     return starts() <= t ? 'shown' : this.historyDone ? 'short' : failed ? 'failed' : 'far';
+  }
+
+  private async keepPlace(t: number, token: number) {
+    if (this.chart.firstCandle()!.time <= t) {
+      this.chart.showTime(t);
+      return;
+    }
+    if ((Date.now() - t) / this.barMs > KEEP_PLACE_BARS) {
+      this.place = null;
+      const day = new Date(t).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+      this.host.toast('Showing the newest bars', `${day} is too far back for ${intervalLabel(this.settings.interval)}. Go to date can load it.`);
+      return;
+    }
+    await Promise.resolve();
+    if (token === this.loadToken) {
+      await this.goToTime(t);
+    }
   }
 
   private async loadComparisons() {

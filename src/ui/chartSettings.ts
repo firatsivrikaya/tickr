@@ -34,6 +34,7 @@ const body = (touch: boolean) =>
       `<option value="dotted">Dotted</option></select>${swatch('crosshair', 'Crosshair color')}`,
   ) +
   `<h4>Price scale</h4>${check('priceLine', 'Last price line')}${check('symbolLabel', 'Symbol name on the last price')}${check('countdown', 'Countdown to bar close')}` +
+  `${check('previousClose', 'Previous day’s close')}${check('highLow', 'High and low on screen')}${touch ? '' : check('plusButton', 'Plus button at the crosshair')}` +
   `<h4>On the chart</h4>${check('events', 'Earnings, dividends and splits')}${check('holdingLine', 'Holding average')}${check('tradeMarks', 'Trade marks')}` +
   `${check('liquidations', 'Liquidations on perpetuals')}` +
   `<h4>General</h4>${select('timeZone', 'Time zone', [['exchange', 'Exchange'], ['local', 'Local'], ['utc', 'UTC']])}` +

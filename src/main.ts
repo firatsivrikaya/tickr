@@ -28,6 +28,7 @@ import {
 } from './chart/drawings';
 import { formatDuration, formatPrice, pricePrecision } from './chart/format';
 import type { LegendAction } from './chart/legend';
+import type { ScaleMode } from './chart/scales';
 import { setFontFamily, SYSTEM_FONTS } from './chart/fonts';
 import { ChartData } from './data/chartData';
 import { failoverMode } from './data/cryptoFeed';
@@ -260,6 +261,7 @@ const host: PaneHost = {
       objectTree.current?.select(ids);
     }
   },
+  onPricePlus: (pane, price, x, y) => showPriceMenu(pane, price, x, y),
   onAlertMove: (id, price) => alerts.move(id, price),
   onTradeMove: (id, price) =>
     void paperClient.move(id, Number(price.toFixed(pricePrecision(price)))).catch((e: unknown) => {
@@ -1605,6 +1607,29 @@ function drawingMenu(pane: Pane, d: Drawing): MenuItem[] {
   return items;
 }
 
+function showPriceMenu(pane: Pane, at: number, x: number, y: number) {
+  const { chart } = pane;
+  const last = chart.lastCandle()?.close;
+  const price = Number(at.toFixed(chart.pricePrecision));
+  const text = formatPrice(price, chart.pricePrecision);
+  const items: MenuItem[] = [
+    { label: `Add alert at ${text}`, action: () => void createAlert(price) },
+    { label: `Add horizontal line at ${text}`, action: () => chart.addHorizontalLine(price) },
+  ];
+  if (last !== undefined && price > 0 && !pane.replaying) {
+    const order = (side: 'buy' | 'sell', type: 'limit' | 'stop'): MenuItem => ({
+      label: `Paper ${side} ${type} at ${text}…`,
+      action: () => {
+        showTab('trade', 'paper');
+        void paperPanel.use((p) => p.draft(side, type, price));
+      },
+    });
+    items.push('separator', ...(price < last ? [order('buy', 'limit'), order('sell', 'stop')] : [order('sell', 'limit'), order('buy', 'stop')]));
+  }
+  items.push('separator', { label: `Copy price ${text}`, action: () => copyText(text.replace(/,/g, '')) });
+  showContextMenu(x, y, items);
+}
+
 function lineFrom(pane: Pane, d: Drawing, target: AlertTarget): AlertLine {
   return {
     ...target.shape,
@@ -1898,6 +1923,14 @@ const paperClient = new PaperClient(() => {
   ladder.current?.update();
   syncTradeLines();
 });
+
+function showTab(pane: string, view?: string) {
+  sidebar.set(true);
+  document.querySelector<HTMLElement>(`.side-tabs [data-pane=${pane}]`)?.click();
+  if (view) {
+    sideViews[pane]?.(view);
+  }
+}
 
 const paperPanel = lazy(async () => {
   const { PaperPanel } = await import('./ui/paperPanel');
@@ -2224,11 +2257,13 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
   }
   if (info.region === 'priceAxis' && info.mainPane) {
     const mode = chart.scaleMode;
-    const toggle = (m: 'log' | 'percent') => chart.setScaleMode(mode === m ? 'linear' : m);
+    const toggle = (m: ScaleMode) => chart.setScaleMode(mode === m ? 'linear' : m);
     items.push(
       { label: 'Auto-scale price', action: () => chart.autoScale() },
       { label: 'Logarithmic scale', checked: mode === 'log', action: () => toggle('log') },
       { label: 'Percent scale', checked: mode === 'percent', action: () => toggle('percent') },
+      { label: 'Indexed to 100', checked: mode === 'indexed', action: () => toggle('indexed') },
+      { label: 'Flip scale', checked: chart.scaleFlipped, action: () => chart.setScaleFlipped(!chart.scaleFlipped) },
       'separator',
     );
   }
@@ -2356,11 +2391,7 @@ function paletteCommands(query: string): Command[] {
   }
   const tab = (name: string, pane: string, view?: string) =>
     add('Show', name, () => {
-      sidebar.set(true);
-      document.querySelector<HTMLElement>(`.side-tabs [data-pane=${pane}]`)?.click();
-      if (view) {
-        sideViews[pane]?.(view);
-      }
+      showTab(pane, view);
     });
   tab('Watchlist', 'watch');
   tab('Alerts', 'alerts');

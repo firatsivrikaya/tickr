@@ -194,7 +194,7 @@ export class OptionsLayer implements ChartLayer {
     ctx.textBaseline = 'middle';
     let slot = 28;
     for (let i = 1; i < strikes.length; i++) {
-      slot = Math.min(slot, view.y(strikes[i - 1].strike) - view.y(strikes[i].strike));
+      slot = Math.min(slot, Math.abs(view.y(strikes[i - 1].strike) - view.y(strikes[i].strike)));
     }
     const bar = Math.max(1, (slot - 2) / 2);
     for (const s of strikes) {

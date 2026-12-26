@@ -24,6 +24,9 @@ export interface ChartLook {
   crosshair: DashStyle;
   priceLine: boolean;
   symbolLabel: boolean;
+  previousClose: boolean;
+  highLow: boolean;
+  plusButton: boolean;
 }
 
 export interface CandleColors {
@@ -48,6 +51,9 @@ export const defaultLook = (): ChartLook => ({
   crosshair: 'dashed',
   priceLine: true,
   symbolLabel: true,
+  previousClose: false,
+  highLow: false,
+  plusButton: true,
 });
 
 const isHex = (v: unknown): v is string => typeof v === 'string' && /^#[\da-f]{6}$/i.test(v);
@@ -69,6 +75,9 @@ export function parseLook(raw: unknown): ChartLook {
     crosshair: crosshair === 'solid' || crosshair === 'dotted' ? crosshair : 'dashed',
     priceLine: stored.priceLine !== false,
     symbolLabel: stored.symbolLabel !== false,
+    previousClose: stored.previousClose === true,
+    highLow: stored.highLow === true,
+    plusButton: stored.plusButton !== false,
   };
 }
 

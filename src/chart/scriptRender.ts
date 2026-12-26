@@ -162,8 +162,8 @@ function drawScriptBox(v: ScriptView, b: ScriptBox, scale: PriceScale) {
   }
   const x0 = b.extend === 'left' || b.extend === 'both' ? 0 : time.x(Math.min(l, r));
   const x1 = b.extend === 'right' || b.extend === 'both' ? v.plotW : time.x(Math.max(l, r));
-  const y0 = scale.y(Math.max(b.top, b.bottom));
-  const y1 = scale.y(Math.min(b.top, b.bottom));
+  const y0 = scale.topOf(b.top, b.bottom);
+  const y1 = y0 + scale.between(b.top, b.bottom);
   if (b.bgColor) {
     ctx.fillStyle = b.bgColor;
     ctx.fillRect(x0, y0, x1 - x0, y1 - y0);

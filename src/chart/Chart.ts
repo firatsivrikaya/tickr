@@ -1,5 +1,6 @@
 import type { Candle, Footprint, Funding, MarketEvent, SourceChange, TradingSession } from '../data/types';
 import { utcDay } from '../data/sessions';
+import { previousDayClose } from './dayClose';
 import { AXIS_TAG_H, COUNTDOWN_H, spreadTags, type AxisTag } from './axisTags';
 import {
   fromOutside,
@@ -155,6 +156,7 @@ const COLLAPSED_SUB_H_COMPACT = 32;
 const MIN_SUB_H = 40;
 const MIN_MAIN_SHARE = 0.25;
 const BORDER_SLOP = 4;
+const PLUS_SIZE = 18;
 const BORDER_SLOP_TOUCH = 12;
 const NARROW = 600;
 const SHORT = 500;
@@ -236,6 +238,8 @@ export interface ChartCallbacks {
   onContextMenu?: (info: ChartContextInfo) => void;
   onIndicatorAction?: (uid: string, action: LegendAction, x: number, y: number) => void;
   onScaleModeChange?: (mode: ScaleMode) => void;
+  onScaleFlip?: (flipped: boolean) => void;
+  onPricePlus?: (price: number, clientX: number, clientY: number) => void;
   onAlertMove?: (id: string, price: number) => void;
   onTradeMove?: (id: string, price: number) => void;
   onCrosshair?: (time: number | null) => void;
@@ -279,6 +283,7 @@ type DragState =
   | { kind: 'pinch'; anchor: number; spacing: number }
   | { kind: 'crosshair' }
   | { kind: 'zoom'; from: number; to: number }
+  | { kind: 'plus'; price: number }
   | { kind: 'paneBorder'; index: number; startY: number; above: number; below: number };
 
 type Region = { kind: 'plot'; scale: PriceScale } | { kind: 'priceAxis'; scale: PriceScale } | { kind: 'timeAxis' };
@@ -385,6 +390,14 @@ export class Chart {
     sessionOf: null,
     days: [],
   };
+  private readonly closeCache = {
+    last: 0,
+    sessions: null as TradingSession[] | null,
+    dayOf: null as ((t: number) => number) | null,
+    price: null as number | null,
+  };
+  private refLines: { price: number; from: number | null; label: string }[] = [];
+  private byMouse = false;
   private picking: ((index: number) => void) | null = null;
   private focused = true;
   private syncedTime: number | null = null;
@@ -1162,8 +1175,25 @@ export class Chart {
     return this.builder?.box ?? NaN;
   }
 
+  get pricePrecision() {
+    return this.precision;
+  }
+
   get scaleMode() {
     return this.main.mode;
+  }
+
+  get scaleFlipped() {
+    return this.main.flipped;
+  }
+
+  setScaleFlipped(flipped: boolean) {
+    if (this.main.flipped === flipped) {
+      return;
+    }
+    this.main.flipped = flipped;
+    this.callbacks.onScaleFlip?.(flipped);
+    this.invalidate();
   }
 
   setScaleMode(mode: ScaleMode) {
@@ -1491,7 +1521,7 @@ export class Chart {
         sells = 0;
       }
       const buy = mark.side === 'buy';
-      const dir = buy ? 1 : -1;
+      const dir = buy === this.main.flipped ? -1 : 1;
       const x = this.time.x(i);
       const tip = this.main.y(buy ? this.candles[i].low : this.candles[i].high) + dir * (5 + 22 * (buy ? buys++ : sells++));
       ctx.fillStyle = buy ? theme.up : theme.down;
@@ -1966,6 +1996,15 @@ export class Chart {
     this.invalidate();
   }
 
+  // The time in the middle of the screen, or null while the newest bar is in view.
+  get heldTime() {
+    const n = this.candles.length;
+    if (n === 0 || this.time.width === 0 || this.time.rightIndex >= n - 1) {
+      return null;
+    }
+    return this.indexToTime(this.time.index(this.time.width / 2));
+  }
+
   showTime(t: number) {
     if (this.candles.length === 0 || this.time.width === 0) {
       return;
@@ -2225,6 +2264,7 @@ export class Chart {
     this.main.base = this.bars()[from]?.close ?? 1;
     this.refreshComparisons();
     this.autoscale(from, to);
+    this.findRefLines(from, to);
     this.renderCorner();
 
     this.drawExtendedHours(from, to);
@@ -2259,6 +2299,7 @@ export class Chart {
       for (const o of this.overlays) {
         this.drawIndicator(o, o.scale ?? this.main);
       }
+      this.drawRefLines();
       this.drawLastPriceLine();
       this.drawAlertLines();
       this.drawTradeLines();
@@ -2403,12 +2444,13 @@ export class Chart {
 
   private mainTicks(): { ticks: number[]; label: (p: number) => string } {
     const { min, max, height, mode, base } = this.main;
-    if (mode === 'percent') {
-      const pct = priceTicks((min / base - 1) * 100, (max / base - 1) * 100, height);
-      const prec = stepPrecision(pct.step);
+    if (mode === 'percent' || mode === 'indexed') {
+      const zero = mode === 'percent' ? 100 : 0;
+      const shares = priceTicks((min / base) * 100 - zero, (max / base) * 100 - zero, height);
+      const prec = stepPrecision(shares.step);
       return {
-        ticks: pct.ticks.map((v) => base * (1 + v / 100)),
-        label: (p) => `${formatPrice((p / base - 1) * 100, prec)}%`,
+        ticks: shares.ticks.map((v) => (base * (v + zero)) / 100),
+        label: (p) => `${formatPrice((p / base) * 100 - zero, prec)}${zero ? '%' : ''}`,
       };
     }
     const log = mode === 'log' ? logTicks(min, max, height) : null;
@@ -2422,10 +2464,10 @@ export class Chart {
   }
 
   private mainLabel(p: number) {
-    if (this.main.mode !== 'percent') {
-      return formatPrice(p, this.precision);
+    if (this.main.mode === 'percent') {
+      return `${formatPrice((p / this.main.base - 1) * 100, 2)}%`;
     }
-    return `${formatPrice((p / this.main.base - 1) * 100, 2)}%`;
+    return this.main.mode === 'indexed' ? formatPrice((p / this.main.base) * 100, 2) : formatPrice(p, this.precision);
   }
 
   private renderCorner() {
@@ -2777,7 +2819,7 @@ export class Chart {
       const yo = px(main.y(k.open));
       const yc = px(main.y(k.close));
       if (!part || part === 'wick') {
-        ctx.fillRect(x, yh, one, Math.max(one, yl - yh));
+        ctx.fillRect(x, Math.min(yh, yl), one, Math.max(one, Math.abs(yl - yh)));
       }
       if (part === 'wick') {
         return;
@@ -2830,11 +2872,12 @@ export class Chart {
     const draw = (i: number) => {
       const k = c[i];
       const x = px(time.x(i));
-      const top = px(main.y(Math.max(k.open, k.close)));
-      const bottom = Math.max(top + one, px(main.y(Math.min(k.open, k.close))));
-      const high = px(main.y(k.high));
-      ctx.fillRect(x, high, one, Math.max(0, top - high));
-      ctx.fillRect(x, bottom, one, Math.max(0, px(main.y(k.low)) - bottom));
+      const [yo, yc, yh, yl] = [main.y(k.open), main.y(k.close), main.y(k.high), main.y(k.low)];
+      const top = px(Math.min(yo, yc));
+      const bottom = Math.max(top + one, px(Math.max(yo, yc)));
+      const upper = px(Math.min(yh, yl));
+      ctx.fillRect(x, upper, one, Math.max(0, top - upper));
+      ctx.fillRect(x, bottom, one, Math.max(0, px(Math.max(yh, yl)) - bottom));
       const left = x - (bodyW - one) / 2;
       if (k.close < k.open || bodyW < 3 * one) {
         ctx.fillRect(left, top, bodyW, bottom - top);
@@ -3069,6 +3112,56 @@ export class Chart {
       ctx.lineTo(this.plotW, ey);
       ctx.stroke();
     }
+    ctx.setLineDash([]);
+  }
+
+  private previousClose() {
+    const cache = this.closeCache;
+    const candles = this.raw ?? this.candles;
+    const last = candles[candles.length - 1]?.time ?? 0;
+    if (cache.last !== last || cache.sessions !== this.sessions || cache.dayOf !== this.context.sessionOf) {
+      cache.last = last;
+      cache.sessions = this.sessions;
+      cache.dayOf = this.context.sessionOf;
+      cache.price = previousDayClose(candles, this.context.sessionOf, this.sessions);
+    }
+    return cache.price;
+  }
+
+  private findRefLines(from: number, to: number) {
+    this.refLines = [];
+    if (this.candles.length === 0) {
+      return;
+    }
+    const close = this.look.previousClose && this.context.intervalMs <= DAY_MS ? this.previousClose() : null;
+    if (close !== null) {
+      this.refLines.push({ price: close, from: null, label: 'Prev close' });
+    }
+    if (this.look.highLow && from <= to) {
+      const c = this.candles;
+      let [high, low] = [from, from];
+      for (let i = from + 1; i <= to; i++) {
+        high = c[i].high > c[high].high ? i : high;
+        low = c[i].low < c[low].low ? i : low;
+      }
+      this.refLines.push({ price: c[high].high, from: high, label: 'High' }, { price: c[low].low, from: low, label: 'Low' });
+    }
+  }
+
+  private drawRefLines() {
+    if (this.refLines.length === 0) {
+      return;
+    }
+    const { ctx } = this;
+    ctx.strokeStyle = this.theme.levels;
+    ctx.setLineDash([2, 3]);
+    ctx.beginPath();
+    for (const l of this.refLines) {
+      const y = crisp(this.main.y(l.price));
+      ctx.moveTo(l.from === null ? 0 : Math.max(0, this.time.x(l.from)), y);
+      ctx.lineTo(this.plotW, y);
+    }
+    ctx.stroke();
     ctx.setLineDash([]);
   }
 
@@ -3310,6 +3403,12 @@ export class Chart {
         tags.push({ text: this.mainLabel(t.price), y, bg: t.color });
       }
     }
+    for (const l of this.refLines) {
+      const y = this.main.y(l.price);
+      if (visible(y)) {
+        tags.push({ text: this.mainLabel(l.price), y, bg: theme.levels, side: l.label });
+      }
+    }
     const last = this.lastCandle();
     const left = last ? this.countdown(last) : null;
     this.countdownShown = left !== null;
@@ -3445,6 +3544,9 @@ export class Chart {
     if (!this.subs.some((s) => s.scale === scale && folded(s))) {
       const text = scale === this.main ? this.mainLabel(scale.price(h.y)) : formatPrice(scale.price(h.y), prec);
       this.axisTag(text, h.y, theme.labelBg, theme.labelText);
+    }
+    if (scale === this.main && this.plusShown) {
+      this.drawPlus(h.y, this.onPlus(h.x, h.y));
     }
     const leftAxis = this.leftAxis;
     if (leftAxis && scale === this.main) {
@@ -3804,6 +3906,28 @@ export class Chart {
     return -1;
   }
 
+  private get plusShown() {
+    return this.look.plusButton && this.candles.length > 0 && this.byMouse && this.pointing && !this.drag && !this.picking && this.keyIndex === null;
+  }
+
+  private onPlus(x: number, y: number) {
+    return this.plusShown && x >= this.plotW - PLUS_SIZE - 1 && x < this.plotW && y < this.plotH && this.paneAt(y) === this.main;
+  }
+
+  private drawPlus(y: number, active: boolean) {
+    const { ctx, theme } = this;
+    const left = this.plotW - PLUS_SIZE - 1;
+    const top = Math.round(y - PLUS_SIZE / 2);
+    ctx.fillStyle = theme.labelBg;
+    ctx.beginPath();
+    ctx.roundRect(left, top, PLUS_SIZE, PLUS_SIZE, 3);
+    ctx.fill();
+    ctx.fillStyle = theme.labelText;
+    const arm = active ? 5 : 4;
+    ctx.fillRect(left + PLUS_SIZE / 2 - arm, top + PLUS_SIZE / 2 - 0.5, arm * 2, 1);
+    ctx.fillRect(left + PLUS_SIZE / 2 - 0.5, top + PLUS_SIZE / 2 - arm, 1, arm * 2);
+  }
+
   private regionAt(x: number, y: number): Region {
     if (y >= this.plotH) {
       return { kind: 'timeAxis' };
@@ -4106,6 +4230,11 @@ export class Chart {
       return;
     }
 
+    if (e.pointerType !== 'touch' && this.onPlus(x, y)) {
+      this.drag = { kind: 'plus', price: this.main.price(y) };
+      return;
+    }
+
     const inMain = region.scale === this.main;
     const p = this.main.price(y);
     this.transient = null;
@@ -4186,6 +4315,7 @@ export class Chart {
 
   private onPointerMove = (e: PointerEvent) => {
     const { x, y } = this.pos(e);
+    this.byMouse = e.pointerType !== 'touch';
     if (e.pointerType === 'touch') {
       if (this.touch.move(e.pointerId, x, y)) {
         return;
@@ -4300,6 +4430,9 @@ export class Chart {
   }
 
   private cursorFor(x: number, y: number) {
+    if (this.onPlus(x, y)) {
+      return 'pointer';
+    }
     if (y < this.plotH && this.borderAt(y, BORDER_SLOP) >= 0) {
       return 'row-resize';
     }
@@ -4350,6 +4483,12 @@ export class Chart {
       this.emitDrawings();
     }
     this.dragSnapshot = null;
+    if (this.drag?.kind === 'plus') {
+      const { price } = this.drag;
+      this.drag = null;
+      this.callbacks.onPricePlus?.(price, e.clientX, e.clientY);
+      return;
+    }
     if (this.drag?.kind === 'alert') {
       this.callbacks.onAlertMove?.(this.drag.line.id, this.drag.line.price);
     }

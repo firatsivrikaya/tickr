@@ -319,6 +319,14 @@ export class PaperPanel {
     await this.run(() => this.opts.client.reset(cash));
   }
 
+  draft(side: Side, type: 'limit' | 'stop', at: number) {
+    this.side = side;
+    this.field('type').value = type;
+    this.field('price').value = String(at);
+    this.update();
+    this.field('qty').focus();
+  }
+
   symbolChanged() {
     this.field('price').value = '';
     this.field('trail').value = '';

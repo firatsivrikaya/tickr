@@ -145,7 +145,8 @@ function profileBox(v: DrawingView, d: TwoPoint) {
     return null;
   }
   const [x1, x2] = [v.x(d.t1), v.x(d.t2)].sort((a, b) => a - b);
-  return { p, x1, x2, top: v.y(p.low + p.up.length * p.step), bottom: v.y(p.low) };
+  const ends = [v.y(p.low), v.y(p.low + p.up.length * p.step)];
+  return { p, x1, x2, top: Math.min(...ends), bottom: Math.max(...ends) };
 }
 
 export function handlesOf(v: DrawingView, d: Drawing): [Handle, number, number][] {
@@ -572,8 +573,9 @@ function renderProfile(v: DrawingView, d: TwoPoint) {
   const width = Math.max(20, (x2 - x1) * 0.7);
   const colors = [withAlpha(theme.up, 0.25), withAlpha(theme.down, 0.25), withAlpha(theme.up, 0.55), withAlpha(theme.down, 0.55)];
   for (let r = 0; r < p.up.length; r++) {
-    const top = v.y(p.low + (r + 1) * p.step);
-    const height = v.y(p.low + r * p.step) - top;
+    const [ya, yb] = [v.y(p.low + r * p.step), v.y(p.low + (r + 1) * p.step)];
+    const top = Math.min(ya, yb);
+    const height = Math.abs(ya - yb);
     const h = Math.max(1, height > 3 ? height - 1 : height);
     const inValue = r >= p.valueLow && r <= p.valueHigh ? 2 : 0;
     const upW = (width * p.up[r]) / max;

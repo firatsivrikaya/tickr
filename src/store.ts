@@ -1,7 +1,7 @@
 import type { ChartType } from './chart/Chart';
 import type { ZonePreference } from './chart/timeZone';
 import type { CryptoSource } from './data/cryptoFeed';
-import type { ScaleMode } from './chart/scales';
+import { SCALE_MODES, type ScaleMode } from './chart/scales';
 import { defaultLook, parseLook, type ChartLook } from './chart/look';
 import { newId, type Drawing, type DrawingKind, type DrawingStyle, type Tool } from './chart/drawings';
 import { parseSymbol, qualify } from './data/symbols';
@@ -40,6 +40,7 @@ export interface PaneSettings {
   chartType: ChartType;
   indicators: IndicatorInstance[];
   scaleMode: ScaleMode;
+  scaleFlipped: boolean;
   comparisons: { id: string; hidden?: boolean }[];
   showExtendedHours: boolean;
   adjustDividends: boolean;
@@ -161,7 +162,8 @@ export function paneSettings(from: Partial<PaneSettings> = {}): PaneSettings {
     interval: isInterval(from.interval) ? from.interval : '1h',
     chartType: from.chartType ?? 'candles',
     indicators: Array.isArray(from.indicators) ? withCurrentIds(from.indicators) : [instance('ema', { length: 50 })],
-    scaleMode: from.scaleMode === 'log' || from.scaleMode === 'percent' ? from.scaleMode : 'linear',
+    scaleMode: from.scaleMode && SCALE_MODES.includes(from.scaleMode) ? from.scaleMode : 'linear',
+    scaleFlipped: from.scaleFlipped === true,
     comparisons: Array.isArray(from.comparisons) ? from.comparisons : [],
     showExtendedHours: from.showExtendedHours === true,
     adjustDividends: from.adjustDividends === true,

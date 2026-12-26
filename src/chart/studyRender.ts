@@ -131,8 +131,9 @@ export function drawProfileRows(
   }
   const colors = [withAlpha(theme.up, 0.2), withAlpha(theme.down, 0.2), withAlpha(theme.up, 0.45), withAlpha(theme.down, 0.45)];
   for (let r = 0; r < p.up.length; r++) {
-    const top = main.y(p.low + (r + 1) * p.step);
-    const height = main.y(p.low + r * p.step) - top;
+    const [low, high] = [p.low + r * p.step, p.low + (r + 1) * p.step];
+    const top = main.topOf(low, high);
+    const height = main.between(low, high);
     const h = Math.max(1, height > 3 ? height - 1 : height);
     const value = r >= p.valueLow && r <= p.valueHigh ? 2 : 0;
     const upW = (width * p.up[r]) / max;
@@ -539,7 +540,7 @@ function drawMarkers(v: StudyView, markers: Marker[], scale: PriceScale, from: n
       continue;
     }
     const x = time.x(m.index);
-    const dir = m.position === 'above' ? -1 : 1;
+    const dir = (m.position === 'above') === scale.flipped ? 1 : -1;
     ctx.fillStyle = m.color;
     ctx.beginPath();
     if (m.dot) {

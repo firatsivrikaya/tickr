@@ -149,3 +149,24 @@ describe('log and percent scales', () => {
     expect(logTicks(81_000, 84_500, 600)).toBeNull();
   });
 });
+
+describe('flipped scale', () => {
+  const scale = () => Object.assign(new PriceScale(), { top: 20, height: 400, flipped: true });
+
+  it('puts low prices on top and reads them back', () => {
+    const s = scale();
+    s.fit(100, 200);
+    expect(s.y(100)).toBeLessThan(s.y(200));
+    expect(s.price(s.y(137))).toBeCloseTo(137, 9);
+    expect(s.topOf(100, 200)).toBe(s.y(100));
+    expect(s.between(100, 200)).toBeCloseTo(s.y(200) - s.y(100), 9);
+  });
+
+  it('follows the pointer while panning', () => {
+    const s = scale();
+    s.fit(100, 200);
+    const before = s.y(150);
+    s.pan(30);
+    expect(s.y(150)).toBeCloseTo(before + 30, 9);
+  });
+});

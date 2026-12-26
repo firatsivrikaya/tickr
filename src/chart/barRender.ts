@@ -69,14 +69,13 @@ export function drawPointFigure(
     const hi = Math.round(Math.max(k.open, k.close) / b);
     const h = Math.abs(main.y((lo + 1) * b) - main.y(lo * b)) || boxH;
     if (h < 5 || w < 5) {
-      const y1 = main.y(hi * b);
-      ctx.fillRect(x - w / 2, y1, w, Math.max(1, main.y(lo * b) - y1));
+      ctx.fillRect(x - w / 2, main.topOf(hi * b, lo * b), w, Math.max(1, main.between(hi * b, lo * b)));
       continue;
     }
     ctx.beginPath();
     for (let j = lo; j < hi; j++) {
-      const yTop = main.y((j + 1) * b);
-      const yBottom = main.y(j * b);
+      const yTop = main.topOf(j * b, (j + 1) * b);
+      const yBottom = yTop + main.between(j * b, (j + 1) * b);
       if (yBottom < top || yTop > bottom) {
         continue;
       }
@@ -154,8 +153,9 @@ export function drawHighLow(
 ) {
   ctx.fillStyle = theme.line;
   for (let i = from; i <= to; i++) {
-    const top = Math.round(main.y(c[i].high));
-    ctx.fillRect(Math.round(time.x(i)) - (bodyW - 1) / 2, top, bodyW, Math.max(1, Math.round(main.y(c[i].low)) - top));
+    const yh = Math.round(main.y(c[i].high));
+    const yl = Math.round(main.y(c[i].low));
+    ctx.fillRect(Math.round(time.x(i)) - (bodyW - 1) / 2, Math.min(yh, yl), bodyW, Math.max(1, Math.abs(yl - yh)));
   }
   ctx.font = FONT;
   ctx.textAlign = 'center';
@@ -164,10 +164,11 @@ export function drawHighLow(
   }
   for (let i = from; i <= to; i++) {
     const x = Math.round(time.x(i));
+    const [upper, lower] = main.flipped ? [c[i].low, c[i].high] : [c[i].high, c[i].low];
     ctx.textBaseline = 'bottom';
-    ctx.fillText(label(c[i].high), x, main.y(c[i].high) - 3);
+    ctx.fillText(label(upper), x, main.y(upper) - 3);
     ctx.textBaseline = 'top';
-    ctx.fillText(label(c[i].low), x, main.y(c[i].low) + 3);
+    ctx.fillText(label(lower), x, main.y(lower) + 3);
   }
 }
 

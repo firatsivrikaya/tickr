@@ -45,7 +45,8 @@ export class TimeScale {
   }
 }
 
-export type ScaleMode = 'linear' | 'log' | 'percent';
+export type ScaleMode = 'linear' | 'log' | 'percent' | 'indexed';
+export const SCALE_MODES: readonly ScaleMode[] = ['linear', 'log', 'percent', 'indexed'];
 
 export class PriceScale {
   top = 0;
@@ -55,6 +56,7 @@ export class PriceScale {
   auto = true;
   positive = false;
   mode: ScaleMode = 'linear';
+  flipped = false;
   base = 1;
   clearTop = 0;
 
@@ -74,13 +76,24 @@ export class PriceScale {
   y(price: number) {
     const lo = this.unit(this.min);
     const hi = this.unit(this.max);
-    return this.top + ((hi - this.unit(price)) / (hi - lo)) * this.height;
+    const fromTop = (hi - this.unit(price)) / (hi - lo);
+    return this.top + (this.flipped ? 1 - fromTop : fromTop) * this.height;
   }
 
   price(y: number) {
     const lo = this.unit(this.min);
     const hi = this.unit(this.max);
-    return this.fromUnit(hi - ((y - this.top) / this.height) * (hi - lo));
+    const at = (y - this.top) / this.height;
+    return this.fromUnit(hi - (this.flipped ? 1 - at : at) * (hi - lo));
+  }
+
+  // Where the space between two prices starts on screen, whichever way up the scale is.
+  topOf(a: number, b: number) {
+    return Math.min(this.y(a), this.y(b));
+  }
+
+  between(a: number, b: number) {
+    return Math.abs(this.y(a) - this.y(b));
   }
 
   setMarginBottom(margin: number) {
@@ -103,8 +116,8 @@ export class PriceScale {
     }
     const top = this.height > 0 ? Math.max(this.marginTop, Math.min(0.5, this.clearTop / this.height)) : this.marginTop;
     const span = (uhi - ulo) / (1 - top - this.marginBottom);
-    this.min = this.fromUnit(ulo - span * this.marginBottom);
-    this.max = this.fromUnit(uhi + span * top);
+    this.min = this.fromUnit(ulo - span * (this.flipped ? top : this.marginBottom));
+    this.max = this.fromUnit(uhi + span * (this.flipped ? this.marginBottom : top));
   }
 
   scale(factor: number) {
@@ -119,7 +132,7 @@ export class PriceScale {
   pan(dy: number) {
     const lo = this.unit(this.min);
     const hi = this.unit(this.max);
-    const delta = (dy / this.height) * (hi - lo);
+    const delta = ((this.flipped ? -dy : dy) / this.height) * (hi - lo);
     this.min = this.fromUnit(lo + delta);
     this.max = this.fromUnit(hi + delta);
   }
