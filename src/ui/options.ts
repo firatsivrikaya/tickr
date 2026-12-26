@@ -6,7 +6,7 @@ import type { Pane } from '../pane';
 import { escapeHtml } from './html';
 import './options.css';
 import { OverlaySync } from './optionsOverlay';
-import { chainTable, moveTable, rowsNear, shortDay, strikesTable } from './optionsTables';
+import { chainTable, interestSummary, maxPain, moveTable, rowsNear, shortDay, strikesTable } from './optionsTables';
 
 const REFRESH_MS = 60_000;
 
@@ -218,9 +218,9 @@ export class Options {
       .join('');
     this.setControls(
       `<div class="search-tabs op-expiries">${days}</div>` +
-        `<div class="op-row">${this.narrow.matches ? `<div class="search-tabs">${sides}</div>` : ''}${this.select('each', 'Strikes', [[10, '±10'], [20, '±20'], [0, 'All']], this.each)}</div>`,
+        `<div class="op-row">${this.narrow.matches ? `<div class="search-tabs">${sides}</div>` : ''}${this.select('each', 'Strikes', [[10, '±10'], [20, '±20'], [0, 'All']], this.each)}</div>${interestSummary(chain.rows, price)}`,
     );
-    body.innerHTML = chainTable(rowsNear(chain.rows, price, this.each), price, this.narrow.matches ? this.side : null);
+    body.innerHTML = chainTable(rowsNear(chain.rows, price, this.each), price, this.narrow.matches ? this.side : null, maxPain(chain.rows));
     if (this.centre(chain.expiry)) {
       this.dialog.querySelector('.op-expiries .active')?.scrollIntoView({ block: 'nearest', inline: 'center' });
     }

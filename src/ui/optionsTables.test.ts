@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { OptionRow } from '../../shared/options';
 import { overlayOf } from '../chart/optionsLayer';
-import { chainTable, moveTable, rowsNear, strikesTable } from './optionsTables';
+import { chainTable, interestSummary, maxPain, moveTable, rowsNear, strikesTable } from './optionsTables';
 
 const side = (bid: number, ask: number, iv?: number) => ({ bid, ask, volume: 0, iv });
 const rows: OptionRow[] = [95, 100, 105].map((strike) => ({ strike, call: side(1, 2, 0.25), put: strike === 105 ? undefined : side(3, 4) }));
@@ -18,6 +18,31 @@ describe('rowsNear', () => {
     expect(rowsNear(many, 20.5, 2).map((r) => r.strike)).toEqual([19, 20, 21, 22]);
     expect(rowsNear(many, 20.5, 0)).toHaveLength(50);
     expect(rowsNear(many, 99, 2).map((r) => r.strike)).toEqual([48, 49]);
+  });
+});
+
+describe('maxPain', () => {
+  const interest = (strike: number, call: number, put: number): OptionRow => ({
+    strike,
+    call: { bid: 0, ask: 0, volume: 0, openInterest: call },
+    put: { bid: 0, ask: 0, volume: 0, openInterest: put },
+  });
+  // Paid out at 90, 100 and 110: 10×10 + 20×30, 10×10 + 10×30, 20×10 + 10×5.
+  const chain = [interest(90, 10, 5), interest(100, 5, 10), interest(110, 40, 30)];
+
+  it('finds the strike that pays holders the least', () => {
+    expect(maxPain(chain)).toBe(110);
+    expect(maxPain([interest(90, 100, 0), interest(100, 0, 0), interest(110, 0, 10)])).toBe(90);
+  });
+
+  it('has none without open interest', () => {
+    expect(maxPain(rows)).toBeNull();
+    expect(interestSummary(rows, 100)).toBe('');
+  });
+
+  it('says how far it is from the price', () => {
+    expect(interestSummary(chain, 100)).toContain('+10.0%');
+    expect(interestSummary(chain, 100)).toContain('<b>0.82</b>');
   });
 });
 

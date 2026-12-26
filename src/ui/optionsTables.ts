@@ -35,6 +35,38 @@ function cell(side: OptionSide | undefined, [key, , , format]: (typeof COLUMNS)[
 
 const heads = (columns: typeof COLUMNS) => columns.map(([, label, title]) => `<th title="${title}">${label}</th>`).join('');
 
+// The price at which the options expiring together would pay out the least, from their open interest.
+export function maxPain(rows: readonly OptionRow[]): number | null {
+  let least = Infinity;
+  let at: number | null = null;
+  for (const { strike } of rows) {
+    let paid = 0;
+    for (const r of rows) {
+      paid += (r.call?.openInterest ?? 0) * Math.max(0, strike - r.strike) + (r.put?.openInterest ?? 0) * Math.max(0, r.strike - strike);
+    }
+    if (paid < least) {
+      least = paid;
+      at = strike;
+    }
+  }
+  return rows.some((r) => r.call?.openInterest || r.put?.openInterest) ? at : null;
+}
+
+export function interestSummary(rows: readonly OptionRow[], price: number | undefined) {
+  const pain = maxPain(rows);
+  if (pain === null) {
+    return '';
+  }
+  const calls = rows.reduce((sum, r) => sum + (r.call?.openInterest ?? 0), 0);
+  const puts = rows.reduce((sum, r) => sum + (r.put?.openInterest ?? 0), 0);
+  const away = price ? pain / price - 1 : null;
+  const gap = away === null ? '' : ` (${away < 0 ? '−' : '+'}${percent(Math.abs(away))} from the price)`;
+  return (
+    `<p class="op-about"><span title="The price at which these options would pay their holders the least, from open interest">Max pain <b>${pain.toFixed(2)}</b>${gap}</span>` +
+    `${calls ? ` · Put/call open interest <b>${(puts / calls).toFixed(2)}</b>` : ''}</p>`
+  );
+}
+
 export function rowsNear(rows: OptionRow[], price: number | undefined, each: number) {
   if (!each || price === undefined) {
     return rows;
@@ -44,7 +76,7 @@ export function rowsNear(rows: OptionRow[], price: number | undefined, each: num
   return rows.slice(Math.max(0, middle - each), middle + each);
 }
 
-export function chainTable(rows: OptionRow[], price: number | undefined, only: 'call' | 'put' | null) {
+export function chainTable(rows: OptionRow[], price: number | undefined, only: 'call' | 'put' | null, pain: number | null = null) {
   const span = only ? PHONE_COLUMNS.length + 1 : COLUMNS.length * 2 + 1;
   const right = [...COLUMNS].reverse();
   [right[0], right[1]] = [right[1], right[0]];
@@ -61,7 +93,7 @@ export function chainTable(rows: OptionRow[], price: number | undefined, only: '
     }
     const callIn = price !== undefined && row.strike < price;
     const putIn = price !== undefined && row.strike > price;
-    const strike = `<th scope="row" class="op-strike">${row.strike}</th>`;
+    const strike = `<th scope="row" class="op-strike${row.strike === pain ? ' op-pain" title="Max pain' : ''}">${row.strike}</th>`;
     body += only
       ? `<tr>${strike}${PHONE_COLUMNS.map((c) => cell(row[only], c, only === 'call' ? callIn : putIn)).join('')}</tr>`
       : `<tr>${COLUMNS.map((c) => cell(row.call, c, callIn)).join('')}${strike}${right.map((c) => cell(row.put, c, putIn)).join('')}</tr>`;
