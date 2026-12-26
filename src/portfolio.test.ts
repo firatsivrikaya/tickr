@@ -149,14 +149,14 @@ describe('portfolio', () => {
       { id: 's', symbol: 'AAA', side: 'sell', qty: 4, price: 150, time: 3_000 },
       { id: 'b', symbol: 'AAA', side: 'buy', qty: 10, price: 100, time: 1_000 },
       { id: 'o', symbol: 'BBB', side: 'buy', qty: 1, price: 5, time: 2_000 },
-      { id: 'l', symbol: 'AAA', side: 'sell', qty: 2, price: 90, time: 4_000 },
+      { id: 'l', symbol: 'AAA', side: 'sell', qty: 2, price: 90, time: 4_000, note: 'x'.repeat(90) },
     ];
     const marks = tradeMarks(trades, 'AAA');
     expect(marks.map((m) => [m.time, m.side])).toEqual([[1_000, 'buy'], [3_000, 'sell'], [4_000, 'sell']]);
     expect(marks[0].lines[0]).toMatch(/^Bought 10 · /);
     expect(marks[0].lines[1]).toBe('$100.00');
     expect(marks[1].lines[1]).toBe('$150.00 · gain +$200.00 (+50.0%)');
-    expect(marks[2].lines[1]).toBe('$90.00 · gain −$20.00 (−10.0%)');
+    expect(marks[2].lines.slice(1)).toEqual(['$90.00 · gain −$20.00 (−10.0%)', `${'x'.repeat(80)}…`]);
   });
 
   it('ends on the latest prices, so the chart and the figures above it agree', () => {

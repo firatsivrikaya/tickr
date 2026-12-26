@@ -1,12 +1,20 @@
 import type { TradeMark } from './chart/Chart';
 import { isTrade, TRADES_KEY, type Trade } from '../shared/trades';
-import { inOrder, realisedOf, type Holding } from '../shared/portfolio';
+import { inOrder, realisedOf, type Holding, type Portfolio } from '../shared/portfolio';
 import { KEYS } from './keys';
 import { read, write } from './storage';
 import { money, qtyText, signedMoney } from './ui/money';
 
 export * from '../shared/portfolio';
 
+// Trades of no portfolio belong to the first one, which is only stored once it has a name of its own.
+export const FIRST = '';
+export function everyPortfolio(stored: Portfolio[]): Portfolio[] {
+  const first = stored.find((p) => p.id === FIRST) ?? { id: FIRST, name: 'My portfolio' };
+  return [first, ...stored.filter((p) => p.id !== FIRST)];
+}
+
+const MARK_NOTE = 80;
 const positive = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0;
 
 export const newTradeId = () => `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
@@ -41,12 +49,13 @@ export function tradeMarks(trades: Trade[], symbol: string, shares = trades): Tr
     .map((t) => {
       const day = new Date(t.time).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
       const head = `${t.side === 'buy' ? 'Bought' : 'Sold'} ${qtyText(t.qty)} · ${day}`;
+      const note = t.note ? [t.note.length > MARK_NOTE ? `${t.note.slice(0, MARK_NOTE)}…` : t.note] : [];
       if (t.side === 'buy') {
-        return { time: t.time, side: t.side, lines: [head, money(t.price)] };
+        return { time: t.time, side: t.side, lines: [head, money(t.price), ...note] };
       }
       const gain = realised.get(t.id) ?? 0;
       const cost = t.qty * t.price - gain;
       const pct = cost > 0 ? ` (${gain >= 0 ? '+' : '−'}${Math.abs((gain / cost) * 100).toFixed(1)}%)` : '';
-      return { time: t.time, side: t.side, lines: [head, `${money(t.price)} · gain ${signedMoney(gain)}${pct}`] };
+      return { time: t.time, side: t.side, lines: [head, `${money(t.price)} · gain ${signedMoney(gain)}${pct}`, ...note] };
     });
 }

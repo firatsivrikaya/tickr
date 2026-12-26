@@ -3,6 +3,8 @@ import type { SymbolInfo } from '../data/symbols';
 import { tickerOf } from '../data/symbols';
 import type { Candle, Ticker } from '../data/types';
 import {
+  everyPortfolio,
+  FIRST,
   heldBefore,
   history,
   changeSince,
@@ -26,6 +28,7 @@ import {
   type Portfolio,
   type Trade,
 } from '../portfolio';
+import { keepKnown } from '../../shared/trades';
 import { KEYS } from '../keys';
 import { read, write } from '../storage';
 import { DatePicker, isoDate } from './datePicker';
@@ -77,8 +80,6 @@ const BENCHMARKS = [
   { symbol: 'NASDAQ:QQQ', name: 'Nasdaq 100' },
   { symbol: 'ARCA:SPY', name: 'S&P 500' },
 ];
-const FIRST = '';
-const FIRST_NAME = 'My portfolio';
 const ALL = 'all';
 const MAX_NAME = 128;
 const SUGGESTIONS = 6;
@@ -377,9 +378,7 @@ export class PortfolioPanel {
   }
 
   private get portfolios(): Portfolio[] {
-    const stored = this.opts.portfolios();
-    const first = stored.find((p) => p.id === FIRST) ?? { id: FIRST, name: FIRST_NAME };
-    return [first, ...stored.filter((p) => p.id !== FIRST)];
+    return everyPortfolio(this.opts.portfolios());
   }
 
   private get shown(): Portfolio | null {
@@ -1189,8 +1188,8 @@ export class PortfolioPanel {
     const trades = this.opts.trades();
     const id = this.editing?.id ?? newTradeId();
     const moved = this.place !== (this.editing ? this.placeOf(this.editing) : FIRST);
-    const portfolio = moved ? this.place : trades.find((t) => t.id === id)?.portfolio;
-    this.opts.save(putTrade(trades, { id, symbol, side: this.side, ...trade, ...(portfolio === undefined ? {} : { portfolio }) }));
+    const known = trades.find((t) => t.id === id);
+    this.opts.save(putTrade(trades, keepKnown({ id, symbol, side: this.side, ...trade, ...(moved ? { portfolio: this.place } : {}) }, known)));
     this.edit(this.target);
   }
 

@@ -1,4 +1,4 @@
-import type { Trade } from './portfolio';
+import type { Sale, Trade } from './portfolio';
 
 export interface StatementLine {
   trade: Trade;
@@ -24,13 +24,14 @@ export function statementPeriods(trades: Trade[]) {
   return months.flatMap((m, i) => (m.slice(0, 4) === months[i - 1]?.slice(0, 4) ? [m] : [m.slice(0, 4), m]));
 }
 
-export function statementOf(trades: Trade[], sales: Map<string, { cost: number; gain: number }>, period: string): Statement {
+export function statementOf(trades: Trade[], sales: ReadonlyMap<string, Pick<Sale, 'cost' | 'gain'>>, period: string): Statement {
   const lines = trades
     .filter((t) => inPeriod(t.time, period))
     .sort((a, b) => b.time - a.time)
     .map((trade): StatementLine => {
       const amount = trade.qty * trade.price;
-      return { trade, amount, ...sales.get(trade.id) };
+      const sale = sales.get(trade.id);
+      return { trade, amount, ...(sale ? { cost: sale.cost, gain: sale.gain } : {}) };
     });
   const total = lines.reduce((n, l) => n + (l.gain ?? 0), 0);
   const fees = lines.reduce((n, l) => n + (l.trade.fee ?? 0), 0);

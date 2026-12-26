@@ -2,7 +2,7 @@ import type { Alert } from './alerts';
 import type { ListAlert } from '../shared/listAlerts';
 import type { PaperAccount } from '../shared/paper';
 import { parsePortfolioAlert, type PortfolioAlert } from '../shared/portfolioAlert';
-import { isPortfolio, isTrade, keepPortfolio, type Portfolio, type Trade } from '../shared/trades';
+import { isPortfolio, isTrade, keepKnown, type Portfolio, type Trade } from '../shared/trades';
 import { isBackedUp, KEYS } from './keys';
 import type { PendingRestore } from './pendingRestore';
 
@@ -107,7 +107,7 @@ function withPortfolios(storage: Storage, backup: Backup): Record<string, string
   return {
     ...backup.storage,
     [KEYS.portfolios]: storage.getItem(KEYS.portfolios) ?? '[]',
-    ...(trades ? { [KEYS.trades]: JSON.stringify(trades.map((t) => keepPortfolio(t, held.get(t.id)))) } : {}),
+    ...(trades ? { [KEYS.trades]: JSON.stringify(trades.map((t) => keepKnown(t, held.get(t.id)))) } : {}),
   };
 }
 

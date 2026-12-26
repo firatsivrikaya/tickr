@@ -47,20 +47,19 @@ first. Each goes into the web version and the Rust one.
 
 **Portfolio and practice**
 
-16. A trading journal: notes and tags on trades, win rate, average win and loss, by symbol, weekday and tag.
-17. Portfolio analysis: beta, Sharpe and Sortino ratios, sectors, dividends received and expected.
-18. Paper trading: reverse, close part of a position, add a take profit and stop to one, order presets, commission.
+16. Portfolio analysis: beta, Sharpe and Sortino ratios, sectors, dividends received and expected.
+17. Paper trading: reverse, close part of a position, add a take profit and stop to one, order presets, commission.
 
 **Companies**
 
-19. Fundamental graphs: any figures of several companies over the years on one chart.
-20. Insider trades, from SEC's Form 4 filings.
-21. A news page for the whole watchlist.
+18. Fundamental graphs: any figures of several companies over the years on one chart.
+19. Insider trades, from SEC's Form 4 filings.
+20. A news page for the whole watchlist.
 
 **Scripts and replay**
 
-22. `log.*` output, a profiler and earlier versions of a script in the editor.
-23. Replay every chart of a layout together, and start at a random bar.
+21. `log.*` output, a profiler and earlier versions of a script in the editor.
+22. Replay every chart of a layout together, and start at a random bar.
 
 Left out on purpose: social features, contests, broker connections, widgets, a marketplace, coins outside Binance,
 on-chain statistics (paid vendors), IPO and economic calendars (no free source), bonds.

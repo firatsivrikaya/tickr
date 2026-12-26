@@ -7,6 +7,8 @@ export interface Trade {
   time: number;
   fee?: number;
   portfolio?: string;
+  note?: string;
+  tags?: string[];
 }
 
 export interface Portfolio {
@@ -49,17 +51,28 @@ export const isTrade = (t: Partial<Trade> | null | undefined): t is Trade =>
 export const isPortfolio = (p: Partial<Portfolio> | null | undefined): p is Portfolio =>
   !!p && typeof p.id === 'string' && typeof p.name === 'string' && p.name !== '';
 
-export const keepPortfolio = (t: Trade, held: Trade | null | undefined): Trade =>
-  typeof t.portfolio === 'string' || typeof held?.portfolio !== 'string' ? t : { ...t, portfolio: held.portfolio };
+export const MAX_NOTE = 2000;
+export const MAX_TAGS = 10;
+export const MAX_TAG = 30;
+
+// What a trade may carry beyond its figures. One without it comes from a tickr that doesn't know it, so nothing is lost.
+const EXTRAS: { [K in 'portfolio' | 'note' | 'tags']: (v: unknown) => boolean } = {
+  portfolio: (v) => typeof v === 'string',
+  note: (v) => typeof v === 'string' && v.length <= MAX_NOTE,
+  tags: (v) => Array.isArray(v) && v.length <= MAX_TAGS && v.every((t) => typeof t === 'string' && t !== '' && t.length <= MAX_TAG),
+};
+const EXTRA_KEYS = Object.keys(EXTRAS) as (keyof typeof EXTRAS)[];
+
+export function keepKnown(t: Trade, held: Trade | null | undefined): Trade {
+  const missing = EXTRA_KEYS.filter((k) => t[k] === undefined && held?.[k] !== undefined);
+  return missing.length ? { ...t, ...Object.fromEntries(missing.map((k) => [k, held![k]])) } : t;
+}
 
 const isPortfolios = (v: unknown): v is Portfolio[] => Array.isArray(v) && v.every((p) => isPortfolio(p));
 
-function withReadablePortfolio(t: Trade): Trade {
-  if (t.portfolio === undefined || typeof t.portfolio === 'string') {
-    return t;
-  }
-  const { portfolio: _, ...rest } = t;
-  return rest;
+function withReadableExtras(t: Trade): Trade {
+  const bad = EXTRA_KEYS.filter((k) => t[k] !== undefined && !EXTRAS[k](t[k]));
+  return bad.length ? (Object.fromEntries(Object.entries(t).filter(([k]) => !bad.includes(k as keyof typeof EXTRAS))) as unknown as Trade) : t;
 }
 
 export function parseTradeChange(body: unknown): TradeChange | null {
@@ -78,9 +91,9 @@ export function parseTradeChange(body: unknown): TradeChange | null {
       (isPortfolios(c.portfolios?.set) && Array.isArray(c.portfolios.remove) && c.portfolios.remove.every((id) => typeof id === 'string')));
   return valid
     ? {
-        set: c.set!.map(withReadablePortfolio),
+        set: c.set!.map(withReadableExtras),
         remove: c.remove!,
-        ...(c.replace ? { replace: { ...c.replace, trades: c.replace.trades.map(withReadablePortfolio) } } : {}),
+        ...(c.replace ? { replace: { ...c.replace, trades: c.replace.trades.map(withReadableExtras) } } : {}),
         ...(c.portfolios ? { portfolios: c.portfolios } : {}),
       }
     : null;
@@ -89,7 +102,7 @@ export function parseTradeChange(body: unknown): TradeChange | null {
 export function applyTradeChange(copy: TradeCopy, change: TradeChange): TradeCopy {
   const replace = change.replace?.id === copy.restored ? undefined : change.replace;
   const held = new Map(copy.trades.map((t) => [t.id, t]));
-  const trades = replace ? new Map(replace.trades.map((t) => [t.id, replace.portfolios ? t : keepPortfolio(t, held.get(t.id))])) : held;
+  const trades = replace ? new Map(replace.trades.map((t) => [t.id, replace.portfolios ? t : keepKnown(t, held.get(t.id))])) : held;
   const removed = new Set(copy.removed);
   if (replace) {
     for (const t of copy.trades) {
@@ -108,7 +121,7 @@ export function applyTradeChange(copy: TradeCopy, change: TradeChange): TradeCop
       removed.delete(t.id);
     }
     if (!removed.has(t.id)) {
-      trades.set(t.id, keepPortfolio(t, trades.get(t.id)));
+      trades.set(t.id, keepKnown(t, trades.get(t.id)));
     }
   }
   const portfolios = new Map((replace?.portfolios ?? copy.portfolios ?? []).map((p) => [p.id, p]));

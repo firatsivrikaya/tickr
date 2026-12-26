@@ -46,6 +46,7 @@ export const KEYS = {
   portfolioChart: local('tickr:portfolio:chart'),
   portfolioBenchmark: local('tickr:portfolio:benchmark'),
   portfolioCollapsed: local('tickr:portfolio:collapsed'),
+  journalBy: local('tickr:journal:by'),
   holdingsSort: local('tickr:portfolio:sort'),
   portfolioShown: local('tickr:portfolio:shown'),
 

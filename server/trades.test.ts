@@ -2,7 +2,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { TRADES_KEY, type Trade } from '../shared/trades.ts';
+import { parseTradeChange, TRADES_KEY, type Trade } from '../shared/trades.ts';
 import { flushAll } from './jsonFile.ts';
 import { SettingsStore } from './settings.ts';
 import { TradeStore } from './trades.ts';
@@ -34,6 +34,18 @@ describe('trade store', () => {
     expect(settings.current.entries).toEqual({ 'tickr:other': 'kept' });
     await flushAll();
     expect(new TradeStore(dir, settings).current.trades.map((t) => t.id)).toEqual(['a']);
+  });
+
+  it('keeps notes and tags a change doesn’t mention, clears them when asked, and drops unreadable ones', () => {
+    const store = new TradeStore(dir, new SettingsStore(dir));
+    const change = (t: object) => void store.change(parseTradeChange({ set: [t], remove: [] })!);
+    change({ ...trade('a'), note: 'Gap up', tags: ['Breakout'] });
+    change({ ...trade('a'), qty: 5 });
+    expect(store.current.trades).toEqual([{ ...trade('a'), qty: 5, note: 'Gap up', tags: ['Breakout'] }]);
+    change({ ...trade('a'), note: '', tags: [] });
+    expect(store.current.trades).toEqual([{ ...trade('a'), note: '', tags: [] }]);
+    change({ ...trade('b'), note: 7, tags: ['x'.repeat(31)], portfolio: null });
+    expect(store.current.trades[1]).toEqual(trade('b'));
   });
 
   it('starts empty from settings that can’t be read, rather than failing to start', () => {

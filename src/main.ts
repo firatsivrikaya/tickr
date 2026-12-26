@@ -1879,6 +1879,8 @@ const sideViews: Record<string, (view?: string) => void> = {
   trade: viewSwitch($('#trade'), KEYS.tradeView, (view) => {
     if (view === 'paper') {
       void paperPanel.use((p) => p.update());
+    } else if (view === 'journal') {
+      void journal.use((j) => j.update());
     } else if (view === 'ladder') {
       void ladder.use((l) => l.update());
     } else {
@@ -1985,6 +1987,7 @@ function showTrades() {
   holdings = holdingsOf(shares(trades));
   syncTradeLines();
   portfolioPanel.current?.update();
+  journal.current?.update();
 }
 
 async function loadSplits() {
@@ -2014,6 +2017,17 @@ const portfolioPanel = lazy(async () => {
     bars: (symbol, interval, limit) => feed.fetchCandles(symbol, interval, { limit, batch: true }),
     onSelect: (symbol) => selectSymbol(symbol),
     onAlert: () => void alerts.editPortfolioAlert(),
+  });
+}, loadFailed);
+
+const journal = lazy(async () => {
+  const { JournalPanel } = await import('./ui/journalPanel');
+  return new JournalPanel($('#journal'), {
+    trades: () => trades,
+    shares,
+    portfolios: () => tradeBook.portfolios,
+    save: (next) => void tradeBook.save(next),
+    onSelect: (symbol) => selectSymbol(symbol),
   });
 }, loadFailed);
 
@@ -2416,6 +2430,7 @@ function paletteCommands(query: string): Command[] {
   tab('Objects on the chart', 'chart', 'objects');
   tab('Data window', 'chart', 'data');
   tab('Portfolio', 'trade', 'portfolio');
+  tab('Trading journal', 'trade', 'journal');
   tab('Paper trading', 'trade', 'paper');
   tab('Depth-of-market ladder', 'trade', 'ladder');
   tab('Symbol info and fundamentals', 'info');

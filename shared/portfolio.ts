@@ -21,6 +21,19 @@ export interface Lot {
   qty: number;
   price: number;
   time: number;
+  id: string;
+  fee: number;
+}
+
+// What a sale brought. The fees are its own and its share of what buying cost, and the days are how long its shares
+// were held on average.
+export interface Sale {
+  qty: number;
+  cost: number;
+  gain: number;
+  fees: number;
+  days: number;
+  buys: string[];
 }
 
 export interface HoldingValue extends Holding {
@@ -79,7 +92,7 @@ export function inKnownPortfolios(trades: Trade[], portfolios: Portfolio[]): Tra
 function replay(trades: Trade[]) {
   const accounts = new Map<string, Map<string, Lot[]>>();
   const realised = new Map<string, number>();
-  const sales = new Map<string, { cost: number; gain: number }>();
+  const sales = new Map<string, Sale>();
   const short: Trade[] = [];
   for (const t of sorted(trades)) {
     let account = accounts.get(t.portfolio || '');
@@ -93,17 +106,23 @@ function replay(trades: Trade[]) {
       account.set(t.symbol, open);
     }
     if (t.side === 'buy') {
-      open.push({ qty: t.qty, price: t.price, time: t.time });
+      open.push({ qty: t.qty, price: t.price, time: t.time, id: t.id, fee: (t.fee ?? 0) / t.qty });
       continue;
     }
     let left = t.qty;
     let sold = 0;
     let cost = 0;
+    let fees = t.fee ?? 0;
+    let days = 0;
+    const buys: string[] = [];
     while (left > DUST && open.length) {
       const lot = open[0];
       const take = Math.min(left, lot.qty);
       sold += take;
       cost += take * lot.price;
+      fees += take * lot.fee;
+      days += take * (localDay(t.time) - localDay(lot.time));
+      buys.push(lot.id);
       lot.qty -= take;
       left -= take;
       if (lot.qty <= DUST) {
@@ -111,7 +130,7 @@ function replay(trades: Trade[]) {
       }
     }
     realised.set(t.id, sold * t.price - cost);
-    sales.set(t.id, { cost, gain: sold * t.price - cost });
+    sales.set(t.id, { qty: sold, cost, gain: sold * t.price - cost, fees, days: sold ? days / sold : 0, buys });
     if (left > DUST) {
       short.push(t);
     }
@@ -195,7 +214,7 @@ function dayChange(h: Holding, q: Quote | undefined, lots: Lot[] | undefined, no
   return lots.reduce((n, l) => n + l.qty * (l.time >= start ? q.price! - l.price : q.change!), 0);
 }
 
-export function changeSince(lots: Lot[], price: number, start: number, startPrice: number) {
+export function changeSince(lots: Pick<Lot, 'qty' | 'price' | 'time'>[], price: number, start: number, startPrice: number) {
   return lots.reduce((n, l) => n + l.qty * (price - (l.time >= start ? l.price : startPrice)), 0);
 }
 

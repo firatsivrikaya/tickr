@@ -1,4 +1,4 @@
-import { isPortfolio, keepPortfolio, type Portfolio, type Trade, type TradeChange, type TradeCopy } from '../shared/trades';
+import { isPortfolio, keepKnown, type Portfolio, type Trade, type TradeChange, type TradeCopy } from '../shared/trades';
 import { serverStream } from './data/serverStream';
 import { isOpening, loadTrades, newTradeId, saveTrades } from './portfolio';
 import { KEYS } from './keys';
@@ -17,7 +17,7 @@ function loadPortfolios() {
 export class TradeBook {
   trades: Trade[] = loadTrades();
   portfolios: Portfolio[] = loadPortfolios();
-  private readonly outbox = new Outbox<Trade>(KEYS.tradesOutbox, keepPortfolio);
+  private readonly outbox = new Outbox<Trade>(KEYS.tradesOutbox, keepKnown);
   private readonly portfolioOutbox = new Outbox<Portfolio>(KEYS.portfoliosOutbox);
   private running: Promise<unknown> = Promise.resolve();
   private retry: ReturnType<typeof setTimeout> | undefined;
@@ -112,7 +112,7 @@ export class TradeBook {
     }
     this.outbox.offer(this.trades, copy.trades, (t, held) => {
       if (held) {
-        const placed = keepPortfolio(held, t);
+        const placed = keepKnown(held, t);
         return placed === held ? undefined : placed;
       }
       return copy.trades.length && isOpening(t) ? undefined : t;
