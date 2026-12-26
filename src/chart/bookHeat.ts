@@ -87,14 +87,13 @@ export function drawBookHeat(
     bandPaths[b] = new Path2D();
   }
   const half = time.barSpacing / 2;
-  const rowTop = (row: number) => main.y((row + 0.5) * heat.step);
   const add = (row: number, size: number, left: number, width: number) => {
     const band = Math.min(BANDS - 1, Math.floor(Math.sqrt(Math.min(1, size / max)) * BANDS));
     if (band === 0 && size / max < 0.01) {
       return;
     }
-    const top = rowTop(row);
-    bandPaths[band].rect(left, top, width, rowTop(row - 1) - top);
+    const [low, high] = [(row - 0.5) * heat.step, (row + 0.5) * heat.step];
+    bandPaths[band].rect(left, main.topOf(low, high), width, main.between(low, high));
   };
   for (let i = from; i <= to; i++) {
     const column = heat.columns.get(candles[i].time);
