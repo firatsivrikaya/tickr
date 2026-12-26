@@ -48,6 +48,8 @@ pub struct Chain {
     expiries: Vec<String>,
     expiry: Option<String>,
     rows: Arc<Vec<ChainRow>>,
+    /// The price at which it would pay out the least.
+    pain: Option<f64>,
     session: Option<String>,
     interest_day: Option<String>,
 }
@@ -109,10 +111,12 @@ impl Chain {
             Some(ChainRow { strike: r.get("strike").number()?, call: side(r.get("call")), put: side(r.get("put")) })
         };
         let word = |key: &str| v.get(key).text().map(str::to_string);
+        let rows: Vec<ChainRow> = v.get("rows").list().iter().filter_map(row).collect();
         Chain {
             expiries: v.get("expiries").list().iter().filter_map(|d| Some(d.text()?.to_string())).collect(),
             expiry: word("expiry"),
-            rows: Arc::new(v.get("rows").list().iter().filter_map(row).collect()),
+            pain: max_pain(&rows),
+            rows: Arc::new(rows),
             session: word("session"),
             interest_day: word("openInterestDay"),
         }
@@ -231,8 +235,48 @@ fn price_line(p: &Palette, price: f64) -> View {
 
 const STRIKE: f64 = 64.0;
 
+const PAIN: &str = "Max pain is the price at which these options would pay their holders the least, from open interest";
+
+/// How many calls and puts are open at a strike.
+fn interest(own: &ChainRow) -> (f64, f64) {
+    let count = |side: &Option<Quoted>| side.as_ref().map_or(0.0, |s| s.figures[0]);
+    let known = |v: f64| if v.is_nan() { 0.0 } else { v };
+    (known(count(&own.call)), known(count(&own.put)))
+}
+
+/// The price at which the options expiring together would pay out the least.
+fn max_pain(rows: &[ChainRow]) -> Option<f64> {
+    let open: Vec<(f64, f64, f64)> = rows.iter().map(|r| (r.strike, interest(r).0, interest(r).1)).collect();
+    if open.iter().all(|(_, calls, puts)| calls + puts == 0.0) {
+        return None;
+    }
+    let paid = |at: f64| -> f64 {
+        open.iter().map(|(strike, calls, puts)| calls * (at - strike).max(0.0) + puts * (strike - at).max(0.0)).sum()
+    };
+    let mut best: Option<(f64, f64)> = None;
+    for (strike, ..) in &open {
+        let paid = paid(*strike);
+        if best.is_none_or(|(_, least)| paid < least) {
+            best = Some((*strike, paid));
+        }
+    }
+    best.map(|(strike, _)| strike)
+}
+
+fn interest_summary(rows: &[ChainRow], pain: Option<f64>, price: Option<f64>) -> Option<String> {
+    let pain = pain?;
+    let (calls, puts) = rows.iter().map(interest).fold((0.0, 0.0), |sum, own| (sum.0 + own.0, sum.1 + own.1));
+    let away = price.filter(|p| *p > 0.0).map(|price| pain / price - 1.0);
+    let away = away.map_or(String::new(), |v| {
+        format!(" ({}{}% from the price)", if v < 0.0 { "−" } else { "+" }, fixed(v.abs() * 100.0, 1))
+    });
+    let ratio =
+        if calls > 0.0 { format!(" · Put/call open interest {}", fixed(puts / calls, 2)) } else { String::new() };
+    Some(format!("Max pain {}{away}{ratio}", fixed(pain, 2)))
+}
+
 /// A row of the chain. `sides` are the calls and the puts, or just one of them after the strike.
-fn chain_row(p: &Palette, own: &ChainRow, price: Option<f64>, only: Option<bool>) -> View {
+fn chain_row(p: &Palette, own: &ChainRow, price: Option<f64>, only: Option<bool>, is_pain: bool) -> View {
     let is_call_in = price.is_some_and(|price| own.strike < price);
     let is_put_in = price.is_some_and(|price| own.strike > price);
     let side = |side: &Option<Quoted>, order: &[usize; 10]| -> Vec<(String, bool)> {
@@ -282,6 +326,10 @@ fn chain_row(p: &Palette, own: &ChainRow, price: Option<f64>, only: Option<bool>
                 });
                 c.write(words, from + (k + 1) as f64 * width - 6.0, y);
             }
+        }
+        if is_pain {
+            (c.pen.stroke, c.pen.width) = (p.text, 1.0);
+            c.stroke_rect(middle + 0.5, area.y + 0.5, STRIKE - 1.0, area.h - 1.0);
         }
         c.pen.font.weight = Weight::Bold;
         c.pen.align = Align::Center;
@@ -404,6 +452,9 @@ impl OptionsDialog {
         let each = named(p, "Strikes", each);
         let controls = column().gap(4.0).child(days).child(row().gap(16.0).maybe(sides).child(each));
         let price = app.pane(self.pane).and_then(|p| p.last_price());
+        let pain = chain.pain;
+        let summary = interest_summary(&chain.rows, pain, price);
+        let controls = controls.maybe(summary.map(|s| text(s).size(12.0).color(p.muted).hint(PAIN)));
         let strikes: Vec<f64> = chain.rows.iter().map(|r| r.strike).collect();
         let (from, to) = near(&strikes, price, self.each);
         let line = price.map(|price| strikes[from..to].partition_point(|s| *s <= price));
@@ -412,7 +463,10 @@ impl OptionsDialog {
         let (rows, palette) = (chain.rows.clone(), *p);
         let make = move |k: usize| match (line, price) {
             (Some(at), Some(price)) if k == at => price_line(&palette, price),
-            _ => chain_row(&palette, &rows[from + k - usize::from(line.is_some_and(|at| k > at))], price, only),
+            _ => {
+                let own = &rows[from + k - usize::from(line.is_some_and(|at| k > at))];
+                chain_row(&palette, own, price, only, pain == Some(own.strike))
+            }
         };
         let count = to - from + usize::from(line.is_some());
         let head = |order: &[usize; 10]| -> Vec<View> {
@@ -752,6 +806,22 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn max_pain_is_the_strike_that_pays_holders_the_least() {
+        let side = |open: f64| {
+            let mut figures = [f64::NAN; 10];
+            figures[0] = open;
+            Some(Quoted { figures, is_computed: false })
+        };
+        let row = |strike: f64, calls: f64, puts: f64| ChainRow { strike, call: side(calls), put: side(puts) };
+        let rows = [row(90.0, 10.0, 5.0), row(100.0, 5.0, 10.0), row(110.0, 40.0, 30.0)];
+        assert_eq!(max_pain(&rows), Some(110.0));
+        assert_eq!(max_pain(&[row(90.0, 100.0, 0.0), row(100.0, 0.0, 0.0), row(110.0, 0.0, 10.0)]), Some(90.0));
+        assert_eq!(max_pain(&[ChainRow { strike: 90.0, call: None, put: side(f64::NAN) }]), None);
+        let words = interest_summary(&rows, Some(110.0), Some(100.0));
+        assert_eq!(words.as_deref(), Some("Max pain 110.00 (+10.0% from the price) · Put/call open interest 0.82"));
+    }
 
     #[test]
     fn as_many_strikes_are_kept_under_the_price_as_over_it() {

@@ -166,6 +166,7 @@ fn mode(name: &str) -> Mode {
     match name {
         "log" => Mode::Log,
         "percent" => Mode::Percent,
+        "indexed" => Mode::Indexed,
         _ => Mode::Linear,
     }
 }
@@ -299,6 +300,7 @@ fn build(s: &Json, now: Time) -> Chart {
     chart.set_volume_shown(on(s, "volume"));
     chart.set_title("Made up", "MADE");
     chart.set_mode(mode(&word(s, "mode")));
+    chart.flip(on(s, "flipped"));
     let ms = time(s, "ms");
     chart.set_bars(bars(s.get("bars")), Setup::new(ms, MarketZone::Utc));
     chart.set_studies(list(s, "indicators", read_study));

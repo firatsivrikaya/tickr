@@ -447,7 +447,7 @@ fn marks(c: &mut Canvas, v: &View, marks: &[Placed], scale: &PriceScale, sight: 
     (c.pen.font, c.pen.align) = (FONT, Align::Center);
     for Placed { index, mark: m } in marks.iter().filter(|m| sight.contains(&m.index)) {
         let x = v.time.x(*index as f64);
-        let way = if m.place == Place::Above { -1.0 } else { 1.0 };
+        let way = if (m.place == Place::Above) == scale.is_flipped { 1.0 } else { -1.0 };
         c.fill_with(m.color);
         c.begin();
         if m.dot {
@@ -496,9 +496,7 @@ pub fn profile_rows(c: &mut Canvas, theme: &Theme, main: &PriceScale, p: &Volume
         return;
     }
     for (r, (up, down)) in p.up.iter().zip(&p.down).enumerate() {
-        let edge = |r: usize| main.y(p.low + r as f64 * p.step);
-        let top = edge(r + 1);
-        let height = edge(r) - top;
+        let (top, height) = main.between(p.low + r as f64 * p.step, p.low + (r + 1) as f64 * p.step);
         let h = if height > 3.0 { height - 1.0 } else { height }.max(1.0);
         let strength = if (p.value.0..=p.value.1).contains(&r) { 0.45 } else { 0.2 };
         let (up_w, down_w) = (width * up / most, width * down / most);

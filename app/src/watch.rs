@@ -915,7 +915,11 @@ impl App {
             text(short.to_string()).size(11.0).bold().color(p.muted).shrink()
         });
         let perp = is_perp.then(|| text(".P").size(11.0).color(p.muted));
-        let named = row().gap(6.0).grow().shrink().child(row().child(text(label).bold()).maybe(perp));
+        let own_note = self.note_on(symbol);
+        let has_note = !own_note.is_empty();
+        let label = row().child(text(label).bold()).maybe(perp);
+        let label = label.when(has_note, |n| n.line_below(p.muted).hint(own_note));
+        let named = row().gap(6.0).grow().shrink().child(label);
         let named = named.maybe(dot).maybe(badge);
         let cell = |column: &Column| {
             let v = ticker.map_or(f64::NAN, |t| self.watch.value(*column, t));

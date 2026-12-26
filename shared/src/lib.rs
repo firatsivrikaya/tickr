@@ -4,6 +4,7 @@ pub mod alerts;
 pub mod paper;
 pub mod portfolio;
 pub mod portfolio_alert;
+pub mod quiet;
 mod read;
 pub mod settings;
 pub mod trades;

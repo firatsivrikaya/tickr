@@ -75,7 +75,7 @@ for (const line of readFileSync(process.argv[2], 'utf8').split('\n').filter((l) 
   else if (what === 'drag') { const [x, y, to, down] = a.map(Number), steps = 60; await point(`move ${x} ${y}`, 'down'); for (let k = 1; k <= steps; k++) { hand.stdin.write(`move ${Math.round(x + (to - x) * k / steps)} ${Math.round(y + (down - y) * k / steps)}\n`); await sleep(8); } await point('up'); }
   else if (what === 'type') does('wtype', '-s', '60', a.join(' '));
   else if (what === 'key') does('wtype', '-s', '60', '-k', a[0]);
-  else if (what === 'chord') does('wtype', '-s', '60', '-M', a[0], a[1], '-m', a[0]);
+  else if (what === 'chord') does('wtype', '-s', '60', '-M', a[0], ...(a[1].length > 1 ? ['-k', a[1]] : [a[1]]), '-m', a[0]);
   else if (what === 'wait') await sleep(Number(a[0]));
   else if (what === 'shot') { await sleep(200); does('grim', join(process.env.LOOK_OUT, `${a[0]}.png`)); }
   else if (what === 'copied') console.log('clipboard:', spawnSync('wl-paste', ['-n'], { env: desk, encoding: 'utf8' }).stdout);

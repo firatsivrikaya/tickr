@@ -30,6 +30,7 @@ pub struct PaneSettings {
     pub style: Style,
     pub studies: Vec<Instance>,
     pub mode: Mode,
+    pub is_flipped: bool,
     pub compared: Vec<Compared>,
     pub extended_hours: bool,
     pub dividends: bool,
@@ -102,6 +103,8 @@ pub struct Links {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Desk {
     pub layout: Layout,
+    /// Where the lines between charts are, once one was moved.
+    pub splits: Option<Vec<f64>>,
     pub panes: Vec<PaneSettings>,
     pub active: usize,
     pub links: Links,
@@ -194,6 +197,7 @@ fn mode_name(mode: Mode) -> &'static str {
         Mode::Linear => "linear",
         Mode::Log => "log",
         Mode::Percent => "percent",
+        Mode::Indexed => "indexed",
     }
 }
 
@@ -217,8 +221,10 @@ impl PaneSettings {
             mode: match v.get("scaleMode").text() {
                 Some("log") => Mode::Log,
                 Some("percent") => Mode::Percent,
+                Some("indexed") => Mode::Indexed,
                 _ => Mode::Linear,
             },
+            is_flipped: on("scaleFlipped"),
             compared: v.get("comparisons").list().iter().filter_map(compared).collect(),
             extended_hours: on("showExtendedHours"),
             dividends: on("adjustDividends"),
@@ -239,7 +245,8 @@ impl PaneSettings {
         let mut out = object! {
             "symbol" => self.symbol.as_str(), "interval" => self.interval.to_string(), "chartType" => self.style.name(),
             "indicators" => self.studies.iter().map(study_json).collect::<Vec<Json>>(),
-            "scaleMode" => mode_name(self.mode), "comparisons" => self.compared.iter().map(compared).collect::<Vec<Json>>(),
+            "scaleMode" => mode_name(self.mode), "scaleFlipped" => self.is_flipped,
+            "comparisons" => self.compared.iter().map(compared).collect::<Vec<Json>>(),
             "showExtendedHours" => self.extended_hours, "adjustDividends" => self.dividends,
             "legendCollapsed" => self.legend_folded, "renkoBox" => self.box_size,
         };
@@ -276,11 +283,22 @@ impl Desk {
             time: on("syncTime", false),
         };
         let active = v.get("activePane").number().unwrap_or(0.0).max(0.0) as usize;
-        Desk { layout, active: active.min(panes.len() - 1), panes, links }
+        let splits: Option<Vec<f64>> = match v.get("splits") {
+            Json::List(all) => all.iter().map(Json::number).collect(),
+            _ => None,
+        };
+        let splits = splits.filter(|s| crate::layouts::are_splits(layout, s));
+        Desk { layout, splits, active: active.min(panes.len() - 1), panes, links }
     }
 
     pub fn write(&self, out: &mut Json) {
         out.set("layout", self.layout.def().name.as_str());
+        out.set(
+            "splits",
+            self.splits
+                .as_ref()
+                .map_or(Json::Null, |s| s.iter().copied().map(Json::from).collect::<Vec<Json>>().into()),
+        );
         out.set("activePane", self.active as f64);
         out.set("syncSymbol", self.links.symbol);
         out.set("syncCrosshair", self.links.crosshair);
@@ -290,9 +308,10 @@ impl Desk {
     }
 }
 
-const CHART_FIELDS: [&str; 12] = [
+const CHART_FIELDS: [&str; 13] = [
     "panes",
     "layout",
+    "splits",
     "activePane",
     "currentLayout",
     "syncSymbol",

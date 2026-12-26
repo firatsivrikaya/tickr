@@ -171,7 +171,8 @@ fn draw_box(c: &mut Canvas, v: &View, b: &DrawnBox, scale: &PriceScale) {
     }
     let x0 = if matches!(b.extend, Extend::Left | Extend::Both) { 0.0 } else { v.time.x(l.min(r)) };
     let x1 = if matches!(b.extend, Extend::Right | Extend::Both) { v.plot_w } else { v.time.x(l.max(r)) };
-    let (y0, y1) = (scale.y(b.top.max(b.bottom)), scale.y(b.top.min(b.bottom)));
+    let (y0, height) = scale.between(b.top, b.bottom);
+    let y1 = y0 + height;
     if let Some(fill) = b.fill {
         c.fill_with(fill);
         c.rect(x0, y0, x1 - x0, y1 - y0);

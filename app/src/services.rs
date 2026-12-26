@@ -132,6 +132,9 @@ struct Notifiers {
     kind: ChannelKind,
     /// What is written in the fields, by their place.
     fields: [String; 3],
+    /// Whether there are quiet hours, and from when to when.
+    is_quiet: bool,
+    quiet: [String; 2],
     error: String,
 }
 
@@ -165,7 +168,23 @@ impl ChannelKind {
     }
 }
 
+const QUIET: [&str; 2] = ["22:00", "07:00"];
+
 impl Notifiers {
+    fn save_quiet(&mut self, app: &mut App) {
+        for (own, usual) in self.quiet.iter_mut().zip(QUIET) {
+            if own.trim().is_empty() {
+                *own = usual.to_string();
+            }
+        }
+        let [from, to] = self.quiet.each_ref().map(|t| t.trim());
+        let zone = Zone::local_name();
+        let hours =
+            object! { "from" => from, "to" => to, "zone" => if zone.is_empty() { "UTC" } else { zone.as_str() } };
+        self.error.clear();
+        app.ask_channels("PUT", "/quiet".to_string(), if self.is_quiet { hours } else { Json::Null });
+    }
+
     fn create(&mut self, app: &mut App) {
         let (name, fields, _) = self.kind.info();
         let mut body = object! { "kind" => name };
@@ -209,6 +228,25 @@ impl Dialog for Notifiers {
             .maybe(none);
         let error = (!self.error.is_empty()).then(|| text(self.error.clone()).flows().size(12.0).color(p.down_text));
         let done = button(p, "Done", act(App::close_dialog));
+        let time = |k: usize| {
+            let typed = input(p, &format!("quiet:{k}"), &self.quiet[k], move |app, words| {
+                app.with(|d: &mut Notifiers, _| d.quiet[k] = words.to_string());
+            });
+            typed.placeholder(QUIET[k]).submit(on(|d: &mut Notifiers, app| d.save_quiet(app))).grow()
+        };
+        let toggled = check(p, "Quiet hours", self.is_quiet, |app, is_on| {
+            app.with(|d: &mut Notifiers, app| {
+                d.is_quiet = is_on;
+                d.save_quiet(app);
+            });
+        });
+        let set = button(p, "Set", on(|d: &mut Notifiers, app| d.save_quiet(app)));
+        let times = row().gap(8.0).child(time(0)).child(text("to").color(p.muted)).child(time(1)).child(set);
+        let quiet = column().gap(8.0).pads(10.0, 0.0, 0.0, 0.0).line_above(p.border).child(toggled).child(times).child(note(
+            p,
+            "Alerts still fire and go in the log, without notifications or messages. One summary arrives when the quiet ends. Webhooks are always sent.",
+        ));
+        let own = own.child(quiet);
         if !self.can_edit {
             return own.maybe(error).child(foot(None, vec![done]));
         }
@@ -387,6 +425,11 @@ impl App {
                             let label = c.get("label").text().unwrap_or("").to_string();
                             Some(Channel { id, label, is_on: c.get("enabled").bool() == Some(true), tried: None })
                         };
+                        let quiet = v.get("quiet");
+                        d.is_quiet = !quiet.is_null();
+                        if d.is_quiet {
+                            d.quiet = ["from", "to"].map(|key| quiet.get(key).text().unwrap_or("").to_string());
+                        }
                         d.channels = v.get("channels").list().iter().filter_map(read).collect();
                     }
                     Err(_) => {

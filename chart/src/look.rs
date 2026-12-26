@@ -309,6 +309,10 @@ pub struct Look {
     pub crosshair: Dash,
     pub price_line: bool,
     pub symbol_label: bool,
+    pub previous_close: bool,
+    /// Lines at the highest and lowest price in sight.
+    pub high_low: bool,
+    pub plus_button: bool,
 }
 
 impl Default for Look {
@@ -321,6 +325,9 @@ impl Default for Look {
             crosshair: Dash::Dashed,
             price_line: true,
             symbol_label: true,
+            previous_close: false,
+            high_low: false,
+            plus_button: true,
         }
     }
 }
@@ -337,6 +344,9 @@ impl Look {
             crosshair: Dash::read(v.get("crosshair")).unwrap_or_default(),
             price_line: on("priceLine"),
             symbol_label: on("symbolLabel"),
+            previous_close: v.get("previousClose").bool() == Some(true),
+            high_low: v.get("highLow").bool() == Some(true),
+            plus_button: on("plusButton"),
         }
     }
 
@@ -345,6 +355,7 @@ impl Look {
         tickr_base::object! {
             "colors" => colors, "vertGrid" => self.vertical_grid, "horzGrid" => self.horizontal_grid,
             "crosshair" => self.crosshair.name(), "priceLine" => self.price_line, "symbolLabel" => self.symbol_label,
+            "previousClose" => self.previous_close, "highLow" => self.high_low, "plusButton" => self.plus_button,
         }
     }
 

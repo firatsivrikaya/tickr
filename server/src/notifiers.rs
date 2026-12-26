@@ -3,6 +3,7 @@
 use crate::alerts::shown_price;
 use crate::file::JsonFile;
 use crate::keys::is_local;
+use crate::quiet::QuietGate;
 use crate::web::{Reply, ok, refuse, wrong_method};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -16,6 +17,7 @@ use tickr_net::encode::uuid;
 use tickr_net::server::{Answer, Asked, HttpError};
 use tickr_net::url::{Url, escape};
 use tickr_shared::alerts::AlertEvent;
+use tickr_shared::quiet::Quiet;
 
 const MOST: usize = 20;
 const WAIT: Duration = Duration::from_secs(10);
@@ -27,6 +29,14 @@ pub enum Kind {
     Discord { url: String },
     Ntfy { url: String, topic: String, token: Option<String> },
     Webhook { url: String },
+}
+
+/// Which channels are told. Programs are those behind a webhook, which quiet hours are not for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum To {
+    Everyone,
+    People,
+    Programs,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -258,13 +268,15 @@ impl Notifiers {
     }
 
     fn link(&self, symbol: &str) -> Option<String> {
-        self.public_url.as_ref().map(|url| format!("{url}/?symbol={}", escape(symbol)))
+        let url = self.public_url.as_ref()?;
+        Some(if symbol.is_empty() { url.clone() } else { format!("{url}/?symbol={}", escape(symbol)) })
     }
 
     /// Tells every channel that is on, trying again when one is out of reach for a moment.
-    pub fn notify(self: &Arc<Notifiers>, event: &AlertEvent) {
+    pub fn notify(self: &Arc<Notifiers>, event: &AlertEvent, to: To) {
         let mut channels = lock(&self.channels).clone();
-        channels.retain(|c| c.is_on);
+        let is_program = |c: &Channel| matches!(c.kind, Kind::Webhook { .. });
+        channels.retain(|c| c.is_on && (to == To::Everyone || (to == To::Programs) == is_program(c)));
         for channel in channels {
             let (event, link) = (event.clone(), self.link(&event.symbol));
             apart(move || {
@@ -294,12 +306,13 @@ impl Notifiers {
         channel.send(&event, link.as_deref()).map_or(Ok(()), |(why, _)| refuse(502, why))
     }
 
-    pub fn answer(&self, asked: &mut Asked) -> Reply {
+    pub fn answer(&self, asked: &mut Asked, quiet: &QuietGate) -> Reply {
         if asked.path == "/api/notifiers" {
             return match asked.method.as_str() {
                 "GET" => {
                     let channels: Vec<Json> = lock(&self.channels).iter().map(Channel::shown).collect();
-                    ok(object! { "channels" => channels, "canEdit" => is_local(asked) })
+                    let hours = quiet.hours().map_or(Json::Null, |q| q.json());
+                    ok(object! { "channels" => channels, "canEdit" => is_local(asked), "quiet" => hours })
                 }
                 "POST" if !is_local(asked) => refuse(403, "Channels can only be added on the computer running tickr."),
                 "POST" => {
@@ -316,6 +329,18 @@ impl Notifiers {
                 }
                 _ => wrong_method(),
             };
+        }
+        if asked.path == "/api/notifiers/quiet" {
+            if asked.method != "PUT" {
+                return wrong_method();
+            }
+            let body = asked.json(1024)?;
+            let hours = Quiet::read(&body);
+            if hours.is_none() && !body.is_null() {
+                return invalid("Quiet hours need a start and an end that differ.");
+            }
+            quiet.set(hours.clone());
+            return ok(object! { "quiet" => hours.map_or(Json::Null, |q| q.json()) });
         }
         let rest = asked.path.strip_prefix("/api/notifiers/").unwrap_or("").to_string();
         let (id, is_test) = rest.strip_suffix("/test").map_or((rest.as_str(), false), |id| (id, true));

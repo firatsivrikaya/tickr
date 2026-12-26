@@ -8,6 +8,7 @@ pub mod format;
 pub mod hand;
 pub mod layers;
 pub mod look;
+mod marks;
 mod moments;
 pub mod options;
 pub mod paint;

@@ -45,6 +45,8 @@ const HIGHER_BARS: usize = 500;
 const MOST_LIQUIDATIONS: usize = 50_000;
 /// How many bars are loaded at most to reach a date.
 const MOST_TO_DATE: usize = 50_000;
+/// How many bars are loaded at most to stay at a time when the interval changes.
+const MOST_TO_PLACE: Time = 20_000;
 const MOST_INSIDE: usize = 200_000;
 const INSIDE_PAGES: usize = 20;
 pub(crate) const MAGNIFIER: &str = "magnifier";
@@ -186,6 +188,8 @@ pub struct Pane {
     retry: Duration,
     is_retrying: bool,
     going_to: Option<Time>,
+    /// The time to come back to once an interval picked while scrolled back has loaded.
+    place: Option<Time>,
     inside: HashMap<String, Gathered>,
     inside_key: String,
     /// Those told of since the symbol came on the chart.
@@ -214,6 +218,7 @@ impl Pane {
         chart.set_box_size(settings.box_size);
         chart.set_style(settings.style);
         chart.set_mode(settings.mode);
+        chart.flip(settings.is_flipped);
         chart.set_interval(settings.interval);
         chart.set_studies(settings.studies.clone());
         Pane {
@@ -242,6 +247,7 @@ impl Pane {
             retry: RETRY,
             is_retrying: false,
             going_to: None,
+            place: None,
             inside: HashMap::new(),
             inside_key: String::new(),
             liquidations: Vec::new(),
@@ -490,7 +496,7 @@ impl App {
             pane.chart.set_box_size(None);
             pane.chart.cancel();
         }
-        pane.shown = None;
+        (pane.shown, pane.place) = (None, None);
         pane.settings.symbol = symbol.to_string();
         if let Some(picked) = pane.picked.take() {
             pane.settings.interval = picked;
@@ -502,6 +508,9 @@ impl App {
     pub fn set_interval(&mut self, id: u64, interval: Interval) {
         self.keep_bars(id);
         let Some(pane) = self.pane_mut(id) else { return };
+        if pane.shown.is_some() {
+            pane.place = pane.chart.held_time().filter(|_| !pane.is_replaying()).map(|t| t as Time);
+        }
         pane.shown = None;
         pane.picked = None;
         pane.settings.interval = interval;
@@ -660,6 +669,9 @@ impl App {
                 } else {
                     self.show_bars(id, &bars);
                 }
+                if let Some(pane) = self.pane_mut(id) {
+                    pane.place = None;
+                }
                 self.follow_live(id);
             }
             // What was shown at first is better than nothing.
@@ -739,7 +751,23 @@ impl App {
         self.load_for_studies(id);
         self.sync_options(id);
         self.refresh_derivatives(id, turn);
+        self.keep_place(id);
         self.symbol_shown(id);
+    }
+
+    /// Comes back to the time that was in sight before the interval changed.
+    fn keep_place(&mut self, id: u64) {
+        let Some(pane) = self.pane_mut(id) else { return };
+        let Some(time) = pane.place else { return };
+        if (now() - time) / pane.bar_ms > MOST_TO_PLACE {
+            pane.place = None;
+            let day = tickr_base::zone::format_time(time, "MMM d, yyyy", &Zone::local());
+            let words =
+                format!("{day} is too far back for {}. Go to date can load it.", pane.settings.interval.label());
+            self.toast("Showing the newest bars", &words);
+            return;
+        }
+        self.go_to(id, time);
     }
 
     fn catch_up(&mut self, id: u64, recent: &Arc<Vec<Bar>>) {

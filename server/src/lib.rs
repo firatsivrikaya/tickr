@@ -31,6 +31,7 @@ pub mod portfolio_alert;
 pub mod prices;
 pub mod program;
 pub mod push;
+pub mod quiet;
 mod scores;
 pub mod scripts;
 pub mod settings;

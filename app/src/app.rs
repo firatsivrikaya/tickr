@@ -4,7 +4,9 @@
 use crate::act::{Act, Job, Mail, act};
 use crate::alerting::Alerting;
 use crate::books::Books;
-use crate::layouts::{Cell, Layout, Zone as DropZone, plan_close, plan_drop};
+use crate::layouts::{
+    Axis, Cell, Layout, Zone as DropZone, dividers, move_divider, place_cells, plan_close, plan_drop,
+};
 use crate::menu::Menu;
 use crate::objects::Objects;
 use crate::pane::{Pane, Reached};
@@ -144,6 +146,10 @@ pub struct App {
     /// How large the window is, and where charts are in it.
     pub size: (f64, f64),
     pub charts_area: Rect,
+    /// Whether the chart worked with has all the room.
+    pub is_maximized: bool,
+    /// Where a line between charts was when it was taken hold of.
+    pub split_from: f64,
     /// The words in the field for a number that is being typed in, and its name.
     pub typed: Option<(String, String)>,
     /// What is held down besides the pointer.
@@ -172,6 +178,8 @@ pub struct Places {
     pub server: String,
 }
 
+/// How narrow and how low charts can be made.
+const LEAST_PANE: (f64, f64) = (160.0, 110.0);
 const TOAST: Duration = Duration::from_secs(10);
 const UNDO_TOAST: Duration = Duration::from_secs(8);
 const SAVE: Duration = Duration::from_millis(400);
@@ -236,6 +244,8 @@ impl App {
             wants: Vec::new(),
             size: (1280.0, 800.0),
             charts_area: Rect::default(),
+            is_maximized: false,
+            split_from: 0.0,
             typed: None,
             mods: Mods::default(),
             spots: HashMap::new(),
@@ -477,6 +487,7 @@ impl App {
     /// Makes as many charts as the layout has, keeping those there are.
     fn build_panes(&mut self) {
         let wanted = self.settings.desk.layout.count();
+        self.is_maximized = false;
         self.panes.truncate(wanted);
         let mut added = Vec::new();
         while self.panes.len() < wanted {
@@ -504,6 +515,9 @@ impl App {
     }
 
     pub fn set_layout(&mut self, layout: Layout) {
+        if self.settings.desk.layout != layout {
+            self.settings.desk.splits = None;
+        }
         self.settings.desk.layout = layout;
         self.build_panes();
     }
@@ -532,6 +546,8 @@ impl App {
             }
         }
         self.settings.desk.layout = layout;
+        self.settings.desk.splits = None;
+        self.is_maximized = false;
         self.settings.desk.active = self.panes.iter().position(|p| p.id == active).unwrap_or(0);
         self.persist();
         self.symbol_shown(active);
@@ -539,7 +555,7 @@ impl App {
 
     pub fn close_pane(&mut self, id: u64) {
         let Some(k) = self.panes.iter().position(|p| p.id == id) else { return };
-        let layout = self.settings.desk.layout;
+        let (layout, splits) = (self.settings.desk.layout, self.settings.desk.splits.clone());
         let Some(plan) = plan_close(layout, k) else { return };
         self.keep_bars(id);
         let before: Vec<u64> = self.panes.iter().map(|p| p.id).collect();
@@ -557,6 +573,8 @@ impl App {
             app.panes.push(pane);
             let order: Vec<u64> = before.iter().map(|own| if *own == id { restored } else { *own }).collect();
             app.arrange(layout, &order, restored);
+            app.settings.desk.splits.clone_from(&splits);
+            app.persist();
             app.prepare(restored);
             app.load(restored, false);
         });
@@ -565,6 +583,7 @@ impl App {
     /// Lets go of a symbol over a chart: in its place, or beside it in a new one.
     pub fn drop_symbol(&mut self, symbol: &str, id: u64, zone: DropZone) {
         let Some(k) = self.panes.iter().position(|p| p.id == id) else { return };
+        let zone = if self.is_maximized { DropZone::Center } else { zone };
         let Some(plan) = plan_drop(self.settings.desk.layout, k, zone) else {
             self.activate(id);
             self.select_symbol(symbol);
@@ -593,7 +612,11 @@ impl App {
     /// Where each chart is in the window.
     pub fn pane_areas(&self) -> Vec<(u64, Rect)> {
         let all = self.charts_area;
-        let cells = &self.settings.desk.layout.def().cells;
+        if self.is_maximized {
+            return vec![(self.active_id(), all)];
+        }
+        let desk = &self.settings.desk;
+        let cells = place_cells(desk.layout, desk.splits.as_deref());
         // A line is left between two of them.
         let edge = |from: f64, size: f64, share: f64| from + (size * share).round();
         let area = |c: &Cell| {
@@ -603,7 +626,20 @@ impl App {
             let bottom = edge(all.y, all.h, c.y + c.h) - f64::from(u8::from(!is_last(c.y + c.h)));
             Rect { x: left, y: top, w: (right - left).max(0.0), h: (bottom - top).max(0.0) }
         };
-        self.panes.iter().zip(cells).map(|(p, c)| (p.id, area(c))).collect()
+        self.panes.iter().zip(&cells).map(|(p, c)| (p.id, area(c))).collect()
+    }
+
+    /// Gives one chart all the room, or shows them all again.
+    pub fn toggle_maximized(&mut self, id: u64) {
+        self.activate(id);
+        self.is_maximized = !self.is_maximized && self.panes.len() > 1;
+    }
+
+    pub fn move_split(&mut self, i: usize, to: f64) {
+        let (room, desk) = (self.charts_area, &mut self.settings.desk);
+        let is_sideways = dividers(desk.layout).get(i).is_some_and(|l| l.axis == Axis::X);
+        let least = if is_sideways { LEAST_PANE.0 / room.w } else { LEAST_PANE.1 / room.h };
+        desk.splits = Some(move_divider(desk.layout, desk.splits.as_deref(), i, to, least));
     }
 
     pub fn select_symbol(&mut self, symbol: &str) {
@@ -721,6 +757,13 @@ impl App {
                 }
                 self.persist();
             }
+            News::ScaleFlipped(is_flipped) => {
+                if let Some(pane) = self.pane_mut(id) {
+                    pane.settings.is_flipped = is_flipped;
+                }
+                self.persist();
+            }
+            News::PricePlus { x, y, price } => self.open_price_menu(id, (x, y), price),
             News::PanesSized(sizes) => {
                 let Some(pane) = self.pane_mut(id) else { return };
                 for (uid, size) in sizes {

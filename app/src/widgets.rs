@@ -49,6 +49,7 @@ pub mod icons {
     pub const UNDO: &str = r#"<path d="M5.5 3 2.5 6l3 3" /><path d="M2.5 6h7a4 4 0 0 1 0 8H7" />"#;
     pub const REDO: &str = r#"<path d="M10.5 3l3 3-3 3" /><path d="M13.5 6h-7a4 4 0 0 0 0 8H9" />"#;
     pub const BIN: &str = r#"<path d="M3 4h10M6 4V2.5h4V4M4.5 4l.7 9.5h5.6l.7-9.5" />"#;
+    pub const MAXIMIZE: &str = r#"<path d="M9.5 3.5h3v3M6.5 12.5h-3v-3M12.5 3.5l-3.5 3.5M3.5 12.5l3.5-3.5" />"#;
     pub const CLOSE: &str = r#"<path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />"#;
     pub const PLUS: &str = r#"<path d="M8 3v10M3 8h10" />"#;
     pub const DOTS: &str = r#"<circle cx="3.5" cy="8" r=".9" class="fill" /><circle cx="8" cy="8" r=".9" class="fill" /><circle cx="12.5" cy="8" r=".9" class="fill" />"#;

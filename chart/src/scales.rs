@@ -71,6 +71,8 @@ pub enum Mode {
     Linear,
     Log,
     Percent,
+    /// From 100 at the first bar in sight.
+    Indexed,
 }
 
 /// Where prices are up and down the chart.
@@ -84,6 +86,8 @@ pub struct PriceScale {
     /// Whether everything on it is above nothing.
     pub positive: bool,
     pub mode: Mode,
+    /// Whether low prices are on top.
+    pub is_flipped: bool,
     /// What percentages are counted from.
     pub base: f64,
     /// Room to leave at the top, in pixels.
@@ -102,6 +106,7 @@ impl PriceScale {
             auto: true,
             positive: false,
             mode: Mode::Linear,
+            is_flipped: false,
             base: 1.0,
             clear_top: 0.0,
             margin_top,
@@ -127,12 +132,20 @@ impl PriceScale {
 
     pub fn y(&self, price: f64) -> f64 {
         let (low, high) = self.units();
-        self.top + (high - self.unit(price)) / (high - low) * self.height
+        let down = (high - self.unit(price)) / (high - low);
+        self.top + if self.is_flipped { 1.0 - down } else { down } * self.height
     }
 
     pub fn price(&self, y: f64) -> f64 {
         let (low, high) = self.units();
-        self.price_of(high - (y - self.top) / self.height * (high - low))
+        let down = (y - self.top) / self.height;
+        self.price_of(high - if self.is_flipped { 1.0 - down } else { down } * (high - low))
+    }
+
+    /// Where what lies between two prices starts on screen and how high it is, whichever way up the scale is.
+    pub fn between(&self, a: f64, b: f64) -> (f64, f64) {
+        let (a, b) = (self.y(a), self.y(b));
+        (a.min(b), (a - b).abs())
     }
 
     /// Makes room for everything between two prices.
@@ -160,8 +173,9 @@ impl PriceScale {
         let clear = if self.height > 0.0 { (self.clear_top / self.height).min(0.5) } else { 0.0 };
         let top = self.margin_top.max(clear);
         let span = (high - low) / (1.0 - top - self.margin_bottom);
-        self.min = self.price_of(low - span * self.margin_bottom);
-        self.max = self.price_of(high + span * top);
+        let (below, above) = if self.is_flipped { (top, self.margin_bottom) } else { (self.margin_bottom, top) };
+        self.min = self.price_of(low - span * below);
+        self.max = self.price_of(high + span * above);
     }
 
     pub fn scale(&mut self, factor: f64) {
@@ -173,7 +187,7 @@ impl PriceScale {
 
     pub fn pan(&mut self, dy: f64) {
         let (low, high) = self.units();
-        let moved = dy / self.height * (high - low);
+        let moved = if self.is_flipped { -dy } else { dy } / self.height * (high - low);
         self.min = self.price_of(low + moved);
         self.max = self.price_of(high + moved);
     }

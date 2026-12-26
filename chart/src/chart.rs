@@ -168,6 +168,13 @@ pub enum News {
     DrawingAdded(String),
     ToolChanged(Tool),
     ScaleChanged(Mode),
+    ScaleFlipped(bool),
+    /// The button at the crosshair was pressed.
+    PricePlus {
+        x: f64,
+        y: f64,
+        price: f64,
+    },
     PanesSized(Vec<(String, f64)>),
     Menu(MenuAt),
     AlertMoved(String, f64),
@@ -697,6 +704,18 @@ impl Chart {
         }
     }
 
+    pub fn is_flipped(&self) -> bool {
+        self.main.is_flipped
+    }
+
+    pub fn flip(&mut self, is_flipped: bool) {
+        if self.main.is_flipped != is_flipped {
+            self.main.is_flipped = is_flipped;
+            self.news.push(News::ScaleFlipped(is_flipped));
+            self.spoil();
+        }
+    }
+
     pub fn is_auto(&self) -> bool {
         self.main.auto
     }
@@ -854,6 +873,12 @@ impl Chart {
         self.time.spacing = clamp(self.time.width / (b - a).max(1e-9), NARROWEST, self.time.widest);
         self.center_on((a + b) / 2.0);
         self.paper.told_view = Some(self.view());
+    }
+
+    /// The time in the middle, or none while the last bar is in sight.
+    pub fn held_time(&self) -> Option<f64> {
+        let is_back = !self.bars.is_empty() && self.time.width > 0.0 && self.time.right < self.bars.len() as f64 - 1.0;
+        is_back.then(|| self.time_at(self.time.index(self.time.width / 2.0)))
     }
 
     /// Shows a moment in the middle.

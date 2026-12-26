@@ -65,16 +65,44 @@ pub enum Cursor {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Drag {
-    Pan { last: Point, pane: Pane },
-    PriceAxis { last: Point, pane: Pane, is_scaling: bool },
-    TimeAxis { last: f64 },
-    Drawings { before: Vec<Drawing>, ids: Vec<String>, handle: Handle, index: f64, price: f64 },
+    Pan {
+        last: Point,
+        pane: Pane,
+    },
+    PriceAxis {
+        last: Point,
+        pane: Pane,
+        is_scaling: bool,
+    },
+    TimeAxis {
+        last: f64,
+    },
+    Drawings {
+        before: Vec<Drawing>,
+        ids: Vec<String>,
+        handle: Handle,
+        index: f64,
+        price: f64,
+    },
     Alert(usize),
     Trade(usize),
-    Pinch { anchor: f64, spacing: f64 },
+    Pinch {
+        anchor: f64,
+        spacing: f64,
+    },
     Crosshair,
-    Zoom { from: f64, to: f64 },
-    Border { sub: usize, start: f64, above: f64, below: f64 },
+    Zoom {
+        from: f64,
+        to: f64,
+    },
+    Border {
+        sub: usize,
+        start: f64,
+        above: f64,
+        below: f64,
+    },
+    /// The button at the crosshair, pressed at a price.
+    Plus(f64),
 }
 
 /// A drawing on its way.
@@ -111,6 +139,8 @@ pub struct Hand {
     pub(crate) key_index: Option<usize>,
     pub(crate) drag: Option<Drag>,
     pub(crate) is_picking: bool,
+    /// Whether it was a finger that moved last.
+    pub(crate) is_finger: bool,
     pub(crate) lifts_drawing: bool,
     cursor: Cursor,
     touch: Touch,
@@ -337,6 +367,10 @@ impl Chart {
             }
             Region::Plot(pane) => pane,
         };
+        if !is_touch && self.is_on_plus(x, y) {
+            self.hand.drag = Some(Drag::Plus(self.main.price(y)));
+            return;
+        }
         let is_main = pane == Pane::Main;
         self.hand.passing = None;
         if self.hand.is_picking {
@@ -423,6 +457,7 @@ impl Chart {
 
     fn move_to(&mut self, x: f64, y: f64, is_touch: bool) {
         let count = self.bars.len();
+        self.hand.is_finger = is_touch;
         match self.hand.drag.take() {
             None | Some(Drag::Crosshair | Drag::Pinch { .. }) => {
                 self.move_free(x, y, is_touch);
@@ -466,6 +501,7 @@ impl Chart {
                 self.trades[k].price = price;
                 self.hand.drag = Some(Drag::Trade(k));
             }
+            Some(Drag::Plus(price)) => self.hand.drag = Some(Drag::Plus(price)),
             Some(Drag::Drawings { before, ids, handle, index, price }) => {
                 self.drag_drawings(x, y, &before, &ids, handle, (index, price));
                 self.hand.drag = Some(Drag::Drawings { before, ids, handle, index, price });
@@ -563,6 +599,9 @@ impl Chart {
     }
 
     fn cursor_for(&self, x: f64, y: f64) -> Cursor {
+        if self.is_on_plus(x, y) {
+            return Cursor::Hand;
+        }
         if self.border_at(y, BORDER).is_some() {
             return Cursor::Row;
         }
@@ -617,6 +656,7 @@ impl Chart {
             Some(Drag::Border { .. }) if !self.pane_sizes.is_empty() => {
                 self.news.push(News::PanesSized(self.pane_sizes.clone()));
             }
+            Some(Drag::Plus(price)) => self.news.push(News::PricePlus { x: x + self.paper.left_w, y, price }),
             Some(Drag::Zoom { from, to }) => {
                 self.zoom_to(from, to);
                 self.put_tool_away();

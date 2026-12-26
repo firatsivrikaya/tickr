@@ -69,6 +69,7 @@ async function today(s) {
   chart.setTitle('Made up');
   chart.setSymbolLabel('MADE');
   chart.main.mode = s.mode;
+  chart.main.flipped = !!s.flipped;
   chart.setData(s.bars, { intervalMs: s.ms, sessionOf: (t) => Math.floor(t / 86_400_000), zone: 'utc' });
   chart.setIndicators(s.indicators);
   chart.setDrawings(s.drawings);

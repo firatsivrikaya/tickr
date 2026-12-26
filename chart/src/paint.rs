@@ -41,6 +41,8 @@ const MARGIN: f64 = 0.1;
 const HISTORY_LEFT: f64 = 40.0;
 const LEAST_SESSION_PROFILE: f64 = 24.0;
 const MOST_KEPT: usize = 512;
+/// How large the button at the crosshair is.
+const PLUS: f64 = 18.0;
 const SPLIT: Color = Color::rgb(0xe8833a);
 const DIVIDEND: Color = Color::rgb(0x26b67f);
 const EARNINGS: Color = Color::rgb(0x2f80ed);
@@ -51,6 +53,7 @@ enum Written {
     Digits(usize),
     /// In percent from this price.
     Percent(f64, usize),
+    Indexed(f64, usize),
     /// As many digits as each price needs.
     Own,
 }
@@ -60,6 +63,7 @@ impl Written {
         match self {
             Written::Digits(digits) => format_price(price, digits),
             Written::Percent(base, digits) => format_price((price / base - 1.0) * 100.0, digits) + "%",
+            Written::Indexed(base, digits) => format_price(price / base * 100.0, digits),
             Written::Own => format_price(price, if price >= 1.0 { 0 } else { step_precision(price / 10.0) }),
         }
     }
@@ -94,6 +98,7 @@ pub struct Paper {
     left_ticks: Option<AxisTicks>,
     shows_countdown: bool,
     pub spots: Vec<Spot>,
+    pub(crate) marks: Vec<crate::marks::Mark>,
     /// Whether the list of indicators is folded, which takes hidden panes with it.
     pub is_legend_folded: bool,
     pub(crate) told_view: Option<(f64, f64)>,
@@ -120,6 +125,7 @@ impl Default for Paper {
             left_ticks: None,
             shows_countdown: false,
             spots: Vec::new(),
+            marks: Vec::new(),
             is_legend_folded: false,
             told_view: None,
             told_crosshair: None,
@@ -429,6 +435,7 @@ impl Chart {
         self.align_comparisons();
         self.fit_scales(from, to);
         self.count_days();
+        self.paper.marks = self.find_marks(from, to);
 
         self.draw_extended_hours(c, from, to);
         self.paper.time_ticks = self.time_ticks(from, to);
@@ -529,6 +536,7 @@ impl Chart {
         self.draw_prices(c, from, to);
         self.draw_comparisons(c, from, to);
         overlays().for_each(|a| self.draw_study(c, a, a.scale.as_ref().unwrap_or(&self.main)));
+        self.draw_marks(c);
         self.draw_price_lines(c);
         self.draw_alerts(c);
         self.draw_trades(c);
@@ -899,6 +907,7 @@ impl Chart {
             let bar = &self.bars[i as usize];
             let (way, price, color, letter) =
                 if m.is_buy { (1.0, bar.low, self.theme.up, "B") } else { (-1.0, bar.high, self.theme.down, "S") };
+            let way = if self.main.is_flipped { -way } else { way };
             let stack = &mut stacked[usize::from(m.is_buy)];
             let (x, tip) = (self.time.x(i as f64), self.main.y(price) + way * (5.0 + 22.0 * *stack));
             *stack += 1.0;
@@ -1030,10 +1039,12 @@ impl Chart {
     fn main_ticks(&self) -> AxisTicks {
         let scale = self.main;
         let PriceScale { min, max, height, mode, base, .. } = scale;
-        if mode == Mode::Percent {
-            let (step, ticks) = price_ticks((min / base - 1.0) * 100.0, (max / base - 1.0) * 100.0, height);
-            let prices = ticks.iter().map(|v| base * (1.0 + v / 100.0)).collect();
-            return AxisTicks { scale, prices, written: Written::Percent(base, step_precision(step)) };
+        if matches!(mode, Mode::Percent | Mode::Indexed) {
+            let (zero, written): (f64, fn(f64, usize) -> Written) =
+                if mode == Mode::Percent { (100.0, Written::Percent) } else { (0.0, Written::Indexed) };
+            let (step, ticks) = price_ticks(min / base * 100.0 - zero, max / base * 100.0 - zero, height);
+            let prices = ticks.iter().map(|v| base * (v + zero) / 100.0).collect();
+            return AxisTicks { scale, prices, written: written(base, step_precision(step)) };
         }
         if let Some(prices) = log_ticks(min, max, height).filter(|_| mode == Mode::Log) {
             return AxisTicks { scale, prices, written: Written::Own };
@@ -1047,10 +1058,10 @@ impl Chart {
 
     /// A price as it is written beside the scale.
     pub(crate) fn main_label(&self, price: f64) -> String {
-        if self.main.mode == Mode::Percent {
-            Written::Percent(self.main.base, 2).text(price)
-        } else {
-            format_price(price, self.precision)
+        match self.main.mode {
+            Mode::Percent => Written::Percent(self.main.base, 2).text(price),
+            Mode::Indexed => Written::Indexed(self.main.base, 2).text(price),
+            Mode::Linear | Mode::Log => format_price(price, self.precision),
         }
     }
 
@@ -1179,6 +1190,9 @@ impl Chart {
         }
         for (price, color) in self.options.iter().flat_map(|o| o.tags(&self.options_ground())) {
             put(price, color, None, None);
+        }
+        for m in &self.paper.marks {
+            put(m.price, theme.border, None, Some(m.name.to_string()));
         }
         let symbol = Some(self.symbol_label.clone()).filter(|s| self.look.symbol_label && !s.is_empty());
         let is_seen = last.is_some_and(|last| put(last.close, self.last_color(last), left, symbol));
@@ -1327,6 +1341,9 @@ impl Chart {
             };
             self.axis_tag(c, &text, py, theme.label_back, theme.label_text, None);
         }
+        if pane == Pane::Main && self.shows_plus() {
+            self.draw_plus(c, py, self.is_on_plus(px, py));
+        }
         if let Some(left) = self.paper.left_ticks.as_ref().filter(|_| pane == Pane::Main) {
             let text = format_price(left.scale.price(py), price_precision(left.scale.max.abs()));
             let top = round(py - TAG_HEIGHT / 2.0);
@@ -1339,6 +1356,31 @@ impl Chart {
         if let Some((_, text, w)) = self.crosshair_tag(c) {
             self.bottom_tag(c, &text, x, w, theme.label_back, theme.label_text);
         }
+    }
+
+    /// Whether there is a button at the crosshair to do something at its price.
+    fn shows_plus(&self) -> bool {
+        let hand = &self.hand;
+        let is_free = hand.drag.is_none() && !hand.is_picking && hand.key_index.is_none() && hand.tool.is_pointer();
+        self.look.plus_button && is_free && !hand.is_finger && !self.bars.is_empty()
+    }
+
+    pub(crate) fn is_on_plus(&self, x: f64, y: f64) -> bool {
+        let Paper { plot_w, plot_h, .. } = self.paper;
+        let is_there = x >= plot_w - PLUS - 1.0 && x < plot_w && y < plot_h;
+        is_there && self.pane_at(y) == Pane::Main && self.shows_plus()
+    }
+
+    fn draw_plus(&self, c: &mut Canvas, y: f64, is_pointed: bool) {
+        let (left, top) = (self.paper.plot_w - PLUS - 1.0, round(y - PLUS / 2.0));
+        c.fill_with(self.theme.label_back);
+        c.begin();
+        c.round_rect(left, top, PLUS, PLUS, 3.0);
+        c.fill();
+        c.fill_with(self.theme.label_text);
+        let (x, y, arm) = (left + PLUS / 2.0, top + PLUS / 2.0, if is_pointed { 5.0 } else { 4.0 });
+        c.rect(x - arm, y - 0.5, arm * 2.0, 1.0);
+        c.rect(x - 0.5, y - arm, 1.0, arm * 2.0);
     }
 
     pub(crate) fn scale(&self, pane: Pane) -> &PriceScale {

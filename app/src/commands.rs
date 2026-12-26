@@ -166,6 +166,7 @@ const SHORTCUTS: [(&str, &[(&str, &str)]); 4] = [
             ("↑ ↓, Home End", "Zoom, jump to first or last bar"),
             ("Alt R", "Reset chart view"),
             ("Alt G", "Go to a date"),
+            ("Alt Enter", "Maximize a chart, or show all charts again"),
             ("Right-click", "Chart menu"),
         ],
     ),
@@ -347,6 +348,8 @@ impl App {
         does("Alerts", "Send alerts to Telegram, Discord, ntfy…", App::open_notifiers, none);
         does("Chart", "Indicators…", |app| app.open_studies(None), ["/", "", ""]);
         does("Chart", "Compare symbol…", App::compare_symbol, none);
+        let note = format!("Note on {}", ticker_of(pane.symbol()));
+        does("Chart", &note, App::write_symbol_note, none);
         does("Chart", "Seasonals", |app| app.open_seasonals(app.active_id()), ["", "yearly seasonality", ""]);
         if market_of(pane.symbol()) == Market::Us {
             does("Chart", "Options…", |app| app.open_options(app.active_id()), none);
@@ -357,6 +360,10 @@ impl App {
         does("Chart", "Chart settings…", App::open_chart_settings, words);
         does("Chart", "Reset chart view", |app| app.reset_view(app.active_id()), ["Alt+R", "", ""]);
         does("Chart", "Go to date…", App::ask_date, ["Alt+G", "", ""]);
+        if self.panes.len() > 1 {
+            let name = if self.is_maximized { "Show all charts" } else { "Maximize chart" };
+            does("Layout", name, |app| app.toggle_maximized(app.active_id()), ["Alt+Enter", "", ""]);
+        }
         let hide = if self.settings.drawings_hidden { "Show all drawings" } else { "Hide all drawings" };
         does("Chart", hide, |app| app.show_drawings(app.settings.drawings_hidden), none);
         does("Chart", "Remove all drawings", |app| app.clear_drawings(app.active_id()), none);
@@ -443,6 +450,9 @@ impl App {
         }
         if is_typing {
             return;
+        }
+        if mods.alt && *key == Key::Enter {
+            return self.toggle_maximized(id);
         }
         if mods.shift && *key == Key::Right && self.active().is_replaying() {
             return self.step_replay(id);

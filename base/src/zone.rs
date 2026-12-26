@@ -249,10 +249,22 @@ impl Zone {
         zone
     }
 
+    /// The same, but none for one that isn't known.
+    pub fn known(name: &str) -> Option<Zone> {
+        let zone = Zone::named(name);
+        (!matches!(zone, Zone::Fixed(0)) || fixed(name.trim()).is_some()).then_some(zone)
+    }
+
+    /// What this machine's is called.
+    pub fn local_name() -> String {
+        let named = std::env::var("TZ").ok().filter(|name| !name.is_empty());
+        let name = named.or_else(local_name).unwrap_or_default();
+        name.trim_start_matches(':').to_string()
+    }
+
     /// This machine's.
     pub fn local() -> Zone {
-        let named = std::env::var("TZ").ok().filter(|name| !name.is_empty());
-        Zone::named(named.or_else(local_name).unwrap_or_default().trim_start_matches(':'))
+        Zone::named(&Zone::local_name())
     }
 
     /// How far its clock is ahead of UTC at a moment.

@@ -216,7 +216,9 @@ impl App {
         } else {
             self.toast_opening(&event.text, &body, move |app| app.select_symbol(&symbol));
         }
-        tickr_base::system::notify(&event.text, &body);
+        if v.get("quiet").bool() != Some(true) {
+            tickr_base::system::notify(&event.text, &body);
+        }
         self.alerts_changed();
     }
 

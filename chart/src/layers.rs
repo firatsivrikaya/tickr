@@ -88,7 +88,8 @@ pub fn footprints(c: &mut Canvas, fp: &Footprint, p: &Plot) {
             rows[row].0 += bought;
             rows[row].1 += sold;
         }
-        let row_top = |r: i64| round(main.y(((lowest + r as f64 + 1.0) * multiple - 0.5) * fp.step));
+        // The edge between a row and the one above it in price.
+        let row_edge = |r: i64| round(main.y(((lowest + r as f64 + 1.0) * multiple - 0.5) * fp.step));
         let most = rows.iter().fold(0.0_f64, |most, (b, s)| most.max(*b).max(*s));
         let delta: f64 = rows.iter().fold(0.0, |sum, (b, s)| sum + (b - s));
         let busiest = (0..count).rev().max_by(|a, b| (rows[*a].0 + rows[*a].1).total_cmp(&(rows[*b].0 + rows[*b].1)));
@@ -100,8 +101,8 @@ pub fn footprints(c: &mut Canvas, fp: &Footprint, p: &Plot) {
 
         let strength = |v: f64| if most > 0.0 { 0.08 + 0.5 * (v / most) } else { 0.08 };
         for (r, (bought, sold)) in rows.iter().enumerate() {
-            let top = row_top(r as i64);
-            let h = (row_top(r as i64 - 1) - top - 1.0).max(1.0);
+            let (a, b) = (row_edge(r as i64), row_edge(r as i64 - 1));
+            let (top, h) = (a.min(b), ((b - a).abs() - 1.0).max(1.0));
             c.fill_with(theme.down);
             c.pen.alpha = strength(*sold);
             c.rect(cells, top, middle - cells - 1.0, h);
@@ -112,7 +113,7 @@ pub fn footprints(c: &mut Canvas, fp: &Footprint, p: &Plot) {
         c.pen.alpha = 1.0;
 
         for (r, (bought, sold)) in rows.iter().enumerate() {
-            let y = (row_top(r as i64) + row_top(r as i64 - 1)) / 2.0;
+            let y = (row_edge(r as i64) + row_edge(r as i64 - 1)) / 2.0;
             // Against what the other side did one level on, where the two met.
             let is_sold_into = r + 1 < count && *sold > 0.0 && *sold >= IMBALANCE * rows[r + 1].0;
             let is_bought_into = r > 0 && *bought > 0.0 && *bought >= IMBALANCE * rows[r - 1].1;
@@ -125,18 +126,22 @@ pub fn footprints(c: &mut Canvas, fp: &Footprint, p: &Plot) {
         }
 
         (c.pen.stroke, c.pen.width) = (theme.text, 1.0);
-        let top = row_top(busiest);
-        c.stroke_rect(cells + 0.5, top + 0.5, right - cells - 1.0, row_top(busiest - 1) - top - 2.0);
+        let (a, b) = (row_edge(busiest), row_edge(busiest - 1));
+        c.stroke_rect(cells + 0.5, a.min(b) + 0.5, right - cells - 1.0, (b - a).abs() - 2.0);
 
         c.fill_with(if bar.close >= bar.open { theme.up } else { theme.down });
         let [high, low, open, close] = [bar.high, bar.low, bar.open, bar.close].map(|p| round(main.y(p)));
-        c.rect(left + 2.0, high, 1.0, (low - high).max(1.0));
+        c.rect(left + 2.0, high.min(low), 1.0, (low - high).abs().max(1.0));
         c.rect(left, open.min(close), 5.0, (close - open).abs().max(1.0));
 
         c.pen.align = Align::Center;
         c.fill_with(if delta >= 0.0 { theme.up } else { theme.down });
         let sign = if delta >= 0.0 { '+' } else { '−' };
-        c.write(&format!("{sign}{}", short_volume(delta.abs())), (cells + right) / 2.0, row_top(-1) + 9.0);
+        c.write(
+            &format!("{sign}{}", short_volume(delta.abs())),
+            (cells + right) / 2.0,
+            row_edge(-1).max(row_edge(count as i64 - 1)) + 9.0,
+        );
     }
     c.pen.align = Align::Left;
 }
@@ -267,7 +272,7 @@ fn mix(a: Color, b: Color, t: f64) -> Color {
 pub fn tpo(c: &mut Canvas, theme: &Theme, main: &PriceScale, p: &Tpo, step: f64, left: f64, cell: f64) {
     let row_height = (main.y(p.base * step) - main.y((p.base + 1.0) * step)).abs();
     let has_letters = cell >= 7.0 && row_height >= 8.0;
-    let top = |r: usize| main.y((p.base + r as f64 + 1.0) * step);
+    let top = |r: usize| main.between((p.base + r as f64) * step, (p.base + r as f64 + 1.0) * step).0;
     if has_letters {
         c.pen.font = Font::new(row_height.min(cell * 1.4) * 0.85);
         (c.pen.align, c.pen.baseline) = (Align::Center, Baseline::Middle);
@@ -297,8 +302,8 @@ pub fn tpo(c: &mut Canvas, theme: &Theme, main: &PriceScale, p: &Tpo, step: f64,
     c.line_to(left + f64::from(p.counts[p.busiest]) * cell, y);
     if let Some((low, high)) = p.opening {
         let x = round(left - 2.0) + 0.5;
-        c.move_to(x, top(high));
-        c.line_to(x, top(low) + row_height);
+        c.move_to(x, top(high).min(top(low)));
+        c.line_to(x, top(high).max(top(low)) + row_height);
     }
     c.stroke();
 }
@@ -428,13 +433,12 @@ pub fn book_heat(c: &mut Canvas, heat: &BookHeat, p: &Plot, right: f64) {
     }
     let mut bands: [Path; BANDS] = Default::default();
     let TimeScale { spacing, .. } = *p.time;
-    let row_top = |row: i64| p.main.y((row as f64 + 0.5) * heat.step);
     let mut add = |row: i64, size: f64, left: f64, width: f64| {
         let share = size / heat.scale;
         let band = ((share.min(1.0).sqrt() * BANDS as f64) as usize).min(BANDS - 1);
         if band > 0 || share >= 0.01 {
-            let top = row_top(row);
-            bands[band].rect(left, top, width, row_top(row - 1) - top);
+            let (top, height) = p.main.between((row as f64 - 0.5) * heat.step, (row as f64 + 0.5) * heat.step);
+            bands[band].rect(left, top, width, height);
         }
     };
     for (i, bar) in p.bars.iter().enumerate().take(p.to + 1).skip(p.from) {

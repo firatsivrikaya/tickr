@@ -41,7 +41,8 @@ pub fn shown_price(price: f64) -> String {
     format_price(price, price_precision(price))
 }
 
-type Notify = Box<dyn Fn(&AlertEvent) + Send>;
+/// Tells of what fired. Whether it did so quietly.
+type Notify = Box<dyn Fn(&AlertEvent) -> bool + Send>;
 
 /// The trading hours lines of a symbol are read by.
 struct Known {
@@ -228,8 +229,11 @@ impl Desk {
 
     /// Notes something that fired, and tells of it.
     fn record(&mut self, event: AlertEvent) {
-        self.board.tell("fired", &event.json());
-        (self.notify)(&event);
+        let mut told = event.json();
+        if (self.notify)(&event) {
+            told.set("quiet", true);
+        }
+        self.board.tell("fired", &told);
         self.log.insert(0, event);
         self.log.truncate(LOG_LIMIT);
         self.log_file.write(&log_json(&self.log));

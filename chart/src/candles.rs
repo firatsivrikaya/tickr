@@ -81,7 +81,7 @@ pub fn candles(c: &mut Canvas, p: &Plot, style: Style, ratio: f64, tint: Tint, u
         let x = pixels.at(time.x(i as f64));
         let [high, low, open, close] = [k.high, k.low, k.open, k.close].map(|price| pixels.at(main.y(price)));
         if matches!(piece, Piece::Whole | Piece::Wick) {
-            c.rect(x, high, one, (low - high).max(one));
+            c.rect(x, high.min(low), one, (low - high).abs().max(one));
         }
         if piece == Piece::Wick {
             return;
@@ -131,11 +131,12 @@ pub fn hollow(c: &mut Canvas, p: &Plot, ratio: f64, tint: Tint) {
     let draw = |c: &mut Canvas, i: usize| {
         let k = &bars[i];
         let x = pixels.at(time.x(i as f64));
-        let top = pixels.at(main.y(k.open.max(k.close)));
-        let bottom = pixels.at(main.y(k.open.min(k.close))).max(top + one);
-        let high = pixels.at(main.y(k.high));
-        c.rect(x, high, one, (top - high).max(0.0));
-        c.rect(x, bottom, one, (pixels.at(main.y(k.low)) - bottom).max(0.0));
+        let [open, close, high, low] = [k.open, k.close, k.high, k.low].map(|price| main.y(price));
+        let top = pixels.at(open.min(close));
+        let bottom = pixels.at(open.max(close)).max(top + one);
+        let upper = pixels.at(high.min(low));
+        c.rect(x, upper, one, (top - upper).max(0.0));
+        c.rect(x, bottom, one, (pixels.at(high.max(low)) - bottom).max(0.0));
         let left = x - (w - one) / 2.0;
         if k.close < k.open || w < 3.0 * one {
             c.rect(left, top, w, bottom - top);

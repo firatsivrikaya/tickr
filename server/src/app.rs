@@ -11,10 +11,11 @@ use crate::list_alerts::ListAlerts;
 use crate::mcp::Mcp;
 use crate::mcp_tools::{INSTRUCTIONS, Sources, tools};
 use crate::moving::Moving;
-use crate::notifiers::Notifiers;
+use crate::notifiers::{Notifiers, To};
 use crate::paper::Paper;
 use crate::portfolio_alert::{LoadSplits, PortfolioAlerts};
 use crate::push::Push;
+use crate::quiet::QuietGate;
 use crate::settings::Settings;
 use crate::stock_api::tickers;
 use crate::study_alerts::Filings;
@@ -29,11 +30,11 @@ use std::time::Duration;
 use tickr_base::date::{HOUR, Time};
 use tickr_base::json::Json;
 use tickr_base::object;
-use tickr_feed::Feed;
 use tickr_feed::cache::Cache;
 use tickr_feed::failover;
 use tickr_feed::lock;
 use tickr_feed::time::now;
+use tickr_feed::{Feed, Following};
 use tickr_market::symbol::ticker_of;
 use tickr_net::server::{Answer, Asked, HttpError};
 use tickr_shared::portfolio::Split;
@@ -48,6 +49,8 @@ pub struct App {
     pub paper: Paper,
     push: Arc<Push>,
     notifiers: Arc<Notifiers>,
+    quiet: Arc<QuietGate>,
+    _quiet_ends: Mutex<Following>,
     list_alerts: Arc<ListAlerts>,
     portfolio: PortfolioAlerts,
     companies: Arc<Companies>,
@@ -97,15 +100,22 @@ impl App {
 
         let windows = Arc::new(());
         let (pushing, notifying, shown) = (push.clone(), notifiers.clone(), Arc::downgrade(&windows));
-        let notify = move |event: &tickr_shared::alerts::AlertEvent| {
+        let tell = move |event: &tickr_shared::alerts::AlertEvent, to: To| {
+            notifying.notify(event, to);
+            if to == To::Programs {
+                return;
+            }
             pushing.notify();
-            notifying.notify(event);
             // A window tells of it itself.
             if shown.strong_count() <= 1 {
                 let price = || format!("Price {}", shown_price(event.price));
                 tickr_base::system::notify(&event.text, &event.message.clone().unwrap_or_else(price));
             }
         };
+        let quiet = QuietGate::new(&data, Box::new(tell));
+        let quiet_ends = quiet.watch();
+        let gate = quiet.clone();
+        let notify = move |event: &tickr_shared::alerts::AlertEvent| gate.pass(event, now());
         let setup = Setup::new(feed.clone(), markets.price_feeds(), filings.clone(), Box::new(notify));
         let alerts = Alerts::start(&data, setup);
         let recorder = alerts.clone();
@@ -157,6 +167,8 @@ impl App {
             paper,
             push,
             notifiers,
+            quiet,
+            _quiet_ends: Mutex::new(quiet_ends),
             list_alerts,
             portfolio,
             companies,
@@ -271,7 +283,7 @@ impl App {
             }),
             "alerts" | "scripts" => self.alerts.answer(asked),
             "push" => self.push.answer(asked),
-            "notifiers" => self.notifiers.answer(asked),
+            "notifiers" => self.notifiers.answer(asked, &self.quiet),
             "paper" => self.paper.answer(asked),
             "fundamentals" => self.companies.answer(asked),
             _ => match path.as_str() {

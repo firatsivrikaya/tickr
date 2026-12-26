@@ -167,5 +167,9 @@ export function scenes(indicators, addScript) {
   const layers = [{ move: true }, { move: true, deviations: 2, dark: true }, { profile: true }, { profile: true, metric: 'interest' }, { move: true, profile: true }];
   layers.forEach((overlay, i) => out.push(scene(`options ${i}`, { options: outlook, overlay: { horizon: 30, deviations: 1, metric: 'volume', ...overlay }, bars: bars(200, { start: Date.UTC(2026, 1, 20, 11) - 199 * DAY, ms: DAY }), interval: '1d', ms: DAY, dark: i === 4, steps: [['move', 500, 200]] })));
   for (const far of [0, 1]) out.push(scene(`footprint ${far}`, { style: 'footprint', footprint: { step: 0.01, from: at(292), start: far ? at(292) + 5 : null, loading: false, bars: prints(292, 8) }, steps: far ? [['wheel', 500, 0, 600]] : [] }));
-  return out;
+  const marks = { look: { previousClose: true, highLow: true }, steps: [['move', 500, 200]] };
+  out.push(scene('chart marks', marks), scene('chart marks of days', { ...marks, interval: '1d', ms: DAY }), scene('chart plus pointed at', { steps: [['move', 1018, 200]] }));
+  out.push(scene('chart without the plus', { look: { plusButton: false }, steps: [['move', 1018, 200]] }), scene('chart indexed', { mode: 'indexed', ...marks }));
+  // Everything that draws beside the bars once more with low prices on top.
+  return out.concat(out.filter((s) => !s.name.startsWith('study') || !s.name.endsWith('live')).map((s) => ({ ...s, name: `flipped ${s.name}`, flipped: true })));
 }

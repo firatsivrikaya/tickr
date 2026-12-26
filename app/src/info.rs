@@ -4,9 +4,9 @@ use crate::act::act;
 use crate::app::App;
 use crate::books::price_text;
 use crate::panels::Tab;
-use crate::store::{INFO_VIEW, Store};
+use crate::store::{INFO_VIEW, Store, note_key};
 use crate::watch::dollars;
-use crate::widgets::{View, icons, note, pic, tabs};
+use crate::widgets::{View, icons, input, note, pic, tabs};
 use std::collections::HashMap;
 use std::sync::Arc;
 use tickr_base::bar::Bar;
@@ -24,6 +24,7 @@ use tickr_marks::{Align, Canvas, Font};
 use tickr_study::kernels::Pair;
 use tickr_ui::{Across, Rect, Span, column, drawing, row, scroll, spans, text};
 
+const NOTE: &str = "info:note";
 const BENCHMARK: &str = "ARCA:SPY";
 const DAYS_LOADED: usize = 370;
 const YEAR: usize = 252;
@@ -677,6 +678,15 @@ impl App {
         column().children(stories.iter().map(story)).child(credit)
     }
 
+    pub fn write_symbol_note(&mut self) {
+        self.open_tab(Tab::Info);
+        self.wants.push(crate::app::Want::Focus(NOTE));
+    }
+
+    pub fn note_on(&self, symbol: &str) -> String {
+        self.store.read(&note_key(symbol)).text().unwrap_or("").to_string()
+    }
+
     pub fn info_view(&self) -> View {
         let p = &self.palette;
         let symbol = self.active().settings.symbol.clone();
@@ -702,7 +712,14 @@ impl App {
             app.follow_info();
         });
         let body = if self.info.shows_news { self.news_view(&symbol) } else { self.overview(&symbol) };
-        let all = column().gap(10.0).pads(10.0, 12.0, 16.0, 12.0).child(head);
+        let written = symbol.clone();
+        let own = input(p, NOTE, self.note_on(&symbol), move |app, words| {
+            app.store.write(&note_key(&written), &Json::from(words));
+            app.save_soon();
+        });
+        let lines = self.note_on(&symbol).split('\n').count().clamp(1, 12) as f64;
+        let own = own.lines().placeholder("Add a note…").line_height(18.0).pad_xy(8.0, 6.0).height(lines * 18.0 + 14.0);
+        let all = column().gap(10.0).pads(10.0, 12.0, 16.0, 12.0).child(head).child(own);
         scroll("info", all.child(row().line_below(p.border).child(views)).child(body)).grow().shrink()
     }
 }

@@ -277,7 +277,7 @@ impl OptionsLayer {
     fn draw_strikes(&self, c: &mut Canvas, v: &Sheet, metric: Metric) {
         let strikes = &self.outlook.strikes;
         let room = (v.width * PROFILE_SHARE).min(PROFILE_WIDEST);
-        let slot = strikes.windows(2).map(|p| v.y(p[0].price) - v.y(p[1].price)).fold(28.0, f64::min);
+        let slot = strikes.windows(2).map(|p| (v.y(p[0].price) - v.y(p[1].price)).abs()).fold(28.0, f64::min);
         let height = ((slot - 2.0) / 2.0).max(1.0);
         c.save();
         (c.pen.font, c.pen.align, c.pen.baseline) = (FONT_SMALL, Align::Right, Baseline::Middle);

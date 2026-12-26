@@ -199,9 +199,9 @@ fn profile(v: &Sheet, d: &Drawing) -> Option<(VolumeProfile, [f64; 4])> {
     let from = d.points[0].0;
     let to = if d.kind == Kind::AnchoredProfile { v.last_time.unwrap_or(from).max(from) } else { d.points[1].0 };
     let p = v.profile(from, to)?;
-    let (top, bottom) = (v.y(p.low + p.up.len() as f64 * p.step), v.y(p.low));
+    let (a, b) = (v.y(p.low + p.up.len() as f64 * p.step), v.y(p.low));
     let (x1, x2) = (v.x(from), v.x(to));
-    Some((p, [x1.min(x2), top, (x2 - x1).abs(), bottom - top]))
+    Some((p, [x1.min(x2), a.min(b), (x2 - x1).abs(), (b - a).abs()]))
 }
 
 /// The left and right a tool's levels reach between.
@@ -537,8 +537,8 @@ fn draw_profile(c: &mut Canvas, v: &Sheet, d: &Drawing) {
     c.rect(x, top, w, h);
     let width = (w * 0.7).max(20.0);
     for (r, (up, down)) in p.up.iter().zip(&p.down).enumerate() {
-        let top = v.y(p.low + (r + 1) as f64 * p.step);
-        let height = v.y(p.low + r as f64 * p.step) - top;
+        let (a, b) = (v.y(p.low + (r + 1) as f64 * p.step), v.y(p.low + r as f64 * p.step));
+        let (top, height) = (a.min(b), (b - a).abs());
         let h = if height > 3.0 { height - 1.0 } else { height }.max(1.0);
         let strength = if r >= p.value.0 && r <= p.value.1 { 0.55 } else { 0.25 };
         let across = width * up / most;

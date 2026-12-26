@@ -546,6 +546,43 @@ impl App {
         self.open_menu(area.x + at.x, area.y + at.y, items);
     }
 
+    /// What the button at the crosshair does at its price.
+    pub fn open_price_menu(&mut self, id: u64, (x, y): (f64, f64), price: f64) {
+        use tickr_shared::paper::Side;
+        self.activate(id);
+        let Some((_, area)) = self.pane_areas().into_iter().find(|(own, _)| *own == id) else { return };
+        let Some(pane) = self.pane(id) else { return };
+        let digits = pane.chart.precision();
+        let price: f64 = tickr_base::number::fixed(price, digits).parse().unwrap_or(price);
+        let words = format_price(price, digits);
+        let level = move |app: &mut App| {
+            if let Some(pane) = app.pane_mut(id) {
+                pane.chart.add_level(price);
+            }
+        };
+        let mut out: Vec<Item> = vec![
+            item(format!("Add alert at {words}"), move |app| app.new_price_alert(Some(price))).into(),
+            item(format!("Add horizontal line at {words}"), level).into(),
+        ];
+        let last = pane.chart.bars().last().filter(|_| price > 0.0 && !pane.is_replaying());
+        if let Some(last) = last {
+            let order = |name: &str, side: Side, is_limit: bool| {
+                item(format!("Paper {name} at {words}…"), move |app| app.draft_order(side, is_limit, price)).into()
+            };
+            out.push(Item::Line);
+            out.extend(if price < last.close {
+                [order("buy limit", Side::Buy, true), order("sell stop", Side::Sell, false)]
+            } else {
+                [order("sell limit", Side::Sell, true), order("buy stop", Side::Buy, false)]
+            });
+        }
+        out.push(Item::Line);
+        let plain = words.replace(',', "");
+        let copy = move |app: &mut App| app.wants.push(crate::app::Want::Copy(plain.clone()));
+        out.push(item(format!("Copy price {words}"), copy).into());
+        self.open_menu(area.x + x, area.y + y, out);
+    }
+
     fn chart_items(&self, id: u64, at: &MenuAt) -> Vec<Item> {
         use tickr_chart::chart::Region;
         let Some(pane) = self.pane(id) else { return Vec::new() };
@@ -605,6 +642,14 @@ impl App {
             out.push(item("Auto-scale price", fit).into());
             out.push(item("Logarithmic scale", toggle(Mode::Log)).checked(mode == Mode::Log).into());
             out.push(item("Percent scale", toggle(Mode::Percent)).checked(mode == Mode::Percent).into());
+            out.push(item("Indexed to 100", toggle(Mode::Indexed)).checked(mode == Mode::Indexed).into());
+            let is_flipped = pane.chart.is_flipped();
+            let flip = move |app: &mut App| {
+                if let Some(pane) = app.pane_mut(id) {
+                    pane.chart.flip(!is_flipped);
+                }
+            };
+            out.push(item("Flip scale", flip).checked(is_flipped).into());
             out.push(Item::Line);
         }
         if let Some(price) = at.price {

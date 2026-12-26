@@ -394,13 +394,17 @@ impl App {
         let id = pane.id;
         let hovered = self.legend_at.as_ref().filter(|(own, _)| *own == id).map(|(_, name)| name.as_str());
         let has_many = self.panes.len() > 1;
-        let close = has_many.then(|| {
+        let corner = |icon: &'static str, hint: &'static str, right: f64, job: fn(&mut App, u64)| {
             let own = row().width(24.0).height(24.0).centered().round(6.0).back(p.panel).ring(p.border).color(p.muted);
-            let own = own.hover_color(p.text).child(tickr_ui::icon(&picture(icons::CLOSE))).hint("Close chart");
-            let own = own.press(act(move |app| app.close_pane(id))).unfocusable().dim_until_hover();
-            own.place(Place::Inset([None, Some(4.0), Some(4.0), None]))
-        });
-        let frame = (has_many && self.active_id() == id).then(|| column().over().ring(p.accent).lets_through());
+            let own = own.hover_color(p.text).child(tickr_ui::icon(&picture(icon))).hint(hint);
+            let own = own.press(act(move |app| job(app, id))).unfocusable().dim_until_hover();
+            own.place(Place::Inset([None, Some(4.0), Some(right), None]))
+        };
+        let close = has_many.then(|| corner(icons::CLOSE, "Close chart", 4.0, App::close_pane));
+        let hint = if self.is_maximized { "Show all charts (Alt+Enter)" } else { "Maximize chart (Alt+Enter)" };
+        let maximize = has_many.then(|| corner(icons::MAXIMIZE, hint, 32.0, App::toggle_maximized));
+        let frame = (has_many && !self.is_maximized && self.active_id() == id)
+            .then(|| column().over().ring(p.accent).lets_through());
         let hint = pane.chart.hint();
         let sheet = hole(id).over().when(!hint.is_empty(), |n| n.hint(hint.to_string()));
         let replay = self.replay_view(pane).map(|view| {
@@ -446,6 +450,7 @@ impl App {
             .maybe(self.failure_view(pane))
             .maybe(self.note_view(pane))
             .maybe(self.tip_view(pane, area))
+            .maybe(maximize)
             .maybe(close)
             .maybe(frame)
             .maybe(dropping)

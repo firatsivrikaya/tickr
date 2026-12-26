@@ -165,6 +165,16 @@ impl App {
         }
     }
 
+    /// Fills in the ticket for an order at a price, for the person to say how much.
+    pub fn draft_order(&mut self, side: Side, is_limit: bool, price: f64) {
+        self.open_trade_tab(crate::panels::TradeTab::Paper);
+        self.paper_symbol_changed();
+        let own = &mut self.paper_form;
+        (own.side, own.kind) = (side, if is_limit { Type::Limit } else { Type::Stop });
+        own.price = number_text(price);
+        self.wants.push(crate::app::Want::Focus("paper:Quantity"));
+    }
+
     /// Asks for something of the practice account and says in the panel what was wrong with it.
     fn tell_paper(&mut self, method: &'static str, path: &str, body: Json) {
         self.paper_form.error.clear();

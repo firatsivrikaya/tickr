@@ -112,6 +112,10 @@ pub fn drawings_key(symbol: &str) -> String {
     format!("tickr:drawings:v1:{symbol}")
 }
 
+pub fn note_key(symbol: &str) -> String {
+    format!("tickr:note:v1:{symbol}")
+}
+
 pub fn groups_key(symbol: &str) -> String {
     format!("tickr:drawing-groups:v1:{symbol}")
 }

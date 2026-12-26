@@ -102,6 +102,100 @@ impl Layout {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Axis {
+    /// Moves sideways, between charts beside each other.
+    X,
+    /// Moves up and down.
+    Y,
+}
+
+/// A straight line between charts. Moving it resizes every chart that touches it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Divider {
+    pub axis: Axis,
+    pub at: f64,
+    pub before: Vec<usize>,
+    pub after: Vec<usize>,
+}
+
+fn is_near(a: f64, b: f64) -> bool {
+    (a - b).abs() < 1e-6
+}
+
+impl Cell {
+    /// Where it starts and how long it is, along an axis.
+    fn span(&self, axis: Axis) -> (f64, f64) {
+        if axis == Axis::X { (self.x, self.w) } else { (self.y, self.h) }
+    }
+}
+
+pub fn dividers(layout: Layout) -> Vec<Divider> {
+    let cells = &layout.def().cells;
+    let mut found: Vec<Divider> = Vec::new();
+    for (axis, other) in [(Axis::X, Axis::Y), (Axis::Y, Axis::X)] {
+        let mut places: Vec<f64> = cells.iter().map(|c| c.span(axis).0).filter(|at| *at > 0.0).collect();
+        places.sort_by(f64::total_cmp);
+        places.dedup_by(|a, b| is_near(*a, *b));
+        for at in places {
+            let side = |(k, c): (usize, &Cell)| {
+                let (start, size) = c.span(axis);
+                let is_after = is_near(start, at);
+                (is_after || is_near(start + size, at)).then_some((k, is_after, c.span(other)))
+            };
+            let mut touching: Vec<_> = cells.iter().enumerate().filter_map(side).collect();
+            touching.sort_by(|a, b| a.2.0.total_cmp(&b.2.0));
+            let mut end = -1.0;
+            for (k, is_after, (start, size)) in touching {
+                if start > end + 1e-6 {
+                    found.push(Divider { axis, at, before: Vec::new(), after: Vec::new() });
+                }
+                if let Some(own) = found.last_mut() {
+                    if is_after { &mut own.after } else { &mut own.before }.push(k);
+                }
+                end = f64::max(end, start + size);
+            }
+        }
+    }
+    found
+}
+
+/// Where charts are with the lines between them at these places, or at their usual ones.
+pub fn place_cells(layout: Layout, splits: Option<&[f64]>) -> Vec<Cell> {
+    if splits.is_none() {
+        return layout.def().cells.clone();
+    }
+    // Left, top, right and bottom.
+    let mut edges = vec![[0.0, 0.0, 1.0, 1.0]; layout.count()];
+    for (i, line) in dividers(layout).iter().enumerate() {
+        let at = splits.and_then(|s| s.get(i)).copied().unwrap_or(line.at);
+        let k = usize::from(line.axis == Axis::Y);
+        line.after.iter().for_each(|c| edges[*c][k] = at);
+        line.before.iter().for_each(|c| edges[*c][k + 2] = at);
+    }
+    edges.into_iter().map(|[x, y, right, bottom]| cell(x, y, right - x, bottom - y)).collect()
+}
+
+/// Whether places for the lines fit the layout.
+pub fn are_splits(layout: Layout, splits: &[f64]) -> bool {
+    let fits = |c: &Cell| c.w > 0.01 && c.h > 0.01;
+    splits.len() == dividers(layout).len() && place_cells(layout, Some(splits)).iter().all(fits)
+}
+
+pub fn move_divider(layout: Layout, splits: Option<&[f64]>, i: usize, to: f64, least: f64) -> Vec<f64> {
+    let lines = dividers(layout);
+    let cells = place_cells(layout, splits);
+    let mut next: Vec<f64> = splits.map_or_else(|| lines.iter().map(|l| l.at).collect(), <[f64]>::to_vec);
+    let Some(line) = lines.get(i) else { return next };
+    let low = line.before.iter().map(|k| cells[*k].span(line.axis).0).fold(0.0, f64::max) + least;
+    let ends = line.after.iter().map(|k| cells[*k].span(line.axis)).map(|(start, size)| start + size);
+    let high = ends.fold(1.0, f64::min) - least;
+    if low <= high {
+        next[i] = to.clamp(low, high);
+    }
+    next
+}
+
 /// Which part of a chart a place in it is: near one of its sides, or its middle.
 pub fn zone_at(x: f64, y: f64) -> Zone {
     let sides = [(Zone::Left, x), (Zone::Right, 1.0 - x), (Zone::Top, y), (Zone::Bottom, 1.0 - y)];
@@ -194,4 +288,45 @@ pub fn plan_close(layout: Layout, closed: usize) -> Option<Plan> {
     };
     let (layout, order) = nearest(&wanted, apart)?;
     Some(Plan { layout, slots: order.into_iter().map(|k| Some(left[k])).collect() })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lines_rebuild_every_layout() {
+        for layout in Layout::all() {
+            let usual: Vec<f64> = dividers(layout).iter().map(|l| l.at).collect();
+            for (a, b) in place_cells(layout, Some(&usual)).iter().zip(&layout.def().cells) {
+                assert!(is_near(a.x, b.x) && is_near(a.y, b.y) && is_near(a.w, b.w) && is_near(a.h, b.h));
+            }
+        }
+        let count = |name| Layout::named(name).map(|l| dividers(l).len());
+        assert_eq!(["1", "4", "3", "5"].map(count), [Some(0), Some(2), Some(2), Some(4)]);
+    }
+
+    #[test]
+    fn charts_stay_tiled_while_a_line_moves() {
+        for layout in Layout::all() {
+            for i in 0..dividers(layout).len() {
+                for to in [-1.0, 0.3, 2.0] {
+                    let splits = move_divider(layout, None, i, to, 0.05);
+                    let cells = place_cells(layout, Some(&splits));
+                    assert!(is_near(cells.iter().map(|c| c.w * c.h).sum(), 1.0));
+                    assert!(cells.iter().all(|c| c.w > 0.049 && c.h > 0.049));
+                    assert!(are_splits(layout, &splits));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn places_that_do_not_fit_are_refused() {
+        let two = Layout::all().nth(1).unwrap_or(Layout::SINGLE);
+        assert!(are_splits(two, &[0.4]));
+        assert!(!are_splits(two, &[0.4, 0.2]));
+        assert!(!are_splits(two, &[1.4]));
+        assert!(!are_splits(two, &[f64::NAN]));
+    }
 }

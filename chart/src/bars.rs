@@ -71,13 +71,14 @@ pub fn point_figure(c: &mut Canvas, p: &Plot, size: f64) {
         let own = (main.y((low + 1.0) * size) - main.y(low * size)).abs();
         let h = if own > 0.0 { own } else { usual };
         if h < 5.0 || w < 5.0 {
-            let y = main.y(high * size);
-            c.rect(x - w / 2.0, y, w, (main.y(low * size) - y).max(1.0));
+            let (y, h) = main.between(high * size, low * size);
+            c.rect(x - w / 2.0, y, w, h.max(1.0));
             continue;
         }
         c.begin();
         for j in low as i64..high as i64 {
-            let (top, bottom) = (main.y((j + 1) as f64 * size), main.y(j as f64 * size));
+            let (top, h) = main.between(j as f64 * size, (j + 1) as f64 * size);
+            let bottom = top + h;
             if bottom < main.top || top > main.bottom() {
                 continue;
             }
@@ -129,8 +130,8 @@ pub fn high_low(c: &mut Canvas, p: &Plot, body: f64, label: impl Fn(f64) -> Stri
     let Plot { theme, main, time, bars, from, to } = *p;
     c.fill_with(theme.line);
     for (i, b) in bars.iter().enumerate().take(to + 1).skip(from) {
-        let top = round(main.y(b.high));
-        c.rect(round(p.x(i)) - (body - 1.0) / 2.0, top, body, (round(main.y(b.low)) - top).max(1.0));
+        let (high, low) = (round(main.y(b.high)), round(main.y(b.low)));
+        c.rect(round(p.x(i)) - (body - 1.0) / 2.0, high.min(low), body, (low - high).abs().max(1.0));
     }
     (c.pen.font, c.pen.align) = (FONT, Align::Center);
     if c.width_of(&label(bars[to].high)) + 6.0 > time.spacing {
@@ -139,9 +140,10 @@ pub fn high_low(c: &mut Canvas, p: &Plot, body: f64, label: impl Fn(f64) -> Stri
     for (i, b) in bars.iter().enumerate().take(to + 1).skip(from) {
         let x = round(p.x(i));
         c.pen.baseline = Baseline::Bottom;
-        c.write(&label(b.high), x, main.y(b.high) - 3.0);
+        let (upper, lower) = if main.is_flipped { (b.low, b.high) } else { (b.high, b.low) };
+        c.write(&label(upper), x, main.y(upper) - 3.0);
         c.pen.baseline = Baseline::Top;
-        c.write(&label(b.low), x, main.y(b.low) + 3.0);
+        c.write(&label(lower), x, main.y(lower) + 3.0);
     }
 }
 
