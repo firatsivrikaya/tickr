@@ -277,7 +277,7 @@ export class PerformanceTable {
       this.asked.delete(symbol);
       this.touch(symbol, true);
     }
-    if (daily && daily.length > 1 && symbol !== BENCHMARK) {
+    if (daily && daily.length > 1) {
       const { results } = await this.scan.evaluate([RATING_RULE], daily, 86_400_000, parseSymbol(symbol).market === 'us', { [RATING]: ratingScript });
       entry.rating = results[0]?.value ?? null;
       this.touch(symbol, this.prefs.key === 'rating');
