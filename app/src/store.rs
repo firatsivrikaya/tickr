@@ -12,6 +12,7 @@ pub const FLAGS: &str = "tickr:flags:v1";
 pub const LAYOUTS: &str = "tickr:layouts:v1";
 pub const TEMPLATES: &str = "tickr:indicator-templates:v1";
 pub const SCRIPTS: &str = "tickr:scripts:v1";
+pub const STRATEGIES: &str = "tickr:strategies:v1";
 pub const SCREENER: &str = "tickr:screener:v1";
 pub const HOLDINGS_ORDER: &str = "tickr:portfolio:order";
 pub const LEGACY_HOLDINGS: &str = "tickr:portfolio:v1";

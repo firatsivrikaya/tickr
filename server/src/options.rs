@@ -1,7 +1,6 @@
 //! Option chains, and what options expect of a stock.
 
 use crate::alpaca::query;
-use crate::black_scholes::implied;
 use crate::config::{DATA_URL, StockConfig};
 use crate::line::{For, Line};
 use crate::web::refuse;
@@ -17,6 +16,7 @@ use tickr_feed::figure;
 use tickr_feed::time::now;
 use tickr_net::server::HttpError;
 use tickr_net::url::escape;
+use tickr_shared::black_scholes::implied;
 
 const CONTRACTS_KEPT: Time = 3 * HOUR;
 const QUOTES_KEPT: Time = 30 * SECOND;
@@ -49,15 +49,6 @@ impl Listed {
 struct Contracts {
     expiries: BTreeMap<String, Listed>,
     interest_day: Option<String>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Greeks {
-    pub iv: f64,
-    pub delta: f64,
-    pub gamma: f64,
-    pub theta: f64,
-    pub vega: f64,
 }
 
 /// A contract's prices.

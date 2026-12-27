@@ -1,6 +1,7 @@
 //! What the app and its server both work with: alerts, paper trading, the portfolio and its trades, and settings.
 
 pub mod alerts;
+pub mod black_scholes;
 pub mod journal;
 pub mod paper;
 pub mod portfolio;
@@ -8,6 +9,7 @@ pub mod portfolio_alert;
 pub mod quiet;
 mod read;
 pub mod settings;
+pub mod strategy;
 pub mod trades;
 
 /// Names a script by what it says, so that an alert knows the one it was made with.

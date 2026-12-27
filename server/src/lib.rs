@@ -5,7 +5,6 @@ pub mod actor;
 pub mod alerts;
 pub mod alpaca;
 pub mod app;
-mod black_scholes;
 pub mod companies;
 pub mod config;
 pub mod cot;

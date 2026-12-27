@@ -147,14 +147,17 @@ pub fn days_to(expiry: Time, now: Time) -> i64 {
     new_york_day(expiry) - new_york_day(now)
 }
 
+/// How long an option has as volatilities count it. Alpaca's count whole days to expiry (its vegas show it), so the
+/// same days have to undo them. On the last day there are only the hours left.
+pub fn time_left(expiry: Time, now: Time) -> Time {
+    let days = days_to(expiry, now);
+    if days == 0 { expiry - now } else { days * DAY }
+}
+
 pub fn expected(outlook: &Outlook, deviations: f64, now: Time) -> Vec<Expected> {
     let point = |s: &Swing| {
         let at = expiry_time(&s.expiry).filter(|at| *at > now)?;
-        // Alpaca's volatilities count whole days to expiry (its vegas show it), so the same days have to undo them. On
-        // the last day there are only the hours left.
-        let days = days_to(at, now);
-        let left = if days == 0 { at - now } else { days * DAY };
-        let share = s.volatility * (left.max(0) as f64 / YEAR).sqrt() * deviations;
+        let share = s.volatility * (time_left(at, now).max(0) as f64 / YEAR).sqrt() * deviations;
         Some(Expected { expiry: s.expiry.clone(), at, volatility: s.volatility, is_computed: s.is_computed, share })
     };
     outlook.swings.iter().filter_map(point).collect()

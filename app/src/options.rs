@@ -3,7 +3,8 @@
 
 use crate::act::act;
 use crate::app::{App, Dialog, Want};
-use crate::widgets::{View, button, check, dialog, note, select, tabs, title};
+use crate::strategy_form::StrategyForm;
+use crate::widgets::{View, button, check, dialog, named, note, select, tabs, title};
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -16,7 +17,7 @@ use tickr_chart::options::{HORIZONS, Metric, OptionsLayer, Outlook, Overlay, Str
 use tickr_feed::time::now;
 use tickr_market::symbol::{Market, market_of, ticker_of};
 use tickr_marks::{Align, Baseline, Canvas, Face, Font, Weight};
-use tickr_ui::{Palette, Rect, column, drawing, list, row, scroll, scroll_across, text};
+use tickr_ui::{DragPhase, Palette, Rect, column, drawing, list, row, scroll, scroll_across, text};
 
 const FRESH: Time = 30_000;
 const REFRESH: Duration = Duration::from_secs(60);
@@ -30,7 +31,7 @@ const HORIZON_NAMES: [&str; 10] =
 
 /// One side of a strike, by the columns it is shown in. NaN for what isn't known.
 #[derive(Clone, Debug, PartialEq)]
-struct Quoted {
+pub struct Quoted {
     figures: [f64; 10],
     /// Its volatility and greeks were worked out from the quote.
     is_computed: bool,
@@ -45,7 +46,7 @@ struct ChainRow {
 
 #[derive(Debug, Default, PartialEq)]
 pub struct Chain {
-    expiries: Vec<String>,
+    pub expiries: Vec<String>,
     expiry: Option<String>,
     rows: Arc<Vec<ChainRow>>,
     /// The price at which it would pay out the least.
@@ -90,8 +91,8 @@ const FIGURES: [Figure; 10] = [
     figure("delta", "Delta", "Price change for a $1 move", |v| fixed(v, 2), true),
     figure("iv", "IV", "Implied volatility", share, true),
     figure("last", "Last", "Latest trade, 15 minutes late", |v| fixed(v, 2), false),
-    figure("bid", "Bid", "Indicative bid", |v| fixed(v, 2), false),
-    figure("ask", "Ask", "Indicative ask", |v| fixed(v, 2), false),
+    figure("bid", "Bid", "Indicative bid. Press one to sell it in your strategy", |v| fixed(v, 2), false),
+    figure("ask", "Ask", "Indicative ask. Press one to buy it in your strategy", |v| fixed(v, 2), false),
 ];
 /// The puts mirror the calls, with bid before ask on both sides.
 const PUTS: [usize; 10] = [8, 9, 7, 6, 5, 4, 3, 2, 1, 0];
@@ -99,7 +100,47 @@ const CALLS: [usize; 10] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 /// One side alone, in a narrow window.
 const ALONE: [usize; 10] = [8, 9, 7, 6, 5, 1, 0, 3, 4, 2];
 
+impl Quoted {
+    pub fn volatility(&self) -> f64 {
+        self.figures[6]
+    }
+
+    pub fn last(&self) -> f64 {
+        self.figures[7]
+    }
+
+    pub fn bid(&self) -> f64 {
+        self.figures[BID]
+    }
+
+    pub fn ask(&self) -> f64 {
+        self.figures[ASK]
+    }
+}
+
+/// Where the prices are among the figures. A press on one adds it to the strategy.
+const BID: usize = 8;
+const ASK: usize = 9;
+
 impl Chain {
+    pub fn strikes(&self) -> Vec<f64> {
+        self.rows.iter().map(|r| r.strike).collect()
+    }
+
+    pub fn quoted(&self, strike: f64, is_put: bool) -> Option<&Quoted> {
+        let own = self.rows.iter().find(|r| r.strike == strike)?;
+        if is_put { own.put.as_ref() } else { own.call.as_ref() }
+    }
+
+    /// The volatility known nearest to a strike.
+    pub fn nearest_volatility(&self, strike: f64, is_put: bool) -> Option<f64> {
+        let known = |r: &ChainRow| {
+            let side = if is_put { r.put.as_ref() } else { r.call.as_ref() };
+            side.map(Quoted::volatility).filter(|v| *v > 0.0).map(|v| ((r.strike - strike).abs(), v))
+        };
+        self.rows.iter().filter_map(known).min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, v)| v)
+    }
+
     fn read(v: &Json) -> Chain {
         let side = |v: &Json| {
             (!v.is_null()).then(|| Quoted {
@@ -173,9 +214,10 @@ enum Tab {
     Chain,
     Move,
     Strikes,
+    Strategy,
 }
 
-const TABS: [Tab; 3] = [Tab::Chain, Tab::Move, Tab::Strikes];
+const TABS: [Tab; 4] = [Tab::Chain, Tab::Move, Tab::Strikes, Tab::Strategy];
 
 pub struct OptionsDialog {
     pane: u64,
@@ -187,12 +229,13 @@ pub struct OptionsDialog {
     problem: Option<String>,
     /// What was put in the middle last.
     centred: String,
+    strategy: StrategyForm,
 }
 
 const USUAL: Overlay =
     Overlay { shows_move: false, shows_strikes: false, metric: Metric::Volume, horizon: 30, deviations: 1 };
 
-fn short_day(day: &str, has_year: bool) -> String {
+pub fn short_day(day: &str, has_year: bool) -> String {
     let t = Date::parse(day).map(Date::start);
     let pattern = if has_year { "MMM d, yyyy" } else { "MMM d" };
     t.map_or(day.to_string(), |t| format_time(t, pattern, &Zone::Fixed(0)))
@@ -276,7 +319,7 @@ fn interest_summary(rows: &[ChainRow], pain: Option<f64>, price: Option<f64>) ->
 }
 
 /// A row of the chain. `sides` are the calls and the puts, or just one of them after the strike.
-fn chain_row(p: &Palette, own: &ChainRow, price: Option<f64>, only: Option<bool>, is_pain: bool) -> View {
+fn chain_row(p: &Palette, own: &ChainRow, price: Option<f64>, only: Option<bool>, is_pain: bool, expiry: &str) -> View {
     let is_call_in = price.is_some_and(|price| own.strike < price);
     let is_put_in = price.is_some_and(|price| own.strike > price);
     let side = |side: &Option<Quoted>, order: &[usize; 10]| -> Vec<(String, bool)> {
@@ -296,7 +339,7 @@ fn chain_row(p: &Palette, own: &ChainRow, price: Option<f64>, only: Option<bool>
     let strike = number_text(own.strike);
     let p = *p;
     let draw = move |c: &mut Canvas, area: Rect, pointer: Option<(f64, f64)>| {
-        let is_over = pointer.is_some_and(|(x, y)| area.holds((x, y)));
+        let is_over = pointer.is_some();
         let cells = (before.len() + after.len()) as f64;
         let width = (area.w - STRIKE) / cells;
         let middle = area.x + before.len() as f64 * width;
@@ -337,7 +380,29 @@ fn chain_row(p: &Palette, own: &ChainRow, price: Option<f64>, only: Option<bool>
         c.write(&strike, middle + STRIKE / 2.0, y);
         c.restore();
     };
-    drawing(draw).height(ROW)
+    let orders = match only {
+        Some(is_put) => vec![(is_put, ALONE)],
+        None => vec![(false, CALLS), (true, PUTS)],
+    };
+    let (strike, expiry) = (own.strike, expiry.to_string());
+    let has = [&own.call, &own.put].map(|q| q.as_ref().map(|q| [q.bid(), q.ask()].map(f64::is_finite)));
+    let own = drawing(draw).height(ROW);
+    own.drag(move |d| {
+        let width = (d.area.w - STRIKE) / (orders.len() * 10) as f64;
+        let half = if orders.len() > 1 { 10.0 * width } else { 0.0 };
+        let k = if d.x < half {
+            (d.x / width) as usize
+        } else {
+            10 * (orders.len() - 1) + ((d.x - half - STRIKE) / width) as usize
+        };
+        let is_strike = d.x >= half && d.x < half + STRIKE;
+        let (is_put, order) = orders.get(k / 10)?;
+        let place = [BID, ASK].iter().position(|own| *own == order[k % 10]);
+        let place = place.filter(|k| has[usize::from(*is_put)].is_some_and(|q| q[*k]))?;
+        let (is_put, expiry) = (*is_put, expiry.clone());
+        let is_click = d.phase == DragPhase::Click && !is_strike;
+        is_click.then(|| act(move |app: &mut App| app.pick_option(&expiry, strike, is_put, place == 1)))
+    })
 }
 
 /// A strike with how much of its calls and puts there is.
@@ -460,12 +525,12 @@ impl OptionsDialog {
         let line = price.map(|price| strikes[from..to].partition_point(|s| *s <= price));
         let line = line.filter(|k| *k < to - from);
         let only = is_narrow.then_some(self.is_put);
-        let (rows, palette) = (chain.rows.clone(), *p);
+        let (rows, palette, expiry) = (chain.rows.clone(), *p, chain.expiry.clone().unwrap_or_default());
         let make = move |k: usize| match (line, price) {
             (Some(at), Some(price)) if k == at => price_line(&palette, price),
             _ => {
                 let own = &rows[from + k - usize::from(line.is_some_and(|at| k > at))];
-                chain_row(&palette, own, price, only, pain == Some(own.strike))
+                chain_row(&palette, own, price, only, pain == Some(own.strike), &expiry)
             }
         };
         let count = to - from + usize::from(line.is_some());
@@ -585,6 +650,10 @@ impl OptionsDialog {
         });
         self.centre(app);
         let symbol = self.symbol.clone();
+        if self.tab == Tab::Strategy {
+            self.load_quotes(app, is_background);
+            return;
+        }
         if self.tab == Tab::Chain {
             app.load_chain(symbol, self.expiry.clone(), is_background);
             return;
@@ -598,6 +667,34 @@ impl OptionsDialog {
         }
     }
 
+    /// Asks for the quotes the strategy needs. The first of them tell which expirations there are.
+    fn load_quotes(&mut self, app: &mut App, is_background: bool) {
+        app.load_chain(self.symbol.clone(), None, is_background);
+        if let Some(chain) = app.held_chain(&self.symbol, "") {
+            self.strategy.choose(&chain);
+        }
+        for day in self.strategy.expiries() {
+            app.load_chain(self.symbol.clone(), Some(day), is_background);
+        }
+    }
+
+    fn strategy_view(&self, app: &App) -> (View, View, String) {
+        let p = &app.palette;
+        let chain = app.held_chain(&self.symbol, "");
+        let told = self.told(
+            chain.as_ref().and_then(|c| c.session.as_ref()),
+            chain.as_ref().and_then(|c| c.interest_day.as_ref()),
+            false,
+        );
+        match chain {
+            Some(chain) if chain.expiry.is_none() => {
+                (row(), self.empty(p, "No options are listed on this stock."), told)
+            }
+            Some(_) => (row(), self.strategy.view(app, &self.symbol), told),
+            None => (row(), self.empty(p, "Loading the chain…"), told),
+        }
+    }
+
     fn loaded(&mut self, app: &mut App, problem: Option<String>) {
         self.problem = problem;
         self.centre(app);
@@ -606,6 +703,9 @@ impl OptionsDialog {
     /// Brings the price in the middle, once for each thing that is shown.
     fn centre(&mut self, app: &mut App) {
         let price = app.pane(self.pane).and_then(|p| p.last_price());
+        if self.tab == Tab::Strategy {
+            return;
+        }
         let (what, at) = if self.tab == Tab::Chain {
             let Some(chain) = self.chain(app) else { return };
             let strikes: Vec<f64> = chain.rows.iter().map(|r| r.strike).collect();
@@ -623,10 +723,6 @@ impl OptionsDialog {
             app.wants.push(Want::ScrollTo(BODY, (at as f64 * ROW - height / 2.0).max(0.0)));
         }
     }
-}
-
-fn named(p: &Palette, name: &'static str, view: View) -> View {
-    row().gap(6.0).child(text(name).size(12.0).color(p.muted)).child(view.height(28.0).size(12.0))
 }
 
 fn strikes_view(p: &Palette, o: &Outlook, price: f64, metric: Metric) -> View {
@@ -654,9 +750,15 @@ fn height_of(app: &App) -> f64 {
 impl Dialog for OptionsDialog {
     fn view(&self, app: &App) -> View {
         let p = &app.palette;
-        let (controls, body, told) = if self.tab == Tab::Chain { self.chain_view(app) } else { self.outlook_view(app) };
+        let (controls, body, told) = match self.tab {
+            Tab::Chain => self.chain_view(app),
+            Tab::Strategy => self.strategy_view(app),
+            Tab::Move | Tab::Strikes => self.outlook_view(app),
+        };
+        let count = self.strategy.count();
+        let last = if count > 0 { format!("Strategy ({count})") } else { "Strategy".to_string() };
         let chosen = TABS.iter().position(|t| *t == self.tab).unwrap_or(0);
-        let views = tabs(p, &["Chain", "Expected move", "By strike"], chosen, |app, k| {
+        let views = tabs(p, &["Chain", "Expected move", "By strike", &last], chosen, |app, k| {
             app.with(|own: &mut OptionsDialog, app| {
                 (own.tab, own.problem) = (TABS[k], None);
                 own.load(app, false);
@@ -687,8 +789,10 @@ impl App {
     pub fn open_options(&mut self, id: u64) {
         let Some(symbol) = self.pane(id).map(|p| p.settings.symbol.clone()) else { return };
         let (expiry, problem, centred) = (None, None, String::new());
+        let strategy = StrategyForm::load(&self.store, &symbol);
         self.open(OptionsDialog {
             pane: id,
+            strategy,
             symbol,
             tab: Tab::Chain,
             expiry,
@@ -698,6 +802,21 @@ impl App {
             centred,
         });
         self.with(|own: &mut OptionsDialog, app| own.load(app, false));
+    }
+
+    pub fn held_chain(&self, symbol: &str, expiry: &str) -> Option<Arc<Chain>> {
+        self.options.chains.get(symbol, expiry)
+    }
+
+    /// Works on the strategy in the open window, and then loads the quotes it needs.
+    pub fn with_strategy<T>(&mut self, job: impl FnOnce(&mut StrategyForm, &mut App, &str) -> T) -> Option<T> {
+        self.with(|own: &mut OptionsDialog, app| {
+            let done = job(&mut own.strategy, app, &own.symbol);
+            for day in own.strategy.expiries() {
+                app.load_chain(own.symbol.clone(), Some(day), false);
+            }
+            done
+        })
     }
 
     fn load_chain(&mut self, symbol: String, expiry: Option<String>, is_background: bool) {
@@ -721,7 +840,13 @@ impl App {
                 app.options.chains.put(&symbol, &what, chain.clone());
             }
             app.with(|own: &mut OptionsDialog, app| {
-                if own.symbol == symbol && own.expiry.as_deref().unwrap_or("") == what {
+                if own.symbol == symbol && own.tab == Tab::Strategy {
+                    let is_first = what.is_empty() && problem.is_none();
+                    own.problem = problem;
+                    if is_first {
+                        own.load_quotes(app, false);
+                    }
+                } else if own.symbol == symbol && own.expiry.as_deref().unwrap_or("") == what {
                     own.loaded(app, problem);
                 }
             });

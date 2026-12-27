@@ -4,6 +4,7 @@ import * as A from '../ts/shared/alerts.ts';
 import * as P from '../ts/shared/paper.ts';
 import * as F from '../ts/shared/portfolio.ts';
 import { applyTradeChange, parseTradeChange } from '../ts/shared/trades.ts';
+import * as S from '../ts/shared/strategy.ts';
 import * as J from '../ts/src/journal.ts';
 import { applySettingsChange, parseSettingsChange } from '../ts/shared/settings.ts';
 import { describePortfolioAlert, dollars, parsePortfolioAlert, signedDollars } from '../ts/shared/portfolioAlert.ts';
@@ -84,6 +85,15 @@ for (const period of [null, '2026', '2026-10', '2025']) {
   add('journal', written, period, [exits.map((e) => [e.trade.id, e.net, e.pct, e.tags, e.buys.map((b) => b.id)]), figures(J.resultsOf(exits)), ['symbol', 'tag', 'weekday', 'held'].map((by) => J.groupsOf(exits, by).map((g) => [g.name, figures(g.results)]).sort()), J.lessonOf(exits), J.openBuys(written, written).map((t) => t.id)]);
 }
 for (const [text, known] of [[' Gap up,  gap  UP , , news', []], ['news,GAP,news ', ['Gap']], ['ş,Ş,' + 'uzun '.repeat(9), []], [Array.from({ length: 14 }, (_, i) => `t${i}`).join(), []], ['', ['a']]]) add('tags', text, known, J.readTags(text, known));
+const legLeft = (leg, at) => Math.max(0, (leg.ends - at)), strikesOf = Array.from({ length: 41 }, (_, i) => 60 + i * 2.5);
+for (const p of S.PRESETS) for (const [spot, swing] of [[101, 9], [118.3, 0.2], [70, 40]]) {
+  const own = S.presetLegs(p.id, strikesOf.map((strike) => ({ strike })), '2026-10-16', spot, swing);
+  const legs = own.map((l, i) => ({ ...l, qty: l.qty * (1 + (i % 2)), price: l.kind === 'stock' ? spot : Math.round((1 + r() * 9) * 100) / 100, iv: 0.2 + r() * 0.5, ends: l.kind === 'stock' ? Infinity : now + (30 + (i % 3 === 2 ? 25 : 0)) * day }));
+  const s = S.summarize(legs, spot, now, legLeft);
+  add('strategy', p.id, spot, swing, legs.map((l) => ({ ...l, ends: l.kind === 'stock' ? null : l.ends })), now, plain([own, [s.cost, s.most, s.least, s.breakevens, s.chance, s.delta, s.gamma, s.theta, s.vega], [0.8, 1, 1.3].map((k) => S.profitAt(legs, spot * k, now + 10 * day, legLeft))]));
+}
+const aLeg = { kind: 'call', qty: -2, expiry: '2026-01-31', strike: 100, price: null };
+add('legs', [aLeg, { ...aLeg, qty: 0 }, { ...aLeg, qty: 1.5 }, { ...aLeg, expiry: 'x' }, { ...aLeg, price: -1 }, { ...aLeg, kind: 'x' }, null, { kind: 'stock', qty: 100, expiry: '', strike: 0, price: 5 }], S.parseLegs([aLeg, { ...aLeg, qty: 0 }, { ...aLeg, qty: 1.5 }, { ...aLeg, expiry: 'x' }, { ...aLeg, price: -1 }, { ...aLeg, kind: 'x' }, null, { kind: 'stock', qty: 100, expiry: '', strike: 0, price: 5 }]));
 let copy = { store: 's', version: 3, trades: trades.slice(0, 6), removed: ['x'] };
 const start = plain(copy), changes = [];
 for (const c of [{ set: [{ ...trades[1], qty: 5 }, { ...trades[8], portfolio: 4 }], remove: ['t2'] }, { set: [trades[2]], remove: [], portfolios: { set: [{ id: 'p1', name: 'Long' }, { id: 'p2', name: 'Short' }], remove: [] } }, { set: [{ ...trades[4], portfolio: undefined }], remove: [], replace: { id: 'r1', trades: [trades[2], { ...trades[4], portfolio: undefined }] } }, { set: [], remove: [], replace: { id: 'r1', trades: [] } }, { set: [trades[0]], remove: ['t4'], replace: { id: 'r2', trades: trades.slice(3, 9), portfolios: [{ id: 'z', name: 'Z' }] }, portfolios: { set: [], remove: ['z'] } }, { set: [], remove: ['t5', 't5', 'nope'] }, { set: [{ ...trades[6], note: 'Gap up', tags: ['Gap', 'News'] }], remove: [] }, { set: [{ ...trades[6], qty: 9 }], remove: [] }, { set: [{ ...trades[6], note: '', tags: [] }, { ...trades[7], note: 5, tags: ['x'.repeat(31)] }], remove: [] }].map(plain)) { copy = applyTradeChange(copy, parseTradeChange(c)); changes.push([c, plain(copy)]); }

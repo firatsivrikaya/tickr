@@ -108,17 +108,12 @@ pub fn usable(view: View, is_usable: bool) -> View {
 }
 
 /// Words one of which is chosen, underlined.
-pub fn tabs(
-    p: &Palette,
-    names: &[&'static str],
-    chosen: usize,
-    on: impl Fn(&mut App, usize) + Clone + 'static,
-) -> View {
-    let tab = |(k, name): (usize, &&'static str)| {
+pub fn tabs(p: &Palette, names: &[&str], chosen: usize, on: impl Fn(&mut App, usize) + Clone + 'static) -> View {
+    let tab = |(k, name): (usize, &&str)| {
         let on = on.clone();
         let is_on = k == chosen;
         let own = column().pad_xy(8.0, 6.0).color(if is_on { p.text } else { p.muted }).hover_color(p.text);
-        let own = own.child(text(*name).bold()).press(act(move |app| on(app, k)));
+        let own = own.child(text(name.to_string()).bold()).press(act(move |app| on(app, k)));
         own.when(is_on, |n| n.child(row().height(2.0).back(p.text).place(under())))
     };
     row().children(names.iter().enumerate().map(tab))
@@ -188,6 +183,11 @@ pub fn check(p: &Palette, label: impl Into<String>, is_on: bool, on: impl Fn(&mu
 pub fn labelled(p: &Palette, label: &str, width: f64, view: View) -> View {
     let name = text(label.to_string()).size(12.0).color(p.muted).width(width);
     row().child(name).child(view.grow().shrink())
+}
+
+/// A choice with its name in front of it.
+pub fn named(p: &Palette, name: &'static str, view: View) -> View {
+    row().gap(6.0).child(text(name).size(12.0).color(p.muted)).child(view.height(28.0).size(12.0))
 }
 
 pub fn separator(p: &Palette) -> View {

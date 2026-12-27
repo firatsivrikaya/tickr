@@ -52,6 +52,7 @@ pub mod shell;
 pub mod statement;
 pub mod stock_calendar;
 pub mod store;
+pub mod strategy_form;
 mod strategy_stats;
 pub mod studies;
 pub mod study_form;

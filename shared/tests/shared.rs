@@ -8,7 +8,7 @@ use tickr_shared::portfolio::*;
 use tickr_shared::portfolio_alert::{PortfolioAlert, dollars, signed_dollars};
 use tickr_shared::settings::{SettingsChange, SettingsCopy};
 use tickr_shared::trades::{self, Trade, TradeChange, TradeCopy};
-use tickr_shared::{hash_script, journal, paper};
+use tickr_shared::{hash_script, journal, paper, strategy};
 
 fn n(v: &Json) -> f64 {
     v.number().unwrap_or(f64::NAN)
@@ -226,6 +226,27 @@ fn told_journal(trades: &Json, period: Option<&str>, zone: &Zone) -> Json {
     ])
 }
 
+fn told_strategy(q: &[Json]) -> Json {
+    use strategy::*;
+    let strikes: Vec<f64> = (0..41).map(|i| 60.0 + f64::from(i) * 2.5).collect();
+    let (spot, now) = (n(&q[2]), time(&q[5]));
+    let own = PRESETS.iter().find(|p| Some(p.id) == q[1].text()).unwrap();
+    let made = preset_legs(own, &strikes, "2026-10-16", spot, n(&q[3]));
+    let priced = |v: &Json| {
+        let leg = Leg::read(v).unwrap();
+        let ends = v.get("ends").number().map_or(Time::MAX, |t| t as Time);
+        let (price, iv) = (leg.price.unwrap(), n(v.get("iv")));
+        Priced { kind: leg.kind, qty: leg.qty, strike: leg.strike, price, iv, ends }
+    };
+    let legs: Vec<Priced> = q[4].list().iter().map(priced).collect();
+    let left = |ends: Time, at: Time| (ends - at).max(0);
+    let s = summary(&legs, spot, now, &left).unwrap();
+    let figures = [s.chance, s.delta, s.gamma, s.theta, s.vega].map(Json::from);
+    let first = [s.cost.into(), s.most.into(), s.least.into(), s.breakevens.into()];
+    let later = [0.8, 1.0, 1.3].map(|k| profit(&legs, spot * k, now + 10 * DAY, &left).into());
+    list([list(made.iter().map(Leg::json)), list(first.into_iter().chain(figures)), list(later)])
+}
+
 fn answer(q: &[Json], m: &Market, zone: &Zone) -> Json {
     let text = |k: usize| q[k].text().unwrap();
     match text(0) {
@@ -245,6 +266,8 @@ fn answer(q: &[Json], m: &Market, zone: &Zone) -> Json {
         "order" => Request::read(&q[1]).unwrap_err().into(),
         "history" => told_history(q, m, zone),
         "journal" => told_journal(&q[1], q[2].text(), zone),
+        "strategy" => told_strategy(q),
+        "legs" => list(strategy::read_legs(&q[1]).iter().map(|l| l.json())),
         "tags" => {
             let known: Vec<String> = q[2].list().iter().filter_map(|t| Some(t.text()?.to_string())).collect();
             journal::read_tags(text(1), &known).into()
