@@ -91,7 +91,7 @@ export interface Fund {
 }
 
 export const FIGURES = [
-  'revenue', 'grossProfit', 'operatingIncome', 'netIncome', 'eps', 'dividendPerShare', 'operatingCashFlow', 'capex', 'research', 'cash', 'debt', 'equity', 'shares',
+  'revenue', 'grossProfit', 'operatingIncome', 'netIncome', 'eps', 'dividendPerShare', 'operatingCashFlow', 'capex', 'research', 'cash', 'equity', 'shares',
 ] as const;
 export type FigureId = (typeof FIGURES)[number];
 

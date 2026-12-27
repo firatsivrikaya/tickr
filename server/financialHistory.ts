@@ -22,7 +22,6 @@ const SOURCES: Record<FigureId, Source> = {
   capex: { names: ['PaymentsToAcquirePropertyPlantAndEquipment', 'PaymentsToAcquireProductiveAssets'] },
   research: { names: ['ResearchAndDevelopmentExpense'] },
   cash: { names: ['CashAndCashEquivalentsAtCarryingValue', 'CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents'], held: true },
-  debt: { names: ['LongTermDebt', 'LongTermDebtNoncurrent'], held: true },
   equity: { names: EQUITY, held: true },
   shares: { names: ['WeightedAverageNumberOfDilutedSharesOutstanding', 'WeightedAverageNumberOfSharesOutstandingBasic'], unit: 'shares' },
 };
@@ -57,7 +56,9 @@ function lastQuarters(facts: Fact[], known: FigurePoint[]): FigurePoint[] {
   return facts.filter(isYear).flatMap((year) => {
     const others = known.filter(([end]) => end > year.start! && end < year.end);
     const isMissing = !known.some(([end]) => Math.abs(span(end, year.end)) < 45);
-    return isMissing && others.length === 3 ? [point(year, 4 * year.val - others.reduce((sum, [, v]) => sum + v, 0))] : [];
+    const last = 4 * year.val - others.reduce((sum, [, v]) => sum + v, 0);
+    // Far from the year's, it is a split that the year was restated for and its quarters weren't.
+    return isMissing && others.length === 3 && Math.abs(last / year.val - 1) < 0.25 ? [point(year, last)] : [];
   });
 }
 

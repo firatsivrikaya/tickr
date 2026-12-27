@@ -24,6 +24,8 @@ describe('financial history', () => {
       fact('2023-01-01', '2023-12-31', 98.5, '10-K'),
     ];
     expect(quarterPoints(facts, true).at(-1)).toEqual(['2023-12-31', 96, '2023-12-31']);
+    const restated = [...facts.slice(0, 3), fact('2023-01-01', '2023-12-31', 197, '10-K')];
+    expect(quarterPoints(restated, true)).toHaveLength(3);
   });
 
   it('goes on under whatever name a figure was filed, the newest name first', () => {
