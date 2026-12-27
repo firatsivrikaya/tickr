@@ -4,8 +4,6 @@ import './motion.css';
 import { studyText, type AlertLine, type AlertStudy } from './alerts';
 import { AlertCenter } from './alertCenter';
 import type { AlertChoices, AlertSource } from './ui/alertDialog';
-import { download } from './export';
-import type { Backup } from './backup';
 import { KEYS } from './keys';
 import { takePendingRestore } from './pendingRestore';
 import { SettingsSync } from './settingsSync';
@@ -804,100 +802,20 @@ const exportItems = (): MenuItem[] => [
   { label: 'Copy chart image', action: () => snapshot('clipboard') },
   { label: 'Export chart data (CSV)', action: () => active().exportCsv() },
   'separator',
-  { label: 'Back up everything…', action: () => void backUp() },
-  { label: 'Restore from backup…', action: () => pickBackup() },
+  { label: 'Back up everything…', action: () => void backups.use((b) => b.save()) },
+  { label: 'Restore from backup…', action: () => void backups.use((b) => b.pick()) },
 ];
 
-const backups = () => import('./backup');
-
-async function backUp() {
-  const loaded = await backups().catch(loadFailed);
-  if (!loaded) {
-    return;
-  }
-  const { backupFileName, createBackup } = loaded;
-  try {
-    const backup = createBackup(localStorage, alerts.serverAlerts, Date.now(), paperClient.account, alerts.watchlistAlerts, alerts.portfolioAlert, alerts.newsAlert);
-    download(backupFileName(), new Blob([JSON.stringify(backup)], { type: 'application/json' }));
-  } catch {
-    toast('Couldn’t back up', 'The browser’s storage isn’t available.');
-  }
-}
-
-function pickBackup() {
-  const input = Object.assign(document.createElement('input'), { type: 'file', accept: '.json,application/json' });
-  input.addEventListener('change', () => {
-    const file = input.files?.[0];
-    if (!file) {
-      return;
-    }
-    void file
-      .text()
-      .then(async (text) => restore((await backups()).parseBackup(text), true))
-      .catch((e: unknown) => toast('Couldn’t restore', e instanceof Error ? e.message : String(e)));
-  });
-  input.click();
-}
-
-async function restore(backup: Backup, undoable: boolean) {
-  const { applyBackup, createBackup } = await backups();
-  try {
-    applyBackup(localStorage, backup, undoable ? createBackup(localStorage, alerts.serverAlerts, Date.now(), paperClient.account, alerts.watchlistAlerts, alerts.portfolioAlert, alerts.newsAlert) : null);
-  } catch {
-    toast('Couldn’t restore', 'The browser’s storage isn’t available or is full.');
-    return;
-  }
-  location.reload();
-}
+const backups = lazy(async () => (await import('./backupActions')).backupActions({ alerts, paperClient, tradeBook }), loadFailed);
 
 function finishRestore() {
   let pending = null;
   try {
     pending = takePendingRestore(localStorage);
-  } catch {
-    return;
-  }
-  if (!pending) {
-    return;
-  }
-  if (pending.trades) {
-    void tradeBook.restore(pending.trades, pending.portfolios);
-  }
-  const alertsMissed = pending.alerts !== undefined && !alerts.restore(pending.alerts);
-  if (pending.listAlerts) {
-    alerts.restoreLists(pending.listAlerts).catch((e: unknown) => toast('Couldn’t restore watchlist alerts', e instanceof Error ? e.message : ''));
-  }
-  if (pending.portfolioAlert !== undefined) {
-    alerts.restorePortfolioAlert(pending.portfolioAlert).catch((e: unknown) => toast('Couldn’t restore the portfolio alert', e instanceof Error ? e.message : ''));
-  }
-  if (pending.newsAlert !== undefined) {
-    alerts.restoreNewsAlert(pending.newsAlert).catch((e: unknown) => toast('Couldn’t restore the earnings and news alert', e instanceof Error ? e.message : ''));
-  }
-  const paperMissed = pending.paper !== undefined && !paperClient.available;
-  if (alertsMissed || paperMissed) {
-    const missed = [alertsMissed && 'alerts', paperMissed && 'paper trading'].filter(Boolean).join(' and ');
-    toast(`Couldn’t restore your ${missed}`, 'tickr’s server couldn’t be reached. Restore the backup again once it’s back.');
-  }
-  if (pending.paper && paperClient.available) {
-    void paperClient.restore(pending.paper).catch((e: unknown) => toast('Couldn’t restore paper trading', e instanceof Error ? e.message : String(e)));
-  }
-  const when = pending.created ? new Date(pending.created).toLocaleString() : 'the backup';
-  const title = `Restored from ${when}`;
-  if (!pending.undoable) {
-    return toast(title, '');
-  }
-  undoToast(title, () => void undoRestore().catch(loadFailed));
-}
-
-async function undoRestore() {
-  const { undoBackup } = await backups();
-  try {
-    const previous = undoBackup(localStorage);
-    if (previous) {
-      await restore(previous, false);
-    }
-  } catch {
-    toast('Couldn’t undo', 'The browser’s storage isn’t available.');
+  } catch {}
+  if (pending) {
+    const found = pending;
+    void backups.use((b) => b.finish(found));
   }
 }
 
@@ -2476,8 +2394,8 @@ function paletteCommands(query: string): Command[] {
   add('Chart', 'Export chart data (CSV)', () => pane.exportCsv());
   add('App', settings.theme === 'dark' ? 'Light theme' : 'Dark theme', () => $('#theme-btn').click(), undefined, 'theme');
   add('App', settings.sidebar ? 'Hide sidebar' : 'Show sidebar', () => $('#sidebar-btn').click());
-  add('App', 'Back up everything…', () => void backUp());
-  add('App', 'Restore from backup…', () => pickBackup());
+  add('App', 'Back up everything…', () => void backups.use((b) => b.save()));
+  add('App', 'Restore from backup…', () => void backups.use((b) => b.pick()));
   add('App', 'Keyboard shortcuts', () => shortcutsEl.showModal(), '?');
   add('App', 'Alpaca keys…', openKeys, undefined, 'api key connect us stocks replace reset remove disconnect');
   add('App', 'Server health', openHealth, undefined, 'status alerts alpaca disk');
