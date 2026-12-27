@@ -145,11 +145,12 @@ Stock charts mark **E** for each earnings release (from the SEC filing, with tha
 
 ## Options
 
-**Options…** in a US stock's chart menu (or the command palette) opens three views, from Alpaca's free indicative feed: quotes derived from the exchanges' real ones, and trades 15 minutes late.
+**Options…** in a US stock's chart menu (or the command palette) opens four views, from Alpaca's free indicative feed: quotes derived from the exchanges' real ones, and trades 15 minutes late.
 
 - **Chain:** one expiration at a time, calls left and puts right of the strikes, with bid, ask, last trade, volume, open interest, implied volatility and the greeks. The line marks the stock's price, and contracts in the money are shaded. Above the table is the expiration's max pain, the price at which its open contracts would pay their holders the least, with how far that is from the price, and the put/call ratio of open interest. The max pain strike is outlined. It refreshes every minute while open.
 - **Expected move:** how far options price the stock to go by each expiration, as price × implied volatility × √(days ÷ 365), for one, two or three standard deviations. **Draw on the chart** adds it as a cone from the latest price, with both ends on the price axis.
 - **By strike:** volume or open interest at each strike, added up over the expirations within the time you pick. **Draw on the chart** puts it beside the price axis, calls in blue and puts in red.
+- **Strategy:** put calls, puts and shares together and see what they do. Start from one of 14 ready-made strategies, from a long call to an iron condor, which take strikes by the move the options expect, or click prices in the chain: the ask buys, the bid sells. For each leg you can change the side, count, strike, expiration and the price you paid. tickr shows what it costs or pays, the most you can win and lose, the breakevens, the chance of profit, and the delta, gamma, theta and vega of the whole. The chart draws the profit at every price of the stock when the first option expires, and in blue on any day before that, which you pick with the slider. Values in between are worked out with Black-Scholes from each option's own volatility, before fees, and without interest or early exercise. Each stock keeps its strategy, on all your devices.
 
 What is drawn is kept with each chart and follows it to another stock. The cone stays off charts built from price movement, such as Renko, whose bars have no even time axis, and both are hidden during bar replay.
 

@@ -41,25 +41,24 @@ first. Each goes into the web version and the Rust one.
 
 **Options**
 
-13. A strategy builder: any legs from the chain, profit and loss at expiry and before, breakevens, greeks.
-14. Max pain across all expirations, and on the chart.
-15. A finder: strategies ranked for a price range by a date.
+13. Max pain across all expirations, and on the chart.
+14. A finder: strategies ranked for a price range by a date.
 
 **Portfolio and practice**
 
-16. Portfolio analysis: beta, Sharpe and Sortino ratios, sectors, dividends received and expected.
-17. Paper trading: reverse, close part of a position, add a take profit and stop to one, order presets, commission.
+15. Portfolio analysis: beta, Sharpe and Sortino ratios, sectors, dividends received and expected.
+16. Paper trading: reverse, close part of a position, add a take profit and stop to one, order presets, commission.
 
 **Companies**
 
-18. Fundamental graphs: any figures of several companies over the years on one chart.
-19. Insider trades, from SEC's Form 4 filings.
-20. A news page for the whole watchlist.
+17. Fundamental graphs: any figures of several companies over the years on one chart.
+18. Insider trades, from SEC's Form 4 filings.
+19. A news page for the whole watchlist.
 
 **Scripts and replay**
 
-21. `log.*` output, a profiler and earlier versions of a script in the editor.
-22. Replay every chart of a layout together, and start at a random bar.
+20. `log.*` output, a profiler and earlier versions of a script in the editor.
+21. Replay every chart of a layout together, and start at a random bar.
 
 Left out on purpose: social features, contests, broker connections, widgets, a marketplace, coins outside Binance,
 on-chain statistics (paid vendors), IPO and economic calendars (no free source), bonds.

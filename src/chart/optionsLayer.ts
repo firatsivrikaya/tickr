@@ -50,7 +50,7 @@ export const daysTo = (expiry: string, now: number) => newYorkDay(expiryTime(exp
 
 // Alpaca's volatilities count whole days to expiry (its vegas show it), so the same days have to undo them. On the last
 // day there are only the hours left.
-const timeLeft = (expiry: string, now: number) => daysTo(expiry, now) * DAY || expiryTime(expiry) - now;
+export const timeLeft = (expiry: string, now: number) => daysTo(expiry, now) * DAY || expiryTime(expiry) - now;
 
 export const moveShare = (iv: number, ms: number, deviations: number) => iv * Math.sqrt(Math.max(0, ms) / YEAR) * deviations;
 

@@ -1,6 +1,6 @@
 import { HORIZONS, type OptionChain, type OptionOutlook, type OptionRow, type OptionSide, type StrikeTotals } from '../shared/options.ts';
 import { newYorkDay, newYorkTime } from '../src/data/sessions.ts';
-import { impliedGreeks } from './blackScholes.ts';
+import { impliedGreeks } from '../shared/blackScholes.ts';
 import { PromiseCache } from './cache.ts';
 import type { StockConfig } from './config.ts';
 import { HttpError } from './http.ts';

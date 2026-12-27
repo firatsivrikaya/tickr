@@ -26,11 +26,18 @@ const PHONE_COLUMNS = (['bid', 'ask', 'last', 'iv', 'delta', 'volume', 'openInte
 const WORKED_OUT = new Set<keyof OptionSide>(['iv', 'delta', 'gamma', 'theta', 'vega']);
 const DASH = '<span class="op-none">—</span>';
 
-function cell(side: OptionSide | undefined, [key, , , format]: (typeof COLUMNS)[number], money: boolean) {
+// A click on a price adds it to the strategy: the ask is what you buy at, the bid what you sell at.
+const PICKS: Partial<Record<keyof OptionSide, [way: string, title: string]>> = {
+  bid: ['sell', 'Click to sell it in your strategy'],
+  ask: ['buy', 'Click to buy it in your strategy'],
+};
+
+function cell(side: OptionSide | undefined, [key, , , format]: (typeof COLUMNS)[number], money: boolean, of: string) {
   const value = side?.[key];
   const own = side?.computed && WORKED_OUT.has(key);
-  const title = own ? 'Worked out by tickr from the quote' : key === 'last' && side?.lastAt ? `Traded ${new Date(side.lastAt).toLocaleString()}` : '';
-  return `<td class="${money ? 'op-itm' : ''}${own ? ' op-own' : ''}"${title ? ` title="${title}"` : ''}>${value === undefined ? DASH : format(value)}</td>`;
+  const pick = value === undefined ? undefined : PICKS[key];
+  const title = pick ? pick[1] : own ? 'Worked out by tickr from the quote' : key === 'last' && side?.lastAt ? `Traded ${new Date(side.lastAt).toLocaleString()}` : '';
+  return `<td class="${money ? 'op-itm' : ''}${own ? ' op-own' : ''}${pick ? ' op-pick' : ''}"${pick ? ` data-pick="${of}|${pick[0]}"` : ''}${title ? ` title="${title}"` : ''}>${value === undefined ? DASH : format(value)}</td>`;
 }
 
 const heads = (columns: typeof COLUMNS) => columns.map(([, label, title]) => `<th title="${title}">${label}</th>`).join('');
@@ -95,8 +102,8 @@ export function chainTable(rows: OptionRow[], price: number | undefined, only: '
     const putIn = price !== undefined && row.strike > price;
     const strike = `<th scope="row" class="op-strike${row.strike === pain ? ' op-pain" title="Max pain' : ''}">${row.strike}</th>`;
     body += only
-      ? `<tr>${strike}${PHONE_COLUMNS.map((c) => cell(row[only], c, only === 'call' ? callIn : putIn)).join('')}</tr>`
-      : `<tr>${COLUMNS.map((c) => cell(row.call, c, callIn)).join('')}${strike}${right.map((c) => cell(row.put, c, putIn)).join('')}</tr>`;
+      ? `<tr>${strike}${PHONE_COLUMNS.map((c) => cell(row[only], c, only === 'call' ? callIn : putIn, `${only}|${row.strike}`)).join('')}</tr>`
+      : `<tr>${COLUMNS.map((c) => cell(row.call, c, callIn, `call|${row.strike}`)).join('')}${strike}${right.map((c) => cell(row.put, c, putIn, `put|${row.strike}`)).join('')}</tr>`;
   }
   return `<table class="op-table"><thead>${head}</thead><tbody>${body}</tbody></table>`;
 }

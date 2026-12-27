@@ -27,6 +27,7 @@ export const KEYS = {
   layouts: synced('tickr:layouts:v1'),
   templates: synced('tickr:indicator-templates:v1'),
   scripts: synced('tickr:scripts:v1'),
+  strategies: synced('tickr:strategies:v1'),
   screener: synced('tickr:screener:v1'),
   holdingsOrder: synced('tickr:portfolio:order'),
   legacyHoldings: synced('tickr:portfolio:v1'),

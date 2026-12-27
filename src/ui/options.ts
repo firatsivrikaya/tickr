@@ -5,7 +5,9 @@ import { parseSymbol } from '../data/symbols';
 import type { Pane } from '../pane';
 import { escapeHtml } from './html';
 import './options.css';
+import { toast } from './notify';
 import { OverlaySync } from './optionsOverlay';
+import { StrategyBuilder } from './strategyBuilder';
 import { chainTable, interestSummary, maxPain, moveTable, rowsNear, shortDay, strikesTable } from './optionsTables';
 
 const REFRESH_MS = 60_000;
@@ -14,6 +16,7 @@ const TABS = [
   ['chain', 'Chain'],
   ['move', 'Expected move'],
   ['strikes', 'By strike'],
+  ['strategy', 'Strategy'],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
@@ -33,6 +36,7 @@ export class Options {
   private request = 0;
   private timer: ReturnType<typeof setInterval> | undefined;
   private centred = '';
+  private readonly strategy: StrategyBuilder;
 
   constructor(
     grid: { readonly panes: readonly Pane[] },
@@ -47,6 +51,11 @@ export class Options {
       `<div class="search-tabs" role="tablist">${TABS.map(([id, label]) => `<button role="tab" data-tab="${id}">${label}</button>`).join('')}</div>` +
       '<div class="op-controls"></div><div class="op-body" tabindex="0"></div>' +
       '<footer class="is-footer"><span class="op-note"></span><button class="btn" data-act="close">Close</button></footer>';
+    this.strategy = new StrategyBuilder(this.data, {
+      price: () => this.price,
+      changed: () => this.countLegs(),
+      failed: (message) => this.dialog.open && this.fail(message),
+    });
     document.body.append(dialog);
     dialog.addEventListener('click', (e) => this.onClick(e));
     dialog.addEventListener('change', (e) => this.onChange(e.target as HTMLInputElement | HTMLSelectElement));
@@ -65,6 +74,8 @@ export class Options {
     }
     this.pane = pane;
     this.el('h3').textContent = `${parseSymbol(pane.symbol).ticker} options`;
+    this.strategy.open(pane.symbol);
+    this.countLegs();
     this.dialog.showModal();
     this.show();
     this.timer = setInterval(() => !document.hidden && void this.load(true), REFRESH_MS);
@@ -88,7 +99,14 @@ export class Options {
       this.dialog.close();
       return;
     }
-    const { tab, expiry, side } = target.closest<HTMLElement>('[data-tab], [data-expiry], [data-side]')?.dataset ?? {};
+    if (target.closest('.st-builder')) {
+      return;
+    }
+    const { tab, expiry, side, pick } = target.closest<HTMLElement>('[data-tab], [data-expiry], [data-side], [data-pick]')?.dataset ?? {};
+    if (pick) {
+      this.pick(pick);
+      return;
+    }
     if (tab) {
       this.tab = tab as Tab;
     } else if (expiry) {
@@ -103,7 +121,25 @@ export class Options {
     this.show();
   }
 
+  private countLegs() {
+    const { length } = this.strategy.legs;
+    this.el('[data-tab=strategy]').textContent = length ? `Strategy (${length})` : 'Strategy';
+  }
+
+  private pick(what: string) {
+    const [kind, strike, way] = what.split('|') as ['call' | 'put', string, 'buy' | 'sell'];
+    const expiry = this.heldChain?.expiry;
+    if (!expiry) {
+      return;
+    }
+    const added = this.strategy.add({ kind, qty: way === 'buy' ? 1 : -1, expiry, strike: Number(strike), price: null });
+    toast(added ? `${way === 'buy' ? 'Buying' : 'Selling'} the ${strike} ${kind}` : 'The strategy is full', added ? 'It’s in the Strategy tab.' : 'Remove a leg first.');
+  }
+
   private onChange(input: HTMLInputElement | HTMLSelectElement) {
+    if (input.closest('.st-builder')) {
+      return;
+    }
     if (input.name === 'each') {
       this.each = Number(input.value);
       this.centred = '';
@@ -144,7 +180,9 @@ export class Options {
     const { symbol } = this.pane!;
     const { price } = this;
     try {
-      if (this.tab === 'chain') {
+      if (this.tab === 'strategy') {
+        await this.strategy.load(background);
+      } else if (this.tab === 'chain') {
         const chain = await this.data.chain(symbol, this.expiry, background);
         if (id === this.request) {
           this.expiry = chain?.expiry ?? this.expiry;
@@ -163,7 +201,7 @@ export class Options {
   }
 
   private fail(message: string) {
-    if (this.tab === 'chain' ? this.heldChain : this.heldOutlook) {
+    if (this.tab === 'strategy' || (this.tab === 'chain' ? this.heldChain : this.heldOutlook)) {
       this.el('.op-note').textContent = `Couldn’t refresh: ${message}`;
     } else {
       this.el('.op-body').innerHTML = `<p class="op-empty">${escapeHtml(message)}</p>`;
@@ -171,7 +209,9 @@ export class Options {
   }
 
   private render() {
-    if (this.tab === 'chain') {
+    if (this.tab === 'strategy') {
+      this.renderStrategy();
+    } else if (this.tab === 'chain') {
       this.renderChain(this.heldChain);
     } else {
       this.renderOutlook(this.heldOutlook);
@@ -224,6 +264,20 @@ export class Options {
     if (this.centre(chain.expiry)) {
       this.dialog.querySelector('.op-expiries .active')?.scrollIntoView({ block: 'nearest', inline: 'center' });
     }
+  }
+
+  private renderStrategy() {
+    const chain = this.data.heldChain(this.pane!.symbol, null);
+    this.note(chain?.session, chain?.openInterestDay);
+    this.setControls('');
+    if (chain && !chain.expiry) {
+      this.el('.op-body').innerHTML = '<p class="op-empty">No options are listed on this stock.</p>';
+      return;
+    }
+    if (!this.strategy.el.isConnected) {
+      this.el('.op-body').replaceChildren(this.strategy.el);
+    }
+    this.strategy.render();
   }
 
   private centre(what: string) {

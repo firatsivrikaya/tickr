@@ -5,7 +5,14 @@
 }
 
 .options-dialog > .search-tabs {
+  flex: none;
+  overflow-x: auto;
   padding-inline: 16px;
+  scrollbar-width: none;
+}
+
+.options-dialog > .search-tabs button {
+  flex: none;
 }
 
 .options-dialog[open] {
@@ -131,6 +138,143 @@
 
 .op-itm {
   background: var(--active);
+}
+
+.op-pick {
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .op-table tbody tr:hover > .op-pick:hover {
+    background: var(--active);
+    text-decoration: underline;
+  }
+}
+
+.st-builder {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px 16px;
+}
+
+.st-legs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.st-leg {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.st-leg input {
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--field-border);
+  border-radius: var(--r-m);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.st-leg [name='qty'] {
+  width: 68px;
+}
+
+.st-price {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
+
+.st-price input {
+  width: 84px;
+}
+
+.st-side {
+  width: 52px;
+  font-weight: 600;
+}
+
+.st-side.buy {
+  color: var(--up-text);
+}
+
+.st-side.sell {
+  color: var(--down-text);
+}
+
+.st-remove {
+  color: var(--muted);
+}
+
+.st-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(116px, 1fr));
+  gap: 12px 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+
+.st-figures div {
+  display: flex;
+  flex-direction: column;
+}
+
+.st-figures small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.st-figures strong {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.st-builder .up {
+  color: var(--up-text);
+}
+
+.st-builder .down {
+  color: var(--down-text);
+}
+
+.st-readout {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.st-canvas {
+  display: block;
+  width: 100%;
+  height: 280px;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+
+.st-day {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.st-day span {
+  width: 92px;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.st-day input {
+  flex: 1;
+  accent-color: var(--accent);
 }
 
 .op-own {
