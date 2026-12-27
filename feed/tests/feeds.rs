@@ -241,3 +241,29 @@ fn live_bars_agree() {
         drop(following);
     }
 }
+
+/// Whatever gaps a market has and however short a source's pages are, nothing is missing and nothing is twice.
+#[test]
+fn reaching_back_to_a_moment_leaves_no_holes() {
+    let cases = [("gaps", "5m", false), ("gaps", "7m", false), ("young", "15m", false), ("stocks", "5m", true)];
+    for (name, length, regular_hours) in cases {
+        let (feed, interval) = (feed(name), Interval::exact(length).unwrap());
+        let symbol = if name == "stocks" { "NASDAQ:AAPL" } else { "X" };
+        let since = END - 60 * DAY;
+        let ask = Ask { end: Some(END - DAY), regular_hours, ..Ask::latest(50_000) };
+        let got = feed.bars(symbol, interval, &Ask { since: Some(since), ..ask.clone() }).unwrap();
+        let mut walked: Vec<Bar> = Vec::new();
+        while walked.first().is_none_or(|b| b.time > got[0].time) {
+            let end = walked.first().map_or(ask.end, |b| Some(b.time - 1));
+            let older = feed.bars(symbol, interval, &Ask { end, ..ask.page(end, 200) }).unwrap();
+            if older.is_empty() {
+                break;
+            }
+            walked.splice(0..0, older);
+        }
+        walked.retain(|b| b.time >= got[0].time);
+        assert!(name == "young" || got[0].time <= since + DAY * 3, "{name} {length} reaches {}", got[0].time);
+        assert_eq!(got.len(), walked.len(), "{name} {length}");
+        assert!(got.iter().zip(&walked).all(|(a, b)| a.time == b.time && a.close == b.close), "{name} {length}");
+    }
+}

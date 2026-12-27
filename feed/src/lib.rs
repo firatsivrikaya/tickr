@@ -97,6 +97,9 @@ pub struct Ask {
     /// The last moment a bar may begin. None for the newest.
     pub end: Option<Time>,
     pub limit: Option<usize>,
+    /// The moment to reach back to. A source that can loads all of it side by side, up to `limit`; one that can't goes by
+    /// `limit`.
+    pub since: Option<Time>,
     pub regular_hours: bool,
     /// Takes the dividends paid since out of past prices.
     pub dividends: bool,
@@ -118,9 +121,9 @@ impl Ask {
         self.limit.unwrap_or(PAGE)
     }
 
-    /// The same, for `limit` bars up to `end`.
+    /// The same, for `limit` bars up to `end` and however far they reach.
     pub fn page(&self, end: Option<Time>, limit: usize) -> Ask {
-        Ask { end, limit: Some(limit), ..self.clone() }
+        Ask { end, limit: Some(limit), since: None, ..self.clone() }
     }
 }
 

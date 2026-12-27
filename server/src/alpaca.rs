@@ -106,7 +106,7 @@ fn is_by_session(interval: Interval) -> bool {
 
 /// Whether so few of its bars fit a page that several are asked for side by side.
 fn is_windowed(interval: Interval) -> bool {
-    is_by_session(interval) && interval.ms() >= 15 * MINUTE
+    is_by_session(interval) && interval.ms() >= 5 * MINUTE
 }
 
 fn windows_for(interval: Interval, limit: usize) -> i64 {

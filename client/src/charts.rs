@@ -127,7 +127,7 @@ impl Charts {
     fn ask(&self, of: &ChartOf, limit: usize, background: bool, unwanted: &Unwanted) -> Bars {
         let Ask { end, batch, .. } = Ask::default();
         let (regular_hours, dividends, unwanted) = (of.regular_hours, of.dividends, unwanted.clone());
-        let ask = Ask { end, limit: Some(limit), regular_hours, dividends, background, batch, unwanted };
+        let ask = Ask { end, limit: Some(limit), since: None, regular_hours, dividends, background, batch, unwanted };
         self.markets.bars(&of.symbol, of.interval, &ask)
     }
 

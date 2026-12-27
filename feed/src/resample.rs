@@ -15,6 +15,10 @@ use tickr_market::phase::Ticker;
 use tickr_market::symbol::Listing;
 
 const MOST_ROWS: usize = 5000;
+/// How much of the first page's reach the others are counted on for, so that few of them take a second request.
+const SURE_REACH: f64 = 0.92;
+/// How many bars a day has with its extended hours, for each two of the regular session.
+const EXTENDED_SHARE: usize = 5;
 const ONE_DAY: Interval = Interval::new(1, Unit::Day);
 /// Session days are built from hours: every market's sessions open and close on the hour.
 const SESSION_BASE: Interval = Interval::new(1, Unit::Hour);
@@ -202,8 +206,11 @@ impl Resampling {
             if is_filtered { (in_session as u64 * DAY as u64).div_ceil(session as u64) as usize } else { in_session };
         let mut end = ask.end;
         loop {
-            let Rows { rows, is_all } =
-                self.session_rows(symbol, interval, base, needed, &Ask { end, ..ask.clone() })?;
+            let ask_now = Ask { end, ..ask.clone() };
+            let Rows { rows, is_all } = match ask.since.filter(|_| !is_filtered) {
+                Some(since) => self.rows_since(symbol, base, since, needed * EXTENDED_SHARE / 2, &ask_now)?,
+                None => self.session_rows(symbol, interval, base, needed, &ask_now)?,
+            };
             let (Some(first), Some(newest)) = (rows.first(), rows.last()) else {
                 return Ok(Vec::new());
             };
@@ -224,7 +231,7 @@ impl Resampling {
                 let rows = rows.iter().copied().filter(|r| bucket(r) == Some(forming.time)).collect();
                 self.remember(session_key(symbol, interval, is_extended), Parts { rows, base, sessions });
             }
-            return Ok(last(bars, limit));
+            return Ok(if ask.since.is_some() { bars } else { last(bars, limit) });
         }
     }
 
@@ -282,6 +289,51 @@ impl Resampling {
             rows = joined(older, &rows);
         }
         Ok(Rows { rows, is_all: false })
+    }
+
+    /// Every bar back to a moment. The first page shows how far one reaches, whatever hours the market keeps, and the
+    /// rest is split into stretches a little shorter than that, each loaded until it is whole.
+    fn rows_since(&self, symbol: &str, base: Interval, since: Time, most: usize, ask: &Ask) -> Result<Rows, FeedError> {
+        let page = self.0.profile.page;
+        let load = |end: Option<Time>, limit: usize| {
+            let ask = Ask { dividends: false, ..ask.page(end, limit) };
+            self.0.feed.bars(symbol, base, &ask)
+        };
+        let mut rows = load(ask.end, page)?;
+        let (Some(first), Some(last)) = (rows.first().map(|r| r.time), rows.last().map(|r| r.time)) else {
+            return Ok(Rows { rows, is_all: true });
+        };
+        if first <= since {
+            return Ok(Rows { rows, is_all: false });
+        }
+        let ms = base.ms();
+        let reach = (((ask.end.unwrap_or(last) - first) as f64 * SURE_REACH) as Time).max(ms);
+        let allowed = (most.div_ceil(rows.len()) as i64 - 1).max(1);
+        let lanes = ((first - since) as u64).div_ceil(reach as u64).min(allowed as u64) as i64;
+        let oldest = since.max(first - lanes * reach);
+        let stretch = |k: i64| -> Result<Rows, FeedError> {
+            let from = oldest.max(first - (k + 1) * reach);
+            let (mut rows, mut end) = (Vec::new(), first - k * reach - 1);
+            while end >= from {
+                let limit = if rows.is_empty() { page } else { page.min(((end - from) / ms) as usize + 2) };
+                let older = load(Some(end), limit)?;
+                let Some(first) = older.first() else {
+                    return Ok(Rows { rows, is_all: true });
+                };
+                end = first.time - 1;
+                rows = joined(older, &rows);
+            }
+            Ok(Rows { rows, is_all: false })
+        };
+        let mut is_all = false;
+        for part in together((0..lanes).map(|k| move || stretch(k)).collect()) {
+            let part = part?;
+            is_all |= part.is_all;
+            rows.extend(part.rows);
+        }
+        rows.sort_by_key(|r| r.time);
+        rows.dedup_by_key(|r| r.time);
+        Ok(Rows { rows, is_all })
     }
 
     /// The newest smaller bars, back to before the forming bar began.
@@ -529,13 +581,20 @@ impl Feed for Resampling {
         let base = interval.base(natives).ok_or_else(|| missing(interval, "bars"))?;
         let limit = ask.count();
         if base == interval {
+            if let Some(since) = ask.since {
+                return Ok(self.rows_since(symbol, interval, since, limit, ask)?.rows);
+            }
             if limit > page {
                 return Ok(last(self.base_rows(symbol, interval, limit, ask, limit)?.rows, limit));
             }
             return self.0.feed.bars(symbol, interval, &Ask { dividends: false, ..ask.clone() });
         }
         let factor = ((interval.ms() as f64 / base.ms() as f64).round() as usize).max(1);
-        let Rows { rows, is_all } = self.base_rows(symbol, base, (limit + 1) * factor, ask, MOST_ROWS)?;
+        let needed = (limit + 1) * factor;
+        let Rows { rows, is_all } = match ask.since {
+            Some(since) => self.rows_since(symbol, base, since, needed, ask)?,
+            None => self.base_rows(symbol, base, needed, ask, MOST_ROWS)?,
+        };
         let mut bars = resample(&rows, interval, zone);
         // The oldest bar may have lost its beginning to where the rows were cut.
         if !is_all && bars.first().is_some_and(|b| b.time < rows[0].time) {
@@ -545,7 +604,7 @@ impl Feed for Resampling {
             let rows = rows.iter().copied().filter(|r| r.time >= forming.time).collect();
             self.remember(format!("{symbol}|{interval}"), Parts { rows, base, sessions: Vec::new() });
         }
-        Ok(last(bars, limit))
+        Ok(if ask.since.is_some() { bars } else { last(bars, limit) })
     }
 
     fn follow(&self, symbol: &str, interval: Interval, start: Start, on: OnLive) -> Following {
