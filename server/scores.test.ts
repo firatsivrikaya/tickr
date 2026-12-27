@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Facts } from './fundamentals.ts';
+import type { Facts } from './facts.ts';
 import { scoresOf } from './scores.ts';
 
 const ENDS = ['2023-12-31', '2024-12-31', '2025-12-31'];

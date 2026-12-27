@@ -2730,6 +2730,12 @@ body.resizing-sidebar {
   font-size: 12px;
 }
 
+.if-compare {
+  align-self: flex-start;
+  margin-top: 4px;
+  border: 1px solid var(--border);
+}
+
 .if-years th {
   color: var(--muted);
   font-weight: 400;

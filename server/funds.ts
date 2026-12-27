@@ -1,7 +1,8 @@
 import type { Fund } from '../shared/fundamentals.ts';
 import { parseSymbol } from '../src/data/symbols.ts';
 import { PromiseCache } from './cache.ts';
-import { isQuarter, isYear, secAgent, type Fact } from './fundamentals.ts';
+import { type Fact, isQuarter, isYear } from './facts.ts';
+import { secAgent } from './fundamentals.ts';
 import { HttpError, sendError, sendJson, type Handler } from './http.ts';
 
 const DAY = 86_400_000;

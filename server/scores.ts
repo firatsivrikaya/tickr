@@ -1,5 +1,5 @@
 import type { Scores } from '../shared/fundamentals.ts';
-import { isYear, NET_INCOME, REVENUE, series, trailing, yearEnds, type Fact, type Facts } from './fundamentals.ts';
+import { type Fact, type Facts, NET_INCOME, REVENUE, isYear, series, trailing, yearEnds } from './facts.ts';
 
 const ASSETS = ['Assets'];
 const CURRENT_ASSETS = ['AssetsCurrent'];

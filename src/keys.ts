@@ -40,6 +40,7 @@ export const KEYS = {
   strategyFolded: local('tickr:strategy-folded'),
   watchlistSort: local('tickr:watchlist:sort'),
   performance: local('tickr:performance'),
+  companyCompare: local('tickr:compare-companies'),
   screenerCharts: local('tickr:screener:charts'),
   statement: local('tickr:portfolio:statement'),
   gainView: local('tickr:portfolio:gain-view'),

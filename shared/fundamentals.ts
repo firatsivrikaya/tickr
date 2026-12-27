@@ -89,3 +89,17 @@ export interface Fund {
   pe: number | null;
   covered: number;
 }
+
+export const FIGURES = [
+  'revenue', 'grossProfit', 'operatingIncome', 'netIncome', 'eps', 'dividendPerShare', 'operatingCashFlow', 'capex', 'research', 'cash', 'debt', 'equity', 'shares',
+] as const;
+export type FigureId = (typeof FIGURES)[number];
+
+// The day a period ended, its value, and when that was filed: what a later split did to it isn't in it.
+export type FigurePoint = [end: string, value: number, filed: string];
+
+export interface FinancialHistory {
+  symbol: string;
+  name: string;
+  figures: Partial<Record<FigureId, { years: FigurePoint[]; quarters: FigurePoint[] }>>;
+}

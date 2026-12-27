@@ -47,14 +47,13 @@ first. Each goes into the web version and the Rust one.
 
 **Companies**
 
-13. Fundamental graphs: any figures of several companies over the years on one chart.
-14. Insider trades, from SEC's Form 4 filings.
-15. A news page for the whole watchlist.
+13. Insider trades, from SEC's Form 4 filings.
+14. A news page for the whole watchlist.
 
 **Scripts and replay**
 
-16. `log.*` output, a profiler and earlier versions of a script in the editor.
-17. Replay every chart of a layout together, and start at a random bar.
+15. `log.*` output, a profiler and earlier versions of a script in the editor.
+16. Replay every chart of a layout together, and start at a random bar.
 
 Left out on purpose: social features, contests, broker connections, widgets, a marketplace, coins outside Binance,
 on-chain statistics (paid vendors), IPO and economic calendars (no free source), bonds, and portfolio risk ratios, since

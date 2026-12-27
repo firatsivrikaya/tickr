@@ -15,6 +15,7 @@ export interface InfoPanelOptions {
   chartPrice(): number | undefined;
   watch(symbols: string[], onTick: (t: Ticker) => void): () => void;
   news(symbol: string): Promise<NewsStory[]>;
+  compare(): void;
   daily(symbol: string): Promise<Candle[]>;
   readNote(symbol: string): string;
   writeNote(symbol: string, note: string): void;
@@ -133,6 +134,9 @@ export class InfoPanel {
     this.note.addEventListener('blur', () => this.keepNote());
     this.views = root.querySelector('.if-views')!;
     this.body.addEventListener('click', (e) => {
+      if ((e.target as HTMLElement).closest('[data-compare]')) {
+        return this.opts.compare();
+      }
       const details = (e.target as HTMLElement).closest('summary')?.parentElement as HTMLDetailsElement | undefined;
       if (details) {
         this.scoresOpen = !details.open;
@@ -524,7 +528,7 @@ export class InfoPanel {
         .reverse()
         .map((y) => `<tr><td>${escapeHtml(y.end)}</td><td class="num">${usd(y.revenue)}</td><td class="num">${usd(y.netIncome)}</td><td class="num">${num(y.eps, (x) => x.toFixed(2))}</td></tr>`)
         .join('') +
-      '</tbody></table>'
+      '</tbody></table><button class="btn if-compare" data-compare>Compare with other companies…</button>'
     );
   }
 }

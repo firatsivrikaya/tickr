@@ -1,5 +1,6 @@
 import type { Candle, DataFeed } from '../data/types';
 import { escapeHtml } from './html';
+import { seriesColor } from './seriesColors';
 import { averageYear, closestYear, MONTH_STARTS, spanStats, type Span, type SpanStats } from './seasonalStats';
 import { dateText } from '../../shared/localeText';
 
@@ -11,7 +12,6 @@ const H = 360;
 const MIN_H = 240;
 const PAD = { left: 44, right: 12, top: 12, bottom: 24 };
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const COLORS = ['#2962ff', '#ff9800', '#089981', '#f23645', '#9c6ade', '#00bcd4', '#e91e63', '#8bc34a'];
 
 export interface SeasonalYear {
   year: number;
@@ -42,9 +42,6 @@ export function yearsIn(years: SeasonalYear[], cycle: Cycle): SeasonalYear[] {
 export const LAST = [5, 10, 20] as const;
 
 export const lastYears = (years: SeasonalYear[], n: number) => (n ? years.slice(-n - 1) : years);
-
-const colorAt = (fromNewest: number) =>
-  fromNewest < COLORS.length ? COLORS[fromNewest] : `hsl(${Math.round((fromNewest * 137.5) % 360)} 45% 55%)`;
 
 const dayOfYear = (t: number) => Math.floor((t - Date.UTC(new Date(t).getUTCFullYear(), 0, 1)) / DAY);
 
@@ -365,7 +362,7 @@ export class SeasonalsDialog {
       grid += `<text class="ss-axis" x="${x(day + 15).toFixed(1)}" y="${height - 6}" text-anchor="middle">${m}</text>`;
     });
     const latest = this.years.at(-1)?.year;
-    const colorOf = (year: number) => colorAt(this.years.length - 1 - this.years.findIndex((y) => y.year === year));
+    const colorOf = (year: number) => seriesColor(this.years.length - 1 - this.years.findIndex((y) => y.year === year));
     const faint = shown.length > 12 ? 0.45 : 0.75;
     const lines = shown
       .map((yr) => {

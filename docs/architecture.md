@@ -588,6 +588,7 @@ development, the same API runs inside Vite as a plugin (`vite.config.ts`), on it
 | `/api/paper*` | `paper.ts` | The practice account, filled against live prices (`shared/paper.ts`). The Paper trading panel, the chart's order lines and the ladder (`src/ui/ladder.ts`) all place and cancel orders here |
 | `/api/fundamentals` | `fundamentals.ts` | Company figures from SEC EDGAR filings, the health scores made from them (`scores.ts`, none for banks, insurers and property companies), and what they said as of each filing day for the fundamentals indicators |
 | `/api/fundamentals/earnings` | `fundamentals.ts` | The last hundred days' earnings releases of up to 100 stocks, for the earnings and dividend calendar (`src/data/stockCalendar.ts`) |
+| `/api/fundamentals/history` | `financialHistory.ts` | Every year and quarter of a company's figures the SEC has, for comparing companies (`src/companyHistory.ts`). Figures are joined across the names they were filed under, and quarters a cash flow statement gives only as the year so far are worked out |
 | `/api/fundamentals/summary` | `fundamentals.ts` | Shares, EPS and dividends of up to 100 stocks, for the watchlist's columns |
 | `/api/funds` | `funds.ts` | A fund's holdings from its latest N-PORT report, and a P/E from every company's last four quarters of EPS (SEC's frames, one request a quarter for all companies), matched by name |
 

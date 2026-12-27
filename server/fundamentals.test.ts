@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { extract, type Fact, FundamentalsService } from './fundamentals.ts';
+import { type Fact } from './facts.ts';
+import { extract, FundamentalsService } from './fundamentals.ts';
 
 const revenue: Fact[] = [
   { start: '2024-09-29', end: '2025-09-27', val: 400, filed: '2025-10-30', form: '10-K' },
