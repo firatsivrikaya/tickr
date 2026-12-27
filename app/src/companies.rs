@@ -313,16 +313,12 @@ impl App {
                 own.known.insert(symbol.clone(), Known::Loading);
                 let (markets, asked) = (app.markets.clone(), symbol.clone());
                 app.mail.ask(
-                    move || {
-                        let splits = markets.splits(std::slice::from_ref(&asked)).remove(&asked).unwrap_or_default();
-                        let found = markets.server.get(&format!("/api/fundamentals/history?symbol={asked}"));
-                        (found, splits)
-                    },
-                    move |app, (found, splits)| {
+                    move || markets.server.get(&format!("/api/fundamentals/history?symbol={asked}")),
+                    move |app, found| {
                         let known = match found {
                             Ok(r) if r.status == 204 => Known::Nothing,
                             Ok(r) if r.is_ok() => {
-                                r.json().map_or(Known::Failed, |v| Known::Here(Rc::new(History::read(&v, splits))))
+                                r.json().map_or(Known::Failed, |v| Known::Here(Rc::new(History::read(&v))))
                             }
                             _ => Known::Failed,
                         };

@@ -1,7 +1,7 @@
 //! Everything the server does, put together.
 
 use crate::alerts::{Alerts, Setup, shown_price};
-use crate::companies::Companies;
+use crate::companies::{self, Companies};
 use crate::config::{Options, StockConfig};
 use crate::daily::ask_json;
 use crate::feeds::{Markets, Stocks};
@@ -28,7 +28,7 @@ use std::path::PathBuf;
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tickr_base::date::{HOUR, Time};
+use tickr_base::date::{Date, HOUR, Time};
 use tickr_base::interval::{Interval, Unit};
 use tickr_base::json::Json;
 use tickr_base::object;
@@ -146,7 +146,15 @@ impl App {
         let trades = Trades::new(&data, &settings);
         let push = Push::new(&data, push_contact.as_deref());
         let notifiers = Notifiers::new(&data, public_url.as_deref());
-        let companies = Companies::new(sec_contact.as_deref());
+        let of_splits = markets.clone();
+        let splits = move |symbol: &str| {
+            let found = of_splits.stocks().and_then(|s| s.alpaca.actions(&ticker_of(symbol)).ok());
+            let split = |s: &crate::stock_facts::StockSplit| {
+                Some(companies::Split { day: Date::parse(&s.date)?.days(), ratio: s.to / s.from })
+            };
+            found.map_or_else(Vec::new, |a| a.splits.iter().filter_map(split).collect())
+        };
+        let companies = Companies::new(sec_contact.as_deref(), Box::new(splits));
         let known = companies.clone();
         let filings: Filings = Arc::new(move |symbol| known.filings(symbol).ok());
 

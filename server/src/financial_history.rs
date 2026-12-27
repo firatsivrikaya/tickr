@@ -53,17 +53,18 @@ const SOURCES: [(&str, &[&str], &str, Way); 11] = [
         Way::Mean,
     ),
 ];
+/// Alpaca knows splits from 2015 on, so what was filed before can't be put in today's shares.
+const SPLITS_FROM: i64 = 16_436;
 const OLD_REVENUE: [&str; 2] = ["RevenuesNetOfInterestExpense", "SalesRevenueGoodsNet"];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Point {
     end: i64,
     value: f64,
-    filed: Option<i64>,
 }
 
 fn point(f: &Fact, value: f64) -> Point {
-    Point { end: f.end, value, filed: f.filed }
+    Point { end: f.end, value }
 }
 
 /// An average can't be taken apart by subtraction: the last quarter is what brings the other three to the year's.
@@ -128,9 +129,7 @@ fn whole_counts(points: Vec<Point>) -> Vec<Point> {
 }
 
 fn json(points: &[Point]) -> Json {
-    let one = |p: &Point| {
-        Json::List(vec![day_text(p.end).into(), p.value.into(), p.filed.map_or(String::new(), day_text).into()])
-    };
+    let one = |p: &Point| Json::List(vec![day_text(p.end).into(), p.value.into()]);
     Json::List(points.iter().map(one).collect())
 }
 
@@ -139,7 +138,9 @@ pub fn read(symbol: &str, name: &str, gaap: &Facts) -> Option<Json> {
     let ends = gaap.year_ends(&[REVENUE, NET_INCOME].concat());
     let revenue = [REVENUE, &OLD_REVENUE].concat();
     let figure = |names: &[&str], unit: &str, way: Way| {
-        let lists: Vec<Vec<Fact>> = names.iter().map(|name| gaap.series(&[name], unit, None)).collect();
+        let is_known = |f: &Fact| unit == "USD" || f.filed.is_some_and(|day| day >= SPLITS_FROM);
+        let series = |name: &&str| gaap.series(&[name], unit, None).into_iter().filter(is_known).collect();
+        let lists: Vec<Vec<Fact>> = names.iter().map(series).collect();
         let is_held = |f: &&Fact| f.start.is_none();
         let years = |l: &Vec<Fact>| {
             let own = l.iter().filter(|f| ends.contains(&f.end));
@@ -206,15 +207,41 @@ mod tests {
     #[test]
     fn a_count_filed_in_millions_is_put_right_and_a_split_left_alone() {
         let counts = [4.33e9, 4334.0, 4.32e6, 4.31e9, 2e8, 4.3e9, 4.3e9];
-        let points = counts.iter().map(|v| Point { end: 0, value: *v, filed: None }).collect();
+        let points = counts.iter().map(|v| Point { end: 0, value: *v }).collect();
         let values: Vec<f64> = whole_counts(points).iter().map(|p| p.value).collect();
         assert_eq!(values, [4.33e9, 4.334e9, 4.32e9, 4.31e9, 2e8, 4.3e9, 4.3e9]);
     }
 
     #[test]
+    fn what_was_filed_before_a_split_is_put_in_todays_shares() {
+        let year = |y: i64, v: f64, filed: &str| {
+            format!(r#"{{"start":"{y}-01-01","end":"{y}-12-31","val":{v},"filed":"{filed}","form":"10-K"}}"#)
+        };
+        let all = |v: [f64; 3]| {
+            [year(2012, v[0], "2013-02-01"), year(2022, v[1], "2023-02-01"), year(2023, v[2], "2024-09-01")].join(",")
+        };
+        let (revenue, eps) = (all([1.0, 1.0, 1.0]), all([9.0, 10.0, 1.5]));
+        let shares = year(2022, 100.0, "2023-02-01");
+        let facts = format!(
+            r#"{{"facts":{{"us-gaap":{{"Revenues":{{"units":{{"USD":[{revenue}]}}}},
+            "EarningsPerShareDiluted":{{"units":{{"USD/shares":[{eps}]}}}},
+            "WeightedAverageNumberOfDilutedSharesOutstanding":{{"units":{{"shares":[{shares}]}}}}}}}}}}"#
+        );
+        let facts = Json::parse(&facts).expect("JSON");
+        let splits = [crate::companies::Split { day: day("2024-06-10"), ratio: 10.0 }];
+        let company = crate::companies::read_company("NASDAQ:X", &facts, &Json::Null, &splits);
+        let figures = company.history.expect("a history");
+        let values = |id: &str| -> Vec<f64> {
+            let years = figures.get("figures").get(id).get("years");
+            years.list().iter().filter_map(|p| p.at(1).number()).collect()
+        };
+        assert_eq!((values("eps"), values("shares"), values("revenue")), (vec![1.0, 1.5], vec![1000.0], vec![1.0; 3]));
+    }
+
+    #[test]
     fn a_figure_goes_on_under_whatever_name_it_was_filed() {
         let at = |years: &[(i64, f64)]| -> Vec<Point> {
-            years.iter().map(|(y, value)| Point { end: y * 365, value: *value, filed: None }).collect()
+            years.iter().map(|(y, value)| Point { end: y * 365, value: *value }).collect()
         };
         let all = joined(vec![at(&[(45, 1.0), (46, 2.0), (47, 99.0)]), at(&[(47, 3.0), (49, 5.0)]), at(&[(48, 4.0)])]);
         assert_eq!(all.iter().map(|p| p.value).collect::<Vec<_>>(), [1.0, 2.0, 3.0, 4.0, 5.0]);

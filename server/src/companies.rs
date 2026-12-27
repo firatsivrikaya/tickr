@@ -58,6 +58,15 @@ impl Fact {
     }
 }
 
+/// So many shares made of one, from a day on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Split {
+    pub day: i64,
+    pub ratio: f64,
+}
+
+pub type SplitsOf = Box<dyn Fn(&str) -> Vec<Split> + Send + Sync>;
+
 /// Figures by what they count, then by their unit.
 #[derive(Default)]
 pub struct Facts(HashMap<String, Vec<(String, Vec<Fact>)>>);
@@ -75,6 +84,20 @@ impl Facts {
             v.get("units").entries().iter().map(unit).collect()
         };
         Facts(v.entries().iter().map(|(name, v)| (name.clone(), units(v))).collect())
+    }
+
+    /// Filings count in the shares of their day, prices in today's.
+    fn put_in_todays_shares(&mut self, splits: &[Split]) {
+        let units = self.0.values_mut().flatten();
+        for (unit, list) in units.filter(|(unit, _)| unit == "shares" || unit == PER_SHARE) {
+            for f in list {
+                let later = splits.iter().filter(|s| f.filed.is_none_or(|filed| s.day > filed));
+                let ratio: f64 = later.map(|s| s.ratio).product();
+                if ratio != 1.0 {
+                    f.value = tidy(if unit == PER_SHARE { f.value / ratio } else { f.value * ratio });
+                }
+            }
+        }
     }
 
     fn all(&self, name: &str) -> impl Iterator<Item = &Fact> {
@@ -236,7 +259,7 @@ pub struct Company {
     pub known: Vec<Known>,
     summary: Json,
     releases: Vec<(Time, Json)>,
-    history: Option<Json>,
+    pub history: Option<Json>,
 }
 
 /// Three figures for each quarter or year.
@@ -292,9 +315,11 @@ fn filings(cik: i64, filings: &Json) -> Vec<Json> {
 }
 
 /// Works out everything from what the SEC gives: a company's figures and its list of filings.
-pub fn read_company(symbol: &str, facts: &Json, company: &Json) -> Company {
+pub fn read_company(symbol: &str, facts: &Json, company: &Json, splits: &[Split]) -> Company {
     let facts = facts.get("facts");
-    let (gaap, cover) = (Facts::read(facts.get("us-gaap")), Facts::read(facts.get("dei")));
+    let (mut gaap, mut cover) = (Facts::read(facts.get("us-gaap")), Facts::read(facts.get("dei")));
+    gaap.put_in_todays_shares(splits);
+    cover.put_in_todays_shares(splits);
     let of = |names: &[&str], unit| gaap.series(names, unit, None);
     let (revenue, income, eps) = (of(REVENUE, "USD"), of(NET_INCOME, "USD"), of(EPS, PER_SHARE));
     let year = |names: &[&str]| trailing(&of(names, "USD"));
@@ -418,13 +443,14 @@ type Ids = Arc<HashMap<String, i64>>;
 
 pub struct Companies {
     sec: Sec,
+    splits: SplitsOf,
     ids: Cache<Ids, HttpError>,
     all: Cache<Option<Arc<Company>>, HttpError>,
 }
 
 impl Companies {
-    pub fn new(contact: Option<&str>) -> Arc<Companies> {
-        Arc::new(Companies { sec: Sec::new(contact), ids: Cache::new(1), all: Cache::new(MOST_KEPT) })
+    pub fn new(contact: Option<&str>, splits: SplitsOf) -> Arc<Companies> {
+        Arc::new(Companies { sec: Sec::new(contact), splits, ids: Cache::new(1), all: Cache::new(MOST_KEPT) })
     }
 
     /// Every company's newest 8-K reports, newest first, as an Atom feed.
@@ -465,7 +491,7 @@ impl Companies {
             let Some(company) = company else {
                 return Ok(None);
             };
-            Ok(Some(Arc::new(read_company(symbol, &facts.unwrap_or_default(), &company))))
+            Ok(Some(Arc::new(read_company(symbol, &facts.unwrap_or_default(), &company, &(self.splits)(symbol)))))
         })
     }
 

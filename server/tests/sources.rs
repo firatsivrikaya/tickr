@@ -66,7 +66,7 @@ fn answer(kind: &str, input: &Json) -> Json {
             row(read_curves(&text(input)).into_iter().map(|(day, y)| row(vec![day.into(), y.into()])).collect())
         }
         "ounce" => bars(&ounce_prices(&text(input.at(0)), &read_bars(input.at(1)).unwrap()).unwrap()),
-        "company" => read_company(&text(input.at(0)), input.at(1), input.at(2)).json,
+        "company" => read_company(&text(input.at(0)), input.at(1), input.at(2), &[]).json,
         "key" => company_key(&text(input)).into(),
         "fund" => {
             let eps = input.at(1).list().iter().map(|e| (text(e.at(0)), e.at(1).number().unwrap()));
@@ -112,7 +112,7 @@ fn real_companies_are_read_as_today() {
             |end: &str| Json::parse(&std::fs::read_to_string(format!("/tmp/sec/{name}{end}.json")).unwrap()).unwrap();
         let (facts, company, wanted) = (read(""), read(".sub"), read(".answer"));
         let since = std::time::Instant::now();
-        let got = read_company(name, &facts, &company).json;
+        let got = read_company(name, &facts, &company, &[]).json;
         println!("{name} in {:?}", since.elapsed());
         assert!(same(&got, &wanted), "{name}{}", parting(&got, &wanted, ""));
     }

@@ -3,10 +3,7 @@
 use std::collections::HashMap;
 use tickr_base::date::{DAY, Date, Time};
 use tickr_base::json::Json;
-use tickr_client::company::Split;
 
-/// Alpaca knows splits from here on, so what was filed before can't be put in today's shares.
-const SPLITS_FROM: &str = "2015-01-01";
 const SAME_PERIOD: Time = 10 * DAY;
 pub const YEAR: f64 = 365.25 * DAY as f64;
 
@@ -71,24 +68,14 @@ pub const METRICS: [Metric; 15] = [
     figure("shares", "Shares, diluted", Unit::Count),
 ];
 
-struct Filed {
-    end: Time,
-    value: f64,
-    filed: String,
-}
-
 pub struct History {
     pub name: String,
     /// By figure: its years and its quarters.
-    figures: HashMap<String, (Vec<Filed>, Vec<Filed>)>,
-    splits: Vec<Split>,
+    figures: HashMap<String, (Vec<Point>, Vec<Point>)>,
 }
 
-fn read_points(v: &Json) -> Vec<Filed> {
-    let one = |p: &Json| {
-        let end = Date::parse(p.at(0).text()?)?.start();
-        Some(Filed { end, value: p.at(1).number()?, filed: p.at(2).text()?.to_string() })
-    };
+fn read_points(v: &Json) -> Vec<Point> {
+    let one = |p: &Json| Some((Date::parse(p.at(0).text()?)?.start(), p.at(1).number()?));
     v.list().iter().filter_map(one).collect()
 }
 
@@ -103,30 +90,21 @@ fn last_four(quarters: &[Point]) -> Vec<Point> {
 }
 
 impl History {
-    pub fn read(v: &Json, splits: Vec<Split>) -> History {
+    pub fn read(v: &Json) -> History {
         let one =
             |(id, f): &(String, Json)| (id.clone(), (read_points(f.get("years")), read_points(f.get("quarters"))));
         History {
             name: v.get("name").text().unwrap_or("").to_string(),
             figures: v.get("figures").entries().iter().map(one).collect(),
-            splits,
         }
     }
 
     fn figure(&self, id: &str, span: Span) -> Vec<Point> {
         let Some((years, quarters)) = self.figures.get(id) else { return Vec::new() };
-        let is_per_share = matches!(id, "eps" | "dividendPerShare");
-        let is_counted = is_per_share || id == "shares";
-        let own = if span == Span::Year { years } else { quarters }.iter();
-        let own = own.filter(|p| !is_counted || p.filed.as_str() >= SPLITS_FROM).map(|p| {
-            let later = self.splits.iter().filter(|s| is_counted && s.date > p.filed);
-            let ratio: f64 = later.map(|s| s.ratio).product();
-            (p.end, if is_per_share { p.value / ratio } else { p.value * ratio })
-        });
-        let own: Vec<Point> = own.collect();
+        let own = if span == Span::Year { years } else { quarters };
         // What is held on a day isn't earned over a period, so four quarters don't add up.
         let is_held = matches!(id, "cash" | "equity" | "shares");
-        if span == Span::LastFour && !is_held { last_four(&own) } else { own }
+        if span == Span::LastFour && !is_held { last_four(own) } else { own.clone() }
     }
 
     pub fn points(&self, metric: &Metric, span: Span) -> Vec<Point> {
@@ -177,15 +155,15 @@ mod tests {
         Date::parse(day).expect("a day").start()
     }
 
-    type Figure = (String, (Vec<Filed>, Vec<Filed>));
+    type Figure = (String, (Vec<Point>, Vec<Point>));
 
     fn quarters(id: &str, values: &[f64]) -> Figure {
-        let one = |(end, value): (&&str, &f64)| Filed { end: t(end), value: *value, filed: "2024-08-01".into() };
+        let one = |(end, value): (&&str, &f64)| (t(end), *value);
         (id.to_string(), (Vec::new(), ENDS.iter().zip(values).map(one).collect()))
     }
 
     fn history(figures: Vec<Figure>) -> History {
-        History { name: "X".into(), figures: figures.into_iter().collect(), splits: Vec::new() }
+        History { name: "X".into(), figures: figures.into_iter().collect() }
     }
 
     fn metric(id: &str) -> &'static Metric {
@@ -215,23 +193,6 @@ mod tests {
         ]);
         let of = |id| values(&h, id, Span::Quarter);
         assert_eq!((of("freeCashFlow"), of("netMargin"), of("grossMargin")), (vec![6.0], vec![25.0], vec![]));
-    }
-
-    #[test]
-    fn what_was_filed_before_a_split_is_put_in_todays_shares() {
-        let filed = |end: &str, value: f64, filed: &str| Filed { end: t(end), value, filed: filed.into() };
-        let eps = vec![
-            filed("2012-12-31", 9.0, "2013-02-01"),
-            filed("2022-12-31", 10.0, "2023-02-01"),
-            filed("2023-12-31", 1.5, "2024-09-01"),
-        ];
-        let mut h = history(vec![
-            ("eps".into(), (eps, Vec::new())),
-            ("shares".into(), (vec![filed("2022-12-31", 100.0, "2023-02-01")], Vec::new())),
-        ]);
-        h.splits = vec![Split { date: "2024-06-10".into(), ratio: 10.0 }];
-        assert_eq!(values(&h, "eps", Span::Year), [1.0, 1.5]);
-        assert_eq!(values(&h, "shares", Span::Year), [1000.0]);
     }
 
     #[test]
