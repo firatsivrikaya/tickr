@@ -160,6 +160,15 @@ const runtimeError = (message: string, pos: Pos) => new PineRuntimeError(message
 const locate = (err: unknown, pos: Pos) =>
   err instanceof PineRuntimeError && err.line === 0 ? new PineRuntimeError(err.message, pos) : err;
 
+// Kept out of the generated code, which the engine stops optimizing past a size.
+function called(fn: (args: unknown[], rt: Runtime) => unknown, args: unknown[], rt: Runtime, pos: Pos) {
+  try {
+    return fn(args, rt);
+  } catch (err) {
+    throw locate(err, pos);
+  }
+}
+
 const dotted = (e: Expr): string | null => {
   if (e.kind === 'ident') {
     return e.name;
@@ -310,6 +319,15 @@ const INLINE_CHECKS: Record<string, (args: string[]) => string> = {
   bool: ([x]) => `truthy(${x})`,
   int: ([x]) => `Math.trunc(num(${x}))`,
   float: ([x]) => `num(${x})`,
+};
+
+const INDEXES = (arr: string, k: string) => `${arr} instanceof PineArray && ${k} >= 0 && ${k} < ${arr}.items.length && Math.trunc(${k}) === ${k}`;
+
+// The ordinary case of the calls scripts make most in loops. Everything else, errors too, is left to the function.
+const INLINE_ARRAYS: Record<string, (args: string[]) => { when: string; value: string }> = {
+  'array.get': ([arr, k]) => ({ when: INDEXES(arr, k), value: `${arr}.items[${k}]` }),
+  'array.set': ([arr, k, v]) => ({ when: INDEXES(arr, k), value: `(${arr}.mutate()[${k}] = ${v}, NaN)` }),
+  'array.size': ([arr]) => ({ when: `${arr} instanceof PineArray`, value: `${arr}.items.length` }),
 };
 
 function fits(b: Builtin, e: CallExpr) {
@@ -592,6 +610,7 @@ class Compiler {
       eq,
       runtimeError,
       locate,
+      called,
       receiverKind,
       matrixRows,
       MAX_WORK,
@@ -1939,9 +1958,17 @@ class Compiler {
         if (check) {
           return check(fns.filter((a) => a !== null).map((a) => g.value(a)));
         }
-        const B = emitArgs(g);
         const out = g.tmp();
-        g.line(`let ${out};\ntry {\n${out} = ${g.ref(pure)}(${B}, R);\n} catch (err) {\nthrow locate(err, ${g.ref(pos)});\n}`);
+        const array = INLINE_ARRAYS[name];
+        if (array && fns.every((a) => a !== null)) {
+          const values = fns.map((a) => g.value(a!));
+          const { when, value } = array(values);
+          const slow = `called(${g.ref(pure)}, [${values.join(', ')}], R, ${g.ref(pos)})`;
+          g.line(`const ${out} = ${when} ? ${value} : ${slow};`);
+          return out;
+        }
+        const B = emitArgs(g);
+        g.line(`const ${out} = called(${g.ref(pure)}, ${B}, R, ${g.ref(pos)});`);
         return out;
       });
       const date = name === 'timestamp' && fns.filter((a) => a !== null).length === 1;

@@ -35,10 +35,12 @@ export function parseColor(c: unknown): [number, number, number, number] | null 
   if (!n) {
     return null;
   }
-  return [0, 2, 4, 6].map((i) => parseInt(n.slice(1 + i, 3 + i), 16)) as [number, number, number, number];
+  const v = parseInt(n.slice(1), 16);
+  return [v >>> 24, (v >>> 16) & 255, (v >>> 8) & 255, v & 255];
 }
 
-const hex = (v: number) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
+const HEX = Array.from({ length: 256 }, (_, v) => v.toString(16).padStart(2, '0'));
+const hex = (v: number) => HEX[Math.max(0, Math.min(255, Math.round(v)))] ?? 'NaN';
 
 export const rgba = (r: number, g: number, b: number, a = 255) => `#${hex(r)}${hex(g)}${hex(b)}${hex(a)}`;
 
