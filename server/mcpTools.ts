@@ -49,7 +49,8 @@ const MAX_BARS = 500;
 const WARM_BARS = 1000;
 const MAX_INDICATORS = 10;
 const MAX_FIRINGS = 50;
-const PORTFOLIO_ALERT = 'portfolio';
+// What these say gives away what the user holds.
+const PRIVATE_ALERTS = new Set(['portfolio', 'news']);
 const SERIES_ROUNDS = 3;
 
 export const MCP_INSTRUCTIONS =
@@ -336,7 +337,7 @@ export function mcpTools(sources: McpSources): McpTool[] {
           watchlistAlerts: sources.listAlerts().map(listAlertView),
           firings: [...log]
             .sort((a, b) => b.time - a.time)
-            .filter((e) => e.alertId !== PORTFOLIO_ALERT)
+            .filter((e) => !PRIVATE_ALERTS.has(e.alertId))
             .slice(0, MAX_FIRINGS)
             .map(({ symbol, text, price, time, message }) => ({ symbol, text, price, time: iso(time), message })),
         };
