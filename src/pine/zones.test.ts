@@ -17,6 +17,12 @@ describe('time zones', () => {
     expect(fromWallClock(Date.UTC(2026, 6, 15, 9, 30), NY)).toBe(at('2026-07-15T13:30:00Z'));
   });
 
+  it('changes offset at the very hour the clocks change', () => {
+    const hours = (iso: string) => [zoneOffset(at(iso) - 1, NY), zoneOffset(at(iso), NY)].map((o) => o / 3_600_000);
+    expect(hours('2026-03-08T07:00:00Z')).toEqual([-5, -4]);
+    expect(hours('2026-11-01T06:00:00Z')).toEqual([-4, -5]);
+  });
+
   it('reads a date string without a zone as UTC, whatever the computer is set to', () => {
     expect(parseDate('2024-01-01T00:00:00')).toBe(at('2024-01-01T00:00:00Z'));
     expect(parseDate('2024-01-01')).toBe(at('2024-01-01T00:00:00Z'));

@@ -5,56 +5,82 @@ const FIXED = /^(?:UTC|GMT)\s*(?:([+-])(\d{1,2})(?::?(\d{2}))?)?$/i;
 
 export const exchangeZone = (rt: Runtime) => (rt.ctx.zone === 'new-york' ? 'America/New_York' : 'Etc/UTC');
 
-const formatters = new Map<string, Intl.DateTimeFormat | null>();
-const offsets = new Map<string, number>();
+const WEEK = 168 * HOUR;
 
-function formatter(zone: string) {
-  let f = formatters.get(zone);
-  if (f === undefined) {
-    try {
-      f = new Intl.DateTimeFormat('en-US', {
-        timeZone: zone,
-        hourCycle: 'h23',
-        year: 'numeric',
-        month: 'numeric',
-        day: 'numeric',
-        hour: 'numeric',
-        minute: 'numeric',
-        second: 'numeric',
-      });
-    } catch {
-      f = null;
-    }
-    formatters.set(zone, f);
-  }
-  return f;
+interface Zone {
+  // The offset when it never changes, and otherwise what tells it.
+  fixed: number | null;
+  formatter: Intl.DateTimeFormat | null;
+  // Each week's offset, or null for a week the clocks change in, whose hours are told one by one.
+  weeks: Map<number, number | null>;
+  hours: Map<number, number>;
 }
 
-export function zoneOffset(time: number, zone: string) {
-  const fixed = FIXED.exec(zone.trim());
-  if (fixed) {
-    return fixed[1] ? (fixed[1] === '-' ? -1 : 1) * (Number(fixed[2]) * 60 + Number(fixed[3] ?? 0)) * 60_000 : 0;
+const zones = new Map<string, Zone>();
+
+function fixedOffset(name: string) {
+  const m = FIXED.exec(name.trim());
+  return m && (m[1] ? (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3] ?? 0)) * 60_000 : 0);
+}
+
+function formatter(zone: string) {
+  try {
+    return new Intl.DateTimeFormat('en-US', {
+      timeZone: zone,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: 'numeric',
+      second: 'numeric',
+    });
+  } catch {
+    return null;
+  }
+}
+
+function zoneOf(name: string) {
+  let zone = zones.get(name);
+  if (!zone) {
+    const fixed = fixedOffset(name);
+    const told = fixed === null ? formatter(name) : null;
+    zone = { fixed: told ? null : (fixed ?? 0), formatter: told, weeks: new Map(), hours: new Map() };
+    zones.set(name, zone);
+  }
+  return zone;
+}
+
+function told(zone: Zone, at: number) {
+  const p: Record<string, number> = {};
+  for (const part of zone.formatter!.formatToParts(at)) {
+    p[part.type] = Number(part.value);
+  }
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - at;
+}
+
+export function zoneOffset(time: number, name: string) {
+  const zone = zoneOf(name);
+  if (zone.fixed !== null) {
+    return zone.fixed;
+  }
+  const week = Math.floor(time / WEEK);
+  let offset = zone.weeks.get(week);
+  if (offset === undefined) {
+    const start = told(zone, week * WEEK);
+    offset = start === told(zone, (week + 1) * WEEK) ? start : null;
+    zone.weeks.set(week, offset);
+  }
+  if (offset !== null) {
+    return offset;
   }
   const hour = Math.floor(time / HOUR);
-  const key = `${zone}|${hour}`;
-  let offset = offsets.get(key);
-  if (offset === undefined) {
-    const f = formatter(zone);
-    offset = 0;
-    if (f) {
-      const at = hour * HOUR;
-      const p: Record<string, number> = {};
-      for (const part of f.formatToParts(at)) {
-        p[part.type] = Number(part.value);
-      }
-      offset = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - at;
-    }
-    if (offsets.size > 50_000) {
-      offsets.clear();
-    }
-    offsets.set(key, offset);
+  let exact = zone.hours.get(hour);
+  if (exact === undefined) {
+    exact = told(zone, hour * HOUR);
+    zone.hours.set(hour, exact);
   }
-  return offset;
+  return exact;
 }
 
 export const wallClock = (time: number, zone: string) => new Date(time + zoneOffset(time, zone));
