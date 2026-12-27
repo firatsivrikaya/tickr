@@ -258,6 +258,10 @@ impl Pane {
         &self.settings.symbol
     }
 
+    pub fn has_older(&self) -> bool {
+        !self.is_replaying() && !self.history_ended
+    }
+
     pub fn is_replaying(&self) -> bool {
         self.replay.is_some()
     }

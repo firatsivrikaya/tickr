@@ -77,6 +77,9 @@ fn main() {
     time("legend", 2000, |_| {
         black_box(chart.legend());
     });
+    time("table of bars", 200, |_| {
+        black_box(chart.bar_figures());
+    });
     time("new price", 2000, |k| {
         let last = bars[count - 1];
         let close = last.close + (k % 7) as f64 * 0.01;

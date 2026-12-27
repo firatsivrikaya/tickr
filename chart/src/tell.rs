@@ -5,10 +5,11 @@ use crate::format::{format_moment, format_volume};
 use crate::running::{Active, Sub};
 use crate::studies::styled;
 use tickr_base::bar::Bar;
-use tickr_base::date::iso_text;
+use tickr_base::date::{Time, iso_text};
 use tickr_base::number::{fixed, format_price, number_text, price_precision, round};
 use tickr_study::color::Color;
 use tickr_study::def::Profile;
+use tickr_study::runner::Series;
 
 /// A chart narrower than this only tells its close and change.
 const COMPACT: f64 = 480.0;
@@ -64,6 +65,58 @@ pub struct DataWindow {
     pub groups: Vec<FigureGroup>,
 }
 
+/// How the values of a column are written.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Told {
+    Price(usize),
+    /// With as many digits as its own size asks for.
+    OwnPrice,
+    Change(usize),
+    ChangePercent,
+    Volume,
+}
+
+impl Told {
+    pub fn text(self, v: f64) -> String {
+        let sign = if v >= 0.0 { "+" } else { "" };
+        match self {
+            Told::Price(digits) => format_price(v, digits),
+            Told::OwnPrice => format_price(v, price_precision(v)),
+            Told::Change(digits) => format!("{sign}{}", format_price(v, digits)),
+            Told::ChangePercent => format!("{sign}{}%", fixed(v, 2)),
+            Told::Volume => format_volume(v),
+        }
+    }
+}
+
+/// One figure of every bar, NaN where a bar has none.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Column {
+    pub label: String,
+    pub values: Vec<f64>,
+    pub told: Told,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ColumnGroup {
+    pub label: String,
+    pub columns: Vec<Column>,
+}
+
+/// Every figure of every bar, but not those of what is hidden.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct BarFigures {
+    pub times: Vec<Time>,
+    pub bar: Vec<Column>,
+    pub groups: Vec<ColumnGroup>,
+}
+
+/// What a line shows at a bar, which is a value of another bar's where it is drawn displaced.
+fn value_at(s: &Series, i: usize) -> Option<f64> {
+    let at = usize::try_from(i as i64 - i64::from(s.line.offset)).ok()?;
+    s.values.get(at).copied()
+}
+
 fn word(text: impl Into<String>, color: Color) -> Word {
     Word { text: text.into(), color }
 }
@@ -98,10 +151,69 @@ impl Chart {
             let style = styled(&a.own, &a.runner, k);
             let at = usize::try_from(i as i64 - i64::from(s.line.offset)).ok();
             let color = at.and_then(|at| s.colors.get(at).copied().flatten()).unwrap_or(s.line.color);
-            let value = at.and_then(|at| s.values.get(at)).copied().unwrap_or(f64::NAN);
+            let value = value_at(s, i).unwrap_or(f64::NAN);
             let word = word(format_price(value, digits), style.color.unwrap_or(color));
             (!style.hidden).then_some((s.line.label.as_str(), word))
         })
+    }
+
+    /// The indicators whose values are told, with the digits of the pane each is in.
+    fn told_studies(&self) -> impl Iterator<Item = (&Active, usize)> {
+        let overlays = self.studies.overlays.iter().map(|k| &self.studies.all[*k]);
+        let overlays = overlays.filter(|a| a.runner.def().profile == Profile::No).map(|a| (a, self.precision));
+        overlays.chain(self.studies.subs.iter().enumerate().flat_map(|(k, s)| {
+            let digits = self.pane_precision(Pane::Sub(k));
+            self.studies.members(s).map(move |a| (a, digits))
+        }))
+    }
+
+    pub fn moment_text(&self, time: Time) -> String {
+        format_moment(time, self.setup.interval_ms, &self.clock)
+    }
+
+    /// Tells moments as the chart does, without the chart.
+    pub fn moments(&self) -> impl Fn(Time) -> String + 'static {
+        let (interval_ms, clock) = (self.setup.interval_ms, self.clock.clone());
+        move |time| format_moment(time, interval_ms, &clock)
+    }
+
+    /// The table of the bars as the data window tells each of them.
+    pub fn bar_figures(&self) -> BarFigures {
+        let bars = self.shown_bars();
+        let column = |label: &str, told: Told, value: &dyn Fn(usize) -> f64| Column {
+            label: label.to_string(),
+            values: (0..bars.len()).map(value).collect(),
+            told,
+        };
+        let base = |i: usize| i.checked_sub(1).map_or(bars[i].open, |k| bars[k].close);
+        let by = |i: usize| bars[i].close - base(i);
+        let price = Told::Price(self.precision);
+        let mut bar = vec![
+            column("Open", price, &|i| bars[i].open),
+            column("High", price, &|i| bars[i].high),
+            column("Low", price, &|i| bars[i].low),
+            column("Close", price, &|i| bars[i].close),
+            column("Change", Told::Change(self.precision), &by),
+            column("Change %", Told::ChangePercent, &|i| by(i) / base(i) * 100.0),
+        ];
+        if bars.iter().any(|b| b.volume != 0.0) {
+            bar.push(column("Volume", Told::Volume, &|i| bars[i].volume));
+        }
+        let compared = self.comparisons.iter().filter(|own| !own.hidden).map(|own| ColumnGroup {
+            label: own.label.clone(),
+            columns: vec![column("Close", Told::OwnPrice, &|i| own.closes.get(i).copied().unwrap_or(f64::NAN))],
+        });
+        let study = |(a, digits): (&Active, usize)| {
+            let lines = a.runner.showing.series.iter().enumerate();
+            let lines = lines.filter(|(k, _)| !styled(&a.own, &a.runner, *k).hidden);
+            let line = |(_, s): (usize, &Series)| {
+                column(&s.line.label, Told::Price(digits), &|i| value_at(s, i).unwrap_or(f64::NAN))
+            };
+            ColumnGroup { label: a.label(), columns: lines.map(line).collect() }
+        };
+        let studies = self.told_studies().filter(|(a, _)| !a.own.hidden).map(study);
+        let groups = compared.chain(studies).filter(|g| !g.columns.is_empty()).collect();
+        BarFigures { times: bars.iter().map(|b| b.time).collect(), bar, groups }
     }
 
     pub fn data_window(&self) -> Option<DataWindow> {
@@ -127,16 +239,10 @@ impl Chart {
             let figures = self.study_words(a, i, digits).map(|(label, word)| figure(label, word)).collect();
             FigureGroup { label: a.label(), hidden: a.own.hidden, figures }
         };
-        let overlays = self.studies.overlays.iter().map(|k| &self.studies.all[*k]);
-        let overlays = overlays.filter(|a| a.runner.def().profile == Profile::No).map(|a| study(a, self.precision));
-        let subs = self.studies.subs.iter().enumerate().flat_map(|(k, s)| {
-            let digits = self.pane_precision(Pane::Sub(k));
-            self.studies.members(s).map(move |a| (a, digits))
-        });
         Some(DataWindow {
-            time: format_moment(c.time, self.setup.interval_ms, &self.clock),
+            time: self.moment_text(c.time),
             bar,
-            groups: compared.chain(overlays).chain(subs.map(|(a, digits)| study(a, digits))).collect(),
+            groups: compared.chain(self.told_studies().map(|(a, digits)| study(a, digits))).collect(),
         })
     }
 
@@ -248,12 +354,12 @@ impl Chart {
             header.extend(lines.iter().map(|s| name(&s.line.label)));
         }
         header.extend(self.comparisons.iter().map(|own| format!("{} close", own.label)));
-        let cell = |v: Option<&f64>| v.filter(|v| v.is_finite()).map_or_else(String::new, |v| number_text(*v));
+        let cell = |v: Option<f64>| v.filter(|v| v.is_finite()).map_or_else(String::new, number_text);
         let row = |(i, c): (usize, &Bar)| {
             let mut cells = vec![iso_text(c.time)];
             cells.extend([c.open, c.high, c.low, c.close, c.volume].map(number_text));
-            cells.extend(studies.iter().flat_map(|a| &a.runner.showing.series).map(|s| cell(s.values.get(i))));
-            cells.extend(self.comparisons.iter().map(|own| cell(own.closes.get(i))));
+            cells.extend(studies.iter().flat_map(|a| &a.runner.showing.series).map(|s| cell(value_at(s, i))));
+            cells.extend(self.comparisons.iter().map(|own| cell(own.closes.get(i).copied())));
             cells
         };
         (header, self.bars.iter().enumerate().map(row).collect())

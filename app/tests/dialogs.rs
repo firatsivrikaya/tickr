@@ -9,7 +9,7 @@ use tickr_ui::Key;
 
 type Open = fn(&mut App);
 
-const DIALOGS: [(&str, Open); 14] = [
+const DIALOGS: [(&str, Open); 15] = [
     ("shortcuts", App::open_shortcuts),
     ("commands", App::open_palette),
     ("server health", App::open_health),
@@ -24,6 +24,7 @@ const DIALOGS: [(&str, Open); 14] = [
     }),
     ("chart settings", App::open_chart_settings),
     ("symbol search", |app| app.search_symbol("")),
+    ("table of bars", |app| app.open_bar_table(app.active_id())),
     ("seasonals", |app| app.open_seasonals(app.active_id())),
     ("options", |app| app.open_options(app.active_id())),
     ("a question", |app| app.ask_words("Name", "", "Save", |_, _| {})),

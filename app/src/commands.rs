@@ -359,6 +359,12 @@ impl App {
         does("Chart", "Compare symbol…", App::compare_symbol, none);
         let note = format!("Note on {}", ticker_of(pane.symbol()));
         does("Chart", &note, App::write_symbol_note, none);
+        does(
+            "Chart",
+            "Table of bars…",
+            |app| app.open_bar_table(app.active_id()),
+            ["", "view data values history", ""],
+        );
         does("Chart", "Seasonals", |app| app.open_seasonals(app.active_id()), ["", "yearly seasonality", ""]);
         if market_of(pane.symbol()) == Market::Us {
             does("Chart", "Options…", |app| app.open_options(app.active_id()), none);

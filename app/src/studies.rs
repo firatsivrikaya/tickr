@@ -687,6 +687,7 @@ impl App {
     fn general_items(&self, id: u64, pane: &Pane) -> Vec<Item> {
         let mut out: Vec<Item> = vec![
             item("Indicators…", |app| app.open_studies(None)).hint("/").into(),
+            item("Table of bars…", move |app| app.open_bar_table(id)).into(),
             item("Seasonals…", move |app| app.open_seasonals(id)).into(),
         ];
         if pane.has_extended_hours() {

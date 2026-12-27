@@ -493,6 +493,12 @@ impl Shell {
                 Want::CaretToEnd => self.wants_end = true,
                 Want::Focus(id) => self.ui.focus(id),
                 Want::ScrollTo(id, at) => self.ui.scroll_to(id, at),
+                Want::ScrollOn(id, by) => {
+                    let at = self.ui.scrolled(id);
+                    if at > 0.0 {
+                        self.ui.scroll_to(id, at + by);
+                    }
+                }
                 other => self.app.wants.push(other),
             }
         }

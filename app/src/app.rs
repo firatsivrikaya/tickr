@@ -58,6 +58,8 @@ pub enum Want {
     /// Takes the keys away from what is typed in.
     Blur,
     ScrollTo(&'static str, f64),
+    /// Further than it is, unless it is at its top.
+    ScrollOn(&'static str, f64),
     /// Gives the keys to a field.
     Focus(&'static str),
     /// Puts the caret of a field at a line and a column, both from one.

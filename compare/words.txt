@@ -21,6 +21,10 @@ key Escape
 do New alert
 words alert
 key Escape
+do Table of bars
+wait 800
+words bar-table
+key Escape
 do Seasonals
 wait 800
 words seasonals

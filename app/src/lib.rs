@@ -6,6 +6,7 @@ pub mod alerting;
 pub mod alerts_panel;
 pub mod app;
 pub mod backup;
+pub mod bar_table;
 pub mod books;
 mod bundled;
 pub mod calendar;

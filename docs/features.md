@@ -135,6 +135,8 @@ Changing the interval while scrolled back keeps the same date in the middle of t
 
 Press `Ctrl+K` (`Cmd+K` on a Mac) for the command palette: one search box for symbols, intervals, chart types, indicators, drawing tools, layouts and app actions. The sidebar's **Chart** tab has two views. **Objects** lists every indicator and drawing on the active chart, to hide, lock, select or remove each one. Put drawings in named groups, and groups inside groups, with the folder button on a row, its right-click menu, or by dragging one onto a group; Ctrl- or Shift-click selects several rows for the **Group** button above the list. A group hides, locks and deletes everything in it at once (locked drawings stay), and clicking one selects its drawings, so dragging any of them on the chart moves them all. Groups sync with the drawings. Drag indicators there to reorder them (overlays stack in that order, panes line up in it), or use **Visual order** and **Move pane up/down** in an indicator's menu. **Data window** shows every value under the crosshair.
 
+**Table of bars…** in the chart menu lists every loaded bar with its prices, change, volume and each indicator's value, the newest first, and follows the live one. Click a heading to sort, for the busiest or the worst days say, and a row to go to that bar on the chart. Scrolling down loads older bars. **Save as CSV** writes them to a file.
+
 ## Company figures and news
 
 Write a note on any symbol at the top of the sidebar's **Info** tab. It saves itself, follows you to every device, and the watchlist underlines symbols that have one; hover over the name to read it.
