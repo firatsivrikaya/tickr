@@ -45,6 +45,10 @@ do Earnings and news alert…
 wait 300
 words news-alert
 key Escape
+do Compare companies
+wait 1500
+words companies
+key Escape
 do Market heatmap
 wait 800
 words heatmap

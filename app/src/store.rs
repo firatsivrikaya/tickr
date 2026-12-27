@@ -33,6 +33,7 @@ pub const PORTFOLIO_CHART: &str = "tickr:portfolio:chart";
 pub const PORTFOLIO_BENCHMARK: &str = "tickr:portfolio:benchmark";
 pub const PORTFOLIO_COLLAPSED: &str = "tickr:portfolio:collapsed";
 pub const PERFORMANCE: &str = "tickr:performance";
+pub const COMPARE_COMPANIES: &str = "tickr:compare-companies";
 pub const JOURNAL_BY: &str = "tickr:journal:by";
 pub const HOLDINGS_SORT: &str = "tickr:portfolio:sort";
 pub const PORTFOLIO_SHOWN: &str = "tickr:portfolio:shown";
@@ -76,7 +77,8 @@ pub enum Scope {
     Cache,
 }
 
-const LOCAL: [&str; 20] = [
+const LOCAL: [&str; 21] = [
+    COMPARE_COMPANIES,
     PERFORMANCE,
     CHART,
     INFO_VIEW,

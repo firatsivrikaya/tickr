@@ -69,7 +69,8 @@ fn years_in(years: &[Year], cycle: usize, last: usize) -> Vec<Year> {
     own[skipped..].to_vec()
 }
 
-fn color_of(from_newest: usize) -> Color {
+/// One of many colors, all told apart.
+pub fn color_of(from_newest: usize) -> Color {
     let hue = (from_newest as f64 * 137.5) % 360.0;
     COLORS.get(from_newest).map_or_else(|| of_hue(hue, 0.538, 0.7525), |c| Color::rgb(*c))
 }

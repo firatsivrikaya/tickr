@@ -12,6 +12,8 @@ pub mod calendar;
 pub mod chart_form;
 pub mod chart_view;
 pub mod commands;
+pub mod companies;
+pub mod company_history;
 pub mod deep;
 pub mod drawing_alerts;
 pub mod drawing_form;

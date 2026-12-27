@@ -6,7 +6,7 @@ use crate::books::price_text;
 use crate::panels::Tab;
 use crate::store::{INFO_VIEW, Store, note_key};
 use crate::watch::dollars;
-use crate::widgets::{View, icons, input, note, pic, tabs};
+use crate::widgets::{View, button, icons, input, note, pic, tabs};
 use std::collections::HashMap;
 use std::sync::Arc;
 use tickr_base::bar::Bar;
@@ -609,7 +609,9 @@ impl App {
         };
         let head = line(["Year ending", "Revenue", "Net income", "EPS"].map(str::to_string), true);
         let table = column().size(12.0).figures().child(head).children(years.iter().rev().map(year));
-        (!years.is_empty()).then(|| column().gap(6.0).child(self.heading("Fiscal years")).child(table))
+        let compare = button(p, "Compare with other companies…", act(App::compare_company)).ring(p.border);
+        let own = column().gap(6.0).child(self.heading("Fiscal years")).child(table);
+        (!years.is_empty()).then(|| own.child(row().pads(4.0, 0.0, 0.0, 0.0).child(compare)))
     }
 
     fn filings_view(&self, filings: &[Json]) -> Option<View> {

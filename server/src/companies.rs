@@ -1,5 +1,6 @@
 //! What US companies file with the SEC.
 
+use crate::financial_history;
 use crate::scores::scores;
 use crate::web::{Reply, from_network, ok, refuse, wrong_method};
 use crate::wire::read_time;
@@ -152,10 +153,10 @@ pub const REVENUE: &[&str] = &[
     "RevenueFromContractWithCustomerIncludingAssessedTax",
 ];
 pub const NET_INCOME: &[&str] = &["NetIncomeLoss", "ProfitLoss", "NetIncomeLossAvailableToCommonStockholdersBasic"];
-const EPS: &[&str] = &["EarningsPerShareDiluted", "EarningsPerShareBasic"];
-const EQUITY: &[&str] =
+pub const EPS: &[&str] = &["EarningsPerShareDiluted", "EarningsPerShareBasic"];
+pub const EQUITY: &[&str] =
     &["StockholdersEquity", "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"];
-const PER_SHARE: &str = "USD/shares";
+pub const PER_SHARE: &str = "USD/shares";
 
 /// The cover page's count, its share classes added up when each is reported for the same date. Where a company reports
 /// them only by class, the SEC leaves them out there, so the balance sheet's count stands in, or else the latest
@@ -181,7 +182,7 @@ pub struct Known {
     figures: [Option<f64>; 5],
 }
 
-fn day_text(day: i64) -> String {
+pub fn day_text(day: i64) -> String {
     Date::from_days(day).to_string()
 }
 
@@ -235,6 +236,7 @@ pub struct Company {
     pub known: Vec<Known>,
     summary: Json,
     releases: Vec<(Time, Json)>,
+    history: Option<Json>,
 }
 
 /// Three figures for each quarter or year.
@@ -368,7 +370,9 @@ pub fn read_company(symbol: &str, facts: &Json, company: &Json) -> Company {
         "earnings" => releases.iter().map(|(_, r)| r.clone()).collect::<Vec<Json>>(),
     };
     let summary = object! { "shares" => shares, "eps" => eps, "dividendPerShare" => dividend };
-    Company { json, known, summary, releases }
+    let name = company.get("name").text().unwrap_or(symbol);
+    let history = financial_history::read(symbol, name, &gaap);
+    Company { json, known, summary, releases, history }
 }
 
 const KEPT: Time = 12 * HOUR;
@@ -500,10 +504,16 @@ impl Companies {
             return wrong_method();
         }
         let is_known = |c: &Company| !c.known.is_empty();
-        if asked.path == "/api/fundamentals" {
+        let is_history = asked.path == "/api/fundamentals/history";
+        if asked.path == "/api/fundamentals" || is_history {
             let symbol = asked.query.get("symbol").unwrap_or("");
             if market_of(symbol) != Market::Us {
                 return refuse(400, "Fundamentals are for US stocks.");
+            }
+            if is_history {
+                let company = self.get(symbol)?;
+                let history = company.as_ref().and_then(|c| c.history.as_ref());
+                return Ok(history.map_or_else(|| Answer::empty(204), Answer::ok));
             }
             let company = self.get(symbol)?.filter(|c| is_known(c));
             return Ok(company.map_or_else(|| Answer::empty(204), |c| Answer::ok(&c.json)));

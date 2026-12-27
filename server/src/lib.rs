@@ -11,6 +11,7 @@ pub mod cot;
 pub mod daily;
 pub mod feeds;
 pub mod file;
+pub mod financial_history;
 pub mod funds;
 mod held_bars;
 pub mod hub;
