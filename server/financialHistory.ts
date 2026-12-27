@@ -31,11 +31,11 @@ const span = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) /
 
 // Quarters as filed, and those worked out from figures for the year so far, which is all a cash flow statement has.
 export function quarterPoints(facts: Fact[], averaged = false): FigurePoint[] {
+  const out = new Map(facts.filter(isQuarter).map((f) => [f.end, point(f)]));
   if (averaged) {
-    const known = inOrder(facts.filter(isQuarter).map((f) => point(f)));
+    const known = [...out.values()];
     return inOrder([...known, ...lastQuarters(facts, known)]);
   }
-  const out = new Map(facts.filter(isQuarter).map((f) => [f.end, point(f)]));
   const byStart = new Map<string, Fact[]>();
   for (const f of facts.filter((f) => f.start)) {
     byStart.set(f.start!, [...(byStart.get(f.start!) ?? []), f]);
@@ -73,6 +73,15 @@ function joined(lists: FigurePoint[][]): FigurePoint[] {
   }, []);
 }
 
+// Some file a count in thousands or millions as if it were whole, which its other counts give away.
+export function wholeCounts(points: FigurePoint[]): FigurePoint[] {
+  const usual = points.map(([, v]) => v).sort((a, b) => a - b)[points.length >> 1];
+  return points.map(([end, v, filed]) => {
+    const scale = [1e3, 1e6].find((k) => (v * k) / usual > 0.5 && (v * k) / usual < 2) ?? 1;
+    return [end, v * scale, filed];
+  });
+}
+
 export function historyOf(symbol: string, name: string, gaap: Facts): FinancialHistory {
   const ends = new Set(yearEnds(gaap, [...REVENUE, ...NET_INCOME]));
   const figures: FinancialHistory['figures'] = {};
@@ -81,7 +90,7 @@ export function historyOf(symbol: string, name: string, gaap: Facts): FinancialH
     const years = joined(lists.map((l) => l.filter((f) => ends.has(f.end) && (held ? !f.start : isYear(f))).map((f) => point(f))));
     const quarters = joined(lists.map((l) => (held ? l.filter((f) => !f.start).map((f) => point(f)) : quarterPoints(l, id === 'shares'))));
     if (years.length || quarters.length) {
-      figures[id] = { years, quarters };
+      figures[id] = id === 'shares' ? { years: wholeCounts(years), quarters: wholeCounts(quarters) } : { years, quarters };
     }
   }
   return { symbol, name, figures };

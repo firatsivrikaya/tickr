@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Fact, Facts } from './facts.ts';
-import { historyOf, quarterPoints } from './financialHistory.ts';
+import { historyOf, quarterPoints, wholeCounts } from './financialHistory.ts';
 
 const fact = (start: string | undefined, end: string, val: number, form = '10-Q'): Fact => ({ start, end, val, form, filed: end });
 const usd = (...facts: Fact[]) => ({ units: { USD: facts } });
@@ -26,6 +26,11 @@ describe('financial history', () => {
     expect(quarterPoints(facts, true).at(-1)).toEqual(['2023-12-31', 96, '2023-12-31']);
     const restated = [...facts.slice(0, 3), fact('2023-01-01', '2023-12-31', 197, '10-K')];
     expect(quarterPoints(restated, true)).toHaveLength(3);
+  });
+
+  it('puts a count filed in millions among whole ones right, and leaves a split alone', () => {
+    const counts = [4_330_000_000, 4334, 4_320_000, 4_310_000_000, 200_000_000, 4_300_000_000, 4_300_000_000];
+    expect(wholeCounts(counts.map((v, i) => [`${i}`, v, ''])).map(([, v]) => v)).toEqual([4_330_000_000, 4_334_000_000, 4_320_000_000, 4_310_000_000, 200_000_000, 4_300_000_000, 4_300_000_000]);
   });
 
   it('goes on under whatever name a figure was filed, the newest name first', () => {
