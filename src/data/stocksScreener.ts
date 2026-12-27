@@ -24,6 +24,8 @@ export function usScreenerRow(w: WireScreenerRow): ScreenerRow {
     quoteVolume: w.dv,
     volumeUsd: w.dv,
     range: rangePosition(w.p, w.l, w.h),
+    gap: w.gap,
+    relVolume: w.rv,
     name: w.n,
     lists: w.lists,
   };

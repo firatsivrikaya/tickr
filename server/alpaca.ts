@@ -1,7 +1,6 @@
 import { Interest } from '../shared/interest.ts';
 import {
   TIMEFRAMES,
-  type ScreenerList,
   type WireAsset,
   type WireBar,
   type WireActions,
@@ -9,7 +8,6 @@ import {
   type WireDividend,
   type WireQuote,
   type WireScreener,
-  type WireScreenerRow,
   type WireSession,
 } from '../shared/stocks.ts';
 import { newYorkDay, newYorkOffset, newYorkTime } from '../src/data/sessions.ts';
@@ -17,6 +15,8 @@ import type { StockConfig } from './config.ts';
 import { PromiseCache } from './cache.ts';
 import { HeldBars, inWindows } from './heldBars.ts';
 import { HttpError } from './http.ts';
+import { buildScreener, MARKET_BATCH, UsualVolumes } from './market.ts';
+import { dirname } from 'node:path';
 import { OptionsDesk } from './options.ts';
 
 const MINUTE = 60_000;
@@ -68,7 +68,7 @@ const maxBatchPages = (stocks: number) => 2 * stocks + 5;
 const BATCH_TTL = 30_000;
 export const MAX_BATCH_SYMBOLS = 100;
 
-interface RawBar {
+export interface RawBar {
   t: string;
   o: number;
   h: number;
@@ -262,57 +262,6 @@ export function officialPreviousClose(live: RawSnapshot, whole: RawSnapshot | un
   return previousClose(whole && day && day <= newYorkDay(traded) ? whole : live, traded);
 }
 
-export interface ScreenerLists {
-  active: string[];
-  gainers: string[];
-  losers: string[];
-}
-
-export function buildScreener(
-  lists: ScreenerLists,
-  snapshots: Record<string, RawSnapshot>,
-  assets: Map<string, WireAsset>,
-  now: number,
-): { rows: WireScreenerRow[]; asOf: number } {
-  const tags = new Map<string, ScreenerList[]>();
-  for (const name of ['active', 'gainers', 'losers'] as const) {
-    for (const s of lists[name]) {
-      const list = tags.get(s) ?? [];
-      if (!list.includes(name)) {
-        list.push(name);
-      }
-      tags.set(s, list);
-    }
-  }
-  const rows: WireScreenerRow[] = [];
-  let asOf = 0;
-  for (const [s, listed] of tags) {
-    const snap = snapshots[s];
-    const asset = assets.get(s);
-    const daily = snap?.dailyBar;
-    const p = snap?.latestTrade?.p ?? daily?.c;
-    if (!asset || !daily || p === undefined) {
-      continue;
-    }
-    const traded = snap.latestTrade ? Date.parse(snap.latestTrade.t) : Date.parse(daily.t);
-    if (traded > asOf) {
-      asOf = traded;
-    }
-    rows.push({
-      s,
-      x: asset.x,
-      n: asset.n,
-      p,
-      pc: previousClose(snap, snap.latestTrade ? traded : now),
-      h: daily.h,
-      l: daily.l,
-      dv: daily.v * (daily.vw ?? daily.c),
-      lists: listed,
-    });
-  }
-  return { rows, asOf };
-}
-
 // 'all' also takes the dividends paid since out of past prices.
 export type Adjustment = 'split' | 'all';
 
@@ -329,6 +278,7 @@ export class AlpacaClient {
   private readonly heldBars: HeldBars;
   private readonly interests = new Map<string, Interest>();
   private readonly widestLatest = new Map<string, number>();
+  private readonly usualVolumes: UsualVolumes;
   private readonly screenerCache = new PromiseCache<WireScreener>(1);
   private readonly batchCache = new PromiseCache<Record<string, WireBar[]>>(BAR_CACHE_SIZE);
   private readonly newsCache = new PromiseCache<WireNews[]>(BAR_CACHE_SIZE);
@@ -345,6 +295,7 @@ export class AlpacaClient {
   constructor(config: StockConfig, sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)), barsDir: string | null = null) {
     this.config = config;
     this.heldBars = new HeldBars(HELD_SERIES, barsDir);
+    this.usualVolumes = new UsualVolumes(barsDir && dirname(barsDir));
     this.sleep = sleep;
     this.options = new OptionsDesk(config, (url, background) => this.get(url, background));
   }
@@ -967,31 +918,34 @@ export class AlpacaClient {
   }
 
   private async loadScreener(): Promise<WireScreener> {
-    const base = `${this.config.dataUrl}/v1beta1/screener/stocks`;
-    type Actives = { most_actives: { symbol: string }[] };
-    type Movers = { gainers: { symbol: string }[]; losers: { symbol: string }[] };
-    const [byVolume, byTrades, movers, assetList] = await Promise.all([
-      this.get<Actives>(`${base}/most-actives?by=volume&top=100`),
-      this.get<Actives>(`${base}/most-actives?by=trades&top=100`),
-      this.get<Movers>(`${base}/movers?top=50`),
-      this.assetList(),
-    ]);
-    const lists: ScreenerLists = {
-      active: [...byVolume.most_actives, ...byTrades.most_actives].map((a) => a.symbol),
-      gainers: movers.gainers.map((m) => m.symbol),
-      losers: movers.losers.map((m) => m.symbol),
-    };
-    const assets = new Map(assetList.map((a) => [a.s, a]));
-    const symbols = [...new Set([...lists.active, ...lists.gainers, ...lists.losers])].filter((s) => assets.has(s));
+    const assets = new Map((await this.assetList()).map((a) => [a.s, a]));
+    const usual = await this.usualVolumes.get(async () => [...assets.keys()], (tickers, start) => this.marketDays(tickers, start), Date.now());
     // The real-time IEX feed sees only a few percent of volume, which would make dollar volumes meaningless.
     const feed = this.config.feed === 'sip' ? 'sip' : 'delayed_sip';
-    const snapshots: Record<string, RawSnapshot> = {};
-    for (let i = 0; i < symbols.length; i += SNAPSHOT_BATCH) {
-      const query = new URLSearchParams({ symbols: symbols.slice(i, i + SNAPSHOT_BATCH).join(','), feed });
-      Object.assign(snapshots, await this.get<Record<string, RawSnapshot>>(`${this.config.dataUrl}/v2/stocks/snapshots?${query}`));
-    }
-    const { rows, asOf } = buildScreener(lists, snapshots, assets, Date.now());
+    const symbols = [...usual.keys()];
+    const batches = Array.from({ length: Math.ceil(symbols.length / MARKET_BATCH) }, (_, k) => symbols.slice(k * MARKET_BATCH, (k + 1) * MARKET_BATCH));
+    const snapshots = await Promise.all(
+      batches.map((some) => this.get<Record<string, RawSnapshot>>(`${this.config.dataUrl}/v2/stocks/snapshots?${new URLSearchParams({ symbols: some.join(','), feed })}`)),
+    );
+    const { rows, asOf } = buildScreener(usual, Object.assign({}, ...snapshots), assets, Date.now());
     return { asOf, delayedMinutes: feed === 'sip' ? 0 : 15, rows };
+  }
+
+  private async marketDays(tickers: string[], start: string) {
+    const out: Record<string, RawBar[]> = {};
+    const query = new URLSearchParams({ symbols: tickers.join(','), timeframe: '1Day', adjustment: 'split', feed: 'sip', limit: '10000', start });
+    for (let token: string | null | undefined = ''; token !== null && token !== undefined; ) {
+      if (token) {
+        query.set('page_token', token);
+      }
+      const url = `${this.config.dataUrl}/v2/stocks/bars?${query}`;
+      const body: { bars?: Record<string, RawBar[]>; next_page_token?: string | null } = await this.get(url, true);
+      for (const [ticker, bars] of Object.entries(body.bars ?? {})) {
+        (out[ticker] ??= []).push(...bars);
+      }
+      token = body.next_page_token;
+    }
+    return out;
   }
 
   async search(query: string): Promise<WireAsset[]> {

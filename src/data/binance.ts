@@ -26,6 +26,7 @@ import {
   type OrderBook,
   type Ticker,
 } from './types.ts';
+import { whenLoaded } from './whenLoaded.ts';
 
 export const BINANCE_INTERVALS = ['1s', '1m', '3m', '5m', '15m', '30m', '1h', '2h', '4h', '6h', '8h', '12h', '1d', '3d', '1w', '1M'];
 const QUOTES = ['USDT', 'USDC', 'FDUSD', 'BTC', 'ETH', 'EUR', 'TRY'];
@@ -53,7 +54,6 @@ interface MiniTickerEvent {
 type Stream = <T>(name: string, onMessage: (data: T) => void, onState?: (s: ConnectionState) => void) => () => void;
 
 const MINUTE = 60_000;
-const LOAD_RETRY_MS = 5000;
 
 const limited = () => new FeedError('busy', 'Binance asked for a pause. Retrying shortly.', 429);
 
@@ -194,31 +194,6 @@ async function getJson<T>(venue: Venue, path: string, weight: number) {
 }
 
 export const binanceReachable = () => fetch(`${SPOT.rest}/ping`).then((r) => r.ok, () => false);
-
-function whenLoaded<T>(load: () => Promise<T>, start: (module: T) => () => void) {
-  let closed = false;
-  let stop = () => {};
-  let retry: ReturnType<typeof setTimeout> | undefined;
-  const attempt = () =>
-    void load().then(
-      (module) => {
-        if (!closed) {
-          stop = start(module);
-        }
-      },
-      () => {
-        if (!closed) {
-          retry = setTimeout(attempt, LOAD_RETRY_MS);
-        }
-      },
-    );
-  attempt();
-  return () => {
-    closed = true;
-    clearTimeout(retry);
-    stop();
-  };
-}
 
 export class BinanceFeed implements DataFeed, MarketExtras {
   private tickers: Promise<string[]> | null = null;

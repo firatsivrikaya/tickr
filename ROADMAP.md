@@ -33,29 +33,28 @@ first. Each goes into the web version and the Rust one.
 
 **Watchlists and screener**
 
-8. Movers as lists beside the watchlists: gainers, losers, gaps, unusual volume.
-9. Saved screens, and columns of one's own in the screener.
-10. Heatmap by sector, for the S&P 500 and a watchlist, colored over a day to a year.
+8. Saved screens, and columns of one's own in the screener.
+9. Heatmap by sector, for the S&P 500 and a watchlist, colored over a day to a year.
 
 **Options**
 
-11. Max pain across all expirations, and on the chart.
-12. A finder: strategies ranked for a price range by a date.
+10. Max pain across all expirations, and on the chart.
+11. A finder: strategies ranked for a price range by a date.
 
 **Portfolio and practice**
 
-13. Paper trading: reverse, close part of a position, add a take profit and stop to one, order presets, commission.
+12. Paper trading: reverse, close part of a position, add a take profit and stop to one, order presets, commission.
 
 **Companies**
 
-14. Fundamental graphs: any figures of several companies over the years on one chart.
-15. Insider trades, from SEC's Form 4 filings.
-16. A news page for the whole watchlist.
+13. Fundamental graphs: any figures of several companies over the years on one chart.
+14. Insider trades, from SEC's Form 4 filings.
+15. A news page for the whole watchlist.
 
 **Scripts and replay**
 
-17. `log.*` output, a profiler and earlier versions of a script in the editor.
-18. Replay every chart of a layout together, and start at a random bar.
+16. `log.*` output, a profiler and earlier versions of a script in the editor.
+17. Replay every chart of a layout together, and start at a random bar.
 
 Left out on purpose: social features, contests, broker connections, widgets, a marketplace, coins outside Binance,
 on-chain statistics (paid vendors), IPO and economic calendars (no free source), bonds, and portfolio risk ratios, since

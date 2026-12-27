@@ -1,6 +1,6 @@
 import type { ScreenerRow } from '../data/screener';
 
-export type ScreenerSortKey = 'ticker' | 'price' | 'changePct' | 'volumeUsd' | 'range' | 'rule';
+export type ScreenerSortKey = 'ticker' | 'price' | 'changePct' | 'volumeUsd' | 'range' | 'gap' | 'relVolume' | 'rule';
 
 export interface ScreenerQuery {
   quote: string;
@@ -25,7 +25,7 @@ export function applyQuery(rows: ScreenerRow[], q: ScreenerQuery, ruleValue: (id
     return out.sort((a, b) => dir * a.ticker.localeCompare(b.ticker));
   }
   return out.sort((a, b) => {
-    const [x, y] = sort === 'rule' ? [ruleValue(a.id), ruleValue(b.id)] : [a[sort], b[sort]];
+    const [x, y] = sort === 'rule' ? [ruleValue(a.id), ruleValue(b.id)] : [a[sort] ?? NaN, b[sort] ?? NaN];
     if (Number.isNaN(x)) {
       return Number.isNaN(y) ? 0 : 1;
     }

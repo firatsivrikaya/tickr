@@ -598,9 +598,10 @@ settings. Only `server/index.ts` opens the socket, so the dev server doesn't.
 
 **State.**
 - **On disk:** JSON files under `TICKR_DATA_DIR` (default `data/`, git-ignored): `alerts.json`, `alert-log.json`,
-  `alert-prices.json`, `list-alerts.json`, `list-alert-seen.json`, `study-alert-seen.json`, `portfolio-alert.json`, `news-alert.json`, `news-alert-seen.json`, `settings.json`, `trades.json`, `scripts.json`, `bist.json`, `bist-ZPX30.json`, `paper.json`, `notifiers.json`, `quiet-hours.json`, `push-subscriptions.json`,
+  `alert-prices.json`, `list-alerts.json`, `list-alert-seen.json`, `study-alert-seen.json`, `portfolio-alert.json`, `news-alert.json`, `news-alert-seen.json`, `usual-volumes.json`, `settings.json`, `trades.json`, `scripts.json`, `bist.json`, `bist-ZPX30.json`, `paper.json`, `notifiers.json`, `quiet-hours.json`, `push-subscriptions.json`,
   `vapid.json`.
 - **Writes:** go through `jsonFile.ts`.
+- **The US screener** (`market.ts`) keeps what each of some 7,000 traded stocks and funds usually trades, loaded once a day in the background and only when somebody looks (about 35 of Alpaca's calls), then takes a snapshot of all of them (4 calls, 2,000 symbols each) and sends the strongest hundred of each list. Yesterday's volumes serve while today's load.
 - **Request sharing:** `cache.ts` shares concurrent requests and briefly remembers the answers.
 
 **Configuration** (environment variables, or `.env.local`):

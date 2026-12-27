@@ -12,6 +12,8 @@ const wire = (s: string, p: number, pc: number, h: number, l: number, dv: number
   h,
   l,
   dv,
+  gap: 1.5,
+  rv: 2,
   lists,
 });
 
@@ -25,6 +27,7 @@ describe('usScreenerRow', () => {
     expect(row.range).toBeCloseTo(0.407608695652, 9);
     expect(row.volumeUsd).toBe(20_700_000_000);
     expect(row.lists).toEqual(['active']);
+    expect(row).toMatchObject({ gap: 1.5, relVolume: 2 });
   });
 
   it('reports no change when there is no previous close', () => {

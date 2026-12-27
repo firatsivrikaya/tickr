@@ -33,7 +33,7 @@ export interface WireSession {
   post: string;
 }
 
-export type ScreenerList = 'active' | 'gainers' | 'losers';
+export type ScreenerList = 'active' | 'gainers' | 'losers' | 'gaps' | 'volume';
 
 export interface WireScreenerRow {
   s: string;
@@ -44,6 +44,9 @@ export interface WireScreenerRow {
   h: number;
   l: number;
   dv: number;
+  // How far from the last close the day opened, in percent, and how many usual days' volume it has had.
+  gap: number;
+  rv: number;
   lists: ScreenerList[];
 }
 

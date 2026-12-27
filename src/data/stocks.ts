@@ -5,7 +5,6 @@ import { LiveBar, RegularSessions, TradeAggregator, settleDays } from './aggrega
 import { serverStream, type ServerStream } from './serverStream';
 import { marketEvents } from './events';
 import type { ScreenerListener, ScreenerMarket } from './screener';
-import { startStocksScreener } from './stocksScreener';
 import { KEYS } from '../keys';
 import { read, write } from '../storage';
 import { filingPoints } from './filings';
@@ -25,6 +24,7 @@ import {
   type Ticker,
   type TradingSession,
 } from './types';
+import { whenLoaded } from './whenLoaded';
 
 const NOT_CONNECTED = 'Connect a free Alpaca account to chart US stocks. No deposit is needed.';
 
@@ -76,7 +76,10 @@ export class StocksFeed implements DataFeed, MarketExtras {
     }
     const deps = { fetch: (url: string) => fetch(url), url: `${this.base}/screener` };
     onState?.('connecting');
-    return startStocksScreener(deps, onRows, onState);
+    return whenLoaded(
+      () => import('./stocksScreener'),
+      ({ startStocksScreener }) => startStocksScreener(deps, onRows, onState),
+    );
   }
 
   async sessions(_symbol: string, from: number, to: number) {

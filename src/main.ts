@@ -2359,6 +2359,7 @@ function paletteCommands(query: string): Command[] {
   tab('Watchlist', 'watch');
   tab('Alerts', 'alerts');
   tab('Screener', 'screen');
+  add('Show', 'Market movers', () => showTab('screen'), undefined, 'gainers losers gaps unusual volume');
   add('Show', 'Market heatmap', () => openHeatmap(marketOf(pane.symbol)), undefined, 'crypto stocks perps treemap');
   add('Show', 'Yield curve', () => void extras.use((x) => x.yields.open()));
   tab('Objects on the chart', 'chart', 'objects');

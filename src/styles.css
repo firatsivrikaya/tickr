@@ -4016,7 +4016,7 @@ body.resizing-sidebar {
   padding: 0 10px 0 14px;
 }
 
-.sc-cols [data-sort='rule'],
+.sc-cols .sc-extra,
 .sc-val {
   display: none;
 }
@@ -4026,15 +4026,20 @@ body.resizing-sidebar {
   grid-template-columns: minmax(0, 1fr) 72px 58px 72px;
 }
 
-.sc-grid.rules .sc-cols [data-sort='range'],
-.sc-grid.rules .sc-range,
+.sc-grid.own .sc-cols,
+.sc-grid.own .sc-row {
+  grid-template-columns: minmax(0, 1fr) 68px 58px 52px 60px;
+}
+
+.sc-grid:is(.rules, .own) .sc-cols [data-sort='range'],
+.sc-grid:is(.rules, .own) .sc-range,
 .sc-grid.rules .sc-cols [data-sort='volumeUsd'],
 .sc-grid.rules .sc-vol {
   display: none;
 }
 
-.sc-grid.rules .sc-cols [data-sort='rule'],
-.sc-grid.rules .sc-val {
+.sc-grid:is(.rules, .own) .sc-extra,
+.sc-grid:is(.rules, .own) .sc-val {
   display: block;
   overflow: hidden;
   text-align: right;

@@ -90,9 +90,16 @@ const US_LISTS: [list: string, label: string, sort: ScreenerSortKey, dir: 1 | -1
   ['active', 'Most active', 'volumeUsd', -1],
   ['gainers', 'Gainers', 'changePct', -1],
   ['losers', 'Losers', 'changePct', 1],
+  ['gaps', 'Gaps', 'gap', -1],
+  ['volume', 'Unusual volume', 'relVolume', -1],
   ['', 'All', 'volumeUsd', -1],
 ];
-const SORT_KEYS: ScreenerSortKey[] = ['ticker', 'price', 'changePct', 'volumeUsd', 'range', 'rule'];
+const SORT_KEYS: ScreenerSortKey[] = ['ticker', 'price', 'changePct', 'volumeUsd', 'range', 'gap', 'relVolume', 'rule'];
+// What a list is about, shown in the place of the range.
+const OWN_COLUMN: Record<string, { sort: 'gap' | 'relVolume'; label: string; title: string }> = {
+  gaps: { sort: 'gap', label: 'Gap', title: 'How far from the last close the day opened' },
+  volume: { sort: 'relVolume', label: '× usual', title: 'Volume today, as times the average whole day over the last 20' },
+};
 const DEFAULTS: Prefs = {
   market: 'crypto',
   watchlist: '',
@@ -286,8 +293,8 @@ export class Screener {
     // Restarting renders into the list being observed; doing it inside the callback trips the browser's
     // "ResizeObserver loop" error, so it waits for the next frame.
     new ResizeObserver(() => requestAnimationFrame(() => this.onVisibility())).observe(this.list);
-    this.renderControls();
     this.renderRules();
+    this.renderControls();
     if (this.awaitingScripts) {
       void this.readScriptRules();
     }
@@ -385,15 +392,16 @@ export class Screener {
 
   private persist() {
     savePrefs(this.prefs);
-    this.renderControls();
     this.renderRules();
+    this.renderControls();
   }
 
   private refilter() {
     const { market } = this.prefs;
     const us = market === 'us';
     const query = us ? { ...this.prefs, quote: '' } : market === 'list' ? { ...this.prefs, quote: '', list: '', minVolume: 0 } : { ...this.prefs, list: '' };
-    if (query.sort === 'rule' && !this.prefs.rules.length) {
+    const known = query.sort === 'rule' ? this.prefs.rules.length > 0 : us || (query.sort !== 'gap' && query.sort !== 'relVolume');
+    if (!known) {
       query.sort = 'volumeUsd';
     }
     this.base = applyQuery(this.rows, query, (id) => this.checked.get(id)?.results[0]?.value ?? NaN);
@@ -518,9 +526,12 @@ export class Screener {
       (this.awaitingScripts ? '<span class="sc-waiting">Loading scripts…</span>' : '') +
       (rules.length ? `<select class="sc-rule-tf" aria-label="Timeframe the rules check">${options}</select>` : '');
     this.root.querySelector('.sc-grid')!.classList.toggle('rules', rules.length > 0);
-    const column = this.root.querySelector<HTMLElement>('.sc-cols [data-sort=rule]')!;
-    column.textContent = rules.length ? shownLabel(rules[0]) || 'Value' : '';
-    column.title = rules.length ? `${describeRule(rules[0])}: the value on the latest bar` : '';
+    const column = this.root.querySelector<HTMLElement>('.sc-extra')!;
+    const own = this.ownColumn;
+    this.root.querySelector('.sc-grid')!.classList.toggle('own', !!own);
+    column.dataset.sort = own?.sort ?? 'rule';
+    column.textContent = rules.length ? shownLabel(rules[0]) || 'Value' : (own?.label ?? '');
+    column.title = rules.length ? `${describeRule(rules[0])}: the value on the latest bar` : (own?.title ?? '');
   }
 
   private async onRuleClick(e: Event) {
@@ -581,7 +592,16 @@ export class Screener {
     this.rulesChanged();
   }
 
-  private ruleValueText(id: string) {
+  private get ownColumn() {
+    const { market, list, rules } = this.prefs;
+    return market === 'us' && !rules.length && Object.hasOwn(OWN_COLUMN, list) ? OWN_COLUMN[list] : undefined;
+  }
+
+  private valueText({ id, gap = NaN, relVolume = NaN }: ScreenerRow) {
+    const own = this.ownColumn;
+    if (own) {
+      return own.sort === 'gap' ? `${gap > 0 ? '+' : ''}${gap.toFixed(1)}%` : `${relVolume.toFixed(1)}×`;
+    }
     const rule = this.prefs.rules[0];
     const entry = rule && this.checked.get(id);
     if (!entry) {
@@ -774,7 +794,7 @@ export class Screener {
     if (shown.volume !== volume) {
       slot.volume.textContent = shown.volume = volume;
     }
-    const value = this.ruleValueText(row.id);
+    const value = this.valueText(row);
     if (shown.value !== value) {
       slot.value.textContent = shown.value = value;
     }

@@ -13,6 +13,8 @@ export interface ScreenerRow {
   quoteVolume: number;
   volumeUsd: number;
   range: number;
+  gap?: number;
+  relVolume?: number;
   name?: string;
   lists?: string[];
   tradfi?: boolean;
