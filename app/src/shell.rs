@@ -8,7 +8,7 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use std::time::Instant;
 use tickr_chart::chart::Stale;
-use tickr_chart::hand::{self, Cursor as ChartCursor};
+use tickr_chart::hand::{self, Cursor as ChartCursor, Held};
 use tickr_chart::touch::Phase;
 use tickr_feed::time::now;
 use tickr_marks::{Canvas, Mark, Shape};
@@ -309,14 +309,18 @@ impl Shell {
         self.app.activate(id);
         self.app.finish_note();
         self.app.leave_lists();
-        let with_shift = self.mods.shift;
+        let held = match self.mods {
+            Mods { shift: true, .. } => Held::Shift,
+            Mods { ctrl: true, .. } => Held::Ctrl,
+            _ => Held::Nothing,
+        };
         let Some(pane) = self.app.pane_mut(id) else { return };
         match button {
             Button::Left => {
                 self.held = Some(id);
                 let is_near = |from: (f64, f64)| (x - from.0).hypot(y - from.1) < 5.0;
                 let again = self.presses.take().filter(|(at, from)| at.elapsed().as_millis() < 400 && is_near(*from));
-                pane.chart.press(cx, cy, with_shift);
+                pane.chart.press(cx, cy, held);
                 if again.is_some() {
                     pane.chart.double_press(cx, cy);
                 } else {

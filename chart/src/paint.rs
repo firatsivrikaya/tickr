@@ -1083,6 +1083,10 @@ impl Chart {
             c.fill_with(self.theme.drawing.faded(0.15));
             c.rect(from.min(to), 0.0, (to - from).abs(), self.paper.plot_h);
         }
+        if let Some(Drag::Box { from, to }) = self.hand.drag {
+            c.fill_with(self.theme.drawing.faded(0.15));
+            c.rect(from.0.min(to.0), from.1.min(to.1), (to.0 - from.0).abs(), (to.1 - from.1).abs());
+        }
         self.draw_crosshair(c);
     }
 

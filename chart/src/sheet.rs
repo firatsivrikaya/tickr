@@ -275,6 +275,29 @@ pub fn handles(v: &Sheet, d: &Drawing) -> Vec<Point> {
 }
 
 /// What of a drawing is under the pointer.
+/// Whether any of a drawing is in a box. One that is, is wholly in it, points and all, or crosses its edge.
+pub fn touches_box(v: &Sheet, d: &Drawing, from: Point, to: Point) -> bool {
+    const STEP: f64 = 8.0;
+    let (left, right) = (from.0.min(to.0), from.0.max(to.0));
+    let (top, bottom) = (from.1.min(to.1), from.1.max(to.1));
+    let is_in = |p: &Point| p.0 >= left && p.0 <= right && p.1 >= top && p.1 <= bottom;
+    let has_point = if matches!(d.kind, Kind::Brush | Kind::Highlighter) {
+        is_in(&v.at(d.points[0]))
+    } else if d.kind.is_note() {
+        let [x, y, w, h] = note_box(v, d).area;
+        is_in(&(x + w / 2.0, y + h / 2.0))
+    } else {
+        handles(v, d).iter().any(is_in)
+    };
+    let along = |from: f64, to: f64| {
+        (0..=((to - from) / STEP).ceil() as i32).map(move |k| (from + f64::from(k) * STEP).min(to))
+    };
+    let is_on = |at: Point| hit(v, d, at).is_some();
+    has_point
+        || along(left, right).any(|x| is_on((x, top)) || is_on((x, bottom)))
+        || along(top, bottom).any(|y| is_on((left, y)) || is_on((right, y)))
+}
+
 pub fn hit(v: &Sheet, d: &Drawing, at: Point) -> Option<Handle> {
     let first = v.at(d.points[0]);
     if d.kind == Kind::Callout {

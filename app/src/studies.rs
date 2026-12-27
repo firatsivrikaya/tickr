@@ -11,7 +11,7 @@ use tickr_base::color::Color;
 use tickr_base::date::DAY;
 use tickr_base::interval::Interval;
 use tickr_base::number::{format_price, price_precision};
-use tickr_chart::chart::{MenuAt, Pane as Part};
+use tickr_chart::chart::{Chart, MenuAt, Pane as Part};
 use tickr_chart::drawing::{Drawing, Family, Kind, Style as DrawnStyle, new_id};
 use tickr_chart::look::{Dash, hex_text};
 use tickr_chart::price_bars::Style;
@@ -107,6 +107,68 @@ pub fn line_of(pane: &Pane, d: &Drawing, target: &Target) -> AlertLine {
         part: target.part.clone(),
         label: target.label.clone(),
     }
+}
+
+/// What drawings have in common, if they do.
+fn shared<T: PartialEq>(mut all: impl Iterator<Item = T>) -> Option<T> {
+    let first = all.next()?;
+    all.all(|own| own == first).then_some(first)
+}
+
+fn style_items(id: u64, drawings: &[Drawing]) -> Vec<Item> {
+    let ids_of = |is_its: fn(&Drawing) -> bool| -> Rc<[String]> {
+        drawings.iter().filter(|d| d.kind.is_styled() && is_its(d)).map(|d| d.id.clone()).collect()
+    };
+    let styled = ids_of(|_| true);
+    if styled.is_empty() {
+        return Vec::new();
+    }
+    let styles = |ids: &[String]| {
+        let own = drawings.iter().filter(|d| ids.contains(&d.id));
+        own.map(|d| d.style.clone()).collect::<Vec<DrawnStyle>>()
+    };
+    let set = |ids: &Rc<[String]>, change: Rc<dyn Fn(&mut DrawnStyle)>| {
+        let ids = ids.clone();
+        move |app: &mut App| app.restyle(id, &ids, |s| change(s))
+    };
+    let mut out = vec![Item::Line];
+    let colored = ids_of(|d| !matches!(d.kind, Kind::Fib | Kind::FibExtension));
+    if !colored.is_empty() {
+        let own = shared(styles(&colored).iter().map(|s| s.color)).flatten();
+        let choice = |rgb: u32| {
+            let color = Color::rgb(rgb);
+            let set = set(&colored, Rc::new(move |s| s.color = Some(color)));
+            pick("", own == Some(color), set).color(color).hint(hex_text(color))
+        };
+        let mut all: Vec<_> = COLORS.into_iter().map(choice).collect();
+        let is_other = own.is_some_and(|own| !COLORS.iter().any(|c| Color::rgb(*c) == own));
+        let from = own.unwrap_or(Color::rgb(COLORS[0]));
+        let any = pick("", is_other, move |app| {
+            let ids = colored.clone();
+            app.menu = None;
+            app.choose_color(from, move |app, color| app.restyle(id, &ids, |s| s.color = Some(color)));
+        });
+        all.push(any.hint("Custom color…"));
+        out.push(Item::Choices { caption: "Color".to_string(), all, closes: false });
+    }
+    let lines = ids_of(|d| !d.kind.is_note());
+    let own = shared(styles(&styled).iter().map(|s| s.width)).flatten();
+    let width = |w: u32| {
+        let w = f64::from(w);
+        pick(format!("{w}"), own == Some(w), set(&styled, Rc::new(move |s| s.width = Some(w))))
+    };
+    let caption = if lines.is_empty() { "Size" } else { "Width" };
+    out.push(Item::Choices { caption: caption.to_string(), all: (1..=4).map(width).collect(), closes: false });
+    if !lines.is_empty() {
+        let own = shared(styles(&lines).iter().map(|s| s.dash.unwrap_or(Dash::Solid)));
+        let all = [(Dash::Solid, "—", "Solid"), (Dash::Dashed, "- -", "Dashed"), (Dash::Dotted, "···", "Dotted")];
+        let line = |(dash, label, hint): (Dash, &str, &str)| {
+            pick(label, own == Some(dash), set(&lines, Rc::new(move |s| s.dash = Some(dash)))).hint(hint)
+        };
+        let all = all.into_iter().map(line).collect();
+        out.push(Item::Choices { caption: "Line".to_string(), all, closes: false });
+    }
+    out
 }
 
 impl App {
@@ -334,11 +396,19 @@ impl App {
     // Drawings
 
     /// Changes how a drawing looks, and those of its kind drawn from now on.
-    pub fn restyle(&mut self, id: u64, drawing: &str, change: impl Fn(&mut DrawnStyle)) {
+    /// Changes how some drawings look, and what new ones of their kinds will.
+    pub fn restyle(&mut self, id: u64, drawings: &[String], change: impl Fn(&mut DrawnStyle)) {
         let Some(pane) = self.pane_mut(id) else { return };
-        let Some(kind) = pane.chart.drawing(drawing).map(|d| d.kind) else { return };
-        pane.chart.change_drawings(&[drawing.to_string()], |d| change(&mut d.style));
-        self.remember_style(kind, change);
+        let mut kinds: Vec<Kind> = Vec::new();
+        for d in pane.chart.drawings_of(drawings) {
+            if !kinds.contains(&d.kind) {
+                kinds.push(d.kind);
+            }
+        }
+        pane.chart.change_drawings(drawings, |d| change(&mut d.style));
+        for kind in kinds {
+            self.remember_style(kind, &change);
+        }
     }
 
     pub fn remember_style(&mut self, kind: Kind, change: impl Fn(&mut DrawnStyle)) {
@@ -371,127 +441,75 @@ impl App {
         }))
     }
 
-    pub fn drawing_items(&self, id: u64, drawing: &str) -> Vec<Item> {
+    /// The menu of what is selected.
+    pub fn drawing_items(&self, id: u64, ids: &[String]) -> Vec<Item> {
         let Some(pane) = self.pane(id) else { return Vec::new() };
-        let Some(d) = pane.chart.drawing(drawing) else { return Vec::new() };
+        let drawings = pane.chart.drawings_of(ids);
+        let only = if let [only] = &drawings[..] { Some(only) } else { None };
+        let is_locked = drawings.iter().all(|d| d.locked);
+        let names: Rc<[String]> = ids.into();
+        let of = |job: fn(&mut Chart, &[String])| {
+            let names = names.clone();
+            move |app: &mut App| {
+                if let Some(pane) = app.pane_mut(id) {
+                    job(&mut pane.chart, &names);
+                }
+            }
+        };
+        let mut out = match only {
+            Some(d) => self.own_items(id, d),
+            None => vec![Item::Heading(format!("{} drawings", drawings.len()))],
+        };
+        let clone = of(|chart, ids| {
+            let own = chart.drawings_of(ids);
+            chart.copy_drawings(&own);
+        });
+        out.push(item("Clone", clone).into());
+        out.push(if is_locked {
+            item("Unlock", of(|chart, ids| chart.change_drawings(ids, |d| d.locked = false))).into()
+        } else {
+            item("Lock", of(|chart, ids| chart.change_drawings(ids, |d| d.locked = true))).into()
+        });
+        if only.is_none() {
+            let names = names.clone();
+            out.push(item("Group…", move |app| app.group_drawings(names.to_vec())).into());
+        }
+        out.extend(self.drawing_frames(id, ids.to_vec()));
+        out.extend(style_items(id, &drawings));
+        out.extend(only.into_iter().flat_map(|d| self.drawn_alert_items(pane, d)));
+        out.push(Item::Line);
+        let words = only.map_or(format!("Delete {} drawings", drawings.len()), |_| "Delete drawing".to_string());
+        let delete = item(words, of(|chart, ids| chart.delete_drawings(ids)));
+        out.push(delete.hint(if is_locked { "Locked" } else { "Del" }).danger().usable(!is_locked).into());
+        out
+    }
+
+    /// What only one drawing at a time can be asked.
+    fn own_items(&self, id: u64, d: &Drawing) -> Vec<Item> {
         let name = Rc::new(d.id.clone());
         let of = |job: fn(&mut App, u64, &str)| {
             let name = name.clone();
             move |app: &mut App| job(app, id, &name)
         };
-        let is_note = d.kind.is_note();
         let mut out: Vec<Item> = Vec::new();
-        if is_note && !d.locked {
-            out.push(
-                item(
-                    "Edit text…",
-                    of(|app, id, name| {
-                        let note = app.pane(id).and_then(|p| p.chart.drawing(name)).cloned();
-                        if let Some(note) = note {
-                            app.write_note(id, note);
-                        }
-                    }),
-                )
-                .into(),
-            );
+        if d.kind.is_note() && !d.locked {
+            let edit = of(|app, id, name| {
+                let note = app.pane(id).and_then(|p| p.chart.drawing(name)).cloned();
+                if let Some(note) = note {
+                    app.write_note(id, note);
+                }
+            });
+            out.push(item("Edit text…", edit).into());
         }
         if d.kind.family() == Family::Position {
             let other = if d.is_long() { "short" } else { "long" };
+            let flip = of(|app, id, name| app.change_drawing(id, name, |d| *d = d.flipped()));
             out.push(item("Position size…", of(App::size_position)).into());
-            out.push(
-                item(
-                    format!("Flip to {other}"),
-                    of(|app, id, name| {
-                        app.change_drawing(id, name, |d| *d = d.flipped());
-                    }),
-                )
-                .into(),
-            );
+            out.push(item(format!("Flip to {other}"), flip).into());
             out.push(Item::Line);
         }
         if (!d.prices().is_empty() || d.kind.is_labelled() || d.kind.is_styled()) && !d.locked {
             out.push(item("Settings…", of(App::edit_drawing)).into());
-        }
-        out.push(
-            item(
-                "Clone",
-                of(|app, id, name| {
-                    let Some(pane) = app.pane_mut(id) else { return };
-                    if let Some(own) = pane.chart.drawing(name).cloned() {
-                        pane.chart.copy_drawing(&own);
-                    }
-                }),
-            )
-            .into(),
-        );
-        out.push(
-            item(
-                if d.locked { "Unlock" } else { "Lock" },
-                of(|app, id, name| {
-                    app.change_drawing(id, name, |d| d.locked = !d.locked);
-                }),
-            )
-            .into(),
-        );
-        out.extend(self.drawing_frames(id, vec![d.id.clone()]));
-        if d.kind.is_styled() {
-            out.extend(self.style_items(id, d, &name));
-        }
-        out.extend(self.drawn_alert_items(pane, d));
-        out.push(Item::Line);
-        let hint = if d.locked { "Locked" } else { "Del" };
-        let delete = item(
-            "Delete drawing",
-            of(|app, id, name| {
-                if let Some(pane) = app.pane_mut(id) {
-                    pane.chart.delete_drawings(&[name.to_string()]);
-                }
-            }),
-        );
-        out.push(delete.hint(hint).danger().usable(!d.locked).into());
-        out
-    }
-
-    fn style_items(&self, id: u64, d: &Drawing, name: &Rc<String>) -> Vec<Item> {
-        let mut out = vec![Item::Line];
-        let set = |change: Rc<dyn Fn(&mut DrawnStyle)>| {
-            let name = name.clone();
-            move |app: &mut App| app.restyle(id, &name, |s| change(s))
-        };
-        if !matches!(d.kind, Kind::Fib | Kind::FibExtension) {
-            let own = d.style.color;
-            let choice = |rgb: u32| {
-                let color = Color::rgb(rgb);
-                pick("", own == Some(color), set(Rc::new(move |s| s.color = Some(color))))
-                    .color(color)
-                    .hint(hex_text(color))
-            };
-            let mut all: Vec<_> = COLORS.into_iter().map(choice).collect();
-            let is_other = own.is_some_and(|own| !COLORS.iter().any(|c| Color::rgb(*c) == own));
-            let named = name.clone();
-            let from = own.unwrap_or(Color::rgb(COLORS[0]));
-            let any = pick("", is_other, move |app| {
-                let named = named.clone();
-                app.menu = None;
-                app.choose_color(from, move |app, color| app.restyle(id, &named, |s| s.color = Some(color)));
-            });
-            all.push(any.hint("Custom color…"));
-            out.push(Item::Choices { caption: "Color".to_string(), all, closes: false });
-        }
-        let width = |w: u32| {
-            let w = f64::from(w);
-            pick(format!("{w}"), d.style.width == Some(w), set(Rc::new(move |s| s.width = Some(w))))
-        };
-        let caption = if d.kind.is_note() { "Size" } else { "Width" };
-        out.push(Item::Choices { caption: caption.to_string(), all: (1..=4).map(width).collect(), closes: false });
-        if !d.kind.is_note() {
-            let own = d.style.dash.unwrap_or(Dash::Solid);
-            let all = [(Dash::Solid, "—", "Solid"), (Dash::Dashed, "- -", "Dashed"), (Dash::Dotted, "···", "Dotted")];
-            let line = |(dash, label, hint): (Dash, &str, &str)| {
-                pick(label, own == dash, set(Rc::new(move |s| s.dash = Some(dash)))).hint(hint)
-            };
-            let all = all.into_iter().map(line).collect();
-            out.push(Item::Choices { caption: "Line".to_string(), all, closes: false });
         }
         out
     }
@@ -606,8 +624,8 @@ impl App {
             out.push(item("Delete alert", of(App::delete_alert)).danger().into());
             out.push(Item::Line);
         }
-        if let Some(drawing) = &at.drawing {
-            out.extend(self.drawing_items(id, drawing));
+        if at.drawing.is_some() {
+            out.extend(self.drawing_items(id, &pane.chart.selected_drawings()));
             out.push(Item::Line);
         }
         if let Some(uid) = &at.indicator {

@@ -154,6 +154,10 @@ impl App {
         });
     }
 
+    pub fn group_drawings(&mut self, drawings: Vec<String>) {
+        self.new_group(Picked { drawings, ..Picked::default() });
+    }
+
     fn group_items(&self, id: &str) -> Vec<Item> {
         let (drawings, held) = self.drawn();
         let picked = self.picked_with(id, &drawings, &held);

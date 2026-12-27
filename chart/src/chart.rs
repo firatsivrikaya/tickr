@@ -1045,15 +1045,20 @@ impl Chart {
         self.drawings.iter().filter(|d| !d.locked).count()
     }
 
-    /// Puts a copy of a drawing a little beside it. Returns the copy.
-    pub fn copy_drawing(&mut self, d: &Drawing) -> Drawing {
+    pub fn drawings_of(&self, ids: &[String]) -> Vec<Drawing> {
+        self.drawings.iter().filter(|d| ids.contains(&d.id)).cloned().collect()
+    }
+
+    /// Puts copies of drawings a little beside them and selects those. Returns the copies.
+    pub fn copy_drawings(&mut self, all: &[Drawing]) -> Vec<Drawing> {
         self.record();
         let shift = |t: f64| self.time_at(self.index_of(t) + 5.0);
-        let copy = d.copied(shift, -(self.main.max - self.main.min) * 0.03);
-        self.drawings.push(copy.clone());
-        self.hand.selected = Some(copy.id.clone());
+        let by = -(self.main.max - self.main.min) * 0.03;
+        let copies: Vec<Drawing> = all.iter().map(|d| d.copied(shift, by)).collect();
+        self.drawings.extend(copies.iter().cloned());
+        self.select_drawings(&copies.iter().map(|d| d.id.clone()).collect::<Vec<_>>());
         self.told_drawings();
-        copy
+        copies
     }
 
     pub fn add_level(&mut self, price: f64) {

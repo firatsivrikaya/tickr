@@ -75,6 +75,7 @@ for (const line of readFileSync(process.argv[2], 'utf8').split('\n').filter((l) 
   else if (what === 'drag') { const [x, y, to, down] = a.map(Number), steps = 60; await point(`move ${x} ${y}`, 'down'); for (let k = 1; k <= steps; k++) { hand.stdin.write(`move ${Math.round(x + (to - x) * k / steps)} ${Math.round(y + (down - y) * k / steps)}\n`); await sleep(8); } await point('up'); }
   else if (what === 'type') does('wtype', '-s', '60', a.join(' '));
   else if (what === 'key') does('wtype', '-s', '60', '-k', a[0]);
+  else if (what === 'hold') { spawn('wtype', ['-M', a[0], '-s', a[1], '-m', a[0]], { env, stdio: 'ignore' }); await sleep(200); }
   else if (what === 'chord') does('wtype', '-s', '60', '-M', a[0], ...(a[1].length > 1 ? ['-k', a[1]] : [a[1]]), '-m', a[0]);
   else if (what === 'post') console.log(a[0], (await fetch(`http://127.0.0.1:8902${a[0]}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: readFileSync(a[1], 'utf8') })).status);
   else if (what === 'wait') await sleep(Number(a[0]));

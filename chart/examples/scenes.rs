@@ -16,7 +16,7 @@ use tickr_chart::chart::{
     TradeMark,
 };
 use tickr_chart::drawing::{Drawing, Family, Kind, Tool};
-use tickr_chart::hand::Key;
+use tickr_chart::hand::{Held, Key};
 use tickr_chart::layers::{BookHeat, Footprint, Liquidation, Liquidations, OrderBook, add_liquidation};
 use tickr_chart::look::{Look, read_hex};
 use tickr_chart::options::{OptionsLayer, Outlook, Overlay};
@@ -200,7 +200,7 @@ fn step(chart: &mut Chart, s: &Json) {
     let x = at(1) + chart.paper().left_w;
     match s.at(0).text().unwrap_or("") {
         "move" => chart.motion(x, at(2)),
-        "down" => chart.press(x, at(2), s.at(3).bool() == Some(true)),
+        "down" => chart.press(x, at(2), if s.at(3).bool() == Some(true) { Held::Shift } else { Held::Nothing }),
         "up" => chart.release(x, at(2)),
         "leave" => chart.leave(),
         "double" => chart.double_press(x, at(2)),

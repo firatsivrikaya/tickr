@@ -28,7 +28,18 @@ const NEAR_LEVEL: f64 = 5.0;
 const MAGNET_REACH: f64 = 40.0;
 
 /// The last drawing copied, for any chart to paste.
-static COPIED: Mutex<Option<Drawing>> = Mutex::new(None);
+static COPIED: Mutex<Vec<Drawing>> = Mutex::new(Vec::new());
+
+/// The key held down as the pointer is pressed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Held {
+    #[default]
+    Nothing,
+    /// Measures.
+    Shift,
+    /// Selects several drawings.
+    Ctrl,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Key {
@@ -94,6 +105,11 @@ pub(crate) enum Drag {
     Zoom {
         from: f64,
         to: f64,
+    },
+    /// Around what is to be selected.
+    Box {
+        from: Point,
+        to: Point,
     },
     Border {
         sub: usize,
@@ -342,11 +358,11 @@ impl Chart {
     }
 
     /// The pointer is pressed at a place on the chart.
-    pub fn press(&mut self, x: f64, y: f64, with_shift: bool) {
-        self.press_at(x - self.paper.left_w, y, with_shift, false);
+    pub fn press(&mut self, x: f64, y: f64, held: Held) {
+        self.press_at(x - self.paper.left_w, y, held, false);
     }
 
-    fn press_at(&mut self, x: f64, y: f64, with_shift: bool, is_touch: bool) {
+    fn press_at(&mut self, x: f64, y: f64, held: Held, is_touch: bool) {
         if self.bars.is_empty() {
             return;
         }
@@ -394,7 +410,7 @@ impl Chart {
             _ => {}
         }
         let is_pointing = self.hand.tool.is_pointer();
-        if is_main && (!is_pointing || with_shift || self.hand.draft.is_some()) {
+        if is_main && (!is_pointing || held == Held::Shift || self.hand.draft.is_some()) {
             let y = self.lifted(y, is_touch);
             self.place(x, y, is_pointing);
             return;
@@ -402,7 +418,34 @@ impl Chart {
         if is_main && is_pointing && self.press_line(x, y) {
             return;
         }
+        if is_main && is_pointing && held == Held::Ctrl {
+            self.press_to_select(x, y);
+            return;
+        }
         self.press_drawing(x, y, pane);
+    }
+
+    /// Selects the drawing here too, or no longer, or begins a box around several.
+    fn press_to_select(&mut self, x: f64, y: f64) {
+        let Some(id) = self.hit(x, y).map(|(d, _)| d.id.clone()) else {
+            self.hand.drag = Some(Drag::Box { from: (x, y), to: (x, y) });
+            return;
+        };
+        let mut ids = self.selected_drawings();
+        if ids.contains(&id) {
+            ids.retain(|own| *own != id);
+        } else {
+            ids.push(id);
+        }
+        self.select_drawings(&ids);
+    }
+
+    fn select_in_box(&mut self, from: Point, to: Point) {
+        let sheet = self.sheet();
+        let inside = self.seen_drawings().filter(|d| sheet::touches_box(&sheet, d, from, to));
+        let mut ids = self.selected_drawings();
+        ids.extend(inside.map(|d| d.id.clone()).collect::<Vec<_>>());
+        self.select_drawings(&ids);
     }
 
     /// Takes hold of a bell, an alert or an order, if one is here.
@@ -465,6 +508,13 @@ impl Chart {
             }
             Some(Drag::Zoom { from, .. }) => {
                 self.hand.drag = Some(Drag::Zoom { from, to: clamp(x, 0.0, self.paper.plot_w) });
+                self.spoil_top();
+                return;
+            }
+            Some(Drag::Box { from, .. }) => {
+                let bottom = self.main.top + self.main.height;
+                let to = (clamp(x, 0.0, self.paper.plot_w), clamp(y, self.main.top, bottom));
+                self.hand.drag = Some(Drag::Box { from, to });
                 self.spoil_top();
                 return;
             }
@@ -657,6 +707,7 @@ impl Chart {
                 self.news.push(News::PanesSized(self.pane_sizes.clone()));
             }
             Some(Drag::Plus(price)) => self.news.push(News::PricePlus { x: x + self.paper.left_w, y, price }),
+            Some(Drag::Box { from, to }) => self.select_in_box(from, to),
             Some(Drag::Zoom { from, to }) => {
                 self.zoom_to(from, to);
                 self.put_tool_away();
@@ -986,17 +1037,18 @@ impl Chart {
     pub fn key(&mut self, key: Key, with_shift: bool) -> bool {
         match key {
             Key::Copy => {
-                let Some(d) = self.hand.selected.as_ref().and_then(|id| self.drawing(id)) else {
+                let ids = self.selected_drawings();
+                if ids.is_empty() {
                     return false;
-                };
-                *COPIED.lock().unwrap_or_else(|e| e.into_inner()) = Some(d.clone());
+                }
+                *COPIED.lock().unwrap_or_else(|e| e.into_inner()) = self.drawings_of(&ids);
             }
             Key::Paste => {
                 let mut copied = COPIED.lock().unwrap_or_else(|e| e.into_inner());
-                let Some(d) = copied.take() else {
+                if copied.is_empty() {
                     return false;
-                };
-                *copied = Some(self.copy_drawing(&d));
+                }
+                *copied = self.copy_drawings(&copied);
             }
             Key::Undo if !with_shift => self.undo(),
             Key::Undo | Key::Redo => self.redo(),
@@ -1092,7 +1144,7 @@ impl Chart {
         let (gesture, is_taken) = self.hand.touch.event(finger, phase, at, now);
         if phase == Phase::Down && !is_taken {
             self.hand.hover = None;
-            self.press_at(at.0, at.1, false, true);
+            self.press_at(at.0, at.1, Held::Nothing, true);
         }
         let is_crosshair = matches!(self.hand.drag, Some(Drag::Crosshair));
         if phase == Phase::Move && is_crosshair {
