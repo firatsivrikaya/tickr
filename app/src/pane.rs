@@ -45,6 +45,7 @@ const HIGHER_BARS: usize = 500;
 const MOST_LIQUIDATIONS: usize = 50_000;
 /// How many bars are loaded at most to reach a date.
 const MOST_TO_DATE: usize = 50_000;
+const MOST_AT_ONCE: usize = 20 * PAGE;
 /// How many bars are loaded at most to stay at a time when the interval changes.
 const MOST_TO_PLACE: Time = 20_000;
 const MOST_INSIDE: usize = 200_000;
@@ -880,8 +881,12 @@ impl App {
         );
     }
 
-    /// Loads bars before those there are.
+    /// Loads a page of bars before those there are.
     pub fn load_history(&mut self, id: u64) {
+        self.load_older(id, PAGE);
+    }
+
+    fn load_older(&mut self, id: u64, count: usize) {
         let Some(pane) = self.pane_mut(id) else { return };
         let first = pane.chart.bars().first().map(|c| c.time);
         let Some(first) = first.filter(|_| !pane.is_replaying() && !pane.history_ended && pane.shown.is_some()) else {
@@ -893,14 +898,20 @@ impl App {
         let (of, turn, unwanted) = (pane.of(), pane.turn, pane.unwanted.clone());
         let feed = self.markets.clone();
         let (end, regular_hours, dividends) = (Some(first - 1), of.regular_hours, of.dividends);
-        let ask = Ask { end, regular_hours, dividends, unwanted, ..Ask::latest(PAGE) };
+        let ask = Ask { end, regular_hours, dividends, unwanted, ..Ask::latest(count) };
         self.mail.ask(
             move || feed.bars(&of.symbol, of.interval, &ask),
-            move |app, found| app.history_loaded(id, turn, first, found),
+            move |app, found| app.history_loaded(id, turn, (first, count), found),
         );
     }
 
-    fn history_loaded(&mut self, id: u64, turn: u64, first: Time, found: Result<Vec<Bar>, FeedError>) {
+    fn history_loaded(
+        &mut self,
+        id: u64,
+        turn: u64,
+        (first, count): (Time, usize),
+        found: Result<Vec<Bar>, FeedError>,
+    ) {
         let Some(pane) = self.at_turn(id, turn) else { return };
         let Ok(older) = found else {
             self.reach_date(id, true);
@@ -923,7 +934,7 @@ impl App {
         if self.pane(id).is_some_and(|p| p.sessions.is_some()) {
             self.load_sessions(id);
         }
-        self.load_compared_history(id, oldest);
+        self.load_compared_history(id, oldest, count);
         self.reach_date(id, false);
     }
 
@@ -942,7 +953,10 @@ impl App {
         let Some(first) = bars.first().map(|c| c.time) else { return };
         let is_enough = bars.len() >= MOST_TO_DATE;
         if first > time && !pane.history_ended && !is_enough && !has_failed {
-            self.load_history(id);
+            // All it should take at once, as pages are loaded side by side.
+            let missing = ((first - time) as f64 / pane.bar_ms as f64 * 1.05).ceil() as usize;
+            let count = missing.min(MOST_TO_DATE - bars.len()).clamp(PAGE, MOST_AT_ONCE);
+            self.load_older(id, count);
             return;
         }
         pane.going_to = None;
@@ -1441,7 +1455,7 @@ impl App {
         }
     }
 
-    fn load_compared_history(&mut self, id: u64, back_to: Time) {
+    fn load_compared_history(&mut self, id: u64, back_to: Time, count: usize) {
         let Some(pane) = self.pane(id) else { return };
         let starts = pane.chart.comparisons().iter().filter_map(|c| Some((c.id.clone(), c.bars.first()?.time)));
         let starts: Vec<(String, Time)> = starts.filter(|(_, start)| *start > back_to).collect();
@@ -1449,7 +1463,7 @@ impl App {
         for (symbol, start) in starts {
             let (feed, name) = (self.markets.clone(), symbol.clone());
             let (end, regular_hours, dividends) = (Some(start - 1), of.regular_hours, of.dividends);
-            let ask = Ask { end, regular_hours, dividends, ..Ask::latest(PAGE) };
+            let ask = Ask { end, regular_hours, dividends, ..Ask::latest(count) };
             let interval = of.interval;
             self.mail.ask(
                 move || feed.bars(&symbol, interval, &ask).unwrap_or_default(),
