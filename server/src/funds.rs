@@ -72,7 +72,7 @@ fn between<'a>(xml: &'a str, name: &str) -> Option<&'a str> {
     rest.split_once(&format!("</{name}>")).map(|(inside, _)| inside)
 }
 
-fn tag(xml: &str, name: &str) -> String {
+pub fn tag(xml: &str, name: &str) -> String {
     between(xml, name).filter(|t| !t.contains('<')).map(|t| decode(t.trim())).unwrap_or_default()
 }
 

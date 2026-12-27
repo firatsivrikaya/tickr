@@ -37,6 +37,7 @@ const socket = readdirSync(run).find((f) => f.startsWith('sway-ipc') && f.includ
 const desk = { ...seat, WAYLAND_DISPLAY: screen, SWAYSOCK: join(run, socket) };
 const env = { ...desk, HOME: base, PORT: '8902', TICKR_UPSTREAM: 'http://127.0.0.1:8903', TICKR_AHEAD: String(ahead), ALPACA_KEY_ID: 'KEYKEYKEY', ALPACA_SECRET_KEY: 'SECRET', TICKR_TRACE: process.env.TICKR_TRACE ?? '', ...(process.env.WAYLAND_DEBUG && { WAYLAND_DEBUG: process.env.WAYLAND_DEBUG }) };
 if (isLive) for (const k of ['TICKR_UPSTREAM', 'TICKR_AHEAD', 'ALPACA_KEY_ID', 'ALPACA_SECRET_KEY']) delete env[k];
+if (isLive && process.env.KEYS === '1') for (const k of ['ALPACA_KEY_ID', 'ALPACA_SECRET_KEY', 'ALPACA_TRADING_URL', 'TICKR_SEC_CONTACT']) if (process.env[k]) env[k] = process.env[k];
 // The older way in, through Xwayland.
 if (process.env.X11 === '1') {
   const shown = () => readdirSync('/tmp/.X11-unix').filter((f) => /^X\d+$/.test(f)), known = JSON.parse(process.env.X11_KNOWN ?? '[]');

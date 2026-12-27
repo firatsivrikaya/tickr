@@ -16,6 +16,7 @@ pub mod funds;
 mod held_bars;
 pub mod hub;
 pub mod index_api;
+pub mod insiders;
 pub mod istanbul;
 pub mod keys;
 pub mod line;

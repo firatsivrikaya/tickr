@@ -2,7 +2,7 @@
 # Plays a script against the real window on a desktop nobody sees: `./desk.sh steps.txt`. Steps are `move x y`, `click`,
 # `right`, `drag x y x y`, `wheel N`, `type words`, `key Name`, `chord ctrl k`, `hold ctrl ms`, `wait ms`, `shot name`, `post /api/path file`,
 # `idle seconds`. `LIVE=1` goes to the
-# real markets instead of made-up ones, and `IME=pinyin` types through a real input method.
+# real markets instead of made-up ones, `KEYS=1` with the keys and SEC contact in the environment, and `IME=pinyin` types through a real input method.
 set -eu
 cd "$(dirname "$0")/.."
 compare/ts.sh

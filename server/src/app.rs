@@ -7,6 +7,7 @@ use crate::daily::ask_json;
 use crate::feeds::{Markets, Stocks};
 use crate::funds::Funds;
 use crate::hub::{HubNews, StockTrade};
+use crate::insiders::Insiders;
 use crate::list_alerts::ListAlerts;
 use crate::mcp::Mcp;
 use crate::mcp_tools::{INSTRUCTIONS, Sources, tools};
@@ -61,6 +62,7 @@ pub struct App {
     news: NewsAlerts,
     companies: Arc<Companies>,
     funds: Arc<Funds>,
+    insiders: Arc<Insiders>,
     sp500: Arc<Sp500>,
     curves: Arc<Curves>,
     stock_tokens: Cache<Json, HttpError>,
@@ -225,6 +227,7 @@ impl App {
             curves: Curves::new(&data),
             sp500: Sp500::new(&data, funds.clone(), companies.clone()),
             funds,
+            insiders: Insiders::new(&data, sec_contact.as_deref(), companies.clone()),
             stock_tokens: Cache::new(1),
             moving: Moving::default(),
             windows,
@@ -364,6 +367,7 @@ impl App {
             _ => match path.as_str() {
                 "stream" => App::get(asked, || self.stream(asked)),
                 "funds" => self.funds.answer(asked),
+                "insiders" => self.insiders.answer(asked),
                 "sp500" => self.sp500.answer(self.markets.stocks().as_ref().map(|s| &s.alpaca), asked),
                 "list-alerts" => self.list_alerts.answer(asked),
                 "portfolio-alert" => self.portfolio.answer(asked),

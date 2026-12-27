@@ -9,9 +9,10 @@ use crate::watch::dollars;
 use crate::widgets::{View, button, icons, input, note, pic, tabs};
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Duration;
 use tickr_base::bar::Bar;
 use tickr_base::color::Color;
-use tickr_base::date::{DAY, Date, Time};
+use tickr_base::date::{DAY, Date, MINUTE, Time, iso_text};
 use tickr_base::interval::{Interval, Unit};
 use tickr_base::json::Json;
 use tickr_base::number::{fixed, format_price, grouped, number_text, price_precision, rounded};
@@ -30,6 +31,8 @@ const BENCHMARK: &str = "ARCA:SPY";
 const DAYS_LOADED: usize = 370;
 const YEAR: usize = 252;
 const NEWS_KEEPS: Time = 120_000;
+const INSIDERS_KEPT: Time = 30 * MINUTE;
+const INSIDERS_AGAIN: Duration = Duration::from_millis(300);
 
 enum Filed {
     Loading,
@@ -44,6 +47,27 @@ enum News {
     Stories(Arc<Vec<Story>>),
 }
 
+/// What insiders did, and when it was asked. Without a time it is still being read.
+enum Insiders {
+    Loading,
+    Failed(String),
+    Known(Option<Time>, Arc<Json>),
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Shows {
+    #[default]
+    Overview,
+    News,
+    Insiders,
+}
+
+const VIEWS: [(Shows, &str, &str); 3] = [
+    (Shows::Overview, "Overview", "overview"),
+    (Shows::News, "News", "news"),
+    (Shows::Insiders, "Insiders", "insiders"),
+];
+
 struct Days {
     beta: Option<f64>,
     bars: Vec<Bar>,
@@ -51,17 +75,20 @@ struct Days {
 
 #[derive(Default)]
 pub struct Info {
-    shows_news: bool,
+    shows: Shows,
     is_explained: bool,
     filed: HashMap<String, Filed>,
     news: HashMap<String, (Time, News)>,
+    insiders: HashMap<String, Insiders>,
     /// None while they are being loaded.
     days: HashMap<String, Option<Days>>,
 }
 
 impl Info {
     pub fn load(store: &Store) -> Info {
-        Info { shows_news: store.read(INFO_VIEW).text() == Some("news"), ..Info::default() }
+        let saved = store.read(INFO_VIEW);
+        let shows = VIEWS.iter().find(|v| Some(v.2) == saved.text()).map_or(Shows::Overview, |v| v.0);
+        Info { shows, ..Info::default() }
     }
 }
 
@@ -156,6 +183,30 @@ fn day_of(text: &str) -> Option<Time> {
     Date::parse(text).map(Date::start)
 }
 
+/// Such as "Dec 14, 2026".
+fn date_text(day: &str) -> String {
+    let month_day = |d: Date| month_day(&format!("{:02}{:02}", d.month, d.day));
+    Date::parse(day).map_or(String::new(), |d| format!("{}, {}", month_day(d), d.year))
+}
+
+struct Side {
+    value: f64,
+    count: usize,
+    /// The part of the value arranged ahead of time.
+    planned: f64,
+}
+
+fn side_since(trades: &[Json], is_buy: bool, since: &str) -> Side {
+    let is_its = |t: &&Json| t.get("isBuy").bool() == Some(is_buy) && t.get("date").text().is_some_and(|d| d >= since);
+    let worth = |t: &Json| t.get("shares").number().unwrap_or(0.0) * t.get("price").number().unwrap_or(0.0);
+    let own = trades.iter().filter(is_its);
+    Side {
+        value: own.clone().map(worth).sum(),
+        count: own.clone().count(),
+        planned: own.filter(|t| t.get("isPlanned").bool() == Some(true)).map(worth).sum(),
+    }
+}
+
 fn quarter_name(end: &str) -> String {
     day_of(end).map_or(String::new(), |t| format_time(t, "MMM ’yy", &UTC))
 }
@@ -232,8 +283,21 @@ impl App {
         if !self.info.days.contains_key(&symbol) {
             self.load_days(symbol.clone());
         }
-        if self.info.shows_news {
-            self.load_news(symbol);
+        match self.info.shows {
+            Shows::Overview => {}
+            Shows::News => self.load_news(symbol),
+            Shows::Insiders if market_of(&symbol) == Market::Us => {
+                let is_fresh = match self.info.insiders.get(&symbol) {
+                    None | Some(Insiders::Failed(_)) => false,
+                    Some(Insiders::Loading | Insiders::Known(None, _)) => true,
+                    Some(Insiders::Known(Some(at), _)) => now() - at <= INSIDERS_KEPT,
+                };
+                if !is_fresh {
+                    self.info.insiders.entry(symbol.clone()).or_insert(Insiders::Loading);
+                    self.load_insiders(symbol);
+                }
+            }
+            Shows::Insiders => {}
         }
     }
 
@@ -311,6 +375,36 @@ impl App {
                 }
             },
         );
+    }
+
+    /// The server tells what it has read so far, so this asks again until that is all.
+    fn load_insiders(&mut self, symbol: String) {
+        let server = self.markets.server.clone();
+        let asked = tickr_client::server::query(&[("symbol", &symbol)]);
+        let find = move || {
+            const AWAY: &str = "Insider trades need the tickr server, which isn’t reachable.";
+            let answer = server.get(&format!("/api/insiders?{asked}")).map_err(|_| AWAY.to_string())?;
+            if answer.status == 204 {
+                return Err("SEC EDGAR has no company under this symbol.".to_string());
+            }
+            tickr_client::server::read(Ok(answer)).map_err(|e| e.message)
+        };
+        self.mail.ask(find, move |app, found: Result<Json, String>| {
+            let found = match found {
+                Ok(found) => found,
+                Err(e) => {
+                    app.info.insiders.insert(symbol, Insiders::Failed(e));
+                    return;
+                }
+            };
+            let is_whole = found.get("left").number() == Some(0.0) || found.get("failed").bool() == Some(true);
+            let is_shown = app.info.shows == Shows::Insiders && app.active().settings.symbol == symbol;
+            let is_done = is_whole || !is_shown;
+            app.info.insiders.insert(symbol.clone(), Insiders::Known(is_done.then(now), Arc::new(found)));
+            if !is_done {
+                app.later(INSIDERS_AGAIN, move |app| app.load_insiders(symbol));
+            }
+        });
     }
 
     fn heading(&self, words: &'static str) -> View {
@@ -671,6 +765,74 @@ impl App {
         column().children(stories.iter().map(story)).child(credit)
     }
 
+    fn insiders_view(&self, symbol: &str) -> View {
+        let p = &self.palette;
+        if market_of(symbol) != Market::Us {
+            return note(p, "Insider trades come from SEC filings, so they are shown for US stocks.");
+        }
+        let all = match self.info.insiders.get(symbol) {
+            None | Some(Insiders::Loading) => return note(p, "Loading insider trades from SEC EDGAR…"),
+            Some(Insiders::Failed(e)) => return note(p, e.clone()),
+            Some(Insiders::Known(_, all)) => all,
+        };
+        let trades = all.get("trades").list();
+        let small = |words: String| text(words).size(11.0).color(p.muted);
+        let side = |is_buy: bool, since: &str| {
+            let s = side_since(trades, is_buy, since);
+            let planned = (s.planned / s.value * 100.0).round();
+            let of_it = (planned > 0.0).then(|| small(format!("{planned}% planned")).to_right());
+            let more = format!("{} {}", s.count, if s.count == 1 { "trade" } else { "trades" });
+            let own = column().width(0.0).grow();
+            if s.count == 0 {
+                return own.child(text("–").to_right());
+            }
+            own.child(text(dollars(s.value)).to_right()).child(small(more).to_right()).maybe(of_it)
+        };
+        let label = |words: &'static str| text(words).color(p.muted).width(64.0);
+        let line = |words, since: &str| {
+            row().gap(8.0).across(Across::Start).child(label(words)).child(side(true, since)).child(side(false, since))
+        };
+        let quarter = iso_text(now() - 91 * DAY)[..10].to_string();
+        let head = |words: &'static str| text(words).color(p.muted).to_right().width(0.0).grow();
+        let sums = column()
+            .gap(6.0)
+            .size(12.0)
+            .figures()
+            .child(row().gap(8.0).child(label("")).child(head("Bought")).child(head("Sold")))
+            .child(line("3 months", &quarter))
+            .child(line("12 months", all.get("since").text().unwrap_or("")));
+        let left = all.get("left").number().unwrap_or(0.0);
+        let progress = if all.get("failed").bool() == Some(true) {
+            Some(note(p, format!("{left} filings couldn’t be read. Open this again in a minute.")))
+        } else {
+            let filings = if left == 1.0 { "filing" } else { "filings" };
+            (left > 0.0).then(|| note(p, format!("Reading {left} more {filings}…")))
+        };
+        let trade = |t: &Json| {
+            let word = |key: &str| t.get(key).text().unwrap_or("").to_string();
+            let number = |key: &str| t.get(key).number().unwrap_or(0.0);
+            let is_buy = t.get("isBuy").bool() == Some(true);
+            let (shares, price, address) = (number("shares"), number("price"), word("url"));
+            let did = text(if is_buy { "Bought" } else { "Sold" }).color(if is_buy { p.up_text } else { p.down_text });
+            let when = if t.get("isPlanned").bool() == Some(true) { ", planned" } else { "" };
+            let sized = format!("{} at {}", grouped(&fixed(shares, 0)), price_text(price));
+            let named = text(word("name")).size(13.0).bold().shrink().grow();
+            let top = row().gap(12.0).size(12.0).figures().child(named);
+            let top = top.child(row().gap(4.0).child(did).child(text(dollars(shares * price))));
+            let role = row().gap(12.0).figures().child(small(word("role")).shrink().grow()).child(small(sized));
+            let own = column().gap(3.0).pad_xy(0.0, 9.0).line_below(p.border).child(top).child(role);
+            own.child(small(format!("{}{when}", date_text(&word("date")))))
+                .hover_color(p.accent)
+                .press(act(move |_| tickr_base::system::open(&address)))
+        };
+        let none = (trades.is_empty() && left == 0.0)
+            .then(|| note(p, "No insider bought or sold on the open market in the last 12 months."));
+        let credit = "Trades on the open market, from SEC Form 4. Planned ones were arranged ahead of time under rule \
+                      10b5-1. Shares given as pay, withheld for tax or given away are left out.";
+        let list = column().children(trades.iter().map(trade));
+        column().gap(10.0).child(sums).maybe(progress).child(list).maybe(none).child(note(p, credit))
+    }
+
     pub fn write_symbol_note(&mut self) {
         self.open_tab(Tab::Info);
         self.wants.push(crate::app::Want::Focus(NOTE));
@@ -698,13 +860,18 @@ impl App {
             .child(text(format!("{exchange} · {kind}")).size(12.0).color(p.muted))
             .child(row().grow())
             .maybe(price);
-        let views = tabs(p, &["Overview", "News"], usize::from(self.info.shows_news), |app, k| {
-            app.info.shows_news = k == 1;
-            app.store.write(INFO_VIEW, &Json::from(if k == 1 { "news" } else { "overview" }));
+        let shown = VIEWS.iter().position(|v| v.0 == self.info.shows).unwrap_or(0);
+        let views = tabs(p, &VIEWS.map(|v| v.1), shown, |app, k| {
+            app.info.shows = VIEWS[k].0;
+            app.store.write(INFO_VIEW, &Json::from(VIEWS[k].2));
             app.save_soon();
             app.follow_info();
         });
-        let body = if self.info.shows_news { self.news_view(&symbol) } else { self.overview(&symbol) };
+        let body = match self.info.shows {
+            Shows::Overview => self.overview(&symbol),
+            Shows::News => self.news_view(&symbol),
+            Shows::Insiders => self.insiders_view(&symbol),
+        };
         let written = symbol.clone();
         let own = input(p, NOTE, self.note_on(&symbol), move |app, words| {
             app.store.write(&note_key(&written), &Json::from(words));

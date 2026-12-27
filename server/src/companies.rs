@@ -486,6 +486,10 @@ impl Companies {
         })
     }
 
+    pub fn splits_of(&self, symbol: &str) -> Vec<Split> {
+        (self.splits)(symbol)
+    }
+
     pub fn id(&self, ticker: &str) -> Result<Option<i64>, HttpError> {
         Ok(self.listed()?.ids.get(&ticker.to_uppercase().replace('-', ".")).copied())
     }
