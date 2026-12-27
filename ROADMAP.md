@@ -50,8 +50,8 @@ first. Each goes into the web version and the Rust one.
 
 **Scripts and replay**
 
-14. `log.*` output, a profiler and earlier versions of a script in the editor.
-15. Replay every chart of a layout together, and start at a random bar.
+13. `log.*` output, a profiler and earlier versions of a script in the editor.
+14. Replay every chart of a layout together, and start at a random bar.
 
 Left out on purpose: social features, contests, broker connections, widgets, a marketplace, coins outside Binance,
 on-chain statistics (paid vendors), IPO and economic calendars (no free source), bonds, and portfolio risk ratios, since
