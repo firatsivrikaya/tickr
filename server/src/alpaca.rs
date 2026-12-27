@@ -167,6 +167,7 @@ pub struct Alpaca {
     whole_market_asked: Cache<(), HttpError>,
     listings: Cache<Time, HttpError>,
     pub(crate) reads: crate::stock_facts::Kept,
+    pub(crate) usual: crate::market::UsualVolumes,
 }
 
 impl Alpaca {
@@ -180,6 +181,7 @@ impl Alpaca {
             bars: Cache::new(KEPT),
             waiters: Mutex::default(),
             widest: Mutex::default(),
+            usual: crate::market::UsualVolumes::new(folder.as_deref().and_then(std::path::Path::parent)),
             held: HeldBars::new(HELD_SERIES, folder),
             batches: Cache::new(KEPT),
             last_bars: Cache::new(KEPT),

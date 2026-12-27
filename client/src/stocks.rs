@@ -300,6 +300,8 @@ fn read_row(w: &Json) -> Option<Row> {
         low: n("l"),
         quote_volume: n("dv"),
         dollar_volume: n("dv"),
+        gap: n("gap"),
+        times_usual: n("rv"),
         name: word("n"),
         lists: w.get("lists").list().iter().filter_map(|l| l.text().map(str::to_string)).collect(),
         is_of_stock: false,

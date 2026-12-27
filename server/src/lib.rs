@@ -20,6 +20,7 @@ pub mod keys;
 pub mod line;
 mod line_in;
 pub mod list_alerts;
+pub mod market;
 pub mod mcp;
 pub mod mcp_tools;
 pub mod moving;

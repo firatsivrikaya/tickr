@@ -332,6 +332,8 @@ impl App {
         does("Show", "Watchlist", |app| app.open_tab(Tab::Watch), none);
         does("Show", "Alerts", |app| app.open_tab(Tab::Alerts), none);
         does("Show", "Screener", |app| app.open_tab(Tab::Screen), none);
+        let words = ["", "gainers losers gaps unusual volume", ""];
+        does("Show", "Market movers", App::open_movers, words);
         does("Show", "Market heatmap", App::open_heatmap, ["", "crypto stocks perps treemap", ""]);
         does("Show", "Yield curve", App::open_yields, none);
         does("Show", "Objects on the chart", |app| app.open_chart_tab(false), none);

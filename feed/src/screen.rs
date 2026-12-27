@@ -28,6 +28,9 @@ pub struct Row {
     pub low: f64,
     pub quote_volume: f64,
     pub dollar_volume: f64,
+    /// How far from the last close the day opened, in percent, and how many usual days' volume it has had.
+    pub gap: f64,
+    pub times_usual: f64,
     pub name: Option<String>,
     pub lists: Vec<String>,
     /// Whether a perpetual is on a stock or a commodity rather than a coin.
@@ -109,6 +112,8 @@ impl Own {
             low,
             quote_volume,
             dollar_volume: f64::NAN,
+            gap: f64::NAN,
+            times_usual: f64::NAN,
             name: None,
             lists: Vec::new(),
             is_of_stock,

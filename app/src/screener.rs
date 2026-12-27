@@ -26,7 +26,7 @@ use tickr_feed::time::now;
 use tickr_feed::{Ask, Feed, Following, Link, Trouble, lock};
 use tickr_market::indices::index_info;
 use tickr_market::phase::Ticker;
-use tickr_market::symbol::{Market, Symbol, market_of, pair_of, ticker_of};
+use tickr_market::symbol::{Market, Symbol, is_perpetual, market_of, pair_of, ticker_of};
 use tickr_study::def::Setup;
 use tickr_study::instance::Defs;
 use tickr_study::rules::{self, LastValues, Outcome, Rule};
@@ -50,23 +50,29 @@ enum SortBy {
     #[default]
     Volume,
     Range,
+    Gap,
+    Unusual,
     Rule,
 }
 
-const SORTS: [(SortBy, &str); 6] = [
+const SORTS: [(SortBy, &str); 8] = [
     (SortBy::Ticker, "ticker"),
     (SortBy::Price, "price"),
     (SortBy::Change, "changePct"),
     (SortBy::Volume, "volumeUsd"),
     (SortBy::Range, "range"),
+    (SortBy::Gap, "gap"),
+    (SortBy::Unusual, "relVolume"),
     (SortBy::Rule, "rule"),
 ];
 const QUOTES: [&str; 8] = ["USDT", "USDC", "FDUSD", "BTC", "ETH", "EUR", "TRY", ""];
 /// Lists of stocks: their names, and what each is sorted by, from the least or not.
-const LISTS: [(&str, &str, SortBy, bool); 4] = [
+const LISTS: [(&str, &str, SortBy, bool); 6] = [
     ("active", "Most active", SortBy::Volume, false),
     ("gainers", "Gainers", SortBy::Change, false),
     ("losers", "Losers", SortBy::Change, true),
+    ("gaps", "Gaps", SortBy::Gap, false),
+    ("volume", "Unusual volume", SortBy::Unusual, false),
     ("", "All", SortBy::Volume, false),
 ];
 const INTERVALS: [&str; 5] = ["15m", "1h", "4h", "1d", "1w"];
@@ -198,6 +204,19 @@ impl Screener {
         self.checked.get(id).filter(|_| interval == self.interval).map(|c| c.recent.clone())
     }
 
+    /// What the chosen list is about, shown in the place of the range.
+    fn own_column(&self) -> Option<(SortBy, &'static str, &'static str)> {
+        match self.list.as_str() {
+            _ if self.source != Source::Stocks || !self.rules.is_empty() => None,
+            "gaps" => Some((SortBy::Gap, "Gap", "How far from the last close the day opened")),
+            "volume" => {
+                let hint = "Volume today, as times the average whole day over the last 20";
+                Some((SortBy::Unusual, "× usual", hint))
+            }
+            _ => None,
+        }
+    }
+
     fn passes(&self, id: &str) -> bool {
         self.outcomes(id).is_some_and(|all| all.iter().all(|o| o.is_some_and(|o| o.pass)))
     }
@@ -210,7 +229,9 @@ impl Screener {
             SortBy::Price => r.price,
             SortBy::Change => r.change_percent,
             SortBy::Range => r.range(),
-            SortBy::Ticker | SortBy::Volume => r.dollar_volume,
+            SortBy::Gap if self.source == Source::Stocks => r.gap,
+            SortBy::Unusual if self.source == Source::Stocks => r.times_usual,
+            _ => r.dollar_volume,
         }
     }
 
@@ -269,6 +290,8 @@ fn row_of(t: &Ticker) -> Row {
         low: f64::NAN,
         quote_volume: volume,
         dollar_volume: if in_dollars { volume } else { f64::NAN },
+        gap: f64::NAN,
+        times_usual: f64::NAN,
         name: None,
         lists: Vec::new(),
         is_of_stock: false,
@@ -508,6 +531,28 @@ impl App {
         self.screener.save(&self.store);
         self.changed_settings();
         self.screened();
+    }
+
+    /// The biggest rises of the market the active chart is of.
+    pub fn open_movers(&mut self) {
+        self.open_tab(Tab::Screen);
+        let symbol = self.active().symbol();
+        let source = match market_of(symbol) {
+            Market::Crypto if is_perpetual(&ticker_of(symbol)) => Source::Perpetuals,
+            Market::Crypto => Source::Coins,
+            _ => Source::Stocks,
+        };
+        let has_moved = self.screener.source != source;
+        self.screener.source = source;
+        self.change_screen(|s| {
+            if s.source == Source::Stocks {
+                s.list = "gainers".to_string();
+            }
+            (s.sort, s.is_up) = (SortBy::Change, false);
+        });
+        if has_moved {
+            self.screen();
+        }
     }
 
     fn set_rules(&mut self, change: impl FnOnce(&mut Screener)) {
@@ -804,6 +849,7 @@ impl App {
                 None => own.grow(),
             }
         };
+        let own_column = s.own_column();
         let plain_head = |by, label: &str, width| head(by, label.to_string(), String::new(), width);
         let mut heads =
             row().height(26.0).pads(0.0, 10.0, 0.0, 14.0).gap(6.0).line_above(p.border).line_below(p.border);
@@ -817,10 +863,12 @@ impl App {
                 let hint = format!("{}: the value on the latest bar", rule.describe(&*self.scripts));
                 heads.child(head(SortBy::Rule, if label.is_empty() { "Value".into() } else { label }, hint, Some(72.0)))
             } else {
-                let hint = "Where the price sits in today’s high–low range".to_string();
+                let hint = "Where the price sits in today’s high–low range";
+                let last = own_column.unwrap_or((SortBy::Range, "Range", hint));
+                let width = if own_column.is_some() { 60.0 } else { 38.0 };
                 heads
                     .child(head(SortBy::Volume, "Vol".into(), "24h volume in US dollars".into(), Some(54.0)))
-                    .child(head(SortBy::Range, "Range".into(), hint, Some(38.0)))
+                    .child(head(last.0, last.1.into(), last.2.into(), Some(width)))
             };
         let (view, palette) = (s.view.clone(), *p);
         let (is_signal, is_price) =
@@ -839,7 +887,7 @@ impl App {
             let quote = if shows_exchange { r.quote.clone() } else { format!("/{}", r.quote) };
             let quote = shows_quote.then(|| text(quote).size(11.0).color(p.muted).shrink());
             let name = row().gap(if shows_exchange { 6.0 } else { 1.0 }).grow().shrink();
-            let name = name.child(text(r.base.clone()).bold().shrink()).maybe(quote);
+            let name = name.child(text(r.base.clone()).bold()).maybe(quote);
             let change = r.change_percent;
             let sign = if change >= 0.0 { "+" } else { "" };
             let color = if change == 0.0 || change.is_nan() { p.text } else { p.change(change) };
@@ -851,6 +899,14 @@ impl App {
             let own = own.child(name).child(price).child(share);
             let own = if has_rules {
                 own.child(text(values.get(&r.id).cloned().unwrap_or_default()).to_right().width(72.0))
+            } else if let Some((by, ..)) = own_column {
+                let words = if by == SortBy::Gap {
+                    format!("{}{}%", if r.gap > 0.0 { "+" } else { "" }, fixed(r.gap, 1))
+                } else {
+                    format!("{}×", fixed(r.times_usual, 1))
+                };
+                own.child(text(dollars(r.dollar_volume)).color(p.muted).to_right().width(54.0))
+                    .child(text(words).to_right().width(60.0))
             } else {
                 let share = r.range();
                 let mark = drawing(move |c, area, _| {
