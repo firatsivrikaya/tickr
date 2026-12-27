@@ -22,32 +22,31 @@ first. Each goes into the web version and the Rust one.
 
 1. Lock the price scale to the bars, so zooming keeps a line's angle.
 2. Bid and ask lines on the price scale.
-3. Table view of the chart's bars with every indicator's value.
-4. A list of all symbol notes.
-5. Select several drawings on the chart itself; named style templates for drawing tools.
-6. Weekday on the time axis; a symbol watermark; text size of the scales.
+3. A list of all symbol notes.
+4. Select several drawings on the chart itself; named style templates for drawing tools.
+5. Weekday on the time axis; a symbol watermark; text size of the scales.
 
 **Alerts**
 
-7. Presets for an alert's settings.
+6. Presets for an alert's settings.
 
 **Watchlists and screener**
 
-8. Saved screens, and columns of one's own in the screener.
+7. Saved screens, and columns of one's own in the screener.
 
 **Options**
 
-9. Max pain across all expirations, and on the chart.
-10. A finder: strategies ranked for a price range by a date.
+8. Max pain across all expirations, and on the chart.
+9. A finder: strategies ranked for a price range by a date.
 
 **Portfolio and practice**
 
-11. Paper trading: reverse, close part of a position, add a take profit and stop to one, order presets, commission.
+10. Paper trading: reverse, close part of a position, add a take profit and stop to one, order presets, commission.
 
 **Companies**
 
-12. Insider trades, from SEC's Form 4 filings.
-13. A news page for the whole watchlist.
+11. Insider trades, from SEC's Form 4 filings.
+12. A news page for the whole watchlist.
 
 **Scripts and replay**
 

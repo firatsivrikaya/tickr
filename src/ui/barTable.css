@@ -1,0 +1,154 @@
+.bt-dialog {
+  width: fit-content;
+  min-width: min(640px, calc(100% - 32px));
+  max-width: min(1280px, calc(100% - 32px));
+  height: 84dvh;
+  max-height: 84dvh;
+  margin-top: 7vh;
+}
+
+.bt-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.bt-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border-top: 1px solid var(--border);
+  outline: none;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+}
+
+.bt-scroll:focus-visible {
+  border-top-color: var(--accent);
+}
+
+.bt-scroll table {
+  min-width: 100%;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.bt-scroll :is(table, thead, tbody) {
+  display: block;
+}
+
+.bt-scroll tr {
+  display: grid;
+  grid-template-columns: var(--columns);
+}
+
+/* Scrolling lays out only the rows that come in, not the whole table. */
+.bt-scroll tbody tr {
+  height: 28px;
+  contain: strict;
+}
+
+.bt-scroll tbody .bt-gap {
+  display: block;
+}
+
+.bt-scroll :is(th, td) {
+  box-sizing: border-box;
+  height: 28px;
+  overflow: hidden;
+  padding: 0 10px;
+  background: var(--panel);
+  font-weight: 400;
+  line-height: 28px;
+  text-align: right;
+}
+
+.bt-scroll tr > :first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  padding-left: 16px;
+  text-align: left;
+}
+
+.bt-scroll thead {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+.bt-scroll thead tr:last-child th {
+  border-bottom: 1px solid var(--border);
+}
+
+.bt-groups span {
+  display: block;
+  overflow: hidden;
+  height: 27px;
+  margin-left: 6px;
+  border-bottom: 1px solid var(--border);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 27px;
+  text-overflow: ellipsis;
+}
+
+.bt-groups span:empty {
+  display: none;
+}
+
+.bt-scroll button {
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.bt-scroll thead button {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.bt-scroll thead :is([aria-sort='ascending'], [aria-sort='descending']) button {
+  color: var(--text);
+}
+
+.bt-scroll thead [aria-sort='ascending'] button::after {
+  content: ' ▲';
+}
+
+.bt-scroll thead [aria-sort='descending'] button::after {
+  content: ' ▼';
+}
+
+.bt-scroll tbody tr {
+  cursor: pointer;
+}
+
+.bt-scroll .none,
+.bt-note {
+  color: var(--muted);
+}
+
+.bt-note {
+  font-size: 12px;
+}
+
+@media (max-width: 600px) {
+  .bt-dialog [data-act='older'] {
+    display: none;
+  }
+}
+
+@media (hover: hover) {
+  .bt-scroll tbody tr:hover > * {
+    background: var(--hover);
+  }
+
+  .bt-scroll thead button:hover {
+    color: var(--text);
+  }
+}

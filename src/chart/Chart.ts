@@ -205,6 +205,26 @@ export interface DataRow {
   color: string;
 }
 
+export interface DataColumn {
+  label: string;
+  value(i: number): number;
+  text(value: number): string;
+  color(i: number): string;
+}
+
+export interface DataGroup {
+  label: string;
+  hidden: boolean;
+  columns: DataColumn[];
+}
+
+export interface DataColumns {
+  count: number;
+  time(i: number): number;
+  bar: DataColumn[];
+  groups: DataGroup[];
+}
+
 export interface DataWindow {
   time: string;
   bar: DataRow[];
@@ -3604,49 +3624,60 @@ export class Chart {
     return h && h.x < this.plotW && h.y < this.plotH ? Math.max(0, Math.min(n - 1, Math.round(this.time.index(h.x)))) : n - 1;
   }
 
-  dataWindow(): DataWindow | null {
-    const { theme } = this;
-    const idx = this.hoverIndex();
-    const c = this.bars()[idx];
-    if (!c) {
-      return null;
-    }
-    const prev = this.bars()[idx - 1];
-    const color = barInk(theme, c.close >= c.open);
-    const diff = c.close - (prev ? prev.close : c.open);
-    const sign = diff >= 0 ? '+' : '';
-    const price = (label: string, v: number) => ({ label, text: formatPrice(v, this.precision), color });
-    const bar: DataRow[] = [
-      price('Open', c.open),
-      price('High', c.high),
-      price('Low', c.low),
-      price('Close', c.close),
-      { label: 'Change', text: `${sign}${formatPrice(diff, this.precision)}`, color },
-      { label: 'Change %', text: `${sign}${((diff / (prev ? prev.close : c.open)) * 100).toFixed(2)}%`, color },
-      ...(c.volume ? [{ label: 'Volume', text: formatVolume(c.volume), color: theme.text }] : []),
-    ];
-    const study = (a: ActiveIndicator, prec: number) => ({
+  dataColumns(): DataColumns {
+    const { theme, precision } = this;
+    const bars = this.bars();
+    const change = (i: number) => bars[i].close - (bars[i - 1]?.close ?? bars[i].open);
+    const ink = (i: number) => barInk(theme, bars[i].close >= bars[i].open);
+    const price = (v: number) => formatPrice(v, precision);
+    const signed = (v: number, text: string) => (v >= 0 ? '+' : '') + text;
+    const column = (label: string, value: DataColumn['value'], text = price, color = ink): DataColumn => ({ label, value, text, color });
+    const study = (a: ActiveIndicator, prec: number): DataGroup => ({
       label: a.runner.def.label(a.runner.params, a.runner.texts),
       hidden: !!a.inst.hidden,
-      rows: a.runner.series.flatMap((s, k): DataRow[] => {
+      columns: a.runner.series.flatMap((s, k) => {
         const style = studyRender.styleOf(a, k);
-        if (style.hidden) {
-          return [];
-        }
-        const i = idx - (s.offset ?? 0);
-        return [{ label: s.label, text: formatPrice(s.values[i], prec), color: style.color ?? s.colors?.[i] ?? s.color }];
+        const at = (i: number) => i - (s.offset ?? 0);
+        const color = (i: number) => style.color ?? s.colors?.[at(i)] ?? s.color;
+        return style.hidden ? [] : [column(s.label, (i) => s.values[at(i)], (v) => formatPrice(v, prec), color)];
       }),
     });
-    const sections = [
-      ...this.comparisons.map((cmp) => ({
-        label: cmp.label,
-        hidden: cmp.hidden,
-        rows: [{ label: 'Close', text: formatPrice(cmp.closes[idx], pricePrecision(cmp.closes[idx])), color: cmp.color }],
-      })),
-      ...this.overlays.filter((o) => !o.runner.def.profile).map((o) => study(o, this.precision)),
-      ...this.subs.flatMap((s) => membersOf(s).map((a) => study(a, pricePrecision(Math.max(Math.abs(s.scale.min), Math.abs(s.scale.max)))))),
-    ];
-    return { time: formatCrosshairTime(c.time, this.context.intervalMs, this.zone), bar, sections };
+    return {
+      count: bars.length,
+      time: (i) => bars[i].time,
+      bar: [
+        column('Open', (i) => bars[i].open),
+        column('High', (i) => bars[i].high),
+        column('Low', (i) => bars[i].low),
+        column('Close', (i) => bars[i].close),
+        column('Change', change, (v) => signed(v, price(v))),
+        column('Change %', (i) => (change(i) / (bars[i].close - change(i))) * 100, (v) => signed(v, `${v.toFixed(2)}%`)),
+        column('Volume', (i) => bars[i].volume, formatVolume, () => theme.text),
+      ],
+      groups: [
+        ...this.comparisons.map((cmp) => ({
+          label: cmp.label,
+          hidden: cmp.hidden,
+          columns: [column('Close', (i) => cmp.closes[i], (v) => formatPrice(v, pricePrecision(v)), () => cmp.color)],
+        })),
+        ...this.overlays.filter((o) => !o.runner.def.profile).map((o) => study(o, precision)),
+        ...this.subs.flatMap((s) => membersOf(s).map((a) => study(a, pricePrecision(Math.max(Math.abs(s.scale.min), Math.abs(s.scale.max)))))),
+      ],
+    };
+  }
+
+  dataWindow(): DataWindow | null {
+    const { count, time, bar, groups } = this.dataColumns();
+    const idx = this.hoverIndex();
+    if (!count) {
+      return null;
+    }
+    const rows = (columns: DataColumn[]) => columns.map((c) => ({ label: c.label, text: c.text(c.value(idx)), color: c.color(idx) }));
+    return {
+      time: formatCrosshairTime(time(idx), this.context.intervalMs, this.zone),
+      bar: rows(bar.filter((c) => c.label !== 'Volume' || c.value(idx))),
+      sections: groups.map((g) => ({ label: g.label, hidden: g.hidden, rows: rows(g.columns) })),
+    };
   }
 
   private fundingText(): LegendText[] {
@@ -3805,7 +3836,7 @@ export class Chart {
     const rows = this.candles.map((k, i) => [
       new Date(k.time).toISOString(),
       ...[k.open, k.high, k.low, k.close, k.volume].map(String),
-      ...indicators.flatMap((a) => a.runner.series.map((s) => cell(s.values[i]))),
+      ...indicators.flatMap((a) => a.runner.series.map((s) => cell(s.values[i - (s.offset ?? 0)]))),
       ...this.comparisons.map((c) => cell(c.closes[i])),
     ]);
     return { header, rows };

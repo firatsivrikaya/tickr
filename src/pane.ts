@@ -1123,7 +1123,11 @@ export class Pane {
     }
   }
 
-  private loadHistory(limit = PAGE_SIZE, since?: number) {
+  get hasOlder() {
+    return !this.replaying && !this.historyDone;
+  }
+
+  loadHistory(limit = PAGE_SIZE, since?: number) {
     this.historyLoad ??= this.loadHistoryPage(limit, since).finally(() => {
       this.historyLoad = null;
     });
