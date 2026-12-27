@@ -1,5 +1,6 @@
+import { numberText } from '../../shared/localeText';
 export const money = (v: number) =>
-  Number.isFinite(v) ? `${v < 0 ? '−' : ''}$${Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '—';
+  Number.isFinite(v) ? `${v < 0 ? '−' : ''}$${numberText(Math.abs(v), 'en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '—';
 export const cents = (v: number) => Math.round(v * 100) / 100 || 0;
 export const signedMoney = (v: number) => (cents(v) > 0 ? `+${money(cents(v))}` : money(cents(v)));
 export const tone = (v: number) => (cents(v) > 0 ? 'up' : cents(v) < 0 ? 'down' : '');

@@ -38,6 +38,7 @@ import { RuleScan } from './ruleScan';
 import { ScreenerCharts } from './screenerCharts';
 import { screenerCsv } from './screenerExport';
 import { SYMBOL_DRAG_TYPE } from './watchlist';
+import { numberText } from '../../shared/localeText';
 
 export interface ScreenerOptions {
   start(market: ScreenerMarket, onRows: ScreenerListener, onState: (s: ConnectionState) => void): (() => void) | null;
@@ -656,8 +657,8 @@ export class Screener {
     const shut = !!info && Date.now() - info.asOf > STALE_AFTER_MS + info.delayedMinutes * 60_000;
     const pending = this.prefs.rules.length ? this.base.filter((r) => !this.checked.has(r.id)).length : 0;
     const count = this.prefs.rules.length
-      ? `${this.view.length.toLocaleString('en-US')} ${this.view.length === 1 ? 'match' : 'matches'}${pending ? ` · checking ${(this.base.length - pending).toLocaleString('en-US')} of ${this.base.length.toLocaleString('en-US')}` : ` of ${this.base.length.toLocaleString('en-US')} ${noun}`}`
-      : `${this.view.length.toLocaleString('en-US')} of ${this.rows.length.toLocaleString('en-US')} ${noun}`;
+      ? `${numberText(this.view.length, 'en-US')} ${this.view.length === 1 ? 'match' : 'matches'}${pending ? ` · checking ${numberText(this.base.length - pending, 'en-US')} of ${numberText(this.base.length, 'en-US')}` : ` of ${numberText(this.base.length, 'en-US')} ${noun}`}`
+      : `${numberText(this.view.length, 'en-US')} of ${numberText(this.rows.length, 'en-US')} ${noun}`;
     const waited = Date.now() - this.startedAt;
     const stalled = !this.rows.length && state !== 'unsupported' && (state === 'closed' || waited >= STALLED_NOTICE_MS);
     const text =

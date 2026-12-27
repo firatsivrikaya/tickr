@@ -4,6 +4,7 @@ import type { Pos } from './ast.ts';
 import { NA, num } from './values.ts';
 import { pricePrecision } from '../chart/format.ts';
 import type { Broker } from './broker.ts';
+import { numberText } from '../../shared/localeText.ts';
 
 export class PineRuntimeError extends Error {
   readonly line: number;
@@ -259,7 +260,7 @@ export const TOO_MUCH_WORK = 'The script did too much work on one bar (over 1,00
 
 export function room(rt: Runtime, size: number, extra: number) {
   if (size + extra > MAX_ARRAY_SIZE) {
-    throw new PineRuntimeError(`Arrays hold at most ${MAX_ARRAY_SIZE.toLocaleString('en-US')} elements`, { line: 0, column: 0 });
+    throw new PineRuntimeError(`Arrays hold at most ${numberText(MAX_ARRAY_SIZE, 'en-US')} elements`, { line: 0, column: 0 });
   }
   rt.work += extra;
   if (rt.work > MAX_WORK) {

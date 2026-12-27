@@ -4,6 +4,7 @@ import type { ScreenerRow } from '../data/screener';
 import { feedErrorKind, type Candle } from '../data/types';
 import { KEYS } from '../keys';
 import { read, write } from '../storage';
+import { numberText } from '../../shared/localeText';
 
 type Style = 'candles' | 'bars' | 'line';
 
@@ -144,7 +145,7 @@ export class ScreenerCharts {
         this.grid.insertBefore(card.el, there ?? null);
       }
     });
-    this.note.textContent = this.rows.length ? `${this.rows.length.toLocaleString('en-US')} ${this.rows.length === 1 ? 'symbol' : 'symbols'}` : 'Nothing matches the screener’s filters.';
+    this.note.textContent = this.rows.length ? `${numberText(this.rows.length, 'en-US')} ${this.rows.length === 1 ? 'symbol' : 'symbols'}` : 'Nothing matches the screener’s filters.';
   }
 
   private create(row: ScreenerRow) {

@@ -1,5 +1,6 @@
 import type { AlertCheck, Health } from '../../shared/health';
 import { parseSymbol } from '../data/symbols';
+import { dateText } from '../../shared/localeText';
 
 export interface HealthSection {
   title: string;
@@ -20,7 +21,7 @@ export function since(t: number, now: number) {
   if (s < 48 * 3600) {
     return `${Math.round(s / 3600)}h ago`;
   }
-  return new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  return dateText(t, 'en-US', { month: 'short', day: 'numeric' });
 }
 
 const subjectOf = (a: AlertCheck) => (a.kind === 'price' || a.kind === 'indicator' ? parseSymbol(a.subject).ticker : a.subject);

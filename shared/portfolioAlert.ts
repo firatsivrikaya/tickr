@@ -1,3 +1,4 @@
+import { numberText } from './localeText.ts';
 export interface PortfolioAlert {
   lossOver: number | null;
   moveOver: number | null;
@@ -26,7 +27,7 @@ export function parsePortfolioAlert(body: unknown): PortfolioAlert | null {
   return { lossOver: a.lossOver!, moveOver: a.moveOver!, active: a.active!, created: a.created!, ...(a.message ? { message: a.message } : {}) };
 }
 
-export const dollars = (v: number) => `${v < 0 ? '−' : ''}$${Math.abs(Math.round(v)).toLocaleString('en-US')}`;
+export const dollars = (v: number) => `${v < 0 ? '−' : ''}$${numberText(Math.abs(Math.round(v)), 'en-US')}`;
 
 export const signedDollars = (v: number) => (v > 0 ? `+${dollars(v)}` : dollars(v));
 

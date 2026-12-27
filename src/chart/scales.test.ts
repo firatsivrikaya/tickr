@@ -105,7 +105,7 @@ describe('formatPrice', () => {
   it('matches en-US locale formatting at every precision', () => {
     for (const precision of [0, 2, 4, 8]) {
       for (const v of [0, 1234567.891234, -0.000123456, 82_190.42, 0.07951]) {
-        const expected = v.toLocaleString('en-US', { minimumFractionDigits: precision, maximumFractionDigits: precision });
+        const expected = new Intl.NumberFormat('en-US', { minimumFractionDigits: precision, maximumFractionDigits: precision }).format(v);
         expect(formatPrice(v, precision)).toBe(Math.abs(v) < 0.5 * 10 ** -precision ? formatPrice(0, precision) : expected);
       }
     }

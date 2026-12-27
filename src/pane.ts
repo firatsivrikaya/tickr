@@ -35,6 +35,7 @@ import { read, write } from './storage';
 import { setHtml, setText } from './ui/dom';
 import { lazy } from './ui/lazy';
 import { summary } from './ui/strategySummary';
+import { dateText } from '../shared/localeText';
 
 const PHASES: Record<ExtendedQuote['label'], ExtendedPhase> = { 'Pre-market': 'pre', 'After hours': 'post', Overnight: 'overnight' };
 
@@ -1191,7 +1192,7 @@ export class Pane {
     }
     if ((Date.now() - t) / this.barMs > KEEP_PLACE_BARS) {
       this.place = null;
-      const day = new Date(t).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+      const day = dateText(t, 'en-US', { year: 'numeric', month: 'short', day: 'numeric' });
       this.host.toast('Showing the newest bars', `${day} is too far back for ${intervalLabel(this.settings.interval)}. Go to date can load it.`);
       return;
     }

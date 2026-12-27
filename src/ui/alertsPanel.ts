@@ -5,9 +5,10 @@ import { tickerOf } from '../data/symbols';
 import { describeRule } from '../indicators/rules';
 import type { ListAlert } from '../../shared/listAlerts';
 import { describePortfolioAlert, type PortfolioAlert } from '../../shared/portfolioAlert';
+import { dateText } from '../../shared/localeText';
 
 const expiryText = (t: number) =>
-  new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+  dateText(t, undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
 export interface AlertsPanelOptions {
   onOpen(symbol: string): void;
@@ -34,7 +35,7 @@ const ICONS = {
 };
 
 const icon = (name: keyof typeof ICONS) => `<svg viewBox="0 0 16 16" aria-hidden="true">${ICONS[name]}</svg>`;
-const time = (ms: number) => new Date(ms).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+const time = (ms: number) => dateText(ms, undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 export class AlertsPanel {
   private readonly list: HTMLUListElement;

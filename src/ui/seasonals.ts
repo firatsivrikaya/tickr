@@ -1,6 +1,7 @@
 import type { Candle, DataFeed } from '../data/types';
 import { escapeHtml } from './html';
 import { averageYear, closestYear, MONTH_STARTS, spanStats, type Span, type SpanStats } from './seasonalStats';
+import { dateText } from '../../shared/localeText';
 
 const DAY = 86_400_000;
 const KEEP_MS = 10 * 60_000;
@@ -68,7 +69,7 @@ export function seasonalYears(candles: Candle[]): SeasonalYear[] {
 
 const percent = (v: number) => `${v >= 0 ? '+' : ''}${(v * 100).toFixed(1)}%`;
 const tone = (v: number) => (v >= 0 ? 'up' : 'down');
-const dateOf = (day: number) => new Date(Date.UTC(2001, 0, 1 + day)).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+const dateOf = (day: number) => dateText(new Date(Date.UTC(2001, 0, 1 + day)), 'en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const MONTH_SPANS: Span[] = MONTHS.map((_, i) => ({ from: MONTH_STARTS[i], until: MONTH_STARTS[i + 1] }));
 const DRAG_HINT = 'Drag across the chart, or pick a month, to see how often that period rose.';
 

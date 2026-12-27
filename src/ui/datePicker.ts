@@ -1,3 +1,4 @@
+import { dateText } from '../../shared/localeText';
 // Always starts the week on Monday; the browser's own picker follows its locale (Sunday first in the US), which a
 // page can't change.
 const WEEKDAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
@@ -57,7 +58,7 @@ export class DatePicker {
     this.current = v;
     const d = parse(v);
     this.button.textContent = d
-      ? d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+      ? dateText(d, undefined, { day: 'numeric', month: 'short', year: 'numeric' })
       : 'Pick a day';
     if (!this.popup.hidden) {
       this.render();
@@ -89,13 +90,13 @@ export class DatePicker {
       const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + k);
       const iso = isoDate(d);
       const classes = [d.getMonth() !== month.getMonth() ? 'other' : '', iso === today ? 'today' : ''].filter(Boolean);
-      const label = d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+      const label = dateText(d, undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
       cells.push(
         `<button type="button" data-day="${iso}" class="${classes.join(' ')}" aria-label="${label}" ` +
           `aria-pressed="${iso === this.current}"${max && iso > max ? ' disabled' : ''}>${d.getDate()}</button>`,
       );
     }
-    const title = month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+    const title = dateText(month, undefined, { month: 'long', year: 'numeric' });
     const next = new Date(month.getFullYear(), month.getMonth() + 1, 1);
     const disabled = (d: Date) => (max && isoDate(d) > max ? ' disabled' : '');
     const nextYear = new Date(month.getFullYear() + 1, month.getMonth(), 1);

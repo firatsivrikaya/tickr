@@ -8,6 +8,7 @@ import type { PatternKind } from './chartPatterns.ts';
 import { symbolSeries } from './intrabars.ts';
 
 import * as K from './studyLib.ts';
+import { numberText } from '../../shared/localeText.ts';
 
 export type Params = Record<string, number>;
 export type Texts = Record<string, string>;
@@ -339,7 +340,7 @@ export const PATTERN_GROUPS: [PatternGroup, string][] = [
   ['piercing', 'Piercing and dark cloud'],
 ];
 
-export const priceText = (v: number) => v.toLocaleString('en-US', { maximumSignificantDigits: 6 });
+export const priceText = (v: number) => numberText(v, 'en-US', { maximumSignificantDigits: 6 });
 const EMPTY_LEVELS: StudyBar = { values: new Array<number>(11).fill(NaN) };
 
 const hl2 = (c: Candle) => (c.high + c.low) / 2;

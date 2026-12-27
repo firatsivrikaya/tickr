@@ -23,6 +23,7 @@ import { setHtml, setText } from './dom';
 import { money, parseDecimal, signedMoney, tone } from './money';
 import { shortDay } from './optionsTables';
 import { StrategyChart } from './strategyChart';
+import { dateText } from '../../shared/localeText';
 
 export interface StrategyHost {
   price(): number | undefined;
@@ -41,7 +42,7 @@ const KINDS: [LegKind, string][] = [
 
 const option = (value: string | number, text: string, on: boolean) => `<option value="${value}"${on ? ' selected' : ''}>${text}</option>`;
 const left = (leg: PricedLeg, at: number) => (leg.kind === 'stock' ? 0 : timeLeft(leg.expiry, at));
-const dayText = (t: number) => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+const dayText = (t: number) => dateText(t, 'en-US', { month: 'short', day: 'numeric' });
 
 export class StrategyBuilder {
   readonly el = document.createElement('div');

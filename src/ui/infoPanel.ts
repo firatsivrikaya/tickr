@@ -7,6 +7,7 @@ import { escapeHtml } from './html';
 import { formatUsd } from './screenerQuery';
 import { KEYS } from '../keys';
 import { read, write } from '../storage';
+import { dateText, numberText } from '../../shared/localeText';
 
 export interface InfoPanelOptions {
   symbol(): string;
@@ -114,7 +115,7 @@ function ago(t: number, now = Date.now()) {
   if (m < 48 * 60) {
     return `${Math.round(m / 60)}h ago`;
   }
-  return new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  return dateText(t, 'en-US', { month: 'short', day: 'numeric' });
 }
 
 const MARKETS: Record<string, string> = { crypto: 'Crypto', us: 'US stock', index: 'Index & macro', spread: 'Formula' };
@@ -125,7 +126,7 @@ const M_FLAG = -1.78;
 const num = (v: number | null | undefined, fmt: (v: number) => string) => (v === null || v === undefined || !Number.isFinite(v) ? '—' : fmt(v));
 const usd = (v: number | null | undefined) => num(v, formatUsd);
 const pct = (v: number | null | undefined) => num(v, (x) => `${(x * 100).toFixed(1)}%`);
-const count = (v: number | null | undefined) => num(v, (x) => (x >= 1e9 ? `${(x / 1e9).toFixed(2)}B` : x >= 1e6 ? `${(x / 1e6).toFixed(1)}M` : x.toLocaleString('en-US')));
+const count = (v: number | null | undefined) => num(v, (x) => (x >= 1e9 ? `${(x / 1e9).toFixed(2)}B` : x >= 1e6 ? `${(x / 1e6).toFixed(1)}M` : numberText(x, 'en-US')));
 const ratio = (a: number | null | undefined, b: number | null | undefined) => (a !== null && a !== undefined && b ? a / b : null);
 const growth = (now: number | null | undefined, before: number | null | undefined) =>
   now !== null && now !== undefined && before !== null && before !== undefined && before > 0 ? now / before - 1 : null;
@@ -146,10 +147,10 @@ function yearApart(known: Known[]): [Known | undefined, Known | undefined] {
 }
 const quarterName = (end: string) => {
   const d = new Date(`${end}T12:00:00Z`);
-  return `${d.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' })} ’${String(d.getUTCFullYear()).slice(2)}`;
+  return `${dateText(d, 'en-US', { month: 'short', timeZone: 'UTC' })} ’${String(d.getUTCFullYear()).slice(2)}`;
 };
 const monthDay = (mmdd: string) =>
-  mmdd.length === 4 ? new Date(Date.UTC(2001, Number(mmdd.slice(0, 2)) - 1, Number(mmdd.slice(2)))).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) : '—';
+  mmdd.length === 4 ? dateText(new Date(Date.UTC(2001, Number(mmdd.slice(0, 2)) - 1, Number(mmdd.slice(2)))), 'en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) : '—';
 
 export class InfoPanel {
   private readonly top: HTMLElement;
@@ -457,7 +458,7 @@ export class InfoPanel {
     const then = market ? closeOn(market.daily, f.asOf) : undefined;
     const moved = f.pe !== null && price !== undefined && then !== undefined;
     const pe = moved ? (f.pe! * price) / then : f.pe;
-    const asOf = new Date(f.asOf).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+    const asOf = dateText(new Date(f.asOf), 'en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
     const stats: [string, string][] = [
       ['P/E (TTM)', num(pe, (x) => x.toFixed(1))],
       ['P/E covers', `${pct(f.covered)} of the fund`],
@@ -508,7 +509,7 @@ export class InfoPanel {
         s.m === null ? '' : s.m > M_FLAG ? 'down' : 'up',
       ],
     ];
-    const year = s.year ? new Date(s.year).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' }) : '';
+    const year = s.year ? dateText(new Date(s.year), 'en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' }) : '';
     return (
       `<h4>Financial health</h4><dl class="if-scores">${rows
         .map(([name, , value, verdict, tone]) => `<div><dt>${name}</dt><dd><span class="${tone}">${verdict}</span><b class="num">${value}</b></dd></div>`)

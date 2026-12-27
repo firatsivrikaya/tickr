@@ -27,6 +27,11 @@ describe('the lint', () => {
     expect(lines('const ok = Object.hasOwn(CONDITIONS, a);')).toEqual([]);
   });
 
+  it('catches a formatter built on every call', () => {
+    const code = "v.toLocaleString('en-US');\nd.toLocaleDateString(undefined, o);\nd.toLocaleString();";
+    expect(codeProblems('src/x.ts', code).map((p) => p.line)).toEqual([1, 2]);
+  });
+
   it('keeps localStorage to the modules that catch its failures', () => {
     expect(codeProblems('src/pane.ts', 'localStorage.setItem(a, b);')).toHaveLength(1);
     expect(codeProblems('src/storage.ts', 'localStorage.setItem(a, b);')).toEqual([]);

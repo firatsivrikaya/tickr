@@ -35,6 +35,7 @@ import {
 } from './drawings';
 import { arrowHead, DASHES, extend, hitShape, label, lineStats, renderShape, shapeHandles } from './shapes';
 import { legible } from './theme';
+import { numberText } from '../../shared/localeText';
 
 
 const DEFAULT_WIDTH = 1.5;
@@ -879,7 +880,7 @@ function renderPosition(v: DrawingView, d: Position) {
   label(v, [stopText], mid, targetAbove ? b.yStop + 2 : b.yStop - 23, theme.down, 'center');
   const lines = [`${long ? 'Long' : 'Short'} · R/R ${Number.isFinite(s.ratio) ? s.ratio.toFixed(2) : '—'}${qty}`];
   if (s.riskAmount !== null) {
-    lines.push(`Risk ${s.riskAmount.toLocaleString('en-US', { maximumFractionDigits: 2 })}`);
+    lines.push(`Risk ${numberText(s.riskAmount, 'en-US', { maximumFractionDigits: 2 })}`);
   }
   if (outcome) {
     lines.push(outcome.hit === 'target' ? 'Target hit' : 'Stop hit');

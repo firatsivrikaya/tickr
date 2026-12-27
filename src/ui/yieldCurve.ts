@@ -1,6 +1,7 @@
 import { REMOVE_ICON } from './icons';
 import { TENORS, type YieldCurve } from '../../shared/yields';
 import { escapeHtml } from './html';
+import { dateText } from '../../shared/localeText';
 import './yieldCurve.css';
 
 const DAY = 86_400_000;
@@ -31,7 +32,7 @@ interface Shown {
 
 const isoDay = (t: number) => new Date(t).toISOString().slice(0, 10);
 const longDay = (day: string) =>
-  new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' });
+  dateText(new Date(`${day}T12:00:00Z`), 'en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' });
 
 export function monthsBefore(day: string, months: number) {
   const [y, m, d] = day.split('-').map(Number);

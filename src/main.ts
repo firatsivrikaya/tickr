@@ -92,6 +92,7 @@ import { $, press } from './ui/dom';
 import { Sidebar } from './ui/sidebar';
 import { DrawingTools, groupOf, SHORTCUTS, toolInfo, TOOLS } from './ui/drawingTools';
 import { Watchlist } from './ui/watchlist';
+import { dateText } from '../shared/localeText';
 
 const { feed, stocks, crypto } = createFeeds();
 const chartData = new ChartData(feed);
@@ -744,7 +745,7 @@ async function goToDate() {
   const reached = await pane.goToTime(Math.min(t, Date.now()));
   const first = pane.chart.firstCandle();
   if (reached !== 'shown' && first) {
-    const from = new Date(first.time).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+    const from = dateText(first.time, 'en-US', { year: 'numeric', month: 'short', day: 'numeric' });
     const why = { short: 'There is no data before that.', far: 'Pick a longer interval to go further back.', failed: 'Older bars didn’t load. Try again in a moment.' };
     toast(reached === 'short' ? `This chart starts on ${from}` : `Loaded back to ${from}`, why[reached]);
   }

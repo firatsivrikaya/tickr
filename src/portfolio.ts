@@ -4,6 +4,7 @@ import { inOrder, realisedOf, type Holding, type Portfolio } from '../shared/por
 import { KEYS } from './keys';
 import { read, write } from './storage';
 import { money, qtyText, signedMoney } from './ui/money';
+import { dateText } from '../shared/localeText';
 
 export * from '../shared/portfolio';
 
@@ -47,7 +48,7 @@ export function tradeMarks(trades: Trade[], symbol: string, shares = trades): Tr
     .filter((t) => t.symbol === symbol)
     .sort(inOrder)
     .map((t) => {
-      const day = new Date(t.time).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+      const day = dateText(t.time, undefined, { day: 'numeric', month: 'short', year: 'numeric' });
       const head = `${t.side === 'buy' ? 'Bought' : 'Sold'} ${qtyText(t.qty)} · ${day}`;
       const note = t.note ? [t.note.length > MARK_NOTE ? `${t.note.slice(0, MARK_NOTE)}…` : t.note] : [];
       if (t.side === 'buy') {

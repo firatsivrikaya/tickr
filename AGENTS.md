@@ -68,6 +68,7 @@ A rule nothing checks gets broken. When a mistake repeats, add a check here rath
 | Braces on every `if`, `else`, `for` and `while` body | `npm run lint` |
 | Tables are read with `Object.hasOwn`, not `in`: `"constructor" in TABLE` is true | `npm run lint` |
 | `localStorage` only through `storage.ts` | `npm run lint` |
+| Numbers and dates are formatted with `numberText` and `dateText`, not `toLocaleString`, which is 40 times slower | `npm run lint` |
 | Storage keys are declared in `src/keys.ts`, with where each lives | `npm run lint` |
 | Corner radii and shadows in stylesheets come from the scale in `src/styles.css` | `npm run lint` |
 | Text is at least 11 px, in weight 400, 600 or 650, and labels are in sentence case | `npm run lint` |

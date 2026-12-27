@@ -10,6 +10,7 @@ import { MAX_NOTE } from '../../shared/trades';
 import { setHtml, setText } from './dom';
 import { escapeHtml } from './html';
 import { qtyText, signedMoney, tone } from './money';
+import { dateText } from '../../shared/localeText';
 
 export interface JournalOptions {
   trades(): Trade[];
@@ -33,7 +34,7 @@ const ratio = (v: number) => (v === Infinity ? '∞' : Number.isFinite(v) ? v.to
 const days = (v: number) => (!Number.isFinite(v) ? '—' : v < 0.5 ? 'same day' : `${Math.round(v)} day${Math.round(v) === 1 ? '' : 's'}`);
 const dayText = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 const periodText = (p: string) =>
-  p.length === 4 ? p : new Date(+p.slice(0, 4), +p.slice(5) - 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  p.length === 4 ? p : dateText(new Date(+p.slice(0, 4), +p.slice(5) - 1), undefined, { month: 'long', year: 'numeric' });
 
 function curve(exits: readonly Exit[]) {
   let total = 0;

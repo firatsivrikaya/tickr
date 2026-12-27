@@ -1,11 +1,12 @@
 import type { OptionOutlook, OptionRow, OptionSide } from '../../shared/options';
 import { daysTo, expectedPoints, strikeTotal, type ProfileMetric } from '../chart/optionsLayer';
+import { dateText } from '../../shared/localeText';
 
 const COUNT = new Intl.NumberFormat('en-US');
 const fixed = (digits: number) => (v: number) => v.toFixed(digits);
 const percent = (v: number) => `${(v * 100).toFixed(1)}%`;
 export const shortDay = (day: string, year = false) =>
-  new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', ...(year ? { year: 'numeric' } : {}) });
+  dateText(new Date(`${day}T12:00:00Z`), 'en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', ...(year ? { year: 'numeric' } : {}) });
 
 const COLUMNS: [key: Exclude<keyof OptionSide, 'computed'>, label: string, title: string, format: (v: number) => string][] = [
   ['openInterest', 'OI', 'Open interest: contracts outstanding', COUNT.format],

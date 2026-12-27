@@ -2,8 +2,9 @@ import type { EarningsRelease, Fundamentals } from '../../shared/fundamentals';
 import type { WireActions } from '../../shared/stocks';
 import { newYorkTime } from './sessions';
 import type { MarketEvent } from './types';
+import { dateText } from '../../shared/localeText';
 
-const day = (t: number) => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' });
+const day = (t: number) => dateText(t, 'en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' });
 const dateOf = (ymd: string) => day(Date.parse(`${ymd}T12:00:00Z`));
 const money = (v: number) => {
   const abs = Math.abs(v);
@@ -14,7 +15,7 @@ const money = (v: number) => {
 function earnings({ t, quarter: q, early }: EarningsRelease): MarketEvent {
   const lines = [`${early ? 'Early figures' : 'Earnings reported'} ${day(t)}`];
   if (q) {
-    const month = new Date(`${q.end}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+    const month = dateText(new Date(`${q.end}T12:00:00Z`), 'en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
     lines.push(`Quarter ending ${month}`);
     if (q.eps !== null) {
       lines.push(`EPS ${q.eps < 0 ? '−' : ''}$${Math.abs(q.eps).toFixed(2)}`);

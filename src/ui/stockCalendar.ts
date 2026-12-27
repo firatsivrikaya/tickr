@@ -6,6 +6,7 @@ import { read, write } from '../storage';
 import type { WatchlistData } from '../store';
 import { escapeHtml } from './html';
 import { formatUsd } from './screenerQuery';
+import { dateText as dayText, numberText } from '../../shared/localeText';
 import './stockCalendar.css';
 
 export interface StockCalendarOptions {
@@ -25,8 +26,8 @@ const DAY = 86_400_000;
 const WHEN = { before: 'before the open', during: 'during the session', after: 'after the close' };
 const isStock = (symbol: string) => parseSymbol(symbol).market === 'us';
 const dateText = (day: string, weekday = false) =>
-  new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric', ...(weekday ? { weekday: 'short' } : {}) });
-const perShare = (v: number) => `${v < 0 ? '−' : ''}$${Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
+  dayText(new Date(`${day}T12:00:00Z`), 'en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric', ...(weekday ? { weekday: 'short' } : {}) });
+const perShare = (v: number) => `${v < 0 ? '−' : ''}$${numberText(Math.abs(v), 'en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
 
 function daysAway(day: string, today: string) {
   const days = Math.round((Date.parse(day) - Date.parse(today)) / DAY);

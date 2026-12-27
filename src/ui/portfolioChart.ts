@@ -6,6 +6,7 @@ import { showContextMenu } from './contextMenu';
 import { setHtml } from './dom';
 import { escapeHtml } from './html';
 import { money, signedMoney, tone } from './money';
+import { dateText, numberText } from '../../shared/localeText';
 
 export type Range = '1D' | '1W' | '1M' | '3M' | 'YTD' | '1Y' | 'All' | 'Custom';
 export type ChartMode = 'value' | 'gain';
@@ -54,7 +55,7 @@ function axisMoney(v: number, step: number, largest: number) {
   const sign = v < 0 ? '−' : '';
   const [unit, suffix] = largest >= 1e6 ? [1e6, 'M'] : largest >= 1e4 ? [1e3, 'K'] : [1, ''];
   const decimals = Math.max(0, Math.min(2, Math.ceil(-Math.log10(step / unit) - 1e-9)));
-  const text = (Math.abs(v) / unit).toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+  const text = numberText(Math.abs(v) / unit, 'en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
   return `${sign}$${text}${suffix}`;
 }
 
@@ -113,25 +114,20 @@ export function timeTicks(from: number, to: number, room: number, step = DAY): {
 const tickLabel = ({ t, major }: TimeTick, unit: TickUnit) => {
   const d = new Date(t);
   if (unit === 'hours') {
-    return major
-      ? d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
-      : d.toLocaleTimeString(undefined, { hour: 'numeric' });
+    return dateText(d, undefined, major ? { day: 'numeric', month: 'short' } : { hour: 'numeric' });
   }
   if (major && unit === 'months') {
     return String(d.getUTCFullYear());
   }
-  return d.toLocaleDateString(
-    undefined,
-    unit === 'weeks' ? { day: 'numeric', month: 'short', timeZone: 'UTC' } : { month: 'short', timeZone: 'UTC' },
-  );
+  return dateText(d, undefined, { month: 'short', timeZone: 'UTC', ...(unit === 'weeks' ? { day: 'numeric' } : {}) });
 };
 
 const readoutDate = (t: number, step = DAY) => {
   if (step < DAY) {
-    return new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    return dateText(t, undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   }
   const year = new Date(t).getUTCFullYear() !== new Date().getUTCFullYear();
-  return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC', ...(year ? { year: 'numeric' } : {}) });
+  return dateText(t, undefined, { day: 'numeric', month: 'short', timeZone: 'UTC', ...(year ? { year: 'numeric' } : {}) });
 };
 
 function flowsText(flows: Flow[]) {
@@ -150,7 +146,7 @@ function flowsText(flows: Flow[]) {
   return parts.join(' · ');
 }
 
-const dollars = (v: number) => `${v < 0 ? '−' : ''}$${Math.round(Math.abs(v)).toLocaleString('en-US')}`;
+const dollars = (v: number) => `${v < 0 ? '−' : ''}$${numberText(Math.round(Math.abs(v)), 'en-US')}`;
 const signedDollars = (v: number) => (Math.round(v) > 0 ? `+${dollars(v)}` : dollars(v));
 
 const firstTick = (l: { lo: number; step: number }) => Math.ceil(l.lo / l.step - 1e-9) * l.step;

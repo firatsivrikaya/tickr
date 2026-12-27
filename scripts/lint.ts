@@ -91,6 +91,9 @@ export function codeProblems(file: string, text: string): Problem[] {
   for (const m of code.matchAll(/(?<!for \(const \w+ )\bin\s+([A-Z][A-Za-z_]*)\b/g)) {
     add(m.index, `\`in ${m[1]}\` also matches inherited names like "constructor"; use Object.hasOwn(${m[1]}, key)`);
   }
+  for (const m of code.matchAll(/\.toLocale(?:Date|Time)?String\((?!\))/g)) {
+    add(m.index, 'this builds a formatter on every call; use numberText or dateText from shared/localeText.ts');
+  }
   if (!/^(storage|backup|settingsSync)\.ts$|\.test\.ts$/.test(basename(file))) {
     for (const m of code.matchAll(/\blocalStorage\./g)) {
       add(m.index, 'reach localStorage through read and write in storage.ts, which catch its failures');

@@ -1,7 +1,8 @@
 import type { StrategyMetrics } from '../indicators/registry';
+import { numberText } from '../../shared/localeText';
 
 export const money = (v: number) =>
-  Number.isFinite(v) ? v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—';
+  Number.isFinite(v) ? numberText(v, undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—';
 export const signed = (v: number) => (Number.isFinite(v) && v > 0 ? '+' : '') + money(v);
 export const pct = (v: number) => (Number.isFinite(v) ? `${v > 0 ? '+' : ''}${v.toFixed(2)}%` : '—');
 export const tone = (v: number) => (!Number.isFinite(v) || v === 0 ? '' : v > 0 ? 'up' : 'down');

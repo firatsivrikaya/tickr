@@ -6,6 +6,7 @@ import type { PaperClient } from '../paperClient';
 import { escapeHtml } from './html';
 import { money, qtyText, signedMoney, tone } from './money';
 import { formatUsd } from './screenerQuery';
+import { dateText } from '../../shared/localeText';
 
 export interface PaperPanelOptions {
   client: PaperClient;
@@ -17,7 +18,7 @@ export interface PaperPanelOptions {
 }
 
 const price = (v: number) => formatPrice(v, pricePrecision(v));
-const time = (t: number) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+const time = (t: number) => dateText(t, undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 const SHARES = [0.1, 0.25, 0.5, 1];
 
 export class PaperPanel {

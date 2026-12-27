@@ -20,12 +20,13 @@ import type { Candle } from '../data/types';
 import { barPath } from '../indicators/barPath';
 import { escapeHtml } from './html';
 import { cents, parseDecimal, qtyText, tone } from './money';
+import { numberText } from '../../shared/localeText';
 
 const SYMBOL = 'REPLAY:X';
 const price = (v: number) => formatPrice(v, pricePrecision(v));
 const amount = (v: number) => {
   const c = cents(v);
-  const text = Math.abs(c).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const text = numberText(Math.abs(c), 'en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return `${c > 0 ? '+' : c < 0 ? '−' : ''}${text}`;
 };
 
@@ -146,7 +147,7 @@ export class ReplayTrading {
       const result = this.result(account);
       const pct = (result / account.initialCash) * 100;
       const count = this.fills.length;
-      this.toast(`Replay result: ${amount(result)}`, `${amount(pct)}% on ${account.initialCash.toLocaleString('en-US')}, over ${count} fill${count === 1 ? '' : 's'}`);
+      this.toast(`Replay result: ${amount(result)}`, `${amount(pct)}% on ${numberText(account.initialCash, 'en-US')}, over ${count} fill${count === 1 ? '' : 's'}`);
     }
     this.account = null;
     this.form.hidden = true;

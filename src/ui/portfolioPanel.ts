@@ -41,6 +41,7 @@ import { statementOf, statementPeriods } from '../portfolioStatement';
 import { undoToast } from './notify';
 import { money, parseDecimal, qtyText, signedMoney, tone } from './money';
 import { PortfolioChart, RANGES, rangeStart, type ChartMode, type Range } from './portfolioChart';
+import { dateText } from '../../shared/localeText';
 
 export interface PortfolioPanelOptions {
   trades(): Trade[];
@@ -124,7 +125,7 @@ const shortDay = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'nume
 const periodLabel = (period: string) =>
   period.length === 4
     ? period
-    : new Date(+period.slice(0, 4), +period.slice(5) - 1).toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
+    : dateText(new Date(+period.slice(0, 4), +period.slice(5) - 1), undefined, { month: 'short', year: 'numeric' });
 
 const same = (a: unknown[], b: unknown[]) => a.length === b.length && a.every((v, i) => v === b[i]);
 
