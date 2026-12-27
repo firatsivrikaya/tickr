@@ -94,6 +94,33 @@ describe('ResamplingFeed', () => {
     expect(await feed.fetchCandles('X', '1m', { limit: 4000 })).toEqual(history.slice(-4000));
   });
 
+  it('loads back to a moment side by side, without holes, whatever gaps and page lengths there are', async () => {
+    const gappy = Array.from({ length: 9000 }, (_, i) => bar(i + Math.floor(i / 700) * 1500 + (i % 700 > 300 ? 400 : 0), 50 + (i % 7)));
+    const { inner } = fakeFeed(gappy);
+    let [now, most] = [0, 0];
+    const slow: DataFeed = {
+      ...inner,
+      fetchCandles: async (s, iv, opts) => {
+        most = Math.max(most, ++now);
+        const rows = await inner.fetchCandles(s, iv, opts);
+        await new Promise((r) => setTimeout(r));
+        now--;
+        return rows.slice(opts?.endTime && opts.endTime % 3 ? -650 : -1000);
+      },
+    };
+    const feed = new ResamplingFeed(slow, { natives, calendar: UTC_CALENDAR, zone: 'utc' });
+    for (const from of [0, 1234, 7900, 8500]) {
+      const bars = await feed.fetchCandles('X', '1m', { since: gappy[from].time, limit: 50_000 });
+      expect(bars[0].time).toBeLessThanOrEqual(gappy[from].time);
+      expect(bars).toEqual(gappy.slice(-bars.length));
+    }
+    expect(most).toBeGreaterThan(5);
+    const early = await feed.fetchCandles('X', '1m', { since: gappy[0].time - 1e9, limit: 50_000 });
+    expect(early).toEqual(gappy);
+    const three = await feed.fetchCandles('X', '3m', { since: gappy[1234].time, limit: 50_000 });
+    expect(three.slice(1)).toEqual(resample(gappy, '3m', UTC_CALENDAR).slice(-(three.length - 1)));
+  });
+
   it('asks a provider that serves big pages for everything in one request', async () => {
     const history = Array.from({ length: 4500 }, (_, i) => bar(i, 50 + (i % 7)));
     const { inner } = fakeFeed(history);

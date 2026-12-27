@@ -16,6 +16,10 @@ import {
 
 const PAGE = 1000;
 const MAX_ROWS = 5000;
+// How much of the first page's reach the others are counted on for, so that few of them take a second request.
+const SURE_REACH = 0.92;
+// How many bars a day has with its extended hours, for each one of the regular session.
+const EXTENDED_SHARE = 2.5;
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
 // Session days are built from hours: every market's sessions open and close on the hour.
@@ -210,7 +214,10 @@ export class ResamplingFeed implements DataFeed {
     let sessions: TradingSession[];
     let bars: Candle[];
     do {
-      ({ rows, exhausted } = await this.fetchSessionRows(symbol, interval, base, needed, { ...opts, endTime }));
+      ({ rows, exhausted } =
+        opts.since === undefined || this.profile.hours?.(symbol)
+          ? await this.fetchSessionRows(symbol, interval, base, needed, { ...opts, endTime })
+          : await this.fetchSince(symbol, base, opts.since, needed * EXTENDED_SHARE, { ...opts, endTime }));
       if (rows.length === 0) {
         return [];
       }
@@ -228,7 +235,7 @@ export class ResamplingFeed implements DataFeed {
       const parts = rows.filter((r) => sessionBucket(r.time, ms, sessions) === forming.time);
       this.formingParts.set(sessionKey(symbol, interval, extended), { rows: parts, base, sessions });
     }
-    return bars.slice(-limit);
+    return opts.since === undefined ? bars.slice(-limit) : bars;
   }
 
   async fetchCandles(symbol: string, interval: Interval, opts: CandleRequest = {}) {
@@ -239,6 +246,9 @@ export class ResamplingFeed implements DataFeed {
         : this.fetchRegular(symbol, interval, opts);
     }
     const base = this.baseFor(interval);
+    if (base === interval && opts.since !== undefined) {
+      return (await this.fetchSince(symbol, interval, opts.since, opts.limit ?? PAGE, opts)).rows;
+    }
     if (base === interval && (opts.limit ?? PAGE) > this.page) {
       const { rows } = await this.fetchBase(symbol, interval, opts.limit!, opts, opts.limit);
       return rows.slice(-opts.limit!);
@@ -250,7 +260,10 @@ export class ResamplingFeed implements DataFeed {
     const { calendar } = this.profile;
     const limit = opts.limit ?? PAGE;
     const factor = Math.max(1, Math.round(intervalMs(interval) / intervalMs(base)));
-    const { rows, exhausted } = await this.fetchBase(symbol, base, (limit + 1) * factor, opts);
+    const { rows, exhausted } =
+      opts.since === undefined
+        ? await this.fetchBase(symbol, base, (limit + 1) * factor, opts)
+        : await this.fetchSince(symbol, base, opts.since, (limit + 1) * factor, opts);
     let bars = resample(rows, interval, calendar);
     if (!exhausted && bars.length && bars[0].time < rows[0].time) {
       bars = bars.slice(1);
@@ -259,7 +272,7 @@ export class ResamplingFeed implements DataFeed {
     if (opts.endTime === undefined && forming) {
       this.formingParts.set(`${symbol}|${interval}`, { rows: rows.filter((r) => r.time >= forming.time), base });
     }
-    return bars.slice(-limit);
+    return opts.since === undefined ? bars.slice(-limit) : bars;
   }
 
   // When the provider fills whole pages, the pages after the first are requested in parallel at end times one
@@ -314,6 +327,39 @@ export class ResamplingFeed implements DataFeed {
       rows = more.concat(rows);
     }
     return { rows, exhausted: false };
+  }
+
+  // Every bar back to a moment. The first page shows how far one reaches, whatever hours the market keeps, and the
+  // rest is split into stretches a little shorter than that, each loaded until it is whole.
+  private async fetchSince(symbol: string, base: Interval, since: number, most: number, { endTime, background, signal, regularHours }: CandleRequest) {
+    const load = (end: number | undefined, limit: number) =>
+      this.inner.fetchCandles(symbol, base, { endTime: end, limit, background, signal, regularHours });
+    const first = await load(endTime, this.page);
+    if (first.length === 0 || first[0].time <= since) {
+      return { rows: first, exhausted: first.length === 0 };
+    }
+    const ms = intervalMs(base);
+    const newest = endTime ?? first[first.length - 1].time;
+    const reach = Math.max(ms, (newest - first[0].time) * SURE_REACH);
+    const lanes = Math.min(Math.ceil((first[0].time - since) / reach), Math.max(1, Math.ceil(most / first.length) - 1));
+    const oldest = Math.max(since, first[0].time - lanes * reach);
+    let exhausted = false;
+    const stretch = async (k: number) => {
+      const from = Math.max(oldest, first[0].time - (k + 1) * reach);
+      let rows: Candle[] = [];
+      for (let end = first[0].time - k * reach - 1; end >= from; end = rows[0].time - 1) {
+        const older = await load(end, rows.length ? Math.min(this.page, Math.ceil((end - from) / ms) + 1) : this.page);
+        if (older.length === 0) {
+          exhausted = true;
+          break;
+        }
+        rows = older.concat(rows);
+      }
+      return rows;
+    };
+    const older = await Promise.all(Array.from({ length: lanes }, (_, k) => stretch(k)));
+    const all = older.reverse().flat().concat(first).sort((a, b) => a.time - b.time);
+    return { rows: all.filter((c, i) => i === 0 || c.time !== all[i - 1].time), exhausted };
   }
 
   subscribeCandles(

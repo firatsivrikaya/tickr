@@ -11,6 +11,7 @@ interface Asked {
   interval: string;
   endTime?: number;
   limit?: number;
+  since?: number;
   resolve(c: Candle[]): void;
   reject(e: unknown): void;
 }
@@ -19,8 +20,8 @@ function harness() {
   const asked: Asked[] = [];
   const live: { symbol: string; candle(c: Candle): void; state(s: ConnectionState): void; stopped: boolean }[] = [];
   const feed = {
-    fetchCandles: (symbol: string, interval: string, o: { endTime?: number; limit?: number } = {}) =>
-      new Promise<Candle[]>((resolve, reject) => asked.push({ symbol, interval, endTime: o.endTime, limit: o.limit, resolve, reject })),
+    fetchCandles: (symbol: string, interval: string, o: { endTime?: number; limit?: number; since?: number } = {}) =>
+      new Promise<Candle[]>((resolve, reject) => asked.push({ symbol, interval, endTime: o.endTime, limit: o.limit, since: o.since, resolve, reject })),
     subscribeCandles: (symbol: string, _i: string, candle: (c: Candle) => void, state: (s: ConnectionState) => void) => {
       const sub = { symbol, candle, state, stopped: false };
       live.push(sub);
@@ -216,6 +217,7 @@ describe('a pane', () => {
     await answer('BINANCE:AAA', all.slice(4000));
     const reached = pane.goToTime(all[1000].time);
     await vi.waitFor(() => expect(asked).toHaveLength(1));
+    expect(asked[0]).toMatchObject({ since: all[1000].time, endTime: all[4000].time - 1 });
     expect(asked[0].limit).toBeGreaterThanOrEqual(3000);
     expect(asked[0].limit).toBeLessThan(3500);
     await answer('BINANCE:AAA', all.slice(4000 - asked[0].limit!, 4000));

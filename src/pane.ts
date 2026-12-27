@@ -1123,14 +1123,14 @@ export class Pane {
     }
   }
 
-  private loadHistory(limit = PAGE_SIZE) {
-    this.historyLoad ??= this.loadHistoryPage(limit).finally(() => {
+  private loadHistory(limit = PAGE_SIZE, since?: number) {
+    this.historyLoad ??= this.loadHistoryPage(limit, since).finally(() => {
       this.historyLoad = null;
     });
     return this.historyLoad;
   }
 
-  private async loadHistoryPage(limit: number) {
+  private async loadHistoryPage(limit: number, since?: number) {
     const first = this.chart.firstCandle();
     if (this.replaying || this.historyBusy || this.historyDone || !first) {
       return;
@@ -1141,6 +1141,7 @@ export class Pane {
       const older = await this.host.feed.fetchCandles(this.settings.symbol, this.settings.interval, {
         endTime: first.time - 1,
         limit,
+        since,
         ...this.prices,
         signal: this.loading.signal,
       });
@@ -1159,7 +1160,7 @@ export class Pane {
       if (this.sessions) {
         void this.loadSessions(token);
       }
-      void this.loadComparisonHistory(older[0]?.time, token, limit);
+      void this.loadComparisonHistory(older[0]?.time, token, limit, since);
       this.historyBusy = false;
     } catch {
       setTimeout(() => {
@@ -1176,9 +1177,8 @@ export class Pane {
     let failed = false;
     while (token === this.loadToken && starts() > t && !this.historyDone && this.chart.loadedBars < GO_TO_BARS && !failed) {
       const before = starts();
-      // All the bars it should take at once, as the feed loads their pages side by side.
-      const missing = Math.ceil(((before - t) / this.barMs) * 1.05);
-      await this.loadHistory(Math.max(PAGE_SIZE, Math.min(missing, GO_TO_BARS - this.chart.loadedBars)));
+      const missing = Math.ceil(((before - t) / this.barMs) * 1.1);
+      await this.loadHistory(Math.max(PAGE_SIZE, Math.min(missing, GO_TO_BARS - this.chart.loadedBars)), t);
       failed = starts() === before && !this.historyDone;
     }
     this.chart.showTime(Math.max(t, starts()));
@@ -1236,7 +1236,7 @@ export class Pane {
     );
   }
 
-  private async loadComparisonHistory(target: number | undefined, token: number, limit: number) {
+  private async loadComparisonHistory(target: number | undefined, token: number, limit: number, since?: number) {
     if (target === undefined) {
       return;
     }
@@ -1247,7 +1247,7 @@ export class Pane {
           return;
         }
         const older = await this.host.feed
-          .fetchCandles(id, this.settings.interval, { endTime: start - 1, limit, ...this.prices })
+          .fetchCandles(id, this.settings.interval, { endTime: start - 1, limit, since, ...this.prices })
           .catch(() => []);
         if (token === this.loadToken) {
           this.chart.prependComparison(id, older);

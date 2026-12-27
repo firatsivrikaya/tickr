@@ -60,6 +60,8 @@ export const feedErrorKind = (err: unknown): FeedErrorKind =>
   err instanceof FeedError ? err.kind : err instanceof TypeError ? 'network' : 'unavailable';
 
 export interface CandleRequest {
+  // The moment to reach back to. A feed that can loads all of it side by side, up to `limit`; one that can't goes by `limit`.
+  since?: number;
   endTime?: number;
   limit?: number;
   regularHours?: boolean;
