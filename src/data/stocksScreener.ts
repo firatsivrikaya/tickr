@@ -40,7 +40,12 @@ export interface StocksScreenerDeps {
 }
 
 // Polled rather than streamed: the free plan streams too few symbols for a screener.
-export function startStocksScreener(deps: StocksScreenerDeps, onRows: ScreenerListener, onState?: (s: ConnectionState) => void) {
+export function startStocksScreener<W>(
+  deps: StocksScreenerDeps,
+  read: (row: W) => ScreenerRow,
+  onRows: ScreenerListener,
+  onState?: (s: ConnectionState) => void,
+) {
   const now = deps.now ?? Date.now;
   const later = deps.setTimeout ?? ((fn, ms) => setTimeout(fn, ms));
   const cancel = deps.clearTimeout ?? ((id) => clearTimeout(id as ReturnType<typeof setTimeout>));
@@ -54,12 +59,12 @@ export function startStocksScreener(deps: StocksScreenerDeps, onRows: ScreenerLi
       if (!res.ok) {
         throw new Error(`Screener request failed (${res.status})`);
       }
-      const data = (await res.json()) as WireScreener;
+      const data = (await res.json()) as Omit<WireScreener, 'rows'> & { rows: W[] };
       if (stopped) {
         return;
       }
       retry = RETRY_MIN_MS;
-      onRows(data.rows.map(usScreenerRow), null, {
+      onRows(data.rows.map(read), null, {
         asOf: data.asOf,
         delayedMinutes: data.delayedMinutes,
         timeZone: 'America/New_York',

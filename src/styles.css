@@ -6141,6 +6141,22 @@ body.resizing-sidebar {
   }
 }
 
+.hm-sector {
+  position: absolute;
+  overflow: hidden;
+  height: 16px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hm-sector b {
+  color: var(--text);
+  font-weight: 600;
+}
+
 .hm-tile b {
   overflow: hidden;
   max-width: 100%;
@@ -6168,6 +6184,21 @@ body.resizing-sidebar {
 .heatmap-dialog .is-footer select {
   height: 28px;
   font-size: 12px;
+}
+
+@media (max-width: 820px) {
+  .heatmap-dialog .is-footer {
+    flex-wrap: wrap;
+  }
+
+  .hm-map {
+    height: min(620px, calc(100vh - 8vh - 180px));
+  }
+
+  .hm-note {
+    flex-basis: 100%;
+    order: 1;
+  }
 }
 
 /* Touch has no hover, so a legend row's buttons would only show on focus, widening the row over the chart. */

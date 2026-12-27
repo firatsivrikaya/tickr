@@ -214,7 +214,7 @@ interface Company {
 }
 
 export class FundamentalsService {
-  private readonly tickers = new PromiseCache<Map<string, number>>(1);
+  private readonly tickers = new PromiseCache<Map<string, { cik: number; name: string }>>(1);
   private readonly cache = new PromiseCache<Company | null>(MAX_CACHED);
   private readonly agent: string;
   private readonly send: typeof fetch;
@@ -251,15 +251,19 @@ export class FundamentalsService {
     return res.text();
   }
 
-  private async cikOf(ticker: string) {
-    const ciks = await this.tickers.get('', TICKERS_TTL_MS, async () => {
-      const rows = await this.json<Record<string, { cik_str: number; ticker: string }>>('https://www.sec.gov/files/company_tickers.json');
+  // Every company with a ticker, by that, the main one of each company first.
+  companies() {
+    return this.tickers.get('', TICKERS_TTL_MS, async () => {
+      const rows = await this.json<Record<string, { cik_str: number; ticker: string; title: string }>>('https://www.sec.gov/files/company_tickers.json');
       if (!rows) {
         throw new HttpError(502, 'SEC EDGAR has no ticker list right now.');
       }
-      return new Map(Object.values(rows).map((r) => [r.ticker.toUpperCase(), r.cik_str]));
+      return new Map(Object.values(rows).map((r) => [r.ticker.toUpperCase().replace(/-/g, '.'), { cik: r.cik_str, name: r.title }]));
     });
-    return ciks.get(ticker.toUpperCase().replace(/\./g, '-')) ?? null;
+  }
+
+  private async cikOf(ticker: string) {
+    return (await this.companies()).get(ticker.toUpperCase().replace(/-/g, '.'))?.cik ?? null;
   }
 
   private read(symbol: string) {

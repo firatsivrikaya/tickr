@@ -100,7 +100,7 @@ The **Screener** tab lists every crypto pair, crypto perpetual (coins and Binanc
 
 **CSV** downloads the rows shown, with each rule's value in a column of its own. **Charts** shows the same rows as a grid of candles, bars or lines on a timeframe you pick; click one to open it. Stocks' intraday charts there include extended hours.
 
-**Heatmap** (in the toolbar, at the foot of the screener, or **Market heatmap** in the command palette) tiles the 50 biggest coins (spot or perpetuals) by 24h dollar volume, or the most active US stocks by today's, coloured by the change, and updates live. Click a tile to open its chart.
+**Heatmap** (in the toolbar, at the foot of the screener, or **Market heatmap** in the command palette) tiles the 50 biggest coins (spot or perpetuals) by 24h dollar volume, the most active US stocks by today's, coloured by the change, or the S&P 500 by sector, and updates live. The S&P 500 is sized by market value, with each sector's own change beside its name, and coloured over a day, a week, 1, 3 or 6 months, the year so far or a year. Its members, sectors and weights come from the quarterly SEC reports of the eleven sector funds and a fund of the whole index, so a company that joined since the last one is missing, and one that was bought drops out. Click a tile to open its chart.
 
 ## Portfolio
 

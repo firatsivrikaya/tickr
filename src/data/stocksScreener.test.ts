@@ -46,6 +46,7 @@ describe('startStocksScreener', () => {
     });
     const stop = startStocksScreener(
       { fetch, url: '/api/us/screener', now: () => nowMs, setTimeout: (fn, ms) => timers.push({ fn, ms }), clearTimeout: () => {} },
+      usScreenerRow,
       (rows) => seen.push(rows.length),
       (s) => states.push(s),
     );
@@ -84,7 +85,7 @@ describe('startStocksScreener', () => {
   it('reports the newest trade time, feed delay and the market time zone', async () => {
     const infos: unknown[] = [];
     const fetch = async () => new Response(JSON.stringify(data(now - 60_000)), { status: 200 });
-    startStocksScreener({ fetch, url: '/s', now: () => now, setTimeout: () => 0, clearTimeout: () => {} }, (_r, _c, info) =>
+    startStocksScreener({ fetch, url: '/s', now: () => now, setTimeout: () => 0, clearTimeout: () => {} }, usScreenerRow, (_r, _c, info) =>
       infos.push(info),
     );
     await new Promise((r) => setTimeout(r, 0));

@@ -39,6 +39,7 @@ import { createSettingsApi, SettingsStore } from './settings.ts';
 import { createNewsAlertApi, NewsAlertService } from './newsAlert.ts';
 import { MCP_INSTRUCTIONS, mcpTools, watchlists } from './mcpTools.ts';
 import { McpServer } from './mcpProtocol.ts';
+import { createSp500Api, Sp500 } from './sp500.ts';
 import { createTradesApi, TradeStore } from './trades.ts';
 import { createYieldsApi, TreasuryCurves } from './treasury.ts';
 import { createHealthApi } from './health.ts';
@@ -153,7 +154,9 @@ export function createApp(options: AppOptions) {
   const newsAlertApi = createNewsAlertApi(newsAlert);
   const portfolioAlertApi = createPortfolioAlertApi(portfolioAlert);
   const fundamentalsApi = createFundamentalsApi(fundamentals);
-  const fundsApi = createFundsApi(new FundService(options.secContact));
+  const funds = new FundService(options.secContact);
+  const fundsApi = createFundsApi(funds);
+  const sp500Api = createSp500Api(new Sp500(options.dataDir, funds, fundamentals, () => stocks.client));
   const keysApi = createKeysApi(
     options.envFile,
     () => stocks.config,
@@ -251,6 +254,7 @@ export function createApp(options: AppOptions) {
     (await paperApi(req, res)) ||
     (await fundamentalsApi(req, res)) ||
     (await fundsApi(req, res)) ||
+    (await sp500Api(req, res)) ||
     (await listAlertsApi(req, res)) ||
     (await portfolioAlertApi(req, res)) ||
     (await newsAlertApi(req, res)) ||

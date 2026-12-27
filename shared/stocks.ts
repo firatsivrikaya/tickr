@@ -56,6 +56,23 @@ export interface WireScreener {
   rows: WireScreenerRow[];
 }
 
+export interface WireSectorRow {
+  s: string;
+  x: string;
+  n: string;
+  sector: string;
+  // In proportion to what the company is worth on the market.
+  size: number;
+  p: number;
+  ch: number | null;
+}
+
+export interface WireSector {
+  asOf: number;
+  delayedMinutes: number;
+  rows: WireSectorRow[];
+}
+
 export interface WireAsset {
   s: string;
   n: string;

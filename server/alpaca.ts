@@ -279,6 +279,7 @@ export class AlpacaClient {
   private readonly interests = new Map<string, Interest>();
   private readonly widestLatest = new Map<string, number>();
   private readonly usualVolumes: UsualVolumes;
+  private readonly closesCache = new PromiseCache<Map<string, number>>(20);
   private readonly screenerCache = new PromiseCache<WireScreener>(1);
   private readonly batchCache = new PromiseCache<Record<string, WireBar[]>>(BAR_CACHE_SIZE);
   private readonly newsCache = new PromiseCache<WireNews[]>(BAR_CACHE_SIZE);
@@ -920,20 +921,37 @@ export class AlpacaClient {
   private async loadScreener(): Promise<WireScreener> {
     const assets = new Map((await this.assetList()).map((a) => [a.s, a]));
     const usual = await this.usualVolumes.get(async () => [...assets.keys()], (tickers, start) => this.marketDays(tickers, start), Date.now());
-    // The real-time IEX feed sees only a few percent of volume, which would make dollar volumes meaningless.
-    const feed = this.config.feed === 'sip' ? 'sip' : 'delayed_sip';
-    const symbols = [...usual.keys()];
-    const batches = Array.from({ length: Math.ceil(symbols.length / MARKET_BATCH) }, (_, k) => symbols.slice(k * MARKET_BATCH, (k + 1) * MARKET_BATCH));
-    const snapshots = await Promise.all(
-      batches.map((some) => this.get<Record<string, RawSnapshot>>(`${this.config.dataUrl}/v2/stocks/snapshots?${new URLSearchParams({ symbols: some.join(','), feed })}`)),
-    );
-    const { rows, asOf } = buildScreener(usual, Object.assign({}, ...snapshots), assets, Date.now());
-    return { asOf, delayedMinutes: feed === 'sip' ? 0 : 15, rows };
+    const snapshots = await this.marketSnapshots([...usual.keys()]);
+    const { rows, asOf } = buildScreener(usual, snapshots, assets, Date.now());
+    return { asOf, delayedMinutes: this.delayedMinutes, rows };
   }
 
-  private async marketDays(tickers: string[], start: string) {
+  get delayedMinutes(): number {
+    return this.config.feed === 'sip' ? 0 : 15;
+  }
+
+  // The real-time IEX feed sees only a few percent of volume, which would make dollar volumes meaningless.
+  async marketSnapshots(tickers: string[]): Promise<Record<string, RawSnapshot>> {
+    const feed = this.config.feed === 'sip' ? 'sip' : 'delayed_sip';
+    const batches = Array.from({ length: Math.ceil(tickers.length / MARKET_BATCH) }, (_, k) => tickers.slice(k * MARKET_BATCH, (k + 1) * MARKET_BATCH));
+    const found = await Promise.all(
+      batches.map((some) => this.get<Record<string, RawSnapshot>>(`${this.config.dataUrl}/v2/stocks/snapshots?${new URLSearchParams({ symbols: some.join(','), feed })}`)),
+    );
+    return Object.assign({}, ...found);
+  }
+
+  // The last close up to the end of a day, adjusted for the splits since.
+  closesOn(tickers: string[], day: string): Promise<Map<string, number>> {
+    return this.closesCache.get(`${day}|${newYorkDay(Date.now())}|${tickers.length}`, DAY, async () => {
+      const start = new Date(Date.parse(day) - 10 * DAY).toISOString().slice(0, 10);
+      const days = await this.marketDays(tickers, start, `${day}T23:59:59Z`);
+      return new Map(Object.entries(days).flatMap(([s, bars]) => (bars.length ? [[s, bars[bars.length - 1].c]] : [])));
+    });
+  }
+
+  private async marketDays(tickers: string[], start: string, end?: string) {
     const out: Record<string, RawBar[]> = {};
-    const query = new URLSearchParams({ symbols: tickers.join(','), timeframe: '1Day', adjustment: 'split', feed: 'sip', limit: '10000', start });
+    const query = new URLSearchParams({ symbols: tickers.join(','), timeframe: '1Day', adjustment: 'split', feed: 'sip', limit: '10000', start, ...(end ? { end } : {}) });
     for (let token: string | null | undefined = ''; token !== null && token !== undefined; ) {
       if (token) {
         query.set('page_token', token);
@@ -984,7 +1002,7 @@ export class AlpacaClient {
     return t === undefined ? undefined : extendedOf(this.calendarDays, t);
   }
 
-  private assetList() {
+  assetList() {
     return this.assets.get('', ASSET_TTL, async () => {
       const raw = await this.get<RawAsset[]>(`${this.config.tradingUrl}/v2/assets?status=active&asset_class=us_equity`);
       return raw.filter((a) => a.tradable && SEARCHABLE_EXCHANGES.has(a.exchange)).map((a) => ({ s: a.symbol, n: a.name, x: a.exchange }));

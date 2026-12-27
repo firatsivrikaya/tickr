@@ -1,4 +1,4 @@
-import type { Candle } from './data/types';
+import type { Candle } from './data/types.ts';
 
 const DAY = 86_400_000;
 

@@ -17,7 +17,7 @@ describe('fund holdings from N-PORT', () => {
   it('reads the report, its entities decoded and only shares of common stock counted as stocks', () => {
     const r = parseReport(REPORT);
     expect(r).toMatchObject({ name: 'Test 100 ETF', asOf: '2026-08-31', netAssets: 1000 });
-    expect(r.holdings[0]).toEqual({ name: 'Procter & Gamble Co/The', balance: 2, value: 300, stock: true });
+    expect(r.holdings[0]).toMatchObject({ name: 'Procter & Gamble Co/The', balance: 2, value: 300, stock: true });
     expect(r.holdings[4].stock).toBe(false);
   });
 

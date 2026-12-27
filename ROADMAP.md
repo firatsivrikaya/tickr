@@ -34,26 +34,25 @@ first. Each goes into the web version and the Rust one.
 **Watchlists and screener**
 
 8. Saved screens, and columns of one's own in the screener.
-9. Heatmap by sector, for the S&P 500 and a watchlist, colored over a day to a year.
 
 **Options**
 
-10. Max pain across all expirations, and on the chart.
-11. A finder: strategies ranked for a price range by a date.
+9. Max pain across all expirations, and on the chart.
+10. A finder: strategies ranked for a price range by a date.
 
 **Portfolio and practice**
 
-12. Paper trading: reverse, close part of a position, add a take profit and stop to one, order presets, commission.
+11. Paper trading: reverse, close part of a position, add a take profit and stop to one, order presets, commission.
 
 **Companies**
 
-13. Insider trades, from SEC's Form 4 filings.
-14. A news page for the whole watchlist.
+12. Insider trades, from SEC's Form 4 filings.
+13. A news page for the whole watchlist.
 
 **Scripts and replay**
 
-15. `log.*` output, a profiler and earlier versions of a script in the editor.
-16. Replay every chart of a layout together, and start at a random bar.
+14. `log.*` output, a profiler and earlier versions of a script in the editor.
+15. Replay every chart of a layout together, and start at a random bar.
 
 Left out on purpose: social features, contests, broker connections, widgets, a marketplace, coins outside Binance,
 on-chain statistics (paid vendors), IPO and economic calendars (no free source), bonds, and portfolio risk ratios, since

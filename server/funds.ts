@@ -14,8 +14,10 @@ const QUARTERS = 9;
 const YEARS = 2;
 const RECENT_MS = 200 * DAY;
 
-interface Holding {
+export interface Holding {
   name: string;
+  title: string;
+  isin: string;
   value: number;
   balance: number;
   stock: boolean;
@@ -43,6 +45,8 @@ export function parseReport(xml: string): Report {
     const b = m[1];
     holdings.push({
       name: tag(b, 'name'),
+      title: tag(b, 'title'),
+      isin: /<isin value="([^"]+)"/.exec(b)?.[1] ?? '',
       value: Number(tag(b, 'valUSD')) || 0,
       balance: Number(tag(b, 'balance')) || 0,
       stock: tag(b, 'assetCat') === 'EC' && tag(b, 'units') === 'NS',
@@ -217,8 +221,8 @@ export class FundService {
     });
   }
 
-  private async load(symbol: string): Promise<Fund | null> {
-    const series = await this.seriesOf(parseSymbol(symbol).ticker);
+  async report(ticker: string): Promise<{ url: string; report: Report } | null> {
+    const series = await this.seriesOf(ticker);
     if (!series) {
       return null;
     }
@@ -227,8 +231,13 @@ export class FundService {
     if (!url) {
       return null;
     }
-    const [xml, eps] = await Promise.all([this.fetch(url.replace(/[^/]+-index\.htm$/, 'primary_doc.xml')).then((r) => r?.text()), this.earnings()]);
-    return xml ? summarize(symbol, url, parseReport(xml), eps) : null;
+    const xml = await (await this.fetch(url.replace(/[^/]+-index\.htm$/, 'primary_doc.xml')))?.text();
+    return xml ? { url, report: parseReport(xml) } : null;
+  }
+
+  private async load(symbol: string): Promise<Fund | null> {
+    const [found, eps] = await Promise.all([this.report(parseSymbol(symbol).ticker), this.earnings()]);
+    return found && summarize(symbol, found.url, found.report, eps);
   }
 }
 

@@ -16,6 +16,7 @@ export interface ScreenerRow {
   gap?: number;
   relVolume?: number;
   name?: string;
+  sector?: string;
   lists?: string[];
   tradfi?: boolean;
 }

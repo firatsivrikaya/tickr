@@ -78,7 +78,7 @@ export class StocksFeed implements DataFeed, MarketExtras {
     onState?.('connecting');
     return whenLoaded(
       () => import('./stocksScreener'),
-      ({ startStocksScreener }) => startStocksScreener(deps, onRows, onState),
+      ({ startStocksScreener, usScreenerRow }) => startStocksScreener(deps, usScreenerRow, onRows, onState),
     );
   }
 

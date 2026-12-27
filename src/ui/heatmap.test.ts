@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ScreenerRow } from '../data/screener';
-import { heatmapRows, squarify, tileColor, tileText } from './heatmap';
+import { heatmapRows, sectorBlocks, sectorChange, squarify, tileColor, tileText } from './heatmap';
 
 const row = (ticker: string, base: string, quote: string, volumeUsd: number, lists?: string[]): ScreenerRow => ({
   id: `X:${ticker}`,
@@ -115,5 +115,29 @@ describe('tileText', () => {
       }
     }
     expect(tileText(30, 100).lines).toBe(0);
+  });
+});
+
+describe('sectors', () => {
+  const stock = (ticker: string, sector: string, worth: number, changePct = 0) => ({ ...row(ticker, ticker, 'NYSE', worth), sector, changePct });
+
+  it('gives each sector room by what it is worth, and its stocks theirs under its name', () => {
+    const blocks = sectorBlocks([stock('A', 'Energy', 10), stock('B', 'Technology', 60), stock('C', 'Technology', 30)], 800, 500);
+    expect(blocks.map((b) => [b.name, b.rows.map((r) => r.ticker)])).toEqual([['Technology', ['B', 'C']], ['Energy', ['A']]]);
+    expect(blocks[0].w * blocks[0].h).toBeCloseTo(0.9 * 800 * 500, 6);
+    for (const b of blocks) {
+      for (const t of b.tiles) {
+        expect(t.y).toBeGreaterThan(b.y + 15);
+        expect(t.x + t.w).toBeLessThanOrEqual(b.x + b.w);
+        expect(t.y + t.h).toBeLessThanOrEqual(b.y + b.h);
+      }
+    }
+  });
+
+  it('changes by what its stocks were worth before, not by their mean', () => {
+    expect(sectorChange([stock('A', 'X', 200, 100), stock('B', 'X', 300, 0), stock('C', 'X', 5, NaN)])).toBeCloseTo(25);
+    expect(sectorChange([stock('C', 'X', 5, NaN)])).toBeNaN();
+    expect(tileColor(NaN)).toBe('var(--hm-flat)');
+    expect(tileColor(20, 40)).not.toBe(tileColor(20));
   });
 });
