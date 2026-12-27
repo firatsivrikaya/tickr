@@ -457,6 +457,44 @@ describe('Chart', () => {
     expect(chart.listDrawings()).toEqual([line]);
   });
 
+  it('selects several drawings with Ctrl, one by one or in a box, and copies and removes them together', async () => {
+    const chart = chartOn();
+    chart.setData(bars(100), context());
+    chart.setDrawings([
+      { id: 'a', kind: 'hline', price: 100 },
+      { id: 'b', kind: 'hline', price: 101 },
+      { id: 'c', kind: 'hline', price: 100.5, locked: true },
+    ]);
+    flushFrames();
+    const [a, b] = [100, 101].map((p) => chart.main.y(p));
+    await vi.waitFor(() => expect(chart.hitTest(300, a)).toBeTruthy());
+    const ctrl = (x: number, y: number) => ({ ...press(x, y), ctrlKey: true });
+    const click = (y: number) => {
+      chart.onPointerDown(ctrl(300, y));
+      chart.onPointerUp(ctrl(300, y));
+    };
+    click(a);
+    click(b);
+    expect(chart.selectedDrawings).toEqual(['a', 'b']);
+    click(a);
+    expect(chart.selectedDrawings).toEqual(['b']);
+
+    chart.selectDrawings([]);
+    const top = Math.min(a, b) - 20;
+    chart.onPointerDown(ctrl(200, top));
+    chart.onPointerMove(ctrl(260, Math.max(a, b) + 20));
+    chart.onPointerUp(ctrl(260, Math.max(a, b) + 20));
+    expect([...chart.selectedDrawings].sort()).toEqual(['a', 'b', 'c']);
+
+    chart.cloneDrawings(['a', 'b']);
+    expect(chart.selectedDrawings).toHaveLength(2);
+    expect(chart.drawings).toHaveLength(5);
+    chart.undo();
+    expect(chart.drawings).toHaveLength(3);
+    chart.deleteDrawings(['a', 'b', 'c']);
+    expect(chart.drawings.map((d: { id: string }) => d.id)).toEqual(['c']);
+  });
+
   it('drops a half-placed drawing when the symbol changes', async () => {
     const added: unknown[] = [];
     const chart = chartOn({ onDrawingAdded: (d: unknown) => added.push(d) });

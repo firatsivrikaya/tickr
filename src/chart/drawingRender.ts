@@ -319,6 +319,40 @@ export function hitDrawing(v: DrawingView, d: Drawing, x: number, y: number): Ha
   return distToSegment(x, y, sx1, sy1, sx2, sy2) < 6 ? 'body' : null;
 }
 
+const BOX_STEP = 8;
+
+function pointsOn(v: DrawingView, d: Drawing): [number, number][] {
+  if (isBrush(d)) {
+    return [[v.x(d.points[0]), v.y(d.points[1])]];
+  }
+  if (isNote(d)) {
+    const b = textBox(v, d);
+    return [[b.left + b.w / 2, b.top + b.h / 2]];
+  }
+  return handlesOf(v, d).map(([, x, y]) => [x, y]);
+}
+
+// A drawing that is in a box is wholly in it, points and all, or crosses its edge.
+export function touchesBox(v: DrawingView, d: Drawing, x1: number, y1: number, x2: number, y2: number) {
+  const [left, right, top, bottom] = [Math.min(x1, x2), Math.max(x1, x2), Math.min(y1, y2), Math.max(y1, y2)];
+  if (pointsOn(v, d).some(([x, y]) => x >= left && x <= right && y >= top && y <= bottom)) {
+    return true;
+  }
+  for (let x = left; x < right + BOX_STEP; x += BOX_STEP) {
+    const at = Math.min(x, right);
+    if (hitDrawing(v, d, at, top) || hitDrawing(v, d, at, bottom)) {
+      return true;
+    }
+  }
+  for (let y = top; y < bottom + BOX_STEP; y += BOX_STEP) {
+    const at = Math.min(y, bottom);
+    if (hitDrawing(v, d, left, at) || hitDrawing(v, d, right, at)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function hitThreePoint(v: DrawingView, d: ThreePoint, x: number, y: number) {
   const { x1, y1, x2, y2, x3, y3 } = points3(v, d);
   if (d.kind === 'triangle') {

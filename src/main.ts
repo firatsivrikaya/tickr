@@ -9,16 +9,8 @@ import { takePendingRestore } from './pendingRestore';
 import { SettingsSync } from './settingsSync';
 import { BOXED, type ChartContextInfo, type ChartType, type TradeLine } from './chart/Chart';
 import {
-  DRAWING_COLORS,
-  drawingPrices,
-  labelable,
-  flipPosition,
-  isNote,
   isPointer,
-  isPosition,
   newId,
-  styleable,
-  type DashStyle,
   type Drawing,
   type DrawingKind,
   type DrawingStyle,
@@ -81,6 +73,7 @@ import { framesItem } from './ui/framesMenu';
 import { lazy } from './ui/lazy';
 import type { ChartOptions } from './ui/chartSettings';
 import { PaperClient } from './paperClient';
+import type { DrawingMenuHost } from './ui/drawingMenu';
 import { alertTargets, type AlertTarget } from './drawingAlerts';
 import type { Command } from './ui/commandPalette';
 import { timeframesFor } from './indicators/timeframe';
@@ -1427,15 +1420,6 @@ function setDrawingsVisible(on: boolean) {
 }
 $('#drawings-toggle').addEventListener('click', () => setDrawingsVisible(settings.drawingsHidden));
 
-function restyle(pane: Pane, id: string, patch: DrawingStyle) {
-  const current = pane.chart.getDrawing(id);
-  if (!current) {
-    return;
-  }
-  pane.chart.updateDrawing(id, (d) => ({ ...d, style: { ...d.style, ...patch } }));
-  rememberStyle(current.kind, patch);
-}
-
 function rememberStyle(kind: DrawingKind, patch: DrawingStyle) {
   settings.drawingStyles = { ...settings.drawingStyles, [kind]: { ...settings.drawingStyles[kind], ...patch } };
   persist();
@@ -1467,73 +1451,21 @@ const drawingFrames = (pane: Pane, ids: string[]) =>
     pane.chart.updateDrawings(ids, (d) => ({ ...d, frames })),
   );
 
-function drawingMenu(pane: Pane, d: Drawing): MenuItem[] {
-  const { chart } = pane;
-  const items: MenuItem[] = [];
-  if (isNote(d) && !d.locked) {
-    items.push({ label: 'Edit text…', action: () => chart.editText(d.id) });
-  }
-  if (isPosition(d)) {
-    items.push(
-      { label: 'Position size…', action: () => sizePosition(pane, d.id) },
-      { label: `Flip to ${d.kind === 'long' ? 'short' : 'long'}`, action: () => chart.updateDrawing(d.id, (x) => (isPosition(x) ? flipPosition(x) : x)) },
-      'separator',
-    );
-  }
-  if ((drawingPrices(d).length || labelable(d.kind) || styleable(d.kind)) && !d.locked) {
-    items.push({ label: 'Settings…', action: () => editDrawing(pane, d.id) });
-  }
-  items.push(
-    { label: 'Clone', action: () => chart.cloneDrawing(d.id) },
-    { label: d.locked ? 'Unlock' : 'Lock', action: () => chart.updateDrawing(d.id, (x) => ({ ...x, locked: !x.locked || undefined })) },
-    drawingFrames(pane, [d.id]),
-  );
-  if (styleable(d.kind)) {
-    const style = d.style ?? {};
-    items.push('separator');
-    if (d.kind !== 'fib' && d.kind !== 'fibext') {
-      items.push({
-        caption: 'Color',
-        choices: DRAWING_COLORS.map((color) => ({ value: color, color })),
-        selected: style.color,
-        anyColor: true,
-        pick: (color) => restyle(pane, d.id, { color }),
-      });
-    }
-    items.push({
-      caption: isNote(d) ? 'Size' : 'Width',
-      choices: [1, 2, 3, 4].map((w) => ({ value: String(w), label: String(w) })),
-      selected: style.width === undefined ? undefined : String(style.width),
-      pick: (w) => restyle(pane, d.id, { width: Number(w) }),
-    });
-    if (!isNote(d)) {
-      items.push({
-        caption: 'Line',
-        choices: [
-          { value: 'solid', label: '—', title: 'Solid' },
-          { value: 'dashed', label: '- -', title: 'Dashed' },
-          { value: 'dotted', label: '···', title: 'Dotted' },
-        ],
-        selected: style.dash ?? 'solid',
-        pick: (dash) => restyle(pane, d.id, { dash: dash as DashStyle }),
-      });
-    }
-  }
-  const targets = alertTargets(d);
-  if (targets.length) {
-    items.push('separator');
-  }
-  for (const target of targets) {
-    const existing = alerts.alerts.find((a) => a.symbol === pane.symbol && a.line?.drawingId === d.id && a.line.part === target.part);
-    const on = targets.length > 1 ? ` on ${target.label}` : '';
-    items.push({
-      label: existing ? `Edit alert${on}…` : `Add alert${on}…`,
-      action: () => (existing ? void alerts.edit(existing.id) : void alerts.createLine(pane.symbol, lineFrom(pane, d, target))),
-    });
-  }
-  items.push('separator', { label: 'Delete drawing', hint: d.locked ? 'Locked' : 'Del', danger: true, disabled: !!d.locked, action: () => chart.deleteDrawing(d.id) });
-  return items;
-}
+const drawingMenus = lazy(() => import('./ui/drawingMenu'), loadFailed);
+
+const drawingMenuHost = (pane: Pane, ids: string[]): DrawingMenuHost => ({
+  chart: pane.chart,
+  symbol: pane.symbol,
+  frames: drawingFrames(pane, ids),
+  edit: (id) => editDrawing(pane, id),
+  size: (id) => sizePosition(pane, id),
+  remember: rememberStyle,
+  alertOn: (d, target) => alerts.alerts.find((a) => a.symbol === pane.symbol && a.line?.drawingId === d.id && a.line.part === target.part)?.id,
+  editAlert: (id) => void alerts.edit(id),
+  addAlert: (d, target) => void alerts.createLine(pane.symbol, lineFrom(pane, d, target)),
+  prompt: (title, initial, action) => promptDialog(promptEl, title, initial, action),
+  onGroups: () => refreshObjects(),
+});
 
 function showPriceMenu(pane: Pane, at: number, x: number, y: number) {
   const { chart } = pane;
@@ -2188,9 +2120,18 @@ function applyChartOptions(next: ChartOptions) {
 }
 
 function showChartMenu(pane: Pane, info: ChartContextInfo) {
+  const ids = info.drawingId ? pane.chart.selectedDrawings : [];
+  if (ids.length) {
+    void drawingMenus.use((m) => openChartMenu(pane, info, m.drawingMenu(drawingMenuHost(pane, ids), ids)));
+  } else {
+    openChartMenu(pane, info);
+  }
+}
+
+function openChartMenu(pane: Pane, info: ChartContextInfo, drawn: MenuItem[] = []) {
   const { chart } = pane;
   const items: MenuItem[] = [resetViewItem(pane), goToDateItem, 'separator'];
-  const { drawingId, indicatorUid, price, alertId } = info;
+  const { indicatorUid, price, alertId } = info;
   const alert = alertId && alerts.alerts.find((a) => a.id === alertId);
   if (alert) {
     items.push(
@@ -2200,9 +2141,8 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
       'separator',
     );
   }
-  const drawing = drawingId && chart.getDrawing(drawingId);
-  if (drawing) {
-    items.push(...drawingMenu(pane, drawing), 'separator');
+  if (drawn.length) {
+    items.push(...drawn, 'separator');
   }
   if (indicatorUid) {
     items.push(...indicatorMenu(pane, indicatorUid));
@@ -2245,7 +2185,7 @@ function showChartMenu(pane: Pane, info: ChartContextInfo) {
     }
     items.push({ label: `Copy price ${text}`, action: () => copyText(text.replace(/,/g, '')) }, 'separator');
   }
-  if (info.region === 'priceAxis' || drawing || alert) {
+  if (info.region === 'priceAxis' || drawn.length || alert) {
     showContextMenu(info.clientX, info.clientY, [...items, chartSettingsItem]);
     return;
   }

@@ -23,7 +23,7 @@ first. Each goes into the web version and the Rust one.
 1. Lock the price scale to the bars, so zooming keeps a line's angle.
 2. Bid and ask lines on the price scale.
 3. A list of all symbol notes.
-4. Select several drawings on the chart itself; named style templates for drawing tools.
+4. Named style templates for drawing tools.
 5. Weekday on the time axis; a symbol watermark; text size of the scales.
 
 **Alerts**

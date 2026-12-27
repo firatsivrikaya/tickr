@@ -304,6 +304,7 @@ type DragState =
   | { kind: 'pinch'; anchor: number; spacing: number }
   | { kind: 'crosshair' }
   | { kind: 'zoom'; from: number; to: number }
+  | { kind: 'box'; x: number; y: number; toX: number; toY: number }
   | { kind: 'plus'; price: number }
   | { kind: 'paneBorder'; index: number; startY: number; above: number; below: number };
 
@@ -326,7 +327,7 @@ const crisp = (v: number) => Math.round(v) + 0.5;
 const sameCandle = (a: Candle, b: Candle) =>
   a.open === b.open && a.high === b.high && a.low === b.low && a.close === b.close && a.volume === b.volume;
 
-let copied: Drawing | null = null;
+let copied: Drawing[] = [];
 
 export class Chart {
   private readonly canvas: HTMLCanvasElement;
@@ -1802,6 +1803,11 @@ export class Chart {
     return id === this.selectedId || (!!this.together && this.together.lead === this.selectedId && this.together.ids.has(id));
   }
 
+  private toggleSelected(id: string) {
+    const ids = this.selectedDrawings;
+    this.selectDrawings(ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
+  }
+
   private selectHit(id: string) {
     if (this.together && this.isSelected(id)) {
       this.together.lead = id;
@@ -1839,22 +1845,23 @@ export class Chart {
     this.invalidate();
   }
 
-  cloneDrawing(id: string) {
-    const d = this.drawings.find((x) => x.id === id);
-    if (d) {
-      this.placeCopy(d);
-    }
+  private drawingsOf(ids: string[]) {
+    const wanted = new Set(ids);
+    return this.drawings.filter((d) => wanted.has(d.id));
   }
 
-  private placeCopy(d: Drawing) {
+  cloneDrawings(ids: string[]) {
+    this.placeCopies(this.drawingsOf(ids));
+  }
+
+  private placeCopies(drawings: Drawing[]) {
     this.record();
     const shift = (t: number) => this.indexToTime(this.timeToIndex(t) + 5);
-    const copy = offsetDrawing(d, shift, -(this.main.max - this.main.min) * 0.03);
-    this.drawings.push(copy);
-    this.selectedId = copy.id;
+    const copies = drawings.map((d) => offsetDrawing(d, shift, -(this.main.max - this.main.min) * 0.03));
+    this.drawings.push(...copies);
+    this.selectDrawings(copies.map((d) => d.id));
     this.emitDrawings();
-    this.invalidate();
-    return copy;
+    return structuredClone(copies);
   }
 
   editText(id: string) {
@@ -2408,7 +2415,7 @@ export class Chart {
       this.drawAxes();
       this.drawPickShade();
       this.drawSyncedTime();
-      this.drawZoomBox();
+      this.drawDragBox();
       this.drawCrosshair();
     } finally {
       this.ctx = this.baseCtx;
@@ -3584,13 +3591,14 @@ export class Chart {
     ctx.fillText(timeText, left + w / 2, this.plotH + TIME_AXIS_H / 2);
   }
 
-  private drawZoomBox() {
-    if (this.drag?.kind !== 'zoom') {
+  private drawDragBox() {
+    const { ctx, drag } = this;
+    if (drag?.kind !== 'zoom' && drag?.kind !== 'box') {
       return;
     }
-    const { from, to } = this.drag;
-    this.ctx.fillStyle = withAlpha(this.theme.drawing, 0.15);
-    this.ctx.fillRect(Math.min(from, to), 0, Math.abs(to - from), this.plotH);
+    const [x1, y1, x2, y2] = drag.kind === 'zoom' ? [drag.from, 0, drag.to, this.plotH] : [drag.x, drag.y, drag.toX, drag.toY];
+    ctx.fillStyle = withAlpha(this.theme.drawing, 0.15);
+    ctx.fillRect(x1, y1, x2 - x1, y2 - y1);
   }
 
   private crosshairTimeTag() {
@@ -4318,6 +4326,14 @@ export class Chart {
       return;
     }
     const hit = this.pointing ? this.hitTest(x, y) : null;
+    if ((e.ctrlKey || e.metaKey) && inMain && this.pointing) {
+      if (hit) {
+        this.toggleSelected(hit.drawing.id);
+      } else {
+        this.drag = { kind: 'box', x, y, toX: x, toY: y };
+      }
+      return;
+    }
     if (hit) {
       this.selectHit(hit.drawing.id);
     }
@@ -4388,6 +4404,11 @@ export class Chart {
       this.moveDrawing(drag, x, y);
     } else if (drag?.kind === 'alert' || drag?.kind === 'trade') {
       drag.line.price = this.snap(x, y).p;
+    } else if (drag?.kind === 'box') {
+      drag.toX = clamp(x, 0, this.plotW);
+      drag.toY = clamp(y, this.main.top, this.main.top + this.main.height);
+      this.invalidateOverlay();
+      return;
     } else if (drag?.kind === 'zoom') {
       drag.to = Math.max(0, Math.min(this.plotW, x));
       this.invalidateOverlay();
@@ -4529,6 +4550,12 @@ export class Chart {
     }
     if (this.drag?.kind === 'paneBorder' && this.paneSizes.size) {
       this.callbacks.onPaneSizes?.(Object.fromEntries(this.paneSizes));
+    }
+    if (this.drag?.kind === 'box') {
+      const { x, y, toX, toY } = this.drag;
+      const view = this.drawingView();
+      const inside = this.drawings.filter((d) => this.showDrawings && !this.unseen(d) && drawingRender?.touchesBox(view, d, x, y, toX, toY));
+      this.selectDrawings([...this.selectedDrawings, ...inside.map((d) => d.id)]);
     }
     if (this.drag?.kind === 'zoom') {
       this.zoomTo(this.drag.from, this.drag.to);
@@ -4686,15 +4713,14 @@ export class Chart {
       return;
     }
     const mod = e.ctrlKey || e.metaKey;
-    const selected = this.selectedId ? this.drawings.find((d) => d.id === this.selectedId) : undefined;
-    if (mod && !e.shiftKey && !e.altKey && e.code === 'KeyC' && selected) {
+    if (mod && !e.shiftKey && !e.altKey && e.code === 'KeyC' && this.selectedId) {
       e.preventDefault();
-      copied = structuredClone(selected);
+      copied = structuredClone(this.drawingsOf(this.selectedDrawings));
       return;
     }
-    if (mod && !e.shiftKey && !e.altKey && e.code === 'KeyV' && copied) {
+    if (mod && !e.shiftKey && !e.altKey && e.code === 'KeyV' && copied.length) {
       e.preventDefault();
-      copied = structuredClone(this.placeCopy(copied));
+      copied = this.placeCopies(copied);
       return;
     }
     if (mod && (e.code === 'KeyZ' || e.code === 'KeyY')) {
