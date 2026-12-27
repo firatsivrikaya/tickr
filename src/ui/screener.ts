@@ -309,6 +309,18 @@ export class Screener {
     this.refilter();
   }
 
+  showGainers(market: ScreenerMarket) {
+    const moved = this.prefs.market !== market;
+    Object.assign(this.prefs, { market, sort: 'changePct', dir: -1, ...(market === 'us' ? { list: 'gainers' } : {}) });
+    this.fillMarkets();
+    this.persist();
+    if (moved) {
+      this.restart();
+    } else {
+      this.refilter();
+    }
+  }
+
   private fillMarkets() {
     const select = this.root.querySelector<HTMLSelectElement>('.sc-market')!;
     const group = select.querySelector('optgroup')!;
