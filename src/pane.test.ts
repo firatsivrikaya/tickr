@@ -10,6 +10,7 @@ interface Asked {
   symbol: string;
   interval: string;
   endTime?: number;
+  limit?: number;
   resolve(c: Candle[]): void;
   reject(e: unknown): void;
 }
@@ -18,8 +19,8 @@ function harness() {
   const asked: Asked[] = [];
   const live: { symbol: string; candle(c: Candle): void; state(s: ConnectionState): void; stopped: boolean }[] = [];
   const feed = {
-    fetchCandles: (symbol: string, interval: string, o: { endTime?: number } = {}) =>
-      new Promise<Candle[]>((resolve, reject) => asked.push({ symbol, interval, endTime: o.endTime, resolve, reject })),
+    fetchCandles: (symbol: string, interval: string, o: { endTime?: number; limit?: number } = {}) =>
+      new Promise<Candle[]>((resolve, reject) => asked.push({ symbol, interval, endTime: o.endTime, limit: o.limit, resolve, reject })),
     subscribeCandles: (symbol: string, _i: string, candle: (c: Candle) => void, state: (s: ConnectionState) => void) => {
       const sub = { symbol, candle, state, stopped: false };
       live.push(sub);
@@ -206,6 +207,21 @@ describe('a pane', () => {
     void history();
     await new Promise((r) => setTimeout(r));
     expect(asked).toHaveLength(before);
+  });
+
+  it('asks for all the bars back to a date at once', async () => {
+    const { pane, asked, answer, chart } = harness();
+    void pane.load();
+    const all = bars(5000);
+    await answer('BINANCE:AAA', all.slice(4000));
+    const reached = pane.goToTime(all[1000].time);
+    await vi.waitFor(() => expect(asked).toHaveLength(1));
+    expect(asked[0].limit).toBeGreaterThanOrEqual(3000);
+    expect(asked[0].limit).toBeLessThan(3500);
+    await answer('BINANCE:AAA', all.slice(4000 - asked[0].limit!, 4000));
+    expect(await reached).toBe('shown');
+    expect(asked).toHaveLength(0);
+    expect(chart.candles[0].time).toBeLessThanOrEqual(all[1000].time);
   });
 
   it('drops a page of older bars that arrives after the symbol changed', async () => {
