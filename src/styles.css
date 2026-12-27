@@ -508,12 +508,14 @@ select option {
   .market {
     flex: 0 1 auto;
     flex-wrap: wrap;
-    align-content: flex-start;
-    row-gap: 20px;
     min-width: 0;
     height: 20px;
     line-height: 20px;
     overflow: hidden;
+  }
+
+  .market i {
+    margin-block: 6.5px;
   }
 }
 
