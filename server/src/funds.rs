@@ -22,6 +22,8 @@ const RECENT: i64 = 200;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Holding {
     pub name: String,
+    pub title: String,
+    pub isin: String,
     pub value: f64,
     pub balance: f64,
     pub is_stock: bool,
@@ -74,12 +76,19 @@ fn tag(xml: &str, name: &str) -> String {
     between(xml, name).filter(|t| !t.contains('<')).map(|t| decode(t.trim())).unwrap_or_default()
 }
 
+fn attribute(xml: &str, from: &str) -> String {
+    let rest = xml.split_once(from).map(|(_, rest)| rest);
+    rest.and_then(|r| r.split_once('"')).map_or(String::new(), |(value, _)| value.to_string())
+}
+
 pub fn read_report(xml: &str) -> Report {
     let number = |xml: &str, name: &str| tag(xml, name).parse().unwrap_or(0.0);
     let holding = |part: &str| {
         let part = part.split_once("</invstOrSec>")?.0;
         Some(Holding {
             name: tag(part, "name"),
+            title: tag(part, "title"),
+            isin: attribute(part, "<isin value=\""),
             value: number(part, "valUSD"),
             balance: number(part, "balance"),
             is_stock: tag(part, "assetCat") == "EC" && tag(part, "units") == "NS",
@@ -242,8 +251,9 @@ impl Funds {
         })
     }
 
-    fn load(&self, symbol: &str) -> Result<Option<Json>, HttpError> {
-        let Some(series) = self.series(&Symbol::read(symbol).ticker)? else {
+    /// A fund's latest report, and where it is.
+    pub fn report(&self, ticker: &str) -> Result<Option<(String, Report)>, HttpError> {
+        let Some(series) = self.series(ticker)? else {
             return Ok(None);
         };
         let list = format!(
@@ -255,12 +265,16 @@ impl Funds {
             return Ok(None);
         };
         let folder = url.rsplit_once('/').map_or(url, |(folder, _)| folder);
-        let report = format!("{folder}/primary_doc.xml");
+        let report = self.sec.get(&format!("{folder}/primary_doc.xml"))?;
+        Ok(report.map(|r| (url.to_string(), read_report(&r.text()))))
+    }
+
+    fn load(&self, symbol: &str) -> Result<Option<Json>, HttpError> {
         std::thread::scope(|s| {
             let eps = s.spawn(|| self.earnings());
-            let report = self.sec.get(&report)?;
+            let found = self.report(&Symbol::read(symbol).ticker)?;
             let eps = eps.join().unwrap_or_else(|_| refuse(502, "SEC EDGAR has no earnings right now."))?;
-            Ok(report.map(|r| summarize(symbol, url, &read_report(&r.text()), &eps)))
+            Ok(found.map(|(url, report)| summarize(symbol, &url, &report, &eps)))
         })
     }
 

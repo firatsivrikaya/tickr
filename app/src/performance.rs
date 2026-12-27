@@ -3,7 +3,7 @@
 use crate::act::act;
 use crate::app::{App, Dialog};
 use crate::bundled::BUNDLED;
-use crate::info::{SPANS, bases_of, year_range};
+use crate::info::{bases_of, year_range};
 use crate::money::precise;
 use crate::pictures::csv;
 use crate::store::PERFORMANCE;
@@ -24,6 +24,7 @@ use tickr_market::indices::index_info;
 use tickr_market::phase::Ticker;
 use tickr_market::symbol::{Market, is_perpetual, market_of, pair_of, ticker_of};
 use tickr_marks::Canvas;
+use tickr_shared::spans::SPANS;
 use tickr_study::def::{Setup, Shown, Texts};
 use tickr_ui::{Rect, column, drawing, list, row, scroll, scroll_across, text};
 

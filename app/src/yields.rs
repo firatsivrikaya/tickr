@@ -3,7 +3,6 @@
 use crate::act::act;
 use crate::app::{App, Dialog, on};
 use crate::calendar::{DateField, date_field, date_words, today};
-use crate::info::months_before;
 use crate::widgets::{View, button, check, dialog, icons, note, select, small_icon, title};
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
@@ -13,6 +12,7 @@ use tickr_base::json::Json;
 use tickr_base::number::fixed;
 use tickr_client::company::day_text;
 use tickr_marks::{Align, Baseline, Canvas, Font};
+use tickr_shared::spans::months_before;
 use tickr_ui::{Palette, Rect, column, drawing, row, text};
 
 const TENORS: [(&str, f64); 14] = [

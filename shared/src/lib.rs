@@ -10,6 +10,7 @@ pub mod portfolio_alert;
 pub mod quiet;
 mod read;
 pub mod settings;
+pub mod spans;
 pub mod strategy;
 pub mod trades;
 

@@ -439,7 +439,13 @@ impl Sec {
     }
 }
 
-type Ids = Arc<HashMap<String, i64>>;
+#[derive(Default)]
+struct Listed {
+    ids: HashMap<String, i64>,
+    names: Vec<(String, String)>,
+}
+
+type Ids = Arc<Listed>;
 
 pub struct Companies {
     sec: Sec,
@@ -463,16 +469,30 @@ impl Companies {
         Ok(found.text().to_string())
     }
 
-    pub fn id(&self, ticker: &str) -> Result<Option<i64>, HttpError> {
-        let ids = self.ids.get("", 2 * KEPT, || {
+    fn listed(&self) -> Result<Ids, HttpError> {
+        self.ids.get("", 2 * KEPT, || {
             let rows = self.sec.json("https://www.sec.gov/files/company_tickers.json")?;
             let rows = rows.ok_or_else(|| HttpError::new(502, "SEC EDGAR has no ticker list right now."))?;
-            let id = |(_, r): &(String, Json)| {
-                Some((r.get("ticker").text()?.to_uppercase(), r.get("cik_str").number()? as i64))
-            };
-            Ok(Arc::new(rows.entries().iter().filter_map(id).collect()))
-        })?;
-        Ok(ids.get(&ticker.to_uppercase().replace('.', "-")).copied())
+            let mut all = Listed::default();
+            for (_, r) in rows.entries() {
+                let word = |key: &str| r.get(key).text().unwrap_or("");
+                if let Some(id) = r.get("cik_str").number() {
+                    let ticker = word("ticker").to_uppercase().replace('-', ".");
+                    all.names.push((ticker.clone(), word("title").to_string()));
+                    all.ids.insert(ticker, id as i64);
+                }
+            }
+            Ok(Arc::new(all))
+        })
+    }
+
+    pub fn id(&self, ticker: &str) -> Result<Option<i64>, HttpError> {
+        Ok(self.listed()?.ids.get(&ticker.to_uppercase().replace('-', ".")).copied())
+    }
+
+    /// Every company with a ticker, by that, the main one of each company first.
+    pub fn legal_names(&self) -> Result<Vec<(String, String)>, HttpError> {
+        Ok(self.listed()?.names.clone())
     }
 
     /// None for a symbol no company files under.

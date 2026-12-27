@@ -21,6 +21,7 @@ use tickr_feed::time::now;
 use tickr_feed::{Ask, Feed};
 use tickr_market::symbol::{Market, Symbol, market_of, ticker_of};
 use tickr_marks::{Align, Canvas, Font};
+use tickr_shared::spans::{SPANS, since};
 use tickr_study::kernels::Pair;
 use tickr_ui::{Across, Rect, Span, column, drawing, row, scroll, spans, text};
 
@@ -70,27 +71,9 @@ fn close_on(bars: &[Bar], day: Date) -> Option<f64> {
     bars[..bars.partition_point(|b| b.time < end)].last().map(|b| b.close)
 }
 
-pub fn months_before(day: Date, months: i64) -> Date {
-    let of = |k: i64| Date { year: k.div_euclid(12), month: k.rem_euclid(12) + 1, day: 1 };
-    let k = day.year * 12 + day.month - 1 - months;
-    let last = Date::from_days(of(k + 1).days() - 1);
-    Date { day: day.day.min(last.day), ..last }
-}
-
-pub const SPANS: [&str; 6] = ["1W", "1M", "3M", "6M", "YTD", "1Y"];
-
 /// What the usual spans are measured from: the close each began at.
 pub fn bases_of(bars: &[Bar], now: Time) -> [Option<f64>; 6] {
-    let day = Date::of(now);
-    let since = [
-        Date::from_days(day.days() - 7),
-        months_before(day, 1),
-        months_before(day, 3),
-        months_before(day, 6),
-        Date { year: day.year - 1, month: 12, day: 31 },
-        months_before(day, 12),
-    ];
-    since.map(|from| close_on(bars, from).filter(|base| *base != 0.0))
+    since(Date::of(now)).map(|from| close_on(bars, from).filter(|base| *base != 0.0))
 }
 
 /// How far the price moved over the usual spans, as a part of one.
@@ -777,6 +760,9 @@ mod tests {
         assert_eq!(spans_of(&daily[5..], 200.0, now)[1].1, None);
         let days = [bar(now - 400 * DAY, 10.0, 1.0, 500.0), bar(now - DAY, 100.0, 90.0, 130.0)];
         assert_eq!((year_range(&days, 120.0, now), year_range(&days, 140.0, now)), ((90.0, 130.0), (90.0, 140.0)));
-        assert_eq!(months_before(Date { year: 2026, month: 3, day: 31 }, 1), Date { year: 2026, month: 2, day: 28 });
+        assert_eq!(
+            tickr_shared::spans::months_before(Date { year: 2026, month: 3, day: 31 }, 1),
+            Date { year: 2026, month: 2, day: 28 }
+        );
     }
 }

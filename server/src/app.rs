@@ -18,6 +18,7 @@ use crate::portfolio_alert::{LoadSplits, PortfolioAlerts};
 use crate::push::Push;
 use crate::quiet::QuietGate;
 use crate::settings::Settings;
+use crate::sp500::Sp500;
 use crate::stock_api::tickers;
 use crate::study_alerts::Filings;
 use crate::trades::Trades;
@@ -59,7 +60,8 @@ pub struct App {
     portfolio: PortfolioAlerts,
     news: NewsAlerts,
     companies: Arc<Companies>,
-    funds: Funds,
+    funds: Arc<Funds>,
+    sp500: Arc<Sp500>,
     curves: Arc<Curves>,
     stock_tokens: Cache<Json, HttpError>,
     pub mcp: Arc<Mcp>,
@@ -217,10 +219,12 @@ impl App {
             feed,
             filings,
         };
+        let funds = Arc::new(Funds::new(sec_contact.as_deref()));
         Arc::new(App {
             mcp: Arc::new(Mcp::new(&version, INSTRUCTIONS, tools(sources))),
             curves: Curves::new(&data),
-            funds: Funds::new(sec_contact.as_deref()),
+            sp500: Sp500::new(&data, funds.clone(), companies.clone()),
+            funds,
             stock_tokens: Cache::new(1),
             moving: Moving::default(),
             windows,
@@ -360,6 +364,7 @@ impl App {
             _ => match path.as_str() {
                 "stream" => App::get(asked, || self.stream(asked)),
                 "funds" => self.funds.answer(asked),
+                "sp500" => self.sp500.answer(self.markets.stocks().as_ref().map(|s| &s.alpaca), asked),
                 "list-alerts" => self.list_alerts.answer(asked),
                 "portfolio-alert" => self.portfolio.answer(asked),
                 "news-alert" => self.news.answer(asked),

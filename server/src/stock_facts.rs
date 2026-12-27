@@ -5,14 +5,15 @@ use crate::config::DATA_URL;
 use crate::line::For;
 use crate::market::{self, Usual};
 use crate::news_alert::Story;
-use crate::stock_time::read_raw_bar;
+use crate::stock_time::{Snapshot, read_raw_bar};
 use crate::wire::{day_text, read_time};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use tickr_base::bar::Bar;
-use tickr_base::date::{DAY, HOUR, MINUTE, SECOND, Time, iso_text};
+use tickr_base::date::{DAY, Date, HOUR, MINUTE, SECOND, Time, iso_text};
 use tickr_base::json::Json;
 use tickr_base::object;
+use tickr_base::session::new_york_day;
 use tickr_feed::cache::Cache;
 use tickr_feed::time::{apart, now};
 use tickr_feed::together;
@@ -106,6 +107,7 @@ pub(crate) struct Kept {
     dividends: Read<Vec<Dividend>>,
     news: Cache<Json, HttpError>,
     screener: Cache<Json, HttpError>,
+    closes: Read<HashMap<String, f64>>,
 }
 
 impl Default for Kept {
@@ -116,6 +118,7 @@ impl Default for Kept {
             dividends: Cache::new(KEPT),
             news: Cache::new(KEPT),
             screener: Cache::new(1),
+            closes: Cache::new(20),
         }
     }
 }
@@ -414,19 +417,68 @@ impl Alpaca {
             None => self.load_usual()?,
         };
         let by_ticker: HashMap<&str, &Asset> = assets.iter().map(|a| (a.ticker.as_str(), a)).collect();
-        // The live feed of one exchange sees only a few percent of what is traded.
-        let feed = if self.config.is_sip { "sip" } else { "delayed_sip" };
-        let batch = |some: &[(String, Usual)]| {
-            let names: Vec<&str> = some.iter().map(|(ticker, _)| ticker.as_str()).collect();
-            self.snapshots(&names.join(","), feed, &For::SOMEONE)
-        };
-        let mut snapshots = HashMap::new();
-        for found in together(usual.chunks(market::BATCH).map(|some| move || batch(some)).collect()) {
-            snapshots.extend(found?.iter().map(|(s, snap)| (s.clone(), *snap)));
-        }
+        let tickers: Vec<&str> = usual.iter().map(|(ticker, _)| ticker.as_str()).collect();
+        let snapshots = self.market_snapshots(&tickers)?;
         let (rows, as_of) = market::screener_rows(&usual, &snapshots, &by_ticker, now());
         let delay = if self.config.is_sip { 0.0 } else { 15.0 };
         Ok(object! { "asOf" => as_of, "delayedMinutes" => delay, "rows" => rows })
+    }
+
+    /// Of the whole market: the live feed of one exchange sees only a few percent of what is traded.
+    pub fn market_snapshots(&self, tickers: &[&str]) -> Result<HashMap<String, Snapshot>, HttpError> {
+        let feed = if self.config.is_sip { "sip" } else { "delayed_sip" };
+        let batch = |some: &[&str]| self.snapshots(&some.join(","), feed, &For::SOMEONE);
+        let mut out = HashMap::new();
+        for found in together(tickers.chunks(market::BATCH).map(|some| move || batch(some)).collect()) {
+            out.extend(found?.iter().map(|(s, snap)| (s.clone(), *snap)));
+        }
+        Ok(out)
+    }
+
+    /// The last close up to the end of a day, adjusted for the splits since.
+    pub fn closes_on(&self, tickers: &[&str], day: Date) -> Result<Arc<HashMap<String, f64>>, HttpError> {
+        let (text, today) = (iso_text(day.start())[..10].to_string(), new_york_day(now()));
+        self.reads.closes.get(&format!("{text}|{today}|{}", tickers.len()), DAY, || {
+            let start = iso_text(day.start() - 10 * DAY)[..10].to_string();
+            let days = self.market_days(tickers, &start, Some(&format!("{text}T23:59:59Z")))?;
+            Ok(Arc::new(days.into_iter().filter_map(|(ticker, bars)| Some((ticker, bars.last()?.close))).collect()))
+        })
+    }
+
+    /// The daily bars of many stocks, in the order they came.
+    fn market_days(
+        &self,
+        tickers: &[&str],
+        start: &str,
+        end: Option<&str>,
+    ) -> Result<Vec<(String, Vec<Bar>)>, HttpError> {
+        let names = tickers.join(",");
+        let mut pairs = vec![
+            ("symbols", names.as_str()),
+            ("timeframe", "1Day"),
+            ("adjustment", "split"),
+            ("feed", "sip"),
+            ("limit", "10000"),
+            ("start", start),
+        ];
+        pairs.extend(end.map(|end| ("end", end)));
+        let base = format!("{DATA_URL}/v2/stocks/bars?{}", query(&pairs));
+        let mut url = base.clone();
+        let mut out: Vec<(String, Vec<Bar>)> = Vec::new();
+        let mut places: HashMap<String, usize> = HashMap::new();
+        loop {
+            let body = self.line.get(&url, &For::LATER)?;
+            for (ticker, bars) in body.get("bars").entries() {
+                let k = *places.entry(ticker.clone()).or_insert_with(|| {
+                    out.push((ticker.clone(), Vec::new()));
+                    out.len() - 1
+                });
+                out[k].1.extend(bars.list().iter().filter_map(read_raw_bar));
+            }
+            let Some(token) = body.get("next_page_token").text() else { break };
+            url = format!("{base}&{}", query(&[("page_token", token)]));
+        }
+        Ok(out)
     }
 
     /// A month of every share's days.
@@ -438,33 +490,10 @@ impl Alpaca {
             let start = iso_text(time - 2 * market::USUAL_DAYS as Time * DAY)[..10].to_string();
             let mut out = Vec::new();
             for some in tickers.chunks(market::BATCH) {
-                let names = some.join(",");
-                let pairs = [
-                    ("symbols", names.as_str()),
-                    ("timeframe", "1Day"),
-                    ("adjustment", "split"),
-                    ("feed", "sip"),
-                    ("limit", "10000"),
-                    ("start", &start),
-                ];
-                let base = format!("{DATA_URL}/v2/stocks/bars?{}", query(&pairs));
-                let mut url = base.clone();
-                let mut order: Vec<String> = Vec::new();
-                let mut days: HashMap<String, Vec<Bar>> = HashMap::new();
-                loop {
-                    let body = self.line.get(&url, &For::LATER)?;
-                    for (ticker, bars) in body.get("bars").entries() {
-                        if !days.contains_key(ticker) {
-                            order.push(ticker.clone());
-                        }
-                        let own = days.entry(ticker.clone()).or_default();
-                        own.extend(bars.list().iter().filter_map(read_raw_bar));
-                    }
-                    let Some(token) = body.get("next_page_token").text() else { break };
-                    url = format!("{base}&{}", query(&[("page_token", token)]));
-                }
-                let usual = |ticker: String| Some((Usual::of(&days[&ticker]).filter(Usual::is_traded)?, ticker));
-                out.extend(order.into_iter().filter_map(usual).map(|(u, ticker)| (ticker, u)));
+                let days = self.market_days(some, &start, None)?;
+                let usual =
+                    |(ticker, bars): (String, Vec<Bar>)| Some((ticker, Usual::of(&bars).filter(Usual::is_traded)?));
+                out.extend(days.into_iter().filter_map(usual));
             }
             Ok(Arc::new(out))
         })

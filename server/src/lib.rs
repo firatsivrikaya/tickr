@@ -38,6 +38,7 @@ mod scores;
 pub mod scripts;
 pub mod settings;
 pub mod site;
+pub mod sp500;
 pub mod stock_api;
 pub mod stock_facts;
 pub mod stock_feed;
