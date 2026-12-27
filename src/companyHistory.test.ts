@@ -5,7 +5,7 @@ import { growthOf, METRICS, pointsOf, yearlyGrowth, type Point } from './company
 const ENDS = ['2023-03-31', '2023-06-30', '2023-09-30', '2023-12-31', '2024-03-31', '2024-06-30'];
 const t = (end: string) => Date.parse(end);
 const history = (figures: FinancialHistory['figures']): FinancialHistory => ({ symbol: 'NASDAQ:X', name: 'X', figures });
-const quarters = (values: number[], filed = '2024-08-01') => ({ years: [], quarters: values.map((v, i): [string, number, string] => [ENDS[i], v, filed]) });
+const quarters = (values: number[]) => ({ years: [], quarters: values.map((v, i): [string, number] => [ENDS[i], v]) });
 const metric = (id: string) => METRICS.find((m) => m.id === id)!;
 
 describe('the history of a company', () => {
@@ -22,16 +22,6 @@ describe('the history of a company', () => {
     expect(pointsOf(h, metric('freeCashFlow'), 'quarter')).toEqual([[t(ENDS[0]), 6]]);
     expect(pointsOf(h, metric('netMargin'), 'quarter')).toEqual([[t(ENDS[0]), 25]]);
     expect(pointsOf(h, metric('grossMargin'), 'quarter')).toEqual([]);
-  });
-
-  it('puts what was filed before a split in today’s shares', () => {
-    const h = history({
-      eps: { years: [['2022-12-31', 10, '2023-02-01'], ['2023-12-31', 1.5, '2024-09-01'], ['2012-12-31', 9, '2013-02-01']], quarters: [] },
-      shares: { years: [['2022-12-31', 100, '2023-02-01']], quarters: [] },
-    });
-    const splits = [{ date: '2024-06-10', ratio: 10 }];
-    expect(pointsOf(h, metric('eps'), 'year', splits).map(([, v]) => v)).toEqual([1, 1.5]);
-    expect(pointsOf(h, metric('shares'), 'year', splits).map(([, v]) => v)).toEqual([1000]);
   });
 
   it('measures growth from where all of them begin, and leaves out a loss', () => {

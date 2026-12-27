@@ -20,7 +20,7 @@ import { createFundsApi, FundService } from './funds.ts';
 import { filingPoints } from '../src/data/filings.ts';
 import { HyperliquidStream } from '../src/data/hyperliquid.ts';
 import { indexEtf } from '../src/data/indices.ts';
-import { parseSymbol, qualify } from '../src/data/symbols.ts';
+import { parseSymbol, qualify, tickerOf } from '../src/data/symbols.ts';
 import { holdingsOf, inKnownPortfolios } from '../shared/portfolio.ts';
 import { BistDaily } from './bist.ts';
 import { BistBulletin } from './bistBulletin.ts';
@@ -95,7 +95,9 @@ export function createApp(options: AppOptions) {
   const notifiers = new Notifiers(options.dataDir, options.publicUrl);
   const quiet = new QuietGate(options.dataDir, (event) => Promise.all([push.notify(), notifiers.notify(event, 'people')]));
   const initialUs = usPrices(stocks.hub);
-  const fundamentals = new FundamentalsService(options.secContact);
+  const fundamentals = new FundamentalsService(options.secContact, undefined, async (symbol) =>
+    ((await stocks.client?.actions(tickerOf(symbol)))?.splits ?? []).map((s) => ({ date: s.d, ratio: s.to / s.from })),
+  );
   const filings = async (symbol: string) =>
     parseSymbol(symbol).market === 'us' ? filingPoints((await fundamentals.get(symbol))?.known ?? []) : [];
   const alerts = new AlertService({

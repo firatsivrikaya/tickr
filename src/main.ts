@@ -1705,7 +1705,7 @@ const performanceTable = lazy(async () => {
 }, loadFailed);
 const companies = lazy(async () => {
   const { CompanyCompareDialog } = await import('./ui/companyCompare');
-  return new CompanyCompareDialog({ pickSymbol: (onPick) => search.open(onPick), splits: (symbols) => feed.fetchSplits(symbols) });
+  return new CompanyCompareDialog({ pickSymbol: (onPick) => search.open(onPick) });
 }, loadFailed);
 const openCompanies = (joins = false) => void companies.use((d) => d.open(active().symbol, joins));
 const openPerformance = (list = settings.activeWatchlist) => void performanceTable.use((d) => d.open(list));

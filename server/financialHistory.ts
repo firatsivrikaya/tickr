@@ -2,6 +2,8 @@ import type { FigureId, FigurePoint, FinancialHistory } from '../shared/fundamen
 import { EPS, EQUITY, type Fact, type Facts, NET_INCOME, REVENUE, isQuarter, isYear, series, yearEnds } from './facts.ts';
 
 const DAY = 86_400_000;
+// Alpaca knows splits from here on, so what was filed before can't be put in today's shares.
+const SPLITS_FROM = '2015-01-01';
 
 interface Source {
   // The names companies have filed it under, any of which may cover only some years.
@@ -26,7 +28,7 @@ const SOURCES: Record<FigureId, Source> = {
   shares: { names: ['WeightedAverageNumberOfDilutedSharesOutstanding', 'WeightedAverageNumberOfSharesOutstandingBasic'], unit: 'shares' },
 };
 
-const point = (f: Fact, value = f.val): FigurePoint => [f.end, value, f.filed ?? ''];
+const point = (f: Fact, value = f.val): FigurePoint => [f.end, value];
 const span = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / DAY;
 
 // Quarters as filed, and those worked out from figures for the year so far, which is all a cash flow statement has.
@@ -76,9 +78,9 @@ function joined(lists: FigurePoint[][]): FigurePoint[] {
 // Some file a count in thousands or millions as if it were whole, which its other counts give away.
 export function wholeCounts(points: FigurePoint[]): FigurePoint[] {
   const usual = points.map(([, v]) => v).sort((a, b) => a - b)[points.length >> 1];
-  return points.map(([end, v, filed]) => {
+  return points.map(([end, v]) => {
     const scale = [1e3, 1e6].find((k) => (v * k) / usual > 0.5 && (v * k) / usual < 2) ?? 1;
-    return [end, v * scale, filed];
+    return [end, v * scale];
   });
 }
 
@@ -86,7 +88,7 @@ export function historyOf(symbol: string, name: string, gaap: Facts): FinancialH
   const ends = new Set(yearEnds(gaap, [...REVENUE, ...NET_INCOME]));
   const figures: FinancialHistory['figures'] = {};
   for (const [id, { names, unit, held }] of Object.entries(SOURCES) as [FigureId, Source][]) {
-    const lists = names.map((n) => series(gaap, [n], unit));
+    const lists = names.map((n) => series(gaap, [n], unit).filter((f) => !unit || (f.filed ?? '') >= SPLITS_FROM));
     const years = joined(lists.map((l) => l.filter((f) => ends.has(f.end) && (held ? !f.start : isYear(f))).map((f) => point(f))));
     const quarters = joined(lists.map((l) => (held ? l.filter((f) => !f.start).map((f) => point(f)) : quarterPoints(l, id === 'shares'))));
     if (years.length || quarters.length) {

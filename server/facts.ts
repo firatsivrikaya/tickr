@@ -1,4 +1,6 @@
 // What companies report to the SEC, by the names its XBRL figures have.
+import type { Split } from '../src/data/types.ts';
+
 export interface Fact {
   start?: string;
   end: string;
@@ -15,6 +17,26 @@ const DAY = 86_400_000;
 export const days = (f: Fact) => (f.start ? (Date.parse(f.end) - Date.parse(f.start)) / DAY : 0);
 export const isYear = (f: Fact) => days(f) >= 350 && days(f) <= 380;
 export const isQuarter = (f: Fact) => days(f) >= 80 && days(f) <= 100;
+
+// Filings count in the shares of their day, prices in today's.
+export function inTodaysShares(facts: Facts, splits: Split[]): Facts {
+  if (!splits.length) {
+    return facts;
+  }
+  const put = (f: Fact, isPerShare: boolean): Fact => {
+    const ratio = splits.filter((s) => s.date > (f.filed ?? '')).reduce((all, s) => all * s.ratio, 1);
+    return ratio === 1 ? f : { ...f, val: Number((isPerShare ? f.val / ratio : f.val * ratio).toPrecision(12)) };
+  };
+  return Object.fromEntries(
+    Object.entries(facts).map(([name, concept]) => {
+      const units = Object.entries(concept?.units ?? {}).map(([unit, list]) => [
+        unit,
+        unit === 'shares' || unit === 'USD/shares' ? list.map((f) => put(f, unit !== 'shares')) : list,
+      ]);
+      return [name, { units: Object.fromEntries(units) as Record<string, Fact[]> }];
+    }),
+  );
+}
 
 // Each period once, as last filed: later filings restate earlier ones.
 function latestByPeriod(facts: Fact[]) {

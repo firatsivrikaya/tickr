@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Fact, Facts } from './facts.ts';
+import { inTodaysShares, type Fact, type Facts } from './facts.ts';
 import { historyOf, quarterPoints, wholeCounts } from './financialHistory.ts';
 
 const fact = (start: string | undefined, end: string, val: number, form = '10-Q'): Fact => ({ start, end, val, form, filed: end });
@@ -23,14 +23,27 @@ describe('financial history', () => {
       fact('2023-07-01', '2023-09-30', 98),
       fact('2023-01-01', '2023-12-31', 98.5, '10-K'),
     ];
-    expect(quarterPoints(facts, true).at(-1)).toEqual(['2023-12-31', 96, '2023-12-31']);
+    expect(quarterPoints(facts, true).at(-1)).toEqual(['2023-12-31', 96]);
     const restated = [...facts.slice(0, 3), fact('2023-01-01', '2023-12-31', 197, '10-K')];
     expect(quarterPoints(restated, true)).toHaveLength(3);
   });
 
   it('puts a count filed in millions among whole ones right, and leaves a split alone', () => {
     const counts = [4_330_000_000, 4334, 4_320_000, 4_310_000_000, 200_000_000, 4_300_000_000, 4_300_000_000];
-    expect(wholeCounts(counts.map((v, i) => [`${i}`, v, ''])).map(([, v]) => v)).toEqual([4_330_000_000, 4_334_000_000, 4_320_000_000, 4_310_000_000, 200_000_000, 4_300_000_000, 4_300_000_000]);
+    expect(wholeCounts(counts.map((v, i) => [`${i}`, v])).map(([, v]) => v)).toEqual([4_330_000_000, 4_334_000_000, 4_320_000_000, 4_310_000_000, 200_000_000, 4_300_000_000, 4_300_000_000]);
+  });
+
+  it('puts what was filed before a split in today’s shares, and leaves out what is too old to know', () => {
+    const year = (y: number, val: number, filed: string): Fact => ({ start: `${y}-01-01`, end: `${y}-12-31`, val, filed, form: '10-K' });
+    const facts: Facts = {
+      Revenues: usd(year(2012, 1, '2013-02-01'), year(2022, 1, '2023-02-01'), year(2023, 1, '2024-02-01')),
+      EarningsPerShareDiluted: { units: { 'USD/shares': [year(2012, 9, '2013-02-01'), year(2022, 10, '2023-02-01'), year(2023, 1.5, '2024-09-01')] } },
+      WeightedAverageNumberOfDilutedSharesOutstanding: { units: { shares: [year(2022, 100, '2023-02-01')] } },
+    };
+    const { figures } = historyOf('NASDAQ:X', 'X', inTodaysShares(facts, [{ date: '2024-06-10', ratio: 10 }]));
+    expect(figures.eps!.years.map(([, v]) => v)).toEqual([1, 1.5]);
+    expect(figures.shares!.years.map(([, v]) => v)).toEqual([1000]);
+    expect(figures.revenue!.years.map(([, v]) => v)).toEqual([1, 1, 1]);
   });
 
   it('goes on under whatever name a figure was filed, the newest name first', () => {
@@ -43,7 +56,7 @@ describe('financial history', () => {
     };
     const { figures } = historyOf('NASDAQ:X', 'X', gaap);
     expect(figures.revenue!.years.map(([end, v]) => [end.slice(0, 4), v])).toEqual([['2015', 1], ['2016', 2], ['2017', 3], ['2018', 4], ['2019', 5]]);
-    expect(figures.cash).toEqual({ years: [['2019-12-31', 7, '2019-12-31']], quarters: [['2019-09-30', 6, '2019-09-30'], ['2019-12-31', 7, '2019-12-31']] });
+    expect(figures.cash).toEqual({ years: [['2019-12-31', 7]], quarters: [['2019-09-30', 6], ['2019-12-31', 7]] });
     expect(figures.eps).toBeUndefined();
   });
 });

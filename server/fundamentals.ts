@@ -1,8 +1,9 @@
 import type { EarningsRelease, Filing, FinancialHistory, FundamentalSummary, Fundamentals, Known, Period } from '../shared/fundamentals.ts';
 import { parseSymbol } from '../src/data/symbols.ts';
 import { HttpError, sendError, sendJson, type Handler } from './http.ts';
+import type { Split } from '../src/data/types.ts';
 import { PromiseCache } from './cache.ts';
-import { EPS, EQUITY, type Fact, type Facts, NET_INCOME, REVENUE, days, isQuarter, isYear, series, trailing, yearEnds } from './facts.ts';
+import { days, EPS, EQUITY, type Fact, type Facts, inTodaysShares, isQuarter, isYear, NET_INCOME, REVENUE, series, trailing, yearEnds } from './facts.ts';
 import { historyOf } from './financialHistory.ts';
 import { scoresOf } from './scores.ts';
 
@@ -217,10 +218,12 @@ export class FundamentalsService {
   private readonly cache = new PromiseCache<Company | null>(MAX_CACHED);
   private readonly agent: string;
   private readonly send: typeof fetch;
+  private readonly splits: (symbol: string) => Promise<Split[]>;
 
-  constructor(contact: string | undefined, send: typeof fetch = fetch) {
+  constructor(contact: string | undefined, send: typeof fetch = fetch, splits: (symbol: string) => Promise<Split[]> = async () => []) {
     this.agent = secAgent(contact);
     this.send = send;
+    this.splits = splits;
   }
 
   private async json<T>(url: string): Promise<T | null> {
@@ -304,12 +307,14 @@ export class FundamentalsService {
     let value: Company | null = null;
     if (cik !== null) {
       const id = String(cik).padStart(10, '0');
-      const [sub, facts] = await Promise.all([
+      const [sub, facts, splits] = await Promise.all([
         this.json<Submissions>(`https://data.sec.gov/submissions/CIK${id}.json`),
         this.json<{ facts?: { 'us-gaap'?: Facts; dei?: Facts } }>(`https://data.sec.gov/api/xbrl/companyfacts/CIK${id}.json`),
+        this.splits(symbol).catch(() => []),
       ]);
       if (sub) {
-        value = { figures: extract(symbol, facts ?? {}, sub), history: historyOf(symbol, sub.name ?? symbol, facts?.facts?.['us-gaap'] ?? {}) };
+        const [gaap, dei] = [facts?.facts?.['us-gaap'] ?? {}, facts?.facts?.dei ?? {}].map((f) => inTodaysShares(f, splits));
+        value = { figures: extract(symbol, { facts: { 'us-gaap': gaap, dei } }, sub), history: historyOf(symbol, sub.name ?? symbol, gaap) };
       }
     }
     return value;

@@ -3,7 +3,6 @@ import { dateText, numberText } from '../../shared/localeText';
 import { priceTicks } from '../chart/scales';
 import { growthOf, METRICS, pointsOf, since, yearlyGrowth, type Metric, type Point, type Span } from '../companyHistory';
 import { parseSymbol, tickerOf } from '../data/symbols';
-import type { Split } from '../data/types';
 import { KEYS } from '../keys';
 import { read, write } from '../storage';
 import { escapeHtml } from './html';
@@ -14,7 +13,6 @@ import './companyCompare.css';
 
 export interface CompanyCompareOptions {
   pickSymbol(onPick: (symbol: string) => void): void;
-  splits(symbols: string[]): Promise<Record<string, Split[]>>;
 }
 
 interface Prefs {
@@ -25,7 +23,7 @@ interface Prefs {
   growth: boolean;
 }
 
-type Loaded = { history: FinancialHistory; splits: Split[] } | 'loading' | 'none' | 'failed';
+type Loaded = FinancialHistory | 'loading' | 'none' | 'failed';
 
 const YEAR = 365.25 * 86_400_000;
 const SPANS: [Span, string][] = [
@@ -160,13 +158,12 @@ export class CompanyCompareDialog {
 
   private async load(symbol: string) {
     this.known.set(symbol, 'loading');
-    const splits = this.opts.splits([symbol]).then((all) => all[symbol] ?? [], () => []);
     try {
       const res = await fetch(`/api/fundamentals/history?symbol=${encodeURIComponent(symbol)}`);
       if (!res.ok) {
         throw new Error(String(res.status));
       }
-      this.known.set(symbol, res.status === 204 ? 'none' : { history: (await res.json()) as FinancialHistory, splits: await splits });
+      this.known.set(symbol, res.status === 204 ? 'none' : ((await res.json()) as FinancialHistory));
     } catch {
       this.known.set(symbol, 'failed');
     }
@@ -178,7 +175,7 @@ export class CompanyCompareDialog {
     const from = years ? Date.now() - (years + 0.3) * YEAR : -Infinity;
     const all = symbols.map((s) => {
       const known = this.known.get(s);
-      return typeof known === 'object' ? since(pointsOf(known.history, metric, span, known.splits), from) : [];
+      return typeof known === 'object' ? since(pointsOf(known, metric, span), from) : [];
     });
     return growth && metric.unit !== 'percent' ? growthOf(all) : all;
   }
@@ -200,7 +197,7 @@ export class CompanyCompareDialog {
         const points = lines[k];
         const shown = at === null ? points.at(-1) : closest(points, at, this.prefs.span === 'year' ? YEAR / 2 : YEAR / 8);
         const grown = isGrowth || metric.unit === 'percent' ? null : yearlyGrowth(points);
-        const name = typeof known === 'object' ? known.history.name : '';
+        const name = typeof known === 'object' ? known.name : '';
         const state = known === 'loading' ? 'Loading…' : known === 'none' ? 'No SEC figures' : known === 'failed' ? 'Couldn’t load' : '–';
         return (
           `<li><i style="background:${seriesColor(k)}"></i><span><b>${escapeHtml(tickerOf(s))}</b><small>${escapeHtml(name)}</small></span>` +

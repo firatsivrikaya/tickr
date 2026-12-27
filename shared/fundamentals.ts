@@ -95,8 +95,8 @@ export const FIGURES = [
 ] as const;
 export type FigureId = (typeof FIGURES)[number];
 
-// The day a period ended, its value, and when that was filed: what a later split did to it isn't in it.
-export type FigurePoint = [end: string, value: number, filed: string];
+// The day a period ended and its value, in today's shares.
+export type FigurePoint = [end: string, value: number];
 
 export interface FinancialHistory {
   symbol: string;

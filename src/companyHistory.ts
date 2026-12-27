@@ -1,9 +1,6 @@
-import type { FigureId, FigurePoint, FinancialHistory } from '../shared/fundamentals';
-import type { Split } from './data/types';
+import type { FigureId, FinancialHistory } from '../shared/fundamentals';
 
 const DAY = 86_400_000;
-// Alpaca knows splits from here on, so what was filed before can't be put in today's shares.
-const SPLITS_FROM = '2015-01-01';
 const SAME_PERIOD = 10 * DAY;
 
 export type Span = 'year' | 'ttm' | 'quarter';
@@ -53,21 +50,8 @@ export const METRICS: Metric[] = [
   figure('shares', 'Shares, diluted', 'count'),
 ];
 
-const PER_SHARE = new Set<FigureId>(['eps', 'dividendPerShare']);
 // Not earned over a period, so four quarters don't add up.
 const HELD = new Set<FigureId>(['cash', 'equity', 'shares']);
-
-function inTodaysShares(id: FigureId, points: FigurePoint[], splits: Split[]): FigurePoint[] {
-  if (!PER_SHARE.has(id) && id !== 'shares') {
-    return points;
-  }
-  return points
-    .filter(([, , filed]) => filed >= SPLITS_FROM)
-    .map(([end, value, filed]) => {
-      const ratio = splits.filter((s) => s.date > filed).reduce((all, s) => all * s.ratio, 1);
-      return [end, PER_SHARE.has(id) ? value / ratio : value * ratio, filed];
-    });
-}
 
 export function lastFour(quarters: Point[]): Point[] {
   return quarters.flatMap(([t], i): Point[] => {
@@ -77,10 +61,10 @@ export function lastFour(quarters: Point[]): Point[] {
   });
 }
 
-export function pointsOf(history: FinancialHistory, metric: Metric, span: Span, splits: Split[] = []): Point[] {
+export function pointsOf(history: FinancialHistory, metric: Metric, span: Span): Point[] {
   return metric.read((id) => {
     const own = history.figures[id];
-    const points = inTodaysShares(id, (span === 'year' ? own?.years : own?.quarters) ?? [], splits).map(([end, v]): Point => [Date.parse(end), v]);
+    const points = ((span === 'year' ? own?.years : own?.quarters) ?? []).map(([end, v]): Point => [Date.parse(end), v]);
     return span === 'ttm' && !HELD.has(id) ? lastFour(points) : points;
   });
 }
