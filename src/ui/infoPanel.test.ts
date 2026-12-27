@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Candle } from '../data/types';
-import { betaOf, performanceOf } from './infoPanel';
+import { performanceOf } from '../performance';
+import { betaOf } from './infoPanel';
 
 const DAY = 86_400_000;
 const bars = (closes: number[], skip: number[] = []) =>

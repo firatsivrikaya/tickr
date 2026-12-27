@@ -28,10 +28,10 @@ export class RuleScan {
   private readonly waiting: Job[] = [];
   private keys = 0;
 
-  evaluate(rules: ScreenRule[], candles: Candle[], intervalMs: number, newYork: boolean): Promise<Verdict> {
-    const sources: Record<string, string> = {};
+  evaluate(rules: ScreenRule[], candles: Candle[], intervalMs: number, newYork: boolean, own: Record<string, string> = {}): Promise<Verdict> {
+    const sources = { ...own };
     for (const { id } of rules.filter(isScriptRule)) {
-      sources[id] = indicatorById(id)?.source ?? '';
+      sources[id] ??= indicatorById(id)?.source ?? '';
     }
     const bars = new Float64Array(candles.length * 6);
     candles.forEach((c, i) => bars.set([c.time, c.open, c.high, c.low, c.close, c.volume], i * 6));

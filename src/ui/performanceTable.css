@@ -1,0 +1,168 @@
+.pt-dialog {
+  width: min(1080px, calc(100% - 32px));
+  max-height: 88dvh;
+  margin-top: 6vh;
+}
+
+.pt-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.pt-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  padding: 0 16px 8px;
+}
+
+.pt-filters select {
+  max-width: 100%;
+  height: 28px;
+  font-size: 12px;
+}
+
+.pt-filters label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.pt-scroll {
+  min-height: 0;
+  overflow: auto;
+  border-top: 1px solid var(--border);
+  overscroll-behavior: contain;
+}
+
+.pt-scroll :is(table, thead, tbody, tfoot) {
+  display: block;
+}
+
+.pt-scroll table {
+  min-width: 960px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pt-scroll tr {
+  display: grid;
+  grid-template-columns: 124px 80px repeat(7, minmax(0, 1fr)) 96px 72px 88px 88px;
+}
+
+/* A long list sorts six times as fast when the rows out of view aren't laid out. */
+.pt-scroll tbody tr {
+  content-visibility: auto;
+  contain-intrinsic-height: 32px;
+}
+
+.pt-scroll :is(th, td) {
+  box-sizing: border-box;
+  height: 32px;
+  padding: 0 8px;
+  background: var(--panel);
+  font-weight: 400;
+  line-height: 32px;
+  text-align: right;
+}
+
+.pt-scroll :is(th, td):first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  padding-left: 16px;
+  text-align: left;
+}
+
+.pt-scroll :is(th, td):last-child {
+  padding-right: 16px;
+}
+
+.pt-scroll thead {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+.pt-scroll thead th {
+  border-bottom: 1px solid var(--border);
+}
+
+.pt-scroll tfoot {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+}
+
+.pt-scroll tfoot :is(th, td) {
+  border-top: 1px solid var(--border);
+}
+
+.pt-scroll button {
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.pt-scroll td:first-child button {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pt-scroll thead button {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.pt-scroll thead [aria-sort='ascending'] button,
+.pt-scroll thead [aria-sort='descending'] button {
+  color: var(--text);
+}
+
+.pt-scroll thead [aria-sort='ascending'] button::after {
+  content: ' ▲';
+}
+
+.pt-scroll thead [aria-sort='descending'] button::after {
+  content: ' ▼';
+}
+
+.pt-scroll tbody button {
+  font-weight: 600;
+}
+
+.pt-scroll tbody tr {
+  cursor: pointer;
+}
+
+.pt-scroll .none {
+  color: var(--muted);
+}
+
+.pt-scroll .if-range-bar {
+  top: 14px;
+  width: 100%;
+}
+
+@media (hover: hover) {
+  .pt-scroll tbody tr:hover td {
+    background: var(--hover);
+  }
+
+  .pt-scroll thead button:hover {
+    color: var(--text);
+  }
+}
+
+.pt-note {
+  color: var(--muted);
+  font-size: 12px;
+}

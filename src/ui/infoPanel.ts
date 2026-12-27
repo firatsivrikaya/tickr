@@ -5,6 +5,7 @@ import type { Candle, NewsStory, Ticker } from '../data/types';
 import { beta } from '../indicators/math';
 import { escapeHtml } from './html';
 import { formatUsd } from './screenerQuery';
+import { closeOn, performanceOf } from '../performance';
 import { KEYS } from '../keys';
 import { read, write } from '../storage';
 import { dateText, numberText } from '../../shared/localeText';
@@ -30,62 +31,8 @@ type View = 'overview' | 'news';
 
 const BENCHMARK = 'ARCA:SPY';
 const YEAR_OF_DAYS = 252;
-const DAY_MS = 86_400_000;
 const NEWS_FRESH_MS = 120_000;
 const NOTE_SAVE_MS = 400;
-
-
-function closeOn(daily: readonly Candle[], date: string) {
-  const end = Date.parse(date) + DAY_MS;
-  let close: number | undefined;
-  for (const c of daily) {
-    if (c.time >= end) {
-      break;
-    }
-    close = c.close;
-  }
-  return close;
-}
-
-const isoDay = (t: number) => new Date(t).toISOString().slice(0, 10);
-const monthsBefore = (now: number, months: number) => {
-  const d = new Date(now);
-  const day = d.getUTCDate();
-  d.setUTCDate(1);
-  d.setUTCMonth(d.getUTCMonth() - months);
-  d.setUTCDate(Math.min(day, new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate()));
-  return isoDay(d.getTime());
-};
-const SPANS: [label: string, since: (now: number) => string][] = [
-  ['1W', (now) => isoDay(now - 7 * DAY_MS)],
-  ['1M', (now) => monthsBefore(now, 1)],
-  ['3M', (now) => monthsBefore(now, 3)],
-  ['6M', (now) => monthsBefore(now, 6)],
-  ['YTD', (now) => `${new Date(now).getUTCFullYear() - 1}-12-31`],
-  ['1Y', (now) => monthsBefore(now, 12)],
-];
-
-export interface Performance {
-  spans: { label: string; change: number | null }[];
-  low: number;
-  high: number;
-}
-
-export function performanceOf(daily: readonly Candle[], price: number, now = Date.now()): Performance {
-  const spans = SPANS.map(([label, since]) => {
-    const base = closeOn(daily, since(now));
-    return { label, change: base ? price / base - 1 : null };
-  });
-  let low = price;
-  let high = price;
-  for (const c of daily) {
-    if (c.time >= now - 365 * DAY_MS) {
-      low = Math.min(low, c.low);
-      high = Math.max(high, c.high);
-    }
-  }
-  return { spans, low, high };
-}
 
 export function betaOf(stock: readonly Candle[], index: readonly Candle[]): number | null {
   const closes = new Map(index.map((c) => [c.time, c.close]));

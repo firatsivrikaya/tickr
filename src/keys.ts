@@ -39,6 +39,7 @@ export const KEYS = {
   onChartFolded: local('tickr:indicators:on-chart-folded'),
   strategyFolded: local('tickr:strategy-folded'),
   watchlistSort: local('tickr:watchlist:sort'),
+  performance: local('tickr:performance'),
   screenerCharts: local('tickr:screener:charts'),
   statement: local('tickr:portfolio:statement'),
   gainView: local('tickr:portfolio:gain-view'),

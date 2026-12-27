@@ -1773,10 +1773,21 @@ const stockCalendar = lazy(async () => {
     onSelect: selectSymbol,
   });
 }, loadFailed);
+const performanceTable = lazy(async () => {
+  const { PerformanceTable } = await import('./ui/performanceTable');
+  return new PerformanceTable({
+    lists: () => watchlist.tableLists(holdings.map((h) => h.symbol)),
+    daily: (symbol) => feed.fetchCandles(symbol, '1d', { limit: 500, batch: true }),
+    tickers: (symbols, onTick) => feed.subscribeTickers(symbols, onTick),
+    onSelect: selectSymbol,
+  });
+}, loadFailed);
+const openPerformance = (list = settings.activeWatchlist) => void performanceTable.use((d) => d.open(list));
 const openCalendar = () => void stockCalendar.use((d) => d.open());
 
 const watchlist = new Watchlist($('#watchlist'), feed, {
   openCalendar,
+  openPerformance,
   lists: settings.watchlists,
   activeId: settings.activeWatchlist,
   onSelect: (symbol) => {
@@ -2435,6 +2446,7 @@ function paletteCommands(query: string): Command[] {
   tab('Paper trading', 'trade', 'paper');
   tab('Depth-of-market ladder', 'trade', 'ladder');
   tab('Symbol info and fundamentals', 'info');
+  add('Show', 'Watchlist performance', () => openPerformance(), undefined, 'table compare returns volatility rating week month year');
   add('Show', 'Earnings and dividends', openCalendar, undefined, 'calendar ex-dividend reports');
   add('Alerts', 'New alert', () => void createAlert(), 'Alt+A');
   add('Alerts', 'Portfolio alert…', () => void alerts.editPortfolioAlert(), undefined, 'portfolio day loss holding move');

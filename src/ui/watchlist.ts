@@ -52,6 +52,7 @@ export interface WatchlistOptions {
   columns: string[];
   onColumns(columns: string[]): void;
   openCalendar(): void;
+  openPerformance(list?: string): void;
   loadFailed(error: unknown): void;
 }
 
@@ -253,6 +254,11 @@ export class Watchlist {
 
   listOf(id: string | undefined) {
     return id === FLAGGED ? this.flagged() : this.lists.find((l) => l.id === id);
+  }
+
+  tableLists(held: string[]): WatchlistData[] {
+    const flagged = this.flagged();
+    return [...this.lists, ...(flagged ? [flagged] : []), ...(held.length ? [{ id: 'holdings', name: 'Holdings', symbols: held }] : [])];
   }
 
   use(listId: string) {
