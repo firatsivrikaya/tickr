@@ -9,6 +9,7 @@ use tickr_feed::time::now;
 use tickr_market::symbol::ticker_of;
 use tickr_server::list_alerts::ListAlert;
 use tickr_shared::alerts::{Alert, AlertEvent, Watches};
+use tickr_shared::news_alert::NewsAlert;
 use tickr_ui::{column, row, scroll, text};
 
 fn capitalized(words: &str) -> String {
@@ -149,7 +150,9 @@ impl App {
         let new = new.press(act(|app| app.new_price_alert(None)));
         let send = button(p, "Send to…", act(App::open_notifiers));
         let send = send.hint("Also send fired alerts to Telegram, Discord, ntfy or a webhook");
-        let head = row().pad_xy(10.0, 8.0).child(new).child(row().grow()).child(send);
+        let news = button(p, "Earnings and news…", act(App::edit_news_alert));
+        let news = news.hint("Alert when a company reports earnings or is in the news");
+        let head = row().pad_xy(10.0, 8.0).child(new).child(row().grow()).child(news).child(send);
         let portfolio = own.portfolio.as_ref().map(|a| {
             let told = Told {
                 name: "Portfolio".to_string(),
@@ -168,10 +171,26 @@ impl App {
             let edit = act(App::edit_portfolio_alert);
             self.alert_row(told, [edit.clone(), toggle, edit, act(App::delete_portfolio_alert)])
         });
-        let none = own.alerts.is_empty() && own.lists.is_empty() && own.portfolio.is_none();
+        let news = own.news.as_ref().map(|a| {
+            let told = Told {
+                name: a.name.clone(),
+                condition: a.describe(),
+                message: String::new(),
+                state: if a.active { "Active" } else { "Paused" },
+                is_active: a.active,
+            };
+            let toggle = act(|app| {
+                let next = app.alerting.news.clone().map(|a| NewsAlert { active: !a.active, ..a });
+                app.set_news_alert(next);
+            });
+            let edit = act(App::edit_news_alert);
+            self.alert_row(told, [edit.clone(), toggle, edit, act(App::delete_news_alert)])
+        });
+        let none = own.alerts.is_empty() && own.lists.is_empty() && own.portfolio.is_none() && own.news.is_none();
         let quiet = |words: &'static str| row().pad_xy(12.0, 10.0).child(text(words).flows().size(12.0).color(p.muted));
         let list = column()
             .maybe(portfolio)
+            .maybe(news)
             .children(own.lists.iter().map(|a| self.list_alert_row(a)))
             .children(own.alerts.iter().map(|a| self.own_alert_row(a)))
             .maybe(none.then(|| quiet("No alerts. Right-click the chart or press Alt+A to add one.")));

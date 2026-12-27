@@ -381,12 +381,14 @@ const RECENT: Time = 100 * DAY;
 /// The SEC asks every client to name itself and say how to reach whoever runs it.
 pub struct Sec {
     agent: String,
+    has_contact: bool,
 }
 
 impl Sec {
     pub fn new(contact: Option<&str>) -> Sec {
         let contact = contact.map(|c| c.strip_prefix("mailto:").unwrap_or(c)).filter(|c| !c.is_empty());
-        Sec { agent: format!("tickr/1.0 (self-hosted charting app; {})", contact.unwrap_or("contact not set")) }
+        let agent = format!("tickr/1.0 (self-hosted charting app; {})", contact.unwrap_or("contact not set"));
+        Sec { agent, has_contact: contact.is_some() }
     }
 
     /// None for what it doesn't have.
@@ -395,6 +397,10 @@ impl Sec {
         match response.status {
             404 => Ok(None),
             _ if response.is_ok() => Ok(Some(response)),
+            403 if !self.has_contact => refuse(
+                502,
+                "The SEC asks for a contact address: set TICKR_SEC_CONTACT to your email and start tickr again.",
+            ),
             status => refuse(502, format!("SEC EDGAR answered {status}.")),
         }
     }
@@ -417,7 +423,17 @@ impl Companies {
         Arc::new(Companies { sec: Sec::new(contact), ids: Cache::new(1), all: Cache::new(MOST_KEPT) })
     }
 
-    fn id(&self, ticker: &str) -> Result<Option<i64>, HttpError> {
+    /// Every company's newest 8-K reports, newest first, as an Atom feed.
+    pub fn newest_reports(&self, start: usize) -> Result<String, HttpError> {
+        let url = format!(
+            "https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=8-K&owner=include&start={start}&count=100\
+             &output=atom"
+        );
+        let found = self.sec.get(&url)?.ok_or_else(|| HttpError::new(502, "SEC EDGAR has no list of new filings."))?;
+        Ok(found.text().to_string())
+    }
+
+    pub fn id(&self, ticker: &str) -> Result<Option<i64>, HttpError> {
         let ids = self.ids.get("", 2 * KEPT, || {
             let rows = self.sec.json("https://www.sec.gov/files/company_tickers.json")?;
             let rows = rows.ok_or_else(|| HttpError::new(502, "SEC EDGAR has no ticker list right now."))?;

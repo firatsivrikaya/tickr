@@ -71,6 +71,20 @@ pub fn pair_of(ticker: &str) -> &str {
 }
 
 /// The id with its exchange, which a crypto pair may leave out.
+/// What Alpaca's news knows it by: stocks by ticker, coins by their price in dollars (BTCUSDT is BTCUSD).
+pub fn news_ticker(id: &str) -> Option<String> {
+    let Symbol { market, ticker, .. } = Symbol::read(id);
+    match market {
+        Market::Us => Some(ticker.to_string()),
+        Market::Crypto => {
+            let pair = pair_of(&ticker);
+            let coin = ["USDT", "USDC", "FDUSD", "USD"].iter().find_map(|quote| pair.strip_suffix(quote));
+            coin.filter(|c| !c.is_empty()).map(|c| format!("{c}USD"))
+        }
+        _ => None,
+    }
+}
+
 pub fn qualify(id: &str) -> Cow<'_, str> {
     if id.contains(':') { id.into() } else { format!("{CRYPTO}:{id}").into() }
 }

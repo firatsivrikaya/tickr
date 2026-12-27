@@ -9,6 +9,7 @@ use tickr_base::zone::{Zone, format_time};
 use tickr_feed::time::now;
 use tickr_server::list_alerts::ListAlert;
 use tickr_shared::alerts::Alert;
+use tickr_shared::news_alert::NewsAlert;
 use tickr_shared::paper::Account;
 use tickr_shared::portfolio_alert::PortfolioAlert;
 use tickr_shared::trades::{Portfolio, Trade};
@@ -22,6 +23,7 @@ pub struct Backup {
     pub alerts: Option<Vec<Alert>>,
     pub lists: Option<Vec<ListAlert>>,
     pub portfolio: Option<Option<PortfolioAlert>>,
+    pub news: Option<Option<NewsAlert>>,
     pub paper: Option<Account>,
 }
 
@@ -46,6 +48,7 @@ impl Backup {
         }
         let entry = |(key, v): &(String, Json)| Some((key.clone(), v.text()?.to_string()));
         let portfolio = v.get("portfolioAlert");
+        let news = v.get("newsAlert");
         let paper = v.get("paper");
         Ok(Backup {
             created: v.get("created").number().unwrap_or(0.0),
@@ -57,6 +60,7 @@ impl Backup {
             } else {
                 PortfolioAlert::read(portfolio).map(Some)
             },
+            news: if news.is_null() { v.has("newsAlert").then_some(None) } else { NewsAlert::read(news).map(Some) },
             paper: matches!(paper, Json::Object(_)).then(|| Account::read(paper, now() as f64)).flatten(),
         })
     }
@@ -74,6 +78,9 @@ impl Backup {
         }
         if let Some(portfolio) = &self.portfolio {
             out.set("portfolioAlert", portfolio.as_ref().map_or(Json::Null, PortfolioAlert::json));
+        }
+        if let Some(news) = &self.news {
+            out.set("newsAlert", news.as_ref().map_or(Json::Null, NewsAlert::json));
         }
         if let Some(paper) = &self.paper {
             out.set("paper", paper.json());
@@ -100,6 +107,7 @@ impl App {
             alerts: own.is_connected.then(|| own.alerts.clone()),
             lists: own.is_connected.then(|| own.lists.clone()),
             portfolio: own.is_connected.then(|| own.portfolio.clone()),
+            news: own.is_connected.then(|| own.news.clone()),
             paper: self.books.paper.clone(),
         }
     }
@@ -161,6 +169,9 @@ impl App {
                 self.change_list_alerts(backup.lists.clone().unwrap_or_else(|| self.alerting.lists.clone()));
                 if let Some(portfolio) = &backup.portfolio {
                     self.set_portfolio_alert(portfolio.clone());
+                }
+                if let Some(news) = &backup.news {
+                    self.set_news_alert(news.clone());
                 }
             } else {
                 missed.push("alerts");

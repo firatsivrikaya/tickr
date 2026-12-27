@@ -9,7 +9,7 @@ use tickr_base::number::fixed;
 use tickr_base::session::{new_york_offset, new_york_time};
 use tickr_chart::chart::{CompanyEvent, EventKind};
 use tickr_feed::FeedError;
-use tickr_market::symbol::{Market, Symbol, market_of, ticker_of};
+use tickr_market::symbol::{Market, market_of, news_ticker, ticker_of};
 use tickr_study::def::Fundamentals;
 
 const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -132,18 +132,7 @@ impl Markets {
 
     /// The latest stories. Alpaca knows coins by their price in dollars.
     pub fn news(&self, symbol: &str) -> Result<Vec<Story>, FeedError> {
-        let Symbol { market, ticker, .. } = Symbol::read(symbol);
-        let name = match market {
-            Market::Us => ticker.to_string(),
-            Market::Crypto => {
-                let coin = ["USDT", "USDC", "FDUSD", "USD"].iter().find_map(|quote| ticker.strip_suffix(quote));
-                match coin.filter(|c| !c.is_empty()) {
-                    Some(coin) => format!("{coin}USD"),
-                    None => return Ok(Vec::new()),
-                }
-            }
-            _ => return Ok(Vec::new()),
-        };
+        let Some(name) = news_ticker(symbol) else { return Ok(Vec::new()) };
         let found = self.server.json(&format!("/api/us/news?{}", query(&[("symbol", &name)])))?;
         let story = |s: &Json| {
             let word = |key: &str| s.get(key).text().unwrap_or("").to_string();

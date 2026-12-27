@@ -3,6 +3,7 @@
 pub mod alerts;
 pub mod black_scholes;
 pub mod journal;
+pub mod news_alert;
 pub mod paper;
 pub mod portfolio;
 pub mod portfolio_alert;

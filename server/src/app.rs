@@ -11,6 +11,7 @@ use crate::list_alerts::ListAlerts;
 use crate::mcp::Mcp;
 use crate::mcp_tools::{INSTRUCTIONS, Sources, tools};
 use crate::moving::Moving;
+use crate::news_alert::{Desk, NewsAlerts, Story};
 use crate::notifiers::{Notifiers, To};
 use crate::paper::Paper;
 use crate::portfolio_alert::{LoadSplits, PortfolioAlerts};
@@ -28,16 +29,19 @@ use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tickr_base::date::{HOUR, Time};
+use tickr_base::interval::{Interval, Unit};
 use tickr_base::json::Json;
 use tickr_base::object;
+use tickr_base::zone::Zone;
 use tickr_feed::cache::Cache;
 use tickr_feed::failover;
 use tickr_feed::lock;
 use tickr_feed::time::now;
-use tickr_feed::{Feed, Following};
-use tickr_market::symbol::ticker_of;
+use tickr_feed::{Ask, Feed, Following};
+use tickr_market::symbol::{qualify, ticker_of};
 use tickr_net::server::{Answer, Asked, HttpError};
-use tickr_shared::portfolio::Split;
+use tickr_shared::alerts::AlertEvent;
+use tickr_shared::portfolio::{Ledger, Split, in_known_portfolios};
 
 pub struct App {
     data: PathBuf,
@@ -53,6 +57,7 @@ pub struct App {
     _quiet_ends: Mutex<Following>,
     list_alerts: Arc<ListAlerts>,
     portfolio: PortfolioAlerts,
+    news: NewsAlerts,
     companies: Arc<Companies>,
     funds: Funds,
     curves: Arc<Curves>,
@@ -65,6 +70,53 @@ pub struct App {
     stop: Mutex<Sender<()>>,
     started: Time,
     version: String,
+}
+
+/// What the alert on earnings and news looks through.
+struct NewsDesk {
+    settings: Arc<Settings>,
+    trades: Arc<Trades>,
+    companies: Arc<Companies>,
+    markets: Arc<Markets>,
+    alerts: Alerts,
+}
+
+impl Desk for NewsDesk {
+    fn lists(&self) -> Vec<(String, Vec<String>)> {
+        let saved = self.settings.entry("tickr:settings:v2").unwrap_or_default();
+        let list = |w: &Json| {
+            let symbols = w.get("symbols").list().iter().filter_map(|s| s.text().map(|s| qualify(s).into_owned()));
+            Some((w.get("id").text()?.to_string(), symbols.collect()))
+        };
+        saved.get("watchlists").list().iter().filter_map(list).collect()
+    }
+
+    fn holdings(&self) -> Vec<String> {
+        let copy = self.trades.current();
+        let trades = in_known_portfolios(&copy.trades, copy.portfolios.as_deref().unwrap_or_default());
+        Ledger::of(&trades, &Zone::local()).holdings.into_iter().map(|h| h.symbol).collect()
+    }
+
+    fn filings(&self, start: usize) -> Result<String, HttpError> {
+        self.companies.newest_reports(start)
+    }
+
+    fn company(&self, symbol: &str) -> Result<Option<i64>, HttpError> {
+        self.companies.id(&ticker_of(symbol))
+    }
+
+    fn news(&self, tickers: &[String], since: Time) -> Result<Vec<Story>, HttpError> {
+        self.markets.stocks().map_or(Ok(Vec::new()), |s| s.alpaca.news_since(tickers, since))
+    }
+
+    fn price(&self, symbol: &str) -> Option<f64> {
+        let day = Interval::new(1, Unit::Day);
+        self.markets.bars(symbol, day, &Ask::latest(2)).ok()?.last().map(|b| b.close)
+    }
+
+    fn tell(&self, event: AlertEvent) {
+        self.alerts.record(event);
+    }
 }
 
 /// Which coins are tokenized stocks, which only Binance's own product list says.
@@ -141,6 +193,15 @@ impl App {
         let valued = portfolio.clone();
         trades.listen(move |copy| valued.change_trades(copy));
 
+        let desk = NewsDesk {
+            settings: settings.clone(),
+            trades: trades.clone(),
+            companies: companies.clone(),
+            markets: markets.clone(),
+            alerts: alerts.clone(),
+        };
+        let news = NewsAlerts::start(&data, Box::new(desk));
+
         let sources = Sources {
             settings: settings.clone(),
             alerts: alerts.clone(),
@@ -171,6 +232,7 @@ impl App {
             _quiet_ends: Mutex::new(quiet_ends),
             list_alerts,
             portfolio,
+            news,
             companies,
         })
     }
@@ -196,7 +258,8 @@ impl App {
     }
 
     fn health(&self) -> Json {
-        let checks = [self.alerts.checks(), self.list_alerts.checks(), self.portfolio.checks()].concat();
+        let checks =
+            [self.alerts.checks(), self.list_alerts.checks(), self.portfolio.checks(), self.news.checks()].concat();
         let failures = file::failures();
         let last = failures.last.map(|(file, at, error)| {
             object! { "file" => file.display().to_string(), "at" => at, "error" => error }
@@ -291,6 +354,7 @@ impl App {
                 "funds" => self.funds.answer(asked),
                 "list-alerts" => self.list_alerts.answer(asked),
                 "portfolio-alert" => self.portfolio.answer(asked),
+                "news-alert" => self.news.answer(asked),
                 "settings" => self.settings.answer(asked),
                 "trades" => self.trades.answer(asked),
                 "yields" => self.curves.answer(asked),

@@ -18,6 +18,7 @@ use tickr_feed::{Feed, Following};
 use tickr_market::symbol::ticker_of;
 use tickr_server::list_alerts::ListAlert;
 use tickr_shared::alerts::{Alert, AlertEvent, AlertLine, Clock, LOG_LIMIT, Term, Watches};
+use tickr_shared::news_alert::NewsAlert;
 use tickr_shared::portfolio_alert::PortfolioAlert;
 
 const RETRY: Duration = Duration::from_secs(5);
@@ -30,6 +31,7 @@ pub struct Alerting {
     pub values: HashMap<String, f64>,
     pub lists: Vec<ListAlert>,
     pub portfolio: Option<PortfolioAlert>,
+    pub news: Option<NewsAlert>,
     /// Whether the server has them. Until then they are as they last were.
     pub is_connected: bool,
     /// Those changed or deleted while the server was away.
@@ -133,15 +135,17 @@ impl App {
             move || {
                 let all = server.json("/api/alerts").ok().filter(|v| matches!(v.get("alerts"), Json::List(_)))?;
                 let lists = server.json("/api/list-alerts").unwrap_or_default();
-                Some((all, lists, server.json("/api/portfolio-alert").unwrap_or_default()))
+                let news = server.json("/api/news-alert").unwrap_or_default();
+                Some((all, lists, server.json("/api/portfolio-alert").unwrap_or_default(), news))
             },
             |app, found| {
-                let Some((all, lists, portfolio)) = found else {
+                let Some((all, lists, portfolio, news)) = found else {
                     app.later(RETRY, App::connect_alerts);
                     return;
                 };
                 app.alerting.lists = lists.list().iter().filter_map(ListAlert::read).collect();
                 app.alerting.portfolio = PortfolioAlert::read(&portfolio);
+                app.alerting.news = NewsAlert::read(&news);
                 app.alerts_arrived(&all);
             },
         );
@@ -428,6 +432,31 @@ impl App {
                 }
             },
         );
+    }
+
+    pub fn set_news_alert(&mut self, next: Option<NewsAlert>) {
+        let body = next.as_ref().map(NewsAlert::json);
+        let before = std::mem::replace(&mut self.alerting.news, next);
+        let server = self.markets.server.clone();
+        self.mail.ask(
+            move || match body {
+                Some(body) => server.send("PUT", "/api/news-alert", &body),
+                None => server.send("DELETE", "/api/news-alert", &Json::Null),
+            },
+            |app, answer| match answer {
+                Ok(v) => app.alerting.news = NewsAlert::read(&v),
+                Err(e) => {
+                    app.alerting.news = before;
+                    app.toast("Couldn’t save the alert", &e.message);
+                }
+            },
+        );
+    }
+
+    pub fn delete_news_alert(&mut self) {
+        let Some(removed) = self.alerting.news.clone() else { return };
+        self.set_news_alert(None);
+        self.undo_toast("Deleted the earnings and news alert", move |app| app.set_news_alert(Some(removed.clone())));
     }
 
     pub fn delete_portfolio_alert(&mut self) {

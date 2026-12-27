@@ -307,7 +307,11 @@ pub fn health_sections(h: &Json) -> Vec<(String, Vec<Fact>)> {
         let is_symbol = matches!(kind, "price" | "indicator");
         let subject = word(a.get("subject"));
         let subject = if is_symbol { ticker_of(&subject).to_string() } else { subject };
-        let kind = if kind == "portfolio" { "value" } else { kind };
+        let kind = match kind {
+            "portfolio" => "value",
+            "news" => "earnings and news",
+            kind => kind,
+        };
         let checked = a.get("checked");
         let when = if checked.is_null() { "not checked yet".to_string() } else { format!("checked {}", ago(checked)) };
         (format!("{subject} · {kind}"), when, false)

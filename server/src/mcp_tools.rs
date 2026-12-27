@@ -234,7 +234,9 @@ impl Sources {
 
     fn alerts(&self) -> Json {
         let (alerts, log) = self.alerts.list();
-        let mut log: Vec<AlertEvent> = log.into_iter().filter(|e| e.alert != "portfolio").collect();
+        // What the others say gives away what the user holds.
+        let mut log: Vec<AlertEvent> =
+            log.into_iter().filter(|e| !matches!(e.alert.as_str(), "portfolio" | "news")).collect();
         log.sort_by_key(|e| std::cmp::Reverse(e.time));
         log.truncate(MOST_FIRINGS);
         object! {

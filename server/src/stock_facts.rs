@@ -3,11 +3,12 @@
 use crate::alpaca::{Alpaca, query};
 use crate::config::DATA_URL;
 use crate::line::For;
+use crate::news_alert::Story;
 use crate::stock_time::{DayBar, Snapshot, previous_close};
 use crate::wire::{day_text, read_time};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
-use tickr_base::date::{DAY, HOUR, MINUTE, SECOND, Time};
+use tickr_base::date::{DAY, HOUR, MINUTE, SECOND, Time, iso_text};
 use tickr_base::json::Json;
 use tickr_base::object;
 use tickr_feed::cache::Cache;
@@ -177,6 +178,19 @@ fn story(v: &Json) -> Option<Json> {
     })
 }
 
+fn told_story(v: &Json) -> Option<Story> {
+    let word = |key: &str| v.get(key).text().unwrap_or("").to_string();
+    Some(Story {
+        id: v.get("id").number()? as i64,
+        time: v.get("t").number()? as Time,
+        symbols: v.get("symbols").list().iter().filter_map(|s| s.text().map(str::to_string)).collect(),
+        headline: word("headline"),
+        summary: word("summary"),
+        source: word("source"),
+        url: word("url"),
+    })
+}
+
 const LISTS: [&str; 3] = ["active", "gainers", "losers"];
 
 /// The rows of the screener and the time of the newest trade in them.
@@ -261,6 +275,28 @@ impl Alpaca {
             let body = self.line.get(&format!("{DATA_URL}/v1beta1/news?{}", query(&pairs)), &For::SOMEONE)?;
             Ok(Json::List(body.get("news").list().iter().filter_map(story).collect()))
         })
+    }
+
+    /// Everything written about any of them since a moment.
+    pub fn news_since(&self, tickers: &[String], since: Time) -> Result<Vec<Story>, HttpError> {
+        let mut out: Vec<Story> = Vec::new();
+        for some in tickers.chunks(100) {
+            let (names, start) = (some.join(","), iso_text(since));
+            let pairs = [("symbols", names.as_str()), ("start", &start), ("limit", "50"), ("sort", "asc")];
+            let base = format!("{DATA_URL}/v1beta1/news?{}", query(&pairs));
+            let mut url = base.clone();
+            for _ in 0..6 {
+                let body = self.line.get(&url, &For::LATER)?;
+                for s in body.get("news").list().iter().filter_map(story).filter_map(|s| told_story(&s)) {
+                    if !out.iter().any(|known| known.id == s.id) {
+                        out.push(s);
+                    }
+                }
+                let Some(token) = body.get("next_page_token").text() else { break };
+                url = format!("{base}&{}", query(&[("page_token", token)]));
+            }
+        }
+        Ok(out)
     }
 
     /// Goes through the pages of corporate actions.

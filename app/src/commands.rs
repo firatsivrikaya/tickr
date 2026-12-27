@@ -346,6 +346,8 @@ impl App {
         let words = ["", "calendar ex-dividend reports", ""];
         does("Show", "Earnings and dividends", App::open_stock_calendar, words);
         does("Alerts", "New alert", |app| app.new_price_alert(None), ["Alt+A", "", ""]);
+        let words = ["", "report results filing story headline", ""];
+        does("Alerts", "Earnings and news alert…", App::edit_news_alert, words);
         let words = ["", "portfolio day loss holding move", ""];
         does("Alerts", "Portfolio alert…", App::edit_portfolio_alert, words);
         does("Alerts", "Send alerts to Telegram, Discord, ntfy…", App::open_notifiers, none);

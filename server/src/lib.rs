@@ -23,6 +23,7 @@ pub mod list_alerts;
 pub mod mcp;
 pub mod mcp_tools;
 pub mod moving;
+pub mod news_alert;
 pub mod notifiers;
 pub mod options;
 pub mod paper;

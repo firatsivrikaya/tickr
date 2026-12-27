@@ -26,6 +26,7 @@ pub mod menu;
 pub mod merge;
 pub mod money;
 pub mod moving;
+pub mod news_form;
 pub mod objects;
 pub mod options;
 pub mod pane;
