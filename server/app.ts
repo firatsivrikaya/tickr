@@ -15,6 +15,7 @@ import { createNotifiersApi, Notifiers } from './notifiers.ts';
 import { QuietGate } from './quietHours.ts';
 import { createPaperApi, PaperService } from './paper.ts';
 import { alpacaSplits, createPortfolioAlertApi, PortfolioAlertService } from './portfolioAlert.ts';
+import { createInsidersApi, InsiderService } from './insiders.ts';
 import { createFundamentalsApi, FundamentalsService } from './fundamentals.ts';
 import { createFundsApi, FundService } from './funds.ts';
 import { filingPoints } from '../src/data/filings.ts';
@@ -96,8 +97,10 @@ export function createApp(options: AppOptions) {
   const notifiers = new Notifiers(options.dataDir, options.publicUrl);
   const quiet = new QuietGate(options.dataDir, (event) => Promise.all([push.notify(), notifiers.notify(event, 'people')]));
   const initialUs = usPrices(stocks.hub);
-  const fundamentals = new FundamentalsService(options.secContact, undefined, async (symbol) =>
-    ((await stocks.client?.actions(tickerOf(symbol)))?.splits ?? []).map((s) => ({ date: s.d, ratio: s.to / s.from })),
+  const splits = async (symbol: string) => ((await stocks.client?.actions(tickerOf(symbol)))?.splits ?? []).map((s) => ({ date: s.d, ratio: s.to / s.from }));
+  const fundamentals = new FundamentalsService(options.secContact, undefined, splits);
+  const insidersApi = createInsidersApi(
+    new InsiderService(options.dataDir, options.secContact, { company: (symbol) => fundamentals.company(symbol), splits }),
   );
   const filings = async (symbol: string) =>
     parseSymbol(symbol).market === 'us' ? filingPoints((await fundamentals.get(symbol))?.known ?? []) : [];
@@ -254,6 +257,7 @@ export function createApp(options: AppOptions) {
     (await paperApi(req, res)) ||
     (await fundamentalsApi(req, res)) ||
     (await fundsApi(req, res)) ||
+    (await insidersApi(req, res)) ||
     (await sp500Api(req, res)) ||
     (await listAlertsApi(req, res)) ||
     (await portfolioAlertApi(req, res)) ||

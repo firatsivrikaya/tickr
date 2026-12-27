@@ -1,0 +1,42 @@
+.in-sums {
+  width: 100%;
+  border-spacing: 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.in-sums :is(th, td) {
+  padding: 4px 0;
+  font-weight: 400;
+  text-align: right;
+  vertical-align: top;
+}
+
+.in-sums :is(th:first-child, thead th) {
+  color: var(--muted);
+}
+
+.in-sums th:first-child {
+  text-align: left;
+}
+
+.in-sums small {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.in-list li > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+}
+
+.in-list .nw-meta {
+  font-size: 11px;
+}
+
+.in-list .num {
+  flex-shrink: 0;
+}

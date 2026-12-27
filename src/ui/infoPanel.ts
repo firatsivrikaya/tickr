@@ -3,7 +3,9 @@ import { formatPrice, pricePrecision } from '../chart/format';
 import { parseSymbol } from '../data/symbols';
 import type { Candle, NewsStory, Ticker } from '../data/types';
 import { beta } from '../indicators/math';
+import type { Insiders } from '../../shared/insiders';
 import { escapeHtml } from './html';
+import { insidersHtml } from './insiders';
 import { formatUsd } from './screenerQuery';
 import { closeOn, performanceOf } from '../performance';
 import { KEYS } from '../keys';
@@ -28,11 +30,15 @@ type State =
   | { status: 'fund'; data: Fund };
 type Market = { beta: number | null; daily: Candle[] };
 type NewsState = { at: number; status: 'loading' } | { at: number; status: 'error'; message: string } | { at: number; status: 'ok'; stories: NewsStory[] };
-type View = 'overview' | 'news';
+type InsiderState = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ok'; at: number; data: Insiders };
+const VIEWS = ['overview', 'news', 'insiders'] as const;
+type View = (typeof VIEWS)[number];
 
 const BENCHMARK = 'ARCA:SPY';
 const YEAR_OF_DAYS = 252;
 const NEWS_FRESH_MS = 120_000;
+const INSIDERS_FRESH_MS = 30 * 60_000;
+const INSIDERS_AGAIN_MS = 300;
 const NOTE_SAVE_MS = 400;
 
 export function betaOf(stock: readonly Candle[], index: readonly Candle[]): number | null {
@@ -110,8 +116,10 @@ export class InfoPanel {
   private readonly cache = new Map<string, State>();
   private readonly news = new Map<string, NewsState>();
   private readonly markets = new Map<string, Market | 'loading'>();
-  private view: View = read(KEYS.infoView) === 'news' ? 'news' : 'overview';
-  private shownNews: NewsState | null = null;
+  private readonly insiders = new Map<string, InsiderState>();
+  private view: View = VIEWS.find((v) => v === read(KEYS.infoView)) ?? 'overview';
+  // What the news and insiders views show, which prices don't change.
+  private shown: NewsState | InsiderState | null = null;
   private symbol = '';
   private price: number | undefined;
   private unwatch = () => {};
@@ -122,7 +130,7 @@ export class InfoPanel {
     this.opts = opts;
     root.innerHTML =
       '<div class="if-top"></div><textarea class="if-own" rows="1" maxlength="5000" placeholder="Add a note…"></textarea><div class="if-views" role="tablist">' +
-      '<button role="tab" data-view="overview">Overview</button><button role="tab" data-view="news">News</button></div>' +
+      '<button role="tab" data-view="overview">Overview</button><button role="tab" data-view="news">News</button><button role="tab" data-view="insiders">Insiders</button></div>' +
       '<div class="if-body"></div>';
     this.top = root.querySelector('.if-top')!;
     this.body = root.querySelector('.if-body')!;
@@ -149,7 +157,7 @@ export class InfoPanel {
       }
       this.view = view;
       write(KEYS.infoView, view);
-      this.shownNews = null;
+      this.shown = null;
       this.update();
     });
   }
@@ -174,12 +182,18 @@ export class InfoPanel {
       if (!this.markets.has(symbol)) {
         void this.loadMarket(symbol);
       }
-      this.shownNews = null;
+      this.shown = null;
     }
     if (this.view === 'news') {
       const news = this.news.get(symbol);
       if (!news || (news.status !== 'loading' && Date.now() - news.at > NEWS_FRESH_MS)) {
         void this.loadNews(symbol);
+      }
+    }
+    if (this.view === 'insiders' && parseSymbol(symbol).market === 'us') {
+      const known = this.insiders.get(symbol);
+      if (!known || known.status === 'error' || (known.status === 'ok' && Date.now() - known.at > INSIDERS_FRESH_MS)) {
+        void this.loadInsiders(symbol);
       }
     }
     this.schedule();
@@ -266,6 +280,52 @@ export class InfoPanel {
     }
   }
 
+  // The server tells what it has read so far, so this asks again until that is all.
+  private async loadInsiders(symbol: string) {
+    if (this.insiders.get(symbol)?.status !== 'ok') {
+      this.insiders.set(symbol, { status: 'loading' });
+    }
+    for (let isDone = false; !isDone; ) {
+      let next: InsiderState;
+      try {
+        const res = await fetch(`/api/insiders?symbol=${encodeURIComponent(symbol)}`);
+        const body = res.status === 204 ? null : ((await res.json().catch(() => ({}))) as Insiders & { error?: string });
+        next = !body
+          ? { status: 'error', message: 'SEC EDGAR has no company under this symbol.' }
+          : res.ok
+            ? { status: 'ok', at: Date.now(), data: body }
+            : { status: 'error', message: body.error ?? `The server answered ${res.status}.` };
+      } catch {
+        next = { status: 'error', message: 'Insider trades need the tickr server, which isn’t reachable.' };
+      }
+      this.insiders.set(symbol, next);
+      if (symbol === this.symbol) {
+        this.schedule();
+      }
+      isDone = next.status !== 'ok' || !next.data.left || next.data.failed || symbol !== this.symbol || this.view !== 'insiders';
+      if (!isDone) {
+        await new Promise((resolve) => setTimeout(resolve, INSIDERS_AGAIN_MS));
+      }
+    }
+  }
+
+  private renderInsiders(market: string) {
+    const state = this.insiders.get(this.symbol) ?? null;
+    if (state && state === this.shown) {
+      return;
+    }
+    this.shown = state;
+    const note =
+      market !== 'us'
+        ? 'Insider trades come from SEC filings, so they are shown for US stocks.'
+        : !state || state.status === 'loading'
+          ? 'Loading insider trades from SEC EDGAR…'
+          : state.status === 'error'
+            ? state.message
+            : '';
+    this.body.innerHTML = state?.status === 'ok' && !note ? insidersHtml(state.data) : `<p class="if-note">${escapeHtml(note)}</p>`;
+  }
+
   private render() {
     const { ticker, exchange, market } = parseSymbol(this.symbol);
     const price = this.price ?? this.opts.chartPrice();
@@ -281,6 +341,9 @@ export class InfoPanel {
     }
     if (this.view === 'news') {
       return this.renderNews(ticker);
+    }
+    if (this.view === 'insiders') {
+      return this.renderInsiders(market);
     }
     this.body.innerHTML = this.performance() + this.overview(market);
   }
@@ -309,10 +372,10 @@ export class InfoPanel {
 
   private renderNews(ticker: string) {
     const news = this.news.get(this.symbol) ?? null;
-    if (news === this.shownNews) {
+    if (news === this.shown) {
       return;
     }
-    this.shownNews = news;
+    this.shown = news;
     if (!news || news.status === 'loading') {
       this.body.innerHTML = '<p class="if-note">Loading news…</p>';
       return;

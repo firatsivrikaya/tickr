@@ -34,7 +34,7 @@ const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"'
 const decode = (s: string) =>
   s.replace(/&(#\d+|[a-z]+);/g, (m, e: string) => (e.startsWith('#') ? String.fromCharCode(Number(e.slice(1))) : Object.hasOwn(ENTITIES, e) ? ENTITIES[e] : m));
 
-const tag = (xml: string, name: string) => {
+export const tag = (xml: string, name: string) => {
   const m = new RegExp(`<${name}>([^<]*)</${name}>`).exec(xml);
   return m ? decode(m[1].trim()) : '';
 };
