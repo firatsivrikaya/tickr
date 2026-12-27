@@ -31,6 +31,7 @@ pub mod options;
 pub mod pane;
 pub mod panels;
 pub mod paper_form;
+pub mod performance;
 pub mod pictures;
 pub mod portfolio;
 pub mod portfolio_chart;

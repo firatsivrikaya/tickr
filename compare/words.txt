@@ -37,6 +37,10 @@ do Earnings and dividends
 wait 1200
 words calendar
 key Escape
+do Watchlist performance
+wait 1500
+words performance
+key Escape
 do Market heatmap
 wait 800
 words heatmap

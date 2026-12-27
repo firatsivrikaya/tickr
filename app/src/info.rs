@@ -77,22 +77,30 @@ pub fn months_before(day: Date, months: i64) -> Date {
     Date { day: day.day.min(last.day), ..last }
 }
 
-/// How far the price moved over the usual spans, as a part of one.
-fn spans_of(bars: &[Bar], price: f64, now: Time) -> [(&'static str, Option<f64>); 6] {
+pub const SPANS: [&str; 6] = ["1W", "1M", "3M", "6M", "YTD", "1Y"];
+
+/// What the usual spans are measured from: the close each began at.
+pub fn bases_of(bars: &[Bar], now: Time) -> [Option<f64>; 6] {
     let day = Date::of(now);
     let since = [
-        ("1W", Date::from_days(day.days() - 7)),
-        ("1M", months_before(day, 1)),
-        ("3M", months_before(day, 3)),
-        ("6M", months_before(day, 6)),
-        ("YTD", Date { year: day.year - 1, month: 12, day: 31 }),
-        ("1Y", months_before(day, 12)),
+        Date::from_days(day.days() - 7),
+        months_before(day, 1),
+        months_before(day, 3),
+        months_before(day, 6),
+        Date { year: day.year - 1, month: 12, day: 31 },
+        months_before(day, 12),
     ];
-    since.map(|(name, from)| (name, close_on(bars, from).filter(|base| *base != 0.0).map(|base| price / base - 1.0)))
+    since.map(|from| close_on(bars, from).filter(|base| *base != 0.0))
+}
+
+/// How far the price moved over the usual spans, as a part of one.
+fn spans_of(bars: &[Bar], price: f64, now: Time) -> [(&'static str, Option<f64>); 6] {
+    let bases = bases_of(bars, now);
+    std::array::from_fn(|k| (SPANS[k], bases[k].map(|base| price / base - 1.0)))
 }
 
 /// The lowest and highest price of the last year.
-fn year_range(bars: &[Bar], price: f64, now: Time) -> (f64, f64) {
+pub fn year_range(bars: &[Bar], price: f64, now: Time) -> (f64, f64) {
     let own = bars.iter().filter(|b| b.time >= now - 365 * DAY);
     own.fold((price, price), |(low, high), b| (low.min(b.low), high.max(b.high)))
 }

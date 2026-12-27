@@ -106,7 +106,7 @@ const FLAG_NAMES: [(&str, u32); 7] = [
     ("Blue", 0x2f80ed),
     ("Purple", 0xa26bf2),
 ];
-const FLAGGED: &str = "flagged";
+pub const FLAGGED: &str = "flagged";
 const FLAG: &str = r#"<path d="M4 14V2.5M4 3h7.5l-1.8 3 1.8 3H4" />"#;
 const FULL_FLAG: &str = r#"<path d="M4 3h7.5l-1.8 3 1.8 3H4z" class="fill" /><path d="M4 14V2.5" />"#;
 const ROW: f64 = 32.0;
@@ -300,7 +300,7 @@ impl App {
         self.settings.watchlists.iter().find(|l| l.id == id).map_or("Flagged".to_string(), |l| l.name.clone())
     }
 
-    fn list_symbols(&self, id: &str) -> Vec<String> {
+    pub fn list_symbols(&self, id: &str) -> Vec<String> {
         if id == FLAGGED {
             let mut all: Vec<(&String, usize)> = self.watch.flags.iter().map(|(s, k)| (s, *k)).collect();
             all.sort_by_key(|(_, k)| *k);
@@ -662,6 +662,7 @@ impl App {
         vec![
             columns,
             sorts,
+            item("Performance…", App::open_performance).into(),
             item("Earnings and dividends…", App::open_stock_calendar).into(),
             Item::Line,
             item("Import from a text file…", App::import_lists).into(),
@@ -683,7 +684,12 @@ impl App {
             let add = |app: &mut App| {
                 app.pick_symbol("", |app, s| app.set_flag(s, Some(app.watch.last_flag)));
             };
-            return vec![item("Flag a symbol…", add).into(), item("Remove all flags", clear).danger().into()];
+            let table = item("Performance…", |app: &mut App| app.open_performance_of(FLAGGED));
+            return vec![
+                table.into(),
+                item("Flag a symbol…", add).into(),
+                item("Remove all flags", clear).danger().into(),
+            ];
         }
         let all = &self.settings.watchlists;
         let Some(at) = all.iter().position(|l| l.id == id) else { return Vec::new() };
@@ -695,6 +701,7 @@ impl App {
         };
         vec![
             item("Add symbol…", of(App::add_to_list)).into(),
+            item("Performance…", of(App::open_performance_of)).usable(has_any).into(),
             item("Alert on this list…", of(|app, id| app.edit_list_alert(id, None))).usable(has_any).into(),
             item("Export as a text file", of(|app, id| app.export_lists(Some(id)))).usable(has_any).into(),
             item(
