@@ -10,7 +10,8 @@ import { followDrawings } from './drawingAlerts';
 import type { IndicatorAlert } from './indicators/registry';
 import { ListAlerts } from './listAlerts';
 import type { ListAlert } from '../shared/listAlerts';
-import { PortfolioAlertClient } from './portfolioAlert';
+import { ServerRule } from './serverRule';
+import type { NewsAlert } from '../shared/newsAlert';
 import type { PortfolioAlert } from '../shared/portfolioAlert';
 import type { WatchlistData } from './store';
 import { $ } from './ui/dom';
@@ -32,10 +33,12 @@ const unexpired = (a: Alert) => (expired(a, Date.now()) ? undefined : a.expires)
 export class AlertCenter {
   private readonly sync: AlertSync;
   private readonly lists: ListAlerts;
-  private readonly portfolio: PortfolioAlertClient;
+  private readonly portfolio: ServerRule<PortfolioAlert>;
+  private readonly news: ServerRule<NewsAlert>;
   private readonly options: AlertCenterOptions;
   private readonly dialog;
   private readonly portfolioDialog;
+  private readonly newsDialog;
   private readonly notifiers;
   private readonly ruleEditor;
   private readonly panel;
@@ -54,7 +57,8 @@ export class AlertCenter {
       scriptSource: options.scriptSource,
     });
     this.lists = new ListAlerts(() => this.render());
-    this.portfolio = new PortfolioAlertClient(() => this.render());
+    this.portfolio = new ServerRule('/api/portfolio-alert', () => this.render());
+    this.news = new ServerRule('/api/news-alert', () => this.render());
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
         this.startServerRules();
@@ -73,6 +77,7 @@ export class AlertCenter {
       async () => new (await import('./ui/portfolioAlertDialog')).PortfolioAlertDialog($<HTMLDialogElement>('#portfolio-alert-dialog')),
       loadFailed,
     );
+    this.newsDialog = lazy(async () => new (await import('./ui/newsAlertDialog')).NewsAlertDialog(), loadFailed);
     this.notifiers = lazy(
       async () => new (await import('./ui/notifiersDialog')).NotifiersDialog($<HTMLDialogElement>('#notifiers')),
       loadFailed,
@@ -111,6 +116,14 @@ export class AlertCenter {
             }
           },
           onPortfolioEdit: () => void this.editPortfolioAlert(),
+          onNewsToggle: () => {
+            const { rule } = this.news;
+            if (rule) {
+              void this.setNews({ ...rule, active: !rule.active });
+            }
+          },
+          onNewsEdit: () => void this.editNewsAlert(),
+          onNewsDelete: () => this.removeNews(),
           onPortfolioDelete: () => {
             const removed = this.portfolio.rule;
             if (!removed) {
@@ -134,7 +147,7 @@ export class AlertCenter {
   }
 
   get dialogOpen() {
-    return !!(this.dialog.current?.isOpen || this.portfolioDialog.current?.isOpen);
+    return !!(this.dialog.current?.isOpen || this.portfolioDialog.current?.isOpen || this.newsDialog.current?.isOpen);
   }
 
   get serverAlerts() {
@@ -169,7 +182,20 @@ export class AlertCenter {
     await this.portfolio.set(next);
   }
 
+  get newsAlert() {
+    return this.news.available ? this.news.rule : undefined;
+  }
+
+  async restoreNewsAlert(next: NewsAlert | null) {
+    await this.news.start();
+    if (!this.news.available) {
+      throw new Error('tickr’s server couldn’t be reached.');
+    }
+    await this.news.set(next);
+  }
+
   private startServerRules() {
+    void this.news.start();
     void this.lists.start();
     void this.portfolio.start();
   }
@@ -321,6 +347,32 @@ export class AlertCenter {
     }
   }
 
+  async editNewsAlert(list?: string) {
+    if (!this.news.available) {
+      toast('Earnings and news alerts need the tickr server', 'It watches for them, so they fire with the browser closed.');
+      return;
+    }
+    const result = await this.newsDialog.use((d) => d.open(this.news.rule, this.options.watchlists(), list));
+    if (result === 'delete') {
+      this.removeNews();
+    } else if (result) {
+      await this.setNews(result);
+      this.wantPush();
+    }
+  }
+
+  private removeNews() {
+    const removed = this.news.rule;
+    if (removed) {
+      void this.setNews(null);
+      undoToast('Deleted the earnings and news alert', () => void this.setNews(removed));
+    }
+  }
+
+  private async setNews(next: NewsAlert | null) {
+    await this.news.set(next).catch((e: unknown) => toast('Couldn’t save the alert', e instanceof Error ? e.message : String(e)));
+  }
+
   private add(alert: AlertResult | undefined) {
     if (!alert || alert === 'delete') {
       return;
@@ -346,9 +398,9 @@ export class AlertCenter {
   }
 
   private render() {
-    this.panel.current?.render(this.alerts, this.sync.log, this.lists.list, this.portfolio.rule);
+    this.panel.current?.render(this.alerts, this.sync.log, this.lists.list, this.portfolio.rule, this.news.rule);
     const count =
-      this.alerts.filter((a) => a.active).length + this.lists.list.filter((a) => a.active).length + Number(!!this.portfolio.rule?.active);
+      this.alerts.filter((a) => a.active).length + this.lists.list.filter((a) => a.active).length + Number(!!this.portfolio.rule?.active) + Number(!!this.news.rule?.active);
     $('.al-count').textContent = count ? String(count) : '';
   }
 

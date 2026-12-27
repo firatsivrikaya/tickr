@@ -59,6 +59,10 @@ describe('backups', () => {
     expect(none.portfolioAlert).toBeNull();
     expect(parseBackup(JSON.stringify(none)).portfolioAlert).toBeNull();
     expect('portfolioAlert' in createBackup(storage, undefined, 1)).toBe(false);
+    const news = { list: '', name: 'All', earnings: true, news: false, active: true, created: 1 };
+    const withNews = createBackup(storage, undefined, 1, null, undefined, undefined, news);
+    expect(parseBackup(JSON.stringify(withNews)).newsAlert).toEqual(news);
+    expect('newsAlert' in parseBackup(JSON.stringify({ ...withNews, newsAlert: { list: 1 } }))).toBe(false);
     expect('portfolioAlert' in parseBackup(JSON.stringify({ ...withRule, portfolioAlert: { lossOver: -1 } }))).toBe(false);
     applyBackup(storage, none, null);
     expect(takePendingRestore(storage)).toEqual({ created: 1, portfolioAlert: null, portfolios: [], undoable: false });

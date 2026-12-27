@@ -43,6 +43,8 @@ const SEARCHABLE_EXCHANGES = new Set(['NASDAQ', 'NYSE', 'ARCA', 'AMEX', 'BATS'])
 const SCREENER_TTL = 30_000;
 const ACTIONS_TTL = 24 * 60 * MINUTE;
 const NEWS_TTL = 2 * MINUTE;
+const NEWS_BATCH = 100;
+const MAX_NEWS_PAGES = 6;
 const DIVIDENDS_TTL = 6 * 60 * MINUTE;
 const DELAYED_TTL = 10_000;
 const WHOLE_MARKET_TTL = MINUTE;
@@ -789,27 +791,46 @@ export class AlpacaClient {
   }
 
   news(symbol: string): Promise<WireNews[]> {
-    type Raw = { id: number; created_at: string; headline?: string; summary?: string; source?: string; url?: string; symbols?: string[] };
     const query = new URLSearchParams({ symbols: symbol, limit: '40', sort: 'desc' });
-    const load = async () => {
-      const body = await this.get<{ news?: Raw[] }>(`${this.config.dataUrl}/v1beta1/news?${query}`);
-      return (body.news ?? []).flatMap((n): WireNews[] =>
-        n.headline && /^https?:\/\//.test(n.url ?? '')
-          ? [
-              {
-                id: n.id,
-                t: Date.parse(n.created_at),
-                headline: plainText(n.headline),
-                summary: plainText(n.summary ?? ''),
-                source: (n.source ?? '').replace(/^\w/, (c) => c.toUpperCase()),
-                url: n.url!,
-                symbols: n.symbols ?? [],
-              },
-            ]
-          : [],
-      );
-    };
-    return this.newsCache.get(symbol, NEWS_TTL, load);
+    return this.newsCache.get(symbol, NEWS_TTL, async () => (await this.newsPage(query)).stories);
+  }
+
+  // Everything written about any of them since a moment.
+  async newsSince(tickers: string[], since: number): Promise<WireNews[]> {
+    const out = new Map<number, WireNews>();
+    for (let i = 0; i < tickers.length; i += NEWS_BATCH) {
+      const query = new URLSearchParams({ symbols: tickers.slice(i, i + NEWS_BATCH).join(','), start: iso(since), limit: '50', sort: 'asc' });
+      for (let page = 0; page < MAX_NEWS_PAGES; page++) {
+        const { stories, next } = await this.newsPage(query, true);
+        stories.forEach((s) => out.set(s.id, s));
+        if (!next) {
+          break;
+        }
+        query.set('page_token', next);
+      }
+    }
+    return [...out.values()];
+  }
+
+  private async newsPage(query: URLSearchParams, background = false) {
+    type Raw = { id: number; created_at: string; headline?: string; summary?: string; source?: string; url?: string; symbols?: string[] };
+    const body = await this.get<{ news?: Raw[]; next_page_token?: string | null }>(`${this.config.dataUrl}/v1beta1/news?${query}`, background);
+    const stories = (body.news ?? []).flatMap((n): WireNews[] =>
+      n.headline && /^https?:\/\//.test(n.url ?? '')
+        ? [
+            {
+              id: n.id,
+              t: Date.parse(n.created_at),
+              headline: plainText(n.headline),
+              summary: plainText(n.summary ?? ''),
+              source: (n.source ?? '').replace(/^\w/, (c) => c.toUpperCase()),
+              url: n.url!,
+              symbols: n.symbols ?? [],
+            },
+          ]
+        : [],
+    );
+    return { stories, next: body.next_page_token ?? null };
   }
 
   actions(ticker: string): Promise<WireActions> {

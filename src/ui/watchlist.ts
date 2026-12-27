@@ -49,6 +49,7 @@ export interface WatchlistOptions {
   prompt(title: string, initial?: string, action?: string): Promise<string | null>;
   undo(title: string, restore: () => void): void;
   alertOnList(list: WatchlistData): void;
+  alertOnNews(list: WatchlistData): void;
   columns: string[];
   onColumns(columns: string[]): void;
   openCalendar(): void;

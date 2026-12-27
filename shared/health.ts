@@ -1,6 +1,6 @@
 export interface AlertCheck {
   id: string;
-  kind: 'price' | 'indicator' | 'watchlist' | 'portfolio';
+  kind: 'price' | 'indicator' | 'watchlist' | 'portfolio' | 'news';
   subject: string;
   checked: number | null;
 }

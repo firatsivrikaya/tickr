@@ -70,10 +70,10 @@ function stored(settings: SettingsCopy, key: string): unknown {
 
 const list = <T>(value: unknown, valid: (v: T) => boolean) => (Array.isArray(value) ? (value as T[]).filter((v) => !!v && valid(v)) : []);
 
-function watchlists(settings: SettingsCopy) {
+export function watchlists(settings: SettingsCopy) {
   const saved = stored(settings, KEYS.settings) as { watchlists?: unknown } | null;
-  return list<{ name: string; symbols: string[] }>(saved?.watchlists, (w) => typeof w.name === 'string' && Array.isArray(w.symbols)).map(
-    ({ name, symbols }) => ({ name, symbols }),
+  return list<{ id: string; name: string; symbols: string[] }>(saved?.watchlists, (w) => typeof w.name === 'string' && Array.isArray(w.symbols)).map(
+    ({ id, name, symbols }) => ({ id, name, symbols }),
   );
 }
 
@@ -314,7 +314,7 @@ export function mcpTools(sources: McpSources): McpTool[] {
       title: 'Watchlists',
       description: 'The user’s watchlists, each with its symbols in order.',
       inputSchema: none,
-      run: () => ({ watchlists: watchlists(sources.settings()) }),
+      run: () => ({ watchlists: watchlists(sources.settings()).map(({ name, symbols }) => ({ name, symbols })) }),
     },
     {
       name: 'list_charts',

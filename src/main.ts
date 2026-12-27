@@ -817,7 +817,7 @@ async function backUp() {
   }
   const { backupFileName, createBackup } = loaded;
   try {
-    const backup = createBackup(localStorage, alerts.serverAlerts, Date.now(), paperClient.account, alerts.watchlistAlerts, alerts.portfolioAlert);
+    const backup = createBackup(localStorage, alerts.serverAlerts, Date.now(), paperClient.account, alerts.watchlistAlerts, alerts.portfolioAlert, alerts.newsAlert);
     download(backupFileName(), new Blob([JSON.stringify(backup)], { type: 'application/json' }));
   } catch {
     toast('Couldn’t back up', 'The browser’s storage isn’t available.');
@@ -842,7 +842,7 @@ function pickBackup() {
 async function restore(backup: Backup, undoable: boolean) {
   const { applyBackup, createBackup } = await backups();
   try {
-    applyBackup(localStorage, backup, undoable ? createBackup(localStorage, alerts.serverAlerts, Date.now(), paperClient.account, alerts.watchlistAlerts, alerts.portfolioAlert) : null);
+    applyBackup(localStorage, backup, undoable ? createBackup(localStorage, alerts.serverAlerts, Date.now(), paperClient.account, alerts.watchlistAlerts, alerts.portfolioAlert, alerts.newsAlert) : null);
   } catch {
     toast('Couldn’t restore', 'The browser’s storage isn’t available or is full.');
     return;
@@ -869,6 +869,9 @@ function finishRestore() {
   }
   if (pending.portfolioAlert !== undefined) {
     alerts.restorePortfolioAlert(pending.portfolioAlert).catch((e: unknown) => toast('Couldn’t restore the portfolio alert', e instanceof Error ? e.message : ''));
+  }
+  if (pending.newsAlert !== undefined) {
+    alerts.restoreNewsAlert(pending.newsAlert).catch((e: unknown) => toast('Couldn’t restore the earnings and news alert', e instanceof Error ? e.message : ''));
   }
   const paperMissed = pending.paper !== undefined && !paperClient.available;
   if (alertsMissed || paperMissed) {
@@ -1803,6 +1806,7 @@ const watchlist = new Watchlist($('#watchlist'), feed, {
     alerts.followLists(lists);
   },
   alertOnList: (list) => void alerts.editList(list.id),
+  alertOnNews: (list) => void alerts.editNewsAlert(list.id),
   prefetch: (symbol) => active().prefetch(symbol),
   loadFailed,
   columns: settings.watchlistColumns,
@@ -2449,6 +2453,7 @@ function paletteCommands(query: string): Command[] {
   add('Show', 'Watchlist performance', () => openPerformance(), undefined, 'table compare returns volatility rating week month year');
   add('Show', 'Earnings and dividends', openCalendar, undefined, 'calendar ex-dividend reports');
   add('Alerts', 'New alert', () => void createAlert(), 'Alt+A');
+  add('Alerts', 'Earnings and news alert…', () => void alerts.editNewsAlert(), undefined, 'report results filing story headline');
   add('Alerts', 'Portfolio alert…', () => void alerts.editPortfolioAlert(), undefined, 'portfolio day loss holding move');
   add('Alerts', 'Send alerts to Telegram, Discord, ntfy…', () => alerts.openNotifiers());
   add('Chart', 'Indicators…', () => openIndicators(), '/');

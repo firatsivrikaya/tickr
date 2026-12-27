@@ -79,6 +79,7 @@ export function showListMenu(watchlist: Watchlist, list: WatchlistData, at: DOMR
     { label: 'Add symbol…', action: () => opts.pickSymbol((s) => watchlist.addTo(list.id, s)) },
     { label: 'Performance…', disabled: list.symbols.length === 0, action: () => opts.openPerformance(list.id) },
     { label: 'Alert on this list…', disabled: list.symbols.length === 0, action: () => opts.alertOnList(list) },
+    { label: 'Alert on its earnings and news…', disabled: list.symbols.length === 0, action: () => opts.alertOnNews(list) },
     { label: 'Export as a text file', disabled: list.symbols.length === 0, action: () => exportLists([list]) },
     { label: 'Rename…', action: () => void renameList(watchlist, list) },
     { label: 'Move up', disabled: place === 0, action: () => moveList(watchlist, list, -1) },

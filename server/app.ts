@@ -20,7 +20,8 @@ import { createFundsApi, FundService } from './funds.ts';
 import { filingPoints } from '../src/data/filings.ts';
 import { HyperliquidStream } from '../src/data/hyperliquid.ts';
 import { indexEtf } from '../src/data/indices.ts';
-import { parseSymbol } from '../src/data/symbols.ts';
+import { parseSymbol, qualify } from '../src/data/symbols.ts';
+import { holdingsOf, inKnownPortfolios } from '../shared/portfolio.ts';
 import { BistDaily } from './bist.ts';
 import { BistBulletin } from './bistBulletin.ts';
 import { CboeDaily } from './cboe.ts';
@@ -35,7 +36,8 @@ import { PerpHistory } from './perpHistory.ts';
 import { createListAlertsApi, ListAlertService } from './listAlerts.ts';
 import { createCryptoApi } from './cryptoTokens.ts';
 import { createSettingsApi, SettingsStore } from './settings.ts';
-import { MCP_INSTRUCTIONS, mcpTools } from './mcpTools.ts';
+import { createNewsAlertApi, NewsAlertService } from './newsAlert.ts';
+import { MCP_INSTRUCTIONS, mcpTools, watchlists } from './mcpTools.ts';
 import { McpServer } from './mcpProtocol.ts';
 import { createTradesApi, TradeStore } from './trades.ts';
 import { createYieldsApi, TreasuryCurves } from './treasury.ts';
@@ -135,6 +137,18 @@ export function createApp(options: AppOptions) {
     onEvent: (event) => alerts.record(event),
   });
   void portfolioAlert.start();
+  const newsAlert = new NewsAlertService({
+    dataDir: options.dataDir,
+    lists: () => watchlists(settings.current).map((l) => ({ ...l, symbols: l.symbols.map(qualify) })),
+    holdings: () => holdingsOf(inKnownPortfolios(trades.current.trades, trades.current.portfolios ?? [])).map((h) => h.symbol),
+    filings: (start) => fundamentals.newestReports(start),
+    companyOf: (symbol) => fundamentals.company(symbol),
+    news: (tickers, since) => stocks.client?.newsSince(tickers, since) ?? Promise.resolve([]),
+    price: async (symbol) => (await bars.fetchCandles(symbol, '1d', { limit: 2 })).at(-1)?.close ?? 0,
+    onEvent: (event) => alerts.record(event),
+  });
+  newsAlert.start();
+  const newsAlertApi = createNewsAlertApi(newsAlert);
   const portfolioAlertApi = createPortfolioAlertApi(portfolioAlert);
   const fundamentalsApi = createFundamentalsApi(fundamentals);
   const fundsApi = createFundsApi(new FundService(options.secContact));
@@ -177,7 +191,7 @@ export function createApp(options: AppOptions) {
     return {
       now: Date.now(),
       started,
-      alerts: [...alerts.checks(), ...listAlerts.checks(), ...portfolioAlert.checks()],
+      alerts: [...alerts.checks(), ...listAlerts.checks(), ...portfolioAlert.checks(), ...newsAlert.checks()],
       alpaca: usage
         ? { lastMinute: usage.lastMinute, limit: usage.limit, refused: usage.byEndpoint.reduce((n, e) => n + e.refused, 0) }
         : null,
@@ -237,6 +251,7 @@ export function createApp(options: AppOptions) {
     (await fundsApi(req, res)) ||
     (await listAlertsApi(req, res)) ||
     (await portfolioAlertApi(req, res)) ||
+    (await newsAlertApi(req, res)) ||
     (await settingsApi(req, res)) ||
     (await cryptoApi(req, res)) ||
     (await yieldsApi(req, res)) ||
@@ -251,6 +266,7 @@ export function createApp(options: AppOptions) {
       quiet.close();
       listAlerts.close();
       portfolioAlert.close();
+      newsAlert.close();
       paper.shutdown();
       stocks.hub?.close();
       indexStream.close();

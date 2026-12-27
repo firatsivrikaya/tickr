@@ -1,6 +1,7 @@
 import type { Alert } from './alerts';
 import type { ListAlert } from '../shared/listAlerts';
 import type { PaperAccount } from '../shared/paper';
+import { parseNewsAlert, type NewsAlert } from '../shared/newsAlert';
 import { parsePortfolioAlert, type PortfolioAlert } from '../shared/portfolioAlert';
 import { isPortfolio, isTrade, keepKnown, type Portfolio, type Trade } from '../shared/trades';
 import { isBackedUp, KEYS } from './keys';
@@ -14,6 +15,7 @@ export interface Backup {
   alerts?: Alert[];
   listAlerts?: ListAlert[];
   portfolioAlert?: PortfolioAlert | null;
+  newsAlert?: NewsAlert | null;
   paper?: PaperAccount;
 }
 
@@ -35,6 +37,7 @@ export function createBackup(
   paper?: PaperAccount | null,
   listAlerts?: ListAlert[],
   portfolioAlert?: PortfolioAlert | null,
+  newsAlert?: NewsAlert | null,
 ): Backup {
   const data: Record<string, string> = {};
   for (const key of keys(storage)) {
@@ -49,6 +52,7 @@ export function createBackup(
     ...(alerts ? { alerts } : {}),
     ...(listAlerts ? { listAlerts } : {}),
     ...(portfolioAlert !== undefined ? { portfolioAlert } : {}),
+    ...(newsAlert !== undefined ? { newsAlert } : {}),
     ...(paper ? { paper } : {}),
   };
 }
@@ -77,6 +81,7 @@ export function parseBackup(text: string): Backup {
   const listAlerts = Array.isArray(b.listAlerts) ? b.listAlerts : undefined;
   const paper = b.paper && typeof b.paper === 'object' ? b.paper : undefined;
   const portfolioAlert = b.portfolioAlert === null ? null : (parsePortfolioAlert(b.portfolioAlert) ?? undefined);
+  const newsAlert = b.newsAlert === null ? null : (parseNewsAlert(b.newsAlert) ?? undefined);
   return {
     format: 'tickr-backup',
     version: 1,
@@ -85,6 +90,7 @@ export function parseBackup(text: string): Backup {
     ...(alerts ? { alerts } : {}),
     ...(listAlerts ? { listAlerts } : {}),
     ...(portfolioAlert !== undefined ? { portfolioAlert } : {}),
+    ...(newsAlert !== undefined ? { newsAlert } : {}),
     ...(paper ? { paper } : {}),
   };
 }
@@ -134,6 +140,7 @@ export function applyBackup(storage: Storage, backup: Backup, current: Backup | 
       alerts: backup.alerts,
       listAlerts: backup.listAlerts,
       portfolioAlert: backup.portfolioAlert,
+      newsAlert: backup.newsAlert,
       paper: backup.paper,
       trades: rowsIn<Trade>(next[KEYS.trades], isTrade),
       portfolios: rowsIn<Portfolio>(backup.storage[KEYS.portfolios], isPortfolio),

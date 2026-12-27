@@ -8,7 +8,7 @@ export interface HealthSection {
 }
 
 const REFRESH_MS = 5000;
-const KINDS: Record<AlertCheck['kind'], string> = { price: 'price', indicator: 'indicator', watchlist: 'watchlist', portfolio: 'value' };
+const KINDS: Record<AlertCheck['kind'], string> = { price: 'price', indicator: 'indicator', watchlist: 'watchlist', portfolio: 'value', news: 'earnings and news' };
 
 export function since(t: number, now: number) {
   const s = Math.max(0, Math.round((now - t) / 1000));

@@ -581,6 +581,7 @@ development, the same API runs inside Vite as a plugin (`vite.config.ts`), on it
 | `/api/alerts*`, `/api/scripts/*` | `alertsApi.ts`, `alertService.ts`, `scripts.ts` | Alert storage and evaluation; script sources by hash, kept while an alert uses them |
 | `/api/list-alerts` | `listAlerts.ts` | Watchlist-wide alerts, checked on closed bars |
 | `/api/portfolio-alert` | `portfolioAlert.ts` | The one rule on the portfolio (`shared/portfolioAlert.ts`): the day's loss over an amount, any holding past a percentage, judged on live day quotes |
+| `/api/news-alert` | `newsAlert.ts` | The one rule on earnings and news (`shared/newsAlert.ts`). A look a minute: SEC's list of every company's newest 8-Ks, in the hours it takes filings, where item 2.02 means results; and Alpaca's news on all the symbols at once. The lists and holdings come from the synced settings and trades, so the rule names a list rather than its symbols |
 | `/api/push/*` | `push.ts` | VAPID keys and subscriptions; Web Push encryption with Node's crypto |
 | `/api/settings` | `settings.ts` | The browser settings every device shares, versioned |
 | `/api/notifiers*` | `notifiers.ts` | Webhook destinations (Telegram, Discord, ntfy, any URL); secrets never reach the browser; editing is local-only. `quietHours.ts` holds messages and pushes during quiet hours (`shared/quiet.ts`) and sends one summary after |
@@ -597,7 +598,7 @@ settings. Only `server/index.ts` opens the socket, so the dev server doesn't.
 
 **State.**
 - **On disk:** JSON files under `TICKR_DATA_DIR` (default `data/`, git-ignored): `alerts.json`, `alert-log.json`,
-  `alert-prices.json`, `list-alerts.json`, `list-alert-seen.json`, `study-alert-seen.json`, `portfolio-alert.json`, `settings.json`, `trades.json`, `scripts.json`, `bist.json`, `bist-ZPX30.json`, `paper.json`, `notifiers.json`, `quiet-hours.json`, `push-subscriptions.json`,
+  `alert-prices.json`, `list-alerts.json`, `list-alert-seen.json`, `study-alert-seen.json`, `portfolio-alert.json`, `news-alert.json`, `news-alert-seen.json`, `settings.json`, `trades.json`, `scripts.json`, `bist.json`, `bist-ZPX30.json`, `paper.json`, `notifiers.json`, `quiet-hours.json`, `push-subscriptions.json`,
   `vapid.json`.
 - **Writes:** go through `jsonFile.ts`.
 - **Request sharing:** `cache.ts` shares concurrent requests and briefly remembers the answers.

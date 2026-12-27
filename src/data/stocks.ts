@@ -10,7 +10,7 @@ import { KEYS } from '../keys';
 import { read, write } from '../storage';
 import { filingPoints } from './filings';
 import { stockSession } from './sessions';
-import { parseSymbol, symbolId, tickerOf, type SymbolInfo } from './symbols';
+import { newsTicker, symbolId, tickerOf, type SymbolInfo } from './symbols';
 import {
   FeedError,
   type Candle,
@@ -298,11 +298,8 @@ export class StocksFeed implements DataFeed, MarketExtras {
     });
   }
 
-  // Alpaca's news covers stocks by ticker and crypto by its US-dollar pair (BTCUSDT's is BTCUSD).
   async fetchNews(symbol: string): Promise<NewsStory[]> {
-    const { market, ticker } = parseSymbol(symbol);
-    const base = market === 'crypto' ? /^(.+?)(USDT|USDC|FDUSD|USD)$/.exec(ticker)?.[1] : undefined;
-    const key = market === 'us' ? ticker : base ? `${base}USD` : null;
+    const key = newsTicker(symbol);
     if (!key) {
       return [];
     }

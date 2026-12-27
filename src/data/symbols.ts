@@ -37,6 +37,13 @@ export const pairOf = (ticker: string) => (isPerpetual(ticker) ? ticker.slice(0,
 
 export const tickerOf = (id: string) => parseSymbol(id).ticker;
 
+// Alpaca's news covers stocks by ticker and crypto by its US-dollar pair (BTCUSDT's is BTCUSD).
+export function newsTicker(id: string) {
+  const { market, ticker } = parseSymbol(id);
+  const base = market === 'crypto' ? /^(.+?)(USDT|USDC|FDUSD|USD)$/.exec(pairOf(ticker))?.[1] : undefined;
+  return market === 'us' ? ticker : base ? `${base}USD` : null;
+}
+
 export const qualify = (id: string) => (id.includes(':') ? id : symbolId(CRYPTO_EXCHANGE, id));
 
 export const quoteTicker = (symbol: string, q: WireQuote): Ticker => ({

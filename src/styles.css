@@ -2971,7 +2971,15 @@ body.resizing-sidebar {
   display: none;
 }
 
-.alert-dialog .nf-quiet input[type='checkbox'] {
+.alert-dialog .na-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  color: var(--text);
+}
+
+.alert-dialog :is(.nf-quiet, .na-check) input[type='checkbox'] {
   flex: none;
   width: 15px;
   height: 15px;

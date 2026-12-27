@@ -311,6 +311,20 @@ export class FundamentalsService {
     return (await res.json()) as T;
   }
 
+  company(symbol: string) {
+    return this.cikOf(parseSymbol(symbol).ticker);
+  }
+
+  // Every company's newest 8-K reports, newest first. The search for companies has no JSON.
+  async newestReports(start: number) {
+    const url = `https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=8-K&owner=include&start=${start}&count=100&output=atom`;
+    const res = await this.send(url, { headers: { 'User-Agent': this.agent }, signal: AbortSignal.timeout(20_000) });
+    if (!res.ok) {
+      throw new HttpError(502, `SEC EDGAR answered ${res.status}.`);
+    }
+    return res.text();
+  }
+
   private async cikOf(ticker: string) {
     const ciks = await this.tickers.get('', TICKERS_TTL_MS, async () => {
       const rows = await this.json<Record<string, { cik_str: number; ticker: string }>>('https://www.sec.gov/files/company_tickers.json');
