@@ -247,7 +247,7 @@ export class ListNews {
           : stories.length
             ? ''
             : this.stories.size
-              ? 'No story here fits.'
+              ? `No story since ${dateText(this.oldest, 'en-US', { month: 'long', day: 'numeric' })} fits.`
               : 'No recent news on this list.';
     html += note ? `<p class="if-note">${escapeHtml(note)}</p>` : '';
     html += !this.loading && (this.more || this.error) ? `<button class="btn">${this.error ? 'Try again' : 'Load older'}</button>` : '';
