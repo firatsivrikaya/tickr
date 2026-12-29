@@ -1,5 +1,6 @@
-import { isTicks, periodStart, UTC_CALENDAR } from './intervals.ts';
+import { periodStart, UTC_CALENDAR } from './intervals.ts';
 import { evaluate, formatFormula, parseFormula, spreadId, spreadOf, type Node, type Spread } from './spreadFormula.ts';
+import { spreadMarket, type LegFeed } from './spreadMarket.ts';
 import { parseSymbol, SPREAD_EXCHANGE, type SymbolInfo } from './symbols.ts';
 import { FeedError, type Candle, type CandleRequest, type ConnectionState, type DataFeed, type Interval, type Ticker } from './types.ts';
 
@@ -37,8 +38,6 @@ export function combineSeries(spread: Spread, series: readonly Candle[][], inter
 
 const flat = (c: Candle, time: number): Candle => ({ time, open: c.close, high: c.close, low: c.close, close: c.close, volume: 0 });
 
-type LegFeed = Pick<DataFeed, 'fetchCandles' | 'subscribeCandles'> & Partial<DataFeed>;
-
 export class SpreadFeed implements DataFeed {
   private readonly legsFeed: () => LegFeed;
 
@@ -61,25 +60,15 @@ export class SpreadFeed implements DataFeed {
   }
 
   supportsInterval(symbol: string, interval: Interval) {
-    const spread = spreadOf(symbol);
-    return !!spread && !isTicks(interval) && spread.legs.every((leg) => this.legsFeed().supportsInterval?.(leg, interval) ?? true);
-  }
-
-  private sameMarket(symbol: string) {
-    const legs = spreadOf(symbol)?.legs ?? [];
-    const markets = new Set(legs.map((leg) => parseSymbol(leg).market));
-    return markets.size === 1 ? legs[0] : null;
+    return spreadMarket(this.legsFeed).supportsInterval(symbol, interval);
   }
 
   exchangeZone(symbol: string) {
-    const leg = this.sameMarket(symbol);
-    return leg ? (this.legsFeed().exchangeZone?.(leg) ?? 'utc') : 'utc';
+    return spreadMarket(this.legsFeed).exchangeZone(symbol);
   }
 
   sessions(symbol: string, from: number, to: number) {
-    const leg = this.sameMarket(symbol);
-    const feed = this.legsFeed();
-    return leg && feed.sessions ? feed.sessions(leg, from, to) : Promise.resolve(null);
+    return spreadMarket(this.legsFeed).sessions(symbol, from, to);
   }
 
   subscribeCandles(

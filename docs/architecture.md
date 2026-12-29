@@ -395,7 +395,7 @@ appends the bars it completed, and the forming one is previewed without changing
 | Gold and silver before the perp | `fred.ts`, `server/ounce.ts` | Alpaca's daily GLD and SLV bars, divided by the metal behind a share | Daily, the same path (`ounce:GOLD`) |
 | DXY, USD/KRW | `fred.ts`, `server/ecb.ts` | ECB reference rates (DXY by ICE's formula) | Daily, the same path (`ecb:DXY`) |
 | Commitments of Traders (`COT2:088691_F_MMP_L`) | `fred.ts`, `cot.ts`, `server/cot.ts` | The CFTC's public reporting service, one column of one contract a request; columns found by their titles, read once a report | Weekly, dated the Friday it's published, the same path (`cot:COT2_088691_F_MMP_L`) |
-| Formulas (`BTCUSDT/ETHUSDT`, `GOLD*2-SILVER`) | `spread.ts`, `spreadFormula.ts` | Other symbols through the composite feed | Combined from the legs' live bars |
+| Formulas (`BTCUSDT/ETHUSDT`, `GOLD*2-SILVER`) | `spread.ts` (loaded when a formula is first used; `spreadMarket.ts` answers what a chart asks before that), `spreadFormula.ts` | Other symbols through the composite feed | Combined from the legs' live bars |
 
 **Resampling** (`resample.ts`). A `FeedProfile` gives each provider's native intervals, calendar, time zone and page
 size, and optionally the market hours of what a 24/7 perpetual stands in for. From that the feed:

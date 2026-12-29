@@ -10,7 +10,7 @@ import { IndexFeed } from './indexFeed';
 import { NEW_YORK_CALENDAR, UTC_CALENDAR } from './intervals';
 import { okxInstrument } from './okxInstrument';
 import { ResamplingFeed, type FeedProfile } from './resample';
-import { SpreadFeed } from './spread';
+import { spreadMarket } from './spreadMarket';
 import { dividendAdjusted, StocksFeed } from './stocks';
 
 export function createFeeds() {
@@ -26,6 +26,7 @@ export function createFeeds() {
     page: 5000,
   };
   const us = new ResamplingFeed(stocks, profile);
+  const spreads = async () => new (await import('./spread')).SpreadFeed(() => feed);
   const feed: CompositeFeed = new CompositeFeed({
     crypto: new ResamplingFeed(crypto, { natives: BINANCE_INTERVALS, calendar: UTC_CALENDAR, zone: 'utc' }),
     us,
@@ -38,7 +39,9 @@ export function createFeeds() {
         zone: 'utc',
       }),
     ),
-    spread: new SpreadFeed(() => feed),
+    spread: Object.assign(new DeferredFeed(spreads), spreadMarket(() => feed), {
+      searchSymbols: async (query: string) => (/[-+*/()]/.test(query) ? (await spreads()).searchSymbols(query) : []),
+    }),
   }, { crypto: binance, us: stocks }, { us: new ResamplingFeed(dividendAdjusted(stocks), profile) }, {
     crypto: new DeferredFeed(async () => new (await import('./binanceTicks')).TickFeed((symbol) => binance.trades(symbol))),
   });
