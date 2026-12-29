@@ -101,6 +101,13 @@ pub fn answer(stocks: Option<&Stocks>, asked: &mut Asked) -> Reply {
         "assets" => list_json(&alpaca.listed(&tickers(query, "symbols"))?),
         "screener" => ok(alpaca.screener()?),
         "news" => ok(alpaca.news(&one_ticker(query)?)?),
+        "news/many" => {
+            let wanted = tickers(query, "symbols");
+            if wanted.is_empty() {
+                return ok(object! { "stories" => Vec::<Json>::new(), "more" => false });
+            }
+            ok(alpaca.news_of(&wanted, number(query, "before").map(|t| t as Time))?)
+        }
         "splits" => {
             let found = alpaca.actions_many(&tickers(query, "symbols"));
             ok(Json::Object(found.into_iter().map(|(ticker, own)| (ticker, own.splits_json())).collect()))

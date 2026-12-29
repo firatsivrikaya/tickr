@@ -25,6 +25,7 @@ pub mod journal;
 pub mod ladder;
 pub mod launch;
 pub mod layouts;
+pub mod list_news;
 pub mod menu;
 pub mod merge;
 pub mod money;

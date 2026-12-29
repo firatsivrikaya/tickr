@@ -18,7 +18,7 @@ use tickr_feed::{Following, lock};
 use tickr_market::symbol::{Market, market_of, news_ticker, ticker_of};
 use tickr_net::server::{Asked, HttpError};
 use tickr_shared::alerts::AlertEvent;
-use tickr_shared::news_alert::{EVERYTHING, HOLDINGS, NewsAlert, has_word};
+use tickr_shared::news_alert::{EVERYTHING, HOLDINGS, MOST_COMPANIES, NewsAlert, has_word};
 
 const EVERY: Duration = Duration::from_secs(60);
 const MINUTE: Time = 60_000;
@@ -30,8 +30,6 @@ const NEWS_OVERLAP: Time = HOUR;
 const NEWS_CATCH_UP: Time = 3 * HOUR;
 const LATE: Time = 30 * MINUTE;
 const MOST_TOLD: usize = 2000;
-/// A story on more companies than this is a roundup.
-const MOST_COMPANIES: usize = 8;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Story {

@@ -208,7 +208,7 @@ fn against(own: Values, index: &Values) -> Values {
     std::array::from_fn(|k| if is_change(k) { Some(own[k]? - index[k]?) } else { own[k] })
 }
 
-fn name_of(symbol: &str) -> String {
+pub fn name_of(symbol: &str) -> String {
     if let Some(index) = index_info(symbol) {
         return index.alias.to_string();
     }
@@ -277,7 +277,7 @@ impl Performance {
 
 impl App {
     /// Every list the table can show: the watchlists, what is flagged and what is held.
-    fn table_lists(&self) -> Vec<(String, String, Vec<String>)> {
+    pub fn table_lists(&self) -> Vec<(String, String, Vec<String>)> {
         let lists = self.settings.watchlists.iter();
         let mut out: Vec<_> = lists.map(|l| (l.id.clone(), l.name.clone(), l.symbols.clone())).collect();
         let flagged = self.list_symbols(FLAGGED);

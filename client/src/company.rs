@@ -74,6 +74,7 @@ fn split(s: &Json) -> Option<CompanyEvent> {
 /// A story about a symbol.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Story {
+    pub id: i64,
     pub time: Time,
     pub headline: String,
     pub summary: String,
@@ -81,6 +82,21 @@ pub struct Story {
     pub address: String,
     /// What else it is about, by its tickers.
     pub symbols: Vec<String>,
+}
+
+impl Story {
+    fn read(s: &Json) -> Option<Story> {
+        let word = |key: &str| s.get(key).text().unwrap_or("").to_string();
+        Some(Story {
+            id: s.get("id").number()? as i64,
+            time: s.get("t").number()? as Time,
+            headline: word("headline"),
+            summary: word("summary"),
+            source: word("source"),
+            address: word("url"),
+            symbols: s.get("symbols").list().iter().filter_map(|s| Some(s.text()?.to_string())).collect(),
+        })
+    }
 }
 
 /// By how much a share was split, and when.
@@ -134,19 +150,17 @@ impl Markets {
     pub fn news(&self, symbol: &str) -> Result<Vec<Story>, FeedError> {
         let Some(name) = news_ticker(symbol) else { return Ok(Vec::new()) };
         let found = self.server.json(&format!("/api/us/news?{}", query(&[("symbol", &name)])))?;
-        let story = |s: &Json| {
-            let word = |key: &str| s.get(key).text().unwrap_or("").to_string();
-            let time = s.get("t").number()? as Time;
-            Some(Story {
-                time,
-                headline: word("headline"),
-                summary: word("summary"),
-                source: word("source"),
-                address: word("url"),
-                symbols: s.get("symbols").list().iter().filter_map(|s| Some(s.text()?.to_string())).collect(),
-            })
-        };
-        Ok(found.list().iter().filter_map(story).collect())
+        Ok(found.list().iter().filter_map(Story::read).collect())
+    }
+
+    /// The newest stories on symbols, by the names the news has for them, and whether there are older ones.
+    pub fn news_of(&self, names: &[String], before: Option<Time>) -> Result<(Vec<Story>, bool), FeedError> {
+        let (names, before) = (names.join(","), before.map(|t| t.to_string()));
+        let mut pairs = vec![("symbols", names.as_str())];
+        pairs.extend(before.as_deref().map(|t| ("before", t)));
+        let found = self.server.json(&format!("/api/us/news/many?{}", query(&pairs)))?;
+        let stories = found.get("stories").list().iter().filter_map(Story::read).collect();
+        Ok((stories, found.get("more").bool() == Some(true)))
     }
 
     /// Splits of each of these symbols that is a stock.

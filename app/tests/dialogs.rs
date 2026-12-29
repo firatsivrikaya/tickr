@@ -9,7 +9,7 @@ use tickr_ui::Key;
 
 type Open = fn(&mut App);
 
-const DIALOGS: [(&str, Open); 15] = [
+const DIALOGS: [(&str, Open); 16] = [
     ("shortcuts", App::open_shortcuts),
     ("commands", App::open_palette),
     ("server health", App::open_health),
@@ -17,6 +17,7 @@ const DIALOGS: [(&str, Open); 15] = [
     ("yields", App::open_yields),
     ("calendar", App::open_stock_calendar),
     ("performance", App::open_performance),
+    ("news", App::open_list_news),
     ("companies", App::open_companies),
     ("earnings and news", |app| {
         app.alerting.is_connected = true;

@@ -4,6 +4,8 @@ use tickr_base::json::Json;
 /// Every watchlist and what is held.
 pub const EVERYTHING: &str = "";
 pub const HOLDINGS: &str = "holdings";
+/// A story on more companies than this is a roundup.
+pub const MOST_COMPANIES: usize = 8;
 
 /// Tells when a company reports earnings or is in the news.
 #[derive(Clone, Debug, PartialEq)]
@@ -42,8 +44,7 @@ impl NewsAlert {
     }
 
     pub fn words(&self) -> Vec<&str> {
-        let all = self.words.as_deref().unwrap_or("").split(',');
-        all.map(str::trim).filter(|w| !w.is_empty()).collect()
+        words_in(self.words.as_deref().unwrap_or(""))
     }
 
     pub fn describe(&self) -> String {
@@ -56,6 +57,10 @@ impl NewsAlert {
             _ => stories.replacen(['a', 'n'], if words.is_empty() { "A" } else { "N" }, 1),
         }
     }
+}
+
+pub fn words_in(text: &str) -> Vec<&str> {
+    text.split(',').map(str::trim).filter(|w| !w.is_empty()).collect()
 }
 
 /// Whether one of the words is in a text by itself, whatever its case.

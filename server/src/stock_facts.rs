@@ -7,7 +7,7 @@ use crate::market::{self, Usual};
 use crate::news_alert::Story;
 use crate::stock_time::{Snapshot, read_raw_bar};
 use crate::wire::{day_text, read_time};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 use tickr_base::bar::Bar;
 use tickr_base::date::{DAY, Date, HOUR, MINUTE, SECOND, Time, iso_text};
@@ -106,6 +106,7 @@ pub(crate) struct Kept {
     actions: Read<Actions>,
     dividends: Read<Vec<Dividend>>,
     news: Cache<Json, HttpError>,
+    newest: Cache<Json, HttpError>,
     screener: Cache<Json, HttpError>,
     closes: Read<HashMap<String, f64>>,
 }
@@ -117,6 +118,7 @@ impl Default for Kept {
             actions: Cache::new(KEPT),
             dividends: Cache::new(KEPT),
             news: Cache::new(KEPT),
+            newest: Cache::new(20),
             screener: Cache::new(1),
             closes: Cache::new(20),
         }
@@ -182,6 +184,25 @@ fn story(v: &Json) -> Option<Json> {
     })
 }
 
+/// Each batch of symbols goes back as far as its page does, so only what is newer than where the shortest of them ends
+/// is whole.
+fn newest_of(pages: Vec<(Vec<Json>, bool)>) -> Json {
+    let time = |s: &Json| s.get("t").number().unwrap_or(0.0);
+    let id = |s: &Json| s.get("id").number().unwrap_or(0.0);
+    let ends = pages.iter().filter(|(_, has_more)| *has_more).filter_map(|(all, _)| all.last().map(time));
+    let whole = ends.fold(f64::NEG_INFINITY, f64::max);
+    let has_more = pages.iter().any(|(_, has_more)| *has_more);
+    let mut all: Vec<Json> = Vec::new();
+    let mut seen: HashSet<i64> = HashSet::new();
+    for s in pages.into_iter().flat_map(|(all, _)| all) {
+        if time(&s) >= whole && seen.insert(id(&s) as i64) {
+            all.push(s);
+        }
+    }
+    all.sort_by(|a, b| time(b).total_cmp(&time(a)).then(id(b).total_cmp(&id(a))));
+    object! { "stories" => all, "more" => has_more }
+}
+
 fn told_story(v: &Json) -> Option<Story> {
     let word = |key: &str| v.get(key).text().unwrap_or("").to_string();
     Some(Story {
@@ -239,6 +260,28 @@ impl Alpaca {
             let body = self.line.get(&format!("{DATA_URL}/v1beta1/news?{}", query(&pairs)), &For::SOMEONE)?;
             Ok(Json::List(body.get("news").list().iter().filter_map(story).collect()))
         })
+    }
+
+    /// The newest about any of them, up to a moment, and whether there is more before that.
+    pub fn news_of(&self, tickers: &[String], before: Option<Time>) -> Result<Json, HttpError> {
+        let load = || {
+            let page = |some: &[String]| {
+                let (names, end) = (some.join(","), before.map(iso_text));
+                let mut pairs = vec![("symbols", names.as_str()), ("limit", "50"), ("sort", "desc")];
+                pairs.extend(end.as_deref().map(|end| ("end", end)));
+                let body = self.line.get(&format!("{DATA_URL}/v1beta1/news?{}", query(&pairs)), &For::SOMEONE)?;
+                let stories: Vec<Json> = body.get("news").list().iter().filter_map(story).collect();
+                Ok((stories, body.get("next_page_token").text().is_some()))
+            };
+            let pages = together(tickers.chunks(100).map(|some| move || page(some)).collect());
+            Ok(newest_of(pages.into_iter().collect::<Result<_, HttpError>>()?))
+        };
+        if before.is_some() {
+            return load();
+        }
+        let mut names = tickers.to_vec();
+        names.sort();
+        self.reads.newest.get(&names.join(","), 2 * MINUTE, load)
     }
 
     /// Everything written about any of them since a moment.

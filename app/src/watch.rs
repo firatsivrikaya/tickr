@@ -663,6 +663,7 @@ impl App {
             columns,
             sorts,
             item("Performance…", App::open_performance).into(),
+            item("News…", App::open_list_news).into(),
             item("Earnings and dividends…", App::open_stock_calendar).into(),
             Item::Line,
             item("Import from a text file…", App::import_lists).into(),
@@ -687,6 +688,7 @@ impl App {
             let table = item("Performance…", |app: &mut App| app.open_performance_of(FLAGGED));
             return vec![
                 table.into(),
+                item("News…", |app: &mut App| app.open_news_of(FLAGGED)).into(),
                 item("Flag a symbol…", add).into(),
                 item("Remove all flags", clear).danger().into(),
             ];
@@ -702,6 +704,7 @@ impl App {
         vec![
             item("Add symbol…", of(App::add_to_list)).into(),
             item("Performance…", of(App::open_performance_of)).usable(has_any).into(),
+            item("News…", of(App::open_news_of)).usable(has_any).into(),
             item("Alert on this list…", of(|app, id| app.edit_list_alert(id, None))).usable(has_any).into(),
             item("Alert on its earnings and news…", of(App::edit_news_alert_of)).usable(has_any).into(),
             item("Export as a text file", of(|app, id| app.export_lists(Some(id)))).usable(has_any).into(),

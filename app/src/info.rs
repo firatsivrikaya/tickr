@@ -24,7 +24,7 @@ use tickr_market::symbol::{Market, Symbol, market_of, ticker_of};
 use tickr_marks::{Align, Canvas, Font};
 use tickr_shared::spans::{SPANS, since};
 use tickr_study::kernels::Pair;
-use tickr_ui::{Across, Rect, Span, column, drawing, row, scroll, spans, text};
+use tickr_ui::{Across, Palette, Rect, Span, column, drawing, row, scroll, spans, text};
 
 const NOTE: &str = "info:note";
 const BENCHMARK: &str = "ARCA:SPY";
@@ -268,6 +268,23 @@ fn scores_of(s: &Json, cap: Option<f64>) -> [Score; 3] {
             good: m_good,
         },
     ]
+}
+
+pub fn story_view(p: &Palette, s: &Story, about: View) -> View {
+    let address = s.address.clone();
+    let short = (!s.summary.is_empty()).then(|| {
+        let words = text(s.summary.clone()).flows().size(12.0).line_height(17.0).color(p.muted);
+        column().most_height(34.0).child(words)
+    });
+    column()
+        .gap(3.0)
+        .pad_xy(0.0, 9.0)
+        .line_below(p.border)
+        .child(text(s.headline.clone()).bold().flows().line_height(18.0))
+        .maybe(short)
+        .child(about)
+        .hover_color(p.accent)
+        .press(act(move |_| tickr_base::system::open(&address)))
 }
 
 impl App {
@@ -746,22 +763,9 @@ impl App {
             if s.symbols.len() > 1 {
                 from.push(s.symbols[..s.symbols.len().min(6)].join(", "));
             }
-            let address = s.address.clone();
-            let short = (!s.summary.is_empty()).then(|| {
-                let words = text(s.summary.clone()).flows().size(12.0).line_height(17.0).color(p.muted);
-                column().most_height(34.0).child(words)
-            });
-            column()
-                .gap(3.0)
-                .pad_xy(0.0, 9.0)
-                .line_below(p.border)
-                .child(text(s.headline.clone()).bold().flows().line_height(18.0))
-                .maybe(short)
-                .child(text(from.join(" · ")).size(11.0).color(p.muted))
-                .hover_color(p.accent)
-                .press(act(move |_| tickr_base::system::open(&address)))
+            story_view(p, s, text(from.join(" · ")).size(11.0).color(p.muted))
         };
-        let credit = row().pads(8.0, 0.0, 0.0, 0.0).child(note(p, "News from Benzinga through Alpaca."));
+        let credit = row().pads(8.0, 0.0, 0.0, 0.0).child(note(p, "News through Alpaca."));
         column().children(stories.iter().map(story)).child(credit)
     }
 

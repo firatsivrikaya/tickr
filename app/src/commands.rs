@@ -346,6 +346,7 @@ impl App {
         does("Show", "Symbol info and fundamentals", |app| app.open_tab(Tab::Info), none);
         let words = ["", "table compare returns volatility rating week month year", ""];
         does("Show", "Watchlist performance", App::open_performance, words);
+        does("Show", "Watchlist news", App::open_list_news, ["", "stories headlines", ""]);
         let words = ["", "revenue profit earnings margin fundamentals growth years", ""];
         does("Show", "Compare companies", App::open_companies, words);
         let words = ["", "calendar ex-dividend reports", ""];
