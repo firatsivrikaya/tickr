@@ -4,6 +4,7 @@ import {
   cancelOrder,
   closeOrderFor,
   equity,
+  exitsOf,
   modifyOrder,
   sanitizeAccount,
   newAccount,
@@ -11,6 +12,8 @@ import {
   PaperError,
   placeOrder,
   positionOf,
+  reverseOrderFor,
+  setExits,
   validateOrder,
   type OrderInput,
   type PaperAccount,
@@ -161,6 +164,56 @@ describe('paper trading', () => {
     a.positions.push({ symbol: S, qty: 1, avgPrice: 90 });
     placeOrder(a, order({ side: 'sell', type: 'limit', qty: 1, price: 100 }), id(), 0, at(95));
     expect(onPrice(a, S, 105, 1, id).fills[0]).toMatchObject({ price: 105 });
+  });
+
+  describe('managing a position', () => {
+    const held = (qty: number) => {
+      const acct = newAccount(1000);
+      placeOrder(acct, order({ side: qty > 0 ? 'buy' : 'sell', qty: Math.abs(qty) }), id(), 0, at(100));
+      onPrice(acct, S, 100, 0, id);
+      return acct;
+    };
+    const fill = (acct: PaperAccount, input: OrderInput, price: number) => {
+      placeOrder(acct, input, id(), 0, at(price));
+      onPrice(acct, S, price, 0, id);
+    };
+
+    it('closes a part, and its exits shrink with it', () => {
+      const acct = held(4);
+      setExits(acct, S, { takeProfit: 120, stopLoss: 90 }, 100, 0, id);
+      fill(acct, closeOrderFor(acct, S, 0.25), 110);
+      expect(positionOf(acct, S)).toMatchObject({ qty: 3, avgPrice: 100 });
+      expect(acct.fills[0].realized).toBe(10);
+      expect(acct.orders.map((o) => o.qty)).toEqual([3, 3]);
+      expect(() => closeOrderFor(acct, S, 1.5)).toThrow(PaperError);
+      expect(() => closeOrderFor(acct, S, 0)).toThrow(PaperError);
+    });
+
+    it('reverses with all the cash in use, and the old exits go', () => {
+      const acct = held(10);
+      setExits(acct, S, { stopLoss: 90 }, 100, 0, id);
+      fill(acct, reverseOrderFor(acct, S), 105);
+      expect(positionOf(acct, S)).toMatchObject({ qty: -10, avgPrice: 105 });
+      expect(acct.fills[0].realized).toBe(50);
+      expect(acct.orders).toEqual([]);
+    });
+
+    it('puts exits on a position, replaces them and takes them off', () => {
+      const acct = held(-2);
+      setExits(acct, S, { takeProfit: 80, stopLoss: 110 }, 100, 0, id);
+      expect(exitsOf(acct, S)).toEqual({ takeProfit: 80, stopLoss: 110 });
+      setExits(acct, S, { takeProfit: 85, stopLoss: 105 }, 100, 0, id);
+      expect(acct.orders).toHaveLength(2);
+      expect(() => setExits(acct, S, { takeProfit: 101 }, 100, 0, id)).toThrow('The take-profit must be below the price now.');
+      expect(() => setExits(acct, S, { stopLoss: 99 }, 100, 0, id)).toThrow('The stop-loss must be above the price now.');
+      expect(exitsOf(acct, S)).toEqual({ takeProfit: 85, stopLoss: 105 });
+      onPrice(acct, S, 84, 0, id);
+      expect([acct.positions, acct.orders]).toEqual([[], []]);
+      const other = held(1);
+      setExits(other, S, { stopLoss: 90 }, 100, 0, id);
+      setExits(other, S, {}, 100, 0, id);
+      expect(other.orders).toEqual([]);
+    });
   });
 
   describe('buying power with orders waiting', () => {

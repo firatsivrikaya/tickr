@@ -123,5 +123,15 @@ describe('paper API', () => {
     expect(((await reset.json()) as PaperAccount).cash).toBe(5000);
     expect((await post('/reset', { cash: -1 })).status).toBe(400);
     expect((await post('/close', { symbol: S })).status).toBe(400);
+    expect((await post('/reverse', { symbol: S })).status).toBe(400);
+
+    await post('/orders', { order: { symbol: S, side: 'buy', type: 'market', qty: 4 }, quote: 100 });
+    paper.snapshot().orders.length = 0;
+    paper.snapshot().positions = [{ symbol: S, qty: 4, avgPrice: 100 }];
+    const kept = (await (await post('/exits', { symbol: S, quote: 100, takeProfit: 120 })).json()) as PaperAccount;
+    expect(kept.orders).toMatchObject([{ type: 'limit', qty: 4, price: 120, reduceOnly: true }]);
+    expect(((await (await post('/close', { symbol: S, part: 0.5, quote: 100 })).json()) as { qty: number }).qty).toBe(2);
+    expect(((await (await post('/reverse', { symbol: S, quote: 100 })).json()) as { qty: number }).qty).toBe(8);
+    expect((await post('/nothing', { symbol: S })).status).toBe(404);
   });
 });

@@ -1,4 +1,4 @@
-import type { OrderInput, PaperAccount } from '../shared/paper';
+import type { Exits, OrderInput, PaperAccount } from '../shared/paper';
 import { serverStream } from './data/serverStream';
 
 const API = '/api/paper';
@@ -47,8 +47,8 @@ export class PaperClient {
     return call(`/orders/${id}`, { method: 'DELETE' });
   }
 
-  close(symbol: string, quote: number | undefined) {
-    return call('/close', { method: 'POST', body: JSON.stringify({ symbol, quote }) });
+  manage(what: 'close' | 'reverse' | 'exits', position: { symbol: string; quote?: number; part?: number } & Exits) {
+    return call(`/${what}`, { method: 'POST', body: JSON.stringify(position) });
   }
 
   async restore(account: PaperAccount) {

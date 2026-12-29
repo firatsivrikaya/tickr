@@ -57,6 +57,7 @@ export interface OrderInput {
 
 const DEFAULT_CASH = 100_000;
 const FILL_HISTORY = 500;
+const NO_PRICE = 'No price for this symbol yet. Try again in a moment.';
 const MAX_OPEN_ORDERS = 500;
 const SYMBOL_ID = /^[A-Z0-9]{1,12}:[A-Z0-9][A-Z0-9.\-]{0,19}$/;
 const round = (v: number) => Number(v.toPrecision(12));
@@ -177,7 +178,7 @@ export function placeOrder(
   const last = prices(input.symbol);
   const ref = input.type === 'market' || input.type === 'trailing' ? last : input.price;
   if (ref === undefined) {
-    throw new PaperError('No price for this symbol yet. Try again in a moment.');
+    throw new PaperError(NO_PRICE);
   }
   if (input.type === 'trailing') {
     const level = round(ref + sign(input.side) * input.trail!);
@@ -279,6 +280,56 @@ function applyFill(acct: PaperAccount, o: PaperOrder, qty: number, price: number
   return fill;
 }
 
+export interface Exits {
+  takeProfit?: number;
+  stopLoss?: number;
+}
+
+function exitPair(symbol: string, side: Side, qty: number, { takeProfit, stopLoss }: Exits, now: number, newId: () => string): PaperOrder[] {
+  const exit = (type: OrderType, price: number | undefined): PaperOrder[] =>
+    price === undefined ? [] : [{ id: newId(), symbol, side, type, qty, price, reduceOnly: true, created: now }];
+  const pair = [...exit('limit', takeProfit), ...exit('stop', stopLoss)];
+  if (pair.length === 2) {
+    [pair[0].oco, pair[1].oco] = [pair[1].id, pair[0].id];
+  }
+  return pair;
+}
+
+const isExit = (o: PaperOrder, symbol: string) => o.symbol === symbol && !!o.reduceOnly && (o.type === 'limit' || o.type === 'stop');
+
+export function exitsOf(acct: PaperAccount, symbol: string): Exits {
+  const at = (type: OrderType) => acct.orders.find((o) => isExit(o, symbol) && o.type === type)?.price;
+  return { takeProfit: at('limit'), stopLoss: at('stop') };
+}
+
+/** Puts a take-profit and a stop-loss on the whole position in place of those it has. Without either they go. */
+export function setExits(acct: PaperAccount, symbol: string, exits: Exits, last: number | undefined, now: number, newId: () => string) {
+  const held = heldIn(acct, symbol).qty;
+  const [above, below] = held > 0 ? ['above', 'below'] : ['below', 'above'];
+  for (const [price, name, side, way] of [
+    [exits.takeProfit, 'take-profit', above, 1],
+    [exits.stopLoss, 'stop-loss', below, -1],
+  ] as const) {
+    if (price === undefined) {
+      continue;
+    }
+    if (!finite(price) || price <= 0) {
+      throw new PaperError('Take-profit and stop-loss must be prices.');
+    }
+    if (last === undefined) {
+      throw new PaperError(NO_PRICE);
+    }
+    if ((price - last) * Math.sign(held) * way <= 0) {
+      throw new PaperError(`The ${name} must be ${side} the price now.`);
+    }
+  }
+  const kept = acct.orders.filter((o) => !isExit(o, symbol));
+  if (kept.length + 2 > MAX_OPEN_ORDERS) {
+    throw new PaperError(`Up to ${MAX_OPEN_ORDERS} open orders.`);
+  }
+  acct.orders = [...kept, ...exitPair(symbol, held > 0 ? 'sell' : 'buy', Math.abs(held), exits, now, newId)];
+}
+
 function tidyExits(acct: PaperAccount, symbol: string) {
   const held = positionOf(acct, symbol)?.qty ?? 0;
   acct.orders = acct.orders.flatMap((o) => {
@@ -319,40 +370,32 @@ export function onPrice(acct: PaperAccount, symbol: string, price: number, now: 
       fills.push(applyFill(acct, o, qty, at, newId(), now));
     }
     if (qty > 0 && (o.takeProfit !== undefined || o.stopLoss !== undefined)) {
-      const exit = (type: OrderType, at: number): PaperOrder => ({
-        id: newId(),
-        symbol,
-        side: o.side === 'buy' ? 'sell' : 'buy',
-        type,
-        qty,
-        price: at,
-        reduceOnly: true,
-        created: now,
-      });
-      const tp = o.takeProfit !== undefined ? exit('limit', o.takeProfit) : null;
-      const sl = o.stopLoss !== undefined ? exit('stop', o.stopLoss) : null;
-      if (tp && sl) {
-        tp.oco = sl.id;
-        sl.oco = tp.id;
-      }
-      if (tp) {
-        acct.orders.push(tp);
-      }
-      if (sl) {
-        acct.orders.push(sl);
-      }
+      acct.orders.push(...exitPair(symbol, o.side === 'buy' ? 'sell' : 'buy', qty, o, now, newId));
     }
     tidyExits(acct, symbol);
   }
   return { fills, moved };
 }
 
-export function closeOrderFor(acct: PaperAccount, symbol: string): OrderInput {
+function heldIn(acct: PaperAccount, symbol: string) {
   const pos = positionOf(acct, symbol);
   if (!pos) {
     throw new PaperError('There is no position in this symbol.');
   }
-  return { symbol, side: pos.qty > 0 ? 'sell' : 'buy', type: 'market', qty: Math.abs(pos.qty), reduceOnly: true };
+  return pos;
+}
+
+export function closeOrderFor(acct: PaperAccount, symbol: string, part = 1): OrderInput {
+  const { qty } = heldIn(acct, symbol);
+  if (!finite(part) || part <= 0 || part > 1) {
+    throw new PaperError('Close more than nothing and at most all of it.');
+  }
+  return { symbol, side: qty > 0 ? 'sell' : 'buy', type: 'market', qty: round(Math.abs(qty) * part), reduceOnly: true };
+}
+
+export function reverseOrderFor(acct: PaperAccount, symbol: string): OrderInput {
+  const { qty } = heldIn(acct, symbol);
+  return { symbol, side: qty > 0 ? 'sell' : 'buy', type: 'market', qty: round(Math.abs(qty) * 2) };
 }
 
 export const symbolsWatched = (acct: PaperAccount) => [...new Set(acct.orders.map((o) => o.symbol))];

@@ -1831,7 +1831,7 @@ const paperPanel = lazy(async () => {
     chartPrice: () => active().chart.lastCandle()?.close,
     watch: (symbols, onTick) => feed.subscribeTickers(symbols, onTick),
     onSelect: (symbol) => selectSymbol(symbol),
-    prompt: (title, initial, action) => promptDialog(promptEl, title, initial, action),
+    dialog: promptEl,
   });
 }, loadFailed);
 

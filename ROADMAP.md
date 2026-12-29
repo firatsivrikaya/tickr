@@ -41,7 +41,7 @@ first. Each goes into the web version and the Rust one.
 
 **Portfolio and practice**
 
-10. Paper trading: reverse, close part of a position, add a take profit and stop to one, order presets, commission.
+10. Paper trading: order presets and commission.
 
 **Scripts and replay**
 

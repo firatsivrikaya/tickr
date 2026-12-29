@@ -374,7 +374,7 @@ export class Ladder {
       return this.update();
     }
     if (button.act === 'flatten') {
-      return void this.run(() => this.opts.client.close(this.symbol, this.lastPrice()));
+      return void this.run(() => this.opts.client.manage('close', { symbol: this.symbol, quote: this.lastPrice() }));
     }
     if (button.act === 'cancel-all') {
       return this.cancel(this.ordersHere().map((o) => o.id));

@@ -10,8 +10,11 @@ import {
   onPrice,
   PaperError,
   placeOrder,
+  reverseOrderFor,
+  setExits,
   symbolsWatched,
   validateOrder,
+  type Exits,
   type PaperAccount,
 } from '../shared/paper.ts';
 import { foreignQuote } from '../src/data/quote.ts';
@@ -99,8 +102,17 @@ export class PaperService {
     return order;
   }
 
-  close(symbol: string, quote?: number) {
-    return this.place(closeOrderFor(this.account, symbol), quote);
+  close(symbol: string, quote?: number, part?: number) {
+    return this.place(closeOrderFor(this.account, symbol, part), quote);
+  }
+
+  reverse(symbol: string, quote?: number) {
+    return this.place(reverseOrderFor(this.account, symbol), quote);
+  }
+
+  protect(symbol: string, exits: Exits, quote?: number) {
+    setExits(this.account, symbol, exits, this.last.get(symbol) ?? quote, Date.now(), randomUUID);
+    this.changed();
   }
 
   restore(value: unknown) {
@@ -194,12 +206,18 @@ export function createPaperApi(paper: PaperService): Handler {
         const body = (await readJson(req, 4096)) as { order?: unknown } | null;
         return sendJson(res, 201, paper.place(body?.order, quoteOf(body)));
       }
-      if (route === 'POST /api/paper/close') {
-        const body = (await readJson(req, 1024)) as { symbol?: unknown } | null;
+      const held = /^\/api\/paper\/(close|reverse|exits)$/.exec(path)?.[1];
+      if (held && req.method === 'POST') {
+        const body = (await readJson(req, 1024)) as { symbol?: unknown; part?: number; takeProfit?: number; stopLoss?: number } | null;
         if (typeof body?.symbol !== 'string') {
           throw new HttpError(400, 'Expected { symbol }.');
         }
-        return sendJson(res, 201, paper.close(body.symbol, quoteOf(body)));
+        const { symbol, part, takeProfit, stopLoss } = body;
+        if (held === 'exits') {
+          paper.protect(symbol, { takeProfit, stopLoss }, quoteOf(body));
+          return sendJson(res, 200, paper.snapshot());
+        }
+        return sendJson(res, 201, held === 'close' ? paper.close(symbol, quoteOf(body), part) : paper.reverse(symbol, quoteOf(body)));
       }
       if (route === 'POST /api/paper/restore') {
         paper.restore(await readJson(req, 2_000_000));

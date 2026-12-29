@@ -1,10 +1,12 @@
-import { buyingPower, equity, openProfit, type OrderInput, type OrderType, type PaperAccount, type Side } from '../../shared/paper';
+import { buyingPower, equity, exitsOf, openProfit, type Exits, type OrderInput, type OrderType, type PaperAccount, type Side } from '../../shared/paper';
 import { formatPrice, pricePrecision } from '../chart/format';
 import { tickerOf } from '../data/symbols';
 import type { Ticker } from '../data/types';
 import type { PaperClient } from '../paperClient';
 import { escapeHtml } from './html';
 import { money, qtyText, signedMoney, tone } from './money';
+import { showContextMenu } from './contextMenu';
+import { promptDialog, promptFields } from './prompt';
 import { formatUsd } from './screenerQuery';
 import { dateText } from '../../shared/localeText';
 
@@ -14,7 +16,7 @@ export interface PaperPanelOptions {
   chartPrice(): number | undefined;
   watch(symbols: string[], onTick: (t: Ticker) => void): () => void;
   onSelect(symbol: string): void;
-  prompt(title: string, initial: string, action?: string): Promise<string | null>;
+  dialog: HTMLDialogElement;
 }
 
 const price = (v: number) => formatPrice(v, pricePrecision(v));
@@ -202,7 +204,8 @@ export class PaperPanel {
           `<li data-symbol="${escapeHtml(p.symbol)}"><span class="pt-main"><strong>${escapeHtml(tickerOf(p.symbol))}</strong>` +
           `<small class="${p.qty > 0 ? 'up' : 'down'}">${p.qty > 0 ? 'Long' : 'Short'} ${qtyText(p.qty)} @ ${price(p.avgPrice)}</small></span>` +
           `<span class="pt-pl ${tone(pl)}">${signedMoney(pl)}</span>` +
-          `<button type="button" class="btn" data-close="${escapeHtml(p.symbol)}">Close</button></li>`
+          `<button type="button" class="btn" data-close="${escapeHtml(p.symbol)}">Close</button>` +
+          `<button type="button" class="btn" data-manage="${escapeHtml(p.symbol)}" aria-haspopup="menu" aria-label="More for ${escapeHtml(tickerOf(p.symbol))}" title="Close part, reverse, take profit and stop loss">⋯</button></li>`
         );
       })
       .join('');
@@ -295,7 +298,11 @@ export class PaperPanel {
     }
     const close = target.closest<HTMLElement>('[data-close]')?.dataset.close;
     if (close) {
-      return void this.run(() => this.opts.client.close(close, this.priceOf(close)));
+      return this.manage('close', close);
+    }
+    const more = target.closest<HTMLElement>('[data-manage]');
+    if (more) {
+      return this.openMenu(more.dataset.manage!, more.getBoundingClientRect());
     }
     const cancel = target.closest<HTMLElement>('[data-cancel]')?.dataset.cancel;
     if (cancel) {
@@ -310,9 +317,42 @@ export class PaperPanel {
     }
   }
 
+  private manage(what: 'close' | 'reverse' | 'exits', symbol: string, more: { part?: number } & Exits = {}) {
+    void this.run(() => this.opts.client.manage(what, { symbol, quote: this.priceOf(symbol), ...more }));
+  }
+
+  private openMenu(symbol: string, at: DOMRect) {
+    showContextMenu(at.left, at.bottom + 4, [
+      {
+        caption: 'Close',
+        choices: [25, 50, 75].map((part) => ({ value: String(part), label: `${part}%` })),
+        closes: true,
+        pick: (part) => this.manage('close', symbol, { part: Number(part) / 100 }),
+      },
+      { label: 'Reverse', action: () => this.manage('reverse', symbol) },
+      'separator',
+      { label: 'Take profit and stop loss…', action: () => void this.askExits(symbol) },
+    ]);
+  }
+
+  private async askExits(symbol: string) {
+    const account = this.opts.client.account;
+    if (!account) {
+      return;
+    }
+    const { takeProfit, stopLoss } = exitsOf(account, symbol);
+    const field = (label: string, value: number | undefined) => ({ label, value: String(value ?? ''), inputMode: 'decimal' as const });
+    const title = `Close all ${tickerOf(symbol)} at`;
+    const answer = await promptFields(this.opts.dialog, title, [field('Take profit', takeProfit), field('Stop loss', stopLoss)]);
+    if (answer) {
+      const [tp, sl] = answer.map((text) => (text ? Number(text.replace(/[$,\s]/g, '')) || 0 : undefined));
+      this.manage('exits', symbol, { takeProfit: tp, stopLoss: sl });
+    }
+  }
+
   private async reset() {
     const account = this.opts.client.account;
-    const answer = await this.opts.prompt('Start over with this much cash', String(account?.initialCash ?? 100000), 'Start over');
+    const answer = await promptDialog(this.opts.dialog, 'Start over with this much cash', String(account?.initialCash ?? 100000), 'Start over');
     if (answer === null) {
       return;
     }
