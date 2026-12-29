@@ -17,7 +17,7 @@ interface Sort {
 }
 
 const ROW = 28;
-const SPARE_ROWS = 6;
+const SPARE_ROWS = 3;
 const REFRESH_MS = 250;
 const SAMPLES = 60;
 const NEWEST_FIRST: Sort = { by: -1, dir: -1 };
@@ -50,6 +50,10 @@ export class BarTable {
   private order: Uint32Array = new Uint32Array();
   private newest = 0;
   private headKey = '';
+  /** Where each column but the time ends, in pixels from the left. */
+  private ends: number[] = [];
+  private from = 0;
+  private to = 0;
   private readonly rows = new Map<number, Row>();
   private frame = 0;
   private timer = 0;
@@ -73,7 +77,11 @@ export class BarTable {
     this.older.addEventListener('click', () => void this.loadOlder());
     dialog.querySelector('[data-act=csv]')!.addEventListener('click', () => this.pane.exportCsv());
     dialog.querySelector('[data-act=close]')!.addEventListener('click', () => dialog.close());
-    dialog.addEventListener('close', () => clearInterval(this.timer));
+    dialog.addEventListener('close', () => {
+      clearInterval(this.timer);
+      this.rows.forEach((row) => row.el.remove());
+      this.rows.clear();
+    });
     dialog.querySelector('thead')!.addEventListener('click', (e) => {
       const by = (e.target as HTMLElement).closest<HTMLElement>('button[data-by]')?.dataset.by;
       if (by) {
@@ -176,7 +184,10 @@ export class BarTable {
     });
     const all = [widest('Time', (i) => this.pane.describeTime(this.data.time(i))) + 8, ...widths.flat()];
     this.table.style.setProperty('--columns', all.map((w) => `minmax(${Math.ceil(w)}px, ${Math.ceil(w)}fr)`).join(' '));
-    this.table.style.width = `${all.reduce((sum, w) => sum + Math.ceil(w), 0)}px`;
+    let end = Math.ceil(all[0]);
+    this.ends = all.slice(1).map((w) => (end += Math.ceil(w)));
+    this.table.style.width = `${end}px`;
+    this.table.setAttribute('aria-colcount', String(all.length));
     const title = (label: string, by: number) => `<th scope="col"><button data-by="${by}">${escapeHtml(label)}</button></th>`;
     const names = groups.map((g) => `<th scope="colgroup" colspan="${g.columns.length}" style="grid-column:span ${g.columns.length}"><span>${escapeHtml(g.label)}</span></th>`);
     this.table.tHead!.innerHTML =
@@ -196,10 +207,11 @@ export class BarTable {
   }
 
   private row(i: number) {
-    const cells = this.columns.map((c) => {
+    const cells = this.columns.slice(this.from, this.to).map((c, k) => {
       const v = c.value(i);
       const tone = c.label.startsWith('Change') && v ? ` class="${v > 0 ? 'up' : 'down'}"` : '';
-      return Number.isFinite(v) ? `<td${tone}>${c.text(v)}</td>` : '<td class="none">–</td>';
+      const place = k === 0 && this.from ? ` style="grid-column-start:${this.from + 2}" aria-colindex="${this.from + 2}"` : '';
+      return Number.isFinite(v) ? `<td${tone}${place}>${c.text(v)}</td>` : `<td class="none"${place}>–</td>`;
     });
     return `<th scope="row"><button>${this.pane.describeTime(this.data.time(i))}</button></th>${cells.join('')}`;
   }
@@ -218,8 +230,19 @@ export class BarTable {
     }
   }
 
+  /** Cells out of sight to the side cost as much as the others, so only the columns in sight are made. */
+  private findColumns() {
+    const { scrollLeft, clientWidth } = this.scroller;
+    const isWide = (this.ends.at(-1) ?? 0) > clientWidth;
+    this.table.classList.toggle('wide', isWide);
+    const hidden = isWide ? this.ends.findIndex((end) => end > scrollLeft + clientWidth) : -1;
+    this.from = isWide ? Math.max(0, this.ends.findIndex((end) => end > scrollLeft)) : 0;
+    this.to = hidden < 0 ? this.ends.length : hidden + 1;
+  }
+
   private paint() {
     const { order, scroller, body } = this;
+    this.findColumns();
     const first = Math.max(0, Math.min(order.length, Math.floor(scroller.scrollTop / ROW)) - SPARE_ROWS);
     const last = Math.min(order.length, first + Math.ceil(scroller.clientHeight / ROW) + 2 * SPARE_ROWS);
     const shown = new Set(order.subarray(first, last));

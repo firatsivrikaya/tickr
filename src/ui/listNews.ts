@@ -55,7 +55,8 @@ export class ListNews {
   private readonly prefs: Prefs;
   private readonly prices = new Map<string, Ticker>();
   private names = new Map<string, string>();
-  private stories = new Map<number, NewsStory>();
+  private readonly stories = new Map<number, NewsStory>();
+  private readonly items = new Map<number, HTMLElement>();
   private oldest = Infinity;
   private more = false;
   private loading = false;
@@ -74,7 +75,7 @@ export class ListNews {
       '<h3 class="is-title" id="ln-title">News</h3>' +
       '<div class="ln-filters"><select aria-label="Symbols"></select><input type="search" aria-label="Only with these words" placeholder="Only with words, such as buyback, guidance" autocomplete="off" />' +
       `<label data-tip="Stories that name more than ${MOST_COMPANIES} companies"><input type="checkbox" />Roundups</label></div>` +
-      '<div class="ln-body" tabindex="0" role="region" aria-labelledby="ln-title"></div>' +
+      '<div class="ln-body nw-list" tabindex="0" role="region" aria-labelledby="ln-title"></div>' +
       '<footer class="is-footer"><span class="ln-note">News through Alpaca</span><span class="spacer"></span><button class="btn" data-act="close">Close</button></footer>';
     document.body.append(dialog);
     this.source = dialog.querySelector('select')!;
@@ -133,21 +134,26 @@ export class ListNews {
   private start() {
     write(KEYS.listNews, this.prefs);
     this.turn++;
+    const had = [...this.names.values()].join();
     this.names = namesOf(this.opts.lists().find((l) => l.id === this.prefs.list)?.symbols ?? []);
-    this.stories = new Map();
-    this.oldest = Infinity;
-    this.more = this.loading = false;
+    if ([...this.names.values()].join() !== had) {
+      this.stories.clear();
+      this.items.clear();
+      this.oldest = Infinity;
+      this.more = false;
+    }
+    this.loading = false;
+    this.error = '';
     this.unseen = 0;
     this.unfollow();
     const followed = [...this.names.values()];
     this.unfollow = followed.length
       ? this.opts.tickers(followed, (t) => {
           this.prices.set(t.symbol, t);
-          for (const el of this.body.querySelectorAll<HTMLElement>(`[data-symbol="${CSS.escape(t.symbol)}"] span`)) {
-            el.outerHTML = this.change(t.symbol);
-          }
+          this.showChanges(this.body, `[data-symbol="${CSS.escape(t.symbol)}"]`);
         })
       : () => {};
+    this.render();
     this.body.scrollTop = 0;
     void this.load(false);
   }
@@ -158,7 +164,9 @@ export class ListNews {
     }
     const turn = this.turn;
     this.loading = true;
-    this.render();
+    if (older || !this.stories.size) {
+      this.render();
+    }
     const query = new URLSearchParams({ symbols: [...this.names.keys()].join(','), ...(older ? { before: String(this.oldest) } : {}) });
     let error = '';
     try {
@@ -220,24 +228,41 @@ export class ListNews {
     return `<span class="${pct > 0 ? 'up' : pct < 0 ? 'down' : ''}">${pct > 0 ? '+' : pct < 0 ? '−' : ''}${Math.abs(pct).toFixed(1)}%</span>`;
   }
 
+  private showChanges(within: HTMLElement, buttons: string) {
+    for (const button of within.querySelectorAll<HTMLElement>(buttons)) {
+      button.querySelector('span')!.outerHTML = this.change(button.dataset.symbol!);
+    }
+  }
+
   private about(story: NewsStory) {
     const own = story.symbols.flatMap((name) => (this.names.has(name) ? [[name, this.names.get(name)!]] : []));
     return own.map(([name, symbol]) => ` <button data-symbol="${escapeHtml(symbol)}">${escapeHtml(name)} ${this.change(symbol)}</button>`).join('');
   }
 
+  private item(story: NewsStory) {
+    let item = this.items.get(story.id);
+    if (!item) {
+      item = document.createElement('article');
+      item.innerHTML = storyHtml(story, dateText(story.t, undefined, { hour: 'numeric', minute: '2-digit' }), this.about(story));
+      this.items.set(story.id, item);
+    } else if (!item.isConnected) {
+      this.showChanges(item, '[data-symbol]');
+    }
+    return item;
+  }
+
   private render() {
     const stories = shownStories(this.stories.values(), this.words.value, this.prefs.roundups);
+    const wanted: HTMLElement[] = [];
     let day = '';
-    let html = '';
     for (const s of stories) {
       const own = dayOf(s.t);
       if (own !== day) {
-        html += `${day ? '</ul>' : ''}<h4>${own === dayOf(Date.now()) ? 'Today' : own}</h4><ul class="nw-list">`;
         day = own;
+        wanted.push(Object.assign(document.createElement('h4'), { textContent: own === dayOf(Date.now()) ? 'Today' : own }));
       }
-      html += storyHtml(s, dateText(s.t, undefined, { hour: 'numeric', minute: '2-digit' }), this.about(s));
+      wanted.push(this.item(s));
     }
-    html += day ? '</ul>' : '';
     const note = this.loading
       ? 'Loading news…'
       : this.error
@@ -249,18 +274,33 @@ export class ListNews {
             : this.stories.size
               ? `No story since ${dateText(this.oldest, 'en-US', { month: 'long', day: 'numeric' })} fits.`
               : 'No recent news on this list.';
-    html += note ? `<p class="if-note">${escapeHtml(note)}</p>` : '';
-    html += !this.loading && (this.more || this.error) ? `<button class="btn">${this.error ? 'Try again' : 'Load older'}</button>` : '';
-    const at = this.body.scrollTop;
-    const height = this.body.scrollHeight;
-    const first = this.body.querySelector('time')?.dateTime;
-    const focused = (document.activeElement as HTMLElement | null)?.closest('.ln-body a')?.getAttribute('href');
-    this.body.innerHTML = html;
-    if (focused) {
-      this.body.querySelector<HTMLElement>(`a[href="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
+    if (note) {
+      wanted.push(Object.assign(document.createElement('p'), { className: 'if-note', textContent: note }));
     }
+    if (!this.loading && (this.more || this.error)) {
+      wanted.push(Object.assign(document.createElement('button'), { className: 'btn', textContent: this.error ? 'Try again' : 'Load older' }));
+    }
+    const top = this.body.scrollTop;
+    const reading = top > 0 ? [...this.body.querySelectorAll('article')].find((a) => a.offsetTop + a.offsetHeight > top) : undefined;
+    const before = reading?.offsetTop ?? 0;
+    place(this.body, wanted);
     // Newer stories go above what is being read, not in place of it.
-    const grew = at > 0 && first !== undefined && this.body.querySelector('time')?.dateTime !== first;
-    this.body.scrollTop = grew ? at + this.body.scrollHeight - height : at;
+    if (reading?.isConnected) {
+      this.body.scrollTop = top + reading.offsetTop - before;
+    }
+  }
+}
+
+/** Makes these the children of a box, and leaves alone those that are in their place already. */
+function place(box: HTMLElement, wanted: HTMLElement[]) {
+  const keep = new Set<Element>(wanted);
+  [...box.children].forEach((el) => keep.has(el) || el.remove());
+  let next = box.firstElementChild;
+  for (const el of wanted) {
+    if (el === next) {
+      next = next.nextElementSibling;
+    } else {
+      box.insertBefore(el, next);
+    }
   }
 }

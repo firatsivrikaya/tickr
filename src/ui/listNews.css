@@ -39,6 +39,8 @@
 }
 
 .ln-body {
+  display: block;
+  position: relative;
   flex: 1;
   min-height: 0;
   padding: 0 16px 12px;
@@ -64,22 +66,15 @@
   font-weight: 600;
 }
 
-.ln-body .nw-list {
-  max-height: none;
-  padding: 0;
-  overflow: visible;
-}
-
-.ln-body .nw-list li {
+/* Stories out of view aren't laid out, which is most of the work when a filter changes. */
+.ln-body article {
+  display: flex;
   flex-direction: column;
-  align-items: stretch;
   gap: 3px;
-  min-height: 0;
   padding: 9px 0;
-  border-radius: 0;
-  background: none;
-  cursor: auto;
-  font-weight: 400;
+  border-bottom: 1px solid var(--border);
+  content-visibility: auto;
+  contain-intrinsic-height: auto 82px;
 }
 
 .ln-body .if-note {

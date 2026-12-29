@@ -384,7 +384,7 @@ export class InfoPanel {
       news.stories
         .map(
           (n) =>
-            storyHtml(n, ago(n.t, now), n.symbols.length > 1 ? ` · ${escapeHtml(n.symbols.slice(0, 6).join(', '))}` : ''),
+            `<li>${storyHtml(n, ago(n.t, now), n.symbols.length > 1 ? ` · ${escapeHtml(n.symbols.slice(0, 6).join(', '))}` : '')}</li>`,
         )
         .join('') +
       '</ul><p class="if-source">News through Alpaca.</p>';

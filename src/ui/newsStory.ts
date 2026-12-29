@@ -15,8 +15,8 @@ export function ago(t: number, now = Date.now()) {
 
 export function storyHtml(n: NewsStory, when: string, about: string) {
   return (
-    `<li><a href="${escapeHtml(n.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(n.headline)}</a>` +
+    `<a href="${escapeHtml(n.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(n.headline)}</a>` +
     (n.summary ? `<p>${escapeHtml(n.summary)}</p>` : '') +
-    `<span class="nw-meta">${escapeHtml(n.source)}${n.source ? ' · ' : ''}<time datetime="${new Date(n.t).toISOString()}">${when}</time>${about}</span></li>`
+    `<span class="nw-meta">${escapeHtml(n.source)}${n.source ? ' · ' : ''}<time datetime="${new Date(n.t).toISOString()}">${when}</time>${about}</span>`
   );
 }
