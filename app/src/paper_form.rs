@@ -3,7 +3,9 @@
 use crate::act::{Act, act};
 use crate::app::App;
 use crate::books::price_text;
+use crate::menu::{Item, item, pick};
 use crate::money::{money, precise, quantity, read_decimal, signed_money, tone};
+use crate::prompt::Value;
 use crate::watch::dollars;
 use crate::widgets::{View, button, input, select, sides, stacked, stated, usable, wide};
 use tickr_base::color::Color;
@@ -144,6 +146,21 @@ pub fn nothing(p: &Palette, words: &'static str) -> View {
     row().pads(0.0, 12.0, 6.0, 12.0).child(text(words).flows().size(12.0).color(p.muted))
 }
 
+fn position_items(symbol: &str) -> Vec<Item> {
+    let (reversed, protected) = (symbol.to_string(), symbol.to_string());
+    let part = |(part, name): (f64, &str)| {
+        let symbol = symbol.to_string();
+        pick(name, false, move |app| app.manage_position("/close", &symbol, part))
+    };
+    let all = [(0.25, "25%"), (0.5, "50%"), (0.75, "75%")].map(part).into();
+    vec![
+        Item::Choices { caption: "Close".to_string(), all, closes: true },
+        item("Reverse", move |app| app.manage_position("/reverse", &reversed, 1.0)).into(),
+        Item::Line,
+        item("Take profit and stop loss…", move |app| app.ask_exits(&protected)).into(),
+    ]
+}
+
 const SHARES: [(f64, &str); 4] = [(0.1, "10%"), (0.25, "25%"), (0.5, "50%"), (1.0, "100%")];
 const SHOWN_FILLS: usize = 50;
 
@@ -184,6 +201,36 @@ impl App {
     pub fn close_position(&mut self, symbol: &str, then: impl FnOnce(&mut App, Result<(), String>) + Send + 'static) {
         let body = object! { "symbol" => symbol, "quote" => self.price_of(symbol) };
         self.ask_paper("POST", "/close", body, then);
+    }
+
+    /// Closes a part of a position at the market, or reverses it.
+    fn manage_position(&mut self, path: &str, symbol: &str, part: f64) {
+        let body = object! { "symbol" => symbol, "quote" => self.price_of(symbol), "part" => part };
+        self.tell_paper("POST", path, body);
+    }
+
+    fn ask_exits(&mut self, symbol: &str) {
+        let Some(account) = &self.books.paper else { return };
+        let own = account.exits_of(symbol);
+        let words = |v: Option<f64>| Value::Words(v.map_or(String::new(), number_text));
+        let fields = [("Take profit", own.take_profit), ("Stop loss", own.stop_loss)];
+        let fields = fields.map(|(name, v)| (name.to_string(), words(v))).to_vec();
+        let (title, symbol) = (format!("Close all {} at", ticker_of(symbol)), symbol.to_string());
+        self.ask_fields(&title, fields, "Save", "", move |app, all| {
+            // What can't be read is for the server to refuse, in its words.
+            let price = |k: usize| {
+                let words = all[k].words();
+                (!words.is_empty()).then(|| amount(words).unwrap_or(0.0))
+            };
+            let quote = app.price_of(&symbol);
+            let mut body = object! { "symbol" => symbol.as_str(), "quote" => quote };
+            for (key, v) in [("takeProfit", price(0)), ("stopLoss", price(1))] {
+                if let Some(v) = v {
+                    body.set(key, v);
+                }
+            }
+            app.tell_paper("POST", "/exits", body);
+        });
     }
 
     fn submit_paper(&mut self) {
@@ -294,7 +341,7 @@ impl App {
         let share = format!("{}%", fixed(gain / a.initial_cash * 100.0, 2));
         let reset = small_button(p, "Reset…", act(App::reset_paper)).hint("Start over with fresh cash");
         row()
-            .gap(14.0)
+            .gap(8.0)
             .pad_xy(12.0, 10.0)
             .across(tickr_ui::Across::Start)
             .line_below(p.border)
@@ -321,13 +368,15 @@ impl App {
             let gain = self.price_of(&own.symbol).map_or(f64::NAN, |last| own.profit(last));
             let way = if own.qty > 0.0 { "Long" } else { "Short" };
             let below = text(format!("{way} {} @ {}", quantity(own.qty), price_text(own.average)));
-            let symbol = own.symbol.clone();
-            let close = act(move |app: &mut App| {
-                app.paper_form.error.clear();
-                app.close_position(&symbol, |app, done| app.paper_form.error = done.err().unwrap_or_default());
+            let (symbol, more) = (own.symbol.clone(), own.symbol.clone());
+            let close = act(move |app: &mut App| app.manage_position("/close", &symbol, 1.0));
+            let more = small_button(p, "⋯", act(|_| {})).press_at(move |area| {
+                let symbol = more.clone();
+                act(move |app: &mut App| app.open_menu(area.x, area.bottom() + 4.0, position_items(&symbol)))
             });
+            let more = more.hint("Close part, reverse, take profit and stop loss");
             let gained = text(signed_money(gain)).size(12.0).color(tone(p, gain).unwrap_or(p.text));
-            let right = row().gap(8.0).child(gained).child(small_button(p, "Close", close));
+            let right = row().gap(8.0).child(gained).child(small_button(p, "Close", close)).child(more);
             let below = below.color(p.change(own.qty));
             two_lines(p, name(&own.symbol), below, Some(right)).press(opens(&own.symbol))
         };

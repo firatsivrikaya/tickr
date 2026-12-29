@@ -14,7 +14,7 @@ use tickr_feed::time::{after, now};
 use tickr_market::symbol::{Market, Symbol, pair_of};
 use tickr_net::encode::uuid;
 use tickr_net::server::{Answer, Asked, HttpError};
-use tickr_shared::paper::{Account, DEFAULT_CASH, Request};
+use tickr_shared::paper::{Account, DEFAULT_CASH, Exits, Request};
 
 const MOST_CASH: f64 = 1e12;
 /// A trailing stop moves with every price, which needn't be written each time.
@@ -70,9 +70,21 @@ impl Desk {
         Ok(placed)
     }
 
-    fn close(&mut self, symbol: &str, quote: Option<f64>) -> Done<Json> {
-        let request = self.account.closing(symbol).map_err(refused)?;
+    fn close(&mut self, symbol: &str, part: f64, quote: Option<f64>) -> Done<Json> {
+        let request = self.account.closing(symbol, part).map_err(refused)?;
         self.place(request, quote)
+    }
+
+    fn reverse(&mut self, symbol: &str, quote: Option<f64>) -> Done<Json> {
+        let request = self.account.reversing(symbol).map_err(refused)?;
+        self.place(request, quote)
+    }
+
+    fn protect(&mut self, symbol: &str, exits: Exits, quote: Option<f64>) -> Done<Json> {
+        let last = self.last.get(symbol).copied().or(quote);
+        self.account.protect(symbol, exits, last, now() as f64, uuid).map_err(refused)?;
+        self.changed();
+        Ok(self.account.json())
     }
 
     fn modify(&mut self, id: &str, price: f64) -> Done<Json> {
@@ -192,12 +204,25 @@ impl Paper {
                 let placed = self.ask(move |desk| desk.place(request, quote(&body)))?;
                 return Ok(Answer::json(201, &placed));
             }
-            "POST /api/paper/close" => {
+            "POST /api/paper/close" | "POST /api/paper/reverse" | "POST /api/paper/exits" => {
                 let body = asked.json(1024)?;
                 let Some(symbol) = body.get("symbol").text().map(str::to_string) else {
                     return refuse(400, "Expected { symbol }.");
                 };
-                let placed = self.ask(move |desk| desk.close(&symbol, quote(&body)))?;
+                // What is there but isn't a number is refused as a price of nothing.
+                let number = |key: &str| body.has(key).then(|| body.get(key).number().unwrap_or(0.0));
+                let (part, quote) = (number("part").unwrap_or(1.0), quote(&body));
+                if route.ends_with("/exits") {
+                    let exits = Exits { take_profit: number("takeProfit"), stop_loss: number("stopLoss") };
+                    return ok(self.ask(move |desk| desk.protect(&symbol, exits, quote))?);
+                }
+                let is_close = route.ends_with("/close");
+                let placed =
+                    self.ask(
+                        move |desk| {
+                            if is_close { desk.close(&symbol, part, quote) } else { desk.reverse(&symbol, quote) }
+                        },
+                    )?;
                 return Ok(Answer::json(201, &placed));
             }
             "POST /api/paper/restore" => {

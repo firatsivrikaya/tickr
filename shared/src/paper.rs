@@ -1,5 +1,4 @@
 use crate::read::{is_symbol_id, number, object, optional, short_text};
-use std::cmp::Ordering;
 use tickr_base::date::Time;
 use tickr_base::json::Json;
 
@@ -128,6 +127,8 @@ const SLACK: f64 = 1e-9;
 /// Why an order can't be taken, in words for the person who placed it.
 pub type Refused = String;
 
+const NO_PRICE: &str = "No price for this symbol yet. Try again in a moment.";
+
 fn round(v: f64) -> f64 {
     format!("{v:.11e}").parse().unwrap_or(v)
 }
@@ -182,6 +183,10 @@ impl Request {
             ("stopLoss", self.stop_loss.map(Json::from)),
             ("reduceOnly", self.reduce_only.then(|| true.into())),
         ])
+    }
+
+    fn is_exit(&self, symbol: &str) -> bool {
+        self.symbol == symbol && self.reduce_only && matches!(self.kind, Kind::Limit(_) | Kind::Stop(_))
     }
 
     fn check_bracket(&self, entry: f64) -> Result<(), Refused> {
@@ -270,6 +275,48 @@ fn is_same_way(qty: f64, side: Side) -> bool {
 
 type Prices<'a> = &'a dyn Fn(&str) -> Option<f64>;
 
+fn closing_side(held: f64) -> Side {
+    if held > 0.0 { Side::Sell } else { Side::Buy }
+}
+
+fn at_market(symbol: &str, side: Side, qty: f64) -> Request {
+    Request {
+        symbol: symbol.to_string(),
+        side,
+        kind: Kind::Market,
+        qty: round(qty),
+        take_profit: None,
+        stop_loss: None,
+        reduce_only: false,
+    }
+}
+
+/// Where a position is closed by itself.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Exits {
+    pub take_profit: Option<f64>,
+    pub stop_loss: Option<f64>,
+}
+
+impl Exits {
+    /// An order for each, the one taking the other along when it fills.
+    fn orders(self, symbol: &str, side: Side, qty: f64, now: f64, new_id: &mut impl FnMut() -> String) -> Vec<Order> {
+        let mut exit = |kind: Kind| Order {
+            id: new_id(),
+            request: Request { kind, reduce_only: true, ..at_market(symbol, side, qty) },
+            other: None,
+            created: now,
+        };
+        let gain = self.take_profit.map(|p| exit(Kind::Limit(p)));
+        let loss = self.stop_loss.map(|p| exit(Kind::Stop(p)));
+        let mut out: Vec<Order> = gain.into_iter().chain(loss).collect();
+        if let [gain, loss] = &mut out[..] {
+            (gain.other, loss.other) = (Some(loss.id.clone()), Some(gain.id.clone()));
+        }
+        out
+    }
+}
+
 impl Account {
     pub fn new(cash: f64, now: f64) -> Account {
         let (positions, orders, fills) = (Vec::new(), Vec::new(), Vec::new());
@@ -326,7 +373,7 @@ impl Account {
             _ => prices(&r.symbol),
         };
         let Some(entry) = entry else {
-            return refuse("No price for this symbol yet. Try again in a moment.");
+            return refuse(NO_PRICE);
         };
         if let Kind::Trailing { by, level } = &mut r.kind {
             *level = round(entry + r.side.sign() * *by);
@@ -458,26 +505,8 @@ impl Account {
             let qty = if r.reduce_only { r.qty.min(self.held(symbol).abs()) } else { r.qty };
             if qty > 0.0 {
                 fills.push(self.fill(&order, qty, at_price, new_id(), now));
-                let mut exit = |kind: Kind| Order {
-                    id: new_id(),
-                    request: Request {
-                        symbol: symbol.to_string(),
-                        side: r.side.other(),
-                        kind,
-                        qty,
-                        take_profit: None,
-                        stop_loss: None,
-                        reduce_only: true,
-                    },
-                    other: None,
-                    created: now as f64,
-                };
-                let mut gain = r.take_profit.map(|p| exit(Kind::Limit(p)));
-                let mut loss = r.stop_loss.map(|p| exit(Kind::Stop(p)));
-                if let (Some(gain), Some(loss)) = (&mut gain, &mut loss) {
-                    (gain.other, loss.other) = (Some(loss.id.clone()), Some(gain.id.clone()));
-                }
-                self.orders.extend(gain.into_iter().chain(loss));
+                let exits = Exits { take_profit: r.take_profit, stop_loss: r.stop_loss };
+                self.orders.extend(exits.orders(symbol, r.side.other(), qty, now as f64, &mut new_id));
             }
             self.tidy_exits(symbol);
             tidied = true;
@@ -485,20 +514,67 @@ impl Account {
         (fills, moved)
     }
 
-    /// The order that closes a position.
-    pub fn closing(&self, symbol: &str) -> Result<Request, Refused> {
-        let Some(p) = self.position(symbol) else {
-            return refuse("There is no position in this symbol.");
-        };
-        Ok(Request {
-            symbol: symbol.to_string(),
-            side: if p.qty.total_cmp(&0.0) == Ordering::Greater { Side::Sell } else { Side::Buy },
-            kind: Kind::Market,
-            qty: p.qty.abs(),
-            take_profit: None,
-            stop_loss: None,
-            reduce_only: true,
-        })
+    fn held_in(&self, symbol: &str) -> Result<f64, Refused> {
+        self.position(symbol).map_or_else(|| refuse("There is no position in this symbol."), |p| Ok(p.qty))
+    }
+
+    /// The order that closes a part of a position, or with 1 all of it.
+    pub fn closing(&self, symbol: &str, part: f64) -> Result<Request, Refused> {
+        let held = self.held_in(symbol)?;
+        if !(part > 0.0 && part <= 1.0) {
+            return refuse("Close more than nothing and at most all of it.");
+        }
+        Ok(Request { reduce_only: true, ..at_market(symbol, closing_side(held), held.abs() * part) })
+    }
+
+    /// The order that turns a position the other way round.
+    pub fn reversing(&self, symbol: &str) -> Result<Request, Refused> {
+        let held = self.held_in(symbol)?;
+        Ok(at_market(symbol, closing_side(held), held.abs() * 2.0))
+    }
+
+    pub fn exits_of(&self, symbol: &str) -> Exits {
+        let mut out = Exits::default();
+        for o in self.orders.iter().rev().filter(|o| o.request.is_exit(symbol)) {
+            match o.request.kind {
+                Kind::Limit(price) => out.take_profit = Some(price),
+                Kind::Stop(price) => out.stop_loss = Some(price),
+                _ => {}
+            }
+        }
+        out
+    }
+
+    /// Puts a take-profit and a stop-loss on the whole position in place of those it has. Without either they go.
+    pub fn protect(
+        &mut self,
+        symbol: &str,
+        exits: Exits,
+        last: Option<f64>,
+        now: f64,
+        mut new_id: impl FnMut() -> String,
+    ) -> Result<(), Refused> {
+        let held = self.held_in(symbol)?;
+        let (gain, loss) = if held > 0.0 { ("above", "below") } else { ("below", "above") };
+        for (price, name, side, way) in
+            [(exits.take_profit, "take-profit", gain, 1.0), (exits.stop_loss, "stop-loss", loss, -1.0)]
+        {
+            let Some(price) = price else { continue };
+            if !(price.is_finite() && price > 0.0) {
+                return refuse("Take-profit and stop-loss must be prices.");
+            }
+            let Some(last) = last else { return refuse(NO_PRICE) };
+            if (price - last) * held.signum() * way <= 0.0 {
+                return refuse(format!("The {name} must be {side} the price now."));
+            }
+        }
+        let kept = self.orders.iter().filter(|o| !o.request.is_exit(symbol)).count();
+        if kept + 2 > MAX_OPEN_ORDERS {
+            return refuse(format!("Up to {MAX_OPEN_ORDERS} open orders."));
+        }
+        self.orders.retain(|o| !o.request.is_exit(symbol));
+        self.orders.extend(exits.orders(symbol, closing_side(held), held.abs(), now, &mut new_id));
+        Ok(())
     }
 
     /// Reads a saved account, leaving out the parts of it that can't be right. None when it isn't one at all.
@@ -541,5 +617,72 @@ impl Account {
             ("fills", Some(Json::List(self.fills.iter().map(Fill::json).collect()))),
             ("created", Some(self.created.into())),
         ])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const S: &str = "BINANCE:BTCUSDT";
+
+    fn ids() -> impl FnMut() -> String {
+        let mut n = 0;
+        move || {
+            n += 1;
+            format!("id{n}")
+        }
+    }
+
+    fn fill(a: &mut Account, r: Request, price: f64) {
+        a.place(r, format!("o{price}"), 0.0, &|_| Some(price)).expect("placed");
+        a.on_price(S, price, 0, ids());
+    }
+
+    fn held(qty: f64) -> Account {
+        let mut a = Account::new(1000.0, 0.0);
+        fill(&mut a, at_market(S, if qty > 0.0 { Side::Buy } else { Side::Sell }, qty.abs()), 100.0);
+        a
+    }
+
+    fn exits(take_profit: Option<f64>, stop_loss: Option<f64>) -> Exits {
+        Exits { take_profit, stop_loss }
+    }
+
+    #[test]
+    fn a_part_is_closed_and_its_exits_shrink_with_it() {
+        let mut a = held(4.0);
+        a.protect(S, exits(Some(120.0), Some(90.0)), Some(100.0), 0.0, ids()).expect("protected");
+        let part = a.closing(S, 0.25).expect("a part");
+        fill(&mut a, part, 110.0);
+        assert_eq!((a.held(S), a.fills[0].realized), (3.0, 10.0));
+        assert_eq!(a.orders.iter().map(|o| o.request.qty).collect::<Vec<f64>>(), [3.0, 3.0]);
+        assert!(a.closing(S, 1.5).is_err() && a.closing(S, 0.0).is_err());
+    }
+
+    #[test]
+    fn a_position_is_reversed_with_all_the_cash_in_use() {
+        let mut a = held(10.0);
+        a.protect(S, exits(None, Some(90.0)), Some(100.0), 0.0, ids()).expect("protected");
+        let other = a.reversing(S).expect("an order");
+        fill(&mut a, other, 105.0);
+        assert_eq!((a.held(S), a.fills[0].realized, a.orders.len()), (-10.0, 50.0, 0));
+    }
+
+    #[test]
+    fn exits_are_put_on_replaced_and_taken_off() {
+        let mut a = held(-2.0);
+        a.protect(S, exits(Some(80.0), Some(110.0)), Some(100.0), 0.0, ids()).expect("protected");
+        a.protect(S, exits(Some(85.0), Some(105.0)), Some(100.0), 0.0, ids()).expect("replaced");
+        assert_eq!((a.orders.len(), a.exits_of(S)), (2, exits(Some(85.0), Some(105.0))));
+        assert!(a.protect(S, exits(Some(101.0), None), Some(100.0), 0.0, ids()).is_err());
+        assert!(a.protect(S, exits(None, Some(99.0)), Some(100.0), 0.0, ids()).is_err());
+        assert_eq!(a.exits_of(S), exits(Some(85.0), Some(105.0)));
+        a.on_price(S, 84.0, 0, ids());
+        assert!(a.positions.is_empty() && a.orders.is_empty());
+        let mut a = held(1.0);
+        a.protect(S, exits(None, Some(90.0)), Some(100.0), 0.0, ids()).expect("protected");
+        a.protect(S, Exits::default(), Some(100.0), 0.0, ids()).expect("taken off");
+        assert!(a.orders.is_empty());
     }
 }

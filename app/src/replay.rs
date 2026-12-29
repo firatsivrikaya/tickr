@@ -402,7 +402,7 @@ impl App {
                 "Close position",
                 act(move |app| {
                     app.trade_replay(id, |r| {
-                        let request = r.account.closing(SYMBOL);
+                        let request = r.account.closing(SYMBOL, 1.0);
                         r.place(request)
                     });
                 }),
