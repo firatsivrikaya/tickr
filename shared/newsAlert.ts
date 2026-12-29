@@ -1,3 +1,6 @@
+/** A story on more companies than this is a roundup. */
+export const MOST_COMPANIES = 8;
+
 export const EVERYTHING = '';
 export const HOLDINGS = 'holdings';
 

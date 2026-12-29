@@ -54,6 +54,7 @@ export interface WatchlistOptions {
   onColumns(columns: string[]): void;
   openCalendar(): void;
   openPerformance(list?: string): void;
+  openNews(list?: string): void;
   loadFailed(error: unknown): void;
 }
 

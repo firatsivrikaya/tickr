@@ -53,6 +53,7 @@ export function showListsMenu(watchlist: Watchlist, at: DOMRect) {
       ],
     },
     { label: 'Performance…', action: () => watchlist.opts.openPerformance() },
+    { label: 'News…', action: () => watchlist.opts.openNews() },
     { label: 'Earnings and dividends…', action: () => watchlist.opts.openCalendar() },
     'separator',
     { label: 'Import from a text file…', action: () => pickLists(watchlist.feed, (lists) => addLists(watchlist, lists)) },
@@ -69,6 +70,7 @@ export function showListMenu(watchlist: Watchlist, list: WatchlistData, at: DOMR
   if (list.id === FLAGGED) {
     showContextMenu(at.left, at.bottom + 4, [
       { label: 'Performance…', action: () => opts.openPerformance(FLAGGED) },
+      { label: 'News…', action: () => opts.openNews(FLAGGED) },
       { label: 'Flag a symbol…', action: () => opts.pickSymbol((s) => watchlist.setFlag(s, watchlist.lastFlag)) },
       { label: 'Remove all flags', danger: true, action: () => clearFlags(watchlist) },
     ]);
@@ -78,6 +80,7 @@ export function showListMenu(watchlist: Watchlist, list: WatchlistData, at: DOMR
   showContextMenu(at.left, at.bottom + 4, [
     { label: 'Add symbol…', action: () => opts.pickSymbol((s) => watchlist.addTo(list.id, s)) },
     { label: 'Performance…', disabled: list.symbols.length === 0, action: () => opts.openPerformance(list.id) },
+    { label: 'News…', disabled: list.symbols.length === 0, action: () => opts.openNews(list.id) },
     { label: 'Alert on this list…', disabled: list.symbols.length === 0, action: () => opts.alertOnList(list) },
     { label: 'Alert on its earnings and news…', disabled: list.symbols.length === 0, action: () => opts.alertOnNews(list) },
     { label: 'Export as a text file', disabled: list.symbols.length === 0, action: () => exportLists([list]) },

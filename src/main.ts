@@ -1637,17 +1637,27 @@ const performanceTable = lazy(async () => {
     onSelect: selectSymbol,
   });
 }, loadFailed);
+const listNews = lazy(async () => {
+  const { ListNews } = await import('./ui/listNews');
+  return new ListNews({
+    lists: () => watchlist.tableLists(holdings.map((h) => h.symbol)),
+    tickers: (symbols, onTick) => feed.subscribeTickers(symbols, onTick),
+    onSelect: selectSymbol,
+  });
+}, loadFailed);
 const companies = lazy(async () => {
   const { CompanyCompareDialog } = await import('./ui/companyCompare');
   return new CompanyCompareDialog({ pickSymbol: (onPick) => search.open(onPick) });
 }, loadFailed);
 const openCompanies = (joins = false) => void companies.use((d) => d.open(active().symbol, joins));
 const openPerformance = (list = settings.activeWatchlist) => void performanceTable.use((d) => d.open(list));
+const openNews = (list = settings.activeWatchlist) => void listNews.use((d) => d.open(list));
 const openCalendar = () => void stockCalendar.use((d) => d.open());
 
 const watchlist = new Watchlist($('#watchlist'), feed, {
   openCalendar,
   openPerformance,
+  openNews,
   lists: settings.watchlists,
   activeId: settings.activeWatchlist,
   onSelect: (symbol) => {
@@ -2323,6 +2333,7 @@ function paletteCommands(query: string): Command[] {
   tab('Symbol info and fundamentals', 'info');
   add('Show', 'Compare companies', () => openCompanies(), undefined, 'revenue profit earnings margin fundamentals growth years');
   add('Show', 'Watchlist performance', () => openPerformance(), undefined, 'table compare returns volatility rating week month year');
+  add('Show', 'Watchlist news', () => openNews(), undefined, 'stories headlines');
   add('Show', 'Earnings and dividends', openCalendar, undefined, 'calendar ex-dividend reports');
   add('Alerts', 'New alert', () => void createAlert(), 'Alt+A');
   add('Alerts', 'Earnings and news alert…', () => void alerts.editNewsAlert(), undefined, 'report results filing story headline');

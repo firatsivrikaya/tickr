@@ -66,6 +66,11 @@ export function createStocksApi(config: StockConfig | null, client: AlpacaClient
         }
         return sendJson(res, 200, await client.news(symbol));
       }
+      if (route === 'news/many') {
+        const before = Number(url.searchParams.get('before') ?? NaN);
+        const wanted = tickers(url, 'symbols');
+        return sendJson(res, 200, wanted.length ? await client.newsOf(wanted, Number.isFinite(before) ? before : undefined) : { stories: [], more: false });
+      }
       if (route === 'splits') {
         const wanted = tickers(url, 'symbols');
         const found = await client.actionsMany(wanted);

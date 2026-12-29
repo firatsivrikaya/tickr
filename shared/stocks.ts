@@ -111,6 +111,12 @@ export interface WireActions {
   splits: { d: string; from: number; to: number }[];
 }
 
+/** The newest stories on some symbols, and whether there are older ones. */
+export interface WireNewsPage {
+  stories: WireNews[];
+  more: boolean;
+}
+
 export interface WireNews {
   id: number;
   t: number;

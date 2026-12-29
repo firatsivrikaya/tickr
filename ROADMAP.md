@@ -43,14 +43,10 @@ first. Each goes into the web version and the Rust one.
 
 10. Paper trading: reverse, close part of a position, add a take profit and stop to one, order presets, commission.
 
-**Companies**
-
-11. A news page for the whole watchlist.
-
 **Scripts and replay**
 
-12. `log.*` output, a profiler and earlier versions of a script in the editor.
-13. Replay every chart of a layout together, and start at a random bar.
+11. `log.*` output, a profiler and earlier versions of a script in the editor.
+12. Replay every chart of a layout together, and start at a random bar.
 
 Left out on purpose: social features, contests, broker connections, widgets, a marketplace, coins outside Binance,
 on-chain statistics (paid vendors), IPO and economic calendars (no free source), bonds, and portfolio risk ratios, since

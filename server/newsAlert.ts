@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import type { AlertEvent } from '../shared/alerts.ts';
 import type { AlertCheck } from '../shared/health.ts';
-import { EVERYTHING, hasWord, HOLDINGS, parseNewsAlert, wordsIn, type NewsAlert } from '../shared/newsAlert.ts';
+import { EVERYTHING, hasWord, HOLDINGS, MOST_COMPANIES, parseNewsAlert, wordsIn, type NewsAlert } from '../shared/newsAlert.ts';
 import type { WireNews } from '../shared/stocks.ts';
 import { newYorkDayStart } from '../src/data/sessions.ts';
 import { newsTicker, parseSymbol, tickerOf } from '../src/data/symbols.ts';
@@ -46,8 +46,6 @@ const NEWS_OVERLAP = HOUR;
 const NEWS_CATCH_UP = 3 * HOUR;
 const LATE = 30 * 60_000;
 const MAX_TOLD = 2000;
-// A story on more companies than this is a roundup.
-const MOST_COMPANIES = 8;
 
 export function readFilings(atom: string): Filing[] {
   return [...atom.matchAll(/<entry>([\s\S]*?)<\/entry>/g)].flatMap(([, entry]) => {

@@ -6,6 +6,7 @@ import { beta } from '../indicators/math';
 import type { Insiders } from '../../shared/insiders';
 import { escapeHtml } from './html';
 import { insidersHtml } from './insiders';
+import { ago, storyHtml } from './newsStory';
 import { formatUsd } from './screenerQuery';
 import { closeOn, performanceOf } from '../performance';
 import { KEYS } from '../keys';
@@ -59,17 +60,6 @@ export function betaOf(stock: readonly Candle[], index: readonly Candle[]): numb
   }
   const value = beta(mine.slice(-n), market.slice(-n), n).at(-1)!;
   return Number.isFinite(value) ? value : null;
-}
-
-function ago(t: number, now = Date.now()) {
-  const m = Math.max(0, Math.round((now - t) / 60_000));
-  if (m < 60) {
-    return `${m}m ago`;
-  }
-  if (m < 48 * 60) {
-    return `${Math.round(m / 60)}h ago`;
-  }
-  return dateText(t, 'en-US', { month: 'short', day: 'numeric' });
 }
 
 const MARKETS: Record<string, string> = { crypto: 'Crypto', us: 'US stock', index: 'Index & macro', spread: 'Formula' };
@@ -394,14 +384,10 @@ export class InfoPanel {
       news.stories
         .map(
           (n) =>
-            `<li><a href="${escapeHtml(n.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(n.headline)}</a>` +
-            (n.summary ? `<p>${escapeHtml(n.summary)}</p>` : '') +
-            `<span class="nw-meta">${escapeHtml(n.source)}${n.source ? ' · ' : ''}<time datetime="${new Date(n.t).toISOString()}">${ago(n.t, now)}</time>` +
-            (n.symbols.length > 1 ? ` · ${escapeHtml(n.symbols.slice(0, 6).join(', '))}` : '') +
-            '</span></li>',
+            storyHtml(n, ago(n.t, now), n.symbols.length > 1 ? ` · ${escapeHtml(n.symbols.slice(0, 6).join(', '))}` : ''),
         )
         .join('') +
-      '</ul><p class="if-source">News from Benzinga through Alpaca.</p>';
+      '</ul><p class="if-source">News through Alpaca.</p>';
   }
 
   private overview(market: string) {

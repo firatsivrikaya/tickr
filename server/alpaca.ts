@@ -5,6 +5,7 @@ import {
   type WireBar,
   type WireActions,
   type WireNews,
+  type WireNewsPage,
   type WireDividend,
   type WireQuote,
   type WireScreener,
@@ -265,6 +266,12 @@ export function officialPreviousClose(live: RawSnapshot, whole: RawSnapshot | un
 // 'all' also takes the dividends paid since out of past prices.
 export type Adjustment = 'split' | 'all';
 
+export function newestOf(pages: { stories: WireNews[]; next: string | null }[]): WireNewsPage {
+  const whole = Math.max(-Infinity, ...pages.filter((p) => p.next).map((p) => p.stories.at(-1)?.t ?? -Infinity));
+  const all = new Map(pages.flatMap((p) => p.stories).map((s) => [s.id, s]));
+  return { stories: [...all.values()].filter((s) => s.t >= whole).sort((a, b) => b.t - a.t || b.id - a.id), more: pages.some((p) => p.next) };
+}
+
 export class AlpacaClient {
   private readonly config: StockConfig;
   private readonly assets = new PromiseCache<WireAsset[]>(1);
@@ -283,6 +290,7 @@ export class AlpacaClient {
   private readonly screenerCache = new PromiseCache<WireScreener>(1);
   private readonly batchCache = new PromiseCache<Record<string, WireBar[]>>(BAR_CACHE_SIZE);
   private readonly newsCache = new PromiseCache<WireNews[]>(BAR_CACHE_SIZE);
+  private readonly newestCache = new PromiseCache<WireNewsPage>(20);
   private readonly actionsCache = new PromiseCache<WireActions>(BAR_CACHE_SIZE);
   private readonly listingCache = new PromiseCache<number>(BAR_CACHE_SIZE);
   private readonly delayedCache = new PromiseCache<Record<string, RawSnapshot> | null>(BAR_CACHE_SIZE);
@@ -745,6 +753,25 @@ export class AlpacaClient {
   news(symbol: string): Promise<WireNews[]> {
     const query = new URLSearchParams({ symbols: symbol, limit: '40', sort: 'desc' });
     return this.newsCache.get(symbol, NEWS_TTL, async () => (await this.newsPage(query)).stories);
+  }
+
+  // The newest about any of them, up to a moment. Each batch goes back as far as its page does, so only what is newer than
+  // where the shortest of them ends is whole.
+  newsOf(tickers: string[], before?: number): Promise<WireNewsPage> {
+    const load = async () => {
+      const batches = Array.from({ length: Math.ceil(tickers.length / NEWS_BATCH) }, (_, i) => tickers.slice(i * NEWS_BATCH, (i + 1) * NEWS_BATCH));
+      const pages = await Promise.all(
+        batches.map((batch) => {
+          const query = new URLSearchParams({ symbols: batch.join(','), limit: '50', sort: 'desc' });
+          if (before !== undefined) {
+            query.set('end', iso(before));
+          }
+          return this.newsPage(query);
+        }),
+      );
+      return newestOf(pages);
+    };
+    return before === undefined ? this.newestCache.get([...tickers].sort().join(), NEWS_TTL, load) : load();
   }
 
   // Everything written about any of them since a moment.
